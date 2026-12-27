@@ -62,8 +62,8 @@ describe("every refusal in both languages", () => {
     ],
     [
       "repost_reading_nothing_to_read",
-      "Tidak ada yang bisa dibaca. Tempel keterangan, pilih dokumen, atau tambahkan gambar poster.",
-      "There is nothing to read. Paste the caption, choose a document or add a poster image.",
+      "Tidak ada yang bisa dibaca. Tempel keterangan, unggah buku panduan, atau tambahkan gambar poster.",
+      "There is nothing to read. Paste the caption, upload a guidebook or add a poster image.",
     ],
     [
       "repost_reading_refused",

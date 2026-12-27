@@ -2,15 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useWords } from "@/components/language/use-words";
-import {
-  Feedback,
-  FormField,
-  FormInput,
-  FormLabel,
-  FormTextarea,
-  IconButton,
-  InfoHint,
-} from "@/components/ui";
+import { Feedback, FormField, FormInput, FormLabel, IconButton, InfoHint } from "@/components/ui";
 import {
   ContactRowsEditor,
   EMPTY_CONTACT_ROW,
@@ -19,12 +11,10 @@ import {
   RepostChoiceField,
   RepostTextField,
   fieldIdOf,
-  helpIdOf,
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
 import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
-import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
@@ -115,28 +105,6 @@ function LombaTextField({
   );
 }
 
-/** One card of the form: its heading, then its fields. */
-function FormCard({
-  headingId,
-  heading,
-  children,
-}: {
-  headingId: string;
-  heading: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="content-section stack-md" aria-labelledby={headingId}>
-      <div className="section-heading">
-        <span className="form-label-row">
-          <h2 id={headingId}>{heading}</h2>
-        </span>
-      </div>
-      {children}
-    </section>
-  );
-}
-
 function SourcePlatformField({
   isLocked,
   ...sectionProps
@@ -189,57 +157,6 @@ function OrganizerNameField({
       label={fieldLabels.organizerDisplayName}
       value={sectionProps.values.organizerDisplayName}
     />
-  );
-}
-
-function CaptionField({
-  caption,
-  onCaptionChange,
-}: {
-  caption: string;
-  onCaptionChange: (caption: string) => void;
-}) {
-  const words = useWords(REPOST_FORM_WORDS).fields;
-  return (
-    <FormField>
-      <span className="form-label-row">
-        <FormLabel htmlFor={fieldIdOf("caption")} optional>
-          {words.captionLabel}
-        </FormLabel>
-        <InfoHint id={helpIdOf("caption")} text={words.captionHint} />
-      </span>
-      <FormTextarea
-        id={fieldIdOf("caption")}
-        rows={5}
-        value={caption}
-        onChange={(event) => onCaptionChange(event.target.value)}
-        aria-describedby={helpIdOf("caption")}
-      />
-    </FormField>
-  );
-}
-
-/** The box of the poster and of the reading of the documents. */
-function DocumentsPanel({
-  posterPart,
-  readingControl,
-}: {
-  posterPart: ReactNode;
-  readingControl: ReactNode;
-}) {
-  const documentsHeading = useWords(COMPETITION_EDITOR_WORDS).sections.documents;
-  const documentsHelp = useWords(COMPETITION_SECTION_WORDS).documentsPart.helpLine;
-  return (
-    <section className="repost-dokumen-panel stack-md" aria-labelledby="repost-dokumen-heading">
-      <span className="form-label-row">
-        <h3 className="section-title" id="repost-dokumen-heading">
-          {documentsHeading}
-        </h3>
-        <InfoHint text={documentsHelp} />
-      </span>
-      {posterPart}
-      {readingControl}
-    </section>
   );
 }
 
@@ -320,20 +237,19 @@ function ContactsPart({ values, errors, onChange }: RepostSectionProps) {
   );
 }
 
+const ABOUT_HEADING_ID = "repost-about-heading";
+
 export function RepostLombaSection({
-  caption,
-  onCaptionChange,
+  headingRowOf,
   posterPart,
-  readingControl,
   postAs = null,
   isOrganizerNameLocked = false,
   areSourceFieldsLocked = false,
   ...sectionProps
 }: RepostSectionProps & {
-  caption: string;
-  onCaptionChange: (caption: string) => void;
+  // The row of the card's heading, drawn around the heading by whoever puts a control beside it.
+  headingRowOf: (heading: ReactNode) => ReactNode;
   posterPart: ReactNode;
-  readingControl: ReactNode;
   postAs?: RepostPostAsControl | null;
   isOrganizerNameLocked?: boolean;
   areSourceFieldsLocked?: boolean;
@@ -343,10 +259,10 @@ export function RepostLombaSection({
   return (
     <>
       {areSourceFieldsLocked ? <Feedback tone="info">{words.lockedByClaim}</Feedback> : null}
-      <FormCard headingId="repost-about-heading" heading={words.aboutHeading}>
+      <section className="content-section stack-md" aria-labelledby={ABOUT_HEADING_ID}>
+        {headingRowOf(<h2 id={ABOUT_HEADING_ID}>{words.aboutHeading}</h2>)}
         <LombaTextField {...sectionProps} field="title" required />
-        <CaptionField caption={caption} onCaptionChange={onCaptionChange} />
-        <DocumentsPanel posterPart={posterPart} readingControl={readingControl} />
+        {posterPart}
         {postAs ? (
           <RepostChoiceField
             errorKey="postAsInstitutionId"
@@ -367,7 +283,7 @@ export function RepostLombaSection({
         />
         <SourceFields {...sectionProps} areSourceFieldsLocked={areSourceFieldsLocked} />
         <ContactsPart {...sectionProps} />
-      </FormCard>
+      </section>
     </>
   );
 }

@@ -25,6 +25,11 @@ type AiFillWords = {
   privacyNote: string;
   privacyLink: string;
   readingPost: string;
+  startButton: string;
+  alsoRead: (list: string) => string;
+  uploadedPosters: string;
+  namedGuidebook: (fileName: string) => string;
+  draftNotCreated: string;
   sources: Record<ReadingSource, string>;
   checkBadge: string;
   checkNotes: Record<ReadingCheckReason, string>;
@@ -80,9 +85,14 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     documentUploadFailed: "Dokumen gagal diunggah. Coba lagi.",
     nothingFound: NOTHING_FOUND_MESSAGE,
     privacyNote:
-      "Keterangan, gambar poster, dokumen, dan teks situs dikirim ke Anthropic untuk dibaca. Keterangan, dokumen, dan teks situs tidak disimpan.",
+      "Keterangan, gambar poster, buku panduan, dan teks situs dikirim ke Anthropic untuk dibaca. Keterangan dan teks situs tidak disimpan.",
     privacyLink: "Baca kebijakan privasi",
     readingPost: "Membaca postingan. Ini bisa sampai satu menit.",
+    startButton: "Baca postingan",
+    alsoRead: (list) => `Ikut dibaca: ${list}.`,
+    uploadedPosters: "gambar poster yang sudah diunggah",
+    namedGuidebook: (fileName) => `buku panduan ${fileName}`,
+    draftNotCreated: "Draf repost belum bisa dibuat. Tekan Batal, lalu lihat pesan di formulir.",
     sources: { poster: "Poster", caption: "Keterangan", document: "Dokumen", website: "Situs" },
     checkBadge: CHECK_BADGE_LABEL,
     checkNotes: {
@@ -153,9 +163,15 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     documentUploadFailed: "Could not upload the document. Try again.",
     nothingFound: "Nothing could be taken from this post. Fill in the fields manually.",
     privacyNote:
-      "The caption, poster images, document and website text are sent to Anthropic to be read. The caption, document and website text are not stored.",
+      "The caption, poster images, guidebook and website text are sent to Anthropic to be read. The caption and website text are not stored.",
     privacyLink: "Read the privacy policy",
     readingPost: "Reading the post. This can take up to one minute.",
+    startButton: "Read post",
+    alsoRead: (list) => `Also read: ${list}.`,
+    uploadedPosters: "the poster images already uploaded",
+    namedGuidebook: (fileName) => `the guidebook ${fileName}`,
+    draftNotCreated:
+      "The repost draft could not be created. Press Cancel, then read the message in the form.",
     sources: { poster: "Poster", caption: "Caption", document: "Document", website: "Website" },
     checkBadge: "Needs a check",
     checkNotes: {

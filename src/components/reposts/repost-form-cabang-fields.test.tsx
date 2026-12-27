@@ -187,6 +187,7 @@ const answerReadingAndSaves = (names: string[]) => {
 
 const readAndOpenPanel = async () => {
   press("Isian AI");
+  press("Baca postingan");
   return screen.findByRole("region", { name: "Hasil baca postingan" });
 };
 

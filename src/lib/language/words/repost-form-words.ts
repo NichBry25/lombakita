@@ -88,6 +88,14 @@ type RepostFormWords = {
     };
     linkOrGuidebookHint: string;
     guidebookRow: string;
+    guidebookFile: {
+      uploadName: string;
+      rules: string;
+      viewName: string;
+      deleteName: string;
+      uploadedLead: string;
+      uploadFailed: string;
+    };
     placeRow: string;
     topicsEmpty: string;
     prizeLimit: (limit: number) => string;
@@ -195,6 +203,14 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       linkOrGuidebookHint:
         "Setiap cabang perlu tautan pendaftaran atau buku panduan sebelum tayang.",
       guidebookRow: "Buku panduan",
+      guidebookFile: {
+        uploadName: "Unggah berkas buku panduan",
+        rules: "Berkas opsional. PDF atau DOCX, maksimal 10 MB.",
+        viewName: "Lihat berkas buku panduan",
+        deleteName: "Hapus berkas buku panduan",
+        uploadedLead: "Diunggah",
+        uploadFailed: "Buku panduan gagal diunggah. Coba lagi.",
+      },
       placeRow: "Tempat",
       topicsEmpty: "Topik masih kosong dan akan tercatat sebagai Tidak disebut.",
       prizeLimit: (limit) => `Paling banyak ${limit} baris hadiah`,
@@ -310,6 +326,14 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       linkOrGuidebookHint:
         "Each branch needs a registration link or a guidebook before it goes live.",
       guidebookRow: "Guidebook",
+      guidebookFile: {
+        uploadName: "Choose file to upload a guidebook",
+        rules: "Optional file in one of these formats: PDF or DOCX. Max. 10 MB.",
+        viewName: "View guidebook file",
+        deleteName: "Delete guidebook file",
+        uploadedLead: "Uploaded",
+        uploadFailed: "Could not upload the guidebook. Try again.",
+      },
       placeRow: "Place",
       topicsEmpty: "Topics are still empty and will be saved as Not stated.",
       prizeLimit: (limit) => `Up to ${limit} prize rows`,

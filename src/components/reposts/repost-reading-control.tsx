@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useEffect,
   useRef,
   useState,
   type ChangeEvent,
@@ -10,16 +11,8 @@ import {
 } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
-import {
-  Button,
-  FormError,
-  Icon,
-  IconButton,
-  InfoHint,
-  Spinner,
-  UploadProgressBar,
-} from "@/components/ui";
-import { useToast } from "@/components/ui/primitives";
+import { Button, Icon, IconButton, InfoHint } from "@/components/ui";
+import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
 import {
   RepostTextField,
@@ -28,22 +21,26 @@ import {
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
 import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
+import {
+  READING_DIALOG_FORM_ID,
+  RepostReadingDialogForm,
+} from "@/components/reposts/repost-reading-dialog";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import { RepostReadingPanel, websiteSkipLineOf } from "@/components/reposts/repost-reading-panel";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
-import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
-import { useUploadProgress, type UploadProgress } from "@/lib/media/upload-progress";
+import { type UploadProgress } from "@/lib/media/upload-progress";
 import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
 import type { RepostReadingResult } from "@/server/reposts/repost-reading-service";
 
 const DOCUMENT_EXTENSIONS_BY_MIME_TYPE = Object.entries(READING_DOCUMENT_RULES.extensions);
 const DOCUMENT_MIME_TYPES = DOCUMENT_EXTENSIONS_BY_MIME_TYPE.map(([mimeType]) => mimeType);
-const DOCUMENT_ACCEPT = [
+export const DOCUMENT_ACCEPT = [
   ...DOCUMENT_EXTENSIONS_BY_MIME_TYPE.map(([, extension]) => `.${extension}`),
   ...DOCUMENT_MIME_TYPES,
 ].join(",");
@@ -51,8 +48,6 @@ const DOCUMENT_ACCEPT = [
 export { NOTHING_FOUND_MESSAGE } from "@/components/institution/dokumen-lomba-texts";
 
 const READ_BUTTON_ID = "repost-reading-button";
-const DOCUMENT_INPUT_ID = "repost-reading-document";
-const PRIVACY_PAGE_SECTION = "/kebijakan-privasi#info-lomba-pihak-lain";
 
 export type ReadingRoute = {
   expectedUserId: string | null;
@@ -68,7 +63,7 @@ export const WEBSITE_FIELD_KEY = "websiteUrl";
 
 // Some browsers give a PDF or a DOCX no type, and the server signs the upload with the exact type,
 // so a typeless file takes the type its extension names.
-const documentMimeTypeOf = (file: File): string => {
+export const documentMimeTypeOf = (file: File): string => {
   if (file.type !== "") return file.type;
   const lowerCaseName = file.name.toLowerCase();
   const match = DOCUMENT_EXTENSIONS_BY_MIME_TYPE.find(([, extension]) =>
@@ -115,8 +110,9 @@ export const uploadReadingDocument = async (
 
 export type ReadingRequestBody = {
   caption?: string;
-  documentKey: string | undefined;
-  websiteUrl: string | undefined;
+  documentKey?: string;
+  guidebookFileId?: string;
+  websiteUrl?: string;
 };
 
 export async function requestReading<Result>(
@@ -150,8 +146,7 @@ type ReadingSourceFieldsProps = {
   onReadOnEnter: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
-// The inputs both readers share: the optional document and the optional website link. Each reader
-// draws its own start button with ReadingStartRow, as the last thing in its panel.
+// The inputs of the hosted reader: the optional document and the optional website link.
 export function ReadingSourceFields({
   documentInputId,
   documentInputRef,
@@ -214,7 +209,7 @@ export function ReadingSourceFields({
   );
 }
 
-// Both readers close their panel with this row so that the hint sits beside the button the same way.
+// The hosted reader closes its panel with this row, the hint beside the button.
 export function ReadingStartRow({ children }: { children: ReactNode }) {
   const words = useWords(AI_FILL_WORDS);
   return (
@@ -234,25 +229,56 @@ type OpenReading = {
 };
 
 type RepostReadingControlProps = {
+  // The h2 of the card, which shares its line with the Isian AI button.
+  heading: ReactNode;
   apiBasePath: string;
   // The repost a reading is filed under. A form without a saved repost creates its draft here, and
   // resolves to null when that was refused and the form shows why.
   resolveCompetitionId: () => Promise<string | null>;
   expectedUserId: string | null;
   caption: string;
+  onCaptionChange: (caption: string) => void;
   currentValues: RepostFormValues;
   isOrganizerNameLocked: boolean;
   areSourceFieldsLocked?: boolean;
   onUseValues: (chosen: Partial<RepostFormValues>, notes: RepostCheckNotes) => void;
 };
 
-// Reads the caption typed in the form, the stored poster images and an optional document, and
-// offers what was read in a panel. The form is filled only by Pakai, and nothing is saved.
+// What the reading request takes from the form as it stands when the dialog opens.
+type ReadingSources = {
+  guidebookFile: { id: string; fileName: string } | null;
+  websiteUrl: string | undefined;
+};
+
+const readingSourcesOf = (values: RepostFormValues): ReadingSources => {
+  const cabangWithFile = values.categories.find((category) => category.guidebookFile !== null);
+  const trimmedWebsiteUrl = values.organizerWebsiteUrl.trim();
+  return {
+    guidebookFile: cabangWithFile?.guidebookFile ?? null,
+    websiteUrl: trimmedWebsiteUrl === "" ? undefined : trimmedWebsiteUrl,
+  };
+};
+
+// The dialog names one sentence for the whole request, so a refused website says which field it is.
+const dialogRefusalOf = (
+  outcome: { refusal: string; fieldErrors?: RepostFieldErrors },
+  language: AppLanguage,
+): string => {
+  if (!outcome.fieldErrors?.[WEBSITE_FIELD_KEY]) return outcome.refusal;
+  const { organizerWebsiteUrl } = wordsIn(COMPETITION_FIELD_WORDS, language).repost;
+  return `${organizerWebsiteUrl}: ${outcome.refusal}`;
+};
+
+// Reads the caption typed in the Isian AI dialog, the stored poster images, the guidebook file and
+// the organiser website, and offers what was read in a panel. The form is filled only by Pakai, and
+// nothing is saved.
 export function RepostReadingControl({
+  heading,
   apiBasePath,
   resolveCompetitionId,
   expectedUserId,
   caption,
+  onCaptionChange,
   currentValues,
   isOrganizerNameLocked,
   areSourceFieldsLocked = false,
@@ -260,40 +286,23 @@ export function RepostReadingControl({
 }: RepostReadingControlProps) {
   const language = useLanguage();
   const words = useWords(AI_FILL_WORDS);
-  const readerHeading = useWords(COMPETITION_SECTION_WORDS).documentsPart.readerHeading;
+  const { openModal } = useModal();
   const { addToast } = useToast();
-  const documentInputRef = useRef<HTMLInputElement>(null);
-  const [documentFile, setDocumentFile] = useState<File | null>(null);
-  const [isReading, setIsReading] = useState(false);
-  const documentProgress = useUploadProgress();
-  const [websiteUrl, setWebsiteUrl] = useState("");
-  const [fieldErrors, setFieldErrors] = useState<RepostFieldErrors>({});
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const finishedReadingRef = useRef<OpenReading | null>(null);
+  const [readingToOpen, setReadingToOpen] = useState<OpenReading | null>(null);
   const [openReading, setOpenReading] = useState<OpenReading | null>(null);
   const [readingNumber, setReadingNumber] = useState(0);
 
-  const chooseDocument = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0] ?? null;
-    event.target.value = "";
-    if (file === null) return;
-    const documentRefusal = documentRefusalOf(file, language);
-    setRefusal(documentRefusal);
-    setDocumentFile(documentRefusal === null ? file : null);
-  };
+  // The dialog hands focus back to Isian AI in the cleanup of an effect, and the panel takes focus
+  // as it is drawn. The panel is opened by an effect, because the effects of a commit run after its
+  // cleanups.
+  useEffect(() => {
+    if (readingToOpen === null) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the later commit is the point
+    setOpenReading(readingToOpen);
+  }, [readingToOpen]);
 
-  const changeWebsiteUrl = (value: string) => {
-    setWebsiteUrl(value);
-    setFieldErrors({});
-  };
-
-  // A refused website address is shown on its own field, so the same sentence is not shown twice.
-  const showReadingRefusal = (outcome: { refusal: string; fieldErrors?: RepostFieldErrors }) => {
-    const refusedFields = outcome.fieldErrors ?? {};
-    setFieldErrors(refusedFields);
-    setRefusal(refusedFields[WEBSITE_FIELD_KEY] ? null : outcome.refusal);
-  };
-
-  const showResult = (result: RepostReadingResult) => {
+  const keepResult = (result: RepostReadingResult) => {
     const proposed = proposalToFormValues(result.proposal, { areSourceFieldsLocked });
     if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
     const holdsNothingToShow =
@@ -306,61 +315,64 @@ export function RepostReadingControl({
       });
       return;
     }
-    setReadingNumber((previous) => previous + 1);
-    setOpenReading({
+    finishedReadingRef.current = {
       proposed,
       leftOutImagePositions: result.leftOutImagePositions,
       websiteSkipReason: result.websiteSkipReason,
       checks: result.checks,
       imageCutOff: result.imageCutOff,
-    });
+    };
   };
 
-  const readPost = async () => {
-    setRefusal(null);
-    setFieldErrors({});
-    setOpenReading(null);
-    setIsReading(true);
-    if (documentFile !== null) documentProgress.begin([documentFile]);
+  const readPost = async (typedCaption: string, sources: ReadingSources): Promise<ModalOutcome> => {
     try {
       const competitionId = await resolveCompetitionId();
-      if (competitionId === null) return;
+      if (competitionId === null) return { ok: false, message: words.draftNotCreated };
       const route: ReadingRoute = { expectedUserId, apiBasePath, competitionId };
-      let documentKey: string | undefined;
-      if (documentFile !== null) {
-        const upload = await uploadReadingDocument(route, documentFile, documentProgress, language);
-        documentProgress.end();
-        if ("refusal" in upload) {
-          setRefusal(upload.refusal);
-          return;
-        }
-        documentKey = upload.value;
-      }
-      const trimmedWebsiteUrl = websiteUrl.trim();
       const body = {
-        caption,
-        documentKey,
-        websiteUrl: trimmedWebsiteUrl === "" ? undefined : trimmedWebsiteUrl,
+        caption: typedCaption,
+        guidebookFileId: sources.guidebookFile?.id,
+        websiteUrl: sources.websiteUrl,
       };
       const reading = await requestReading<RepostReadingResult>(route, body, language);
       if ("refusal" in reading) {
-        showReadingRefusal(reading);
-        return;
+        return { ok: false, message: dialogRefusalOf(reading, language) };
       }
-      showResult(reading.value);
+      keepResult(reading.value);
+      return { ok: true };
     } catch {
-      setRefusal(wordsIn(COMPETITION_REFUSAL_WORDS, language).requestNotSent);
-    } finally {
-      documentProgress.end();
-      setIsReading(false);
+      const { requestNotSent } = wordsIn(COMPETITION_REFUSAL_WORDS, language);
+      return { ok: false, message: requestNotSent };
     }
   };
 
-  // Enter in the website field reads the post: it must not submit the repost form around it.
-  const readOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter") return;
-    event.preventDefault();
-    void readPost();
+  const openFinishedReading = () => {
+    setReadingNumber((previous) => previous + 1);
+    setReadingToOpen(finishedReadingRef.current);
+    finishedReadingRef.current = null;
+  };
+
+  const openReadingDialog = () => {
+    setOpenReading(null);
+    const sources = readingSourcesOf(currentValues);
+    openModal({
+      title: words.readButton,
+      wide: true,
+      formId: READING_DIALOG_FORM_ID,
+      onClose: openFinishedReading,
+      body: (
+        <RepostReadingDialogForm
+          initialCaption={caption}
+          onCaptionChange={onCaptionChange}
+          sources={{
+            guidebookFileName: sources.guidebookFile?.fileName ?? null,
+            hasOrganizerWebsite: sources.websiteUrl !== undefined,
+          }}
+          onRead={(typedCaption) => readPost(typedCaption, sources)}
+        />
+      ),
+      actions: [{ label: words.cancelButton }, { label: words.startButton, variant: "primary" }],
+    });
   };
 
   const closePanel = () => {
@@ -375,45 +387,15 @@ export function RepostReadingControl({
 
   return (
     <div className="repost-reading-control stack-md">
-      <div className="stack-md">
-        <h4 className="dokumen-part-title">{readerHeading}</h4>
-        <ReadingSourceFields
-          documentInputId={DOCUMENT_INPUT_ID}
-          documentInputRef={documentInputRef}
-          documentFile={documentFile}
-          websiteUrl={websiteUrl}
-          fieldErrors={fieldErrors}
-          isReading={isReading}
-          onChooseDocument={chooseDocument}
-          onReleaseDocument={() => setDocumentFile(null)}
-          onChangeWebsiteUrl={changeWebsiteUrl}
-          onReadOnEnter={readOnEnter}
-        />
-        <p className="form-help">
-          {words.privacyNote}{" "}
-          <a href={PRIVACY_PAGE_SECTION} target="_blank" rel="noopener noreferrer">
-            {words.privacyLink}
-          </a>
-        </p>
-        {isReading ? (
-          <p className="repost-reading-pending" role="status">
-            <Spinner size="sm" />
-            {words.readingPost}
-          </p>
-        ) : null}
-        {refusal ? <FormError id="repost-reading-error">{refusal}</FormError> : null}
+      <div className="section-heading cabang-card-heading">
+        <span className="form-label-row">{heading}</span>
+        {/* A heading row that ends in this span stays one line on a phone. */}
+        <span className="cabang-card-actions">
+          <Button id={READ_BUTTON_ID} variant="outline" onClick={openReadingDialog}>
+            {words.readButton}
+          </Button>
+        </span>
       </div>
-      <ReadingStartRow>
-        <Button
-          id={READ_BUTTON_ID}
-          variant="primary"
-          loading={isReading}
-          onClick={() => void readPost()}
-        >
-          {words.readButton}
-        </Button>
-      </ReadingStartRow>
-      <UploadProgressBar progress={documentProgress} />
       {openReading ? (
         <RepostReadingPanel
           key={readingNumber}

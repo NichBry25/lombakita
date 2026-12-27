@@ -29,6 +29,12 @@ const renderSection = (categories: RepostCabangValues[], isPublished = false) =>
           isPublished={isPublished}
           onStructureChange={vi.fn()}
           onCategoryChange={vi.fn()}
+          guidebookUploadRoute={{
+            apiBasePath: "/api/v1/reposts",
+            expectedUserId: null,
+            resolveCompetitionId: async () => null,
+          }}
+          onGuidebookFileChange={vi.fn()}
         />
       </UIPrimitivesProvider>
     </LanguageProvider>,

@@ -34,6 +34,7 @@ import {
   toRepostRequestBody,
   type RepostCabangValues,
   type RepostFormValues,
+  type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
 import {
   EMPTY_CHECK_NOTES,
@@ -317,6 +318,29 @@ export function RepostForm({
       }
       if (patch.guidebookUrl === undefined) return remaining;
       // A guidebook answers the need of a sign-up link, and no other refusal of that field.
+      const { branchSourceNeeded } = wordsIn(REPOST_REFUSAL_WORDS, language);
+      const signUpKey = `categories.${position}.registrationUrl`;
+      return withoutError(remaining, signUpKey, branchSourceNeeded);
+    });
+  };
+
+  // A file lands when its upload ends, when its cabang may have been moved or removed, so the
+  // cabang is found by its key.
+  const changeGuidebookFile = (
+    cabangKey: string,
+    position: number,
+    file: RepostGuidebookFileValues | null,
+  ) => {
+    setValues((previous) => ({
+      ...previous,
+      categories: previous.categories.map((category) =>
+        category.key === cabangKey ? { ...category, guidebookFile: file } : category,
+      ),
+    }));
+    setErrors((previous) => {
+      const remaining = withoutErrorsOfCategoryField(previous, position, "guidebookFileId");
+      if (file === null) return remaining;
+      // A guidebook file answers the need of a sign-up link, and no other refusal of that field.
       const { branchSourceNeeded } = wordsIn(REPOST_REFUSAL_WORDS, language);
       const signUpKey = `categories.${position}.registrationUrl`;
       return withoutError(remaining, signUpKey, branchSourceNeeded);
@@ -690,8 +714,6 @@ export function RepostForm({
             values={values}
             errors={errors}
             onChange={changeValue}
-            caption={caption}
-            onCaptionChange={setCaption}
             posterPart={
               <CompetitionImageSection
                 competitionId={repostId}
@@ -702,21 +724,23 @@ export function RepostForm({
                 initialImages={initialImages}
                 expectedUserId={expectedUserId}
                 embedded
-                embeddedHeadingLevel="h4"
+                embeddedHeadingLevel="h3"
               />
             }
-            readingControl={
+            headingRowOf={(aboutHeading) => (
               <RepostReadingControl
+                heading={aboutHeading}
                 apiBasePath={apiBasePath}
                 resolveCompetitionId={ensureRepostId}
                 expectedUserId={expectedUserId}
                 caption={caption}
+                onCaptionChange={setCaption}
                 currentValues={values}
                 isOrganizerNameLocked={isOrganizerNameLocked}
                 areSourceFieldsLocked={areSourceFieldsLocked}
                 onUseValues={applyReadingValues}
               />
-            }
+            )}
             postAs={postAsControl}
             isOrganizerNameLocked={isOrganizerNameLocked}
             areSourceFieldsLocked={areSourceFieldsLocked}
@@ -729,6 +753,12 @@ export function RepostForm({
             onStructureChange={changeCategoryStructure}
             onCategoryChange={changeCategory}
             isPublished={isPublished}
+            guidebookUploadRoute={{
+              apiBasePath,
+              expectedUserId,
+              resolveCompetitionId: ensureRepostId,
+            }}
+            onGuidebookFileChange={changeGuidebookFile}
           />
         </div>
         {poster !== null ? <Feedback tone="info">{publicNotice}</Feedback> : null}

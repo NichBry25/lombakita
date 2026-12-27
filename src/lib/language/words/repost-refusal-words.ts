@@ -56,7 +56,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
         "Pembacaan postingan sedang tidak tersedia. Isi kolomnya secara manual.",
       repost_reading_rate_limited: `${READING_TOO_OFTEN_ID} Coba lagi nanti.`,
       repost_reading_nothing_to_read:
-        "Tidak ada yang bisa dibaca. Tempel keterangan, pilih dokumen, atau tambahkan gambar poster.",
+        "Tidak ada yang bisa dibaca. Tempel keterangan, unggah buku panduan, atau tambahkan gambar poster.",
       repost_reading_refused:
         "Isi postingan ini tidak bisa dibaca otomatis. Isi kolomnya secara manual.",
       repost_reading_cut_short:
@@ -99,7 +99,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
         "Reading the post is not available right now. Fill in the fields manually.",
       repost_reading_rate_limited: `${READING_TOO_OFTEN_EN} Try again later.`,
       repost_reading_nothing_to_read:
-        "There is nothing to read. Paste the caption, choose a document or add a poster image.",
+        "There is nothing to read. Paste the caption, upload a guidebook or add a poster image.",
       repost_reading_refused:
         "The content of this post cannot be read automatically. Fill in the fields manually.",
       repost_reading_cut_short:

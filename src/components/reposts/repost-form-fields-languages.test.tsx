@@ -33,10 +33,8 @@ const renderSection = (values: Partial<RepostFormValues> = {}, props: SectionPro
           values={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
           errors={{}}
           onChange={vi.fn()}
-          caption=""
-          onCaptionChange={vi.fn()}
+          headingRowOf={(heading) => heading}
           posterPart={null}
-          readingControl={null}
           {...props}
         />
       </UIPrimitivesProvider>
@@ -52,7 +50,7 @@ describe("the fields of a repost in English", () => {
   it("names the cards, the fields and the notes under them", () => {
     renderSection({ sourcePlatform: "whatsapp" });
 
-    for (const heading of ["About the competition", "Contacts", "Competition documents"]) {
+    for (const heading of ["About the competition", "Contacts"]) {
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
     }
     for (const heading of ["Original post", "Registration and schedule"]) {
@@ -65,7 +63,6 @@ describe("the fields of a repost in English", () => {
       /^Title/,
       /^Organizer name/,
       /^Organizer website/,
-      /^Post caption/,
     ]) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
@@ -73,11 +70,7 @@ describe("the fields of a repost in English", () => {
       "For WhatsApp, enter the name of the group or channel, not a personal number.",
     );
     expect(document.body.textContent).toContain("A WhatsApp broadcast has no public link.");
-    expect(document.body.textContent).toContain(
-      "Paste the caption of the post here. This text is not saved in the listing.",
-    );
     expect(document.body.textContent).toContain("People who can be contacted, up to 10.");
-    expect(document.body.textContent).toContain("Upload a poster, then add a guidebook");
     expect(document.body.textContent).toContain(
       "Fill in the organizer name or account before you publish.",
     );

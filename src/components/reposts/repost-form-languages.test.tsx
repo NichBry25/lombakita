@@ -148,9 +148,11 @@ describe("each state of the repost form in English", () => {
 describe("a change of the language of the page", () => {
   it("keeps what was typed and follows the heading of the page", () => {
     const view = renderForm({ language: "id", heading: "Repost baru", values: {} });
+    press("Isian AI");
     fireEvent.change(screen.getByLabelText(/^Keterangan postingan/), {
       target: { value: "Keterangan yang ditempel" },
     });
+    press("Batal");
     fireEvent.change(screen.getByLabelText(/^Akun penyelenggara/), {
       target: { value: "@himpunan" },
     });
@@ -158,8 +160,9 @@ describe("a change of the language of the page", () => {
     view.rerender(formTree({ language: "en", heading: "New repost", values: {} }));
 
     expect(screen.getByRole("heading", { level: 1, name: "New repost" })).toBeTruthy();
-    const caption = screen.getByLabelText(/^Post caption/) as HTMLTextAreaElement;
     const account = screen.getByLabelText(/^Organizer account/) as HTMLInputElement;
+    press("AI Fill");
+    const caption = screen.getByLabelText(/^Post caption/) as HTMLTextAreaElement;
     expect(caption.value).toBe("Keterangan yang ditempel");
     expect(account.value).toBe("@himpunan");
   });
@@ -517,11 +520,12 @@ describe("using what AI Fill read, in English", () => {
       }),
     );
     renderForm({ status: "draft", values: { categories: [emptyRepostCabang()] } });
+    press("AI Fill");
     fireEvent.change(screen.getByLabelText(/^Post caption/), {
       target: { value: "Lomba Esai Nasional" },
     });
 
-    press("AI Fill");
+    press("Read post");
     fireEvent.click(await screen.findByRole("button", { name: "Use" }));
 
     expect(
@@ -574,8 +578,8 @@ const REFUSALS: Array<[string, string, string]> = [
   ],
   [
     "repost_reading_nothing_to_read",
-    "Tidak ada yang bisa dibaca. Tempel keterangan, pilih dokumen, atau tambahkan gambar poster.",
-    "There is nothing to read. Paste the caption, choose a document or add a poster image.",
+    "Tidak ada yang bisa dibaca. Tempel keterangan, unggah buku panduan, atau tambahkan gambar poster.",
+    "There is nothing to read. Paste the caption, upload a guidebook or add a poster image.",
   ],
   [
     "repost_reading_refused",

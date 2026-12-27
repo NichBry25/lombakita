@@ -67,6 +67,28 @@ describe("the Indonesian side", () => {
     ["the form loading name", UI_WORDS.id.loadingNames.repostForm, "Memuat formulir repost"],
     ["the repost loading name", UI_WORDS.id.loadingNames.repost, "Memuat repost"],
     ["the competition loading name", UI_WORDS.id.loadingNames.organizerCompetition, "Memuat lomba"],
+    [
+      "the guidebook upload name",
+      words.branches.guidebookFile.uploadName,
+      "Unggah berkas buku panduan",
+    ],
+    [
+      "the guidebook file rules",
+      words.branches.guidebookFile.rules,
+      "Berkas opsional. PDF atau DOCX, maksimal 10 MB.",
+    ],
+    ["the guidebook view name", words.branches.guidebookFile.viewName, "Lihat berkas buku panduan"],
+    [
+      "the guidebook delete name",
+      words.branches.guidebookFile.deleteName,
+      "Hapus berkas buku panduan",
+    ],
+    ["the guidebook upload date", words.branches.guidebookFile.uploadedLead, "Diunggah"],
+    [
+      "the failed guidebook upload",
+      words.branches.guidebookFile.uploadFailed,
+      "Buku panduan gagal diunggah. Coba lagi.",
+    ],
   ])("keeps %s", (_name, actual, present) => {
     expect(actual).toBe(present);
   });

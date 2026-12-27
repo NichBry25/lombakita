@@ -90,10 +90,8 @@ describe("the contacts of a repost in English", () => {
         values={{ ...EMPTY_REPOST_FORM_VALUES, contacts: [{ name: "", phone: "", roleLabel: "" }] }}
         errors={{}}
         onChange={vi.fn()}
-        caption=""
-        onCaptionChange={vi.fn()}
+        headingRowOf={(heading) => heading}
         posterPart={null}
-        readingControl={null}
       />,
     );
 
@@ -113,6 +111,12 @@ describe("the branch card of a repost in English", () => {
         isPublished={false}
         onStructureChange={vi.fn()}
         onCategoryChange={vi.fn()}
+        guidebookUploadRoute={{
+          apiBasePath: "/api/v1/reposts",
+          expectedUserId: null,
+          resolveCompetitionId: async () => null,
+        }}
+        onGuidebookFileChange={vi.fn()}
       />,
     );
 

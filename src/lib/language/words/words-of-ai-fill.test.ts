@@ -50,6 +50,24 @@ describe("the Indonesian side", () => {
       words.contactsNotAdded(1, 10),
       "1 kontak tidak ditambahkan karena sudah ada atau melebihi 10.",
     ],
+    ["the start button", words.startButton, "Baca postingan"],
+    [
+      "the line of what else is read",
+      words.alsoRead("gambar poster yang sudah diunggah"),
+      "Ikut dibaca: gambar poster yang sudah diunggah.",
+    ],
+    ["the posters also read", words.uploadedPosters, "gambar poster yang sudah diunggah"],
+    ["the guidebook also read", words.namedGuidebook("panduan.pdf"), "buku panduan panduan.pdf"],
+    [
+      "the draft that cannot be made",
+      words.draftNotCreated,
+      "Draf repost belum bisa dibuat. Tekan Batal, lalu lihat pesan di formulir.",
+    ],
+    [
+      "the privacy note",
+      words.privacyNote,
+      "Keterangan, gambar poster, buku panduan, dan teks situs dikirim ke Anthropic untuk dibaca. Keterangan dan teks situs tidak disimpan.",
+    ],
   ])("keeps %s", (_name, actual, expected) => {
     expect(actual).toBe(expected);
   });
