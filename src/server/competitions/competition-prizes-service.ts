@@ -17,6 +17,11 @@ import {
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { recordCabangEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
+import {
+  readSeenEditedAt,
+  saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
+} from "@/server/competitions/competition-part-edits";
 import { planPrizeCorrections } from "@/server/competitions/competition-prize-corrections";
 import { CATEGORY_NOT_FOUND_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
 import { holdCompetitionRow } from "@/server/competitions/hosted-cabang-service";
@@ -154,14 +159,14 @@ const assertNoActiveRegistrations = async (competitionId: string, db: Database):
 };
 
 // A published prize list is never replaced, so a prize keeps its id and a registrant-visible prize
-// cannot be dropped by a save.
+// cannot be dropped by a save. Answers whether anything was written.
 const correctPublishedPrizes = async (
   tx: Database,
   actorUserId: string,
   competitionId: string,
   categoryId: string,
   requested: readonly CompetitionPrizeInput[],
-): Promise<void> => {
+): Promise<boolean> => {
   await holdCompetitionRow(tx, competitionId, "published");
   const stored = await selectPrizesByCategory(competitionId, categoryId, tx);
   const plan = planPrizeCorrections(stored, requested);
@@ -172,7 +177,7 @@ const correctPublishedPrizes = async (
       PRIZE_CORRECTIONS_ONLY_REASON,
     );
   }
-  if (plan.updates.length === 0 && plan.additions.length === 0) return;
+  if (plan.updates.length === 0 && plan.additions.length === 0) return false;
 
   await assertPublicFieldsUnchangedByRemovedHost(actorUserId, ["prizes"], tx);
   for (const update of plan.updates) {
@@ -203,6 +208,61 @@ const correctPublishedPrizes = async (
     );
   }
   await recordCabangEditNotices(tx, { competitionId, categoryId, changedFields: ["prizes"] });
+  return true;
+};
+
+const toComparablePrize = (prize: CompetitionPrizeRecord) => [
+  prize.rankLabel,
+  prize.title,
+  prize.description,
+  prize.cashAmount,
+  prize.isCertificate,
+];
+
+// Both lists are read from the database, so an amount compares in the form the column stores it.
+const prizeListsMatch = (
+  before: CompetitionPrizeRecord[],
+  after: CompetitionPrizeRecord[],
+): boolean => {
+  const beforeKey = JSON.stringify(before.map(toComparablePrize));
+  const afterKey = JSON.stringify(after.map(toComparablePrize));
+  return beforeKey === afterKey;
+};
+
+/** Replaces the prize list of a draft's cabang and answers whether the list differs now. */
+const replaceDraftPrizes = async (
+  tx: Database,
+  competitionId: string,
+  categoryId: string,
+  prizes: readonly CompetitionPrizeInput[],
+): Promise<boolean> => {
+  await assertDraftAndHoldCompetitionRow(competitionId, tx);
+  await assertNoActiveRegistrations(competitionId, tx);
+  const before = await selectPrizesByCategory(competitionId, categoryId, tx);
+  await tx
+    .delete(competitionPrizes)
+    .where(
+      and(
+        eq(competitionPrizes.competitionId, competitionId),
+        eq(competitionPrizes.categoryId, categoryId),
+      ),
+    );
+  if (prizes.length > 0) {
+    await tx.insert(competitionPrizes).values(
+      prizes.map((prize, index) => ({
+        competitionId,
+        categoryId,
+        sortOrder: index,
+        rankLabel: prize.rankLabel,
+        title: prize.title,
+        description: prize.description,
+        cashAmount: prize.cashAmount,
+        isCertificate: prize.isCertificate,
+      })),
+    );
+  }
+  const after = await selectPrizesByCategory(competitionId, categoryId, tx);
+  return !prizeListsMatch(before, after);
 };
 
 // Full replacement of one cabang's prize list on a draft competition, and a guarded in-place
@@ -218,47 +278,33 @@ export const setCompetitionPrizesForEditor = async (
   assertCompetitionIsHosted(competition, competitionNotHostedError);
   const prizes: CompetitionPrizeInput[] = parseCompetitionPrizesInput(payload);
   const requestedCategoryId = readCompetitionPrizesCategoryId(payload);
+  const seenEditedAt = readSeenEditedAt(payload);
 
   const categoryId = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
-    await assertNoPendingHostCheck(tx, competition.id);
-    await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
-    await assertPublishedHostedHasContact(tx, competition);
     // Read under the lock a cabang save takes, so a cabang dropped meanwhile is not written to.
     const ownCategoryId = await requireCategoryOfCompetition(
       competition.id,
       requestedCategoryId,
       tx,
     );
-    if (competition.status === "published") {
-      await correctPublishedPrizes(tx, actorUserId, competition.id, ownCategoryId, prizes);
-      return ownCategoryId;
-    }
-    await assertDraftAndHoldCompetitionRow(competition.id, tx);
-    await assertNoActiveRegistrations(competition.id, tx);
-    await tx
-      .delete(competitionPrizes)
-      .where(
-        and(
-          eq(competitionPrizes.competitionId, competition.id),
-          eq(competitionPrizes.categoryId, ownCategoryId),
-        ),
-      );
-    if (prizes.length > 0) {
-      await tx.insert(competitionPrizes).values(
-        prizes.map((prize, index) => ({
-          competitionId: competition.id,
-          categoryId: ownCategoryId,
-          sortOrder: index,
-          rankLabel: prize.rankLabel,
-          title: prize.title,
-          description: prize.description,
-          cashAmount: prize.cashAmount,
-          isCertificate: prize.isCertificate,
-        })),
-      );
-    }
-    return ownCategoryId;
+    const partSave: CompetitionPartSave = {
+      competitionId: competition.id,
+      part: "prizes",
+      scopeId: ownCategoryId,
+      actorUserId,
+      seenEditedAt,
+    };
+    return saveUnlessColleagueChangedPart(tx, partSave, async () => {
+      await assertNoPendingHostCheck(tx, competition.id);
+      await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
+      await assertPublishedHostedHasContact(tx, competition);
+      const changedThePart =
+        competition.status === "published"
+          ? await correctPublishedPrizes(tx, actorUserId, competition.id, ownCategoryId, prizes)
+          : await replaceDraftPrizes(tx, competition.id, ownCategoryId, prizes);
+      return { result: ownCategoryId, changedThePart };
+    });
   });
 
   return selectPrizesByCategory(competition.id, categoryId, db);

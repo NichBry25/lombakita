@@ -184,6 +184,7 @@ const mount = (language: AppLanguage = "en", currentValues = EMPTY_VALUES) =>
           startsOpen
           isReadOnly={false}
           currentValues={currentValues}
+          mainEditedAt={null}
           onSaved={() => {}}
         />
       </UIPrimitivesProvider>
@@ -438,7 +439,10 @@ describe("the result of the hosted AI Fill on an English page", () => {
     expect(await screen.findByText("Competition details saved.")).toBeTruthy();
     expect(await screen.findByText("Branch saved.")).toBeTruthy();
     expect(await screen.findByText("Contacts saved.")).toBeTruthy();
-    expect(requestBodies[`PATCH ${BASE}`]).toEqual(fullProposal.competition);
+    expect(requestBodies[`PATCH ${BASE}`]).toEqual({
+      ...fullProposal.competition,
+      seenEditedAt: null,
+    });
     const sent = requestBodies[`PUT ${BASE}/categories`] as {
       categories: Array<Record<string, unknown>>;
     };

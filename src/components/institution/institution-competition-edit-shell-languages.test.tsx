@@ -213,6 +213,12 @@ const summaryTerms = () => [...document.querySelectorAll(".edit-summary-rows dt"
 const reasonItems = () => [...document.querySelectorAll(".publish-reasons-list li")].map(textOf);
 const button = (name: string) => screen.getByRole("button", { name });
 const press = (name: string) => fireEvent.click(button(name));
+
+// A save sends the main fields only when one of them changed.
+const editDescription = () => {
+  const field = screen.getByLabelText(/^(Deskripsi|Description)/);
+  fireEvent.change(field, { target: { value: "Deskripsi baru" } });
+};
 const typeInto = (label: RegExp | string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -674,6 +680,7 @@ describe("the messages of the page in English", () => {
     const patch = () => refusal("competition_close_waits_for_transfer_review");
     await open({}, { patch });
 
+    editDescription();
     press("Save");
 
     const dialog = await screen.findByRole("alertdialog", {
@@ -686,6 +693,7 @@ describe("the messages of the page in English", () => {
     const patch = () => refusal("competition_host_check_pending");
     await open({}, { patch });
 
+    editDescription();
     press("Save");
 
     const dialog = await screen.findByRole("alertdialog", { name: "Draft locked" });
@@ -701,6 +709,7 @@ describe("the messages of the page in English", () => {
     const patch = () => Promise.reject(new TypeError("Failed to fetch"));
     await open({}, { patch });
 
+    editDescription();
     press("Save");
 
     expect(
@@ -1009,6 +1018,7 @@ describe("every refusal in both languages", () => {
     ] as const) {
       await open({ language }, { patch });
 
+      editDescription();
       press(save);
 
       expect(await screen.findByText(sentence)).toBeTruthy();
@@ -1091,6 +1101,7 @@ describe("a sentence any route can send, on the edit page in English", () => {
   it("reads in English when the save is refused", async () => {
     await open({}, { patch: () => refusal("unauthenticated") });
 
+    editDescription();
     press("Save");
 
     expect(

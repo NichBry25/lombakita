@@ -13,6 +13,8 @@ import {
   getCompetitionEligibilityForEditor,
   setCompetitionEligibilityForEditor,
 } from "@/server/competitions/competition-eligibility-service";
+import { readPartEditedAt } from "@/server/competitions/competition-part-edits";
+import { getDb } from "@/server/db/client";
 
 const toErrorResponse = (error: CompetitionEligibilityInputError): Response =>
   NextResponse.json(
@@ -29,8 +31,13 @@ export async function GET(
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
+    const editedAt = await readPartEditedAt(getDb(), {
+      competitionId,
+      part: "eligibility",
+      scopeId: competitionId,
+    });
     const fields = await getCompetitionEligibilityForEditor(session.user.id, competitionId);
-    return NextResponse.json(fields);
+    return NextResponse.json({ ...fields, editedAt });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
     if (error instanceof CompetitionEligibilityInputError) return toErrorResponse(error);

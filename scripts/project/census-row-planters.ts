@@ -579,6 +579,16 @@ const graphProbes: Probe[] = [
       values (${id}, ${fx.competition}, ${fx.bystander}, 'penipuan', 'closed', ${fx.subject}, now())`;
     return { table: "competition_reports", identity: { id } };
   }),
+  probe(["competition_part_edits.editor_user_id"], async (sql, fx) => {
+    const identity = {
+      competition_id: fx.competition,
+      part: "contacts",
+      scope_id: fx.competition,
+    };
+    await sql`insert into competition_part_edits (competition_id, part, scope_id, editor_user_id, edited_at)
+      values (${identity.competition_id}, ${identity.part}, ${identity.scope_id}, ${fx.subject}, now())`;
+    return { table: "competition_part_edits", identity };
+  }),
   probe(["competition_participant_removals.team_id"], async (sql, fx) => {
     const id = await insertParticipantRemoval(sql, fx, { teamId: fx.subjectTeam });
     return { table: "competition_participant_removals", identity: { id } };
