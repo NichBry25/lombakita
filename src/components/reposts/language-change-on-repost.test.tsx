@@ -92,8 +92,8 @@ const jsonResponse = (status: number, body: unknown) =>
   });
 
 const popUp = () => screen.queryByRole("alertdialog");
-const titleOfPopUp = () => popUp()!.querySelector(".modal-title")?.textContent;
-const bodyOfPopUp = () => popUp()!.querySelector(".modal-body")?.textContent;
+const titleOfPopUp = () => popUp()?.querySelector(".modal-title")?.textContent;
+const bodyOfPopUp = () => popUp()?.querySelector(".modal-body")?.textContent;
 const popUpButtonNames = () =>
   Array.from(popUp()!.querySelectorAll("button"), (button) => button.textContent);
 const popUpIsGone = () => waitFor(() => expect(popUp()).toBeNull());

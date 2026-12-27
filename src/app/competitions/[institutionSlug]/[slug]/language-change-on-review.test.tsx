@@ -57,8 +57,8 @@ const spyOnCookieWrites = () => vi.spyOn(document, "cookie", "set");
 let writtenCookie: ReturnType<typeof spyOnCookieWrites>;
 
 const popUp = () => screen.queryByRole("alertdialog");
-const titleOfPopUp = () => popUp()!.querySelector(".modal-title")?.textContent;
-const bodyOfPopUp = () => popUp()!.querySelector(".modal-body")?.textContent;
+const titleOfPopUp = () => popUp()?.querySelector(".modal-title")?.textContent;
+const bodyOfPopUp = () => popUp()?.querySelector(".modal-body")?.textContent;
 const popUpButtonNames = () =>
   Array.from(popUp()!.querySelectorAll("button"), (button) => button.textContent);
 
