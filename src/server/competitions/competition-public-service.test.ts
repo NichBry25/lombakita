@@ -425,6 +425,22 @@ describe("resolveUseSearch — Meili routing (spec §6)", () => {
     expect(resolveUseSearch({ q: "!@#$" }, true)).toBe(false);
   });
 
+  it("forces DB path for a query with a listed word", () => {
+    expect(resolveUseSearch({ q: "debate" }, true)).toBe(false);
+    expect(resolveUseSearch({ q: "lomba debat" }, true)).toBe(false);
+  });
+
+  it("uses search for general words and for words that are not listed", () => {
+    expect(resolveUseSearch({ q: "lomba" }, true)).toBe(true);
+    expect(resolveUseSearch({ q: "lomba robot" }, true)).toBe(true);
+  });
+
+  it("uses search for a listed word in a query of 9 words", () => {
+    const nineWords = "debate satu dua tiga empat lima enam tujuh delapan";
+
+    expect(resolveUseSearch({ q: nineWords }, true)).toBe(true);
+  });
+
   it("uses search for a query that has at least one letter or digit", () => {
     expect(resolveUseSearch({ q: "a" }, true)).toBe(true);
     expect(resolveUseSearch({ q: "2026" }, true)).toBe(true);
@@ -768,7 +784,7 @@ describe("F15 — deadline filter on Meilisearch path", () => {
     // by the literal ILIKE fallthrough.
     const liveRow = makeRow({ id: "live_id", title: "National Business Case Competition" });
     const db = makeMeiliThenDbMock([], [liveRow], 1);
-    const result = await listPublicCompetitions({ q: "business case" }, db);
+    const result = await listPublicCompetitions({ q: "competition" }, db);
 
     expect(result.meta.searchEngine).toBe("db");
     expect(result.meta.total).toBe(1);

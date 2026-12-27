@@ -54,6 +54,14 @@ import {
   type CompetitionIndexDocument,
 } from "@/server/search/competition-index";
 import { isCompetitionTopic } from "@/lib/competitions/topics";
+import {
+  hasSearchableQuery,
+  isExpandedQuery,
+  readSearchTerms,
+  requiredSearchTerms,
+  splitSearchWords,
+  type SearchTerm,
+} from "@/lib/competitions/search-word-groups";
 import { parseAudienceFilterParam } from "@/lib/competitions/audiences";
 import { isCompetitionLocation } from "@/lib/competitions/locations";
 import {
@@ -346,9 +354,9 @@ export type PublicListingSort = "deadline_asc" | "deadline_desc" | "created_desc
 
 export type PublicListingFilters = {
   q?: string;
-  // Set by the program-facing search and never read from a request address: each word of q must
-  // match on its own, and the description of a repost, which that answer hides, matches whole words
-  // of letters only.
+  // Set by the program-facing search and never read from a request address: each term of q must
+  // match on its own, apart from a general word beside another one, and the description of a repost,
+  // which that answer hides, matches whole words of letters only.
   textMatch?: "by_word";
   // Topic tokens, in the order picked. A competition matches when it carries any of them. Anything
   // unknown is dropped.
@@ -699,21 +707,16 @@ const buildListingAudienceCondition = (filters: PublicListingFilters): SQL | und
   return anyCabangMeets(arrayOverlaps(competitionCategories.audience, [...levels, "umum"]));
 };
 
-// A query with no letters or digits (e.g. only punctuation like ";") carries no searchable
-// term. Meilisearch normalizes it to an empty query and runs a placeholder search that returns
-// the entire catalog — so such queries must never reach the search path, and must match no
-// competition on the DB path.
-const hasSearchableQuery = (q: string | undefined): boolean =>
-  Boolean(q && /[\p{L}\p{N}]/u.test(q));
-
 // Meili routing (spec §6): the index lacks registrationStartAt, team-size, location, audience and
 // fee fields, so an active status, a narrowed team range, a location, a narrowing audience or a fee
 // filter forces the DB path to avoid partial filtering + count drift.
-// A token-less query is also kept off the search path (it would placeholder-match everything).
+// A token-less query is also kept off the search path (it would placeholder-match everything), and
+// so is a query with a listed word, because the index holds no word list.
 export const resolveUseSearch = (filters: PublicListingFilters, meiliAvailable: boolean): boolean =>
   // The search engine also matches the beginning of a word in a repost's description.
   filters.textMatch !== "by_word" &&
   hasSearchableQuery(filters.q) &&
+  !isExpandedQuery(filters.q ?? "") &&
   meiliAvailable &&
   !filters.status &&
   !isTeamRangeNarrowed(readTeamRange(filters)) &&
@@ -765,30 +768,33 @@ const buildTextCondition = (term: string): SQL => {
   );
 };
 
-// A control character separates words too, because Postgres text cannot hold a NUL.
-const WORD_SEPARATOR_PATTERN = /[\s\p{Cc}]+/u;
-
 const WORD_PART_SEPARATOR_PATTERN = /[^\p{L}\p{N}]+/u;
 
 // In a repost's hidden descriptions a digit and a part of a word never match, so a phone number or a
 // link cannot be found piece by piece, and a caller can still test a whole word of letters.
 const LETTERS_ONLY_PATTERN = /^\p{L}+$/u;
 
-// The word holds letters only, so it carries no regular expression syntax.
-const buildWholeWordCondition = (column: AnyColumn, word: string): SQL =>
-  sql`${column} ~* ${`\\m${word}\\M`}`;
+// The pattern is a word of letters only, or a choice between words of the word list, so no typed
+// text reaches it as regular expression syntax.
+const buildWholeWordCondition = (column: AnyColumn, pattern: string): SQL =>
+  sql`${column} ~* ${`\\m${pattern}\\M`}`;
+
+// True when one hidden description of a repost meets the condition: the row's while the values stand
+// there, or one cabang's.
+const anyRepostDescriptionMeets = (conditionOn: (description: AnyColumn) => SQL): SQL =>
+  or(
+    and(valuesStandOnRepostRowSql, conditionOn(competitions.description)),
+    anyCabangMeets(conditionOn(competitionCategories.description)),
+  )!;
 
 // Undefined when the word holds a number, which leaves the descriptions out for that word. All parts
-// of the word stand in one text: the row's while the values stand there, or one cabang's.
+// of the word stand in one text.
 const buildRepostDescriptionCondition = (word: string): SQL | undefined => {
   const parts = word.split(WORD_PART_SEPARATOR_PATTERN).filter(Boolean);
   if (!parts.every((part) => LETTERS_ONLY_PATTERN.test(part))) return undefined;
   const everyPartStandsIn = (column: AnyColumn): SQL =>
     and(...parts.map((part) => buildWholeWordCondition(column, part)))!;
-  return or(
-    and(valuesStandOnRepostRowSql, everyPartStandsIn(competitions.description)),
-    anyCabangMeets(everyPartStandsIn(competitionCategories.description)),
-  );
+  return anyRepostDescriptionMeets(everyPartStandsIn);
 };
 
 const buildWordCondition = (word: string): SQL => {
@@ -806,9 +812,43 @@ const buildWordCondition = (word: string): SQL => {
   );
 };
 
-const buildEveryWordCondition = (q: string): SQL => {
-  const words = q.split(WORD_SEPARATOR_PATTERN).filter(hasSearchableQuery);
-  return and(...words.map(buildWordCondition))!;
+// Any of the words as a whole word, in the fields that buildWordCondition reads.
+const buildOtherWordsCondition = (otherWords: readonly string[]): SQL => {
+  const anyOfTheWords = `(?:${otherWords.join("|")})`;
+  const standsIn = (column: AnyColumn): SQL => buildWholeWordCondition(column, anyOfTheWords);
+  const titleMatches = standsIn(competitions.title);
+  const anyCabangTitleMatches = anyCabangMeets(standsIn(competitionCategories.title));
+  return forEitherChannel(
+    or(titleMatches, anyCabangTitleMatches, standsIn(competitions.description))!,
+    or(
+      titleMatches,
+      anyCabangTitleMatches,
+      standsIn(competitions.organizerDisplayName),
+      anyRepostDescriptionMeets(standsIn),
+    )!,
+  );
+};
+
+// Each typed word matches by itself, so the words of a term of several words may stand apart.
+const buildTermCondition = ({ typed, otherWords }: SearchTerm): SQL => {
+  const typedWordConditions = splitSearchWords(typed).map(buildWordCondition);
+  const everyTypedWordMatches = and(...typedWordConditions)!;
+  if (otherWords.length === 0) return everyTypedWordMatches;
+  return or(everyTypedWordMatches, buildOtherWordsCondition(otherWords))!;
+};
+
+const buildEveryTermCondition = (q: string): SQL => {
+  const terms = readSearchTerms(q);
+  return and(...requiredSearchTerms(terms).map(buildTermCondition))!;
+};
+
+// The search for programs asks for every term. The search of the site asks for the whole typed
+// text, and a query with a listed word is also matched term by term.
+const buildQueryCondition = (q: string, textMatch: PublicListingFilters["textMatch"]): SQL => {
+  if (textMatch === "by_word") return buildEveryTermCondition(q);
+  const wholeTextMatches = buildTextCondition(containsPattern(q.trim()));
+  if (!isExpandedQuery(q)) return wholeTextMatches;
+  return or(wholeTextMatches, buildEveryTermCondition(q))!;
 };
 
 const buildDbWhere = (filters: PublicListingFilters) => {
@@ -816,11 +856,7 @@ const buildDbWhere = (filters: PublicListingFilters) => {
 
   if (filters.q?.trim()) {
     if (hasSearchableQuery(filters.q)) {
-      const textCondition =
-        filters.textMatch === "by_word"
-          ? buildEveryWordCondition(filters.q)
-          : buildTextCondition(containsPattern(filters.q.trim()));
-      conditions.push(textCondition);
+      conditions.push(buildQueryCondition(filters.q, filters.textMatch));
     } else {
       // Token-less query (punctuation/symbols only) cannot match any competition.
       conditions.push(sql`false`);

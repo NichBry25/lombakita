@@ -1,0 +1,152 @@
+// The words a competition search reads as meaning the same in Indonesian and English. The words of a
+// group are written in small letters and hold letters and spaces only, because a database search
+// matches them as a pattern.
+
+// Every listing is a competition, so these words say nothing about which one is looked for.
+export const GENERAL_SEARCH_WORDS: readonly string[] = [
+  "competition",
+  "competitions",
+  "contest",
+  "lomba",
+  "kompetisi",
+  "perlombaan",
+];
+
+export const SEARCH_WORD_GROUPS: readonly (readonly string[])[] = [
+  ["debate", "debat"],
+  ["essay", "essays", "esai"],
+  ["scientific paper", "scientific writing", "paper", "karya tulis ilmiah", "karya tulis", "kti"],
+  ["olympiad", "olimpiade"],
+  ["quiz", "quizzes", "quiz bowl", "kuis", "cerdas cermat"],
+  ["speech", "public speaking", "pidato"],
+  ["storytelling", "bercerita", "mendongeng"],
+  ["poetry", "poem", "puisi"],
+  ["short story", "cerpen", "cerita pendek"],
+  ["writing", "menulis", "penulisan"],
+  ["singing", "menyanyi"],
+  ["dance", "dancing", "tari", "menari"],
+  ["music", "musik"],
+  ["photography", "photo", "fotografi", "foto"],
+  ["drawing", "menggambar"],
+  ["painting", "melukis"],
+  ["animation", "animasi"],
+  ["design", "desain"],
+  ["digital art", "seni digital"],
+  ["performing arts", "seni pertunjukan"],
+  ["infographic", "infographics", "infografis"],
+  ["business", "bisnis"],
+  ["business plan", "rencana bisnis"],
+  ["business case", "kasus bisnis", "studi kasus"],
+  ["entrepreneurship", "kewirausahaan"],
+  ["marketing", "pemasaran"],
+  ["finance", "keuangan"],
+  ["accounting", "akuntansi"],
+  ["economics", "ekonomi"],
+  ["law", "hukum"],
+  ["engineering", "teknik"],
+  ["programming", "pemrograman"],
+  ["product management", "manajemen produk"],
+  ["research", "riset", "penelitian"],
+  ["innovation", "inovasi"],
+  ["science", "sains"],
+  ["math", "maths", "mathematics", "matematika"],
+  ["physics", "fisika"],
+  ["chemistry", "kimia"],
+  ["biology", "biologi"],
+  ["health", "kesehatan"],
+  ["robotics", "robotik", "robotika"],
+  ["sports", "olahraga"],
+  ["chess", "catur"],
+  ["religious", "keagamaan"],
+  ["presentation", "presentasi"],
+  ["student", "students", "siswa", "pelajar", "mahasiswa"],
+  ["school", "sekolah"],
+  ["university", "universitas", "kampus"],
+  ["national", "nasional"],
+  ["international", "internasional"],
+  ["free", "gratis"],
+  ["online", "daring"],
+];
+
+export type SearchTerm = {
+  typed: string;
+  // The words of the term's group that differ from the typed text, none when it stands in no group.
+  otherWords: readonly string[];
+  isGeneral: boolean;
+};
+
+// Each term adds conditions to the database query, and the search of the site takes any number of
+// words.
+const MAX_EXPANDED_WORD_COUNT = 8;
+
+// A control character separates words too, because Postgres text cannot hold a NUL.
+const WORD_SEPARATOR_PATTERN = /[\s\p{Cc}]+/u;
+
+const SIGNS_AT_WORD_ENDS_PATTERN = /^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu;
+
+const groupByListedTerm = new Map(
+  SEARCH_WORD_GROUPS.flatMap((group) => group.map((listedTerm) => [listedTerm, group] as const)),
+);
+
+const LONGEST_LISTED_TERM_WORD_COUNT = Math.max(
+  ...[...groupByListedTerm.keys()].map((listedTerm) => listedTerm.split(" ").length),
+);
+
+// A query with no letters or digits (e.g. only punctuation like ";") carries no searchable
+// term. Meilisearch normalizes it to an empty query and runs a placeholder search that returns
+// the entire catalog — so such queries must never reach the search path, and must match no
+// competition on the DB path.
+export const hasSearchableQuery = (q: string | undefined): boolean =>
+  Boolean(q && /[\p{L}\p{N}]/u.test(q));
+
+/** The words of a typed query, without the pieces that hold no letter and no digit. */
+export const splitSearchWords = (query: string): string[] =>
+  query.split(WORD_SEPARATOR_PATTERN).filter(hasSearchableQuery);
+
+const toComparedWord = (typedWord: string): string =>
+  typedWord.toLowerCase().replace(SIGNS_AT_WORD_ENDS_PATTERN, "");
+
+// The number of words in the longest listed term that begins at `start`, one when none does.
+const readTermWordCount = (comparedWords: readonly string[], start: number): number => {
+  const wordsLeft = comparedWords.length - start;
+  const longestPossible = Math.min(LONGEST_LISTED_TERM_WORD_COUNT, wordsLeft);
+  for (let wordCount = longestPossible; wordCount > 1; wordCount -= 1) {
+    const candidate = comparedWords.slice(start, start + wordCount).join(" ");
+    if (groupByListedTerm.has(candidate)) return wordCount;
+  }
+  return 1;
+};
+
+/**
+ * The terms of a typed query in order: a listed term of several words is one term, and every other
+ * word is its own. A query of too many words to expand gives each word alone, with no other words.
+ */
+export const readSearchTerms = (query: string): SearchTerm[] => {
+  const typedWords = splitSearchWords(query);
+  const comparedWords = typedWords.map(toComparedWord);
+  const isExpandable = typedWords.length <= MAX_EXPANDED_WORD_COUNT;
+
+  const terms: SearchTerm[] = [];
+  let start = 0;
+  while (start < typedWords.length) {
+    const wordCount = isExpandable ? readTermWordCount(comparedWords, start) : 1;
+    const typed = typedWords.slice(start, start + wordCount).join(" ");
+    const compared = comparedWords.slice(start, start + wordCount).join(" ");
+    const group = isExpandable ? (groupByListedTerm.get(compared) ?? []) : [];
+    const otherWords = group.filter((word) => word !== typed.toLowerCase());
+    const isGeneral = GENERAL_SEARCH_WORDS.includes(compared);
+    terms.push({ typed, otherWords, isGeneral });
+    start += wordCount;
+  }
+  return terms;
+};
+
+/** True when a term of the query is also found by the other words of its group. */
+export const isExpandedQuery = (query: string): boolean =>
+  readSearchTerms(query).some((term) => term.otherWords.length > 0);
+
+/** The terms without the general words, or all of them when the query holds only general words. */
+export const requiredSearchTerms = (terms: readonly SearchTerm[]): readonly SearchTerm[] => {
+  const specificTerms = terms.filter((term) => !term.isGeneral);
+  return specificTerms.length > 0 ? specificTerms : terms;
+};
