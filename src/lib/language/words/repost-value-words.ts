@@ -233,7 +233,7 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       website_not_public:
         "The website link must be a public web address that starts with http:// or https://.",
       post_as_fixed: `"${REPOST_FORM_WORDS.en.fields.postAsLabel}" cannot be changed after the repost is live.`,
-      address_just_taken: "The address of this repost was just taken. Try to save again.",
+      address_just_taken: "The address of this repost was just taken. Try saving again.",
       address_taken_in_institution:
         "The address of the competition is not available in this institution.",
       field_staff_only: "Only Lombakita staff can change this field.",
@@ -255,8 +255,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       proof_type_missing: REPOST_CLAIM_WORDS.en.missing.method,
       claim_action_missing: "Choose an action.",
       claim_target_missing: REPOST_CLAIM_WORDS.en.missing.target,
-      email_missing: "An email is required.",
-      email_not_valid: "The email is not valid.",
+      email_missing: "Enter an email address.",
+      email_not_valid: "The email address is not valid.",
       request_reason_missing: "A reason is required.",
       takedown_scope_missing: COMPETITION_REQUEST_WORDS.en.takedown.scopeMissing,
       takedown_reason_missing: "A reason for the takedown is required.",
@@ -289,8 +289,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
         limit === 1 ? "Max. 1 fee period." : `Max. ${limit} fee periods.`,
     },
     fieldNames: {
-      caption: "Text of the post",
-      websiteUrl: "Website link",
+      caption: "Post caption",
+      websiteUrl: "Competition website link",
       reason: "Reason",
       requesterEmail: "Email",
       note: "Note",

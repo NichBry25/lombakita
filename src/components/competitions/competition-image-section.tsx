@@ -95,13 +95,9 @@ export function CompetitionImageSection({
     if (!grantResponse.ok) {
       setError(
         (
-          await toRefusal(
-            grantResponse,
-            words.uploadFallback,
-            undefined,
-            hostedFileRefusals,
-            language,
-          )
+          await toRefusal(grantResponse, words.uploadFallback, language, {
+            surfaceWords: hostedFileRefusals,
+          })
         ).message,
       );
       return null;
@@ -125,13 +121,9 @@ export function CompetitionImageSection({
     if (!attachResponse.ok) {
       setError(
         (
-          await toRefusal(
-            attachResponse,
-            words.uploadFallback,
-            undefined,
-            hostedFileRefusals,
-            language,
-          )
+          await toRefusal(attachResponse, words.uploadFallback, language, {
+            surfaceWords: hostedFileRefusals,
+          })
         ).message,
       );
       return null;
@@ -199,13 +191,9 @@ export function CompetitionImageSection({
       if (!response.ok) {
         setError(
           (
-            await toRefusal(
-              response,
-              words.reorderFallback,
-              undefined,
-              hostedFileRefusals,
-              language,
-            )
+            await toRefusal(response, words.reorderFallback, language, {
+              surfaceWords: hostedFileRefusals,
+            })
           ).message,
         );
         return;
@@ -226,13 +214,9 @@ export function CompetitionImageSection({
         jsonRequest("DELETE"),
       );
       if (!response.ok) {
-        const refusal = await toRefusal(
-          response,
-          words.removeFallback,
-          undefined,
-          hostedFileRefusals,
-          language,
-        );
+        const refusal = await toRefusal(response, words.removeFallback, language, {
+          surfaceWords: hostedFileRefusals,
+        });
         return { ok: false, message: refusal.message };
       }
     } catch {

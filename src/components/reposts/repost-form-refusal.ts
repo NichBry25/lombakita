@@ -297,10 +297,12 @@ const toFieldErrors = (
 export const toRefusal = async (
   response: Response,
   fallback: string,
-  // How many cabang the form holds, so a refused publish numbers the cabang it names.
-  cabangCount = 1,
-  surfaceWords = NO_SURFACE_WORDS,
   language: AppLanguage,
+  // cabangCount is how many cabang the form holds, so a refused publish numbers the cabang it names.
+  {
+    cabangCount = 1,
+    surfaceWords = NO_SURFACE_WORDS,
+  }: { cabangCount?: number; surfaceWords?: SurfaceRefusalWords } = {},
 ): Promise<Refusal> => {
   const words = wordsIn(REPOST_REFUSAL_WORDS, language);
   const payload = await readRefusalPayload(response);

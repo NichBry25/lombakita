@@ -465,7 +465,7 @@ describe("a claim that a new try cannot change", () => {
 
   const UPLOAD_REFUSALS: Array<[string, string]> = [
     ["repost_claim_not_open", "This claim has already been decided."],
-    ["repost_claim_document_limit", "A claim can have at most 3 documents."],
+    ["repost_claim_document_limit", "Max. 3 documents per claim."],
   ];
 
   it.each(UPLOAD_REFUSALS)("says %s when a document is uploaded", async (code, english) => {

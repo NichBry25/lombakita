@@ -473,7 +473,7 @@ describe("the actions of the claim queue on an English page", () => {
 
     await waitFor(() =>
       expect(within(dialog).getByRole("alert").textContent).toContain(
-        "This link is already used by competition information that its organizer has claimed.",
+        "This link is already used by competition info that its organizer has claimed.",
       ),
     );
   });
@@ -562,7 +562,7 @@ const REFUSALS: [string, Receiver, string, string][] = [
     "repost_claim_takedown_final",
     "overturn",
     "Repost ini diturunkan atas permintaan. Klaim pertama hanya bisa dipertahankan atau ditolak.",
-    "This repost was taken down on request. The first claim can only be kept or rejected.",
+    "This repost was taken down on request, so the first claim cannot be canceled. You can only keep it.",
   ],
   [
     "host_trust_removed",

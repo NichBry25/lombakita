@@ -103,28 +103,28 @@ const DETAILED: Row[] = [
     "deidentify_sole_institution_has_open_invitation",
     { institutionSlugs: ["hadiah-pasti"] },
     "Institusi yang hanya dikelola akun ini masih punya undangan terbuka: hadiah-pasti. Batalkan undangannya dulu.",
-    "An institution that only this account runs still has open invitations: hadiah-pasti. Cancel them first.",
+    "An institution that only this account runs still has open invitations: hadiah-pasti. Cancel the invitations first.",
   ],
   [
     "open invitations of two institutions",
     "deidentify_sole_institution_has_open_invitation",
     { institutionSlugs: ["hadiah-pasti", "lomba-budi"] },
     "Institusi yang hanya dikelola akun ini masih punya undangan terbuka: hadiah-pasti, lomba-budi. Batalkan undangannya dulu.",
-    "Institutions that only this account runs still have open invitations: hadiah-pasti, lomba-budi. Cancel them first.",
+    "Institutions that only this account runs still have open invitations: hadiah-pasti, lomba-budi. Cancel the invitations first.",
   ],
   [
     "a proof that waits",
     "deidentify_sole_institution_has_transfer_awaiting_review",
     { institutionSlugs: ["hadiah-pasti"] },
     "Institusi yang hanya dikelola akun ini masih punya bukti transfer yang menunggu pemeriksaan: hadiah-pasti. Periksa buktinya dulu.",
-    "An institution that only this account runs still has proofs of transfer that are waiting for a check: hadiah-pasti. Check them first.",
+    "An institution that only this account runs still has proofs of transfer that are waiting for a check: hadiah-pasti. Check the proofs first.",
   ],
   [
     "an open payment",
     "deidentify_sole_institution_has_open_payment",
     { institutionSlugs: ["hadiah-pasti"] },
     "Institusi yang hanya dikelola akun ini masih punya pembayaran peserta yang belum selesai: hadiah-pasti. Tunggu sampai batas waktunya lewat atau pembayarannya selesai.",
-    "An institution that only this account runs still has participant payments that are not finished: hadiah-pasti. Wait until their deadline passes or they are finished.",
+    "An institution that only this account runs still has participant payments that are not finished: hadiah-pasti. Wait until each payment is finished or its deadline passes.",
   ],
   [
     "an institution named after the username",
@@ -165,15 +165,15 @@ const UNDETAILED: [code: string, english: string][] = [
   ],
   [
     "deidentify_sole_institution_has_open_invitation",
-    "An institution that only this account runs still has open invitations. Cancel them first.",
+    "An institution that only this account runs still has open invitations. Cancel the invitations first.",
   ],
   [
     "deidentify_sole_institution_has_transfer_awaiting_review",
-    "An institution that only this account runs still has proofs of transfer that are waiting for a check. Check them first.",
+    "An institution that only this account runs still has proofs of transfer that are waiting for a check. Check the proofs first.",
   ],
   [
     "deidentify_sole_institution_has_open_payment",
-    "An institution that only this account runs still has participant payments that are not finished. Wait until their deadline passes or they are finished.",
+    "An institution that only this account runs still has participant payments that are not finished. Wait until each payment is finished or its deadline passes.",
   ],
   [
     "deidentify_institution_named_after_username",

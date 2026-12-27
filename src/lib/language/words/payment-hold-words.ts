@@ -210,7 +210,7 @@ export const PAYMENT_HOLD_WORDS: WordsByLanguage<PaymentHoldWords> = {
         manual_proof_not_voidable:
           "This proof of transfer can no longer be voided. Reload the page to see the latest status.",
         payment_proof_own_place:
-          "You cannot void the proof of transfer for your own registration. Ask another Lombakita staff member to do it.",
+          "You cannot void this proof of transfer because you are part of this registration or sent a proof for it. Ask another Lombakita staff member to do it.",
         operator_actor_is_target: "You cannot handle a payment that you made yourself.",
         operator_actor_conflicted:
           STAFF_INSTITUTION_WORDS.en.list.rename.refusals.operator_actor_conflicted,

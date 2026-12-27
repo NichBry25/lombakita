@@ -141,7 +141,7 @@ const REFUSALS: ReadonlyArray<readonly [ParticipantRemovalErrorCode, string, str
   [
     "team_removal_captain_payment_open",
     "Selesaikan pembayaran tim terlebih dahulu, atau hapus seluruh tim.",
-    "Finish the team's payment first, or remove the whole team.",
+    "The team's payment must be verified before you can remove this participant. You can also remove the whole team.",
   ],
   [
     "team_removal_new_captain_required",
@@ -211,16 +211,16 @@ describe("every refusal in both languages", () => {
     },
   );
 
-  it.each(["id", "en"] as const)(
-    "keeps in %s the server's sentence of a code without a sentence",
-    async (language) => {
-      refuseWith({ code: "forbidden", message: "Kalimat dari server." });
+  it.each([
+    ["id", "Anda tidak punya akses untuk tindakan ini."],
+    ["en", "You do not have access to this action."],
+  ] as const)("says in %s the shared sentence of a shared code", async (language, sentence) => {
+    refuseWith({ code: "forbidden", message: "Kalimat dari server." });
 
-      sendRemoval(language);
+    sendRemoval(language);
 
-      expect(await screen.findByText("Kalimat dari server.")).toBeTruthy();
-    },
-  );
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
 
   it.each([
     ["id", "Peserta gagal dihapus. Muat ulang halaman lalu coba lagi."],

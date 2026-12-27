@@ -199,7 +199,7 @@ const SAVE_REFUSALS_EN: BranchSaveRefusals = {
     branches_missing: "A competition needs at least one branch.",
     free_wave_price: "The price of every fee period must be more than Rp0.",
     wave_end_not_before_close:
-      "The end date of a fee period must be before the date registration for the branch closes.",
+      "The end date of a fee period must be before the branch's registration closing date.",
     group_link_missing: "Enter the address of the group link.",
     group_link_hidden_characters: "The group link holds hidden characters. Type the link again.",
     group_link_note_not_one_line: "The group link description must be on one line.",
@@ -216,7 +216,7 @@ const SAVE_REFUSALS_EN: BranchSaveRefusals = {
   },
   limitedReasons: {
     team_size_below_minimum: (limit) =>
-      `In team mode, the minimum team members must be at least ${limit}.`,
+      `In team mode, set the minimum team members to ${limit} or more.`,
     too_many_group_links: (limit) =>
       limit === 1 ? "Max. 1 group link per branch." : `Max. ${limit} group links per branch.`,
   },

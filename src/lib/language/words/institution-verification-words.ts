@@ -342,7 +342,7 @@ export const INSTITUTION_VERIFICATION_WORDS: WordsByLanguage<InstitutionVerifica
       tickRemovedRename: "The institution name was changed.",
       tickRemovedWebsiteDuringProof: "The website was changed while a name proof was running.",
       tickRemovedRenameDuringProof:
-        "The workspace name was changed while a name proof was running.",
+        "The institution name was changed while a name proof was running.",
       tickRemovedNameProof: "The name proof was not sent within 28 days.",
       addressChanged: "The institution address was changed.",
       tickEarnedByOrganizationEmail: "The checkmark was earned through an organization email.",

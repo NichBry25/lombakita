@@ -101,13 +101,9 @@ export const uploadReadingDocument = async (
   );
   if (!grantResponse.ok) {
     const { hostedFileRefusals } = wordsIn(BRANCH_EDITOR_WORDS, language);
-    const refusal = await toRefusal(
-      grantResponse,
-      documentUploadFailed,
-      undefined,
-      hostedFileRefusals,
-      language,
-    );
+    const refusal = await toRefusal(grantResponse, documentUploadFailed, language, {
+      surfaceWords: hostedFileRefusals,
+    });
     return { refusal: refusal.message };
   }
   const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
@@ -140,7 +136,9 @@ export async function requestReading<Result>(
   if (!response.ok) {
     const fallback = wordsIn(REPOST_REFUSAL_WORDS, language).refusals.repost_reading_failed;
     const { hostedFileRefusals } = wordsIn(BRANCH_EDITOR_WORDS, language);
-    const refusal = await toRefusal(response, fallback, undefined, hostedFileRefusals, language);
+    const refusal = await toRefusal(response, fallback, language, {
+      surfaceWords: hostedFileRefusals,
+    });
     return { refusal: refusal.message, fieldErrors: refusal.fieldErrors };
   }
   return { value: (await response.json()) as Result };

@@ -148,7 +148,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       operator_actor_suspended: "Your account is suspended by Lombakita staff.",
     },
     serverWorded: {
-      repost_not_published: "Only a published repost can be taken down.",
+      repost_not_published: "Only a live repost can be taken down.",
       repost_post_as_refused: "You cannot post in the name of this institution.",
       repost_image_not_found: "The image was not found.",
       repost_not_hosted: "The repost was not found.",
@@ -159,7 +159,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       repost_claim_target_invalid: "You cannot move the competition to this institution.",
       repost_claim_open_exists: "You already have a claim waiting for this competition.",
       repost_claim_not_open: "This claim has already been decided.",
-      repost_claim_document_limit: "A claim can have at most 3 documents.",
+      repost_claim_document_limit: "Max. 3 documents per claim.",
     },
     draftOnly: {
       delete: "Only a draft can be deleted.",
@@ -168,10 +168,9 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     removedLinkReasons: {
       organizer_request: "This link was taken down before at the organizer's request.",
       open_request:
-        "This link is already used by competition information that its organizer is asking to have taken down.",
-      claimed:
-        "This link is already used by competition information that its organizer has claimed.",
-      staff: "This link is already used by competition information that Lombakita staff took down.",
+        "This link is already used by competition info that its organizer is asking to have taken down.",
+      claimed: "This link is already used by competition info that its organizer has claimed.",
+      staff: "This link is already used by competition info that Lombakita staff took down.",
     },
     accountRefusals: {
       repost_email_not_confirmed: "Confirm your email first before you add a competition.",

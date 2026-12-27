@@ -322,7 +322,7 @@ describe("taking down and deleting in English", () => {
     expect(dialog().getByText("Take down this repost?")).toBeTruthy();
     expect(
       dialog().getByText(
-        "This competition information disappears from Lombakita and cannot be published again.",
+        "This competition info disappears from Lombakita and cannot be published again.",
       ),
     ).toBeTruthy();
     expect(dialog().getByRole("button", { name: "Go back" })).toBeTruthy();
@@ -714,7 +714,7 @@ describe("a refusal that a new try cannot change", () => {
 
   it.each([
     ["id", "Kalimat dari server."],
-    ["en", "Only a published repost can be taken down."],
+    ["en", "Only a live repost can be taken down."],
   ] as const)("says why a repost cannot be taken down in %s", async (language, sentence) => {
     await takeDownAgainst(language, "repost_not_published");
 

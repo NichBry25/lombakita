@@ -5,6 +5,7 @@ import type { InstitutionVerificationStatus } from "@/server/db/schema";
 import type { TickPath } from "@/server/institution-verification/tick-transition";
 import type { WordsByLanguage } from "../words";
 import { COMPETITION_REFUSAL_WORDS } from "./competition-refusal-words";
+import { DELETED_ACCOUNT_WORDS } from "./deleted-account-words";
 import { ORGANIZATION_EMAIL_WORDS } from "./organization-email-words";
 import { REPOST_REFUSAL_WORDS } from "./repost-refusal-words";
 import { SHARED_REFUSAL_WORDS } from "./shared-refusal-words";
@@ -309,7 +310,7 @@ export const STAFF_INSTITUTION_WORDS: WordsByLanguage<StaffInstitutionWords> = {
       reloadButton: "Muat ulang",
       listName: "Penghapusan peserta",
       loadMoreButton: "Muat lebih banyak",
-      deletedAccount: "Akun dihapus",
+      deletedAccount: DELETED_ACCOUNT_WORDS.id.name,
       scopes: { participant: "Peserta", team_member: "Anggota tim", team: "Seluruh tim" },
       facts: {
         organizer: "Penyelenggara",
@@ -513,7 +514,7 @@ export const STAFF_INSTITUTION_WORDS: WordsByLanguage<StaffInstitutionWords> = {
       reloadButton: "Reload",
       listName: "Participant removals",
       loadMoreButton: "Load more",
-      deletedAccount: "Deleted account",
+      deletedAccount: DELETED_ACCOUNT_WORDS.en.name,
       scopes: { participant: "Participant", team_member: "Team member", team: "Whole team" },
       facts: {
         organizer: "Organizer",

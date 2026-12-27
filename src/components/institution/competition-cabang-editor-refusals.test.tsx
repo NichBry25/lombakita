@@ -291,7 +291,7 @@ const REASON_ROWS: ReasonRow[] = [
   [
     "wave_end_not_before_close",
     "categories.0.feeWaves.0.endsOn",
-    "The end date of a fee period must be before the date registration for the branch closes.",
+    "The end date of a fee period must be before the branch's registration closing date.",
   ],
   [
     "wave_end_after_close",
@@ -301,7 +301,7 @@ const REASON_ROWS: ReasonRow[] = [
   [
     "team_size_below_minimum",
     "categories.0.minTeamSize",
-    "In team mode, the minimum team members must be at least 2.",
+    "In team mode, set the minimum team members to 2 or more.",
     INVALID,
     2,
   ],

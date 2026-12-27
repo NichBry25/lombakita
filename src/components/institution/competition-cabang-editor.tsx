@@ -218,7 +218,9 @@ export const CompetitionCabangEditor = ({
       if (!response.ok) {
         const { saveFallback } = wordingFor(shown.length, language);
         const { saveRefusals } = wordsIn(BRANCH_EDITOR_WORDS, language);
-        const refusal = await toRefusal(response, saveFallback, undefined, saveRefusals, language);
+        const refusal = await toRefusal(response, saveFallback, language, {
+          surfaceWords: saveRefusals,
+        });
         setErrors(refusal.fieldErrors);
         return { ok: false, errorMessage: refusal.message };
       }

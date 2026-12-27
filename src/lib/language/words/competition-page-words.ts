@@ -4,7 +4,6 @@ import {
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
 import { COMPETITION_HOST_CANNOT_JOIN_MESSAGE } from "@/lib/errors/error-copy";
-import { DEIDENTIFIED_DISPLAY_NAME } from "@/server/accounts/deidentified-identity";
 import type { WordsByLanguage } from "../words";
 
 type CompetitionPageWords = {
@@ -81,7 +80,6 @@ type CompetitionPageWords = {
   winnerTeamName: (teamName: string) => string;
   reviewsHeading: string;
   reviewWriterWithoutName: string;
-  deletedReviewWriter: string;
   allReviews: string;
   reviewCount: (count: number) => string;
   seeAllReviews: (count: number) => string;
@@ -174,7 +172,6 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     winnerTeamName: (teamName) => `Anggota tim ${teamName}`,
     reviewsHeading: "Ulasan",
     reviewWriterWithoutName: "Peserta",
-    deletedReviewWriter: DEIDENTIFIED_DISPLAY_NAME,
     allReviews: "Semua ulasan",
     reviewCount: (count) => `${count} ulasan`,
     seeAllReviews: (count) => `Lihat semua ulasan (${count})`,
@@ -268,7 +265,6 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     winnerTeamName: (teamName) => `Members of team ${teamName}`,
     reviewsHeading: "Reviews",
     reviewWriterWithoutName: "Participant",
-    deletedReviewWriter: "Deleted account",
     allReviews: "All reviews",
     reviewCount: (count) => (count === 1 ? "1 review" : `${count} reviews`),
     seeAllReviews: (count) => `See all reviews (${count})`,

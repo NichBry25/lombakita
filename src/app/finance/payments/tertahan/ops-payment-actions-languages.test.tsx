@@ -318,7 +318,7 @@ const REFUSALS: [string, string, string][] = [
   [
     "payment_proof_own_place",
     "Anda tidak dapat membatalkan bukti transfer untuk pendaftaran Anda sendiri. Minta staf Lombakita lain untuk melakukannya.",
-    "You cannot void the proof of transfer for your own registration. Ask another Lombakita staff member to do it.",
+    "You cannot void this proof of transfer because you are part of this registration or sent a proof for it. Ask another Lombakita staff member to do it.",
   ],
   [
     "operator_actor_is_target",

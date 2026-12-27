@@ -460,7 +460,7 @@ describe("the actions of the takedown queue on an English page", () => {
 
     await waitFor(() =>
       expect(within(dialog).getByRole("alert").textContent).toContain(
-        "This link is already used by competition information that its organizer has claimed.",
+        "This link is already used by competition info that its organizer has claimed.",
       ),
     );
   });

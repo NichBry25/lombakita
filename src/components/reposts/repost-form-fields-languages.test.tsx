@@ -115,9 +115,7 @@ describe("the fields of a repost in English", () => {
     renderSection({ sourcePlatform: "other" }, { areSourceFieldsLocked: true });
 
     expect(
-      screen.getByText(
-        "These fields are locked while there is a claim on this competition information.",
-      ),
+      screen.getByText("These fields are locked while there is a claim on this competition info."),
     ).toBeTruthy();
     expect((screen.getByLabelText(/^Platform \*/) as HTMLInputElement).value).toBe("Other");
   });

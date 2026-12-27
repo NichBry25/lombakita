@@ -1,10 +1,10 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StarRating, formatStars } from "@/components/ui";
+import { shownAccountName } from "@/lib/accounts/shown-account-name";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
-import { DEIDENTIFIED_DISPLAY_NAME } from "@/server/accounts/deidentified-identity";
 import type {
   PublicReviewRecord,
   ReviewSummary,
@@ -24,11 +24,13 @@ type ReviewItemProps = {
 
 type CompetitionPageWords = (typeof COMPETITION_PAGE_WORDS)[AppLanguage];
 
-// A deleted account is stored under a fixed Indonesian name.
-const writerNameOf = (storedName: string | null, words: CompetitionPageWords): string => {
+const writerNameOf = (
+  storedName: string | null,
+  words: CompetitionPageWords,
+  language: AppLanguage,
+): string => {
   if (storedName === null) return words.reviewWriterWithoutName;
-  if (storedName === DEIDENTIFIED_DISPLAY_NAME) return words.deletedReviewWriter;
-  return storedName;
+  return shownAccountName(storedName, language);
 };
 
 /** One review: its stars, its writer, its text and its upvote. */
@@ -37,7 +39,7 @@ export function ReviewItem({ review, competitionId, expectedUserId, language }: 
   return (
     <li className="detail-review-item">
       <StarRating stars={review.stars} language={language} />
-      <strong>{writerNameOf(review.authorName, words)}</strong>
+      <strong>{writerNameOf(review.authorName, words, language)}</strong>
       {review.body ? <p>{review.body}</p> : null}
       <ReviewUpvoteButton
         competitionId={competitionId}

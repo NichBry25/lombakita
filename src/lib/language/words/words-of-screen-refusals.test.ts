@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CANDIDATE_PAYMENT_WORDS } from "./candidate-payment-words";
 import { COMPETITION_PAGE_WORDS } from "./competition-page-words";
+import { DELETED_ACCOUNT_WORDS } from "./deleted-account-words";
 import { ORGANIZER_COMPETITION_PAGE_WORDS } from "./organizer-competition-page-words";
 import { PARTICIPANT_REMOVAL_WORDS } from "./participant-removal-words";
 import { REPOST_REFUSAL_WORDS } from "./repost-refusal-words";
@@ -62,7 +63,7 @@ describe("the Indonesian side", () => {
     [repost.repost_email_not_confirmed, "Konfirmasi email Anda dulu sebelum menambahkan lomba."],
     [repost.host_trust_removed, "Akun ini tidak bisa menambahkan lomba."],
     [page.reviewWriterWithoutName, "Peserta"],
-    [page.deletedReviewWriter, "Akun dihapus"],
+    [DELETED_ACCOUNT_WORDS.id.name, "Akun dihapus"],
   ])("reads as before: %#", (words, presentText) => {
     expect(words).toBe(presentText);
   });

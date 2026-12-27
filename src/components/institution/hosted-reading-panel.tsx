@@ -421,7 +421,7 @@ const saveCabangFields = async (
   );
   if (response.ok) return { ok: true };
   const { saveRefusals } = wordsIn(BRANCH_EDITOR_WORDS, language);
-  const refusal = await toRefusal(response, fallback, undefined, saveRefusals, language);
+  const refusal = await toRefusal(response, fallback, language, { surfaceWords: saveRefusals });
   return { ok: false, message: refusal.message };
 };
 

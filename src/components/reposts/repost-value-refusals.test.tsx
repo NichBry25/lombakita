@@ -117,14 +117,14 @@ const ROWS: Row[] = [
     field: "caption",
     limit: 5000,
     indonesian: "Teks postingan maksimal 5000 karakter.",
-    english: "Text of the post is too long. Max. 5000 characters.",
+    english: "Post caption is too long. Max. 5000 characters.",
   },
   {
     reason: "over_character_limit",
     field: "websiteUrl",
     limit: 2048,
     indonesian: "Tautan situs maksimal 2048 karakter.",
-    english: "Website link is too long. Max. 2048 characters.",
+    english: "Competition website link is too long. Max. 2048 characters.",
   },
   {
     reason: "over_character_limit",
@@ -317,7 +317,7 @@ const ROWS: Row[] = [
     reason: "address_just_taken",
     field: "postAsInstitutionId",
     indonesian: "Alamat repost ini baru saja dipakai. Coba simpan lagi.",
-    english: "The address of this repost was just taken. Try to save again.",
+    english: "The address of this repost was just taken. Try saving again.",
   },
   {
     reason: "address_taken_in_institution",
@@ -335,7 +335,7 @@ const ROWS: Row[] = [
     reason: "field_locked_by_claim",
     field: "sourceAccount",
     indonesian: "Kolom ini terkunci selama ada klaim atas info lomba ini.",
-    english: "These fields are locked while there is a claim on this competition information.",
+    english: "These fields are locked while there is a claim on this competition info.",
   },
   {
     reason: "image_wrong_type",
@@ -443,13 +443,13 @@ const ROWS: Row[] = [
     reason: "email_missing",
     field: "requesterEmail",
     indonesian: "Email wajib diisi.",
-    english: "An email is required.",
+    english: "Enter an email address.",
   },
   {
     reason: "email_not_valid",
     field: "requesterEmail",
     indonesian: "Email tidak valid.",
-    english: "The email is not valid.",
+    english: "The email address is not valid.",
   },
   {
     reason: "request_reason_missing",
@@ -484,7 +484,7 @@ const ROWS: Row[] = [
 ];
 
 const messageOf = async (response: Response, language: AppLanguage, branchCount = 1) => {
-  const refusal = await toRefusal(response, "fallback", branchCount, undefined, language);
+  const refusal = await toRefusal(response, "fallback", language, { cabangCount: branchCount });
   return refusal.message;
 };
 
@@ -494,8 +494,10 @@ describe("every refusal in both languages", () => {
     async ({ reason, field, limit, branchCount, indonesian, english }) => {
       const response = () => refusedWith({ fields: [field], reason, limit }, indonesian);
 
-      const inIndonesian = await toRefusal(response(), "fallback", branchCount, undefined, "id");
-      const inEnglish = await toRefusal(response(), "fallback", branchCount, undefined, "en");
+      const inIndonesian = await toRefusal(response(), "fallback", "id", {
+        cabangCount: branchCount,
+      });
+      const inEnglish = await toRefusal(response(), "fallback", "en", { cabangCount: branchCount });
 
       expect(inIndonesian.message).toBe(indonesian);
       expect(inIndonesian.fieldErrors).toEqual({ [field]: indonesian });
@@ -604,7 +606,7 @@ describe("the repost form with a refused save that names two fields", () => {
     {
       language: "en",
       save: "Save",
-      sentence: "These fields are locked while there is a claim on this competition information.",
+      sentence: "These fields are locked while there is a claim on this competition info.",
     },
     {
       language: "id",

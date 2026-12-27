@@ -136,13 +136,9 @@ const SURFACES: Record<Surface, (language: AppLanguage) => Promise<string>> = {
     }),
   repostForm: async (language) => {
     const response = json(refusalBody, 409);
-    const refusal = await toRefusal(
-      response,
-      FALLBACKS.repostForm[language],
-      1,
-      undefined,
-      language,
-    );
+    const refusal = await toRefusal(response, FALLBACKS.repostForm[language], language, {
+      cabangCount: 1,
+    });
     return refusal.message;
   },
 };
@@ -156,17 +152,17 @@ const REASONS: [reason: string, indonesian: string, english: string][] = [
   [
     "open_request",
     "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.",
-    "This link is already used by competition information that its organizer is asking to have taken down.",
+    "This link is already used by competition info that its organizer is asking to have taken down.",
   ],
   [
     "claimed",
     "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
-    "This link is already used by competition information that its organizer has claimed.",
+    "This link is already used by competition info that its organizer has claimed.",
   ],
   [
     "staff",
     "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
-    "This link is already used by competition information that Lombakita staff took down.",
+    "This link is already used by competition info that Lombakita staff took down.",
   ],
 ];
 

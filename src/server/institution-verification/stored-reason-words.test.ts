@@ -76,7 +76,7 @@ const REASONS: Row[] = [
   ),
   unchanged(
     TICK_REMOVED_RENAME_DURING_PROOF,
-    "The workspace name was changed while a name proof was running.",
+    "The institution name was changed while a name proof was running.",
   ),
   unchanged(TICK_REMOVED_NAME_PROOF, "The name proof was not sent within 28 days."),
   unchanged(SLUG_CHANGE, "The institution address was changed."),

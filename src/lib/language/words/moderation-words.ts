@@ -622,11 +622,11 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         deidentify_last_owner: (slugs) =>
           `This account is the last owner of ${slugs.length === 1 ? "this institution" : "these institutions"}: ${slugs.join(", ")}. Transfer the ownership first.`,
         deidentify_sole_institution_has_open_invitation: (slugs) =>
-          `${slugs.length === 1 ? "An institution that only this account runs still has" : "Institutions that only this account runs still have"} open invitations: ${slugs.join(", ")}. Cancel them first.`,
+          `${slugs.length === 1 ? "An institution that only this account runs still has" : "Institutions that only this account runs still have"} open invitations: ${slugs.join(", ")}. Cancel the invitations first.`,
         deidentify_sole_institution_has_transfer_awaiting_review: (slugs) =>
-          `${slugs.length === 1 ? "An institution that only this account runs still has" : "Institutions that only this account runs still have"} proofs of transfer that are waiting for a check: ${slugs.join(", ")}. Check them first.`,
+          `${slugs.length === 1 ? "An institution that only this account runs still has" : "Institutions that only this account runs still have"} proofs of transfer that are waiting for a check: ${slugs.join(", ")}. Check the proofs first.`,
         deidentify_sole_institution_has_open_payment: (slugs) =>
-          `${slugs.length === 1 ? "An institution that only this account runs still has" : "Institutions that only this account runs still have"} participant payments that are not finished: ${slugs.join(", ")}. Wait until their deadline passes or they are finished.`,
+          `${slugs.length === 1 ? "An institution that only this account runs still has" : "Institutions that only this account runs still have"} participant payments that are not finished: ${slugs.join(", ")}. Wait until each payment is finished or its deadline passes.`,
         deidentify_institution_named_after_username: (slugs) =>
           `Change the name and address of ${slugs.length === 1 ? "this institution" : "these institutions"} first: ${slugs.join(", ")}.`,
       },
@@ -638,11 +638,11 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         deidentify_last_owner: () =>
           "This account is the last owner of an institution. Transfer the ownership first.",
         deidentify_sole_institution_has_open_invitation: () =>
-          "An institution that only this account runs still has open invitations. Cancel them first.",
+          "An institution that only this account runs still has open invitations. Cancel the invitations first.",
         deidentify_sole_institution_has_transfer_awaiting_review: () =>
-          "An institution that only this account runs still has proofs of transfer that are waiting for a check. Check them first.",
+          "An institution that only this account runs still has proofs of transfer that are waiting for a check. Check the proofs first.",
         deidentify_sole_institution_has_open_payment: () =>
-          "An institution that only this account runs still has participant payments that are not finished. Wait until their deadline passes or they are finished.",
+          "An institution that only this account runs still has participant payments that are not finished. Wait until each payment is finished or its deadline passes.",
         deidentify_institution_named_after_username: () =>
           "Change the name and address of the institution that is named after this username first.",
         deidentify_team_captain: () =>

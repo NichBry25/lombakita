@@ -252,7 +252,7 @@ describe("every refusal in both languages", () => {
       "payment_proof_own_place",
       "verify",
       "Anda tidak dapat memeriksa bukti transfer untuk pendaftaran Anda sendiri. Minta pemilik atau staf lain untuk memeriksanya.",
-      "You cannot check the proof of transfer for your own registration. Ask another owner or staff member to check it.",
+      "You cannot check this proof of transfer because you are part of this registration or sent a proof for it. Ask another owner or staff member to check it.",
     ],
     [
       "manual_proof_payment_not_found",

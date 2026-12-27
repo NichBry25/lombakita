@@ -291,7 +291,7 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
         "This claim cannot be approved, because the claimant no longer runs the destination institution or that institution is suspended.",
       repost_claim_restore_first: "Restore this repost before you cancel the first claim.",
       repost_claim_takedown_final:
-        "This repost was taken down on request. The first claim can only be kept or rejected.",
+        "This repost was taken down on request, so the first claim cannot be canceled. You can only keep it.",
       host_trust_removed:
         "The claimant's trusted organizer status has been removed, so this claim cannot be approved.",
       repost_claim_document_not_found: `Document not found. ${TAKEDOWN_QUEUE_WORDS.en.reloadHint}`,

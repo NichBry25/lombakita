@@ -142,4 +142,14 @@ describe("every sentence of a change in both languages", () => {
       expect(summaryText("en", action, {}, REMOVAL)).toBe("Citra, Andi from Lomba Esai");
     },
   );
+
+  it.each(["participant.removed", "participant.removal_undone"])(
+    "words a deleted account beside a present one in %s",
+    (action) => {
+      const removal = { removedNames: ["Akun dihapus", "Andi"], competitionTitle: "Lomba Esai" };
+
+      expect(summaryText("id", action, {}, removal)).toBe("Akun dihapus, Andi dari Lomba Esai");
+      expect(summaryText("en", action, {}, removal)).toBe("Deleted account, Andi from Lomba Esai");
+    },
+  );
 });
