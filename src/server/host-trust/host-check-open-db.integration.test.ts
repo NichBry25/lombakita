@@ -2134,7 +2134,7 @@ describe.skipIf(skipWithoutDatabase)(
       }
     }, 300_000);
 
-    it("takes no row lock on a published competition and still takes one and refuses on a draft", async () => {
+    it("takes the row lock on a published competition and on a draft, and refuses a draft under a check", async () => {
       const published = await seedRaceDraft();
       await raceClient!`update competitions set status = 'published' where id = ${published.competitionId}`;
       const draft = await seedRaceDraft();
@@ -2166,7 +2166,7 @@ describe.skipIf(skipWithoutDatabase)(
         where competition_id = ${published.competitionId}`;
 
       expect(Number(publishedRows[0]!.count)).toBe(1);
-      expect(lockHeldOnPublished).toBe(false);
+      expect(lockHeldOnPublished).toBe(true);
       expect(lockHeldOnDraft).toBe(true);
 
       const pressed = await publishOrOpenHostCheck(draft.hostId, draft.competitionId, raceDb);
