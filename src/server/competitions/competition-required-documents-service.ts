@@ -24,6 +24,7 @@ import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   readSeenEditedAt,
   saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
 } from "@/server/competitions/competition-part-edits";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
@@ -334,9 +335,9 @@ export const setCompetitionRequiredDocumentsForEditor = async (
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   assertCompetitionIsHosted(competition, competitionNotHostedError);
   assertCompetitionNotFrozenForOrganizer(competition);
-  const partSave = {
+  const partSave: CompetitionPartSave = {
     competitionId: competition.id,
-    part: "required_documents" as const,
+    part: "required_documents",
     scopeId: competition.id,
     actorUserId,
     seenEditedAt: readSeenEditedAt(payload),
@@ -386,7 +387,9 @@ export const setCompetitionRequiredDocumentsForEditor = async (
 
   const asked = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
-    return saveUnlessColleagueChangedPart(tx, partSave, () => writeDocuments(tx));
+    return saveUnlessColleagueChangedPart(tx, partSave, () => writeDocuments(tx), {
+      refusesFrozenCompetition: true,
+    });
   });
 
   if (asked) await notifyParticipantsOfAddedDocuments(competition.id, asked, now, db);

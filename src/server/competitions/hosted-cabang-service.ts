@@ -42,6 +42,7 @@ import { acquireCompetitionParticipationLock } from "@/server/competitions/compe
 import {
   readSeenEditedAt,
   saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
 } from "@/server/competitions/competition-part-edits";
 import {
   loadCompetitionPricing,
@@ -877,9 +878,9 @@ export const setHostedCategoriesForEditor = async (
     );
   }
 
-  const partSave = {
+  const partSave: CompetitionPartSave = {
     competitionId: competition.id,
-    part: "cabang" as const,
+    part: "cabang",
     scopeId: competition.id,
     actorUserId,
     seenEditedAt: readSeenEditedAt(payload),

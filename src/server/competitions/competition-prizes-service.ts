@@ -20,6 +20,7 @@ import { recordCabangEditNotices } from "@/server/competitions/cabang-edit-notic
 import {
   readSeenEditedAt,
   saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
 } from "@/server/competitions/competition-part-edits";
 import { planPrizeCorrections } from "@/server/competitions/competition-prize-corrections";
 import { CATEGORY_NOT_FOUND_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
@@ -287,9 +288,9 @@ export const setCompetitionPrizesForEditor = async (
       requestedCategoryId,
       tx,
     );
-    const partSave = {
+    const partSave: CompetitionPartSave = {
       competitionId: competition.id,
-      part: "prizes" as const,
+      part: "prizes",
       scopeId: ownCategoryId,
       actorUserId,
       seenEditedAt,

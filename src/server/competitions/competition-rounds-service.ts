@@ -17,6 +17,7 @@ import {
 import {
   readSeenEditedAt,
   saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
 } from "@/server/competitions/competition-part-edits";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
@@ -126,9 +127,9 @@ export const setCompetitionRoundsForEditor = async (
   db: Database = getDb(),
 ): Promise<CompetitionRoundRecord[]> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
-  const partSave = {
+  const partSave: CompetitionPartSave = {
     competitionId: competition.id,
-    part: "stages" as const,
+    part: "stages",
     scopeId: competition.id,
     actorUserId,
     seenEditedAt: readSeenEditedAt(payload),
@@ -139,8 +140,8 @@ export const setCompetitionRoundsForEditor = async (
   assertRoundsWithinSchedule(rounds, await readRoundScheduleWindow(competition, db));
   await assertRoundsUnchangedByRemovedHost(actorUserId, competition, rounds, db);
 
-  await db.transaction(async (tx) =>
-    saveUnlessColleagueChangedPart(tx, partSave, async () => {
+  await db.transaction(async (tx) => {
+    const writeRounds = async () => {
       await assertNoPendingHostCheck(tx, competition.id);
       await assertPublishedHostedHasContact(tx, competition);
       const storedRounds = await selectRoundsByCompetition(competition.id, tx);
@@ -159,8 +160,14 @@ export const setCompetitionRoundsForEditor = async (
         );
       }
       return { result: undefined, changedThePart: !roundListsMatch(storedRounds, rounds) };
-    }),
-  );
+    };
+
+    return saveUnlessColleagueChangedPart(tx, partSave, writeRounds, {
+      refusesFrozenCompetition: true,
+      assertPublicFieldsKept: (current) =>
+        assertRoundsUnchangedByRemovedHost(actorUserId, current, rounds, tx),
+    });
+  });
 
   return selectRoundsByCompetition(competition.id, db);
 };

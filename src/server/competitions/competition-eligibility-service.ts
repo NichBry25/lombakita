@@ -18,6 +18,7 @@ import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   readSeenEditedAt,
   saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
 } from "@/server/competitions/competition-part-edits";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import { isCompetitionAudience, normalizeAudience } from "@/lib/competitions/audiences";
@@ -195,9 +196,9 @@ export const setCompetitionEligibilityForEditor = async (
   db: Database = getDb(),
 ): Promise<CompetitionEligibilityFields> => {
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
-  const partSave = {
+  const partSave: CompetitionPartSave = {
     competitionId: competition.id,
-    part: "eligibility" as const,
+    part: "eligibility",
     scopeId: competition.id,
     actorUserId,
     seenEditedAt: readSeenEditedAt(payload),
@@ -207,16 +208,18 @@ export const setCompetitionEligibilityForEditor = async (
   const eligibilityNote = parseEligibilityNote(payload);
   const audience = parseEligibilityAudience(payload);
   const isEmptyingAudience = audience === null;
-  await assertEligibilityUnchangedByRemovedHost(
-    actorUserId,
-    competition,
-    eligibilityNote,
-    audience,
-    db,
-  );
+  const assertPublicFieldsKept = (current: CompetitionRow, reader: Database) =>
+    assertEligibilityUnchangedByRemovedHost(
+      actorUserId,
+      current,
+      eligibilityNote,
+      audience,
+      reader,
+    );
+  await assertPublicFieldsKept(competition, db);
 
-  const saved = await db.transaction(async (tx) =>
-    saveUnlessColleagueChangedPart(tx, partSave, async () => {
+  const saved = await db.transaction(async (tx) => {
+    const writeEligibility = async () => {
       await assertNoPendingHostCheck(tx, competition.id);
       await assertPublishedHostedHasContact(tx, competition);
       const stored = await loadStoredEligibility(competition.id, tx);
@@ -239,8 +242,13 @@ export const setCompetitionEligibilityForEditor = async (
           audience: competitions.audience,
         });
       return { result: written, changedThePart: written !== undefined && changedFields.length > 0 };
-    }),
-  );
+    };
+
+    return saveUnlessColleagueChangedPart(tx, partSave, writeEligibility, {
+      refusesFrozenCompetition: true,
+      assertPublicFieldsKept: (current) => assertPublicFieldsKept(current, tx),
+    });
+  });
 
   if (!saved) {
     throw await buildRefusalForUnsavedEligibility(competition.id, isEmptyingAudience, db);

@@ -64,7 +64,10 @@ import {
   type CompetitionPartSave,
   type PartWrite,
 } from "@/server/competitions/competition-part-edits";
-import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
+import {
+  assertNoPendingHostCheck,
+  type CompetitionRowLockStrength,
+} from "@/server/host-trust/host-check-drafts";
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
 import { moveOpenDocumentDueDatesToNewEventStart } from "@/server/registration-documents/registration-document-service";
 import { markCompetitionRegistrationsPublicationClosed } from "@/server/registrations/registration-service";
@@ -531,6 +534,12 @@ export const getCompetitionForReader = async (
 const patchChangesSlug = (patch: CompetitionPatchInput, stored: { slug: string }): boolean =>
   patch.slug !== undefined && patch.slug !== stored.slug;
 
+// A new slug changes a key of the row, which takes the stronger lock from the start.
+const lockStrengthOfPatch = (
+  patch: CompetitionPatchInput,
+  stored: { slug: string },
+): CompetitionRowLockStrength => (patchChangesSlug(patch, stored) ? "key_update" : "no_key_update");
+
 // An online or unset location has no city, whatever the body sent. Otherwise the sent city wins
 // over the stored one.
 const resolveCityAfterPatch = (
@@ -907,6 +916,21 @@ const assertPublishedCompetitionKeepsItsCity = (merged: ClassifiableCompetition)
   });
 };
 
+const assertPublicFieldsKeptByRemovedHost = async (
+  actorUserId: string,
+  competition: CompetitionRow,
+  patch: CompetitionPatchInput,
+  db: Database,
+): Promise<void> => {
+  if (competition.status !== "published") return;
+  const changedPublicFields = fieldsChangedByPatch(
+    PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL,
+    competition,
+    patch,
+  );
+  await assertPublicFieldsUnchangedByRemovedHost(actorUserId, changedPublicFields, db);
+};
+
 // Post-publish edit path. Three layers:
 //   outer (locked): IMMUTABLE_AFTER_PUBLISH fields can never change → 422.
 //   inner (classifier): each remaining change is refused or announced, by its field and direction.
@@ -1036,14 +1060,20 @@ const updatePublishedCompetition = async (
 
   await assertSlugChangeNotHeldByRedirect(competition, patch, db);
 
+  const partSaveOptionsFor = (tx: Database) => ({
+    lockStrength: lockStrengthOfPatch(patch, competition),
+    assertPublicFieldsKept: (current: CompetitionRow) =>
+      assertPublicFieldsKeptByRemovedHost(partSave.actorUserId, current, patch, tx),
+  });
+
   let updated: CompetitionRow;
   try {
     // The lock orders a moved event start with the registrations that ask for the list documents
     // due at that start.
     const persisted =
       movedClose === null && movedEventStart === null
-        ? await db.transaction(async (tx) =>
-            saveUnlessColleagueChangedPart(tx, partSave, async () => {
+        ? await db.transaction(async (tx) => {
+            const writeMainFields = async () => {
               await assertPublishedHostedHasContact(tx, competition);
               const [row] = await writePublishedCompetitionUpdates(
                 tx,
@@ -1055,11 +1085,17 @@ const updatePublishedCompetition = async (
                 await recordCompetitionWideEditNotices(tx, competition.id, genericNoticeFields);
               }
               return toMainFieldsWrite(competition, updates, row);
-            }),
-          )
+            };
+            return saveUnlessColleagueChangedPart(
+              tx,
+              partSave,
+              writeMainFields,
+              partSaveOptionsFor(tx),
+            );
+          })
         : await db.transaction(async (tx) => {
             await acquireCompetitionParticipationLock(tx, competition.id);
-            return saveUnlessColleagueChangedPart(tx, partSave, async () => {
+            const writeMainFields = async () => {
               await assertPublishedHostedHasContact(tx, competition);
               if (movedClose !== null)
                 await assertNoTransferAwaitingReviewUnderLock(tx, competition.id);
@@ -1082,7 +1118,13 @@ const updatePublishedCompetition = async (
                 await recordCompetitionWideEditNotices(tx, competition.id, genericNoticeFields);
               }
               return toMainFieldsWrite(competition, updates, row);
-            });
+            };
+            return saveUnlessColleagueChangedPart(
+              tx,
+              partSave,
+              writeMainFields,
+              partSaveOptionsFor(tx),
+            );
           });
     if (!persisted) {
       throw new CompetitionError(
@@ -1174,12 +1216,7 @@ export const updateCompetitionDraft = async (
   // its field and direction.
   if (competition.status === "published") {
     assertCompetitionNotFrozenForOrganizer(competition);
-    const changedPublicFields = fieldsChangedByPatch(
-      PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL,
-      competition,
-      patch,
-    );
-    await assertPublicFieldsUnchangedByRemovedHost(actorUserId, changedPublicFields, db);
+    await assertPublicFieldsKeptByRemovedHost(actorUserId, competition, patch, db);
     return updatePublishedCompetition(competition, patch, partSave, db);
   }
 
@@ -1260,7 +1297,7 @@ export const updateCompetitionDraft = async (
   await assertSlugChangeNotHeldByRedirect(competition, patch, db);
 
   const movedClose = closeMovedByPatch(patch, competition);
-  const lockStrength = patchChangesSlug(patch, competition) ? "key_update" : "no_key_update";
+  const lockStrength = lockStrengthOfPatch(patch, competition);
   try {
     const row = await db.transaction(async (tx) => {
       if (movedClose !== null) await acquireCompetitionParticipationLock(tx, competitionId);

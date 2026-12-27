@@ -19,6 +19,7 @@ import { CompetitionError } from "@/server/competitions/competition-core";
 import {
   readSeenEditedAt,
   saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
 } from "@/server/competitions/competition-part-edits";
 import { COMPETITION_HOSTED_CONTACT_REMOVED_EVENT } from "@/server/competitions/competition-report-core";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
@@ -273,9 +274,9 @@ export const replaceCompetitionContactsForEditor = async (
 ): Promise<CompetitionContactView[]> =>
   db.transaction(async (tx) => {
     await assertHostMayEditHostedCompetition(tx, actorUserId, competitionId);
-    const partSave = {
+    const partSave: CompetitionPartSave = {
       competitionId,
-      part: "contacts" as const,
+      part: "contacts",
       scopeId: competitionId,
       actorUserId,
       seenEditedAt: readSeenEditedAt(payload),
@@ -303,8 +304,7 @@ export const replaceCompetitionContactsForEditor = async (
     };
 
     return saveUnlessColleagueChangedPart(tx, partSave, writeContacts, {
-      assertAccessUnderLock: () =>
-        assertHostMayEditHostedCompetition(tx, actorUserId, competitionId),
+      refusesFrozenCompetition: true,
     });
   });
 

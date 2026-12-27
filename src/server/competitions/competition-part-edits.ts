@@ -3,6 +3,11 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/competitions/competition-part-edits");
 
 import { and, eq, ne, sql } from "drizzle-orm";
+import {
+  assertCompetitionAccess,
+  assertCompetitionNotFrozenForOrganizer,
+  type CompetitionRow,
+} from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import type { Database } from "@/server/db/client";
 import {
@@ -133,22 +138,31 @@ export type PartWrite<Result> = {
 type PartSaveOptions = {
   // key_update for a write that changes the slug.
   lockStrength?: CompetitionRowLockStrength;
-  // An access check that is repeated on the locked row, before a colleague is named.
-  assertAccessUnderLock?: () => Promise<unknown>;
+  // For a save that checks the freeze before its transaction and not inside its write.
+  refusesFrozenCompetition?: boolean;
+  // Refuses a removed host who would change what the public reads on the row as it is now.
+  assertPublicFieldsKept?: (competition: CompetitionRow) => Promise<unknown>;
 };
 
 /**
  * Runs one save of a part inside the caller's transaction: it locks the caller's users row and the
- * competition row in every status, asks about a colleague's edit, runs the write and notes the
- * caller as the last editor. A caller that holds the participation lock takes it first.
+ * competition row in every status, checks again that the caller may still save, asks about a
+ * colleague's edit, runs the write and notes the caller as the last editor. A caller that holds the
+ * participation lock takes it first.
  *
- * Throws CompetitionError 409 competition_changed_by_other before the write runs.
+ * Throws, all before the write runs: AccessError 403 for a caller who is no longer owner or staff,
+ * CompetitionError for a competition that is gone or frozen, what assertPublicFieldsKept throws, and
+ * CompetitionError 409 competition_changed_by_other.
  */
 export const saveUnlessColleagueChangedPart = async <Result>(
   tx: Database,
   save: CompetitionPartSave,
   writePart: () => Promise<PartWrite<Result>>,
-  { lockStrength = "no_key_update", assertAccessUnderLock }: PartSaveOptions = {},
+  {
+    lockStrength = "no_key_update",
+    refusesFrozenCompetition = false,
+    assertPublicFieldsKept,
+  }: PartSaveOptions = {},
 ): Promise<Result> => {
   await lockActorUsersRowShared(tx, save.actorUserId);
   await tx
@@ -156,7 +170,16 @@ export const saveUnlessColleagueChangedPart = async <Result>(
     .from(competitions)
     .where(eq(competitions.id, save.competitionId))
     .for(lockStrength === "key_update" ? "update" : "no key update");
-  await assertAccessUnderLock?.();
+  // The checks made before the lock are repeated here: what they read may have changed during the
+  // wait, and a caller who may no longer save is not told a colleague's name.
+  const { competition } = await assertCompetitionAccess(
+    save.actorUserId,
+    save.competitionId,
+    "member",
+    tx,
+  );
+  if (refusesFrozenCompetition) assertCompetitionNotFrozenForOrganizer(competition);
+  await assertPublicFieldsKept?.(competition);
   await assertColleagueEditSeen(tx, save);
 
   const { result, changedThePart } = await writePart();
