@@ -1,0 +1,300 @@
+// @vitest-environment node
+//
+// The Redis client is a stand-in that keeps real counts and real texts.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const {
+  redisState,
+  searchOpenCompetitions,
+  readOpenCompetition,
+  toSearchItemAnswer,
+  reportUnexpectedError,
+} = vi.hoisted(() => ({
+  redisState: { counts: new Map<string, number>(), texts: new Map<string, string>() },
+  searchOpenCompetitions: vi.fn(),
+  readOpenCompetition: vi.fn(),
+  toSearchItemAnswer: vi.fn(),
+  reportUnexpectedError: vi.fn(),
+}));
+
+vi.mock("@/server/redis/client", () => ({
+  getRedisClient: () => ({
+    status: "ready",
+    incr: async (key: string) => {
+      const count = (redisState.counts.get(key) ?? 0) + 1;
+      redisState.counts.set(key, count);
+      return count;
+    },
+    expire: async () => 1,
+    ttl: async () => 60,
+    get: async (key: string) => redisState.texts.get(key) ?? null,
+    set: async (key: string, value: string) => {
+      redisState.texts.set(key, value);
+      return "OK";
+    },
+  }),
+}));
+
+vi.mock("@/config/env.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config/env.server")>();
+  return { ...actual, serverEnv: { ...actual.serverEnv, redisUrl: "redis://stand-in" } };
+});
+
+vi.mock("@/server/open-api/open-competitions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/open-api/open-competitions")>()),
+  searchOpenCompetitions,
+  readOpenCompetition,
+}));
+
+vi.mock("@/server/mcp/competition-answers", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/mcp/competition-answers")>();
+  toSearchItemAnswer.mockImplementation(actual.toSearchItemAnswer);
+  return { ...actual, toSearchItemAnswer };
+});
+
+vi.mock("@/server/observability/report-unexpected-error", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/observability/report-unexpected-error")>()),
+  reportUnexpectedError,
+}));
+
+import { serverEnv } from "@/config/env.server";
+import { logger } from "@/lib/logger";
+import { runToolCall } from "@/server/mcp/run-tool-call";
+import type { OpenRepostCompetition, OpenSearchItem } from "@/server/open-api/open-competitions";
+
+const ADDRESS = "203.0.113.30";
+
+const item = (title: string): OpenSearchItem => ({
+  url: "https://lombakita.example/competitions/ruang/lomba",
+  institutionSlug: "ruang",
+  slug: "lomba",
+  channel: "hosted",
+  title,
+  organizerName: "Panitia",
+  location: "online",
+  registrationStartAt: new Date("2027-01-01T00:00:00.000Z"),
+  registrationEndAt: new Date("2027-02-01T00:00:00.000Z"),
+  eventStartAt: null,
+  eventEndAt: null,
+  phase: "registration_open",
+  cancelledAt: null,
+  cabangCount: 1,
+  mode: "individual",
+  primaryTopic: "essay",
+  price: { state: "free", lowestAmount: 0, currency: "IDR", samePriceInEveryCabang: true },
+  description: "Deskripsi",
+  descriptionNeedsSignIn: false,
+});
+
+// Each search answers with the text it was asked for, so two inputs never answer alike.
+const answerWithTitleOfQuery = async ({ q }: { q?: string }) => ({
+  data: [item(q ?? "semua")],
+  meta: { total: 1, page: 1, limit: 10, totalPages: 1 },
+});
+
+const search = (input: Record<string, unknown>) =>
+  runToolCall("search_competitions", input, ADDRESS);
+
+const textOf = (result: Awaited<ReturnType<typeof runToolCall>>): string =>
+  (result.content[0] as { text: string }).text;
+
+const errorCodeOf = (result: Awaited<ReturnType<typeof runToolCall>>): string | undefined =>
+  (JSON.parse(textOf(result)) as { error?: { code: string } }).error?.code;
+
+const readOne = () =>
+  runToolCall("read_competition", { institutionSlug: "ruang", slug: "lomba" }, ADDRESS);
+
+const repost: OpenRepostCompetition = {
+  url: "https://lombakita.example/competitions/ruang/lomba",
+  institutionSlug: "ruang",
+  slug: "lomba",
+  channel: "repost",
+  title: "Lomba",
+  organizerName: "Panitia",
+  location: "online",
+  city: null,
+  registrationStartAt: null,
+  registrationEndAt: new Date("2027-02-01T00:00:00.000Z"),
+  eventStartAt: null,
+  eventEndAt: null,
+  phase: "registration_open",
+  cancelledAt: null,
+  price: { state: "free", lowestAmount: 0, currency: "IDR", samePriceInEveryCabang: true },
+  description: null,
+  descriptionNeedsSignIn: true,
+  cabang: [],
+};
+
+const setDisabledTools = (value: string | undefined): void => {
+  (serverEnv as { mcpDisabledTools?: string }).mcpDisabledTools = value;
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  redisState.counts.clear();
+  redisState.texts.clear();
+  setDisabledTools(undefined);
+  vi.spyOn(logger, "info").mockImplementation(() => {});
+  vi.spyOn(logger, "warn").mockImplementation(() => {});
+  searchOpenCompetitions.mockImplementation(answerWithTitleOfQuery);
+});
+
+const expectHiddenFailure = (
+  result: Awaited<ReturnType<typeof runToolCall>>,
+  plantedWord: string,
+): void => {
+  expect(JSON.stringify(result)).not.toContain(plantedWord);
+  expect(result.isError).toBe(true);
+  expect(errorCodeOf(result)).toBe("temporarily_unavailable");
+};
+
+describe("one tool call", () => {
+  it("a thrown error never reaches the caller", async () => {
+    const error = new Error("relation KATARAHASIA does not exist");
+    searchOpenCompetitions.mockRejectedValue(error);
+
+    const result = await search({});
+
+    expectHiddenFailure(result, "KATARAHASIA");
+    expect(reportUnexpectedError.mock.calls).toEqual([["mcp.tool", error]]);
+  });
+
+  it("an answer with an extra field is not sent", async () => {
+    const { toSearchItemAnswer: buildItem } = await vi.importActual<
+      typeof import("@/server/mcp/competition-answers")
+    >("@/server/mcp/competition-answers");
+    toSearchItemAnswer.mockImplementationOnce((found: OpenSearchItem) => ({
+      ...buildItem(found),
+      contactPhone: "KATARAHASIA",
+    }));
+
+    const result = await search({});
+
+    expectHiddenFailure(result, "KATARAHASIA");
+    expect(reportUnexpectedError).toHaveBeenCalledWith("mcp.tool", expect.any(Error));
+    expect(redisState.texts.size).toBe(0);
+  });
+
+  it("a switched-off tool answers tool_disabled and reads nothing, with a copy waiting too", async () => {
+    await search({ q: "robot" });
+    setDisabledTools("search_competitions");
+
+    const withCopy = await search({ q: "robot" });
+    const withoutCopy = await search({ q: "debat" });
+
+    expect(errorCodeOf(withCopy)).toBe("tool_disabled");
+    expect(errorCodeOf(withoutCopy)).toBe("tool_disabled");
+    expect(searchOpenCompetitions).toHaveBeenCalledTimes(1);
+  });
+
+  it("a second equal call is answered from the copy, and different inputs never share one", async () => {
+    const first = await search({ q: "robot", location: "online" });
+    const second = await search({ location: "online", q: "robot" });
+    const other = await search({ q: "debat", location: "online" });
+
+    expect(second).toEqual(first);
+    expect(JSON.stringify(other)).not.toContain("robot");
+    expect(searchOpenCompetitions).toHaveBeenCalledTimes(2);
+    expect(JSON.parse(textOf(first))).toEqual(first.structuredContent);
+
+    for (const wrongCopy of ['{"results":"salah"}', "bukan json"]) {
+      for (const key of redisState.texts.keys()) redisState.texts.set(key, wrongCopy);
+      searchOpenCompetitions.mockClear();
+
+      const answer = await search({ q: "robot", location: "online" });
+
+      expect(answer).toEqual(first);
+      expect(searchOpenCompetitions).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("the log line never holds the search text or the address", async () => {
+    await search({ q: "KATARAHASIA" });
+    await search({ q: "KATARAHASIA" });
+    await search({ q: "KATARAHASIA", mode: "team" });
+    await runToolCall("KATARAHASIA", {}, ADDRESS);
+
+    const logged = JSON.stringify([
+      vi.mocked(logger.info).mock.calls,
+      vi.mocked(logger.warn).mock.calls,
+    ]);
+    expect(logged).not.toContain("KATARAHASIA");
+    expect(logged).not.toContain(ADDRESS);
+    const lines = vi.mocked(logger.info).mock.calls.map(([event, meta]) => {
+      const { durationMs, ...rest } = meta as { durationMs: number };
+      expect(durationMs).toBeGreaterThanOrEqual(0);
+      return [event, rest];
+    });
+    const line = (tool: string, outcome: string, fromCopy: boolean) => [
+      "mcp.tool_call",
+      { tool, outcome, fromCopy, callerGroup: "other" },
+    ];
+    expect(lines).toEqual([
+      line("search_competitions", "ok", false),
+      line("search_competitions", "ok", true),
+      line("search_competitions", "invalid_input", false),
+      line("unknown", "unknown_tool", false),
+    ]);
+  });
+
+  it.each([
+    [
+      "rate_limited",
+      () => {
+        redisState.counts.set(`rl:public-competition-read:${ADDRESS}`, 60);
+        return search({});
+      },
+    ],
+    ["unknown_tool", () => runToolCall("delete_competition", {}, ADDRESS)],
+    [
+      "tool_disabled",
+      () => {
+        setDisabledTools("search_competitions");
+        return search({});
+      },
+    ],
+    ["invalid_input", () => search({ mode: "team" })],
+    [
+      "competition_not_found",
+      () => {
+        readOpenCompetition.mockResolvedValue(null);
+        return readOne();
+      },
+    ],
+    [
+      "temporarily_unavailable",
+      () => {
+        searchOpenCompetitions.mockRejectedValue(new Error("gagal"));
+        return search({});
+      },
+    ],
+  ])("an error has no structured content: %s", async (code, callInError) => {
+    const result = await callInError();
+
+    expect(result).not.toHaveProperty("structuredContent");
+    expect(result.isError).toBe(true);
+    expect(errorCodeOf(result)).toBe(code);
+  });
+
+  it("a read is never answered from a copy", async () => {
+    readOpenCompetition.mockResolvedValue(repost);
+
+    const first = await readOne();
+    const second = await readOne();
+
+    expect(readOpenCompetition).toHaveBeenCalledTimes(2);
+    expect(first.isError).toBe(false);
+    expect(second).toEqual(first);
+    expect(redisState.texts.size).toBe(0);
+  });
+
+  it("a competition that is not public answers competition_not_found", async () => {
+    readOpenCompetition.mockResolvedValue(null);
+
+    const result = await readOne();
+
+    expect(errorCodeOf(result)).toBe("competition_not_found");
+    expect(readOpenCompetition.mock.calls).toEqual([["ruang", "lomba"]]);
+  });
+});
