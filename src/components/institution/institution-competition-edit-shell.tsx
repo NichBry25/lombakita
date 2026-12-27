@@ -902,7 +902,8 @@ export const InstitutionCompetitionEditShell = ({
   const mainFieldsAreClosed = mainRead === "reading" || unreadSave !== null;
   const showsMainReadFailure =
     mainRead !== "reading" && (mainRead === "failed" || unreadSave !== null);
-  // Main fields whose save got no answer. Each counts as changed until a save or a read confirms it.
+  // Main fields whose save got no answer or a server error. Each counts as changed until a save or
+  // a read confirms it.
   const [unansweredFields, setUnansweredFields] = useState<ReadonlySet<string>>(new Set());
   const [pageReadTimes, setPageReadTimes] = useState<PageReadTimes>({});
   const reportReadTime = useCallback((part: ReaderPartKey, editedAt: string | null) => {
@@ -1256,6 +1257,8 @@ export const InstitutionCompetitionEditShell = ({
     patch: Record<string, unknown>,
     seenEditedAt: string | null,
   ): Promise<MainFieldsSendOutcome> => {
+    const countAsUnanswered = () =>
+      setUnansweredFields((previous) => new Set([...previous, ...Object.keys(patch)]));
     let response: Response;
     try {
       response = await sessionFetch(
@@ -1268,7 +1271,7 @@ export const InstitutionCompetitionEditShell = ({
         },
       );
     } catch (error) {
-      setUnansweredFields((previous) => new Set([...previous, ...Object.keys(patch)]));
+      countAsUnanswered();
       throw error;
     }
     if (response.ok) {
@@ -1278,6 +1281,8 @@ export const InstitutionCompetitionEditShell = ({
       });
       return { ok: true };
     }
+    // A server error can come after the write, so it confirms nothing either.
+    if (response.status >= 500) countAsUnanswered();
     const colleagueChange = await readColleagueChange(response);
     if (colleagueChange !== null) return { ok: false, colleagueChange };
 
@@ -1515,6 +1520,18 @@ export const InstitutionCompetitionEditShell = ({
       },
       readLatest: change.readLatest,
     });
+  };
+
+  // A reader save shows by loading the page again, which would drop a resting question with what
+  // was typed for it. Beside such a question only what holds nothing typed for it is read again.
+  const showReaderSave = () => {
+    if (!questions.hasRestingPart) {
+      setReaderSaveCount((count) => count + 1);
+      void load();
+      return;
+    }
+    if (!questions.isResting("contact")) setReaderSaveCount((count) => count + 1);
+    void showStoredMainFields(savedSnapshot ?? undefined);
   };
 
   // Saves each part of this step that has unsaved changes, in the order of orderedPartKeys, and
@@ -2508,10 +2525,7 @@ export const InstitutionCompetitionEditShell = ({
                         eventStartAt: evtStart,
                         eventEndAt: evtEnd,
                       }}
-                      onSaved={() => {
-                        setReaderSaveCount((count) => count + 1);
-                        void load();
-                      }}
+                      onSaved={showReaderSave}
                       posterPart={
                         <CompetitionImageSection
                           competitionId={competitionId}

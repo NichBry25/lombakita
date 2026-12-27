@@ -393,6 +393,7 @@ type PageBehindPanel = {
   contactsEditedAt?: string | null;
   // Set while a question about a colleague's change awaits an answer. It asks that question again.
   askRestingQuestion?: () => void;
+  onSaved: () => void;
 };
 
 // The time the page shows for a part, or else the time read when the panel opened. Null is a time.
@@ -630,6 +631,7 @@ export function HostedReadingPanel({
     cabangEditedAt,
     contactsEditedAt,
     askRestingQuestion,
+    onSaved,
   };
   const pageRef = useRef(page);
   useLayoutEffect(() => {
@@ -695,7 +697,7 @@ export function HostedReadingPanel({
       {
         key: "cabang",
         isTicked: cabangIsTicked,
-        values: JSON.stringify(cabangFields),
+        values: JSON.stringify({ cabangChoice, cabangFields }),
         saved: words.branchSaved,
         save: (seenEditedAt) =>
           saveCabangFields(saveRoute, choices, seenEditedAt, progress.savedCabangIds, language),
@@ -730,7 +732,8 @@ export function HostedReadingPanel({
     } catch {
       return { ok: false, message: wordsIn(COMPETITION_REFUSAL_WORDS, language).requestNotSent };
     } finally {
-      if (savedAnything) onSaved();
+      // A question can arrive while the pop-up is open, so the page's latest handler is called.
+      if (savedAnything) pageRef.current.onSaved();
     }
     return { ok: true };
   };
