@@ -247,7 +247,7 @@ describe("the pop-up that voids a proof on an English page", () => {
     expect(dialog.textContent).toContain("Dewi Lestari · IDR\u00a0150,000 · Lomba Robotik");
     expect(
       within(dialog).getByText(
-        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled. After the deadline that happens automatically, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
+        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled, but not while the competition is frozen. After the deadline that happens automatically, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
       ),
     ).toBeTruthy();
     expect(
@@ -267,7 +267,7 @@ describe("the pop-up that voids a proof on an English page", () => {
     expect(dialog.textContent).toContain("Budi Hartono · IDR\u00a0150,000 · Lomba Robotik");
     expect(
       within(dialog).getByText(
-        "The organizer rejected this proof and does not allow a new one, so the participant cannot do anything. Voiding it lets the participant send a new proof until the registration is canceled, which happens automatically after the deadline. No financial record is written and no decision is made about the money.",
+        "The organizer rejected this proof and does not allow a new one, so the participant cannot do anything. Voiding it lets the participant send a new proof until the registration is canceled, but not while the competition is frozen. After the deadline the registration is canceled automatically. No financial record is written and no decision is made about the money.",
       ),
     ).toBeTruthy();
     expect(

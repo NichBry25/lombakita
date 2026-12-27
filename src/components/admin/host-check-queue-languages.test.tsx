@@ -279,7 +279,7 @@ describe("the decisions on an English page", () => {
     [
       "approved and not published",
       { status: "approved", published: false },
-      "Approved. This account is now trusted, but its competition did not go live. The organizer has been asked to publish it.",
+      "Approved. This account is now trusted, but its competition did not go live. The organizer has been notified.",
     ],
     [
       "closed because the draft is gone",
@@ -293,7 +293,7 @@ describe("the decisions on an English page", () => {
     const dialog = openApproval("en");
     expect(screen.getByRole("alertdialog", { name: "Approve and publish?" })).toBeTruthy();
     expect(dialog.textContent).toContain(
-      `This account becomes trusted. The draft ${TITLE} goes live, unless something keeps it from being published. In that case the organizer is asked to publish it.`,
+      `This account becomes trusted. The draft ${TITLE} goes live, unless something keeps it from being published. In that case the organizer is notified.`,
     );
     expect(within(dialog).getByRole("button", { name: "Go back" })).toBeTruthy();
     confirmApproval(dialog, "en");

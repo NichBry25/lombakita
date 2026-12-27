@@ -192,11 +192,11 @@ export const PAYMENT_HOLD_WORDS: WordsByLanguage<PaymentHoldWords> = {
       button: "Void the proof of transfer",
       title: "Void the proof of transfer?",
       pendingWarning:
-        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled. After the deadline that happens automatically, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
+        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled, but not while the competition is frozen. After the deadline that happens automatically, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
       pendingPlaceholder:
         "Example: the proof of transfer belongs to another participant and was uploaded to the wrong registration.",
       barredWarning:
-        "The organizer rejected this proof and does not allow a new one, so the participant cannot do anything. Voiding it lets the participant send a new proof until the registration is canceled, which happens automatically after the deadline. No financial record is written and no decision is made about the money.",
+        "The organizer rejected this proof and does not allow a new one, so the participant cannot do anything. Voiding it lets the participant send a new proof until the registration is canceled, but not while the competition is frozen. After the deadline the registration is canceled automatically. No financial record is written and no decision is made about the money.",
       barredPlaceholder:
         "Example: the participant contacted support with a valid proof of transfer.",
       reasonLabel: PROOF_CHECK_WORDS.en.reasonLabel,

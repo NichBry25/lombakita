@@ -545,7 +545,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       button: "Delete",
       title: (accountName) => `Delete the account data of ${accountName}?`,
       warning: (username) =>
-        `The account @${username} will be deleted. Its name, email, profile and personal files are deleted permanently, and the account can no longer sign in. Records of registrations, competition results, finance and audit are kept. Proofs of transfer stay with them and can still show personal data. This cannot be undone.`,
+        `The account @${username} will be deleted. Its name, email, profile and personal files are deleted permanently, and the account can no longer sign in. Records of registrations, competition results, finance and audit are kept. Proofs of transfer stay with them and can still show personal data. If staff removed the trusted status of this account, a coded record of its email and mobile number is kept for 2 years from that removal. This cannot be undone.`,
       confirmUsernameLabel: "Type the username of the account to confirm:",
       reasonLabel: "Reason",
       reasonPlaceholder: "for example: request by email on 28 September 2026",

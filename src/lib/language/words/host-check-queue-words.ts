@@ -240,7 +240,7 @@ export const HOST_CHECK_QUEUE_WORDS: WordsByLanguage<HostCheckQueueWords> = {
     approval: {
       title: "Approve and publish?",
       body: (competitionTitle) =>
-        `This account becomes trusted. The draft ${competitionTitle} goes live, unless something keeps it from being published. In that case the organizer is asked to publish it.`,
+        `This account becomes trusted. The draft ${competitionTitle} goes live, unless something keeps it from being published. In that case the organizer is notified.`,
       dismissButton: "Go back",
       confirmButton: "Approve",
     },
@@ -257,7 +257,7 @@ export const HOST_CHECK_QUEUE_WORDS: WordsByLanguage<HostCheckQueueWords> = {
     },
     approvedAndPublished: "Approved. This account is now trusted and its competition is live.",
     approvedNotPublished:
-      "Approved. This account is now trusted, but its competition did not go live. The organizer has been asked to publish it.",
+      "Approved. This account is now trusted, but its competition did not go live. The organizer has been notified.",
     closedDraftGone: "This draft is no longer available, so the check is closed without approval.",
     turnedDown: "Check rejected. It has left the queue.",
     approveFallback: "Could not approve the check. Try again.",
