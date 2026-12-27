@@ -10,6 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { Database } from "@/server/db/client";
@@ -23,7 +24,11 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 }));
 
 import * as schema from "@/server/db/schema";
+import { AccessError } from "@/server/auth/access-core";
+import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
+import { setCompetitionRequiredDocumentsForEditor } from "@/server/competitions/competition-required-documents-service";
 import { setCompetitionRoundsForEditor } from "@/server/competitions/competition-rounds-service";
 import { updateCompetitionDraft } from "@/server/competitions/competition-service";
 
@@ -78,7 +83,7 @@ const settle = (work: Promise<unknown>): Promise<Settled> =>
 
 const refusalCodeOf = (settled: Settled): string | null => {
   if (settled.ok) return null;
-  return settled.error instanceof CompetitionError
+  return settled.error instanceof CompetitionError || settled.error instanceof AccessError
     ? settled.error.code
     : `unexpected: ${String(settled.error)}`;
 };
@@ -117,9 +122,11 @@ const holdSaveOpen = (connection: Connection): HeldSave => {
 };
 
 // Starts the caller's save while the colleague's is written and not yet committed, and answers both.
+// `whileWaiting` commits on its own connection after the caller's save has queued.
 const raceBehindOpenSave = async (
   colleagueSave: (db: Database) => Promise<unknown>,
   mySave: (db: Database) => Promise<unknown>,
+  whileWaiting: () => Promise<unknown> = async () => undefined,
 ): Promise<{ theirs: Settled; mine: Settled }> => {
   const held = holdSaveOpen(colleagueConnection);
   const theirs = settle(colleagueSave(held.db));
@@ -134,6 +141,7 @@ const raceBehindOpenSave = async (
     ]);
     mine = settle(mySave(myConnection.db as unknown as Database));
     await awaitParkedBehindColleague();
+    await whileWaiting();
   } finally {
     held.commit();
   }
@@ -335,4 +343,179 @@ describe.skipIf(skipWithoutDatabase)("a colleague's save that is still open", ()
       stored: stored.map((row) => row.title),
     }).toEqual({ theirs: null, mine: "competition_changed_by_other", stored: ["Isi B"] });
   });
+});
+
+// ── What the caller may do, checked again after the wait ─────────────────────────────────────
+
+type PartRace = {
+  part: string;
+  save: (
+    actorUserId: string,
+    competitionId: string,
+    value: string,
+    seen: { seenEditedAt?: null },
+    db: Database,
+  ) => Promise<unknown>;
+  stored: (competitionId: string) => Promise<(string | null)[]>;
+};
+
+const mainFields: PartRace = {
+  part: "main fields",
+  save: (actorUserId, competitionId, value, seen, db) =>
+    updateCompetitionDraft(actorUserId, competitionId, { description: value, ...seen }, db),
+  stored: async (competitionId) => {
+    const rows = await control.sql<{ description: string | null }[]>`
+      select description from competitions where id = ${competitionId}`;
+    return rows.map((row) => row.description);
+  },
+};
+
+const eligibility: PartRace = {
+  part: "eligibility",
+  save: (actorUserId, competitionId, value, seen, db) =>
+    setCompetitionEligibilityForEditor(
+      actorUserId,
+      competitionId,
+      { eligibilityNote: value, ...seen },
+      db,
+    ),
+  stored: async (competitionId) => {
+    const rows = await control.sql<{ eligibility_note: string | null }[]>`
+      select eligibility_note from competitions where id = ${competitionId}`;
+    return rows.map((row) => row.eligibility_note);
+  },
+};
+
+const stages: PartRace = {
+  part: "stages",
+  save: (actorUserId, competitionId, value, seen, db) =>
+    setCompetitionRoundsForEditor(
+      actorUserId,
+      competitionId,
+      { rounds: [{ title: value }], ...seen },
+      db,
+    ),
+  stored: async (competitionId) => {
+    const rows = await control.sql<{ title: string }[]>`
+      select title from competition_rounds where competition_id = ${competitionId}`;
+    return rows.map((row) => row.title);
+  },
+};
+
+const requiredDocuments: PartRace = {
+  part: "required documents",
+  save: (actorUserId, competitionId, value, seen, db) =>
+    setCompetitionRequiredDocumentsForEditor(
+      actorUserId,
+      competitionId,
+      { documents: [{ id: null, title: value, note: null, scope: "each_member" }], ...seen },
+      db,
+    ),
+  stored: async (competitionId) => {
+    const rows = await control.sql<{ title: string }[]>`
+      select title from competition_required_documents where competition_id = ${competitionId}`;
+    return rows.map((row) => row.title);
+  },
+};
+
+const contacts: PartRace = {
+  part: "contacts",
+  save: (actorUserId, competitionId, value, seen, db) =>
+    replaceCompetitionContactsForEditor(
+      actorUserId,
+      competitionId,
+      { contacts: [{ name: value, phone: "081234567890", roleLabel: "Panitia" }], ...seen },
+      db,
+    ),
+  stored: async (competitionId) => {
+    const rows = await control.sql<{ name: string }[]>`
+      select name from competition_contacts where competition_id = ${competitionId}`;
+    return rows.map((row) => row.name);
+  },
+};
+
+// The write of a staff freeze, whose row lock the caller's save waits for.
+const freeze = (competitionId: string) => (db: Database) =>
+  db.transaction(async (tx) => {
+    await tx
+      .update(schema.competitions)
+      .set({ frozenAt: new Date(), frozenReason: "Dibekukan oleh tes", updatedAt: new Date() })
+      .where(eq(schema.competitions.id, competitionId));
+  });
+
+// The write of a staff trust removal, with the opt-in the tier trigger asks for.
+const removeTrustOf = (userId: string) =>
+  control.db.transaction(async (tx) => {
+    await tx.execute(sql`select set_config('lombakita.trust_removal', txid_current()::text, true)`);
+    await tx
+      .update(schema.users)
+      .set({ recruiterVerificationTier: "minimal", hostTrustRemovedAt: new Date() })
+      .where(eq(schema.users.id, userId));
+  });
+
+const revokeMembershipOf = (userId: string) =>
+  control.db
+    .update(schema.institutionMemberships)
+    .set({ status: "revoked" })
+    .where(eq(schema.institutionMemberships.userId, userId));
+
+describe.skipIf(skipWithoutDatabase)("a change that commits while the save waits", () => {
+  it("refuses a caller whose membership was removed, without naming the colleague", async () => {
+    const seeded = await seedCompetition("published");
+    // The owner stays, so the colleague here is the owner and the caller is the staff member.
+    const [owner, caller] = [seeded.me, seeded.colleague];
+
+    const { theirs, mine } = await raceBehindOpenSave(
+      (db) => stages.save(owner, seeded.competitionId, "Isi B", {}, db),
+      (db) => stages.save(caller, seeded.competitionId, "Isi C", { seenEditedAt: null }, db),
+      () => revokeMembershipOf(caller),
+    );
+
+    expect({
+      theirs: refusalCodeOf(theirs),
+      mine: refusalCodeOf(mine),
+      stored: await stages.stored(seeded.competitionId),
+    }).toEqual({ theirs: null, mine: "forbidden", stored: ["Isi B"] });
+  });
+
+  it.each([eligibility, stages, requiredDocuments, contacts])(
+    "refuses a competition frozen meanwhile on the $part",
+    async (partRace) => {
+      const seeded = await seedCompetition("published");
+      await partRace.save(seeded.colleague, seeded.competitionId, "Isi B", {}, control.db as never);
+
+      const { theirs, mine } = await raceBehindOpenSave(freeze(seeded.competitionId), (db) =>
+        partRace.save(seeded.me, seeded.competitionId, "Isi C", { seenEditedAt: null }, db),
+      );
+
+      expect({
+        theirs: refusalCodeOf(theirs),
+        mine: refusalCodeOf(mine),
+        stored: await partRace.stored(seeded.competitionId),
+      }).toEqual({ theirs: null, mine: "competition_frozen", stored: ["Isi B"] });
+    },
+  );
+
+  it.each([mainFields, eligibility, stages])(
+    "refuses a host whose trust was removed meanwhile on the $part",
+    async (partRace) => {
+      const seeded = await seedCompetition("published");
+
+      const { theirs, mine } = await raceBehindOpenSave(
+        (db) => partRace.save(seeded.colleague, seeded.competitionId, "Isi B", {}, db),
+        (db) => partRace.save(seeded.me, seeded.competitionId, "Isi C", { seenEditedAt: null }, db),
+        () => removeTrustOf(seeded.me),
+      );
+
+      expect({
+        theirs: refusalCodeOf(theirs),
+        mine: refusalCodeOf(mine),
+        stored: await partRace.stored(seeded.competitionId),
+      }).toEqual({
+        theirs: null,
+        mine: "competition_public_edit_blocked_trust_removed",
+        stored: ["Isi B"],
+      });
+    },
+  );
 });

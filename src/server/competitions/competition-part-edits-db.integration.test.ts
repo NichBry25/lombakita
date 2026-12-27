@@ -31,7 +31,11 @@ import {
   users,
   type CompetitionPart,
 } from "@/server/db/schema";
-import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import {
+  TEST_DATABASE_URL,
+  TEST_DDL_DATABASE_URL,
+  skipWithoutDatabase,
+} from "@/server/testing/database-url";
 import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 
@@ -39,14 +43,23 @@ const DATABASE_URL = TEST_DATABASE_URL;
 const client = DATABASE_URL ? postgres(DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
 
+// The application role may not create a trigger, so the test that makes the part row write fail runs
+// its whole rolled-back transaction as the owner of the tables.
+const ownerClient = TEST_DDL_DATABASE_URL ? postgres(TEST_DDL_DATABASE_URL, { max: 1 }) : null;
+const ownerDb = ownerClient ? drizzle(ownerClient, { schema }) : null;
+
 afterAll(async () => {
   await client?.end();
+  await ownerClient?.end();
 });
 
-const inRollback = async (body: (tx: Database) => Promise<void>): Promise<void> => {
-  if (!db) throw new Error("no database");
+const inRollback = async (
+  body: (tx: Database) => Promise<void>,
+  database: typeof db = db,
+): Promise<void> => {
+  if (!database) throw new Error("no database");
   try {
-    await db.transaction(async (tx) => {
+    await database.transaction(async (tx) => {
       await body(tx as unknown as Database);
       tx.rollback();
     });
@@ -819,7 +832,7 @@ describe.skipIf(skipWithoutDatabase).each(PART_CASES)("the $part part", (partCas
   });
 
   it("changes nothing when the part row cannot be written", async () => {
-    await inRollback(async (tx) => {
+    const refusedWrite = async (tx: Database) => {
       const fixture = await seedPart(tx, partCase);
       const before = await partCase.stored(tx, fixture);
       await tx.execute(sql`
@@ -839,7 +852,9 @@ describe.skipIf(skipWithoutDatabase).each(PART_CASES)("the $part part", (partCas
         await tx.execute(sql`drop trigger refuse_part_edit_write on competition_part_edits`);
         await tx.execute(sql`drop function refuse_part_edit_write()`);
       }
-    });
+    };
+
+    await inRollback(refusedWrite, ownerDb);
   });
 
   it("answers the time from before the content it answers", async () => {
@@ -871,6 +886,47 @@ describe.skipIf(skipWithoutDatabase)("the name in the question", () => {
 
       expect(errorOf(refused).code).toBe("competition_changed_by_other");
       expect(errorOf(refused).details).not.toHaveProperty("editorName");
+    });
+  });
+});
+
+// ── Published prizes ─────────────────────────────────────────────────────────────────────────
+
+describe.skipIf(skipWithoutDatabase)("the prizes of a published competition", () => {
+  const putPrizeList = (tx: Database, actorUserId: string, fixture: Fixture, prizes: unknown) =>
+    callRoute(tx, actorUserId, fixture.competitionId, {
+      handler: putPrizes,
+      method: "PUT",
+      path: "/prizes",
+      body: { categoryId: fixture.cabangId, prizes },
+    });
+
+  it("writes no row for a save that changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedPublished(tx);
+      const addition = {
+        rankLabel: null,
+        title: "Isi B",
+        cashAmount: null,
+        isCertificate: true,
+        description: null,
+      };
+      const added = await putPrizeList(tx, fixture.me, fixture, [addition]);
+      expect(added.status).toBe(200);
+      const [stored] = await tx
+        .select({ id: competitionPrizes.id })
+        .from(competitionPrizes)
+        .where(eq(competitionPrizes.categoryId, fixture.cabangId));
+      const prizesPart = PART_CASES.find((partCase) => partCase.part === "prizes")!;
+      const before = await partRowOf(tx, fixture, prizesPart);
+      expect(before?.editorUserId).toBe(fixture.me);
+
+      const unchanged = await putPrizeList(tx, fixture.colleague, fixture, [
+        { ...addition, id: stored!.id },
+      ]);
+
+      expect(unchanged.status).toBe(200);
+      expect(await partRowOf(tx, fixture, prizesPart)).toEqual(before);
     });
   });
 });
@@ -961,7 +1017,7 @@ const MAIN_RACES: MainRace[] = [
   {
     write: "a published competition with a moved event start",
     seed: seedPublished,
-    mine: { description: "Isi C", eventStartAt: wibInstantOf(4).toISOString() },
+    mine: { description: "Isi C", eventStartAt: wibInstantOf(6).toISOString() },
     theirs: { description: "Isi B" },
   },
 ];
