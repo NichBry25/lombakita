@@ -37,20 +37,21 @@ const cabangPriceFields = {
   currency: z.literal("IDR"),
 };
 
-const repostCabangSchema = z.strictObject({
-  ...cabangFields,
-  price: z.strictObject({
-    ...cabangPriceFields,
-    basis: z.enum(["per_person", "per_team"]).nullable(),
-  }),
-});
-
 const prizeSchema = z.strictObject({
   rankLabel: listingTextSchema.nullable(),
   title: listingTextSchema,
   description: listingTextSchema.nullable(),
   cashAmount: listingTextSchema.nullable(),
   isCertificate: z.boolean(),
+});
+
+const repostCabangSchema = z.strictObject({
+  ...cabangFields,
+  price: z.strictObject({
+    ...cabangPriceFields,
+    basis: z.enum(["per_person", "per_team"]).nullable(),
+  }),
+  prizes: z.array(prizeSchema),
 });
 
 const hostedCabangSchema = z.strictObject({

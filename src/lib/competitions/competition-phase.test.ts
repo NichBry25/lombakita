@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   deriveCompetitionPhase,
+  deriveCompetitionPhaseByCabang,
   getCompetitionPhaseBadgeStatus,
   getCompetitionPhaseCardLabel,
   getCompetitionPhaseLabel,
@@ -10,6 +11,7 @@ import {
   resolveResultAnnouncement,
   DEFAULT_RESULT_ANNOUNCEMENT_DAYS,
   RESULT_ANNOUNCEMENT_GRACE_DAYS,
+  type CabangPhaseDates,
   type CompetitionPhaseInput,
 } from "./competition-phase";
 
@@ -199,6 +201,101 @@ describe("deriveCompetitionPhase", () => {
   it("ignores an unparseable date rather than throwing", () => {
     const phase = deriveCompetitionPhase(input({ eventEndAt: "not-a-date" }), NOW);
     expect(phase).toBe("in_progress");
+  });
+});
+
+const cabangDates = (overrides: Partial<CabangPhaseDates> = {}): CabangPhaseDates => ({
+  registrationStartAt: offsetFromNow(-30),
+  registrationEndAt: offsetFromNow(-20),
+  eventStartAt: offsetFromNow(-10),
+  eventEndAt: offsetFromNow(-5),
+  resultAnnouncementAt: null,
+  ...overrides,
+});
+
+const IN_PROGRESS_CABANG = cabangDates({
+  eventStartAt: offsetFromNow(-1),
+  eventEndAt: offsetFromNow(1),
+});
+const OPEN_CABANG = cabangDates({
+  registrationStartAt: offsetFromNow(-1),
+  registrationEndAt: offsetFromNow(20),
+  eventStartAt: offsetFromNow(30),
+  eventEndAt: offsetFromNow(31),
+});
+const CLOSING_CABANG = cabangDates({
+  registrationStartAt: offsetFromNow(-1),
+  registrationEndAt: offsetFromNow(3),
+  eventStartAt: offsetFromNow(30),
+  eventEndAt: offsetFromNow(31),
+});
+const UPCOMING_CABANG = cabangDates({
+  registrationStartAt: offsetFromNow(5),
+  registrationEndAt: offsetFromNow(20),
+  eventStartAt: offsetFromNow(30),
+  eventEndAt: offsetFromNow(31),
+});
+const CLOSED_CABANG = cabangDates({
+  registrationEndAt: offsetFromNow(-2),
+  eventStartAt: offsetFromNow(10),
+  eventEndAt: offsetFromNow(11),
+});
+const PAST_RESULT_DATE_CABANG = cabangDates({ resultAnnouncementAt: offsetFromNow(-1) });
+
+describe("deriveCompetitionPhaseByCabang", () => {
+  it("gives the phase of the most open cabang", () => {
+    const phaseOf = (dates: CabangPhaseDates[]) =>
+      deriveCompetitionPhaseByCabang({ ...input(), cabangDates: dates }, NOW);
+
+    expect(phaseOf([IN_PROGRESS_CABANG, OPEN_CABANG])).toBe("registration_open");
+    expect(phaseOf([CLOSING_CABANG, UPCOMING_CABANG])).toBe("registration_closing");
+    expect(phaseOf([PAST_RESULT_DATE_CABANG, CLOSED_CABANG])).toBe("registration_closed");
+  });
+
+  it("is deriveCompetitionPhase when no cabang dates are given", () => {
+    const overdue = input({
+      resultAnnouncementAt: offsetFromNow(-(RESULT_ANNOUNCEMENT_GRACE_DAYS + 1)),
+    });
+    const competitions = [
+      input(UPCOMING_CABANG),
+      input(OPEN_CABANG),
+      input(CLOSING_CABANG),
+      input(CLOSED_CABANG),
+      input(IN_PROGRESS_CABANG),
+      input(),
+      overdue,
+    ];
+
+    for (const competition of competitions) {
+      const expected = deriveCompetitionPhase(competition, NOW);
+      expect(deriveCompetitionPhaseByCabang(competition, NOW)).toBe(expected);
+      expect(deriveCompetitionPhaseByCabang({ ...competition, cabangDates: null }, NOW)).toBe(
+        expected,
+      );
+      expect(deriveCompetitionPhaseByCabang({ ...competition, cabangDates: [] }, NOW)).toBe(
+        expected,
+      );
+    }
+  });
+
+  it("keeps a cancelled competition cancelled whatever its cabang dates say", () => {
+    const phase = deriveCompetitionPhaseByCabang(
+      { ...input({ cancelledAt: offsetFromNow(-1) }), cabangDates: [OPEN_CABANG] },
+      NOW,
+    );
+    expect(phase).toBe("cancelled");
+  });
+
+  it("reads dates given as text", () => {
+    const asText: CabangPhaseDates = {
+      registrationStartAt: offsetFromNow(-1).toISOString(),
+      registrationEndAt: offsetFromNow(20).toISOString(),
+      eventStartAt: offsetFromNow(30).toISOString(),
+      eventEndAt: offsetFromNow(31).toISOString(),
+      resultAnnouncementAt: null,
+    };
+    const phase = deriveCompetitionPhaseByCabang({ ...input(), cabangDates: [asText] }, NOW);
+    expect(phase).toBe("registration_open");
   });
 });
 

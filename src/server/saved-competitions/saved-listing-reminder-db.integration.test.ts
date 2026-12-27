@@ -141,6 +141,8 @@ const cabang = (
   description: null,
   audienceNotStated: false,
   topicsNotStated: false,
+  registrationUrl: `https://lomba.example/reminder/${freshPart()}`,
+  location: "online",
 });
 
 const repostInput = (title: string, categories: RepostCabangInput[]) => {
@@ -152,8 +154,6 @@ const repostInput = (title: string, categories: RepostCabangInput[]) => {
     sourceAccount: "@himpunanpengingat",
     sourceTakenOn: "2026-12-01",
     originalPostUrl: `https://instagram.com/p/reminder${suffix}`,
-    registrationUrl: `https://lomba.example/reminder/${suffix}`,
-    location: "online" as const,
     categories,
   };
 };

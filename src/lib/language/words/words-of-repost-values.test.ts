@@ -24,11 +24,6 @@ describe("the Indonesian side", () => {
       "Judul ini sudah dipakai. Ubah judul lalu coba lagi.",
     ],
     [
-      "the early award",
-      words.fixed.awards_before_close,
-      "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
-    ],
-    [
       "the social media link",
       words.fixed.website_social_media,
       "Tautan media sosial tidak bisa dibaca di sini. Pakai tautan situs lomba.",

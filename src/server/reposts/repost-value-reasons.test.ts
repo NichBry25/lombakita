@@ -10,9 +10,9 @@ import {
   competitionImageKeyPrefix,
   createCompetitionImageUploadGrant,
   reorderCompetitionImages,
-  type CompetitionImageActor,
 } from "@/server/competitions/competition-image-service";
 import type { Database } from "@/server/db/client";
+import { readCategory } from "@/server/reposts/repost-category-fields";
 import { targetSlugUnavailableError } from "@/server/reposts/repost-claim-approval";
 import {
   attachClaimDocument,
@@ -20,6 +20,12 @@ import {
   fileRepostClaim,
 } from "@/server/reposts/repost-claim-service";
 import { RepostError } from "@/server/reposts/repost-error";
+import { guidebookKeyPrefix } from "@/server/reposts/repost-guidebook-store";
+import {
+  attachGuidebookFile,
+  createGuidebookUploadGrant,
+} from "@/server/reposts/repost-guidebook-upload";
+import type { RepostReadingActor } from "@/server/reposts/repost-reading-access";
 import {
   buildRepostPatch,
   parseRepostInput,
@@ -45,6 +51,7 @@ const state = vi.hoisted(() => ({
   repost: {} as Record<string, unknown>,
   tx: null as unknown,
   storedObject: null as null | { sizeBytes: number; contentType: string; lastModified: Date },
+  objectHead: new Uint8Array() as Uint8Array,
   isAddressTaken: false,
 }));
 
@@ -53,7 +60,7 @@ vi.mock("@/server/storage/r2.client", () => ({
   headObject: async () => state.storedObject,
   generatePresignedPutUrl: async () => "https://r2.test/put",
   generatePresignedGetUrl: async () => "https://r2.test/get",
-  readObjectHead: async () => new Uint8Array(),
+  readObjectHead: async () => state.objectHead,
   deleteObject: async () => undefined,
 }));
 
@@ -126,6 +133,8 @@ const databaseAnswering = (...results: unknown[]): Database => {
     insert: () => query(),
     update: () => query(),
     delete: () => query(),
+    // The link locks, which answer nothing.
+    execute: async () => undefined,
     transaction: async (run: (tx: unknown) => unknown) => run(database),
   };
   return database as unknown as Database;
@@ -160,8 +169,10 @@ const ID = "11111111-1111-4111-8111-111111111111";
 const CLAIM_ID = "22222222-2222-4222-8222-222222222222";
 const CLAIMANT = { userId: "claimant-1" };
 const POSTER = { userId: "poster-1" } as Parameters<typeof updateManualRepost>[0];
-const STAFF: CompetitionImageActor = { kind: "staff", userId: "staff-1" };
-const AS_POSTER: CompetitionImageActor = { kind: "poster", editor: POSTER };
+const STAFF: RepostReadingActor = { kind: "staff", userId: "staff-1" };
+const AS_POSTER: RepostReadingActor = { kind: "poster", editor: POSTER };
+const GUIDEBOOK_KEY = `${guidebookKeyPrefix(ID)}panduan.pdf`;
+const PDF_BYTES = new TextEncoder().encode("%PDF-1.7");
 
 const IMAGE_KEY = `${competitionImageKeyPrefix(ID)}poster.png`;
 const CLAIM_KEY = `${R2_PREFIX_REPOST_CLAIMS.replace("{userId}", CLAIMANT.userId).replace(
@@ -178,6 +189,7 @@ const storedFile = (contentType: string, lastModified = new Date()) => ({
 
 const input = (value: Record<string, unknown>) => () => parseRepostInput(value);
 const branch = (value: Record<string, unknown>) => input({ categories: [value] });
+const prizeRows = (prizes: unknown[]) => branch({ prizes });
 const statedFees = (feeWaves: unknown[], extra: Record<string, unknown> = {}) =>
   branch({ feeState: "stated", feeWaves, ...extra });
 const patch = (value: RepostInput) => () => buildRepostPatch(storedRepost(), value);
@@ -253,6 +265,26 @@ const imageAttach =
     return attachCompetitionImage(STAFF, ID, IMAGE_KEY, databaseAnswering());
   };
 
+const guidebookUpload = (contentType: string, sizeBytes: number) => () =>
+  createGuidebookUploadGrant(STAFF, ID, { contentType, sizeBytes }, databaseAnswering());
+
+const guidebookAttach =
+  (
+    stored: typeof state.storedObject,
+    {
+      actor = STAFF,
+      objectHead = PDF_BYTES,
+      rows = [],
+    }: { actor?: RepostReadingActor; objectHead?: Uint8Array; rows?: unknown[] } = {},
+  ) =>
+  () => {
+    state.storedObject = stored;
+    state.objectHead = objectHead;
+    state.tx = databaseAnswering(rows);
+    const file = { fileKey: GUIDEBOOK_KEY, fileName: "panduan.pdf" };
+    return attachGuidebookFile(actor, ID, file, databaseAnswering());
+  };
+
 type Case = {
   reason: RepostValueReason["reason"];
   provoke: () => unknown;
@@ -267,20 +299,20 @@ const CASES: Case[] = [
     reason: "too_long",
     provoke: input({ sourceAccount: "a".repeat(201) }),
     field: "sourceAccount",
-    message: "Akun sumber terlalu panjang. Maksimal 200 karakter.",
+    message: "Akun penyelenggara terlalu panjang. Maksimal 200 karakter.",
     limit: 200,
   },
   {
     reason: "not_a_web_link",
-    provoke: input({ registrationUrl: "ftp://example.com" }),
-    field: "registrationUrl",
+    provoke: branch({ registrationUrl: "ftp://example.com" }),
+    field: "categories.0.registrationUrl",
     message: "Tautan pendaftaran harus diawali http:// atau https://.",
   },
   {
     reason: "not_a_date",
-    provoke: input({ eventStartDate: "2027-13" }),
-    field: "eventStartDate",
-    message: "Acara mulai bukan tanggal valid.",
+    provoke: branch({ eventStartDate: "2027-13" }),
+    field: "categories.0.eventStartDate",
+    message: "Pelaksanaan mulai bukan tanggal valid.",
   },
   {
     reason: "not_a_time",
@@ -290,9 +322,9 @@ const CASES: Case[] = [
   },
   {
     reason: "not_a_whole_number",
-    provoke: branch({ prizeTotalAmount: 1.5 }),
-    field: "categories.0.prizeTotalAmount",
-    message: "Total hadiah (rupiah) harus berupa bilangan bulat yang valid.",
+    provoke: branch({ mode: "team", minTeamSize: 1.5 }),
+    field: "categories.0.minTeamSize",
+    message: "Anggota tim minimum harus berupa bilangan bulat yang valid.",
   },
   {
     reason: "contact_name_missing",
@@ -315,13 +347,6 @@ const CASES: Case[] = [
   },
   {
     reason: "over_character_limit",
-    provoke: input({ description: "a".repeat(501) }),
-    field: "description",
-    message: "Deskripsi lomba maksimal 500 karakter.",
-    limit: 500,
-  },
-  {
-    reason: "over_character_limit",
     provoke: input({ title: "a".repeat(201) }),
     field: "title",
     message: "Judul maksimal 200 karakter.",
@@ -329,10 +354,10 @@ const CASES: Case[] = [
   },
   {
     reason: "over_character_limit",
-    provoke: branch({ description: "a".repeat(501) }),
+    provoke: branch({ description: "a".repeat(2001) }),
     field: "categories.0.description",
-    message: "Deskripsi cabang maksimal 500 karakter.",
-    limit: 500,
+    message: "Deskripsi cabang maksimal 2000 karakter.",
+    limit: 2000,
   },
   {
     reason: "over_character_limit",
@@ -363,14 +388,14 @@ const CASES: Case[] = [
   },
   {
     reason: "event_ends_before_start",
-    provoke: patch({ eventStartDate: "2027-05-10", eventEndDate: "2027-05-01" }),
-    field: "eventEndDate",
+    provoke: branch({ eventStartDate: "2027-05-10", eventEndDate: "2027-05-01" }),
+    field: "categories.0.eventEndDate",
     message: "Acara berakhir harus setelah acara mulai.",
   },
   {
     reason: "results_before_event_end",
-    provoke: patch({ eventEndDate: "2027-05-10", resultAnnouncementDate: "2027-05-01" }),
-    field: "resultAnnouncementDate",
+    provoke: branch({ eventEndDate: "2027-05-10", resultAnnouncementDate: "2027-05-01" }),
+    field: "categories.0.resultAnnouncementDate",
     message: "Pengumuman hasil harus pada atau setelah acara berakhir.",
   },
   {
@@ -384,7 +409,7 @@ const CASES: Case[] = [
   },
   {
     reason: "not_above_zero",
-    provoke: branch({ prizeTotalAmount: 0 }),
+    provoke: () => readCategory({ prizeTotalAmount: 0 }, 0),
     field: "categories.0.prizeTotalAmount",
     message: "Total hadiah (rupiah) harus lebih dari nol.",
   },
@@ -445,7 +470,7 @@ const CASES: Case[] = [
   },
   {
     reason: "first_prize_above_total",
-    provoke: branch({ prizeTotalAmount: 1, prizeFirstAmount: 2 }),
+    provoke: () => readCategory({ prizeTotalAmount: 1, prizeFirstAmount: 2 }, 0),
     field: "categories.0.prizeFirstAmount",
     message: "Hadiah juara 1 (rupiah) tidak boleh melebihi total hadiah.",
   },
@@ -456,10 +481,101 @@ const CASES: Case[] = [
     message: "Pilih audiens atau Tidak disebut, bukan keduanya.",
   },
   {
-    reason: "topics_and_not_stated",
-    provoke: branch({ topics: ["essay"], topicsNotStated: true }),
-    field: "categories.0.topics",
-    message: "Pilih topik atau Tidak disebut, bukan keduanya.",
+    reason: "prize_holds_contact",
+    provoke: prizeRows([{ title: "Juara 1", description: "Hubungi 0812 3456 7890" }]),
+    field: "categories.0.prizes.0.description",
+    message: "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.",
+  },
+  {
+    reason: "prize_title_missing",
+    provoke: prizeRows([{ title: " ", description: "Piala" }]),
+    field: "categories.0.prizes.0.title",
+    message: "Isi nama hadiah.",
+  },
+  {
+    reason: "prize_description_missing",
+    provoke: prizeRows([{ title: "Juara 1", description: "" }]),
+    field: "categories.0.prizes.0.description",
+    message: "Isi keterangan hadiah.",
+  },
+  {
+    reason: "too_many_prize_rows",
+    provoke: prizeRows(
+      Array.from({ length: 11 }, () => ({ title: "Juara 1", description: "Piala" })),
+    ),
+    field: "categories.0.prizes",
+    message: "Hadiah maksimal 10 baris.",
+    limit: 10,
+  },
+  {
+    reason: "guidebook_wrong_type",
+    provoke: guidebookUpload("text/plain", 1),
+    field: "mimeType",
+    message: "Berkas harus berupa PDF atau DOCX.",
+  },
+  {
+    reason: "guidebook_wrong_type",
+    provoke: guidebookAttach(storedFile("application/pdf"), { objectHead: new Uint8Array() }),
+    field: "fileKey",
+    message: "Berkas harus berupa PDF atau DOCX.",
+  },
+  {
+    reason: "guidebook_size_not_valid",
+    provoke: guidebookUpload("application/pdf", 0),
+    field: "sizeBytes",
+    message: "Ukuran berkas tidak valid.",
+  },
+  {
+    reason: "guidebook_size_not_valid",
+    provoke: guidebookAttach({ ...storedFile("application/pdf"), sizeBytes: 0 }),
+    field: "fileKey",
+    message: "Ukuran berkas tidak valid.",
+  },
+  {
+    reason: "guidebook_too_large",
+    provoke: guidebookUpload("application/pdf", 11 * 1024 * 1024),
+    field: "sizeBytes",
+    message: "Ukuran berkas melebihi 10 MB.",
+  },
+  {
+    reason: "guidebook_too_large",
+    provoke: guidebookAttach({ ...storedFile("application/pdf"), sizeBytes: 11 * 1024 * 1024 }),
+    field: "fileKey",
+    message: "Ukuran berkas melebihi 10 MB.",
+  },
+  {
+    reason: "guidebook_not_uploaded",
+    provoke: guidebookAttach(null),
+    field: "fileKey",
+    message: "Berkas belum selesai diunggah.",
+  },
+  {
+    reason: "guidebook_upload_expired",
+    provoke: guidebookAttach(storedFile("application/pdf", new Date(0))),
+    field: "fileKey",
+    message: "Berkas ini sudah terlalu lama diunggah. Unggah berkasnya lagi.",
+  },
+  {
+    reason: "guidebook_already_attached",
+    provoke: guidebookAttach(storedFile("application/pdf"), { rows: [{ id: "file-1" }] }),
+    field: "fileKey",
+    message: "Berkas ini sudah dilampirkan.",
+  },
+  {
+    reason: "guidebook_not_found",
+    provoke: () => {
+      const value = parseRepostInput({ categories: [{ guidebookFileId: ID }] });
+      return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
+    },
+    field: "categories.0.guidebookFileId",
+    message: "Berkas buku panduan tidak ditemukan pada repost ini.",
+  },
+  {
+    reason: "field_staff_only",
+    provoke: guidebookAttach(storedFile("application/pdf"), { actor: AS_POSTER }),
+    field: "guidebookFileId",
+    message: "Kolom ini hanya bisa diubah oleh tim Lombakita.",
+    code: "repost_field_locked",
   },
   {
     reason: "too_many_branches",
@@ -482,42 +598,6 @@ const CASES: Case[] = [
     },
     field: "title",
     message: "Judul ini sudah dipakai. Ubah judul lalu coba lagi.",
-  },
-  {
-    reason: "awards_before_results",
-    provoke: write(
-      { awardingDate: "2027-01-01" },
-      { resultAnnouncementAt: new Date("2027-02-01T00:00:00+07:00") },
-    ),
-    field: "awardingDate",
-    message: "Penganugerahan harus pada atau setelah pengumuman hasil.",
-  },
-  {
-    reason: "awards_before_event_end",
-    provoke: write(
-      { awardingDate: "2027-01-01" },
-      { eventEndAt: new Date("2027-02-01T00:00:00+07:00") },
-    ),
-    field: "awardingDate",
-    message: "Penganugerahan harus pada atau setelah acara selesai.",
-  },
-  {
-    reason: "awards_before_event_start",
-    provoke: write(
-      { awardingDate: "2027-01-01" },
-      { eventStartAt: new Date("2027-02-01T00:00:00+07:00") },
-    ),
-    field: "awardingDate",
-    message: "Penganugerahan harus pada atau setelah acara mulai.",
-  },
-  {
-    reason: "awards_before_close",
-    provoke: write(
-      { awardingDate: "2027-01-01" },
-      { registrationEndAt: new Date("2027-02-01T00:00:00+07:00") },
-    ),
-    field: "awardingDate",
-    message: "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
   },
   {
     reason: "website_social_media",
@@ -789,6 +869,7 @@ beforeEach(() => {
   state.repost = storedRepost();
   state.tx = databaseAnswering();
   state.storedObject = null;
+  state.objectHead = new Uint8Array();
   state.isAddressTaken = false;
 });
 
@@ -807,5 +888,53 @@ describe("the reason of a refused value", () => {
     const provoked = [...new Set(CASES.map(({ reason }) => reason))].sort();
 
     expect(provoked).toEqual(everyReason);
+  });
+});
+
+describe("the reason of a removed sign-up link of one branch", () => {
+  const holder = (values: Record<string, unknown>) => ({
+    id: "holder-1",
+    status: "published",
+    takenDownAt: new Date(),
+    takenDownKind: "staff",
+    claimedAt: null,
+    ...values,
+  });
+
+  // The rows of the holder of the link, then the open whole-listing requests of that holder.
+  it.each<[string, unknown[][], string]>([
+    [
+      "organizer_request",
+      [[holder({ takenDownKind: "organizer_request" })]],
+      "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
+    ],
+    [
+      "open_request",
+      [[holder({})], [{ id: "request-1" }]],
+      "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.",
+    ],
+    [
+      "claimed",
+      [[holder({ claimedAt: new Date() })], []],
+      "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
+    ],
+    [
+      "staff",
+      [[holder({})], []],
+      "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
+    ],
+  ])("is %s beside its field", async (reason, answers, sentence) => {
+    const value = parseRepostInput({
+      categories: [{ registrationUrl: "https://daftar.example.org/esai" }],
+    });
+    const database = databaseAnswering(...answers) as never;
+
+    await expect(
+      refusalOf(() => writeRepostInput(database, storedRepost(), value)),
+    ).resolves.toEqual({
+      code: "repost_link_removed",
+      message: `Cabang 1: ${sentence}`,
+      details: { fields: ["categories.0.registrationUrl"], reason },
+    });
   });
 });

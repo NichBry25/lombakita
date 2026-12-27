@@ -59,9 +59,19 @@ type TakedownQueueWords = {
   content: {
     imageAlt: (number: number) => string;
     removeImage: (number: number) => string;
-    lombaDescription: string;
     shortDescription: string;
     branchDescription: (branchTitle: string) => string;
+    unnamedBranch: (number: number) => string;
+    prizeName: (number: number) => string;
+    prizeText: (number: number) => string;
+    removePrize: (number: number) => string;
+    prizeNameMissing: string;
+    prizeTextMissing: string;
+    prizeWithContact: string;
+    viewFile: string;
+    viewFileName: string;
+    removeFile: string;
+    uploadedLead: string;
   };
   requestFacts: {
     requested: string;
@@ -139,10 +149,20 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     content: {
       imageAlt: COMPETITION_SECTION_WORDS.id.images.altText,
       removeImage: COMPETITION_SECTION_WORDS.id.images.removeName,
-      lombaDescription: COMPETITION_FIELD_WORDS.id.repost.description,
       shortDescription: "Deskripsi singkat",
       branchDescription: (branchTitle) =>
         `${COMPETITION_FIELD_WORDS.id.branch.description}: ${branchTitle}`,
+      unnamedBranch: (number) => `Cabang ${number}`,
+      prizeName: REPOST_FORM_WORDS.id.branches.prizeName,
+      prizeText: REPOST_FORM_WORDS.id.branches.prizeText,
+      removePrize: (number) => `Hapus hadiah ${number}`,
+      prizeNameMissing: "Isi nama hadiah.",
+      prizeTextMissing: "Isi keterangan hadiah.",
+      prizeWithContact: "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.",
+      viewFile: "Lihat",
+      viewFileName: REPOST_FORM_WORDS.id.branches.guidebookFile.viewName,
+      removeFile: REPOST_FORM_WORDS.id.branches.guidebookFile.deleteName,
+      uploadedLead: REPOST_FORM_WORDS.id.branches.guidebookFile.uploadedLead,
     },
     requestFacts: {
       requested: "Yang diminta",
@@ -170,7 +190,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Hapus kontak ini?",
       sentence:
-        "Hanya kontak yang diminta yang dihapus. Gambar dan deskripsi bisa dikoreksi di sini dan menjadi tugas staf dari sekarang, pengunggah tidak bisa mengubahnya lagi.",
+        "Hanya kontak yang diminta yang dihapus. Gambar, deskripsi, buku panduan, dan hadiah bisa dikoreksi di sini dan menjadi tugas staf dari sekarang, pengunggah tidak bisa mengubahnya lagi.",
     },
     dismiss: {
       title: "Tolak permintaan ini?",
@@ -258,10 +278,20 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     content: {
       imageAlt: COMPETITION_SECTION_WORDS.en.images.altText,
       removeImage: COMPETITION_SECTION_WORDS.en.images.removeName,
-      lombaDescription: COMPETITION_FIELD_WORDS.en.repost.description,
       shortDescription: "Short description",
       branchDescription: (branchTitle) =>
         `${COMPETITION_FIELD_WORDS.en.branch.description}: ${branchTitle}`,
+      unnamedBranch: (number) => `Branch ${number}`,
+      prizeName: REPOST_FORM_WORDS.en.branches.prizeName,
+      prizeText: REPOST_FORM_WORDS.en.branches.prizeText,
+      removePrize: (number) => `Remove prize ${number}`,
+      prizeNameMissing: "Enter the name of the prize.",
+      prizeTextMissing: "Enter what the winner gets.",
+      prizeWithContact: "A prize row cannot contain a link, an account name or a phone number.",
+      viewFile: "View",
+      viewFileName: REPOST_FORM_WORDS.en.branches.guidebookFile.viewName,
+      removeFile: REPOST_FORM_WORDS.en.branches.guidebookFile.deleteName,
+      uploadedLead: REPOST_FORM_WORDS.en.branches.guidebookFile.uploadedLead,
     },
     requestFacts: {
       requested: "Requested",
@@ -285,7 +315,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Delete this contact?",
       sentence:
-        "Only the requested contact is deleted. You can correct the images and the description here. From now on an uploader who is not staff can no longer change the contacts, images or descriptions.",
+        "Only the requested contact is deleted. You can correct the images, descriptions, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, guidebooks or prizes.",
     },
     dismiss: {
       title: "Reject this request?",

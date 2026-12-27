@@ -124,20 +124,33 @@ export const assertReadingDocumentKeyBelongsToCompetition = (
   return fileKey;
 };
 
-/** The text of the stored document, empty when it holds none the reader can use. */
-export const readReadingDocumentText = async (fileKey: string, userId: string): Promise<string> => {
+// Null when storage holds no object under the key.
+const readStoredDocumentText = async (fileKey: string, userId: string): Promise<string | null> => {
   if (!isR2Available()) throw documentStorageUnavailableError();
   const stored = await headObject(fileKey);
-  if (stored === null) {
-    throw invalidRepostValue("documentKey", SENTENCES.fixed.document_not_uploaded, {
-      reason: "document_not_uploaded",
-    });
-  }
+  if (stored === null) return null;
   if (stored.sizeBytes > READING_DOCUMENT_RULES.maxBytes) {
     throw documentTooLargeError("documentKey");
   }
   const bytes = await readObjectHead(fileKey, READING_DOCUMENT_RULES.maxBytes);
   return extractDocumentText(bytes, userId);
+};
+
+/** The text of the stored document, empty when it holds none the reader can use. */
+export const readReadingDocumentText = async (fileKey: string, userId: string): Promise<string> => {
+  const text = await readStoredDocumentText(fileKey, userId);
+  if (text === null) {
+    throw invalidRepostValue("documentKey", SENTENCES.fixed.document_not_uploaded, {
+      reason: "document_not_uploaded",
+    });
+  }
+  return text;
+};
+
+/** The text of a saved guidebook file, empty also when the file is not in storage. */
+export const readGuidebookText = async (fileKey: string, userId: string): Promise<string> => {
+  const text = await readStoredDocumentText(fileKey, userId);
+  return text ?? "";
 };
 
 // A failed delete leaves the object in the bucket, so the log line names its key for whoever

@@ -48,7 +48,7 @@ describe("buildWorkerReviewNotes", () => {
       categories: [cabang({ registrationEnd: null, audience: [] })],
     };
 
-    const built = buildWorkerReviewNotes(proposal, [DIFFERING_CHECK], 0);
+    const built = buildWorkerReviewNotes(proposal, [DIFFERING_CHECK], 0, []);
 
     expect(built.checks).toEqual([DIFFERING_CHECK]);
     expect(built.notes).toEqual([
@@ -64,7 +64,7 @@ describe("buildWorkerReviewNotes", () => {
       categories: [cabang()],
     };
 
-    const built = buildWorkerReviewNotes(proposal, [], 0);
+    const built = buildWorkerReviewNotes(proposal, [], 0, []);
 
     expect(built.notes).toEqual([SOURCE_POST_LINK_NOTE]);
   });
@@ -75,31 +75,45 @@ describe("buildWorkerReviewNotes", () => {
       categories: [cabang()],
     };
 
-    expect(buildWorkerReviewNotes(proposal, [], 2).notes).toEqual([
+    expect(buildWorkerReviewNotes(proposal, [], 2, []).notes).toEqual([
       "Perlu dicek: 2 gambar berbingkai atau bertanda akun promosi tidak dipakai",
       SOURCE_POST_LINK_NOTE,
     ]);
-    expect(buildWorkerReviewNotes(proposal, [], 0).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(proposal, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+  });
+
+  it("names each cabang left out for a removed link before the source note", () => {
+    const proposal: RepostInput = {
+      title: "Olimpiade Sains Contoh",
+      categories: [cabang()],
+    };
+
+    const built = buildWorkerReviewNotes(proposal, [], 2, ['Cabang "Esai"', "Cabang 3"]);
+
+    expect(built.notes).toEqual([
+      "Perlu dicek: 2 gambar berbingkai atau bertanda akun promosi tidak dipakai",
+      'Cabang "Esai" tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan',
+      "Cabang 3 tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan",
+      SOURCE_POST_LINK_NOTE,
+    ]);
   });
 
   it("adds no note for a description that names a promo account", () => {
-    const inLomba: RepostInput = {
+    const namedByHandle: RepostInput = {
       title: "Olimpiade Sains Contoh",
-      description: "Info lengkap di @infolomba",
-      categories: [cabang()],
+      categories: [cabang({ description: "Info lengkap di @infolomba" })],
     };
-    const inCabang: RepostInput = {
+    const namedByName: RepostInput = {
       title: "Olimpiade Sains Contoh",
       categories: [cabang({ description: "Dari Info_Lomba.Beasiswa" })],
     };
     const clean: RepostInput = {
       title: "Olimpiade Sains Contoh",
-      description: "Lomba esai nasional",
       categories: [cabang({ description: "Terbuka untuk umum" })],
     };
 
-    expect(buildWorkerReviewNotes(inLomba, [], 0).notes).toEqual([SOURCE_POST_LINK_NOTE]);
-    expect(buildWorkerReviewNotes(inCabang, [], 0).notes).toEqual([SOURCE_POST_LINK_NOTE]);
-    expect(buildWorkerReviewNotes(clean, [], 0).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(namedByHandle, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(namedByName, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(clean, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
   });
 });

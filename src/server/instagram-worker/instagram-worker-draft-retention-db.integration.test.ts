@@ -57,6 +57,8 @@ import {
   purgeOldInstagramSeenPosts,
 } from "@/server/instagram-worker/instagram-worker-draft-retention";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
+import { guidebookKeyPrefix } from "@/server/reposts/repost-guidebook-store";
+import { attachGuidebookFile } from "@/server/reposts/repost-guidebook-upload";
 import {
   createStaffRepostDraft,
   deleteStaffRepostDraft,
@@ -95,6 +97,8 @@ const PNG_BYTES = new Uint8Array(
     .png()
     .toBuffer(),
 );
+
+const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31, 0x2e, 0x37]);
 
 const loggerSpies = {
   info: vi.spyOn(logger, "info"),
@@ -202,6 +206,12 @@ const attachPoster = async (
   return fileKey;
 };
 
+const storeGuidebookObject = async (competitionId: string): Promise<string> => {
+  const fileKey = `${guidebookKeyPrefix(competitionId)}${randomUUID()}.pdf`;
+  await putObject(fileKey, PDF_BYTES, "application/pdf");
+  return fileKey;
+};
+
 // Planted directly: publishing needs a complete repost, and these cases read only the status. The
 // columns the table requires of a published repost are set with it, and the close stays as made.
 const plantStatusPublished = async (tx: Database, competitionId: string): Promise<void> => {
@@ -257,6 +267,35 @@ const auditRowCountOf = async (tx: Database): Promise<number> => {
 };
 
 describe.skipIf(skipWithoutDatabase)("the expiry of the Instagram worker's drafts", () => {
+  it("deletes the guidebook files of a worker draft that expires", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const closed = await makeWorkerDraft(tx, "2026-12-20");
+      const fileKey = await storeGuidebookObject(closed.id);
+      await attachGuidebookFile(
+        { kind: "staff", userId: staffId },
+        closed.id,
+        { fileKey, fileName: "panduan.pdf" },
+        tx,
+      );
+
+      const deletedCount = await expireUnreviewedInstagramWorkerDrafts(tx, NOW);
+
+      const [expired] = await tx
+        .select({ total: count() })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.deletedAt, NOW));
+      expect(deletedCount).toBe(expired?.total);
+      expect((await competitionOf(tx, closed.id))?.deletedAt).toEqual(NOW);
+      const fileRows = await tx
+        .select()
+        .from(schema.repostGuidebookFiles)
+        .where(eq(schema.repostGuidebookFiles.competitionId, closed.id));
+      expect(fileRows).toEqual([]);
+      expect(state.storedObjects.has(fileKey)).toBe(false);
+    });
+  });
+
   it("deletes a worker draft once its last close has passed and keeps one still open, with no audit row", async () => {
     await inRollback(async (tx) => {
       const closed = await makeWorkerDraft(tx, "2026-12-20");
@@ -313,6 +352,46 @@ describe.skipIf(skipWithoutDatabase)("the expiry of the Instagram worker's draft
 });
 
 describe.skipIf(skipWithoutDatabase)("the removal of the Instagram worker's deleted drafts", () => {
+  it("removes the stored guidebook files of a deleted worker draft before its row", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const draft = await makeWorkerDraft(tx, "2027-01-10");
+      const fileKey = await storeGuidebookObject(draft.id);
+      await deleteStaffRepostDraft(staffId, draft.id, tx, daysBefore(8));
+      const rowExistedAtEachDelete: boolean[] = [];
+      state.deleteObject.mockImplementation(async (deletedKey: string) => {
+        rowExistedAtEachDelete.push(Boolean(await competitionOf(tx, draft.id)));
+        await deleteObjectAndForget(deletedKey);
+      });
+
+      const removed = await purgeDeletedInstagramWorkerDraft(tx, draft.id, NOW);
+
+      expect(removed).toBe(true);
+      expect(state.storedObjects.has(fileKey)).toBe(false);
+      expect(rowExistedAtEachDelete).toEqual([true]);
+      expect(await competitionOf(tx, draft.id)).toBeUndefined();
+    });
+  });
+
+  it("keeps the row when a guidebook file cannot be deleted", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const draft = await makeWorkerDraft(tx, "2027-01-10");
+      await storeGuidebookObject(draft.id);
+      await deleteStaffRepostDraft(staffId, draft.id, tx, daysBefore(8));
+      state.deleteObject.mockRejectedValueOnce(new Error("r2_down"));
+
+      await expect(purgeDeletedInstagramWorkerDraft(tx, draft.id, NOW)).rejects.toThrow("r2_down");
+
+      expect(await competitionOf(tx, draft.id)).toBeDefined();
+
+      const secondTry = await purgeDeletedInstagramWorkerDraft(tx, draft.id, NOW);
+
+      expect(secondTry).toBe(true);
+      expect(await competitionOf(tx, draft.id)).toBeUndefined();
+    });
+  });
+
   it("removes a worker draft deleted more than 7 days ago with its posters first, and keeps one deleted 6 days ago", async () => {
     await inRollback(async (tx) => {
       const staffId = await seedStaff(tx);

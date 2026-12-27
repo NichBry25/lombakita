@@ -138,6 +138,7 @@ import {
 } from "@/server/competitions/competition-public-service";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 import { buildContentDisposition } from "@/lib/recruiter-verification/verification-document";
+import { OUTDATED_PAGE_MESSAGE } from "@/server/reposts/repost-error";
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { getPublicRepostDetail } from "@/server/reposts/repost-public-read";
 import {
@@ -432,19 +433,39 @@ const cabangC = (): Body => ({
 
 const threeCabang = (): Body[] => [cabangA(), cabangB(), cabangC()];
 
-const lombaFields = (overrides: Body = {}): Body => ({
-  title: BASE_TITLE,
-  organizerDisplayName: "Himpunan Uji",
-  organizerWebsiteUrl: "https://himpunan.example",
-  sourcePlatform: "instagram",
-  sourceAccount: "@himpunanuji",
-  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
-  contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Ketua" }],
-  categories: threeCabang(),
-  ...overrides,
+// The sign-up link and the place stand on each cabang, and a value a cabang holds itself is kept.
+const lombaFields = (overrides: Body = {}): Body => {
+  const {
+    categories = threeCabang(),
+    signUpUrl = `https://lomba.example/daftar/${freshPart()}`,
+    ...lomba
+  } = overrides;
+  const shared = { registrationUrl: signUpUrl, location: "online" };
+  return {
+    title: BASE_TITLE,
+    organizerDisplayName: "Himpunan Uji",
+    organizerWebsiteUrl: "https://himpunan.example",
+    sourcePlatform: "instagram",
+    sourceAccount: "@himpunanuji",
+    originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+    contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Ketua" }],
+    ...lomba,
+    categories: (categories as Body[]).map((cabang) => ({ ...shared, ...cabang })),
+  };
+};
+
+const signUpUrlOf = (fields: Body): string =>
+  String((fields.categories as Body[])[0]?.registrationUrl);
+
+// A save that rewrites the text of every cabang of the body the repost was made from.
+const cabangTextSave = (fields: Body, description: string): Body => ({
+  categories: (fields.categories as Body[]).map((cabang) => ({ ...cabang, description })),
 });
+
+const cabangTextsOf = async (tx: Database, competitionId: string) => {
+  const cabang = await categoryRowsOf(tx, competitionId);
+  return cabang.map((row) => row.description);
+};
 
 // Puts a stored object where the image routes will find it and returns its key.
 const storeImageObject = (competitionId: string): string => {
@@ -1194,21 +1215,59 @@ describeDb("what the poster may change (real database)", () => {
     });
   });
 
+  it("a poster's old page is refused, on a new repost and on a save", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const oldPageBody = (): Body => ({
+        ...lombaFields(),
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+      });
+      const refusal = {
+        status: 400,
+        body: {
+          error: {
+            code: "repost_page_outdated",
+            message: OUTDATED_PAGE_MESSAGE,
+            details: { fields: ["body"] },
+          },
+        },
+      };
+
+      const refusedNew = await postDraft(oldPageBody());
+      const created = await competitionsOf(tx, poster.id);
+      expect({ refusedNew, created }).toEqual({ refusedNew: refusal, created: [] });
+
+      const competitionId = await createBaseDraft();
+      const rowBefore = await rowOf(tx, competitionId);
+      const cabangBefore = await categoryRowsOf(tx, competitionId);
+
+      const refusedSave = await patchRepost(competitionId, oldPageBody());
+
+      expect(refusedSave).toEqual(refusal);
+      expect(await rowOf(tx, competitionId)).toEqual(rowBefore);
+      expect(await categoryRowsOf(tx, competitionId)).toEqual(cabangBefore);
+    });
+  });
+
   it("poster edits and takes down before a claim", async () => {
     await inRollback(async (tx) => {
       const poster = await stagePoster(tx);
-      const { competitionId } = await createPublishedBase();
+      const fields = lombaFields();
+      const { competitionId } = await createPublishedBase(fields);
       expect(await contactCountOf(tx, competitionId)).toBe(1);
 
-      const edited = await patchRepost(competitionId, {
-        description: "Deskripsi yang diperbaiki.",
-      });
+      const edited = await patchRepost(
+        competitionId,
+        cabangTextSave(fields, "Deskripsi yang diperbaiki."),
+      );
       const taken = await takedownRepost(competitionId);
 
       expect(edited.status).toBe(200);
       expect(taken.status).toBe(200);
       const row = await rowOf(tx, competitionId);
-      expect(row.description).toBe("Deskripsi yang diperbaiki.");
+      expect(await cabangTextsOf(tx, competitionId)).toEqual(
+        Array(3).fill("Deskripsi yang diperbaiki."),
+      );
       expect(row.takenDownKind).toBe("poster");
       expect(row.takenDownReason).toBe(TAKEDOWN_REASON);
       expect(row.takenDownByUserId).toBe(poster.id);
@@ -1320,7 +1379,10 @@ describeDb("what the poster may change (real database)", () => {
         .set({ hostTrustRemovedAt: new Date() })
         .where(eq(schema.users.id, poster.id));
 
-      const refusedEdit = await patchRepost(competitionId, { description: "Setelah dicabut." });
+      const refusedEdit = await patchRepost(
+        competitionId,
+        cabangTextSave(lombaFields(), "Setelah dicabut."),
+      );
       const taken = await takedownRepost(competitionId);
       const deleted = await deleteRepost(draftId);
 
@@ -1366,7 +1428,10 @@ describeDb("what the poster may change (real database)", () => {
         .set({ claimedAt: new Date() })
         .where(eq(schema.competitions.id, competitionId));
 
-      const edited = await patchRepost(competitionId, { description: "Setelah klaim." });
+      const edited = await patchRepost(
+        competitionId,
+        cabangTextSave(lombaFields(), "Setelah klaim."),
+      );
       const taken = await takedownRepost(competitionId);
 
       for (const refused of [edited, taken]) {
@@ -1374,7 +1439,7 @@ describeDb("what the poster may change (real database)", () => {
         expect(refused.body.error.code).toBe("repost_claimed");
       }
       const row = await rowOf(tx, competitionId);
-      expect(row.description).not.toBe("Setelah klaim.");
+      expect(await cabangTextsOf(tx, competitionId)).not.toContain("Setelah klaim.");
       expect(row.takenDownAt).toBeNull();
     });
   });
@@ -1424,9 +1489,7 @@ describeDb("duplicate links and a close that has passed (real database)", () => 
       const { competitionId: firstId } = await createPublishedBase(fields);
       const first = await rowOf(tx, firstId);
 
-      const sameRegistrationLink = await postDraft(
-        lombaFields({ registrationUrl: fields.registrationUrl }),
-      );
+      const sameRegistrationLink = await postDraft(lombaFields({ signUpUrl: signUpUrlOf(fields) }));
       const sameOriginalLink = await postDraft(
         lombaFields({ originalPostUrl: fields.originalPostUrl }),
       );
@@ -1462,7 +1525,10 @@ describeDb("the audit of a poster's actions (real database)", () => {
       const house = await houseWorkspaceOf(tx);
       const fields = lombaFields();
       const competitionId = await createBaseDraft(fields);
-      const updated = await patchRepost(competitionId, { description: "Deskripsi tambahan." });
+      const updated = await patchRepost(
+        competitionId,
+        cabangTextSave(fields, "Deskripsi tambahan."),
+      );
       const firstImageId = await uploadAndAttachImage(competitionId);
       const secondImageId = await uploadAndAttachImage(competitionId);
       const reordered = await reorderImages(competitionId, [secondImageId, firstImageId]);
@@ -1491,7 +1557,7 @@ describeDb("the audit of a poster's actions (real database)", () => {
       const shown = JSON.stringify(rows.map((row) => row.metadata));
       expect(shown).not.toContain(BASE_TITLE);
       expect(shown).not.toContain(String(fields.sourceAccount));
-      expect(shown).not.toContain(String(fields.registrationUrl));
+      expect(shown).not.toContain(signUpUrlOf(fields));
       expect(shown).not.toContain("Deskripsi tambahan.");
       expect(await operatorAuditRowsOf(tx, competitionId)).toHaveLength(0);
     });
@@ -1692,7 +1758,10 @@ const SEARCH_WRITES = [
     needsDraft: false,
     action: "upsert",
     send: (id: string) =>
-      patchRoute(jsonRequest("PATCH", { description: "Deskripsi baru." }), paramsOf(id)),
+      patchRoute(
+        jsonRequest("PATCH", cabangTextSave(lombaFields(), "Deskripsi baru.")),
+        paramsOf(id),
+      ),
   },
   {
     name: "a poster's publish",

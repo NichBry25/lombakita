@@ -100,15 +100,37 @@ const DISPUTED_CLAIM: ClaimQueueItem = {
   competition: { ...baseCompetition, id: "comp_disputed", title: "Lomba Sengketa Uji" },
   approvedClaim: { id: "claim_first", claimantName: "Budi Pertama", claimAction: "move" },
   overturnContent: {
-    registrationUrl: "https://lomba.test/daftar",
     images: [
       { id: "image_1", position: 0, previewUrl: "https://files.test/satu.png" },
       { id: "image_2", position: 1, previewUrl: null },
     ],
-    description: "Deskripsi lomba lama.",
     categories: [
-      { id: "category_1", title: "Cabang Esai", description: "Deskripsi esai lama." },
-      { id: "category_2", title: "Cabang Poster", description: null },
+      {
+        id: "category_1",
+        title: "Cabang Esai",
+        description: "Deskripsi esai lama.",
+        registrationUrl: "https://lomba.test/daftar",
+        guidebookUrl: null,
+        guidebookFile: {
+          id: "file_1",
+          fileName: "panduan-esai.pdf",
+          uploadedAt: "2027-01-02T03:00:00.000Z",
+          openPath: "/api/v1/competitions/comp_disputed/guidebook/file_1",
+        },
+        prizes: [
+          { title: "Juara 1", description: "Piala dan sertifikat" },
+          { title: "Juara 2", description: "Sertifikat" },
+        ],
+      },
+      {
+        id: "category_2",
+        title: "Cabang Poster",
+        description: null,
+        registrationUrl: "https://lomba.test/poster",
+        guidebookUrl: null,
+        guidebookFile: null,
+        prizes: [],
+      },
     ],
   },
 };
@@ -316,21 +338,22 @@ describe("what each action posts", () => {
     );
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText(OVERTURN_NOTICE_LINE)).toBeTruthy();
-    expect((within(dialog).getByLabelText("Tautan pendaftaran") as HTMLInputElement).value).toBe(
-      "https://lomba.test/daftar",
-    );
+    const registrationUrl = within(dialog).getByLabelText("Tautan pendaftaran: Cabang Esai");
+    expect((registrationUrl as HTMLInputElement).value).toBe("https://lomba.test/daftar");
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan klaim pertama" }));
     expect(await within(dialog).findByText("Isi catatan, maksimal 1000 karakter.")).toBeTruthy();
     expect(posts()).toHaveLength(0);
 
-    fireEvent.change(within(dialog).getByLabelText("Tautan pendaftaran"), {
-      target: { value: "https://lomba.test/daftar-baru" },
-    });
+    fireEvent.change(registrationUrl, { target: { value: "https://lomba.test/daftar-baru" } });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus gambar 2" }));
-    fireEvent.change(within(dialog).getByLabelText("Deskripsi lomba"), {
-      target: { value: "Deskripsi lomba baru." },
+    fireEvent.change(within(dialog).getByLabelText("Tautan buku panduan: Cabang Poster"), {
+      target: { value: "https://lomba.test/panduan-poster" },
     });
+    fireEvent.click(
+      within(dialog).getByRole("checkbox", { name: "Hapus berkas buku panduan: Cabang Esai" }),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus hadiah 2: Cabang Esai" }));
     fireEvent.change(within(dialog).getByLabelText("Deskripsi cabang: Cabang Poster"), {
       target: { value: "Deskripsi poster baru." },
     });
@@ -345,9 +368,17 @@ describe("what each action posts", () => {
         action: "overturn",
         note: NOTE_TRIMMED,
         corrections: {
-          registrationUrl: "https://lomba.test/daftar-baru",
-          description: "Deskripsi lomba baru.",
-          categoryDescriptions: { category_2: "Deskripsi poster baru." },
+          categories: {
+            category_1: {
+              registrationUrl: "https://lomba.test/daftar-baru",
+              removeGuidebookFile: true,
+              prizes: [{ title: "Juara 1", description: "Piala dan sertifikat" }],
+            },
+            category_2: {
+              guidebookUrl: "https://lomba.test/panduan-poster",
+              description: "Deskripsi poster baru.",
+            },
+          },
           removeImageIds: ["image_2"],
         },
       },
@@ -371,7 +402,7 @@ describe("what each action posts", () => {
     );
     const dialog = screen.getByRole("dialog");
 
-    expect(within(dialog).getByLabelText("Deskripsi lomba")).toBeTruthy();
+    expect(within(dialog).queryByLabelText("Deskripsi lomba")).toBeNull();
     expect(within(dialog).getByLabelText("Deskripsi singkat")).toBeTruthy();
     expect(within(dialog).queryByLabelText(/cabang/i)).toBeNull();
   });
@@ -389,6 +420,7 @@ describe("what each action posts", () => {
     expect(within(dialog).getByLabelText("Deskripsi cabang: Cabang Esai")).toBeTruthy();
     expect(within(dialog).getByLabelText("Deskripsi cabang: Cabang Poster")).toBeTruthy();
     expect(within(dialog).queryByLabelText("Deskripsi singkat")).toBeNull();
+    expect(within(dialog).queryByLabelText("Deskripsi lomba")).toBeNull();
   });
 
   it("posts Batalkan klaim pertama with no corrections when staff changed nothing", async () => {
@@ -444,6 +476,41 @@ describe("what each action posts", () => {
 
     expect(await within(dialog).findByText(serverSentence)).toBeTruthy();
     expect(screen.getByRole("dialog")).toBeTruthy();
+  });
+
+  it("shows the server's sentence when a correction is refused", async () => {
+    await showQueue(FULL_QUEUE);
+    const linkSentence =
+      'Cabang "Cabang Esai" tidak punya tautan pendaftaran atau buku panduan lagi.';
+    const valueSentence = "Tautan buku panduan harus diawali http:// atau https://.";
+
+    fireEvent.click(
+      within(cardOf("Lomba Sengketa Uji")).getByRole("button", {
+        name: "Batalkan klaim pertama",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    typeNote(dialog, NOTE_TYPED);
+    mockFetch.mockImplementationOnce(async () =>
+      jsonResponse({ error: { code: "repost_cabang_link_required", message: linkSentence } }, 409),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan klaim pertama" }));
+    expect(await within(dialog).findByText(linkSentence)).toBeTruthy();
+
+    mockFetch.mockImplementationOnce(async () =>
+      jsonResponse(
+        {
+          error: {
+            code: "repost_invalid_value",
+            message: valueSentence,
+            details: { fields: ["categories.1.guidebookUrl"] },
+          },
+        },
+        400,
+      ),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan klaim pertama" }));
+    expect(await within(dialog).findByText(valueSentence)).toBeTruthy();
   });
 });
 

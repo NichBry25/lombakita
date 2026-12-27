@@ -21,6 +21,7 @@ import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/acce
 import type { AppRole } from "@/lib/access/roles";
 import { FEE_LOWEST } from "@/lib/competitions/fee-range";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantUnmovedRepost, type UnmovedRepostValues } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -167,6 +168,10 @@ beforeEach(() => {
 
 const freshPart = (): string => randomUUID().slice(0, 8);
 
+// A unique part with no digit, for a word that a repost's hidden description can be searched by.
+const freshLetters = (): string =>
+  freshPart().replace(/\d/g, (digit) => "ghijklmnop".charAt(Number(digit)));
+
 // ── Planted rows ─────────────────────────────────────────────────────────────────────────────
 
 // Planted directly: no sign-up path creates a platform_ops or a candidate account here.
@@ -294,17 +299,28 @@ const THREE_CABANG_B_TITLE = "Cabang Rencana Bisnis";
 
 const threeCabang = (): Body[] => [cabangA(), cabangB(THREE_CABANG_B_TITLE), cabangC()];
 
-const lombaFields = (overrides: Body = {}): Body => ({
-  title: "Lomba Uji Cabang",
-  organizerDisplayName: "Himpunan Uji",
-  sourcePlatform: "instagram",
-  sourceAccount: "@himpunanuji",
-  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
-  categories: threeCabang(),
-  ...overrides,
-});
+// The links, the place and the description stand on each cabang, and a value a cabang holds itself is
+// kept.
+const lombaFields = (overrides: Body = {}): Body => {
+  const {
+    categories = threeCabang(),
+    registrationUrl = `https://lomba.example/daftar/${freshPart()}`,
+    guidebookUrl,
+    location = "online",
+    description,
+    ...lomba
+  } = overrides;
+  const shared = { registrationUrl, guidebookUrl, location, description };
+  return {
+    title: "Lomba Uji Cabang",
+    organizerDisplayName: "Himpunan Uji",
+    sourcePlatform: "instagram",
+    sourceAccount: "@himpunanuji",
+    originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+    ...lomba,
+    categories: (categories as Body[]).map((cabang) => ({ ...shared, ...cabang })),
+  };
+};
 
 // The staff session is staged by the caller. The repost is written by the create route and
 // published by the publish route.
@@ -314,6 +330,14 @@ const publishLomba = async (overrides: Body = {}): Promise<string> => {
   const competitionId = created.body.repost.id;
   const published = await publishRepost(competitionId);
   expect(published.status).toBe(200);
+  return competitionId;
+};
+
+// A published repost whose link, place, dates and description stand on its row.
+const publishUnmovedLomba = async (tx: Database, values: UnmovedRepostValues): Promise<string> => {
+  const competitionId = await publishLomba();
+  const registrationUrl = `https://lomba.example/daftar/${freshPart()}`;
+  await plantUnmovedRepost(tx, competitionId, { registrationUrl, location: "online", ...values });
   return competitionId;
 };
 
@@ -352,9 +376,9 @@ describeDb("the public list of a repost with several cabang lomba", () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const competitionId = await publishLomba();
-      const changed = await patchRepost(competitionId, {
-        categories: [cabangA(), cabangB(THREE_CABANG_B_TITLE), cabangC({ audience: ["smp"] })],
-      });
+      const cabang = [cabangA(), cabangB(THREE_CABANG_B_TITLE), cabangC({ audience: ["smp"] })];
+      const { categories } = lombaFields({ categories: cabang });
+      const changed = await patchRepost(competitionId, { categories });
       expect(changed.status).toBe(200);
 
       expect(await listedIds(tx, { audience: "tk" })).not.toContain(competitionId);
@@ -557,8 +581,8 @@ describeDb("what the public reads return for a published repost", () => {
   it("list item of a repost carries no description, and a search for its words still finds it", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const wordOnlyInDescription = `kataunik${freshPart()}`;
-      const competitionId = await publishLomba({
+      const wordOnlyInDescription = `kataunik${freshLetters()}`;
+      const competitionId = await publishUnmovedLomba(tx, {
         description: `Deskripsi dengan ${wordOnlyInDescription} di dalamnya.`,
       });
       const house = await houseWorkspaceOf(tx);
@@ -585,8 +609,8 @@ describeDb("what the public reads return for a published repost", () => {
   it("reads a typed _ or % in a search as itself, so no hidden description is matched by a pattern", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const word = `kataunik${freshPart()}`;
-      const competitionId = await publishLomba({
+      const word = `kataunik${freshLetters()}`;
+      const competitionId = await publishUnmovedLomba(tx, {
         description: `Deskripsi dengan ${word} di dalamnya.`,
       });
       const house = await houseWorkspaceOf(tx);
@@ -687,7 +711,7 @@ describeDb("what the public reads return for a published repost", () => {
         contacts: [{ name: "Panitia Uji", phone: "081299990000", roleLabel: "Ketua" }],
       });
       const full = await getPublicRepostDetail(competitionId, tx);
-      expect(full?.registrationUrl).toBe(hidden.registrationUrl);
+      expect(full?.categories[0]?.registrationUrl).toBe(hidden.registrationUrl);
       expect(full?.contacts[0]?.phone).toBe("6281299990000");
 
       const teaser = await getPublicRepostTeaser(competitionId, tx);
@@ -701,13 +725,18 @@ describeDb("what the public reads return for a published repost", () => {
       const [categoryA, categoryB, categoryC] = teaser?.categories ?? [];
       expect(Object.keys(categoryB ?? {}).sort()).toEqual([
         "audience",
+        "eventEndAt",
+        "eventStartAt",
         "feeBasis",
         "feeState",
         "id",
+        "location",
+        "locationCity",
         "mode",
-        "prizeTotalAmount",
+        "prizes",
         "registrationEndAt",
         "registrationEndHasTime",
+        "registrationStartAt",
         "title",
         "todayPrice",
         "topics",
@@ -797,7 +826,6 @@ const NOT_STATED: Body = {
   audience: [],
   topics: [],
   audienceNotStated: true,
-  topicsNotStated: true,
 };
 
 const wibMidnightOf = (date: string): Date => new Date(`${date}T00:00:00+07:00`);
@@ -891,10 +919,10 @@ describeDb("a repost cabang that does not state its audience or topic", () => {
     });
   });
 
-  it("the signed-in read carries the awards date and the teaser does not", async () => {
+  it("neither read of a repost carries the awards date beside a result date", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const competitionId = await publishLomba({
+      const competitionId = await publishUnmovedLomba(tx, {
         resultAnnouncementDate: futureDate(40),
         awardingDate: futureDate(41),
       });
@@ -903,9 +931,11 @@ describeDb("a repost cabang that does not state its audience or topic", () => {
       const teaser = await getPublicRepostTeaser(competitionId, tx);
 
       const awardingAt = wibMidnightOf(futureDate(41));
-      expect(detail?.awardingAt).toEqual(awardingAt);
-      expect(Object.keys(teaser ?? {})).not.toContain("awardingAt");
-      expect(JSON.stringify(teaser)).not.toContain(awardingAt.toISOString());
+      for (const read of [detail, teaser]) {
+        expect(read).not.toBeNull();
+        expect(Object.keys(read ?? {})).not.toContain("awardingAt");
+        expect(JSON.stringify(read)).not.toContain(awardingAt.toISOString());
+      }
     });
   });
 });

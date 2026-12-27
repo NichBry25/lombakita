@@ -50,6 +50,7 @@ import {
   R2_PREFIX_RECRUITER_VERIFICATION,
   R2_PREFIX_REGISTRATION_DOCUMENTS,
   R2_PREFIX_REPOST_CLAIMS,
+  R2_PREFIX_REPOST_GUIDEBOOKS,
   R2_PREFIX_REPOST_POSTERS,
   R2_PREFIX_REPOST_READING_DOCUMENTS,
   R2_PREFIX_RESUMES,
@@ -2139,6 +2140,17 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
     reason:
       "a document handed to the reader; deleted after its reading, and the daily purge deletes " +
       "any left for more than an hour",
+  },
+  {
+    prefix: R2_PREFIX_REPOST_GUIDEBOOKS,
+    reachedByDeletion: false,
+    scope: "competition",
+    module: "src/server/reposts/repost-guidebook-upload.ts",
+    keyColumns: ["repost_guidebook_files.r2_key"],
+    reachedBy:
+      "no user's deletion; a save that drops the file, a takedown that cannot be restored, the " +
+      "deletion of a draft and the daily retention job delete it",
+    reason: "guidebook files of a repost; keyed by the competition, not by the uploader",
   },
 ]);
 

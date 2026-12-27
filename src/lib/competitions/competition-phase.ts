@@ -139,6 +139,40 @@ export const deriveCompetitionPhase = (
   return "registration_open";
 };
 
+export type CabangPhaseDates = Omit<CompetitionPhaseInput, "cancelledAt" | "hasPublishedResult">;
+
+const PHASES_MOST_OPEN_FIRST: readonly CompetitionPhase[] = [
+  "registration_open",
+  "registration_closing",
+  "upcoming",
+  "registration_closed",
+  "in_progress",
+  "awaiting_results",
+  "results_overdue",
+  "results_announced",
+  "cancelled",
+];
+
+const moreOpenPhase = (first: CompetitionPhase, second: CompetitionPhase): CompetitionPhase =>
+  PHASES_MOST_OPEN_FIRST.indexOf(second) < PHASES_MOST_OPEN_FIRST.indexOf(first) ? second : first;
+
+// A competition whose cabang keep their own dates is as open as its most open cabang, so one cabang
+// that is over does not hide another that still takes registrations. With no cabang dates the
+// competition's own dates decide.
+export const deriveCompetitionPhaseByCabang = (
+  input: CompetitionPhaseInput & { cabangDates?: readonly CabangPhaseDates[] | null },
+  now: Date = new Date(),
+): CompetitionPhase => {
+  const cabangDates = input.cabangDates ?? [];
+  if (cabangDates.length === 0) return deriveCompetitionPhase(input, now);
+
+  const { cancelledAt, hasPublishedResult } = input;
+  const cabangPhases = cabangDates.map((dates) =>
+    deriveCompetitionPhase({ ...dates, cancelledAt, hasPublishedResult }, now),
+  );
+  return cabangPhases.reduce(moreOpenPhase);
+};
+
 // Maps onto the `data-status` values the shared .status-badge styles already implement, so every
 // phase renders as a tinted pill with its own dot and never depends on colour alone.
 // Typed to the badge vocabulary rather than `string`. `string` is what let a tone that styles

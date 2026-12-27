@@ -29,6 +29,7 @@ export const MANUAL_REPOST_AUDIT_ACTIONS = {
   imageAttached: "repost.image_attached",
   imageRemoved: "repost.image_removed",
   imagesReordered: "repost.images_reordered",
+  guidebookAttached: "repost.guidebook_attached",
 } as const;
 
 export const hostTrustRemovedError = (): RepostError =>
@@ -98,8 +99,9 @@ export const areSourceFieldsLockedByClaim = async (
 
 /**
  * True once staff decided a request to delete one contact of this repost. From then on the poster
- * may not put back what staff removed: contacts, images and every description are staff's to change.
- * Read under the row lock the manual runner holds, so a save cannot slip in beside the decision.
+ * may not put back what staff removed: contacts, images, every description, the guidebook link and
+ * file and the prizes of each cabang are staff's to change. Read under the row lock the manual runner
+ * holds, so a save cannot slip in beside the decision.
  */
 export const isLockedByContactRemoval = async (
   tx: TransactionClient,

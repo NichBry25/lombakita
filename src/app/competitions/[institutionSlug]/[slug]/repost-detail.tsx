@@ -6,29 +6,41 @@ import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
-import type { PublicRepostDetail } from "@/server/reposts/repost-public-read";
+import type { PublicRepostDetail, RepostCabangView } from "@/server/reposts/repost-public-read";
 import { DetailHeroBand } from "./detail-hero-band";
 import { DetailHeroPoster } from "./detail-hero-poster";
 import { DetailLinimasa } from "./detail-linimasa";
 import {
-  CabangLombaTabs,
+  CabangTabsSection,
   DetailFacts,
   KetentuanSection,
   PrizesSection,
   SideCardDate,
 } from "./detail-hosted-parts";
 import { RegisterStickyBar } from "./register-sticky-bar";
+import { cabangCloseBadgeOf } from "./repost-category-section";
 import {
   bandLogoUrlOf,
   bandTagsOf,
   bandTopicOf,
+  signedInCabangTabRowsOf,
   signedInFactCellsOf,
   signedInHeroPostersOf,
   signedInKetentuanRowsOf,
   signedInLinimasaNodesOf,
   signedInSideDateOf,
 } from "./repost-hosted-inputs";
-import { ClaimLink, OrganizerValue, RegistrationUnavailable } from "./repost-page-parts";
+import {
+  ClaimLink,
+  OrganizerValue,
+  RegistrationUnavailable,
+  RepostCabangPanel,
+} from "./repost-page-parts";
+import {
+  isGuidebookShared,
+  isRegistrationOpenIn,
+  sharedRegistrationUrlOf,
+} from "./repost-shared-values";
 import { SaveButton } from "./save-button";
 
 export type RepostDetailViewer = {
@@ -39,18 +51,14 @@ export type RepostDetailViewer = {
   isHost: boolean;
 };
 
-function RegistrationAction({
+// The one button for the sign-up link that every cabang shares.
+function SharedRegistrationButton({
   registrationUrl,
-  isLombaClosed,
   language,
 }: {
-  registrationUrl: string | null;
-  isLombaClosed: boolean;
+  registrationUrl: string;
   language: AppLanguage;
 }) {
-  if (isLombaClosed || !registrationUrl) {
-    return <RegistrationUnavailable isLombaClosed={isLombaClosed} language={language} />;
-  }
   return (
     <ButtonLink
       href={registrationUrl}
@@ -65,6 +73,102 @@ function RegistrationAction({
     </ButtonLink>
   );
 }
+
+// The action at the top of the page: the shared sign-up link, else the way to the cabang that hold
+// their own.
+function RegistrationAction({
+  cabang,
+  isLombaClosed,
+  now,
+  language,
+}: {
+  cabang: RepostCabangView[];
+  isLombaClosed: boolean;
+  now: Date;
+  language: AppLanguage;
+}) {
+  if (isLombaClosed) return <RegistrationUnavailable isLombaClosed language={language} />;
+
+  const sharedUrl = sharedRegistrationUrlOf(cabang);
+  if (sharedUrl !== null) {
+    return <SharedRegistrationButton registrationUrl={sharedUrl} language={language} />;
+  }
+
+  const hasCabangToChoose = cabang.some(
+    (entry) => entry.registrationUrl !== null && isRegistrationOpenIn(entry, now),
+  );
+  if (!hasCabangToChoose) {
+    return <RegistrationUnavailable isLombaClosed={false} language={language} />;
+  }
+  return (
+    <ButtonLink href="#cabang-heading" variant="primary" size="lg" fullWidth>
+      {wordsIn(COMPETITION_REPOST_WORDS, language).chooseCabang}
+    </ButtonLink>
+  );
+}
+
+// The action inside one cabang tab. A closed cabang gets none, because its badge says it is closed.
+function CabangRegistrationAction({
+  cabang,
+  now,
+  language,
+}: {
+  cabang: RepostCabangView;
+  now: Date;
+  language: AppLanguage;
+}) {
+  if (!isRegistrationOpenIn(cabang, now)) return null;
+
+  const words = wordsIn(COMPETITION_REPOST_WORDS, language);
+  if (cabang.registrationUrl === null) {
+    return <p className="detail-rail-note">{words.noRegistrationLink}</p>;
+  }
+  return (
+    <ButtonLink
+      href={cabang.registrationUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      variant="outline"
+    >
+      {words.registerWithOrganizer}
+      <Icon name="arrow-right" size="sm" />
+    </ButtonLink>
+  );
+}
+
+// One tab per cabang. A cabang has its own action only where the cabang do not share one link, and
+// its own guidebook only where they do not share one guidebook.
+const signedInCabangTabsOf = (
+  competitionId: string,
+  cabang: RepostCabangView[],
+  { isLombaClosed, now }: { isLombaClosed: boolean; now: Date },
+  language: AppLanguage,
+) => {
+  const hasOwnLinks =
+    sharedRegistrationUrlOf(cabang) === null &&
+    cabang.some((entry) => entry.registrationUrl !== null);
+  const showsActions = !isLombaClosed && hasOwnLinks;
+  const showsGuidebook = !isGuidebookShared(cabang);
+  return cabang.map((entry) => {
+    const closeBadge = cabangCloseBadgeOf(entry, isLombaClosed, now, language);
+    const options = { competitionId, closeBadge, showsGuidebook };
+    const action = showsActions ? (
+      <CabangRegistrationAction cabang={entry} now={now} language={language} />
+    ) : null;
+    return {
+      id: entry.id,
+      label: entry.title,
+      panel: (
+        <RepostCabangPanel
+          rows={signedInCabangTabRowsOf(entry, options, language)}
+          prizes={entry.prizes}
+          action={action}
+          language={language}
+        />
+      ),
+    };
+  });
+};
 
 function ReportAction({
   competitionId,
@@ -115,8 +219,9 @@ function RepostSideStack({
           />
           <div className="detail-primary-actions" id="register-actions">
             <RegistrationAction
-              registrationUrl={repost.registrationUrl}
+              cabang={repost.categories}
               isLombaClosed={isLombaClosed}
+              now={now}
               language={language}
             />
             {viewer.canSave ? (
@@ -149,7 +254,7 @@ function RepostSideStack({
 /**
  * The body of the page of a published repost for a signed-in viewer, laid out as a hosted
  * competition: the band, the facts, the Linimasa, the prizes, the cabang lomba and Ketentuan, then
- * the notice that Lombakita does not run it and the one way to register, which leaves for the
+ * the notice that Lombakita does not run it and the way to register, which leaves for the
  * organiser. It never shows the account that posted it.
  */
 export function RepostDetail({
@@ -172,7 +277,14 @@ export function RepostDetail({
   const facts = signedInFactCellsOf(competition, repost, language);
   const linimasaNodes = signedInLinimasaNodesOf(competition, repost, now, language);
   const { posters, tintSourcePath } = signedInHeroPostersOf(competition, repost);
-  const showsStickyBar = !isLombaClosed && repost.registrationUrl !== null;
+  const sharedUrl = sharedRegistrationUrlOf(repost.categories);
+  const stickyBarUrl = isLombaClosed ? null : sharedUrl;
+  const cabangTabs = signedInCabangTabsOf(
+    competition.id,
+    repost.categories,
+    { isLombaClosed, now },
+    language,
+  );
 
   return (
     <>
@@ -181,7 +293,7 @@ export function RepostDetail({
         phase={competition.phase}
         underReview={competition.underReview}
         title={competition.title}
-        description={competition.description || null}
+        description={singleCabang?.description || null}
         tags={bandTagsOf(repost.categories, language)}
         organizerLogoUrl={bandLogoUrlOf(competition.organizer)}
         organizerName={
@@ -211,17 +323,11 @@ export function RepostDetail({
           {singleCabang && singleCabang.prizes.length > 0 ? (
             <PrizesSection prizes={singleCabang.prizes} language={language} />
           ) : null}
-          {hasSeveralCabang ? (
-            <CabangLombaTabs
-              cabang={repost.categories}
-              isLombaClosed={isLombaClosed}
-              now={now}
-              winnerLinesByCategoryId={{}}
-              kind="repost"
-              language={language}
-            />
-          ) : null}
-          <KetentuanSection rows={signedInKetentuanRowsOf(repost, language)} language={language} />
+          {hasSeveralCabang ? <CabangTabsSection tabs={cabangTabs} language={language} /> : null}
+          <KetentuanSection
+            rows={signedInKetentuanRowsOf(competition.id, repost, language)}
+            language={language}
+          />
           <Feedback tone="info">
             <p>{wordsIn(COMPETITION_REPOST_WORDS, language).publicNotice}</p>
           </Feedback>
@@ -235,13 +341,9 @@ export function RepostDetail({
           isLombaClosed={isLombaClosed}
           language={language}
         />
-        {showsStickyBar ? (
+        {stickyBarUrl !== null ? (
           <RegisterStickyBar targetId="register-actions">
-            <RegistrationAction
-              registrationUrl={repost.registrationUrl}
-              isLombaClosed={isLombaClosed}
-              language={language}
-            />
+            <SharedRegistrationButton registrationUrl={stickyBarUrl} language={language} />
           </RegisterStickyBar>
         ) : null}
       </div>

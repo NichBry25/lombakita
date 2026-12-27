@@ -20,9 +20,15 @@ import {
 } from "@/server/db/schema";
 import { isPublishTrustSatisfied } from "@/server/host-trust/publish-trust";
 import type { RepostEditor } from "@/server/reposts/repost-access";
+import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { RepostError, invalidRepostValue, withRefusalReason } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
+import {
+  deleteGuidebookObjectsAfterCommit,
+  listGuidebookFilesOfRepost,
+  removeEveryGuidebookFile,
+} from "@/server/reposts/repost-guidebook-store";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   areSourceFieldsLockedByClaim,
@@ -236,37 +242,57 @@ const assertSourceFieldsNotChangedUnderClaim = async (
 const sameJson = (left: unknown, right: unknown): boolean =>
   JSON.stringify(left) === JSON.stringify(right);
 
+// The values of a cabang that staff alone may change once they removed the poster's own contact,
+// each with the name a refusal gives it.
+const CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL = [
+  { value: "description", lockedName: "categoryDescriptions" },
+  { value: "prizes", lockedName: "categoryPrizes" },
+  { value: "guidebookUrl", lockedName: "categoryGuidebookUrls" },
+  { value: "guidebookFileId", lockedName: "categoryGuidebookFiles" },
+] as const;
+
+const findCabangValuesChangedBySave = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  input: RepostInput,
+): Promise<string[]> => {
+  if (input.categories === undefined) return [];
+  const stored = await loadRepostCategories(tx, repost.id);
+  const before = viewRepostCabang(repost, stored);
+  // The save leaves the values on the cabang it sends, so those are read as sent.
+  const rowLeftBySave = { ...repost, cabangFieldsMovedAt: new Date() };
+  const after = viewRepostCabang(rowLeftBySave, input.categories);
+  const changed = CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL.filter(({ value }) => {
+    const valuesBefore = before.map((cabang) => cabang[value] ?? null);
+    const valuesAfter = after.map((cabang) => cabang[value] ?? null);
+    return !sameJson(valuesBefore, valuesAfter);
+  });
+  return changed.map(({ lockedName }) => lockedName);
+};
+
 // The fields of a save that differ from what is stored among those staff alone may change once they
 // removed the poster's own contact. A save that sends back the stored values changes none.
 const findFieldsChangedAgainstContactRemoval = async (
   tx: TransactionClient,
   repost: RepostRow,
   input: RepostInput,
-  changedFields: readonly string[],
 ): Promise<string[]> => {
   const changed: string[] = [];
-  if (changedFields.includes("description")) changed.push("description");
   if (input.contacts !== undefined) {
     const storedContacts = await loadRepostContacts(tx, repost.id);
     if (!sameJson(storedContacts, input.contacts)) changed.push("contacts");
   }
-  if (input.categories !== undefined) {
-    const storedCategories = await loadRepostCategories(tx, repost.id);
-    const storedDescriptions = storedCategories.map((category) => category.description);
-    const sentDescriptions = input.categories.map((category) => category.description);
-    if (!sameJson(storedDescriptions, sentDescriptions)) changed.push("categoryDescriptions");
-  }
-  return changed;
+  const changedCabangValues = await findCabangValuesChangedBySave(tx, repost, input);
+  return [...changed, ...changedCabangValues];
 };
 
 const assertSaveKeepsWhatStaffRemoved = async (
   tx: TransactionClient,
   repost: RepostRow,
   input: RepostInput,
-  changedFields: readonly string[],
 ): Promise<void> => {
   if (!(await isLockedByContactRemoval(tx, repost.id))) return;
-  const locked = await findFieldsChangedAgainstContactRemoval(tx, repost, input, changedFields);
+  const locked = await findFieldsChangedAgainstContactRemoval(tx, repost, input);
   if (locked.length > 0) throw staffOnlyFieldsError(locked);
 };
 
@@ -331,17 +357,18 @@ const choosesCurrentInstitution = async (
 /**
  * Saves fields of a draft or a published repost. The source facts stay as they were while a claim
  * stands. A `postAsInstitutionId` that is not undefined moves a draft first: null is the house
- * workspace, a string the workspace to post as.
+ * workspace, a string the workspace to post as. A guidebook file the new cabang list drops is
+ * deleted from storage once the save has committed.
  * The caller asks for the search update after this returns.
  */
-export const updateManualRepost = (
+export const updateManualRepost = async (
   poster: RepostEditor,
   competitionId: string,
   input: RepostInput,
   db: Database = getDb(),
   postAsInstitutionId?: string | null,
-): Promise<RepostRow> =>
-  runManualRepostMutation(poster, competitionId, db, async (mutation) => {
+): Promise<RepostRow> => {
+  const outcome = await runManualRepostMutation(poster, competitionId, db, async (mutation) => {
     const { tx } = mutation;
     assertRepostNotTakenDown(mutation.repost);
     const staysPut =
@@ -359,9 +386,13 @@ export const updateManualRepost = (
     const isHouseWorkspace = await isHouseWorkspaceId(tx, repost.institutionId);
     assertOrganizerNameNotChangedInWorkspace(changedFields, isHouseWorkspace);
     await assertSourceFieldsNotChangedUnderClaim(tx, repost, changedFields);
-    await assertSaveKeepsWhatStaffRemoved(tx, repost, input, changedFields);
+    await assertSaveKeepsWhatStaffRemoved(tx, repost, input);
 
-    const { saved, auditMetadata } = await writeRepostInput(tx, repost, input);
+    const { saved, auditMetadata, removedGuidebookFiles } = await writeRepostInput(
+      tx,
+      repost,
+      input,
+    );
     if (repost.institutionId !== mutation.repost.institutionId) {
       // Each institution's own log records the move: the one it left and the one it joined.
       auditMetadata.movedFromInstitutionId = mutation.repost.institutionId;
@@ -374,8 +405,11 @@ export const updateManualRepost = (
       MANUAL_REPOST_AUDIT_ACTIONS.updated,
       auditMetadata,
     );
-    return saved;
+    return { saved, removedGuidebookFiles };
   });
+  await deleteGuidebookObjectsAfterCommit(outcome.removedGuidebookFiles);
+  return outcome.saved;
+};
 
 // A draft saved as a workspace stays that workspace's, so its trust is read again at publish: the
 // poster's tier or the workspace may have changed since the draft was made.
@@ -434,16 +468,16 @@ const closeEveryOpenRequestAnsweredByTakedown = async (
 };
 
 /**
- * Takes a published, unclaimed repost down as its poster and deletes the contacts it listed.
- * The caller asks for the search update after this returns.
+ * Takes a published, unclaimed repost down as its poster and deletes the contacts it listed and its
+ * guidebook files. The caller asks for the search update after this returns.
  */
-export const takedownManualRepost = (
+export const takedownManualRepost = async (
   poster: RepostEditor,
   competitionId: string,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<RepostRow> =>
-  runManualRepostMutation(
+): Promise<RepostRow> => {
+  const outcome = await runManualRepostMutation(
     poster,
     competitionId,
     db,
@@ -480,21 +514,25 @@ export const takedownManualRepost = (
         throw new RepostError("repost_already_taken_down", 409, "Repost ini sudah diturunkan.");
 
       await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
+      const removedFiles = await removeEveryGuidebookFile(tx, [repost.id]);
       await closeEveryOpenRequestAnsweredByTakedown(tx, repost.id, poster.userId, now);
       await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.takenDown, { kind });
-      return taken;
+      return { taken, removedFiles };
     },
     WITHOUT_HOST_TRUST_CHECK,
   );
+  await deleteGuidebookObjectsAfterCommit(outcome.removedFiles);
+  return outcome.taken;
+};
 
-/** Deletes a draft. A published repost is taken down and never deleted. */
-export const deleteManualRepostDraft = (
+/** Deletes a draft and its guidebook files. A published repost is taken down and never deleted. */
+export const deleteManualRepostDraft = async (
   poster: RepostEditor,
   competitionId: string,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<void> =>
-  runManualRepostMutation(
+): Promise<void> => {
+  const removedFiles = await runManualRepostMutation(
     poster,
     competitionId,
     db,
@@ -509,10 +547,14 @@ export const deleteManualRepostDraft = (
         .set({ deletedAt: now, updatedAt: now })
         .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")));
       await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
+      const removed = await removeEveryGuidebookFile(tx, [repost.id]);
       await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.draftDeleted);
+      return removed;
     },
     WITHOUT_HOST_TRUST_CHECK,
   );
+  await deleteGuidebookObjectsAfterCommit(removedFiles);
+};
 
 /** What the poster posted and nobody has claimed, drafts first and the newest change first. */
 export const listMyManualReposts = (
@@ -572,6 +614,7 @@ export const getManualRepostDetail = async (
     categories: await loadRepostCategories(db, competitionId),
     contacts: await loadRepostContacts(db, competitionId),
     images: await listCompetitionImages(competitionId, db),
+    guidebookFiles: await listGuidebookFilesOfRepost(db, competitionId),
     workspaceDisplayName: workspace.displayName,
     isHouseWorkspace: workspace.isHouseWorkspace,
     sourceFieldsLocked: await areSourceFieldsLockedByClaim(db, repost),

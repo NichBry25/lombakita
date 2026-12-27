@@ -1,5 +1,6 @@
 import { serverEnv } from "@/config/env.server";
 import Anthropic from "@anthropic-ai/sdk";
+import { buildHostedReadingParams } from "@/server/competitions/hosted-reading-request";
 import { buildAnthropicClient } from "@/server/reposts/repost-reading-model";
 import {
   buildReadingParams,
@@ -9,9 +10,15 @@ import {
 
 const FORMAT_CHECK_INPUTS: ReadingInputs = {
   caption: "Lomba uji format jawaban. Pendaftaran ditutup 31 Januari 2027.",
-  documentText: "",
+  documents: [],
   websiteText: "",
   imageBlocks: [],
+};
+
+// A request with a guidebook is sent with its own answer format.
+const FORMAT_CHECK_GUIDEBOOK_INPUTS: ReadingInputs = {
+  ...FORMAT_CHECK_INPUTS,
+  documents: [{ text: "Buku panduan uji format jawaban.", cabangTitle: "Cabang uji" }],
 };
 
 // The service compiles the answer format before it writes a token, so one token is enough to see
@@ -52,10 +59,11 @@ const sendFormatCheck = async (
 };
 
 /**
- * Lists one model with the configured key, then sends the reading request of a person and of the
- * worker with a one-token answer cap and a fixed test caption. A revoked or mistyped key fails the
- * list. An answer format the service refuses fails a request, before any deployment is built. The
- * two requests bill a few thousand input tokens.
+ * Lists one model with the configured key, then sends the reading request of a person, of a person
+ * with a guidebook, of the worker and of a hosted lomba with a one-token answer cap and a fixed
+ * test caption. A revoked or mistyped key fails the list. An answer format the service refuses
+ * fails a request, before any deployment is built. The four requests bill a few thousand input
+ * tokens.
  */
 export const probeAnthropic = async (): Promise<void> => {
   const apiKey = serverEnv.anthropicApiKey;
@@ -64,5 +72,7 @@ export const probeAnthropic = async (): Promise<void> => {
   const client = buildAnthropicClient(apiKey);
   await listOneModel(client);
   await sendFormatCheck(client, buildReadingParams(FORMAT_CHECK_INPUTS));
+  await sendFormatCheck(client, buildReadingParams(FORMAT_CHECK_GUIDEBOOK_INPUTS));
   await sendFormatCheck(client, buildWorkerReadingParams(FORMAT_CHECK_INPUTS));
+  await sendFormatCheck(client, buildHostedReadingParams(FORMAT_CHECK_INPUTS));
 };

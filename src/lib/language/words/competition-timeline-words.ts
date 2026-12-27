@@ -9,7 +9,6 @@ type CompetitionTimelineWords = {
     eventStart: string;
     eventEnd: string;
     results: string;
-    awarding: string;
   };
   nearestCabangClose: string;
   submissionDeadline: string;
@@ -34,7 +33,6 @@ export const COMPETITION_TIMELINE_WORDS: WordsByLanguage<CompetitionTimelineWord
       eventStart: "Mulai lomba",
       eventEnd: "Akhir lomba",
       results: "Pengumuman hasil",
-      awarding: "Penganugerahan",
     },
     nearestCabangClose: "Cabang terdekat ditutup",
     submissionDeadline: "Batas karya",
@@ -57,7 +55,6 @@ export const COMPETITION_TIMELINE_WORDS: WordsByLanguage<CompetitionTimelineWord
       eventStart: "Competition starts",
       eventEnd: "Competition ends",
       results: "Results announcement",
-      awarding: "Awards ceremony",
     },
     nearestCabangClose: "Next branch closes",
     submissionDeadline: "Submission deadline",

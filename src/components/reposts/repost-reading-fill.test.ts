@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
+import {
+  emptyRepostCabang,
+  type RepostCabangValues,
+  type RepostGuidebookFileValues,
+} from "@/components/reposts/repost-form-values";
+import {
+  proposalToFormValues,
+  withGuidebookFilesKept,
+} from "@/components/reposts/repost-reading-fill";
+import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
+import type { RepostProposal } from "@/server/reposts/repost-reading-proposal";
+import { requestCabangOf } from "@/server/testing/repost-cabang-seed";
 
 const TEAM_CABANG: RepostCabangInput = {
   title: "Esai tim",
@@ -34,7 +45,7 @@ describe("proposalToFormValues", () => {
     const proposal: RepostInput = {
       title: "Lomba Esai Nasional",
       organizerDisplayName: null,
-      locationCity: null,
+      sourceAccount: null,
       contacts: [],
       categories: [],
     };
@@ -69,15 +80,6 @@ describe("proposalToFormValues", () => {
       sourcePlatformOther: null,
       sourceAccount: "@himpunan",
       sourceTakenOn: "2026-12-01",
-      registrationUrl: "https://daftar.example/esai",
-      guidebookUrl: "https://daftar.example/panduan.pdf",
-      registrationStartDate: "2026-12-05",
-      eventStartDate: "2027-02-01",
-      eventEndDate: "2027-02-03",
-      resultAnnouncementDate: "2027-02-10",
-      location: "hybrid",
-      locationCity: "Bandung",
-      description: "Esai untuk mahasiswa.",
     };
 
     expect(proposalToFormValues(proposal)).toEqual({
@@ -88,15 +90,6 @@ describe("proposalToFormValues", () => {
       sourcePlatform: "instagram",
       sourceAccount: "@himpunan",
       sourceTakenOn: "2026-12-01",
-      registrationUrl: "https://daftar.example/esai",
-      guidebookUrl: "https://daftar.example/panduan.pdf",
-      registrationStartDate: "2026-12-05",
-      eventStartDate: "2027-02-01",
-      eventEndDate: "2027-02-03",
-      resultAnnouncementDate: "2027-02-10",
-      location: "hybrid",
-      locationCity: "Bandung",
-      description: "Esai untuk mahasiswa.",
     });
   });
 
@@ -121,12 +114,21 @@ describe("proposalToFormValues", () => {
         { amount: "150000", endsOn: "2027-01-05", untilClose: false },
         { amount: "200000", endsOn: "", untilClose: true },
       ],
-      prizeTotalAmount: "5000000",
+      prizeTotalAmount: "",
       prizeFirstAmount: "",
       topics: ["essay"],
       description: "",
       audienceNotStated: false,
-      topicsNotStated: false,
+      registrationUrl: "",
+      guidebookUrl: "",
+      registrationStartDate: "",
+      eventStartDate: "",
+      eventEndDate: "",
+      resultAnnouncementDate: "",
+      location: "",
+      locationCity: "",
+      prizes: [],
+      guidebookFile: null,
     });
   });
 
@@ -140,10 +142,10 @@ describe("proposalToFormValues", () => {
     expect(proposed?.titleEdited).toBe(true);
   });
 
-  it("carries a proposed awards date", () => {
-    expect(proposalToFormValues({ awardingDate: "2027-02-27" })).toEqual({
-      awardingDate: "2027-02-27",
-    });
+  it("reads no awards date, which the form does not hold", () => {
+    const proposal: RepostProposal = { awardingDate: "2027-02-27" };
+
+    expect(proposalToFormValues(proposal)).toEqual({});
   });
 
   it("gives each cabang its own key, in the order the reading found them", () => {
@@ -176,18 +178,124 @@ describe("proposalToFormValues", () => {
   it("maps a proposal the save parse produced, so a value the parse accepts reaches the form", () => {
     const parsed = parseRepostInput({
       title: "Lomba Esai Nasional",
-      registrationUrl: "https://daftar.example/esai",
-      eventStartDate: "2027-02-01",
+      categories: [
+        {
+          ...requestCabangOf(TEAM_CABANG),
+          registrationUrl: "https://daftar.example/esai",
+          eventStartDate: "2027-02-01",
+        },
+      ],
       contacts: [{ name: "Rani", phone: "0812 3456 7890", roleLabel: "Panitia" }],
     });
 
     const filled = proposalToFormValues(parsed);
 
     expect(filled.title).toBe("Lomba Esai Nasional");
-    expect(filled.registrationUrl).toBe(parsed.registrationUrl);
-    expect(filled.eventStartDate).toBe("2027-02-01");
+    expect(filled.categories?.[0]?.registrationUrl).toBe(parsed.categories?.[0]?.registrationUrl);
+    expect(filled.categories?.[0]?.eventStartDate).toBe("2027-02-01");
     expect(filled.contacts).toEqual([
       { name: "Rani", phone: parsed.contacts?.[0]?.phone ?? "", roleLabel: "Panitia" },
     ]);
+  });
+});
+
+const guidebookFileNamed = (fileName: string): RepostGuidebookFileValues => ({
+  id: `id-of-${fileName}`,
+  fileName,
+  uploadedAt: "2026-12-27T03:00:00.000Z",
+  openPath: null,
+});
+
+const DEBATE_FILE = guidebookFileNamed("debat.pdf");
+const ESSAY_FILE = guidebookFileNamed("esai.pdf");
+
+const cabangOf = (
+  title: string,
+  guidebookFile: RepostGuidebookFileValues | null = null,
+): RepostCabangValues => ({ ...emptyRepostCabang(title), guidebookFile });
+
+const titlesAndFilesOf = (cabang: RepostCabangValues[]) =>
+  cabang.map((entry) => [entry.title, entry.guidebookFile?.fileName ?? null]);
+
+describe("withGuidebookFilesKept", () => {
+  const debate = cabangOf("Debat", DEBATE_FILE);
+  const essay = cabangOf("Esai", ESSAY_FILE);
+  const form = [debate, essay];
+
+  it.each<[string, RepostCabangValues]>([
+    ["another name with the file named", cabangOf("Lomba Esai Nasional", ESSAY_FILE)],
+    ["the same name and no file named", cabangOf("Esai")],
+  ])("keeps a cabang the answer leaves out whole, after one with %s", (_name, proposed) => {
+    const kept = withGuidebookFilesKept([proposed], form);
+
+    expect(kept[0]?.guidebookFile).toEqual(ESSAY_FILE);
+    expect(kept.slice(1)).toEqual([debate]);
+  });
+
+  it("gives each new name the file named for it, in whatever order the answer lists them", () => {
+    const proposed = [cabangOf("Esai Baru", ESSAY_FILE), cabangOf("Debat Baru", DEBATE_FILE)];
+
+    expect(titlesAndFilesOf(withGuidebookFilesKept(proposed, form))).toEqual([
+      ["Esai Baru", "esai.pdf"],
+      ["Debat Baru", "debat.pdf"],
+    ]);
+  });
+
+  it("keeps each cabang's own file under its own name when the named files are crossed", () => {
+    const proposed = [cabangOf("Debat", ESSAY_FILE), cabangOf("Esai", DEBATE_FILE)];
+
+    expect(titlesAndFilesOf(withGuidebookFilesKept(proposed, form))).toEqual([
+      ["Debat", "debat.pdf"],
+      ["Esai", "esai.pdf"],
+    ]);
+  });
+
+  it("keeps both cabang of the form when two new names come with no file named", () => {
+    const kept = withGuidebookFilesKept([cabangOf("Puisi"), cabangOf("Cerpen")], form);
+
+    expect(titlesAndFilesOf(kept.slice(0, 2))).toEqual([
+      ["Puisi", null],
+      ["Cerpen", null],
+    ]);
+    expect(kept.slice(2)).toEqual(form);
+  });
+
+  it("gives the file of the form's only cabang to the first proposed one", () => {
+    const kept = withGuidebookFilesKept([cabangOf("Puisi"), cabangOf("Cerpen")], [debate]);
+
+    expect(titlesAndFilesOf(kept)).toEqual([
+      ["Puisi", "debat.pdf"],
+      ["Cerpen", null],
+    ]);
+  });
+
+  it("leaves out a named file that the form no longer holds", () => {
+    const kept = withGuidebookFilesKept([cabangOf("Esai Baru", ESSAY_FILE)], [cabangOf("Esai")]);
+
+    expect(titlesAndFilesOf(kept)).toEqual([["Esai Baru", null]]);
+  });
+
+  it("keeps the list at its limit and gives the file to a proposed cabang without one", () => {
+    const proposed = Array.from({ length: MAX_REPOST_CATEGORIES }, (_, at) =>
+      cabangOf(`Baru ${at}`),
+    );
+
+    const kept = withGuidebookFilesKept(proposed, form);
+
+    expect(kept).toHaveLength(MAX_REPOST_CATEGORIES);
+    expect(kept.map((entry) => entry.guidebookFile?.fileName).filter(Boolean)).toEqual([
+      "debat.pdf",
+      "esai.pdf",
+    ]);
+  });
+
+  it("changes neither list it is given", () => {
+    const proposed = [cabangOf("Puisi")];
+    const current = [debate, essay];
+    const before = structuredClone({ proposed, current });
+
+    withGuidebookFilesKept(proposed, current);
+
+    expect({ proposed, current }).toEqual(before);
   });
 });

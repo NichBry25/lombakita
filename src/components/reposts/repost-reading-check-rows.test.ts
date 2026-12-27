@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { emptyCategory } from "@/components/reposts/repost-form-values";
 import {
   checkNotesOf,
   checkRowsOf,
   longDateOf,
+  repostCheckFieldLabelsOf,
 } from "@/components/reposts/repost-reading-check-rows";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { formatRupiah } from "@/lib/finance/payment-display";
@@ -56,6 +58,11 @@ describe("the rows of the checks of a reading", () => {
 
       expect(row?.label).toBe(label);
     }
+    expect(repostCheckFieldLabelsOf("id")).toEqual({
+      ...labelOfField,
+      event_start: REPOST_CATEGORY_FIELD_LABELS.eventStartDate,
+      event_end: REPOST_CATEGORY_FIELD_LABELS.eventEndDate,
+    });
   });
 
   it("names each source as the developer chose", () => {
@@ -99,7 +106,7 @@ describe("the rows of the checks of a reading", () => {
     ]);
   });
 
-  it("shows an awards date out of order with its line, and notes the Penganugerahan field", () => {
+  it("shows an awards date out of order with its line", () => {
     const check = checkOf("awarding_date", "awarding_out_of_order", [
       { source: null, value: "2027-02-05" },
     ]);
@@ -113,8 +120,6 @@ describe("the rows of the checks of a reading", () => {
         ],
       },
     ]);
-    expect(checkNotesOf([check], undefined, "id").lomba).toEqual({
-      awardingDate: "Perlu dicek: tanggal sebelum jadwal lain",
-    });
+    expect(checkNotesOf([check], [emptyCategory()], "id")).toEqual({});
   });
 });

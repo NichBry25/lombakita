@@ -172,13 +172,14 @@ const isInHouseWorkspace = async (db: Reader, institutionId: string): Promise<bo
 const assertRepostClaimable = async (
   db: Reader,
   repost: RepostRow | undefined,
+  now: Date,
 ): Promise<RepostRow> => {
   if (repost === undefined) throw repostNotFoundError();
   if (repost.channel === "hosted") {
     throw new RepostError("repost_not_hosted", 404, "Repost tidak ditemukan.");
   }
   if (repost.status !== "published") throw repostNotFoundError();
-  await assertRepostStillOpenToClaims(db, repost);
+  await assertRepostStillOpenToClaims(db, repost, now);
   if (repost.claimedAt === null && !(await isInHouseWorkspace(db, repost.institutionId))) {
     throw new RepostError(
       "repost_not_claimable",
@@ -322,7 +323,8 @@ const fileUnderRepostLock = (
   now: Date,
 ): Promise<FilingResult> =>
   db.transaction(async (tx) => {
-    const repost = await assertRepostClaimable(tx, await lockRepostRow(tx, competitionId));
+    const lockedRow = await lockRepostRow(tx, competitionId);
+    const repost = await assertRepostClaimable(tx, lockedRow, now);
     const proof = await resolveClaimProof(tx, claimant.userId, repost, filing.method);
     const claimId = await insertPendingClaim(tx, claimant.userId, repost, filing, proof);
     const outcome = await decideFiledClaim(tx, claimId, claimant.userId, repost, proof, now);
@@ -382,7 +384,8 @@ export const fileRepostClaim = async (
 ): Promise<FiledClaim> => {
   const filing = parseFiling(input);
   await assertAccountMayActOnReposts(claimant.userId, db);
-  const repost = await assertRepostClaimable(db, await readRepostRow(db, competitionId));
+  const storedRow = await readRepostRow(db, competitionId);
+  const repost = await assertRepostClaimable(db, storedRow, now);
   await db.transaction((tx) => resolveClaimProof(tx, claimant.userId, repost, filing.method));
   if (filing.claimAction === "move") {
     await requireUsableClaimTarget(db, claimant.userId, filing.targetInstitutionId);
@@ -471,8 +474,10 @@ export const readClaimPageState = async (
   claimantUserId: string,
   competitionId: string,
   db: Database = getDb(),
+  now: Date = new Date(),
 ): Promise<ClaimPageState> => {
-  const repost = await assertRepostClaimable(db, await readRepostRow(db, competitionId));
+  const storedRow = await readRepostRow(db, competitionId);
+  const repost = await assertRepostClaimable(db, storedRow, now);
   const organizationEmailDomain = await db.transaction((tx) =>
     readUsableOrganizationEmailDomain(tx, claimantUserId),
   );

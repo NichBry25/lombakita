@@ -54,7 +54,7 @@ describe("the banner of a publish the server refuses as incomplete", () => {
     );
 
     expect(refusal.message).toBe(
-      "Lengkapi isian yang wajib diisi: Akun sumber, Cabang 1 · Audiens, Cabang 2 · Topik, dan 2 isian lain.",
+      "Lengkapi isian yang wajib diisi: Akun penyelenggara, Cabang 1 · Audiens, Cabang 2 · Topik, dan 2 isian lain.",
     );
     for (const key of fields) expect(refusal.fieldErrors[key]).toBe("Wajib diisi.");
   });
@@ -71,10 +71,10 @@ describe("the banner of a publish the server refuses as incomplete", () => {
       ).message;
 
     expect(await bannerOf(["sourceAccount", "categories.0.topics"])).toBe(
-      "Lengkapi isian yang wajib diisi: Akun sumber dan Topik.",
+      "Lengkapi isian yang wajib diisi: Akun penyelenggara dan Topik.",
     );
     expect(await bannerOf(["title", "sourceAccount", "registrationUrl"])).toBe(
-      "Lengkapi isian yang wajib diisi: Judul, Akun sumber, dan Tautan pendaftaran.",
+      "Lengkapi isian yang wajib diisi: Judul, Akun penyelenggara, dan Tautan pendaftaran.",
     );
     expect(await bannerOf(["categories"])).toBe("Lengkapi isian yang wajib diisi: Cabang lomba.");
   });
@@ -88,7 +88,7 @@ describe("the banner of a publish the server refuses as incomplete", () => {
       "id",
     );
 
-    expect(refusal.message).toBe("Repost yang tayang harus tetap lengkap: Akun sumber.");
+    expect(refusal.message).toBe("Repost yang tayang harus tetap lengkap: Akun penyelenggara.");
   });
 
   it("leaves out a key with no label, and shows the server's sentence when none has one", async () => {
@@ -106,7 +106,7 @@ describe("the banner of a publish the server refuses as incomplete", () => {
       "id",
     );
 
-    expect(withUnlabelledKey.message).toBe("Lengkapi isian yang wajib diisi: Akun sumber.");
+    expect(withUnlabelledKey.message).toBe("Lengkapi isian yang wajib diisi: Akun penyelenggara.");
     expect(withNoLabelledKey.message).toBe("Lengkapi isian yang wajib diisi.");
   });
 

@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { RepostTakedownRequestButton } from "@/components/competitions/repost-takedown-request-dialog";
-import { ButtonLink, DetailList, Feedback, Icon } from "@/components/ui";
+import { ButtonLink, Feedback, Icon } from "@/components/ui";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
@@ -14,6 +14,7 @@ import {
   CabangTabsSection,
   DetailFacts,
   KetentuanSection,
+  PrizesSection,
   SideCardDate,
 } from "./detail-hosted-parts";
 import { cabangCloseBadgeOf } from "./repost-category-section";
@@ -28,7 +29,7 @@ import {
   signedOutLinimasaNodesOf,
   signedOutSideDateOf,
 } from "./repost-hosted-inputs";
-import { ClaimLink, RegistrationUnavailable } from "./repost-page-parts";
+import { ClaimLink, RegistrationUnavailable, RepostCabangPanel } from "./repost-page-parts";
 import { SignInPlaceholder } from "./sign-in-placeholder";
 
 // The competition values a visitor who is not signed in may see. The description, the guidebook and
@@ -41,7 +42,6 @@ export type RepostTeaserCompetition = Pick<
   | "registrationEndAt"
   | "eventStartAt"
   | "eventEndAt"
-  | "location"
   | "phase"
   | "underReview"
   | "cabangFeeFacts"
@@ -79,17 +79,6 @@ const signInNoticeOf = (isRegistrationOpen: boolean, language: AppLanguage): str
     ? words.seenAfterSignInWithRegistrationLink
     : words.seenAfterSignInWithoutRegistrationLink;
 };
-
-function PrizesPlaceholderSection({ language }: { language: AppLanguage }) {
-  return (
-    <section className="stack-md" aria-labelledby="prizes-heading">
-      <h2 id="prizes-heading" className="section-title">
-        {wordsIn(COMPETITION_PAGE_WORDS, language).prizes}
-      </h2>
-      <SignInPlaceholder language={language} />
-    </section>
-  );
-}
 
 function TeaserSideStack({
   competition,
@@ -188,15 +177,16 @@ export function RepostTeaser({
     id: category.id,
     label: category.title,
     panel: (
-      <div className="stack-md">
-        <DetailList
-          rows={signedOutCabangTabRowsOf(
-            category,
-            cabangCloseBadgeOf(category, isLombaClosed, now, language),
-            language,
-          )}
-        />
-      </div>
+      <RepostCabangPanel
+        rows={signedOutCabangTabRowsOf(
+          category,
+          cabangCloseBadgeOf(category, isLombaClosed, now, language),
+          language,
+        )}
+        prizes={category.prizes}
+        action={null}
+        language={language}
+      />
     ),
   }));
 
@@ -207,7 +197,7 @@ export function RepostTeaser({
         phase={competition.phase}
         underReview={competition.underReview}
         title={competition.title}
-        description={<SignInPlaceholder language={language} />}
+        description={hasSeveralCabang ? null : <SignInPlaceholder language={language} />}
         tags={bandTagsOf(teaser.categories, language)}
         organizerLogoUrl={bandLogoUrlOf(competition.organizer)}
         organizerName={teaser.organizerLine}
@@ -235,8 +225,8 @@ export function RepostTeaser({
           {linimasaNodes.length > 0 ? (
             <DetailLinimasa nodes={linimasaNodes} nowIso={now.toISOString()} />
           ) : null}
-          {singleCabang && singleCabang.prizeTotalAmount !== null ? (
-            <PrizesPlaceholderSection language={language} />
+          {singleCabang && singleCabang.prizes.length > 0 ? (
+            <PrizesSection prizes={singleCabang.prizes} language={language} />
           ) : null}
           {hasSeveralCabang ? <CabangTabsSection tabs={cabangTabs} language={language} /> : null}
           <KetentuanSection rows={signedOutKetentuanRowsOf(teaser, language)} language={language} />

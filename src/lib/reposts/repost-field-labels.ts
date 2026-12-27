@@ -15,6 +15,11 @@ export const REPOST_GROUP_LINK_FIELD_LABELS = {
   description: "Keterangan tautan grup",
 } as const;
 
+export const REPOST_PRIZE_ROW_FIELD_LABELS = {
+  title: "Nama",
+  description: "Hadiah",
+} as const;
+
 const CATEGORY_MISSING_KEY = /^categories\.(\d+)\.(\w+)$/;
 
 const isKeyOf = <T extends object>(labels: T, key: string): key is Extract<keyof T, string> =>
@@ -50,6 +55,10 @@ export const categoryFieldKey = (position: number, field: string): string =>
 /** The request key of a fee wave field, for example categories.2.feeWaves.0.endsOn. */
 export const feeWaveFieldKey = (position: number, wave: number, field: string): string =>
   `categories.${position}.feeWaves.${wave}.${field}`;
+
+/** The request key of a prize row field, for example categories.2.prizes.0.title. */
+export const prizeRowFieldKey = (position: number, row: number, field: string): string =>
+  `categories.${position}.prizes.${row}.${field}`;
 
 /** The request key of a group link field, for example categories.2.groupLinks.0.url. */
 export const groupLinkFieldKey = (position: number, link: number, field: string): string =>

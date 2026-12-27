@@ -23,35 +23,43 @@ import {
   approveClaimInTransaction,
   claimNotFoundError,
   claimNotOpenError,
-  isTakenDownByClaim,
   moveRepostBackToHouseWorkspace,
   readRepostRow,
   targetSlugUnavailableError,
   type ApprovalChecks,
   type ClaimApprovalOutcome,
 } from "@/server/reposts/repost-claim-approval";
+import { canStillUndoClaimTakedown } from "@/server/reposts/repost-claim-undo";
 import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
+import {
+  parseCabangCorrections,
+  storeCabangCorrections,
+  type CabangCorrections,
+} from "@/server/reposts/repost-cabang-corrections";
+import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
-import { parseRepostInput, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
+import type { RepostRow } from "@/server/reposts/repost-fields";
+import {
+  deleteGuidebookObjectsAfterCommit,
+  type StoredGuidebookObject,
+} from "@/server/reposts/repost-guidebook-store";
 import {
   deleteObjectAfterCommit,
   storageUnavailableError,
 } from "@/server/competitions/competition-image-service";
 import {
   assertOperatorDidNotPostRepost,
+  clearGeneralValuesOfRow,
   isRestorable,
   loadRepostContent,
   operatorIsPosterError,
-  readCategoryDescriptions,
   readImageIds,
-  readLombaDescription,
   readOptionalNote,
   readRequiredNote,
   removeImagesAndCloseGap,
-  writeDescriptions,
   type ModerationContext,
   type TakedownQueueRepostContent,
 } from "@/server/reposts/repost-moderation-service";
@@ -67,13 +75,12 @@ import {
   writeAuditRow,
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
-import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
+import { assertStoredRepostLinksFree } from "@/server/reposts/repost-link-guard";
 import { loadHouseWorkspaceId, loadRepostForUpdate } from "@/server/reposts/repost-store";
 import {
   isSlugCollision,
   searchSyncOf,
   type SearchSync,
-  writeRepostInput,
 } from "@/server/reposts/repost-write-steps";
 import { generatePresignedGetUrl, isR2Available } from "@/server/storage/r2.client";
 import { QUEUE_PAGE_SIZE, sliceToQueuePage } from "@/lib/pagination/queue-page";
@@ -109,10 +116,7 @@ export type ClaimDecisionOutcome = ClaimApprovalOutcome | "refused" | "overturne
 export type FinishedDecision = { outcome: ClaimDecisionOutcome; searchSync: SearchSync | null };
 
 export type OverturnCorrections = {
-  // Either empty or { registrationUrl }, parsed and link-checked as the staff save of a repost does.
-  registrationInput: RepostInput;
-  description: string | null;
-  categoryDescriptions: Record<string, string | null>;
+  categories: CabangCorrections;
   removeImageIds: string[];
 };
 
@@ -122,9 +126,7 @@ export type ClaimStaffDecision =
   | { action: "keep"; note: string | null }
   | { action: "overturn"; note: string; corrections: OverturnCorrections };
 
-export type ClaimQueueOverturnContent = TakedownQueueRepostContent & {
-  registrationUrl: string | null;
-};
+export type ClaimQueueOverturnContent = TakedownQueueRepostContent;
 
 export type ClaimQueueItem = {
   id: string;
@@ -170,6 +172,7 @@ type DecisionResult = {
   outcome: ClaimDecisionOutcome;
   searchSync: SearchSyncAction | null;
   removedImageKeys: string[];
+  removedGuidebookFiles: StoredGuidebookObject[];
   // Built inside the transaction from what it read, and run after the commit.
   tellAfterCommit: () => Promise<void>;
 };
@@ -177,21 +180,15 @@ type DecisionResult = {
 // ── Reading a decision ───────────────────────────────────────────────────────────────────────
 
 const NO_CORRECTIONS: OverturnCorrections = {
-  registrationInput: {},
-  description: null,
-  categoryDescriptions: {},
+  categories: {},
   removeImageIds: [],
 };
 
 const parseOverturnCorrections = (input: unknown): OverturnCorrections => {
   if (input === undefined || input === null) return NO_CORRECTIONS;
   if (!isBody(input)) throw invalidRepostValue("corrections", "Koreksi tidak valid.");
-  const registrationInput =
-    "registrationUrl" in input ? parseRepostInput({ registrationUrl: input.registrationUrl }) : {};
   return {
-    registrationInput,
-    description: readLombaDescription(input),
-    categoryDescriptions: readCategoryDescriptions(input),
+    categories: parseCabangCorrections(input, { withRegistrationUrl: true }),
     removeImageIds: readImageIds(input),
   };
 };
@@ -284,6 +281,7 @@ const finishAfterCommit = async (
   await Promise.all(
     result.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
   );
+  await deleteGuidebookObjectsAfterCommit(result.removedGuidebookFiles);
   await result.tellAfterCommit();
   return { outcome: result.outcome, searchSync: searchSyncOf(competitionId, result.searchSync) };
 };
@@ -360,6 +358,7 @@ const refusedResult = ({ claim, repost }: ClaimContext, note: string | null): De
   outcome: "refused",
   searchSync: null,
   removedImageKeys: [],
+  removedGuidebookFiles: [],
   tellAfterCommit: () =>
     enqueueClaimRefusedNotice({
       competitionId: repost.id,
@@ -397,6 +396,7 @@ export const approveClaimAsStaff = (
       outcome,
       searchSync: searchSyncAfterApproval(outcome),
       removedImageKeys: [],
+      removedGuidebookFiles: [],
       tellAfterCommit: () => enqueueClaimApprovalNotices(noticeFacts),
     };
   });
@@ -468,11 +468,12 @@ const takedownFinalError = (): RepostError =>
     "Repost ini diturunkan atas permintaan. Klaim pertama hanya bisa dipertahankan atau ditolak.",
   );
 
-// A takedown that is not the first claim's own is staff's to restore or is final. The overturn would
-// otherwise clear it or fail half way, and the refusal says which of the two it is.
-const assertNoTakedownOtherThanClaim = (repost: RepostRow): void => {
-  if (repost.takenDownAt === null || isTakenDownByClaim(repost)) return;
-  throw isRestorable(repost) ? restoreFirstError() : takedownFinalError();
+// A takedown that is not the first claim's own, or one that can no longer be undone, is staff's to
+// restore or is final. The overturn would otherwise clear it or fail half way, and the refusal says
+// which of the two it is.
+const assertNoTakedownOtherThanClaim = (repost: RepostRow, now: Date): void => {
+  if (repost.takenDownAt === null || canStillUndoClaimTakedown(repost, now)) return;
+  throw isRestorable(repost, now) ? restoreFirstError() : takedownFinalError();
 };
 
 // Runs the approval of the dispute on a row the first claim no longer marks, so the dispute is
@@ -536,26 +537,58 @@ const approveDisputeAfterTakeDown = async (
     })
     .where(eq(competitions.id, repost.id));
   if (claim.claimAction === "move") {
-    const linkKeys = [repost.originalPostUrlKey, repost.registrationUrlKey];
-    await assertRepostLinksFree(tx, repost.id, linkKeys, "listings_only");
+    await assertStoredRepostLinksFree(tx, repost);
   }
   return approveDisputeOnClearedRow(context, now);
 };
 
+const everyCabangHasItsOwnDescription = async (
+  tx: TransactionClient,
+  repostId: string,
+): Promise<boolean> => {
+  const cabang = await loadRepostCategories(tx, repostId);
+  if (cabang.length === 0) return false;
+  return cabang.every((entry) => (entry.description ?? "").trim() !== "");
+};
+
+const emptyDescriptionOfRow = async (
+  tx: TransactionClient,
+  repostId: string,
+  now: Date,
+): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({ description: "", updatedAt: now })
+    .where(eq(competitions.id, repostId));
+};
+
+// A repost whose cabang staff correct nothing of is not moved. While its values stand on the row,
+// the page shows them from there, so the row keeps them. The general description is the exception:
+// the page shows it only for a cabang without one, so it is emptied once every cabang has its own.
 const applyOverturnCorrections = async (
   context: ClaimContext,
   corrections: OverturnCorrections,
   now: Date,
-): Promise<string[]> => {
+): Promise<{
+  removedImageKeys: string[];
+  removedGuidebookFiles: StoredGuidebookObject[];
+  cabangFields: string[];
+}> => {
   const { tx, repost } = context;
   const current = await readRepostRow(tx, repost.id);
   const currentContext: ModerationContext = { ...context, repost: current };
-  if (Object.keys(corrections.registrationInput).length > 0) {
-    await writeRepostInput(tx, current, corrections.registrationInput);
-  }
-  await writeDescriptions(currentContext, corrections, now);
+  const correctsCabang = Object.keys(corrections.categories).length > 0;
+  const corrected = correctsCabang
+    ? await storeCabangCorrections(tx, current, corrections.categories)
+    : { cabangFields: [], removedGuidebookFiles: [] };
   const images = await removeImagesAndCloseGap(currentContext, corrections.removeImageIds);
-  return images.removedKeys;
+  const afterCorrections = await readRepostRow(tx, repost.id);
+  if (afterCorrections.cabangFieldsMovedAt !== null) {
+    await clearGeneralValuesOfRow(currentContext, now);
+  } else if (await everyCabangHasItsOwnDescription(tx, repost.id)) {
+    await emptyDescriptionOfRow(tx, repost.id, now);
+  }
+  return { removedImageKeys: images.removedKeys, ...corrected };
 };
 
 /**
@@ -574,8 +607,13 @@ export const overturnFirstClaim = (
   runClaimDecision(actorUserId, disputedClaimId, db, async (context) => {
     const approvedClaim = await readApprovedClaimOfDispute(context);
     await assertOperatorIsNotTiedToClaims(context, [context.claim, approvedClaim]);
-    assertNoTakedownOtherThanClaim(context.repost);
+    assertNoTakedownOtherThanClaim(context.repost, now);
     const previousInstitutionId = context.repost.institutionId;
+    // Both claims keep the listing on air, so its links must still be free for the new owner. A
+    // dispute after a takedown checks them on its own path.
+    if (approvedClaim.claimAction === "move" && context.claim.claimAction === "move") {
+      await assertStoredRepostLinksFree(context.tx, context.repost);
+    }
 
     await setClaimDecision(context, approvedClaim.id, ["approved"], "overturned", now);
     const { searchSync } =
@@ -585,7 +623,7 @@ export const overturnFirstClaim = (
     await context.tx
       .delete(competitionContacts)
       .where(eq(competitionContacts.competitionId, context.repost.id));
-    const removedImageKeys = await applyOverturnCorrections(context, corrections, now);
+    const corrected = await applyOverturnCorrections(context, corrections, now);
 
     await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.overturned, {
       note,
@@ -593,12 +631,14 @@ export const overturnFirstClaim = (
         claimId: disputedClaimId,
         overturnedClaimId: approvedClaim.id,
         previousInstitutionId,
+        cabangFields: corrected.cabangFields,
       },
     });
     return {
       outcome: "overturned",
       searchSync,
-      removedImageKeys,
+      removedImageKeys: corrected.removedImageKeys,
+      removedGuidebookFiles: corrected.removedGuidebookFiles,
       tellAfterCommit: () =>
         enqueueClaimOverturnNotices({
           competitionId: context.repost.id,
@@ -698,8 +738,6 @@ type OpenClaimRow = {
   sourceAccount: string | null;
   originalPostUrl: string | null;
   organizerWebsiteUrl: string | null;
-  registrationUrl: string | null;
-  lombaDescription: string;
 };
 
 const selectOpenClaims = (tx: TransactionClient): Promise<OpenClaimRow[]> =>
@@ -725,8 +763,6 @@ const selectOpenClaims = (tx: TransactionClient): Promise<OpenClaimRow[]> =>
       sourceAccount: competitions.sourceAccount,
       originalPostUrl: competitions.originalPostUrl,
       organizerWebsiteUrl: competitions.organizerWebsiteUrl,
-      registrationUrl: competitions.registrationUrl,
-      lombaDescription: competitions.description,
     })
     .from(repostClaims)
     .innerJoin(users, eq(users.id, repostClaims.claimantUserId))
@@ -808,17 +844,6 @@ const staffCheckLineOf = (method: ClaimMethod, channel: RepostChannel): string |
   return STAFF_CHECK_LINES.staffCheckOnStaffRepost;
 };
 
-const readOverturnContent = async (
-  tx: TransactionClient,
-  row: OpenClaimRow,
-): Promise<ClaimQueueOverturnContent> => {
-  const content = await loadRepostContent(tx, {
-    competitionId: row.competitionId,
-    lombaDescription: row.lombaDescription,
-  });
-  return { ...content, registrationUrl: row.registrationUrl };
-};
-
 const toClaimQueueItem = async (
   tx: TransactionClient,
   row: OpenClaimRow,
@@ -855,7 +880,7 @@ const toClaimQueueItem = async (
     sourceChangedAfterPublishAt: sourceChangeTimes.get(row.competitionId) ?? null,
     staffCheck: staffCheckLineOf(row.method, row.channel),
     approvedClaim: isDisputed ? (approvedClaims.get(row.competitionId) ?? null) : null,
-    overturnContent: isDisputed ? await readOverturnContent(tx, row) : null,
+    overturnContent: isDisputed ? await loadRepostContent(tx, row.competitionId) : null,
   };
 };
 

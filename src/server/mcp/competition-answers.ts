@@ -55,6 +55,14 @@ export const toSearchItemAnswer = (item: OpenSearchItem) => ({
   descriptionNeedsSignIn: item.descriptionNeedsSignIn,
 });
 
+const toPrizeAnswer = (prize: OpenPrize) => ({
+  rankLabel: toListingText(prize.rankLabel),
+  title: toListingText(prize.title),
+  description: toListingText(prize.description),
+  cashAmount: toListingText(prize.cashAmount),
+  isCertificate: prize.isCertificate,
+});
+
 const toRepostCabangAnswer = (cabang: OpenRepostCabang) => ({
   title: toListingText(cabang.title),
   registrationEndAt: cabang.registrationEndAt,
@@ -69,6 +77,7 @@ const toRepostCabangAnswer = (cabang: OpenRepostCabang) => ({
   },
   prizeTotalAmount: cabang.prizeTotalAmount,
   topics: cabang.topics,
+  prizes: cabang.prizes.map(toPrizeAnswer),
 });
 
 export const toRepostCompetitionAnswer = (competition: OpenRepostCompetition) => ({
@@ -90,14 +99,6 @@ export const toRepostCompetitionAnswer = (competition: OpenRepostCompetition) =>
   description: toListingText(competition.description),
   descriptionNeedsSignIn: competition.descriptionNeedsSignIn,
   cabang: competition.cabang.map(toRepostCabangAnswer),
-});
-
-const toPrizeAnswer = (prize: OpenPrize) => ({
-  rankLabel: toListingText(prize.rankLabel),
-  title: toListingText(prize.title),
-  description: toListingText(prize.description),
-  cashAmount: toListingText(prize.cashAmount),
-  isCertificate: prize.isCertificate,
 });
 
 const toHostedCabangPriceAnswer = (price: OpenHostedCabang["price"]) => ({

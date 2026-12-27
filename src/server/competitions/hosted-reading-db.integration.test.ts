@@ -139,7 +139,10 @@ import { POST as hostedReadingRoute } from "@/app/api/v1/competitions/[competiti
 import { POST as hostedDocumentGrantRoute } from "@/app/api/v1/competitions/[competitionId]/reading-document-upload-url/route";
 import { POST as imageUploadRoute } from "@/app/api/v1/competitions/[competitionId]/image-upload-url/route";
 import { POST as attachImageRoute } from "@/app/api/v1/competitions/[competitionId]/images/route";
-import { READING_INSTRUCTION, READING_SCHEMA } from "@/server/reposts/repost-reading-schema";
+import {
+  HOSTED_READING_INSTRUCTION,
+  HOSTED_READING_SCHEMA,
+} from "@/server/competitions/hosted-reading-request";
 import { REPOST_READING_ACCOUNT_HOUR_LIMIT } from "@/server/auth/rate-limit-constants";
 
 const FAKE_KEY = `sk-ant-${"y".repeat(30)}`;
@@ -777,10 +780,10 @@ describeDb("the checks of a hosted reading (real database)", () => {
 
       expect(answer.status).toBe(200);
       const sent = sentRequestOf(0);
-      expect(sent.output_config.format.schema).toEqual(READING_SCHEMA);
+      expect(sent.output_config.format.schema).toEqual(HOSTED_READING_SCHEMA);
       expect(sent.output_config.format.schema.properties).toHaveProperty("reading_checks");
       const textBlock = sent.messages[0]?.content.find((block) => block.type === "text");
-      expect(textBlock?.text?.endsWith(READING_INSTRUCTION)).toBe(true);
+      expect(textBlock?.text?.endsWith(HOSTED_READING_INSTRUCTION)).toBe(true);
     });
   });
 
