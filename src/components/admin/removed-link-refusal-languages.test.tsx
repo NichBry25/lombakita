@@ -152,7 +152,7 @@ const REASONS: [reason: string, indonesian: string, english: string][] = [
   [
     "open_request",
     "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.",
-    "This link is already used by competition info that its organizer is asking to have taken down.",
+    "This link is already used by competition info with a takedown request that waits for a decision.",
   ],
   [
     "claimed",

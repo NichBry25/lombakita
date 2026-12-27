@@ -126,7 +126,7 @@ export const PARTICIPANT_REMOVAL_WORDS: WordsByLanguage<ParticipantRemovalWords>
       team_removal_needs_whole_team:
         "The team would have fewer members than the minimum. Confirm to remove the whole team.",
       team_removal_captain_payment_open:
-        "The team's payment must be verified before you can remove this participant. You can also remove the whole team.",
+        "The team's payment must be verified before you can remove this participant. Or remove the whole team, which removes every member.",
       team_removal_new_captain_required: CAPTAIN_MISSING_EN,
       team_removal_new_captain_invalid: "The new captain must be an active member of this team.",
       team_removal_new_captain_with_whole_team:

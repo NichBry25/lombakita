@@ -562,7 +562,7 @@ const REFUSALS: [string, Receiver, string, string][] = [
     "repost_claim_takedown_final",
     "overturn",
     "Repost ini diturunkan atas permintaan. Klaim pertama hanya bisa dipertahankan atau ditolak.",
-    "This repost was taken down on request, so the first claim cannot be canceled. You can only keep it.",
+    "The takedown of this repost cannot be undone, so the first claim cannot be canceled. You can only keep it.",
   ],
   [
     "host_trust_removed",

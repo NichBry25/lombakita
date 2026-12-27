@@ -168,7 +168,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     removedLinkReasons: {
       organizer_request: "This link was taken down before at the organizer's request.",
       open_request:
-        "This link is already used by competition info that its organizer is asking to have taken down.",
+        "This link is already used by competition info with a takedown request that waits for a decision.",
       claimed: "This link is already used by competition info that its organizer has claimed.",
       staff: "This link is already used by competition info that Lombakita staff took down.",
     },

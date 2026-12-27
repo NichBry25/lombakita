@@ -141,7 +141,7 @@ const REFUSALS: ReadonlyArray<readonly [ParticipantRemovalErrorCode, string, str
   [
     "team_removal_captain_payment_open",
     "Selesaikan pembayaran tim terlebih dahulu, atau hapus seluruh tim.",
-    "The team's payment must be verified before you can remove this participant. You can also remove the whole team.",
+    "The team's payment must be verified before you can remove this participant. Or remove the whole team, which removes every member.",
   ],
   [
     "team_removal_new_captain_required",

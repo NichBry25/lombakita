@@ -103,21 +103,21 @@ const DETAILED: Row[] = [
     "deidentify_sole_institution_has_open_invitation",
     { institutionSlugs: ["hadiah-pasti"] },
     "Institusi yang hanya dikelola akun ini masih punya undangan terbuka: hadiah-pasti. Batalkan undangannya dulu.",
-    "An institution that only this account runs still has open invitations: hadiah-pasti. Cancel the invitations first.",
+    "An institution that only this account runs still has open invitations: hadiah-pasti. Ask the owner of this account to cancel the invitations first.",
   ],
   [
     "open invitations of two institutions",
     "deidentify_sole_institution_has_open_invitation",
     { institutionSlugs: ["hadiah-pasti", "lomba-budi"] },
     "Institusi yang hanya dikelola akun ini masih punya undangan terbuka: hadiah-pasti, lomba-budi. Batalkan undangannya dulu.",
-    "Institutions that only this account runs still have open invitations: hadiah-pasti, lomba-budi. Cancel the invitations first.",
+    "Institutions that only this account runs still have open invitations: hadiah-pasti, lomba-budi. Ask the owner of this account to cancel the invitations first.",
   ],
   [
     "a proof that waits",
     "deidentify_sole_institution_has_transfer_awaiting_review",
     { institutionSlugs: ["hadiah-pasti"] },
     "Institusi yang hanya dikelola akun ini masih punya bukti transfer yang menunggu pemeriksaan: hadiah-pasti. Periksa buktinya dulu.",
-    "An institution that only this account runs still has proofs of transfer that are waiting for a check: hadiah-pasti. Check the proofs first.",
+    "An institution that only this account runs still has proofs of transfer that are waiting for a check: hadiah-pasti. Ask the owner of this account to check the proofs first.",
   ],
   [
     "an open payment",
@@ -165,11 +165,11 @@ const UNDETAILED: [code: string, english: string][] = [
   ],
   [
     "deidentify_sole_institution_has_open_invitation",
-    "An institution that only this account runs still has open invitations. Cancel the invitations first.",
+    "An institution that only this account runs still has open invitations. Ask the owner of this account to cancel the invitations first.",
   ],
   [
     "deidentify_sole_institution_has_transfer_awaiting_review",
-    "An institution that only this account runs still has proofs of transfer that are waiting for a check. Check the proofs first.",
+    "An institution that only this account runs still has proofs of transfer that are waiting for a check. Ask the owner of this account to check the proofs first.",
   ],
   [
     "deidentify_sole_institution_has_open_payment",
