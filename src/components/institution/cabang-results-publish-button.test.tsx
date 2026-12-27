@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { CabangResultsPublishButton } from "./cabang-results-publish-button";
 
@@ -146,6 +147,53 @@ describe("CabangResultsPublishButton", () => {
     expect(
       await within(otherDialog).findByText("Hasil gagal diterbitkan. Coba lagi."),
     ).toBeTruthy();
+  });
+
+  it("shows the route's sentence to a host who holds an entry", async () => {
+    const sentence = "Anda peserta lomba ini.";
+    stubFetchWith(async () =>
+      responseOf(403, { error: { code: "result_actor_is_entrant", message: sentence } }),
+    );
+
+    renderButton();
+    const dialog = await openDialog();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Terbitkan" }));
+
+    expect(await within(dialog).findByText(sentence)).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("words the refusal to a host who holds an entry in English on an English page", async () => {
+    stubFetchWith(async () =>
+      responseOf(403, {
+        error: { code: "result_actor_is_entrant", message: "Anda peserta lomba ini." },
+      }),
+    );
+
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <CabangResultsPublishButton
+            institutionSlug="institusi-contoh"
+            competitionId="comp_1"
+            categoryId="cat_4"
+            categoryTitle="Fisika"
+            isOnlyCabang
+            publishWaitMessage={null}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Publish all results" }));
+    const dialog = await screen.findByRole("dialog", { name: "Publish all results?" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Publish" }));
+
+    expect(
+      await within(dialog).findByText(
+        "You are registered for this competition, so you cannot change or publish the results of other participants. Ask another owner or staff member to do it.",
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText("Anda peserta lomba ini.")).toBeNull();
   });
 
   it("is dimmed before the event end with the line beside it", () => {

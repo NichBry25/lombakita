@@ -97,7 +97,7 @@ describe("TermsPage", () => {
   it("states version 2.0 and the effective date as published", () => {
     const html = renderToStaticMarkup(TermsPage());
 
-    expect(html).toContain("<span>Versi 2.3</span>");
+    expect(html).toContain("<span>Versi 2.4</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
   });
 

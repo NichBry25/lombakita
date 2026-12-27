@@ -3,6 +3,7 @@ import type { RegistrationDocumentErrorCode } from "@/server/registration-docume
 import type { WordsByLanguage } from "../words";
 import { COMPETITION_SECTION_WORDS } from "./competition-section-words";
 import { DOCUMENT_REQUEST_WORDS } from "./document-request-words";
+import { HOST_IS_ENTRANT_WORDS } from "./host-is-entrant-words";
 import { PUBLISH_WORDS } from "./publish-words";
 
 type OrganizerDocumentRefusalCode = Extract<
@@ -15,6 +16,7 @@ type OrganizerDocumentRefusalCode = Extract<
   | "document_request_not_found"
   | "document_request_wrong_status"
   | "competition_frozen"
+  | "host_is_entrant"
 >;
 
 // Asking one participant or many for a document, and the organizer's verdict on it.
@@ -135,6 +137,7 @@ export const ORGANIZER_DOCUMENT_WORDS: WordsByLanguage<OrganizerDocumentWords> =
       document_request_wrong_status:
         DOCUMENT_REQUEST_WORDS.id.refusals.document_request_wrong_status,
       competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
+      host_is_entrant: HOST_IS_ENTRANT_WORDS.id.notice,
     },
     batch: {
       sectionName: "Minta dokumen dari beberapa peserta",
@@ -248,6 +251,7 @@ export const ORGANIZER_DOCUMENT_WORDS: WordsByLanguage<OrganizerDocumentWords> =
       document_request_wrong_status:
         DOCUMENT_REQUEST_WORDS.en.refusals.document_request_wrong_status,
       competition_frozen: PUBLISH_WORDS.en.frozenMessage,
+      host_is_entrant: HOST_IS_ENTRANT_WORDS.en.notice,
     },
     batch: {
       sectionName: "Request documents from several participants",

@@ -1320,6 +1320,7 @@ describe.skipIf(skipWithoutDatabase)("accepting an invite of a registered free t
           internalReviewStatus: "shortlisted",
           internalNotes: "Proposal kuat",
         }),
+        ownerId,
         ownerMembership!.id,
         tx as unknown as Database,
       );

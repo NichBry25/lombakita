@@ -11,6 +11,7 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
 const CATEGORY_NOT_FOUND_CODE = "result_category_not_found";
 const BEFORE_EVENT_END_CODE = "result_publish_before_event_end";
+const ACTOR_IS_ENTRANT_CODE = "result_actor_is_entrant";
 
 type PublishAllCounts = { publishedCount: number; skippedWithoutLabelCount: number };
 
@@ -33,13 +34,17 @@ export const refusalMessageFrom = async (
 ): Promise<string> => {
   try {
     const body = (await response.json()) as {
-      error?: { code?: string; details?: { eventEndAt?: string | null } };
+      error?: { code?: string; message?: string; details?: { eventEndAt?: string | null } };
     };
     const code = body.error?.code;
     if (code === CATEGORY_NOT_FOUND_CODE) return words.categoryNotFound;
     if (code === BEFORE_EVENT_END_CODE) {
       const eventEndAt = body.error?.details?.eventEndAt ?? null;
       return bulkPublishWaitMessageOf(eventEndAt, language);
+    }
+    const routeSentence = body.error?.message;
+    if (code === ACTOR_IS_ENTRANT_CODE && typeof routeSentence === "string") {
+      return words.actorIsEntrant(routeSentence);
     }
     return words.publishFailed;
   } catch {

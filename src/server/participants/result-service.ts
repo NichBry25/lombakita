@@ -20,7 +20,6 @@ import {
   competitionResults,
   institutionAuditLogs,
   institutions,
-  teamMemberships,
   teams,
   type CompetitionResultStatus,
   type CompetitionRegistrationStatus,
@@ -32,6 +31,11 @@ import { assertCompetitionNotFrozen } from "@/server/competitions/competition-ac
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { CATEGORY_NOT_FOUND_MESSAGE } from "@/server/competitions/hosted-cabang-fields";
 import { isActiveTeamMember } from "@/server/teams/team-membership-reads";
+import {
+  assertHostHoldsNoEntry,
+  holdsEntryInCompetition,
+} from "@/server/participants/competition-entry-reads";
+import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 import {
   bulkPublishWaitMessageOf,
   hasEventEnded,
@@ -51,6 +55,7 @@ export type ResultErrorCode =
   | "result_competition_cancelled"
   | "result_own_place"
   | "result_actor_is_entrant"
+  | typeof HOST_IS_ENTRANT_CODE
   | "competition_frozen"
   | "result_category_not_found"
   | "result_publish_before_event_end";
@@ -275,34 +280,7 @@ const assertActorHoldsNoEntryInCompetition = async (
   competitionId: string,
   actorUserId: string,
 ): Promise<void> => {
-  const [ownRegistration] = await db
-    .select({ id: competitionRegistrations.id })
-    .from(competitionRegistrations)
-    .where(
-      and(
-        eq(competitionRegistrations.competitionId, competitionId),
-        eq(competitionRegistrations.studentId, actorUserId),
-        ne(competitionRegistrations.status, "cancelled"),
-      ),
-    )
-    .limit(1);
-
-  const [teamPlace] = await db
-    .select({ id: teamMemberships.id })
-    .from(teamMemberships)
-    .innerJoin(teams, eq(teams.id, teamMemberships.teamId))
-    .innerJoin(competitionRegistrations, eq(competitionRegistrations.teamId, teams.id))
-    .where(
-      and(
-        eq(teamMemberships.userId, actorUserId),
-        eq(teamMemberships.status, "active"),
-        eq(teams.competitionId, competitionId),
-        ne(competitionRegistrations.status, "cancelled"),
-      ),
-    )
-    .limit(1);
-
-  if (ownRegistration || teamPlace) {
+  if (await holdsEntryInCompetition(db, actorUserId, competitionId)) {
     throw new ResultError(
       "result_actor_is_entrant",
       403,
@@ -356,10 +334,11 @@ const loadRegistrationMeta = async (
 /**
  * Read the current result (if any) for a registration, including registration context.
  * Returns null when the competition is not owned by the institution or the registration
- * does not belong to the competition.
+ * does not belong to the competition. Refuses a reader who holds an entry in the competition.
  */
 export const getResultForInstitution = async (
   institutionId: string,
+  actorUserId: string,
   competitionId: string,
   registrationId: string,
   db: Database = getDb(),
@@ -368,6 +347,12 @@ export const getResultForInstitution = async (
 
   const meta = await loadRegistrationMeta(competitionId, registrationId, db);
   if (!meta) return null;
+  await assertHostHoldsNoEntry(
+    db,
+    actorUserId,
+    competitionId,
+    (code, message) => new ResultError(code, 403, message),
+  );
 
   let activeMemberCount: number | null = null;
   if (meta.teamId) {

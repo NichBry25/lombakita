@@ -9,6 +9,7 @@ import { INSTITUTION_FRAME_WORDS } from "./institution-frame-words";
 import { PROOF_CHECK_WORDS } from "./proof-check-words";
 import { PUBLISH_WORDS } from "./publish-words";
 import { REGISTRATION_PAGE_WORDS } from "./registration-page-words";
+import { RESULT_FORM_WORDS } from "./result-form-words";
 
 type LoadRefusalCode = "competition_not_found" | "forbidden";
 
@@ -100,6 +101,8 @@ type OrganizerCompetitionPageWords = {
   results: {
     categoryNotFound: string;
     publishFailed: string;
+    // What the button shows for the refusal to a host who holds an entry.
+    actorIsEntrant: (routeSentence: string) => string;
     nothingToPublish: string;
     published: (count: number) => string;
     skipped: (count: number) => string;
@@ -234,6 +237,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
     results: {
       categoryNotFound: REGISTRATION_PAGE_WORDS.id.refusals.registration_category_not_found,
       publishFailed: "Hasil gagal diterbitkan. Coba lagi.",
+      actorIsEntrant: (routeSentence) => routeSentence,
       nothingToPublish: "Belum ada hasil draf untuk diterbitkan.",
       published: (count) => `${count} hasil diterbitkan.`,
       skipped: (count) => `${count} draf tanpa hasil dilewati.`,
@@ -370,6 +374,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
     results: {
       categoryNotFound: REGISTRATION_PAGE_WORDS.en.refusals.registration_category_not_found,
       publishFailed: "Could not publish the results. Try again.",
+      actorIsEntrant: () => RESULT_FORM_WORDS.en.result.refusals.result_actor_is_entrant,
       nothingToPublish: "There are no draft results to publish yet.",
       published: (count) => (count === 1 ? "1 result published." : `${count} results published.`),
       skipped: (count) =>

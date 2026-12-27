@@ -14,17 +14,20 @@ import {
   type ParticipantRemovalPanelState,
 } from "@/components/participants/participant-removal-panel";
 import { getResultForInstitution } from "@/server/participants/result-service";
+import { holdsEntryInCompetition } from "@/server/participants/competition-entry-reads";
+import { hasRegistrationInCompetition } from "@/server/participants/participant-service";
 import { getSubmissionForInstitution } from "@/server/participants/submission-file-service";
 import { listDocumentRequestsForCompetition } from "@/server/registration-documents/registration-document-service";
 import { OrganiserDocumentRequestPanel } from "@/components/registration-documents/organiser-document-request-panel";
 import { OrganiserSubmissionPanel } from "@/components/submissions/organiser-submission-panel";
 import { ReviewForm } from "./review-form";
 import { ResultForm } from "./result-form";
-import { TileHeader } from "@/components/ui";
+import { Feedback, TileHeader } from "@/components/ui";
 import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { readRequestLanguage } from "@/server/language/request-language";
 import { wordsIn } from "@/lib/language/words";
 import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
+import { HOST_IS_ENTRANT_WORDS } from "@/lib/language/words/host-is-entrant-words";
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string; registrationId: string }>;
@@ -71,11 +74,40 @@ export default async function RegistrationReviewPage({ params }: Props) {
     throw error;
   }
 
+  // Asked before any participant read, so this page never meets a refusal of its own services.
+  if (await holdsEntryInCompetition(db, session.user.id, competitionId)) {
+    const registrationExists = await hasRegistrationInCompetition(
+      institutionId,
+      competitionId,
+      registrationId,
+      db,
+    );
+    if (!registrationExists) notFound();
+    const language = await readRequestLanguage();
+    return (
+      <main className="page-shell app-page card-stack-page participant-review-page">
+        <TileHeader
+          tile={<CompetitionTopicTile topic={primaryTopic} />}
+          title={wordsIn(PARTICIPANT_LIST_WORDS, language).detail.title}
+          backHref={listPath}
+          language={language}
+        />
+        <Feedback tone="info">{wordsIn(HOST_IS_ENTRANT_WORDS, language).notice}</Feedback>
+      </main>
+    );
+  }
+
   // Cross-institution competition/registration collapses to null → 404 (no info leak).
   const [review, resultCtx, documentRequests, submission] = await Promise.all([
     getRegistrationReview(institutionId, competitionId, registrationId, db),
-    getResultForInstitution(institutionId, competitionId, registrationId, db),
-    listDocumentRequestsForCompetition(institutionId, competitionId, { registrationId }, db),
+    getResultForInstitution(institutionId, session.user.id, competitionId, registrationId, db),
+    listDocumentRequestsForCompetition(
+      institutionId,
+      session.user.id,
+      competitionId,
+      { registrationId },
+      db,
+    ),
     getSubmissionForInstitution(institutionId, competitionId, registrationId, db),
   ]);
   if (!review) {

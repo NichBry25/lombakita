@@ -51,6 +51,10 @@ vi.mock("@/server/auth/page-guard", () => ({
   requireRolePage: vi.fn(async () => ({ user: { id: "user-7" } })),
 }));
 vi.mock("@/server/db/client", () => ({ getDb: () => ({}) }));
+// The reader of these pages holds no entry.
+vi.mock("@/server/participants/competition-entry-reads", () => ({
+  holdsEntryInCompetition: vi.fn(async () => false),
+}));
 vi.mock("@/server/institution-members/member-service", () => ({
   requireAdminInstitutionBySlug: vi.fn(async () => ({ institutionId: "inst-1" })),
 }));

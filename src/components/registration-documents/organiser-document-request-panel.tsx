@@ -28,6 +28,7 @@ import {
 } from "@/lib/registration-documents/request-status";
 import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents/document-request-error-copy";
 import { formatFileSize } from "@/lib/text/format-file-size";
+import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
 
 export type OrganiserDocumentRequest = {
   id: string;
@@ -222,7 +223,8 @@ export function OrganiserDocumentRequestPanel({
       );
 
       if (!response.ok) {
-        addToast({ type: "error", message: words.panel.openFailed });
+        const message = await failureMessageFrom(response, words.panel.openFailed, language);
+        addToast({ type: "error", message });
         return;
       }
 
