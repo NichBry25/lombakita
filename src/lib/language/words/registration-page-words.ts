@@ -17,7 +17,8 @@ type RegistrationRefusalCode =
   | "registration_payment_unavailable"
   | "cancellation_not_supported_for_paid"
   | "cancellation_disabled_by_institution"
-  | "cancellation_window_closed";
+  | "cancellation_window_closed"
+  | "registration_removed_by_host";
 
 type RegistrationPageWords = {
   chooseBranchTitle: string;
@@ -119,6 +120,8 @@ export const REGISTRATION_PAGE_WORDS: WordsByLanguage<RegistrationPageWords> = {
       cancellation_disabled_by_institution:
         "Penyelenggara tidak mengizinkan pembatalan untuk lomba ini.",
       cancellation_window_closed: "Batas waktu pembatalan telah terlewat.",
+      registration_removed_by_host:
+        "Anda telah dihapus dari lomba ini oleh penyelenggara dan tidak dapat mendaftar lagi.",
     },
   },
   en: {
@@ -183,6 +186,8 @@ export const REGISTRATION_PAGE_WORDS: WordsByLanguage<RegistrationPageWords> = {
       cancellation_disabled_by_institution:
         "The organizer does not allow cancellations for this competition.",
       cancellation_window_closed: "The cancellation deadline has passed.",
+      registration_removed_by_host:
+        "The organizer removed you from this competition, so you cannot register again.",
     },
   },
 };

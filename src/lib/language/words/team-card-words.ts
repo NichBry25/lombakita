@@ -26,7 +26,9 @@ type TeamRefusalCode =
   | "team_member_already_registered"
   | "team_state_conflict"
   | "team_not_submitted"
-  | "team_register_again_closed_by_payment_proof";
+  | "team_register_again_closed_by_payment_proof"
+  | "team_member_removed_by_host"
+  | "team_invitee_removed_by_host";
 
 type TeamFailedAction =
   | "create"
@@ -200,6 +202,10 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
         "Tim ini belum didaftarkan, jadi tidak ada pendaftaran yang bisa dibatalkan.",
       team_register_again_closed_by_payment_proof:
         "Pendaftaran ulang tim tidak tersedia karena bukti transfer sudah dikirim untuk pendaftaran tim ini.",
+      team_member_removed_by_host:
+        "Salah satu anggota tim ini telah dihapus dari lomba oleh penyelenggara dan tidak dapat didaftarkan.",
+      team_invitee_removed_by_host:
+        "Orang ini telah dihapus dari lomba oleh penyelenggara dan tidak dapat diundang.",
     },
   },
   en: {
@@ -311,6 +317,10 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
       team_not_submitted: "This team is not registered yet, so there is no registration to cancel.",
       team_register_again_closed_by_payment_proof:
         "This team cannot register again because a proof of transfer was already sent for its registration.",
+      team_member_removed_by_host:
+        "The organizer removed a member of this team from the competition, so that member cannot be registered.",
+      team_invitee_removed_by_host:
+        "The organizer removed this person from the competition, so they cannot be invited.",
     },
   },
 };

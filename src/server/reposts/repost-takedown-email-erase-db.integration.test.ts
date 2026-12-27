@@ -198,9 +198,6 @@ const lombaFields = () => ({
   sourcePlatform: "instagram",
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
-  description: "Deskripsi lomba uji.",
   contacts: [{ name: "Sari Panitia", phone: "081234567890", roleLabel: "Humas" }],
   categories: [
     {
@@ -209,6 +206,9 @@ const lombaFields = () => ({
       audience: ["umum"],
       feeState: "not_stated",
       topics: ["olympiad"],
+      registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+      location: "online",
+      description: "Deskripsi lomba uji.",
     },
   ],
 });

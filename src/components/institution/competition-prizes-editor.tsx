@@ -16,9 +16,11 @@ import {
 import { useToast } from "@/components/ui/primitives";
 import {
   describePartLoadFailure,
+  useColleagueRefusal,
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
+import { readColleagueChange } from "@/components/institution/competition-colleague-change";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -49,13 +51,28 @@ type StoredPrize = {
   description: string | null;
 };
 
+type PrizeInput = {
+  id?: string;
+  rankLabel: string | null;
+  title: string;
+  cashAmount: number | null;
+  isCertificate: boolean;
+  description: string | null;
+};
+
 type PrizesResponse = {
+  editedAt: string | null;
   prizes: StoredPrize[];
   locked?: boolean;
   correctionsOnly?: boolean;
 };
 
-type StoredPrizeList = { rows: PrizeRow[]; isLocked: boolean; isCorrectionsOnly: boolean };
+type StoredPrizeList = {
+  editedAt: string | null;
+  rows: PrizeRow[];
+  isLocked: boolean;
+  isCorrectionsOnly: boolean;
+};
 
 const emptyRow = (): PrizeRow => ({
   id: null,
@@ -146,6 +163,13 @@ const ReadOnlyPrizeList = ({ prizes }: { prizes: PrizeRow[] }) => {
   );
 };
 
+// A branch that is gone stays gone, so that refusal names its reason instead of the failed load.
+const loadRefusalMessageOf = (code: string | null, language: AppLanguage): string => {
+  const words = wordsIn(COMPETITION_SECTION_WORDS, language).prizes;
+  if (code !== "competition_category_not_found") return words.loadFailed;
+  return words.saveRefusals.competition_category_not_found;
+};
+
 export const CompetitionPrizesEditor = ({
   competitionId,
   expectedUserId,
@@ -189,12 +213,14 @@ export const CompetitionPrizesEditor = ({
         },
       );
       if (!response.ok) {
-        const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).prizes;
-        addToast({ type: "error", message: loadFailed });
+        const code = await readErrorCode(response);
+        addToast({ type: "error", message: loadRefusalMessageOf(code, languageRef.current) });
         return null;
       }
-      const { prizes, locked, correctionsOnly } = (await response.json()) as PrizesResponse;
+      const { prizes, locked, correctionsOnly, editedAt } =
+        (await response.json()) as PrizesResponse;
       return {
+        editedAt,
         rows: prizes.map(rowOfStoredPrize),
         isLocked: locked !== false,
         isCorrectionsOnly: correctionsOnly === true,
@@ -212,14 +238,19 @@ export const CompetitionPrizesEditor = ({
     setIsCorrectionsOnly(stored.isCorrectionsOnly);
   }, []);
 
-  const loadPrizes = useCallback(async () => {
+  // When the stored list was last edited, as of the read that filled the rows.
+  const [editedAt, setEditedAt] = useState<string | null>(null);
+
+  const loadPrizes = useCallback(async (): Promise<boolean> => {
     setIsLoading(true);
     try {
       const stored = await fetchStoredPrizes();
-      if (stored === null) return;
+      if (stored === null) return false;
       setRows(stored.rows);
+      setEditedAt(stored.editedAt);
       showLockAndBaseline(stored);
       setHasLoaded(true);
+      return true;
     } finally {
       setIsLoading(false);
     }
@@ -234,6 +265,7 @@ export const CompetitionPrizesEditor = ({
     showLockAndBaseline(stored);
     if (stored.isLocked && !stored.isCorrectionsOnly) {
       setRows(stored.rows);
+      setEditedAt(stored.editedAt);
       return false;
     }
     return storedPrizeIdsKeyOf(rows) !== storedPrizeIdsKeyOf(stored.rows);
@@ -260,22 +292,13 @@ export const CompetitionPrizesEditor = ({
 
   const isDirty = !prizeRowsEqual(rows, savedRows);
 
-  const savePrizes = async (): Promise<CompetitionPartSaveResult> => {
-    const sentRows = rows.filter((row) => !isBlankPrize(row));
-    if (sentRows.some((row) => row.title.trim() === "")) {
-      return { ok: false, errorMessage: words.titleMissing };
-    }
-    if (sentRows.some((row) => row.cashAmount.trim() === "" && !row.isCertificate)) {
-      return { ok: false, errorMessage: words.rewardMissing };
-    }
-    const prizes = sentRows.map((row) => ({
-      ...(isCorrectionsOnly && row.id !== null ? { id: row.id } : {}),
-      rankLabel: row.rankLabel.trim() || null,
-      title: row.title.trim(),
-      cashAmount: row.cashAmount.trim() ? Number(row.cashAmount) : null,
-      isCertificate: row.isCertificate,
-      description: row.description.trim() || null,
-    }));
+  const { latestReadFailed, refusedForColleague } = useColleagueRefusal(loadPrizes, setEditedAt);
+
+  const sendPrizes = async (
+    sentRows: PrizeRow[],
+    prizes: PrizeInput[],
+    seenEditedAt: string | null,
+  ): Promise<CompetitionPartSaveResult> => {
     const lockedMessage = isCorrectionsOnly
       ? lockWords.prizeCorrectionsOnly
       : lockWords.lockedField.prizes;
@@ -287,17 +310,26 @@ export const CompetitionPrizesEditor = ({
         {
           method: "PUT",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ categoryId, prizes }),
+          body: JSON.stringify({ categoryId, prizes, seenEditedAt }),
         },
       );
       if (!response.ok) {
+        const colleagueChange = await readColleagueChange(response);
+        if (colleagueChange !== null) {
+          return refusedForColleague(words.saveFallback, colleagueChange, (refusedEditedAt) =>
+            sendPrizes(sentRows, prizes, refusedEditedAt),
+          );
+        }
         const code = await readErrorCode(response);
         if (code === PRIZES_LOCKED_CODE) {
           const isKeptListOutOfDate = await rereadLockAfterRefusal();
           if (isKeptListOutOfDate) return { ok: false, errorMessage: words.listChanged };
         }
         const copy = { ...words.saveRefusals, [PRIZES_LOCKED_CODE]: lockedMessage };
-        return { ok: false, errorMessage: errorMessageFor(code, copy, words.saveFallback) };
+        return {
+          ok: false,
+          errorMessage: errorMessageFor(code, copy, words.saveFallback, language),
+        };
       }
       if (isCorrectionsOnly) {
         const answer = (await response.json().catch(() => null)) as {
@@ -319,6 +351,25 @@ export const CompetitionPrizesEditor = ({
     } catch {
       return { ok: false, errorMessage: words.networkFailed };
     }
+  };
+
+  const savePrizes = async (): Promise<CompetitionPartSaveResult> => {
+    const sentRows = rows.filter((row) => !isBlankPrize(row));
+    if (sentRows.some((row) => row.title.trim() === "")) {
+      return { ok: false, errorMessage: words.titleMissing };
+    }
+    if (sentRows.some((row) => row.cashAmount.trim() === "" && !row.isCertificate)) {
+      return { ok: false, errorMessage: words.rewardMissing };
+    }
+    const prizes = sentRows.map((row) => ({
+      ...(isCorrectionsOnly && row.id !== null ? { id: row.id } : {}),
+      rankLabel: row.rankLabel.trim() || null,
+      title: row.title.trim(),
+      cashAmount: row.cashAmount.trim() ? Number(row.cashAmount) : null,
+      isCertificate: row.isCertificate,
+      description: row.description.trim() || null,
+    }));
+    return sendPrizes(sentRows, prizes, editedAt);
   };
 
   const hasFloorViolation = rows.some((row) => floorMessageOf(row, language) !== null);
@@ -344,9 +395,13 @@ export const CompetitionPrizesEditor = ({
   if (!hasLoaded) {
     return <Feedback tone="error">{describePartLoadFailure("prizes", language)}</Feedback>;
   }
+  const latestReadFailure = latestReadFailed ? (
+    <Feedback tone="error">{describePartLoadFailure("prizes", language)}</Feedback>
+  ) : null;
   if (isLocked && !isCorrectionsOnly) {
     return (
       <div className="stack-sm">
+        {latestReadFailure}
         {savedRows.length > 0 ? (
           <ReadOnlyPrizeList prizes={savedRows} />
         ) : (
@@ -357,6 +412,7 @@ export const CompetitionPrizesEditor = ({
   }
   return (
     <div className="stack-md">
+      {latestReadFailure}
       {/* The + sits at the top right of the list, as on every list of the editor. */}
       <div className="list-editor-add">
         <IconButton

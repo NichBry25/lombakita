@@ -1428,6 +1428,37 @@ export const competitionContacts = pgTable(
   (table) => [index("competition_contacts_competition_id_idx").on(table.competitionId)],
 );
 
+// The parts of a hosted competition that the editor saves one at a time.
+export const competitionPartEnum = pgEnum("competition_part", [
+  "main_fields",
+  "eligibility",
+  "payment_window",
+  "cabang",
+  "contacts",
+  "prizes",
+  "stages",
+  "required_documents",
+]);
+
+export type CompetitionPart = (typeof competitionPartEnum.enumValues)[number];
+
+// Who changed a part last, and when. scope_id is the cabang for the prizes and the competition for
+// every other part. It references nothing, so the row of a removed cabang stays.
+export const competitionPartEdits = pgTable(
+  "competition_part_edits",
+  {
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    part: competitionPartEnum("part").notNull(),
+    scopeId: text("scope_id").notNull(),
+    editorUserId: text("editor_user_id").references(() => users.id, { onDelete: "set null" }),
+    // Millisecond precision, so the value survives the round trip through a JavaScript Date.
+    editedAt: timestamp("edited_at", { mode: "date", withTimezone: true, precision: 3 }).notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.competitionId, table.part, table.scopeId] })],
+);
+
 // An old public address that now points at a moved competition.
 export const competitionAddressRedirects = pgTable(
   "competition_address_redirects",

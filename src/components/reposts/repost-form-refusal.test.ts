@@ -19,7 +19,7 @@ describe("the refusal of a link another repost holds", () => {
       { status: 409, headers: { "content-type": "application/json" } },
     );
 
-    const refusal = await toRefusal(response, "fallback", undefined, "id");
+    const refusal = await toRefusal(response, "fallback", "id");
 
     expect(refusal.message).toBe(
       "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
@@ -49,12 +49,12 @@ describe("the banner of a publish the server refuses as incomplete", () => {
     const refusal = await toRefusal(
       refusalResponseOf(INCOMPLETE_CODE, INCOMPLETE_MESSAGE, fields),
       "fallback",
-      2,
       "id",
+      { cabangCount: 2 },
     );
 
     expect(refusal.message).toBe(
-      "Lengkapi isian yang wajib diisi: Akun sumber, Cabang 1 · Audiens, Cabang 2 · Topik, dan 2 isian lain.",
+      "Lengkapi isian yang wajib diisi: Akun penyelenggara, Cabang 1 · Audiens, Cabang 2 · Topik, dan 2 isian lain.",
     );
     for (const key of fields) expect(refusal.fieldErrors[key]).toBe("Wajib diisi.");
   });
@@ -65,16 +65,16 @@ describe("the banner of a publish the server refuses as incomplete", () => {
         await toRefusal(
           refusalResponseOf(INCOMPLETE_CODE, INCOMPLETE_MESSAGE, fields),
           "fallback",
-          1,
           "id",
+          { cabangCount: 1 },
         )
       ).message;
 
     expect(await bannerOf(["sourceAccount", "categories.0.topics"])).toBe(
-      "Lengkapi isian yang wajib diisi: Akun sumber dan Topik.",
+      "Lengkapi isian yang wajib diisi: Akun penyelenggara dan Topik.",
     );
     expect(await bannerOf(["title", "sourceAccount", "registrationUrl"])).toBe(
-      "Lengkapi isian yang wajib diisi: Judul, Akun sumber, dan Tautan pendaftaran.",
+      "Lengkapi isian yang wajib diisi: Judul, Akun penyelenggara, dan Tautan pendaftaran.",
     );
     expect(await bannerOf(["categories"])).toBe("Lengkapi isian yang wajib diisi: Cabang lomba.");
   });
@@ -85,11 +85,10 @@ describe("the banner of a publish the server refuses as incomplete", () => {
         "sourceAccount",
       ]),
       "fallback",
-      undefined,
       "id",
     );
 
-    expect(refusal.message).toBe("Repost yang tayang harus tetap lengkap: Akun sumber.");
+    expect(refusal.message).toBe("Repost yang tayang harus tetap lengkap: Akun penyelenggara.");
   });
 
   it("leaves out a key with no label, and shows the server's sentence when none has one", async () => {
@@ -99,17 +98,15 @@ describe("the banner of a publish the server refuses as incomplete", () => {
         "sourceAccount",
       ]),
       "fallback",
-      undefined,
       "id",
     );
     const withNoLabelledKey = await toRefusal(
       refusalResponseOf(INCOMPLETE_CODE, INCOMPLETE_MESSAGE, ["somethingElse"]),
       "fallback",
-      undefined,
       "id",
     );
 
-    expect(withUnlabelledKey.message).toBe("Lengkapi isian yang wajib diisi: Akun sumber.");
+    expect(withUnlabelledKey.message).toBe("Lengkapi isian yang wajib diisi: Akun penyelenggara.");
     expect(withNoLabelledKey.message).toBe("Lengkapi isian yang wajib diisi.");
   });
 
@@ -119,8 +116,8 @@ describe("the banner of a publish the server refuses as incomplete", () => {
     const refusal = await toRefusal(
       refusalResponseOf("repost_invalid_value", message, ["awardingDate"]),
       "fallback",
-      2,
       "id",
+      { cabangCount: 2 },
     );
 
     expect(refusal.message).toBe(message);
@@ -132,7 +129,6 @@ describe("the wait a rate limit refusal names", () => {
     const refusal = await toRefusal(
       rateLimitedResponse("repost_reading_rate_limited", String(59 * 60)),
       "fallback",
-      undefined,
       "id",
     );
 
@@ -145,7 +141,6 @@ describe("the wait a rate limit refusal names", () => {
     const refusal = await toRefusal(
       rateLimitedResponse("repost_reading_rate_limited", String(60 * 60)),
       "fallback",
-      undefined,
       "id",
     );
 
@@ -158,7 +153,6 @@ describe("the wait a rate limit refusal names", () => {
     const refusal = await toRefusal(
       rateLimitedResponse("rate_limited", String(24 * 60 * 60)),
       "fallback",
-      undefined,
       "id",
     );
 
@@ -169,7 +163,6 @@ describe("the wait a rate limit refusal names", () => {
     const refusal = await toRefusal(
       rateLimitedResponse("repost_reading_rate_limited", String(60 * 60 + 1)),
       "fallback",
-      undefined,
       "id",
     );
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
   Button,
@@ -15,7 +16,9 @@ import {
   focusFirstInvalidField,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
 import {
   COMPETITION_REQUEST_WORDS,
   type TakedownWords,
@@ -184,10 +187,14 @@ function TakedownRequestForm({ contacts, onSubmit }: TakedownFormProps) {
   );
 }
 
-const refusalMessageOf = async (response: Response, words: TakedownWords): Promise<string> => {
+const refusalMessageOf = async (
+  response: Response,
+  words: TakedownWords,
+  language: AppLanguage,
+): Promise<string> => {
   if (response.status === RATE_LIMITED_STATUS) return words.rateLimited;
   const code = await readErrorCode(response);
-  return errorMessageFor(code, takedownErrorCopyOf(words), words.sendFailed);
+  return errorMessageFor(code, takedownErrorCopyOf(words), words.sendFailed, language);
 };
 
 // The requester may be signed out and the request acts on no account, so this posts with plain
@@ -202,6 +209,8 @@ export function RepostTakedownRequestButton({
   const { addToast } = useToast();
   const { openModal } = useModal();
   const words = useWords(COMPETITION_REQUEST_WORDS).takedown;
+  const language = useLanguage();
+  const { requestNotSent } = useWords(SHARED_REFUSAL_WORDS);
 
   const sendRequest = async (input: TakedownRequestInput): Promise<ModalOutcome> => {
     try {
@@ -210,11 +219,12 @@ export function RepostTakedownRequestButton({
         headers: { "content-type": "application/json" },
         body: JSON.stringify(input),
       });
-      if (!response.ok) return { ok: false, message: await refusalMessageOf(response, words) };
+      if (!response.ok)
+        return { ok: false, message: await refusalMessageOf(response, words, language) };
       addToast({ type: "success", message: words.sent });
       return { ok: true };
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: requestNotSent };
     }
   };
 

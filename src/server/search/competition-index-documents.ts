@@ -8,6 +8,7 @@ import type { CompetitionIndexDocument } from "@/server/search/competition-index
 import {
   cabangTitlesInOrderSql,
   channelValueSql,
+  publicSearchDescriptionSql,
   repostOrganizerLineSql,
   repostSharedModeSql,
   repostTopicTokensSql,
@@ -29,7 +30,7 @@ import {
 export const COMPETITION_INDEX_COLUMNS = {
   id: competitions.id,
   title: competitions.title,
-  description: competitions.description,
+  description: publicSearchDescriptionSql,
   categoryTitles: cabangTitlesInOrderSql,
   slug: competitions.slug,
   // A competition takes its topics and mode from its cabang, and a repost names its organiser.

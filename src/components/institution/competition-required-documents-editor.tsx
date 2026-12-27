@@ -15,9 +15,11 @@ import {
 import { useToast } from "@/components/ui/primitives";
 import {
   describePartLoadFailure,
+  useColleagueRefusal,
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
+import { readColleagueChange } from "@/components/institution/competition-colleague-change";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
@@ -37,7 +39,15 @@ type DocumentRow = {
   isLocked: boolean;
 };
 
+type DocumentInput = {
+  id: string | null;
+  title: string;
+  note: string | null;
+  scope: DocumentScope;
+};
+
 type DocumentsResponse = {
+  editedAt: string | null;
   documents: Array<{
     id: string;
     title: string;
@@ -194,7 +204,10 @@ export const CompetitionRequiredDocumentsEditor = ({
     languageRef.current = language;
   });
 
-  const loadDocuments = useCallback(async () => {
+  // When the stored list was last edited, as of the read that filled the rows.
+  const [editedAt, setEditedAt] = useState<string | null>(null);
+
+  const loadDocuments = useCallback(async (): Promise<boolean> => {
     setIsLoading(true);
     try {
       const response = await fetch(`/api/v1/competitions/${competitionId}/required-documents`, {
@@ -204,7 +217,7 @@ export const CompetitionRequiredDocumentsEditor = ({
       if (!response.ok) {
         const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).documents;
         addToast({ type: "error", message: loadFailed });
-        return;
+        return false;
       }
       const loaded = (await response.json()) as DocumentsResponse;
       const loadedRows = loaded.documents.map((document) => ({
@@ -219,10 +232,13 @@ export const CompetitionRequiredDocumentsEditor = ({
       setTakesTeams(loaded.takesTeams);
       setListClosed(loaded.listClosed);
       setAddingPausedUntilStart(loaded.addingPausedUntilStart);
+      setEditedAt(loaded.editedAt);
       setHasLoaded(true);
+      return true;
     } catch {
       const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).documents;
       addToast({ type: "error", message: loadFailed });
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -238,6 +254,45 @@ export const CompetitionRequiredDocumentsEditor = ({
 
   const isDirty = !documentRowsEqual(rows, savedRows);
 
+  const { isReadingLatest, latestReadFailed, refusedForColleague } = useColleagueRefusal(
+    loadDocuments,
+    setEditedAt,
+  );
+
+  const sendDocuments = async (
+    documents: DocumentInput[],
+    seenEditedAt: string | null,
+  ): Promise<CompetitionPartSaveResult> => {
+    try {
+      const response = await sessionFetch(
+        expectedUserId,
+        `/api/v1/competitions/${competitionId}/required-documents`,
+        {
+          method: "PUT",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ documents, seenEditedAt }),
+        },
+      );
+      if (!response.ok) {
+        const colleagueChange = await readColleagueChange(response);
+        if (colleagueChange !== null) {
+          return refusedForColleague(words.saveFallback, colleagueChange, (refusedEditedAt) =>
+            sendDocuments(documents, refusedEditedAt),
+          );
+        }
+        const code = await readErrorCode(response);
+        return {
+          ok: false,
+          errorMessage: errorMessageFor(code, words.saveRefusals, words.saveFallback, language),
+        };
+      }
+      await loadDocuments();
+      return { ok: true };
+    } catch {
+      return { ok: false, errorMessage: words.networkFailed };
+    }
+  };
+
   const saveDocuments = async (): Promise<CompetitionPartSaveResult> => {
     const sentRows = rows.filter((row) => !isBlankDocument(row));
     if (sentRows.some((row) => row.title.trim() === "")) {
@@ -249,29 +304,7 @@ export const CompetitionRequiredDocumentsEditor = ({
       note: row.note.trim() || null,
       scope: takesTeams ? row.scope : "each_member",
     }));
-
-    try {
-      const response = await sessionFetch(
-        expectedUserId,
-        `/api/v1/competitions/${competitionId}/required-documents`,
-        {
-          method: "PUT",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ documents }),
-        },
-      );
-      if (!response.ok) {
-        const code = await readErrorCode(response);
-        return {
-          ok: false,
-          errorMessage: errorMessageFor(code, words.saveRefusals, words.saveFallback),
-        };
-      }
-      await loadDocuments();
-      return { ok: true };
-    } catch {
-      return { ok: false, errorMessage: words.networkFailed };
-    }
+    return sendDocuments(documents, editedAt);
   };
 
   useCompetitionEditorPart("documents", isDirty, saveDocuments);
@@ -288,7 +321,7 @@ export const CompetitionRequiredDocumentsEditor = ({
           </h2>
           <InfoHint text={words.hint} />
         </span>
-        {canAdd ? (
+        {canAdd && !isReadingLatest ? (
           <span className="cabang-card-actions">
             <span className="form-counter">{`${rows.length}/${MAX_DOCUMENTS}`}</span>
             <IconButton
@@ -303,6 +336,10 @@ export const CompetitionRequiredDocumentsEditor = ({
           </span>
         ) : null}
       </div>
+
+      {latestReadFailed ? (
+        <Feedback tone="error">{describePartLoadFailure("documents", language)}</Feedback>
+      ) : null}
 
       {isLoading ? (
         <p className="muted-copy">{words.loadingLine}</p>

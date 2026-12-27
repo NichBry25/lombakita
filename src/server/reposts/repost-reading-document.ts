@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/reposts/repost-reading-document");
 
 import { randomUUID } from "node:crypto";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { logger } from "@/lib/logger";
 import { READING_DOCUMENT_RULES } from "@/lib/reposts/repost-reading-document-rules";
 import { getDb, type Database } from "@/server/db/client";
@@ -41,6 +42,11 @@ const documentStorageUnavailableError = (): RepostError =>
     "Unggahan dokumen sedang tidak tersedia. Coba lagi nanti.",
   );
 
+const SENTENCES = REPOST_VALUE_WORDS.id;
+
+const documentTooLargeError = (field: string): RepostError =>
+  invalidRepostValue(field, SENTENCES.fixed.document_too_large, { reason: "document_too_large" });
+
 const assertDocumentFileAllowed = (file: {
   contentType: unknown;
   sizeBytes: unknown;
@@ -48,13 +54,17 @@ const assertDocumentFileAllowed = (file: {
   const { contentType, sizeBytes } = file;
   const allowedTypes = Object.keys(READING_DOCUMENT_RULES.extensions);
   if (typeof contentType !== "string" || !allowedTypes.includes(contentType)) {
-    throw invalidRepostValue("mimeType", "Dokumen harus berupa PDF atau DOCX.");
+    throw invalidRepostValue("mimeType", SENTENCES.fixed.reading_document_wrong_type, {
+      reason: "reading_document_wrong_type",
+    });
   }
   if (typeof sizeBytes !== "number" || !Number.isInteger(sizeBytes) || sizeBytes <= 0) {
-    throw invalidRepostValue("sizeBytes", "Ukuran dokumen tidak valid.");
+    throw invalidRepostValue("sizeBytes", SENTENCES.fixed.document_size_not_valid, {
+      reason: "document_size_not_valid",
+    });
   }
   if (sizeBytes > READING_DOCUMENT_RULES.maxBytes) {
-    throw invalidRepostValue("sizeBytes", "Ukuran dokumen melebihi 10 MB.");
+    throw documentTooLargeError("sizeBytes");
   }
   return { contentType, sizeBytes };
 };
@@ -114,16 +124,33 @@ export const assertReadingDocumentKeyBelongsToCompetition = (
   return fileKey;
 };
 
-/** The text of the stored document, empty when it holds none the reader can use. */
-export const readReadingDocumentText = async (fileKey: string, userId: string): Promise<string> => {
+// Null when storage holds no object under the key.
+const readStoredDocumentText = async (fileKey: string, userId: string): Promise<string | null> => {
   if (!isR2Available()) throw documentStorageUnavailableError();
   const stored = await headObject(fileKey);
-  if (stored === null) throw invalidRepostValue("documentKey", "Dokumen belum selesai diunggah.");
+  if (stored === null) return null;
   if (stored.sizeBytes > READING_DOCUMENT_RULES.maxBytes) {
-    throw invalidRepostValue("documentKey", "Ukuran dokumen melebihi 10 MB.");
+    throw documentTooLargeError("documentKey");
   }
   const bytes = await readObjectHead(fileKey, READING_DOCUMENT_RULES.maxBytes);
   return extractDocumentText(bytes, userId);
+};
+
+/** The text of the stored document, empty when it holds none the reader can use. */
+export const readReadingDocumentText = async (fileKey: string, userId: string): Promise<string> => {
+  const text = await readStoredDocumentText(fileKey, userId);
+  if (text === null) {
+    throw invalidRepostValue("documentKey", SENTENCES.fixed.document_not_uploaded, {
+      reason: "document_not_uploaded",
+    });
+  }
+  return text;
+};
+
+/** The text of a saved guidebook file, empty also when the file is not in storage. */
+export const readGuidebookText = async (fileKey: string, userId: string): Promise<string> => {
+  const text = await readStoredDocumentText(fileKey, userId);
+  return text ?? "";
 };
 
 // A failed delete leaves the object in the bucket, so the log line names its key for whoever

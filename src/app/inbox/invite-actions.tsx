@@ -11,6 +11,7 @@ import { CAPTAIN_OFFER_WORDS } from "@/lib/language/words/captain-offer-words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
 import { INBOX_WORDS } from "@/lib/language/words/inbox-words";
+import { REGISTRATION_PAGE_WORDS } from "@/lib/language/words/registration-page-words";
 import { TEAM_CARD_WORDS } from "@/lib/language/words/team-card-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -34,6 +35,7 @@ const inviteErrorCopyOf = (language: AppLanguage): Partial<Record<string, string
   const refusals = wordsIn(INBOX_WORDS, language).refusals;
   const teamRefusals = wordsIn(TEAM_CARD_WORDS, language).refusals;
   const sharedRefusals = wordsIn(COMPETITION_REFUSAL_WORDS, language);
+  const registrationRefusals = wordsIn(REGISTRATION_PAGE_WORDS, language).refusals;
   return {
     ...wordsIn(CAPTAIN_OFFER_WORDS, language),
     invitation_not_found: teamRefusals.team_invite_not_found,
@@ -62,6 +64,7 @@ const inviteErrorCopyOf = (language: AppLanguage): Partial<Record<string, string
     competition_registration_paused: sharedRefusals.competition_registration_paused,
     team_candidate_already_member: teamRefusals.team_candidate_already_member,
     forbidden: refusals.forbidden,
+    registration_removed_by_host: registrationRefusals.registration_removed_by_host,
   };
 };
 
@@ -88,7 +91,7 @@ const readErrorMessage = async (
 ): Promise<string> => {
   const code = await readErrorCode(response);
   const fallback = wordsIn(INBOX_WORDS, language).answer.failed[action];
-  return errorMessageFor(code, inviteErrorCopyOf(language), fallback);
+  return errorMessageFor(code, inviteErrorCopyOf(language), fallback, language);
 };
 
 export function InboxInviteActions({

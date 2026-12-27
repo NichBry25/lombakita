@@ -13,6 +13,7 @@ import {
   Skeleton,
   UploadProgressBar,
 } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { useToast } from "@/components/ui/primitives";
 import { errorMessageFor } from "@/lib/errors/error-copy";
@@ -80,6 +81,7 @@ export function PaymentInstructionsSection({
 }) {
   const { addToast } = useToast();
   const words = useWords(PAYMENT_DETAILS_WORDS);
+  const language = useLanguage();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [form, setForm] = useState<Instructions>(EMPTY);
@@ -136,7 +138,7 @@ export function PaymentInstructionsSection({
         const code = await readErrorCode(response);
         addToast({
           type: "error",
-          message: errorMessageFor(code, words.refusals, words.fallbacks.view),
+          message: errorMessageFor(code, words.refusals, words.fallbacks.view, language),
         });
         return;
       }
@@ -189,7 +191,7 @@ export function PaymentInstructionsSection({
         };
         addToast({
           type: "error",
-          message: errorMessageFor(code, grantRefusals, words.fallbacks.grant),
+          message: errorMessageFor(code, grantRefusals, words.fallbacks.grant, language),
         });
         return;
       }
@@ -240,7 +242,7 @@ export function PaymentInstructionsSection({
         const code = await readErrorCode(response);
         addToast({
           type: "error",
-          message: errorMessageFor(code, words.refusals, words.fallbacks.save),
+          message: errorMessageFor(code, words.refusals, words.fallbacks.save, language),
         });
         return "stopped";
       }

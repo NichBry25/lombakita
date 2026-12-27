@@ -52,6 +52,7 @@ describe("every event name in both languages", () => {
     ["repost.image_attached", "Gambar repost ditambahkan", "Repost image added"],
     ["repost.image_removed", "Gambar repost dihapus", "Repost image deleted"],
     ["repost.images_reordered", "Urutan gambar repost diubah", "Order of repost images changed"],
+    ["repost.guidebook_attached", "Buku panduan repost ditambahkan", "Repost guidebook added"],
     ["institution.archived", "Institution archived", "Institution archived"],
   ])("names %s", (action, indonesian, english) => {
     expect(auditEventName(action, "id")).toBe(indonesian);
@@ -140,6 +141,16 @@ describe("every sentence of a change in both languages", () => {
     (action) => {
       expect(summaryText("id", action, {}, REMOVAL)).toBe("Citra, Andi dari Lomba Esai");
       expect(summaryText("en", action, {}, REMOVAL)).toBe("Citra, Andi from Lomba Esai");
+    },
+  );
+
+  it.each(["participant.removed", "participant.removal_undone"])(
+    "words a deleted account beside a present one in %s",
+    (action) => {
+      const removal = { removedNames: ["Akun dihapus", "Andi"], competitionTitle: "Lomba Esai" };
+
+      expect(summaryText("id", action, {}, removal)).toBe("Akun dihapus, Andi dari Lomba Esai");
+      expect(summaryText("en", action, {}, removal)).toBe("Deleted account, Andi from Lomba Esai");
     },
   );
 });

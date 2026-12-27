@@ -571,3 +571,15 @@ describe("what a payer does on the card in English", () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a refusal that any route can send, on a proof of transfer", () => {
+  it.each(["upload address", "record"] as const)("of %s is said in English", async (request) => {
+    refuseRequest(request, "unauthenticated");
+
+    sendReceipt("en");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+});

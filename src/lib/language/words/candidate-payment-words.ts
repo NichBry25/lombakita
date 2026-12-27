@@ -1,6 +1,7 @@
 import { PAYMENT_PAUSED_FOR_REVIEW_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { EMPTY_FILE_MESSAGE, RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import type { PaymentDisplayStatus } from "@/lib/finance/payment-display";
+import { teamProofAlreadySentMessage } from "@/lib/finance/team-payment-copy";
 import type { WordsByLanguage } from "../words";
 
 // The refusals that read the same whether the upload address or the record was refused.
@@ -70,6 +71,10 @@ export type CandidatePaymentWords = {
   rejectionReasonThenContact: (reason: string) => string;
   teamOneTransfer: string;
   teamProofSentBy: (name: string) => string;
+  // The refusal of a second proof for the team's one payment.
+  teamProofRefused: (senderName: string) => string;
+  // The same refusal from an answer without the sender's name.
+  teamProofRefusedUnnamed: (serverSentence: string) => string;
   refusals: Record<PaymentProofRefusalCode, string>;
   // The size is one the page cannot send, where the same code on a sent file is about the file.
   uploadAddressRefusals: { rate_limited: string; manual_proof_file_size_invalid: string };
@@ -165,6 +170,8 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     teamOneTransfer:
       "Satu kali transfer untuk seluruh tim. Pastikan hanya satu anggota yang mentransfer.",
     teamProofSentBy: (name) => `Bukti transfer sudah dikirim oleh ${name}.`,
+    teamProofRefused: teamProofAlreadySentMessage,
+    teamProofRefusedUnnamed: (serverSentence) => serverSentence,
     refusals: {
       forbidden: "Akun Anda bukan akun kandidat. Masuk dengan akun kandidat untuk melanjutkan.",
       manual_proof_payment_not_found: "Pembayaran tidak ditemukan. Muat ulang halaman.",
@@ -278,6 +285,10 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     teamOneTransfer:
       "One transfer for the whole team. Make sure that only one member makes the transfer.",
     teamProofSentBy: (name) => `${name} already sent the proof of transfer.`,
+    teamProofRefused: (senderName) =>
+      `${senderName} has already sent the proof of transfer for your team. If you have also made a transfer, contact the organizer.`,
+    teamProofRefusedUnnamed: () =>
+      "Another member of your team has already sent the proof of transfer. If you have also made a transfer, contact the organizer.",
     refusals: {
       forbidden:
         "Your account is not a candidate account. Sign in with a candidate account to continue.",

@@ -8,6 +8,7 @@ import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { CompetitionImageSection } from "@/components/competitions/competition-image-section";
 import { RepostForm, type RepostFormStatus, type RepostPoster } from "./repost-form";
 import {
   EMPTY_REPOST_FORM_VALUES,
@@ -93,6 +94,10 @@ const refusalResponse = (error: Record<string, unknown>, headers: Record<string,
 
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
+const actionBar = () => within(document.querySelector<HTMLElement>(".form-action-bar")!);
+
+const pressInBar = (name: string) => fireEvent.click(actionBar().getByRole("button", { name }));
+
 const dialog = () => within(screen.getByRole("alertdialog"));
 
 const pressInDialog = (name: string) => fireEvent.click(dialog().getByRole("button", { name }));
@@ -128,7 +133,7 @@ describe("each state of the repost form in English", () => {
     renderForm({ status: "draft", heading: "", values: {} });
 
     expect(screen.getByRole("heading", { level: 1, name: "Untitled repost" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Delete draft" })).toBeTruthy();
+    expect(actionBar().getByRole("button", { name: "Delete draft" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Save" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Publish" })).toBeTruthy();
   });
@@ -148,16 +153,21 @@ describe("each state of the repost form in English", () => {
 describe("a change of the language of the page", () => {
   it("keeps what was typed and follows the heading of the page", () => {
     const view = renderForm({ language: "id", heading: "Repost baru", values: {} });
+    press("Isian AI");
     fireEvent.change(screen.getByLabelText(/^Keterangan postingan/), {
       target: { value: "Keterangan yang ditempel" },
     });
-    fireEvent.change(screen.getByLabelText(/^Akun sumber/), { target: { value: "@himpunan" } });
+    press("Batal");
+    fireEvent.change(screen.getByLabelText(/^Akun penyelenggara/), {
+      target: { value: "@himpunan" },
+    });
 
     view.rerender(formTree({ language: "en", heading: "New repost", values: {} }));
 
     expect(screen.getByRole("heading", { level: 1, name: "New repost" })).toBeTruthy();
+    const account = screen.getByLabelText(/^Organizer account/) as HTMLInputElement;
+    press("AI Fill");
     const caption = screen.getByLabelText(/^Post caption/) as HTMLTextAreaElement;
-    const account = screen.getByLabelText(/^Source account/) as HTMLInputElement;
     expect(caption.value).toBe("Keterangan yang ditempel");
     expect(account.value).toBe("@himpunan");
   });
@@ -234,8 +244,40 @@ describe("saving and publishing in English", () => {
 
     press("Publish");
 
-    expect(await screen.findByText("Fill in the required fields: Source account.")).toBeTruthy();
+    expect(await screen.findByText("Fill in the required fields: Organizer account.")).toBeTruthy();
     expect(screen.getByText("Required.")).toBeTruthy();
+  });
+
+  it("clears the two needs once they are met", async () => {
+    const incomplete = {
+      code: "repost_publish_incomplete",
+      message: "Lengkapi isian wajib.",
+      details: { fields: ["organizerDisplayName", "categories.0.registrationUrl"] },
+    };
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith("/publish") ? refusalResponse(incomplete) : savedResponse(),
+    );
+    renderForm();
+    const organizerNeed = "Fill in the organizer name or account.";
+    const signUpNeed = "Fill in a registration link or a guidebook.";
+
+    press("Publish");
+
+    expect(await screen.findByText(signUpNeed)).toBeTruthy();
+    expect(screen.getByText(organizerNeed)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/^Guidebook link/), {
+      target: { value: "https://contoh.id/panduan" },
+    });
+
+    expect(screen.queryByText(signUpNeed)).toBeNull();
+    expect(screen.getByText(organizerNeed)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/^Organizer account/), {
+      target: { value: "@himpunan" },
+    });
+
+    expect(screen.queryByText(organizerNeed)).toBeNull();
   });
 
   it.each([
@@ -321,7 +363,7 @@ describe("taking down and deleting in English", () => {
     expect(dialog().getByText("Take down this repost?")).toBeTruthy();
     expect(
       dialog().getByText(
-        "This competition information disappears from Lombakita and cannot be published again.",
+        "This competition info disappears from Lombakita and cannot be published again.",
       ),
     ).toBeTruthy();
     expect(dialog().getByRole("button", { name: "Go back" })).toBeTruthy();
@@ -358,7 +400,7 @@ describe("taking down and deleting in English", () => {
     fetchMock.mockResolvedValue(jsonResponse(200, {}));
     renderForm({ status: "draft" });
 
-    press("Delete draft");
+    pressInBar("Delete draft");
 
     expect(dialog().getByText("Delete this draft?")).toBeTruthy();
     expect(
@@ -378,7 +420,7 @@ describe("taking down and deleting in English", () => {
 
   const openDelete = () => {
     renderForm({ status: "draft" });
-    press("Delete draft");
+    pressInBar("Delete draft");
     pressInDialog("Delete draft");
   };
 
@@ -418,7 +460,7 @@ describe("taking down and deleting in English", () => {
 
 describe("leaving the form in English with a change that is not saved", () => {
   const addAccount = () =>
-    fireEvent.change(screen.getByLabelText(/^Source account/), {
+    fireEvent.change(screen.getByLabelText(/^Organizer account/), {
       target: { value: "@himpunan" },
     });
 
@@ -478,16 +520,18 @@ describe("using what AI Fill read, in English", () => {
         imagesSent: 0,
         leftOutImagePositions: [],
         documentRead: false,
+        unreadGuidebooks: [],
         websiteRead: false,
         websiteSkipReason: null,
       }),
     );
     renderForm({ status: "draft", values: { categories: [emptyRepostCabang()] } });
+    press("AI Fill");
     fireEvent.change(screen.getByLabelText(/^Post caption/), {
       target: { value: "Lomba Esai Nasional" },
     });
 
-    press("AI Fill");
+    press("Read post");
     fireEvent.click(await screen.findByRole("button", { name: "Use" }));
 
     expect(
@@ -540,8 +584,8 @@ const REFUSALS: Array<[string, string, string]> = [
   ],
   [
     "repost_reading_nothing_to_read",
-    "Tidak ada yang bisa dibaca. Tempel keterangan, pilih dokumen, atau tambahkan gambar poster.",
-    "There is nothing to read. Paste the caption, choose a document or add a poster image.",
+    "Tidak ada yang bisa dibaca. Tempel keterangan, unggah buku panduan, atau tambahkan gambar poster.",
+    "There is nothing to read. Paste the caption, upload a guidebook or add a poster image.",
   ],
   [
     "repost_reading_refused",
@@ -622,11 +666,11 @@ describe("every refusal in both languages", () => {
     expect(await saveAgainst("en", refused())).toContain(inEnglish);
   });
 
-  it("shows the sentence of the server for a code without one", async () => {
+  it("shows the server's words in Indonesian and the fallback in English for a code without one", async () => {
     const refused = () => refusalResponse({ code: "repost_unknown", message: "Pesan server." });
 
     expect(await saveAgainst("id", refused())).toContain("Pesan server.");
-    expect(await saveAgainst("en", refused())).toContain("Pesan server.");
+    expect(await saveAgainst("en", refused())).toContain("Could not save the repost. Try again.");
   });
 
   it("shows the sentence of the action for a code without one and no server sentence", async () => {
@@ -634,5 +678,152 @@ describe("every refusal in both languages", () => {
 
     expect(await saveAgainst("id", refused())).toContain("Gagal menyimpan repost. Coba lagi.");
     expect(await saveAgainst("en", refused())).toContain("Could not save the repost. Try again.");
+  });
+});
+
+describe("a refusal that a new try cannot change", () => {
+  const NAMES = {
+    id: {
+      save: "Simpan",
+      publish: "Tayangkan",
+      deleteDraft: "Hapus Draf",
+      confirmDelete: "Hapus Draf",
+      takeDown: "Turunkan",
+      confirmTakeDown: "Turunkan repost",
+      removePoster: "Hapus gambar 1",
+      confirmRemove: "Hapus gambar",
+    },
+    en: {
+      save: "Save",
+      publish: "Publish",
+      deleteDraft: "Delete draft",
+      confirmDelete: "Delete draft",
+      takeDown: "Take down",
+      confirmTakeDown: "Take down repost",
+      removePoster: "Delete image 1",
+      confirmRemove: "Delete image",
+    },
+  };
+  const refused = (code: string) => () =>
+    refusalResponse({ code, message: "Kalimat dari server." });
+
+  // A publish saves first, so the save answers before the refused request does.
+  const publishAgainst = async (language: AppLanguage, code: string) => {
+    fetchMock.mockReset();
+    fetchMock
+      .mockResolvedValueOnce(savedResponse())
+      .mockImplementation(async () => refused(code)());
+    renderForm({ language, status: "draft" });
+    press(NAMES[language].publish);
+  };
+
+  const deleteAgainst = async (language: AppLanguage, code: string) => {
+    fetchMock.mockImplementation(async () => refused(code)());
+    renderForm({ language, status: "draft" });
+    pressInBar(NAMES[language].deleteDraft);
+    pressInDialog(NAMES[language].confirmDelete);
+  };
+
+  const takeDownAgainst = async (language: AppLanguage, code: string) => {
+    fetchMock.mockImplementation(async () => refused(code)());
+    renderForm({ language, status: "published", poster: POSTER });
+    press(NAMES[language].takeDown);
+    pressInDialog(NAMES[language].confirmTakeDown);
+  };
+
+  const shownByForm = async (sentence: string) => {
+    await waitFor(() =>
+      expect(document.getElementById("repost-form-refusal")?.textContent).toContain(sentence),
+    );
+  };
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "Only a draft can be published."],
+  ] as const)("says why a repost cannot be published in %s", async (language, sentence) => {
+    await publishAgainst(language, "repost_not_draft");
+
+    await shownByForm(sentence);
+  });
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "Only a draft can be deleted."],
+  ] as const)("says why a draft cannot be deleted in %s", async (language, sentence) => {
+    await deleteAgainst(language, "repost_not_draft");
+
+    expect(await dialog().findByText(sentence)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "Only a live repost can be taken down."],
+  ] as const)("says why a repost cannot be taken down in %s", async (language, sentence) => {
+    await takeDownAgainst(language, "repost_not_published");
+
+    expect(await dialog().findByText(sentence)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "You cannot post in the name of this institution."],
+  ] as const)("says why a save cannot post as an institution in %s", async (language, sentence) => {
+    fetchMock.mockImplementation(async () => refused("repost_post_as_refused")());
+    renderForm({ language, poster: POSTER });
+
+    press(NAMES[language].save);
+
+    await shownByForm(sentence);
+  });
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "You cannot post in the name of this institution."],
+  ] as const)(
+    "says why a publish cannot post as an institution in %s",
+    async (language, sentence) => {
+      await publishAgainst(language, "repost_post_as_refused");
+
+      await shownByForm(sentence);
+    },
+  );
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "Could not delete the draft. Try again."],
+  ] as const)(
+    "keeps a delete refused without a sentence general in %s",
+    async (language, sentence) => {
+      await deleteAgainst(language, "repost_unknown");
+
+      expect(await dialog().findByText(sentence)).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ["id", "Kalimat dari server."],
+    ["en", "The image was not found."],
+  ] as const)("says why a poster cannot be removed in %s", async (language, sentence) => {
+    fetchMock.mockImplementation(async () => refused("repost_image_not_found")());
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <CompetitionImageSection
+            competitionId="repost-1"
+            createCompetitionId={async () => "repost-1"}
+            apiBasePath={STAFF_PATH}
+            heading="Poster"
+            helpText="Poster"
+            initialImages={[{ id: "image-1", previewUrl: "https://r2.test/poster.png" }]}
+            expectedUserId={null}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+    press(NAMES[language].removePoster);
+    pressInDialog(NAMES[language].confirmRemove);
+
+    expect(await dialog().findByText(sentence)).toBeTruthy();
   });
 });

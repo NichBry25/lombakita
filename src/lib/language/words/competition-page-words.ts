@@ -54,6 +54,13 @@ type CompetitionPageWords = {
   cabangDescription: string;
   guidebook: string;
   openGuidebook: string;
+  guidebookCopy: string;
+  uploadedOn: (dateText: string) => string;
+  eventDates: string;
+  // Stands between the first and the last day of a range.
+  dateRangeJoin: string;
+  // Stands for the places a list is too long to name.
+  otherPlaces: (count: number) => string;
   contact: string;
   notFilledIn: string;
   notStated: string;
@@ -79,6 +86,7 @@ type CompetitionPageWords = {
   plusCertificate: string;
   winnerTeamName: (teamName: string) => string;
   reviewsHeading: string;
+  reviewWriterWithoutName: string;
   allReviews: string;
   reviewCount: (count: number) => string;
   seeAllReviews: (count: number) => string;
@@ -147,6 +155,11 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     cabangDescription: "Deskripsi cabang",
     guidebook: "Buku panduan",
     openGuidebook: "Buka buku panduan",
+    guidebookCopy: "Salinan buku panduan",
+    uploadedOn: (dateText) => `diunggah ${dateText}`,
+    eventDates: "Pelaksanaan",
+    dateRangeJoin: " sampai ",
+    otherPlaces: (count) => `${count} tempat lain`,
     contact: "Kontak",
     notFilledIn: "Belum diisi",
     notStated: "Tidak disebut",
@@ -170,6 +183,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     plusCertificate: "+ sertifikat",
     winnerTeamName: (teamName) => `Anggota tim ${teamName}`,
     reviewsHeading: "Ulasan",
+    reviewWriterWithoutName: "Peserta",
     allReviews: "Semua ulasan",
     reviewCount: (count) => `${count} ulasan`,
     seeAllReviews: (count) => `Lihat semua ulasan (${count})`,
@@ -239,6 +253,11 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     cabangDescription: "Branch description",
     guidebook: "Guidebook",
     openGuidebook: "Open guidebook",
+    guidebookCopy: "Guidebook copy",
+    uploadedOn: (dateText) => `uploaded ${dateText}`,
+    eventDates: "Competition dates",
+    dateRangeJoin: " to ",
+    otherPlaces: (count) => `${count} other places`,
     contact: "Contact",
     notFilledIn: "Not filled in",
     notStated: "Not stated",
@@ -262,6 +281,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     plusCertificate: "+ certificate",
     winnerTeamName: (teamName) => `Members of team ${teamName}`,
     reviewsHeading: "Reviews",
+    reviewWriterWithoutName: "Participant",
     allReviews: "All reviews",
     reviewCount: (count) => (count === 1 ? "1 review" : `${count} reviews`),
     seeAllReviews: (count) => `See all reviews (${count})`,

@@ -2,10 +2,13 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-link-guard");
 
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
+import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import type { Database } from "@/server/db/client";
-import { competitions, institutions } from "@/server/db/schema";
-import { RepostError } from "@/server/reposts/repost-error";
+import { competitionCategories, competitions, institutions } from "@/server/db/schema";
+import { RepostError, type RepostLinkRemovalReason } from "@/server/reposts/repost-error";
+import type { RepostRow } from "@/server/reposts/repost-fields";
 import { hasOpenWholeListingRequest } from "@/server/reposts/repost-takedown-kind";
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -13,11 +16,14 @@ type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 const LINK_LOCK_NAMESPACE = "repost_link:";
 
 /**
- * Which reposts count as holding a link. "reserving" is every repost the unique indexes cover: all
- * but drafts, so live listings and takedowns that still block. "listings_only" is only live
- * listings.
+ * Which reposts count as holding a link. "reserving" is every repost that is not a draft, so live
+ * listings and takedowns that still block. "removed" is the taken-down part of those.
+ * "listings_only" is every published repost.
  */
-export type LinkHolderPopulation = "reserving" | "listings_only";
+type LinkHolderPopulation = "reserving" | "removed" | "listings_only";
+
+/** One cabang as the link check reads it, in position order. */
+export type CabangLink = { title: string; linkKey: string | null };
 
 const sortedUniqueKeys = (keys: readonly (string | null)[]): string[] => {
   const present = keys.filter((key): key is string => key !== null);
@@ -35,16 +41,33 @@ const lockLinkKeys = async (tx: TransactionClient, keys: readonly string[]): Pro
   }
 };
 
+const heldCabang = alias(competitionCategories, "held_cabang");
+
+// A cabang key counts only while the repost's values stand on its cabang. The outer row is written
+// out, so no column of the same name binds to the cabang table.
+const holdsAnyCabangKey = (keys: readonly string[]) =>
+  and(
+    isNotNull(competitions.cabangFieldsMovedAt),
+    sql`EXISTS (
+      SELECT 1 FROM ${competitionCategories} AS ${heldCabang}
+      WHERE ${heldCabang.competitionId} = competitions.id
+        AND ${inArray(heldCabang.registrationUrlKey, [...keys])}
+    )`,
+  );
+
 const holdsAnyKey = (keys: readonly string[]) =>
   or(
     inArray(competitions.originalPostUrlKey, [...keys]),
     inArray(competitions.registrationUrlKey, [...keys]),
+    holdsAnyCabangKey(keys),
   );
 
-const holderPopulationFilter = (population: LinkHolderPopulation) =>
-  population === "listings_only"
-    ? eq(competitions.status, "published")
-    : ne(competitions.status, "draft");
+const holderPopulationFilter = (population: LinkHolderPopulation) => {
+  if (population === "listings_only") return eq(competitions.status, "published");
+  const isNotDraft = ne(competitions.status, "draft");
+  if (population === "reserving") return isNotDraft;
+  return and(isNotDraft, isNotNull(competitions.takenDownAt));
+};
 
 const findLinkHolder = async (
   reader: Pick<Database, "select">,
@@ -82,19 +105,22 @@ const findLinkHolder = async (
 
 type LinkHolder = NonNullable<Awaited<ReturnType<typeof findLinkHolder>>>;
 
-const REMOVED_BY_ORGANISER_MESSAGE = "Tautan ini pernah diturunkan atas permintaan penyelenggara.";
-const REMOVAL_REQUESTED_MESSAGE =
-  "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.";
-const CLAIMED_HOLDER_MESSAGE =
-  "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.";
-const REMOVED_BY_STAFF_MESSAGE =
-  "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.";
+const REMOVED_LINK_MESSAGES: Record<RepostLinkRemovalReason, string> = {
+  organizer_request: "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
+  open_request:
+    "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.",
+  claimed: "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
+  staff: "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
+};
 
-const removedHolderMessage = async (tx: TransactionClient, holder: LinkHolder): Promise<string> => {
-  if (holder.takenDownKind === "organizer_request") return REMOVED_BY_ORGANISER_MESSAGE;
-  if (await hasOpenWholeListingRequest(tx, holder.id)) return REMOVAL_REQUESTED_MESSAGE;
-  if (holder.claimedAt !== null) return CLAIMED_HOLDER_MESSAGE;
-  return REMOVED_BY_STAFF_MESSAGE;
+const removalReasonOf = async (
+  tx: TransactionClient,
+  holder: LinkHolder,
+): Promise<RepostLinkRemovalReason> => {
+  if (holder.takenDownKind === "organizer_request") return "organizer_request";
+  if (await hasOpenWholeListingRequest(tx, holder.id)) return "open_request";
+  if (holder.claimedAt !== null) return "claimed";
+  return "staff";
 };
 
 const refusalForHolder = async (
@@ -102,8 +128,8 @@ const refusalForHolder = async (
   holder: LinkHolder,
 ): Promise<RepostError> => {
   if (holder.takenDownAt !== null) {
-    const message = await removedHolderMessage(tx, holder);
-    return new RepostError("repost_link_removed", 409, message);
+    const reason = await removalReasonOf(tx, holder);
+    return new RepostError("repost_link_removed", 409, REMOVED_LINK_MESSAGES[reason], { reason });
   }
   const isLive = holder.status === "published";
   return new RepostError("repost_link_exists", 409, "Lomba ini sudah ada di Lombakita.", {
@@ -111,23 +137,99 @@ const refusalForHolder = async (
   });
 };
 
+const assertNoRepostHoldsAnyKey = async (
+  tx: TransactionClient,
+  competitionId: string,
+  keys: readonly string[],
+): Promise<void> => {
+  if (keys.length === 0) return;
+  const holder = await findLinkHolder(tx, competitionId, keys, "reserving");
+  if (holder) throw await refusalForHolder(tx, holder);
+};
+
+const cabangNameOf = (title: string, position: number): string =>
+  title.trim() === "" ? `Cabang ${position + 1}` : `Cabang "${title}"`;
+
+const assertNoCabangLinkWasRemoved = async (
+  tx: TransactionClient,
+  competitionId: string,
+  cabang: readonly CabangLink[],
+): Promise<void> => {
+  for (const [position, { title, linkKey }] of cabang.entries()) {
+    if (linkKey === null) continue;
+    const holder = await findLinkHolder(tx, competitionId, [linkKey], "removed");
+    if (!holder) continue;
+    const reason = await removalReasonOf(tx, holder);
+    const message = `${cabangNameOf(title, position)}: ${REMOVED_LINK_MESSAGES[reason]}`;
+    throw new RepostError("repost_link_removed", 409, message, {
+      fields: [categoryFieldKey(position, "registrationUrl")],
+      reason,
+    });
+  }
+};
+
+// A repost is a duplicate through its cabang only when every one of them is already listed. One
+// cabang with no link, or with a link nobody holds, makes it new.
+const assertSomeCabangIsNotListed = async (
+  tx: TransactionClient,
+  competitionId: string,
+  cabang: readonly CabangLink[],
+): Promise<void> => {
+  let firstHolder: LinkHolder | undefined;
+  for (const { linkKey } of cabang) {
+    if (linkKey === null) return;
+    const holder = await findLinkHolder(tx, competitionId, [linkKey], "reserving");
+    if (!holder) return;
+    firstHolder ??= holder;
+  }
+  if (firstHolder) throw await refusalForHolder(tx, firstHolder);
+};
+
 /**
- * Takes the locks of the given link keys and refuses when another repost holds any of them, in
- * either link column. It runs inside the transaction of the write it guards, so the write sees the
- * committed answer of every writer that held the lock before it.
+ * Takes the locks of every given key and refuses when another repost holds any of `linkKeys`, when
+ * a removed repost holds the key of any cabang, or when live reposts hold the key of every cabang.
+ * It runs inside the transaction of the write it guards, so the write sees the committed answer of
+ * every writer that held the lock before it.
  */
 export const assertRepostLinksFree = async (
   tx: TransactionClient,
   competitionId: string,
   linkKeys: readonly (string | null)[],
-  population: LinkHolderPopulation,
+  cabang: readonly CabangLink[] = [],
 ): Promise<void> => {
-  const keys = sortedUniqueKeys(linkKeys);
-  if (keys.length === 0) return;
+  const cabangKeys = cabang.map((entry) => entry.linkKey);
+  await lockLinkKeys(tx, sortedUniqueKeys([...linkKeys, ...cabangKeys]));
+  await assertNoRepostHoldsAnyKey(tx, competitionId, sortedUniqueKeys(linkKeys));
+  await assertNoCabangLinkWasRemoved(tx, competitionId, cabang);
+  await assertSomeCabangIsNotListed(tx, competitionId, cabang);
+};
 
-  await lockLinkKeys(tx, keys);
-  const holder = await findLinkHolder(tx, competitionId, keys, population);
-  if (holder) throw await refusalForHolder(tx, holder);
+/** The title and link key of each stored cabang of one repost, in position order. */
+export const loadStoredCabangLinks = async (
+  tx: TransactionClient,
+  competitionId: string,
+): Promise<CabangLink[]> =>
+  tx
+    .select({
+      title: competitionCategories.title,
+      linkKey: competitionCategories.registrationUrlKey,
+    })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.competitionId, competitionId))
+    .orderBy(asc(competitionCategories.position));
+
+/**
+ * Checks every link a stored repost holds: the keys of its row, and the keys of its cabang while
+ * its values stand there.
+ */
+export const assertStoredRepostLinksFree = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+): Promise<void> => {
+  const cabang =
+    repost.cabangFieldsMovedAt === null ? [] : await loadStoredCabangLinks(tx, repost.id);
+  const rowKeys = [repost.originalPostUrlKey, repost.registrationUrlKey];
+  await assertRepostLinksFree(tx, repost.id, rowKeys, cabang);
 };
 
 /**

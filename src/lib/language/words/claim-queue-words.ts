@@ -14,6 +14,8 @@ type ClaimRefusalCode =
   | "repost_claim_not_open"
   | "repost_claim_not_disputed"
   | "repost_claim_target_invalid"
+  | "repost_claim_restore_first"
+  | "repost_claim_takedown_final"
   | "host_trust_removed"
   | "repost_claim_document_not_found"
   | "repost_storage_unavailable";
@@ -65,7 +67,6 @@ type ClaimQueueWords = {
   refuseButton: string;
   openRepostLink: string;
   goBackButton: string;
-  registrationLinkLabel: string;
   popupBlocked: string;
   approve: { title: string; sentence: string };
   refuse: { title: string; sentence: string };
@@ -143,7 +144,6 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
     refuseButton: "Tolak",
     openRepostLink: TAKEDOWN_QUEUE_WORDS.id.openRepostLink,
     goBackButton: "Batal",
-    registrationLinkLabel: COMPETITION_FIELD_WORDS.id.repost.registrationUrl,
     popupBlocked: "Browser memblokir tab baru. Izinkan pop-up lalu coba lagi.",
     approve: {
       title: "Setujui klaim ini?",
@@ -182,6 +182,9 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
       repost_claim_not_disputed: `Klaim ini tidak sedang disengketakan. ${TAKEDOWN_QUEUE_WORDS.id.reloadHint}`,
       repost_claim_target_invalid:
         "Pemohon tidak lagi menjalankan institusi tujuan, jadi klaim ini tidak bisa disetujui.",
+      repost_claim_restore_first: "Pulihkan repost ini dulu sebelum membatalkan klaim pertama.",
+      repost_claim_takedown_final:
+        "Repost ini diturunkan atas permintaan. Klaim pertama hanya bisa dipertahankan atau ditolak.",
       host_trust_removed:
         "Kepercayaan penyelenggara pemohon sudah dicabut, jadi klaim ini tidak bisa disetujui.",
       repost_claim_document_not_found: `Dokumen tidak ditemukan. ${TAKEDOWN_QUEUE_WORDS.id.reloadHint}`,
@@ -241,7 +244,6 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
     refuseButton: "Reject",
     openRepostLink: TAKEDOWN_QUEUE_WORDS.en.openRepostLink,
     goBackButton: "Go back",
-    registrationLinkLabel: COMPETITION_FIELD_WORDS.en.repost.registrationUrl,
     popupBlocked: "The browser blocked the new tab. Allow pop-ups, then try again.",
     approve: {
       title: "Approve this claim?",
@@ -284,6 +286,9 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
       repost_claim_not_disputed: `This claim is not disputed. ${TAKEDOWN_QUEUE_WORDS.en.reloadHint}`,
       repost_claim_target_invalid:
         "This claim cannot be approved, because the claimant no longer runs the destination institution or that institution is suspended.",
+      repost_claim_restore_first: "Restore this repost before you cancel the first claim.",
+      repost_claim_takedown_final:
+        "The takedown of this repost cannot be undone, so the first claim cannot be canceled. You can only keep it.",
       host_trust_removed:
         "The claimant's trusted organizer status has been removed, so this claim cannot be approved.",
       repost_claim_document_not_found: `Document not found. ${TAKEDOWN_QUEUE_WORDS.en.reloadHint}`,

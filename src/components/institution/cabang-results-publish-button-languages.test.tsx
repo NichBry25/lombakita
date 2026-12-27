@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { CabangResultsPublishButton } from "./cabang-results-publish-button";
 
@@ -98,14 +99,95 @@ describe("publishing all results in English", () => {
     expect(await screen.findByText("Could not publish the results. Try again.")).toBeTruthy();
   });
 
-  it.each(["result_category_not_found", "result_publish_before_event_end"])(
-    "shows the server's own sentence for %s as it stands",
-    async (code) => {
-      await publishAll(async () =>
-        jsonResponse(409, { error: { code, message: "Kalimat dari server." } }),
-      );
+  it.each([
+    ["result_category_not_found", "The branch was not found in this competition."],
+    [
+      "result_publish_before_event_end",
+      "All results can be published at once after the event ends.",
+    ],
+  ])("says the English sentence of %s", async (code, sentence) => {
+    await publishAll(async () =>
+      jsonResponse(409, { error: { code, message: "Kalimat dari server." } }),
+    );
 
-      expect(await screen.findByText("Kalimat dari server.")).toBeTruthy();
-    },
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
+const publishAllIn = async (language: AppLanguage, error: object) => {
+  const names = {
+    id: { open: "Terbitkan semua hasil", confirm: "Terbitkan" },
+    en: { open: "Publish all results", confirm: "Publish" },
+  }[language];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => jsonResponse(409, { error })),
   );
+  render(
+    <LanguageProvider language={language}>
+      <UIPrimitivesProvider>
+        <CabangResultsPublishButton
+          institutionSlug="seed-academy"
+          competitionId="comp_1"
+          categoryId="cat_4"
+          categoryTitle="Fisika"
+          isOnlyCabang={false}
+          publishWaitMessage={null}
+        />
+      </UIPrimitivesProvider>
+    </LanguageProvider>,
+  );
+  fireEvent.click(screen.getByRole("button", { name: names.open }));
+  const dialog = await screen.findByRole("dialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: names.confirm }));
+};
+
+describe("every refusal in both languages", () => {
+  const WITH_END = { eventEndAt: "2027-01-02T10:00:00.000Z" };
+  const WITHOUT_END = { eventEndAt: null };
+
+  // As [code, the details, Indonesian, English].
+  const REFUSALS = [
+    [
+      "result_category_not_found",
+      undefined,
+      "Cabang tidak ditemukan di lomba ini.",
+      "The branch was not found in this competition.",
+    ],
+    [
+      "result_publish_before_event_end",
+      WITH_END,
+      "Semua hasil dapat diterbitkan sekaligus setelah acara berakhir pada 2 Januari 2027 pukul 17.00.",
+      "All results can be published at once after the event ends on 2 January 2027 at 17:00.",
+    ],
+    [
+      "result_publish_before_event_end",
+      WITHOUT_END,
+      "Semua hasil dapat diterbitkan sekaligus setelah acara berakhir.",
+      "All results can be published at once after the event ends.",
+    ],
+    [
+      "result_publish_before_event_end",
+      undefined,
+      "Semua hasil dapat diterbitkan sekaligus setelah acara berakhir.",
+      "All results can be published at once after the event ends.",
+    ],
+    [
+      "a_code_without_a_sentence",
+      undefined,
+      "Hasil gagal diterbitkan. Coba lagi.",
+      "Could not publish the results. Try again.",
+    ],
+  ] as const;
+
+  const CASES = REFUSALS.flatMap(([code, details, indonesian, english]) => [
+    ["id", code, details, indonesian] as const,
+    ["en", code, details, english] as const,
+  ]);
+
+  it.each(CASES)("says in %s why %s, with %j", async (language, code, details, sentence) => {
+    await publishAllIn(language, { code, message: "Kalimat dari server.", details });
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
 });

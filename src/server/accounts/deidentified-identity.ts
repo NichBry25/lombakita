@@ -5,6 +5,8 @@
 // that check both. A second spelling of any of these strings would be a second answer to "is this
 // account deleted", and the address one is load-bearing — see `resolveEmailDelivery`.
 
+import { DELETED_ACCOUNT_WORDS } from "@/lib/language/words/deleted-account-words";
+
 /**
  * The domain every de-identified address sits under.
  *
@@ -36,7 +38,7 @@ export const deidentifiedEmail = (userId: string): string =>
 export const deidentifiedUsername = (userId: string): string => `deleted-${userId}`;
 
 /** What `users.name` becomes. Read by other people, so it is a phrase and not a placeholder. */
-export const DEIDENTIFIED_DISPLAY_NAME = "Akun dihapus";
+export const DEIDENTIFIED_DISPLAY_NAME = DELETED_ACCOUNT_WORDS.id.name;
 
 /** What the `display_name` of an institution the account owned alone becomes. */
 export const DEIDENTIFIED_INSTITUTION_NAME = "Institusi dihapus";

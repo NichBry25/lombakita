@@ -2,20 +2,12 @@
 
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
-import {
-  Feedback,
-  FormInput,
-  FormTextareaWithLimit,
-  IconButton,
-  TagChoiceChip,
-} from "@/components/ui";
+import { Feedback, FormInput, FormTextareaWithLimit, IconButton } from "@/components/ui";
 import { useModal } from "@/components/ui/primitives";
 import {
   CabangCard,
   CabangFeeFields,
   CabangRow,
-  CabangScheduleTable,
-  closeAndSubmissionLinesOf,
   competitionModeChoicesIn,
 } from "@/components/institution/competition-cabang-section";
 import { TopicFieldHead, TopicPicker } from "@/components/institution/competition-topics-editor";
@@ -32,11 +24,20 @@ import {
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
 import {
-  emptyRepostCabang,
+  cabangStartingFrom,
   modeHasTeamSize,
+  placeHasCity,
   type RepostCabangValues,
+  type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
+import {
+  RepostGuidebookFile,
+  type RepostGuidebookUploadRoute,
+} from "@/components/reposts/repost-guidebook-file";
+import { RepostPrizeRows } from "@/components/reposts/repost-prize-rows";
 import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
+import { RepostScheduleFields } from "@/components/reposts/repost-schedule-fields";
+import { competitionLocationOptionsIn } from "@/lib/competitions/locations";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
@@ -44,7 +45,10 @@ import {
   categoryFieldKey,
   type REPOST_CATEGORY_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
-import { MAX_REPOST_CATEGORIES, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import {
+  MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
+  MAX_REPOST_CATEGORIES,
+} from "@/lib/reposts/repost-limits";
 
 export const STALE_CATEGORY_CLOSE_MESSAGE = REPOST_FORM_WORDS.id.branches.closePassed;
 
@@ -58,9 +62,6 @@ const keyOf = (position: number, field: CategoryField): string => categoryFieldK
 const audienceNotStatedPatch = (checked: boolean): Partial<RepostCabangValues> =>
   checked ? { audienceNotStated: true, audience: [] } : { audienceNotStated: false };
 
-const topicsNotStatedPatch = (checked: boolean): Partial<RepostCabangValues> =>
-  checked ? { topicsNotStated: true, topics: [] } : { topicsNotStated: false };
-
 type CabangFieldsProps = {
   category: RepostCabangValues;
   position: number;
@@ -68,7 +69,7 @@ type CabangFieldsProps = {
   onChange: (patch: Partial<RepostCabangValues>) => void;
 };
 
-type CabangCheckNotes = RepostCheckNotes["cabang"][string];
+type CabangCheckNotes = RepostCheckNotes[string];
 
 function NumberField({
   position,
@@ -146,32 +147,101 @@ function ParticipantFields({ category, position, errors, onChange }: CabangField
   );
 }
 
-function PrizeFields({
+/** Tautan pendaftaran: the sign-up link of one cabang. */
+function RegistrationLinkRow({
   category,
   position,
   errors,
   onChange,
-  notes,
-}: CabangFieldsProps & { notes: CabangCheckNotes }) {
+  checkNote,
+}: CabangFieldsProps & { checkNote: string | undefined }) {
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
+  const { linkOrGuidebookHint } = useWords(REPOST_FORM_WORDS).branches;
+  const linkKey = keyOf(position, "registrationUrl");
+  const note = category.registrationUrl === "" ? checkNote : undefined;
+  return (
+    <CabangRow
+      label={fieldLabels.registrationUrl}
+      labelFor={fieldIdOf(linkKey)}
+      hint={linkOrGuidebookHint}
+    >
+      <FormInput
+        id={fieldIdOf(linkKey)}
+        type="url"
+        inputMode="url"
+        value={category.registrationUrl}
+        onChange={(event) => onChange({ registrationUrl: event.target.value })}
+        aria-invalid={errors[linkKey] ? true : undefined}
+        aria-describedby={joinIds(
+          note ? checkNoteIdOf(linkKey) : undefined,
+          describedByOf(linkKey, errors),
+        )}
+      />
+      <CheckNote errorKey={linkKey} note={note} />
+      <FieldError errorKey={linkKey} errors={errors} />
+    </CabangRow>
+  );
+}
+
+/** Tempat: where one cabang is held, and its city while the place has one. */
+function PlaceFields({
+  category,
+  position,
+  errors,
+  onChange,
+  checkNote,
+}: CabangFieldsProps & { checkNote: string | undefined }) {
+  const language = useLanguage();
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
   return (
     <div className="form-grid">
-      <NumberField
-        position={position}
+      <RepostChoiceField
+        errorKey={keyOf(position, "location")}
         errors={errors}
-        field="prizeTotalAmount"
-        value={category.prizeTotalAmount}
-        onChange={(prizeTotalAmount) => onChange({ prizeTotalAmount })}
-        checkNote={category.prizeTotalAmount === "" ? notes.prizeTotalAmount : undefined}
+        label={fieldLabels.location}
+        value={category.location}
+        onChange={(location) => onChange({ location })}
+        options={competitionLocationOptionsIn(language)}
+        checkNote={category.location === "" ? checkNote : undefined}
       />
-      <NumberField
-        position={position}
-        errors={errors}
-        field="prizeFirstAmount"
-        value={category.prizeFirstAmount}
-        onChange={(prizeFirstAmount) => onChange({ prizeFirstAmount })}
-        checkNote={category.prizeFirstAmount === "" ? notes.prizeFirstAmount : undefined}
-      />
+      {placeHasCity(category.location) ? (
+        <RepostTextField
+          errorKey={keyOf(position, "locationCity")}
+          errors={errors}
+          label={fieldLabels.locationCity}
+          value={category.locationCity}
+          onChange={(locationCity) => onChange({ locationCity })}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/** Topik, with what an empty list is saved as. */
+function TopicsRow({ category, position, errors, onChange }: CabangFieldsProps) {
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
+  const { topicsEmpty } = useWords(REPOST_FORM_WORDS).branches;
+  const topicKey = keyOf(position, "topics");
+  const topicLabelId = `${fieldIdOf(topicKey)}-label`;
+  const emptyLineId = `${fieldIdOf(topicKey)}-empty`;
+  const isEmpty = category.topics.length === 0;
+  return (
+    <CabangRow label={fieldLabels.topics} labelId={topicLabelId}>
+      <TopicFieldHead pickedCount={category.topics.length} />
+      <TopicPicker
+        picked={category.topics}
+        onChange={(topics) => onChange({ topics })}
+        labelId={topicLabelId}
+        describedBy={joinIds(isEmpty ? emptyLineId : undefined, describedByOf(topicKey, errors))}
+        invalid={Boolean(errors[topicKey])}
+      />
+      {isEmpty ? (
+        <p className="form-help" data-tone="attention" id={emptyLineId}>
+          {topicsEmpty}
+        </p>
+      ) : null}
+      <FieldError errorKey={topicKey} errors={errors} />
+    </CabangRow>
   );
 }
 
@@ -187,13 +257,16 @@ function RepostCabangFields({
   today,
   showsName,
   notes,
+  guidebookUploadRoute,
+  onGuidebookFileChange,
 }: CabangFieldsProps & {
   // Today as a WIB calendar date, for the warning on a close that has passed.
   today: string;
   showsName: boolean;
   notes: CabangCheckNotes;
+  guidebookUploadRoute: RepostGuidebookUploadRoute;
+  onGuidebookFileChange: (file: RepostGuidebookFileValues | null) => void;
 }) {
-  const language = useLanguage();
   const words = useWords(BRANCH_EDITOR_WORDS);
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
   const branchWords = useWords(REPOST_FORM_WORDS).branches;
@@ -201,14 +274,6 @@ function RepostCabangFields({
   const titleKey = keyOf(position, "title");
   const titleNote = category.title === "" ? notes.title : undefined;
   const feeNote = category.feeState === "" ? notes.fee : undefined;
-  const scheduleNotes = {
-    [keyOf(position, "registrationEnd")]:
-      category.registrationEndDate === "" ? notes.registrationEnd : undefined,
-    [keyOf(position, "submissionDeadline")]:
-      category.submissionDate === "" ? notes.submissionDeadline : undefined,
-  };
-  const topicKey = keyOf(position, "topics");
-  const topicLabelId = `${fieldIdOf(topicKey)}-label`;
   const feeLabelId = `${fieldIdOf(keyOf(position, "feeState"))}-label`;
   const feeNoteId = checkNoteIdOf(keyOf(position, "feeState"));
   const descriptionKey = keyOf(position, "description");
@@ -234,14 +299,31 @@ function RepostCabangFields({
           <CheckNote errorKey={titleKey} note={titleNote} />
           <FieldError errorKey={titleKey} errors={errors} />
         </CabangRow>
-        <CabangRow label={showsName ? words.scheduleRow : branchWords.onlyScheduleRow}>
-          <CabangScheduleTable
-            lines={closeAndSubmissionLinesOf(category, language)}
-            position={position}
+        <RegistrationLinkRow {...fieldProps} checkNote={notes.registrationUrl} />
+        <CabangRow label={branchWords.guidebookRow}>
+          <RepostTextField
+            errorKey={keyOf(position, "guidebookUrl")}
             errors={errors}
-            onChange={onChange}
-            notes={scheduleNotes}
+            label={fieldLabels.guidebookUrl}
+            value={category.guidebookUrl}
+            onChange={(guidebookUrl) => onChange({ guidebookUrl })}
+            type="url"
+            inputMode="url"
+            checkNote={category.guidebookUrl === "" ? notes.guidebookUrl : undefined}
           />
+          <RepostGuidebookFile
+            position={position}
+            file={category.guidebookFile}
+            errors={errors}
+            uploadRoute={guidebookUploadRoute}
+            onChange={onGuidebookFileChange}
+          />
+        </CabangRow>
+        <CabangRow label={showsName ? words.scheduleRow : branchWords.onlyScheduleRow}>
+          <RepostScheduleFields {...fieldProps} notes={notes} />
+        </CabangRow>
+        <CabangRow label={branchWords.placeRow}>
+          <PlaceFields {...fieldProps} checkNote={notes.location} />
         </CabangRow>
         <CabangRow label={words.participantsRow}>
           <ParticipantFields {...fieldProps} />
@@ -269,42 +351,25 @@ function RepostCabangFields({
           />
           <CheckNote errorKey={keyOf(position, "feeState")} note={feeNote} />
         </CabangRow>
-        <CabangRow label={fieldLabels.topics} labelId={topicLabelId} required>
-          <TopicFieldHead pickedCount={category.topics.length} />
-          <TopicPicker
-            picked={category.topics}
-            onChange={(topics) => onChange({ topics, topicsNotStated: false })}
-            labelId={topicLabelId}
-            describedBy={describedByOf(topicKey, errors)}
-            invalid={Boolean(errors[topicKey])}
+        <TopicsRow {...fieldProps} />
+        <CabangRow label={fieldLabels.prizes}>
+          <RepostPrizeRows
+            position={position}
+            prizes={category.prizes}
+            errors={errors}
+            onChange={(prizes) => onChange({ prizes })}
+            checkNote={notes.prizes}
           />
-          <div
-            className="tag-choice-list"
-            role="group"
-            aria-labelledby={topicLabelId}
-            aria-describedby={describedByOf(topicKey, errors)}
-          >
-            <TagChoiceChip
-              checked={category.topicsNotStated}
-              onChange={(event) => onChange(topicsNotStatedPatch(event.target.checked))}
-            >
-              {words.notStatedChoice}
-            </TagChoiceChip>
-          </div>
-          <FieldError errorKey={topicKey} errors={errors} />
         </CabangRow>
         <CabangRow label={fieldLabels.description} labelFor={fieldIdOf(descriptionKey)}>
           <FormTextareaWithLimit
             id={fieldIdOf(descriptionKey)}
-            rows={4}
+            rows={6}
             value={category.description}
-            maxLength={MAX_REPOST_DESCRIPTION_LENGTH}
+            maxLength={MAX_REPOST_CABANG_DESCRIPTION_LENGTH}
             error={errors[descriptionKey]}
             onChange={(event) => onChange({ description: event.target.value })}
           />
-        </CabangRow>
-        <CabangRow label={words.prizesRow}>
-          <PrizeFields {...fieldProps} notes={notes} />
         </CabangRow>
       </div>
     </div>
@@ -351,20 +416,29 @@ export function RepostCategoriesSection({
   onStructureChange,
   onCategoryChange,
   isPublished,
+  guidebookUploadRoute,
+  onGuidebookFileChange,
 }: {
   categories: RepostCabangValues[];
   errors: RepostFieldErrors;
-  checkNotes: RepostCheckNotes["cabang"];
+  checkNotes: RepostCheckNotes;
   today: string;
   // A cabang of a published repost is on the public page, which its removal note says.
   isPublished: boolean;
   // A cabang was added, removed or moved: errors filed under a position no longer point at the same cabang.
   onStructureChange: (categories: RepostCabangValues[]) => void;
   onCategoryChange: (position: number, patch: Partial<RepostCabangValues>) => void;
+  guidebookUploadRoute: RepostGuidebookUploadRoute;
+  // An upload ends after the cabang may have moved, so the cabang is named by its key.
+  onGuidebookFileChange: (
+    cabangKey: string,
+    position: number,
+    file: RepostGuidebookFileValues | null,
+  ) => void;
 }) {
   const { openModal } = useModal();
   const words = useWords(REPOST_FORM_WORDS).branches;
-  const addCategory = () => onStructureChange([...categories, emptyRepostCabang()]);
+  const addCategory = () => onStructureChange([...categories, cabangStartingFrom(categories[0])]);
   const removeCategory = (position: number) =>
     onStructureChange(categories.filter((_, at) => at !== position));
   const confirmRemoval = (position: number) => {
@@ -419,6 +493,8 @@ export function RepostCategoriesSection({
           today={today}
           showsName={showsName}
           notes={checkNotes[category.key] ?? {}}
+          guidebookUploadRoute={guidebookUploadRoute}
+          onGuidebookFileChange={(file) => onGuidebookFileChange(category.key, position, file)}
         />
       )}
     />

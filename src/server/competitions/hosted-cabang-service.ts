@@ -40,6 +40,11 @@ import {
 import { requireInstitutionCanCharge } from "@/server/competitions/competition-fee-service";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
+  readSeenEditedAt,
+  saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
+} from "@/server/competitions/competition-part-edits";
+import {
   loadCompetitionPricing,
   loadEditClassificationSnapshot,
   queueFeeRuleNoticesAfterLombaChange,
@@ -353,8 +358,8 @@ const withCabangFields = (error: unknown, index: number): unknown => {
   });
 };
 
-// The editor shows this server message as it is, so the competition rule's English message must
-// not leave a cabang save.
+// An Indonesian editor shows this server message as it is, so the competition rule's English message
+// must not leave a cabang save.
 const CLOSE_NOT_AFTER_TODAY_MESSAGE = "Tanggal tutup pendaftaran harus setelah hari ini.";
 
 const assertCloseIsAfterToday = (close: Date | null): void => {
@@ -362,12 +367,10 @@ const assertCloseIsAfterToday = (close: Date | null): void => {
     validateRegistrationEndInFuture(close);
   } catch (error) {
     if (!(error instanceof CompetitionError)) throw error;
-    throw new CompetitionError(
-      error.code,
-      error.httpStatus,
-      CLOSE_NOT_AFTER_TODAY_MESSAGE,
-      error.details,
-    );
+    throw new CompetitionError(error.code, error.httpStatus, CLOSE_NOT_AFTER_TODAY_MESSAGE, {
+      ...error.details,
+      reason: "close_not_after_today",
+    });
   }
 };
 
@@ -387,7 +390,7 @@ const assertSubmissionDeadlineInsideEvent = (
     "competition_invalid_value",
     400,
     "Batas pengumpulan karya harus setelah lomba dimulai dan paling lambat saat lomba berakhir.",
-    { fields: [categoryFieldKey(index, "submissionDeadline")] },
+    { fields: [categoryFieldKey(index, "submissionDeadline")], reason: "submission_outside_event" },
   );
 };
 
@@ -611,7 +614,10 @@ const assertMinimumOnlyLoweredBeforeClose = (
     "competition_field_immutable",
     422,
     MINIMUM_LOWER_BEFORE_CLOSE_REASON,
-    { fields: [categoryFieldKey(index, "minimumParticipantEntries")] },
+    {
+      fields: [categoryFieldKey(index, "minimumParticipantEntries")],
+      reason: "minimum_only_lowered_before_close",
+    },
   );
 };
 
@@ -873,20 +879,35 @@ export const setHostedCategoriesForEditor = async (
     );
   }
 
+  const partSave: CompetitionPartSave = {
+    competitionId: competition.id,
+    part: "cabang",
+    scopeId: competition.id,
+    actorUserId,
+    seenEditedAt: readSeenEditedAt(payload),
+  };
+
   const saved = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
-    await assertNoPendingHostCheck(tx, competition.id);
-    await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
-    await assertPublishedHostedHasContact(tx, competition);
-    const heldCompetition = await holdCompetitionRow(tx, competition.id, competition.status);
-    const context: SaveContext = {
-      tx,
-      actorUserId,
-      competition: heldCompetition,
-      now,
-    };
-    const plan = await saveInTransaction(context, requested);
-    return { status: heldCompetition.status, movedAClose: movesACabangClose(plan) };
+    return saveUnlessColleagueChangedPart(tx, partSave, async () => {
+      await assertNoPendingHostCheck(tx, competition.id);
+      await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
+      await assertPublishedHostedHasContact(tx, competition);
+      const heldCompetition = await holdCompetitionRow(tx, competition.id, competition.status);
+      const context: SaveContext = {
+        tx,
+        actorUserId,
+        competition: heldCompetition,
+        now,
+      };
+      const categoriesBefore = await loadHostedCategories(tx, competition.id);
+      const plan = await saveInTransaction(context, requested);
+      const categoriesAfter = await loadHostedCategories(tx, competition.id);
+      return {
+        result: { status: heldCompetition.status, movedAClose: movesACabangClose(plan) },
+        changedThePart: JSON.stringify(categoriesBefore) !== JSON.stringify(categoriesAfter),
+      };
+    });
   });
 
   if (saved.status === "published") requestSearchSyncOfEditedCabang(competition.id);

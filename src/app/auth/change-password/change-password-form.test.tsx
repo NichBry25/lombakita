@@ -266,3 +266,74 @@ describe("changing a password in English", () => {
     expect(await screen.findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a changed session on an English page", () => {
+  it("is said in English", async () => {
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse(409, { error: { code: "session_user_mismatch" } }),
+    );
+    render(
+      <LanguageProvider language="en">
+        <UIPrimitivesProvider>
+          <PageTransitionProvider>
+            <ChangePasswordForm expectedUserId="user-42" />
+          </PageTransitionProvider>
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    for (const label of [/^Current password/, /^New password/, /^Repeat new password/]) {
+      fireEvent.change(screen.getByLabelText(label), { target: { value: "new-password-2" } });
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+
+    expect(
+      await screen.findByText(
+        "The session has changed to another account. Reload the page and try again.",
+      ),
+    ).toBeTruthy();
+  });
+});
+
+describe("an account that signs in with Google", () => {
+  const submitIn = (language: "id" | "en") => {
+    const names =
+      language === "id"
+        ? {
+            current: /^Password saat ini/,
+            next: /^Password baru/,
+            repeat: /^Ulangi password baru/,
+            submit: "Ubah password",
+          }
+        : {
+            current: /^Current password/,
+            next: /^New password/,
+            repeat: /^Repeat new password/,
+            submit: "Change password",
+          };
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <PageTransitionProvider>
+            <ChangePasswordForm expectedUserId="user-42" />
+          </PageTransitionProvider>
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText(names.current), { target: { value: "old-password-1" } });
+    fireEvent.change(screen.getByLabelText(names.next), { target: { value: "new-password-2" } });
+    fireEvent.change(screen.getByLabelText(names.repeat), { target: { value: "new-password-2" } });
+    fireEvent.click(screen.getByRole("button", { name: names.submit }));
+  };
+
+  it.each([
+    ["id", "Akun ini masuk dengan Google dan tidak memiliki password."],
+    ["en", "This account signs in with Google and has no password."],
+  ] as const)("is told that it has no password in %s", async (language, sentence) => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(409, { error: { code: "password_not_set" } }));
+
+    submitIn(language);
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});

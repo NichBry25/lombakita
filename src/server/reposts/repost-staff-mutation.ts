@@ -33,6 +33,7 @@ export const REPOST_AUDIT_EVENTS = {
   imageRemoved: "platform_ops_repost_image_removed",
   imagesReordered: "platform_ops_repost_images_reordered",
   readByReader: "platform_ops_repost_read_by_reader",
+  guidebookAttached: "platform_ops_repost_guidebook_attached",
 } as const;
 
 export const STAFF_EDITOR_ROLE = "platform_ops";

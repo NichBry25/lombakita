@@ -1528,6 +1528,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         );
 
         expect(error.message).toContain("dari 2 tim");
+        expect(error.details).toEqual({ teamCount: 2 });
         expect(r2.deleted).toEqual([]);
       });
     });
@@ -1859,6 +1860,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(error.message).toBe(
           `Akun ini pemilik terakhir institusi: ${workspace.slug}. Pindahkan kepemilikan terlebih dahulu.`,
         );
+        expect(error.details).toEqual({ institutionSlugs: [workspace.slug] });
         await expectNothingWritten(tx, target, workspace, before);
         expect((await readMembership(tx, workspace.id, target)).status).toBe("active");
       });
@@ -1983,6 +1985,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(error.message).toBe(
           `Institusi yang hanya dikelola akun ini masih punya bukti transfer yang menunggu pemeriksaan: ${workspace.slug}. Periksa buktinya dulu.`,
         );
+        expect(error.details).toEqual({ institutionSlugs: [workspace.slug] });
         await expectNothingWritten(tx, target, workspace, before);
         expect(await readProofStatus(tx, proofId)).toBe("pending_review");
       });
@@ -2050,6 +2053,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(error.message).toBe(
           `Institusi yang hanya dikelola akun ini masih punya pembayaran peserta yang belum selesai: ${workspace.slug}. Tunggu sampai batas waktunya lewat atau pembayarannya selesai.`,
         );
+        expect(error.details).toEqual({ institutionSlugs: [workspace.slug] });
         await expectNothingWritten(tx, target, workspace, before);
       });
     });
@@ -2112,6 +2116,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(error.message).toBe(
           `Institusi yang hanya dikelola akun ini masih punya undangan terbuka: ${workspace.slug}. Batalkan undangannya dulu.`,
         );
+        expect(error.details).toEqual({ institutionSlugs: [workspace.slug] });
         await expectNothingWritten(tx, target, workspace, before);
       });
     });
@@ -2232,6 +2237,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         );
 
         expect(error.message).toBe(`Ganti nama dan alamat institusi ${workspace.slug} dulu.`);
+        expect(error.details).toEqual({ institutionSlugs: [workspace.slug] });
         await expectNothingWritten(tx, target, workspace, before);
         expect((await readMembership(tx, workspace.id, target)).status).toBe("active");
       });
@@ -3755,6 +3761,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         expect(error.message).toBe(
           "Berkas sudah dihapus tetapi data akun belum diubah. Jalankan lagi untuk menyelesaikan.",
         );
+        expect(error.details).toEqual({ filesDeleted: true });
         expect(loggedError).toHaveBeenCalledWith("deidentify_commit_failed", {
           accountId: f.target,
           code: "40P01",

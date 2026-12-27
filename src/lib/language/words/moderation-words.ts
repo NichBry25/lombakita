@@ -17,6 +17,7 @@ type OperatorRefusalCode =
   | "tier_invalid_target"
   | "tier_account_not_found"
   | "tier_target_not_recruiter_verified"
+  | "tier_target_email_not_verified"
   | "host_trust_reason_required"
   | "host_trust_account_not_found"
   | "host_trust_not_trusted"
@@ -54,6 +55,14 @@ type DeidentifyRefusalCode =
   | "deidentify_storage_unavailable"
   | "deidentify_storage_failed"
   | "deidentify_rehearsal_failed";
+
+// The refusals whose sentence names the institutions standing in the way.
+type DeidentifyInstitutionRefusalCode =
+  | "deidentify_last_owner"
+  | "deidentify_sole_institution_has_open_invitation"
+  | "deidentify_sole_institution_has_transfer_awaiting_review"
+  | "deidentify_sole_institution_has_open_payment"
+  | "deidentify_institution_named_after_username";
 
 type SuspensionActionWords = {
   button: string;
@@ -164,6 +173,13 @@ type ModerationWords = {
     done: (deletedFiles: number) => string;
     fallback: string;
     refusals: Record<DeidentifyRefusalCode, string>;
+    institutionRefusals: Record<DeidentifyInstitutionRefusalCode, (slugs: string[]) => string>;
+    teamCaptainRefusal: (teamCount: number) => string;
+    // A refusal whose answer carries no detail. The server writes its sentence in Indonesian only.
+    undetailedRefusals: Record<
+      DeidentifyInstitutionRefusalCode | "deidentify_team_captain" | "deidentify_retry",
+      (serverSentence: string) => string
+    >;
   };
 };
 
@@ -205,6 +221,8 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       tier_account_not_found: ACCOUNT_NOT_FOUND_ID,
       tier_target_not_recruiter_verified:
         "Akun ini belum terverifikasi sebagai rekruter, jadi tingkatnya tidak dapat dinaikkan.",
+      tier_target_email_not_verified:
+        "Akun ini belum memverifikasi emailnya, jadi tingkatnya tidak dapat dinaikkan.",
       host_trust_reason_required: "Alasan wajib diisi, maksimal 1000 karakter.",
       host_trust_account_not_found: ACCOUNT_NOT_FOUND_ID,
       host_trust_not_trusted:
@@ -379,6 +397,30 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         deidentify_rehearsal_failed:
           "Penghapusan tidak dapat diproses. Tidak ada data yang diubah. Laporkan ke tim teknis.",
       },
+      institutionRefusals: {
+        deidentify_last_owner: (slugs) =>
+          `Akun ini pemilik terakhir institusi: ${slugs.join(", ")}. Pindahkan kepemilikan terlebih dahulu.`,
+        deidentify_sole_institution_has_open_invitation: (slugs) =>
+          `Institusi yang hanya dikelola akun ini masih punya undangan terbuka: ${slugs.join(", ")}. Batalkan undangannya dulu.`,
+        deidentify_sole_institution_has_transfer_awaiting_review: (slugs) =>
+          `Institusi yang hanya dikelola akun ini masih punya bukti transfer yang menunggu pemeriksaan: ${slugs.join(", ")}. Periksa buktinya dulu.`,
+        deidentify_sole_institution_has_open_payment: (slugs) =>
+          `Institusi yang hanya dikelola akun ini masih punya pembayaran peserta yang belum selesai: ${slugs.join(", ")}. Tunggu sampai batas waktunya lewat atau pembayarannya selesai.`,
+        deidentify_institution_named_after_username: (slugs) =>
+          `Ganti nama dan alamat institusi ${slugs.join(", ")} dulu.`,
+      },
+      teamCaptainRefusal: (teamCount) =>
+        `Akun ini kapten dari ${teamCount} tim yang masih dibentuk. Tim itu harus didaftarkan atau dibubarkan dulu.`,
+      undetailedRefusals: {
+        deidentify_last_owner: (serverSentence) => serverSentence,
+        deidentify_sole_institution_has_open_invitation: (serverSentence) => serverSentence,
+        deidentify_sole_institution_has_transfer_awaiting_review: (serverSentence) =>
+          serverSentence,
+        deidentify_sole_institution_has_open_payment: (serverSentence) => serverSentence,
+        deidentify_institution_named_after_username: (serverSentence) => serverSentence,
+        deidentify_team_captain: (serverSentence) => serverSentence,
+        deidentify_retry: (serverSentence) => serverSentence,
+      },
     },
   },
   en: {
@@ -399,6 +441,8 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       tier_account_not_found: ACCOUNT_NOT_FOUND_EN,
       tier_target_not_recruiter_verified:
         "This account is not verified as a recruiter yet, so its level cannot be raised.",
+      tier_target_email_not_verified:
+        "This account has not verified its email yet, so its level cannot be raised.",
       host_trust_reason_required: "A reason is required, up to 1,000 characters.",
       host_trust_account_not_found: ACCOUNT_NOT_FOUND_EN,
       host_trust_not_trusted:
@@ -573,6 +617,38 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         deidentify_storage_failed: "Some files could not be deleted. Run this again to finish.",
         deidentify_rehearsal_failed:
           "The deletion could not be processed. No data was changed. Report this to the technical team.",
+      },
+      institutionRefusals: {
+        deidentify_last_owner: (slugs) =>
+          `This account is the last owner of ${slugs.length === 1 ? "this institution" : "these institutions"}: ${slugs.join(", ")}. Transfer the ownership first.`,
+        deidentify_sole_institution_has_open_invitation: (slugs) =>
+          `${slugs.length === 1 ? "An institution that only this account runs still has" : "Institutions that only this account runs still have"} open invitations: ${slugs.join(", ")}. Ask the owner of this account to cancel the invitations first.`,
+        deidentify_sole_institution_has_transfer_awaiting_review: (slugs) =>
+          `${slugs.length === 1 ? "An institution that only this account runs still has" : "Institutions that only this account runs still have"} proofs of transfer that are waiting for a check: ${slugs.join(", ")}. Ask the owner of this account to check the proofs first.`,
+        deidentify_sole_institution_has_open_payment: (slugs) =>
+          `${slugs.length === 1 ? "An institution that only this account runs still has" : "Institutions that only this account runs still have"} participant payments that are not finished: ${slugs.join(", ")}. Wait until each payment is finished or its deadline passes.`,
+        deidentify_institution_named_after_username: (slugs) =>
+          `Change the name and address of ${slugs.length === 1 ? "this institution" : "these institutions"} first: ${slugs.join(", ")}.`,
+      },
+      teamCaptainRefusal: (teamCount) =>
+        teamCount === 1
+          ? "This account is the captain of 1 team that is still forming. The team must be registered or disbanded first."
+          : `This account is the captain of ${teamCount} teams that are still forming. The teams must be registered or disbanded first.`,
+      undetailedRefusals: {
+        deidentify_last_owner: () =>
+          "This account is the last owner of an institution. Transfer the ownership first.",
+        deidentify_sole_institution_has_open_invitation: () =>
+          "An institution that only this account runs still has open invitations. Ask the owner of this account to cancel the invitations first.",
+        deidentify_sole_institution_has_transfer_awaiting_review: () =>
+          "An institution that only this account runs still has proofs of transfer that are waiting for a check. Ask the owner of this account to check the proofs first.",
+        deidentify_sole_institution_has_open_payment: () =>
+          "An institution that only this account runs still has participant payments that are not finished. Wait until each payment is finished or its deadline passes.",
+        deidentify_institution_named_after_username: () =>
+          "Change the name and address of the institution that is named after this username first.",
+        deidentify_team_captain: () =>
+          "This account is the captain of a team that is still forming. The team must be registered or disbanded first.",
+        deidentify_retry: () =>
+          "Something else is changing this account or institution. Try again.",
       },
     },
   },

@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/ui";
 import { RepostForm } from "@/components/reposts/repost-form";
-import { toRepostFormValues } from "@/components/reposts/repost-form-initial-values";
+import { toRepostFormValues } from "@/components/reposts/repost-edit-form-values";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
 import { wordsIn } from "@/lib/language/words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";

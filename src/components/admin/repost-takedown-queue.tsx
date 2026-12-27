@@ -11,6 +11,7 @@ import {
 } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { removedLinkMessageOf, toRefusal } from "@/components/reposts/repost-form-refusal";
 import {
   Button,
   ButtonLink,
@@ -25,17 +26,23 @@ import {
   FormError,
   SelectField,
   Skeleton,
-  focusFirstInvalidField,
+  useFocusOnRefusedSubmit,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import {
+  cabangCorrectionBodyOf,
+  CabangCorrectionFields,
+  hasCabangCorrectionErrors,
+  type CabangCorrectionBody,
+  type CabangCorrectionContent,
+} from "@/components/admin/repost-cabang-corrections";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
 import { TAKEDOWN_QUEUE_WORDS } from "@/lib/language/words/takedown-queue-words";
-import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
 import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
@@ -58,8 +65,7 @@ export type TakedownQueueRequest = {
   contactChoices: TakedownQueueContact[];
   repostContent: {
     images: { id: string; position: number; previewUrl: string | null }[];
-    description: string;
-    categories: { id: string; title: string; description: string | null }[];
+    categories: CabangCorrectionContent[];
   } | null;
 };
 
@@ -113,19 +119,40 @@ const queueStateOf = (loaded: TakedownQueuePage | null, url: string): QueueState
   return { status: "ready", ...loaded, url };
 };
 
-// repost_link_removed has one of four sentences, chosen by the server at the refusal, so it is
-// shown as the server wrote it.
+type DecisionRefusal = {
+  code?: string;
+  message?: string;
+  details?: { fields?: string[]; reason?: unknown };
+};
+
+// A refused correction of a cabang names what is wrong. An Indonesian page shows the sentence the
+// server wrote, an English page words the refusal as the repost form does.
+const isRefusedCorrection = ({ code, details }: DecisionRefusal): boolean => {
+  if (code === "repost_cabang_link_required") return true;
+  const field = details?.fields?.[0];
+  return code === "repost_invalid_value" && field !== undefined && field.startsWith("categories");
+};
+
 export const refusalOfDecisionResponse = async (
   response: Response,
   surfaceCopy: Partial<Record<string, string>>,
   fallback: string,
+  language: AppLanguage,
 ): Promise<string> => {
-  const payload = (await response.json().catch(() => null)) as {
-    error?: { code?: string; message?: string };
-  } | null;
-  const code = payload?.error?.code;
-  if (code === "repost_link_removed") return payload?.error?.message ?? fallback;
-  return errorMessageFor(code, surfaceCopy, fallback);
+  const unreadCopy = response.clone();
+  const payload = (await response.json().catch(() => null)) as { error?: DecisionRefusal } | null;
+  const refusal = payload?.error ?? {};
+  const { code, message } = refusal;
+  const { fields, reason } = refusal.details ?? {};
+  const removedLink = { code, reason, message, fields };
+  const removedLinkMessage = removedLinkMessageOf(removedLink, fallback, language);
+  if (removedLinkMessage !== null) return removedLinkMessage;
+  if (!isRefusedCorrection(refusal)) {
+    return errorMessageFor(code, surfaceCopy, fallback, language);
+  }
+  if (language === "id") return message ?? fallback;
+  const worded = await toRefusal(unreadCopy, fallback, language);
+  return worded.message;
 };
 
 const decisionRefusalOf = (
@@ -133,19 +160,7 @@ const decisionRefusalOf = (
   fallback: string,
   language: AppLanguage,
 ): Promise<string> =>
-  refusalOfDecisionResponse(response, takedownWordsIn(language).refusals, fallback);
-
-// A refused submit moves focus to the first field it marks, after the render that marks it.
-export const useFocusOnRefusedSubmit = () => {
-  const formRef = useRef<HTMLFormElement>(null);
-  const [errorFocusRequest, setErrorFocusRequest] = useState(0);
-  useEffect(() => {
-    if (errorFocusRequest === 0) return;
-    focusFirstInvalidField(formRef.current);
-  }, [errorFocusRequest]);
-  const requestErrorFocus = () => setErrorFocusRequest((request) => request + 1);
-  return { formRef, requestErrorFocus };
-};
+  refusalOfDecisionResponse(response, takedownWordsIn(language).refusals, fallback, language);
 
 type TakedownNoteFormProps = {
   formId: string;
@@ -253,8 +268,7 @@ type RemoveContactEdit = {
   note: string | null;
   contactId?: string;
   removeImageIds: string[];
-  description?: string;
-  categoryDescriptions: Record<string, string>;
+  categories: Record<string, CabangCorrectionBody>;
 };
 
 type RemoveContactFormProps = {
@@ -266,22 +280,9 @@ type RemoveContactFormProps = {
 const contactLineOf = ({ name, roleLabel }: TakedownQueueContact): string =>
   roleLabel === null ? name : `${name} · ${roleLabel}`;
 
-const changedCategoryDescriptions = (
-  categories: NonNullable<TakedownQueueRequest["repostContent"]>["categories"],
-  edited: Record<string, string>,
-): Record<string, string> => {
-  const changed: Record<string, string> = {};
-  for (const category of categories) {
-    const stored = category.description ?? "";
-    const next = edited[category.id] ?? stored;
-    if (next !== stored) changed[category.id] = next;
-  }
-  return changed;
-};
-
-// The pop-up footer submits this form. It sends only what staff changed, so an untouched
-// description is never written again. When the request's own contact is gone, staff must pick the
-// contact to delete from the contacts the repost has now.
+// The pop-up footer submits this form. It sends only what staff changed, so an untouched value is
+// never written again. When the request's own contact is gone, staff must pick the contact to
+// delete from the contacts the repost has now.
 function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactFormProps) {
   const runModalTask = useModalTask();
   const words = useWords(TAKEDOWN_QUEUE_WORDS);
@@ -292,8 +293,7 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
   const showsContactError = hasTriedToSubmit && mustChooseContact && chosenContactId === "";
   const [note, setNote] = useState("");
   const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
-  const [description, setDescription] = useState(content.description);
-  const [categoryDescriptions, setCategoryDescriptions] = useState<Record<string, string>>({});
+  const [editedCabang, setEditedCabang] = useState<Record<string, CabangCorrectionBody>>({});
 
   const toggleImage = (imageId: string, isRemoved: boolean) =>
     setRemovedImageIds((current) =>
@@ -303,7 +303,8 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setHasTriedToSubmit(true);
-    if (mustChooseContact && chosenContactId === "") {
+    const isContactMissing = mustChooseContact && chosenContactId === "";
+    if (isContactMissing || hasCabangCorrectionErrors(content.categories, editedCabang)) {
       requestErrorFocus();
       return;
     }
@@ -311,10 +312,9 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
     const edit: RemoveContactEdit = {
       note: trimmedNote === "" ? null : trimmedNote,
       removeImageIds: removedImageIds,
-      categoryDescriptions: changedCategoryDescriptions(content.categories, categoryDescriptions),
+      categories: cabangCorrectionBodyOf(content.categories, editedCabang),
     };
     if (mustChooseContact) edit.contactId = chosenContactId;
-    if (description !== content.description) edit.description = description;
     void runModalTask(() => onSubmit(edit));
   };
 
@@ -370,37 +370,14 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
           ))}
         </ul>
       )}
-      <FormField>
-        <FormLabel htmlFor="repost-lomba-description">{words.content.lombaDescription}</FormLabel>
-        <FormTextareaWithLimit
-          id="repost-lomba-description"
-          value={description}
-          maxLength={MAX_REPOST_DESCRIPTION_LENGTH}
-          rows={4}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </FormField>
-      {content.categories.map((category) => (
-        <FormField key={category.id}>
-          <FormLabel htmlFor={`repost-category-${category.id}`}>
-            {content.categories.length === 1
-              ? words.content.shortDescription
-              : words.content.branchDescription(category.title)}
-          </FormLabel>
-          <FormTextareaWithLimit
-            id={`repost-category-${category.id}`}
-            value={categoryDescriptions[category.id] ?? category.description ?? ""}
-            maxLength={MAX_REPOST_DESCRIPTION_LENGTH}
-            rows={3}
-            onChange={(event) =>
-              setCategoryDescriptions((current) => ({
-                ...current,
-                [category.id]: event.target.value,
-              }))
-            }
-          />
-        </FormField>
-      ))}
+      <CabangCorrectionFields
+        categories={content.categories}
+        edited={editedCabang}
+        onChange={setEditedCabang}
+        withRegistrationUrl={false}
+        showsErrors={hasTriedToSubmit}
+        idPrefix="repost-cabang"
+      />
       <FormField>
         <FormLabel htmlFor={NOTE_FIELD_ID}>{words.noteLabel}</FormLabel>
         <FormTextareaWithLimit

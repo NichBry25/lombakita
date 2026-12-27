@@ -5,9 +5,10 @@ import { FeeRuleError } from "@/server/finance/fee-rule-service";
 
 export const toFeeRuleErrorResponse = (error: unknown): NextResponse => {
   if (error instanceof FeeRuleError) {
+    const { code, message, details, status } = error;
     return NextResponse.json(
-      { error: { code: error.code, message: error.message } },
-      { status: error.status },
+      { error: { code, message, ...(details ? { details } : {}) } },
+      { status },
     );
   }
 

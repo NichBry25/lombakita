@@ -55,6 +55,7 @@ export type ServiceFeeWords = {
     approveBefore: (startDate: string) => string;
     receivedUnchanged: string;
     approveButton: string;
+    refusals: { fee_rule_consent_stale: string };
   };
   publish: {
     loadingName: string;
@@ -140,6 +141,10 @@ export const SERVICE_FEE_WORDS: WordsByLanguage<ServiceFeeWords> = {
       receivedUnchanged:
         "Pembayaran yang sudah masuk tidak berubah. Tim yang belum mengirim pendaftaran juga menunggu persetujuan ini.",
       approveButton: "Setujui biaya baru",
+      refusals: {
+        fee_rule_consent_stale:
+          "Biaya layanan baru saja berubah. Muat ulang halaman lalu periksa lagi.",
+      },
     },
     publish: {
       loadingName: "Memuat rincian biaya layanan",
@@ -226,6 +231,10 @@ export const SERVICE_FEE_WORDS: WordsByLanguage<ServiceFeeWords> = {
       receivedUnchanged:
         "Payments already received do not change. Teams that have not sent their registration also wait for this approval.",
       approveButton: "Approve the new fee",
+      refusals: {
+        fee_rule_consent_stale:
+          "The service fee has just changed. Reload the page, then check again.",
+      },
     },
     publish: {
       loadingName: "Loading the service fee details",

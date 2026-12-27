@@ -19,6 +19,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { requestCabangOf } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -333,8 +334,7 @@ type ReplyBody = {
       contactChoices: { id: string; name: string }[];
       repostContent: {
         images: { id: string }[];
-        description: string;
-        categories: { id: string; title: string }[];
+        categories: { id: string; title: string; description: string | null }[];
       } | null;
     }[];
     takenDown: { competitionId: string; takenDownKind: string }[];
@@ -443,20 +443,31 @@ const cabangThree = (): Body => ({
   topics: ["olympiad"],
 });
 
-const lombaFields = (overrides: Body = {}): Body => ({
-  title: BASE_TITLE,
-  organizerDisplayName: "Himpunan Uji",
-  organizerWebsiteUrl: "https://himpunan.example",
-  sourcePlatform: "instagram",
-  sourceAccount: "@himpunanuji",
-  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
-  description: LOMBA_DESCRIPTION,
-  contacts: [CONTACT_ONE, CONTACT_TWO],
-  categories: [cabangOne(), cabangTwo(), cabangThree()],
-  ...overrides,
-});
+// The sign-up link, the place and the description stand on each cabang, and a value a cabang holds
+// itself is kept.
+const lombaFields = (overrides: Body = {}): Body => {
+  const {
+    categories = [cabangOne(), cabangTwo(), cabangThree()],
+    signUpUrl = `https://lomba.example/daftar/${freshPart()}`,
+    ...lomba
+  } = overrides;
+  const shared = {
+    registrationUrl: signUpUrl,
+    location: "online",
+    description: LOMBA_DESCRIPTION,
+  };
+  return {
+    title: BASE_TITLE,
+    organizerDisplayName: "Himpunan Uji",
+    organizerWebsiteUrl: "https://himpunan.example",
+    sourcePlatform: "instagram",
+    sourceAccount: "@himpunanuji",
+    originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+    contacts: [CONTACT_ONE, CONTACT_TWO],
+    ...lomba,
+    categories: (categories as Body[]).map((cabang) => ({ ...shared, ...cabang })),
+  };
+};
 
 type RouteContext = { params: Promise<{ competitionId: string }> };
 
@@ -862,7 +873,8 @@ describeDb("the takedown request of a repost (real database)", () => {
   it("a poster's save that leaves a contact unchanged keeps the request on it, so staff can remove that contact", async () => {
     await inRollback(async (tx) => {
       const poster = await seedPoster(tx);
-      const { competitionId } = await createPublishedBase(manualLane);
+      const fields = lombaFields();
+      const { competitionId } = await createPublishedBase(manualLane, fields);
       const [first, second] = await contactRowsOf(tx, competitionId);
       if (!first || !second) throw new Error("No contact rows");
       routeState.actorUserId = null;
@@ -873,12 +885,13 @@ describeDb("the takedown request of a repost (real database)", () => {
       expect(requested.status).toBe(201);
       actAs(poster, "candidate");
 
+      const categories = (fields.categories as Body[]).map((cabang) => ({
+        ...cabang,
+        description: "Deskripsi setelah disimpan.",
+      }));
       const saved = await reply(
         await manualPatchRoute(
-          jsonRequest("PATCH", {
-            description: "Deskripsi setelah disimpan.",
-            contacts: [CONTACT_ONE, CONTACT_TWO],
-          }),
+          jsonRequest("PATCH", { categories, contacts: [CONTACT_ONE, CONTACT_TWO] }),
           paramsOf(competitionId),
         ),
       );
@@ -1133,9 +1146,10 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       const heldUrl = `https://lomba.example/daftar/${suffix}`;
       const { competitionId } = await createPublishedBase(
         staffLane,
-        lombaFields({ registrationUrl: heldUrl }),
+        lombaFields({ signUpUrl: heldUrl }),
       );
-      const held = await rowOf(tx, competitionId);
+      const [heldCabang] = await categoryRowsOf(tx, competitionId);
+      if (!heldCabang) throw new Error("No cabang row");
       const request = await requestTakedown(competitionId);
       const decided = await decide(request.body.id, {
         action: "take_down",
@@ -1144,7 +1158,7 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       });
       expect(decided.status).toBe(200);
       const sameLinkDraft = await reply(
-        await staffLane.create(jsonRequest("POST", lombaFields({ registrationUrl: heldUrl }))),
+        await staffLane.create(jsonRequest("POST", lombaFields({ signUpUrl: heldUrl }))),
       );
       const newDraftId = await createBaseDraft(staffLane);
       // Planted directly: the draft holds, in its original column, the key the removed repost holds
@@ -1152,7 +1166,7 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       // stands between this draft and the same competition again.
       await tx
         .update(schema.competitions)
-        .set({ originalPostUrlKey: held.registrationUrlKey })
+        .set({ originalPostUrlKey: heldCabang.registrationUrlKey })
         .where(eq(schema.competitions.id, newDraftId));
 
       const refused = await publish(staffLane, newDraftId);
@@ -1185,8 +1199,7 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       const decided = await decide(request.body.id, {
         action: "remove_contact",
         removeImageIds: [imageIds[0]],
-        description: "Deskripsi lomba baru.",
-        categoryDescriptions: { [secondCabang.id]: "Deskripsi cabang dua baru." },
+        categories: { [secondCabang.id]: { description: "Deskripsi cabang dua baru." } },
       });
 
       expect(decided.status).toBe(200);
@@ -1196,12 +1209,12 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       expect(images.map((image) => image.id)).toEqual([imageIds[1]]);
       expect(images[0]?.position).toBe(0);
       expect(routeState.deletedKeys).toEqual([removedKey]);
-      expect((await rowOf(tx, competitionId)).description).toBe("Deskripsi lomba baru.");
+      expect((await rowOf(tx, competitionId)).description).toBe("");
       const cabang = await categoryRowsOf(tx, competitionId);
       expect(cabang.map((row) => row.description)).toEqual([
         CABANG_ONE_DESCRIPTION,
         "Deskripsi cabang dua baru.",
-        null,
+        LOMBA_DESCRIPTION,
       ]);
       expect((await requestRowOf(tx, request.body.id)).status).toBe("done");
       expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
@@ -1225,23 +1238,22 @@ describeDb("the staff decision on a takedown request (real database)", () => {
         scope: "own_contact_only",
         contactId: firstContact.id,
       });
-      const refusalTextOf = async (categoryDescriptions: unknown): Promise<string> => {
-        const refused = await decide(request.body.id, {
-          action: "remove_contact",
-          categoryDescriptions,
-        });
+      const refusalTextOf = async (categories: unknown): Promise<string> => {
+        const refused = await decide(request.body.id, { action: "remove_contact", categories });
         expect(refused.status).toBe(400);
         return refused.body.error.message;
       };
 
       expect({
         notAnObject: await refusalTextOf("Deskripsi baru"),
-        notText: await refusalTextOf({ [ownCabang.id]: 5 }),
-        ofAnotherRepost: await refusalTextOf({ [otherCabang.id]: "Deskripsi baru" }),
+        notText: await refusalTextOf({ [ownCabang.id]: { description: 5 } }),
+        ofAnotherRepost: await refusalTextOf({
+          [otherCabang.id]: { description: "Deskripsi baru" },
+        }),
       }).toEqual({
-        notAnObject: "Deskripsi tidak valid.",
-        notText: "Deskripsi harus berupa teks.",
-        ofAnotherRepost: "Deskripsi tidak ditemukan di lomba ini.",
+        notAnObject: "Koreksi tidak valid.",
+        notText: "Deskripsi cabang harus berupa teks.",
+        ofAnotherRepost: "Cabang tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
       });
     });
   });
@@ -1276,7 +1288,12 @@ describeDb("the staff decision on a takedown request (real database)", () => {
         "Kontak Pengganti",
       ]);
       expect(await imageRowsOf(tx, competitionId)).toHaveLength(2);
-      expect((await rowOf(tx, competitionId)).description).toBe(LOMBA_DESCRIPTION);
+      const cabang = await categoryRowsOf(tx, competitionId);
+      expect(cabang.map((row) => row.description)).toEqual([
+        CABANG_ONE_DESCRIPTION,
+        CABANG_TWO_DESCRIPTION,
+        LOMBA_DESCRIPTION,
+      ]);
     });
   });
 
@@ -1302,19 +1319,20 @@ describeDb("the staff decision on a takedown request (real database)", () => {
 
       const addedContact = await save({ contacts: [...storedContacts, { name: "Kontak Baru" }] });
       const addedImage = await uploadAndTryToAttachImage(manualLane, competitionId);
+      const sentBack = storedCategories.map(requestCabangOf);
       const changedCabang = await save({
-        categories: storedCategories.map((category, position) =>
+        categories: sentBack.map((category, position) =>
           position === 1
             ? { ...category, description: "Deskripsi cabang diubah pengunggah." }
             : category,
         ),
       });
-      const resent = await save({
-        description: LOMBA_DESCRIPTION,
-        contacts: storedContacts,
-        categories: storedCategories,
-      });
+      const generalText = await save({ description: LOMBA_DESCRIPTION });
+      const resent = await save({ contacts: storedContacts, categories: sentBack });
 
+      expect(generalText.status).toBe(400);
+      expect(generalText.body.error.code).toBe("repost_page_outdated");
+      expect(generalText.body.error.details.fields).toEqual(["body"]);
       expect(addedContact.status).toBe(409);
       expect(addedContact.body.error.code).toBe("repost_field_locked");
       expect(addedContact.body.error.details.fields).toEqual(["contacts"]);
@@ -1396,8 +1414,8 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       expect(listed).toHaveLength(1);
       expect(listed[0]?.contact?.name).toBe(CONTACT_ONE.name);
       expect(listed[0]?.repostContent?.images).toHaveLength(2);
-      expect(listed[0]?.repostContent?.description).toBe(LOMBA_DESCRIPTION);
       expect(listed[0]?.repostContent?.categories).toHaveLength(3);
+      expect(listed[0]?.repostContent?.categories[0]?.description).toBe(CABANG_ONE_DESCRIPTION);
       expect(queue.body.queue.requests.map((request) => request.id)).not.toContain(
         downRequest.body.id,
       );
@@ -1877,7 +1895,7 @@ describeDb("the staff take down for reports, the release and the restore (real d
       expect((await takeDownForReports(firstId)).status).toBe(200);
       const { competitionId: secondId } = await createPublishedBase(
         staffLane,
-        lombaFields({ registrationUrl: sharedLink }),
+        lombaFields({ signUpUrl: sharedLink }),
       );
       const request = await requestTakedown(secondId);
       expect(

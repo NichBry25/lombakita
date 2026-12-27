@@ -10,6 +10,10 @@ import {
   MAX_SLUG_ATTEMPTS,
 } from "@/server/competitions/competition-service";
 import { ORGANIZER_TAKEDOWN_REASON } from "@/lib/reposts/repost-takedown-reasons";
+import {
+  canStillUndoClaimTakedown,
+  type TakedownColumns,
+} from "@/server/reposts/repost-claim-undo";
 import type { Database } from "@/server/db/client";
 import {
   competitionAddressRedirects,
@@ -21,6 +25,7 @@ import {
   competitionContacts,
   users,
 } from "@/server/db/schema";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import { hostTrustRemovedError } from "@/server/reposts/repost-manual-mutation";
@@ -35,7 +40,9 @@ type ClaimRow = typeof repostClaims.$inferSelect;
 type Reader = Pick<Database, "select">;
 
 export const targetSlugUnavailableError = (): RepostError =>
-  invalidRepostValue("slug", "Alamat lomba tidak tersedia di institusi ini.");
+  invalidRepostValue("slug", REPOST_VALUE_WORDS.id.fixed.address_taken_in_institution, {
+    reason: "address_taken_in_institution",
+  });
 
 export const repostNotFoundError = (): RepostError =>
   new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
@@ -80,23 +87,6 @@ const assertClaimantStillTrusted = async (tx: TransactionClient, userId: string)
   if (account !== undefined && account.hostTrustRemovedAt !== null) throw hostTrustRemovedError();
 };
 
-type TakedownColumns = Pick<
-  RepostRow,
-  "takenDownAt" | "takenDownKind" | "takenDownByUserId" | "claimedAt" | "claimedByUserId"
->;
-
-/**
- * True when a take_down claim wrote the takedown the row carries. The claim stamps the takedown and
- * the claim columns with the same time and the claimant, which no staff or poster takedown does.
- */
-export const isTakenDownByClaim = (repost: TakedownColumns): boolean => {
-  const { takenDownAt, claimedAt, takenDownByUserId, claimedByUserId } = repost;
-  if (takenDownAt === null || claimedAt === null) return false;
-  if (repost.takenDownKind !== "organizer_request") return false;
-  if (takenDownByUserId === null || takenDownByUserId !== claimedByUserId) return false;
-  return takenDownAt.getTime() === claimedAt.getTime();
-};
-
 /**
  * What an approval checks about the repost besides the claim. `currentWorkspaceMayBeSuspended` is for
  * an overturn that moves the repost out of the workspace of the claimant who lost: that workspace
@@ -106,11 +96,13 @@ export type ApprovalChecks = { currentWorkspaceMayBeSuspended?: boolean };
 
 /**
  * Refuses a repost that is deleted, in a suspended workspace, or taken down other than by a take_down
- * claim. A repost a claim took down still takes claims, and they are stored as disputed.
+ * claim that can still be undone. A repost such a claim took down still takes claims, and they are
+ * stored as disputed.
  */
 export const assertRepostStillOpenToClaims = async (
   tx: Reader,
   repost: Pick<RepostRow, "deletedAt" | "institutionId"> & TakedownColumns,
+  now: Date,
   checks: ApprovalChecks = {},
 ): Promise<void> => {
   if (repost.deletedAt !== null) throw repostNotFoundError();
@@ -118,7 +110,7 @@ export const assertRepostStillOpenToClaims = async (
     await assertRepostWorkspaceNotSuspended(tx, repost);
   }
   if (repost.takenDownAt === null) return;
-  if (!isTakenDownByClaim(repost)) throw repostNotFoundError();
+  if (!canStillUndoClaimTakedown(repost, now)) throw repostNotFoundError();
 };
 
 /** The id of the workspace when the claimant runs it and it may take a moved repost, else a refusal. */
@@ -356,7 +348,7 @@ export const approveClaimInTransaction = async (
   const claim = await readOpenClaim(tx, claimId);
   await assertClaimantStillTrusted(tx, claim.claimantUserId);
   const repost = await readRepostRow(tx, claim.competitionId);
-  await assertRepostStillOpenToClaims(tx, repost, checks);
+  await assertRepostStillOpenToClaims(tx, repost, now, checks);
   const targetInstitutionId =
     claim.claimAction === "move"
       ? await requireUsableClaimTarget(tx, claim.claimantUserId, claim.targetInstitutionId)

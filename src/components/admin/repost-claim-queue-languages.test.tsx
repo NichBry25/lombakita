@@ -8,6 +8,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import type { CabangCorrectionContent } from "./repost-cabang-corrections";
 import {
   RepostClaimQueue,
   type ClaimQueueItem,
@@ -43,6 +44,19 @@ const claimFixture = (overrides: Partial<ClaimQueueItem> = {}): ClaimQueueItem =
   ...overrides,
 });
 
+const cabangFixture = (
+  overrides: Partial<CabangCorrectionContent> = {},
+): CabangCorrectionContent => ({
+  id: "category_1",
+  title: "Cabang Esai",
+  description: null,
+  registrationUrl: null,
+  guidebookUrl: null,
+  guidebookFile: null,
+  prizes: [],
+  ...overrides,
+});
+
 const disputedClaim = (overrides: Partial<ClaimQueueItem> = {}): ClaimQueueItem =>
   claimFixture({
     id: "claim_2",
@@ -50,12 +64,16 @@ const disputedClaim = (overrides: Partial<ClaimQueueItem> = {}): ClaimQueueItem 
     competition: { ...claimFixture().competition, id: "comp_2", title: "Lomba Sengketa" },
     approvedClaim: { id: "claim_first", claimantName: "Budi Pertama", claimAction: "move" },
     overturnContent: {
-      registrationUrl: "https://lomba.test/daftar",
       images: [{ id: "image_1", position: 0, previewUrl: "https://files.test/satu.png" }],
-      description: "Deskripsi lomba lama.",
       categories: [
-        { id: "category_1", title: "Cabang Esai", description: "Deskripsi esai." },
-        { id: "category_2", title: "Cabang Poster", description: null },
+        cabangFixture({
+          id: "category_1",
+          title: "Cabang Esai",
+          description: "Deskripsi esai.",
+          registrationUrl: "https://lomba.test/daftar",
+          prizes: [{ title: "Juara 1", description: "Rp 1.000.000" }],
+        }),
+        cabangFixture({ id: "category_2", title: "Cabang Poster" }),
       ],
     },
     ...overrides,
@@ -408,10 +426,10 @@ describe("the actions of the claim queue on an English page", () => {
     const dialog = openControl("en", "overturn");
 
     expect(within(dialog).getByText("The new holder needs to check every entry.")).toBeTruthy();
-    expect(within(dialog).getByLabelText("Registration link")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Registration link: Cabang Esai")).toBeTruthy();
     expect(within(dialog).getByRole("img", { name: "Image 1" })).toBeTruthy();
     expect(within(dialog).getByRole("checkbox", { name: "Delete image 1" })).toBeTruthy();
-    expect(within(dialog).getByLabelText("Competition description")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Prize name 1: Cabang Esai")).toBeTruthy();
     expect(within(dialog).getByLabelText("Branch description: Cabang Poster")).toBeTruthy();
     send("en", dialog, "overturn");
     await waitFor(() => expect(toastsOf("success")).toEqual(["First claim canceled."]));
@@ -454,16 +472,27 @@ describe("the actions of the claim queue on an English page", () => {
     },
   );
 
-  it("shows the server's sentence for a removed link", async () => {
+  it("shows the sentence of the reason for a removed link", async () => {
     await showQueue("en", [disputedClaim()]);
     decisionAnswer = () =>
-      json({ error: { code: "repost_link_removed", message: "Kalimat dari server." } }, 409);
+      json(
+        {
+          error: {
+            code: "repost_link_removed",
+            message: "Kalimat dari server.",
+            details: { reason: "claimed" },
+          },
+        },
+        409,
+      );
     const dialog = openControl("en", "overturn");
 
     send("en", dialog, "overturn");
 
     await waitFor(() =>
-      expect(within(dialog).getByRole("alert").textContent).toContain("Kalimat dari server."),
+      expect(within(dialog).getByRole("alert").textContent).toContain(
+        "This link is already used by competition info that its organizer has claimed.",
+      ),
     );
   });
 });
@@ -540,6 +569,18 @@ const REFUSALS: [string, Receiver, string, string][] = [
     "approve",
     "Pemohon tidak lagi menjalankan institusi tujuan, jadi klaim ini tidak bisa disetujui.",
     "This claim cannot be approved, because the claimant no longer runs the destination institution or that institution is suspended.",
+  ],
+  [
+    "repost_claim_restore_first",
+    "overturn",
+    "Pulihkan repost ini dulu sebelum membatalkan klaim pertama.",
+    "Restore this repost before you cancel the first claim.",
+  ],
+  [
+    "repost_claim_takedown_final",
+    "overturn",
+    "Repost ini diturunkan atas permintaan. Klaim pertama hanya bisa dipertahankan atau ditolak.",
+    "The takedown of this repost cannot be undone, so the first claim cannot be canceled. You can only keep it.",
   ],
   [
     "host_trust_removed",
@@ -665,7 +706,7 @@ describe("a change of the language on the claim queue", () => {
     view.rerender(queueIn("en"));
 
     const dialog = screen.getByRole("dialog");
-    expect(within(dialog).getByLabelText("Registration link")).toBeTruthy();
+    expect(within(dialog).getByLabelText("Registration link: Cabang Esai")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Pending claims" })).toBeTruthy();
     expect(sent).toHaveLength(readsBefore);
   });

@@ -323,6 +323,16 @@ describe("the cabang lomba of a hosted competition's page", () => {
     expect(html).not.toContain("Pembayaran dilakukan di luar Lombakita.");
   });
 
+  it("keeps the line break of a description in a cabang tab", async () => {
+    const twoLines = "Baris pertama.\nBaris kedua.";
+
+    const html = await renderPage(hostedWith([{ ...BIOLOGI, description: twoLines }, FISIKA]));
+
+    expect(panelOf(html, "Biologi")).toContain(
+      row("Deskripsi", `<span class="detail-cabang-description">${twoLines}</span>`),
+    );
+  });
+
   it("marks a cancelled cabang", async () => {
     const cancelledFisika = {
       ...FISIKA,

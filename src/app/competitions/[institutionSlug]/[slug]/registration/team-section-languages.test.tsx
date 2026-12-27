@@ -221,6 +221,24 @@ type Refusal = [action: ActionName, code: string, english: string, indonesian: s
 
 const REFUSALS: Refusal[] = [
   [
+    "create",
+    "registration_removed_by_host",
+    "The organizer removed you from this competition, so you cannot register again.",
+    "Anda telah dihapus dari lomba ini oleh penyelenggara dan tidak dapat mendaftar lagi.",
+  ],
+  [
+    "register",
+    "team_member_removed_by_host",
+    "The organizer removed a member of this team from the competition, so that member cannot be registered.",
+    "Salah satu anggota tim ini telah dihapus dari lomba oleh penyelenggara dan tidak dapat didaftarkan.",
+  ],
+  [
+    "invite",
+    "team_invitee_removed_by_host",
+    "The organizer removed this person from the competition, so they cannot be invited.",
+    "Orang ini telah dihapus dari lomba oleh penyelenggara dan tidak dapat diundang.",
+  ],
+  [
     "register",
     "registration_fee_changed",
     "The registration fee has changed. Reload the page to see the current fee.",
@@ -986,5 +1004,17 @@ describe("the pop-ups in English", () => {
     fireEvent.click(openDialog().getByRole("button", { name: "Cancel team registration" }));
 
     expect(await screen.findByText("Team registration canceled.")).toBeTruthy();
+  });
+});
+
+describe("a refusal that any route can send", () => {
+  it.each(Object.keys(ACTIONS) as ActionName[])("%s says it in English", async (action) => {
+    answerWithCode("unauthenticated");
+
+    ACTIONS[action]("en");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
   });
 });

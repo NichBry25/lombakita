@@ -21,6 +21,11 @@ import {
 } from "@/server/competitions/competition-access";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  readSeenEditedAt,
+  saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
+} from "@/server/competitions/competition-part-edits";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   CompetitionRequiredDocumentsError,
@@ -330,10 +335,16 @@ export const setCompetitionRequiredDocumentsForEditor = async (
   const { competition } = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   assertCompetitionIsHosted(competition, competitionNotHostedError);
   assertCompetitionNotFrozenForOrganizer(competition);
+  const partSave: CompetitionPartSave = {
+    competitionId: competition.id,
+    part: "required_documents",
+    scopeId: competition.id,
+    actorUserId,
+    seenEditedAt: readSeenEditedAt(payload),
+  };
   const documents = parseCompetitionRequiredDocumentsInput(payload);
 
-  const asked = await db.transaction(async (tx) => {
-    await acquireCompetitionParticipationLock(tx, competition.id);
+  const writeDocuments = async (tx: TransactionClient) => {
     await assertNoPendingHostCheck(tx, competition.id);
     await assertPublishedHostedHasContact(tx, competition);
 
@@ -347,8 +358,9 @@ export const setCompetitionRequiredDocumentsForEditor = async (
     );
     assertLockedDocumentsUnchanged(stored, lockedIds, documents);
 
+    const changedThePart = !listIsUnchanged(stored, documents);
     const addedIds = await writeDocumentRows(tx, competition.id, stored, documents);
-    if (addedIds.length === 0) return null;
+    if (addedIds.length === 0) return { result: null, changedThePart };
 
     const registrations = await tx
       .select({
@@ -363,9 +375,20 @@ export const setCompetitionRequiredDocumentsForEditor = async (
           sql`${competitionRegistrations.status} <> 'cancelled'`,
         ),
       );
-    return askRequiredDocumentsForRegistrations(tx, competition.id, registrations, now, {
-      onlyDocumentIds: addedIds,
-      requestedByUserId: actorUserId,
+    const askedForAdded = await askRequiredDocumentsForRegistrations(
+      tx,
+      competition.id,
+      registrations,
+      now,
+      { onlyDocumentIds: addedIds, requestedByUserId: actorUserId },
+    );
+    return { result: askedForAdded, changedThePart };
+  };
+
+  const asked = await db.transaction(async (tx) => {
+    await acquireCompetitionParticipationLock(tx, competition.id);
+    return saveUnlessColleagueChangedPart(tx, partSave, () => writeDocuments(tx), {
+      refusesFrozenCompetition: true,
     });
   });
 

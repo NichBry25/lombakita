@@ -10,13 +10,14 @@ import {
 
 type RouteParams = { params: Promise<{ competitionId: string }> };
 
-// The model request may wait 60 seconds and the document read 30, so the function is allowed 120.
-export const maxDuration = 120;
+// A guidebook may start in the first 40 seconds and the last one may take 30, the website page 10
+// and the model request 60. The rest of the 180 is for storage and the database.
+export const maxDuration = 180;
 
 // POST: staff get a proposal for the form, read from the caption, the stored poster images, an
 // optional document and an optional organiser website page by the outside reader. platform_ops
-// only. Body: { caption?, documentKey?, websiteUrl? }. Writes nothing to the repost and keeps
-// neither the caption, the document nor the page.
+// only. Body: { caption?, documentKey?, guidebookFiles?: { fileId, cabangTitle }[], websiteUrl? }.
+// Writes nothing to the repost and keeps neither the caption, the document nor the page.
 export async function POST(request: Request, { params }: RouteParams): Promise<Response> {
   try {
     const session = await requireSessionRole(["platform_ops"]);

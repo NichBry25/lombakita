@@ -24,7 +24,12 @@ import {
   findFeeRuleRejection,
   type FeeRuleTerms,
 } from "@/lib/finance/fee";
-import { earliestFeeRuleStart, feeRuleStartTooEarlyMessage } from "@/lib/finance/fee-rule-start";
+import type { describeFeeTerms } from "@/lib/finance/fee-display";
+import {
+  earliestFeeRuleStart,
+  earliestFeeRuleStartMinute,
+  feeRuleStartTooEarlyMessage,
+} from "@/lib/finance/fee-rule-start";
 import { isSupportedCurrency } from "@/lib/finance/money";
 
 // The audit event a fee-rule write records. A literal rather than a shared enum: the audit table's
@@ -45,11 +50,24 @@ export type FeeRuleErrorCode =
   | "fee_rule_cancel_exposes_rule"
   | "fee_rule_consent_stale";
 
+// What the sentence of a refusal names, for a page that words it in the language of its reader.
+export type FeeRuleErrorDetails = {
+  // The first start a rule saved now may take, as an ISO time.
+  earliestStart?: string;
+  // The rule that would take over an institution with too little notice.
+  exposedRule?: {
+    scope: "global" | "institution";
+    terms: Parameters<typeof describeFeeTerms>[0];
+    effectiveFrom: string;
+  };
+};
+
 export class FeeRuleError extends Error {
   constructor(
     public readonly code: FeeRuleErrorCode,
     message: string,
     public readonly status: number = 422,
+    public readonly details?: FeeRuleErrorDetails,
   ) {
     super(message);
     this.name = "FeeRuleError";
@@ -243,7 +261,9 @@ export const createFeeRule = async (
   }
 
   if (input.effectiveFrom < earliestFeeRuleStart(now)) {
-    throw new FeeRuleError("fee_rule_start_too_early", feeRuleStartTooEarlyMessage(now));
+    throw new FeeRuleError("fee_rule_start_too_early", feeRuleStartTooEarlyMessage(now), 422, {
+      earliestStart: earliestFeeRuleStartMinute(now).toISOString(),
+    });
   }
 
   return db.transaction(async (tx) => {

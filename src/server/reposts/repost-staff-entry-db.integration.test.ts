@@ -18,6 +18,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 
 type StoredObject = { sizeBytes: number; contentType: string | null };
 
@@ -314,6 +315,8 @@ const completeCabang = (overrides: CabangBody = {}): CabangBody => ({
   mode: "individual",
   feeState: "free",
   topics: ["design", "digital_art"],
+  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+  location: "online",
   ...overrides,
 });
 
@@ -323,9 +326,7 @@ const completeFields = (suffix: string, overrides: Record<string, unknown> = {})
   sourcePlatform: "instagram",
   sourceAccount: "@himpunancontoh",
   originalPostUrl: `https://instagram.com/p/${suffix}`,
-  registrationUrl: `https://lomba.example/daftar/${suffix}`,
-  location: "online",
-  categories: [completeCabang()],
+  categories: [completeCabang({ registrationUrl: `https://lomba.example/daftar/${suffix}` })],
   ...overrides,
 });
 
@@ -747,7 +748,9 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
       const house = await houseWorkspaceIdOf(tx);
 
       const publishedId = await createCompleteDraft(tx);
-      await patchRepost(publishedId, { description: "Deskripsi singkat." });
+      await patchRepost(publishedId, {
+        categories: [completeCabang({ description: "Deskripsi singkat." })],
+      });
       await publishRepost(publishedId);
       await takedownRepost(publishedId, { reason: "Penyelenggara minta turun lewat surel." });
       const draftId = (await postDraft({})).body.repost.id as string;
@@ -777,8 +780,10 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
       await stageStaff(tx);
       const competitionId = await createCompleteDraft(tx);
 
-      await patchRepost(competitionId, { categories: [completeCabang(), completeCabang()] });
-      await patchRepost(competitionId, { categories: [completeCabang(), completeCabang()] });
+      const twoCabang = [completeCabang(), completeCabang()];
+
+      await patchRepost(competitionId, { categories: twoCabang });
+      await patchRepost(competitionId, { categories: twoCabang });
 
       const updates = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.updated);
       const metadata = updates.map((audit) => audit.metadata as Record<string, unknown>);
@@ -857,7 +862,10 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
         expect((await publishRepost(competitionId)).status).toBe(200);
         expect(await categoryRowsOf(tx, competitionId)).toHaveLength(count);
       }
+      // An unmoved draft holds its link on the row, so only the cabang are missing.
       const empty = await createCompleteDraft(tx, { categories: [] });
+      const registrationUrl = `https://lomba.example/daftar/${freshPart()}`;
+      await plantUnmovedRepost(tx, empty, { registrationUrl, location: "online" });
 
       const refused = await publishRepost(empty);
 
@@ -873,7 +881,6 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
     ["registrationEnd", { registrationEnd: null }],
     ["audience", { audience: [] }],
     ["feeState", { feeState: null }],
-    ["topics", { topics: [] }],
   ];
 
   it.each(BLANKED_CABANG_FIELDS)(
@@ -1013,27 +1020,6 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
       const row = await rowOf(tx, competitionId);
       expect(row.registrationEndAt).toBeNull();
       expect(row.registrationEndHasTime).toBeNull();
-    });
-  });
-
-  it("keeps the first prize at or under the total and refuses a first prize above it", async () => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const competitionId = (await postDraft({})).body.repost.id as string;
-
-      const refused = await patchRepost(competitionId, {
-        categories: [completeCabang({ prizeTotalAmount: 5000000, prizeFirstAmount: 6000000 })],
-      });
-      const accepted = await patchRepost(competitionId, {
-        categories: [completeCabang({ prizeTotalAmount: 5000000, prizeFirstAmount: 2000000 })],
-      });
-
-      expect(refused.status).toBe(400);
-      expect(refused.body.error.details.fields).toEqual(["categories.0.prizeFirstAmount"]);
-      expect(accepted.status).toBe(200);
-      const [stored] = await categoryRowsOf(tx, competitionId);
-      expect(stored?.prizeTotalAmount).toBe(5000000);
-      expect(stored?.prizeFirstAmount).toBe(2000000);
     });
   });
 
@@ -1183,11 +1169,8 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
 
 const BLANKED_LOMBA_FIELDS: Array<[string, Record<string, unknown>]> = [
   ["title", { title: "Uji" }],
-  ["sourcePlatform", { sourcePlatform: null }],
-  ["originalPostUrl", { originalPostUrl: null }],
-  ["sourceAccount", { sourceAccount: null }],
-  ["sourceTakenOn", { sourceTakenOn: null }],
-  ["registrationUrl", { registrationUrl: null }],
+  ["organizerDisplayName", { organizerDisplayName: null, sourceAccount: null }],
+  ["categories.0.registrationUrl", { categories: [completeCabang({ registrationUrl: null })] }],
 ];
 
 describe.skipIf(skipWithoutDatabase)("publishing a staff repost (real database)", () => {
@@ -1263,11 +1246,14 @@ describe.skipIf(skipWithoutDatabase)("publishing a staff repost (real database)"
       const competitionId = await createCompleteDraft(tx);
       await publishRepost(competitionId);
 
-      const refused = await patchRepost(competitionId, { sourceAccount: null });
+      const refused = await patchRepost(competitionId, {
+        organizerDisplayName: null,
+        sourceAccount: null,
+      });
 
       expect(refused.status).toBe(400);
       expect(refused.body.error.code).toBe("repost_publish_incomplete");
-      expect(refused.body.error.details.fields).toEqual(["sourceAccount"]);
+      expect(refused.body.error.details.fields).toEqual(["organizerDisplayName"]);
       expect((await rowOf(tx, competitionId)).sourceAccount).toBe("@himpunancontoh");
     });
   });
@@ -1317,19 +1303,21 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
       await stageStaff(tx);
       const suffix = freshPart();
       const firstId = await createCompleteDraft(tx, {
-        registrationUrl: `https://lomba.example/daftar/${suffix}`,
+        categories: [completeCabang({ registrationUrl: `https://lomba.example/daftar/${suffix}` })],
       });
       const secondId = (await postDraft({})).body.repost.id as string;
 
       const saved = await patchRepost(secondId, {
-        registrationUrl: `https://lomba.example/daftar/${suffix}/`,
+        categories: [
+          completeCabang({ registrationUrl: `https://lomba.example/daftar/${suffix}/` }),
+        ],
       });
 
       expect(saved.status).toBe(200);
-      const first = await rowOf(tx, firstId);
-      const second = await rowOf(tx, secondId);
-      expect(first.registrationUrlKey).toBe(`lomba.example/daftar/${suffix}`);
-      expect(second.registrationUrlKey).toBe(first.registrationUrlKey);
+      const [first] = await categoryRowsOf(tx, firstId);
+      const [second] = await categoryRowsOf(tx, secondId);
+      expect(first?.registrationUrlKey).toBe(`lomba.example/daftar/${suffix}`);
+      expect(second?.registrationUrlKey).toBe(first?.registrationUrlKey);
     });
   });
 
@@ -1337,8 +1325,9 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const link = `https://lomba.example/daftar/${freshPart()}`;
-      const firstId = await createCompleteDraft(tx, { registrationUrl: link });
-      const secondId = await createCompleteDraft(tx, { registrationUrl: link });
+      const linked = { categories: [completeCabang({ registrationUrl: link })] };
+      const firstId = await createCompleteDraft(tx, linked);
+      const secondId = await createCompleteDraft(tx, linked);
       const firstPublish = await publishRepost(firstId);
 
       const refused = await publishRepost(secondId);
@@ -1357,7 +1346,7 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
       await stageStaff(tx);
       const suffix = freshPart();
       const firstId = await createCompleteDraft(tx, {
-        registrationUrl: `https://lomba.example/daftar/${suffix}`,
+        categories: [completeCabang({ registrationUrl: `https://lomba.example/daftar/${suffix}` })],
       });
       await publishRepost(firstId);
       const secondId = (await postDraft({})).body.repost.id as string;
@@ -1376,10 +1365,11 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
       await stageStaff(tx);
       const suffix = freshPart();
       const link = `https://lomba.example/daftar/${suffix}`;
-      const firstId = (await postDraft({ registrationUrl: link })).body.repost.id as string;
+      const linked = { categories: [completeCabang({ registrationUrl: link })] };
+      const firstId = (await postDraft(linked)).body.repost.id as string;
       await deleteRepost(firstId);
 
-      const second = await postDraft({ registrationUrl: link });
+      const second = await postDraft(linked);
 
       expect(second.status).toBe(201);
     });
@@ -1446,9 +1436,78 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
       expect(removed.body.error.message).toBe(
         "Tautan ini pernah diturunkan atas permintaan penyelenggara.",
       );
+      expect(removed.body.error.details).toEqual({ reason: "organizer_request" });
       expect(afterRelease.status).toBe(200);
     });
   });
+
+  it.each([
+    {
+      reason: "open_request",
+      claimed: true,
+      requested: true,
+      sentence:
+        "Tautan ini sudah dipakai info lomba yang sedang diminta penyelenggaranya untuk diturunkan.",
+    },
+    {
+      reason: "claimed",
+      claimed: true,
+      requested: false,
+      sentence: "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
+    },
+    {
+      reason: "staff",
+      claimed: false,
+      requested: false,
+      sentence: "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
+    },
+  ])(
+    "names the reason $reason of a removed link beside its sentence",
+    async ({ reason, claimed, requested, sentence }) => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const suffix = freshPart();
+        const heldKey = `instagram.com/p/${suffix}`;
+        const holderId = await plantPublishedRepost(tx, {
+          originalKey: heldKey,
+          registrationKey: `lomba.example/lain/${suffix}`,
+        });
+        const draftId = await createCompleteDraft(tx);
+        // Planted directly: a draft that holds the link of another repost.
+        await tx
+          .update(schema.competitions)
+          .set({ registrationUrl: `https://${heldKey}`, registrationUrlKey: heldKey })
+          .where(eq(schema.competitions.id, draftId));
+        // Planted directly: the guard reads these columns whatever path wrote them.
+        await tx
+          .update(schema.competitions)
+          .set({
+            takenDownAt: new Date(),
+            takenDownKind: "staff",
+            takenDownReason: "x",
+            claimedAt: claimed ? new Date() : null,
+          })
+          .where(eq(schema.competitions.id, holderId));
+        if (requested) {
+          await tx.insert(schema.repostTakedownRequests).values({
+            competitionId: holderId,
+            requesterEmail: "penyelenggara@contoh.test",
+            reason: "x",
+            scope: "whole_listing",
+          });
+        }
+
+        const refused = await publishRepost(draftId);
+
+        expect(refused.status).toBe(409);
+        expect(refused.body.error).toEqual({
+          code: "repost_link_removed",
+          message: sentence,
+          details: { reason },
+        });
+      });
+    },
+  );
 
   it("passes after the poster's own takedown of a manual repost", async () => {
     await inRollback(async (tx) => {
@@ -1979,7 +2038,6 @@ const NOT_STATED_CABANG: CabangBody = {
   audience: [],
   topics: [],
   audienceNotStated: true,
-  topicsNotStated: true,
 };
 
 const onlyCabangOf = async (tx: Database, competitionId: string) => {
@@ -1987,8 +2045,6 @@ const onlyCabangOf = async (tx: Database, competitionId: string) => {
   expect(rows).toHaveLength(1);
   return rows[0]!;
 };
-
-const wibMidnightOf = (date: string): Date => new Date(`${date}T00:00:00+07:00`);
 
 describe.skipIf(skipWithoutDatabase)(
   "the not-stated flags of a repost cabang (real database)",
@@ -2015,10 +2071,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(await topicRowsOfCabang(tx, markedCabang.id)).toHaveLength(0);
         expect(refused.status).toBe(400);
         expect(refused.body.error.code).toBe("repost_publish_incomplete");
-        expect(refused.body.error.details.fields).toEqual([
-          "categories.0.audience",
-          "categories.0.topics",
-        ]);
+        expect(refused.body.error.details.fields).toEqual(["categories.0.audience"]);
         expect((await rowOf(tx, unmarkedId)).status).toBe("draft");
       });
     });
@@ -2030,10 +2083,10 @@ describe.skipIf(skipWithoutDatabase)(
           categories: [completeCabang({ audience: [], audienceNotStated: true })],
         });
         const topicsOnlyId = await createCompleteDraft(tx, {
-          categories: [completeCabang({ topics: [], topicsNotStated: true })],
+          categories: [completeCabang({ topics: [] })],
         });
         const topicFlagForAudienceId = await createCompleteDraft(tx, {
-          categories: [completeCabang({ audience: [], topics: [], topicsNotStated: true })],
+          categories: [completeCabang({ audience: [], topics: [] })],
         });
         const audienceFlagForTopicsId = await createCompleteDraft(tx, {
           categories: [completeCabang({ audience: [], topics: [], audienceNotStated: true })],
@@ -2042,27 +2095,23 @@ describe.skipIf(skipWithoutDatabase)(
         expect((await publishRepost(audienceOnlyId)).status).toBe(200);
         expect((await publishRepost(topicsOnlyId)).status).toBe(200);
         const missingAudience = await publishRepost(topicFlagForAudienceId);
-        const missingTopics = await publishRepost(audienceFlagForTopicsId);
+        const unflaggedTopics = await publishRepost(audienceFlagForTopicsId);
 
         expect(missingAudience.status).toBe(400);
         expect(missingAudience.body.error.details.fields).toEqual(["categories.0.audience"]);
         expect((await rowOf(tx, topicFlagForAudienceId)).status).toBe("draft");
-        expect(missingTopics.status).toBe(400);
-        expect(missingTopics.body.error.details.fields).toEqual(["categories.0.topics"]);
-        expect((await rowOf(tx, audienceFlagForTopicsId)).status).toBe("draft");
+        expect(unflaggedTopics.status).toBe(200);
+        expect((await rowOf(tx, audienceFlagForTopicsId)).status).toBe("published");
       });
     });
 
-    it("refuses a not-stated flag beside a picked audience or topic and changes nothing, and saves a flag alone", async () => {
+    it("refuses a not-stated flag beside a picked audience and changes nothing, and saves a flag alone", async () => {
       await inRollback(async (tx) => {
         await stageStaff(tx);
         const competitionId = await createCompleteDraft(tx);
 
         const besideAudience = await patchRepost(competitionId, {
           categories: [completeCabang({ audienceNotStated: true })],
-        });
-        const besideTopics = await patchRepost(competitionId, {
-          categories: [completeCabang({ topicsNotStated: true })],
         });
 
         const untouched = await onlyCabangOf(tx, competitionId);
@@ -2072,12 +2121,6 @@ describe.skipIf(skipWithoutDatabase)(
           "Pilih audiens atau Tidak disebut, bukan keduanya.",
         );
         expect(besideAudience.body.error.details.fields).toEqual(["categories.0.audience"]);
-        expect(besideTopics.status).toBe(400);
-        expect(besideTopics.body.error.code).toBe("repost_invalid_value");
-        expect(besideTopics.body.error.message).toBe(
-          "Pilih topik atau Tidak disebut, bukan keduanya.",
-        );
-        expect(besideTopics.body.error.details.fields).toEqual(["categories.0.topics"]);
         expect(untouched.audience).toEqual(["umum"]);
         expect(untouched.audienceNotStated).toBe(false);
         expect(untouched.topicsNotStated).toBe(false);
@@ -2095,7 +2138,7 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("refuses a not-stated flag that is not true or false, and reads a missing one as false", async () => {
+    it("refuses an audience flag that is not true or false, and reads a missing one as false", async () => {
       await inRollback(async (tx) => {
         await stageStaff(tx);
         const competitionId = await createCompleteDraft(tx);
@@ -2103,18 +2146,12 @@ describe.skipIf(skipWithoutDatabase)(
         const audienceFlagText = await patchRepost(competitionId, {
           categories: [completeCabang({ audience: [], audienceNotStated: "ya" })],
         });
-        const topicsFlagNull = await patchRepost(competitionId, {
-          categories: [completeCabang({ topics: [], topicsNotStated: null })],
-        });
 
         const untouched = await onlyCabangOf(tx, competitionId);
         expect(audienceFlagText.status).toBe(400);
         expect(audienceFlagText.body.error.code).toBe("repost_invalid_value");
         expect(audienceFlagText.body.error.message).toBe("Audiens tidak valid.");
         expect(audienceFlagText.body.error.details.fields).toEqual(["categories.0.audience"]);
-        expect(topicsFlagNull.status).toBe(400);
-        expect(topicsFlagNull.body.error.message).toBe("Topik tidak valid.");
-        expect(topicsFlagNull.body.error.details.fields).toEqual(["categories.0.topics"]);
         expect(untouched.audienceNotStated).toBe(false);
         expect(untouched.topicsNotStated).toBe(false);
 
@@ -2137,9 +2174,8 @@ describe.skipIf(skipWithoutDatabase)(
     it("records no cabang change when a not-stated cabang is saved again unchanged", async () => {
       await inRollback(async (tx) => {
         await stageStaff(tx);
-        const competitionId = await createCompleteDraft(tx, {
-          categories: [completeCabang(NOT_STATED_CABANG)],
-        });
+        const notStated = completeCabang(NOT_STATED_CABANG);
+        const competitionId = await createCompleteDraft(tx, { categories: [notStated] });
         const cabangChangesOf = async (): Promise<Record<string, unknown>[]> => {
           const updates = await auditRowsOf(tx, competitionId, REPOST_AUDIT_EVENTS.updated);
           return updates
@@ -2147,11 +2183,12 @@ describe.skipIf(skipWithoutDatabase)(
             .filter((entry) => "cabang" in entry);
         };
 
-        await patchRepost(competitionId, { categories: [completeCabang(NOT_STATED_CABANG)] });
-        await patchRepost(competitionId, { categories: [completeCabang(NOT_STATED_CABANG)] });
+        await patchRepost(competitionId, { categories: [notStated] });
+        await patchRepost(competitionId, { categories: [notStated] });
         expect(await cabangChangesOf()).toEqual([]);
 
-        await patchRepost(competitionId, { categories: [completeCabang()] });
+        const stated = completeCabang({ registrationUrl: notStated.registrationUrl });
+        await patchRepost(competitionId, { categories: [stated] });
         expect(await cabangChangesOf()).toEqual([
           expect.objectContaining({ cabang: { before: 1, after: 1 } }),
         ]);
@@ -2169,10 +2206,8 @@ describe.skipIf(skipWithoutDatabase)(
         expect(refused.status).toBe(400);
         expect(refused.body.error.code).toBe("repost_publish_incomplete");
         expect(refused.body.error.details.fields).toEqual([
-          "sourcePlatform",
-          "sourceAccount",
-          "originalPostUrl",
           "title",
+          "organizerDisplayName",
           "registrationUrl",
           "categories",
         ]);
@@ -2180,160 +2215,6 @@ describe.skipIf(skipWithoutDatabase)(
     });
   },
 );
-
-describe.skipIf(skipWithoutDatabase)("the awards date of a repost (real database)", () => {
-  it("stores the awards date at the start of its WIB day and clears it with null", async () => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const competitionId = await createCompleteDraft(tx, { awardingDate: futureDate(31) });
-
-      expect((await rowOf(tx, competitionId)).awardingAt).toEqual(wibMidnightOf(futureDate(31)));
-
-      const cleared = await patchRepost(competitionId, { awardingDate: null });
-
-      expect(cleared.status).toBe(200);
-      expect((await rowOf(tx, competitionId)).awardingAt).toBeNull();
-    });
-  });
-
-  it("refuses an awards date before the result announcement, the event end or the close, and saves one on the same day", async () => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const competitionId = await createCompleteDraft(tx, {
-        resultAnnouncementDate: futureDate(30),
-        eventEndDate: futureDate(28),
-        awardingDate: futureDate(31),
-      });
-      const created = await rowOf(tx, competitionId);
-
-      const beforeResult = await patchRepost(competitionId, { awardingDate: futureDate(29) });
-      const beforeEventEnd = await patchRepost(competitionId, {
-        resultAnnouncementDate: null,
-        awardingDate: futureDate(27),
-      });
-      const beforeClose = await patchRepost(competitionId, {
-        resultAnnouncementDate: null,
-        eventEndDate: null,
-        awardingDate: futureDate(19),
-      });
-
-      expect(beforeResult.status).toBe(400);
-      expect(beforeResult.body.error.code).toBe("repost_invalid_value");
-      expect(beforeResult.body.error.message).toBe(
-        "Penganugerahan harus pada atau setelah pengumuman hasil.",
-      );
-      expect(beforeResult.body.error.details.fields).toEqual(["awardingDate"]);
-      expect(beforeEventEnd.status).toBe(400);
-      expect(beforeEventEnd.body.error.message).toBe(
-        "Penganugerahan harus pada atau setelah acara selesai.",
-      );
-      expect(beforeEventEnd.body.error.details.fields).toEqual(["awardingDate"]);
-      expect(beforeClose.status).toBe(400);
-      expect(beforeClose.body.error.message).toBe(
-        "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
-      );
-      expect(beforeClose.body.error.details.fields).toEqual(["awardingDate"]);
-      const unchanged = await rowOf(tx, competitionId);
-      expect(unchanged.awardingAt).toEqual(wibMidnightOf(futureDate(31)));
-      expect(unchanged.resultAnnouncementAt).toEqual(created.resultAnnouncementAt);
-      expect(unchanged.eventEndAt).toEqual(created.eventEndAt);
-
-      const onResultDay = await patchRepost(competitionId, { awardingDate: futureDate(30) });
-      const onEventEndDay = await patchRepost(competitionId, {
-        resultAnnouncementDate: null,
-        awardingDate: futureDate(28),
-      });
-      const onCloseDay = await patchRepost(competitionId, {
-        resultAnnouncementDate: null,
-        eventEndDate: null,
-        awardingDate: futureDate(20),
-      });
-
-      expect(onResultDay.status).toBe(200);
-      expect(onEventEndDay.status).toBe(200);
-      expect(onCloseDay.status).toBe(200);
-      expect((await rowOf(tx, competitionId)).awardingAt).toEqual(wibMidnightOf(futureDate(20)));
-    });
-  });
-
-  it("refuses an awards date before the event start, or an event start moved past it, and saves both on the same day", async () => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const competitionId = await createCompleteDraft(tx, {
-        eventStartDate: futureDate(26),
-        awardingDate: futureDate(31),
-      });
-      const created = await rowOf(tx, competitionId);
-
-      const beforeStart = await patchRepost(competitionId, { awardingDate: futureDate(25) });
-      const startPastAwards = await patchRepost(competitionId, { eventStartDate: futureDate(32) });
-
-      expect(beforeStart.status).toBe(400);
-      expect(beforeStart.body.error.code).toBe("repost_invalid_value");
-      expect(beforeStart.body.error.message).toBe(
-        "Penganugerahan harus pada atau setelah acara mulai.",
-      );
-      expect(beforeStart.body.error.details.fields).toEqual(["awardingDate"]);
-      expect(startPastAwards.status).toBe(400);
-      expect(startPastAwards.body.error.message).toBe(
-        "Penganugerahan harus pada atau setelah acara mulai.",
-      );
-      expect(startPastAwards.body.error.details.fields).toEqual(["awardingDate"]);
-      const unchanged = await rowOf(tx, competitionId);
-      expect(unchanged.awardingAt).toEqual(wibMidnightOf(futureDate(31)));
-      expect(unchanged.eventStartAt).toEqual(created.eventStartAt);
-
-      const onStartDay = await patchRepost(competitionId, { awardingDate: futureDate(26) });
-
-      expect(onStartDay.status).toBe(200);
-      expect((await rowOf(tx, competitionId)).awardingAt).toEqual(wibMidnightOf(futureDate(26)));
-
-      const movedTogether = await patchRepost(competitionId, {
-        eventStartDate: futureDate(32),
-        awardingDate: futureDate(32),
-      });
-
-      expect(movedTogether.status).toBe(200);
-      const moved = await rowOf(tx, competitionId);
-      expect(moved.eventStartAt).toEqual(wibMidnightOf(futureDate(32)));
-      expect(moved.awardingAt).toEqual(wibMidnightOf(futureDate(32)));
-    });
-  });
-
-  it("refuses a save that moves the only cabang close past the stored awards date and keeps the close", async () => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const competitionId = await createCompleteDraft(tx, { awardingDate: futureDate(25) });
-      const before = await rowOf(tx, competitionId);
-      const cabangBefore = await onlyCabangOf(tx, competitionId);
-      const laterCabang = completeCabang({ registrationEnd: { date: futureDate(30), time: null } });
-
-      const refused = await patchRepost(competitionId, { categories: [laterCabang] });
-
-      expect(refused.status).toBe(400);
-      expect(refused.body.error.message).toBe(
-        "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
-      );
-      expect(refused.body.error.details.fields).toEqual(["awardingDate"]);
-      const after = await rowOf(tx, competitionId);
-      const cabangAfter = await onlyCabangOf(tx, competitionId);
-      expect(after.registrationEndAt).toEqual(before.registrationEndAt);
-      expect(after.awardingAt).toEqual(before.awardingAt);
-      expect(cabangAfter.registrationEndAt).toEqual(cabangBefore.registrationEndAt);
-
-      const moved = await patchRepost(competitionId, {
-        awardingDate: futureDate(30),
-        categories: [laterCabang],
-      });
-
-      expect(moved.status).toBe(200);
-      const savedCabang = await onlyCabangOf(tx, competitionId);
-      expect((await rowOf(tx, competitionId)).registrationEndAt).toEqual(
-        savedCabang.registrationEndAt,
-      );
-    });
-  });
-});
 
 // ── The search request ───────────────────────────────────────────────────────────────────────
 
@@ -2356,7 +2237,12 @@ const SEARCH_WRITES = [
     needsDraft: false,
     action: "upsert",
     send: (id: string) =>
-      patchRoute(jsonRequest("PATCH", { description: "Deskripsi baru." }), paramsOf(id)),
+      patchRoute(
+        jsonRequest("PATCH", {
+          categories: [completeCabang({ description: "Deskripsi baru." })],
+        }),
+        paramsOf(id),
+      ),
   },
   {
     name: "a staff publish",

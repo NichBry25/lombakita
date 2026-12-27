@@ -107,18 +107,20 @@ describe("readingOfOpenCabang", () => {
     });
     const read = readOf(answerOf([closedCabang, openCabang]));
 
-    const { proposal } = readingOfOpenCabang(read, NOW);
+    const { proposal } = readingOfOpenCabang(read, NOW).reading;
 
-    expect(read.reading.proposal.registrationUrl).toBe("https://a.example/daftar");
-    expect(proposal.registrationUrl).toBe("https://b.example/daftar");
-    expect(proposal.guidebookUrl).toBe("https://b.example/panduan");
+    expect(read.reading.proposal.categories?.[0]?.registrationUrl).toBe("https://a.example/daftar");
     expect(proposal.contacts?.map((contact) => contact.name)).toEqual(["Panitia B"]);
-    expect(proposal.location).toBe("offline");
-    expect(proposal.locationCity).toBe("Surabaya");
-    expect(proposal.registrationStartDate).toBe("2026-11-02");
-    expect(proposal.eventStartDate).toBe("2027-01-15");
-    expect(proposal.eventEndDate).toBe("2027-01-16");
-    expect(proposal.resultAnnouncementDate).toBe("2027-01-25");
+    expect(proposal.categories?.[0]).toMatchObject({
+      registrationUrl: "https://b.example/daftar",
+      guidebookUrl: "https://b.example/panduan",
+      location: "offline",
+      locationCity: "Surabaya",
+      registrationStartDate: "2026-11-02",
+      eventStartDate: "2027-01-15",
+      eventEndDate: "2027-01-16",
+      resultAnnouncementDate: "2027-01-25",
+    });
     expect(titlesOf(proposal)).toEqual(["Cabang B"]);
   });
 
@@ -141,7 +143,7 @@ describe("readingOfOpenCabang", () => {
     );
     const read = readOf(answer);
 
-    const { proposal, checks } = readingOfOpenCabang(read, NOW);
+    const { proposal, checks } = readingOfOpenCabang(read, NOW).reading;
 
     expect(labelsOf(read.reading.checks)).toEqual(
       expect.arrayContaining(["Cabang A", "Esai", "Cabang B", "Poster"]),
@@ -163,7 +165,7 @@ describe("readingOfOpenCabang", () => {
       ["differ | fee | Lomba Entah | poster: 40000 ; caption: 45000"],
     );
 
-    const { checks } = readingOfOpenCabang(readOf(answer), NOW);
+    const { checks } = readingOfOpenCabang(readOf(answer), NOW).reading;
 
     expect(labelsOf(checks)).toEqual(["Lomba Entah"]);
   });
@@ -180,7 +182,7 @@ describe("readingOfOpenCabang", () => {
     );
     const read = readOf(answer);
 
-    const { proposal, checks } = readingOfOpenCabang(read, NOW);
+    const { proposal, checks } = readingOfOpenCabang(read, NOW).reading;
 
     expect(read.reading.proposal.categories?.[1]?.feeState).toBeNull();
     expect(checks.filter((check) => check.field === "fee")).toEqual([]);
@@ -195,7 +197,7 @@ describe("readingOfOpenCabang", () => {
       ["differ | registration_close | Cabang A | poster: 2026-12-02 ; caption: 2026-12-20"],
     );
 
-    const { proposal, checks } = readingOfOpenCabang(readOf(answer), NOW);
+    const { proposal, checks } = readingOfOpenCabang(readOf(answer), NOW).reading;
 
     expect(titlesOf(proposal)).toEqual(["Cabang B"]);
     expect(checks).toEqual([]);
@@ -204,15 +206,23 @@ describe("readingOfOpenCabang", () => {
   it("a poster close for closed cabang of one name leaves the open cabang open", () => {
     const answer = answerOf(
       [
-        cabangOf("Esai", { ...closedOn1December, description: "Esai untuk SMA" }),
-        cabangOf("Esai", { ...closedOn1December, description: "Esai untuk mahasiswa" }),
+        cabangOf("Esai", {
+          ...closedOn1December,
+          description: "Esai untuk SMA",
+          audience: ["sma"],
+        }),
+        cabangOf("Esai", {
+          ...closedOn1December,
+          description: "Esai untuk mahasiswa",
+          audience: ["mahasiswa"],
+        }),
         cabangOf("Poster"),
       ],
       ["differ | registration_close | Esai | poster: 2026-12-01 ; caption: 2026-12-02"],
     );
     const read = readOf(answer);
 
-    const result = readingOfOpenCabang(read, NOW);
+    const result = readingOfOpenCabang(read, NOW).reading;
 
     expect(skipReasonOf(withPosterValuesAsDefault(read.reading), NOW)).toBe("closed");
     expect(titlesOf(result.proposal)).toEqual(["Poster"]);
@@ -226,7 +236,7 @@ describe("readingOfOpenCabang", () => {
     ]);
     const read = readOf(answer);
 
-    const { proposal, checks } = readingOfOpenCabang(read, NOW);
+    const { proposal, checks } = readingOfOpenCabang(read, NOW).reading;
 
     expect(read.reading.checks.map((check) => check.field)).toContain("competition_title");
     expect(titlesOf(proposal)).toEqual([EVENT_NAME]);
@@ -240,7 +250,7 @@ describe("readingOfOpenCabang", () => {
       cabangOf("Cabang C", { registration_close: NOT_PRINTED }),
     ]);
 
-    const { proposal } = readingOfOpenCabang(readOf(answer), NOW);
+    const { proposal } = readingOfOpenCabang(readOf(answer), NOW).reading;
 
     expect(titlesOf(proposal)).toEqual(["Cabang B", "Cabang C"]);
   });
@@ -260,10 +270,26 @@ describe("readingOfOpenCabang", () => {
     );
     const noCabang = readOf(answerOf([]));
 
-    expect(readingOfOpenCabang(everyClosed, NOW)).toBe(everyClosed.reading);
-    expect(readingOfOpenCabang(noneClosed, NOW)).toBe(noneClosed.reading);
-    expect(readingOfOpenCabang(noCabang, NOW)).toBe(noCabang.reading);
+    expect(readingOfOpenCabang(everyClosed, NOW).reading).toBe(everyClosed.reading);
+    expect(readingOfOpenCabang(noneClosed, NOW).reading).toBe(noneClosed.reading);
+    expect(readingOfOpenCabang(noCabang, NOW).reading).toBe(noCabang.reading);
     expect(skipReasonOf(everyClosed.reading.proposal, NOW)).toBe("closed");
+  });
+
+  it("drops an open now line that names only a closed cabang", () => {
+    const lineForA = "open_now | registration_open | Cabang A |";
+    const lineForB = "open_now | registration_open | Cabang B |";
+    const answer = answerOf(
+      [cabangOf("Cabang A", closedOn1December), cabangOf("Cabang B")],
+      [lineForA, lineForB],
+    );
+    const before = structuredClone(answer);
+
+    const result = readingOfOpenCabang(readOf(answer), NOW);
+
+    expect(result.answer).toMatchObject({ reading_checks: [lineForB] });
+    expect(result.answer).toMatchObject({ cabang: [{ competition_title: "Cabang B" }] });
+    expect(answer).toEqual(before);
   });
 
   it("does not change the answer", () => {

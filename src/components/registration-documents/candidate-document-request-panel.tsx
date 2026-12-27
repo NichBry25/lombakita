@@ -19,6 +19,7 @@ import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { formatWib } from "@/lib/dates/date-format";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import {
   CANDIDATE_PAYMENT_WORDS,
   type CandidatePaymentWords,
@@ -106,11 +107,12 @@ const refusalMessage = async (
   response: Response,
   surfaceCopy: SurfaceCopy,
   fallback: string,
+  language: AppLanguage,
 ): Promise<string> => {
   const payload = (await response.json().catch(() => null)) as {
     error?: { code?: string };
   } | null;
-  return errorMessageFor(payload?.error?.code, surfaceCopy, fallback);
+  return errorMessageFor(payload?.error?.code, surfaceCopy, fallback, language);
 };
 
 // Uploading and removing are both possible only while the request is open. Once a verdict lands
@@ -267,6 +269,7 @@ function DocumentRequestRows({
             presign,
             uploadUrlErrorCopyOf(words, sendingWords),
             sendingWords.uploadAddressFailed,
+            language,
           ),
         });
         return;
@@ -303,6 +306,7 @@ function DocumentRequestRows({
             finalize,
             finalizeErrorCopyOf(words, sendingWords),
             words.saveFailed,
+            language,
           ),
         });
         return;
@@ -334,6 +338,7 @@ function DocumentRequestRows({
             response,
             documentFileErrorCopyOf(words, sendingWords),
             words.openFileFailed,
+            language,
           ),
         });
         return;
@@ -363,6 +368,7 @@ function DocumentRequestRows({
             response,
             deleteErrorCopyOf(words, sendingWords),
             words.deleteFailed,
+            language,
           ),
         });
         return;

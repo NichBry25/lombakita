@@ -17,8 +17,9 @@ import {
   focusFirstInvalidField,
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
 import { addressInLanguage } from "@/lib/language/english-address";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import {
   COMPETITION_REPORT_REASONS,
@@ -143,6 +144,8 @@ export function ReportCompetitionButton({
   const { addToast } = useToast();
   const { openModal } = useModal();
   const words = useWords(COMPETITION_REQUEST_WORDS).report;
+  const language = useLanguage();
+  const { requestNotSent } = useWords(SHARED_REFUSAL_WORDS);
   const [reported, setReported] = useState(initialReported);
 
   const sendReport = async (input: ReportInput): Promise<ModalOutcome> => {
@@ -160,13 +163,13 @@ export function ReportCompetitionButton({
         const code = await readErrorCode(response);
         if (code === "report_already_sent") setReported(true);
         const errorCopy = reportErrorCopyOf(words);
-        return { ok: false, message: errorMessageFor(code, errorCopy, words.sendFailed) };
+        return { ok: false, message: errorMessageFor(code, errorCopy, words.sendFailed, language) };
       }
       setReported(true);
       addToast({ type: "success", message: words.sent });
       return { ok: true };
     } catch {
-      return { ok: false, message: NETWORK_ERROR_MESSAGE };
+      return { ok: false, message: requestNotSent };
     }
   };
 

@@ -362,8 +362,6 @@ const lombaFields = (overrides: Body = {}): Body => ({
   sourcePlatform: "instagram",
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
   contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Ketua" }],
   categories: [
     {
@@ -373,6 +371,8 @@ const lombaFields = (overrides: Body = {}): Body => ({
       mode: "individual",
       feeState: "free",
       topics: ["olympiad"],
+      registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+      location: "online",
     },
   ],
   ...overrides,
@@ -480,6 +480,38 @@ const deleteAccount = (tx: Database, operator: SeededUser, target: SeededUser) =
     } as unknown as Parameters<typeof deidentifyAccount>[3],
   );
 
+// Planted directly: a guidebook file and the pointer a save writes. No takedown case here uploads one.
+const plantNamedGuidebookFile = async (tx: Database, competitionId: string): Promise<string> => {
+  const [file] = await tx
+    .insert(schema.repostGuidebookFiles)
+    .values({
+      competitionId,
+      r2Key: `repost-guidebooks/${competitionId}/panduan.pdf`,
+      fileName: "panduan.pdf",
+      contentType: "application/pdf",
+      byteSize: 1000,
+    })
+    .returning({ id: schema.repostGuidebookFiles.id });
+  if (!file) throw new Error("No file row");
+  await tx
+    .update(schema.competitionCategories)
+    .set({ guidebookFileId: file.id })
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
+  return file.id;
+};
+
+const guidebookHoldingsOf = async (tx: Database, competitionId: string) => {
+  const files = await tx
+    .select({ id: schema.repostGuidebookFiles.id })
+    .from(schema.repostGuidebookFiles)
+    .where(eq(schema.repostGuidebookFiles.competitionId, competitionId));
+  const cabang = await tx
+    .select({ fileId: schema.competitionCategories.guidebookFileId })
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
+  return { fileIds: files.map((row) => row.id), namedIds: cabang.map((row) => row.fileId) };
+};
+
 const describeDb = describe.skipIf(skipWithoutDatabase);
 
 describeDb("the de-identification of a claimant (real database)", () => {
@@ -558,6 +590,24 @@ describeDb("the de-identification of a sole owner (real database)", () => {
       };
       expect(counters.rowsScrubbed.competitions_reposts_taken_down).toBe(1);
       expect(counters.rowsDeleted.competition_contacts).toBe(1);
+    });
+  });
+
+  it("keeps the guidebook file of a repost it takes down", async () => {
+    await inRollback(async (tx) => {
+      const operator = await seedUser(tx, "operator", { role: "platform_ops" });
+      const owner = await seedUser(tx, "pemilik", { isElevated: true });
+      const workspace = await seedWorkspaceOwnedBy(tx, [owner]);
+      const repostId = await createWorkspaceRepost(owner, workspace);
+      const fileId = await plantNamedGuidebookFile(tx, repostId);
+
+      await deleteAccount(tx, operator, owner);
+
+      expect((await rowOf(tx, repostId)).takenDownAt).not.toBeNull();
+      expect(await guidebookHoldingsOf(tx, repostId)).toEqual({
+        fileIds: [fileId],
+        namedIds: [fileId],
+      });
     });
   });
 

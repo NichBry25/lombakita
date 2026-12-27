@@ -1,14 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Icon } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
 import {
   COMPETITION_ACTION_WORDS,
   type HelpfulWords,
 } from "@/lib/language/words/competition-action-words";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
 const upvoteErrorCopyOf = (words: HelpfulWords): Partial<Record<string, string>> => ({
@@ -58,6 +60,8 @@ function UpvoteToggle({
 }: UpvoteToggleProps) {
   const { addToast } = useToast();
   const words = useWords(COMPETITION_ACTION_WORDS).helpful;
+  const language = useLanguage();
+  const { requestNotSent } = useWords(SHARED_REFUSAL_WORDS);
   const [upvoted, setUpvoted] = useState(upvotedByMe);
   const [count, setCount] = useState(upvoteCount);
   const [isSaving, setIsSaving] = useState(false);
@@ -91,12 +95,13 @@ function UpvoteToggle({
             payload?.error?.code,
             upvoteErrorCopyOf(words),
             words.saveFailed,
+            language,
           ),
         });
       }
     } catch {
       undo();
-      addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
+      addToast({ type: "error", message: requestNotSent });
     } finally {
       setIsSaving(false);
     }

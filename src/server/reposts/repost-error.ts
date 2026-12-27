@@ -1,14 +1,17 @@
 import { NextResponse } from "next/server";
+import type { RepostValueReason } from "@/lib/language/words/repost-value-words";
 
 export type RepostErrorCode =
   | "repost_not_found"
   | "forbidden"
   | "repost_claimed"
   | "repost_invalid_value"
+  | "repost_page_outdated"
   | "repost_publish_incomplete"
   | "repost_registration_closed"
   | "repost_link_exists"
   | "repost_link_removed"
+  | "repost_cabang_link_required"
   | "repost_not_draft"
   | "repost_not_published"
   | "repost_already_taken_down"
@@ -38,6 +41,7 @@ export type RepostErrorCode =
   | "repost_claim_document_not_found"
   | "repost_claim_restore_first"
   | "repost_claim_takedown_final"
+  | "repost_guidebook_file_not_found"
   | "repost_reading_unavailable"
   | "repost_reading_nothing_to_read"
   | "repost_reading_rate_limited"
@@ -46,10 +50,16 @@ export type RepostErrorCode =
   | "repost_reading_failed"
   | "repost_reading_timeout";
 
+// Why a link that a taken down repost holds cannot be used again.
+export type RepostLinkRemovalReason = "organizer_request" | "open_request" | "claimed" | "staff";
+
 export type RepostErrorDetails = {
   fields?: string[];
   // The public address of the listing that already holds the link, when it is live.
   listingPath?: string;
+  // Why a value or a removed link was refused, and the limit the sentence of a value names.
+  reason?: RepostValueReason["reason"] | RepostLinkRemovalReason;
+  limit?: number;
 };
 
 export class RepostError extends Error {
@@ -82,5 +92,26 @@ export const toRepostErrorResponse = (error: RepostError): NextResponse =>
     },
   );
 
-export const invalidRepostValue = (field: string, message: string): RepostError =>
-  new RepostError("repost_invalid_value", 400, message, { fields: [field] });
+export const invalidRepostValue = (
+  field: string,
+  message: string,
+  reason?: RepostValueReason,
+): RepostError =>
+  new RepostError("repost_invalid_value", 400, message, { fields: [field], ...reason });
+
+/** The same refusal with the reason a page words it by. */
+export const withRefusalReason = (refusal: RepostError, reason: RepostValueReason): RepostError =>
+  new RepostError(
+    refusal.code,
+    refusal.httpStatus,
+    refusal.message,
+    { ...refusal.details, ...reason },
+    refusal.retryAfterSeconds,
+  );
+
+export const OUTDATED_PAGE_MESSAGE =
+  "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.";
+
+/** The refusal of a request that only a page opened before a change of the request shape sends. */
+export const outdatedPageError = (): RepostError =>
+  new RepostError("repost_page_outdated", 400, OUTDATED_PAGE_MESSAGE, { fields: ["body"] });

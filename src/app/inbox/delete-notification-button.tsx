@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { IconButton } from "@/components/ui";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -26,6 +27,7 @@ export function DeleteNotificationButton({
 }) {
   const router = useRouter();
   const { addToast } = useToast();
+  const language = useLanguage();
   const inboxWords = useWords(INBOX_WORDS);
   const refusalWords = useWords(COMPETITION_REFUSAL_WORDS);
   const words = inboxWords.notificationButtons;
@@ -45,6 +47,7 @@ export function DeleteNotificationButton({
             code,
             deleteNotificationErrorCopyOf(inboxWords.refusals),
             words.deleteFailed,
+            language,
           ),
         });
         setPending(false);

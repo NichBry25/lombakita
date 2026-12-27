@@ -2,6 +2,9 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  MCP_CLAUDE_ALERT,
+  MCP_CLAUDE_CALL_LIMIT,
+  MCP_CLAUDE_HALF_LIMIT,
   PUBLIC_COMPETITION_READ_IP_LIMIT,
   REPOST_READING_ACCOUNT_DAY_LIMIT,
   REPOST_READING_ACCOUNT_HOUR_LIMIT,
@@ -20,5 +23,21 @@ describe("the repost reader limits", () => {
     expect(REPOST_READING_ACCOUNT_HOUR_LIMIT.limit).toBe(10);
     expect(REPOST_READING_ACCOUNT_DAY_LIMIT.limit).toBe(50);
     expect(REPOST_READING_PLATFORM_DAY_LIMIT.limit).toBe(10000);
+  });
+});
+
+describe("the MCP call limits", () => {
+  it("all Claude callers share 3000 calls in 60 seconds, with one alert an hour above 1500", () => {
+    expect(MCP_CLAUDE_CALL_LIMIT).toEqual({
+      limit: 3000,
+      windowSeconds: 60,
+      keyPrefix: "rl:mcp-claude:",
+    });
+    expect(MCP_CLAUDE_HALF_LIMIT).toEqual({
+      limit: 1500,
+      windowSeconds: 60,
+      keyPrefix: "rl:mcp-claude-half:",
+    });
+    expect(MCP_CLAUDE_ALERT).toEqual({ windowSeconds: 3600, keyPrefix: "mcp-claude-alert:" });
   });
 });

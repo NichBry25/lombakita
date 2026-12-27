@@ -1,4 +1,7 @@
-import { FEE_RULE_START_TOO_EARLY_MESSAGE } from "@/lib/finance/fee-rule-start";
+import {
+  FEE_RULE_NOTICE_DAYS,
+  FEE_RULE_START_TOO_EARLY_MESSAGE,
+} from "@/lib/finance/fee-rule-start";
 import type { FeeRuleErrorCode } from "@/server/finance/fee-rule-service";
 import type { WordsByLanguage } from "../words";
 import { REPOST_REFUSAL_WORDS } from "./repost-refusal-words";
@@ -22,6 +25,13 @@ type OperatorRefusalCode =
   | "operator_actor_not_platform_ops"
   | "operator_actor_suspended"
   | "operator_actor_conflicted";
+
+type CancelRefusalCode = CodeOfService<
+  "fee_rule_cancel_exposes_rule" | "fee_rule_cancel_too_late" | "fee_rule_not_cancellable"
+>;
+
+// The rule a refused cancellation names, with its terms and start already worded.
+type NamedFeeRule = { scope: "global" | "institution"; terms: string; start: string };
 
 // The finance page of platform fee rules: its tables, the form of a new rule and the cancellation.
 type FeeRuleWords = {
@@ -51,6 +61,10 @@ type FeeRuleWords = {
     takesEntirePaymentWarning: string;
     preview: (saleAmount: string, platformAmount: string, institutionAmount: string) => string;
     refusals: Record<SaveRefusalCode, string>;
+    // A start that is too early, naming the first start the server allows now.
+    startTooEarly: (earliestStart: string) => string;
+    // The same refusal from an answer without that start.
+    startTooEarlyUndated: (serverSentence: string) => string;
     operatorRefusals: Record<OperatorRefusalCode, string>;
     fallback: string;
     saved: string;
@@ -64,6 +78,9 @@ type FeeRuleWords = {
     cancelled: string;
     fallback: string;
     networkFailed: string;
+    // The server writes its sentence in Indonesian only.
+    refusals: Record<CancelRefusalCode, (serverSentence: string) => string>;
+    exposesRule: (rule: NamedFeeRule) => string;
   };
   tables: {
     sorts: { newest: string; oldest: string; rateHigh: string; rateLow: string };
@@ -102,6 +119,8 @@ type FeeRuleWords = {
     emptyDescription: string;
   };
 };
+
+const START_TOO_EARLY_EN = `A new fee rule starts no earlier than ${FEE_RULE_NOTICE_DAYS} days after you save it, so that organizers have time to approve it.`;
 
 export const FEE_RULE_WORDS: WordsByLanguage<FeeRuleWords> = {
   id: {
@@ -146,6 +165,9 @@ export const FEE_RULE_WORDS: WordsByLanguage<FeeRuleWords> = {
         fee_rule_currency_unsupported: "Mata uang ini belum didukung.",
         fee_rule_institution_not_found: "Institusi tidak ditemukan. Periksa kembali ID institusi.",
       },
+      startTooEarly: (earliestStart) =>
+        `${FEE_RULE_START_TOO_EARLY_MESSAGE} Paling cepat sekarang ${earliestStart}.`,
+      startTooEarlyUndated: (serverSentence) => serverSentence,
       operatorRefusals: {
         operator_actor_not_found: REPOST_REFUSAL_WORDS.id.refusals.operator_actor_not_found,
         operator_actor_not_platform_ops:
@@ -167,6 +189,15 @@ export const FEE_RULE_WORDS: WordsByLanguage<FeeRuleWords> = {
       cancelled: "Aturan dibatalkan.",
       fallback: "Aturan gagal dibatalkan. Coba lagi.",
       networkFailed: "Terjadi kesalahan jaringan.",
+      refusals: {
+        fee_rule_cancel_exposes_rule: (serverSentence) => serverSentence,
+        fee_rule_cancel_too_late: (serverSentence) => serverSentence,
+        fee_rule_not_cancellable: (serverSentence) => serverSentence,
+      },
+      exposesRule: ({ scope, terms, start }) => {
+        const ruleName = scope === "global" ? "global" : "institusi ini";
+        return `Membatalkan aturan ini membuat aturan ${ruleName} ${terms} yang mulai ${start} berlaku untuk institusi ini kurang dari ${FEE_RULE_NOTICE_DAYS} hari setelah pembatalan, sehingga institusi tidak sempat menyetujui.`;
+      },
     },
     tables: {
       sorts: {
@@ -249,10 +280,13 @@ export const FEE_RULE_WORDS: WordsByLanguage<FeeRuleWords> = {
           "The values of the rule are not valid. The rate and every amount must be a whole number of zero or more, the rate cannot be above 10,000 basis points and the minimum fee cannot be above the maximum fee.",
         fee_rule_effective_window_invalid:
           "The start date and time are required, and a new rule has no end date.",
-        fee_rule_start_too_early: FEE_RULE_START_TOO_EARLY_MESSAGE,
+        fee_rule_start_too_early: START_TOO_EARLY_EN,
         fee_rule_currency_unsupported: "This currency is not supported yet.",
         fee_rule_institution_not_found: "Institution not found. Check the institution ID.",
       },
+      startTooEarly: (earliestStart) =>
+        `${START_TOO_EARLY_EN} The earliest start now is ${earliestStart}.`,
+      startTooEarlyUndated: () => START_TOO_EARLY_EN,
       operatorRefusals: {
         operator_actor_not_found: REPOST_REFUSAL_WORDS.en.refusals.operator_actor_not_found,
         operator_actor_not_platform_ops:
@@ -274,6 +308,18 @@ export const FEE_RULE_WORDS: WordsByLanguage<FeeRuleWords> = {
       cancelled: "Rule canceled.",
       fallback: "Could not cancel the rule. Try again.",
       networkFailed: "Something went wrong with the network.",
+      refusals: {
+        fee_rule_cancel_exposes_rule: () =>
+          `Canceling this rule would let another rule take effect for an institution less than ${FEE_RULE_NOTICE_DAYS} days after the cancellation, so the institution has no time to approve it.`,
+        fee_rule_cancel_too_late: () =>
+          "This rule takes effect in less than 1 hour and cannot be canceled.",
+        fee_rule_not_cancellable: () =>
+          "This rule is already in force or has already been canceled.",
+      },
+      exposesRule: ({ scope, terms, start }) => {
+        const ruleName = scope === "global" ? "the global rule" : "the rule of this institution";
+        return `Canceling this rule would let ${ruleName} (${terms}), which starts on ${start}, take effect for this institution less than ${FEE_RULE_NOTICE_DAYS} days after the cancellation, so the institution has no time to approve it.`;
+      },
     },
     tables: {
       sorts: {

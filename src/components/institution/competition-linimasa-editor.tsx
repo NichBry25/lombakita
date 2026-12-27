@@ -366,7 +366,15 @@ const todayIndexOf = (entries: TrackEntry[], now: number): number | null => {
 
 // ---------------------------------------------------------------------------------- Panels
 
-function MainPointPanel({ point, headingId }: { point: ScheduleMainPoint; headingId: string }) {
+function MainPointPanel({
+  point,
+  headingId,
+  isClosed,
+}: {
+  point: ScheduleMainPoint;
+  headingId: string;
+  isClosed?: boolean;
+}) {
   const words = useWords(TIMELINE_EDITOR_WORDS);
   const { required } = useWords(UI_WORDS).fieldMarker;
   const inputId = `linimasa-${point.key}`;
@@ -396,6 +404,7 @@ function MainPointPanel({ point, headingId }: { point: ScheduleMainPoint; headin
           id={inputId}
           type="datetime-local"
           value={point.value}
+          disabled={isClosed}
           onChange={(event) => point.onChange(event.target.value)}
           min={point.min}
           max={point.max}
@@ -613,7 +622,15 @@ export function LinimasaEditorCard({
   };
 
   const panelOf = (point: TrackPoint): ReactNode => {
-    if (point.kind === "main") return <MainPointPanel point={point.point} headingId={headingId} />;
+    if (point.kind === "main") {
+      return (
+        <MainPointPanel
+          point={point.point}
+          headingId={headingId}
+          isClosed={schedule.mainDatesAreClosed}
+        />
+      );
+    }
     if (point.kind === "cabang") {
       return (
         <CabangPointPanel

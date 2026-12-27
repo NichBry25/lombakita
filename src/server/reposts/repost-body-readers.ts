@@ -1,4 +1,5 @@
-import { invalidRepostValue } from "@/server/reposts/repost-error";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
+import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import { cleanRepostLink } from "@/server/reposts/repost-link-key";
 import { isCalendarDate, isClockTime } from "@/server/reposts/repost-wib";
 
@@ -10,6 +11,8 @@ export type FieldRef = { key: string; label: string };
 export type DateAndTime = { date: string; time: string | null };
 
 const MAX_URL_LENGTH = 2048;
+
+const SENTENCES = REPOST_VALUE_WORDS.id;
 
 export const isBody = (value: unknown): value is Body =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -25,10 +28,10 @@ export const readText = (
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus berupa teks.`);
   const trimmed = raw.trim();
   if (trimmed.length > maxLength) {
-    throw invalidRepostValue(
-      ref.key,
-      `${ref.label} terlalu panjang. Maksimal ${maxLength} karakter.`,
-    );
+    throw invalidRepostValue(ref.key, SENTENCES.limited.too_long(ref.label, maxLength), {
+      reason: "too_long",
+      limit: maxLength,
+    });
   }
   return trimmed === "" ? null : trimmed;
 };
@@ -38,15 +41,31 @@ export const readLink = (source: Body, property: string, ref: FieldRef): string 
   if (text === null) return null;
   const link = cleanRepostLink(text);
   if (link === null) {
-    throw invalidRepostValue(ref.key, `${ref.label} harus diawali http:// atau https://.`);
+    throw invalidRepostValue(ref.key, SENTENCES.named.not_a_web_link(ref.label), {
+      reason: "not_a_web_link",
+    });
   }
   return link;
+};
+
+/** The link readLink gives for this text, or null when it refuses it. */
+export const acceptedLinkOf = (text: string): string | null => {
+  try {
+    return readLink({ link: text }, "link", { key: "link", label: "Tautan" });
+  } catch (error) {
+    if (!(error instanceof RepostError)) throw error;
+    return null;
+  }
 };
 
 export const readDate = (source: Body, property: string, ref: FieldRef): string | null => {
   const text = readText(source, property, ref, 10);
   if (text === null) return null;
-  if (!isCalendarDate(text)) throw invalidRepostValue(ref.key, `${ref.label} bukan tanggal valid.`);
+  if (!isCalendarDate(text)) {
+    throw invalidRepostValue(ref.key, SENTENCES.named.not_a_date(ref.label), {
+      reason: "not_a_date",
+    });
+  }
   return text;
 };
 
@@ -59,7 +78,9 @@ export const readWholeNumber = (
   const raw = source[property];
   if (raw === null || raw === undefined || raw === "") return null;
   if (typeof raw !== "number" || !Number.isInteger(raw) || raw < 0 || raw > max) {
-    throw invalidRepostValue(ref.key, `${ref.label} harus berupa bilangan bulat yang valid.`);
+    throw invalidRepostValue(ref.key, SENTENCES.named.not_a_whole_number(ref.label), {
+      reason: "not_a_whole_number",
+    });
   }
   return raw;
 };
@@ -92,7 +113,9 @@ export const readDateAndTime = (
   if (date === null) return null;
   const time = readText(raw, "time", ref, 5);
   if (time !== null && !isClockTime(time)) {
-    throw invalidRepostValue(ref.key, `Jam pada ${ref.label} tidak valid.`);
+    throw invalidRepostValue(ref.key, SENTENCES.named.not_a_time(ref.label), {
+      reason: "not_a_time",
+    });
   }
   return { date, time };
 };

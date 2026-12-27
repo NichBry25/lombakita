@@ -253,6 +253,7 @@ describe("the edit shell when the server refuses a save because the draft is loc
     mount();
     const save = await screen.findByRole("button", { name: "Simpan" });
 
+    fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value: "Deskripsi baru" } });
     fireEvent.click(save);
 
     const dialog = await screen.findByRole("alertdialog");

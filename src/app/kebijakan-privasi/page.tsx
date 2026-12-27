@@ -184,6 +184,7 @@ export default function PrivacyPage() {
             <li>karya yang dikumpulkan peserta pada sebuah lomba;</li>
             <li>dokumen yang diminta penyelenggara pada sebuah lomba;</li>
             <li>dokumen verifikasi institusi dan dokumen verifikasi penyelenggara;</li>
+            <li>buku panduan pada info lomba yang Anda bagikan;</li>
             <li>bukti transfer, termasuk bukti transfer yang pernah Anda kirim sebelumnya.</li>
           </ul>
         </section>
@@ -337,24 +338,26 @@ export default function PrivacyPage() {
             akun.
           </p>
           <p>
-            Jika kami menghapus akun Anda, nama, email, profil, dan semua berkas Anda dihapus, dan
-            akun tidak dapat digunakan untuk masuk lagi. Catatan yang juga menyangkut orang lain
-            tetap disimpan, tetapi tanpa data yang mengidentifikasi Anda: pendaftaran dan hasil
-            lomba, keanggotaan tim, karya yang diunggah anggota tim lain, laporan yang Anda kirim,
-            dan catatan audit keamanan. Catatan keuangan, termasuk bukti transfer, tetap disimpan
-            apa adanya sebagai catatan pembayaran.
+            Jika kami menghapus akun Anda, nama, email, profil, dan berkas Anda dihapus, kecuali
+            berkas yang disebut di bawah ini, dan akun tidak dapat digunakan untuk masuk lagi.
+            Catatan yang juga menyangkut orang lain tetap disimpan, tetapi tanpa data yang
+            mengidentifikasi Anda: pendaftaran dan hasil lomba, keanggotaan tim, karya yang diunggah
+            anggota tim lain, info lomba yang Anda bagikan beserta poster dan buku panduannya,
+            laporan yang Anda kirim, dan catatan audit keamanan. Catatan keuangan, termasuk bukti
+            transfer dan gambar QRIS yang masih dirujuknya, tetap disimpan apa adanya sebagai
+            catatan pembayaran.
           </p>
           <p>
             Jika Anda pemilik terakhir sebuah institusi yang masih memiliki anggota lain,
             kepemilikannya perlu dipindahkan terlebih dahulu. Institusi yang hanya Anda kelola
             dianonimkan dan ditangguhkan: namanya diganti, halamannya tidak tampil lagi, dan
-            lombanya tetap disimpan sebagai catatan tetapi tidak tampil untuk umum. Permintaan Anda
-            perlu menunggu jika institusi itu masih memiliki bukti transfer yang menunggu
-            pemeriksaan, pembayaran yang masih berjalan, atau undangan yang masih terbuka. Jika
-            institusi lain yang Anda ikuti masih memakai nama bawaannya atau alamat yang sama dengan
-            nama pengguna Anda, nama atau alamat institusi itu perlu diganti terlebih dahulu. Jika
-            Anda kapten sebuah tim yang masih dibentuk, tim itu perlu didaftarkan atau dibubarkan
-            terlebih dahulu.
+            lombanya beserta posternya tetap disimpan sebagai catatan tetapi tidak tampil untuk
+            umum. Permintaan Anda perlu menunggu jika institusi itu masih memiliki bukti transfer
+            yang menunggu pemeriksaan, pembayaran yang masih berjalan, atau undangan yang masih
+            terbuka. Jika institusi lain yang Anda ikuti masih memakai nama bawaannya atau alamat
+            yang sama dengan nama pengguna Anda, nama atau alamat institusi itu perlu diganti
+            terlebih dahulu. Jika Anda kapten sebuah tim yang masih dibentuk, tim itu perlu
+            didaftarkan atau dibubarkan terlebih dahulu.
           </p>
           <p>
             Email organisasi Anda dilepas, sehingga dapat dipakai akun lain. Catatan pencabutan
@@ -495,10 +498,20 @@ export default function PrivacyPage() {
               Lombakita.
             </li>
             <li>
-              Saat Anda memakai tombol Isian AI di formulir repost, keterangan, gambar poster,
-              dokumen yang Anda unggah, dan teks halaman situs yang Anda tautkan dikirim ke
-              Anthropic untuk dibaca. Lombakita tidak menyimpan keterangan dan teks situs tersebut.
-              Dokumen dihapus setelah dibaca, atau paling lambat 2 hari setelah diunggah.
+              Saat Anda memakai tombol Isian AI di formulir repost, keterangan, gambar poster, teks
+              dari berkas buku panduan beserta nama cabangnya, dan teks halaman situs yang Anda
+              tautkan dikirim ke Anthropic untuk dibaca. Lombakita tidak menyimpan keterangan dan
+              teks situs tersebut.
+            </li>
+            <li>
+              Berkas buku panduan yang Anda unggah disimpan bersama info lomba itu. Selama info
+              lomba itu tayang, setiap pengguna yang sudah masuk dapat membukanya. Berkas dihapus
+              saat Anda menghapus atau menggantinya lalu menyimpan, atau saat drafnya dihapus. Jika
+              Anda sendiri yang menurunkan info lomba itu, berkas langsung dihapus. Jika info lomba
+              itu diturunkan atas permintaan penyelenggara, berkas langsung disembunyikan dan
+              dihapus paling lambat 31 hari kemudian. Jika tim Lombakita yang menurunkannya karena
+              alasan lain, berkas disembunyikan tetapi tetap disimpan. Berkas yang diunggah tetapi
+              tidak disimpan pada info lomba dihapus paling lambat 3 hari setelah diunggah.
             </li>
           </ul>
         </section>

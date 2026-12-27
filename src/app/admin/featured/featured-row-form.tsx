@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Button, CheckboxField, FormInput } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
@@ -19,6 +20,7 @@ export function FeaturedRowForm({
   initialFeaturedOrder,
 }: FeaturedRowFormProps) {
   const { addToast } = useToast();
+  const language = useLanguage();
   const words = useWords(FEATURED_WORDS).form;
   const [isFeatured, setIsFeatured] = useState(initialIsFeatured);
   const [featuredOrder, setFeaturedOrder] = useState<string>(
@@ -48,7 +50,7 @@ export function FeaturedRowForm({
       if (!res.ok) {
         addToast({
           type: "error",
-          message: errorMessageFor(data?.error?.code, words.refusals, words.fallback),
+          message: errorMessageFor(data?.error?.code, words.refusals, words.fallback, language),
         });
         return;
       }

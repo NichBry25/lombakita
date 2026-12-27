@@ -17,6 +17,7 @@ import {
   lt,
   lte,
   ne,
+  not,
   or,
   sql,
   type AnyColumn,
@@ -70,7 +71,8 @@ import {
 } from "@/lib/competitions/fee-range";
 import { MAX_MINOR_UNIT_AMOUNT, type CurrencyCode } from "@/lib/finance/money";
 import {
-  deriveCompetitionPhase,
+  deriveCompetitionPhaseByCabang,
+  type CabangPhaseDates,
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
 import { listCompetitionContacts } from "@/server/competitions/competition-contacts-service";
@@ -87,7 +89,17 @@ import {
   type RepostCategoryView,
 } from "@/server/reposts/repost-public-read";
 import {
+  cabangPhaseDatesSql,
+  cabangRegistrationStartSql,
+  cardPrizeAmountsSql,
+  cardPrizeRowsSql,
   channelValueSql,
+  publicEventEndSql,
+  publicEventStartSql,
+  publicLocationCitySql,
+  publicLocationSql,
+  publicRegistrationStartSql,
+  publicResultAnnouncementSql,
   repostCategoryCountSql,
   coverImageKeySql,
   repostEveryCabangStatesPriceSql,
@@ -98,7 +110,12 @@ import {
   repostStatedPricesAllEqualSql,
   repostTodayPriceSql,
   repostTopicTokensSql,
+  searchableDescriptionSql,
+  valuesStandOnRepostRowSql,
+  type CardPrizeAmounts,
 } from "@/server/reposts/repost-public-sql";
+import { prizeRowsOfAmounts } from "@/server/reposts/repost-cabang-view";
+import type { RepostPrizeRow } from "@/server/reposts/repost-category-fields";
 
 export type PublicCompetitionChannel = (typeof competitions.$inferSelect)["channel"];
 
@@ -130,14 +147,14 @@ const PUBLIC_LISTING_COLUMNS = {
   // workspace.
   primaryTopic: repostFirstTopicSql,
   mode: repostSharedModeSql,
-  location: competitions.location,
+  location: publicLocationSql,
   minTeamSize: sql<number | null>`null`.mapWith(numberOrNull),
   maxTeamSize: sql<number | null>`null`.mapWith(numberOrNull),
-  registrationStartAt: competitions.registrationStartAt,
+  registrationStartAt: publicRegistrationStartSql,
   registrationEndAt: competitions.registrationEndAt,
-  eventStartAt: competitions.eventStartAt,
-  eventEndAt: competitions.eventEndAt,
-  resultAnnouncementAt: competitions.resultAnnouncementAt,
+  eventStartAt: publicEventStartSql,
+  eventEndAt: publicEventEndSql,
+  resultAnnouncementAt: publicResultAnnouncementSql,
   cancelledAt: competitions.cancelledAt,
   hasPublishedResult: competitionHasPublishedResultSql,
   publishedAt: competitions.publishedAt,
@@ -157,6 +174,10 @@ const PUBLIC_LISTING_COLUMNS = {
   // The key of the logo a card shows, read in the listing query itself so a page of results costs
   // no further read.
   institutionLogoR2Key: institutions.logoR2Key,
+  // NULL on a hosted competition, whose item carries neither cabang dates nor prize rows.
+  cabangDates: cabangPhaseDatesSql,
+  cardPrizeRows: cardPrizeRowsSql,
+  cardPrizeAmounts: cardPrizeAmountsSql,
 } as const;
 
 type PublicListingRow = {
@@ -191,10 +212,22 @@ type PublicListingRow = {
   institutionSlug: string;
   institutionDisplayName: string;
   institutionLogoR2Key: string | null;
+  cabangDates: CabangPhaseDates[] | null;
+  cardPrizeRows: RepostPrizeRow[] | null;
+  cardPrizeAmounts: CardPrizeAmounts | null;
 };
 
-// Name the item by its institution's stored name, then drop the key projection column so the
-// public shape stays exactly PublicCompetitionItem.
+// The rows a card of a repost shows: its stored rows, else rows made from its amounts.
+const cardPrizeRowsOf = (
+  storedRows: RepostPrizeRow[] | null,
+  amounts: CardPrizeAmounts | null,
+): RepostPrizeRow[] => {
+  if (storedRows) return storedRows;
+  return amounts ? prizeRowsOfAmounts(amounts) : [];
+};
+
+// Name the item by its institution's stored name, drop the key projection columns, and give only a
+// repost its cabang dates and prize rows, so the public shape stays exactly PublicCompetitionItem.
 const mapPublicListingRow = (
   row: PublicListingRow,
   institutionLogoUrl: string | null,
@@ -207,13 +240,22 @@ const mapPublicListingRow = (
     institutionLogoR2Key: _institutionLogoR2Key,
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     coverImageR2Key: _coverImageR2Key,
+    cabangDates,
+    cardPrizeRows,
+    cardPrizeAmounts,
     ...rest
   } = row;
-  return {
+  const item = {
     ...rest,
     institutionName: institutionDisplayName,
     institutionLogoUrl,
     coverImageUrl,
+  };
+  if (row.channel === "hosted") return item;
+  return {
+    ...item,
+    cabangDates: cabangDates ?? [],
+    prizeRows: cardPrizeRowsOf(cardPrizeRows, cardPrizeAmounts),
   };
 };
 
@@ -294,6 +336,10 @@ export type PublicCompetitionItem = {
   repostStatedPricesAllEqual: boolean;
   // A signed address for the first image of a repost, null on a hosted competition.
   coverImageUrl: string | null;
+  // The dates of each cabang and the first prize rows of a repost. A hosted competition carries
+  // neither key.
+  cabangDates?: CabangPhaseDates[];
+  prizeRows?: RepostPrizeRow[];
 };
 
 export type PublicListingSort = "deadline_asc" | "deadline_desc" | "created_desc";
@@ -433,11 +479,20 @@ const anyCabangMeets = (condition: SQL): SQL => sql`exists (
     and ${condition}
 )`;
 
+// A question about a value a repost's cabang hold for themselves: asked of the competition row while
+// it holds the value, else of any one cabang.
+const onRowOrAnyCabang = (rowCondition: SQL, cabangCondition: SQL): SQL =>
+  or(
+    and(valuesStandOnRepostRowSql, rowCondition),
+    and(not(valuesStandOnRepostRowSql), anyCabangMeets(cabangCondition)),
+  )!;
+
 // Registration-phase filter. Absent/unknown status returns the default "hide expired" clause,
 // so the un-filtered listing is unchanged. Only status="closed" surfaces past-deadline
 // competitions. "closing" = under 7 days left, matching the competition card badge window. Open
-// and closing read the close of each cabang of the competition. The others read
-// the close of the whole competition, which is kept equal to its latest cabang close.
+// and closing ask one cabang for both its start and its close. Upcoming asks the start on the
+// competition row or of any one cabang (onRowOrAnyCabang). Closed and the default read the close of
+// the whole competition, which is kept equal to its latest cabang close.
 /**
  * The registration phase a list filters on, read against `now` (the database clock unless a caller
  * names a moment): upcoming, open, closing within seven days, closed, all, or by default not closed.
@@ -448,18 +503,20 @@ export const buildStatusCondition = (status: string | undefined, now: SQL = sql`
   const end = competitions.registrationEndAt;
   const cabangEnd = competitionCategories.registrationEndAt;
   const closingFrom = sql`${now} + interval '7 days'`;
+  const cabangStarted = or(
+    isNull(cabangRegistrationStartSql),
+    lte(cabangRegistrationStartSql, now),
+  )!;
   if (status === "upcoming") {
-    return and(isNotNull(start), gt(start, now))!;
+    const rowStartsLater = and(isNotNull(start), gt(start, now))!;
+    const cabangStartsLater = gt(competitionCategories.registrationStartAt, now);
+    return onRowOrAnyCabang(rowStartsLater, cabangStartsLater);
   }
   if (status === "open") {
-    const started = or(isNull(start), lte(start, now))!;
-    const anyCabangOpen = anyCabangMeets(gte(cabangEnd, closingFrom));
-    return and(started, anyCabangOpen)!;
+    return anyCabangMeets(and(cabangStarted, gte(cabangEnd, closingFrom))!);
   }
   if (status === "closing") {
-    const started = or(isNull(start), lte(start, now))!;
-    const anyCabangClosing = anyCabangMeets(and(gte(cabangEnd, now), lt(cabangEnd, closingFrom))!);
-    return and(started, anyCabangClosing)!;
+    return anyCabangMeets(and(cabangStarted, gte(cabangEnd, now), lt(cabangEnd, closingFrom))!);
   }
   if (status === "closed") {
     return and(isNotNull(end), lt(end, now))!;
@@ -612,14 +669,18 @@ const buildListingFeeCondition = (filters: PublicListingFilters): SQL | undefine
 // Location filter (DB-only; the Meilisearch index carries no location). One chosen value shows only
 // competitions stored with that value: online is online only, offline is offline only and hybrid is
 // hybrid only. The value is parsed here with the enum guard, so a raw API value never reaches the
-// database, and anything unknown is ignored. A competition with no location never matches.
+// database, and anything unknown is ignored. A competition with no location never matches. A repost
+// whose cabang hold their own places matches through any one of them.
 const readLocationFilter = (filters: PublicListingFilters): CompetitionLocation | null =>
   isCompetitionLocation(filters.location) ? filters.location : null;
 
 export const buildLocationCondition = (filters: PublicListingFilters): SQL | undefined => {
   const chosen = readLocationFilter(filters);
   if (!chosen) return undefined;
-  return eq(competitions.location, chosen);
+  return onRowOrAnyCabang(
+    eq(competitions.location, chosen),
+    eq(competitionCategories.location, chosen),
+  );
 };
 
 // Audience filter (DB-only). The ticked levels narrow the list to competitions tagged with any of
@@ -677,19 +738,29 @@ const buildTopicCondition = (filters: PublicListingFilters): SQL | undefined => 
 };
 
 // A competition is also found by the title of any of its cabang, and a repost by the organiser it
-// names. A repost is still found by its description, though the list does not hand that text out.
+// names. A repost is found by the description of each cabang too, and by the one on its row only
+// while the values stand there, because a save leaves that text on the row afterwards. The list
+// hands none of these texts out, and a search reads a repost's ones without the words that could
+// piece together a way to reach the organiser.
 const buildTextCondition = (term: string): SQL => {
-  const titleOrDescription = [
-    ilike(competitions.title, term),
-    ilike(competitions.description, term),
-  ];
+  const titleMatches = ilike(competitions.title, term);
   const anyCabangTitleMatches = anyCabangMeets(ilike(competitionCategories.title, term));
+  const repostRowDescriptionMatches = ilike(
+    searchableDescriptionSql(competitions.description),
+    term,
+  );
+  const repostCabangDescriptionMatches = ilike(
+    searchableDescriptionSql(competitionCategories.description),
+    term,
+  );
   return forEitherChannel(
-    or(...titleOrDescription, anyCabangTitleMatches)!,
+    or(titleMatches, ilike(competitions.description, term), anyCabangTitleMatches)!,
     or(
-      ...titleOrDescription,
+      titleMatches,
+      and(valuesStandOnRepostRowSql, repostRowDescriptionMatches),
       ilike(competitions.organizerDisplayName, term),
       anyCabangTitleMatches,
+      anyCabangMeets(repostCabangDescriptionMatches),
     )!,
   );
 };
@@ -699,19 +770,25 @@ const WORD_SEPARATOR_PATTERN = /[\s\p{Cc}]+/u;
 
 const WORD_PART_SEPARATOR_PATTERN = /[^\p{L}\p{N}]+/u;
 
-// In a repost's description a digit and a part of a word never match, so a phone number or a link
-// cannot be found piece by piece, and a caller can still test a whole word of letters.
+// In a repost's hidden descriptions a digit and a part of a word never match, so a phone number or a
+// link cannot be found piece by piece, and a caller can still test a whole word of letters.
 const LETTERS_ONLY_PATTERN = /^\p{L}+$/u;
 
 // The word holds letters only, so it carries no regular expression syntax.
 const buildWholeWordCondition = (column: AnyColumn, word: string): SQL =>
   sql`${column} ~* ${`\\m${word}\\M`}`;
 
-// Undefined when the word holds a number, which leaves the description out for that word.
+// Undefined when the word holds a number, which leaves the descriptions out for that word. All parts
+// of the word stand in one text: the row's while the values stand there, or one cabang's.
 const buildRepostDescriptionCondition = (word: string): SQL | undefined => {
   const parts = word.split(WORD_PART_SEPARATOR_PATTERN).filter(Boolean);
   if (!parts.every((part) => LETTERS_ONLY_PATTERN.test(part))) return undefined;
-  return and(...parts.map((part) => buildWholeWordCondition(competitions.description, part)));
+  const everyPartStandsIn = (column: AnyColumn): SQL =>
+    and(...parts.map((part) => buildWholeWordCondition(column, part)))!;
+  return or(
+    and(valuesStandOnRepostRowSql, everyPartStandsIn(competitions.description)),
+    anyCabangMeets(everyPartStandsIn(competitionCategories.description)),
+  );
 };
 
 const buildWordCondition = (word: string): SQL => {
@@ -990,7 +1067,9 @@ const PUBLIC_DETAIL_COLUMNS = {
   id: competitions.id,
   slug: competitions.slug,
   title: competitions.title,
-  description: competitions.description,
+  // The description and the guidebook link of a repost wait behind sign in, and this read takes no
+  // session.
+  description: channelValueSql<string>(competitions.description, sql`''`),
   channel: competitions.channel,
   mode: repostSharedModeSql,
   categoryCount: repostCategoryCountSql,
@@ -998,17 +1077,19 @@ const PUBLIC_DETAIL_COLUMNS = {
   cabangLowestPriceToday: sql<number | null>`${repostLowestPriceTodaySql}`.mapWith(numberOrNull),
   cabangEveryStatesPrice: repostEveryCabangStatesPriceSql,
   cabangPricesAllEqual: repostStatedPricesAllEqualSql,
-  location: competitions.location,
-  locationCity: competitions.locationCity,
-  guidebookUrl: competitions.guidebookUrl,
+  location: publicLocationSql,
+  locationCity: publicLocationCitySql,
+  guidebookUrl: channelValueSql<string | null>(competitions.guidebookUrl, sql`null`),
   audience: sql<CompetitionAudience[] | null>`null`.mapWith(competitions.audience),
   minTeamSize: sql<number | null>`null`.mapWith(numberOrNull),
   maxTeamSize: sql<number | null>`null`.mapWith(numberOrNull),
-  registrationStartAt: competitions.registrationStartAt,
+  registrationStartAt: publicRegistrationStartSql,
   registrationEndAt: competitions.registrationEndAt,
-  eventStartAt: competitions.eventStartAt,
-  eventEndAt: competitions.eventEndAt,
-  resultAnnouncementAt: competitions.resultAnnouncementAt,
+  eventStartAt: publicEventStartSql,
+  eventEndAt: publicEventEndSql,
+  resultAnnouncementAt: publicResultAnnouncementSql,
+  // Read for the phase and not returned.
+  cabangDates: cabangPhaseDatesSql,
   minimumParticipantEntries: competitions.minimumParticipantEntries,
   participationConfirmedAt: competitions.participationConfirmedAt,
   cancelledAt: competitions.cancelledAt,
@@ -1313,7 +1394,7 @@ export const getPublicCompetitionDetail = async (
     ),
     underReview,
     registrationPaused,
-    phase: deriveCompetitionPhase({
+    phase: deriveCompetitionPhaseByCabang({
       cancelledAt: row.cancelledAt,
       registrationStartAt: row.registrationStartAt,
       registrationEndAt: row.registrationEndAt,
@@ -1321,6 +1402,7 @@ export const getPublicCompetitionDetail = async (
       eventEndAt: row.eventEndAt,
       resultAnnouncementAt: row.resultAnnouncementAt,
       hasPublishedResult,
+      cabangDates: row.cabangDates,
     }),
     cabang,
     cabangFeeFacts,

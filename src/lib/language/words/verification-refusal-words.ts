@@ -49,7 +49,7 @@ const FALLBACK_ID = "Pengajuan gagal dikirim. Coba lagi.";
 
 // A sentence that staff pages show too stays where they read it.
 const sharedSentenceId = (code: string): string =>
-  errorMessageFor(code, VERIFICATION_REFUSAL_COPY, FALLBACK_ID);
+  errorMessageFor(code, VERIFICATION_REFUSAL_COPY, FALLBACK_ID, "id");
 
 export const VERIFICATION_REFUSAL_WORDS: WordsByLanguage<VerificationRefusalWords> = {
   id: {

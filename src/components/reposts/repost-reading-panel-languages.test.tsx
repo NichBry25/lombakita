@@ -35,8 +35,15 @@ const essayCabang = cabangOf({
     { amount: "50000", endsOn: "2027-08-10", untilClose: false },
     { amount: "75000", endsOn: "", untilClose: true },
   ],
-  prizeTotalAmount: "3000000",
-  prizeFirstAmount: "1000000",
+  registrationUrl: "https://contoh.id/daftar",
+  guidebookUrl: "bukan tautan",
+  registrationStartDate: "2027-08-01",
+  eventStartDate: "2027-12-10",
+  eventEndDate: "2027-12-12",
+  resultAnnouncementDate: "2027-12-20",
+  location: "offline",
+  locationCity: "Bandung",
+  prizes: [{ title: "Juara 1", description: "Rp 1.000.000 dan trofi" }],
 });
 
 const posterCabang = cabangOf({
@@ -51,7 +58,6 @@ const fullProposed: Partial<RepostFormValues> = {
   originalPostUrl: "bukan tautan",
   sourcePlatform: "other",
   sourceTakenOn: "2027-08-01",
-  location: "online",
   contacts: [{ name: "Rina Pratama", phone: "081234567890", roleLabel: "Ketua" }],
   categories: [essayCabang, posterCabang],
 };
@@ -66,6 +72,7 @@ type PanelParts = {
   proposed?: Partial<RepostFormValues>;
   current?: RepostFormValues;
   leftOutImagePositions?: number[];
+  unreadGuidebooks?: { position: number; title: string }[];
   websiteSkipReason?: WebsiteSkipReason | null;
   checks?: ReadingCheck[];
   imageCutOff?: boolean;
@@ -80,6 +87,7 @@ const renderEnglishPanel = (parts: PanelParts = {}) => {
           proposed={parts.proposed ?? fullProposed}
           currentValues={parts.current ?? currentValuesOf()}
           leftOutImagePositions={parts.leftOutImagePositions ?? []}
+          unreadGuidebooks={parts.unreadGuidebooks ?? []}
           websiteSkipReason={parts.websiteSkipReason ?? null}
           checks={parts.checks ?? []}
           imageCutOff={parts.imageCutOff ?? false}
@@ -116,12 +124,17 @@ describe("the panel of a repost reading on an English page", () => {
       ["Original post link", "Needs a check", "bukan tautan"],
       ["Platform", "Other"],
       ["Date the post was taken", "1 August 2027"],
-      ["Location", "Online"],
       ["Contacts (1)", "Needs a check", "Rina Pratama · Ketua · 081234567890"],
       [
         "Competition branches (2)",
+        "Needs a check",
         "Cabang Esai · Closes 15 August 2027 at 23:59 · Fee Rp 50,000 until 10 August 2027, Rp 75,000 until registration closes",
-        "Submission deadline 5 December 2027 at 12:00 · Team · Total prizes Rp 3,000,000 · First-place prize Rp 1,000,000",
+        "Submission deadline 5 December 2027 at 12:00 · Team",
+        "Registration opens 1 August 2027 · Event start 10 December 2027 · Event end 12 December 2027 · Results announcement 20 December 2027",
+        "Offline · Bandung",
+        "Registration link (domain contoh.id): https://contoh.id/daftar",
+        "Guidebook link: bukan tautan",
+        "Prize: Juara 1 · Rp 1.000.000 dan trofi",
         "Cabang Poster · Closes 5 October 2027 · Free",
       ],
     ]);
@@ -145,6 +158,20 @@ describe("the panel of a repost reading on an English page", () => {
     ]);
     expect(screen.getByRole("button", { name: "Use" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Dismiss" })).toBeTruthy();
+  });
+
+  it("names the unread guidebooks in English, a blank title as its branch number", () => {
+    renderEnglishPanel({
+      proposed: {},
+      unreadGuidebooks: [
+        { position: 0, title: "" },
+        { position: 1, title: "Essay" },
+      ],
+    });
+
+    expect(linesBelowRows()).toEqual([
+      "Guidebooks that could not be read: Branch 1 and Essay. Fill in their details yourself.",
+    ]);
   });
 
   it("says that one field has to be checked before the values can be used", () => {
@@ -207,8 +234,7 @@ describe("the panel of a repost reading on an English page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Use" }));
 
     expect(onUse.mock.calls[0]?.[1]).toEqual({
-      lomba: { awardingDate: "Needs a check: the date is before other scheduled dates" },
-      cabang: { [essayCabang.key]: { fee: "Needs a check: the sources differ" } },
+      [essayCabang.key]: { fee: "Needs a check: the sources differ" },
     });
   });
 });

@@ -1,11 +1,18 @@
 import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
+import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import { parsePublicWebAddress, RefusedWebAddressError } from "@/server/net/public-web-page-fetch";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
-import { websiteAddressRefusedError } from "@/server/reposts/repost-reading-error";
+import {
+  guidebookFileNotFoundError,
+  websiteAddressRefusedError,
+} from "@/server/reposts/repost-reading-error";
 import { PROMO_INSTAGRAM_ACCOUNTS } from "@/server/instagram-worker/instagram-promo-accounts";
 import {
+  GUIDEBOOK_READING_SCHEMA,
+  GUIDEBOOK_SECTIONS_INSTRUCTION,
   READING_CHECKS_DESCRIPTION,
   READING_INSTRUCTION,
   READING_MAX_OUTPUT_TOKENS,
@@ -15,11 +22,22 @@ import {
 
 export const MAX_READING_CAPTION_CHARACTERS = 5000;
 export const MAX_READING_WEBSITE_URL_CHARACTERS = 2048;
+export const MAX_READING_CABANG_TITLE_CHARACTERS = 200;
+
+// A saved guidebook file and the title of the cabang whose form field holds it, which may be empty.
+export type ReadingGuidebookFile = { fileId: string; cabangTitle: string };
 
 export type ReadingBody = {
   caption: string;
   documentKey: string | null;
+  guidebookFiles: ReadingGuidebookFile[];
   websiteUrl: string | null;
+};
+
+const overLimitError = (field: "caption" | "websiteUrl", limit: number) => {
+  const { fieldNames, limited } = REPOST_VALUE_WORDS.id;
+  const sentence = limited.over_character_limit(fieldNames[field], limit);
+  return invalidRepostValue(field, sentence, { reason: "over_character_limit", limit });
 };
 
 const readCaption = (value: unknown): string => {
@@ -27,10 +45,7 @@ const readCaption = (value: unknown): string => {
   if (typeof value !== "string") throw invalidRepostValue("caption", "Teks postingan harus teks.");
   const caption = value.trim();
   if (caption.length > MAX_READING_CAPTION_CHARACTERS) {
-    throw invalidRepostValue(
-      "caption",
-      `Teks postingan maksimal ${MAX_READING_CAPTION_CHARACTERS} karakter.`,
-    );
+    throw overLimitError("caption", MAX_READING_CAPTION_CHARACTERS);
   }
   return caption;
 };
@@ -39,6 +54,39 @@ const readDocumentKey = (value: unknown): string | null => {
   if (value === undefined || value === null) return null;
   if (typeof value !== "string") throw invalidRepostValue("documentKey", "Dokumen tidak valid.");
   return value;
+};
+
+const invalidGuidebookFiles = () =>
+  invalidRepostValue("guidebookFiles", "Isi permintaan tidak valid.");
+
+/** The text up to the limit, without a first half of a two-unit character at its end. */
+export const cutToWholeCharacters = (text: string, limit: number): string =>
+  text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
+
+const readGuidebookFile = (entry: unknown): ReadingGuidebookFile => {
+  if (!isBody(entry)) throw invalidGuidebookFiles();
+  const { fileId, cabangTitle } = entry;
+  if (typeof fileId !== "string" || fileId.trim() === "") throw guidebookFileNotFoundError();
+  if (typeof cabangTitle !== "string") throw invalidGuidebookFiles();
+  const title = cutToWholeCharacters(cabangTitle.trim(), MAX_READING_CABANG_TITLE_CHARACTERS);
+  return { fileId: fileId.trim(), cabangTitle: title };
+};
+
+const readGuidebookFiles = (value: unknown): ReadingGuidebookFile[] => {
+  if (value === undefined || value === null) return [];
+  if (!Array.isArray(value) || value.length > MAX_REPOST_CATEGORIES) throw invalidGuidebookFiles();
+  const guidebookFiles = value.map(readGuidebookFile);
+  const distinctFileIds = new Set(guidebookFiles.map((file) => file.fileId));
+  if (distinctFileIds.size !== guidebookFiles.length) throw invalidGuidebookFiles();
+  return guidebookFiles;
+};
+
+const assertOneFileToRead = (
+  documentKey: string | null,
+  guidebookFiles: ReadingGuidebookFile[],
+): void => {
+  if (documentKey === null || guidebookFiles.length === 0) return;
+  throw invalidRepostValue("guidebookFiles", "Pilih satu berkas saja untuk dibaca.");
 };
 
 const assertWebsiteAddressIsPublic = (websiteUrl: string): void => {
@@ -56,10 +104,7 @@ const readWebsiteUrl = (value: unknown): string | null => {
   const websiteUrl = value.trim();
   if (websiteUrl === "") return null;
   if (websiteUrl.length > MAX_READING_WEBSITE_URL_CHARACTERS) {
-    throw invalidRepostValue(
-      "websiteUrl",
-      `Tautan situs maksimal ${MAX_READING_WEBSITE_URL_CHARACTERS} karakter.`,
-    );
+    throw overLimitError("websiteUrl", MAX_READING_WEBSITE_URL_CHARACTERS);
   }
   assertWebsiteAddressIsPublic(websiteUrl);
   return websiteUrl;
@@ -71,16 +116,20 @@ const readWebsiteUrl = (value: unknown): string | null => {
  */
 export const parseReadingBody = (raw: unknown): ReadingBody => {
   if (!isBody(raw)) throw invalidRepostValue("body", "Isi permintaan harus berupa objek JSON.");
-  return {
-    caption: readCaption(raw.caption),
-    documentKey: readDocumentKey(raw.documentKey),
-    websiteUrl: readWebsiteUrl(raw.websiteUrl),
-  };
+  const caption = readCaption(raw.caption);
+  const documentKey = readDocumentKey(raw.documentKey);
+  const guidebookFiles = readGuidebookFiles(raw.guidebookFiles);
+  assertOneFileToRead(documentKey, guidebookFiles);
+  return { caption, documentKey, guidebookFiles, websiteUrl: readWebsiteUrl(raw.websiteUrl) };
 };
+
+// The text of one file. The title is the cabang's for a guidebook, and null for a plain document. A
+// guidebook that was not read has no text.
+export type ReadingDocument = { text: string; cabangTitle: string | null };
 
 export type ReadingInputs = {
   caption: string;
-  documentText: string;
+  documents: ReadingDocument[];
   websiteText: string;
   imageBlocks: Anthropic.ImageBlockParam[];
 };
@@ -94,37 +143,75 @@ const markedTextNotice = (tag: string): string =>
 const markedSection = (label: string, tag: string, text: string): string =>
   `[${label} START ${tag}]\n${text}\n[${label} END ${tag}]`;
 
+const LINE_BREAK = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/g;
+
+// The title is typed by a person, so it stands inside the section on one line, never in a marker.
+const cabangLineOf = (cabangTitle: string): string => {
+  const title = cabangTitle.replace(LINE_BREAK, " ");
+  return `Cabang in the form: ${title === "" ? "(no name yet)" : title}`;
+};
+
+const UNREAD_GUIDEBOOK_TEXT = "(This file could not be read.)";
+
+// A guidebook is numbered by its place among the guidebooks of the request, counted from 1.
+const documentSectionsOf = (documents: ReadingDocument[], tag: string): string[] => {
+  let guidebookNumber = 0;
+  return documents.map(({ text, cabangTitle }) => {
+    if (cabangTitle === null) return markedSection("ATTACHED DOCUMENT", tag, text);
+    guidebookNumber += 1;
+    const numberLine = `Guidebook number: ${guidebookNumber}`;
+    const guidebookText = text === "" ? UNREAD_GUIDEBOOK_TEXT : text;
+    const sectionText = `${numberLine}\n${cabangLineOf(cabangTitle)}\n\n${guidebookText}`;
+    return markedSection("GUIDEBOOK OF ONE CABANG", tag, sectionText);
+  });
+};
+
+const holdsGuidebook = (documents: ReadingDocument[]): boolean =>
+  documents.some((document) => document.cabangTitle !== null);
+
 const textBlockOf = (
-  { caption, documentText, websiteText }: ReadingInputs,
+  { caption, documents, websiteText }: ReadingInputs,
   instruction: string,
 ): Anthropic.TextBlockParam => {
   const tag = newMarkerTag();
   const sections: string[] = [];
   if (caption !== "") sections.push(markedSection("CAPTION OF THE POST", tag, caption));
-  if (documentText !== "") sections.push(markedSection("ATTACHED DOCUMENT", tag, documentText));
+  sections.push(...documentSectionsOf(documents, tag));
   if (websiteText !== "") sections.push(markedSection("ORGANISER WEBSITE PAGE", tag, websiteText));
   if (sections.length === 0) {
     sections.push("The post has no caption. Read the images.");
   } else {
     sections.unshift(markedTextNotice(tag));
   }
-  return { type: "text", text: `${sections.join("\n\n")}\n\n${instruction}` };
+  const passages = [...sections, instruction];
+  if (holdsGuidebook(documents)) passages.push(GUIDEBOOK_SECTIONS_INSTRUCTION);
+  return { type: "text", text: passages.join("\n\n") };
 };
 
 const readingParamsOf = (
   content: Anthropic.ContentBlockParam[],
+  schema: Record<string, unknown>,
 ): Anthropic.MessageCreateParamsNonStreaming => ({
   model: READING_MODEL,
   max_tokens: READING_MAX_OUTPUT_TOKENS,
   messages: [{ role: "user", content }],
-  output_config: { format: { type: "json_schema", schema: READING_SCHEMA } },
+  output_config: { format: { type: "json_schema", schema } },
 });
 
-/** The one model request: the images first, then one text block with the caption, the document text, the website text and the instruction. */
+/** One model request: the images first, then one text block with the caption, the document texts, the website text and the instruction. */
+export const readingParamsFrom = (
+  inputs: ReadingInputs,
+  instruction: string,
+  schema: Record<string, unknown>,
+): Anthropic.MessageCreateParamsNonStreaming =>
+  readingParamsOf([...inputs.imageBlocks, textBlockOf(inputs, instruction)], schema);
+
 export const buildReadingParams = (
   inputs: ReadingInputs,
-): Anthropic.MessageCreateParamsNonStreaming =>
-  readingParamsOf([...inputs.imageBlocks, textBlockOf(inputs, READING_INSTRUCTION)]);
+): Anthropic.MessageCreateParamsNonStreaming => {
+  const schema = holdsGuidebook(inputs.documents) ? GUIDEBOOK_READING_SCHEMA : READING_SCHEMA;
+  return readingParamsFrom(inputs, READING_INSTRUCTION, schema);
+};
 
 const labelledImageBlocksOf = (
   imageBlocks: Anthropic.ImageBlockParam[],
@@ -134,21 +221,8 @@ const labelledImageBlocksOf = (
     return [label, imageBlock];
   });
 
-const FOUR_FORMS = "in one of four forms";
+const THREE_FORMS = "in one of three forms";
 const CHECKS_CLOSING_SENTENCE = "Leave the array empty when there is nothing to list.";
-
-const SHARED_DESCRIPTION_RULE =
-  "Write in description only what the lomba is, never a fee, a prize or a date, and quote a " +
-  "theme only when the post labels it as the theme. ";
-
-const WORKER_DESCRIPTION_RULE =
-  "Write description in your own plain sentences, in the language of the post: first what the " +
-  "lomba is, then the useful information of the post that no other field of this answer holds, " +
-  "such as the conditions for an entry, how an entry is sent, and what winners or every " +
-  "participant receive when no field holds it. Never repeat in description a value that another " +
-  "field of this answer holds, never copy a sentence of the caption, use no emoji and no list " +
-  "marks, and keep description under 500 characters, the most useful first. Quote a theme only " +
-  "when the post labels it as the theme. Leave description empty when the post states neither. ";
 
 const WORKER_LOMBA_RULE = [
   "A post is a lomba only when all four hold: (1) people enter with a work or a performance (an essay, a design, a video, a match, a test), (2) the entries are judged or ranked, (3) winners are named or will be named, (4) the post states something the winners receive.",
@@ -184,7 +258,7 @@ const workerChecksDescription = (): string => {
     "the post meets all four conditions of a lomba, with reason one of no_entry, not_judged, " +
     "no_winners or no_prize. Never write it for one cabang of a post that holds another " +
     "competition, and never write it to say that the post is a lomba. ";
-  return READING_CHECKS_DESCRIPTION.replace(FOUR_FORMS, "in one of seven forms").replace(
+  return READING_CHECKS_DESCRIPTION.replace(THREE_FORMS, "in one of six forms").replace(
     CHECKS_CLOSING_SENTENCE,
     `${watermarkForm}${openNowForm}${notLombaForm}${CHECKS_CLOSING_SENTENCE}`,
   );
@@ -202,10 +276,6 @@ const workerReadingSchema = () => ({
 });
 
 const workerReadingInstruction = (): string => {
-  const sharedInstruction = READING_INSTRUCTION.replace(
-    SHARED_DESCRIPTION_RULE,
-    WORKER_DESCRIPTION_RULE,
-  );
   const imageLabels =
     "Each image is preceded by its label, Image 1, Image 2 and so on, and the N of a watermark " +
     "line is the number of that label.";
@@ -220,7 +290,7 @@ const workerReadingInstruction = (): string => {
     "An open_now line of reading_checks is required when the post says that registration is open " +
     "now and prints no date for the opening.";
   return [
-    sharedInstruction,
+    READING_INSTRUCTION,
     imageLabels,
     promoAccounts,
     watermarkRule,
@@ -231,12 +301,11 @@ const workerReadingInstruction = (): string => {
 
 /**
  * The worker's request: the reading request of a person with thinking disabled and each image
- * labelled with its number. Its instruction asks for a description that also holds what no other
- * field holds, names the image labels, keeps the promo accounts out of every description and asks
- * for a watermark line for each marked image and an open_now line for an undated opening. It states
- * what makes a post a lomba and asks for one not_lomba line when no competition in the post is one.
- * Its reading_checks also lists the watermark, open_now and not_lomba forms. The shared instruction
- * and schema are never changed.
+ * labelled with its number. Its instruction names the image labels, keeps the promo accounts out of
+ * every description and asks for a watermark line for each marked image and an open_now line for an
+ * undated opening. It states what makes a post a lomba and asks for one not_lomba line when no
+ * competition in the post is one. Its reading_checks also lists the watermark, open_now and
+ * not_lomba forms. The shared instruction and schema are never changed.
  */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,
@@ -244,8 +313,7 @@ export const buildWorkerReadingParams = (
   const labelledImages = labelledImageBlocksOf(inputs.imageBlocks);
   const textBlock = textBlockOf(inputs, workerReadingInstruction());
   return {
-    ...readingParamsOf([...labelledImages, textBlock]),
+    ...readingParamsOf([...labelledImages, textBlock], workerReadingSchema()),
     thinking: { type: "disabled" },
-    output_config: { format: { type: "json_schema", schema: workerReadingSchema() } },
   };
 };

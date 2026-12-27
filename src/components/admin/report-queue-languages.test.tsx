@@ -762,3 +762,20 @@ describe("a change of the language on the report queue", () => {
     );
   });
 });
+
+describe("a refusal that any route can send, on a decision", () => {
+  it("is said in English", async () => {
+    const [, name] = REFUSALS[0]!;
+    await showQueue("en", CONTROLS[name].items());
+    decisionAnswer = () => json({ error: { code: "unauthenticated" } }, 401);
+    const dialog = openControl("en", name);
+
+    fillAndSend("en", dialog, name);
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole("alert").textContent).toContain(
+        "Your session has ended. Sign in again, then try again.",
+      ),
+    );
+  });
+});

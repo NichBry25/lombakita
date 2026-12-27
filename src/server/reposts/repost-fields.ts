@@ -1,11 +1,7 @@
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
-import {
-  validateCompetitionTimeline,
-  type CompetitionTimelineField,
-} from "@/lib/competitions/competition-timeline";
-import { COMPETITION_LOCATION_VALUES } from "@/lib/competitions/locations";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
-import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { MAX_REPOST_CONTACTS } from "@/lib/reposts/repost-limits";
 import { competitions, repostSourcePlatformEnum } from "@/server/db/schema";
 import {
   isBody,
@@ -17,13 +13,13 @@ import {
   type FieldRef,
 } from "@/server/reposts/repost-body-readers";
 import {
+  cabangDateColumns,
   findMissingCategoryFields,
   readCategories,
   type RepostCabangInput,
 } from "@/server/reposts/repost-category-fields";
-import { invalidRepostValue } from "@/server/reposts/repost-error";
+import { invalidRepostValue, outdatedPageError } from "@/server/reposts/repost-error";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
-import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 export type RepostRow = typeof competitions.$inferSelect;
 export type RepostPatch = Partial<typeof competitions.$inferInsert>;
@@ -33,6 +29,8 @@ const MAX_TITLE_LENGTH = 200;
 const MAX_SHORT_TEXT_LENGTH = 200;
 const MAX_CONTACT_NAME_LENGTH = 100;
 const MAX_CONTACT_ROLE_LENGTH = 100;
+
+const SENTENCES = REPOST_VALUE_WORDS.id;
 
 export type RepostContactInput = { name: string; phone: string | null; roleLabel: string | null };
 
@@ -45,16 +43,6 @@ export type RepostInput = {
   sourcePlatformOther?: string | null;
   sourceAccount?: string | null;
   sourceTakenOn?: string | null;
-  registrationUrl?: string | null;
-  guidebookUrl?: string | null;
-  registrationStartDate?: string | null;
-  eventStartDate?: string | null;
-  eventEndDate?: string | null;
-  resultAnnouncementDate?: string | null;
-  awardingDate?: string | null;
-  location?: RepostRow["location"];
-  locationCity?: string | null;
-  description?: string;
   contacts?: RepostContactInput[];
   categories?: RepostCabangInput[];
 };
@@ -67,11 +55,17 @@ const readContact = (raw: unknown): RepostContactInput => {
   const ref = refOf("contacts");
   if (!isBody(raw)) throw invalidRepostValue(ref.key, "Kontak tidak valid.");
   const name = readText(raw, "name", ref, MAX_CONTACT_NAME_LENGTH);
-  if (name === null) throw invalidRepostValue(ref.key, "Nama kontak wajib diisi.");
+  if (name === null) {
+    throw invalidRepostValue(ref.key, SENTENCES.fixed.contact_name_missing, {
+      reason: "contact_name_missing",
+    });
+  }
   const phoneText = readText(raw, "phone", ref, 40);
   const phone = phoneText === null ? null : toDialDigits(phoneText);
   if (phoneText !== null && phone === null) {
-    throw invalidRepostValue(ref.key, "Nomor telepon kontak tidak valid.");
+    throw invalidRepostValue(ref.key, SENTENCES.fixed.contact_phone_not_valid, {
+      reason: "contact_phone_not_valid",
+    });
   }
   return { name, phone, roleLabel: readText(raw, "roleLabel", ref, MAX_CONTACT_ROLE_LENGTH) };
 };
@@ -81,22 +75,13 @@ const readContacts = (body: Body): RepostContactInput[] => {
   const raw = body.contacts;
   if (!Array.isArray(raw)) throw invalidRepostValue(ref.key, "Kontak harus berupa daftar.");
   if (raw.length > MAX_REPOST_CONTACTS) {
-    throw invalidRepostValue(ref.key, `Maksimal ${MAX_REPOST_CONTACTS} kontak.`);
+    const sentence = SENTENCES.limited.too_many_contacts(ref.label, MAX_REPOST_CONTACTS);
+    throw invalidRepostValue(ref.key, sentence, {
+      reason: "too_many_contacts",
+      limit: MAX_REPOST_CONTACTS,
+    });
   }
   return raw.map(readContact);
-};
-
-const readDescription = (body: Body): string => {
-  const ref = refOf("description");
-  const raw = body.description;
-  if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus teks.`);
-  if (raw.length > MAX_REPOST_DESCRIPTION_LENGTH) {
-    throw invalidRepostValue(
-      ref.key,
-      `${ref.label} maksimal ${MAX_REPOST_DESCRIPTION_LENGTH} karakter.`,
-    );
-  }
-  return raw;
 };
 
 const readTitle = (body: Body): string => {
@@ -105,7 +90,11 @@ const readTitle = (body: Body): string => {
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus teks.`);
   const trimmed = raw.trim();
   if (trimmed.length > MAX_TITLE_LENGTH) {
-    throw invalidRepostValue(ref.key, `${ref.label} maksimal ${MAX_TITLE_LENGTH} karakter.`);
+    const sentence = SENTENCES.limited.over_character_limit(ref.label, MAX_TITLE_LENGTH);
+    throw invalidRepostValue(ref.key, sentence, {
+      reason: "over_character_limit",
+      limit: MAX_TITLE_LENGTH,
+    });
   }
   return trimmed;
 };
@@ -133,25 +122,38 @@ const FIELD_READERS: { [K in keyof RepostInput]-?: FieldReader<K> } = {
   sourceAccount: (body) =>
     readText(body, "sourceAccount", refOf("sourceAccount"), MAX_SHORT_TEXT_LENGTH),
   sourceTakenOn: (body) => readDate(body, "sourceTakenOn", refOf("sourceTakenOn")),
-  registrationUrl: (body) => readLink(body, "registrationUrl", refOf("registrationUrl")),
-  guidebookUrl: (body) => readLink(body, "guidebookUrl", refOf("guidebookUrl")),
-  registrationStartDate: (body) =>
-    readDate(body, "registrationStartDate", refOf("registrationStartDate")),
-  eventStartDate: (body) => readDate(body, "eventStartDate", refOf("eventStartDate")),
-  eventEndDate: (body) => readDate(body, "eventEndDate", refOf("eventEndDate")),
-  resultAnnouncementDate: (body) =>
-    readDate(body, "resultAnnouncementDate", refOf("resultAnnouncementDate")),
-  awardingDate: (body) => readDate(body, "awardingDate", refOf("awardingDate")),
-  location: (body) => readChoice(body, "location", refOf("location"), COMPETITION_LOCATION_VALUES),
-  locationCity: (body) =>
-    readText(body, "locationCity", refOf("locationCity"), MAX_SHORT_TEXT_LENGTH),
-  description: readDescription,
   contacts: readContacts,
   categories: (body) => readCategories(body.categories),
 };
 
+// A page opened before each cabang held its own values sends these keys. Dropping them in silence
+// would lose what was typed, so the request is refused.
+const OLD_PAGE_LOMBA_KEYS = [
+  "registrationUrl",
+  "guidebookUrl",
+  "registrationStartDate",
+  "eventStartDate",
+  "eventEndDate",
+  "resultAnnouncementDate",
+  "awardingDate",
+  "location",
+  "locationCity",
+  "description",
+];
+const OLD_PAGE_CABANG_KEYS = ["prizeTotalAmount", "prizeFirstAmount", "topicsNotStated"];
+
+const assertNoOldPageKeys = (body: Body): void => {
+  const sendsOldLombaKey = OLD_PAGE_LOMBA_KEYS.some((key) => key in body);
+  const categories = Array.isArray(body.categories) ? body.categories : [];
+  const sendsOldCabangKey = categories.some(
+    (cabang) => isBody(cabang) && OLD_PAGE_CABANG_KEYS.some((key) => key in cabang),
+  );
+  if (sendsOldLombaKey || sendsOldCabangKey) throw outdatedPageError();
+};
+
 export const parseRepostInput = (value: unknown): RepostInput => {
   if (!isBody(value)) throw invalidRepostValue("body", "Isi permintaan harus berupa objek JSON.");
+  assertNoOldPageKeys(value);
   const input: Record<string, unknown> = {};
   for (const field of Object.keys(FIELD_READERS) as (keyof RepostInput)[]) {
     if (field in value) input[field] = FIELD_READERS[field](value);
@@ -168,33 +170,6 @@ const linkColumns = (input: RepostInput): RepostPatch => {
     patch.originalPostUrl = link;
     patch.originalPostUrlKey = link === null ? null : repostLinkKey(link);
   }
-  if (has(input, "registrationUrl")) {
-    const link = input.registrationUrl ?? null;
-    patch.registrationUrl = link;
-    patch.registrationUrlKey = link === null ? null : repostLinkKey(link);
-  }
-  return patch;
-};
-
-const timelineColumns = (input: RepostInput): RepostPatch => {
-  const patch: RepostPatch = {};
-  const instantOf = (date: string | null | undefined, time: string): Date | null =>
-    date ? wibInstant(date, time) : null;
-  if (has(input, "registrationStartDate")) {
-    patch.registrationStartAt = instantOf(input.registrationStartDate, START_OF_DAY_WIB);
-  }
-  if (has(input, "eventStartDate")) {
-    patch.eventStartAt = instantOf(input.eventStartDate, START_OF_DAY_WIB);
-  }
-  if (has(input, "eventEndDate")) {
-    patch.eventEndAt = instantOf(input.eventEndDate, END_OF_DAY_WIB);
-  }
-  if (has(input, "resultAnnouncementDate")) {
-    patch.resultAnnouncementAt = instantOf(input.resultAnnouncementDate, START_OF_DAY_WIB);
-  }
-  if (has(input, "awardingDate")) {
-    patch.awardingAt = instantOf(input.awardingDate, START_OF_DAY_WIB);
-  }
   return patch;
 };
 
@@ -207,10 +182,6 @@ const plainColumns = (input: RepostInput): RepostPatch => {
   if (has(input, "sourcePlatformOther")) patch.sourcePlatformOther = input.sourcePlatformOther;
   if (has(input, "sourceAccount")) patch.sourceAccount = input.sourceAccount;
   if (has(input, "sourceTakenOn")) patch.sourceTakenOn = input.sourceTakenOn;
-  if (has(input, "guidebookUrl")) patch.guidebookUrl = input.guidebookUrl;
-  if (has(input, "location")) patch.location = input.location;
-  if (has(input, "locationCity")) patch.locationCity = input.locationCity;
-  if (has(input, "description")) patch.description = input.description;
   return patch;
 };
 
@@ -220,49 +191,37 @@ const settlePairedColumns = (merged: RepostRow): RepostPatch => {
   const settled: RepostPatch = {};
   if (merged.sourcePlatform === "other") {
     if (merged.sourcePlatformOther === null) {
-      throw invalidRepostValue("sourcePlatformOther", "Isi nama platform lainnya.");
+      throw invalidRepostValue("sourcePlatformOther", SENTENCES.fixed.platform_name_missing, {
+        reason: "platform_name_missing",
+      });
     }
   } else {
     settled.sourcePlatformOther = null;
   }
-  if (merged.location === null || merged.location === "online") settled.locationCity = null;
   return settled;
-};
-
-const TIMELINE_INPUT_FIELDS: Partial<Record<CompetitionTimelineField, LombaField>> = {
-  eventStartAt: "eventStartDate",
-  eventEndAt: "eventEndDate",
-  resultAnnouncementAt: "resultAnnouncementDate",
-};
-
-// The registration close belongs to the cabang, so it is left out of the order check here.
-const assertTimelineInOrder = (merged: RepostRow): void => {
-  const [error] = validateCompetitionTimeline(
-    {
-      registrationStartAt: merged.registrationStartAt,
-      registrationEndAt: null,
-      eventStartAt: merged.eventStartAt,
-      eventEndAt: merged.eventEndAt,
-      resultAnnouncementAt: merged.resultAnnouncementAt,
-    },
-    "id",
-  );
-  if (!error) return;
-  const field = TIMELINE_INPUT_FIELDS[error.field] ?? "eventStartDate";
-  throw invalidRepostValue(field, error.message);
 };
 
 /** The columns a save writes, with the pairs the table checks settled against the stored row. */
 export const buildRepostPatch = (current: RepostRow, input: RepostInput): RepostPatch => {
-  const direct: RepostPatch = {
-    ...plainColumns(input),
-    ...linkColumns(input),
-    ...timelineColumns(input),
-  };
+  const direct: RepostPatch = { ...plainColumns(input), ...linkColumns(input) };
   const merged = { ...current, ...direct } as RepostRow;
-  assertTimelineInOrder(merged);
   return { ...direct, ...settlePairedColumns(merged), updatedAt: new Date() };
 };
+
+/**
+ * The columns of the repost row that repeat the first cabang of a save whose values stand on the
+ * cabang. The row keeps no sign-up key then, so the link is held by the cabang alone.
+ */
+export const mirrorColumnsOfFirstCabang = (first: RepostCabangInput, now: Date): RepostPatch => ({
+  cabangFieldsMovedAt: now,
+  registrationUrl: first.registrationUrl ?? null,
+  registrationUrlKey: null,
+  guidebookUrl: first.guidebookUrl ?? null,
+  ...cabangDateColumns(first),
+  awardingAt: null,
+  location: first.location ?? null,
+  locationCity: first.locationCity ?? null,
+});
 
 const isBlank = (value: string | null): boolean => value === null || value.trim() === "";
 
@@ -272,14 +231,13 @@ const isBlank = (value: string | null): boolean => value === null || value.trim(
  */
 export const findMissingLombaFields = (row: RepostRow): string[] => {
   const missing: string[] = [];
-  if (row.sourcePlatform === null) missing.push("sourcePlatform");
-  if (isBlank(row.sourceAccount)) missing.push("sourceAccount");
-  if (row.sourcePlatform !== "whatsapp" && row.originalPostUrl === null) {
-    missing.push("originalPostUrl");
-  }
-  if (row.sourceTakenOn === null) missing.push("sourceTakenOn");
   if (row.title.trim().length < MIN_TITLE_LENGTH) missing.push("title");
-  if (row.registrationUrl === null) missing.push("registrationUrl");
+  if (isBlank(row.organizerDisplayName) && isBlank(row.sourceAccount)) {
+    missing.push("organizerDisplayName");
+  }
+  if (row.cabangFieldsMovedAt === null && row.registrationUrl === null) {
+    missing.push("registrationUrl");
+  }
   return missing;
 };
 
@@ -287,4 +245,7 @@ export const findMissingLombaFields = (row: RepostRow): string[] => {
 export const findMissingPublishFields = (
   row: RepostRow,
   categories: readonly RepostCabangInput[],
-): string[] => [...findMissingLombaFields(row), ...findMissingCategoryFields(categories)];
+): string[] => [
+  ...findMissingLombaFields(row),
+  ...findMissingCategoryFields(categories, row.cabangFieldsMovedAt !== null),
+];

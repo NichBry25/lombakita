@@ -101,4 +101,23 @@ describe("DELETE /api/finance-ops/fee-rules/[ruleId]", () => {
     expect(response.status).toBe(409);
     expect(data.error.code).toBe("fee_rule_cancel_too_late");
   });
+
+  it("sends the named rule of a refusal beside its code and sentence", async () => {
+    const details = {
+      exposedRule: {
+        scope: "global",
+        terms: { basisPoints: 250 },
+        effectiveFrom: "2027-03-26T03:00:00.000Z",
+      },
+    };
+    const refusal = new FeeRuleError("fee_rule_cancel_exposes_rule", "Kalimat.", 409);
+    cancelFeeRule.mockRejectedValue(Object.assign(refusal, { details }));
+
+    const response = await callDelete("rule_1");
+
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: { code: "fee_rule_cancel_exposes_rule", message: "Kalimat.", details },
+    });
+  });
 });

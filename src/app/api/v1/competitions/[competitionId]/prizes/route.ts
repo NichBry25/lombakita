@@ -16,6 +16,8 @@ import {
   getCompetitionPrizesForEditor,
   setCompetitionPrizesForEditor,
 } from "@/server/competitions/competition-prizes-service";
+import { readPartEditedAt } from "@/server/competitions/competition-part-edits";
+import { getDb } from "@/server/db/client";
 
 export async function GET(
   request: Request,
@@ -25,12 +27,18 @@ export async function GET(
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
     const categoryId = new URL(request.url).searchParams.get("categoryId");
+    // A read that names no cabang is refused by the service.
+    const editedAt = await readPartEditedAt(getDb(), {
+      competitionId,
+      part: "prizes",
+      scopeId: categoryId ?? "",
+    });
     const { prizes, locked, correctionsOnly } = await getCompetitionPrizesForEditor(
       session.user.id,
       competitionId,
       categoryId,
     );
-    return NextResponse.json({ prizes, locked, correctionsOnly });
+    return NextResponse.json({ prizes, locked, correctionsOnly, editedAt });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
     if (error instanceof CompetitionPrizesInputError) {

@@ -94,7 +94,7 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 2.0 and the effective date as published", () => {
+  it("states version 2.5 and the effective date as published", () => {
     const html = renderToStaticMarkup(TermsPage());
 
     expect(html).toContain("<span>Versi 2.5</span>");

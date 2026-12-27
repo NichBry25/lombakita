@@ -82,7 +82,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
         const code = await readErrorCode(response);
         addToast({
           type: "error",
-          message: errorMessageFor(code, words.refusals, words.fallbacks.open),
+          message: errorMessageFor(code, words.refusals, words.fallbacks.open, language),
         });
         return;
       }
@@ -114,7 +114,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
         const code = await readErrorCode(response);
         return {
           ok: false,
-          message: errorMessageFor(code, words.refusals, words.fallbacks.decision),
+          message: errorMessageFor(code, words.refusals, words.fallbacks.decision, language),
         };
       }
 

@@ -26,6 +26,63 @@ type FeeSaveRefusalCode =
   | "competition_fee_disclosure_required"
   | "competition_fee_not_enabled";
 
+type BranchSaveRefusalCode =
+  | "competition_not_found"
+  | "competition_frozen"
+  | "competition_public_edit_blocked_trust_removed"
+  | "competition_invalid_payload"
+  | "competition_invalid_value"
+  | "competition_not_draft"
+  | "competition_field_immutable"
+  | "competition_post_publish_blocked"
+  | "competition_publish_validation_failed"
+  | "competition_changed_during_edit"
+  | "competition_close_waits_for_transfer_review"
+  | "competition_categories_locked_after_publish"
+  | "competition_category_referenced"
+  | "competition_category_close_locked"
+  | "competition_category_not_found"
+  | "competition_fee_locked_after_publish"
+  | "competition_fee_blocked_active_registrations"
+  | "competition_institution_not_verified"
+  | "payment_instructions_missing"
+  | "fee_rule_not_in_force";
+
+// The refusals of the files of a hosted competition that no repost raises.
+type HostedFileRefusalCode =
+  | "competition_not_found"
+  | "competition_frozen"
+  | "competition_public_edit_blocked_trust_removed";
+
+type BranchFixedReason =
+  | "branches_missing"
+  | "free_wave_price"
+  | "wave_end_not_before_close"
+  | "group_link_missing"
+  | "group_link_hidden_characters"
+  | "group_link_note_not_one_line"
+  | "group_link_note_hidden_characters"
+  | "group_link_repeated"
+  | "submission_outside_event"
+  | "close_not_after_today"
+  | "registration_end_not_after_start"
+  | "event_start_not_after_registration_end"
+  | "minimum_only_lowered_before_close";
+
+type BranchLimitedReason = "team_size_below_minimum" | "too_many_group_links";
+
+/** Why a value of a hosted branch was refused, as the details of the refusal carry it. */
+export type BranchRefusalReason =
+  | { reason: BranchFixedReason }
+  | { reason: BranchLimitedReason; limit: number };
+
+// Only the English side holds these sentences: an Indonesian page shows the server's own.
+type BranchSaveRefusals = {
+  codes: Partial<Record<BranchSaveRefusalCode, string>>;
+  fixedReasons: Partial<Record<BranchFixedReason, string>>;
+  limitedReasons: Partial<Record<BranchLimitedReason, (limit: number) => string>>;
+};
+
 type CabangWording = {
   saveFallback: string;
   partLabel: string;
@@ -71,6 +128,8 @@ type BranchEditorWords = {
   deleteBranchName: (number: number) => string;
   several: CabangWording;
   only: CabangWording;
+  saveRefusals: BranchSaveRefusals;
+  hostedFileRefusals: { codes: Partial<Record<HostedFileRefusalCode, string>> };
   feeHeading: string;
   feeSaveRefusals: Record<FeeSaveRefusalCode, string>;
   feeSaveFallback: string;
@@ -95,6 +154,73 @@ const EDITOR_EN = COMPETITION_EDITOR_WORDS.en;
 
 const HINT_ID = "Satu cabang untuk setiap lomba yang diikuti peserta.";
 const HINT_EN = "One branch for each competition that participants enter.";
+
+const NOT_VERIFIED_EN =
+  "The institution must be verified before it can charge a registration fee. Free competitions can still be published.";
+const PAYMENT_DETAILS_MISSING_EN =
+  "The payment details of the institution are not filled in yet. The institution owner fills them in under Settings.";
+const SERVICE_FEE_RATE_MISSING_EN =
+  "The Lombakita service fee rate is not set up yet, so paid registration cannot be turned on yet. Contact Lombakita staff.";
+
+const HOSTED_FILE_REFUSALS_EN = {
+  competition_not_found: EDITOR_EN.saveRefusals.competition_not_found,
+  competition_frozen: EDITOR_EN.saveRefusals.competition_frozen,
+  competition_public_edit_blocked_trust_removed:
+    EDITOR_EN.saveRefusals.competition_public_edit_blocked_trust_removed,
+};
+
+const SAVE_REFUSALS_EN: BranchSaveRefusals = {
+  codes: {
+    ...HOSTED_FILE_REFUSALS_EN,
+    competition_invalid_payload: EDITOR_EN.saveRefusals.competition_invalid_payload,
+    competition_invalid_value: EDITOR_EN.saveRefusals.competition_invalid_value,
+    competition_not_draft: "This competition can no longer be changed.",
+    competition_field_immutable: EDITOR_EN.saveRefusals.competition_field_immutable,
+    competition_post_publish_blocked: EDITOR_EN.saveRefusals.competition_post_publish_blocked,
+    competition_publish_validation_failed:
+      EDITOR_EN.saveRefusals.competition_publish_validation_failed,
+    competition_changed_during_edit: PUBLISH_LOCK_WORDS.en.changedDuringEdit,
+    competition_close_waits_for_transfer_review: PUBLISH_LOCK_WORDS.en.closeWaitsForTransferReview,
+    competition_categories_locked_after_publish:
+      "The list of branches is locked after the competition is published. Branches cannot be added or removed.",
+    competition_category_referenced:
+      "This branch already has registrants, teams or a fee consent, so it cannot be deleted.",
+    competition_category_close_locked:
+      "The registration close of this branch cannot be changed because the branch is already canceled or confirmed.",
+    competition_category_not_found: "The branch was not found in this competition.",
+    competition_fee_locked_after_publish: PUBLISH_LOCK_WORDS.en.lockedField.feeAmount,
+    competition_fee_blocked_active_registrations:
+      PUBLISH_LOCK_WORDS.en.draftPriceHeldByRegistrations,
+    competition_institution_not_verified: NOT_VERIFIED_EN,
+    payment_instructions_missing: PAYMENT_DETAILS_MISSING_EN,
+    fee_rule_not_in_force: SERVICE_FEE_RATE_MISSING_EN,
+  },
+  fixedReasons: {
+    branches_missing: "A competition needs at least one branch.",
+    free_wave_price: "The price of every fee period must be more than Rp0.",
+    wave_end_not_before_close:
+      "The end date of a fee period must be before the branch's registration closing date.",
+    group_link_missing: "Enter the address of the group link.",
+    group_link_hidden_characters: "The group link holds hidden characters. Type the link again.",
+    group_link_note_not_one_line: "The group link description must be on one line.",
+    group_link_note_hidden_characters:
+      "The group link description holds hidden characters. Type the description again.",
+    group_link_repeated: "This group link is already on this branch.",
+    submission_outside_event:
+      "The submission deadline must be after the competition starts and no later than when it ends.",
+    close_not_after_today: "The registration close date must be after today.",
+    registration_end_not_after_start: PUBLISH_LOCK_WORDS.en.timeline.registrationEndNotAfterStart,
+    event_start_not_after_registration_end:
+      PUBLISH_LOCK_WORDS.en.timeline.eventStartNotAfterRegistrationEnd,
+    minimum_only_lowered_before_close: PUBLISH_LOCK_WORDS.en.minimumLowerBeforeClose,
+  },
+  limitedReasons: {
+    team_size_below_minimum: (limit) =>
+      `In team mode, set the minimum team members to ${limit} or more.`,
+    too_many_group_links: (limit) =>
+      limit === 1 ? "Max. 1 group link per branch." : `Max. ${limit} group links per branch.`,
+  },
+};
 
 const OPTION_LABELS_ID = REPOST_FORM_WORDS.id.optionLabels;
 const OPTION_LABELS_EN = REPOST_FORM_WORDS.en.optionLabels;
@@ -148,6 +274,8 @@ export const BRANCH_EDITOR_WORDS: WordsByLanguage<BranchEditorWords> = {
       savePrizesFirstLine: "Simpan detail lomba dulu untuk mengisi hadiahnya.",
       loadingName: "Memuat detail lomba",
     },
+    saveRefusals: { codes: {}, fixedReasons: {}, limitedReasons: {} },
+    hostedFileRefusals: { codes: {} },
     feeHeading: EDITOR_ID.sections.fee,
     feeSaveRefusals: {
       competition_frozen: PUBLISH_WORDS.id.frozenMessage,
@@ -235,6 +363,8 @@ export const BRANCH_EDITOR_WORDS: WordsByLanguage<BranchEditorWords> = {
       savePrizesFirstLine: "Save the competition details first to fill in the prizes.",
       loadingName: "Loading competition details",
     },
+    saveRefusals: SAVE_REFUSALS_EN,
+    hostedFileRefusals: { codes: HOSTED_FILE_REFUSALS_EN },
     feeHeading: EDITOR_EN.sections.fee,
     feeSaveRefusals: {
       competition_frozen: PUBLISH_WORDS.en.frozenMessage,
@@ -248,12 +378,9 @@ export const BRANCH_EDITOR_WORDS: WordsByLanguage<BranchEditorWords> = {
       competition_fee_blocked_active_registrations:
         PUBLISH_LOCK_WORDS.en.draftPriceHeldByRegistrations,
       competition_changed_during_edit: PUBLISH_LOCK_WORDS.en.changedDuringEdit,
-      competition_institution_not_verified:
-        "The institution must be verified before it can charge a registration fee. Free competitions can still be published.",
-      payment_instructions_missing:
-        "The payment details of the institution are not filled in yet. The institution owner fills them in under Settings.",
-      fee_rule_not_in_force:
-        "The Lombakita service fee rate is not set up yet, so paid registration cannot be turned on yet. Contact Lombakita staff.",
+      competition_institution_not_verified: NOT_VERIFIED_EN,
+      payment_instructions_missing: PAYMENT_DETAILS_MISSING_EN,
+      fee_rule_not_in_force: SERVICE_FEE_RATE_MISSING_EN,
       competition_fee_disclosure_required:
         "Approve the Lombakita service fee details before you turn on paid registration.",
       competition_fee_not_enabled: "The registration fee is not active yet.",

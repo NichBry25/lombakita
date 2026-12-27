@@ -117,60 +117,63 @@ const checkLinesOf = (check: ReadingCheck, language: AppLanguage): string[] => {
 
 export type CheckRow = { key: string; label: string; lines: string[] };
 
-export const checkRowsOf = (checks: ReadingCheck[], language: AppLanguage): CheckRow[] => {
-  const fieldLabels = checkFieldLabelsOf(language);
-  return checks.map((check) => ({
+/** The labels of checkRowsOf with the two event days named as a cabang of a repost names them. */
+export const repostCheckFieldLabelsOf = (
+  language: AppLanguage,
+): Record<ReadingCheckField, string> => {
+  const { branch } = wordsIn(COMPETITION_FIELD_WORDS, language);
+  return {
+    ...checkFieldLabelsOf(language),
+    event_start: branch.eventStartDate,
+    event_end: branch.eventEndDate,
+  };
+};
+
+export const checkRowsOf = (
+  checks: ReadingCheck[],
+  language: AppLanguage,
+  fieldLabels: Record<ReadingCheckField, string> = checkFieldLabelsOf(language),
+): CheckRow[] =>
+  checks.map((check) => ({
     key: `${check.field}:${check.cabangIndex ?? "all"}`,
     label: joinParts(fieldLabels[check.field], check.cabangLabel),
     lines: checkLinesOf(check, language),
   }));
-};
-
-export type RepostLombaNoteField =
-  | "registrationStartDate"
-  | "eventStartDate"
-  | "eventEndDate"
-  | "resultAnnouncementDate"
-  | "awardingDate"
-  | "location"
-  | "registrationUrl"
-  | "guidebookUrl";
 
 export type RepostCabangNoteField =
   | "title"
+  | "registrationStartDate"
   | "registrationEnd"
   | "submissionDeadline"
+  | "eventStartDate"
+  | "eventEndDate"
+  | "resultAnnouncementDate"
+  | "location"
+  | "registrationUrl"
+  | "guidebookUrl"
   | "fee"
-  | "prizeTotalAmount"
-  | "prizeFirstAmount";
+  | "prizes";
 
-// The notes under the empty fields of the repost form, the cabang ones keyed by the key of the
-// cabang card they belong to.
-export type RepostCheckNotes = {
-  lomba: Partial<Record<RepostLombaNoteField, string>>;
-  cabang: Record<string, Partial<Record<RepostCabangNoteField, string>>>;
-};
+// The notes under the empty fields of the repost form, keyed by the key of the cabang card they
+// belong to.
+export type RepostCheckNotes = Record<string, Partial<Record<RepostCabangNoteField, string>>>;
 
-export const EMPTY_CHECK_NOTES: RepostCheckNotes = { lomba: {}, cabang: {} };
-
-const LOMBA_NOTE_FIELD_OF_CHECK: Partial<Record<ReadingCheckField, RepostLombaNoteField>> = {
-  registration_open: "registrationStartDate",
-  event_start: "eventStartDate",
-  event_end: "eventEndDate",
-  result_date: "resultAnnouncementDate",
-  awarding_date: "awardingDate",
-  location: "location",
-  registration_link: "registrationUrl",
-  guidebook_link: "guidebookUrl",
-};
+export const EMPTY_CHECK_NOTES: RepostCheckNotes = {};
 
 const CABANG_NOTE_FIELD_OF_CHECK: Partial<Record<ReadingCheckField, RepostCabangNoteField>> = {
   competition_title: "title",
+  registration_open: "registrationStartDate",
   registration_close: "registrationEnd",
   submission_deadline: "submissionDeadline",
+  event_start: "eventStartDate",
+  event_end: "eventEndDate",
+  result_date: "resultAnnouncementDate",
+  location: "location",
+  registration_link: "registrationUrl",
+  guidebook_link: "guidebookUrl",
   fee: "fee",
-  prize_total: "prizeTotalAmount",
-  prize_first: "prizeFirstAmount",
+  prize_total: "prizes",
+  prize_first: "prizes",
 };
 
 const cabangOfCheck = (
@@ -183,8 +186,8 @@ const cabangOfCheck = (
 };
 
 /**
- * The notes a reading's checks leave under the form's fields. A cabang field is noted only on the
- * cabang cards the reading is being used for, and not at all when usedCategories is undefined.
+ * The notes a reading's checks leave under the form's fields, on the cabang cards the reading is
+ * being used for. None when usedCategories is undefined.
  */
 export const checkNotesOf = (
   checks: ReadingCheck[],
@@ -192,18 +195,13 @@ export const checkNotesOf = (
   language: AppLanguage,
 ): RepostCheckNotes => {
   const { checkNotes } = wordsIn(AI_FILL_WORDS, language);
-  const notes: RepostCheckNotes = { lomba: {}, cabang: {} };
+  const notes: RepostCheckNotes = {};
+  if (usedCategories === undefined) return notes;
   for (const check of checks) {
-    const note = checkNotes[check.reason];
-    const lombaField = LOMBA_NOTE_FIELD_OF_CHECK[check.field];
-    if (lombaField !== undefined) {
-      notes.lomba[lombaField] = note;
-      continue;
-    }
-    const cabangField = CABANG_NOTE_FIELD_OF_CHECK[check.field];
-    if (cabangField === undefined || usedCategories === undefined) continue;
+    const field = CABANG_NOTE_FIELD_OF_CHECK[check.field];
+    if (field === undefined) continue;
     for (const category of cabangOfCheck(check, usedCategories)) {
-      notes.cabang[category.key] = { ...notes.cabang[category.key], [cabangField]: note };
+      notes[category.key] = { ...notes[category.key], [field]: checkNotes[check.reason] };
     }
   }
   return notes;

@@ -15,6 +15,7 @@ const OPERATIONAL_ROUTE_ROOTS = [
   "src/app/api/v1",
   "src/app/api/finance-ops",
   "src/app/api/open",
+  "src/app/mcp",
 ] as const;
 const GUARDED_IMPORTS: Record<string, readonly string[]> = {
   "@/server/auth/session": ["requireAuthenticatedSession", "requireSessionRole"],
@@ -71,12 +72,18 @@ const EXCEPTIONS: Record<string, string> = {
     "Public blurred poster of a public competition; nothing on it can be read, and the signed-out page of a repost shows it.",
   "src/app/api/v1/competitions/[competitionId]/poster/[imageId]/route.ts#GET":
     "Public poster of a public competition. A repost poster needs a signed-in viewer who is not suspended, read through getCurrentSession as the page reads it.",
+  "src/app/api/v1/competitions/[competitionId]/guidebook/[fileId]/route.ts#GET":
+    "Public guidebook file of a public repost. It needs a signed-in viewer who is not suspended, read through getCurrentSession as the page reads it.",
   "src/app/api/v1/users/[username]/profile/route.ts#GET": "Public user profile.",
   "src/app/api/v1/competitions/route.ts#GET": "Public competition directory.",
   "src/app/api/open/v1/competitions/route.ts#GET":
     "Public competition search for programs; it holds only the listed fields and is limited per address.",
   "src/app/api/open/v1/competitions/[institutionSlug]/[slug]/route.ts#GET":
     "Public read of one competition for programs; it holds only the listed fields and is limited per address.",
+  "src/app/mcp/route.ts#POST":
+    "Public read-only tools for AI programs; they hold only the listed fields and are limited per call.",
+  "src/app/mcp/route.ts#GET": "Answers 405 for every caller.",
+  "src/app/mcp/route.ts#DELETE": "Answers 405 for every caller.",
   "src/app/api/v1/auth/mfa/challenge/route.ts#POST":
     "MFA lifecycle is guarded by withMfaRouteAuth.",
   "src/app/api/v1/auth/mfa/enroll/confirm/route.ts#POST":

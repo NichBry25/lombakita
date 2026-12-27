@@ -49,7 +49,10 @@ import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-
 import { useModal, useToast } from "@/components/ui/primitives";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import {
+  type CompetitionPartSaveResult,
+  type PartColleagueChange,
   CompetitionEditorPartsContext,
+  CompetitionReadTimeContext,
   CompetitionScheduleContext,
   CompetitionTitleContext,
   describePartLoadFailure,
@@ -59,6 +62,7 @@ import {
   type CompetitionSchedule,
   type ScheduleMainPoint,
   type CompetitionEditorPartKey,
+  type ReaderPartKey,
   type ReportCompetitionEditorPart,
 } from "@/components/institution/competition-editor-parts";
 import {
@@ -117,6 +121,12 @@ import {
   type PublishReasonLinkKind,
 } from "@/components/institution/competition-publish-messages";
 import { useDraftAutosave, type AutosaveOutcome, type AutosaveState } from "./use-draft-autosave";
+import {
+  changedPartNameOf,
+  readColleagueChange,
+  type ColleagueChange,
+} from "@/components/institution/competition-colleague-change";
+import { useColleagueQuestions } from "@/components/institution/use-colleague-questions";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
   getCompetitionHeaderPillTone,
@@ -133,9 +143,11 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import { PUBLISH_WORDS } from "@/lib/language/words/publish-words";
 import { SERVICE_FEE_WORDS } from "@/lib/language/words/service-fee-words";
+import { SYSTEM_PAGE_WORDS } from "@/lib/language/words/system-page-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 import type { CompetitionLocation } from "@/server/db/schema";
@@ -199,10 +211,34 @@ type StoredCabang = {
   resultAnnouncement: HostedCategoryResponse["resultAnnouncement"];
 };
 
+// The stored cabang as read, with the time the list was last edited.
+type StoredCabangRead = { editedAt: string | null; cabang: StoredCabang[] };
+
+// When each part the reader panel saves was last edited, as of the read the page shows. A part the
+// page has not read has no entry.
+type PageReadTimes = Partial<Record<ReaderPartKey, string | null>>;
+
+type RefusedPartSave = Extract<CompetitionPartSaveResult, { ok: false }>;
+
+// "asked": a colleague changed what was to be saved, and the author is asked about it.
+type StepSaveOutcome = "saved" | "failed" | "asked";
+
 type MainFieldsSaveOutcome =
   | { status: "saved"; sentSnapshot: FormSnapshot }
-  | { status: "unchanged" }
-  | { status: "failed" };
+  | { status: "failed" }
+  | { status: "asked" };
+
+type MainFieldsSendOutcome =
+  | { ok: true }
+  | { ok: false; colleagueChange: ColleagueChange }
+  | { ok: false; showRefusal: () => void };
+
+type CompetitionRead = {
+  // When the main fields were last edited, read before the competition itself.
+  editedAt: string | null;
+  competition: Competition;
+  publishReadiness?: CompetitionPublishReadiness;
+};
 
 // A refused value of these two fields says what is wrong with it. Any other refused value gets the
 // shared sentence of its code.
@@ -271,6 +307,34 @@ const fromDateTimeInput = (value: string): string | null => {
   if (!value) return null;
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
+};
+
+const formSnapshotOf = (competition: Competition): FormSnapshot => ({
+  title: competition.title,
+  slug: competition.slug,
+  description: competition.description ?? "",
+  guidebookUrl: competition.guidebookUrl ?? "",
+  location: competition.location ?? "",
+  locationCity: competition.locationCity ?? "",
+  regStart: toDateTimeInput(competition.registrationStartAt),
+  evtStart: toDateTimeInput(competition.eventStartAt),
+  evtEnd: toDateTimeInput(competition.eventEndAt),
+  allowCancellation: competition.allowCancellation ?? false,
+  cutoffDays: competition.cancellationCutoffDays?.toString() ?? "",
+});
+
+// A field that no longer holds what was sent was typed since, and keeps what was typed.
+const withStoredWhereUntouched = (
+  shown: FormSnapshot,
+  sent: FormSnapshot,
+  stored: FormSnapshot,
+): FormSnapshot => {
+  const fields = Object.keys(stored) as (keyof FormSnapshot)[];
+  const entries = fields.map((field) => [
+    field,
+    shown[field] === sent[field] ? stored[field] : shown[field],
+  ]);
+  return Object.fromEntries(entries) as FormSnapshot;
 };
 
 const getTimelineFieldError = (
@@ -435,15 +499,18 @@ const PublishLockError = ({ id, field, brokenLocks, reason }: PublishLockProps) 
 
 // A cabang the shell could not read leaves the last answer in place, so a failed read never hides
 // a paid cabang the viewer already saw.
-const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] | null> => {
+const readStoredCabang = async (competitionId: string): Promise<StoredCabangRead | null> => {
   try {
     const response = await fetch(
       `/api/v1/competitions/${encodeURIComponent(competitionId)}/categories`,
       { cache: "no-store", credentials: "include" },
     );
     if (!response.ok) return null;
-    const answer = (await response.json()) as { categories: HostedCategoryResponse[] };
-    return answer.categories.map((cabang) => ({
+    const answer = (await response.json()) as {
+      editedAt: string | null;
+      categories: HostedCategoryResponse[];
+    };
+    const cabangList = answer.categories.map((cabang) => ({
       id: cabang.id,
       title: cabang.title,
       position: cabang.position,
@@ -455,6 +522,7 @@ const readStoredCabang = async (competitionId: string): Promise<StoredCabang[] |
       registrationEnd: cabang.registrationEnd,
       resultAnnouncement: cabang.resultAnnouncement,
     }));
+    return { editedAt: answer.editedAt, cabang: cabangList };
   } catch {
     return null;
   }
@@ -737,6 +805,8 @@ export const InstitutionCompetitionEditShell = ({
   const publishWords = useWords(PUBLISH_WORDS);
   const consentRequiredReason = useWords(SERVICE_FEE_WORDS).publish.consentRequired;
   const uiWords = useWords(UI_WORDS);
+  const { retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
+  const sectionLoadingLine = useWords(COMPETITION_SECTION_WORDS).loading;
   // The reads of the competition take their sentences from here and not from their dependencies,
   // so a change of language reads nothing again and keeps what is typed.
   const languageRef = useRef(language);
@@ -800,7 +870,7 @@ export const InstitutionCompetitionEditShell = ({
     cutoffDays,
   });
 
-  const restoreFormValues = (snapshot: FormSnapshot) => {
+  const restoreFormValues = useCallback((snapshot: FormSnapshot) => {
     setTitle(snapshot.title);
     setSlug(snapshot.slug);
     setDescription(snapshot.description);
@@ -812,13 +882,33 @@ export const InstitutionCompetitionEditShell = ({
     setEvtEnd(snapshot.evtEnd);
     setAllowCancellation(snapshot.allowCancellation);
     setCutoffDays(snapshot.cutoffDays);
-  };
+  }, []);
 
   const isDraftOrPublished = competition?.status === "draft" || competition?.status === "published";
   // The step a draft shows or the section a published competition shows; null for the single page.
   const activeStep = isDraftOrPublished && typeof step === "number" ? step : null;
   // Which of "Lanjut" and "Simpan dan keluar" is running, so the spinner lands on the pressed one.
   const [pendingStepAction, setPendingStepAction] = useState<"next" | "exit" | null>(null);
+  const isPressRunning = isSubmitting || pendingStepAction !== null;
+  const questions = useColleagueQuestions(isPressRunning);
+  const { forgetQuestions } = questions;
+  // When the main fields were last edited, as of the read that filled them.
+  const [mainEditedAt, setMainEditedAt] = useState<string | null>(null);
+  // A read of the main fields in place, which shows no skeleton.
+  const [mainRead, setMainRead] = useState<"idle" | "reading" | "failed">("idle");
+  // What was sent by the author's own save while the read after it has not succeeded. Until it
+  // does, the other main fields may hold less than what is stored, so they take no typing.
+  const [unreadSave, setUnreadSave] = useState<FormSnapshot | null>(null);
+  const mainFieldsAreClosed = mainRead === "reading" || unreadSave !== null;
+  const showsMainReadFailure =
+    mainRead !== "reading" && (mainRead === "failed" || unreadSave !== null);
+  // Main fields whose save got no answer or a server error. Each counts as changed until a save or
+  // a read confirms it.
+  const [unansweredFields, setUnansweredFields] = useState<ReadonlySet<string>>(new Set());
+  const [pageReadTimes, setPageReadTimes] = useState<PageReadTimes>({});
+  const reportReadTime = useCallback((part: ReaderPartKey, editedAt: string | null) => {
+    setPageReadTimes((previous) => ({ ...previous, [part]: editedAt }));
+  }, []);
 
   // A save that stops on fields in error says how many, in a line only screen readers get, and
   // moves focus to the first of them. The focus waits for the render that enables the form again,
@@ -839,12 +929,16 @@ export const InstitutionCompetitionEditShell = ({
   const [renderedStep, setRenderedStep] = useState(step);
   if (step !== renderedStep) {
     setRenderedStep(step);
+    forgetQuestions();
+    setMainRead("idle");
     if (isDraftOrPublished && step !== undefined && savedSnapshot) {
       restoreFormValues(savedSnapshot);
     }
   }
 
-  const isDirty = savedSnapshot !== null && !snapshotEquals(currentSnapshot(), savedSnapshot);
+  const isDirty =
+    savedSnapshot !== null &&
+    (unansweredFields.size > 0 || !snapshotEquals(currentSnapshot(), savedSnapshot));
 
   // The saved contacts, read for the summary of step 5 once the competition has loaded. Null until
   // read and when the read fails.
@@ -1005,7 +1099,9 @@ export const InstitutionCompetitionEditShell = ({
   // A host check sentence is too long for the fixed action bar, so it sits in the page flow
   // (showsHostCheckNote) and the bar says nothing beside the button.
   let editorStatusMessage: string | null =
-    publishIsBlocked || publishControl.note !== null ? null : words.readyStatus;
+    publishIsBlocked || publishControl.note !== null || questions.hasRestingPart
+      ? null
+      : words.readyStatus;
   if (timelineIsInvalid) {
     editorStatusMessage = words.fixScheduleOrder(timelineErrors[0]?.message ?? "");
   } else if (hasUnsavedChanges) {
@@ -1016,25 +1112,7 @@ export const InstitutionCompetitionEditShell = ({
     editorStatusMessage = consentRequiredReason;
   }
 
-  const load = useCallback(async () => {
-    setIsLoading(true);
-    const response = await fetch(`/api/v1/competitions/${encodeURIComponent(competitionId)}`, {
-      cache: "no-store",
-      credentials: "include",
-    });
-    if (!response.ok) {
-      const { code } = await extractError(response);
-      const { loadRefusals, loadFailed } = wordsIn(COMPETITION_EDITOR_WORDS, languageRef.current);
-      addToast({ type: "error", message: errorMessageFor(code, loadRefusals, loadFailed) });
-      // The read failed, so the readiness on screen is no longer an answer to anything. Drop it.
-      setReadinessIsKnown(false);
-      setIsLoading(false);
-      return;
-    }
-    const data = (await response.json()) as {
-      competition: Competition;
-      publishReadiness?: CompetitionPublishReadiness;
-    };
+  const showCompetitionRead = useCallback((data: CompetitionRead) => {
     setCompetition(data.competition);
     if (data.publishReadiness) {
       setPublishReadiness(data.publishReadiness);
@@ -1044,46 +1122,40 @@ export const InstitutionCompetitionEditShell = ({
     // Assigning it only inside the branch above latched the shell — one failed read turned the flag
     // false, and from then on only a response carrying `publishReadiness` could turn it back.
     setReadinessIsKnown(true);
-    const loadedTitle = data.competition.title;
-    const loadedSlug = data.competition.slug;
-    const loadedDescription = data.competition.description ?? "";
-    const loadedGuidebookUrl = data.competition.guidebookUrl ?? "";
-    const loadedLocation = data.competition.location ?? "";
-    const loadedLocationCity = data.competition.locationCity ?? "";
-    const loadedRegStart = toDateTimeInput(data.competition.registrationStartAt);
-    const loadedEvtStart = toDateTimeInput(data.competition.eventStartAt);
-    const loadedEvtEnd = toDateTimeInput(data.competition.eventEndAt);
-    const loadedAllowCancellation = data.competition.allowCancellation ?? false;
-    const loadedCutoffDays = data.competition.cancellationCutoffDays?.toString() ?? "";
-
-    setTitle(loadedTitle);
-    setSlug(loadedSlug);
-    setDescription(loadedDescription);
-    setGuidebookUrl(loadedGuidebookUrl);
-    setCompetitionLocation(loadedLocation);
-    setLocationCity(loadedLocationCity);
-    setRegStart(loadedRegStart);
-    setEvtStart(loadedEvtStart);
-    setEvtEnd(loadedEvtEnd);
-    setAllowCancellation(loadedAllowCancellation);
-    setCutoffDays(loadedCutoffDays);
-
-    setSavedSnapshot({
-      title: loadedTitle,
-      slug: loadedSlug,
-      description: loadedDescription,
-      guidebookUrl: loadedGuidebookUrl,
-      location: loadedLocation,
-      locationCity: loadedLocationCity,
-      regStart: loadedRegStart,
-      evtStart: loadedEvtStart,
-      evtEnd: loadedEvtEnd,
-      allowCancellation: loadedAllowCancellation,
-      cutoffDays: loadedCutoffDays,
-    });
     setCompetitionReadCount((count) => count + 1);
+  }, []);
+
+  const load = useCallback(async () => {
+    setIsLoading(true);
+    // The parts mount again, so a question about what they sent has nothing left to answer.
+    forgetQuestions();
+    const response = await fetch(`/api/v1/competitions/${encodeURIComponent(competitionId)}`, {
+      cache: "no-store",
+      credentials: "include",
+    });
+    if (!response.ok) {
+      const { code } = await extractError(response);
+      const { loadRefusals, loadFailed } = wordsIn(COMPETITION_EDITOR_WORDS, languageRef.current);
+      addToast({
+        type: "error",
+        message: errorMessageFor(code, loadRefusals, loadFailed, languageRef.current),
+      });
+      // The read failed, so the readiness on screen is no longer an answer to anything. Drop it.
+      setReadinessIsKnown(false);
+      setIsLoading(false);
+      return;
+    }
+    const data = (await response.json()) as CompetitionRead;
+    showCompetitionRead(data);
+    const stored = formSnapshotOf(data.competition);
+    restoreFormValues(stored);
+    setSavedSnapshot(stored);
+    setMainEditedAt(data.editedAt);
+    setMainRead("idle");
+    setUnreadSave(null);
+    setUnansweredFields(new Set());
     setIsLoading(false);
-  }, [competitionId, addToast]);
+  }, [competitionId, addToast, forgetQuestions, showCompetitionRead, restoreFormValues]);
 
   // Reads the cabang wherever the publish control shows, and on the Jadwal step whose Linimasa shows
   // each cabang's dates, after each competition read and again when a step change brings either on
@@ -1099,7 +1171,12 @@ export const InstitutionCompetitionEditShell = ({
         addToast({ type: "error", message });
         return;
       }
-      setStoredCabang(read);
+      setStoredCabang(read.cabang);
+      // These are dates and names to look at, so they do not replace the time of a read that
+      // filled the cabang fields.
+      setPageReadTimes((previous) =>
+        previous.cabang === undefined ? { ...previous, cabang: read.editedAt } : previous,
+      );
     });
     return () => {
       isCurrent = false;
@@ -1177,8 +1254,173 @@ export const InstitutionCompetitionEditShell = ({
     void load().catch(endThrownReload);
   };
 
-  // Sends the main fields, or nothing for a published form without changes. A refusal shows its own
-  // toast or modal. A request that throws escapes to saveCurrentStep.
+  // Sends one set of main fields. A refusal is handed back for the caller to show, and a request
+  // that throws escapes to the caller.
+  const sendMainFields = async (
+    patch: Record<string, unknown>,
+    seenEditedAt: string | null,
+  ): Promise<MainFieldsSendOutcome> => {
+    const countAsUnanswered = () =>
+      setUnansweredFields((previous) => new Set([...previous, ...Object.keys(patch)]));
+    let response: Response;
+    try {
+      response = await sessionFetch(
+        expectedUserId,
+        `/api/v1/competitions/${encodeURIComponent(competitionId)}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...patch, seenEditedAt }),
+        },
+      );
+    } catch (error) {
+      countAsUnanswered();
+      throw error;
+    }
+    if (response.ok) {
+      setUnansweredFields((previous) => {
+        const unconfirmed = [...previous].filter((field) => !(field in patch));
+        return new Set(unconfirmed);
+      });
+      return { ok: true };
+    }
+    // A server error can come after the write, so it confirms nothing either.
+    if (response.status >= 500) countAsUnanswered();
+    const colleagueChange = await readColleagueChange(response);
+    if (colleagueChange !== null) return { ok: false, colleagueChange };
+
+    const { code, blockedFields } = await extractError(response);
+    const invalidValueCopy =
+      code === "competition_invalid_value" ? invalidValueCopyOf(blockedFields, language) : null;
+    const message =
+      invalidValueCopy ?? errorMessageFor(code, words.saveRefusals, words.saveFailed, language);
+    const showRefusal = () => showMainFieldsRefusal(code, message, blockedFields ?? []);
+    return { ok: false, showRefusal };
+  };
+
+  const showMainFieldsRefusal = (code: string | undefined, message: string, fields: string[]) => {
+    if (code === "competition_host_check_pending") {
+      showHostCheckLockRefusal();
+      return;
+    }
+    // A close that waits for a transfer is not a publish lock, so the modal says what to do
+    // instead of naming locked fields and the unpublish route.
+    if (code === "competition_close_waits_for_transfer_review") {
+      openModal({
+        title: words.saveHeld.title,
+        alert: true,
+        body: <p>{message}</p>,
+        actions: [{ label: words.understoodButton, variant: "primary" }],
+      });
+      return;
+    }
+    // A post-publish blocked or immutable-field edit is surfaced in a modal naming the
+    // offending field(s) and why, per the shared-primitive rule.
+    if (code === "competition_post_publish_blocked" || code === "competition_field_immutable") {
+      openModal({
+        title:
+          code === "competition_field_immutable"
+            ? words.lockedFields.immutableTitle
+            : words.lockedFields.blockedTitle,
+        alert: true,
+        body: (
+          <div className="stack-sm">
+            <p>
+              {code === "competition_field_immutable"
+                ? words.lockedFields.immutableLead
+                : words.lockedFields.blockedLead}
+            </p>
+            <ul>
+              {fields.map((f) => (
+                <li key={f}>{competitionFieldLabelIn(f, language)}</li>
+              ))}
+            </ul>
+            <p className="form-help">{words.lockedFields.unpublishHelp}</p>
+          </div>
+        ),
+        actions: [{ label: words.understoodButton, variant: "primary" }],
+      });
+    }
+    addToast({ type: "error", message });
+  };
+
+  // Reads the main fields in place, without the skeleton of load(), which would drop what is typed
+  // in the parts. With `sentSnapshot`, a field typed since that send keeps what was typed.
+  const showStoredMainFields = async (sentSnapshot?: FormSnapshot): Promise<void> => {
+    setMainRead("reading");
+    const failRead = () => {
+      setMainRead("failed");
+      if (sentSnapshot) setUnreadSave(sentSnapshot);
+    };
+    try {
+      const response = await fetch(`/api/v1/competitions/${encodeURIComponent(competitionId)}`, {
+        cache: "no-store",
+        credentials: "include",
+      });
+      if (!response.ok) {
+        failRead();
+        return;
+      }
+      const data = (await response.json()) as CompetitionRead;
+      const stored = formSnapshotOf(data.competition);
+      const shown = shownSnapshotRef.current;
+      const sent = sentSnapshot ?? shown;
+      showCompetitionRead(data);
+      restoreFormValues(withStoredWhereUntouched(shown, sent, stored));
+      setSavedSnapshot(stored);
+      // The time moves only when every field shows what this read answered.
+      if (snapshotEquals(shown, sent)) setMainEditedAt(data.editedAt);
+      setUnreadSave(null);
+      setUnansweredFields(new Set());
+      setMainRead("idle");
+    } catch {
+      failRead();
+    }
+  };
+
+  const saveMyMainFields = async (
+    patch: Record<string, unknown>,
+    sentSnapshot: FormSnapshot,
+    seenEditedAt: string,
+  ): Promise<void> => {
+    try {
+      const outcome = await sendMainFields(patch, seenEditedAt);
+      if (outcome.ok) {
+        setSavedSnapshot(sentSnapshot);
+        await showStoredMainFields(sentSnapshot);
+        return;
+      }
+      if ("colleagueChange" in outcome) {
+        askAboutMainFields(outcome.colleagueChange, patch, sentSnapshot);
+        return;
+      }
+      questions.showWhenClear(outcome.showRefusal);
+    } catch {
+      questions.showWhenClear(() => addToast({ type: "error", message: words.networkFailed }));
+    }
+  };
+
+  const askAboutMainFields = (
+    change: ColleagueChange,
+    patch: Record<string, unknown>,
+    sentSnapshot: FormSnapshot,
+  ) => {
+    questions.ask({
+      key: "main_fields",
+      change,
+      partName: changedPartNameOf(change.part, "", language),
+      saveMine: () => {
+        // Answered: from here on the refusal's time is the time of the main fields, also when
+        // this save is refused for another reason.
+        setMainEditedAt(change.editedAt);
+        return saveMyMainFields(patch, sentSnapshot, change.editedAt);
+      },
+      readLatest: () => showStoredMainFields(),
+    });
+  };
+
+  // Sends the main fields this editor changed, and nothing when there is none. A refusal is shown
+  // here. A request that throws escapes to the caller.
   const saveMainFields = async (): Promise<MainFieldsSaveOutcome> => {
     if (timelineIsInvalid) {
       addToast({
@@ -1192,7 +1434,6 @@ export const InstitutionCompetitionEditShell = ({
       addToast({ type: "error", message: lockWords.lockedField[firstBrokenLock] });
       return { status: "failed" };
     }
-    if (isPublished && !isDirty) return { status: "unchanged" };
 
     const sentSnapshot = currentSnapshot();
     const patch: Record<string, unknown> = {
@@ -1209,119 +1450,111 @@ export const InstitutionCompetitionEditShell = ({
       cancellationCutoffDays: allowCancellation ? cutoffOrNull(cutoffDays) : null,
     };
 
-    if (isPublished && savedSnapshot) {
+    if (savedSnapshot) {
+      // The server drops one half of each pair when it arrives alone, so a pair is sent together.
+      const isSamePlace =
+        competitionLocation === savedSnapshot.location &&
+        cityOrNullOf(competitionLocation, locationCity) ===
+          cityOrNullOf(savedSnapshot.location, savedSnapshot.locationCity);
+      const isSameCancellation =
+        allowCancellation === savedSnapshot.allowCancellation &&
+        cutoffDays === savedSnapshot.cutoffDays;
       const unchangedFields = {
         title: title === savedSnapshot.title,
         slug: slug === savedSnapshot.slug,
         description: description === savedSnapshot.description,
-        location: competitionLocation === savedSnapshot.location,
-        locationCity:
-          cityOrNullOf(competitionLocation, locationCity) ===
-          cityOrNullOf(savedSnapshot.location, savedSnapshot.locationCity),
+        location: isSamePlace,
+        locationCity: isSamePlace,
         guidebookUrl: guidebookUrl.trim() === savedSnapshot.guidebookUrl.trim(),
         registrationStartAt: regStart === savedSnapshot.regStart,
         eventStartAt: evtStart === savedSnapshot.evtStart,
         eventEndAt: evtEnd === savedSnapshot.evtEnd,
-        allowCancellation: allowCancellation === savedSnapshot.allowCancellation,
-        cancellationCutoffDays:
-          cutoffDays === savedSnapshot.cutoffDays &&
-          allowCancellation === savedSnapshot.allowCancellation,
+        allowCancellation: isSameCancellation,
+        cancellationCutoffDays: isSameCancellation,
       };
       for (const [field, unchanged] of Object.entries(unchangedFields)) {
-        if (unchanged) delete patch[field];
+        if (unchanged && !unansweredFields.has(field)) delete patch[field];
       }
     }
+    if (Object.keys(patch).length === 0) return { status: "saved", sentSnapshot };
 
-    const response = await sessionFetch(
-      expectedUserId,
-      `/api/v1/competitions/${encodeURIComponent(competitionId)}`,
-      {
-        method: "PATCH",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify(patch),
+    const outcome = await sendMainFields(patch, mainEditedAt);
+    if (outcome.ok) return { status: "saved", sentSnapshot };
+    if ("colleagueChange" in outcome) {
+      askAboutMainFields(outcome.colleagueChange, patch, sentSnapshot);
+      return { status: "asked" };
+    }
+    outcome.showRefusal();
+    return { status: "failed" };
+  };
+
+  const showPartRefusal = (
+    key: CompetitionEditorPartKey,
+    partLabel: string,
+    result: RefusedPartSave,
+  ) => {
+    if (result.colleagueChange) {
+      askAboutPart(key, partLabel, result.colleagueChange);
+      return;
+    }
+    if (isHostCheckLockSentence(result.errorMessage)) {
+      showHostCheckLockRefusal();
+      return;
+    }
+    addToast({ type: "error", message: words.partSaveFailed(partLabel, result.errorMessage) });
+  };
+
+  const askAboutPart = (
+    key: CompetitionEditorPartKey,
+    partLabel: string,
+    change: PartColleagueChange,
+  ) => {
+    questions.ask({
+      key,
+      change,
+      partName: changedPartNameOf(change.part, partLabel, language),
+      saveMine: async () => {
+        const result = await change.saveMine();
+        if (result.ok) return;
+        if (result.colleagueChange) {
+          askAboutPart(key, partLabel, result.colleagueChange);
+          return;
+        }
+        questions.showWhenClear(() => showPartRefusal(key, partLabel, result));
       },
-    );
+      readLatest: change.readLatest,
+    });
+  };
 
-    if (!response.ok) {
-      const { code, blockedFields } = await extractError(response);
-      const invalidValueCopy =
-        code === "competition_invalid_value" ? invalidValueCopyOf(blockedFields, language) : null;
-      const message =
-        invalidValueCopy ?? errorMessageFor(code, words.saveRefusals, words.saveFailed);
-      if (code === "competition_host_check_pending") {
-        showHostCheckLockRefusal();
-        return { status: "failed" };
-      }
-      // A close that waits for a transfer is not a publish lock, so the modal says what to do
-      // instead of naming locked fields and the unpublish route.
-      if (code === "competition_close_waits_for_transfer_review") {
-        openModal({
-          title: words.saveHeld.title,
-          alert: true,
-          body: <p>{message}</p>,
-          actions: [{ label: words.understoodButton, variant: "primary" }],
-        });
-        return { status: "failed" };
-      }
-      // A post-publish blocked or immutable-field edit is surfaced in a modal naming the
-      // offending field(s) and why, per the shared-primitive rule.
-      if (code === "competition_post_publish_blocked" || code === "competition_field_immutable") {
-        const fields = blockedFields ?? [];
-        openModal({
-          title:
-            code === "competition_field_immutable"
-              ? words.lockedFields.immutableTitle
-              : words.lockedFields.blockedTitle,
-          alert: true,
-          body: (
-            <div className="stack-sm">
-              <p>
-                {code === "competition_field_immutable"
-                  ? words.lockedFields.immutableLead
-                  : words.lockedFields.blockedLead}
-              </p>
-              <ul>
-                {fields.map((f) => (
-                  <li key={f}>{competitionFieldLabelIn(f, language)}</li>
-                ))}
-              </ul>
-              <p className="form-help">{words.lockedFields.unpublishHelp}</p>
-            </div>
-          ),
-          actions: [{ label: words.understoodButton, variant: "primary" }],
-        });
-        addToast({ type: "error", message });
-        return { status: "failed" };
-      }
-      addToast({ type: "error", message });
-      return { status: "failed" };
+  // A reader save shows by loading the page again, which would drop a resting question with what
+  // was typed for it. Beside such a question only what holds nothing typed for it is read again.
+  const showReaderSave = () => {
+    if (!questions.hasRestingPart) {
+      setReaderSaveCount((count) => count + 1);
+      void load();
+      return;
     }
-
-    return { status: "saved", sentSnapshot };
+    if (!questions.isResting("contact")) setReaderSaveCount((count) => count + 1);
+    void showStoredMainFields(savedSnapshot ?? undefined);
   };
 
   // Saves each part of this step that has unsaved changes, in the order of orderedPartKeys, and
   // stops at the first that fails, naming it.
-  const saveChangedParts = async (): Promise<boolean> => {
+  const saveChangedParts = async (
+    isSkipped: (key: CompetitionEditorPartKey) => boolean = () => false,
+  ): Promise<StepSaveOutcome> => {
     for (const key of orderedPartKeys(editorParts)) {
       const part = editorParts[key];
-      if (!part?.isDirty) continue;
+      if (!part?.isDirty || isSkipped(key)) continue;
       const result = await part.save();
       if (!result.ok) {
-        if (isHostCheckLockSentence(result.errorMessage)) {
-          showHostCheckLockRefusal();
-          return false;
-        }
         // A prizes:<id> part always carries its own label, so only the base keys are looked up.
         const partLabel = part.label ?? words.partLabels[key as CompetitionEditorPartBaseKey];
-        addToast({
-          type: "error",
-          message: words.partSaveFailed(partLabel, result.errorMessage),
-        });
-        return false;
+        showPartRefusal(key, partLabel, result);
+        return result.colleagueChange ? "asked" : "failed";
       }
     }
-    return true;
+    return "saved";
   };
 
   // Saves the main fields, then each changed part of this step. Resolves to the main form values
@@ -1329,20 +1562,19 @@ export const InstitutionCompetitionEditShell = ({
   // shown.
   const saveCurrentStep = async (): Promise<FormSnapshot | null> => {
     setIsSubmitting(true);
+    // A press sends everything again, and asks again about what is still refused.
+    forgetQuestions();
     try {
       const mainOutcome = await saveMainFields();
-      if (mainOutcome.status === "failed") return null;
-      if (mainOutcome.status === "saved") {
-        // The step change restores savedSnapshot, so it must hold what was just saved.
-        // load() waits until every part has saved: its skeleton unmounts the parts and would drop
-        // what is typed in them.
-        setSavedSnapshot(mainOutcome.sentSnapshot);
-      }
-      const partsSaved = await saveChangedParts();
-      if (!partsSaved) return null;
+      if (mainOutcome.status !== "saved") return null;
+      // The step change restores savedSnapshot, so it must hold what was just saved.
+      // load() waits until every part has saved: its skeleton unmounts the parts and would drop
+      // what is typed in them.
+      setSavedSnapshot(mainOutcome.sentSnapshot);
+      const partsOutcome = await saveChangedParts();
+      if (partsOutcome !== "saved") return null;
       addToast({ type: "success", message: words.saved });
       void load().catch(endThrownReload);
-      if (mainOutcome.status === "unchanged") return currentSnapshot();
       return mainOutcome.sentSnapshot;
     } catch {
       addToast({ type: "error", message: words.networkFailed });
@@ -1374,11 +1606,15 @@ export const InstitutionCompetitionEditShell = ({
     if (isSubmitting || timelineIsInvalid || partsBlockSave) return "skipped";
     if (stepFormRef.current && !stepFormRef.current.checkValidity()) return "skipped";
     try {
-      const mainOutcome = await saveMainFields();
-      if (mainOutcome.status === "failed") return "failed";
-      if (mainOutcome.status === "saved") setSavedSnapshot(mainOutcome.sentSnapshot);
-      const partsSaved = await saveChangedParts();
-      return partsSaved ? "saved" : "failed";
+      if (!questions.isResting("main_fields")) {
+        const mainOutcome = await saveMainFields();
+        // A save that waits for the author's answer did not fail.
+        if (mainOutcome.status === "asked") return "skipped";
+        if (mainOutcome.status === "failed") return "failed";
+        setSavedSnapshot(mainOutcome.sentSnapshot);
+      }
+      const partsOutcome = await saveChangedParts(questions.isResting);
+      return partsOutcome === "asked" ? "skipped" : partsOutcome;
     } catch {
       return "failed";
     }
@@ -1394,11 +1630,21 @@ export const InstitutionCompetitionEditShell = ({
     (activeStep === 1 || activeStep === 4) &&
     !competition.frozenAt &&
     !publishControl.withdrawable;
+  const mainFieldsAwaitAutosave = isDirty && !questions.isResting("main_fields");
+  const partsAwaitAutosave = orderedPartKeys(editorParts).some(
+    (key) => editorParts[key]?.isDirty === true && !questions.isResting(key),
+  );
   const autosave = useDraftAutosave({
-    enabled: autosaveIsOn,
-    hasUnsavedChanges,
+    enabled: autosaveIsOn && !questions.isModalOpen,
+    hasUnsavedChanges: mainFieldsAwaitAutosave || partsAwaitAutosave,
     editKey: `${JSON.stringify(currentSnapshot())}:${editCount}`,
     save: autosaveCurrentStep,
+  });
+
+  // Read after a request answers, to tell a field typed since the send from one left as sent.
+  const shownSnapshotRef = useRef<FormSnapshot>(currentSnapshot());
+  useLayoutEffect(() => {
+    shownSnapshotRef.current = currentSnapshot();
   });
 
   // The save is read from this ref after the wait, so that it judges what to send from the state the
@@ -1503,6 +1749,7 @@ export const InstitutionCompetitionEditShell = ({
               storedCabang.length,
               language,
             ),
+            language,
           ),
         });
         // The refusal may name a reason newer than the readiness on screen.
@@ -1894,7 +2141,12 @@ export const InstitutionCompetitionEditShell = ({
           loading={pendingStepAction === "exit"}
           disabled={isSubmitting || isHostCheckPending}
         />
-        {autosaveIsOn ? <AutosaveStatus state={autosave.state} /> : null}
+        {autosaveIsOn ? (
+          // A resting part is not saved, so the bar does not say that it is.
+          <AutosaveStatus
+            state={questions.hasRestingPart && autosave.state === "saved" ? "idle" : autosave.state}
+          />
+        ) : null}
       </>
     );
   const withdrawHostCheckButton = publishControl.withdrawable ? (
@@ -2082,6 +2334,7 @@ export const InstitutionCompetitionEditShell = ({
     });
   const schedule: CompetitionSchedule = {
     mainPoints: scheduleMainPoints,
+    mainDatesAreClosed: mainFieldsAreClosed,
     registrationCloses: cabangDatesOf((cabang) => cabang.registrationEnd),
     resultAnnouncements: cabangDatesOf((cabang) => cabang.resultAnnouncement),
     cabangStepHref: getCompetitionStepHref(institutionSlug, savedCompetitionSlug, 2),
@@ -2141,6 +2394,29 @@ export const InstitutionCompetitionEditShell = ({
           {isHostCheckPending ? (
             <Feedback tone="info" id="competition-host-check-lock-note">
               {words.hostCheckLocked.note}
+            </Feedback>
+          ) : null}
+          {mainRead === "reading" ? (
+            <p className="muted-copy" role="status">
+              {sectionLoadingLine}
+            </p>
+          ) : null}
+          {showsMainReadFailure ? (
+            <Feedback
+              tone="error"
+              action={
+                unreadSave ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => void showStoredMainFields(unreadSave)}
+                  >
+                    {retryButton}
+                  </Button>
+                ) : undefined
+              }
+            >
+              {words.loadFailed}
             </Feedback>
           ) : null}
           <p role="status" className="sr-only">
@@ -2205,7 +2481,7 @@ export const InstitutionCompetitionEditShell = ({
               <fieldset
                 className="competition-edit-form-fields"
                 role="none"
-                disabled={isSubmitting || isFrozen || isHostCheckPending}
+                disabled={isSubmitting || isFrozen || isHostCheckPending || mainFieldsAreClosed}
               >
                 {showsStep(1) ? (
                   <section className="content-section" id="informasi-utama">
@@ -2240,6 +2516,10 @@ export const InstitutionCompetitionEditShell = ({
                       isPublished={isPublished}
                       startsOpen={readerStartsOpen}
                       isReadOnly={isFrozen || isHostCheckPending}
+                      mainEditedAt={mainEditedAt}
+                      cabangEditedAt={pageReadTimes.cabang}
+                      contactsEditedAt={pageReadTimes.contacts}
+                      askRestingQuestion={questions.askAgain}
                       currentValues={{
                         title,
                         description,
@@ -2250,10 +2530,7 @@ export const InstitutionCompetitionEditShell = ({
                         eventStartAt: evtStart,
                         eventEndAt: evtEnd,
                       }}
-                      onSaved={() => {
-                        setReaderSaveCount((count) => count + 1);
-                        void load();
-                      }}
+                      onSaved={showReaderSave}
                       posterPart={
                         <CompetitionImageSection
                           competitionId={competitionId}
@@ -2393,19 +2670,21 @@ export const InstitutionCompetitionEditShell = ({
           ) : null}
 
           <CompetitionEditorPartsContext.Provider value={reportEditorPart}>
-            <CompetitionScheduleContext.Provider value={schedule}>
-              <CompetitionTitleContext.Provider value={title}>
-                {editorPartsNode === null || editorPartsNode === undefined ? null : (
-                  <fieldset
-                    className="competition-editor-parts"
-                    role="none"
-                    disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
-                  >
-                    <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
-                  </fieldset>
-                )}
-              </CompetitionTitleContext.Provider>
-            </CompetitionScheduleContext.Provider>
+            <CompetitionReadTimeContext.Provider value={reportReadTime}>
+              <CompetitionScheduleContext.Provider value={schedule}>
+                <CompetitionTitleContext.Provider value={title}>
+                  {editorPartsNode === null || editorPartsNode === undefined ? null : (
+                    <fieldset
+                      className="competition-editor-parts"
+                      role="none"
+                      disabled={!isEditable || isSubmitting || isFrozen || isHostCheckPending}
+                    >
+                      <Fragment key={readerSaveCount}>{editorPartsNode}</Fragment>
+                    </fieldset>
+                  )}
+                </CompetitionTitleContext.Provider>
+              </CompetitionScheduleContext.Provider>
+            </CompetitionReadTimeContext.Provider>
           </CompetitionEditorPartsContext.Provider>
 
           {isDraft && (activeStep === null || activeStep === COMPETITION_STEP_COUNT) ? (

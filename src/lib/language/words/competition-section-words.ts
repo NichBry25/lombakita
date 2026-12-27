@@ -17,6 +17,7 @@ import type { WordsByLanguage } from "../words";
 import { COMPETITION_EDITOR_WORDS } from "./competition-editor-words";
 import { COMPETITION_FIELD_WORDS } from "./competition-field-words";
 import { COMPETITION_REFUSAL_WORDS } from "./competition-refusal-words";
+import { ORGANIZER_COMPETITION_PAGE_WORDS } from "./organizer-competition-page-words";
 import { ORGANIZER_COMPETITIONS_WORDS } from "./organizer-competitions-words";
 import { PUBLISH_LOCK_WORDS } from "./publish-lock-words";
 import { PUBLISH_WORDS } from "./publish-words";
@@ -29,7 +30,8 @@ type PrizeSaveRefusalCode =
   | "competition_prizes_held_by_registrations"
   | "competition_organizer_contact_missing"
   | "competition_changed_during_edit"
-  | "competition_public_edit_blocked_trust_removed";
+  | "competition_public_edit_blocked_trust_removed"
+  | "competition_category_not_found";
 
 type RoundSaveRefusalCode =
   | "competition_frozen"
@@ -48,7 +50,8 @@ type TopicSaveRefusalCode =
   | "competition_topics_invalid_value"
   | "competition_topics_duplicate"
   | "competition_topics_too_many"
-  | "competition_public_edit_blocked_trust_removed";
+  | "competition_public_edit_blocked_trust_removed"
+  | "competition_topics_required";
 
 type EligibilitySaveRefusalCode =
   | "competition_frozen"
@@ -243,6 +246,8 @@ export const COMPETITION_SECTION_WORDS: WordsByLanguage<CompetitionSectionWords>
         competition_changed_during_edit: PUBLISH_LOCK_WORDS.id.changedDuringEdit,
         competition_public_edit_blocked_trust_removed:
           PUBLISH_LOCK_WORDS.id.publicEditHeldAfterTrustRemoval,
+        competition_category_not_found:
+          ORGANIZER_COMPETITION_PAGE_WORDS.id.results.categoryNotFound,
       },
       saveFallback: "Gagal menyimpan hadiah. Coba lagi.",
       listChanged: "Daftar hadiah sudah berubah. Salin isian Anda, lalu muat ulang halaman.",
@@ -295,6 +300,7 @@ export const COMPETITION_SECTION_WORDS: WordsByLanguage<CompetitionSectionWords>
         competition_topics_invalid_value: TOPIC_REFUSALS_ID.competition_topics_invalid_value,
         competition_topics_duplicate: TOPIC_REFUSALS_ID.competition_topics_duplicate,
         competition_topics_too_many: TOPIC_REFUSALS_ID.competition_topics_too_many,
+        competition_topics_required: TOPIC_REFUSALS_ID.competition_topics_invalid,
         competition_public_edit_blocked_trust_removed:
           PUBLISH_LOCK_WORDS.id.publicEditHeldAfterTrustRemoval,
       },
@@ -446,6 +452,8 @@ export const COMPETITION_SECTION_WORDS: WordsByLanguage<CompetitionSectionWords>
         competition_changed_during_edit: PUBLISH_LOCK_WORDS.en.changedDuringEdit,
         competition_public_edit_blocked_trust_removed:
           PUBLISH_LOCK_WORDS.en.publicEditHeldAfterTrustRemoval,
+        competition_category_not_found:
+          ORGANIZER_COMPETITION_PAGE_WORDS.en.results.categoryNotFound,
       },
       saveFallback: "Could not save the prizes. Try again.",
       listChanged: "The prize list has changed. Copy your entries, then reload the page.",
@@ -497,6 +505,7 @@ export const COMPETITION_SECTION_WORDS: WordsByLanguage<CompetitionSectionWords>
         competition_topics_invalid_value: TOPIC_REFUSALS_EN.competition_topics_invalid_value,
         competition_topics_duplicate: TOPIC_REFUSALS_EN.competition_topics_duplicate,
         competition_topics_too_many: TOPIC_REFUSALS_EN.competition_topics_too_many,
+        competition_topics_required: TOPIC_REFUSALS_EN.competition_topics_invalid,
         competition_public_edit_blocked_trust_removed:
           PUBLISH_LOCK_WORDS.en.publicEditHeldAfterTrustRemoval,
       },

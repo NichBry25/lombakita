@@ -122,7 +122,7 @@ export function VerifyRoleForm({
         );
         addToast({
           type: "error",
-          message: errorMessageFor(copyKey, refusalCopy, signInWords.verificationFailed),
+          message: errorMessageFor(copyKey, refusalCopy, signInWords.verificationFailed, language),
         });
         setBusy(false);
         return;

@@ -3,15 +3,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/reposts/repost-moderation-service");
 
 import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
-import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { getDb, type Database } from "@/server/db/client";
 import {
-  competitionCategories,
   competitionReports,
   competitionImages,
   competitions,
   institutions,
   competitionContacts,
+  repostGuidebookFiles,
   repostTakedownRequests,
 } from "@/server/db/schema";
 import {
@@ -23,17 +22,31 @@ import {
   resolvePlatformOpsActor,
   type ResolvedPlatformOpsActor,
 } from "@/server/platform-ops/operator-actor";
-import { isTakenDownByClaim } from "@/server/reposts/repost-claim-approval";
+import {
+  loadViewedRepostCabang,
+  parseCabangCorrections,
+  storeCabangCorrections,
+  type CabangCorrections,
+} from "@/server/reposts/repost-cabang-corrections";
+import type { RepostPrizeRow } from "@/server/reposts/repost-category-fields";
+import { readRepostRow } from "@/server/reposts/repost-claim-approval";
+import { canStillUndoClaimTakedown, isTakenDownByClaim } from "@/server/reposts/repost-claim-undo";
 import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
+import {
+  deleteGuidebookObjectsAfterCommit,
+  removeEveryGuidebookFile,
+  type StoredGuidebookObject,
+} from "@/server/reposts/repost-guidebook-store";
 import {
   deleteObjectAfterCommit,
   listCompetitionImages,
   rewriteImagesInOrder,
   type CompetitionImageView,
 } from "@/server/competitions/competition-image-service";
-import { assertRepostLinksFree } from "@/server/reposts/repost-link-guard";
+import { assertStoredRepostLinksFree } from "@/server/reposts/repost-link-guard";
 import {
   assertRepostNotTakenDown,
   withDatabaseRefusalsMapped,
@@ -74,17 +87,33 @@ export type TakedownDecision =
       // Staff's pick among the contacts of the repost, used only when the request's own contact is gone.
       contactId: string | null;
       removeImageIds: string[];
-      description: string | null;
-      categoryDescriptions: Record<string, string | null>;
+      categories: CabangCorrections;
     }
   | { action: "dismiss"; note: string | null };
 
 export type TakedownQueueContact = { id: string; name: string; roleLabel: string | null };
 
+export type TakedownQueueGuidebookFile = {
+  id: string;
+  fileName: string;
+  uploadedAt: Date;
+  // Null while the public file address would answer that the file does not exist.
+  openPath: string | null;
+};
+
+export type TakedownQueueCabang = {
+  id: string;
+  title: string;
+  description: string | null;
+  registrationUrl: string | null;
+  guidebookUrl: string | null;
+  guidebookFile: TakedownQueueGuidebookFile | null;
+  prizes: RepostPrizeRow[];
+};
+
 export type TakedownQueueRepostContent = {
   images: CompetitionImageView[];
-  description: string;
-  categories: { id: string; title: string; description: string | null }[];
+  categories: TakedownQueueCabang[];
 };
 
 export type TakedownQueueRequest = {
@@ -112,7 +141,7 @@ export type TakedownQueueRepost = {
   takenDownKind: NonNullable<RepostRow["takenDownKind"]>;
   takenDownAt: Date;
   linksReleasedAt: Date | null;
-  // True when an approved or overturned take_down claim stands behind an organizer_request takedown.
+  // True while a take_down claim stands behind an organizer_request takedown that can still be undone.
   takenDownByClaim: boolean;
 };
 
@@ -124,17 +153,13 @@ export type ModerationContext = {
   repost: RepostRow;
 };
 
-const notNullOrInvalid = (value: string | null, field: string, message: string): string => {
-  if (value === null) throw invalidRepostValue(field, message);
-  return value;
+export const readRequiredNote = (body: Body): string => {
+  const note = readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH);
+  if (note !== null) return note;
+  throw invalidRepostValue("note", REPOST_VALUE_WORDS.id.fixed.note_missing, {
+    reason: "note_missing",
+  });
 };
-
-export const readRequiredNote = (body: Body): string =>
-  notNullOrInvalid(
-    readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH),
-    "note",
-    "Catatan wajib diisi.",
-  );
 
 export const readOptionalNote = (body: Body): string | null =>
   readText(body, "note", NOTE_FIELD, MAX_NOTE_LENGTH);
@@ -164,42 +189,6 @@ export const readImageIds = (body: Body): string[] => {
   return removeImageIds;
 };
 
-const assertDescriptionFits = (text: string, field: string): void => {
-  if (text.length > MAX_REPOST_DESCRIPTION_LENGTH) {
-    throw invalidRepostValue(
-      field,
-      `Deskripsi maksimal ${MAX_REPOST_DESCRIPTION_LENGTH} karakter.`,
-    );
-  }
-};
-
-export const readLombaDescription = (body: Body): string | null => {
-  const { description } = body;
-  if (description === undefined || description === null) return null;
-  if (typeof description !== "string") {
-    throw invalidRepostValue("description", "Deskripsi harus berupa teks.");
-  }
-  assertDescriptionFits(description, "description");
-  return description;
-};
-
-export const readCategoryDescriptions = (body: Body): Record<string, string | null> => {
-  const { categoryDescriptions } = body;
-  if (categoryDescriptions === undefined) return {};
-  if (!isBody(categoryDescriptions)) {
-    throw invalidRepostValue("categoryDescriptions", "Deskripsi tidak valid.");
-  }
-  const descriptions: Record<string, string | null> = {};
-  for (const [categoryId, text] of Object.entries(categoryDescriptions)) {
-    if (text !== null && typeof text !== "string") {
-      throw invalidRepostValue("categoryDescriptions", "Deskripsi harus berupa teks.");
-    }
-    if (text !== null) assertDescriptionFits(text, "categoryDescriptions");
-    descriptions[categoryId] = text === null || text.trim() === "" ? null : text;
-  }
-  return descriptions;
-};
-
 const parseTakedownDecision = (input: unknown): TakedownDecision => {
   if (!isBody(input)) throw invalidRepostValue("body", "Isi permintaan tidak valid.");
   if (input.action === "take_down") {
@@ -215,8 +204,7 @@ const parseTakedownDecision = (input: unknown): TakedownDecision => {
       note: readOptionalNote(input),
       contactId: readChosenContactId(input),
       removeImageIds: readImageIds(input),
-      description: readLombaDescription(input),
-      categoryDescriptions: readCategoryDescriptions(input),
+      categories: parseCabangCorrections(input, { withRegistrationUrl: false }),
     };
   }
   if (input.action === "dismiss") return { action: "dismiss", note: readOptionalNote(input) };
@@ -383,41 +371,23 @@ export const removeImagesAndCloseGap = async (
   };
 };
 
-export const writeDescriptions = async (
+// Once the values stand on the cabang, the general description and the guidebook link of the row are
+// kept nowhere, so nothing staff removed can be read from them again.
+export const clearGeneralValuesOfRow = async (
   { tx, repost }: ModerationContext,
-  edit: Pick<
-    Extract<TakedownDecision, { action: "remove_contact" }>,
-    "description" | "categoryDescriptions"
-  >,
   now: Date,
 ): Promise<void> => {
-  if (edit.description !== null) {
-    await tx
-      .update(competitions)
-      .set({ description: edit.description, updatedAt: now })
-      .where(eq(competitions.id, repost.id));
-  }
-  for (const [categoryId, description] of Object.entries(edit.categoryDescriptions)) {
-    const updated = await tx
-      .update(competitionCategories)
-      .set({ description, updatedAt: now })
-      .where(
-        and(
-          eq(competitionCategories.id, categoryId),
-          eq(competitionCategories.competitionId, repost.id),
-        ),
-      )
-      .returning({ id: competitionCategories.id });
-    if (updated.length === 0) {
-      throw invalidRepostValue("categoryDescriptions", "Deskripsi tidak ditemukan di lomba ini.");
-    }
-  }
+  await tx
+    .update(competitions)
+    .set({ description: "", guidebookUrl: null, updatedAt: now })
+    .where(eq(competitions.id, repost.id));
 };
 
 type DecisionOutcome = {
   status: "done" | "dismissed";
   searchSync: "upsert" | "remove" | null;
   removedImageKeys: string[];
+  removedGuidebookFiles: StoredGuidebookObject[];
   // The poster to tell of a takedown, read inside the transaction. Null when nobody is told.
   posterToTell: string | null;
   // Set only when the poster is told with other words than a plain takedown.
@@ -466,10 +436,9 @@ const decideTakeDown = async (
   });
   const isConversion = isTakenDownByStaff(context.repost);
   if (isConversion && request.scope !== "whole_listing") {
-    throw invalidRepostValue(
-      "action",
-      "Repost ini sudah diturunkan. Permintaan ini hanya bisa ditolak.",
-    );
+    throw invalidRepostValue("action", REPOST_VALUE_WORDS.id.fixed.takedown_only_dismiss, {
+      reason: "takedown_only_dismiss",
+    });
   }
   if (isConversion) {
     await convertStaffTakedownToOrganizerRequest(context, decision, now);
@@ -481,6 +450,8 @@ const decideTakeDown = async (
       now,
     });
   }
+  // A takedown on the organiser's request is final, so no restore can want the files back.
+  const removedGuidebookFiles = await removeEveryGuidebookFile(context.tx, [context.repost.id]);
   await closeEveryOpenRequestOfRepost(context, now);
   const conversion = isConversion
     ? { convertedFromKind: "staff", previousReason: context.repost.takenDownReason }
@@ -498,6 +469,7 @@ const decideTakeDown = async (
     status: "done",
     searchSync: "remove",
     removedImageKeys: [],
+    removedGuidebookFiles,
     posterToTell: posterOf(context.repost),
     ...(isConversion ? { takedownNoticeKind: "poster_takedown_final" as const } : {}),
   };
@@ -519,16 +491,26 @@ const decideRemoveContact = async (
   }
   const contactId = await deleteNamedContact(context, request, decision.contactId);
   const images = await removeImagesAndCloseGap(context, decision.removeImageIds);
-  await writeDescriptions(context, decision, now);
+  // Runs with no corrections too, because this call is what moves an old listing onto its cabang.
+  const corrected = await storeCabangCorrections(context.tx, context.repost, decision.categories);
+  // After the save, which writes the first cabang's guidebook link into the row.
+  await clearGeneralValuesOfRow(context, now);
   await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided, {
     reason: decision.note ?? undefined,
-    metadata: { requestId, contactId, imageIds: images.removedIds, decision: "remove_contact" },
+    metadata: {
+      requestId,
+      contactId,
+      imageIds: images.removedIds,
+      decision: "remove_contact",
+      cabangFields: corrected.cabangFields,
+    },
   });
   const isLive = context.repost.takenDownAt === null;
   return {
     status: "done",
     searchSync: isLive ? "upsert" : null,
     removedImageKeys: images.removedKeys,
+    removedGuidebookFiles: corrected.removedGuidebookFiles,
     posterToTell: null,
   };
 };
@@ -544,7 +526,13 @@ const decideDismiss = async (
     reason: decision.note ?? undefined,
     metadata: { requestId, decision: "dismiss" },
   });
-  return { status: "dismissed", searchSync: null, removedImageKeys: [], posterToTell: null };
+  return {
+    status: "dismissed",
+    searchSync: null,
+    removedImageKeys: [],
+    removedGuidebookFiles: [],
+    posterToTell: null,
+  };
 };
 
 const applyDecision = (
@@ -594,6 +582,7 @@ export const decideTakedownRequest = async (
   await Promise.all(
     outcome.removedImageKeys.map((r2Key) => deleteObjectAfterCommit(competitionId, r2Key)),
   );
+  await deleteGuidebookObjectsAfterCommit(outcome.removedGuidebookFiles);
   await enqueueTakedownNotice(competitionId, outcome.posterToTell, outcome.takedownNoticeKind);
   return {
     request: { id: requestId, status: outcome.status },
@@ -679,11 +668,12 @@ export const releaseRepostLinks = async (
   });
 };
 
-// A takedown on a request is final. A takedown by staff, or by a take_down claim, can be undone.
-export const isRestorable = (repost: RepostRow): boolean => {
+// A takedown on a request is final. A takedown by staff can be undone at any time, and one by a
+// take_down claim for a limited time.
+export const isRestorable = (repost: RepostRow, now: Date): boolean => {
   if (repost.takenDownAt === null) return false;
   if (repost.takenDownKind === "staff") return true;
-  return isTakenDownByClaim(repost);
+  return canStillUndoClaimTakedown(repost, now);
 };
 
 /**
@@ -701,16 +691,11 @@ export const restoreRepost = async (
 ): Promise<SearchSync> => {
   await runModeration(actorUserId, competitionId, db, async (context) => {
     const { tx, repost } = context;
-    if (!isRestorable(repost)) {
+    if (!isRestorable(repost, now)) {
       throw new RepostError("repost_not_restorable", 409, "Repost ini tidak bisa dipulihkan.");
     }
     await assertRepostWorkspaceNotSuspended(tx, repost);
-    await assertRepostLinksFree(
-      tx,
-      repost.id,
-      [repost.originalPostUrlKey, repost.registrationUrlKey],
-      "reserving",
-    );
+    await assertStoredRepostLinksFree(tx, repost);
     const claimColumnsToClear = isTakenDownByClaim(repost)
       ? { claimedAt: null, claimedByUserId: null }
       : {};
@@ -738,7 +723,6 @@ type OpenRequestRow = {
   id: string;
   competitionId: string;
   title: string;
-  lombaDescription: string;
   institutionSlug: string;
   competitionSlug: string;
   channel: RepostRow["channel"];
@@ -757,7 +741,6 @@ const selectOpenRequests = (tx: TransactionClient): Promise<OpenRequestRow[]> =>
       id: repostTakedownRequests.id,
       competitionId: competitions.id,
       title: competitions.title,
-      lombaDescription: competitions.description,
       institutionSlug: institutions.slug,
       competitionSlug: competitions.slug,
       channel: competitions.channel,
@@ -776,21 +759,47 @@ const selectOpenRequests = (tx: TransactionClient): Promise<OpenRequestRow[]> =>
     .where(eq(repostTakedownRequests.status, "open"))
     .orderBy(asc(repostTakedownRequests.createdAt), asc(repostTakedownRequests.id));
 
+// The storage key stays on the server: staff open a file through its public address.
+const loadGuidebookFiles = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+): Promise<Map<string, TakedownQueueGuidebookFile>> => {
+  const rows = await tx
+    .select({
+      id: repostGuidebookFiles.id,
+      fileName: repostGuidebookFiles.fileName,
+      uploadedAt: repostGuidebookFiles.uploadedAt,
+    })
+    .from(repostGuidebookFiles)
+    .where(eq(repostGuidebookFiles.competitionId, repost.id));
+  const isOpenable = repost.status === "published" && repost.takenDownAt === null;
+  return new Map(
+    rows.map((file) => {
+      const openPath = isOpenable ? `/api/v1/competitions/${repost.id}/guidebook/${file.id}` : null;
+      return [file.id, { ...file, openPath }];
+    }),
+  );
+};
+
+/** What staff may correct on a repost: its images and what each cabang holds. */
 export const loadRepostContent = async (
   tx: TransactionClient,
-  row: Pick<OpenRequestRow, "competitionId" | "lombaDescription">,
+  competitionId: string,
 ): Promise<TakedownQueueRepostContent> => {
-  const categories = await tx
-    .select({
-      id: competitionCategories.id,
-      title: competitionCategories.title,
-      description: competitionCategories.description,
-    })
-    .from(competitionCategories)
-    .where(eq(competitionCategories.competitionId, row.competitionId))
-    .orderBy(asc(competitionCategories.position));
-  const images = await listCompetitionImages(row.competitionId, tx);
-  return { images, description: row.lombaDescription, categories };
+  const repost = await readRepostRow(tx, competitionId);
+  const { categoryIds, cabang } = await loadViewedRepostCabang(tx, repost);
+  const filesById = await loadGuidebookFiles(tx, repost);
+  const categories = cabang.map((values, position) => ({
+    id: categoryIds[position]!,
+    title: values.title,
+    description: values.description,
+    registrationUrl: values.registrationUrl ?? null,
+    guidebookUrl: values.guidebookUrl ?? null,
+    guidebookFile: filesById.get(values.guidebookFileId ?? "") ?? null,
+    prizes: values.prizes ?? [],
+  }));
+  const images = await listCompetitionImages(competitionId, tx);
+  return { images, categories };
 };
 
 const contactOf = (row: OpenRequestRow): TakedownQueueContact | null => {
@@ -833,11 +842,14 @@ const toQueueRequest = async (
     createdAt: row.createdAt,
     contact: contactOf(row),
     contactChoices: await loadContactChoices(tx, row),
-    repostContent: isContactRequest ? await loadRepostContent(tx, row) : null,
+    repostContent: isContactRequest ? await loadRepostContent(tx, row.competitionId) : null,
   };
 };
 
-const selectTakenDownReposts = async (tx: TransactionClient): Promise<TakedownQueueRepost[]> => {
+const selectTakenDownReposts = async (
+  tx: TransactionClient,
+  now: Date,
+): Promise<TakedownQueueRepost[]> => {
   const rows = await tx
     .select({
       competitionId: competitions.id,
@@ -870,7 +882,7 @@ const selectTakenDownReposts = async (tx: TransactionClient): Promise<TakedownQu
             takenDownAt: row.takenDownAt,
             takenDownKind: row.takenDownKind,
             linksReleasedAt: row.linksReleasedAt,
-            takenDownByClaim: isTakenDownByClaim(row),
+            takenDownByClaim: canStillUndoClaimTakedown(row, now),
           },
         ],
   );
@@ -891,11 +903,13 @@ export const listTakedownQueueSection = async (
   page: number,
   db: Database = getDb(),
   pageSize: number = QUEUE_PAGE_SIZE,
+  now: Date = new Date(),
 ): Promise<{ queue: TakedownQueue; total: number }> =>
   db.transaction(async (tx) => {
     await resolvePlatformOpsActor(tx, actorUserId);
     if (section === "takenDown") {
-      const { entries, total } = sliceToQueuePage(await selectTakenDownReposts(tx), page, pageSize);
+      const takenDown = await selectTakenDownReposts(tx, now);
+      const { entries, total } = sliceToQueuePage(takenDown, page, pageSize);
       return { queue: { requests: [], takenDown: entries }, total };
     }
     const { entries: rowsOnPage, total } = sliceToQueuePage(
@@ -923,11 +937,12 @@ export const countOpenTakedownRequests = async (
 export const listTakedownQueue = async (
   actorUserId: string,
   db: Database = getDb(),
+  now: Date = new Date(),
 ): Promise<TakedownQueue> =>
   db.transaction(async (tx) => {
     await resolvePlatformOpsActor(tx, actorUserId);
     const openRows = await selectOpenRequests(tx);
     const requests: TakedownQueueRequest[] = [];
     for (const row of openRows) requests.push(await toQueueRequest(tx, row));
-    return { requests, takenDown: await selectTakenDownReposts(tx) };
+    return { requests, takenDown: await selectTakenDownReposts(tx, now) };
   });

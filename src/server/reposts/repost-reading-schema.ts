@@ -9,7 +9,7 @@ export const READING_MAX_OUTPUT_TOKENS = 16_000;
 const TEXT = { type: "string" };
 // 0 means the post does not print the number. A nullable integer would be a union, and unions
 // grow the compiled grammar of the answer format past the size the service accepts.
-const INTEGER_OR_ZERO = { type: "integer" };
+export const INTEGER_OR_ZERO = { type: "integer" };
 
 // The parts of a date exactly as the post prints them. The year is 0 when none is printed:
 // code completes it, the model never does.
@@ -19,6 +19,10 @@ const DATE_PARTS = {
   properties: { day: { type: "integer" }, month: { type: "integer" }, year: { type: "integer" } },
   required: ["day", "month", "year"],
 };
+
+// The service refuses a format whose compiled grammar is too large, and a date written out at each
+// field takes most of it, so the format defines a date once and its fields refer to it.
+const DATE_REFERENCE = { $ref: "#/$defs/date" };
 
 const CONTACT = {
   type: "object",
@@ -30,27 +34,39 @@ const CONTACT = {
 const FEE_WAVE = {
   type: "object",
   additionalProperties: false,
-  properties: { amount_idr: { type: "integer" }, until: DATE_PARTS },
+  properties: { amount_idr: { type: "integer" }, until: DATE_REFERENCE },
   required: ["amount_idr", "until"],
 };
 
-const CABANG = {
+const PRIZE_ROW = {
   type: "object",
   additionalProperties: false,
-  properties: {
+  properties: { title: TEXT, text: TEXT },
+  required: ["title", "text"],
+};
+
+/**
+ * The answer schema of a reading. The given properties stand in each cabang between fee_basis and
+ * topics, and every property of the answer and of a cabang is required.
+ */
+export const readingSchemaWith = <GivenProperties extends Record<string, object>>(
+  givenProperties: GivenProperties,
+  checksDescription: string,
+) => {
+  const cabangProperties = {
     competition_title: TEXT,
     registration_link: TEXT,
     guidebook_link: TEXT,
     contacts: { type: "array", items: CONTACT },
     location_type: { type: "string", enum: [...COMPETITION_LOCATION_VALUES, ""] },
     city: TEXT,
-    registration_open: DATE_PARTS,
-    registration_close: DATE_PARTS,
+    registration_open: DATE_REFERENCE,
+    registration_close: DATE_REFERENCE,
     registration_close_time: TEXT,
-    event_start: DATE_PARTS,
-    event_end: DATE_PARTS,
-    submission_deadline: DATE_PARTS,
-    result_date: DATE_PARTS,
+    event_start: DATE_REFERENCE,
+    event_end: DATE_REFERENCE,
+    submission_deadline: DATE_REFERENCE,
+    result_date: DATE_REFERENCE,
     audience: { type: "array", items: { type: "string", enum: [...COMPETITION_AUDIENCE_VALUES] } },
     mode: { type: "string", enum: [...COMPETITION_MODE_VALUES, ""] },
     team_min: INTEGER_OR_ZERO,
@@ -58,53 +74,47 @@ const CABANG = {
     fee_state: { type: "string", enum: ["free", "stated", "not_stated"] },
     fee_waves: { type: "array", items: FEE_WAVE },
     fee_basis: { type: "string", enum: ["per_person", "per_team", ""] },
-    prize_total_idr: INTEGER_OR_ZERO,
-    prize_first_idr: INTEGER_OR_ZERO,
+    ...givenProperties,
     topics: { type: "array", items: { type: "string", enum: [...COMPETITION_TOPIC_VALUES] } },
     description: TEXT,
-  },
-  required: [
-    "competition_title",
-    "registration_link",
-    "guidebook_link",
-    "contacts",
-    "location_type",
-    "city",
-    "registration_open",
-    "registration_close",
-    "registration_close_time",
-    "event_start",
-    "event_end",
-    "submission_deadline",
-    "result_date",
-    "audience",
-    "mode",
-    "team_min",
-    "team_max",
-    "fee_state",
-    "fee_waves",
-    "fee_basis",
-    "prize_total_idr",
-    "prize_first_idr",
-    "topics",
-    "description",
-  ],
+  };
+  const cabang = {
+    type: "object",
+    additionalProperties: false,
+    properties: cabangProperties,
+    required: Object.keys(cabangProperties),
+  };
+  const properties = {
+    competition_name: TEXT,
+    organizer_name: TEXT,
+    source_account: TEXT,
+    organizer_instagram_handle: TEXT,
+    organizer_website: TEXT,
+    cabang: { type: "array", items: cabang },
+    awarding_date: DATE_REFERENCE,
+    reading_checks: { type: "array", description: checksDescription, items: TEXT },
+  };
+  return {
+    type: "object",
+    additionalProperties: false,
+    properties,
+    required: Object.keys(properties),
+    $defs: { date: DATE_PARTS },
+  };
 };
 
 export const READING_CHECKS_DESCRIPTION =
-  "One line per check, in one of four forms. " +
+  "One line per check, in one of three forms. " +
   "differ | field | cabang | source: value ; source: value, for a field where two or more " +
   "sources state different values. " +
   "qr_only | field | cabang |, for a registration_link or guidebook_link the post shows only as " +
   "a QR code. " +
-  "words_only | field | cabang | source: value, for a prize the post prints only in words, with " +
-  "those words as the value. " +
   "cut_off | | |, when a poster image is visibly cut off, with partial words or a missing frame. " +
   "field is one of competition_title, registration_open, registration_close, " +
   "submission_deadline, event_start, event_end, result_date, location_type, city, fee, " +
   "prize_total, prize_first, registration_link, guidebook_link. " +
-  "cabang is the competition_title you gave the cabang the field belongs to, or empty for a " +
-  "field of the whole competition. " +
+  "cabang is the competition_title you gave the cabang the field belongs to, or empty when the " +
+  "line holds for every cabang of the post. " +
   "source is one of poster, caption, document, website: poster is the poster images, caption is " +
   "the caption of the post, document is the attached document, website is the organiser website " +
   "page. " +
@@ -114,30 +124,16 @@ export const READING_CHECKS_DESCRIPTION =
   "A source that does not state the field is not listed. " +
   "Leave the array empty when there is nothing to list.";
 
-export const READING_SCHEMA = {
-  type: "object",
-  additionalProperties: false,
-  properties: {
-    competition_name: TEXT,
-    organizer_name: TEXT,
-    source_account: TEXT,
-    organizer_instagram_handle: TEXT,
-    organizer_website: TEXT,
-    cabang: { type: "array", items: CABANG },
-    awarding_date: DATE_PARTS,
-    reading_checks: { type: "array", description: READING_CHECKS_DESCRIPTION, items: TEXT },
-  },
-  required: [
-    "competition_name",
-    "organizer_name",
-    "source_account",
-    "organizer_instagram_handle",
-    "organizer_website",
-    "cabang",
-    "awarding_date",
-    "reading_checks",
-  ],
-};
+const PRIZE_ROWS = { type: "array", items: PRIZE_ROW };
+
+export const READING_SCHEMA = readingSchemaWith({ prizes: PRIZE_ROWS }, READING_CHECKS_DESCRIPTION);
+
+// The schema of a request that holds the guidebook of at least one cabang. guidebook_number is 0 for
+// a cabang that no guidebook of the request belongs to.
+export const GUIDEBOOK_READING_SCHEMA = readingSchemaWith(
+  { prizes: PRIZE_ROWS, guidebook_number: INTEGER_OR_ZERO },
+  READING_CHECKS_DESCRIPTION,
+);
 
 export const READING_INSTRUCTION =
   "The post is its caption, its images, an attached document when one is given, and a page of " +
@@ -155,7 +151,7 @@ export const READING_INSTRUCTION =
   "own. " +
   "Give one cabang for each separately named competition or level, and one cabang for each " +
   "category that has its own price. " +
-  "Write every amount as whole rupiah in digits. " +
+  "Write every fee as whole rupiah in digits. " +
   "Write a time as HH:MM on a 24 hour clock. " +
   "Copy every phone number digit by digit, with the name or label printed next to it, and give a " +
   "role only when one is printed apart from the name. " +
@@ -170,16 +166,46 @@ export const READING_INSTRUCTION =
   "Give event_start only when the post states the date the event itself starts, never the date " +
   "registration opens. " +
   "Give each cabang's submission deadline and result date when the source states them. " +
+  "Give each cabang its own registration_link, guidebook_link, location_type, city and dates, " +
+  "also when the post states one of them once for the whole competition: then write the same " +
+  "value in every cabang it holds for. " +
   "Give awarding_date only when the post states the date of an awards ceremony or of an " +
   "exhibition of the winners, apart from the result announcement, and give the first day of a " +
   "range; when the post gives one date for both, give it as result_date and leave awarding_date " +
   "empty. " +
-  "Give prize_total_idr and prize_first_idr only when the post prints the amount as a number, " +
-  "and 0 for each one it does not print that way. " +
-  "Write in description only what the lomba is, never a fee, a prize or a date, and quote a " +
-  "theme only when the post labels it as the theme. " +
+  "Give prizes as one row for each rank or group the post names, in the order of the post: " +
+  "title is the rank or group as the post names it, for example Juara 1, Juara Harapan or Juara " +
+  "Favorit, and text is what it receives, as the post states it, with an amount of money written " +
+  "as the post prints it, for example Rp 1.000.000. Write what every participant receives as a " +
+  "row of its own with the title Semua peserta. Use the title Total hadiah for a total the post " +
+  "prints, and the title Hadiah when the post states a prize and names no rank or group for it. " +
+  "Give each cabang the prizes that hold for it, also when the post states them once for the " +
+  "whole competition. Never write a link or a phone number in a row, keep every title and every " +
+  "text under 300 characters, and give at most 10 rows. Leave prizes empty when the post states " +
+  "none. " +
+  "Write description in your own plain sentences, in the language of the post: first what the " +
+  "lomba is, then the useful information of the post that no other field of this answer holds, " +
+  "such as the conditions for an entry, how an entry is sent, and what winners or every " +
+  "participant receive when no field holds it. Never repeat in description a value that another " +
+  "field of this answer holds, never copy a sentence of the caption, use no emoji and no list " +
+  "marks, and keep description under 2000 characters, the most useful first. Quote a theme only " +
+  "when the post labels it as the theme. Leave description empty when the post states neither. " +
   "Choose topics only from the allowed list. " +
   "Also list every field where the sources state different values, naming each source and its " +
   "value. " +
-  "In reading_checks also list every link the post shows only as a QR code, every prize it " +
-  "prints only in words, and a poster image that is visibly cut off.";
+  "In reading_checks also list every link the post shows only as a QR code and a poster image " +
+  "that is visibly cut off.";
+
+// Follows the instruction of a request that holds the guidebook of at least one cabang.
+export const GUIDEBOOK_SECTIONS_INSTRUCTION =
+  "Each guidebook section names the cabang whose form field holds it. Give the values of a " +
+  "section to that cabang. When a section states a value for another cabang by its name, or for " +
+  "the whole competition, give it there too. When two sources disagree on a cabang, its own " +
+  "guidebook wins over the guidebook of another cabang, the caption and the images. Never copy a " +
+  "date, a prize, a fee or a link of one cabang to another one that the section does not name. " +
+  "Keep one cabang for each guidebook section, and use the name in the form as its title when " +
+  "the source prints no other label for it. Give guidebook_number as the number of the guidebook " +
+  "section whose cabang this is, each number in one cabang only, and 0 for a cabang without a " +
+  "guidebook section. A section that says the file could not be read still names its cabang: give " +
+  "that cabang what the other sources state for it. A guidebook section is an attached document, " +
+  "so in reading_checks its source is document.";

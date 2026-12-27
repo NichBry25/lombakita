@@ -150,7 +150,12 @@ const decisionRefusalOf = async (
   const payload = (await response.json().catch(() => null)) as {
     error?: { code?: string };
   } | null;
-  return errorMessageFor(payload?.error?.code, hostCheckWordsIn(language).refusals, fallback);
+  return errorMessageFor(
+    payload?.error?.code,
+    hostCheckWordsIn(language).refusals,
+    fallback,
+    language,
+  );
 };
 
 // A check whose draft was deleted or is no longer a draft closes without a judgment, so an

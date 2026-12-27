@@ -117,7 +117,12 @@ export function OpsPaymentActions({
         } | null;
         return {
           ok: false,
-          message: errorMessageFor(payload?.error?.code, words.voiding.refusals, refusalFallback),
+          message: errorMessageFor(
+            payload?.error?.code,
+            words.voiding.refusals,
+            refusalFallback,
+            language,
+          ),
         };
       }
 

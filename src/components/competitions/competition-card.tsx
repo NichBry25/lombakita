@@ -16,12 +16,13 @@ import {
   type CompetitionCardFeeFacts,
 } from "@/components/competitions/competition-card-fee";
 import {
-  deriveCompetitionPhase,
+  deriveCompetitionPhaseByCabang,
   getCompetitionPhaseBadgeStatus,
   getCompetitionPhaseCardLabel,
   resolveResultAnnouncement,
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
+import type { PublicCompetitionItem } from "@/server/competitions/competition-public-service";
 
 // One competition in a grid. Presentational and dependency-free beyond routing, so the home
 // featured row, the public listing, the institution page and the detail page's rails render the
@@ -59,6 +60,9 @@ export type CompetitionCardItem = {
   repostLowestPriceToday: number | null;
   repostEveryCabangStatesPrice: boolean;
   repostStatedPricesAllEqual: boolean;
+  // The prize rows and the dates of each cabang of a repost, absent on a hosted competition.
+  prizeRows?: PublicCompetitionItem["prizeRows"];
+  cabangDates?: PublicCompetitionItem["cabangDates"];
 };
 
 // The date worth showing next to the phase. Before the event that is the registration deadline;
@@ -145,6 +149,22 @@ function CoverImage({
   );
 }
 
+const CARD_PRIZE_LIMIT = 3;
+
+function CardPrizes({ prizeRows }: { prizeRows: NonNullable<CompetitionCardItem["prizeRows"]> }) {
+  const words = useWords(COMPETITION_CARD_WORDS);
+  if (prizeRows.length === 0) return null;
+  return (
+    <ul className="competition-card-prizes" aria-label={words.prizes}>
+      {prizeRows.slice(0, CARD_PRIZE_LIMIT).map((row, index) => (
+        <li key={index} className="competition-prize">
+          {row.description ? `${row.title}: ${row.description}` : row.title}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function CompetitionCard({ competition }: { competition: CompetitionCardItem }) {
   const [failedCoverUrl, setFailedCoverUrl] = useState<string | null>(null);
   const language = useLanguage();
@@ -153,7 +173,7 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
     language,
     `/competitions/${competition.institutionSlug}/${competition.slug}`,
   );
-  const phase = deriveCompetitionPhase(competition);
+  const phase = deriveCompetitionPhaseByCabang(competition);
   const phaseDate = resolvePhaseDate(phase, competition);
   const locationLabel = getCompetitionLocationLabel(competition.location, language);
   const isRepost = isRepostChannel(competition.channel);
@@ -235,6 +255,8 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
             {competitionCardFeeText(feeFactsOf(competition, categoryCount), language)}
           </p>
         </div>
+
+        <CardPrizes prizeRows={competition.prizeRows ?? []} />
 
         <div className="competition-card-footer">
           <span className="status-badge" data-status={getCompetitionPhaseBadgeStatus(phase)}>

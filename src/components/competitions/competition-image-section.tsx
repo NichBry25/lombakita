@@ -10,6 +10,7 @@ import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
@@ -76,6 +77,7 @@ export function CompetitionImageSection({
   const { addToast } = useToast();
   const language = useLanguage();
   const words = useWords(COMPETITION_SECTION_WORDS).images;
+  const { hostedFileRefusals } = useWords(BRANCH_EDITOR_WORDS);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [images, setImages] = useState(initialImages);
   const [error, setError] = useState<string | null>(null);
@@ -91,7 +93,13 @@ export function CompetitionImageSection({
       jsonRequest("POST", { mimeType: file.type, sizeBytes: file.size }),
     );
     if (!grantResponse.ok) {
-      setError((await toRefusal(grantResponse, words.uploadFallback, undefined, language)).message);
+      setError(
+        (
+          await toRefusal(grantResponse, words.uploadFallback, language, {
+            surfaceWords: hostedFileRefusals,
+          })
+        ).message,
+      );
       return null;
     }
     const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
@@ -112,7 +120,11 @@ export function CompetitionImageSection({
     );
     if (!attachResponse.ok) {
       setError(
-        (await toRefusal(attachResponse, words.uploadFallback, undefined, language)).message,
+        (
+          await toRefusal(attachResponse, words.uploadFallback, language, {
+            surfaceWords: hostedFileRefusals,
+          })
+        ).message,
       );
       return null;
     }
@@ -138,7 +150,7 @@ export function CompetitionImageSection({
       let count = countBefore;
       for (const file of files) {
         if (count >= MAX_REPOST_IMAGES) {
-          setError(errorMessageFor("repost_image_limit", {}, words.uploadFallback));
+          setError(errorMessageFor("repost_image_limit", {}, words.uploadFallback, language));
           return;
         }
         const refusal = fileRefusalOf(file, language);
@@ -177,7 +189,13 @@ export function CompetitionImageSection({
         jsonRequest("PUT", { imageIds: reordered.map((image) => image.id) }),
       );
       if (!response.ok) {
-        setError((await toRefusal(response, words.reorderFallback, undefined, language)).message);
+        setError(
+          (
+            await toRefusal(response, words.reorderFallback, language, {
+              surfaceWords: hostedFileRefusals,
+            })
+          ).message,
+        );
         return;
       }
       setImages(reordered);
@@ -196,7 +214,9 @@ export function CompetitionImageSection({
         jsonRequest("DELETE"),
       );
       if (!response.ok) {
-        const refusal = await toRefusal(response, words.removeFallback, undefined, language);
+        const refusal = await toRefusal(response, words.removeFallback, language, {
+          surfaceWords: hostedFileRefusals,
+        });
         return { ok: false, message: refusal.message };
       }
     } catch {

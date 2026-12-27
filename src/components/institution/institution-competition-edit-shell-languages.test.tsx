@@ -213,6 +213,12 @@ const summaryTerms = () => [...document.querySelectorAll(".edit-summary-rows dt"
 const reasonItems = () => [...document.querySelectorAll(".publish-reasons-list li")].map(textOf);
 const button = (name: string) => screen.getByRole("button", { name });
 const press = (name: string) => fireEvent.click(button(name));
+
+// A save sends the main fields only when one of them changed.
+const editDescription = () => {
+  const field = screen.getByLabelText(/^(Deskripsi|Description)/);
+  fireEvent.change(field, { target: { value: "Deskripsi baru" } });
+};
 const typeInto = (label: RegExp | string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -674,6 +680,7 @@ describe("the messages of the page in English", () => {
     const patch = () => refusal("competition_close_waits_for_transfer_review");
     await open({}, { patch });
 
+    editDescription();
     press("Save");
 
     const dialog = await screen.findByRole("alertdialog", {
@@ -686,6 +693,7 @@ describe("the messages of the page in English", () => {
     const patch = () => refusal("competition_host_check_pending");
     await open({}, { patch });
 
+    editDescription();
     press("Save");
 
     const dialog = await screen.findByRole("alertdialog", { name: "Draft locked" });
@@ -701,6 +709,7 @@ describe("the messages of the page in English", () => {
     const patch = () => Promise.reject(new TypeError("Failed to fetch"));
     await open({}, { patch });
 
+    editDescription();
     press("Save");
 
     expect(
@@ -1009,6 +1018,7 @@ describe("every refusal in both languages", () => {
     ] as const) {
       await open({ language }, { patch });
 
+      editDescription();
       press(save);
 
       expect(await screen.findByText(sentence)).toBeTruthy();
@@ -1075,4 +1085,39 @@ describe("the reasons beside a locked publish button in both languages", () => {
       expect(isLocked(publish)).toBe(true);
     },
   );
+});
+
+describe("a sentence any route can send, on the edit page in English", () => {
+  it("reads in English when the competition cannot load", async () => {
+    stubServer({ load: () => refusal("unauthenticated") });
+
+    render(pageOf({}));
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+
+  it("reads in English when the save is refused", async () => {
+    await open({}, { patch: () => refusal("unauthenticated") });
+
+    editDescription();
+    press("Save");
+
+    expect(
+      await screen.findByText("Your session has ended. Sign in again, then try again."),
+    ).toBeTruthy();
+  });
+
+  it("says a changed session in English when publishing is refused", async () => {
+    await open({}, { publish: () => refusal("session_user_mismatch") });
+
+    press("Publish");
+
+    expect(
+      await screen.findByText(
+        "The session has changed to another account. Reload the page and try again.",
+      ),
+    ).toBeTruthy();
+  });
 });

@@ -116,8 +116,11 @@ describe("every refusal in both languages", () => {
     ["id", "a_code_without_a_sentence", "Persetujuan gagal disimpan. Coba lagi."],
     ["en", "a_code_without_a_sentence", "Could not save the approval. Try again."],
     ["id", "fee_rule_consent_stale", STALE_MESSAGE],
-    // The server's own sentence and the shared one of a changed session stay Indonesian.
-    ["en", "fee_rule_consent_stale", STALE_MESSAGE],
+    [
+      "en",
+      "fee_rule_consent_stale",
+      "The service fee has just changed. Reload the page, then check again.",
+    ],
     [
       "id",
       "session_user_mismatch",
@@ -126,7 +129,7 @@ describe("every refusal in both languages", () => {
     [
       "en",
       "session_user_mismatch",
-      "Sesi telah berubah ke akun lain. Muat ulang halaman dan coba lagi.",
+      "The session has changed to another account. Reload the page and try again.",
     ],
   ] as const;
 

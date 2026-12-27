@@ -21,6 +21,11 @@ describe("every refusal in both languages", () => {
     ],
     ["repost_not_found", "Repost tidak ditemukan.", "Repost not found."],
     [
+      "repost_page_outdated",
+      "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.",
+      "This page has changed. Reload the page, then try again.",
+    ],
+    [
       "repost_storage_unavailable",
       "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
       "File upload is not available right now. Try again later.",
@@ -46,6 +51,11 @@ describe("every refusal in both languages", () => {
       "Add at least one committee contact before you save.",
     ],
     [
+      "repost_guidebook_file_not_found",
+      "Berkas buku panduan tidak ditemukan pada repost ini.",
+      "The guidebook file was not found on this repost.",
+    ],
+    [
       "repost_reading_unavailable",
       "Pembacaan postingan sedang tidak tersedia. Isi kolomnya secara manual.",
       "Reading the post is not available right now. Fill in the fields manually.",
@@ -57,8 +67,8 @@ describe("every refusal in both languages", () => {
     ],
     [
       "repost_reading_nothing_to_read",
-      "Tidak ada yang bisa dibaca. Tempel keterangan, pilih dokumen, atau tambahkan gambar poster.",
-      "There is nothing to read. Paste the caption, choose a document or add a poster image.",
+      "Tidak ada yang bisa dibaca. Tempel keterangan, unggah buku panduan, atau tambahkan gambar poster.",
+      "There is nothing to read. Paste the caption, upload a guidebook or add a poster image.",
     ],
     [
       "repost_reading_refused",
@@ -95,14 +105,22 @@ describe("every refusal in both languages", () => {
       "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
       "Your account is suspended by Lombakita staff.",
     ],
-    // A code without a sentence here shows what the server wrote, in either language.
-    ["repost_invalid_value", "Kalimat dari server.", "Kalimat dari server."],
   ])("writes %s", async (code, indonesian, english) => {
-    const inIndonesian = await toRefusal(refusedWith(code), "fallback", undefined, "id");
-    const inEnglish = await toRefusal(refusedWith(code), "fallback", undefined, "en");
+    const inIndonesian = await toRefusal(refusedWith(code), "fallback", "id");
+    const inEnglish = await toRefusal(refusedWith(code), "fallback", "en");
 
     expect(inIndonesian.message).toBe(indonesian);
     expect(inEnglish.message).toBe(english);
+  });
+
+  it("writes repost_invalid_value without a reason as a general sentence in English", async () => {
+    const response = () => refusedWith("repost_invalid_value");
+
+    const inIndonesian = await toRefusal(response(), "fallback", "id");
+    const inEnglish = await toRefusal(response(), "fallback", "en");
+
+    expect(inIndonesian.message).toBe("Kalimat dari server.");
+    expect(inEnglish.message).toBe("One of the values is not valid.");
   });
 });
 
@@ -118,30 +136,59 @@ describe("a refusal that names fields", () => {
     refusedWith("repost_publish_incomplete", { fields }, {}, "Lengkapi isian yang wajib diisi.");
 
   it("names them in Indonesian under the server's sentence", async () => {
-    const result = await toRefusal(refusal(), "fallback", 2, "id");
+    const result = await toRefusal(refusal(), "fallback", "id", { cabangCount: 2 });
 
     expect(result.message).toBe(
-      "Lengkapi isian yang wajib diisi: Akun sumber, Cabang 1 · Audiens, Cabang 2 · Topik, dan 2 isian lain.",
+      "Lengkapi isian yang wajib diisi: Akun penyelenggara, Cabang 1 · Audiens, Cabang 2 · Topik, dan 2 isian lain.",
     );
     expect(result.fieldErrors.title).toBe("Wajib diisi.");
   });
 
   it("names them in English under an English sentence", async () => {
-    const result = await toRefusal(refusal(), "fallback", 2, "en");
+    const result = await toRefusal(refusal(), "fallback", "en", { cabangCount: 2 });
 
     expect(result.message).toBe(
-      "Fill in the required fields: Source account, Branch 1 · Audience, Branch 2 · Topics and 2 other fields.",
+      "Fill in the required fields: Organizer account, Branch 1 · Audience, Branch 2 · Topics and 2 other fields.",
     );
     expect(result.fieldErrors.title).toBe("Required.");
+  });
+
+  it("says what a branch and an organizer still need, in both languages", async () => {
+    const needed = ["organizerDisplayName", "categories.1.registrationUrl"];
+    const response = () =>
+      refusedWith(
+        "repost_publish_incomplete",
+        { fields: needed },
+        {},
+        "Lengkapi isian yang wajib diisi.",
+      );
+
+    const inIndonesian = await toRefusal(response(), "fallback", "id", { cabangCount: 2 });
+    const inEnglish = await toRefusal(response(), "fallback", "en", { cabangCount: 2 });
+
+    expect(inIndonesian.message).toBe(
+      "Lengkapi isian yang wajib diisi: Nama penyelenggara dan Cabang 2 · Tautan pendaftaran.",
+    );
+    expect(inIndonesian.fieldErrors).toEqual({
+      organizerDisplayName: "Isi nama atau akun penyelenggara.",
+      "categories.1.registrationUrl": "Isi tautan pendaftaran atau buku panduan.",
+    });
+    expect(inEnglish.message).toBe(
+      "Fill in the required fields: Organizer name and Branch 2 · Registration link.",
+    );
+    expect(inEnglish.fieldErrors).toEqual({
+      organizerDisplayName: "Fill in the organizer name or account.",
+      "categories.1.registrationUrl": "Fill in a registration link or a guidebook.",
+    });
   });
 
   it("counts one field left over in the singular", async () => {
     const response = refusedWith("repost_publish_incomplete", { fields: fields.slice(0, 4) });
 
-    const result = await toRefusal(response, "fallback", 1, "en");
+    const result = await toRefusal(response, "fallback", "en", { cabangCount: 1 });
 
     expect(result.message).toBe(
-      "Fill in the required fields: Source account, Audience, Topics and 1 other field.",
+      "Fill in the required fields: Organizer account, Audience, Topics and 1 other field.",
     );
   });
 });
@@ -175,10 +222,20 @@ describe("a refusal that names the time to wait", () => {
   ])("writes %s after %s seconds", async (code, seconds, indonesian, english) => {
     const response = () => refusedWith(code, {}, { "Retry-After": seconds });
 
-    const inIndonesian = await toRefusal(response(), "fallback", undefined, "id");
-    const inEnglish = await toRefusal(response(), "fallback", undefined, "en");
+    const inIndonesian = await toRefusal(response(), "fallback", "id");
+    const inEnglish = await toRefusal(response(), "fallback", "en");
 
     expect(inIndonesian.message).toBe(indonesian);
     expect(inEnglish.message).toBe(english);
+  });
+});
+
+describe("a refusal that any route can send, on the repost form", () => {
+  it("is said in the language it is handed", async () => {
+    const refusal = await toRefusal(refusedWith("unauthenticated"), "Gagal.", "en", {
+      cabangCount: 1,
+    });
+
+    expect(refusal.message).toBe("Your session has ended. Sign in again, then try again.");
   });
 });

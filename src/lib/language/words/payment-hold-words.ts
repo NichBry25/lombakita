@@ -7,6 +7,7 @@ import { STAFF_INSTITUTION_WORDS } from "./staff-institution-words";
 type VoidRefusalCode =
   | "ops_reason_required"
   | "manual_proof_not_voidable"
+  | "payment_proof_own_place"
   | "operator_actor_is_target"
   | "operator_actor_conflicted"
   | "operator_actor_not_found"
@@ -125,6 +126,8 @@ export const PAYMENT_HOLD_WORDS: WordsByLanguage<PaymentHoldWords> = {
         ops_reason_required: "Alasan wajib diisi.",
         manual_proof_not_voidable:
           "Bukti transfer ini tidak dapat dibatalkan lagi. Muat ulang halaman untuk melihat status terbaru.",
+        payment_proof_own_place:
+          "Anda tidak dapat membatalkan bukti transfer untuk pendaftaran Anda sendiri. Minta staf Lombakita lain untuk melakukannya.",
         operator_actor_is_target:
           "Anda tidak dapat menangani pembayaran yang Anda lakukan sendiri.",
         operator_actor_conflicted:
@@ -192,7 +195,7 @@ export const PAYMENT_HOLD_WORDS: WordsByLanguage<PaymentHoldWords> = {
       button: "Void the proof of transfer",
       title: "Void the proof of transfer?",
       pendingWarning:
-        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled, but not while the competition is frozen. After the deadline that happens automatically, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
+        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled, but not while the competition is frozen. After the deadline the registration is canceled automatically, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
       pendingPlaceholder:
         "Example: the proof of transfer belongs to another participant and was uploaded to the wrong registration.",
       barredWarning:
@@ -206,6 +209,8 @@ export const PAYMENT_HOLD_WORDS: WordsByLanguage<PaymentHoldWords> = {
         ops_reason_required: "A reason is required.",
         manual_proof_not_voidable:
           "This proof of transfer can no longer be voided. Reload the page to see the latest status.",
+        payment_proof_own_place:
+          "You cannot void this proof of transfer because you are part of this registration or sent a proof for it. Ask another Lombakita staff member to do it.",
         operator_actor_is_target: "You cannot handle a payment that you made yourself.",
         operator_actor_conflicted:
           STAFF_INSTITUTION_WORDS.en.list.rename.refusals.operator_actor_conflicted,

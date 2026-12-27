@@ -7,6 +7,7 @@ import {
   competitions,
   institutionMemberships,
   recruiterVerificationSubmissions,
+  users,
 } from "@/server/db/schema";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -30,6 +31,13 @@ export const liveDraftOfCheck = (db: Database) =>
     .where(and(eq(competitions.id, recruiterVerificationSubmissions.competitionId), isLiveDraft));
 
 export type CompetitionRowLockStrength = "no_key_update" | "key_update";
+
+// A row that names the actor takes FOR KEY SHARE on their users row through its foreign key, and a
+// staff decision takes the host's users row FOR UPDATE before it takes other rows. A writer that
+// takes the share before its own row lock never waits on staff while staff wait on it.
+export const lockActorUsersRowShared = async (tx: Database, actorUserId: string): Promise<void> => {
+  await tx.select({ id: users.id }).from(users).where(eq(users.id, actorUserId)).for("key share");
+};
 
 // Waits for every edit of a live draft that is writing and holds the row until the transaction
 // ends. The check insert already holds FOR KEY SHARE on the row through its foreign key, and FOR

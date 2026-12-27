@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { IconButton } from "@/components/ui";
 import { errorMessageFor } from "@/lib/errors/error-copy";
@@ -25,6 +26,7 @@ type Props = {
 
 export function SaveButton({ competitionId, initialSaved, expectedUserId }: Props) {
   const { addToast } = useToast();
+  const language = useLanguage();
   const words = useWords(COMPETITION_ACTION_WORDS).save;
   const [saved, setSaved] = useState(initialSaved);
   const [loading, setLoading] = useState(false);
@@ -41,7 +43,7 @@ export function SaveButton({ competitionId, initialSaved, expectedUserId }: Prop
         const fallback = saved ? words.removeFailed : words.saveFailed;
         addToast({
           type: "error",
-          message: errorMessageFor(body.error?.code, saveErrorCopyOf(words), fallback),
+          message: errorMessageFor(body.error?.code, saveErrorCopyOf(words), fallback, language),
         });
       } else {
         setSaved(!saved);

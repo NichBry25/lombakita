@@ -33,11 +33,8 @@ const renderSection = (values: Partial<RepostFormValues> = {}, props: SectionPro
           values={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
           errors={{}}
           onChange={vi.fn()}
-          caption=""
-          onCaptionChange={vi.fn()}
+          headingRowOf={(heading) => heading}
           posterPart={null}
-          readingControl={null}
-          checkNotes={{}}
           {...props}
         />
       </UIPrimitivesProvider>
@@ -51,34 +48,21 @@ const optionNames = (combobox: RegExp): string[] => {
 
 describe("the fields of a repost in English", () => {
   it("names the cards, the fields and the notes under them", () => {
-    renderSection({ sourcePlatform: "whatsapp", location: "offline" });
+    renderSection({ sourcePlatform: "whatsapp" });
 
-    for (const heading of [
-      "Original post",
-      "About the competition",
-      "Registration and schedule",
-      "Contacts",
-      "Competition documents",
-    ]) {
+    for (const heading of ["About the competition", "Contacts"]) {
       expect(screen.getByRole("heading", { name: heading })).toBeTruthy();
     }
+    for (const heading of ["Original post", "Registration and schedule"]) {
+      expect(screen.queryByRole("heading", { name: heading })).toBeNull();
+    }
     for (const label of [
-      /^Source account/,
+      /^Organizer account/,
       /^Original post link/,
       /^Date the post was taken/,
       /^Title/,
       /^Organizer name/,
       /^Organizer website/,
-      /^Competition description/,
-      /^City/,
-      /^Registration link/,
-      /^Guidebook link/,
-      /^Registration opens/,
-      /^Event start/,
-      /^Event end/,
-      /^Results announcement/,
-      /^Award ceremony/,
-      /^Post caption/,
     ]) {
       expect(screen.getByLabelText(label)).toBeTruthy();
     }
@@ -86,11 +70,10 @@ describe("the fields of a repost in English", () => {
       "For WhatsApp, enter the name of the group or channel, not a personal number.",
     );
     expect(document.body.textContent).toContain("A WhatsApp broadcast has no public link.");
-    expect(document.body.textContent).toContain(
-      "Paste the caption of the post here. This text is not saved in the listing.",
-    );
     expect(document.body.textContent).toContain("People who can be contacted, up to 10.");
-    expect(document.body.textContent).toContain("Upload a poster, then add a guidebook");
+    expect(document.body.textContent).toContain(
+      "Fill in the organizer name or account before you publish.",
+    );
   });
 
   it("names the field of another platform", () => {
@@ -99,30 +82,27 @@ describe("the fields of a repost in English", () => {
     expect(screen.getByLabelText(/^Platform name/)).toBeTruthy();
   });
 
-  it("names the choice of who to post as and the note of several branches", () => {
+  it("names the choice of who to post as", () => {
     renderSection(
-      { categories: [{ key: "a" }, { key: "b" }] as RepostFormValues["categories"] },
+      {},
       { postAs: { options: [{ value: "", label: "Saya" }], value: "", onChange: vi.fn() } },
     );
 
     expect(screen.getByRole("combobox", { name: /^Post as/ })).toBeTruthy();
-    expect(document.body.textContent).toContain(
-      "The registration closing date is filled in on each competition branch. The competition closes when the last branch closes.",
-    );
   });
 
   it("says which fields a claim locks and names the locked platform", () => {
     renderSection({ sourcePlatform: "other" }, { areSourceFieldsLocked: true });
 
     expect(
-      screen.getByText(
-        "These fields are locked while there is a claim on this competition information.",
-      ),
+      screen.getByText("These fields are locked while there is a claim on this competition info."),
     ).toBeTruthy();
-    expect((screen.getByLabelText(/^Platform \*/) as HTMLInputElement).value).toBe("Other");
+    expect((screen.getByLabelText(/^Platform \(optional\)/) as HTMLInputElement).value).toBe(
+      "Other",
+    );
   });
 
-  it("offers the platforms and the places in English", () => {
+  it("offers the platforms in English", () => {
     renderSection();
 
     expect(optionNames(/^Platform/)).toEqual([
@@ -134,8 +114,6 @@ describe("the fields of a repost in English", () => {
       "Facebook",
       "Other",
     ]);
-    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
-    expect(optionNames(/^Location/)).toEqual(["Online", "Offline", "Hybrid"]);
   });
 
   it("names the contact rows and the button that adds one", () => {

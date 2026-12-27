@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Button, FormLabel, FormLabelText, FormTextarea, StarRatingInput } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
@@ -32,6 +33,7 @@ type Props = {
 export function CompetitionReviewForm({ competitionId, expectedUserId, initialReview }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
+  const language = useLanguage();
   const words = useWords(COMPETITION_ACTION_WORDS).reviewForm;
   const [stars, setStars] = useState(initialReview?.stars ?? 5);
   const [body, setBody] = useState(initialReview?.body ?? "");
@@ -63,7 +65,7 @@ export function CompetitionReviewForm({ competitionId, expectedUserId, initialRe
         );
         addToast({
           type: "error",
-          message: errorMessageFor(copyKey, errorCopy, words.saveFailed),
+          message: errorMessageFor(copyKey, errorCopy, words.saveFailed, language),
         });
         return;
       }

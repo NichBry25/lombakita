@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import {
   ParticipantRemovalPanel,
   type ParticipantRemovalPanelState,
@@ -29,9 +30,9 @@ const CAPTAIN: RemovableState = {
   otherMembers: [{ userId: "u-2", name: "Dewi" }],
 };
 
-const showPanel = (state: ParticipantRemovalPanelState) =>
+const showPanel = (state: ParticipantRemovalPanelState, language: AppLanguage = "en") =>
   render(
-    <LanguageProvider language="en">
+    <LanguageProvider language={language}>
       <UIPrimitivesProvider>
         <ParticipantRemovalPanel
           institutionSlug="acme"
@@ -165,13 +166,13 @@ describe("removing a participant in English", () => {
 
   it.each([
     [
-      "a refusal with the server's sentence",
+      "a refusal with an unlisted code",
       async () =>
         Response.json(
           { error: { code: "x", message: "Peserta tidak ditemukan." } },
           { status: 404 },
         ),
-      "Peserta tidak ditemukan.",
+      "Could not remove the participant. Reload the page, then try again.",
     ],
     [
       "a refusal without a sentence",
@@ -184,6 +185,37 @@ describe("removing a participant in English", () => {
     const dialog = openRemoval(ALONE);
 
     removeWithReason(dialog);
+
+    expect(await within(dialog).findByText(sentence)).toBeTruthy();
+  });
+});
+
+describe("a refusal whose code is not one of the removal", () => {
+  const CONTROL_NAMES = {
+    id: { remove: "Hapus", reason: /Alasan/ },
+    en: { remove: "Remove", reason: /Reason/ },
+  };
+
+  it.each([
+    ["unauthenticated", "id", "Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi."],
+    ["unauthenticated", "en", "Your session has ended. Sign in again, then try again."],
+    ["account_suspended", "id", "Akun Anda sedang ditangguhkan oleh tim Lombakita."],
+    ["account_suspended", "en", "Your account is suspended by Lombakita staff."],
+    ["unlisted_code", "id", "Sentence of the server."],
+    ["unlisted_code", "en", "Could not remove the participant. Reload the page, then try again."],
+  ] as const)("reads %s on a page in %s", async (code, language, sentence) => {
+    answerWith(async () =>
+      Response.json({ error: { code, message: "Sentence of the server." } }, { status: 401 }),
+    );
+    const names = CONTROL_NAMES[language];
+    showPanel(ALONE, language);
+    fireEvent.click(screen.getByRole("button", { name: names.remove }));
+    const dialog = screen.getByRole("dialog");
+
+    fireEvent.change(within(dialog).getByRole("textbox", { name: names.reason }), {
+      target: { value: "Tidak hadir" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: names.remove }));
 
     expect(await within(dialog).findByText(sentence)).toBeTruthy();
   });

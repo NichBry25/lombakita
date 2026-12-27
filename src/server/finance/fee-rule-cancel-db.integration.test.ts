@@ -462,6 +462,19 @@ describe.skipIf(skipWithoutDatabase)("cancelling a scheduled fee rule (real data
       expect((refusal as Error).message).toBe(
         "Membatalkan aturan ini membuat aturan institusi ini 2,5% yang mulai 21 Maret 2027 pukul 10.00 WIB berlaku untuk institusi ini kurang dari 14 hari setelah pembatalan, sehingga institusi tidak sempat menyetujui.",
       );
+      expect(refusal).toHaveProperty("details", {
+        exposedRule: {
+          scope: "institution",
+          terms: {
+            basisPoints: 250,
+            flatAmount: 0,
+            minimumFeeAmount: null,
+            maximumFeeAmount: null,
+            currency: "IDR",
+          },
+          effectiveFrom: "2027-03-21T03:00:00.000Z",
+        },
+      });
       expect(await cancellationsOf(tx, ruleI1.id)).toHaveLength(0);
       expect(await cancelAuditRowsOf(tx, actorUserId)).toHaveLength(0);
     });

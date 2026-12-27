@@ -15,6 +15,7 @@ import {
   setCompetitionFee,
   setCompetitionPaymentWindow,
 } from "@/server/competitions/competition-fee-service";
+import { readPartEditedAt, readSeenEditedAt } from "@/server/competitions/competition-part-edits";
 import { resolveFeeRule, toFeeRuleTerms } from "@/server/finance/fee-rule-service";
 import { computePlatformFee } from "@/lib/finance/fee";
 import { PAYMENT_INSTRUCTIONS_MISSING_TEXT } from "@/lib/errors/error-copy";
@@ -113,6 +114,11 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
       db,
     );
 
+    const editedAt = await readPartEditedAt(db, {
+      competitionId,
+      part: "payment_window",
+      scopeId: competitionId,
+    });
     const pricing = await loadCompetitionPricing(competitionId, db);
     const now = new Date();
     const rule = await resolveFeeRule(competition.institutionId, now, db);
@@ -127,6 +133,7 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
 
     return NextResponse.json({
       pricing,
+      editedAt,
       // After publish the price is fixed, so the form shows it read-only and moves only the window.
       priceLocked: competition.status !== "draft",
       feeRule:
@@ -184,6 +191,7 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
         // Strictly `=== true`. A truthy string or a 1 would let a client acknowledge by accident,
         // and this field is the platform's evidence of consent to a bill.
         feeDisclosureAcknowledged: body.feeDisclosureAcknowledged === true,
+        seenEditedAt: readSeenEditedAt(body),
       },
       getDb(),
     );
@@ -205,7 +213,14 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
     const body = isRecord(payload) ? payload : {};
     const paymentWindowDays =
       typeof body.paymentWindowDays === "number" ? body.paymentWindowDays : Number.NaN;
-    await setCompetitionPaymentWindow(session.user.id, competitionId, paymentWindowDays, getDb());
+    const seenEditedAt = readSeenEditedAt(body);
+    await setCompetitionPaymentWindow(
+      session.user.id,
+      competitionId,
+      paymentWindowDays,
+      getDb(),
+      seenEditedAt,
+    );
     return NextResponse.json({ ok: true });
   } catch (error) {
     return refuse(error);

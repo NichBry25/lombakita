@@ -16,6 +16,8 @@ import {
   getCompetitionRequiredDocumentsForEditor,
   setCompetitionRequiredDocumentsForEditor,
 } from "@/server/competitions/competition-required-documents-service";
+import { readPartEditedAt } from "@/server/competitions/competition-part-edits";
+import { getDb } from "@/server/db/client";
 
 export async function GET(
   _request: Request,
@@ -24,8 +26,13 @@ export async function GET(
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
+    const editedAt = await readPartEditedAt(getDb(), {
+      competitionId,
+      part: "required_documents",
+      scopeId: competitionId,
+    });
     const view = await getCompetitionRequiredDocumentsForEditor(session.user.id, competitionId);
-    return NextResponse.json(view);
+    return NextResponse.json({ ...view, editedAt });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
     if (error instanceof CompetitionRequiredDocumentsError) {
