@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
-import { stubStorageUploads } from "@/test/fake-storage-upload";
 import { RepostReadingControl } from "./repost-reading-control";
-import type { RepostFormValues } from "./repost-form-values";
+import {
+  EMPTY_REPOST_FORM_VALUES,
+  emptyRepostCabang,
+  type RepostFormValues,
+} from "./repost-form-values";
 
 afterEach(() => {
   cleanup();
@@ -27,24 +30,51 @@ const emptyReading = {
   imagesSent: 0,
   leftOutImagePositions: [],
   documentRead: false,
+  unreadGuidebooks: [],
   websiteRead: false,
   websiteSkipReason: null,
 };
 
-const uploadGrant = { uploadUrl: "https://storage.example.test/put", fileKey: "reading/1.pdf" };
+const OPEN_BUTTON = { id: "Isian AI", en: "AI Fill" };
+const START_BUTTON = { id: "Baca postingan", en: "Read post" };
 
-const READ_BUTTON = { id: "Isian AI", en: "AI Fill" };
+const VALUES: RepostFormValues = {
+  ...EMPTY_REPOST_FORM_VALUES,
+  categories: [emptyRepostCabang()],
+};
 
-const mount = (language: AppLanguage = "en") =>
+const VALUES_WITH_A_GUIDEBOOK_AND_A_WEBSITE: RepostFormValues = {
+  ...VALUES,
+  organizerWebsiteUrl: "https://lomba.example.org/",
+  categories: [
+    {
+      ...emptyRepostCabang(),
+      guidebookFile: {
+        id: "file-1",
+        fileName: "panduan.pdf",
+        uploadedAt: "2026-12-27T03:00:00.000Z",
+        openPath: null,
+      },
+    },
+  ],
+};
+
+const mount = (
+  language: AppLanguage = "en",
+  values: RepostFormValues = VALUES,
+  resolveCompetitionId: () => Promise<string | null> = async () => "repost-1",
+) =>
   render(
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
         <RepostReadingControl
+          heading={<h2>Tentang lomba</h2>}
           apiBasePath="/api/v1/reposts"
-          resolveCompetitionId={async () => "repost-1"}
+          resolveCompetitionId={resolveCompetitionId}
           expectedUserId="user-1"
           caption=""
-          currentValues={{} as RepostFormValues}
+          onCaptionChange={vi.fn()}
+          currentValues={values}
           isOrganizerNameLocked={false}
           onUseValues={vi.fn()}
         />
@@ -52,14 +82,12 @@ const mount = (language: AppLanguage = "en") =>
     </LanguageProvider>,
   );
 
-const read = (language: AppLanguage = "en") =>
-  fireEvent.click(screen.getByRole("button", { name: READ_BUTTON[language] }));
+const openDialog = (language: AppLanguage = "en") =>
+  fireEvent.click(screen.getByRole("button", { name: OPEN_BUTTON[language] }));
 
-const chooseFile = (name: string, type: string, size?: number) => {
-  const file = new File(["%PDF-1.4"], name, { type });
-  if (size !== undefined) Object.defineProperty(file, "size", { value: size });
-  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
-  fireEvent.change(input, { target: { files: [file] } });
+const read = (language: AppLanguage = "en") => {
+  openDialog(language);
+  fireEvent.click(screen.getByRole("button", { name: START_BUTTON[language] }));
 };
 
 const answerEveryRequestWith = (answer: () => Response | Promise<Response>) =>
@@ -69,35 +97,67 @@ const answerEveryRequestWith = (answer: () => Response | Promise<Response>) =>
   );
 
 describe("AI Fill of a repost on an English page", () => {
-  it("names its sources, its button and what is sent in English", () => {
+  it("names its fields, its buttons and what is sent in English", () => {
     mount();
 
-    expect(screen.getByRole("heading", { name: "Guidebook and competition website" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Choose file" })).toBeTruthy();
-    expect(screen.getByLabelText(/Competition website link/)).toBeTruthy();
-    expect(screen.getByText("The document you upload is read with AI.")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "AI Fill" })).toBeTruthy();
-    const privacyLink = screen.getByRole("link", { name: "Read the privacy policy" });
+    openDialog();
+
+    const dialog = within(screen.getByRole("dialog", { name: "AI Fill" }));
+    expect(dialog.getByLabelText(/^Post caption/)).toBeTruthy();
+    expect(
+      dialog.getByText(
+        "Paste the caption of the post here. This text is not saved in the listing.",
+      ),
+    ).toBeTruthy();
+    expect(dialog.getByText("Also read: the poster images already uploaded.")).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "Cancel" })).toBeTruthy();
+    expect(dialog.getByRole("button", { name: "Read post" })).toBeTruthy();
+    const privacyLink = dialog.getByRole("link", { name: "Read the privacy policy" });
     expect(privacyLink.getAttribute("href")).toBe("/kebijakan-privasi#info-lomba-pihak-lain");
     expect(privacyLink.closest("p")?.textContent).toBe(
-      "The caption, poster images, document and website text are sent to Anthropic to be read. The caption, document and website text are not stored. Read the privacy policy",
+      "The caption, poster images, guidebook and website text are sent to Anthropic to be read. The caption and website text are not stored. Read the privacy policy",
     );
   });
 
-  it.each([
-    [
-      "notes.txt",
-      "text/plain",
-      undefined,
-      "The document must be in one of these formats: PDF or DOCX.",
-    ],
-    ["guide.pdf", "application/pdf", 10 * 1024 * 1024 + 1, "The document is larger than 10 MB."],
-  ])("refuses the chosen file %s in English", (name, type, size, sentence) => {
-    mount();
+  it("lists what else is read in English", () => {
+    mount("en", VALUES_WITH_A_GUIDEBOOK_AND_A_WEBSITE);
 
-    chooseFile(name, type, size);
+    openDialog();
 
-    expect(screen.getByRole("alert").textContent).toBe(sentence);
+    expect(
+      screen.getByText(
+        "Also read: the poster images already uploaded, the guidebook panduan.pdf and Organizer website.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("leads a refused website with the name of its field", async () => {
+    answerEveryRequestWith(() =>
+      jsonAnswer(400, {
+        error: {
+          code: "repost_invalid_value",
+          message: "Kalimat dari server.",
+          details: { fields: ["websiteUrl"] },
+        },
+      }),
+    );
+    mount("en", VALUES_WITH_A_GUIDEBOOK_AND_A_WEBSITE);
+
+    read();
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Organizer website: The value of Competition website link is not valid.",
+    );
+  });
+
+  it("says why when the draft cannot be made", async () => {
+    mount("en", VALUES, async () => null);
+
+    read();
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "The repost draft could not be created. Press Cancel, then read the message in the form.",
+    );
   });
 
   it("says in English that the post is being read", async () => {
@@ -136,42 +196,6 @@ describe("AI Fill of a repost on an English page", () => {
     expect(
       await screen.findByText("Could not send the request because of a connection problem."),
     ).toBeTruthy();
-  });
-
-  it.each([
-    [
-      "a refusal with a sentence",
-      () => refusedWith("repost_storage_unavailable"),
-      "File upload is not available right now. Try again later.",
-    ],
-    [
-      "an answer with nothing in it",
-      () => jsonAnswer(500, {}),
-      "Could not upload the document. Try again.",
-    ],
-  ])("refuses the upload grant in English after %s", async (_, answer, sentence) => {
-    answerEveryRequestWith(answer);
-    mount();
-    chooseFile("guide.pdf", "application/pdf");
-
-    read();
-
-    expect((await screen.findByRole("alert")).textContent).toBe(sentence);
-  });
-
-  it("says in English that storage refused the document", async () => {
-    answerEveryRequestWith(() => jsonAnswer(201, uploadGrant));
-    const uploads = stubStorageUploads();
-    mount();
-    chooseFile("guide.pdf", "application/pdf");
-
-    read();
-    await waitFor(() => expect(uploads).toHaveLength(1));
-    act(() => uploads[0]!.answer(403));
-
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Could not upload the document. Try again.",
-    );
   });
 });
 
@@ -220,8 +244,13 @@ describe("every refusal in both languages", () => {
     ],
     [
       "repost_reading_nothing_to_read",
-      "Tidak ada yang bisa dibaca. Tempel keterangan, pilih dokumen, atau tambahkan gambar poster.",
-      "There is nothing to read. Paste the caption, choose a document or add a poster image.",
+      "Tidak ada yang bisa dibaca. Tempel keterangan, unggah buku panduan, atau tambahkan gambar poster.",
+      "There is nothing to read. Paste the caption, upload a guidebook or add a poster image.",
+    ],
+    [
+      "repost_guidebook_file_not_found",
+      "Berkas buku panduan tidak ditemukan pada repost ini.",
+      "The guidebook file was not found on this repost.",
     ],
     [
       "repost_reading_refused",

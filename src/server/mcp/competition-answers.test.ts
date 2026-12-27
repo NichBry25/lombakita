@@ -81,6 +81,15 @@ const repostCompetition = (texts: string[]): OpenRepostCompetition => {
         ...cabangFields,
         title: written("cabang-title"),
         price: { state: "free", basis: null, amountToday: 0, currency: "IDR" },
+        prizes: [
+          {
+            rankLabel: written("prize-rankLabel"),
+            title: written("prize-title"),
+            description: written("prize-description"),
+            cashAmount: written("prize-cashAmount"),
+            isCertificate: false,
+          },
+        ],
       },
     ],
   };

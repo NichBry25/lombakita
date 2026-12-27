@@ -5505,9 +5505,11 @@ input.form-input[type="file"]::file-selector-button {
 }
 
 /*
- * Every card is the same height because each part has a fixed size: the 4:5 cover, one line for
- * the mode and location pills (kept even when there are none), two lines for the title (kept even when it takes
- * one), one line for the organiser, one line for the fee, and the deadline pill at the bottom.
+ * Every part of a card has a fixed size: the 4:5 cover, one line for the mode and location pills
+ * (kept even when there are none), two lines for the title (kept even when it takes one), one line
+ * for the organiser, one line for the fee, and the deadline pill at the bottom. A card may also hold
+ * up to three prize lines. The cards of one grid row stretch to the tallest and the footer stays at
+ * the bottom.
  */
 .competition-card-badges {
   display: flex;
@@ -5575,6 +5577,25 @@ input.form-input[type="file"]::file-selector-button {
   font-size: var(--text-meta);
   font-variant-numeric: tabular-nums;
   font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.competition-card-prizes {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.competition-prize {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink-soft);
+  font-size: var(--text-meta);
+  font-variant-numeric: tabular-nums;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -5837,6 +5858,10 @@ input.form-input[type="file"]::file-selector-button {
   white-space: pre-line;
 }
 
+.detail-cabang-description {
+  white-space: pre-line;
+}
+
 .detail-timeline {
   display: grid;
 }
@@ -5957,6 +5982,10 @@ input.form-input[type="file"]::file-selector-button {
   color: var(--color-ink-soft);
   font-size: var(--text-meta);
   text-align: center;
+}
+
+.ui-detail-row .detail-rail-note {
+  text-align: start;
 }
 
 .detail-verification-panel {
@@ -6243,6 +6272,11 @@ input.form-input[type="file"]::file-selector-button {
 .detail-facts-main {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+/* Two facts share the width. :where keeps the phone rule's one column winning. */
+.detail-facts-main:where(:has(> :nth-child(2):last-child)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 .detail-facts-main > div {
@@ -7176,23 +7210,6 @@ input.form-input[type="file"]::file-selector-button {
   font-family: var(--font-body);
   font-size: var(--text-body);
   font-weight: 600;
-}
-
-/* The Dokumen lomba box of the repost form, drawn as a bordered part of its card. */
-.repost-dokumen-panel {
-  border: var(--border-thin) solid var(--color-line);
-  border-radius: var(--radius-panel);
-  padding: var(--space-5);
-  min-width: 0;
-}
-
-/* The box title sits one step below the card title it lives in. */
-.competition-form-page[data-layout="steps"]
-  .competition-edit-content
-  .repost-dokumen-panel
-  > .form-label-row
-  > .section-title {
-  font-size: var(--text-card-title);
 }
 
 /* The + of a list that has no heading of its own sits alone at the list's top right. */
@@ -9019,7 +9036,7 @@ input.form-input[type="file"]::file-selector-button {
   overflow-wrap: anywhere;
 }
 
-/* Repost reading: the control under the caption and the panel of values read from a post. */
+/* Repost reading: the heading row of Isian AI and the panel of values read from a post. */
 .repost-reading-control {
   min-inline-size: 0;
 }
@@ -11726,6 +11743,14 @@ form.competition-edit-form {
   }
 }
 
+@media (max-width: 360px) {
+  .segmented-choice:has(> :nth-child(3)) {
+    max-width: 100%;
+    flex-wrap: wrap;
+    border-radius: var(--radius-card);
+  }
+}
+
 /* Topik: the picked topics as chips inside one field, the list of topics under it. */
 .topic-picker {
   position: relative;
@@ -13354,12 +13379,15 @@ form.competition-edit-form {
 .ui-tablist {
   display: flex;
   gap: var(--space-7);
+  overflow-x: auto;
   border-block-end: var(--border-thin) solid var(--color-line);
+  scrollbar-width: none;
 }
 
 /* A tab row with controls at its end that act on the open tab, such as the order of the cabang. */
 .ui-tablist-row {
   display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-4);
 }
@@ -13451,13 +13479,6 @@ form.competition-edit-form {
 
 .ui-tablinks[data-level="section"] .ui-tab {
   font-size: var(--text-body-sm);
-}
-
-@media (max-width: 640px) {
-  .ui-tablist {
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
 }
 
 /* Kartu antrean. A header, a body and a footer bar. One divider line sets the footer off, with no
@@ -16714,6 +16735,11 @@ time {
   white-space: nowrap;
 }
 
+/* A long date with its time is wider than a narrow screen's value column, so it may break. */
+.detail-date-with-time > time {
+  white-space: normal;
+}
+
 /* Phone: neighbouring targets keep 8px between them, an icon beside a wrapped title lines up with
    the title's first line, and the bottom bars stay one row. */
 @media (max-width: 640px) {
@@ -17054,13 +17080,6 @@ time {
     --hint-line: calc(var(--text-bagian) * var(--leading-heading));
   }
 
-  .competition-form-page[data-layout="steps"]
-    .competition-edit-content
-    .repost-dokumen-panel
-    > .form-label-row:has(> .section-title) {
-    --hint-line: calc(var(--text-card-title) * var(--leading-heading));
-  }
-
   .section-heading {
     --hint-line: calc(var(--text-card-title) * var(--leading-heading));
   }
@@ -17209,7 +17228,8 @@ time {
 
 /* Organiser and finance pages on a phone. */
 @media (min-width: 641px) {
-  .repost-image-move-phone {
+  .repost-image-move-phone,
+  .repost-delete-draft-phone {
     display: none;
   }
 }
@@ -17231,6 +17251,15 @@ time {
      arrows. */
   .repost-image-move-desktop {
     display: none;
+  }
+
+  /* Hapus Draf of the repost form ends the form, at the left, and leaves the bar. */
+  .repost-delete-draft-desktop {
+    display: none;
+  }
+
+  .repost-delete-draft-phone {
+    justify-self: start;
   }
 
   .repost-image-tile-actions {

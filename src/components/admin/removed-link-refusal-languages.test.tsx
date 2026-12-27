@@ -48,12 +48,7 @@ const disputedClaim: ClaimQueueItem = {
   sourceChangedAfterPublishAt: null,
   staffCheck: null,
   approvedClaim: { id: "claim_first", claimantName: "Budi Pertama", claimAction: "move" },
-  overturnContent: {
-    registrationUrl: "https://lomba.test/daftar",
-    images: [],
-    description: "Deskripsi lomba lama.",
-    categories: [],
-  },
+  overturnContent: { images: [], categories: [] },
 };
 
 const json = (body: unknown, status = 200): Response =>
@@ -81,7 +76,7 @@ beforeAll(() => {
 
 const SERVER_SENTENCE = "Kalimat dari server.";
 
-const removedLink = (details?: { reason: string }) => ({
+const removedLink = (details?: { reason: string; fields?: string[] }) => ({
   error: {
     code: "repost_link_removed",
     message: SERVER_SENTENCE,
@@ -179,6 +174,15 @@ describe("every refusal in both languages", () => {
     it.each(REASONS)("words the reason %s", async (reason, indonesian, english) => {
       expect(await sentenceOn(surface, "id", removedLink({ reason }))).toContain(indonesian);
       expect(await sentenceOn(surface, "en", removedLink({ reason }))).toContain(english);
+    });
+
+    it("names the branch of the refused field", async () => {
+      const details = { reason: "claimed", fields: ["categories.1.registrationUrl"] };
+
+      expect(await sentenceOn(surface, "id", removedLink(details))).toContain(SERVER_SENTENCE);
+      expect(await sentenceOn(surface, "en", removedLink(details))).toContain(
+        "Branch 2: This link is already used by competition info that its organizer has claimed.",
+      );
     });
 
     it.each([

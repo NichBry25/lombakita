@@ -124,10 +124,10 @@ describe("withPosterValuesAsDefault", () => {
 
     const result = withPosterValuesAsDefault(reading);
 
-    expect(result.registrationStartDate).toBe("2026-12-01");
-    expect(result.registrationUrl).toBe("https://lomba.example");
+    expect(result.categories?.[0]?.registrationStartDate).toBe("2026-12-01");
+    expect(result.categories?.[0]?.registrationUrl).toBe("https://lomba.example");
     expect(result.categories?.[0]?.registrationEnd).toEqual({ date: "2026-12-22", time: null });
-    expect(result.eventEndDate).toBeUndefined();
+    expect(result.categories?.[0]?.eventEndDate).toBeUndefined();
     expect(result.categories?.[0]?.feeState).toBe("free");
     expect(reading).toEqual(before);
   });
@@ -137,7 +137,9 @@ describe("withPosterValuesAsDefault", () => {
       differing("registration_open", "2026-02-30", "2026-12-02"),
     ]);
 
-    expect(withPosterValuesAsDefault(reading).registrationStartDate).toBeUndefined();
+    const [first] = withPosterValuesAsDefault(reading).categories ?? [];
+
+    expect(first?.registrationStartDate).toBeUndefined();
   });
 
   it("puts a poster close on every cabang when the check names none", () => {
@@ -165,23 +167,63 @@ describe("withPosterValuesAsDefault", () => {
       { field: "guidebook_link", poster: overlong },
     ] as const;
     for (const { field, poster } of cases) {
-      const reading = readingOf({ ...proposalOf([cabang()]), registrationUrl: caption }, [
+      const reading = readingOf(proposalOf([cabang({ registrationUrl: caption })]), [
         differing(field, poster, caption),
       ]);
 
-      const result = withPosterValuesAsDefault(reading);
+      const [first] = withPosterValuesAsDefault(reading).categories ?? [];
 
-      expect(result.registrationUrl).toBe(caption);
-      expect(result.guidebookUrl).toBeUndefined();
+      expect(first?.registrationUrl).toBe(caption);
+      expect(first?.guidebookUrl).toBeUndefined();
     }
 
-    const accepted = readingOf({ ...proposalOf([cabang()]), registrationUrl: caption }, [
+    const accepted = readingOf(proposalOf([cabang({ registrationUrl: caption })]), [
       differing("registration_link", "lomba.example/poster", caption),
     ]);
 
-    expect(withPosterValuesAsDefault(accepted).registrationUrl).toBe(
+    expect(withPosterValuesAsDefault(accepted).categories?.[0]?.registrationUrl).toBe(
       "https://lomba.example/poster",
     );
+  });
+
+  it("puts a poster value back on the cabang its check names", () => {
+    const reading = readingOf(proposalOf([cabang(), cabang()]), [
+      differing("registration_open", "2026-12-01", "2026-12-02", 1),
+      differing("event_start", "2027-01-05", "2027-01-06", 1),
+      differing("event_end", "2027-01-10", "2027-01-11", 1),
+      differing("result_date", "2027-02-01", "2027-02-02", 1),
+      differing("registration_link", "https://lomba.example/poster", "https://lain.example", 1),
+      differing("guidebook_link", "https://lomba.example/panduan", "https://lain.example", 1),
+    ]);
+    const posterValues = {
+      registrationStartDate: "2026-12-01",
+      eventStartDate: "2027-01-05",
+      eventEndDate: "2027-01-10",
+      resultAnnouncementDate: "2027-02-01",
+      registrationUrl: "https://lomba.example/poster",
+      guidebookUrl: "https://lomba.example/panduan",
+    };
+
+    const result = withPosterValuesAsDefault(reading);
+
+    const [first, second] = result.categories ?? [];
+    expect(second).toMatchObject(posterValues);
+    for (const key of Object.keys(posterValues)) {
+      expect(first).not.toHaveProperty(key);
+      expect(result).not.toHaveProperty(key);
+    }
+  });
+
+  it("puts a poster value back on every cabang when the check names none", () => {
+    const reading = readingOf(proposalOf([cabang(), cabang()]), [
+      differing("registration_link", "https://lomba.example/poster", "https://lain.example", null),
+    ]);
+
+    const links = withPosterValuesAsDefault(reading).categories?.map(
+      (entry) => entry.registrationUrl,
+    );
+
+    expect(links).toEqual(["https://lomba.example/poster", "https://lomba.example/poster"]);
   });
 });
 
@@ -189,7 +231,7 @@ describe("withPostDayAsRegistrationStart", () => {
   const openNow = { reading_checks: ["open_now | registration_open | Cabang Uji |"] };
   const postedAt = new Date("2026-12-02T03:00:00Z");
 
-  it("reads open now as the day of the post, never past the latest close", () => {
+  it("reads open now as the day of the post, never past the close of its cabang", () => {
     const openProposals = [
       proposalOf([cabang(closing("2026-12-20"))]),
       proposalOf([cabang(closing("2026-12-02"))]),
@@ -201,7 +243,7 @@ describe("withPostDayAsRegistrationStart", () => {
 
       const result = withPostDayAsRegistrationStart(reading, openNow, postedAt);
 
-      expect(result.proposal.registrationStartDate).toBe("2026-12-02");
+      expect(result.proposal.categories?.[0]?.registrationStartDate).toBe("2026-12-02");
       expect(reading).toEqual(before);
     }
 
@@ -209,13 +251,40 @@ describe("withPostDayAsRegistrationStart", () => {
     const differingStart = checkOf({ field: "registration_open", reason: "sources_differ" });
     const unchangedCases = [
       { reading: readingOf(proposalOf([cabang(closing("2026-12-01"))])), answer: openNow },
-      { reading: readingOf({ ...open, registrationStartDate: "2026-11-10" }), answer: openNow },
+      {
+        reading: readingOf(proposalOf([cabang({ registrationStartDate: "2026-11-10" })])),
+        answer: openNow,
+      },
       { reading: readingOf(open, [differingStart]), answer: openNow },
       { reading: readingOf(open), answer: { reading_checks: [] } },
     ];
     for (const { reading, answer } of unchangedCases) {
       expect(withPostDayAsRegistrationStart(reading, answer, postedAt)).toBe(reading);
     }
+  });
+
+  it("opens only the cabang an open now line names", () => {
+    const namesB = { reading_checks: ["open_now | registration_open | Cabang B |"] };
+    const namesNone = { reading_checks: ["open_now | registration_open | |"] };
+    const startsAfter = (
+      first: Partial<RepostCabangInput>,
+      answer: unknown,
+      checks: ReadingCheck[] = [],
+    ) => {
+      const proposal = proposalOf([
+        cabang({ title: "Cabang A", ...first }),
+        cabang({ title: "Cabang B" }),
+      ]);
+      const reading = readingOf(proposal, checks);
+      const result = withPostDayAsRegistrationStart(reading, answer, postedAt);
+      return result.proposal.categories?.map((entry) => entry.registrationStartDate);
+    };
+    const startCheckOnA = checkOf({ field: "registration_open", cabangIndex: 0 });
+
+    expect(startsAfter({}, namesB)).toEqual([undefined, "2026-12-02"]);
+    expect(startsAfter({}, namesNone)).toEqual(["2026-12-02", "2026-12-02"]);
+    expect(startsAfter({}, namesNone, [startCheckOnA])).toEqual([undefined, "2026-12-02"]);
+    expect(startsAfter(closing("2026-12-01"), namesNone)).toEqual([undefined, "2026-12-02"]);
   });
 });
 

@@ -121,6 +121,7 @@ import {
   paidCabang,
   paramsOf,
   plantMinimumEntries,
+  prizeRowsOfAmounts,
   publishHosted,
   publishStaffRepost,
   publishedHosted,
@@ -239,7 +240,7 @@ describeDb("the MCP tools against the database", () => {
       const houseTexts = hiddenTexts("rumah");
       const movedTexts = hiddenTexts("ruang");
 
-      const houseDays = { submissionDeadline: 53, resultDate: 61, awarding: 67 };
+      const houseDays = { submissionDeadline: 53, resultDate: 61 };
       const houseBody = hiddenRepostBody(houseTexts, houseNumbers, houseDays, "081377700011");
       const houseId = await createStaffRepostDraft(tx, houseBody);
       const housePosterKey = await attachPoster(houseId, {
@@ -251,7 +252,7 @@ describeDb("the MCP tools against the database", () => {
 
       const posterId = await seedUser(tx, "poster", "candidate");
       actAs(posterId, "candidate");
-      const movedDays = { submissionDeadline: 57, resultDate: 71, awarding: 73 };
+      const movedDays = { submissionDeadline: 57, resultDate: 71 };
       const movedBody = hiddenRepostBody(movedTexts, movedNumbers, movedDays, "081377700022");
       const created = await reply(await createManualRepostRoute(jsonRequest("POST", movedBody)));
       expect(created.status).toBe(201);
@@ -287,6 +288,7 @@ describeDb("the MCP tools against the database", () => {
           housePosterKey,
         ],
         hiddenNumbers: Object.values(houseNumbers),
+        firstPrize: houseNumbers.firstPrize,
       };
       const moved = {
         competitionId: movedId,
@@ -301,6 +303,7 @@ describeDb("the MCP tools against the database", () => {
           workspaceProfile.socialLinks[0]!.url,
         ],
         hiddenNumbers: Object.values(movedNumbers),
+        firstPrize: movedNumbers.firstPrize,
       };
 
       for (const repost of [house, moved]) {
@@ -315,6 +318,12 @@ describeDb("the MCP tools against the database", () => {
         const signInPath = signInLinkOf(`/competitions/${institutionSlug}/${slug}`);
         expect(read.structuredContent.signInUrl).toBe(absoluteSiteUrl(signInPath));
         expect(search.structuredContent.signInNote).toBe(REPOST_SIGN_IN_NOTE);
+        const prizes = prizeRowsOfAmounts(repost.firstPrize).map((row) => ({
+          ...row,
+          title: { listingText: row.title },
+          description: { listingText: row.description },
+        }));
+        expect(read.structuredContent.cabang[0].prizes).toEqual(prizes);
         for (const answer of [read, search]) {
           expectAbsent(answer, repost.hiddenTexts, repost.hiddenNumbers);
         }

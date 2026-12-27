@@ -13,6 +13,7 @@ const {
   mockEraseRequesterEmails,
   mockPurgeReadingDocuments,
   mockPurgePosterImages,
+  mockPurgeGuidebookFiles,
   mockPurgeClaimDocuments,
   mockPurgeUnnamedDrafts,
   mockAlertInstagramWorkerStale,
@@ -32,6 +33,7 @@ const {
   mockEraseRequesterEmails: vi.fn(),
   mockPurgeReadingDocuments: vi.fn(),
   mockPurgePosterImages: vi.fn(),
+  mockPurgeGuidebookFiles: vi.fn(),
   mockPurgeClaimDocuments: vi.fn(),
   mockPurgeUnnamedDrafts: vi.fn(),
   mockAlertInstagramWorkerStale: vi.fn(),
@@ -70,6 +72,9 @@ vi.mock("@/server/reposts/repost-reading-document-purge", () => ({
 vi.mock("@/server/reposts/repost-poster-purge", () => ({
   purgeUnusedPosterImages: mockPurgePosterImages,
 }));
+vi.mock("@/server/reposts/repost-guidebook-purge", () => ({
+  purgeUnusedGuidebookFiles: mockPurgeGuidebookFiles,
+}));
 vi.mock("@/server/reposts/repost-claim-purge", () => ({
   purgeUnusedClaimDocuments: mockPurgeClaimDocuments,
 }));
@@ -107,6 +112,12 @@ beforeEach(() => {
   mockPurgeReadingDocuments.mockResolvedValue(0);
   mockPurgePosterImages.mockResolvedValue({
     imageRowsRemoved: 0,
+    filesDeleted: 0,
+    filesUnknown: 0,
+  });
+  mockPurgeGuidebookFiles.mockResolvedValue({
+    filesOfFinalTakedownsRemoved: 0,
+    fileRowsRemoved: 0,
     filesDeleted: 0,
     filesUnknown: 0,
   });
@@ -160,6 +171,42 @@ describe("processRetentionPurgeJob", () => {
     await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
 
     expect(logger.error).toHaveBeenCalledWith("retention.purge.poster_images_failed", {
+      error: "r2_timeout",
+    });
+    expect(mockPurgeDocuments).toHaveBeenCalledWith("comp_1");
+  });
+
+  it("purges the unused guidebook files with the job's database and logs what it did", async () => {
+    const outcome = {
+      filesOfFinalTakedownsRemoved: 4,
+      fileRowsRemoved: 1,
+      filesDeleted: 2,
+      filesUnknown: 3,
+    };
+    mockPurgeGuidebookFiles.mockResolvedValue(outcome);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeGuidebookFiles).toHaveBeenCalledTimes(1);
+    expect(mockPurgeGuidebookFiles.mock.calls[0]?.[0]).toBe(JOB_DB);
+    expect(logger.info).toHaveBeenCalledWith("retention.purge.guidebook_files_completed", outcome);
+  });
+
+  it("leaves the guidebook files alone without storage", async () => {
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeGuidebookFiles).not.toHaveBeenCalled();
+  });
+
+  it("logs a failed guidebook file purge and goes on to the document purge", async () => {
+    mockPurgeGuidebookFiles.mockRejectedValue(new Error("r2_timeout"));
+    mockListDocumentsDue.mockResolvedValue(["comp_1"]);
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledWith("retention.purge.guidebook_files_failed", {
       error: "r2_timeout",
     });
     expect(mockPurgeDocuments).toHaveBeenCalledWith("comp_1");

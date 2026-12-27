@@ -233,16 +233,6 @@ describe("the phone styles of phone-ui-one", () => {
     );
   });
 
-  it("the repost box title row names the card-title line for the info icon", () => {
-    const body = lastPhoneRuleBody(
-      '.competition-form-page[data-layout="steps"] .competition-edit-content .repost-dokumen-panel > .form-label-row:has(> .section-title)',
-    );
-
-    expect(declarationOf(body, "--hint-line")).toBe(
-      "calc(var(--text-card-title) * var(--leading-heading))",
-    );
-  });
-
   it(".section-heading stays a row when its last child is an action", () => {
     const body = lastPhoneRuleBody(SECTION_HEADING_ACTION);
 

@@ -42,7 +42,23 @@ export function DateOrNotStated({
   language: AppLanguage;
 }) {
   if (at === null) return <>{wordsIn(COMPETITION_PAGE_WORDS, language).notStated}</>;
-  return <LocalDate value={at} format={hasTime === true ? "longDateTime" : "longDate"} />;
+  if (hasTime !== true) return <LocalDate value={at} format="longDate" />;
+  return (
+    <span className="detail-date-with-time">
+      <LocalDate value={at} format="longDateTime" />
+    </span>
+  );
+}
+
+export function DescriptionOrNotStated({
+  description,
+  language,
+}: {
+  description: string | null;
+  language: AppLanguage;
+}) {
+  if (!description) return <>{wordsIn(COMPETITION_PAGE_WORDS, language).notStated}</>;
+  return <span className="detail-cabang-description">{description}</span>;
 }
 
 // The last price holds until registration closes (DEC-0354), whatever end date an older save gave it.
@@ -188,7 +204,10 @@ export function buildCategoryRows(
     { label: words.totalPrizes, value: moneyOrNotStated(category.prizeTotalAmount, language) },
     { label: words.firstPrize, value: moneyOrNotStated(category.prizeFirstAmount, language) },
     { label: words.topic, value: topicText || words.notStated },
-    { label: words.description, value: category.description || words.notStated },
+    {
+      label: words.description,
+      value: <DescriptionOrNotStated description={category.description} language={language} />,
+    },
   );
   if (isHosted && category.cancelledAt !== null) {
     const reason = getCompetitionCancellationReasonLabel(

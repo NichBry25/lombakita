@@ -53,6 +53,7 @@ const renderPanel = ({
       proposed={proposalToFormValues(proposal)}
       currentValues={current}
       leftOutImagePositions={leftOutImagePositions}
+      unreadGuidebooks={[]}
       websiteSkipReason={websiteSkipReason}
       checks={checks}
       imageCutOff={imageCutOff}
@@ -269,7 +270,6 @@ describe("the reading panel", () => {
     const picked = onUse.mock.calls[0]?.[0] as Partial<RepostFormValues>;
     const [pickedCabang] = picked.categories ?? [];
     expect(pickedCabang?.audienceNotStated).toBe(false);
-    expect(pickedCabang?.topicsNotStated).toBe(false);
   });
 
   it("labels the categories row Detail lomba for one proposed cabang and counts several", () => {
@@ -315,25 +315,18 @@ describe("the reading panel", () => {
     expect(onDismiss).not.toHaveBeenCalled();
   });
 
-  it("shows a proposed awards date as a long date after Pengumuman hasil, and Pakai hands it over", () => {
+  it("shows a proposed results date of a cabang as a long date, and Pakai hands it over", () => {
+    const [cabang] = proposalOfOneCabang().categories ?? [];
     const { onUse } = renderPanel({
-      proposal: { resultAnnouncementDate: "2027-02-06", awardingDate: "2027-02-27" },
+      proposal: { categories: [{ ...cabang!, resultAnnouncementDate: "2027-02-06" }] },
     });
-    const awardsRow = rowCheckbox(REPOST_FIELD_LABELS.awardingDate);
-    const resultRow = rowCheckbox(REPOST_FIELD_LABELS.resultAnnouncementDate);
 
-    expect((awardsRow as HTMLInputElement).checked).toBe(true);
-    expect(resultRow.compareDocumentPosition(awardsRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
-    expect(screen.getByText(longDateOf("2027-02-27", "id"))).toBeTruthy();
+    expect(screen.getByText(`Pengumuman hasil ${longDateOf("2027-02-06", "id")}`)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
 
-    expect(onUse).toHaveBeenCalledWith(
-      { resultAnnouncementDate: "2027-02-06", awardingDate: "2027-02-27" },
-      EMPTY_CHECK_NOTES,
-    );
+    const picked = onUse.mock.calls[0]?.[0] as Partial<RepostFormValues>;
+    expect(picked.categories?.[0]?.resultAnnouncementDate).toBe("2027-02-06");
   });
 
   it("applies a row left unchecked at the start once it is checked", () => {
@@ -368,11 +361,19 @@ describe("the reading panel", () => {
   });
 
   it("marks a link row Perlu dicek and shows the link's domain", () => {
-    renderPanel({ proposal: { registrationUrl: "https://daftar.example.org/esai?ref=ig" } });
+    const [cabang] = proposalOfOneCabang().categories ?? [];
+    renderPanel({
+      proposal: {
+        categories: [{ ...cabang!, registrationUrl: "https://daftar.example.org/esai?ref=ig" }],
+      },
+    });
 
     expect(screen.getByText("Perlu dicek")).toBeTruthy();
-    expect(screen.getByText("Domain daftar.example.org")).toBeTruthy();
-    expect(screen.getByText("https://daftar.example.org/esai?ref=ig")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Tautan pendaftaran (domain daftar.example.org): https://daftar.example.org/esai?ref=ig",
+      ),
+    ).toBeTruthy();
   });
 
   it("marks the contacts row Perlu dicek and shows each contact on a line", () => {
@@ -392,7 +393,9 @@ describe("the reading panel", () => {
   });
 
   it("gives a row with neither a link nor a contact no Perlu dicek mark", () => {
-    renderPanel({ proposal: { title: "Lomba Esai Nasional", locationCity: "Bandung" } });
+    renderPanel({
+      proposal: { title: "Lomba Esai Nasional", organizerDisplayName: "Himpunan Mahasiswa" },
+    });
 
     expect(screen.queryByText("Perlu dicek")).toBeNull();
   });
@@ -450,6 +453,7 @@ describe("the reading panel", () => {
             feeWaves: [],
             prizeTotalAmount: 5000000,
             prizeFirstAmount: 2000000,
+            prizes: [{ title: "Juara 1", description: "Trofi" }],
             topics: [],
             description: null,
             audienceNotStated: false,
@@ -481,9 +485,8 @@ describe("the reading panel", () => {
 
     expect(detail).toContain("Batas pengumpulan karya 1 Februari 2027 pukul 17:00");
     expect(detail).toContain("Tim");
-    expect(detail).toContain("Total hadiah");
-    expect(detail).toContain("Hadiah juara 1");
-    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    expect(screen.getByText("Hadiah: Juara 1 · Trofi")).toBeTruthy();
+    expect(screen.getAllByRole("listitem")).toHaveLength(4);
   });
 
   it("keeps a row the editor left alone unchecked once its field fills after the panel opened", () => {
@@ -493,6 +496,7 @@ describe("the reading panel", () => {
         proposed={proposalToFormValues(proposal)}
         currentValues={currentValuesOf()}
         leftOutImagePositions={[]}
+        unreadGuidebooks={[]}
         websiteSkipReason={null}
         checks={[]}
         imageCutOff={false}
@@ -507,6 +511,7 @@ describe("the reading panel", () => {
         proposed={proposalToFormValues(proposal)}
         currentValues={currentValuesOf({ title: "Diketik" })}
         leftOutImagePositions={[]}
+        unreadGuidebooks={[]}
         websiteSkipReason={null}
         checks={[]}
         imageCutOff={false}
@@ -565,7 +570,9 @@ describe("the Perlu dicek rows of the reading panel", () => {
       ]),
       ["poster"],
     );
-    expect(screen.getByText(REPOST_FIELD_LABELS.resultAnnouncementDate)).toBeTruthy();
+    expect(
+      screen.getByText(`${REPOST_FIELD_LABELS.resultAnnouncementDate} · Cabang Contoh`),
+    ).toBeTruthy();
     expect(
       screen.getByText(
         `Terbaca ${longDateOf("2026-01-05", "id")}, sebelum pendaftaran ditutup. Mungkin maksudnya ${longDateOf("2027-01-05", "id")}.`,
@@ -621,13 +628,13 @@ describe("the Perlu dicek rows of the reading panel", () => {
     fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
     const picked = first.onUse.mock.calls[0]?.[0] as Partial<RepostFormValues>;
     const notes = first.onUse.mock.calls[0]?.[1];
-    expect(notes.cabang).toEqual({ [picked.categories![0]!.key]: { fee: SOURCES_DIFFER_NOTE } });
+    expect(notes).toEqual({ [picked.categories![0]!.key]: { fee: SOURCES_DIFFER_NOTE } });
     cleanup();
 
     const second = renderPanelForAnswer(answer, FEE_DIFFERS_SOURCES);
     fireEvent.click(screen.getByRole("checkbox", { name: "Detail lomba" }));
     fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
-    expect(second.onUse.mock.calls[0]?.[1].cabang).toEqual({});
+    expect(second.onUse.mock.calls[0]?.[1]).toEqual({});
   });
 
   it("shows a date value as a long date and a value it cannot read as written", () => {

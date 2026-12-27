@@ -1,6 +1,12 @@
 // @vitest-environment node
 
+import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
+import { buildHostedReadingParams } from "@/server/competitions/hosted-reading-request";
+import {
+  buildReadingParams,
+  buildWorkerReadingParams,
+} from "@/server/reposts/repost-reading-request";
 import { READING_CHECKS_DESCRIPTION, READING_SCHEMA } from "@/server/reposts/repost-reading-schema";
 
 // The structured outputs page of the Claude platform documentation, section Schema complexity limits.
@@ -13,6 +19,8 @@ type SchemaNode = {
   properties?: Record<string, SchemaNode>;
   required?: string[];
   items?: SchemaNode;
+  $defs?: Record<string, SchemaNode>;
+  $ref?: string;
 };
 
 const isUnion = (field: SchemaNode): boolean =>
@@ -22,6 +30,7 @@ const childFields = (schema: SchemaNode): SchemaNode[] => [
   ...Object.values(schema.properties ?? {}),
   ...(schema.items ? [schema.items] : []),
   ...(schema.anyOf ?? []),
+  ...Object.values(schema.$defs ?? {}),
 ];
 
 const countUnionFields = (schema: SchemaNode): number => {
@@ -36,6 +45,58 @@ const countOptionalFields = (schema: SchemaNode): number => {
   return ownCount + childFields(schema).reduce((sum, child) => sum + countOptionalFields(child), 0);
 };
 
+const countPropertiesNamed = (schema: SchemaNode, name: string): number => {
+  const ownCount = Object.keys(schema.properties ?? {}).filter((key) => key === name).length;
+  return (
+    ownCount +
+    childFields(schema).reduce((sum, child) => sum + countPropertiesNamed(child, name), 0)
+  );
+};
+
+const referencesOf = (schema: SchemaNode): string[] => [
+  ...(schema.$ref === undefined ? [] : [schema.$ref]),
+  ...childFields(schema).flatMap(referencesOf),
+];
+
+const READING_INPUTS = {
+  caption: "Isi caption",
+  documents: [],
+  websiteText: "",
+  imageBlocks: [],
+};
+
+const GUIDEBOOK_INPUTS = {
+  ...READING_INPUTS,
+  documents: [{ text: "Isi buku debat", cabangTitle: "Debat" }],
+};
+
+const sentSchemaOf = (params: Anthropic.MessageCreateParamsNonStreaming): SchemaNode => {
+  const format = params.output_config?.format as unknown as { schema: SchemaNode };
+  return format.schema;
+};
+
+const SENT_FORMATS = [
+  ["a person", sentSchemaOf(buildReadingParams(READING_INPUTS))],
+  ["a person with guidebooks", sentSchemaOf(buildReadingParams(GUIDEBOOK_INPUTS))],
+  ["the worker", sentSchemaOf(buildWorkerReadingParams(READING_INPUTS))],
+  ["a hosted competition", sentSchemaOf(buildHostedReadingParams(READING_INPUTS))],
+] as const;
+
+describe.each(SENT_FORMATS)("the answer format sent for %s", (_reader, schema) => {
+  it("writes a date out once, in the definition of a date", () => {
+    expect(countPropertiesNamed(schema, "day")).toBe(1);
+    expect(schema.$defs?.date?.properties).toHaveProperty("day");
+  });
+
+  it("refers only to definitions it holds", () => {
+    const held = Object.keys(schema.$defs ?? {}).map((name) => `#/$defs/${name}`);
+    const references = referencesOf(schema);
+
+    expect(references.length).toBeGreaterThan(0);
+    expect(references.filter((reference) => !held.includes(reference))).toEqual([]);
+  });
+});
+
 describe("the reading schema against the structured output limits", () => {
   it("the reading schema has at most 16 union fields, the structured output limit", () => {
     expect(countUnionFields(READING_SCHEMA)).toBeLessThanOrEqual(
@@ -49,14 +110,23 @@ describe("the reading schema against the structured output limits", () => {
     );
   });
 
-  it("the reading schema has no union fields, and the four numbers of a cabang are plain integers", () => {
+  it("the reading schema has no union fields, the two team sizes of a cabang are plain integers and its prizes are rows of text", () => {
     const cabang = READING_SCHEMA.properties.cabang.items.properties;
 
     expect(countUnionFields(READING_SCHEMA)).toBe(0);
     expect(cabang.team_min).toEqual({ type: "integer" });
     expect(cabang.team_max).toEqual({ type: "integer" });
-    expect(cabang.prize_total_idr).toEqual({ type: "integer" });
-    expect(cabang.prize_first_idr).toEqual({ type: "integer" });
+    expect(cabang).not.toHaveProperty("prize_total_idr");
+    expect(cabang).not.toHaveProperty("prize_first_idr");
+    expect(cabang.prizes).toEqual({
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        properties: { title: { type: "string" }, text: { type: "string" } },
+        required: ["title", "text"],
+      },
+    });
   });
 
   it("the reading schema has no optional fields today", () => {

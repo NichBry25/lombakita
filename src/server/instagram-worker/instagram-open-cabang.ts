@@ -4,6 +4,7 @@ assertServerOnly("server/instagram-worker/instagram-open-cabang");
 
 import {
   isClosedBefore,
+  openNowCabangNameOf,
   withPosterValuesAsDefault,
 } from "@/server/instagram-worker/instagram-post-checks";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
@@ -27,6 +28,8 @@ type OpenCabangRead = {
   reading: CheckedRepostReading;
   sentSources: ReadingSource[];
 };
+
+type OpenCabangReading = { answer: unknown; reading: CheckedRepostReading };
 
 type CabangState = "closed" | "open" | "no_category";
 
@@ -68,6 +71,8 @@ const positionsNamedBy = (titles: readonly string[], name: string): number[] => 
 
 const positionsNamedByLine = (line: unknown, titles: readonly string[]): number[] => {
   if (typeof line !== "string") return [];
+  const openNowName = openNowCabangNameOf(line);
+  if (openNowName !== null) return positionsNamedBy(titles, openNowName);
   const parsed = parseReadingCheckLine(line);
   if (parsed === null) return [];
   return positionsNamedBy(titles, tidyText(parsed.cabang));
@@ -95,14 +100,15 @@ const namesOnlyClosedCabang = (positions: number[], states: CabangState[]): bool
   positions.length > 0 && positions.every((position) => states[position] === "closed");
 
 /**
- * The checked reading of the post as if it had printed its open cabang only, or read.reading itself
- * when no cabang has closed or none is open. The reading is built again from the answer because the
- * shared fields of the lomba, such as the links, the contacts, the city and the dates, are gathered
- * from every cabang of the answer. The answer is never changed.
+ * The answer and checked reading of the post as if it had printed its open cabang only, or the given
+ * answer with read.reading itself when no cabang has closed or none is open. The reading is built
+ * again from the answer because the contacts and the organiser are still gathered from every cabang
+ * of the answer. The given answer is never changed.
  */
-export const readingOfOpenCabang = (read: OpenCabangRead, now: Date): CheckedRepostReading => {
+export const readingOfOpenCabang = (read: OpenCabangRead, now: Date): OpenCabangReading => {
   const { answer } = read;
-  if (!isBody(answer)) return read.reading;
+  const asGiven = { answer, reading: read.reading };
+  if (!isBody(answer)) return asGiven;
   const cabang = objectsOf(answer.cabang);
   const lines: unknown[] = Array.isArray(answer.reading_checks) ? answer.reading_checks : [];
   const titles = cabang.map(cabangTitleOf);
@@ -113,12 +119,13 @@ export const readingOfOpenCabang = (read: OpenCabangRead, now: Date): CheckedRep
   const states = cabang.map((one, position) =>
     stateOfCabang(judging, one, linesNaming(checkLines, position)),
   );
-  if (!states.includes("closed") || !states.includes("open")) return read.reading;
+  if (!states.includes("closed") || !states.includes("open")) return asGiven;
 
   const openCabang = cabang.filter((_, position) => states[position] !== "closed");
   const keptLines = checkLines
     .filter((entry) => !namesOnlyClosedCabang(entry.positions, states))
     .map((entry) => entry.line);
   const withoutClosed = { ...answer, cabang: openCabang, reading_checks: keptLines };
-  return checkedReadingOfAnswer(withoutClosed, read.sentSources, today);
+  const reading = checkedReadingOfAnswer(withoutClosed, read.sentSources, today);
+  return { answer: withoutClosed, reading };
 };

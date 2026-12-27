@@ -1,18 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
-import {
-  Feedback,
-  FormField,
-  FormInput,
-  FormLabel,
-  FormTextarea,
-  FormTextareaWithLimit,
-  IconButton,
-  InfoHint,
-} from "@/components/ui";
+import { Feedback, FormField, FormInput, FormLabel, IconButton, InfoHint } from "@/components/ui";
 import {
   ContactRowsEditor,
   EMPTY_CONTACT_ROW,
@@ -21,21 +11,14 @@ import {
   RepostChoiceField,
   RepostTextField,
   fieldIdOf,
-  helpIdOf,
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
-import {
-  originalPostLinkIsOptional,
-  type RepostFormValues,
-} from "@/components/reposts/repost-form-values";
-import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
-import { competitionLocationOptionsIn } from "@/lib/competitions/locations";
+import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
-import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
-import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import { MAX_REPOST_CONTACTS } from "@/lib/reposts/repost-limits";
 
 export type RepostSectionProps = {
   values: RepostFormValues;
@@ -52,14 +35,6 @@ type LombaTextField = keyof Pick<
   | "sourcePlatformOther"
   | "sourceAccount"
   | "sourceTakenOn"
-  | "registrationUrl"
-  | "guidebookUrl"
-  | "registrationStartDate"
-  | "eventStartDate"
-  | "eventEndDate"
-  | "resultAnnouncementDate"
-  | "awardingDate"
-  | "locationCity"
 >;
 
 type LombaTextFieldProps = RepostSectionProps & {
@@ -69,10 +44,7 @@ type LombaTextFieldProps = RepostSectionProps & {
   help?: string;
   inputMode?: "url";
   isLocked?: boolean;
-  checkNote?: string;
 };
-
-type LombaCheckNotes = RepostCheckNotes["lomba"];
 
 // The one read-only rendering of a field, for the organiser name and the source facts alike.
 function LockedField({
@@ -106,7 +78,6 @@ function LombaTextField({
   help,
   inputMode,
   isLocked = false,
-  checkNote,
 }: LombaTextFieldProps) {
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
   if (isLocked) {
@@ -129,34 +100,8 @@ function LombaTextField({
       required={required}
       type={type}
       help={help}
-      checkNote={values[field] === "" ? checkNote : undefined}
       inputMode={inputMode}
     />
-  );
-}
-
-/** One card of the form: its heading, then its fields. */
-function FormCard({
-  headingId,
-  heading,
-  hint,
-  children,
-}: {
-  headingId: string;
-  heading: string;
-  hint?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="content-section stack-md" aria-labelledby={headingId}>
-      <div className="section-heading">
-        <span className="form-label-row">
-          <h2 id={headingId}>{heading}</h2>
-          {hint ? <InfoHint text={hint} /> : null}
-        </span>
-      </div>
-      {children}
-    </section>
   );
 }
 
@@ -174,7 +119,6 @@ function SourcePlatformField({
         field="sourcePlatform"
         label={fieldLabels.sourcePlatform}
         value={chosen?.label ?? ""}
-        required
       />
     );
   }
@@ -186,87 +130,7 @@ function SourcePlatformField({
       value={values.sourcePlatform}
       onChange={(value) => onChange("sourcePlatform", value)}
       options={sourcePlatformOptions}
-      required
     />
-  );
-}
-
-function SourceGroup({
-  caption,
-  onCaptionChange,
-  posterPart,
-  readingControl,
-  areSourceFieldsLocked,
-  ...sectionProps
-}: RepostSectionProps & {
-  caption: string;
-  onCaptionChange: (caption: string) => void;
-  posterPart: ReactNode;
-  readingControl: ReactNode;
-  areSourceFieldsLocked: boolean;
-}) {
-  const { values } = sectionProps;
-  const words = useWords(REPOST_FORM_WORDS).fields;
-  const documentsHeading = useWords(COMPETITION_EDITOR_WORDS).sections.documents;
-  const documentsHelp = useWords(COMPETITION_SECTION_WORDS).documentsPart.helpLine;
-  const linkIsOptional = originalPostLinkIsOptional(values.sourcePlatform);
-
-  return (
-    <FormCard headingId="repost-source-heading" heading={words.sourceHeading}>
-      <div className="form-grid">
-        <SourcePlatformField {...sectionProps} isLocked={areSourceFieldsLocked} />
-        {values.sourcePlatform === "other" ? (
-          <LombaTextField
-            {...sectionProps}
-            field="sourcePlatformOther"
-            required
-            isLocked={areSourceFieldsLocked}
-          />
-        ) : null}
-        <LombaTextField
-          {...sectionProps}
-          field="sourceAccount"
-          required
-          help={words.sourceAccountHelp}
-          isLocked={areSourceFieldsLocked}
-        />
-        <LombaTextField
-          {...sectionProps}
-          field="originalPostUrl"
-          type="url"
-          inputMode="url"
-          required={!linkIsOptional}
-          help={linkIsOptional ? words.noPublicLinkHelp : undefined}
-          isLocked={areSourceFieldsLocked}
-        />
-        <LombaTextField {...sectionProps} field="sourceTakenOn" type="date" required />
-      </div>
-      <FormField>
-        <span className="form-label-row">
-          <FormLabel htmlFor={fieldIdOf("caption")} optional>
-            {words.captionLabel}
-          </FormLabel>
-          <InfoHint id={helpIdOf("caption")} text={words.captionHint} />
-        </span>
-        <FormTextarea
-          id={fieldIdOf("caption")}
-          rows={5}
-          value={caption}
-          onChange={(event) => onCaptionChange(event.target.value)}
-          aria-describedby={helpIdOf("caption")}
-        />
-      </FormField>
-      <section className="repost-dokumen-panel stack-md" aria-labelledby="repost-dokumen-heading">
-        <span className="form-label-row">
-          <h3 className="section-title" id="repost-dokumen-heading">
-            {documentsHeading}
-          </h3>
-          <InfoHint text={documentsHelp} />
-        </span>
-        {posterPart}
-        {readingControl}
-      </section>
-    </FormCard>
   );
 }
 
@@ -276,19 +140,17 @@ export type RepostPostAsControl = {
   onChange: (value: string) => void;
 };
 
-type AboutGroupProps = RepostSectionProps & {
-  postAs: RepostPostAsControl | null;
-  isOrganizerNameLocked: boolean;
-  areSourceFieldsLocked: boolean;
-  checkNotes: LombaCheckNotes;
-};
-
 function OrganizerNameField({
   isLocked,
   ...sectionProps
 }: RepostSectionProps & { isLocked: boolean }) {
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
-  if (!isLocked) return <LombaTextField {...sectionProps} field="organizerDisplayName" />;
+  const { organizerNeededHelp } = useWords(REPOST_FORM_WORDS).fields;
+  if (!isLocked) {
+    return (
+      <LombaTextField {...sectionProps} field="organizerDisplayName" help={organizerNeededHelp} />
+    );
+  }
   return (
     <LockedField
       field="organizerDisplayName"
@@ -298,144 +160,56 @@ function OrganizerNameField({
   );
 }
 
-function AboutGroup({
-  postAs,
-  isOrganizerNameLocked,
+/** Where the organiser's post stands, who posted it and when it was taken. */
+function SourceFields({
   areSourceFieldsLocked,
-  checkNotes,
   ...sectionProps
-}: AboutGroupProps) {
-  const { values, errors, onChange } = sectionProps;
-  const isOnline = values.location === "online";
-  const language = useLanguage();
+}: RepostSectionProps & { areSourceFieldsLocked: boolean }) {
+  const { values } = sectionProps;
   const words = useWords(REPOST_FORM_WORDS).fields;
-  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
-
+  const isWhatsApp = values.sourcePlatform === "whatsapp";
   return (
-    <FormCard headingId="repost-about-heading" heading={words.aboutHeading}>
-      <LombaTextField {...sectionProps} field="title" required />
-      {postAs ? (
-        <RepostChoiceField
-          errorKey="postAsInstitutionId"
-          errors={errors}
-          label={words.postAsLabel}
-          value={postAs.value}
-          onChange={postAs.onChange}
-          options={postAs.options}
+    <div className="form-grid">
+      <SourcePlatformField {...sectionProps} isLocked={areSourceFieldsLocked} />
+      {values.sourcePlatform === "other" ? (
+        <LombaTextField
+          {...sectionProps}
+          field="sourcePlatformOther"
+          required
+          isLocked={areSourceFieldsLocked}
         />
       ) : null}
-      <OrganizerNameField {...sectionProps} isLocked={isOrganizerNameLocked} />
       <LombaTextField
         {...sectionProps}
-        field="organizerWebsiteUrl"
-        type="url"
-        inputMode="url"
+        field="sourceAccount"
+        help={words.sourceAccountHelp}
         isLocked={areSourceFieldsLocked}
       />
-      <FormField>
-        <FormLabel htmlFor={fieldIdOf("description")} optional>
-          {fieldLabels.description}
-        </FormLabel>
-        <FormTextareaWithLimit
-          id={fieldIdOf("description")}
-          rows={5}
-          value={values.description}
-          maxLength={MAX_REPOST_DESCRIPTION_LENGTH}
-          error={errors.description}
-          onChange={(event) => onChange("description", event.target.value)}
-        />
-      </FormField>
-      <div className="form-grid">
-        <RepostChoiceField
-          errorKey="location"
-          errors={errors}
-          label={fieldLabels.location}
-          value={values.location}
-          onChange={(value) => onChange("location", value)}
-          options={competitionLocationOptionsIn(language)}
-          checkNote={values.location === "" ? checkNotes.location : undefined}
-        />
-        {isOnline || values.location === "" ? null : (
-          <LombaTextField {...sectionProps} field="locationCity" />
-        )}
-      </div>
-    </FormCard>
+      <LombaTextField
+        {...sectionProps}
+        field="originalPostUrl"
+        type="url"
+        inputMode="url"
+        help={isWhatsApp ? words.noPublicLinkHelp : undefined}
+        isLocked={areSourceFieldsLocked}
+      />
+      <LombaTextField {...sectionProps} field="sourceTakenOn" type="date" />
+    </div>
   );
 }
 
-function ScheduleGroup({
-  checkNotes,
-  ...sectionProps
-}: RepostSectionProps & { checkNotes: LombaCheckNotes }) {
-  const hasSeveralCabang = sectionProps.values.categories.length >= 2;
-  const words = useWords(REPOST_FORM_WORDS).fields;
-  return (
-    <FormCard
-      headingId="repost-schedule-heading"
-      heading={words.scheduleHeading}
-      hint={hasSeveralCabang ? words.branchClosingHint : undefined}
-    >
-      <LombaTextField
-        {...sectionProps}
-        field="registrationUrl"
-        type="url"
-        inputMode="url"
-        required
-        checkNote={checkNotes.registrationUrl}
-      />
-      <LombaTextField
-        {...sectionProps}
-        field="guidebookUrl"
-        type="url"
-        inputMode="url"
-        checkNote={checkNotes.guidebookUrl}
-      />
-      <div className="form-grid">
-        <LombaTextField
-          {...sectionProps}
-          field="registrationStartDate"
-          type="date"
-          checkNote={checkNotes.registrationStartDate}
-        />
-        <LombaTextField
-          {...sectionProps}
-          field="eventStartDate"
-          type="date"
-          checkNote={checkNotes.eventStartDate}
-        />
-        <LombaTextField
-          {...sectionProps}
-          field="eventEndDate"
-          type="date"
-          checkNote={checkNotes.eventEndDate}
-        />
-        <LombaTextField
-          {...sectionProps}
-          field="resultAnnouncementDate"
-          type="date"
-          checkNote={checkNotes.resultAnnouncementDate}
-        />
-        <LombaTextField
-          {...sectionProps}
-          field="awardingDate"
-          type="date"
-          checkNote={checkNotes.awardingDate}
-        />
-      </div>
-    </FormCard>
-  );
-}
-
-function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
+function ContactsPart({ values, errors, onChange }: RepostSectionProps) {
   const contactWords = useWords(COMPETITION_SECTION_WORDS).contacts;
   const words = useWords(REPOST_FORM_WORDS).fields;
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
   const isFull = values.contacts.length >= MAX_REPOST_CONTACTS;
   return (
-    <section className="content-section stack-md" aria-labelledby="repost-contacts-heading">
+    <section className="stack-md" aria-labelledby="repost-contacts-heading">
       <div className="section-heading cabang-card-heading">
         <span className="form-label-row">
-          <h2 id="repost-contacts-heading">{fieldLabels.contacts}</h2>
+          <h3 className="section-title" id="repost-contacts-heading">
+            {fieldLabels.contacts}
+          </h3>
           <InfoHint text={words.contactsHint(MAX_REPOST_CONTACTS)} />
         </span>
         <span className="cabang-card-actions">
@@ -463,47 +237,53 @@ function ContactsGroup({ values, errors, onChange }: RepostSectionProps) {
   );
 }
 
+const ABOUT_HEADING_ID = "repost-about-heading";
+
 export function RepostLombaSection({
-  caption,
-  onCaptionChange,
+  headingRowOf,
   posterPart,
-  readingControl,
   postAs = null,
   isOrganizerNameLocked = false,
   areSourceFieldsLocked = false,
-  checkNotes,
   ...sectionProps
 }: RepostSectionProps & {
-  caption: string;
-  onCaptionChange: (caption: string) => void;
+  // The row of the card's heading, drawn around the heading by whoever puts a control beside it.
+  headingRowOf: (heading: ReactNode) => ReactNode;
   posterPart: ReactNode;
-  readingControl: ReactNode;
   postAs?: RepostPostAsControl | null;
   isOrganizerNameLocked?: boolean;
   areSourceFieldsLocked?: boolean;
-  checkNotes: LombaCheckNotes;
 }) {
+  const { errors } = sectionProps;
   const words = useWords(REPOST_FORM_WORDS).fields;
   return (
     <>
       {areSourceFieldsLocked ? <Feedback tone="info">{words.lockedByClaim}</Feedback> : null}
-      <SourceGroup
-        {...sectionProps}
-        caption={caption}
-        onCaptionChange={onCaptionChange}
-        posterPart={posterPart}
-        readingControl={readingControl}
-        areSourceFieldsLocked={areSourceFieldsLocked}
-      />
-      <AboutGroup
-        {...sectionProps}
-        postAs={postAs}
-        isOrganizerNameLocked={isOrganizerNameLocked}
-        areSourceFieldsLocked={areSourceFieldsLocked}
-        checkNotes={checkNotes}
-      />
-      <ScheduleGroup {...sectionProps} checkNotes={checkNotes} />
-      <ContactsGroup {...sectionProps} />
+      <section className="content-section stack-md" aria-labelledby={ABOUT_HEADING_ID}>
+        {headingRowOf(<h2 id={ABOUT_HEADING_ID}>{words.aboutHeading}</h2>)}
+        <LombaTextField {...sectionProps} field="title" required />
+        {posterPart}
+        {postAs ? (
+          <RepostChoiceField
+            errorKey="postAsInstitutionId"
+            errors={errors}
+            label={words.postAsLabel}
+            value={postAs.value}
+            onChange={postAs.onChange}
+            options={postAs.options}
+          />
+        ) : null}
+        <OrganizerNameField {...sectionProps} isLocked={isOrganizerNameLocked} />
+        <LombaTextField
+          {...sectionProps}
+          field="organizerWebsiteUrl"
+          type="url"
+          inputMode="url"
+          isLocked={areSourceFieldsLocked}
+        />
+        <SourceFields {...sectionProps} areSourceFieldsLocked={areSourceFieldsLocked} />
+        <ContactsPart {...sectionProps} />
+      </section>
     </>
   );
 }

@@ -13,7 +13,7 @@ export const COMPETITION_INDEX_NAME = "competitions" as const;
 // Field mapping from DB:
 //   competitions.id                → id
 //   competitions.title             → title
-//   competitions.description       → description
+//   competitions.description       → description (a repost also carries the descriptions of its cabang)
 //   competition_categories.title   → categoryTitles (the cabang titles in position order)
 //   competitions.slug              → slug
 //   competition_topics.topic       → topics (the tokens in position order)
