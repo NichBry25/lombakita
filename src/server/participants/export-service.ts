@@ -2,7 +2,8 @@
 //
 // Three export functions: registrants, submissions, results. Each validates institution
 // ownership of the competition at the service layer before querying — ownership failure
-// throws ExportOwnershipError (caller maps to 404, no info leak). On success, returns a
+// throws ExportOwnershipError (caller maps to 404, no info leak), and an actor who holds an entry
+// in the competition gets a CompetitionError. On success, returns a
 // UTF-8 BOM-prefixed CSV string ready for streaming as text/csv.
 //
 // Manual CSV construction: no library dependency. Cells containing comma, semicolon, tab,
@@ -24,6 +25,8 @@ import {
 import { logger } from "@/lib/logger";
 import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import { assertInstitutionNotSuspended } from "@/server/competitions/competition-access";
+import { CompetitionError } from "@/server/competitions/competition-core";
+import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
 import {
   entryHasRequestedDocumentSql,
   entryHasSucceededPaymentSql,
@@ -124,6 +127,18 @@ export const ownsCompetition = async (
   return Boolean(row);
 };
 
+const assertExporterHoldsNoEntry = (
+  db: Database,
+  actorUserId: string,
+  competitionId: string,
+): Promise<void> =>
+  assertHostHoldsNoEntry(
+    db,
+    actorUserId,
+    competitionId,
+    (code, message) => new CompetitionError(code, 403, message),
+  );
+
 // A row the host removed reads "Dihapus", apart from a row that was cancelled.
 const REMOVED_STATUS_CELL = "Dihapus";
 
@@ -180,6 +195,7 @@ const documentStatusColumn = (entryHasRequested: boolean, entryHoldsRequest: boo
 
 export const exportRegistrantsAsCsv = async (
   institutionId: string,
+  actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
   cabang: ExportCabang | null = null,
@@ -187,6 +203,7 @@ export const exportRegistrantsAsCsv = async (
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ExportOwnershipError();
   }
+  await assertExporterHoldsNoEntry(db, actorUserId, competitionId);
   await assertInstitutionNotSuspended(institutionId, db);
 
   const participantUser = alias(users, "participant_user");
@@ -287,6 +304,7 @@ type SubmissionsHeader = (typeof SUBMISSIONS_HEADERS)[number];
 
 export const exportSubmissionsAsCsv = async (
   institutionId: string,
+  actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
   cabang: ExportCabang | null = null,
@@ -294,6 +312,7 @@ export const exportSubmissionsAsCsv = async (
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ExportOwnershipError();
   }
+  await assertExporterHoldsNoEntry(db, actorUserId, competitionId);
   await assertInstitutionNotSuspended(institutionId, db);
 
   const participantUser = alias(users, "participant_user");
@@ -363,6 +382,7 @@ type ResultsHeader = (typeof RESULTS_HEADERS)[number];
 
 export const exportResultsAsCsv = async (
   institutionId: string,
+  actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
   cabang: ExportCabang | null = null,
@@ -370,6 +390,7 @@ export const exportResultsAsCsv = async (
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ExportOwnershipError();
   }
+  await assertExporterHoldsNoEntry(db, actorUserId, competitionId);
   await assertInstitutionNotSuspended(institutionId, db);
 
   const participantUser = alias(users, "participant_user");

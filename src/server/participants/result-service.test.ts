@@ -41,6 +41,7 @@ function createDbMock(opts: {
     c.innerJoin = () => c;
     c.leftJoin = () => c;
     c.where = () => c;
+    c.groupBy = () => c;
     c.limit = () => Promise.resolve(result);
     c.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
       Promise.resolve(result).then(resolve, reject);
@@ -160,8 +161,7 @@ describe("publishResult", () => {
         [{ id: "comp_1" }], // ownsCompetition
         [{ registrationType: "individual", teamId: null, teamName: null }], // loadRegistrationMeta
         [{ studentId: "cand_1", teamId: null }], // assertResultIsNotOnOwnEntry target read
-        [], // actor has no registration of their own in the competition
-        [], // actor has no active place in a registered team of the competition
+        [], // actor holds no entry in the competition
         [{ resultLabel: "Juara 1" }], // existing label check
       ],
       updates: [[resultRow]], // publish update
@@ -191,8 +191,7 @@ describe("publishResult", () => {
         [{ id: "comp_1" }], // ownsCompetition
         [{ registrationType: "individual", teamId: null, teamName: null }], // loadRegistrationMeta
         [{ studentId: "cand_1", teamId: null }], // assertResultIsNotOnOwnEntry target read
-        [], // actor has no registration of their own in the competition
-        [], // actor has no active place in a registered team of the competition
+        [], // actor holds no entry in the competition
         [{ resultLabel: "   " }], // blank label
       ],
     });
@@ -210,8 +209,7 @@ describe("publishResult", () => {
         [{ id: "comp_1" }],
         [{ registrationType: "individual", teamId: null, teamName: null }],
         [{ studentId: "cand_1", teamId: null }], // assertResultIsNotOnOwnEntry target read
-        [], // actor has no registration of their own in the competition
-        [], // actor has no active place in a registered team of the competition
+        [], // actor holds no entry in the competition
         [], // no existing row
       ],
     });
@@ -243,8 +241,7 @@ describe("publishResult", () => {
         [{ studentId: "cand_1", teamId: "team_1" }], // assertResultIsNotOnOwnEntry target read
         [], // actor is not an active member of the team
         [], // actor has no registration row under the team
-        [], // actor has no registration of their own in the competition
-        [], // actor has no active place in a registered team of the competition
+        [], // actor holds no entry in the competition
         [{ resultLabel: "Finalis", resultNotes: null }], // label check (inside tx)
         [{ id: "reg_1" }, { id: "reg_2" }], // member reg IDs (inside tx)
       ],
@@ -290,10 +287,9 @@ describe("publishResult", () => {
       3: [{ studentId: "cand_captain", teamId: "team_1" }], // assertResultIsNotOnOwnEntry target read
       4: [], // actor is not an active member of the team
       5: [], // actor has no registration row under the team
-      6: [], // actor has no registration of their own in the competition
-      7: [], // actor has no active place in a registered team of the competition
-      8: [{ resultLabel: "Juara 1", resultNotes: null }],
-      9: [{ id: "reg_captain" }, { id: "reg_member_2" }], // reg_member_2 has no existing draft row
+      6: [], // actor holds no entry in the competition
+      7: [{ resultLabel: "Juara 1", resultNotes: null }],
+      8: [{ id: "reg_captain" }, { id: "reg_member_2" }], // reg_member_2 has no existing draft row
     };
 
     const db: Record<string, unknown> = {
@@ -306,6 +302,7 @@ describe("publishResult", () => {
           innerJoin: () => c,
           leftJoin: () => c,
           where: () => c,
+          groupBy: () => c,
           limit: () => Promise.resolve(result),
           then: (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
             Promise.resolve(result).then(resolve, reject),
@@ -376,8 +373,7 @@ describe("publishResult", () => {
       [{ id: "comp_1" }],
       [{ registrationType: "individual", teamId: null, teamName: null }],
       [{ studentId: "cand_1", teamId: null }],
-      [], // actor has no registration of their own in the competition
-      [], // actor has no active place in a registered team of the competition
+      [], // actor holds no entry in the competition
       [{ resultLabel: "Juara 1", resultNotes: null }],
     ];
     const db: Record<string, unknown> = {
@@ -389,6 +385,7 @@ describe("publishResult", () => {
           innerJoin: () => c,
           leftJoin: () => c,
           where: () => c,
+          groupBy: () => c,
           limit: () => Promise.resolve(result),
           then: (resolve: (v: unknown) => unknown) => Promise.resolve(result).then(resolve),
         };
@@ -463,8 +460,7 @@ describe("unpublishResult", () => {
         [{ id: "comp_1" }],
         [{ registrationType: "individual", teamId: null, teamName: null }],
         [{ studentId: "cand_1", teamId: null }], // assertResultIsNotOnOwnEntry target read
-        [], // actor has no registration of their own in the competition
-        [], // actor has no active place in a registered team of the competition
+        [], // actor holds no entry in the competition
       ],
       updates: [[draftRow]],
     });
@@ -520,8 +516,7 @@ describe("upsertResultDraft", () => {
         [{ id: "comp_1" }],
         [{ registrationType: "individual", teamId: null, teamName: null }],
         [{ studentId: "cand_1", teamId: null }], // assertResultIsNotOnOwnEntry target read
-        [], // actor has no registration of their own in the competition
-        [], // actor has no active place in a registered team of the competition
+        [], // actor holds no entry in the competition
         [], // no existing row (fresh insert)
       ],
       inserts: [[draftRow]],
@@ -545,8 +540,7 @@ describe("upsertResultDraft", () => {
         [{ id: "comp_1" }],
         [{ registrationType: "individual", teamId: null, teamName: null }],
         [{ studentId: "cand_1", teamId: null }], // assertResultIsNotOnOwnEntry target read
-        [], // actor has no registration of their own in the competition
-        [], // actor has no active place in a registered team of the competition
+        [], // actor holds no entry in the competition
         [{ resultStatus: "published" }], // existing published row
       ],
     });

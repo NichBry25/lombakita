@@ -22,6 +22,8 @@ import {
 } from "@/server/db/schema";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
+import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
+import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 
 assertServerOnly("server/participants/review-service");
 
@@ -29,12 +31,13 @@ export type ReviewErrorCode =
   | "review_invalid_payload"
   | "review_invalid_status"
   | "review_registration_not_found"
-  | "competition_frozen";
+  | "competition_frozen"
+  | typeof HOST_IS_ENTRANT_CODE;
 
 export class ReviewError extends Error {
   constructor(
     public readonly code: ReviewErrorCode,
-    public readonly httpStatus: 400 | 404 | 409 | 422,
+    public readonly httpStatus: 400 | 403 | 404 | 409 | 422,
     message: string,
   ) {
     super(message);
@@ -215,8 +218,8 @@ export const getRegistrationReview = async (
 /**
  * Apply a partial review update to a single registration. Enforces institution
  * ownership of the competition and that the registration belongs to that
- * competition; either mismatch throws review_registration_not_found (404). Never
- * modifies the candidate-visible `status` column.
+ * competition; either mismatch throws review_registration_not_found (404). Refuses an
+ * actor who holds an entry in the competition. Never modifies the candidate-visible `status` column.
  * Writes a review_status_changed audit log entry inside the same transaction (5.4 / 5.2-D3).
  */
 export const updateRegistrationReview = async (
@@ -224,17 +227,13 @@ export const updateRegistrationReview = async (
   competitionId: string,
   registrationId: string,
   patch: ReviewUpdatePatch,
+  actorUserId: string,
   actorMembershipId: string,
   db: Database = getDb(),
 ): Promise<RegistrationReviewFields> => {
   if (!(await ownsCompetition(institutionId, competitionId, db))) {
     throw new ReviewError("review_registration_not_found", 404, "Registration not found");
   }
-  await assertCompetitionNotFrozen(
-    db,
-    competitionId,
-    (code, message) => new ReviewError(code, 409, message),
-  );
 
   // Load the registration to determine if it's a team so we can update all members atomically.
   const [reg] = await db
@@ -254,6 +253,17 @@ export const updateRegistrationReview = async (
   if (!reg) {
     throw new ReviewError("review_registration_not_found", 404, "Registration not found");
   }
+  await assertHostHoldsNoEntry(
+    db,
+    actorUserId,
+    competitionId,
+    (code, message) => new ReviewError(code, 403, message),
+  );
+  await assertCompetitionNotFrozen(
+    db,
+    competitionId,
+    (code, message) => new ReviewError(code, 409, message),
+  );
 
   // Team review is all-or-nothing: update every member row that shares this team_id.
   // Individual review targets only the one row.

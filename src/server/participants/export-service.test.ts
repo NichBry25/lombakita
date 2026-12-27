@@ -8,6 +8,10 @@ const { assertInstitutionNotSuspended } = vi.hoisted(() => ({
 
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
+// The actor of these tests holds no entry. The mocked database answers no read of one.
+vi.mock("@/server/participants/competition-entry-reads", () => ({
+  assertHostHoldsNoEntry: vi.fn(async () => undefined),
+}));
 vi.mock("@/server/competitions/competition-access", async () => {
   const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
     "@/server/competitions/competition-access",
@@ -230,14 +234,14 @@ describe("escapeCell rows stay apart", () => {
 describe("exportRegistrantsAsCsv", () => {
   it("throws ExportOwnershipError for a cross-institution competition", async () => {
     const db = createDbMock({ selects: [[]] }); // ownership check returns nothing
-    await expect(exportRegistrantsAsCsv("inst_1", "comp_other", db)).rejects.toBeInstanceOf(
-      ExportOwnershipError,
-    );
+    await expect(
+      exportRegistrantsAsCsv("inst_1", "host_1", "comp_other", db),
+    ).rejects.toBeInstanceOf(ExportOwnershipError);
   });
 
   it("returns CSV with header row only (BOM included) when no registrants", async () => {
     const db = createDbMock({ selects: [[{ id: "comp_1" }], []] }); // owned, no rows
-    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportRegistrantsAsCsv("inst_1", "host_1", "comp_1", db);
     expect(csv.startsWith(CSV_BOM)).toBe(true);
     const lines = csv.slice(CSV_BOM.length).split("\n");
     expect(lines).toHaveLength(1);
@@ -268,7 +272,7 @@ describe("exportRegistrantsAsCsv", () => {
         ],
       ],
     });
-    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportRegistrantsAsCsv("inst_1", "host_1", "comp_1", db);
     const lines = csv.slice(CSV_BOM.length).split("\n");
     expect(lines).toHaveLength(2); // header + 1 row
     const headerCols = lines[0]!.split(",");
@@ -321,7 +325,7 @@ describe("exportRegistrantsAsCsv formula guard", () => {
       ],
     });
 
-    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportRegistrantsAsCsv("inst_1", "host_1", "comp_1", db);
 
     const dataLine = csv.slice(CSV_BOM.length).split("\n")[1];
     expect(dataLine).toContain(`reg_1,team,+62 812 3456 7890,true,"'=1+1,0",budi@example.com,`);
@@ -351,7 +355,7 @@ describe("exportRegistrantsAsCsv formula guard", () => {
       ],
     });
 
-    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportRegistrantsAsCsv("inst_1", "host_1", "comp_1", db);
 
     const dataLine = csv.slice(CSV_BOM.length).split("\n")[1];
     expect(dataLine).toContain(`,"Budi;'=1+1",budi@example.com,`);
@@ -387,7 +391,7 @@ describe("exportRegistrantsAsCsv rows stay apart", () => {
       ],
     });
 
-    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportRegistrantsAsCsv("inst_1", "host_1", "comp_1", db);
 
     const dataLines = csv.slice(CSV_BOM.length).split("\n").slice(1);
     expect(dataLines).toEqual([
@@ -428,7 +432,7 @@ describe("exportRegistrantsAsCsv removed rows", () => {
       ],
     });
 
-    const csv = await exportRegistrantsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportRegistrantsAsCsv("inst_1", "host_1", "comp_1", db);
 
     const statusOf = (line: string): string => line.split(",")[6] ?? "";
     const lines = csv.slice(CSV_BOM.length).split("\n").slice(1);
@@ -441,14 +445,14 @@ describe("exportRegistrantsAsCsv removed rows", () => {
 describe("exportSubmissionsAsCsv", () => {
   it("throws ExportOwnershipError for a cross-institution competition", async () => {
     const db = createDbMock({ selects: [[]] });
-    await expect(exportSubmissionsAsCsv("inst_1", "comp_other", db)).rejects.toBeInstanceOf(
-      ExportOwnershipError,
-    );
+    await expect(
+      exportSubmissionsAsCsv("inst_1", "host_1", "comp_other", db),
+    ).rejects.toBeInstanceOf(ExportOwnershipError);
   });
 
   it("returns CSV with header row only when no submissions", async () => {
     const db = createDbMock({ selects: [[{ id: "comp_1" }], []] });
-    const csv = await exportSubmissionsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportSubmissionsAsCsv("inst_1", "host_1", "comp_1", db);
     expect(csv.startsWith(CSV_BOM)).toBe(true);
     const lines = csv.slice(CSV_BOM.length).split("\n");
     expect(lines).toHaveLength(1);
@@ -472,7 +476,7 @@ describe("exportSubmissionsAsCsv", () => {
         ],
       ],
     });
-    const csv = await exportSubmissionsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportSubmissionsAsCsv("inst_1", "host_1", "comp_1", db);
     const lines = csv.slice(CSV_BOM.length).split("\n");
     expect(lines).toHaveLength(2);
     const headerCols = lines[0]!.split(",");
@@ -486,14 +490,14 @@ describe("exportSubmissionsAsCsv", () => {
 describe("exportResultsAsCsv", () => {
   it("throws ExportOwnershipError for a cross-institution competition", async () => {
     const db = createDbMock({ selects: [[]] });
-    await expect(exportResultsAsCsv("inst_1", "comp_other", db)).rejects.toBeInstanceOf(
+    await expect(exportResultsAsCsv("inst_1", "host_1", "comp_other", db)).rejects.toBeInstanceOf(
       ExportOwnershipError,
     );
   });
 
   it("returns CSV with header row only when no results", async () => {
     const db = createDbMock({ selects: [[{ id: "comp_1" }], []] });
-    const csv = await exportResultsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportResultsAsCsv("inst_1", "host_1", "comp_1", db);
     expect(csv.startsWith(CSV_BOM)).toBe(true);
     const lines = csv.slice(CSV_BOM.length).split("\n");
     expect(lines).toHaveLength(1);
@@ -518,7 +522,7 @@ describe("exportResultsAsCsv", () => {
         ],
       ],
     });
-    const csv = await exportResultsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportResultsAsCsv("inst_1", "host_1", "comp_1", db);
     const lines = csv.slice(CSV_BOM.length).split("\n");
     expect(lines).toHaveLength(2);
     const headerCols = lines[0]!.split(",");
@@ -545,7 +549,7 @@ describe("exportSubmissionsAsCsv formula guard", () => {
       ],
     });
 
-    const csv = await exportSubmissionsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportSubmissionsAsCsv("inst_1", "host_1", "comp_1", db);
 
     const dataLine = csv.slice(CSV_BOM.length).split("\n")[1];
     expect(dataLine).toContain(`reg_1,,"'=1+1,0",submission.pdf,`);
@@ -572,7 +576,7 @@ describe("exportResultsAsCsv formula guard", () => {
       ],
     });
 
-    const csv = await exportResultsAsCsv("inst_1", "comp_1", db);
+    const csv = await exportResultsAsCsv("inst_1", "host_1", "comp_1", db);
 
     const dataLine = csv.slice(CSV_BOM.length).split("\n")[1];
     expect(dataLine).toContain(`reg_1,,"'=1+1,0",,Juara 1,`);
@@ -604,7 +608,7 @@ describe("a suspended workspace's export", () => {
       const db = { select } as never;
       assertInstitutionNotSuspended.mockRejectedValueOnce(suspendedWorkspaceRefusal());
 
-      const outcome = await Promise.allSettled([run("inst_1", "comp_1", db)]);
+      const outcome = await Promise.allSettled([run("inst_1", "host_1", "comp_1", db)]);
 
       expect(select).toHaveBeenCalledTimes(1);
       expect(outcome[0]?.status).toBe("rejected");
@@ -619,7 +623,9 @@ describe("a suspended workspace's export", () => {
       assertInstitutionNotSuspended.mockClear();
       const db = createDbMock({ selects: [[]] });
 
-      await expect(run("inst_1", "comp_other", db)).rejects.toBeInstanceOf(ExportOwnershipError);
+      await expect(run("inst_1", "host_1", "comp_other", db)).rejects.toBeInstanceOf(
+        ExportOwnershipError,
+      );
 
       expect(assertInstitutionNotSuspended).not.toHaveBeenCalled();
     }

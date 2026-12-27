@@ -1921,6 +1921,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
 
       const hostView = await listDocumentRequestsForCompetition(
         world.institutionId,
+        world.hostId,
         world.competitionId,
         {},
         asDb(tx),

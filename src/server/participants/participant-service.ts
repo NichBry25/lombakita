@@ -36,6 +36,7 @@ import {
   entryHasSucceededPaymentSql,
 } from "@/server/participants/entry-status-sql";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
+import { holdsEntryInCompetition } from "@/server/participants/competition-entry-reads";
 
 assertServerOnly("server/participants/participant-service");
 
@@ -89,6 +90,15 @@ export type ParticipantRecord = {
   internalNotes: string | null;
 };
 
+type JudgingField = "submission" | "internalReviewStatus" | "internalNotes";
+
+// What a host who holds an entry in the competition reads of another entrant.
+export type EntrantHostParticipantRecord = Omit<ParticipantRecord, JudgingField>;
+
+// A listed row carries the judging fields only for a host who holds no entry.
+export type ListedParticipant = EntrantHostParticipantRecord &
+  Partial<Pick<ParticipantRecord, JudgingField>>;
+
 export type ParticipantListFilters = {
   status?: "all" | "confirmed" | "cancelled";
   type?: "all" | "individual" | "team";
@@ -112,7 +122,7 @@ export type ParticipantCounts = {
 };
 
 export type ParticipantListResult = {
-  participants: ParticipantRecord[];
+  participants: ListedParticipant[];
   pagination: { page: number; limit: number; totalPages: number; totalCount: number };
   counts: ParticipantCounts;
 };
@@ -127,6 +137,18 @@ const toISOOrNull = (val: Date | string | null | undefined): string | null => {
 
 const toISO = (val: Date | string | null | undefined): string =>
   val instanceof Date ? val.toISOString() : String(val ?? "");
+
+// An allow list: a field added to ParticipantRecord stays hidden until it is named here.
+const toEntrantHostRecord = (record: ParticipantRecord): EntrantHostParticipantRecord => ({
+  registrationId: record.registrationId,
+  registrationType: record.registrationType,
+  status: record.status,
+  removedByHost: record.removedByHost,
+  paymentState: record.paymentState,
+  registeredAt: record.registeredAt,
+  candidate: record.candidate,
+  team: record.team,
+});
 
 const EMPTY_COUNTS: ParticipantCounts = {
   total: 0,
@@ -177,8 +199,38 @@ const loadPendingTeammatesByTeam = async (
   return pendingByTeam;
 };
 
+/**
+ * Whether the registration belongs to the competition and the competition to the institution. It
+ * reads nothing else about the registration.
+ */
+export const hasRegistrationInCompetition = async (
+  institutionId: string,
+  competitionId: string,
+  registrationId: string,
+  db: Database = getDb(),
+): Promise<boolean> => {
+  const [row] = await db
+    .select({ id: competitionRegistrations.id })
+    .from(competitionRegistrations)
+    .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
+    .where(
+      and(
+        eq(competitionRegistrations.id, registrationId),
+        eq(competitionRegistrations.competitionId, competitionId),
+        eq(competitions.institutionId, institutionId),
+      ),
+    )
+    .limit(1);
+  return row !== undefined;
+};
+
+/**
+ * One page of a competition's entrants. A reader who holds an entry in the competition gets no
+ * judging field, and the reviewStatus and documents filters do nothing for them.
+ */
 export const listCompetitionParticipants = async (
   institutionId: string,
+  actorUserId: string,
   competitionId: string,
   filters: ParticipantListFilters,
   db: Database = getDb(),
@@ -196,6 +248,7 @@ export const listCompetitionParticipants = async (
     .limit(1);
 
   if (!comp) return EMPTY_RESULT;
+  const readerIsEntrant = await holdsEntryInCompetition(db, actorUserId, competitionId);
 
   const showsPendingTeammates = isPublishedAndNotCancelledOrDeleted(comp);
 
@@ -242,9 +295,12 @@ export const listCompetitionParticipants = async (
   }
   if (filters.payment === "paid") conditions.push(entryHasSucceededPaymentSql());
   if (filters.payment === "unpaid") conditions.push(not(entryHasSucceededPaymentSql()));
-  if (filters.documents === "missing") conditions.push(entryHasRequestedDocumentSql());
-  if (filters.reviewStatus && filters.reviewStatus !== "all") {
-    conditions.push(eq(competitionRegistrations.internalReviewStatus, filters.reviewStatus));
+  // Both filters would tell an entrant what they hide from them through which rows stay.
+  const documentsFilter = readerIsEntrant ? "all" : filters.documents;
+  const reviewStatusFilter = readerIsEntrant ? "all" : filters.reviewStatus;
+  if (documentsFilter === "missing") conditions.push(entryHasRequestedDocumentSql());
+  if (reviewStatusFilter && reviewStatusFilter !== "all") {
+    conditions.push(eq(competitionRegistrations.internalReviewStatus, reviewStatusFilter));
   }
   const whereClause = and(...conditions)!;
 
@@ -430,7 +486,7 @@ export const listCompetitionParticipants = async (
   const totalCountNum = Number(totalCount ?? 0);
 
   return {
-    participants,
+    participants: readerIsEntrant ? participants.map(toEntrantHostRecord) : participants,
     pagination: {
       page,
       limit,

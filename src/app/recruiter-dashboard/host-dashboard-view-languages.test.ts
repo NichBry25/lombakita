@@ -50,6 +50,7 @@ const lombaOf = (patch: Partial<HostDashboardLomba> = {}): HostDashboardLomba =>
   submittedDocumentCount: 0,
   newestSubmittedDocumentAt: null,
   staffCheck: null,
+  hostHoldsEntry: false,
   cabang: [],
   ...patch,
 });

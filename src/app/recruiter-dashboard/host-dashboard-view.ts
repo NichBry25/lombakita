@@ -22,6 +22,7 @@ export type HostTaskKind =
   | "draft_turned_down"
   | "transfer_proofs"
   | "documents"
+  | "other_staff_needed"
   | "organization_email";
 
 // One thing that waits on the organizer, with the page where it is done.
@@ -59,6 +60,7 @@ const UNDATED_KIND_ORDER: readonly HostTaskKind[] = [
   "draft_turned_down",
   "transfer_proofs",
   "documents",
+  "other_staff_needed",
   "organization_email",
 ];
 
@@ -121,6 +123,16 @@ const taskScopesOf = (lomba: HostDashboardLomba, now: Date, language: AppLanguag
   }));
 };
 
+// The work that judges a participant: publishing results and checking documents.
+const hasJudgingWork = (scope: TaskScope): boolean =>
+  scope.resultDueDate !== null || scope.submittedDocumentCount > 0;
+
+const withoutJudgingWork = (scope: TaskScope): TaskScope => ({
+  ...scope,
+  resultDueDate: null,
+  submittedDocumentCount: 0,
+});
+
 const tasksOfLomba = (
   lomba: HostDashboardLomba,
   institution: UserInstitutionMembership,
@@ -152,7 +164,9 @@ const tasksOfLomba = (
   if (lomba.staffCheck === "turned_down" && hostStatus.state !== "trusted") {
     tasks.push(taskOf(lombaScope, "draft_turned_down", words.draftTurnedDown, manageHref));
   }
-  for (const scope of taskScopesOf(lomba, now, language)) {
+  const scopes = taskScopesOf(lomba, now, language);
+  const ownScopes = lomba.hostHoldsEntry ? scopes.map(withoutJudgingWork) : scopes;
+  for (const scope of ownScopes) {
     if (scope.resultDueDate !== null) {
       const href = `${manageHref}/participants`;
       tasks.push(taskOf(scope, "results_due", words.resultsDue, href, scope.resultDueDate));
@@ -165,6 +179,11 @@ const tasksOfLomba = (
       const text = words.documents(scope.submittedDocumentCount);
       tasks.push(taskOf(scope, "documents", text, `${manageHref}/participants`));
     }
+  }
+  if (lomba.hostHoldsEntry && scopes.some(hasJudgingWork)) {
+    const text = words.otherStaffNeeded;
+    const teamHref = `/institution/${institution.slug}/team`;
+    tasks.push(taskOf(lombaScope, "other_staff_needed", text, teamHref));
   }
   return tasks;
 };
@@ -320,7 +339,12 @@ const waitingActivityOf = (lomba: HostDashboardLomba, language: AppLanguage): Ac
   if (lomba.awaitingProofCount > 0 && lomba.newestAwaitingProofAt !== null) {
     waiting.push({ label: words.transferProof, at: lomba.newestAwaitingProofAt });
   }
-  if (lomba.submittedDocumentCount > 0 && lomba.newestSubmittedDocumentAt !== null) {
+  const ownsDocumentCheck = !lomba.hostHoldsEntry;
+  if (
+    ownsDocumentCheck &&
+    lomba.submittedDocumentCount > 0 &&
+    lomba.newestSubmittedDocumentAt !== null
+  ) {
     waiting.push({ label: words.document, at: lomba.newestSubmittedDocumentAt });
   }
   return newestOf(waiting);

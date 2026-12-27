@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { bulkPublishWaitMessageOf } from "@/lib/competitions/bulk-result-publish-window";
 import { SUSPENDED_WORKSPACE_EXPORTS_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { holdsEntryInCompetition } from "@/server/participants/competition-entry-reads";
 import { notFound, redirect } from "next/navigation";
 
 const DB = { name: "the-database" };
@@ -56,6 +57,10 @@ vi.mock("next/link", () => ({
 }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mockRequireRolePage }));
 vi.mock("@/server/db/client", () => ({ getDb: () => DB }));
+// The reader of these pages holds no entry.
+vi.mock("@/server/participants/competition-entry-reads", () => ({
+  holdsEntryInCompetition: vi.fn(async () => false),
+}));
 vi.mock("@/server/institution-members/member-service", () => ({
   requireAdminInstitutionBySlug: mockRequireAdminInstitutionBySlug,
 }));
@@ -469,6 +474,7 @@ describe("the organizer participants page per cabang", () => {
     for (const href of exportHrefs) expect(href.endsWith("?categoryId=cat_1")).toBe(true);
     expect(mockListCompetitionParticipants).toHaveBeenCalledWith(
       "inst-1",
+      "user-7",
       "comp-1",
       expect.objectContaining({ categoryId: "cat_1" }),
       DB,
@@ -498,6 +504,17 @@ describe("the organizer participants page per cabang", () => {
         backHref: COMPETITION_PATH,
         backName: "Lomba Puisi 2027",
       }),
+    );
+  });
+
+  it("names the cabang and offers no review to a host who holds an entry", async () => {
+    pickCabang([BIOLOGI, FISIKA], "cat_2");
+    vi.mocked(holdsEntryInCompetition).mockResolvedValueOnce(true);
+
+    await renderPage({ cabang: "cat_2" });
+
+    expect(mockTileHeader).toHaveBeenCalledWith(
+      expect.objectContaining({ subLine: "Cabang Fisika di Lomba Puisi 2027." }),
     );
   });
 
@@ -532,6 +549,7 @@ describe("the organizer participants page per cabang", () => {
 
     expect(mockListCompetitionParticipants).toHaveBeenCalledWith(
       "inst-1",
+      "user-7",
       "comp-1",
       expect.objectContaining({
         categoryId: "cat_2",
@@ -637,6 +655,7 @@ describe("the organizer participants page per cabang", () => {
 
     expect(mockListCompetitionParticipants).toHaveBeenCalledWith(
       "inst-1",
+      "user-7",
       "comp-1",
       expect.objectContaining({ payment: "all", cabangIsPaid: false }),
       DB,
@@ -697,7 +716,7 @@ describe("the organizer participants paging", () => {
     await renderPage();
     await renderPage({ baris: "100000" });
 
-    expect(mockListCompetitionParticipants.mock.calls.map((call) => call[2].limit)).toEqual([
+    expect(mockListCompetitionParticipants.mock.calls.map((call) => call[3].limit)).toEqual([
       5, 20, 20,
     ]);
   });
@@ -766,13 +785,13 @@ describe("the organizer participants paging", () => {
   it("opens page 1 for a page number of twenty digits", async () => {
     await renderPage({ page: "12345678901234567890" });
 
-    expect(mockListCompetitionParticipants.mock.calls[0]?.[2].page).toBe(1);
+    expect(mockListCompetitionParticipants.mock.calls[0]?.[3].page).toBe(1);
   });
 
   it("opens page 1 for a page number that is not a whole number from 1", async () => {
     await renderPage({ page: "abc" });
     await renderPage({ page: "0" });
 
-    expect(mockListCompetitionParticipants.mock.calls.map((call) => call[2].page)).toEqual([1, 1]);
+    expect(mockListCompetitionParticipants.mock.calls.map((call) => call[3].page)).toEqual([1, 1]);
   });
 });

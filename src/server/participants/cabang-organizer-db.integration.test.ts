@@ -1060,6 +1060,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const fisika = await listCompetitionParticipants(
         host.institutionId,
+        host.ownerId,
         competitionId,
         { categoryId: cabang.fisika },
         tx,
@@ -1072,6 +1073,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const biologi = await listCompetitionParticipants(
         host.institutionId,
+        host.ownerId,
         competitionId,
         { categoryId: cabang.biologi },
         tx,
@@ -1100,6 +1102,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const everyEntry = await listCompetitionParticipants(
         host.institutionId,
+        host.ownerId,
         competitionId,
         {},
         tx,
@@ -1119,6 +1122,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       const listFisika = (payment: "paid" | "unpaid") =>
         listCompetitionParticipants(
           host.institutionId,
+          host.ownerId,
           competitionId,
           { categoryId: cabang.fisika, payment, cabangIsPaid: true },
           tx,
@@ -1138,6 +1142,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const matematika = await listCompetitionParticipants(
         host.institutionId,
+        host.ownerId,
         competitionId,
         { categoryId: cabang.matematika, payment: "unpaid", cabangIsPaid: true },
         tx,
@@ -1154,6 +1159,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const missing = await listCompetitionParticipants(
         organizer.host.institutionId,
+        organizer.host.ownerId,
         organizer.competitionId,
         { categoryId: organizer.cabang.fisika, documents: "missing" },
         tx,
@@ -1178,6 +1184,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
         competitionId,
         organizer.teamU.captainRowId,
         { internalReviewStatus: "shortlisted" },
+        host.ownerId,
         membership!.id,
         tx,
       );
@@ -1187,6 +1194,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       ) => {
         const listed = await listCompetitionParticipants(
           host.institutionId,
+          host.ownerId,
           competitionId,
           { categoryId: cabang.fisika, reviewStatus },
           tx,
@@ -1210,6 +1218,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       const search = async (categoryId: string, q: string): Promise<string[]> => {
         const result = await listCompetitionParticipants(
           host.institutionId,
+          host.ownerId,
           competitionId,
           { categoryId, q },
           tx,
@@ -1233,6 +1242,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const result = await listCompetitionParticipants(
         organizer.host.institutionId,
+        organizer.host.ownerId,
         organizer.competitionId,
         { categoryId: second.biologi },
         tx,
@@ -1286,6 +1296,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const inBiologi = await listDocumentRequestsForCompetition(
         host.institutionId,
+        host.ownerId,
         competitionId,
         { categoryId: cabang.biologi },
         tx,
@@ -1294,6 +1305,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const inFisika = await listDocumentRequestsForCompetition(
         host.institutionId,
+        host.ownerId,
         competitionId,
         { categoryId: cabang.fisika },
         tx,

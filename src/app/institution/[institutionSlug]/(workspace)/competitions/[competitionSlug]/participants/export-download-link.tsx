@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Icon, Spinner } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
 import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
 
 // The server names the file in Content-Disposition. The fallback is only used when it does not.
@@ -38,6 +40,7 @@ export function ExportDownloadLink({
   fallbackFileName: string;
 }) {
   const { addToast } = useToast();
+  const language = useLanguage();
   const failedMessage = useWords(PARTICIPANT_LIST_WORDS).exports.failed;
   const [isDownloading, setIsDownloading] = useState(false);
 
@@ -48,7 +51,8 @@ export function ExportDownloadLink({
     try {
       const response = await fetch(href);
       if (!response.ok) {
-        addToast({ type: "error", message: failedMessage });
+        const message = await failureMessageFrom(response, failedMessage, language);
+        addToast({ type: "error", message });
         return;
       }
       const blob = await response.blob();

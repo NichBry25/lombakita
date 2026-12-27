@@ -951,7 +951,7 @@ describe.skipIf(skipWithoutDatabase)(
           exportSubmissionsAsCsv,
           exportResultsAsCsv,
         ]) {
-          const csv = await exportCsv(owner.institutionId, competitionId, tx);
+          const csv = await exportCsv(owner.institutionId, owner.ownerId, competitionId, tx);
           expect(csv.startsWith(CSV_BOM)).toBe(true);
         }
       });
@@ -1183,6 +1183,7 @@ describe.skipIf(skipWithoutDatabase)(
             competitionId,
             r1,
             { internalReviewStatus: "shortlisted" },
+            owner.ownerId,
             actorMembershipId,
             tx,
           ),

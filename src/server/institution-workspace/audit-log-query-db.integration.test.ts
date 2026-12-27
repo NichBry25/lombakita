@@ -129,6 +129,7 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
       const planted = await plant(tx);
       const { rows, total } = await listAuditLogPage(
         planted.ownId,
+        planted.ani,
         NO_QUERY,
         PAGE,
         tx as unknown as Database,
@@ -147,6 +148,7 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
       const planted = await plant(tx);
       const { rows, total } = await listAuditLogPage(
         planted.ownId,
+        planted.ani,
         { ...NO_QUERY, eventType: "result_published" },
         PAGE,
         tx as unknown as Database,
@@ -164,6 +166,7 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
       const planted = await plant(tx);
       const { rows, total } = await listAuditLogPage(
         planted.ownId,
+        planted.ani,
         { ...NO_QUERY, actorUserId: planted.ani },
         PAGE,
         tx as unknown as Database,
@@ -181,6 +184,7 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
       const planted = await plant(tx);
       const { rows } = await listAuditLogPage(
         planted.ownId,
+        planted.ani,
         {
           ...NO_QUERY,
           fromInclusive: new Date("2026-12-03T03:00:00Z"),
@@ -198,6 +202,7 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
       const planted = await plant(tx);
       const byName = await listAuditLogPage(
         planted.ownId,
+        planted.ani,
         { ...NO_QUERY, text: "budi" },
         PAGE,
         tx as unknown as Database,
@@ -206,6 +211,7 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
 
       const byEvent = await listAuditLogPage(
         planted.ownId,
+        planted.ani,
         { ...NO_QUERY, text: "dihapus", eventTypesNamedByText: ["member_removed"] },
         PAGE,
         tx as unknown as Database,
@@ -219,12 +225,14 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
       const planted = await plant(tx);
       const percent = await listAuditLogPage(
         planted.ownId,
+        planted.ani,
         { ...NO_QUERY, text: "%" },
         PAGE,
         tx as unknown as Database,
       );
       const underscore = await listAuditLogPage(
         planted.ownId,
+        planted.ani,
         { ...NO_QUERY, text: "_" },
         PAGE,
         tx as unknown as Database,
@@ -300,6 +308,7 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
 
         const { rows, total } = await listAuditLogPage(
           institutionId,
+          "reader-with-no-entry",
           NO_QUERY,
           { limit: 5, offset: 0 },
           tx as unknown as Database,
@@ -316,12 +325,14 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
 
         const first = await listAuditLogPage(
           institutionId,
+          "reader-with-no-entry",
           NO_QUERY,
           { limit: 5, offset: 0 },
           database,
         );
         const second = await listAuditLogPage(
           institutionId,
+          "reader-with-no-entry",
           NO_QUERY,
           { limit: 5, offset: 5 },
           database,
@@ -339,6 +350,7 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
 
         const { rows } = await listAuditLogPage(
           institutionId,
+          "reader-with-no-entry",
           NO_QUERY,
           { limit: 50, offset: 0 },
           tx as unknown as Database,

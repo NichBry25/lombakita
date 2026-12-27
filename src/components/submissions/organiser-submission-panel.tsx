@@ -4,9 +4,11 @@ import { useState } from "react";
 import { Button, Icon, IconButton, SideScrollRow, TextWithLinks } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
 import { formatFileSize } from "@/lib/text/format-file-size";
+import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
 
 export type OrganiserSubmissionView = {
   fileName: string;
@@ -37,6 +39,7 @@ export function OrganiserSubmissionPanel({
   submission,
 }: PanelProps) {
   const { addToast } = useToast();
+  const language = useLanguage();
   const words = useWords(RESULT_FORM_WORDS).submission;
   const [pending, setPending] = useState<"inline" | "attachment" | null>(null);
 
@@ -49,7 +52,8 @@ export function OrganiserSubmissionPanel({
       );
 
       if (!response.ok) {
-        addToast({ type: "error", message: words.openFailed });
+        const message = await failureMessageFrom(response, words.openFailed, language);
+        addToast({ type: "error", message });
         return;
       }
 

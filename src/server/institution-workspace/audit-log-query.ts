@@ -7,6 +7,7 @@ import {
 } from "@/server/db/schema";
 import { containsPattern } from "@/server/db/like-pattern";
 import type { Database } from "@/server/db/client";
+import { listCompetitionIdsWithEntry } from "@/server/participants/competition-entry-reads";
 
 /** What the audit log page narrows one institution's log by. Empty fields narrow nothing. */
 export type AuditLogQuery = {
@@ -30,6 +31,8 @@ export type AuditLogRow = {
   metadata: unknown;
   createdAt: Date;
   participantRemoval: ParticipantRemovalNames | null;
+  // Set on a row emptied because the reader holds an entry in the lomba it names.
+  isHiddenFromEntrant?: true;
 };
 
 type StoredAuditLogRow = Omit<AuditLogRow, "participantRemoval">;
@@ -77,6 +80,31 @@ export async function listAuditLogFilterChoices(institutionId: string, db: Datab
   ]);
   return { eventTypes: eventTypeRows.map((row) => row.action), actors: actorRows };
 }
+
+const competitionIdNamedBy = (metadata: unknown): string | null => {
+  if (typeof metadata !== "object" || metadata === null) return null;
+  const competitionId = (metadata as Record<string, unknown>).competitionId;
+  return typeof competitionId === "string" && competitionId !== "" ? competitionId : null;
+};
+
+/**
+ * Empties the metadata of every row that names a lomba in which the reader holds an entry. The row
+ * keeps its event, its actor and its time.
+ */
+export const emptyRowsOfEnteredLomba = async <Row extends { metadata: unknown }>(
+  rows: Row[],
+  readerUserId: string,
+  db: Database,
+): Promise<Array<Row & { isHiddenFromEntrant?: true }>> => {
+  const namedIds = rows.map((row) => competitionIdNamedBy(row.metadata));
+  const competitionIds = [...new Set(namedIds.filter((id) => id !== null))];
+  const enteredIds = await listCompetitionIdsWithEntry(db, readerUserId, competitionIds);
+  return rows.map((row) => {
+    const competitionId = competitionIdNamedBy(row.metadata);
+    if (competitionId === null || !enteredIds.has(competitionId)) return row;
+    return { ...row, metadata: null, isHiddenFromEntrant: true as const };
+  });
+};
 
 const removalGroupIdOf = (row: StoredAuditLogRow): string | null => {
   if (!REMOVAL_EVENT_TYPES.includes(row.eventType)) return null;
@@ -140,9 +168,13 @@ const withParticipantRemovals = async (
   });
 };
 
-/** One page of the kept rows, newest first, with the count of every kept row. */
+/**
+ * One page of the kept rows, newest first, with the count of every kept row. Rows of a lomba the
+ * reader holds an entry in come back empty.
+ */
 export async function listAuditLogPage(
   institutionId: string,
+  readerUserId: string,
   query: AuditLogQuery,
   page: { limit: number; offset: number },
   db: Database,
@@ -169,6 +201,8 @@ export async function listAuditLogPage(
       .leftJoin(users, eq(users.id, institutionAuditLogs.actorUserId))
       .where(where),
   ]);
-  const rows = await withParticipantRemovals(institutionId, storedRows, db);
+  // Emptied before the removal names are read, so an emptied row names nobody.
+  const readableRows = await emptyRowsOfEnteredLomba(storedRows, readerUserId, db);
+  const rows = await withParticipantRemovals(institutionId, readableRows, db);
   return { rows, total: countRows[0]?.count ?? 0 };
 }

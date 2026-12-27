@@ -9,6 +9,7 @@ type ParticipantListWords = {
   heading: (competitionTitle: string) => string;
   subLine: string;
   branchSubLine: (branchTitle: string, competitionTitle: string) => string;
+  entrantBranchSubLine: (branchTitle: string, competitionTitle: string) => string;
   unnamedParticipant: string;
   registrationStatuses: Record<"confirmed" | "cancelled" | "removed", string>;
   participantTypes: Record<"individual" | "team", string>;
@@ -64,6 +65,8 @@ export const PARTICIPANT_LIST_WORDS: WordsByLanguage<ParticipantListWords> = {
     subLine: "Tinjau pendaftaran, karya, dan hasil.",
     branchSubLine: (branchTitle, competitionTitle) =>
       `Cabang ${branchTitle} di ${competitionTitle}. Tinjau pendaftaran, karya, dan hasil.`,
+    entrantBranchSubLine: (branchTitle, competitionTitle) =>
+      `Cabang ${branchTitle} di ${competitionTitle}.`,
     unnamedParticipant: "Peserta",
     registrationStatuses: {
       confirmed: "Dikonfirmasi",
@@ -131,6 +134,8 @@ export const PARTICIPANT_LIST_WORDS: WordsByLanguage<ParticipantListWords> = {
     subLine: "Review registrations, submissions and results.",
     branchSubLine: (branchTitle, competitionTitle) =>
       `Branch ${branchTitle} in ${competitionTitle}. Review registrations, submissions and results.`,
+    entrantBranchSubLine: (branchTitle, competitionTitle) =>
+      `Branch ${branchTitle} in ${competitionTitle}.`,
     unnamedParticipant: "Participant",
     registrationStatuses: {
       confirmed: "Confirmed",

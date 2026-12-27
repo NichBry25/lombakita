@@ -26,15 +26,21 @@ import {
   sanitizeFileName,
 } from "@/lib/recruiter-verification/verification-document";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
+import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
+import { hasRegistrationInCompetition } from "@/server/participants/participant-service";
+import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 
 assertServerOnly("server/participants/submission-file-service");
 
-export type SubmissionFileErrorCode = "submission_not_found" | "submission_download_unavailable";
+export type SubmissionFileErrorCode =
+  | "submission_not_found"
+  | "submission_download_unavailable"
+  | typeof HOST_IS_ENTRANT_CODE;
 
 export class SubmissionFileError extends Error {
   constructor(
     public readonly code: SubmissionFileErrorCode,
-    public readonly httpStatus: 404 | 503,
+    public readonly httpStatus: 403 | 404 | 503,
     message: string,
   ) {
     super(message);
@@ -47,6 +53,9 @@ export const toSubmissionFileErrorResponse = (error: SubmissionFileError): NextR
     { error: { code: error.code, message: error.message } },
     { status: error.httpStatus },
   );
+
+const submissionNotFoundError = (): SubmissionFileError =>
+  new SubmissionFileError("submission_not_found", 404, "Submission not found");
 
 // Presigned GET lifetime — 5 minutes, matching the recruiter-verification and
 // registration-document read paths. Long enough to open a tab, short enough that a copied URL
@@ -207,6 +216,9 @@ const buildDownloadName = (row: SubmissionRow): string => {
  * unrecorded read. A submission is a candidate's own work and often unpublished, so "who
  * downloaded this entry, and when" has to stay answerable.
  *
+ * An actor who holds an entry in the competition is refused before the submission is read, so the
+ * answer does not tell whether a rival has handed in work.
+ *
  * `inline` is honoured only for a content type this app is willing to render in a tab; everything
  * else is forced to an attachment download with an opaque content type. The caller's requested
  * disposition is therefore a preference, not a command — see INLINE_RENDERABLE_CONTENT_TYPES.
@@ -219,10 +231,21 @@ export const resolveSubmissionFileUrlForInstitution = async (
   requestedDisposition: "inline" | "attachment",
   db: Database = getDb(),
 ): Promise<{ url: string; disposition: "inline" | "attachment" }> => {
+  const registrationExists = await hasRegistrationInCompetition(
+    institutionId,
+    competitionId,
+    registrationId,
+    db,
+  );
+  if (!registrationExists) throw submissionNotFoundError();
+  await assertHostHoldsNoEntry(
+    db,
+    actorUserId,
+    competitionId,
+    (code, message) => new SubmissionFileError(code, 403, message),
+  );
   const row = await loadOwnedSubmission(institutionId, competitionId, registrationId, db);
-  if (!row) {
-    throw new SubmissionFileError("submission_not_found", 404, "Submission not found");
-  }
+  if (!row) throw submissionNotFoundError();
 
   if (!isR2Available()) {
     throw new SubmissionFileError(

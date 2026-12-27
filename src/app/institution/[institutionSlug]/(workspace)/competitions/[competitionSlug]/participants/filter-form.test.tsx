@@ -23,6 +23,7 @@ const renderForm = (overrides: Partial<Parameters<typeof ParticipantsFilterForm>
       reviewStatus="all"
       rows=""
       cabangIsPaid
+      offersJudgingFilters
       {...overrides}
     />,
   );
