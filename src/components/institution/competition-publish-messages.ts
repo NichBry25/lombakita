@@ -1,6 +1,6 @@
 import { competitionFieldLabelIn } from "@/lib/competitions/fields";
 import type { CompetitionPublishBlockerCode } from "@/server/competitions/competition-publish-readiness";
-import { competitionGuidelinesIn } from "@/lib/competitions/competition-guidelines";
+import { competitionGuidelineTextIn } from "@/lib/competitions/competition-guidelines";
 import { asSentence } from "@/lib/finance/payment-display";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -121,8 +121,7 @@ export const HOST_CHECK_WITHDRAWN_TOAST_TEXT = "Permintaan ditarik. Draf bisa di
 // Every guideline text ends with its own full stop, and a staff note may not. A code the list does
 // not hold stands as it is.
 const turnedDownSentence = (guidelineItem: string, note: string, language: AppLanguage): string => {
-  const guideline = competitionGuidelinesIn(language).find((entry) => entry.code === guidelineItem);
-  const guidelineText = guideline?.text ?? guidelineItem;
+  const guidelineText = competitionGuidelineTextIn(guidelineItem, language) ?? guidelineItem;
   return wordsIn(PUBLISH_WORDS, language).turnedDownNote(guidelineText, asSentence(note));
 };
 

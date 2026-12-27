@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   SearchSuggest,
@@ -9,6 +11,9 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { FEATURED_WORDS } from "@/lib/language/words/featured-words";
 import { fieldsMatchQuery } from "@/lib/text/search-match";
 import { FeaturedRowForm } from "./featured-row-form";
 
@@ -28,11 +33,13 @@ type FeaturedSearch =
   | { kind: "institution"; slug: string; name: string }
   | { kind: "competition"; id: string; title: string };
 
-const FEATURED_COLUMNS: readonly TableColumn[] = [
-  { key: "title", header: "Judul", kind: "name" },
-  { key: "institution", header: "Institusi", kind: "text" },
-  { key: "order", header: "Urutan", kind: "number" },
-  { key: "actions", header: "Tindakan", kind: "control", hideHeader: true },
+type TableWords = (typeof FEATURED_WORDS)["id"]["table"];
+
+const featuredColumnsOf = ({ columns }: TableWords): readonly TableColumn[] => [
+  { key: "title", header: columns.title, kind: "name" },
+  { key: "institution", header: columns.institution, kind: "text" },
+  { key: "order", header: columns.order, kind: "number" },
+  { key: "actions", header: columns.actions, kind: "control", hideHeader: true },
 ];
 
 const INSTITUTION_PREFIX = "institusi:";
@@ -47,14 +54,16 @@ const institutionFields = (row: FeaturedCompetitionRow) => [
 const suggestionsFor = (
   rows: readonly FeaturedCompetitionRow[],
   query: string,
+  language: AppLanguage,
 ): SearchSuggestion[] => {
+  const kinds = wordsIn(FEATURED_WORDS, language).table.suggestionKinds;
   const institutions = new Map<string, SearchSuggestion>();
   for (const row of rows) {
     if (institutions.has(row.institutionSlug)) continue;
     if (!fieldsMatchQuery(institutionFields(row), query)) continue;
     institutions.set(row.institutionSlug, {
       id: `${INSTITUTION_PREFIX}${row.institutionSlug}`,
-      kind: "Institusi",
+      kind: kinds.institution,
       label: row.institutionName,
       detail: row.institutionSlug,
     });
@@ -63,7 +72,7 @@ const suggestionsFor = (
     .filter((row) => fieldsMatchQuery([row.title, ...institutionFields(row)], query))
     .map((row) => ({
       id: `${COMPETITION_PREFIX}${row.id}`,
-      kind: "Lomba",
+      kind: kinds.competition,
       label: row.title,
       detail: row.institutionName,
     }));
@@ -123,9 +132,11 @@ const tableRowOf = (row: FeaturedCompetitionRow): TableRowData => ({
 
 /** The published competitions, searchable by title and by institution name or slug. */
 export function FeaturedCompetitionsTable({ rows }: { rows: FeaturedCompetitionRow[] }) {
+  const language = useLanguage();
+  const words = useWords(FEATURED_WORDS).table;
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState<FeaturedSearch>({ kind: "all" });
-  const suggestions = useMemo(() => suggestionsFor(rows, typed), [rows, typed]);
+  const suggestions = useMemo(() => suggestionsFor(rows, typed, language), [rows, typed, language]);
   const keptRows = rows.filter((row) => rowIsKept(row, search));
   const searchedFor = searchedForText(search);
 
@@ -137,8 +148,8 @@ export function FeaturedCompetitionsTable({ rows }: { rows: FeaturedCompetitionR
   return (
     <div className="stack-md">
       <SearchSuggest
-        label="Cari lomba atau institusi"
-        placeholder="Judul lomba, nama institusi, atau keduanya"
+        label={words.searchLabel}
+        placeholder={words.searchPlaceholder}
         value={typed}
         onValueChange={setTyped}
         suggestions={suggestions}
@@ -151,21 +162,21 @@ export function FeaturedCompetitionsTable({ rows }: { rows: FeaturedCompetitionR
       />
       {searchedFor === null ? null : (
         <p className="search-result-line" role="status">
-          {`${keptRows.length} dari ${rows.length} lomba untuk “${searchedFor}”`}
+          {words.countLine(keptRows.length, rows.length, searchedFor)}
           <Button variant="link" size="sm" onClick={showAll}>
-            Tampilkan semua
+            {words.showAll}
           </Button>
         </p>
       )}
       {keptRows.length > 0 ? (
         <Table
-          label="Lomba unggulan"
-          columns={FEATURED_COLUMNS}
+          label={words.name}
+          columns={featuredColumnsOf(words)}
           rows={keptRows.map(tableRowOf)}
           stacked
         />
       ) : (
-        <p className="muted-copy">Tidak ada lomba yang cocok dengan pencarian ini.</p>
+        <p className="muted-copy">{words.noMatch}</p>
       )}
     </div>
   );

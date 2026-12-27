@@ -26,9 +26,6 @@ export const COMPETITION_FREEZE_REFUSAL_COPY: Record<
   competition_registration_paused: "Pendaftaran belum dibuka kembali. Coba lagi nanti.",
 };
 
-export const COMPETITION_REPORT_REASON_LABELS: Record<CompetitionReportReason, string> =
-  COMPETITION_REQUEST_WORDS.id.report.reasons;
-
 export const competitionReportReasonLabelsOf = (
   language: AppLanguage,
 ): Record<CompetitionReportReason, string> =>

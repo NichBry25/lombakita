@@ -115,6 +115,22 @@ type UiWords = {
     repost: string;
     repostList: string;
     repostClaim: string;
+    featuredPlacement: string;
+    organizerChecks: string;
+    staffInstitutions: string;
+    moderation: string;
+    verificationQueue: string;
+    platformOperations: string;
+    incompleteDrafts: string;
+    draftsToReview: string;
+    staffReposts: string;
+    financeOperations: string;
+    feeRules: string;
+    paymentDetail: string;
+    paymentDisputes: string;
+    heldPayments: string;
+    domainWatch: string;
+    removalLog: string;
   };
   uploadProgress: {
     barName: string;
@@ -234,6 +250,22 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       repost: "Memuat repost",
       repostList: "Memuat repost Anda",
       repostClaim: "Memuat klaim Anda",
+      featuredPlacement: "Memuat penempatan unggulan",
+      organizerChecks: "Memuat pemeriksaan penyelenggara",
+      staffInstitutions: "Memuat institusi",
+      moderation: "Memuat moderasi",
+      verificationQueue: "Memuat antrean verifikasi institusi",
+      platformOperations: "Memuat Platform Operations",
+      incompleteDrafts: "Memuat draf yang kurang lengkap",
+      draftsToReview: "Memuat draf yang perlu ditinjau",
+      staffReposts: "Memuat daftar repost",
+      financeOperations: "Memuat Finance Operations",
+      feeRules: "Memuat aturan biaya platform",
+      paymentDetail: "Memuat rincian pembayaran",
+      paymentDisputes: "Memuat sengketa pembayaran",
+      heldPayments: "Memuat pembayaran tertahan",
+      domainWatch: "Memuat pantauan domain",
+      removalLog: "Memuat log penghapusan",
     },
     uploadProgress: {
       barName: "Berkas sedang diunggah",
@@ -351,6 +383,22 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       repost: "Loading repost",
       repostList: "Loading your reposts",
       repostClaim: "Loading the claim page",
+      featuredPlacement: "Loading featured placement",
+      organizerChecks: "Loading organizer checks",
+      staffInstitutions: "Loading institutions",
+      moderation: "Loading moderation",
+      verificationQueue: "Loading institution checkmark queue",
+      platformOperations: "Loading Platform Operations",
+      incompleteDrafts: "Loading incomplete drafts",
+      draftsToReview: "Loading drafts to review",
+      staffReposts: "Loading repost list",
+      financeOperations: "Loading Finance Operations",
+      feeRules: "Loading platform fee rules",
+      paymentDetail: "Loading payment details",
+      paymentDisputes: "Loading payment disputes",
+      heldPayments: "Loading payments on hold",
+      domainWatch: "Loading domain watch",
+      removalLog: "Loading removal log",
     },
     uploadProgress: {
       barName: "File is uploading",

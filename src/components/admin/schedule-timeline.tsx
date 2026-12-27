@@ -1,4 +1,6 @@
+import { useWords } from "@/components/language/use-words";
 import { LocalDate } from "@/components/ui/local-date";
+import { STAFF_FRAME_WORDS } from "@/lib/language/words/staff-frame-words";
 import { EmptyValue } from "./empty-value";
 
 type ScheduleStep = {
@@ -20,6 +22,7 @@ const hasPassed = (value: string | null, now: Date): boolean => {
 
 /** Garis waktu jadwal: one dot per step, filled once its date has passed. */
 export function ScheduleTimeline({ steps, now }: ScheduleTimelineProps) {
+  const words = useWords(STAFF_FRAME_WORDS).schedule;
   return (
     <ol className="schedule-timeline">
       {steps.map((step) => {
@@ -27,7 +30,7 @@ export function ScheduleTimeline({ steps, now }: ScheduleTimelineProps) {
         return (
           <li key={step.label} className="schedule-timeline-step" data-passed={passed}>
             <span className="schedule-timeline-dot" aria-hidden="true" />
-            <span className="sr-only">{passed ? "Sudah lewat: " : "Belum tiba: "}</span>
+            <span className="sr-only">{passed ? words.passedLead : words.upcomingLead}</span>
             <span className="schedule-timeline-label">{step.label}</span>
             <span className="schedule-timeline-date">
               {step.value === null ? (

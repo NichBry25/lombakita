@@ -1,5 +1,7 @@
+import { useWords } from "@/components/language/use-words";
 import { Icon } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
+import { STAFF_FRAME_WORDS } from "@/lib/language/words/staff-frame-words";
 
 type DeadlineDatesProps = {
   startedAt: string;
@@ -22,17 +24,18 @@ const progressPercentOf = (startedAt: string, dueAt: string, now: Date): number 
 
 /** Tanggal batas waktu: the start date, an arrow and the due date. */
 export function DeadlineDates({ startedAt, dueAt }: DeadlineDatesProps) {
+  const words = useWords(STAFF_FRAME_WORDS).deadline;
   return (
     <p className="deadline-bar-dates">
       <span>
-        {"Dibekukan "}
+        {words.frozenLead}
         <strong>
           <LocalDate value={startedAt} format="shortDate" />
         </strong>
       </span>
       <Icon name="arrow-right" />
       <span>
-        {"batas keputusan "}
+        {words.decisionDueLead}
         <strong>
           <LocalDate value={dueAt} format="shortDate" />
         </strong>

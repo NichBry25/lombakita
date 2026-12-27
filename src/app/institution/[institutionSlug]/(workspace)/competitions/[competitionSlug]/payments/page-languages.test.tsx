@@ -167,7 +167,7 @@ describe("the payment verification page in English", () => {
 
 describe("the status choices of the queue", () => {
   it.each([
-    ["en", ["All", "Needs review", "Verified", "Rejected", "Canceled by the platform"]],
+    ["en", ["All", "Needs review", "Verified", "Rejected", "Voided by Lombakita staff"]],
     ["id", ["Semua", "Perlu ditinjau", "Diverifikasi", "Ditolak", "Dibatalkan platform"]],
   ] as const)("are named in %s", async (language, names) => {
     await drawPage(language);

@@ -42,10 +42,8 @@ import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
-import {
-  INSTITUTION_VERIFICATION_WORDS,
-  type SystemReasonName,
-} from "@/lib/language/words/institution-verification-words";
+import { storedVerificationReasonIn } from "@/lib/language/stored-verification-reason";
+import { INSTITUTION_VERIFICATION_WORDS } from "@/lib/language/words/institution-verification-words";
 import { VERIFICATION_REFUSAL_WORDS } from "@/lib/language/words/verification-refusal-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress, type UploadProgress } from "@/lib/media/upload-progress";
@@ -60,16 +58,6 @@ type SubmissionItem = {
   reviewedAt: string | null;
   reviewerNotes: string | null;
   documentCount: number;
-};
-
-// A note the server wrote itself is stored in Indonesian, so it is found by its text. Anything
-// else was typed by a person and stays as it is.
-const storedReasonIn = (reason: string, language: AppLanguage): string => {
-  const storedReasons = wordsIn(INSTITUTION_VERIFICATION_WORDS, "id").systemReasons;
-  const names = Object.keys(storedReasons) as SystemReasonName[];
-  const name = names.find((candidate) => storedReasons[candidate] === reason);
-  if (name === undefined) return reason;
-  return wordsIn(INSTITUTION_VERIFICATION_WORDS, language).systemReasons[name];
 };
 
 const historyColumnsOf = (
@@ -105,7 +93,7 @@ const buildHistoryRow = (submission: SubmissionItem, language: AppLanguage): Tab
       ),
       documents: submission.documentCount,
       submittedAt: <LocalDate value={submission.submittedAt} format="shortDate" />,
-      notes: reviewerNotes === null ? null : storedReasonIn(reviewerNotes, language),
+      notes: reviewerNotes === null ? null : storedVerificationReasonIn(reviewerNotes, language),
     },
   };
 };
@@ -847,7 +835,7 @@ export const InstitutionVerificationShell = ({
           {approvedSubmission?.reviewerNotes ? (
             <p>
               <strong>{words.reviewerNoteLabel}</strong>{" "}
-              {storedReasonIn(approvedSubmission.reviewerNotes, language)}
+              {storedVerificationReasonIn(approvedSubmission.reviewerNotes, language)}
             </p>
           ) : null}
           {tickPath === "domain" ? (
@@ -873,7 +861,7 @@ export const InstitutionVerificationShell = ({
           <Feedback tone="error">
             <p>
               <strong>{words.rejected.reasonLabel}</strong>{" "}
-              {storedReasonIn(rejectionReason, language)}
+              {storedVerificationReasonIn(rejectionReason, language)}
             </p>
           </Feedback>
           <p className="muted-copy">{words.rejected.nextStep}</p>

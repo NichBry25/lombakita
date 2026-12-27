@@ -7,7 +7,7 @@ import {
 
 describe("role display labels", () => {
   it("localizes known application and membership roles", () => {
-    expect(getAppRoleLabel("platform_ops")).toBe("Platform ops");
+    expect(getAppRoleLabel("platform_ops", "id")).toBe("Platform ops");
     expect(getInstitutionRoleLabel("institution_staff", "id")).toBe("Staf");
     expect(getTeamRoleLabel("captain", "id")).toBe("Kapten");
   });
@@ -31,6 +31,6 @@ describe("role display labels", () => {
   });
 
   it("never exposes an unknown raw role token", () => {
-    expect(getAppRoleLabel("future_ops_role")).toBe("Future ops role");
+    expect(getAppRoleLabel("future_ops_role", "id")).toBe("Future ops role");
   });
 });
