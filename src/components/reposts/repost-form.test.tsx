@@ -108,9 +108,6 @@ const renderFormWithTwoCabang = (values: Partial<RepostFormValues> = {}) =>
 const STALE_ONLY_CABANG_CLOSE_MESSAGE =
   "Tanggal penutupan pendaftaran sudah lewat. Periksa apakah post ini masih berlaku.";
 
-const CABANG_DATE_HELP =
-  "Tanggal penutupan pendaftaran diisi pada setiap cabang lomba. Lomba ditutup pada penutupan cabang yang paling akhir.";
-
 describe("the required and optional markers", () => {
   it("marks a Lomba field the publish needs as wajib and one it does not need as opsional", () => {
     renderForm();
@@ -1874,7 +1871,6 @@ describe("a repost with one cabang", () => {
     expect(name.value).toBe("Lomba Desain Poster");
     expect(card.getByLabelText(/^Deskripsi cabang/)).toBeTruthy();
     expect(screen.queryByText("Jadwal cabang")).toBeNull();
-    expect(screen.queryByText(CABANG_DATE_HELP)).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
   });
 

@@ -213,7 +213,14 @@ export const toCategoryRequest = (category: RepostCategoryValues) => ({
  * refuses it at its place.
  */
 export const toRepostCabangRequest = (category: RepostCabangValues) => {
-  const { prizeTotalAmount, prizeFirstAmount, ...shared } = toCategoryRequest(category);
+  const {
+    // Destructured only to keep the rupiah amounts off the request.
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    prizeTotalAmount: _prizeTotalAmount,
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    prizeFirstAmount: _prizeFirstAmount,
+    ...shared
+  } = toCategoryRequest(category);
   return {
     ...shared,
     audienceNotStated: category.audienceNotStated,

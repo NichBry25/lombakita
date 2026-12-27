@@ -25,6 +25,13 @@ describe("the Indonesian side", () => {
     ["the suggested date", words.suggestedDate("5 Maret 2028"), "Mungkin maksudnya 5 Maret 2028."],
     ["the fee periods", words.feePeriods("Rp 1"), "Biaya Rp 1"],
     ["the close", words.closesOn("5 Maret 2028"), "Ditutup 5 Maret 2028"],
+    [
+      "a link with its domain",
+      words.linkLine("Tautan", "https://contoh.id/daftar", "contoh.id"),
+      "Tautan (domain contoh.id): https://contoh.id/daftar",
+    ],
+    ["a link with no domain", words.linkLine("Tautan", "contoh", null), "Tautan: contoh"],
+    ["a prize line", words.prizeLine("Juara 1"), "Hadiah: Juara 1"],
     ["a date with its time", words.dateAndTime("Ditutup", "23:59"), "Ditutup pukul 23:59"],
     [
       "the picture left out",

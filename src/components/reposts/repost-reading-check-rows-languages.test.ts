@@ -4,6 +4,7 @@ import {
   checkNotesOf,
   checkRowsOf,
   longDateOf,
+  repostCheckFieldLabelsOf,
 } from "@/components/reposts/repost-reading-check-rows";
 import { websiteSkipLineOf } from "@/components/reposts/repost-reading-panel";
 import type {
@@ -134,5 +135,18 @@ describe("the values of a check in both languages", () => {
 
     expect(checkRowsOf([check], "id")[0]?.label).toBe("Tautan pendaftaran");
     expect(checkRowsOf([check], "en")[0]?.label).toBe("Registration link");
+  });
+
+  it("names the event days of a branch as the form does", () => {
+    const checks = [checkOf("event_start", "not_stated"), checkOf("event_end", "not_stated")];
+    const labelsOf = (language: "id" | "en") =>
+      checkRowsOf(checks, language, repostCheckFieldLabelsOf(language)).map((row) => row.label);
+    const hostedLabelsOf = (language: "id" | "en") =>
+      checkRowsOf(checks, language).map((row) => row.label);
+
+    expect(labelsOf("id")).toEqual(["Pelaksanaan mulai", "Pelaksanaan selesai"]);
+    expect(labelsOf("en")).toEqual(["Event start", "Event end"]);
+    expect(hostedLabelsOf("id")).toEqual(["Acara mulai", "Acara selesai"]);
+    expect(hostedLabelsOf("en")).toEqual(["Event start", "Event end"]);
   });
 });

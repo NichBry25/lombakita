@@ -140,6 +140,35 @@ describe("a refusal that names fields", () => {
     expect(result.fieldErrors.title).toBe("Required.");
   });
 
+  it("says what a branch and an organizer still need, in both languages", async () => {
+    const needed = ["organizerDisplayName", "categories.1.registrationUrl"];
+    const response = () =>
+      refusedWith(
+        "repost_publish_incomplete",
+        { fields: needed },
+        {},
+        "Lengkapi isian yang wajib diisi.",
+      );
+
+    const inIndonesian = await toRefusal(response(), "fallback", 2, "id");
+    const inEnglish = await toRefusal(response(), "fallback", 2, "en");
+
+    expect(inIndonesian.message).toBe(
+      "Lengkapi isian yang wajib diisi: Nama penyelenggara dan Cabang 2 · Tautan pendaftaran.",
+    );
+    expect(inIndonesian.fieldErrors).toEqual({
+      organizerDisplayName: "Isi nama atau akun penyelenggara.",
+      "categories.1.registrationUrl": "Isi tautan pendaftaran atau buku panduan.",
+    });
+    expect(inEnglish.message).toBe(
+      "Fill in the required fields: Organizer name and Branch 2 · Registration link.",
+    );
+    expect(inEnglish.fieldErrors).toEqual({
+      organizerDisplayName: "Fill in the organizer name or account.",
+      "categories.1.registrationUrl": "Fill in a registration link or a guidebook.",
+    });
+  });
+
   it("counts one field left over in the singular", async () => {
     const response = refusedWith("repost_publish_incomplete", { fields: fields.slice(0, 4) });
 

@@ -240,6 +240,38 @@ describe("saving and publishing in English", () => {
     expect(screen.getByText("Required.")).toBeTruthy();
   });
 
+  it("clears the two needs once they are met", async () => {
+    const incomplete = {
+      code: "repost_publish_incomplete",
+      message: "Lengkapi isian wajib.",
+      details: { fields: ["organizerDisplayName", "categories.0.registrationUrl"] },
+    };
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith("/publish") ? refusalResponse(incomplete) : savedResponse(),
+    );
+    renderForm();
+    const organizerNeed = "Fill in the organizer name or account.";
+    const signUpNeed = "Fill in a registration link or a guidebook.";
+
+    press("Publish");
+
+    expect(await screen.findByText(signUpNeed)).toBeTruthy();
+    expect(screen.getByText(organizerNeed)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/^Guidebook link/), {
+      target: { value: "https://contoh.id/panduan" },
+    });
+
+    expect(screen.queryByText(signUpNeed)).toBeNull();
+    expect(screen.getByText(organizerNeed)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/^Organizer account/), {
+      target: { value: "@himpunan" },
+    });
+
+    expect(screen.queryByText(organizerNeed)).toBeNull();
+  });
+
   it.each([
     { language: "id", save: "Simpan", linkName: "Lihat listing", address: "/competitions/a/b" },
     { language: "en", save: "Save", linkName: "See listing", address: "/en/competitions/a/b" },
