@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { describePartLoadFailure } from "@/components/institution/competition-editor-parts";
 import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { LanguageProvider } from "@/components/language/language-context";
 import { NOTHING_FOUND_MESSAGE } from "@/components/reposts/repost-reading-control";
@@ -145,6 +146,7 @@ const mountPanel = (
     isReadOnly?: boolean;
     isPublished?: boolean;
     currentValues?: typeof CURRENT_VALUES;
+    mainEditedAt?: string;
   } = {},
 ) =>
   render(
@@ -156,6 +158,7 @@ const mountPanel = (
         startsOpen={props.startsOpen ?? true}
         isReadOnly={props.isReadOnly ?? false}
         currentValues={props.currentValues ?? CURRENT_VALUES}
+        mainEditedAt={props.mainEditedAt ?? null}
         onSaved={onSaved}
       />
     </UIPrimitivesProvider>,
@@ -311,6 +314,7 @@ describe("the hosted reading panel", () => {
       title: "Olimpiade Sains Contoh",
       locationCity: "Bandung",
       registrationStartAt: "2026-11-30T17:00:00.000Z",
+      seenEditedAt: null,
     });
     const contactsSent = requestBodies[`PUT ${BASE}/contacts`] as {
       contacts: { name: string }[];
@@ -352,6 +356,7 @@ describe("the hosted reading panel", () => {
     expect(requestBodies[`PATCH ${BASE}`]).toEqual({
       locationCity: "Bandung",
       registrationStartAt: "2026-11-30T17:00:00.000Z",
+      seenEditedAt: null,
     });
   });
 
@@ -430,6 +435,103 @@ describe("the hosted reading panel", () => {
   });
 });
 
+describe("the hosted reading panel beside a colleague", () => {
+  const MAIN_READ_AT = "2026-01-05T01:00:00.000Z";
+  const CABANG_READ_AT = "2026-01-05T02:00:00.000Z";
+  const CONTACTS_READ_AT = "2026-01-05T03:00:00.000Z";
+  const CHANGED_AT = "2026-01-05T04:00:00.000Z";
+
+  const cabangRead = (categories: (typeof storedCabang)[]) =>
+    jsonResponse(200, { editedAt: CABANG_READ_AT, categories, locked: false });
+  const colleagueCabang = { ...storedCabang, id: "cat_2", position: 1, title: "Cabang Dewi" };
+
+  // Each entry answers its list first and then as the usual stub does.
+  const stubAnswersOnce = (answers: Record<string, Response[]>) => {
+    stubFetch();
+    const usualFetch = globalThis.fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const usual = await usualFetch(input, init);
+        return answers[`${init?.method ?? "GET"} ${String(input)}`]?.shift() ?? usual;
+      }),
+    );
+  };
+
+  it("sends each part with the time its own read answered", async () => {
+    stubAnswersOnce({
+      [`GET ${BASE}/categories`]: [cabangRead([storedCabang])],
+      [`GET ${BASE}/contacts`]: [
+        jsonResponse(200, { editedAt: CONTACTS_READ_AT, contacts: [savedContact] }),
+      ],
+    });
+    mountPanel({ mainEditedAt: MAIN_READ_AT });
+    await readFiles();
+
+    await saveFromLastPage();
+
+    await screen.findByText("Kontak tersimpan.");
+    expect(requestBodies[`PATCH ${BASE}`]).toMatchObject({ seenEditedAt: MAIN_READ_AT });
+    expect(requestBodies[`PUT ${BASE}/categories`]).toMatchObject({
+      seenEditedAt: CABANG_READ_AT,
+    });
+    expect(requestBodies[`PUT ${BASE}/contacts`]).toMatchObject({
+      seenEditedAt: CONTACTS_READ_AT,
+    });
+  });
+
+  it("keeps a cabang a colleague added and starts the next press at the refused part", async () => {
+    const withColleagueCabang = () => cabangRead([storedCabang, colleagueCabang]);
+    stubAnswersOnce({
+      [`GET ${BASE}/categories`]: [
+        cabangRead([storedCabang]),
+        withColleagueCabang(),
+        withColleagueCabang(),
+      ],
+      [`PUT ${BASE}/categories`]: [
+        jsonResponse(409, {
+          error: {
+            code: "competition_changed_by_other",
+            details: { editorName: "Dewi", editedAt: CHANGED_AT, part: "cabang" },
+          },
+        }),
+      ],
+    });
+    mountPanel();
+    await readFiles();
+
+    await saveFromLastPage();
+    expect(
+      await screen.findByText(/^Dewi mengubah Cabang lomba .*setelah Anda membuka halaman ini/),
+    ).toBeTruthy();
+    expect(requestLog.filter((line) => line === `PUT ${BASE}/contacts`)).toEqual([]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan yang dipilih" }));
+
+    await screen.findByText("Kontak tersimpan.");
+    const sent = requestBodies[`PUT ${BASE}/categories`] as {
+      seenEditedAt: string;
+      categories: { title: string }[];
+    };
+    expect(sent.seenEditedAt).toBe(CHANGED_AT);
+    expect(sent.categories.map((cabang) => cabang.title)).toContain("Cabang Dewi");
+    expect(requestLog.filter((line) => line === `PATCH ${BASE}`)).toHaveLength(1);
+  });
+
+  it.each([
+    ["categories", "cabang"],
+    ["contacts", "contact"],
+  ] as const)("does not open when the read of the %s fails", async (path, partKey) => {
+    stubAnswersOnce({ [`GET ${BASE}/${path}`]: [jsonResponse(500, {})] });
+    mountPanel();
+
+    fireEvent.click(screen.getByRole("button", { name: "Isian AI" }));
+
+    expect(await screen.findByText(describePartLoadFailure(partKey, "id"))).toBeTruthy();
+    expect(screen.queryByText(/^Halaman 1 dari/)).toBeNull();
+  });
+});
+
 describe("the hosted reading panel on an English page", () => {
   const mountEnglishPanel = () =>
     render(
@@ -442,6 +544,7 @@ describe("the hosted reading panel on an English page", () => {
             startsOpen
             isReadOnly={false}
             currentValues={CURRENT_VALUES}
+            mainEditedAt={null}
             onSaved={onSaved}
           />
         </UIPrimitivesProvider>

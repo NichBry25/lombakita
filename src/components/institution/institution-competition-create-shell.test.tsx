@@ -311,9 +311,58 @@ describe("InstitutionCompetitionCreateShell", () => {
         "PATCH /api/v1/competitions/comp_new",
         "PUT /api/v1/competitions/comp_new/topics",
       ]);
-      expect(requestBodies[2]).toEqual({ title: "Lomba Esai Nasional 2026" });
+      expect(requestBodies[2]).toEqual({ title: "Lomba Esai Nasional 2026", seenEditedAt: null });
       expect(requestBodies[3]).toEqual({ topics: ["law", "essay"] });
       expect(requestLog.filter((line) => line === "POST /api/v1/competitions")).toHaveLength(1);
+    });
+
+    it("says who changed the draft and opens its step 1 at the address it has now", async () => {
+      stubFailedUpload();
+      const usualFetch = globalThis.fetch;
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const usual = await usualFetch(input, init);
+          if (init?.method === "PATCH") {
+            return jsonResponse(409, {
+              error: {
+                code: "competition_changed_by_other",
+                details: {
+                  editorName: "Dewi",
+                  editedAt: "2026-01-05T01:00:00.000Z",
+                  part: "main_fields",
+                },
+              },
+            });
+          }
+          if (String(input) === "/api/v1/competitions/comp_new") {
+            return jsonResponse(200, { competition: RENAMED });
+          }
+          return usual;
+        }),
+      );
+      mountAndTypeTitle();
+      pick("Hukum");
+      await pickPosterThatFails();
+
+      fireEvent.change(screen.getByLabelText(/Judul/), {
+        target: { value: "Lomba Esai Nasional 2026" },
+      });
+      pick("Esai");
+      fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+      await waitFor(() =>
+        expect(mockReplace).toHaveBeenCalledWith(
+          "/institution/institusi-contoh/competitions/lomba-esai-nasional-2026/edit?langkah=1",
+        ),
+      );
+      expect(
+        screen.getByText("Dewi baru saja mengubah draf ini. Isian Anda tidak disimpan."),
+      ).toBeTruthy();
+      expect(requestLog.slice(2)).toEqual([
+        "PATCH /api/v1/competitions/comp_new",
+        "GET /api/v1/competitions/comp_new",
+      ]);
     });
 
     it("sends nothing more when nothing was changed since", async () => {
@@ -421,7 +470,9 @@ describe("InstitutionCompetitionCreateShell", () => {
       pickPoster();
 
       await waitFor(() => expect(requestLog).toContain("PATCH /api/v1/competitions/comp_new"));
-      expect(requestBodies).toEqual([{ description: "Deskripsi setelah unggahan gagal" }]);
+      expect(requestBodies).toEqual([
+        { description: "Deskripsi setelah unggahan gagal", seenEditedAt: null },
+      ]);
       expect(screen.getByRole("status").textContent).toContain("Membuat lomba…");
       expect(mockReplace).not.toHaveBeenCalled();
 
@@ -444,7 +495,9 @@ describe("InstitutionCompetitionCreateShell", () => {
       });
 
       await waitFor(() => expect(mockReplace).toHaveBeenCalledWith(DOCUMENTS_URL));
-      expect(requestBodies).toEqual([{ description: "Diketik selagi poster diunggah" }]);
+      expect(requestBodies).toEqual([
+        { description: "Diketik selagi poster diunggah", seenEditedAt: null },
+      ]);
     });
 
     it("does nothing when the poster is stored after a card was pressed", async () => {

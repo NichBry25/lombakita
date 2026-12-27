@@ -7,9 +7,11 @@ import { useToast } from "@/components/ui/primitives";
 import {
   CompetitionTitleContext,
   describePartLoadFailure,
+  useColleagueRefusal,
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
+import { readColleagueChange } from "@/components/institution/competition-colleague-change";
 import {
   emptyHostedCabang,
   fromHostedCategoryResponse,
@@ -25,11 +27,13 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { sessionFetch } from "@/lib/session/session-fetch";
 import type { HostedCategoryResponse } from "@/server/competitions/hosted-cabang-service";
 
 // An answer without minimumLowerableCategoryIds lists no cabang whose minimum can be lowered.
 type CategoriesAnswer = {
+  editedAt: string | null;
   categories: HostedCategoryResponse[];
   locked: boolean;
   minimumLowerableCategoryIds?: string[];
@@ -156,6 +160,9 @@ export const CompetitionCabangEditor = ({
   }, []);
   const categoriesUrl = `/api/v1/competitions/${competitionId}/categories`;
 
+  // When the stored list was last edited, as of the read that filled the cards.
+  const [editedAt, setEditedAt] = useState<string | null>(null);
+
   const loadCabang = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -171,6 +178,7 @@ export const CompetitionCabangEditor = ({
       setSavedKey(requestKeyOf(loaded));
       setLocked(answer.locked);
       setMinimumFacts(minimumFactsOf(answer));
+      setEditedAt(answer.editedAt);
       setHasLoaded(true);
     } catch {
       const message = describePartLoadFailure("cabang", languageRef.current);
@@ -183,6 +191,26 @@ export const CompetitionCabangEditor = ({
   useEffect(() => {
     void loadCabang();
   }, [loadCabang]);
+
+  // Reads in place, without the skeleton of loadCabang, which would unmount the prizes of every
+  // cabang and drop what is typed in them.
+  const readCabangAgain = async (): Promise<boolean> => {
+    try {
+      const response = await fetch(categoriesUrl, { cache: "no-store", credentials: "include" });
+      if (!response.ok) return false;
+      const answer = (await response.json()) as CategoriesAnswer;
+      const stored = answer.categories.map(fromHostedCategoryResponse);
+      setValues((shown) => valuesWithShownKeys(shown, answer.categories));
+      setSavedKey(requestKeyOf(stored));
+      setLocked(answer.locked);
+      setMinimumFacts(minimumFactsOf(answer));
+      setErrors({});
+      setEditedAt(answer.editedAt);
+      return true;
+    } catch {
+      return false;
+    }
+  };
 
   const isDirty = hasLoaded && requestKeyOf(values) !== savedKey;
 
@@ -206,17 +234,28 @@ export const CompetitionCabangEditor = ({
 
   const wording = wordingFor(values.length, language);
 
-  const saveCabang = async (): Promise<CompetitionPartSaveResult> => {
-    const shown = values;
-    const sent = withCompetitionTitleWhenOnlyCabang(shown, competitionTitle);
+  const { isReadingLatest, latestReadFailed, refusedForColleague } =
+    useColleagueRefusal(readCabangAgain);
+
+  const sendCabang = async (
+    shown: HostedCabangValues[],
+    sent: HostedCabangValues[],
+    seenEditedAt: string | null,
+  ): Promise<CompetitionPartSaveResult> => {
     try {
       const response = await sessionFetch(
         expectedUserId,
         categoriesUrl,
-        jsonRequest("PUT", toHostedCategoriesRequestBody(sent)),
+        jsonRequest("PUT", { ...toHostedCategoriesRequestBody(sent), seenEditedAt }),
       );
       if (!response.ok) {
         const { saveFallback } = wordingFor(shown.length, language);
+        const colleagueChange = await readColleagueChange(response);
+        if (colleagueChange !== null) {
+          return refusedForColleague(saveFallback, colleagueChange, (refusedEditedAt) =>
+            sendCabang(shown, sent, refusedEditedAt),
+          );
+        }
         const refusal = await toRefusal(response, saveFallback, undefined, language);
         setErrors(refusal.fieldErrors);
         return { ok: false, errorMessage: refusal.message };
@@ -233,6 +272,11 @@ export const CompetitionCabangEditor = ({
       const { requestNotSent } = wordsIn(COMPETITION_REFUSAL_WORDS, language);
       return { ok: false, errorMessage: requestNotSent };
     }
+  };
+
+  const saveCabang = () => {
+    const sent = withCompetitionTitleWhenOnlyCabang(values, competitionTitle);
+    return sendCabang(values, sent, editedAt);
   };
 
   const isMinimumLowerable = (cabang: HostedCabangValues): boolean =>
@@ -268,30 +312,40 @@ export const CompetitionCabangEditor = ({
   }
 
   return (
-    <HostedCabangSection
-      cabang={values}
-      errors={errors}
-      locked={locked}
-      onCabangChange={changeCabang}
-      onAdd={() => changeStructure([...values, emptyHostedCabang()])}
-      onRemove={(position) => changeStructure(values.filter((_, at) => at !== position))}
-      minimumOf={(cabang) => ({
-        isLowerable: isMinimumLowerable(cabang),
-        message: minimumMessageOf(cabang),
-      })}
-      prizesOf={(cabang) => (
-        <CabangPrizes
-          competitionId={competitionId}
-          expectedUserId={expectedUserId}
-          cabang={cabang}
-          isOnlyCabang={values.length === 1}
-          savePrizesFirstLine={wording.savePrizesFirstLine}
-          onLockReasonChange={reportPrizeLockReason}
-        />
-      )}
-      prizeLockReasonOf={(cabang) =>
-        cabang.id === null ? null : (prizeLockReasons[cabang.id] ?? null)
-      }
-    />
+    <>
+      {isReadingLatest ? (
+        <p className="muted-copy" role="status">
+          {wordsIn(COMPETITION_SECTION_WORDS, language).loading}
+        </p>
+      ) : null}
+      {latestReadFailed ? (
+        <Feedback tone="error">{describePartLoadFailure("cabang", language)}</Feedback>
+      ) : null}
+      <HostedCabangSection
+        cabang={values}
+        errors={errors}
+        locked={locked}
+        onCabangChange={changeCabang}
+        onAdd={() => changeStructure([...values, emptyHostedCabang()])}
+        onRemove={(position) => changeStructure(values.filter((_, at) => at !== position))}
+        minimumOf={(cabang) => ({
+          isLowerable: isMinimumLowerable(cabang),
+          message: minimumMessageOf(cabang),
+        })}
+        prizesOf={(cabang) => (
+          <CabangPrizes
+            competitionId={competitionId}
+            expectedUserId={expectedUserId}
+            cabang={cabang}
+            isOnlyCabang={values.length === 1}
+            savePrizesFirstLine={wording.savePrizesFirstLine}
+            onLockReasonChange={reportPrizeLockReason}
+          />
+        )}
+        prizeLockReasonOf={(cabang) =>
+          cabang.id === null ? null : (prizeLockReasons[cabang.id] ?? null)
+        }
+      />
+    </>
   );
 };

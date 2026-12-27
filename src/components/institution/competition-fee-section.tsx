@@ -7,46 +7,22 @@ import { useWords } from "@/components/language/use-words";
 import { Feedback, FormInputWithUnit, FormLabel, InfoHint, Skeleton } from "@/components/ui";
 import {
   describePartLoadFailure,
+  useColleagueRefusal,
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
+import { readColleagueChange } from "@/components/institution/competition-colleague-change";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 
-type FeeState = { pricing: { paymentWindowDays: number } };
+type FeeState = { editedAt: string | null; pricing: { paymentWindowDays: number } };
 
 type LoadFailure = { code: string | null };
-
-// Moves the payment window alone. The fee route's PATCH reads nothing else, so no price travels here.
-const sendPaymentWindow = async (
-  expectedUserId: string,
-  base: string,
-  windowDays: string,
-  language: AppLanguage,
-): Promise<CompetitionPartSaveResult> => {
-  const words = wordsIn(BRANCH_EDITOR_WORDS, language);
-  try {
-    const response = await sessionFetch(expectedUserId, base, {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ paymentWindowDays: Number.parseInt(windowDays, 10) }),
-    });
-    if (!response.ok) {
-      const code = await readErrorCode(response);
-      return {
-        ok: false,
-        errorMessage: errorMessageFor(code, words.feeSaveRefusals, words.feeSaveFallback),
-      };
-    }
-    return { ok: true };
-  } catch {
-    return { ok: false, errorMessage: words.feeNetworkFailed };
-  }
-};
 
 const FeeSectionNotice = ({ code }: { code: string | null }) => {
   const language = useLanguage();
@@ -152,17 +128,20 @@ export function CompetitionFeeSection({
   const base = `/api/v1/competitions/${encodeURIComponent(competitionId)}/fee`;
   const categoriesUrl = `/api/v1/competitions/${encodeURIComponent(competitionId)}/categories`;
 
-  const loadFee = useCallback(async () => {
+  // When the stored window was last edited, as of the read that filled the field.
+  const [editedAt, setEditedAt] = useState<string | null>(null);
+
+  const loadFee = useCallback(async (): Promise<boolean> => {
     let response: Response;
     try {
       response = await fetch(base, { credentials: "include" });
     } catch {
       setLoadFailure({ code: null });
-      return;
+      return false;
     }
     if (!response.ok) {
       setLoadFailure(await readFailureOf(response));
-      return;
+      return false;
     }
 
     let data: FeeState;
@@ -170,12 +149,14 @@ export function CompetitionFeeSection({
       data = (await response.json()) as FeeState;
     } catch {
       setLoadFailure({ code: null });
-      return;
+      return false;
     }
     const loadedWindowDays = String(data.pricing.paymentWindowDays);
     setState(data);
     setWindowDays(loadedWindowDays);
     setSavedWindowDays(loadedWindowDays);
+    setEditedAt(data.editedAt);
+    return true;
   }, [base]);
 
   const loadCabang = useCallback(async () => {
@@ -210,13 +191,45 @@ export function CompetitionFeeSection({
 
   const isDirty = cabangArePaid === true && windowDays !== savedWindowDays;
 
-  const saveWindow = async (): Promise<CompetitionPartSaveResult> => {
-    const result = await sendPaymentWindow(expectedUserId, base, windowDays, language);
-    if (!result.ok) return result;
-    // The answer holds no value, so the sent one is the saved one and the field is left as typed.
-    setSavedWindowDays(windowDays);
-    return result;
+  const { isReadingLatest, latestReadFailed, refusedForColleague } = useColleagueRefusal(loadFee);
+
+  // Moves the payment window alone. The fee route's PATCH reads nothing else, so no price travels
+  // here.
+  const sendWindow = async (
+    sentDays: string,
+    seenEditedAt: string | null,
+  ): Promise<CompetitionPartSaveResult> => {
+    try {
+      const response = await sessionFetch(expectedUserId, base, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          paymentWindowDays: Number.parseInt(sentDays, 10),
+          seenEditedAt,
+        }),
+      });
+      if (!response.ok) {
+        const colleagueChange = await readColleagueChange(response);
+        if (colleagueChange !== null) {
+          return refusedForColleague(words.feeSaveFallback, colleagueChange, (refusedEditedAt) =>
+            sendWindow(sentDays, refusedEditedAt),
+          );
+        }
+        const code = await readErrorCode(response);
+        return {
+          ok: false,
+          errorMessage: errorMessageFor(code, words.feeSaveRefusals, words.feeSaveFallback),
+        };
+      }
+      // The answer holds no value, so the sent one is the saved one and the field is left as typed.
+      setSavedWindowDays(sentDays);
+      return { ok: true };
+    } catch {
+      return { ok: false, errorMessage: words.feeNetworkFailed };
+    }
   };
+
+  const saveWindow = () => sendWindow(windowDays, editedAt);
 
   useCompetitionEditorPart("fee", isDirty, saveWindow);
 
@@ -256,10 +269,20 @@ export function CompetitionFeeSection({
   }
 
   return (
-    <WindowOnlyFeeFields
-      windowDays={windowDays}
-      onWindowDaysChange={setWindowDays}
-      note={isOnlyCabang ? words.paymentWindowNoteOfOnly : words.paymentWindowNoteOfSeveral}
-    />
+    <>
+      {isReadingLatest ? (
+        <p className="muted-copy" role="status">
+          {wordsIn(COMPETITION_SECTION_WORDS, language).loading}
+        </p>
+      ) : null}
+      {latestReadFailed ? (
+        <Feedback tone="error">{describePartLoadFailure("fee", language)}</Feedback>
+      ) : null}
+      <WindowOnlyFeeFields
+        windowDays={windowDays}
+        onWindowDaysChange={setWindowDays}
+        note={isOnlyCabang ? words.paymentWindowNoteOfOnly : words.paymentWindowNoteOfSeveral}
+      />
+    </>
   );
 }

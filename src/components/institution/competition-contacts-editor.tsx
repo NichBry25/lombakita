@@ -11,9 +11,11 @@ import {
 } from "@/components/competitions/contact-rows-editor";
 import {
   describePartLoadFailure,
+  useColleagueRefusal,
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
+import { readColleagueChange } from "@/components/institution/competition-colleague-change";
 import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
 import {
   formatContactPhone,
@@ -27,6 +29,7 @@ import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-sect
 import { sessionFetch } from "@/lib/session/session-fetch";
 
 type ContactsLoad = {
+  editedAt: string | null;
   contacts: CompetitionContactView[];
   isDraft: boolean;
   suggestion: { mobileNumber: string | null } | null;
@@ -148,17 +151,23 @@ export const CompetitionContactsEditor = ({
     setErrors({});
   }, []);
 
-  const loadContacts = useCallback(async () => {
+  // When the stored list was last edited, as of the read that filled the rows.
+  const [editedAt, setEditedAt] = useState<string | null>(null);
+
+  const loadContacts = useCallback(async (): Promise<boolean> => {
     setIsLoading(true);
     try {
       const response = await fetch(contactsUrl, { cache: "no-store", credentials: "include" });
-      if (!response.ok) return;
+      if (!response.ok) return false;
       const loaded = (await response.json()) as ContactsLoad;
       setIsDraft(loaded.isDraft);
       showRows(initialRowsOf(loaded));
+      setEditedAt(loaded.editedAt);
       setHasLoaded(true);
+      return true;
     } catch {
-      // The failure shows in place of the fields, below.
+      // The failure shows below.
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -193,15 +202,25 @@ export const CompetitionContactsEditor = ({
     setErrors({});
   };
 
-  const saveContacts = async (): Promise<CompetitionPartSaveResult> => {
-    const sentRows = rows;
+  const { latestReadFailed, refusedForColleague } = useColleagueRefusal(loadContacts);
+
+  const sendContacts = async (
+    sentRows: ContactRowValues[],
+    seenEditedAt: string | null,
+  ): Promise<CompetitionPartSaveResult> => {
     try {
       const response = await sessionFetch(expectedUserId, contactsUrl, {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ contacts: sentRows }),
+        body: JSON.stringify({ contacts: sentRows, seenEditedAt }),
       });
       if (!response.ok) {
+        const colleagueChange = await readColleagueChange(response);
+        if (colleagueChange !== null) {
+          return refusedForColleague(words.saveFallback, colleagueChange, (refusedEditedAt) =>
+            sendContacts(sentRows, refusedEditedAt),
+          );
+        }
         const refusal = await readRefusal(response, sentRows, language);
         setErrors(refusal.fieldErrors);
         return { ok: false, errorMessage: refusal.message };
@@ -216,6 +235,8 @@ export const CompetitionContactsEditor = ({
       return { ok: false, errorMessage: words.networkFailed };
     }
   };
+
+  const saveContacts = () => sendContacts(rows, editedAt);
 
   useCompetitionEditorPart("contact", isDirty, saveContacts, words.partLabel);
 
@@ -238,6 +259,10 @@ export const CompetitionContactsEditor = ({
           />
         ) : null}
       </div>
+
+      {latestReadFailed ? (
+        <Feedback tone="error">{describePartLoadFailure("contact", language)}</Feedback>
+      ) : null}
 
       {isLoading ? (
         <p className="muted-copy">{sectionWords.loading}</p>

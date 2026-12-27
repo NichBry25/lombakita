@@ -6,8 +6,10 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useState,
   type ReactNode,
 } from "react";
+import type { ColleagueChange } from "@/components/institution/competition-colleague-change";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
@@ -33,7 +35,45 @@ export const describePartLoadFailure = (
   return words.partLoadFailed(words.partLabels[key]);
 };
 
-export type CompetitionPartSaveResult = { ok: true } | { ok: false; errorMessage: string };
+export type CompetitionPartSaveResult =
+  | { ok: true }
+  | { ok: false; errorMessage: string; colleagueChange?: PartColleagueChange };
+
+export type PartColleagueChange = ColleagueChange & {
+  // Sends the same body again with the time of the refusal.
+  saveMine: () => Promise<CompetitionPartSaveResult>;
+  // Reads the part again in place, over what is typed in it.
+  readLatest: () => Promise<void>;
+};
+
+/**
+ * What a part needs to answer a save refused for a colleague's change. `readAgain` replaces what is
+ * typed with what is stored, resolves to false when it cannot, and never throws.
+ */
+export const useColleagueRefusal = (readAgain: () => Promise<boolean>) => {
+  const [isReadingLatest, setIsReadingLatest] = useState(false);
+  const [latestReadFailed, setLatestReadFailed] = useState(false);
+
+  const readLatest = async () => {
+    setIsReadingLatest(true);
+    setLatestReadFailed(false);
+    const wasRead = await readAgain();
+    setIsReadingLatest(false);
+    setLatestReadFailed(!wasRead);
+  };
+
+  const refusedForColleague = (
+    errorMessage: string,
+    change: ColleagueChange,
+    saveAgain: (seenEditedAt: string) => Promise<CompetitionPartSaveResult>,
+  ): CompetitionPartSaveResult => {
+    setLatestReadFailed(false);
+    const saveMine = () => saveAgain(change.editedAt);
+    return { ok: false, errorMessage, colleagueChange: { ...change, saveMine, readLatest } };
+  };
+
+  return { isReadingLatest, latestReadFailed, refusedForColleague };
+};
 
 export type CompetitionEditorPart = {
   isDirty: boolean;

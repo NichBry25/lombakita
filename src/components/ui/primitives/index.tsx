@@ -1,6 +1,7 @@
 "use client";
 
 export {
+  useIsModalOpen,
   useModal,
   useModalFailureClear,
   useModalMainActionDisabled,

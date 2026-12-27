@@ -230,6 +230,17 @@ export function useModalFailureClear(): ModalContextValue["clearFailureMessage"]
   return ctx.clearFailureMessage;
 }
 
+// For a page that holds work or a second pop-up back while one is open.
+export function useIsModalOpen(): boolean {
+  const ctx = useContext(ModalContext);
+  if (!ctx) {
+    throw new Error(
+      "useIsModalOpen must be used inside <ModalProvider> (part of <UIPrimitivesProvider>)",
+    );
+  }
+  return ctx.config !== null;
+}
+
 export function useModalState(): ModalContextValue {
   const ctx = useContext(ModalContext);
   if (!ctx) {

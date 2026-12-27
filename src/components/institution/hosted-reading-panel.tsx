@@ -49,6 +49,13 @@ import {
   toHostedCategoriesRequestBody,
   type HostedCabangValues,
 } from "@/components/institution/competition-cabang-values";
+import {
+  changedPartNameOf,
+  colleagueChangeTextOf,
+  readColleagueChange,
+  type ColleagueChange,
+} from "@/components/institution/competition-colleague-change";
+import { describePartLoadFailure } from "@/components/institution/competition-editor-parts";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import {
   formatContactPhone,
@@ -318,7 +325,20 @@ const saveRefusalTextOf = async (
 };
 
 // The note of a saved part is a line to show after its success, for what the save left out.
-type PartResult = { ok: true; note?: string } | { ok: false; message: string };
+// `refusedEditedAt` is the time of a colleague's change, which the next press sends.
+type PartResult =
+  | { ok: true; note?: string }
+  | { ok: false; message: string; refusedEditedAt?: string };
+
+const refusedForColleague = (
+  change: ColleagueChange,
+  reportedLabel: string,
+  language: AppLanguage,
+): PartResult => {
+  const partName = changedPartNameOf(change.part, reportedLabel, language);
+  const { body } = colleagueChangeTextOf(change, partName, language);
+  return { ok: false, message: body, refusedEditedAt: change.editedAt };
+};
 
 type TickedChoices = {
   proposal: HostedProposal;
@@ -354,24 +374,40 @@ const tickedContactsOf = (choices: TickedChoices): HostedProposal["contacts"] =>
 
 type SaveRoute = { expectedUserId: string; competitionId: string };
 
+type SavedPart = "competition" | "cabang" | "contacts";
+
+// What the presses of one reading's pop-up share: the time each part was last seen at, and the
+// part a colleague's change stopped at, before which nothing is sent again.
+type SaveProgress = {
+  seenEditedAt: Record<SavedPart, string | null>;
+  startAt: number;
+};
+
 const saveCompetitionFields = async (
   route: SaveRoute,
   body: Record<string, string>,
+  seenEditedAt: string | null,
   language: AppLanguage,
 ): Promise<PartResult> => {
   const response = await sessionFetch(
     route.expectedUserId,
     `${READING_API_BASE_PATH}/${encodeURIComponent(route.competitionId)}`,
-    jsonRequest("PATCH", body),
+    jsonRequest("PATCH", { ...body, seenEditedAt }),
   );
   if (response.ok) return { ok: true };
+  const colleagueChange = await readColleagueChange(response);
+  if (colleagueChange !== null) return refusedForColleague(colleagueChange, "", language);
   const fallback = wordsIn(COMPETITION_EDITOR_WORDS, language).saveFailed;
   return { ok: false, message: await saveRefusalTextOf(response, fallback, language) };
 };
 
-type CategoriesAnswer = { categories: HostedCategoryResponse[]; locked: boolean };
+type CategoriesAnswer = {
+  editedAt: string | null;
+  categories: HostedCategoryResponse[];
+  locked: boolean;
+};
 
-const loadCategories = async (competitionId: string): Promise<HostedCategoryResponse[] | null> => {
+const loadCategories = async (competitionId: string): Promise<CategoriesAnswer | null> => {
   const response = await fetch(
     `${READING_API_BASE_PATH}/${encodeURIComponent(competitionId)}/categories`,
     {
@@ -380,7 +416,7 @@ const loadCategories = async (competitionId: string): Promise<HostedCategoryResp
     },
   );
   if (!response.ok) return null;
-  return ((await response.json()) as CategoriesAnswer).categories;
+  return (await response.json()) as CategoriesAnswer;
 };
 
 // The editor's cabang list after the ticked fields: the first group fills the one existing cabang
@@ -408,23 +444,33 @@ const cabangListAfter = (
 const saveCabangFields = async (
   route: SaveRoute,
   choices: TickedChoices,
+  seenEditedAt: string | null,
   language: AppLanguage,
 ): Promise<PartResult> => {
-  const fallback = wordsIn(BRANCH_EDITOR_WORDS, language).several.saveFallback;
+  const words = wordsIn(BRANCH_EDITOR_WORDS, language);
+  const fallback = words.several.saveFallback;
   const stored = await loadCategories(route.competitionId);
   if (stored === null) return { ok: false, message: fallback };
-  const next = cabangListAfter(stored.map(fromHostedCategoryResponse), choices, language);
+  const existing = stored.categories.map(fromHostedCategoryResponse);
+  const next = cabangListAfter(existing, choices, language);
   const response = await sessionFetch(
     route.expectedUserId,
     `${READING_API_BASE_PATH}/${encodeURIComponent(route.competitionId)}/categories`,
-    jsonRequest("PUT", toHostedCategoriesRequestBody(next)),
+    jsonRequest("PUT", { ...toHostedCategoriesRequestBody(next), seenEditedAt }),
   );
   if (response.ok) return { ok: true };
+  const colleagueChange = await readColleagueChange(response);
+  if (colleagueChange !== null) {
+    const { partLabel } = existing.length === 1 ? words.only : words.several;
+    return refusedForColleague(colleagueChange, partLabel, language);
+  }
   const refusal = await toRefusal(response, fallback, undefined, language);
   return { ok: false, message: refusal.message };
 };
 
-const loadContacts = async (competitionId: string): Promise<CompetitionContactView[] | null> => {
+type ContactsAnswer = { editedAt: string | null; contacts: CompetitionContactView[] };
+
+const loadContacts = async (competitionId: string): Promise<ContactsAnswer | null> => {
   const response = await fetch(
     `${READING_API_BASE_PATH}/${encodeURIComponent(competitionId)}/contacts`,
     {
@@ -433,7 +479,7 @@ const loadContacts = async (competitionId: string): Promise<CompetitionContactVi
     },
   );
   if (!response.ok) return null;
-  return ((await response.json()) as { contacts: CompetitionContactView[] }).contacts;
+  return (await response.json()) as ContactsAnswer;
 };
 
 const contactsNotAddedNoteOf = (count: number, language: AppLanguage): string =>
@@ -442,11 +488,13 @@ const contactsNotAddedNoteOf = (count: number, language: AppLanguage): string =>
 const saveContacts = async (
   route: SaveRoute,
   choices: TickedChoices,
+  seenEditedAt: string | null,
   language: AppLanguage,
 ): Promise<PartResult> => {
   const fallback = wordsIn(COMPETITION_SECTION_WORDS, language).contacts.saveFallback;
-  const saved = await loadContacts(route.competitionId);
-  if (saved === null) return { ok: false, message: fallback };
+  const answer = await loadContacts(route.competitionId);
+  if (answer === null) return { ok: false, message: fallback };
+  const saved = answer.contacts;
   const savedNumbers = new Set(saved.map((contact) => contact.phone));
   const ticked = tickedContactsOf(choices);
   const newContacts = ticked.filter((contact) => !savedNumbers.has(contact.phone));
@@ -463,9 +511,11 @@ const saveContacts = async (
   const response = await sessionFetch(
     route.expectedUserId,
     `${READING_API_BASE_PATH}/${encodeURIComponent(route.competitionId)}/contacts`,
-    jsonRequest("PUT", { contacts: rows }),
+    jsonRequest("PUT", { contacts: rows, seenEditedAt }),
   );
   if (response.ok) return { ok: true, note };
+  const colleagueChange = await readColleagueChange(response);
+  if (colleagueChange !== null) return refusedForColleague(colleagueChange, "", language);
   return { ok: false, message: await saveRefusalTextOf(response, fallback, language) };
 };
 
@@ -473,6 +523,7 @@ type ReadingOpen = {
   result: HostedReadingResult;
   // The cabang the draft held when the reading arrived, to offer filling the only one.
   storedCabangCount: number;
+  progress: SaveProgress;
 };
 
 type HostedReadingPanelProps = {
@@ -484,6 +535,8 @@ type HostedReadingPanelProps = {
   // Frozen, or a host check is pending: the reader stays visible and cannot start.
   isReadOnly: boolean;
   currentValues: HostedCurrentValues;
+  // When the main fields behind `currentValues` were last edited.
+  mainEditedAt: string | null;
   onSaved: () => void;
   // The posters, drawn first in the section because the reading reads them too.
   posterPart?: ReactNode;
@@ -499,6 +552,7 @@ export function HostedReadingPanel({
   startsOpen,
   isReadOnly,
   currentValues,
+  mainEditedAt,
   onSaved,
   posterPart,
 }: HostedReadingPanelProps) {
@@ -538,7 +592,8 @@ export function HostedReadingPanel({
   };
 
   // Competition, then cabang, then contacts, stopping at the first refusal, which the pop-up shows.
-  // A part with nothing ticked is skipped.
+  // A part with nothing ticked is skipped. After a colleague's change the next press starts at the
+  // refused part.
   const saveTicked = async (
     reading: ReadingOpen,
     unticked: Record<string, boolean>,
@@ -555,29 +610,45 @@ export function HostedReadingPanel({
     const cabangIsTicked =
       !isPublished &&
       choices.proposal.cabang.some((_, at) => tickedCabangFieldsOf(choices, at, language).size > 0);
-    const parts: Array<{ isTicked: boolean; saved: string; save: () => Promise<PartResult> }> = [
+    const { progress } = reading;
+    const parts: Array<{
+      key: SavedPart;
+      isTicked: boolean;
+      saved: string;
+      save: (seenEditedAt: string | null) => Promise<PartResult>;
+    }> = [
       {
+        key: "competition",
         isTicked: Object.keys(competitionBody).length > 0,
         saved: words.competitionSaved,
-        save: () => saveCompetitionFields(saveRoute, competitionBody, language),
+        save: (seenEditedAt) =>
+          saveCompetitionFields(saveRoute, competitionBody, seenEditedAt, language),
       },
       {
+        key: "cabang",
         isTicked: cabangIsTicked,
         saved: words.branchSaved,
-        save: () => saveCabangFields(saveRoute, choices, language),
+        save: (seenEditedAt) => saveCabangFields(saveRoute, choices, seenEditedAt, language),
       },
       {
+        key: "contacts",
         isTicked: tickedContactsOf(choices).length > 0,
         saved: words.contactsSaved,
-        save: () => saveContacts(saveRoute, choices, language),
+        save: (seenEditedAt) => saveContacts(saveRoute, choices, seenEditedAt, language),
       },
     ];
     let savedAnything = false;
     try {
-      for (const part of parts) {
-        if (!part.isTicked) continue;
-        const result = await part.save();
-        if (!result.ok) return { ok: false, message: result.message };
+      for (const [position, part] of parts.entries()) {
+        if (!part.isTicked || position < progress.startAt) continue;
+        const result = await part.save(progress.seenEditedAt[part.key]);
+        if (!result.ok) {
+          if (result.refusedEditedAt !== undefined) {
+            progress.seenEditedAt[part.key] = result.refusedEditedAt;
+            progress.startAt = position;
+          }
+          return { ok: false, message: result.message };
+        }
         addToast({ type: "success", message: part.saved });
         if (result.note !== undefined) addToast({ type: "info", message: result.note });
         savedAnything = true;
@@ -604,9 +675,29 @@ export function HostedReadingPanel({
       addToast({ type: "info", message: words.nothingFound });
       return;
     }
-    const stored = offersCabang ? await loadCategories(competitionId) : null;
-    const storedCabangCount = stored?.length ?? 0;
-    const reading: ReadingOpen = { result, storedCabangCount };
+    // The reads give the time of each part the pop-up may save. Without one it does not open,
+    // because a save could then replace a colleague's change unasked.
+    const storedCabang = offersCabang ? await loadCategories(competitionId) : null;
+    if (offersCabang && storedCabang === null) {
+      setRefusal(describePartLoadFailure("cabang", language));
+      return;
+    }
+    const offersContacts = proposal.contacts.length > 0;
+    const storedContacts = offersContacts ? await loadContacts(competitionId) : null;
+    if (offersContacts && storedContacts === null) {
+      setRefusal(describePartLoadFailure("contact", language));
+      return;
+    }
+    const storedCabangCount = storedCabang?.categories.length ?? 0;
+    const progress: SaveProgress = {
+      seenEditedAt: {
+        competition: mainEditedAt,
+        cabang: storedCabang?.editedAt ?? null,
+        contacts: storedContacts?.editedAt ?? null,
+      },
+      startAt: 0,
+    };
+    const reading: ReadingOpen = { result, storedCabangCount, progress };
     const pages = resultPagesOf(reading, isPublished, currentValues, language);
     readingNumber.current += 1;
     openModal({

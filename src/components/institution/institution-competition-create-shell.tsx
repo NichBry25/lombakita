@@ -28,6 +28,10 @@ import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-co
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
 import { getCompetitionStepHref } from "@/components/institution/competition-steps";
 import {
+  colleagueNameOf,
+  readColleagueChange,
+} from "@/components/institution/competition-colleague-change";
+import {
   CompetitionTopicsEditor,
   saveCompetitionTopics,
 } from "@/components/institution/competition-topics-editor";
@@ -62,6 +66,9 @@ const extractErrorMessage = async (response: Response, language: AppLanguage): P
 };
 
 type CreatedCompetition = { id: string; slug: string };
+
+// A draft a colleague changed before this screen's later fields reached it.
+type SavedDraft = CreatedCompetition & { wasChangedByColleague?: boolean };
 
 // What this screen holds for the draft, compared with what the draft holds before its page opens.
 type StartScreenFields = {
@@ -121,6 +128,21 @@ const hrefOfDestination = (
 
 const COMPETITION_API_BASE_PATH = "/api/v1/competitions";
 const TITLE_MIN_LENGTH = 5;
+
+// Null when it cannot be read.
+const readDraftSlug = async (competitionId: string): Promise<string | null> => {
+  try {
+    const response = await fetch(
+      `${COMPETITION_API_BASE_PATH}/${encodeURIComponent(competitionId)}`,
+      { cache: "no-store", credentials: "include" },
+    );
+    if (!response.ok) return null;
+    const data = (await response.json()) as { competition: CreatedCompetition };
+    return data.competition.slug;
+  } catch {
+    return null;
+  }
+};
 
 export const InstitutionCompetitionCreateShell = ({
   institutionSlug,
@@ -217,11 +239,12 @@ export const InstitutionCompetitionCreateShell = ({
   });
 
   // Sends the text fields changed since the draft was made, and returns the draft as stored, or
-  // null when the server refused and its toast is shown.
+  // null when the server refused and its toast is shown. A colleague's change is not replaced: the
+  // draft comes back marked, under the address it has now.
   const sendChangedTextFields = async (
     draft: CreatedCompetition,
     changed: Record<string, string>,
-  ): Promise<CreatedCompetition | null> => {
+  ): Promise<SavedDraft | null> => {
     if (Object.keys(changed).length === 0) return draft;
     let response: Response;
     try {
@@ -231,7 +254,8 @@ export const InstitutionCompetitionCreateShell = ({
         {
           method: "PATCH",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(changed),
+          // This screen has read no time, so any edit of a colleague counts as unseen.
+          body: JSON.stringify({ ...changed, seenEditedAt: null }),
         },
       );
     } catch {
@@ -239,6 +263,15 @@ export const InstitutionCompetitionCreateShell = ({
       return null;
     }
     if (!response.ok) {
+      const colleagueChange = await readColleagueChange(response);
+      if (colleagueChange !== null) {
+        const colleagueName = colleagueNameOf(colleagueChange, language);
+        const message = editorWords.changedByOther.draftChanged(colleagueName);
+        addToast({ type: "error", message });
+        // The change may have moved the draft's address.
+        const currentSlug = await readDraftSlug(draft.id);
+        return { id: draft.id, slug: currentSlug ?? draft.slug, wasChangedByColleague: true };
+      }
       addToast({ type: "error", message: await extractErrorMessage(response, language) });
       return null;
     }
@@ -248,9 +281,7 @@ export const InstitutionCompetitionCreateShell = ({
 
   // A draft made by a poster whose upload failed leaves this screen open, so what is typed after
   // it reaches the draft here, before the draft's own page opens.
-  const saveChangesToDraft = async (
-    draft: CreatedCompetition,
-  ): Promise<CreatedCompetition | null> => {
+  const saveChangesToDraft = async (draft: CreatedCompetition): Promise<SavedDraft | null> => {
     const sent = draftFieldsRef.current;
     if (sent === null) return draft;
     const now = startScreenFields();
@@ -262,7 +293,7 @@ export const InstitutionCompetitionCreateShell = ({
       return null;
     }
     const saved = await sendChangedTextFields(draft, changed);
-    if (saved === null) return null;
+    if (saved === null || saved.wasChangedByColleague) return saved;
     if (topicsChanged) {
       const result = await saveCompetitionTopics(expectedUserId, draft.id, now.topics, language);
       if (!result.ok) {
@@ -285,7 +316,10 @@ export const InstitutionCompetitionCreateShell = ({
       setPendingDestination(null);
       return false;
     }
-    router.replace(hrefOfDestination(institutionSlug, saved.slug, destination));
+    const href = saved.wasChangedByColleague
+      ? getCompetitionStepHref(institutionSlug, saved.slug, 1)
+      : hrefOfDestination(institutionSlug, saved.slug, destination);
+    router.replace(href);
     return true;
   };
 
