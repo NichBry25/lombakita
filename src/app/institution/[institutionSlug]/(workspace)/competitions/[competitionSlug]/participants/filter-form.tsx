@@ -24,6 +24,8 @@ type FilterValues = {
 type Props = FilterValues & {
   path: string;
   cabangIsPaid: boolean;
+  // The Dokumen and Catatan filters, which a host who holds an entry does not get.
+  offersJudgingFilters: boolean;
 };
 
 const PARAMETER_NAMES: ReadonlyArray<readonly [keyof FilterValues, string]> = [
@@ -55,6 +57,7 @@ export function ParticipantsFilterForm({
   reviewStatus,
   rows,
   cabangIsPaid,
+  offersJudgingFilters,
 }: Props) {
   const router = useRouter();
   const words = useWords(PARTICIPANT_LIST_WORDS);
@@ -148,24 +151,28 @@ export function ParticipantsFilterForm({
             ]}
           />
         ) : null}
-        <FilterDropdown
-          label={words.documentsName}
-          value={documents}
-          onChange={(value) => push({ documents: value })}
-          options={[
-            { value: "all", label: words.allFilter },
-            { value: "missing", label: words.missingDocumentsFilter },
-          ]}
-        />
-        <FilterDropdown
-          label={words.notesName}
-          value={reviewStatus}
-          onChange={(value) => push({ reviewStatus: value })}
-          options={[
-            { value: "all", label: words.allFilter },
-            ...REVIEW_STATUS_ORDER.map((value) => ({ value, label: reviewStatuses[value] })),
-          ]}
-        />
+        {offersJudgingFilters ? (
+          <>
+            <FilterDropdown
+              label={words.documentsName}
+              value={documents}
+              onChange={(value) => push({ documents: value })}
+              options={[
+                { value: "all", label: words.allFilter },
+                { value: "missing", label: words.missingDocumentsFilter },
+              ]}
+            />
+            <FilterDropdown
+              label={words.notesName}
+              value={reviewStatus}
+              onChange={(value) => push({ reviewStatus: value })}
+              options={[
+                { value: "all", label: words.allFilter },
+                ...REVIEW_STATUS_ORDER.map((value) => ({ value, label: reviewStatuses[value] })),
+              ]}
+            />
+          </>
+        ) : null}
       </SideScrollRow>
     </div>
   );

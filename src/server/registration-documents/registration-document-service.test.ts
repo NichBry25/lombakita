@@ -4,6 +4,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn(() => ({})) }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
+// The actor of these tests holds no entry. The mocked database answers no read of one.
+vi.mock("@/server/participants/competition-entry-reads", () => ({
+  assertHostHoldsNoEntry: vi.fn(async () => undefined),
+}));
 vi.mock("@/server/async/enqueue", () => ({
   enqueueRegistrationDocumentRequested: vi.fn(() => Promise.resolve({ accepted: true })),
   enqueueRegistrationDocumentReviewed: vi.fn(() => Promise.resolve({ accepted: true })),

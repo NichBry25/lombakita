@@ -16,6 +16,7 @@ import {
   listUserInstitutionMemberships,
   type UserInstitutionMembership,
 } from "@/server/institution-workspace/institution-service";
+import { listCompetitionIdsWithEntry } from "@/server/participants/competition-entry-reads";
 
 // Where a draft stands with staff: its check is still open, or its newest decision turned it down.
 export type DraftStaffCheck = "pending" | "turned_down";
@@ -55,6 +56,8 @@ export type HostDashboardLomba = {
   submittedDocumentCount: number;
   newestSubmittedDocumentAt: Date | null;
   staffCheck: DraftStaffCheck | null;
+  // The account holds an entry in this lomba, so it judges none of its participants (DEC-0287).
+  hostHoldsEntry: boolean;
   // The cabang of a lomba that has two or more, in their order. Empty for a lomba of one cabang.
   cabang: HostDashboardCabang[];
 };
@@ -371,13 +374,15 @@ export const readHostDashboard = async (
 
   const lombaIds = rows.map((row) => row.id);
   const draftIds = rows.filter((row) => row.status === "draft").map((row) => row.id);
-  const [participants, proofs, documents, staffCheckByDraft, cabangByLomba] = await Promise.all([
-    tallyParticipants(db, lombaIds),
-    tallyAwaitingProofs(db, lombaIds),
-    tallySubmittedDocuments(db, lombaIds),
-    readStaffCheckOfDrafts(db, draftIds),
-    readCabangByLomba(db, lombaIds),
-  ]);
+  const [participants, proofs, documents, staffCheckByDraft, cabangByLomba, lombaIdsWithEntry] =
+    await Promise.all([
+      tallyParticipants(db, lombaIds),
+      tallyAwaitingProofs(db, lombaIds),
+      tallySubmittedDocuments(db, lombaIds),
+      readStaffCheckOfDrafts(db, draftIds),
+      readCabangByLomba(db, lombaIds),
+      listCompetitionIdsWithEntry(db, userId, lombaIds),
+    ]);
   const participantsByLomba = tallyByLomba(participants);
   const proofsByLomba = tallyByLomba(proofs);
   const documentsByLomba = tallyByLomba(documents);
@@ -396,6 +401,7 @@ export const readHostDashboard = async (
       submittedDocumentCount: documentTally.count,
       newestSubmittedDocumentAt: documentTally.newestAt,
       staffCheck: staffCheckByDraft.get(row.id) ?? null,
+      hostHoldsEntry: lombaIdsWithEntry.has(row.id),
       cabang: cabangByLomba.get(row.id) ?? [],
     };
   });

@@ -167,7 +167,7 @@ describe("the audit log in English", () => {
 
     await renderPage({ q: "member removed" });
 
-    expect(mockListAuditLogPage.mock.calls[0]?.[1].eventTypesNamedByText).toEqual([
+    expect(mockListAuditLogPage.mock.calls[0]?.[2].eventTypesNamedByText).toEqual([
       "member.removed",
     ]);
   });

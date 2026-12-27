@@ -46,6 +46,7 @@ type AuditLogWords = {
   history: (institutionName: string) => string;
   columns: { event: string; actor: string; summary: string; time: string; actions: string };
   viewData: string;
+  hiddenFromEntrant: string;
   noMatchTitle: string;
   emptyTitle: string;
   noMatchDescription: string;
@@ -119,6 +120,7 @@ export const AUDIT_LOG_WORDS: WordsByLanguage<AuditLogWords> = {
       actions: "Tindakan",
     },
     viewData: "Lihat data",
+    hiddenFromEntrant: "Disembunyikan karena Anda terdaftar di lomba ini.",
     noMatchTitle: "Tidak ada entri yang cocok",
     emptyTitle: "Belum ada entri audit",
     noMatchDescription: "Coba kata kunci lain atau longgarkan filternya.",
@@ -195,6 +197,7 @@ export const AUDIT_LOG_WORDS: WordsByLanguage<AuditLogWords> = {
       actions: "Actions",
     },
     viewData: "View data",
+    hiddenFromEntrant: "Hidden because you are registered for this competition.",
     noMatchTitle: "No matching entries",
     emptyTitle: "No audit entries yet",
     noMatchDescription: "Try another keyword or loosen the filters.",

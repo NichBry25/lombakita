@@ -18,6 +18,11 @@ vi.mock("@/server/db/client", () => ({
   })),
 }));
 
+// The reader of this log holds no entry.
+vi.mock("@/server/participants/competition-entry-reads", () => ({
+  listCompetitionIdsWithEntry: vi.fn(async () => new Set()),
+}));
+
 import { GET } from "./route";
 
 const ownerSession = {
