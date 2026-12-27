@@ -315,9 +315,9 @@ export function RepostReadingPanel({
 
   return (
     <Panel className="repost-reading" role="region" aria-labelledby={headingId}>
-      <h4 id={headingId} ref={headingRef} tabIndex={-1}>
+      <h3 id={headingId} ref={headingRef} tabIndex={-1}>
         {words.postResultHeading}
-      </h4>
+      </h3>
       {hasRowsToTick ? <p className="form-help">{words.keepFilledHint}</p> : null}
       {checkRows.map((row) => (
         <ReadingCheckRowView key={row.key} row={row} />
