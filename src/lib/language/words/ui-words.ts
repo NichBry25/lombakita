@@ -97,6 +97,24 @@ type UiWords = {
     profile: string;
     profileEditor: string;
     savedCompetitions: string;
+    auditLog: string;
+    competitionEditor: string;
+    organizerCompetition: string;
+    participantDetails: string;
+    participants: string;
+    paymentVerification: string;
+    institutionCompetitions: string;
+    competitionForm: string;
+    serviceFees: string;
+    institutionSettings: string;
+    institutionMembers: string;
+    institutionVerification: string;
+    institutionForm: string;
+    organizerDashboard: string;
+    repostForm: string;
+    repost: string;
+    repostList: string;
+    repostClaim: string;
   };
   uploadProgress: {
     barName: string;
@@ -198,6 +216,24 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       profile: "Memuat profil",
       profileEditor: "Memuat editor profil",
       savedCompetitions: "Memuat lomba tersimpan",
+      auditLog: "Memuat log audit",
+      competitionEditor: "Memuat editor lomba",
+      organizerCompetition: "Memuat lomba",
+      participantDetails: "Memuat detail peserta",
+      participants: "Memuat peserta",
+      paymentVerification: "Memuat bukti transfer",
+      institutionCompetitions: "Memuat lomba institusi",
+      competitionForm: "Memuat formulir lomba",
+      serviceFees: "Memuat tagihan biaya layanan",
+      institutionSettings: "Memuat pengaturan institusi",
+      institutionMembers: "Memuat anggota institusi",
+      institutionVerification: "Memuat verifikasi institusi",
+      institutionForm: "Memuat formulir institusi",
+      organizerDashboard: "Memuat dasbor perekrut",
+      repostForm: "Memuat formulir repost",
+      repost: "Memuat repost",
+      repostList: "Memuat repost Anda",
+      repostClaim: "Memuat klaim Anda",
     },
     uploadProgress: {
       barName: "Berkas sedang diunggah",
@@ -289,7 +325,7 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       changePasswordPage: "Loading change password page",
       twoStepEnrolment: "Loading two-step verification setup",
       twoStepChallenge: "Loading two-step verification",
-      candidateDashboard: "Loading candidate dashboard",
+      candidateDashboard: "Loading Candidate Dashboard",
       registration: "Loading registration",
       results: "Loading results",
       registrationForm: "Loading registration form",
@@ -297,6 +333,24 @@ export const UI_WORDS: WordsByLanguage<UiWords> = {
       profile: "Loading profile",
       profileEditor: "Loading profile editor",
       savedCompetitions: "Loading saved competitions",
+      auditLog: "Loading audit log",
+      competitionEditor: "Loading competition editor",
+      organizerCompetition: "Loading competition",
+      participantDetails: "Loading participant details",
+      participants: "Loading participants",
+      paymentVerification: "Loading payment verification",
+      institutionCompetitions: "Loading competitions",
+      competitionForm: "Loading competition form",
+      serviceFees: "Loading recorded service fees",
+      institutionSettings: "Loading institution settings",
+      institutionMembers: "Loading institution members",
+      institutionVerification: "Loading checkmark page",
+      institutionForm: "Loading institution form",
+      organizerDashboard: "Loading Organizer Dashboard",
+      repostForm: "Loading repost form",
+      repost: "Loading repost",
+      repostList: "Loading your reposts",
+      repostClaim: "Loading the claim page",
     },
     uploadProgress: {
       barName: "File is uploading",

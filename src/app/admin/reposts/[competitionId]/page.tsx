@@ -64,11 +64,13 @@ export default async function EditRepostPage({
 
   const detail = await loadDetailOrNotFound(competitionId);
   const { repost } = detail;
-  const workerMark = detail.workerReview === null ? undefined : <FromInstagramBadge />;
+  const workerMark =
+    detail.workerReview === null ? undefined : <FromInstagramBadge language="id" />;
   const workerReviewPart =
     detail.workerReview !== null && repost.status === "draft" ? (
       <WorkerReviewCard
         review={detail.workerReview}
+        language="id"
         sourcePostLink={await readSourcePostLinkOfDraft(repost.id)}
       />
     ) : undefined;
@@ -93,7 +95,7 @@ export default async function EditRepostPage({
             backName="Repost lomba"
             titleMark={workerMark}
           />
-          <RepostLockedNotice message={lockedMessage} listHref={LIST_HREF} />
+          <RepostLockedNotice message={lockedMessage} listHref={LIST_HREF} language="id" />
           {repost.takenDownAt === null ? null : (
             <Card>
               <DetailList rows={takedownRows} />

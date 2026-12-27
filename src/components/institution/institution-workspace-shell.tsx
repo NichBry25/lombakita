@@ -17,39 +17,20 @@ import {
   usePageTransition,
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
-import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { INSTITUTION_FRAME_WORDS } from "@/lib/language/words/institution-frame-words";
+import { ORGANIZER_PUBLIC_WORDS } from "@/lib/language/words/organizer-public-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 // Type-only: importing the enum value would pull the Drizzle schema into the client bundle.
 import type { InstitutionType } from "@/server/db/schema";
 
-const TYPE_OPTIONS = Object.entries(INSTITUTION_TYPE_LABELS).map(([value, label]) => ({
-  value,
-  label,
-}));
-
-const KIND_MISSING_MESSAGE = "Pilih jenis institusi.";
+const typeOptionsOf = (typeNames: Record<InstitutionType, string>) =>
+  Object.entries(typeNames).map(([value, label]) => ({ value, label }));
 
 const USERNAME_CLASH_CODE = "institution_slug_conflicts_with_username";
-
-const USERNAME_CLASH_MESSAGE =
-  "Alamat institusi ini sama dengan username sebuah akun. Ubah nama institusi atau isi slug lain.";
-
-const CREATE_ERROR_COPY: Partial<Record<string, string>> = {
-  recruiter_role_not_verified:
-    "Verifikasi akun penyelenggara Anda terlebih dahulu untuk membuat institusi.",
-  recruiter_tier_insufficient:
-    "Akun Anda belum menjadi penyelenggara terverifikasi. Selesaikan verifikasi penyelenggara untuk dapat membuat institusi.",
-  recruiter_institution_limit_reached: "Satu akun hanya dapat memiliki 3 institusi.",
-  institution_invalid_value: "Periksa nama institusi dan slug lalu coba lagi.",
-  institution_display_name_reserved: "Nama institusi ini tidak dapat digunakan. Pilih nama lain.",
-  institution_slug_reserved: "Slug ini tidak dapat digunakan. Pilih slug lain.",
-  institution_create_blocked_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi Anda tidak dapat membuat institusi baru. Institusi yang sudah Anda kelola tetap ada. Hubungi staf Lombakita lewat halaman Kontak jika ada pertanyaan.",
-  account_deactivated: "Data akun ini sudah dihapus. Tindakan ini tidak tersedia.",
-};
-
-const CREATE_FALLBACK = "Permintaan institusi gagal diproses.";
 
 type CreatedInstitutionResponse = {
   institution: {
@@ -66,6 +47,9 @@ export const InstitutionWorkspaceShell = ({
   returnPath: string | null;
 }) => {
   const router = useRouter();
+  const language = useLanguage();
+  const words = useWords(INSTITUTION_FRAME_WORDS).create;
+  const typeNames = useWords(ORGANIZER_PUBLIC_WORDS).institutionTypes;
   const [displayName, setDisplayName] = useState("");
   const [slug, setSlug] = useState("");
   const [institutionType, setInstitutionType] = useState<InstitutionType | "">("");
@@ -103,7 +87,7 @@ export const InstitutionWorkspaceShell = ({
       return;
     }
     return runAndNavigate(() => createInstitution(institutionType), {
-      message: "Membuat institusi…",
+      message: words.creating,
     });
   };
 
@@ -111,7 +95,7 @@ export const InstitutionWorkspaceShell = ({
   // instead of leaving the user staring at it.
   const createInstitution = async (kind: InstitutionType): Promise<boolean> => {
     if (displayName.trim().length < 2) {
-      addToast({ type: "error", message: "Nama institusi minimal terdiri dari 2 karakter." });
+      addToast({ type: "error", message: words.nameTooShort });
       return false;
     }
 
@@ -140,7 +124,7 @@ export const InstitutionWorkspaceShell = ({
         body: JSON.stringify(payload),
       });
     } catch {
-      addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
+      addToast({ type: "error", message: words.notSent });
       setIsCreating(false);
       return false;
     }
@@ -156,74 +140,73 @@ export const InstitutionWorkspaceShell = ({
       }
       addToast({
         type: "error",
-        message: errorMessageFor(code, CREATE_ERROR_COPY, CREATE_FALLBACK),
+        message: errorMessageFor(code, words.refusals, words.failed),
       });
       return false;
     }
 
     const data = (await response.json()) as CreatedInstitutionResponse;
-    addToast({ type: "success", message: "Institusi berhasil dibuat." });
+    addToast({ type: "success", message: words.created });
     setIsCreating(false);
-    router.replace(returnPath ?? `/institution/${data.institution.slug}`);
+    const nextAddress = returnPath ?? `/institution/${data.institution.slug}`;
+    router.replace(addressInLanguage(language, nextAddress));
     return true;
   };
 
   return (
     <main className="page-shell app-page institution-form-page">
-      <PageHeader
-        title="Buat institusi"
-        description="Isi identitas institusi. Slug bisa dikosongkan, nanti kami buatkan otomatis."
-      />
+      <PageHeader title={words.title} description={words.description} />
 
       <section className="content-section">
         <form ref={formRef} className="stack-md" onSubmit={onSubmit}>
           <div className="form-field">
             <FormLabel htmlFor="institution-display-name" required>
-              Nama institusi
+              {words.nameLabel}
             </FormLabel>
             <FormInput
               id="institution-display-name"
               autoComplete="organization"
               value={displayName}
               onChange={(event) => changeDisplayName(event.target.value)}
-              placeholder="Contoh: Universitas Nusantara"
+              placeholder={words.namePlaceholder}
               required
               aria-invalid={showsUsernameClash}
               aria-describedby={showsUsernameClash ? "institution-display-name-error" : undefined}
             />
             {showsUsernameClash ? (
-              <FormError id="institution-display-name-error">{USERNAME_CLASH_MESSAGE}</FormError>
+              <FormError id="institution-display-name-error">{words.usernameClash}</FormError>
             ) : null}
           </div>
 
           <div className="form-field">
             <FormLabel htmlFor="institution-type" required>
-              Jenis institusi
+              {words.typeLabel}
             </FormLabel>
             <SelectField
               id="institution-type"
-              label="Jenis institusi"
+              label={words.typeLabel}
               required
-              placeholder="Pilih jenis institusi"
+              placeholder={words.typePlaceholder}
               value={institutionType}
               onChange={(value) => setInstitutionType(value as InstitutionType)}
-              options={TYPE_OPTIONS}
+              options={typeOptionsOf(typeNames)}
               aria-invalid={showsKindError}
               aria-describedby={showsKindError ? "institution-type-error" : undefined}
             />
             {showsKindError ? (
-              <FormError id="institution-type-error">{KIND_MISSING_MESSAGE}</FormError>
+              <FormError id="institution-type-error">{words.typeMissing}</FormError>
             ) : null}
             <FormHelp>
-              Pilih Pribadi jika Anda menyelenggarakan atas nama sendiri. Nama dan alamat institusi
-              bisa diubah nanti di pengaturan.{" "}
-              <Link href="/panduan#ruang-kerja">Tentang institusi</Link>
+              {words.typeHelp}{" "}
+              <Link href={addressInLanguage(language, "/panduan#ruang-kerja")}>
+                {words.typeHelpLinkName}
+              </Link>
             </FormHelp>
           </div>
 
           <div className="form-field">
             <FormLabel htmlFor="institution-slug" optional>
-              Slug
+              {words.slugLabel}
             </FormLabel>
             <FormInput
               id="institution-slug"
@@ -240,12 +223,12 @@ export const InstitutionWorkspaceShell = ({
           variant="plain"
           size="back"
           icon="arrow-left"
-          label="Kembali ke Dasbor penyelenggara"
+          label={words.backName}
           onClick={() => router.push("/recruiter-dashboard")}
         />
         <div className="form-action-bar-end">
           <Button type="button" onClick={() => onSubmit()} loading={isCreating}>
-            Buat institusi
+            {words.title}
           </Button>
         </div>
       </FormActionBar>

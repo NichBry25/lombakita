@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useModal, useToast } from "@/components/ui/primitives";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { LocalDate } from "@/components/ui/local-date";
 import {
   Button,
@@ -24,7 +26,6 @@ import {
   UploadProgressBar,
 } from "@/components/ui";
 import {
-  DOCUMENT_TYPE_LABELS,
   REQUIRED_DOCUMENTS_BY_TYPE,
   VERIFICATION_FILE_ACCEPT_ATTRIBUTE,
   VERIFICATION_FILE_MAX_BYTES,
@@ -36,15 +37,16 @@ import type {
 } from "@/server/institution-verification/tick-service";
 import type { TickPath } from "@/server/institution-verification/tick-transition";
 import type { InstitutionType } from "@/server/db/schema";
-import { INSTITUTION_TYPE_LABELS } from "@/lib/institutions/type-labels";
-import { VERIFICATION_REFUSAL_COPY } from "@/lib/institutions/verification-refusal-copy";
 import { formatDisplayToken } from "@/lib/text/capitalize";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
 import {
-  EMPTY_FILE_MESSAGE,
-  errorMessageFor,
-  NETWORK_ERROR_MESSAGE,
-  RELOAD_THEN_UPLOAD_MESSAGE,
-} from "@/lib/errors/error-copy";
+  INSTITUTION_VERIFICATION_WORDS,
+  type SystemReasonName,
+} from "@/lib/language/words/institution-verification-words";
+import { VERIFICATION_REFUSAL_WORDS } from "@/lib/language/words/verification-refusal-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress, type UploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -60,19 +62,28 @@ type SubmissionItem = {
   documentCount: number;
 };
 
-const STATUS_LABELS: Record<SubmissionItem["status"], string> = {
-  pending_review: "Menunggu ditinjau",
-  approved: "Disetujui",
-  rejected: "Ditolak",
+// A note the server wrote itself is stored in Indonesian, so it is found by its text. Anything
+// else was typed by a person and stays as it is.
+const storedReasonIn = (reason: string, language: AppLanguage): string => {
+  const storedReasons = wordsIn(INSTITUTION_VERIFICATION_WORDS, "id").systemReasons;
+  const names = Object.keys(storedReasons) as SystemReasonName[];
+  const name = names.find((candidate) => storedReasons[candidate] === reason);
+  if (name === undefined) return reason;
+  return wordsIn(INSTITUTION_VERIFICATION_WORDS, language).systemReasons[name];
 };
 
-const HISTORY_COLUMNS: readonly TableColumn[] = [
-  { key: "target", header: "Tipe tujuan", kind: "name", nowrap: true },
-  { key: "status", header: "Status", kind: "pill" },
-  { key: "documents", header: "Dokumen", kind: "number" },
-  { key: "submittedAt", header: "Dikirim", kind: "date" },
-  { key: "notes", header: "Catatan", kind: "wrap" },
-];
+const historyColumnsOf = (
+  words: (typeof INSTITUTION_VERIFICATION_WORDS)[AppLanguage],
+): readonly TableColumn[] => {
+  const { columns } = words.history;
+  return [
+    { key: "target", header: columns.target, kind: "name", nowrap: true },
+    { key: "status", header: columns.status, kind: "pill" },
+    { key: "documents", header: columns.documents, kind: "number" },
+    { key: "submittedAt", header: columns.submittedAt, kind: "date" },
+    { key: "notes", header: columns.notes, kind: "wrap" },
+  ];
+};
 
 const submissionStatusTone = (status: SubmissionItem["status"]): string => {
   if (status === "approved") return "open";
@@ -80,26 +91,30 @@ const submissionStatusTone = (status: SubmissionItem["status"]): string => {
   return "awaiting";
 };
 
-const buildHistoryRow = (submission: SubmissionItem): TableRowData => ({
-  key: submission.id,
-  cells: {
-    target: INSTITUTION_TYPE_LABELS[submission.targetInstitutionType],
-    status: (
-      <span className="status-badge" data-status={submissionStatusTone(submission.status)}>
-        {STATUS_LABELS[submission.status]}
-      </span>
-    ),
-    documents: submission.documentCount,
-    submittedAt: <LocalDate value={submission.submittedAt} format="shortDate" />,
-    notes: submission.reviewerNotes,
-  },
-});
+const buildHistoryRow = (submission: SubmissionItem, language: AppLanguage): TableRowData => {
+  const words = wordsIn(INSTITUTION_VERIFICATION_WORDS, language);
+  const { reviewerNotes } = submission;
+  return {
+    key: submission.id,
+    cells: {
+      target: words.institutionTypes[submission.targetInstitutionType],
+      status: (
+        <span className="status-badge" data-status={submissionStatusTone(submission.status)}>
+          {words.history.statuses[submission.status]}
+        </span>
+      ),
+      documents: submission.documentCount,
+      submittedAt: <LocalDate value={submission.submittedAt} format="shortDate" />,
+      notes: reviewerNotes === null ? null : storedReasonIn(reviewerNotes, language),
+    },
+  };
+};
 
 // A tick that staff gave directly leaves no submission, so the history shows it as a row of its own.
-const buildStaffTickRow = (verifiedAt: string): TableRowData => ({
+const buildStaffTickRow = (verifiedAt: string, language: AppLanguage): TableRowData => ({
   key: "staff-tick",
   cells: {
-    target: "Diverifikasi oleh staf Lombakita",
+    target: wordsIn(INSTITUTION_VERIFICATION_WORDS, language).history.staffTick,
     status: null,
     documents: null,
     submittedAt: <LocalDate value={verifiedAt} format="shortDate" />,
@@ -148,60 +163,6 @@ type InstitutionVerificationShellProps = {
   isSuspended: boolean;
 };
 
-const SUSPENDED_WORKSPACE_TITLE = "Institusi ditangguhkan";
-const SUSPENDED_WORKSPACE_BODY =
-  "Staf Lombakita menangguhkan institusi ini. Halaman publik dan lombanya tidak tampil untuk umum selama penangguhan.";
-
-const SUBMIT_FALLBACK = "Pengajuan gagal dikirim. Coba lagi.";
-
-const verificationSentence = (code: string): string =>
-  errorMessageFor(code, VERIFICATION_REFUSAL_COPY, SUBMIT_FALLBACK);
-
-const LIVE_PAID_SENTENCE = verificationSentence("institution_tick_live_paid_competition");
-const NAME_PROOF_NEEDS_DOCUMENTS_SENTENCE = verificationSentence(
-  "institution_name_proof_needs_documents",
-);
-const TICK_ALREADY_HELD_SENTENCE =
-  "Institusi ini sudah memiliki centang. Kirim dokumen bila staf meminta bukti nama.";
-const DOMAIN_MISMATCH_SENTENCE =
-  "Domain email organisasi Anda tidak sama dengan domain situs web institusi ini.";
-const NOT_APPLICABLE_SENTENCE =
-  "Institusi pribadi mendapat centang lewat email organisasi atau media sosial.";
-
-const DOCUMENT_TOO_LARGE_SENTENCE = "Ukuran berkas melebihi 50 MB.";
-
-const SUBMIT_ERROR_COPY: Partial<Record<string, string>> = {
-  forbidden: "Hanya akun penyelenggara yang dapat mengajukan verifikasi institusi.",
-  rate_limited: "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
-  invalid_payload: RELOAD_THEN_UPLOAD_MESSAGE,
-  verification_document_too_large: DOCUMENT_TOO_LARGE_SENTENCE,
-  verification_storage_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
-  institution_not_found: "Institusi tidak ditemukan, atau Anda bukan pemiliknya.",
-  institution_verification_not_applicable: NOT_APPLICABLE_SENTENCE,
-  institution_already_verified: "Institusi ini sudah terverifikasi.",
-  institution_tick_no_name_proof_asked:
-    "Institusi ini sudah bercentang dan staf tidak meminta bukti nama, jadi tidak ada dokumen yang perlu dikirim.",
-  missing_required_documents: "Lengkapi semua dokumen yang dibutuhkan lalu kirim lagi.",
-  verification_document_type_not_required:
-    "Ada dokumen yang tidak dibutuhkan untuk tipe institusi ini. Muat ulang halaman lalu kirim lagi.",
-  verification_document_type_repeated:
-    "Satu jenis dokumen terkirim lebih dari sekali. Muat ulang halaman lalu kirim lagi.",
-  verification_document_file_type_not_allowed:
-    "Format berkas tidak didukung. Gunakan PDF, JPG, JPEG, PNG, atau WEBP.",
-  verification_submission_already_pending:
-    "Pengajuan verifikasi untuk institusi ini masih menunggu tinjauan.",
-  institution_tick_no_organization_email: "Konfirmasi email organisasi Anda dulu.",
-  institution_tick_no_website: "Isi situs web resmi institusi dulu.",
-  institution_tick_domain_mismatch: DOMAIN_MISMATCH_SENTENCE,
-  institution_tick_owner_trust_removed:
-    "Status tepercaya akun Anda dicabut staf, jadi centang tidak dapat didapat lewat email organisasi.",
-  institution_tick_live_paid_competition: LIVE_PAID_SENTENCE,
-  institution_name_proof_needs_documents: NAME_PROOF_NEEDS_DOCUMENTS_SENTENCE,
-  institution_tick_instagram_invalid:
-    "Tautan belum benar. Gunakan tautan profil Instagram, TikTok, X, Facebook, LinkedIn, YouTube, atau Threads.",
-  institution_tick_already_held: TICK_ALREADY_HELD_SENTENCE,
-};
-
 // A refusal after which the page shows something different from what the owner pressed against.
 const REFUSALS_THAT_RELOAD_THE_PAGE: readonly string[] = [
   "institution_already_verified",
@@ -222,62 +183,52 @@ const CLOSURE_REFUSALS: readonly string[] = [
   "institution_tick_closed_needs_documents",
 ];
 
-const THIS_WORKSPACE_SUBJECT = "Centang institusi ini";
-const OTHER_WORKSPACE_SUBJECT = "Centang institusi lain milik Anda";
-const CLOSURE_REMEDY = ", jadi centang hanya bisa didapat lagi lewat dokumen.";
-const PERSONAL_CLOSURE_REMEDY =
-  ". Hubungi staf Lombakita lewat halaman kontak untuk memulihkannya.";
-
-// Reads the closure sentences of VERIFICATION_REFUSAL_COPY for the owner. A closure on another
-// workspace of the owner names that workspace, and a personal workspace has no documents path, so
-// its only way back is a staff restore.
+// Reads the closure sentences for the owner. A closure on another workspace of the owner names
+// that workspace, and a personal workspace has no documents path, so its only way back is a staff
+// restore.
 const closureLineOf = (
   cause: TickPageClosureCause,
   options: { ofOtherWorkspace: boolean; isPersonal: boolean },
+  language: AppLanguage,
 ): string => {
-  const sentence = verificationSentence(`institution_tick_path_a_closed:${cause}`);
+  const words = wordsIn(VERIFICATION_REFUSAL_WORDS, language);
+  const sentence = words.closures[cause];
   const subject = options.ofOtherWorkspace
-    ? sentence.replace(THIS_WORKSPACE_SUBJECT, OTHER_WORKSPACE_SUBJECT)
+    ? sentence.replace(words.thisWorkspaceSubject, words.otherWorkspaceSubject)
     : sentence;
-  return options.isPersonal ? subject.replace(CLOSURE_REMEDY, PERSONAL_CLOSURE_REMEDY) : subject;
+  return options.isPersonal
+    ? subject.replace(words.closureRemedy, words.personalClosureRemedy)
+    : subject;
 };
-
-const PAGE_SUB_LINE = "Centang menunjukkan bahwa institusi ini benar milik organisasinya.";
-const PAGE_NOTE =
-  "Lomba gratis tetap bisa tayang tanpa centang. Lomba berbayar membutuhkan centang.";
-const EMAIL_ORGANISATION_TEXT =
-  "Cocok bila domain email organisasi Anda sama dengan domain situs web institusi ini.";
-const NO_ORGANIZATION_EMAIL_LINE = "Konfirmasi email organisasi Anda dulu di Dasbor penyelenggara.";
-const NO_WEBSITE_LINE = "Isi situs web resmi di pengaturan profil institusi.";
-const PENDING_REQUEST_LINE =
-  "Permintaan Anda sedang diperiksa staf. Perkiraan 1x24 jam pada hari kerja.";
-const NAME_CHECK_PENDING_LINE =
-  "Nama institusi diperiksa staf sebelum lomba berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.";
-const DOMAIN_TICKED_TOAST = "Domain cocok. Institusi ini kini mendapat centang.";
-const INSTAGRAM_SENT_TOAST =
-  "Tautan terkirim. Staf akan memeriksanya dalam 1x24 jam pada hari kerja.";
-
-const TICKED_LINES: Record<TickPath, string> = {
-  domain: "Institusi ini terverifikasi lewat email organisasi.",
-  instagram: "Institusi ini terverifikasi lewat media sosial.",
-  documents: "Institusi ini terverifikasi lewat dokumen.",
-  staff: "Institusi ini terverifikasi lewat keputusan staf.",
-};
-
-const UNLABELLED_DOCUMENT_LABEL = "Dokumen lainnya";
 
 // The sentence that stops the Email organisasi card from offering its button, in the order the
 // domain route refuses. Null means the button may be offered.
-const emailCardBlockOf = (tickState: TickPageState, isPersonal: boolean): string | null => {
+const emailCardBlockOf = (
+  tickState: TickPageState,
+  isPersonal: boolean,
+  language: AppLanguage,
+): string | null => {
+  const words = wordsIn(INSTITUTION_VERIFICATION_WORDS, language);
   if (tickState.workspaceClosure) {
-    return closureLineOf(tickState.workspaceClosure, { ofOtherWorkspace: false, isPersonal });
+    return closureLineOf(
+      tickState.workspaceClosure,
+      { ofOtherWorkspace: false, isPersonal },
+      language,
+    );
   }
   if (tickState.otherWorkspaceClosure) {
-    return closureLineOf(tickState.otherWorkspaceClosure, { ofOtherWorkspace: true, isPersonal });
+    return closureLineOf(
+      tickState.otherWorkspaceClosure,
+      { ofOtherWorkspace: true, isPersonal },
+      language,
+    );
   }
-  if (tickState.hasPublishedPaidCompetition) return LIVE_PAID_SENTENCE;
-  if (tickState.organizationEmailDomain === null) return NO_ORGANIZATION_EMAIL_LINE;
-  if (tickState.websiteHost === null) return NO_WEBSITE_LINE;
+  if (tickState.hasPublishedPaidCompetition) {
+    return wordsIn(VERIFICATION_REFUSAL_WORDS, language).refusals
+      .institution_tick_live_paid_competition;
+  }
+  if (tickState.organizationEmailDomain === null) return words.email.noOrganizationEmail;
+  if (tickState.websiteHost === null) return words.email.noWebsite;
   return null;
 };
 
@@ -291,18 +242,21 @@ type InstagramCardBlock = { tone: "warning" | "note"; line: string };
 const instagramCardBlockOf = (
   tickState: TickPageState,
   options: { isVerified: boolean; isPersonal: boolean },
+  language: AppLanguage,
 ): InstagramCardBlock | null => {
+  const { refusals } = wordsIn(VERIFICATION_REFUSAL_WORDS, language);
   if (tickState.workspaceClosure) {
-    const line = closureLineOf(tickState.workspaceClosure, {
-      ofOtherWorkspace: false,
-      isPersonal: options.isPersonal,
-    });
+    const line = closureLineOf(
+      tickState.workspaceClosure,
+      { ofOtherWorkspace: false, isPersonal: options.isPersonal },
+      language,
+    );
     return { tone: "warning", line };
   }
   if (!options.isVerified && tickState.hasPublishedPaidCompetition) {
-    return { tone: "warning", line: LIVE_PAID_SENTENCE };
+    return { tone: "warning", line: refusals.institution_tick_live_paid_competition };
   }
-  if (options.isVerified) return { tone: "note", line: TICK_ALREADY_HELD_SENTENCE };
+  if (options.isVerified) return { tone: "note", line: refusals.institution_tick_already_held };
   return null;
 };
 
@@ -356,19 +310,20 @@ const NameStateNotice = ({
   nameProofDueAt: string | null;
   displayName: string;
 }) => {
+  const words = useWords(INSTITUTION_VERIFICATION_WORDS);
   if (nameProofDueAt !== null) {
     return (
       <Feedback tone="warning">
         <p>
-          Staf meminta bukti bahwa institusi ini berhak memakai nama {displayName}. Kirim dokumen
-          sebagai bukti sebelum <LocalDate value={nameProofDueAt} format="longDate" />. Tanpa bukti,
-          centang dicabut otomatis.
+          {words.nameProofBeforeDate(displayName)}
+          <LocalDate value={nameProofDueAt} format="longDate" />
+          {words.nameProofAfterDate}
         </p>
       </Feedback>
     );
   }
   if (nameChecked) return null;
-  return <p className="muted-copy">{NAME_CHECK_PENDING_LINE}</p>;
+  return <p className="muted-copy">{words.nameCheckPending}</p>;
 };
 
 type PathCardAction = { loading: boolean; disabled: boolean; onPress: () => void };
@@ -382,20 +337,23 @@ const EmailOrganisationCard = ({
   isPersonal: boolean;
   action: PathCardAction;
 }) => {
-  const block = emailCardBlockOf(tickState, isPersonal);
+  const language = useLanguage();
+  const words = wordsIn(INSTITUTION_VERIFICATION_WORDS, language);
+  const { refusals } = wordsIn(VERIFICATION_REFUSAL_WORDS, language);
+  const block = emailCardBlockOf(tickState, isPersonal, language);
   return (
     <section className="page-card verification-card">
       <div className="page-card-head">
-        <h2>Email organisasi</h2>
+        <h2>{words.email.heading}</h2>
       </div>
-      <p className="muted-copy">{EMAIL_ORGANISATION_TEXT}</p>
+      <p className="muted-copy">{words.email.intro}</p>
       <div className="verification-card-rule">
         {block !== null ? (
           <CardNotice>{block}</CardNotice>
         ) : (
           <>
             <p className="muted-copy">
-              {`Email organisasi Anda: ${tickState.organizationEmailDomain}. Situs web: ${tickState.websiteHost}.`}
+              {words.email.addresses(tickState.organizationEmailDomain, tickState.websiteHost)}
             </p>
             {tickState.domainsMatch ? (
               <div className="card-actions">
@@ -406,11 +364,11 @@ const EmailOrganisationCard = ({
                   disabled={action.disabled}
                   leadingIcon={<Icon name="check" />}
                 >
-                  Cocokkan domain
+                  {words.email.matchButton}
                 </Button>
               </div>
             ) : (
-              <CardNotice>{DOMAIN_MISMATCH_SENTENCE}</CardNotice>
+              <CardNotice>{refusals.institution_tick_domain_mismatch}</CardNotice>
             )}
           </>
         )}
@@ -440,51 +398,55 @@ const InstagramCard = ({
   onInstagramUrlChange: (value: string) => void;
   onCopyPageUrl: () => void;
   action: PathCardAction;
-}) => (
-  <section className="page-card verification-card">
-    <div className="page-card-head">
-      <h2>Media sosial resmi</h2>
-    </div>
-    {block !== null ? (
-      <InstagramCardBlockLine block={block} />
-    ) : (
-      <>
-        <div className="form-field">
-          <FormLabel htmlFor="tick-instagram-url" required>
-            Tautan profil media sosial
-          </FormLabel>
-          <FormInput
-            id="tick-instagram-url"
-            type="url"
-            value={instagramUrl}
-            onChange={(event) => onInstagramUrlChange(event.target.value)}
-            required
-          />
-          <FormHelp>
-            Pasang tautan ini di bio akun media sosial resmi organisasi Anda (Instagram, TikTok, X,
-            Facebook, LinkedIn, YouTube, atau Threads), atau di halaman tautan seperti Linktree atau
-            lynk.id yang ada di bio itu. Tautan ke beranda Lombakita tidak dihitung.
-          </FormHelp>
-        </div>
-        <div className="verification-copy-row">
-          <span className="data-text">{pageUrl}</span>
-          <IconButton icon="copy" label="Salin tautan" variant="outline" onClick={onCopyPageUrl} />
-        </div>
-        <div className="card-actions">
-          <Button
-            type="button"
-            onClick={action.onPress}
-            loading={action.loading}
-            disabled={action.disabled}
-            leadingIcon={<Icon name="link" />}
-          >
-            Kirim untuk diperiksa
-          </Button>
-        </div>
-      </>
-    )}
-  </section>
-);
+}) => {
+  const words = useWords(INSTITUTION_VERIFICATION_WORDS);
+  return (
+    <section className="page-card verification-card">
+      <div className="page-card-head">
+        <h2>{words.social.heading}</h2>
+      </div>
+      {block !== null ? (
+        <InstagramCardBlockLine block={block} />
+      ) : (
+        <>
+          <div className="form-field">
+            <FormLabel htmlFor="tick-instagram-url" required>
+              {words.social.urlLabel}
+            </FormLabel>
+            <FormInput
+              id="tick-instagram-url"
+              type="url"
+              value={instagramUrl}
+              onChange={(event) => onInstagramUrlChange(event.target.value)}
+              required
+            />
+            <FormHelp>{words.social.urlHelp}</FormHelp>
+          </div>
+          <div className="verification-copy-row">
+            <span className="data-text">{pageUrl}</span>
+            <IconButton
+              icon="copy"
+              label={words.social.copyName}
+              variant="outline"
+              onClick={onCopyPageUrl}
+            />
+          </div>
+          <div className="card-actions">
+            <Button
+              type="button"
+              onClick={action.onPress}
+              loading={action.loading}
+              disabled={action.disabled}
+              leadingIcon={<Icon name="link" />}
+            >
+              {words.social.sendButton}
+            </Button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+};
 
 const DocumentsCard = ({
   institutionType,
@@ -500,78 +462,86 @@ const DocumentsCard = ({
   onFileChange: (index: number, file: File | null) => void;
   action: PathCardAction;
   progress: UploadProgress;
-}) => (
-  <section className="page-card verification-card">
-    <div className="page-card-head">
-      <h2>Dokumen</h2>
-    </div>
-    {isPersonal ? (
-      <CardNotice>{NOT_APPLICABLE_SENTENCE}</CardNotice>
-    ) : (
-      <>
-        {/* The type is fixed at creation and cannot change: verification proves it, it does not
-            choose it. Shown as a locked field, not a control. */}
-        <div className="form-field">
-          <FormLabel htmlFor="tick-institution-type">Tipe institusi</FormLabel>
-          <FormInput
-            id="tick-institution-type"
-            readOnly
-            value={INSTITUTION_TYPE_LABELS[institutionType]}
-          />
-        </div>
+}) => {
+  const words = useWords(INSTITUTION_VERIFICATION_WORDS);
+  const refusalWords = useWords(VERIFICATION_REFUSAL_WORDS);
+  return (
+    <section className="page-card verification-card">
+      <div className="page-card-head">
+        <h2>{words.documents.heading}</h2>
+      </div>
+      {isPersonal ? (
+        <CardNotice>{refusalWords.refusals.institution_verification_not_applicable}</CardNotice>
+      ) : (
+        <>
+          {/* The type is fixed at creation and cannot change: verification proves it, it does not
+              choose it. Shown as a locked field, not a control. */}
+          <div className="form-field">
+            <FormLabel htmlFor="tick-institution-type">{words.documents.typeLabel}</FormLabel>
+            <FormInput
+              id="tick-institution-type"
+              readOnly
+              value={words.institutionTypes[institutionType]}
+            />
+          </div>
 
-        <div className="verification-documents">
-          <p className="record-meta">Dokumen yang dibutuhkan</p>
-          {docFields.map((field, i) => {
-            const inputId = `doc-${field.documentType}`;
-            const documentLabel =
-              DOCUMENT_TYPE_LABELS[field.documentType] ?? formatDisplayToken(field.documentType);
-            return (
-              <div key={field.documentType} className="verification-document-row">
-                <FormLabel htmlFor={inputId} required>
-                  {documentLabel}
-                </FormLabel>
-                <span className="verification-document-pick">
-                  <span className="record-meta upload-row-file" title={field.fileName || undefined}>
-                    {field.fileName || "Belum ada berkas"}
+          <div className="verification-documents">
+            <p className="record-meta">{words.documents.requiredHeading}</p>
+            {docFields.map((field, i) => {
+              const inputId = `doc-${field.documentType}`;
+              const documentLabel =
+                refusalWords.documentNames[field.documentType] ??
+                formatDisplayToken(field.documentType);
+              return (
+                <div key={field.documentType} className="verification-document-row">
+                  <FormLabel htmlFor={inputId} required>
+                    {documentLabel}
+                  </FormLabel>
+                  <span className="verification-document-pick">
+                    <span
+                      className="record-meta upload-row-file"
+                      title={field.fileName || undefined}
+                    >
+                      {field.fileName || words.documents.noFileName}
+                    </span>
+                    <input
+                      id={inputId}
+                      type="file"
+                      accept={VERIFICATION_FILE_ACCEPT_ATTRIBUTE}
+                      onChange={(e) => onFileChange(i, e.target.files?.[0] ?? null)}
+                      className="sr-only"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      leadingIcon={<Icon name="upload" size="sm" />}
+                      aria-label={words.documents.pickName(documentLabel)}
+                      onClick={() => document.getElementById(inputId)?.click()}
+                    >
+                      {words.documents.pickButton}
+                    </Button>
                   </span>
-                  <input
-                    id={inputId}
-                    type="file"
-                    accept={VERIFICATION_FILE_ACCEPT_ATTRIBUTE}
-                    onChange={(e) => onFileChange(i, e.target.files?.[0] ?? null)}
-                    className="sr-only"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    leadingIcon={<Icon name="upload" size="sm" />}
-                    aria-label={`Unggah berkas ${documentLabel}`}
-                    onClick={() => document.getElementById(inputId)?.click()}
-                  >
-                    Unggah
-                  </Button>
-                </span>
-              </div>
-            );
-          })}
-        </div>
-        <div className="card-actions">
-          <Button
-            type="button"
-            onClick={action.onPress}
-            loading={action.loading}
-            disabled={action.disabled}
-          >
-            Kirim
-          </Button>
-        </div>
-        <UploadProgressBar progress={progress} />
-      </>
-    )}
-  </section>
-);
+                </div>
+              );
+            })}
+          </div>
+          <div className="card-actions">
+            <Button
+              type="button"
+              onClick={action.onPress}
+              loading={action.loading}
+              disabled={action.disabled}
+            >
+              {words.documents.sendButton}
+            </Button>
+          </div>
+          <UploadProgressBar progress={progress} />
+        </>
+      )}
+    </section>
+  );
+};
 
 export const InstitutionVerificationShell = ({
   institutionSlug,
@@ -593,6 +563,9 @@ export const InstitutionVerificationShell = ({
   const router = useRouter();
   const { openModal } = useModal();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = wordsIn(INSTITUTION_VERIFICATION_WORDS, language);
+  const refusalWords = wordsIn(VERIFICATION_REFUSAL_WORDS, language);
 
   const [submissions, setSubmissions] = useState<SubmissionItem[]>([]);
   const [loadingHistory, setLoadingHistory] = useState(true);
@@ -614,8 +587,10 @@ export const InstitutionVerificationShell = ({
   const approvedSubmission = submissions.find((s) => s.status === "approved") ?? null;
   const canSubmit = offersInstagramAndDocuments && !pendingSubmission;
   const historyRows = [
-    ...(tickPath === "staff" && verifiedAt !== null ? [buildStaffTickRow(verifiedAt)] : []),
-    ...submissions.map(buildHistoryRow),
+    ...(tickPath === "staff" && verifiedAt !== null
+      ? [buildStaffTickRow(verifiedAt, language)]
+      : []),
+    ...submissions.map((submission) => buildHistoryRow(submission, language)),
   ];
 
   useEffect(() => {
@@ -651,31 +626,33 @@ export const InstitutionVerificationShell = ({
 
   const showSubmissionFailure = (message: string) => {
     openModal({
-      title: "Pengajuan gagal",
+      title: words.failureTitle,
       body: message,
       alert: true,
-      actions: [{ label: "Mengerti", variant: "primary" }],
+      actions: [{ label: words.acknowledgeButton, variant: "primary" }],
     });
   };
 
-  const refusalMessageOf = (error: RefusalError): string => {
+  const refusalMessageOf = (error: RefusalError, path: PendingPath): string => {
     const cause = error.details?.cause;
     const isClosureWithCause =
       error.code !== undefined &&
       CLOSURE_REFUSALS.includes(error.code) &&
       (cause === "staff" || cause === "automatic");
     if (isClosureWithCause) {
-      return closureLineOf(cause, {
-        ofOtherWorkspace: error.details?.closedInstitutionId !== institutionId,
-        isPersonal,
-      });
+      const ofOtherWorkspace = error.details?.closedInstitutionId !== institutionId;
+      return closureLineOf(cause, { ofOtherWorkspace, isPersonal }, language);
     }
-    return errorMessageFor(error.code ?? null, SUBMIT_ERROR_COPY, SUBMIT_FALLBACK);
+    const refusalsOfPath =
+      path === "documents"
+        ? { ...refusalWords.refusals, ...refusalWords.documentSubmissionRefusals }
+        : refusalWords.refusals;
+    return errorMessageFor(error.code ?? null, refusalsOfPath, refusalWords.fallback);
   };
 
-  const showRefusal = async (response: Response) => {
+  const showRefusal = async (response: Response, path: PendingPath) => {
     const error = await readRefusalError(response);
-    showSubmissionFailure(refusalMessageOf(error));
+    showSubmissionFailure(refusalMessageOf(error, path));
     // This page was rendered before the workspace reached a state that closes the path the owner
     // pressed: a verdict landed, another owner filed first, or staff closed the workspace. Pull the
     // current state back in so it stops offering an action the server will keep refusing.
@@ -694,12 +671,12 @@ export const InstitutionVerificationShell = ({
     try {
       const response = await sendRequest();
       if (!response.ok) {
-        await showRefusal(response);
+        await showRefusal(response, path);
         return;
       }
       await handleAccepted(response);
     } catch {
-      showSubmissionFailure(NETWORK_ERROR_MESSAGE);
+      showSubmissionFailure(words.requestNotSent);
     } finally {
       setPendingPath(null);
     }
@@ -715,7 +692,7 @@ export const InstitutionVerificationShell = ({
           method: "POST",
         }),
       async () => {
-        addToast({ type: "success", message: DOMAIN_TICKED_TOAST });
+        addToast({ type: "success", message: words.email.matched });
         router.refresh();
       },
     );
@@ -730,7 +707,7 @@ export const InstitutionVerificationShell = ({
           body: JSON.stringify({ path: "instagram", instagramUrl }),
         }),
       async () => {
-        addToast({ type: "success", message: INSTAGRAM_SENT_TOAST });
+        addToast({ type: "success", message: words.social.sent });
         setInstagramUrl("");
         await fetchHistory();
       },
@@ -761,7 +738,7 @@ export const InstitutionVerificationShell = ({
       const uploaded = await uploadDocumentFile(uploadTarget);
       if (!uploaded) {
         uploadErrors.push(
-          DOCUMENT_TYPE_LABELS[uploadTarget.documentType] ?? UNLABELLED_DOCUMENT_LABEL,
+          refusalWords.documentNames[uploadTarget.documentType] ?? words.documents.otherDocument,
         );
       }
     }
@@ -769,13 +746,10 @@ export const InstitutionVerificationShell = ({
     if (uploadErrors.length > 0) {
       addToast({
         type: "error",
-        message: `Pengajuan dibuat, tetapi dokumen berikut gagal diunggah: ${uploadErrors.join(", ")}. Hubungi dukungan Lombakita.`,
+        message: words.documents.uploadFailed(uploadErrors.join(", ")),
       });
     } else {
-      addToast({
-        type: "success",
-        message: "Dokumen berhasil dikirim. Kami akan meninjau dalam 1 sampai 3 hari kerja.",
-      });
+      addToast({ type: "success", message: words.documents.sent });
     }
 
     await fetchHistory();
@@ -784,19 +758,21 @@ export const InstitutionVerificationShell = ({
   const sendDocuments = async () => {
     for (const field of docFields) {
       if (!field.file) {
+        const documentName =
+          refusalWords.documentNames[field.documentType] ?? formatDisplayToken(field.documentType);
         openModal({
-          title: "Dokumen belum lengkap",
-          body: `Unggah dokumen ${DOCUMENT_TYPE_LABELS[field.documentType] ?? formatDisplayToken(field.documentType)} sebelum melanjutkan.`,
-          actions: [{ label: "Mengerti", variant: "primary" }],
+          title: words.documents.incompleteTitle,
+          body: words.documents.incompleteBody(documentName),
+          actions: [{ label: words.acknowledgeButton, variant: "primary" }],
         });
         return;
       }
       if (field.file.size === 0) {
-        showSubmissionFailure(EMPTY_FILE_MESSAGE);
+        showSubmissionFailure(words.documents.emptyFile);
         return;
       }
       if (field.file.size > VERIFICATION_FILE_MAX_BYTES) {
-        showSubmissionFailure(DOCUMENT_TOO_LARGE_SENTENCE);
+        showSubmissionFailure(refusalWords.refusals.verification_document_too_large);
         return;
       }
     }
@@ -840,9 +816,9 @@ export const InstitutionVerificationShell = ({
   const copyPageUrl = async () => {
     try {
       await navigator.clipboard.writeText(pageUrl);
-      addToast({ type: "success", message: "Tautan disalin ke papan klip." });
+      addToast({ type: "success", message: words.social.linkCopied });
     } catch {
-      addToast({ type: "error", message: "Gagal menyalin tautan. Coba lagi." });
+      addToast({ type: "error", message: words.social.linkCopyFailed });
     }
   };
 
@@ -850,25 +826,28 @@ export const InstitutionVerificationShell = ({
     <main className="page-shell app-page card-stack-page institution-verification-page">
       <TileHeader
         tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={displayName} />}
-        title="Centang terverifikasi"
-        subLine={PAGE_SUB_LINE}
-        backHref={`/institution/${institutionSlug}`}
+        title={words.title}
+        subLine={words.subLine}
+        backHref={addressInLanguage(language, `/institution/${institutionSlug}`)}
+        language={language}
       />
       <Feedback tone="info">
-        {PAGE_NOTE} <Link href="/panduan#centang">Cara mendapatkan centang</Link>
+        {words.pageNote}{" "}
+        <Link href={addressInLanguage(language, "/panduan#centang")}>{words.guideLinkName}</Link>
       </Feedback>
 
       {isSuspended ? (
-        <Feedback tone="warning" lead={SUSPENDED_WORKSPACE_TITLE}>
-          <p>{SUSPENDED_WORKSPACE_BODY}</p>
+        <Feedback tone="warning" lead={words.suspendedTitle}>
+          <p>{words.suspendedBody}</p>
         </Feedback>
       ) : null}
       {isVerified && (
-        <StatusBlock icon="check" title="Institusi terverifikasi">
-          {tickPath !== null ? <p>{TICKED_LINES[tickPath]}</p> : null}
+        <StatusBlock icon="check" title={words.verifiedTitle}>
+          {tickPath !== null ? <p>{words.tickedLines[tickPath]}</p> : null}
           {approvedSubmission?.reviewerNotes ? (
             <p>
-              <strong>Catatan peninjau:</strong> {approvedSubmission.reviewerNotes}
+              <strong>{words.reviewerNoteLabel}</strong>{" "}
+              {storedReasonIn(approvedSubmission.reviewerNotes, language)}
             </p>
           ) : null}
           {tickPath === "domain" ? (
@@ -884,31 +863,27 @@ export const InstitutionVerificationShell = ({
       {!isVerified && rejectionReason && (
         <section className="page-card">
           <div className="page-card-head">
-            <h2>Verifikasi tidak berlaku</h2>
+            <h2>{words.rejected.heading}</h2>
             <span className="page-card-head-action">
               <span className="status-badge" data-status="closing">
-                Ditolak
+                {words.rejected.pill}
               </span>
             </span>
           </div>
           <Feedback tone="error">
             <p>
-              <strong>Alasan dari tim platform:</strong> {rejectionReason}
+              <strong>{words.rejected.reasonLabel}</strong>{" "}
+              {storedReasonIn(rejectionReason, language)}
             </p>
           </Feedback>
-          <p className="muted-copy">
-            Perbaiki hal di atas, lalu kirim dokumen baru untuk ditinjau ulang.
-          </p>
+          <p className="muted-copy">{words.rejected.nextStep}</p>
         </section>
       )}
 
       {!loadingHistory && pendingSubmission && (
-        <StatusBlock icon="clock" title="Menunggu peninjauan">
-          <p>{PENDING_REQUEST_LINE}</p>
-          <p>
-            Selama peninjauan berlangsung, Anda belum dapat mengirim pengajuan baru, karena peninjau
-            menilai berkas yang sama dengan yang Anda kirim.
-          </p>
+        <StatusBlock icon="clock" title={words.pending.title}>
+          <p>{words.pending.requestLine}</p>
+          <p>{words.pending.lockedNote}</p>
         </StatusBlock>
       )}
 
@@ -921,7 +896,11 @@ export const InstitutionVerificationShell = ({
       )}
 
       {offersInstagramAndDocuments && loadingHistory && (
-        <section className="page-card" aria-busy="true" aria-label="Memuat status verifikasi">
+        <section
+          className="page-card"
+          aria-busy="true"
+          aria-label={words.history.statusLoadingName}
+        >
           <Skeleton variant="title" />
           <Skeleton variant="media" />
         </section>
@@ -930,7 +909,7 @@ export const InstitutionVerificationShell = ({
       {!loadingHistory && canSubmit && (
         <>
           <InstagramCard
-            block={instagramCardBlockOf(tickState, { isVerified, isPersonal })}
+            block={instagramCardBlockOf(tickState, { isVerified, isPersonal }, language)}
             pageUrl={pageUrl}
             instagramUrl={instagramUrl}
             onInstagramUrlChange={setInstagramUrl}
@@ -950,13 +929,13 @@ export const InstitutionVerificationShell = ({
 
       <section className="ui-page-section verification-history-card">
         <div className="page-card-head">
-          <h2>Riwayat verifikasi</h2>
+          <h2>{words.history.heading}</h2>
           <span className="page-card-head-action">
             <CountPill count={historyRows.length} />
           </span>
         </div>
         {loadingHistory && (
-          <div className="stack-sm" aria-label="Memuat riwayat verifikasi">
+          <div className="stack-sm" aria-label={words.history.loadingName}>
             <Skeleton variant="media" />
             <Skeleton variant="media" />
           </div>
@@ -965,18 +944,23 @@ export const InstitutionVerificationShell = ({
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada pengajuan"
+            title={words.history.emptyTitle}
             description={
               // A tick that staff gave directly has no submission behind it, so "history will
               // appear here" would be a promise nothing will keep.
               tickPath === "staff"
-                ? "Institusi ini diverifikasi langsung oleh tim platform, tanpa pengajuan dokumen."
-                : "Riwayat peninjauan dokumen institusi akan muncul di sini."
+                ? words.history.emptyAfterStaffTick
+                : words.history.emptyDescription
             }
           />
         )}
         {!loadingHistory && historyRows.length > 0 && (
-          <Table label="Riwayat verifikasi" columns={HISTORY_COLUMNS} rows={historyRows} stacked />
+          <Table
+            label={words.history.heading}
+            columns={historyColumnsOf(words)}
+            rows={historyRows}
+            stacked
+          />
         )}
       </section>
     </main>

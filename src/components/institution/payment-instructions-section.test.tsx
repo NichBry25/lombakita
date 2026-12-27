@@ -116,7 +116,11 @@ describe("choosing an empty QRIS file", () => {
   it("refuses it before any request", async () => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () => new Response(JSON.stringify({ instructions: null }))),
+      vi.fn(async (url: string) =>
+        url.endsWith("/qris-upload-url")
+          ? new Response("{}", { status: 400 })
+          : new Response(JSON.stringify({ instructions: null })),
+      ),
     );
     renderSection();
     await screen.findByRole("button", { name: "Unggah" });

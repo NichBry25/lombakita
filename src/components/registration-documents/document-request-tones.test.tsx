@@ -6,7 +6,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
-import { DOCUMENT_REQUEST_STATUS_LABELS } from "@/lib/registration-documents/request-status";
+import { documentRequestStatusLabelsOf } from "@/lib/registration-documents/request-status";
 import {
   CandidateDocumentRequestPanel,
   type CandidateDocumentRequest,
@@ -61,7 +61,7 @@ const organiserRequestWithFileWaiting: OrganiserDocumentRequest = {
 };
 
 const statusToneShown = (status: "submitted" | "requested" = "submitted"): string | null => {
-  const label = DOCUMENT_REQUEST_STATUS_LABELS[status];
+  const label = documentRequestStatusLabelsOf("id")[status];
   const badge = screen
     .getAllByText(label)
     .find((element) => element.classList.contains("status-badge"));

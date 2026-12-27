@@ -750,7 +750,7 @@ const assertCompetitionEventHasEnded = async (
   throw new ResultError(
     "result_publish_before_event_end",
     409,
-    bulkPublishWaitMessageOf(eventEndAt),
+    bulkPublishWaitMessageOf(eventEndAt, "id"),
   );
 };
 

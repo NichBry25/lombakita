@@ -25,14 +25,21 @@ describe("hasEventEnded", () => {
 
 describe("bulkPublishWaitMessageOf", () => {
   it("writes the date of the end in WIB with the time", () => {
-    expect(bulkPublishWaitMessageOf(END)).toBe(
+    expect(bulkPublishWaitMessageOf(END, "id")).toBe(
       `Semua hasil dapat diterbitkan sekaligus setelah acara berakhir pada ${formatWib(END, "longDateTime")}.`,
     );
   });
 
   it("writes a sentence for a lomba with no end date", () => {
-    expect(bulkPublishWaitMessageOf(null)).toBe(
+    expect(bulkPublishWaitMessageOf(null, "id")).toBe(
       "Semua hasil dapat diterbitkan sekaligus setelah acara berakhir.",
     );
+  });
+
+  it("writes the sentence and the date of the end in English", () => {
+    expect(bulkPublishWaitMessageOf(END, "en")).toBe(
+      `All results can be published at once after the event ends on ${formatWib(END, "longDateTime", "en")}.`,
+    );
+    expect(formatWib(END, "longDateTime", "en")).not.toBe(formatWib(END, "longDateTime", "id"));
   });
 });

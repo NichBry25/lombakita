@@ -1,5 +1,7 @@
 "use client";
 
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { FormField, FormLabelText, IconButton, TagChoiceChip } from "@/components/ui";
 import {
   FieldError,
@@ -13,12 +15,13 @@ import {
   type RepostCategoryValues,
   type RepostFeeWaveValues,
 } from "@/components/reposts/repost-form-values";
-import { COMPETITION_AUDIENCE_OPTIONS } from "@/lib/competitions/audiences";
+import { competitionAudienceOptionsIn } from "@/lib/competitions/audiences";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import {
   categoryFieldKey,
   feeWaveFieldKey,
-  REPOST_CATEGORY_FIELD_LABELS,
-  REPOST_FEE_WAVE_FIELD_LABELS,
+  type REPOST_CATEGORY_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_FEE_WAVES } from "@/lib/reposts/repost-limits";
 
@@ -35,8 +38,6 @@ type CategoryField = keyof typeof REPOST_CATEGORY_FIELD_LABELS;
 
 const keyOf = (position: number, field: CategoryField): string => categoryFieldKey(position, field);
 
-export const NOT_STATED_CHOICE_LABEL = "Tidak disebut";
-
 // A repost cabang may say that its post names no audience. The hosted editor passes none.
 type NotStatedChoice = { checked: boolean; onChange: (checked: boolean) => void };
 
@@ -47,6 +48,9 @@ export function AudiencePicker({
   onChange,
   notStated,
 }: CabangControlProps & { notStated?: NotStatedChoice }) {
+  const language = useLanguage();
+  const words = useWords(BRANCH_EDITOR_WORDS);
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
   const errorKey = keyOf(position, "audience");
   const toggle = (audience: string) => {
     const next = category.audience.includes(audience)
@@ -58,7 +62,7 @@ export function AudiencePicker({
   return (
     <FormField>
       <FormLabelText id={`${fieldIdOf(errorKey)}-label`} required>
-        {REPOST_CATEGORY_FIELD_LABELS.audience}
+        {fieldLabels.audience}
       </FormLabelText>
       <div
         className="tag-choice-list"
@@ -67,7 +71,7 @@ export function AudiencePicker({
         aria-describedby={describedByOf(errorKey, errors)}
         aria-invalid={errors[errorKey] ? true : undefined}
       >
-        {COMPETITION_AUDIENCE_OPTIONS.map((option) => (
+        {competitionAudienceOptionsIn(language).map((option) => (
           <TagChoiceChip
             key={option.value}
             checked={category.audience.includes(option.value)}
@@ -81,7 +85,7 @@ export function AudiencePicker({
             checked={notStated.checked}
             onChange={(event) => notStated.onChange(event.target.checked)}
           >
-            {NOT_STATED_CHOICE_LABEL}
+            {words.notStatedChoice}
           </TagChoiceChip>
         ) : null}
       </div>
@@ -111,6 +115,8 @@ function FeeWaveRow({
   onRemove,
   locked,
 }: FeeWaveRowProps) {
+  const words = useWords(BRANCH_EDITOR_WORDS);
+  const waveLabels = useWords(COMPETITION_FIELD_WORDS).feeWave;
   // One compact line: the amount, the end date (the last price holds until registration closes),
   // and the bin beside them.
   return (
@@ -118,7 +124,7 @@ function FeeWaveRow({
       <RepostTextField
         errorKey={feeWaveFieldKey(position, wave, "amount")}
         errors={errors}
-        label={`${REPOST_FEE_WAVE_FIELD_LABELS.amount} ${wave + 1}`}
+        label={`${waveLabels.amount} ${wave + 1}`}
         value={value.amount}
         onChange={(amount) => onChange({ amount })}
         type="number"
@@ -128,12 +134,12 @@ function FeeWaveRow({
         inputData={{ "data-fee-wave-amount": "" }}
       />
       {isLast ? (
-        <p className="fee-wave-until-close">sampai pendaftaran ditutup</p>
+        <p className="fee-wave-until-close">{words.untilRegistrationCloses}</p>
       ) : (
         <RepostTextField
           errorKey={feeWaveFieldKey(position, wave, "endsOn")}
           errors={errors}
-          label={`${REPOST_FEE_WAVE_FIELD_LABELS.endsOn} ${wave + 1}`}
+          label={`${waveLabels.endsOn} ${wave + 1}`}
           value={value.endsOn}
           onChange={(endsOn) => onChange({ endsOn })}
           type="date"
@@ -144,7 +150,7 @@ function FeeWaveRow({
       <IconButton
         variant="outline"
         icon="trash"
-        label={`Hapus gelombang ${wave + 1}`}
+        label={words.deleteFeePeriodName(wave + 1)}
         disabled={locked}
         onClick={onRemove}
       />
@@ -159,6 +165,8 @@ export function FeeWaveList({
   onChange,
   locked,
 }: CabangControlProps & { locked: boolean }) {
+  const words = useWords(BRANCH_EDITOR_WORDS);
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
   const wavesKey = keyOf(position, "feeWaves");
   const setWave = (index: number, patch: Partial<RepostFeeWaveValues>) => {
     onChange({
@@ -183,13 +191,13 @@ export function FeeWaveList({
     <div className="stack-md" aria-invalid={errors[wavesKey] ? true : undefined}>
       <div className="fee-wave-head">
         <FormLabelText id={`${fieldIdOf(wavesKey)}-label`} required>
-          {REPOST_CATEGORY_FIELD_LABELS.feeWaves}
+          {fieldLabels.feeWaves}
         </FormLabelText>
         {category.feeWaves.length < MAX_REPOST_FEE_WAVES ? (
           <IconButton
             variant="outline"
             icon="plus"
-            label="Tambah gelombang"
+            label={words.addFeePeriodName}
             disabled={locked}
             onClick={addWave}
           />

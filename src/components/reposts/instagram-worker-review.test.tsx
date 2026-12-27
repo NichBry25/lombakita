@@ -37,13 +37,15 @@ const DUPLICATE_LINK =
   '<a href="https://lombakita.local/admin/reposts/abc" target="_blank" rel="noopener noreferrer" aria-label="Lomba Poster Uji Tinjau, buka di tab baru">Lomba Poster Uji Tinjau</a>';
 
 const cardOf = (review: WorkerDraftReview, sourcePostLink: string | null = null): string =>
-  renderToStaticMarkup(<WorkerReviewCard review={review} sourcePostLink={sourcePostLink} />);
+  renderToStaticMarkup(
+    <WorkerReviewCard review={review} language="id" sourcePostLink={sourcePostLink} />,
+  );
 
 const countOf = (text: string, part: string): number => text.split(part).length - 1;
 
 describe("the mark and the notes Card of a draft the Instagram worker made", () => {
   it("the mark is a plain label pill that reads Dari Instagram", () => {
-    expect(renderToStaticMarkup(<FromInstagramBadge />)).toBe(
+    expect(renderToStaticMarkup(<FromInstagramBadge language="id" />)).toBe(
       '<span class="status-badge">Dari Instagram</span>',
     );
   });
@@ -51,7 +53,7 @@ describe("the mark and the notes Card of a draft the Instagram worker made", () 
   it("lists the possible duplicate first, then the reading's checks as the reading panel's own rows, then the notes", () => {
     const html = cardOf(REVIEW);
     const checkRowMarkup = renderToStaticMarkup(
-      <ReadingCheckRowView row={checkRowsOf([CHECK])[0]!} />,
+      <ReadingCheckRowView row={checkRowsOf([CHECK], "id")[0]!} />,
     );
 
     expect(html).toContain("<section");
@@ -113,7 +115,7 @@ describe("the mark and the notes Card of a draft the Instagram worker made", () 
 
   it("writes no em dash and no en dash", () => {
     const markups = [
-      renderToStaticMarkup(<FromInstagramBadge />),
+      renderToStaticMarkup(<FromInstagramBadge language="id" />),
       cardOf(REVIEW),
       cardOf({ possibleDuplicate: { kind: "gone" }, checks: [], notes: [] }),
       cardOf({ possibleDuplicate: null, checks: [], notes: [] }),

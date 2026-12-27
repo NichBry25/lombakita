@@ -44,7 +44,7 @@ vi.mock("@/components/ui", () => ({
   ButtonLink: () => null,
   Feedback: () => null,
 }));
-vi.mock("@/components/institution/competition-edit-frame", () => ({
+vi.mock("@/components/institution/competition-topic-tile", () => ({
   CompetitionTopicTile: () => null,
 }));
 vi.mock("./auth/mfa/challenge/mfa-challenge-form", () => ({ MfaChallengeForm: () => null }));

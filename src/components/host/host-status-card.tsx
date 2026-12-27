@@ -5,28 +5,23 @@ import Link from "next/link";
 import { Feedback } from "@/components/ui";
 import { HOST_STATUS_ANCHOR } from "@/components/host/host-status-anchor";
 import { OrganizationEmailField } from "@/components/host/organization-email-field";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { HOST_STATUS_WORDS } from "@/lib/language/words/host-status-words";
 import type { HostStatus } from "@/server/host-trust/host-check-service";
-
-const TRUSTED_SENTENCE = "Akun Anda tepercaya. Lomba yang Anda terbitkan langsung tayang.";
-const WAIT_SENTENCE = "Perkiraan 1x24 jam pada hari kerja.";
-const NOT_TRUSTED_SENTENCE = `Lomba pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE} Agar lebih cepat, gunakan email organisasi agar langsung tayang, misalnya nama@kampus.ac.id. Begitu kodenya cocok, lomba Anda langsung tayang tanpa pemeriksaan staf.`;
-const TRUST_REMOVED_SENTENCE =
-  "Status tepercaya akun Anda dicabut staf. Lomba berikutnya diperiksa staf sebelum tayang.";
-const TRUSTED_WORKSPACE_STATUS_SENTENCE = `Lomba yang Anda terbitkan di institusi dengan pemilik tepercaya langsung tayang. Di institusi lain, lomba pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
-const TRUSTED_WORKSPACE_SENTENCE = `${TRUSTED_WORKSPACE_STATUS_SENTENCE} Konfirmasi email organisasi agar langsung tayang di semua institusi, misalnya nama@kampus.ac.id. Begitu kodenya cocok, lomba Anda langsung tayang tanpa pemeriksaan staf.`;
-const ORGANIZATION_EMAIL_CONFIRMED_SENTENCE = `Email organisasi Anda sudah terkonfirmasi. Lomba pertama Anda tetap diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
-
-// The server gives the title of the waiting draft only while the host still runs its institution.
-const pendingSentence = (competitionTitle: string | undefined): string =>
-  competitionTitle === undefined
-    ? `Lomba Anda sedang diperiksa staf Lombakita. ${WAIT_SENTENCE}`
-    : `Lomba "${competitionTitle}" sedang diperiksa staf Lombakita. ${WAIT_SENTENCE}`;
 
 // Every status sentence ends with this link, inside the same sentence and panel.
 function WithTrustGuideLink({ children }: { children: string }) {
+  const language = useLanguage();
+  const words = useWords(HOST_STATUS_WORDS);
   return (
     <>
-      {children} <Link href="/panduan#tepercaya">Pelajari status tepercaya</Link>.
+      {children}{" "}
+      <Link href={addressInLanguage(language, "/panduan#tepercaya")}>
+        {words.trustGuideLinkName}
+      </Link>
+      .
     </>
   );
 }
@@ -40,6 +35,7 @@ type HostStatusCardProps = {
 // trusts the account. Otherwise it says what happens to the host's next competition, as it does
 // for an account that already holds a confirmed Email organisasi.
 export function HostStatusCard({ expectedUserId, status }: HostStatusCardProps) {
+  const words = useWords(HOST_STATUS_WORDS);
   const [trustedByConfirm, setTrustedByConfirm] = useState(false);
   const trustedNoticeRef = useRef<HTMLDivElement>(null);
   const [confirmedWithoutTrust, setConfirmedWithoutTrust] = useState(false);
@@ -75,9 +71,9 @@ export function HostStatusCard({ expectedUserId, status }: HostStatusCardProps) 
   if (status.state === "trusted") {
     return (
       <p className="record-meta host-status-line" id={HOST_STATUS_ANCHOR}>
-        <strong>Status penyelenggara:</strong>{" "}
+        <strong>{words.quietLineLead}</strong>{" "}
         <span>
-          <WithTrustGuideLink>{TRUSTED_SENTENCE}</WithTrustGuideLink>
+          <WithTrustGuideLink>{words.trusted}</WithTrustGuideLink>
         </span>
       </p>
     );
@@ -91,24 +87,30 @@ export function HostStatusCard({ expectedUserId, status }: HostStatusCardProps) 
     >
       <div className="section-heading">
         <div>
-          <h2 id="host-status-heading">Status penyelenggara</h2>
+          <h2 id="host-status-heading">{words.heading}</h2>
         </div>
       </div>
       {state === "trusted" ? (
         <div ref={trustedNoticeRef} tabIndex={-1}>
           <Feedback tone="success">
-            <WithTrustGuideLink>{TRUSTED_SENTENCE}</WithTrustGuideLink>
+            <WithTrustGuideLink>{words.trusted}</WithTrustGuideLink>
           </Feedback>
         </div>
       ) : null}
       {state === "pending" ? (
         <p className="muted-copy">
-          <WithTrustGuideLink>{pendingSentence(status.competitionTitle)}</WithTrustGuideLink>
+          {/* The server gives the title of the waiting draft only while the host still runs its
+              institution. */}
+          <WithTrustGuideLink>
+            {status.competitionTitle === undefined
+              ? words.pendingWithoutTitle
+              : words.pendingWithTitle(status.competitionTitle)}
+          </WithTrustGuideLink>
         </p>
       ) : null}
       {state === "trust_removed" ? (
         <Feedback tone="warning">
-          <WithTrustGuideLink>{TRUST_REMOVED_SENTENCE}</WithTrustGuideLink>
+          <WithTrustGuideLink>{words.trustRemoved}</WithTrustGuideLink>
         </Feedback>
       ) : null}
       {state === "not_trusted" && showsConfirmedSentence ? (
@@ -116,8 +118,8 @@ export function HostStatusCard({ expectedUserId, status }: HostStatusCardProps) 
           <p className="muted-copy">
             <WithTrustGuideLink>
               {status.runsTrustedWorkspace
-                ? TRUSTED_WORKSPACE_STATUS_SENTENCE
-                : ORGANIZATION_EMAIL_CONFIRMED_SENTENCE}
+                ? words.trustedWorkspaceStatus
+                : words.organizationEmailConfirmed}
             </WithTrustGuideLink>
           </p>
         </div>
@@ -126,7 +128,7 @@ export function HostStatusCard({ expectedUserId, status }: HostStatusCardProps) 
         <div className="stack-md">
           <p className="muted-copy">
             <WithTrustGuideLink>
-              {status.runsTrustedWorkspace ? TRUSTED_WORKSPACE_SENTENCE : NOT_TRUSTED_SENTENCE}
+              {status.runsTrustedWorkspace ? words.trustedWorkspace : words.notTrusted}
             </WithTrustGuideLink>
           </p>
           <OrganizationEmailField

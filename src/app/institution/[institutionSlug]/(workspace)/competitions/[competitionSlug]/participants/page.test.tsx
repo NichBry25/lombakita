@@ -610,7 +610,7 @@ describe("the organizer participants page per cabang", () => {
 
       const props = await publishPropsAfterRendering();
 
-      expect(props.publishWaitMessage).toBe(bulkPublishWaitMessageOf(eventEndAt));
+      expect(props.publishWaitMessage).toBe(bulkPublishWaitMessageOf(eventEndAt, "id"));
     });
 
     it("hands the publish button no wait line after the event end", async () => {
@@ -626,7 +626,7 @@ describe("the organizer participants page per cabang", () => {
 
       const props = await publishPropsAfterRendering();
 
-      expect(props.publishWaitMessage).toBe(bulkPublishWaitMessageOf(null));
+      expect(props.publishWaitMessage).toBe(bulkPublishWaitMessageOf(null, "id"));
     });
   });
 
