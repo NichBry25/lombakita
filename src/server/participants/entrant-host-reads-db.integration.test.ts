@@ -31,10 +31,10 @@ const staged = vi.hoisted(() => ({
   presign: vi.fn(async (key: string) => `https://r2.test/${key}`),
 }));
 
-vi.mock("@/server/db/client", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/server/db/client")>()),
-  getDb: () => staged.transaction,
-}));
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return { ...actual, getDb: () => staged.transaction ?? actual.getDb() };
+});
 vi.mock("@/server/auth/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/auth/session")>()),
   requireAuthenticatedSession: async () => ({
