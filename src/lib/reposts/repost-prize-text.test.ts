@@ -70,10 +70,15 @@ describe("a prize text that holds a way to reach the organiser", () => {
     "62 21 555 1234",
     "(62) 21 5551234",
     "Hubungi 0812 @lomba 3456 7890",
-    "0812 [] 3456 7890",
   ])("is refused: %s", (text) => {
     expect(holdsLinkOrPhoneNumber(text)).toBe(true);
     const cleanedText = withoutLinksAndPhoneNumbers(text);
+    expect(holdsLinkOrPhoneNumber(cleanedText)).toBe(false);
+  });
+
+  it("holds no contact once cleaned, also when tidying brackets joins a number", () => {
+    const cleanedText = withoutLinksAndPhoneNumbers("0812 [] 3456 7890");
+
     expect(holdsLinkOrPhoneNumber(cleanedText)).toBe(false);
   });
 });

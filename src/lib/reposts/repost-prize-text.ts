@@ -30,7 +30,7 @@ const SLASHED_MOBILE_NUMBER = String.raw`${NOT_AFTER_A_NUMBER}08\d\d ?\/ ?\d{3,4
 // so is one in three groups of thousands. With dots between its groups it is a phone number only
 // when its middle group has four digits.
 const NOT_AFTER_A_NUMBER_OR_CURRENCY = String.raw`${NOT_AFTER_A_NUMBER}(?<!(?:(?:rp|idr|usd)\.?|rp ?:|\$)\s?)`;
-const NOT_BEFORE_RUPIAH = String.raw`(?!\s?rupiah)`;
+const NOT_BEFORE_RUPIAH = String.raw`(?!(?:[\s.]\d{3}){0,3}\s?rupiah)`;
 const THOUSANDS = String.raw`8\d\d\s\d{3}\s000(?!\d)`;
 const UNSPACED_NUMBER_FROM_8 = String.raw`${NOT_AFTER_A_NUMBER_OR_CURRENCY}8[1-9]\d{8,10}(?!\d)${NOT_BEFORE_RUPIAH}`;
 const GROUPS_WITHOUT_DOTS = String.raw`[\s${DASHES}]\d{3,4}[\s${DASHES}]`;

@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { answerStorageUploadsWithFetch } from "@/test/fake-storage-upload";
 import {
   buildProposal,
   calendarMonthInWib,
@@ -641,6 +642,7 @@ describe("the guidebook files of several cabang", () => {
     let answerGrant: (response: Response) => void = () => {};
     const uploadUrl = "https://storage.example/guidebook";
     const proposal = proposalOfCabang(["Esai"]);
+    answerStorageUploadsWithFetch();
     answerByUrl({
       [`${REPOST_PATH}/guidebook-upload-url`]: () =>
         new Promise<Response>((resolve) => (answerGrant = resolve)),

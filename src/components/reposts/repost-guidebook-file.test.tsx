@@ -399,7 +399,9 @@ describe("the guidebook file of a cabang", () => {
     await answerUpload(200);
     await waitFor(() => expect(callsTo(`${REPOST_PATH}/guidebook-files`)).toHaveLength(1));
 
-    expect(screen.queryByRole("alert")).toBeNull();
+    const message =
+      "Berkas panduan.pdf tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.";
+    expect(await screen.findByText(message)).toBeTruthy();
     expect(await savedIds()).toEqual([null]);
   });
 
