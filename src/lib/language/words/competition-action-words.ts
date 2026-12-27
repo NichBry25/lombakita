@@ -50,6 +50,7 @@ export type ReviewFormWords = {
   notEligible: string;
   notOpen: string;
   competitionCanceled: string;
+  languageChangeBody: string;
 };
 
 export type HelpfulWords = {
@@ -117,6 +118,8 @@ export const COMPETITION_ACTION_WORDS: WordsByLanguage<CompetitionActionWords> =
       notEligible: "Hanya peserta dengan pendaftaran terkonfirmasi yang dapat memberi ulasan.",
       notOpen: "Ulasan dibuka setelah hasil diumumkan.",
       competitionCanceled: "Lomba ini dibatalkan, jadi tidak menerima ulasan.",
+      languageChangeBody:
+        "Halaman ini akan dimuat ulang. Isian ulasan yang belum terkirim akan hilang.",
     },
     helpful: {
       countName: (count) => `${count} orang menilai ulasan ini membantu`,
@@ -176,6 +179,8 @@ export const COMPETITION_ACTION_WORDS: WordsByLanguage<CompetitionActionWords> =
       notEligible: "Only participants with a confirmed registration can leave a review.",
       notOpen: "Reviews open after the results are announced.",
       competitionCanceled: "This competition was canceled, so it takes no reviews.",
+      languageChangeBody:
+        "This page will load again. Anything in your review that you have not sent will be lost.",
     },
     helpful: {
       countName: (count) =>

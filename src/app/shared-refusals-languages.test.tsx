@@ -6,6 +6,7 @@
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -259,7 +260,9 @@ const show = (element: ReactElement, language: AppLanguage) =>
   render(
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
-        <PageTransitionProvider>{element}</PageTransitionProvider>
+        <LanguageChangeQuestionProvider>
+          <PageTransitionProvider>{element}</PageTransitionProvider>
+        </LanguageChangeQuestionProvider>
       </UIPrimitivesProvider>
     </LanguageProvider>,
   );

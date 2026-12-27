@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const navigation = vi.hoisted(() => ({ pathname: "/" }));
@@ -32,8 +33,18 @@ vi.mock("next/link", () => {
   };
 });
 
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
+import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { ApplicationHeader } from "./application-header";
+
+function SwitchSurroundings({ children }: { children: ReactNode }) {
+  return (
+    <UIPrimitivesProvider>
+      <LanguageChangeQuestionProvider>{children}</LanguageChangeQuestionProvider>
+    </UIPrimitivesProvider>
+  );
+}
 
 type MediaChangeListener = (event: { matches: boolean }) => void;
 
@@ -534,7 +545,9 @@ describe("ApplicationHeader language switch", () => {
   });
 
   it("draws one on the bar before the theme button and one in the sheet", () => {
-    const { container } = render(<ApplicationHeader showsLanguageSwitch />);
+    const { container } = render(<ApplicationHeader showsLanguageSwitch />, {
+      wrapper: SwitchSurroundings,
+    });
 
     fireEvent.click(screen.getByRole("button", { name: "Buka menu" }));
 

@@ -8,6 +8,7 @@ import {
   type ModalConfig,
   type ModalTaskResult,
 } from "./modal-context";
+import { lockPageScroll } from "./page-scroll-lock";
 import { Button } from "../button";
 import { Feedback } from "../feedback";
 import { MAIN_CONTENT_ID } from "../main-content-id";
@@ -72,7 +73,6 @@ function useInertPageBehind(isOpen: boolean, backdropRef: RefObject<HTMLElement 
     const backdrop = backdropRef.current;
     if (!isOpen || !backdrop) return;
 
-    const previousOverflow = document.body.style.overflow;
     const inertedSiblings: HTMLElement[] = [];
 
     for (const child of Array.from(document.body.children)) {
@@ -82,10 +82,10 @@ function useInertPageBehind(isOpen: boolean, backdropRef: RefObject<HTMLElement 
       inertedSiblings.push(child);
     }
 
-    document.body.style.overflow = "hidden";
+    const releasePageScroll = lockPageScroll();
 
     return () => {
-      document.body.style.overflow = previousOverflow;
+      releasePageScroll();
       for (const sibling of inertedSiblings) sibling.removeAttribute("inert");
     };
   }, [isOpen, backdropRef]);

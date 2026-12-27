@@ -2,6 +2,7 @@
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { stubStorageUploads, type FakeStorageUpload } from "@/test/fake-storage-upload";
@@ -112,18 +113,20 @@ const renderForm = (
   const { categories = [emptyRepostCabang()], status = "draft", poster } = options;
   return render(
     <UIPrimitivesProvider>
-      <PageTransitionProvider>
-        <RepostForm
-          heading="Repost tersimpan"
-          competitionId={status === "new" ? null : "repost-1"}
-          status={status}
-          initialValues={{ ...EMPTY_REPOST_FORM_VALUES, title: "Lomba Desain", categories }}
-          apiBasePath={poster ? POSTER_API : STAFF_API}
-          listHref="/admin/reposts"
-          editHrefBase="/admin/reposts"
-          poster={poster}
-        />
-      </PageTransitionProvider>
+      <LanguageChangeQuestionProvider>
+        <PageTransitionProvider>
+          <RepostForm
+            heading="Repost tersimpan"
+            competitionId={status === "new" ? null : "repost-1"}
+            status={status}
+            initialValues={{ ...EMPTY_REPOST_FORM_VALUES, title: "Lomba Desain", categories }}
+            apiBasePath={poster ? POSTER_API : STAFF_API}
+            listHref="/admin/reposts"
+            editHrefBase="/admin/reposts"
+            poster={poster}
+          />
+        </PageTransitionProvider>
+      </LanguageChangeQuestionProvider>
     </UIPrimitivesProvider>,
   );
 };

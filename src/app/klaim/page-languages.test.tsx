@@ -5,6 +5,7 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -52,7 +53,9 @@ const drawPage = async (language: AppLanguage): Promise<string> => {
   return renderToStaticMarkup(
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
-        <PageTransitionProvider>{page}</PageTransitionProvider>
+        <LanguageChangeQuestionProvider>
+          <PageTransitionProvider>{page}</PageTransitionProvider>
+        </LanguageChangeQuestionProvider>
       </UIPrimitivesProvider>
     </LanguageProvider>,
   );

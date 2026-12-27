@@ -1,5 +1,5 @@
-import { fireEvent, render, screen } from "@testing-library/react";
-import { act, startTransition } from "react";
+import { fireEvent, render as renderAlone, screen } from "@testing-library/react";
+import { act, startTransition, type ReactElement, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
@@ -13,8 +13,20 @@ vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: auth.session, status: auth.status }),
 }));
 
+import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { LanguageChangeQuestionProvider } from "./language-change-question";
 import { LanguageProvider } from "./language-context";
 import { LanguageSwitch } from "./language-switch";
+
+function SwitchSurroundings({ children }: { children: ReactNode }) {
+  return (
+    <UIPrimitivesProvider>
+      <LanguageChangeQuestionProvider>{children}</LanguageChangeQuestionProvider>
+    </UIPrimitivesProvider>
+  );
+}
+
+const render = (page: ReactElement) => renderAlone(page, { wrapper: SwitchSurroundings });
 
 const radio = (name: string) => screen.getByRole("radio", { name });
 

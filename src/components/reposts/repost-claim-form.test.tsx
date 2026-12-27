@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import {
@@ -63,19 +64,21 @@ const renderForm = (options: FormOptions = {}) => {
   } = options;
   return render(
     <UIPrimitivesProvider>
-      <PageTransitionProvider>
-        <RepostClaimForm
-          competitionId={COMPETITION_ID}
-          expectedUserId={CLAIMANT_ID}
-          targets={targets}
-          repostPath={REPOST_PATH}
-          repostUrl={REPOST_URL}
-          offersOrganizationEmail={offersOrganizationEmail}
-          offersInstagramBio={offersInstagramBio}
-          openClaim={openClaim}
-          documentRules={DOCUMENT_RULES}
-        />
-      </PageTransitionProvider>
+      <LanguageChangeQuestionProvider>
+        <PageTransitionProvider>
+          <RepostClaimForm
+            competitionId={COMPETITION_ID}
+            expectedUserId={CLAIMANT_ID}
+            targets={targets}
+            repostPath={REPOST_PATH}
+            repostUrl={REPOST_URL}
+            offersOrganizationEmail={offersOrganizationEmail}
+            offersInstagramBio={offersInstagramBio}
+            openClaim={openClaim}
+            documentRules={DOCUMENT_RULES}
+          />
+        </PageTransitionProvider>
+      </LanguageChangeQuestionProvider>
     </UIPrimitivesProvider>,
   );
 };

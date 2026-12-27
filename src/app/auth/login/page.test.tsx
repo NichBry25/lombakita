@@ -159,6 +159,19 @@ describe("the sign-in page reason line", () => {
     expect(props?.reasonLine).toBeUndefined();
   });
 
+  it("gives no reason line when the return address is the English home page", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "/en" });
+
+    expect(props?.reasonLine).toBeUndefined();
+    expect(props?.callbackUrl).toBe("/en");
+  });
+
+  it("gives the reason line for another English address", async () => {
+    const props = await authEntryPropsFor({ callbackUrl: "/en/competitions" });
+
+    expect(props?.reasonLine).toBe(REASON_SENTENCE);
+  });
+
   it("gives no reason line for an invite claim that falls back to the inbox", async () => {
     const props = await authEntryPropsFor({ invite: "tok" });
 
