@@ -27,27 +27,33 @@ const ALLOWED_FIELDS =
 const search = (input: Record<string, unknown>) =>
   runToolCall("search_competitions", input, "203.0.113.20");
 
-const found = (channel: "hosted" | "repost"): OpenSearchItem => ({
+const listed = {
   url: "https://lombakita.example/competitions/ruang/lomba",
   institutionSlug: "ruang",
   slug: "lomba",
-  channel,
   title: "Lomba",
   organizerName: "Panitia",
-  location: "online",
+  location: "online" as const,
   registrationStartAt: null,
   registrationEndAt: null,
   eventStartAt: null,
   eventEndAt: null,
-  phase: "registration_open",
+  phase: "registration_open" as const,
   cancelledAt: null,
   cabangCount: 1,
-  mode: "individual",
-  primaryTopic: "essay",
-  price: { state: "free", lowestAmount: 0, currency: "IDR", samePriceInEveryCabang: true },
+  mode: "individual" as const,
+  primaryTopic: "essay" as const,
+  price: {
+    state: "free" as const,
+    lowestAmount: 0,
+    currency: "IDR" as const,
+    samePriceInEveryCabang: true,
+  },
   description: null,
-  descriptionNeedsSignIn: channel === "repost",
-});
+};
+
+const hostedItem: OpenSearchItem = { ...listed, channel: "hosted", descriptionNeedsSignIn: false };
+const repostItem: OpenSearchItem = { ...listed, channel: "repost", descriptionNeedsSignIn: true };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -141,8 +147,8 @@ describe("the input of the search tool", () => {
 describe("the answer of the search tool", () => {
   it("the sign-in note comes with a repost and only then", async () => {
     const cases: [string, OpenSearchItem[], string | null][] = [
-      ["one hosted and one repost", [found("hosted"), found("repost")], REPOST_SIGN_IN_NOTE],
-      ["one hosted", [found("hosted")], null],
+      ["one hosted and one repost", [hostedItem, repostItem], REPOST_SIGN_IN_NOTE],
+      ["one hosted", [hostedItem], null],
       ["no result", [], null],
     ];
 
@@ -154,7 +160,7 @@ describe("the answer of the search tool", () => {
 
       const result = await search({});
 
-      expect(result.structuredContent?.signInNote, name).toBe(signInNote);
+      expect(result.structuredContent, name).toHaveProperty("signInNote", signInNote);
     }
   });
 });
