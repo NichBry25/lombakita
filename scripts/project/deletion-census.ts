@@ -2161,7 +2161,8 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       " · rl:org-email-domain-try: · rl:password-reset-ip: · rl:password-reset-addr: · " +
       "rl:password-change-fail: · rl:upload-url: · rl:repost-reading-hour: · rl:repost-reading-day: · " +
       "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition: · " +
-      "rl:public-competition-read: · rl:registration: · rl:team-invitation:",
+      "rl:public-competition-read: · rl:registration: · rl:team-invitation: · rl:mcp-claude: · " +
+      "rl:mcp-claude-half:",
     scope: "user",
     reached: false,
     reason:
@@ -2174,6 +2175,8 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "(rl:register-code:), or " +
       "by competition id and IP (rl:repost-takedown-competition:), or by an email domain " +
       "(rl:org-email-domain-try:). " +
+      "rl:mcp-claude: and rl:mcp-claude-half: are each one counter shared by all Claude callers, " +
+      "with no personal data, and expire in 60 seconds. " +
       "rl:repost-reading-platform-day is one counter for every account. The longest expiry is 24 " +
       "hours. It is set by a second command after the first count. Where that command is lost, the " +
       "key has no expiry: any later count sets it for rl:password-change-fail:, no later count " +
@@ -2196,6 +2199,24 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
     scope: "user",
     reached: false,
     reason: "keyed by a random grant id, short TTL; carries no user identifier of its own",
+  },
+  {
+    store: "Redis MCP Claude alert key",
+    address: "mcp-claude-alert:shared",
+    scope: "public",
+    reached: false,
+    reason:
+      "one key for all Claude callers that holds the alert to one an hour; it holds no personal " +
+      "data of a caller",
+  },
+  {
+    store: "Redis MCP answer copy",
+    address: "mcp:answer:<tool>:<hash of the input>",
+    scope: "public",
+    reached: false,
+    reason:
+      "public competition text for 60 seconds, keyed by a hash of the tool input; it holds no " +
+      "personal data of a caller",
   },
   {
     store: "BullMQ job payloads",

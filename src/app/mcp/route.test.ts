@@ -1,0 +1,462 @@
+// @vitest-environment node
+//
+// The MCP address through its POST, GET and DELETE. Only the two public reads are replaced, and the
+// Redis client is a stand-in that keeps real counts and real texts.
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { redisState, searchOpenCompetitions, readOpenCompetition } = vi.hoisted(() => ({
+  redisState: {
+    counts: new Map<string, number>(),
+    texts: new Map<string, string>(),
+    isDown: false,
+  },
+  searchOpenCompetitions: vi.fn(),
+  readOpenCompetition: vi.fn(),
+}));
+
+vi.mock("@/server/redis/client", () => {
+  const answering = () => {
+    if (redisState.isDown) throw new Error("Redis does not answer");
+  };
+  return {
+    getRedisClient: () => ({
+      status: "ready",
+      incr: async (key: string) => {
+        answering();
+        const count = (redisState.counts.get(key) ?? 0) + 1;
+        redisState.counts.set(key, count);
+        return count;
+      },
+      expire: async () => 1,
+      ttl: async () => 60,
+      get: async (key: string) => {
+        answering();
+        return redisState.texts.get(key) ?? null;
+      },
+      set: async (key: string, value: string) => {
+        answering();
+        redisState.texts.set(key, value);
+        return "OK";
+      },
+    }),
+  };
+});
+
+vi.mock("@/config/env.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config/env.server")>();
+  return { ...actual, serverEnv: { ...actual.serverEnv, redisUrl: "redis://stand-in" } };
+});
+
+vi.mock("@/server/open-api/open-competitions", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/open-api/open-competitions")>()),
+  searchOpenCompetitions,
+  readOpenCompetition,
+}));
+
+import { GET as openSearchGET } from "@/app/api/open/v1/competitions/route";
+import { DELETE, GET, POST } from "@/app/mcp/route";
+import { resolveSiteOrigin } from "@/config/site-url";
+import { logger } from "@/lib/logger";
+import { callerGroupOf } from "@/server/mcp/mcp-call-limit";
+
+const ENDPOINT = "http://localhost/mcp";
+const MODERN_VERSION = "2026-07-28";
+const LEGACY_VERSION = "2025-11-25";
+
+type Message = Record<string, unknown>;
+
+type Reply = {
+  status: number;
+  body: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+};
+
+const modernMessage = (method: string, params: Message = {}): Message => ({
+  jsonrpc: "2.0",
+  id: 1,
+  method,
+  params: {
+    ...params,
+    _meta: {
+      "io.modelcontextprotocol/protocolVersion": MODERN_VERSION,
+      "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+      "io.modelcontextprotocol/clientCapabilities": {},
+    },
+  },
+});
+
+const modernHeaders = (method: string, toolName?: string): Record<string, string> => ({
+  "MCP-Protocol-Version": MODERN_VERSION,
+  "Mcp-Method": method,
+  ...(toolName === undefined ? {} : { "Mcp-Name": toolName }),
+});
+
+const postRequest = (
+  body: string,
+  address: string,
+  headers: Record<string, string> = {},
+): Request =>
+  new Request(ENDPOINT, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json, text/event-stream",
+      "x-forwarded-for": address,
+      ...headers,
+    },
+    body,
+  });
+
+// The older protocol answers as an event stream, the newer one as one JSON body.
+const readReply = async (response: Response): Promise<Reply> => {
+  const text = await response.text();
+  const isStream = response.headers.get("content-type")?.includes("text/event-stream");
+  const dataLine = text.split("\n").find((line) => line.startsWith("data: "));
+  const json = isStream ? (dataLine?.slice("data: ".length) ?? "") : text;
+  return { status: response.status, body: json === "" ? {} : JSON.parse(json) };
+};
+
+const toolCallRequest = (
+  address: string,
+  toolName: string,
+  input: Message,
+  headers: Record<string, string> = {},
+): Request => {
+  const message = modernMessage("tools/call", { name: toolName, arguments: input });
+  return postRequest(JSON.stringify(message), address, {
+    ...modernHeaders("tools/call", toolName),
+    ...headers,
+  });
+};
+
+const callTool = async (
+  address: string,
+  toolName: string,
+  input: Message,
+  headers: Record<string, string> = {},
+): Promise<Reply> => readReply(await POST(toolCallRequest(address, toolName, input, headers)));
+
+const search = (address: string, input: Message = {}, headers: Record<string, string> = {}) =>
+  callTool(address, "search_competitions", input, headers);
+
+const errorCodeOf = (reply: Reply): string | undefined =>
+  reply.body.result?.structuredContent?.error?.code;
+
+const isAnswered = (reply: Reply): boolean => reply.body.result?.isError === false;
+
+const searchTimes = async (address: string, times: number): Promise<Reply[]> => {
+  const replies: Reply[] = [];
+  for (let sent = 0; sent < times; sent += 1) {
+    replies.push(await search(address, { q: `kata${sent}` }));
+  }
+  return replies;
+};
+
+// Null when the body has not ended in time, and the stream is then closed.
+const readBodyUntilEnd = async (response: Response, waitMs: number): Promise<string | null> => {
+  const reader = response.body!.getReader();
+  const deadline = new Promise<null>((resolve) => setTimeout(() => resolve(null), waitMs));
+  const decoder = new TextDecoder();
+  let text = "";
+  for (;;) {
+    const read = await Promise.race([reader.read(), deadline]);
+    if (read === null) {
+      await reader.cancel();
+      return null;
+    }
+    if (read.done) return text;
+    text += decoder.decode(read.value);
+  }
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  redisState.counts.clear();
+  redisState.texts.clear();
+  redisState.isDown = false;
+  vi.spyOn(logger, "info").mockImplementation(() => {});
+  vi.spyOn(logger, "warn").mockImplementation(() => {});
+  searchOpenCompetitions.mockResolvedValue({
+    data: [],
+    meta: { total: 0, page: 1, limit: 10, totalPages: 0 },
+  });
+  readOpenCompetition.mockResolvedValue(null);
+});
+
+describe("the MCP address", () => {
+  it("both protocol versions list the two tools and call them", async () => {
+    const versions = [
+      {
+        version: LEGACY_VERSION,
+        message: (m: string, p: Message = {}) => ({ jsonrpc: "2.0", id: 1, method: m, params: p }),
+        headers: () => ({ "MCP-Protocol-Version": LEGACY_VERSION }),
+      },
+      { version: MODERN_VERSION, message: modernMessage, headers: modernHeaders },
+    ];
+
+    for (const { version, message, headers } of versions) {
+      const send = async (method: string, params: Message = {}, toolName?: string) => {
+        const body = JSON.stringify(message(method, params));
+        return readReply(await POST(postRequest(body, "203.0.113.40", headers(method, toolName))));
+      };
+
+      const listed = await send("tools/list");
+      const searched = await send(
+        "tools/call",
+        { name: "search_competitions", arguments: { q: version } },
+        "search_competitions",
+      );
+      const read = await send(
+        "tools/call",
+        { name: "read_competition", arguments: { institutionSlug: "ruang", slug: "lomba" } },
+        "read_competition",
+      );
+
+      const tools = listed.body.result.tools;
+      expect(
+        tools.map((tool: Message) => [tool.name, tool.title]),
+        version,
+      ).toEqual([
+        ["search_competitions", "Cari lomba"],
+        ["read_competition", "Baca lomba"],
+      ]);
+      for (const tool of tools) {
+        expect(tool.annotations).toEqual({
+          readOnlyHint: true,
+          destructiveHint: false,
+          idempotentHint: true,
+          openWorldHint: false,
+        });
+        expect(tool.inputSchema.type).toBe("object");
+        expect(tool.inputSchema.additionalProperties).toBe(false);
+        expect(tool.outputSchema.type).toBe("object");
+      }
+      expect(searched.body.result.structuredContent, version).toEqual({
+        results: [],
+        page: 1,
+        limit: 10,
+        total: 0,
+        totalPages: 0,
+      });
+      expect(JSON.parse(searched.body.result.content[0].text)).toEqual(
+        searched.body.result.structuredContent,
+      );
+      expect(errorCodeOf(read), version).toBe("competition_not_found");
+    }
+    expect(searchOpenCompetitions).toHaveBeenCalledTimes(2);
+    expect(readOpenCompetition).toHaveBeenCalledTimes(2);
+  });
+
+  it("the 61st call in a minute from one address is refused and reads nothing", async () => {
+    const replies = await searchTimes("203.0.113.41", 61);
+
+    expect(replies.slice(0, 60).every(isAnswered)).toBe(true);
+    expect(errorCodeOf(replies[60]!)).toBe("rate_limited");
+    expect(replies[60]!.body.result.structuredContent.error.nextStep).toBe(
+      "Wait 60 seconds, then try again.",
+    );
+    expect(searchOpenCompetitions).toHaveBeenCalledTimes(60);
+
+    // The same with the copy of the 61st input already stored by another caller.
+    redisState.counts.clear();
+    redisState.texts.clear();
+    await search("203.0.113.42", { q: "kata60" });
+    searchOpenCompetitions.mockClear();
+
+    const withCopy = await searchTimes("203.0.113.41", 61);
+
+    expect(errorCodeOf(withCopy[60]!)).toBe("rate_limited");
+    expect(searchOpenCompetitions).toHaveBeenCalledTimes(60);
+  });
+
+  it("calls and the public API share one count", async () => {
+    for (let sent = 0; sent < 60; sent += 1) {
+      const headers = { "x-forwarded-for": "203.0.113.43" };
+      await openSearchGET(new Request("http://localhost/api/open/v1/competitions", { headers }));
+    }
+    searchOpenCompetitions.mockClear();
+
+    const refused = await search("203.0.113.43");
+
+    expect(errorCodeOf(refused)).toBe("rate_limited");
+    expect(searchOpenCompetitions).not.toHaveBeenCalled();
+  });
+
+  it("Claude addresses share one count of 3000", async () => {
+    const inside = ["160.79.104.0", "160.79.111.255", "153.61.216.0", "153.61.223.255"];
+    const outside = ["160.79.103.255", "160.79.112.0", "153.61.215.255", "153.61.224.0"];
+
+    expect(inside.map(callerGroupOf)).toEqual(Array(4).fill("claude"));
+    expect(callerGroupOf("::ffff:160.79.104.1")).toBe("claude");
+    expect(outside.map(callerGroupOf)).toEqual(Array(4).fill("other"));
+    expect(callerGroupOf("unknown")).toBe("other");
+
+    redisState.counts.set("rl:mcp-claude:shared", 2999);
+    expect(isAnswered(await search(inside[0]!, { q: "ke3000" }))).toBe(true);
+    searchOpenCompetitions.mockClear();
+    for (const address of inside) {
+      expect(errorCodeOf(await search(address, { q: address })), address).toBe("rate_limited");
+    }
+    expect(searchOpenCompetitions).not.toHaveBeenCalled();
+    for (const address of outside) {
+      expect(isAnswered(await search(address, { q: address })), address).toBe(true);
+    }
+  });
+
+  it("a bad input and an unknown tool are counted", async () => {
+    for (let sent = 0; sent < 30; sent += 1) {
+      expect(errorCodeOf(await search("203.0.113.44", { mode: "team" }))).toBe("invalid_input");
+      const unknown = await callTool("203.0.113.44", "delete_competition", {});
+      expect(errorCodeOf(unknown)).toBe("unknown_tool");
+    }
+
+    const refused = await search("203.0.113.44");
+
+    expect(errorCodeOf(refused)).toBe("rate_limited");
+    expect(searchOpenCompetitions).not.toHaveBeenCalled();
+  });
+
+  it("an array of calls is refused", async () => {
+    const params = { name: "search_competitions", arguments: {} };
+    const call = modernMessage("tools/call", params);
+    const cancel = {
+      jsonrpc: "2.0",
+      method: "notifications/cancelled",
+      params: { requestId: 1 },
+    };
+    const legacyCall = { jsonrpc: "2.0", id: 1, method: "tools/call", params };
+    const arrays = [[call], Array(100).fill(legacyCall), [legacyCall, cancel]];
+
+    for (const array of arrays) {
+      const response = await POST(postRequest(JSON.stringify(array), "203.0.113.45"));
+      const reply = await readReply(response);
+
+      expect(reply.status).toBe(400);
+      expect(reply.body).toEqual({
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32600, message: "Send one message per request." },
+      });
+    }
+    expect(searchOpenCompetitions).not.toHaveBeenCalled();
+  });
+
+  it("a foreign origin is refused before the body is read", async () => {
+    const foreign = ["https://evil.example", "https://claude.ai.evil.example", "null"];
+    for (const origin of foreign) {
+      const request = toolCallRequest("203.0.113.46", "search_competitions", {}, { origin });
+
+      const response = await POST(request);
+
+      expect(response.status, origin).toBe(403);
+      expect(request.bodyUsed, origin).toBe(false);
+      for (const [method, handle] of [
+        ["GET", GET],
+        ["DELETE", DELETE],
+      ] as const) {
+        const refused = await handle(new Request(ENDPOINT, { method, headers: { origin } }));
+        expect(refused.status, `${method} ${origin}`).toBe(403);
+      }
+    }
+    expect(searchOpenCompetitions).not.toHaveBeenCalled();
+    expect(vi.mocked(logger.warn).mock.calls).toContainEqual([
+      "mcp.origin_refused",
+      { host: "claude.ai.evil.example" },
+    ]);
+    expect(vi.mocked(logger.warn).mock.calls).toContainEqual([
+      "mcp.origin_refused",
+      { host: null },
+    ]);
+
+    const allowed = [
+      resolveSiteOrigin(),
+      "https://claude.ai",
+      "https://claude.com",
+      "https://chatgpt.com",
+    ];
+    for (const origin of allowed) {
+      expect(isAnswered(await search("203.0.113.46", { q: origin }, { origin })), origin).toBe(
+        true,
+      );
+    }
+    expect(isAnswered(await search("203.0.113.46", { q: "tanpa asal" }))).toBe(true);
+    for (const [method, handle] of [
+      ["GET", GET],
+      ["DELETE", DELETE],
+    ] as const) {
+      const response = await handle(new Request(ENDPOINT, { method }));
+      expect(response.status, method).toBe(405);
+    }
+  });
+
+  it("a body over 16 KB, a body that is no JSON and a held-open request are refused", async () => {
+    const tooLarge = JSON.stringify(modernMessage("tools/list", { padding: "a".repeat(16384) }));
+
+    const large = await readReply(await POST(postRequest(tooLarge, "203.0.113.47")));
+    const broken = await readReply(await POST(postRequest("bukan json", "203.0.113.47")));
+
+    expect(large).toEqual({
+      status: 413,
+      body: {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32000, message: "Request body is too large." },
+      },
+    });
+    expect(broken).toEqual({
+      status: 400,
+      body: {
+        jsonrpc: "2.0",
+        id: null,
+        error: { code: -32700, message: "Request body is not JSON." },
+      },
+    });
+
+    const listen = modernMessage("subscriptions/listen", {
+      notifications: { toolsListChanged: true },
+    });
+    const listening = await POST(
+      postRequest(JSON.stringify(listen), "203.0.113.47", modernHeaders("subscriptions/listen")),
+    );
+    const listenBody = await readBodyUntilEnd(listening, 2000);
+
+    expect(listenBody, "the response stayed open").not.toBeNull();
+    expect(listenBody).toContain('"error"');
+    expect(listenBody).not.toContain('"result"');
+  });
+
+  it("a Redis that does not answer refuses nobody", async () => {
+    redisState.isDown = true;
+
+    const replies = await searchTimes("203.0.113.48", 61);
+
+    expect(replies.every(isAnswered)).toBe(true);
+    expect(searchOpenCompetitions).toHaveBeenCalledTimes(61);
+  });
+
+  it("a session cookie changes nothing", async () => {
+    const without = await search("203.0.113.49", { q: "robot" });
+    redisState.texts.clear();
+
+    const withCookie = await search(
+      "203.0.113.49",
+      { q: "robot" },
+      { cookie: "next-auth.session-token=abc; __Secure-next-auth.session-token=abc" },
+    );
+
+    expect(withCookie).toEqual(without);
+    expect(searchOpenCompetitions.mock.calls[1]).toEqual(searchOpenCompetitions.mock.calls[0]);
+  });
+
+  it("two requests at the same time keep their own address", async () => {
+    redisState.counts.set("rl:public-competition-read:203.0.113.50", 60);
+
+    const [over, under] = await Promise.all([
+      search("203.0.113.50", { q: "satu" }),
+      search("203.0.113.51", { q: "dua" }),
+    ]);
+
+    expect(errorCodeOf(over)).toBe("rate_limited");
+    expect(isAnswered(under)).toBe(true);
+  });
+});

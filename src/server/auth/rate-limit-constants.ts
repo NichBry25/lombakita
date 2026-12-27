@@ -278,11 +278,36 @@ export const MFA_ROUTE_RATE_LIMIT = {
 /**
  * Fixed-window limiter on the public competition reads over HTTP, keyed by client IP. Three routes
  * share the one bucket: GET /api/open/v1/competitions, GET
- * /api/open/v1/competitions/[institutionSlug]/[slug] and GET /api/v1/competitions. FAIL OPEN through
+ * /api/open/v1/competitions/[institutionSlug]/[slug] and GET /api/v1/competitions. The tools of the
+ * MCP address share it too, for every caller outside the Claude group. FAIL OPEN through
  * checkClientIpBound: a Redis outage must not take the public read down.
  */
 export const PUBLIC_COMPETITION_READ_IP_LIMIT = {
   limit: 60,
   windowSeconds: 60,
   keyPrefix: "rl:public-competition-read:",
+} as const;
+
+/**
+ * The limit on tool calls from Claude. Claude calls from a few addresses all its users share, so a
+ * limit per address would count them as one. All of them share one count. FAIL OPEN: a Redis outage
+ * must not take the public read down.
+ */
+export const MCP_CLAUDE_CALL_LIMIT = {
+  limit: 3000,
+  windowSeconds: 60,
+  keyPrefix: "rl:mcp-claude:",
+} as const;
+
+// A second count of the allowed Claude calls. Passing it raises the alert and refuses nothing.
+export const MCP_CLAUDE_HALF_LIMIT = {
+  limit: 1500,
+  windowSeconds: 60,
+  keyPrefix: "rl:mcp-claude-half:",
+} as const;
+
+// The single-use key that holds the alert to one an hour.
+export const MCP_CLAUDE_ALERT = {
+  windowSeconds: 3600,
+  keyPrefix: "mcp-claude-alert:",
 } as const;
