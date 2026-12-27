@@ -3,26 +3,27 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CompetitionRegistrationReviewStatus } from "@/server/db/schema";
-import { REVIEW_STATUS_LABELS, REVIEW_STATUS_ORDER } from "../review-status-labels";
+import { REVIEW_STATUS_ORDER } from "../review-status-labels";
 import { useToast } from "@/components/ui/primitives";
 import { Button, FormLabelText, FormTextarea, SelectField } from "@/components/ui";
 import type { ReviewErrorCode } from "@/server/participants/review-service";
-import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
-import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
+import { useWords } from "@/components/language/use-words";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
+import { useLanguage } from "@/components/language/language-context";
 
-const REVIEW_ERROR_MESSAGES: Partial<Record<ReviewErrorCode, string>> = {
-  review_registration_not_found: "Pendaftaran tidak ditemukan.",
-  review_invalid_payload:
-    "Catatan tidak dapat disimpan. Catatan internal paling banyak 5.000 karakter.",
-  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-  [HOST_IS_ENTRANT_CODE]: HOST_IS_ENTRANT_MESSAGE,
-};
-
-async function readReviewErrorMessage(res: Response, fallback: string): Promise<string> {
+async function readReviewErrorMessage(
+  res: Response,
+  fallback: string,
+  language: AppLanguage,
+): Promise<string> {
   const body: { error?: { code?: ReviewErrorCode } } | null = await res.json().catch(() => null);
   const code = body?.error?.code;
   if (!code) return fallback;
-  return REVIEW_ERROR_MESSAGES[code] ?? fallback;
+  const refusals: Partial<Record<ReviewErrorCode, string>> = wordsIn(RESULT_FORM_WORDS, language)
+    .review.refusals;
+  return refusals[code] ?? fallback;
 }
 
 type Props = {
@@ -46,6 +47,8 @@ export function ReviewForm({
 }: Props) {
   const router = useRouter();
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(RESULT_FORM_WORDS);
   const [status, setStatus] = useState<CompetitionRegistrationReviewStatus>(initialStatus);
   const [notes, setNotes] = useState<string>(initialNotes ?? "");
   const [saving, setSaving] = useState(false);
@@ -64,14 +67,14 @@ export function ReviewForm({
       if (!res.ok) {
         addToast({
           type: "error",
-          message: await readReviewErrorMessage(res, "Gagal menyimpan. Coba lagi."),
+          message: await readReviewErrorMessage(res, words.saveFailed, language),
         });
         return;
       }
-      addToast({ type: "success", message: "Tersimpan." });
+      addToast({ type: "success", message: words.review.saved });
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Gagal menyimpan: kesalahan jaringan" });
+      addToast({ type: "error", message: words.saveConnectionFailed });
     } finally {
       setSaving(false);
     }
@@ -80,32 +83,33 @@ export function ReviewForm({
   return (
     <section className="page-card participant-review-card">
       <div className="page-card-head">
-        <h2>Catatan</h2>
+        <h2>{words.review.heading}</h2>
       </div>
       {registrationType === "team" && teamName && (
         <p className="participant-team-context">
-          Tim: <span className="team-name">{teamName}</span>
+          {words.teamLead}
+          <span className="team-name">{teamName}</span>
           {activeMemberCount !== null && (
-            <span className="record-meta">({activeMemberCount} anggota aktif)</span>
+            <span className="record-meta">{words.review.activeMemberCount(activeMemberCount)}</span>
           )}
         </p>
       )}
       <div className="form-field">
-        <FormLabelText required>Status catatan</FormLabelText>
+        <FormLabelText required>{words.review.statusLabel}</FormLabelText>
         <SelectField
-          label="Status catatan"
+          label={words.review.statusLabel}
           required
           value={status}
           onChange={(value) => setStatus(value as CompetitionRegistrationReviewStatus)}
           options={REVIEW_STATUS_ORDER.map((value) => ({
             value,
-            label: REVIEW_STATUS_LABELS[value],
+            label: words.reviewStatuses[value],
           }))}
         />
       </div>
 
       <label className="form-field">
-        <FormLabelText optional>Catatan internal</FormLabelText>
+        <FormLabelText optional>{words.review.internalNotesLabel}</FormLabelText>
         <FormTextarea
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
@@ -116,7 +120,7 @@ export function ReviewForm({
 
       <div className="card-actions">
         <Button type="button" variant="outline" onClick={onSave} loading={saving}>
-          Simpan
+          {words.saveButton}
         </Button>
       </div>
     </section>

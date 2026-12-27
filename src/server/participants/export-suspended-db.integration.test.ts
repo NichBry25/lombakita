@@ -617,7 +617,7 @@ const buildExportWorkspace = async (tx: Database): Promise<ExportWorkspace> => {
     competitionId,
     andi.registrationId,
     andi.userId,
-    { fileName: "karya.pdf" },
+    { fileName: "karya.pdf", sizeBytes: 1024 },
     tx,
     entryAt,
   );

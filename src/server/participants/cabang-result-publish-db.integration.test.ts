@@ -1473,7 +1473,7 @@ describe.skipIf(skipWithoutDatabase)(
 
         const refusal = refusalOfAnswer(answer, 409, "result_publish_before_event_end");
         expect(storedEnd!.getTime()).toBeGreaterThan(Date.now());
-        expect(refusal.message).toBe(bulkPublishWaitMessageOf(storedEnd));
+        expect(refusal.message).toBe(bulkPublishWaitMessageOf(storedEnd, "id"));
         expect(await resultStatusOf(tx, entrant.registrationId)).toBe("draft");
         expect(await publishedAuditMetadataOf(tx, host.institutionId)).toEqual([]);
         expect(enqueueSpies.enqueueResultPublished).not.toHaveBeenCalled();
@@ -1491,7 +1491,7 @@ describe.skipIf(skipWithoutDatabase)(
         const answer = await publishCabangResultsAsOwner(tx, host, competitionId, fixture.biologi);
 
         const refusal = refusalOfAnswer(answer, 409, "result_publish_before_event_end");
-        expect(refusal.message).toBe(bulkPublishWaitMessageOf(null));
+        expect(refusal.message).toBe(bulkPublishWaitMessageOf(null, "id"));
         expect(await resultStatusOf(tx, entrant.registrationId)).toBe("draft");
         expect(await publishedAuditMetadataOf(tx, host.institutionId)).toEqual([]);
         expect(enqueueSpies.enqueueResultPublished).not.toHaveBeenCalled();

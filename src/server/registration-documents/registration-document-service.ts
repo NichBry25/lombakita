@@ -1528,7 +1528,7 @@ export const prepareRequestDocumentUpload = async (
       "The declared file type does not match its extension",
     );
   }
-  if (!Number.isFinite(file.fileSizeBytes) || file.fileSizeBytes <= 0) {
+  if (!Number.isInteger(file.fileSizeBytes) || file.fileSizeBytes <= 0) {
     throw new RegistrationDocumentError("document_request_file_invalid", 422, "The file is empty");
   }
   if (file.fileSizeBytes > VERIFICATION_DOCUMENT_MAX_BYTES) {
@@ -1560,6 +1560,7 @@ export const prepareRequestDocumentUpload = async (
     r2Key,
     file.contentType,
     PRESIGNED_UPLOAD_EXPIRY_SECONDS,
+    file.fileSizeBytes,
   );
   return { uploadUrl, r2Key };
 };

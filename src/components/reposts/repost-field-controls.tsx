@@ -1,6 +1,7 @@
 "use client";
 
 import type { KeyboardEvent } from "react";
+import { useWords } from "@/components/language/use-words";
 import {
   FormError,
   FormField,
@@ -10,6 +11,7 @@ import {
   InfoHint,
   SelectField,
 } from "@/components/ui";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 
 // Server and client refusals, keyed by the request key of the field they name, for example
 // "title" or "categories.2.registrationEnd".
@@ -129,6 +131,7 @@ export function RepostChoiceField({
   disabled,
   checkNote,
 }: RepostChoiceFieldProps) {
+  const { choosePlaceholder } = useWords(BRANCH_EDITOR_WORDS);
   return (
     <FormField>
       <FormLabelText id={`${fieldIdOf(errorKey)}-label`} required={required} optional={!required}>
@@ -139,7 +142,7 @@ export function RepostChoiceField({
         label={label}
         required={required}
         optional={!required}
-        placeholder="Pilih"
+        placeholder={choosePlaceholder}
         options={[...options]}
         value={value}
         onChange={onChange}

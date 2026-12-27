@@ -57,6 +57,13 @@ vi.mock("@/components/institution/institution-competition-detail-shell", () => (
   ),
 }));
 
+vi.mock("@/app/competitions/[institutionSlug]/[slug]/detail-hosted-parts", () => ({
+  detailLinimasaNodes: vi.fn(() => []),
+}));
+
+import { detailLinimasaNodes } from "@/app/competitions/[institutionSlug]/[slug]/detail-hosted-parts";
+import { getPublicCompetitionDetail } from "@/server/competitions/competition-public-service";
+import { readRequestLanguage } from "@/server/language/request-language";
 import InstitutionCompetitionDetailPage from "./page";
 
 const renderPage = async (): Promise<string> => {
@@ -82,7 +89,7 @@ describe("the organizer competition page", () => {
   it("passes the freeze notice of a frozen competition to the shell", async () => {
     mockGetOrganizerFreezeNotice.mockResolvedValue({
       decisionDueAt: new Date("2027-01-12T03:00:00.000Z"),
-      guidelineText: "Pedoman A",
+      guidelineItem: "tanpa-kata-sandi",
       staffNote: "Catatan A",
     });
 
@@ -91,7 +98,7 @@ describe("the organizer competition page", () => {
     expect(mockGetOrganizerFreezeNotice).toHaveBeenCalledExactlyOnceWith("user-7", "comp_1");
     expect(html).toContain(
       escapedForMarkup(
-        'NOTICE:{"decisionDueAt":"2027-01-12T03:00:00.000Z","guidelineText":"Pedoman A","staffNote":"Catatan A"}',
+        'NOTICE:{"decisionDueAt":"2027-01-12T03:00:00.000Z","guidelineItem":"tanpa-kata-sandi","staffNote":"Catatan A"}',
       ),
     );
   });
@@ -120,5 +127,22 @@ describe("the organizer competition page", () => {
 
     expect(mockLoadFeeConsentBanner).toHaveBeenCalledWith("comp_1", expect.any(Date));
     expect(html).toContain(escapedForMarkup(`FEE:${JSON.stringify(view)}`));
+  });
+
+  it("builds the public timeline in the language of the request", async () => {
+    mockGetOrganizerFreezeNotice.mockResolvedValue(null);
+    const publicDetail = { topics: [] } as unknown as Awaited<
+      ReturnType<typeof getPublicCompetitionDetail>
+    >;
+    vi.mocked(getPublicCompetitionDetail).mockResolvedValueOnce(publicDetail);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+
+    await renderPage();
+
+    expect(detailLinimasaNodes).toHaveBeenCalledExactlyOnceWith(
+      publicDetail,
+      expect.any(Date),
+      "en",
+    );
   });
 });

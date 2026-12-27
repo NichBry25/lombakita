@@ -3,7 +3,7 @@ import { APP_LANGUAGES, DEFAULT_APP_LANGUAGE, type AppLanguage } from "./app-lan
 export const LANGUAGE_COOKIE_NAME = "lombakita-language";
 export const LANGUAGE_COOKIE_MAX_AGE_SECONDS = 31536000;
 
-// The whole cookie, as the browser is given it by the switch and by the proxy.
+// The whole cookie, as the browser is given it by the switch, by the proxy and by the sign-in route.
 export function languageCookieTextOf(language: AppLanguage): string {
   return [
     `${LANGUAGE_COOKIE_NAME}=${language}`,

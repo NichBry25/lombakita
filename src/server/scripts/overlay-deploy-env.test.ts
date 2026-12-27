@@ -41,7 +41,7 @@ const MIRROR_VALUES: Record<OverlayName, string> = {
 const PLAIN_LINES = [
   "# Created by Vercel CLI",
   `R2_ENDPOINT="https://${"a".repeat(32)}.r2.cloudflarestorage.com"`,
-  'R2_BUCKET="lombakita-staging"',
+  'R2_BUCKET="lombakita-preview"',
   'MEILISEARCH_HOST="https://meilisearch-staging.up.railway.app"',
   'AUTH_EMAIL_FROM="noreply@seed.lombakita.local"',
   'SENTRY_DSN="https://key@o1.ingest.sentry.io/2"',

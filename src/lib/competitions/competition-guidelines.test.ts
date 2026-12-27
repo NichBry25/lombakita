@@ -3,6 +3,7 @@ import {
   COMPETITION_GUIDELINE_CODES,
   COMPETITION_GUIDELINES,
   competitionGuidelinesIn,
+  competitionGuidelineTextIn,
   competitionGuidelineTextOf,
   isCompetitionGuidelineCode,
 } from "./competition-guidelines";
@@ -89,5 +90,21 @@ describe("the guidelines by language", () => {
     for (const guideline of englishGuidelines) {
       expect(guideline.text).not.toBe(competitionGuidelineTextOf(guideline.code));
     }
+  });
+});
+
+describe("the text of one guideline by language", () => {
+  it("gives the text of a code in the asked language", () => {
+    expect(competitionGuidelineTextIn("tanpa-judi", "id")).toBe(
+      "Tidak ada taruhan atau perjudian dalam bentuk apa pun.",
+    );
+    expect(competitionGuidelineTextIn("tanpa-kata-sandi", "en")).toBe(
+      "The organizer does not ask for a password, an OTP code, a PIN or bank account details other than for the payment written on the competition page.",
+    );
+  });
+
+  it("gives null for a code the list does not hold, in both languages", () => {
+    expect(competitionGuidelineTextIn("bukan-pedoman", "id")).toBeNull();
+    expect(competitionGuidelineTextIn("bukan-pedoman", "en")).toBeNull();
   });
 });

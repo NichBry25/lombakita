@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { PagedTable } from "@/components/dashboard/paged-table";
 import {
   EmptyState,
@@ -10,22 +11,30 @@ import {
 import { loadDisputePayments } from "@/server/finance/dispute-view";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatRupiah } from "@/lib/finance/payment-display";
-import { PROOF_STATUS_LABELS, PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PAYMENT_DISPUTE_WORDS } from "@/lib/language/words/payment-dispute-words";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { readRequestLanguage } from "@/server/language/request-language";
 
-export const metadata = {
-  title: "Sengketa pembayaran",
-  description: "Riwayat bukti transfer lintas lembaga untuk penanganan sengketa.",
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const words = wordsIn(PAYMENT_DISPUTE_WORDS, language).list;
+  return { title: words.title, description: words.metadataDescription };
+}
+
+const paymentColumnsOf = (language: AppLanguage): readonly TableColumn[] => {
+  const headers = wordsIn(PAYMENT_DISPUTE_WORDS, language).list.columns;
+  return [
+    { key: "payer", header: headers.payer, kind: "name" },
+    { key: "competition", header: headers.competition, kind: "long" },
+    { key: "institution", header: headers.institution, kind: "text" },
+    { key: "amount", header: headers.amount, kind: "number" },
+    { key: "proof", header: headers.status, kind: "pill" },
+    { key: "submittedAt", header: headers.sentAt, kind: "date" },
+  ];
 };
-
-const PAYMENT_COLUMNS: readonly TableColumn[] = [
-  { key: "payer", header: "Peserta", kind: "name" },
-  { key: "competition", header: "Lomba", kind: "long" },
-  { key: "institution", header: "Lembaga", kind: "text" },
-  { key: "amount", header: "Jumlah", kind: "number" },
-  { key: "proof", header: "Status", kind: "pill" },
-  { key: "submittedAt", header: "Dikirim", kind: "date" },
-];
 
 /**
  * Every bukti transfer ever filed, across every institution. This is the finance_ops dispute view.
@@ -43,6 +52,8 @@ const PAYMENT_COLUMNS: readonly TableColumn[] = [
 export default async function FinanceDisputePaymentsPage() {
   await requireRolePage("finance_ops", { callbackPath: "/finance/payments" });
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(PAYMENT_DISPUTE_WORDS, language);
   const payments = await loadDisputePayments();
 
   const paymentRows: TableRowData[] = payments.map((payment) => ({
@@ -60,10 +71,10 @@ export default async function FinanceDisputePaymentsPage() {
           <span className="ui-table-sub data-text">{payment.institutionSlug}</span>
         </>
       ),
-      amount: formatRupiah(payment.owedAmount, payment.currency),
+      amount: formatRupiah(payment.owedAmount, payment.currency, language),
       proof: payment.proofStatus ? (
         <span className="status-badge" data-status={PROOF_STATUS_TONES[payment.proofStatus]}>
-          {PROOF_STATUS_LABELS[payment.proofStatus]}
+          {words.proofStatuses[payment.proofStatus]}
         </span>
       ) : null,
       submittedAt: payment.submittedAt ? (
@@ -75,32 +86,28 @@ export default async function FinanceDisputePaymentsPage() {
   return (
     <main className="page-shell app-page admin-page finance-payments-page">
       <PageHeader
-        title="Sengketa pembayaran"
-        description="Riwayat bukti transfer lintas lembaga. Hanya untuk dibaca."
+        title={words.list.title}
+        description={words.list.description}
         titleMark={
           payments.length > 0 ? (
-            <span className="status-badge data-text">{`${payments.length} bukti transfer`}</span>
+            <span className="status-badge data-text">{words.proofCount(payments.length)}</span>
           ) : null
         }
       />
 
-      <Feedback tone="info">
-        Keputusan atas bukti transfer dibuat oleh penyelenggara, yang menerima dananya langsung di
-        rekening mereka. Halaman ini tidak dapat memverifikasi atau menolak pembayaran mana pun.
-        Bukti yang tertahan dapat dibatalkan di halaman Pembayaran Tertahan.
-      </Feedback>
+      <Feedback tone="info">{words.list.organizerDecides}</Feedback>
 
       {payments.length === 0 ? (
         <EmptyState
           kind="nothing-yet"
-          title="Belum ada bukti transfer"
-          description="Bukti transfer akan muncul di sini setelah peserta mengunggahnya."
+          title={words.list.emptyTitle}
+          description={words.list.emptyDescription}
         />
       ) : (
         <PagedTable
-          label="Bukti transfer"
-          pagingLabel="Halaman bukti transfer"
-          columns={PAYMENT_COLUMNS}
+          label={words.list.tableName}
+          pagingLabel={words.list.pagingName}
+          columns={paymentColumnsOf(language)}
           rows={paymentRows}
           stacked
         />

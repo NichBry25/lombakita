@@ -1,3 +1,7 @@
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
+
 export type CompetitionTimelineField =
   | "registrationStartAt"
   | "registrationEndAt"
@@ -38,7 +42,9 @@ export const isRegistrationEndPast = (
 
 export const validateCompetitionTimeline = (
   timeline: CompetitionTimelineInput,
+  language: AppLanguage,
 ): CompetitionTimelineError[] => {
+  const words = wordsIn(PUBLISH_LOCK_WORDS, language).timeline;
   const registrationStart = toTimestamp(timeline.registrationStartAt);
   const registrationEnd = toTimestamp(timeline.registrationEndAt);
   const eventStart = toTimestamp(timeline.eventStartAt);
@@ -54,28 +60,28 @@ export const validateCompetitionTimeline = (
     errors.push({
       field: "registrationEndAt",
       relatedField: "registrationStartAt",
-      message: "Harus setelah pendaftaran mulai.",
+      message: words.registrationEndNotAfterStart,
     });
   }
   if (registrationEnd !== null && eventStart !== null && eventStart <= registrationEnd) {
     errors.push({
       field: "eventStartAt",
       relatedField: "registrationEndAt",
-      message: "Acara harus dimulai setelah pendaftaran berakhir.",
+      message: words.eventStartNotAfterRegistrationEnd,
     });
   }
   if (eventStart !== null && eventEnd !== null && eventEnd <= eventStart) {
     errors.push({
       field: "eventEndAt",
       relatedField: "eventStartAt",
-      message: "Acara berakhir harus setelah acara mulai.",
+      message: words.eventEndNotAfterStart,
     });
   }
   if (eventEnd !== null && resultAnnouncement !== null && resultAnnouncement < eventEnd) {
     errors.push({
       field: "resultAnnouncementAt",
       relatedField: "eventEndAt",
-      message: "Pengumuman hasil harus pada atau setelah acara berakhir.",
+      message: words.resultBeforeEventEnd,
     });
   }
 

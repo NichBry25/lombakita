@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   ButtonLink,
@@ -15,7 +17,10 @@ import {
 } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
-import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { REPOST_CLAIM_WORDS } from "@/lib/language/words/repost-claim-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -60,17 +65,6 @@ const createWorkspaceHrefReturningTo = (competitionId: string): string => {
 };
 const BYTES_PER_MEGABYTE = 1024 * 1024;
 
-const MOVED_TEXT = "Lomba ini sudah dipindahkan ke institusi Anda.";
-const TAKEN_DOWN_TEXT = "Lomba ini sudah diturunkan.";
-const PENDING_TEXT = "Klaim Anda menunggu pemeriksaan tim Lombakita.";
-const DISPUTED_TEXT = "Repost ini sudah diklaim. Tim Lombakita akan memeriksa klaim Anda.";
-
-const SEND_FALLBACK = "Klaim gagal dikirim. Coba lagi.";
-const UPLOAD_FALLBACK = "Dokumen gagal diunggah. Coba lagi.";
-const ACTION_MISSING_MESSAGE = "Pilih apa yang ingin Anda lakukan.";
-const TARGET_MISSING_MESSAGE = "Pilih institusi tujuan.";
-const METHOD_MISSING_MESSAGE = "Pilih bukti.";
-
 const DOCUMENT_INPUT_ID = "repost-claim-document-input";
 
 const megabytesOf = (bytes: number): number => bytes / BYTES_PER_MEGABYTE;
@@ -79,18 +73,21 @@ const claimProblemOf = (
   action: ClaimAction | null,
   targetId: string | null,
   method: ClaimMethod | null,
+  language: AppLanguage,
 ): string | null => {
-  if (action === null) return ACTION_MISSING_MESSAGE;
-  if (action === "move" && targetId === null) return TARGET_MISSING_MESSAGE;
-  if (method === null) return METHOD_MISSING_MESSAGE;
+  const { missing } = wordsIn(REPOST_CLAIM_WORDS, language);
+  if (action === null) return missing.action;
+  if (action === "move" && targetId === null) return missing.target;
+  if (method === null) return missing.method;
   return null;
 };
 
-const outcomeTextOf = (outcome: ClaimOutcome): string => {
-  if (outcome === "moved") return MOVED_TEXT;
-  if (outcome === "taken_down") return TAKEN_DOWN_TEXT;
-  if (outcome === "disputed") return DISPUTED_TEXT;
-  return PENDING_TEXT;
+const outcomeTextOf = (outcome: ClaimOutcome, language: AppLanguage): string => {
+  const { outcomes } = wordsIn(REPOST_CLAIM_WORDS, language);
+  if (outcome === "moved") return outcomes.moved;
+  if (outcome === "taken_down") return outcomes.taken_down;
+  if (outcome === "disputed") return outcomes.disputed;
+  return outcomes.pending;
 };
 
 const outcomeToneOf = (outcome: ClaimOutcome): "success" | "info" | "warning" => {
@@ -114,6 +111,7 @@ function ActionChoice({
   targetId: string | null;
   onChooseTarget: (targetId: string) => void;
 }) {
+  const words = useWords(REPOST_CLAIM_WORDS);
   const hasTargets = targets.length > 0;
   const options = targets.map((target) => ({
     value: target.institutionId,
@@ -122,17 +120,17 @@ function ActionChoice({
   return (
     <FormField>
       <FormLabelText as="p" id="repost-claim-action-label" required>
-        Apa yang ingin Anda lakukan?
+        {words.actionQuestion}
       </FormLabelText>
       <div role="radiogroup" aria-labelledby="repost-claim-action-label" className="stack-sm">
         <ChoiceCard
-          title="Pindahkan ke institusi saya"
+          title={words.actions.move}
           selected={action === "move"}
           disabled={!hasTargets}
           onSelect={() => onChooseAction("move")}
         />
         <ChoiceCard
-          title="Turunkan sekarang"
+          title={words.actions.take_down}
           selected={action === "take_down"}
           onSelect={() => onChooseAction("take_down")}
         />
@@ -140,14 +138,14 @@ function ActionChoice({
       {hasTargets ? null : (
         <p className="form-help">
           <ButtonLink href={createWorkspaceHrefReturningTo(competitionId)} variant="link" size="sm">
-            Buat institusi dulu, lalu kembali ke halaman ini.
+            {words.createInstitutionFirst}
           </ButtonLink>
         </p>
       )}
       {action === "move" && hasTargets ? (
         <SelectField
           id="repost-claim-target"
-          label="Institusi tujuan"
+          label={words.targetLabel}
           options={options}
           value={targetId ?? ""}
           onChange={onChooseTarget}
@@ -167,14 +165,15 @@ function BioAddress({
   target: ClaimFormTarget | undefined;
   repostUrl: string;
 }) {
+  const words = useWords(REPOST_CLAIM_WORDS);
   if (action === null) return null;
   if (action === "move" && target === undefined) {
-    return <p className="form-help">Pilih institusi tujuan dulu untuk melihat alamatnya.</p>;
+    return <p className="form-help">{words.chooseTargetFirst}</p>;
   }
   const address = action === "move" ? target?.workspaceUrl : repostUrl;
   return (
     <div className="stack-xs">
-      <p className="form-help">Taruh alamat ini di bio akun sumber:</p>
+      <p className="form-help">{words.putAddressInBio}</p>
       <p className="data-text">{address}</p>
     </div>
   );
@@ -193,28 +192,29 @@ function MethodChoice({
   offersInstagramBio: boolean;
   bioAddress: ReactNode;
 }) {
+  const words = useWords(REPOST_CLAIM_WORDS);
   return (
     <FormField>
       <FormLabelText as="p" id="repost-claim-method-label" required>
-        Bukti
+        {words.proofLabel}
       </FormLabelText>
       <div role="radiogroup" aria-labelledby="repost-claim-method-label" className="stack-sm">
         {offersOrganizationEmail ? (
           <ChoiceCard
-            title="Email organisasi"
+            title={words.methods.organization_email}
             selected={method === "organization_email"}
             onSelect={() => onChooseMethod("organization_email")}
           />
         ) : null}
         {offersInstagramBio ? (
           <ChoiceCard
-            title="Bio Instagram"
+            title={words.methods.instagram_bio}
             selected={method === "instagram_bio"}
             onSelect={() => onChooseMethod("instagram_bio")}
           />
         ) : null}
         <ChoiceCard
-          title="Pemeriksaan tim Lombakita"
+          title={words.methods.staff_check}
           selected={method === "staff_check"}
           onSelect={() => onChooseMethod("staff_check")}
         />
@@ -237,6 +237,9 @@ function DocumentUpload({
   initialCount: number;
   rules: ClaimDocumentRules;
 }) {
+  const language = useLanguage();
+  const claimWords = useWords(REPOST_CLAIM_WORDS);
+  const words = claimWords.documents;
   const { addToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [count, setCount] = useState(initialCount);
@@ -248,8 +251,8 @@ function DocumentUpload({
   const limitText = `${megabytesOf(rules.maxBytes)} MB`;
 
   const fileRefusalOf = (file: File): string | null => {
-    if (!rules.mimeTypes.includes(file.type)) return "Dokumen harus berupa PDF, JPEG, atau PNG.";
-    if (file.size > rules.maxBytes) return `Ukuran dokumen melebihi ${limitText}.`;
+    if (!rules.mimeTypes.includes(file.type)) return words.wrongType;
+    if (file.size > rules.maxBytes) return words.tooLarge(limitText);
     return null;
   };
 
@@ -260,7 +263,7 @@ function DocumentUpload({
       jsonRequest("POST", { mimeType: file.type, sizeBytes: file.size }),
     );
     if (!grantResponse.ok) {
-      setError((await toRefusal(grantResponse, UPLOAD_FALLBACK)).message);
+      setError((await toRefusal(grantResponse, words.uploadFailed, undefined, language)).message);
       return null;
     }
     const grant = (await grantResponse.json()) as { uploadUrl: string; fileKey: string };
@@ -271,7 +274,7 @@ function DocumentUpload({
       progress: uploadProgress,
     });
     if (!put.ok) {
-      setError(UPLOAD_FALLBACK);
+      setError(words.uploadFailed);
       return null;
     }
     const attachResponse = await sessionFetch(
@@ -280,7 +283,7 @@ function DocumentUpload({
       jsonRequest("POST", { fileKey: grant.fileKey }),
     );
     if (!attachResponse.ok) {
-      setError((await toRefusal(attachResponse, UPLOAD_FALLBACK)).message);
+      setError((await toRefusal(attachResponse, words.uploadFailed, undefined, language)).message);
       return null;
     }
     const attached = (await attachResponse.json()) as { documentCount: number };
@@ -301,10 +304,10 @@ function DocumentUpload({
         const documentCount = await uploadOne(file);
         if (documentCount === null) return;
         setCount(documentCount);
-        addToast({ type: "success", message: "Dokumen terlampir." });
+        addToast({ type: "success", message: words.attached });
       }
     } catch {
-      setError(NETWORK_ERROR_MESSAGE);
+      setError(claimWords.networkError);
     } finally {
       uploadProgress.end();
       setIsUploading(false);
@@ -320,8 +323,8 @@ function DocumentUpload({
   return (
     <section className="content-section stack-md" aria-labelledby="repost-claim-documents-heading">
       <div className="section-heading">
-        <h2 id="repost-claim-documents-heading">Dokumen</h2>
-        <span className="muted-copy">{`${count} dari ${rules.maxDocuments} dokumen`}</span>
+        <h2 id="repost-claim-documents-heading">{words.heading}</h2>
+        <span className="muted-copy">{words.count(count, rules.maxDocuments)}</span>
       </div>
       <input
         id={DOCUMENT_INPUT_ID}
@@ -338,14 +341,14 @@ function DocumentUpload({
           leadingIcon={<Icon name="upload" />}
           loading={isUploading}
           disabled={isFull}
-          aria-label="Unggah dokumen"
+          aria-label={words.pickerName}
           onClick={() => fileInputRef.current?.click()}
         >
-          Unggah
+          {words.pickerButton}
         </Button>
       </div>
       <UploadProgressBar progress={uploadProgress} />
-      <p className="form-help">{`PDF, JPEG, atau PNG, maksimal ${limitText} per dokumen.`}</p>
+      <p className="form-help">{words.formatsHelp(limitText)}</p>
       {error ? <FormError id="repost-claim-document-error">{error}</FormError> : null}
     </section>
   );
@@ -364,16 +367,18 @@ function FiledClaimPanel({
   repostPath: string;
   documentRules: ClaimDocumentRules;
 }) {
+  const language = useLanguage();
+  const words = useWords(REPOST_CLAIM_WORDS);
   const waitsForStaff = filed.outcome === "pending" || filed.outcome === "disputed";
   return (
     <div className="stack-lg">
       <Feedback tone={outcomeToneOf(filed.outcome)}>
-        <p>{outcomeTextOf(filed.outcome)}</p>
+        <p>{outcomeTextOf(filed.outcome, language)}</p>
       </Feedback>
       {filed.outcome === "moved" ? (
         <div>
-          <ButtonLink href={repostPath} variant="outline">
-            Buka lomba
+          <ButtonLink href={addressInLanguage(language, repostPath)} variant="outline">
+            {words.openCompetition}
           </ButtonLink>
         </div>
       ) : null}
@@ -401,6 +406,8 @@ export function RepostClaimForm({
   openClaim,
   documentRules,
 }: RepostClaimFormProps) {
+  const language = useLanguage();
+  const words = useWords(REPOST_CLAIM_WORDS);
   const [action, setAction] = useState<ClaimAction | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
   const [method, setMethod] = useState<ClaimMethod | null>(null);
@@ -436,7 +443,7 @@ export function RepostClaimForm({
       }),
     );
     if (!response.ok) {
-      setError((await toRefusal(response, SEND_FALLBACK)).message);
+      setError((await toRefusal(response, words.sendFailed, undefined, language)).message);
       return;
     }
     const body = (await response.json()) as { claimId: string; outcome: ClaimOutcome };
@@ -445,7 +452,7 @@ export function RepostClaimForm({
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const problem = claimProblemOf(action, targetId, method);
+    const problem = claimProblemOf(action, targetId, method, language);
     setError(problem);
     if (problem !== null) return;
 
@@ -453,7 +460,7 @@ export function RepostClaimForm({
     try {
       await sendClaim();
     } catch {
-      setError(NETWORK_ERROR_MESSAGE);
+      setError(words.networkError);
     } finally {
       setIsSending(false);
     }
@@ -479,7 +486,7 @@ export function RepostClaimForm({
       {error ? <FormError id="repost-claim-error">{error}</FormError> : null}
       <div>
         <Button type="submit" variant="primary" loading={isSending}>
-          Kirim klaim
+          {words.sendButton}
         </Button>
       </div>
     </form>

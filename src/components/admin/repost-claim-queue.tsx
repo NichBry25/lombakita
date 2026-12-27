@@ -1,6 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   ButtonLink,
@@ -20,11 +30,16 @@ import { LocalDate } from "@/components/ui/local-date";
 import {
   OptionalNoteForm,
   refusalOfDecisionResponse,
-  TAKEDOWN_DECISION_ERROR_COPY,
   useFocusOnRefusedSubmit,
 } from "@/components/admin/repost-takedown-queue";
-import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
-import { NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { repostSourcePlatformOptionsOf } from "@/components/reposts/repost-form-options";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { CLAIM_QUEUE_WORDS } from "@/lib/language/words/claim-queue-words";
+import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
+import { TAKEDOWN_QUEUE_WORDS } from "@/lib/language/words/takedown-queue-words";
 import { MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
 import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
@@ -105,89 +120,33 @@ const OVERTURN_NOTE_ID = "repost-claim-overturn-note";
 const REGISTRATION_URL_FIELD_ID = "repost-claim-registration-url";
 const LOMBA_DESCRIPTION_FIELD_ID = "repost-claim-lomba-description";
 
-const QUEUE_LOAD_FALLBACK = "Gagal memuat antrean klaim.";
-const QUEUE_LOAD_NETWORK_MESSAGE = "Gagal memuat antrean karena gangguan koneksi.";
-const PENDING_HEADING = "Klaim yang menunggu";
-const DISPUTED_HEADING = "Klaim yang disengketakan";
-const NO_PENDING_MESSAGE = "Tidak ada klaim yang menunggu keputusan.";
-const NO_DISPUTED_MESSAGE = "Tidak ada klaim yang disengketakan.";
-const NOTE_MISSING_MESSAGE = "Isi catatan, maksimal 1000 karakter.";
-const OVERTURN_NOTICE_LINE = "Pemegang baru perlu memeriksa setiap isian.";
-
-const METHOD_LINES: Record<ClaimMethod, string> = {
-  organization_email: "Email organisasi",
-  instagram_bio: "Bio Instagram",
-  staff_check: "Pemeriksaan staf",
-};
-
-const PROOF_LABELS: Record<Exclude<ClaimMethod, "staff_check">, string> = {
-  organization_email: "Domain yang cocok",
-  instagram_bio: "Akun Instagram",
-};
-
-const CHANNEL_LINES = {
-  hosted: "Dikelola di Lombakita",
-  staff_repost: "Repost staf",
-  manual_repost: "Repost pengunggah",
-} as const;
-
-const APPROVE_SENTENCE =
-  "Klaim ini diperiksa ulang lalu disetujui: repost dipindahkan atau diturunkan sesuai pilihan pemohon. Kalau klaim lain sudah disetujui, klaim ini disimpan sebagai sengketa.";
-const REFUSE_SENTENCE = "Klaim ini ditolak. Repost tidak berubah.";
-const KEEP_SENTENCE = "Klaim pertama tetap berlaku. Klaim kedua ditolak dan repost tidak berubah.";
-const OVERTURN_SENTENCE =
-  "Klaim pertama dibatalkan. Repost dipindahkan lagi atau diturunkan sesuai klaim kedua, dan semua kontaknya dihapus.";
-
-const APPROVED_MESSAGE = "Klaim disetujui.";
-const DISPUTED_MESSAGE = "Repost sudah diklaim, jadi klaim ini disimpan sebagai sengketa.";
-const REFUSED_MESSAGE = "Klaim ditolak.";
-const KEPT_MESSAGE = "Klaim pertama dipertahankan.";
-const OVERTURNED_MESSAGE = "Klaim pertama dibatalkan.";
-
-const DECISION_FALLBACK = {
-  approve: "Klaim gagal disetujui. Coba lagi.",
-  refuse: "Klaim gagal ditolak. Coba lagi.",
-  keep: "Klaim pertama gagal dipertahankan. Coba lagi.",
-  overturn: "Klaim pertama gagal dibatalkan. Coba lagi.",
-  document: "Dokumen gagal dibuka. Coba lagi.",
-} as const;
-
-const RELOAD_HINT = "Muat ulang halaman untuk melihat antrean terbaru.";
-const POPUP_BLOCKED_MESSAGE = "Browser memblokir tab baru. Izinkan pop-up lalu coba lagi.";
+const claimWordsIn = (language: AppLanguage) => wordsIn(CLAIM_QUEUE_WORDS, language);
 
 // The refusals of the claim routes in the operator's words, on top of the takedown queue's copy,
 // which holds the operator actor's codes.
-const CLAIM_DECISION_ERROR_COPY: Partial<Record<string, string>> = {
-  ...TAKEDOWN_DECISION_ERROR_COPY,
-  repost_invalid_value:
-    "Isian tidak valid. Periksa catatan dan tautan pendaftaran, yang harus diawali http:// atau https://.",
-  repost_publish_incomplete: "Tautan pendaftaran repost yang tayang tidak boleh dikosongkan.",
-  repost_claim_not_open: `Klaim ini sudah diputuskan. ${RELOAD_HINT}`,
-  repost_claim_not_disputed: `Klaim ini tidak sedang disengketakan. ${RELOAD_HINT}`,
-  repost_claim_target_invalid:
-    "Pemohon tidak lagi menjalankan institusi tujuan, jadi klaim ini tidak bisa disetujui.",
-  host_trust_removed:
-    "Kepercayaan penyelenggara pemohon sudah dicabut, jadi klaim ini tidak bisa disetujui.",
-  repost_claim_document_not_found: `Dokumen tidak ditemukan. ${RELOAD_HINT}`,
-  repost_storage_unavailable: "Penyimpanan dokumen sedang tidak tersedia. Coba lagi nanti.",
-};
+const claimDecisionErrorCopyOf = (language: AppLanguage): Partial<Record<string, string>> => ({
+  ...wordsIn(TAKEDOWN_QUEUE_WORDS, language).refusals,
+  ...claimWordsIn(language).refusals,
+});
 
 const queueStateOf = (loaded: ClaimQueuePage | null, url: string): QueueState => {
   if (loaded === null) return { status: "failed" };
   return { status: "ready", ...loaded, url };
 };
 
-const refusalOf = (response: Response, fallback: string): Promise<string> =>
-  refusalOfDecisionResponse(response, CLAIM_DECISION_ERROR_COPY, fallback);
+const refusalOf = (response: Response, fallback: string, language: AppLanguage): Promise<string> =>
+  refusalOfDecisionResponse(response, claimDecisionErrorCopyOf(language), fallback);
 
 const claimUrlOf = (claimId: string): string => `${QUEUE_URL}/${encodeURIComponent(claimId)}`;
 
 const documentUrlOf = (claimId: string, documentIndex: number): string =>
   `${claimUrlOf(claimId)}/documents/${documentIndex}`;
 
-const platformLabelOf = (platform: string | null): string | null => {
+const platformLabelOf = (platform: string | null, language: AppLanguage): string | null => {
   if (platform === null) return null;
-  const option = REPOST_SOURCE_PLATFORM_OPTIONS.find((candidate) => candidate.value === platform);
+  const { optionLabels } = wordsIn(REPOST_FORM_WORDS, language);
+  const options = repostSourcePlatformOptionsOf(optionLabels);
+  const option = options.find((candidate) => candidate.value === platform);
   return option === undefined ? platform : option.label;
 };
 
@@ -215,6 +174,8 @@ type OverturnFormProps = {
 // never written again.
 function OverturnForm({ content, onSubmit }: OverturnFormProps) {
   const runModalTask = useModalTask();
+  const words = useWords(CLAIM_QUEUE_WORDS);
+  const takedownWords = useWords(TAKEDOWN_QUEUE_WORDS);
   const [note, setNote] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const [registrationUrl, setRegistrationUrl] = useState(content.registrationUrl ?? "");
@@ -256,10 +217,10 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
 
   return (
     <form id={OVERTURN_FORM_ID} ref={formRef} noValidate onSubmit={submit} className="stack-md">
-      <p>{OVERTURN_SENTENCE}</p>
-      <p>{OVERTURN_NOTICE_LINE}</p>
+      <p>{words.overturn.sentence}</p>
+      <p>{words.overturnNotice}</p>
       <FormField>
-        <FormLabel htmlFor={REGISTRATION_URL_FIELD_ID}>Tautan pendaftaran</FormLabel>
+        <FormLabel htmlFor={REGISTRATION_URL_FIELD_ID}>{words.registrationLinkLabel}</FormLabel>
         <FormInput
           id={REGISTRATION_URL_FIELD_ID}
           type="url"
@@ -274,20 +235,25 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
             <li key={image.id} className="stack-xs">
               {image.previewUrl === null ? null : (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img src={image.previewUrl} alt={`Gambar ${image.position + 1}`} />
+                <img
+                  src={image.previewUrl}
+                  alt={takedownWords.content.imageAlt(image.position + 1)}
+                />
               )}
               <CheckboxField
                 checked={removedImageIds.includes(image.id)}
                 onChange={(event) => toggleImage(image.id, event.target.checked)}
               >
-                {`Hapus gambar ${image.position + 1}`}
+                {takedownWords.content.removeImage(image.position + 1)}
               </CheckboxField>
             </li>
           ))}
         </ul>
       )}
       <FormField>
-        <FormLabel htmlFor={LOMBA_DESCRIPTION_FIELD_ID}>Deskripsi lomba</FormLabel>
+        <FormLabel htmlFor={LOMBA_DESCRIPTION_FIELD_ID}>
+          {takedownWords.content.lombaDescription}
+        </FormLabel>
         <FormTextareaWithLimit
           id={LOMBA_DESCRIPTION_FIELD_ID}
           value={description}
@@ -300,8 +266,8 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
         <FormField key={category.id}>
           <FormLabel htmlFor={`repost-claim-category-${category.id}`}>
             {content.categories.length === 1
-              ? "Deskripsi singkat"
-              : `Deskripsi cabang: ${category.title}`}
+              ? takedownWords.content.shortDescription
+              : takedownWords.content.branchDescription(category.title)}
           </FormLabel>
           <FormTextareaWithLimit
             id={`repost-claim-category-${category.id}`}
@@ -319,14 +285,14 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
       ))}
       <FormField>
         <FormLabel htmlFor={OVERTURN_NOTE_ID} required>
-          Catatan
+          {takedownWords.noteLabel}
         </FormLabel>
         <FormTextareaWithLimit
           id={OVERTURN_NOTE_ID}
           value={note}
           maxLength={NOTE_MAX_LENGTH}
           rows={3}
-          error={showsNoteError ? NOTE_MISSING_MESSAGE : undefined}
+          error={showsNoteError ? takedownWords.noteMissing : undefined}
           onChange={(event) => setNote(event.target.value)}
         />
       </FormField>
@@ -345,18 +311,22 @@ function ExternalLink({ href, children }: { href: string; children: ReactNode })
 }
 
 function ClaimHeading({ claim }: { claim: ClaimQueueItem }) {
+  const language = useLanguage();
+  const words = useWords(CLAIM_QUEUE_WORDS);
+  const { channels } = useWords(TAKEDOWN_QUEUE_WORDS);
   const isDisputed = claim.status === "disputed";
+  const publicPath = addressInLanguage(language, claim.competition.publicPath);
   return (
     <div className="section-heading">
       <div>
         <h3>
-          <ExternalLink href={claim.competition.publicPath}>{claim.competition.title}</ExternalLink>
+          <ExternalLink href={publicPath}>{claim.competition.title}</ExternalLink>
         </h3>
-        <p className="muted-copy">{CHANNEL_LINES[claim.competition.channel]}</p>
+        <p className="muted-copy">{channels[claim.competition.channel]}</p>
       </div>
       <div className="record-actions">
         <span className="status-badge" data-status={isDisputed ? "closing" : "awaiting"}>
-          {isDisputed ? "Sengketa" : "Menunggu"}
+          {isDisputed ? words.badges.disputed : words.badges.pending}
         </span>
         {claim.manualRepostMark === null ? null : (
           <span className="status-badge" data-status="closing">
@@ -374,35 +344,43 @@ const claimantLineOf = (claim: ClaimQueueItem): string =>
     : `${claim.claimantName} · ${claim.claimantEmail}`;
 
 function ActionValue({ claim }: { claim: ClaimQueueItem }) {
-  if (claim.claimAction === "take_down") return <>Turunkan sekarang</>;
-  if (claim.target === null) return <>Pindahkan ke institusi yang sudah tidak ada</>;
+  const language = useLanguage();
+  const words = useWords(CLAIM_QUEUE_WORDS);
+  if (claim.claimAction === "take_down") return <>{words.takeDownNow}</>;
+  if (claim.target === null) return <>{words.moveToGone}</>;
+  const targetPath = addressInLanguage(language, claim.target.publicPath);
   return (
     <>
-      {"Pindahkan ke "}
-      <ExternalLink href={claim.target.publicPath}>{claim.target.displayName}</ExternalLink>
+      {words.moveToLead}
+      <ExternalLink href={targetPath}>{claim.target.displayName}</ExternalLink>
     </>
   );
 }
 
-const claimRowsOf = (claim: ClaimQueueItem): { label: string; value: ReactNode }[] => {
+const claimRowsOf = (
+  claim: ClaimQueueItem,
+  language: AppLanguage,
+): { label: string; value: ReactNode }[] => {
   const { competition } = claim;
+  const words = claimWordsIn(language);
+  const labels = words.facts;
   const rows: { label: string; value: ReactNode }[] = [
-    { label: "Pemohon", value: claimantLineOf(claim) },
-    { label: "Cara bukti", value: METHOD_LINES[claim.method] },
-    { label: "Tindakan", value: <ActionValue claim={claim} /> },
-    { label: "Dikirim", value: <LocalDate value={claim.createdAt} format="shortDate" /> },
+    { label: labels.claimant, value: claimantLineOf(claim) },
+    { label: labels.method, value: words.methods[claim.method] },
+    { label: labels.action, value: <ActionValue claim={claim} /> },
+    { label: labels.sentAt, value: <LocalDate value={claim.createdAt} format="shortDate" /> },
   ];
   if (claim.method !== "staff_check" && claim.proofValue !== null) {
-    rows.splice(2, 0, { label: PROOF_LABELS[claim.method], value: claim.proofValue });
+    rows.splice(2, 0, { label: words.proofLabels[claim.method], value: claim.proofValue });
   }
-  const platformLabel = platformLabelOf(competition.sourcePlatform);
+  const platformLabel = platformLabelOf(competition.sourcePlatform, language);
   if (platformLabel !== null || competition.sourceAccount !== null) {
     const source = [platformLabel, competition.sourceAccount].filter(Boolean).join(" · ");
-    rows.push({ label: "Sumber", value: source });
+    rows.push({ label: labels.source, value: source });
   }
   if (competition.originalPostUrl !== null) {
     rows.push({
-      label: "Unggahan asli",
+      label: labels.originalPost,
       value: (
         <ExternalLink href={competition.originalPostUrl}>
           {competition.originalPostUrl}
@@ -412,7 +390,7 @@ const claimRowsOf = (claim: ClaimQueueItem): { label: string; value: ReactNode }
   }
   if (competition.organizerWebsiteUrl !== null) {
     rows.push({
-      label: "Situs penyelenggara",
+      label: labels.organizerWebsite,
       value: (
         <ExternalLink href={competition.organizerWebsiteUrl}>
           {competition.organizerWebsiteUrl}
@@ -422,15 +400,15 @@ const claimRowsOf = (claim: ClaimQueueItem): { label: string; value: ReactNode }
   }
   if (claim.sourceChangedAfterPublishAt !== null) {
     rows.push({
-      label: "Diubah setelah tayang",
+      label: labels.changedAfterLive,
       value: <LocalDate value={claim.sourceChangedAfterPublishAt} format="shortDate" />,
     });
   }
   if (claim.approvedClaim !== null) {
-    const firstClaimant = claim.approvedClaim.claimantName ?? "Tanpa nama";
+    const firstClaimant = claim.approvedClaim.claimantName ?? words.noName;
     const firstAction =
-      claim.approvedClaim.claimAction === "move" ? "memindahkan repost" : "menurunkan repost";
-    rows.push({ label: "Klaim pertama", value: `${firstClaimant}, ${firstAction}` });
+      claim.approvedClaim.claimAction === "move" ? words.movedTheRepost : words.tookDownTheRepost;
+    rows.push({ label: labels.firstClaim, value: `${firstClaimant}, ${firstAction}` });
   }
   return rows;
 };
@@ -444,6 +422,7 @@ function DocumentButtons({
   openingKey: string | null;
   onOpen: (claimId: string, documentIndex: number) => void;
 }) {
+  const words = useWords(CLAIM_QUEUE_WORDS).documents;
   if (claim.documentCount === 0) return null;
   return (
     <div className="record-actions">
@@ -454,11 +433,11 @@ function DocumentButtons({
           variant="link"
           size="sm"
           loading={openingKey === `${claim.id}:${index}`}
-          aria-label={claim.documentCount === 1 ? "Lihat dokumen" : `Lihat dokumen ${index + 1}`}
+          aria-label={claim.documentCount === 1 ? words.onlyName : words.numberedName(index + 1)}
           leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
           onClick={() => onOpen(claim.id, index)}
         >
-          {claim.documentCount === 1 ? "Lihat" : `Lihat ${index + 1}`}
+          {claim.documentCount === 1 ? words.onlyText : words.numberedText(index + 1)}
         </Button>
       ))}
     </div>
@@ -482,18 +461,20 @@ function ClaimCard({
   openingKey: string | null;
   actions: ClaimCardActions;
 }) {
+  const language = useLanguage();
+  const words = useWords(CLAIM_QUEUE_WORDS);
   const isDisputed = claim.status === "disputed";
   return (
     <Card as="li" className="content-section stack-md">
       <ClaimHeading claim={claim} />
-      <DetailList rows={claimRowsOf(claim)} />
+      <DetailList rows={claimRowsOf(claim, language)} />
       {claim.staffCheck === null ? null : <p>{claim.staffCheck}</p>}
       <DocumentButtons claim={claim} openingKey={openingKey} onOpen={actions.onOpenDocument} />
       <div className="record-actions">
         {isDisputed ? (
           <>
             <Button type="button" size="sm" onClick={actions.onKeep}>
-              Pertahankan klaim pertama
+              {words.keepButton}
             </Button>
             <Button
               type="button"
@@ -502,22 +483,22 @@ function ClaimCard({
               size="sm"
               onClick={actions.onOverturn}
             >
-              Batalkan klaim pertama
+              {words.overturnButton}
             </Button>
           </>
         ) : (
           <>
             <Button type="button" size="sm" onClick={actions.onApprove}>
-              Setujui
+              {words.approveButton}
             </Button>
             <Button type="button" variant="outline" size="sm" onClick={actions.onRefuse}>
-              Tolak
+              {words.refuseButton}
             </Button>
           </>
         )}
         {claim.competition.channel === "staff_repost" ? (
           <ButtonLink href={`/admin/reposts/${claim.competition.id}`} variant="link" size="sm">
-            Buka repost
+            {words.openRepostLink}
           </ButtonLink>
         ) : null}
       </div>
@@ -536,6 +517,7 @@ function QueueSection({
   isEmpty: boolean;
   children: ReactNode;
 }) {
+  const words = useWords(CLAIM_QUEUE_WORDS);
   return (
     <section className="stack-md">
       <h2>{title}</h2>
@@ -543,7 +525,7 @@ function QueueSection({
         <EmptyState
           kind="queue-clear"
           size="compact"
-          title="Antrean sudah bersih"
+          title={words.emptyTitle}
           description={emptySentence}
         />
       ) : (
@@ -561,6 +543,13 @@ export type RepostClaimQueueSection = "pending" | "disputed";
 export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSection } = {}) {
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const language = useLanguage();
+  const words = useWords(CLAIM_QUEUE_WORDS);
+  // The loaders read the language from here, so a change of language does not load the queue again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
   const [queue, setQueue] = useState<QueueState>({ status: "loading" });
   const [openingKey, setOpeningKey] = useState<string | null>(null);
   const { page, pageSize, pagingPropsFor } = useServerPagedRows(
@@ -577,13 +566,15 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
     try {
       const response = await fetch(queueUrl);
       if (!response.ok) {
-        addToast({ type: "error", message: QUEUE_LOAD_FALLBACK });
+        const message = claimWordsIn(languageRef.current).loadFailed;
+        addToast({ type: "error", message });
         return null;
       }
       const payload = (await response.json()) as { claims: ClaimQueueItem[]; total?: number };
       return { claims: payload.claims, total: payload.total ?? 0 };
     } catch {
-      addToast({ type: "error", message: QUEUE_LOAD_NETWORK_MESSAGE });
+      const message = claimWordsIn(languageRef.current).loadConnectionFailed;
+      addToast({ type: "error", message });
       return null;
     }
   }, [addToast, queueUrl]);
@@ -613,7 +604,9 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
           body: JSON.stringify(decision.body),
         });
         if (!response.ok) {
-          return { ok: false, message: await refusalOf(response, decision.fallback) };
+          const { fallback } = decision;
+          const message = await refusalOf(response, fallback, languageRef.current);
+          return { ok: false, message };
         }
         const payload = (await response.json().catch(() => null)) as {
           claim?: { outcome?: string };
@@ -625,7 +618,8 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
         void reload();
         return { ok: true };
       } catch {
-        return { ok: false, message: NETWORK_ERROR_MESSAGE };
+        const { requestNotSent } = wordsIn(COMPETITION_REFUSAL_WORDS, languageRef.current);
+        return { ok: false, message: requestNotSent };
       }
     },
     [addToast, reload],
@@ -636,7 +630,8 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
       // The tab opens at the click, because a browser blocks one opened after the request returns.
       const tab = window.open("", "_blank");
       if (tab === null) {
-        addToast({ type: "error", message: POPUP_BLOCKED_MESSAGE });
+        const message = claimWordsIn(languageRef.current).popupBlocked;
+        addToast({ type: "error", message });
         return;
       }
       setOpeningKey(`${claimId}:${documentIndex}`);
@@ -644,10 +639,9 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
         const response = await fetch(documentUrlOf(claimId, documentIndex));
         if (!response.ok) {
           tab.close();
-          addToast({
-            type: "error",
-            message: await refusalOf(response, DECISION_FALLBACK.document),
-          });
+          const fallback = claimWordsIn(languageRef.current).fallbacks.document;
+          const message = await refusalOf(response, fallback, languageRef.current);
+          addToast({ type: "error", message });
           return;
         }
         const payload = (await response.json()) as { url: string };
@@ -655,7 +649,8 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
         tab.location.href = payload.url;
       } catch {
         tab.close();
-        addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
+        const { requestNotSent } = wordsIn(COMPETITION_REFUSAL_WORDS, languageRef.current);
+        addToast({ type: "error", message: requestNotSent });
       } finally {
         setOpeningKey(null);
       }
@@ -695,48 +690,48 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: config.label, variant: "primary" }],
+      actions: [{ label: words.goBackButton }, { label: config.label, variant: "primary" }],
     });
   };
 
   const openApprove = (claim: ClaimQueueItem) =>
     openNoteDecision(claim, {
-      title: "Setujui klaim ini?",
+      title: words.approve.title,
       formId: APPROVE_FORM_ID,
-      sentence: APPROVE_SENTENCE,
+      sentence: words.approve.sentence,
       action: "approve",
-      label: "Setujui",
-      successMessage: APPROVED_MESSAGE,
-      disputedMessage: DISPUTED_MESSAGE,
-      fallback: DECISION_FALLBACK.approve,
+      label: words.approveButton,
+      successMessage: words.done.approved,
+      disputedMessage: words.done.disputed,
+      fallback: words.fallbacks.approve,
     });
 
   const openRefuse = (claim: ClaimQueueItem) =>
     openNoteDecision(claim, {
-      title: "Tolak klaim ini?",
+      title: words.refuse.title,
       formId: REFUSE_FORM_ID,
-      sentence: REFUSE_SENTENCE,
+      sentence: words.refuse.sentence,
       action: "refuse",
-      label: "Tolak",
-      successMessage: REFUSED_MESSAGE,
-      fallback: DECISION_FALLBACK.refuse,
+      label: words.refuseButton,
+      successMessage: words.done.refused,
+      fallback: words.fallbacks.refuse,
     });
 
   const openKeep = (claim: ClaimQueueItem) =>
     openNoteDecision(claim, {
-      title: "Pertahankan klaim pertama?",
+      title: words.keep.title,
       formId: KEEP_FORM_ID,
-      sentence: KEEP_SENTENCE,
+      sentence: words.keep.sentence,
       action: "keep",
-      label: "Pertahankan klaim pertama",
-      successMessage: KEPT_MESSAGE,
-      fallback: DECISION_FALLBACK.keep,
+      label: words.keepButton,
+      successMessage: words.done.kept,
+      fallback: words.fallbacks.keep,
     });
 
   const openOverturn = (claim: ClaimQueueItem) => {
     if (claim.overturnContent === null) return;
     openModal({
-      title: "Batalkan klaim pertama?",
+      title: words.overturn.title,
       wide: true,
       formId: OVERTURN_FORM_ID,
       body: (
@@ -746,15 +741,15 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
             sendDecision({
               claimId: claim.id,
               body: { action: "overturn", note, corrections },
-              successMessage: OVERTURNED_MESSAGE,
-              fallback: DECISION_FALLBACK.overturn,
+              successMessage: words.done.overturned,
+              fallback: words.fallbacks.overturn,
             })
           }
         />
       ),
       actions: [
-        { label: "Batal" },
-        { label: "Batalkan klaim pertama", variant: "primary", tone: "danger" },
+        { label: words.goBackButton },
+        { label: words.overturnButton, variant: "primary", tone: "danger" },
       ],
     });
   };
@@ -765,7 +760,7 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
         className="content-section stack-sm"
         role="status"
         aria-busy="true"
-        aria-label="Memuat antrean klaim"
+        aria-label={words.loadingName}
       >
         <Skeleton variant="media" />
         <Skeleton variant="media" />
@@ -778,9 +773,9 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
     return (
       <EmptyState
         kind="not-found"
-        title="Antrean belum dapat dimuat"
-        description="Muat ulang untuk mencoba lagi."
-        action={{ label: "Muat ulang", onSelect: () => void reload() }}
+        title={words.failedTitle}
+        description={words.failedDescription}
+        action={{ label: words.reloadButton, onSelect: () => void reload() }}
       />
     );
   }
@@ -809,8 +804,8 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
     <div className="stack-md">
       {shows("pending") ? (
         <QueueSection
-          title={PENDING_HEADING}
-          emptySentence={NO_PENDING_MESSAGE}
+          title={words.pendingHeading}
+          emptySentence={words.noPending}
           isEmpty={pending.length === 0}
         >
           {pending.map(renderCard)}
@@ -818,8 +813,8 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
       ) : null}
       {shows("disputed") ? (
         <QueueSection
-          title={DISPUTED_HEADING}
-          emptySentence={NO_DISPUTED_MESSAGE}
+          title={words.disputedHeading}
+          emptySentence={words.noDisputed}
           isEmpty={disputed.length === 0}
         >
           {disputed.map(renderCard)}
@@ -827,7 +822,7 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
       ) : null}
       {section === undefined ? null : (
         <TablePaging
-          label="Halaman antrean klaim"
+          label={words.pagingName}
           className="card-list-paging"
           {...pagingPropsFor(queue.claims.length)}
         />

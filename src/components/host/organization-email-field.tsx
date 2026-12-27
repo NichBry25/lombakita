@@ -4,22 +4,16 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Button, Feedback, FormInput, FormLabel, IconButton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
-import { useWords } from "@/components/language/use-words";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { useLanguage } from "@/components/language/language-context";
+import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
 import {
   CODE_CHECK_UNAVAILABLE_MESSAGE,
-  CODE_EXPIRED_MESSAGE,
   CODE_LOCKED_MESSAGE,
-  codeInvalidMessage,
-  DAILY_LIMIT_MESSAGE,
   DOMAIN_TRY_LIMIT_MESSAGE,
-  EMAIL_TAKEN_MESSAGE,
-  FREE_DOMAIN_MESSAGE,
-  INVALID_EMAIL_MESSAGE,
-  NO_CODE_MESSAGE,
-  resendTooSoonMessage,
 } from "@/lib/host-trust/organization-email-messages";
+import { wordsIn } from "@/lib/language/words";
 import { ORGANIZATION_EMAIL_WORDS } from "@/lib/language/words/organization-email-words";
 import { sessionFetch } from "@/lib/session/session-fetch";
 
@@ -29,23 +23,15 @@ const CONFIRM_URL = "/api/v1/me/organization-email/confirm";
 // The code route refuses a second code to the same address within 60 seconds.
 const RESEND_COOLDOWN_SECONDS = 60;
 
-const ORGANIZATION_EMAIL_ERROR_COPY: Partial<Record<string, string>> = {
-  organization_email_invalid: INVALID_EMAIL_MESSAGE,
-  organization_email_free_domain: FREE_DOMAIN_MESSAGE,
-  organization_email_daily_limit: DAILY_LIMIT_MESSAGE,
-  organization_email_code_expired: CODE_EXPIRED_MESSAGE,
-  organization_email_code_locked: CODE_LOCKED_MESSAGE,
-  organization_email_no_code: NO_CODE_MESSAGE,
-  organization_email_taken: EMAIL_TAKEN_MESSAGE,
+// organization_email_code_locked has three causes and the server's Indonesian sentence names the one
+// that applies. Only a sentence matched here is shown, so no other server text reaches the page.
+const lockedSentenceOf = (serverMessage: string, language: AppLanguage): string | null => {
+  const words = wordsIn(ORGANIZATION_EMAIL_WORDS, language);
+  if (serverMessage === CODE_LOCKED_MESSAGE) return words.refusals.organization_email_code_locked;
+  if (serverMessage === DOMAIN_TRY_LIMIT_MESSAGE) return words.domainTryLimit;
+  if (serverMessage === CODE_CHECK_UNAVAILABLE_MESSAGE) return words.codeCheckUnavailable;
+  return null;
 };
-
-// organization_email_code_locked has three causes and the server's sentence names the one that
-// applies. Only a sentence held here is shown, so no other server text reaches the page.
-const CODE_LOCKED_SENTENCES = new Set([
-  CODE_LOCKED_MESSAGE,
-  DOMAIN_TRY_LIMIT_MESSAGE,
-  CODE_CHECK_UNAVAILABLE_MESSAGE,
-]);
 
 type Refusal = {
   code?: string;
@@ -53,21 +39,27 @@ type Refusal = {
   details?: { retryAfterSeconds?: number; attemptsLeft?: number };
 };
 
-const refusalSentence = (refusal: Refusal | undefined, fallback: string): string => {
+const refusalSentence = (
+  refusal: Refusal | undefined,
+  fallback: string,
+  language: AppLanguage,
+): string => {
+  const words = wordsIn(ORGANIZATION_EMAIL_WORDS, language);
   const retryAfterSeconds = refusal?.details?.retryAfterSeconds;
   if (refusal?.code === "organization_email_resend_too_soon" && retryAfterSeconds !== undefined) {
-    return resendTooSoonMessage(retryAfterSeconds);
+    return words.resendTooSoon(retryAfterSeconds);
   }
   const attemptsLeft = refusal?.details?.attemptsLeft;
   if (refusal?.code === "organization_email_code_invalid" && attemptsLeft !== undefined) {
-    return codeInvalidMessage(attemptsLeft);
+    return words.codeInvalid(attemptsLeft);
   }
   const message = refusal?.message;
   const isLocked = refusal?.code === "organization_email_code_locked";
-  if (isLocked && message !== undefined && CODE_LOCKED_SENTENCES.has(message)) {
-    return message;
+  if (isLocked && message !== undefined) {
+    const lockedSentence = lockedSentenceOf(message, language);
+    if (lockedSentence !== null) return lockedSentence;
   }
-  return errorMessageFor(refusal?.code, ORGANIZATION_EMAIL_ERROR_COPY, fallback);
+  return errorMessageFor(refusal?.code, words.refusals, fallback);
 };
 
 const readRefusal = async (response: Response): Promise<Refusal | undefined> => {
@@ -105,7 +97,8 @@ export function OrganizationEmailField({
   showsHelp = true,
 }: OrganizationEmailFieldProps) {
   const { addToast } = useToast();
-  const words = useWords(ORGANIZATION_EMAIL_WORDS);
+  const language = useLanguage();
+  const words = wordsIn(ORGANIZATION_EMAIL_WORDS, language);
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -160,7 +153,7 @@ export function OrganizationEmailField({
       });
       if (!response.ok) {
         const refusal = await readRefusal(response);
-        addToast({ type: "error", message: refusalSentence(refusal, words.sendFailed) });
+        addToast({ type: "error", message: refusalSentence(refusal, words.sendFailed, language) });
         openCodeBoxForLiveCode(refusal);
         return;
       }
@@ -171,7 +164,7 @@ export function OrganizationEmailField({
       setCode("");
       setSentTo(payload.organizationEmailCode.email);
     } catch {
-      addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
+      addToast({ type: "error", message: words.requestNotSent });
     } finally {
       setPendingAction(null);
     }
@@ -187,7 +180,10 @@ export function OrganizationEmailField({
       });
       if (!response.ok) {
         const refusal = await readRefusal(response);
-        addToast({ type: "error", message: refusalSentence(refusal, words.confirmFailed) });
+        addToast({
+          type: "error",
+          message: refusalSentence(refusal, words.confirmFailed, language),
+        });
         return;
       }
       const payload = (await response.json()) as {
@@ -196,7 +192,7 @@ export function OrganizationEmailField({
       setConfirmedEmail(payload.organizationEmail.email);
       onConfirmed?.(payload.organizationEmail.trustSource !== null);
     } catch {
-      addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
+      addToast({ type: "error", message: words.requestNotSent });
     } finally {
       setPendingAction(null);
     }
@@ -244,7 +240,11 @@ export function OrganizationEmailField({
         </div>
         {showsHelp ? (
           <p id="organization-email-help" className="form-help">
-            {words.help} <Link href="/panduan#tepercaya">{words.trustGuideLinkName}</Link>.
+            {words.help}{" "}
+            <Link href={addressInLanguage(language, "/panduan#tepercaya")}>
+              {words.trustGuideLinkName}
+            </Link>
+            .
           </p>
         ) : null}
       </form>

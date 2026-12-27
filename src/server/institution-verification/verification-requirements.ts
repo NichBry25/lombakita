@@ -15,6 +15,17 @@ export const DOCUMENT_TYPE_LABELS: Record<string, string> = {
   ktm: "KTM (Kartu Tanda Mahasiswa)",
 };
 
+// The notes the server writes on a request it closes. The verification page finds a stored note by
+// its text, so they live in a module the browser can load.
+export const TICK_TAKEN_CLOSED_REQUEST_NOTE =
+  "Ditutup karena centang institusi dicabut atau ditolak staf. Centang hanya dapat didapat lagi lewat dokumen.";
+export const PATH_A_CLOSED_REQUEST_NOTE =
+  "Ditutup karena centang sudah didapat lewat email organisasi.";
+export const PROOF_REQUESTED_CLOSES_PATH_B_NOTE =
+  "Ditutup karena staf meminta bukti nama. Bukti nama hanya dapat dikirim lewat dokumen.";
+export const REMOVAL_CLOSES_PATH_B_NOTE =
+  "Ditutup karena centang institusi dicabut otomatis. Centang hanya dapat didapat lagi lewat dokumen.";
+
 // `personal` carries no documents: a personal institution is its owner, and the owner is vetted by
 // host trust. createVerificationSubmission refuses a personal
 // institution outright, so this entry exists only to keep the map exhaustive over InstitutionType.
@@ -44,6 +55,8 @@ const ALLOWED_VERIFICATION_CONTENT_TYPES: ReadonlySet<string> = new Set(
 export const VERIFICATION_FILE_ACCEPT_ATTRIBUTE = Array.from(CONTENT_TYPE_BY_EXTENSION.keys())
   .map((extension) => `.${extension}`)
   .join(",");
+
+export const VERIFICATION_FILE_MAX_BYTES = 50 * 1024 * 1024;
 
 export const isAllowedVerificationContentType = (contentType: string): boolean =>
   ALLOWED_VERIFICATION_CONTENT_TYPES.has(contentType);

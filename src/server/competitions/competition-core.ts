@@ -253,7 +253,7 @@ export type CompetitionCreateInput = {
 export type CompetitionPatchInput = CompetitionDraftFields;
 
 export const assertCompetitionTimelineChronological = (fields: CompetitionTimelineInput): void => {
-  const [error] = validateCompetitionTimeline(fields);
+  const [error] = validateCompetitionTimeline(fields, "id");
   if (!error) return;
 
   throw new CompetitionError("competition_invalid_value", 400, error.message, {
@@ -947,13 +947,16 @@ export const validatePublishChecklist = (
   }
 
   failures.push(
-    ...validateCompetitionTimeline({
-      registrationStartAt: candidate.registrationStartAt,
-      registrationEndAt: candidate.registrationEndAt,
-      eventStartAt: candidate.eventStartAt,
-      eventEndAt: candidate.eventEndAt,
-      resultAnnouncementAt: candidate.resultAnnouncementAt,
-    }).map((error) => ({
+    ...validateCompetitionTimeline(
+      {
+        registrationStartAt: candidate.registrationStartAt,
+        registrationEndAt: candidate.registrationEndAt,
+        eventStartAt: candidate.eventStartAt,
+        eventEndAt: candidate.eventEndAt,
+        resultAnnouncementAt: candidate.resultAnnouncementAt,
+      },
+      "id",
+    ).map((error) => ({
       field: error.field,
       code: "out_of_order" as const,
       message: error.message,

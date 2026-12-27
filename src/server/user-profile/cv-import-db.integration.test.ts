@@ -619,6 +619,90 @@ describe.skipIf(skipWithoutDatabase)("importCvSections and stored certifications
     });
   });
 
+  const DATE_2023 = "2023-03-01";
+  const OF_2023 = { issueDate: new Date(`${DATE_2023}T00:00:00.000Z`) };
+  const DATED_ENTRY = { name: "TOEFL", issueDate: DATE_2023 };
+
+  const storeDeletable = (tx: Database, userId: string, overrides: Partial<StoredCertification>) =>
+    tx.insert(schema.profileCertifications).values({ userId, name: "TOEFL", ...overrides });
+
+  it("writes again a deleted one that a kept one without a date stands for", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await storeKeptInOrder(tx, userId, [UNDATED]);
+      await storeDeletable(tx, userId, OF_2023);
+
+      await importCvSections(userId, { certifications: [DATED_ENTRY] }, tx);
+
+      expect(await storedDatesAndIssuersOf(tx, userId)).toEqual(["- -", "2023-03-01 -"]);
+    });
+  });
+
+  it("does not write it again when a kept one has the same name, issuer and date", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await storeKeptInOrder(tx, userId, [OF_2023]);
+      await storeDeletable(tx, userId, OF_2023);
+
+      await importCvSections(userId, { certifications: [DATED_ENTRY] }, tx);
+
+      expect(await storedDatesAndIssuersOf(tx, userId)).toEqual(["2023-03-01 -"]);
+    });
+  });
+
+  it("does not write one again for a deleted one of another date", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await storeKeptInOrder(tx, userId, [UNDATED]);
+      await storeDeletable(tx, userId, OF_2021);
+
+      await importCvSections(userId, { certifications: [DATED_ENTRY] }, tx);
+
+      expect(await storedDatesAndIssuersOf(tx, userId)).toEqual(["- -"]);
+    });
+  });
+
+  it.each([
+    ["two kept ones stand for both", [UNDATED, UNDATED], ["- -", "- -", "2023-03-01 -"]],
+    ["one kept one stands for one of them", [UNDATED], ["- -", "2023-03-01 -"]],
+  ])(
+    "lets one deleted one stand for only one of two equal CV entries, when %s",
+    async (_label, kept, expected) => {
+      await inRollback(async (tx) => {
+        const userId = await createAccount(tx);
+        await storeKeptInOrder(tx, userId, kept);
+        await storeDeletable(tx, userId, OF_2023);
+
+        await importCvSections(userId, { certifications: [DATED_ENTRY, DATED_ENTRY] }, tx);
+
+        expect(await storedDatesAndIssuersOf(tx, userId)).toEqual(expected);
+      });
+    },
+  );
+
+  it("refuses the import of a deactivated account and writes nothing", async () => {
+    await inRollback(async (tx) => {
+      const userId = await createAccount(tx);
+      await seedProfile(tx, userId);
+      const before = await readCollections(tx, userId);
+      // Planted directly: only the status is read, and a de-identification would remove the profile.
+      await tx
+        .update(schema.users)
+        .set({ status: "deactivated" })
+        .where(eq(schema.users.id, userId));
+
+      const refusal = await importCvSections(userId, { bio: "Bio dari CV" }, tx).catch(
+        (error: unknown) => error,
+      );
+
+      expect(await readCollections(tx, userId)).toEqual(before);
+      expect(refusal).toMatchObject({
+        code: "account_deactivated",
+        message: "Data akun ini sudah dihapus. Tindakan ini tidak tersedia.",
+      });
+    });
+  });
+
   it("deletes no stored file", async () => {
     await inRollback(async (tx) => {
       const userId = await createAccount(tx);

@@ -13,13 +13,11 @@
  * there. Guarded, it is. Unguarded, the drop already happened and the refusal came too late to be
  * one.
  *
- * ALL THREE LAYERS ARE PROBED. An earlier version of this header claimed the connection-host
- * layer's removal had no observable post-state and that showing otherwise would need a real remote
- * database to destroy. Both halves were wrong. The identity layer only refuses a CANONICALLY NAMED
- * database, so a non-loopback address aimed at any other name reaches it unopposed; and the local
- * server answers on `0.0.0.0` and on its LAN address as readily as on `localhost`, none of which
- * `isLoopbackUrl` recognises. So a non-loopback STRING and a local throwaway DATABASE are the same
- * server, and the probe costs nothing but the address it dials.
+ * ALL THREE LAYERS ARE PROBED. The identity layer permits every listed throwaway, so a
+ * non-loopback address aimed at one reaches it unopposed, and the local server answers on
+ * `0.0.0.0` and on its LAN address as readily as on `localhost`, none of which `isLoopbackUrl`
+ * recognises. So a non-loopback STRING and a local throwaway DATABASE are the same server, and the
+ * connection-host probe costs nothing but the address it dials.
  *
  * Rule 32 permits a stated absence with a reason. It does not permit one with a wrong reason: an
  * unexamined impossibility claim is the same defect as a probe reporting a result it never
@@ -143,6 +141,20 @@ const GUARD_CALL =
   "      redisUrl: optionalUrl(process.env.REDIS_URL),\n" +
   "    });\n";
 
+const moveGuardBelowDrop = () => {
+  substituteOnce(RESET, GUARD_CALL, "");
+  substituteOnce(
+    RESET,
+    "    await dropEveryMigratedObject(sql);\n",
+    "    await dropEveryMigratedObject(sql);\n" +
+      "    // probe: disposability check moved below the drop\n" +
+      GUARD_CALL,
+  );
+};
+
+/** The identity layer's one permitting branch, matched as one unit. */
+const NAME_CHECK = "  if (objection === null) {\n    return null;\n  }";
+
 export const probes = [
   {
     name: "the reset refuses a protected database — GUARD REMOVED",
@@ -168,16 +180,7 @@ export const probes = [
       "checking after the drop, so the run refuses having already destroyed what the refusal was for",
     files: [RESET],
     appliedMarkers: ["// probe: disposability check moved below the drop"],
-    mutate: () => {
-      substituteOnce(RESET, GUARD_CALL, "");
-      substituteOnce(
-        RESET,
-        "    await dropEveryMigratedObject(sql);\n",
-        "    await dropEveryMigratedObject(sql);\n" +
-          "    // probe: disposability check moved below the drop\n" +
-          GUARD_CALL,
-      );
-    },
+    mutate: moveGuardBelowDrop,
     detect: async () => dropHappenedAgainst(PROBE_DATABASES.protectedTarget, {}),
   },
   {
@@ -194,10 +197,37 @@ export const probes = [
     mutate: () =>
       substituteOnce(
         GUARD,
-        "  if (!PROTECTED_DATABASE_NAMES.includes(databaseName)) {\n    return null;\n  }",
-        "  // probe: protected-name refusal removed\n  return null;\n  if (!PROTECTED_DATABASE_NAMES.includes(databaseName)) {\n    return null;\n  }",
+        NAME_CHECK,
+        `  // probe: protected-name refusal removed\n  return null;\n${NAME_CHECK}`,
       ),
     detect: async () => dropHappenedAgainst(PROBE_DATABASES.protectedTarget, {}),
+  },
+  {
+    name: "the allow list is what refuses an unlisted name: LIST REMOVED",
+    // Every protected name is still refused, so only a name on neither list can show the difference.
+    klass: "B",
+    harmfulMove:
+      "permitting every name that is not protected, so a database nobody listed is dropped",
+    files: [GUARD],
+    appliedMarkers: ["// probe: allow list removed"],
+    mutate: () =>
+      substituteOnce(
+        GUARD,
+        "  if (!DISPOSABLE_DATABASE_NAMES.includes(databaseName)) {\n",
+        "  // probe: allow list removed\n" +
+          "  if (false && !DISPOSABLE_DATABASE_NAMES.includes(databaseName)) {\n",
+      ),
+    detect: async () => dropHappenedAgainst(PROBE_DATABASES.unlistedTarget, {}),
+  },
+  {
+    name: "the reset refuses an unlisted name BEFORE dropping anything: GUARD MOVED",
+    klass: "B",
+    harmfulMove:
+      "checking after the drop, so an unlisted database is refused having already been dropped",
+    files: [RESET],
+    appliedMarkers: ["// probe: disposability check moved below the drop"],
+    mutate: moveGuardBelowDrop,
+    detect: async () => dropHappenedAgainst(PROBE_DATABASES.unlistedTarget, {}),
   },
   {
     name: "the environment layer is what refuses a production process",

@@ -4,13 +4,17 @@ import { resolveDocumentRequestErrorMessage } from "./document-request-error-cop
 
 describe("resolveDocumentRequestErrorMessage", () => {
   it("returns the copy for a code that has one", () => {
-    const message = resolveDocumentRequestErrorMessage("document_request_not_found", "Fallback.");
+    const message = resolveDocumentRequestErrorMessage(
+      "document_request_not_found",
+      "Fallback.",
+      "id",
+    );
 
     expect(message).toBe("Permintaan tidak ditemukan. Muat ulang halaman lalu coba lagi.");
   });
 
   it("returns the organizer's frozen sentence for competition_frozen", () => {
-    const message = resolveDocumentRequestErrorMessage("competition_frozen", "Fallback.");
+    const message = resolveDocumentRequestErrorMessage("competition_frozen", "Fallback.", "id");
 
     expect(message).toBe(ORGANIZER_COMPETITION_FROZEN_MESSAGE);
   });
@@ -19,13 +23,14 @@ describe("resolveDocumentRequestErrorMessage", () => {
     const message = resolveDocumentRequestErrorMessage(
       "document_request_file_too_large",
       "Fallback.",
+      "id",
     );
 
     expect(message).toBe("Fallback.");
   });
 
   it("returns the fallback when there is no code", () => {
-    const message = resolveDocumentRequestErrorMessage(undefined, "Fallback.");
+    const message = resolveDocumentRequestErrorMessage(undefined, "Fallback.", "id");
 
     expect(message).toBe("Fallback.");
   });

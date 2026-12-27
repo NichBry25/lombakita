@@ -16,7 +16,6 @@ import {
 import { getResultForInstitution } from "@/server/participants/result-service";
 import { holdsEntryInCompetition } from "@/server/participants/competition-entry-reads";
 import { hasRegistrationInCompetition } from "@/server/participants/participant-service";
-import { HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 import { getSubmissionForInstitution } from "@/server/participants/submission-file-service";
 import { listDocumentRequestsForCompetition } from "@/server/registration-documents/registration-document-service";
 import { OrganiserDocumentRequestPanel } from "@/components/registration-documents/organiser-document-request-panel";
@@ -24,7 +23,11 @@ import { OrganiserSubmissionPanel } from "@/components/submissions/organiser-sub
 import { ReviewForm } from "./review-form";
 import { ResultForm } from "./result-form";
 import { Feedback, TileHeader } from "@/components/ui";
-import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
+import { readRequestLanguage } from "@/server/language/request-language";
+import { wordsIn } from "@/lib/language/words";
+import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
+import { HOST_IS_ENTRANT_WORDS } from "@/lib/language/words/host-is-entrant-words";
 
 type Props = {
   params: Promise<{ institutionSlug: string; competitionSlug: string; registrationId: string }>;
@@ -80,14 +83,16 @@ export default async function RegistrationReviewPage({ params }: Props) {
       db,
     );
     if (!registrationExists) notFound();
+    const language = await readRequestLanguage();
     return (
       <main className="page-shell app-page card-stack-page participant-review-page">
         <TileHeader
           tile={<CompetitionTopicTile topic={primaryTopic} />}
-          title="Detail peserta"
+          title={wordsIn(PARTICIPANT_LIST_WORDS, language).detail.title}
           backHref={listPath}
+          language={language}
         />
-        <Feedback tone="info">{HOST_IS_ENTRANT_MESSAGE}</Feedback>
+        <Feedback tone="info">{wordsIn(HOST_IS_ENTRANT_WORDS, language).notice}</Feedback>
       </main>
     );
   }
@@ -120,6 +125,9 @@ export default async function RegistrationReviewPage({ params }: Props) {
         ? { ...removal, removedAt: removal.removedAt.toISOString() }
         : removal;
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(PARTICIPANT_LIST_WORDS, language).detail;
+
   const reviewApiPath = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/registrations/${registrationId}/review`;
   const resultApiBase = `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/registrations/${registrationId}/result`;
 
@@ -127,9 +135,10 @@ export default async function RegistrationReviewPage({ params }: Props) {
     <main className="page-shell app-page card-stack-page participant-review-page">
       <TileHeader
         tile={<CompetitionTopicTile topic={primaryTopic} />}
-        title="Detail peserta"
-        subLine="Catatan internal tidak terlihat oleh peserta."
+        title={words.title}
+        subLine={words.subLine}
         backHref={listPath}
+        language={language}
       />
       {/* The work comes before the verdict: a reviewer should read the submission, then judge it. */}
       <OrganiserSubmissionPanel

@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { decode as decodeNextAuthJwt } from "next-auth/jwt";
 import { serverEnv } from "@/config/env.server";
+import { DEFAULT_APP_LANGUAGE, type AppLanguage } from "@/lib/language/app-languages";
 import { logger } from "@/lib/logger";
 import { getDb, type Database } from "@/server/db/client";
 import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
@@ -189,6 +190,7 @@ export const finalizeOAuthSignup = async (
   claims: GoogleIdentityClaims,
   candidateProfile: CandidateProfileInput,
   db: Database = getDb(),
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
 ): Promise<FinalizeResult> => {
   // An address Google has not verified may belong to someone else, and the account would hold it.
   if (!claims.emailVerified) {
@@ -265,6 +267,7 @@ export const finalizeOAuthSignup = async (
           name: claims.name,
           image: claims.image,
           username,
+          language,
           // Auth.js account-email confirmation column, NOT a role-verification timestamp. It reads the
           // claim instead of assuming the refusal above, so the column never says verified for an address
           // Google did not verify.
@@ -352,6 +355,7 @@ const parseParticipantDetailsOrRefuse = (
 export const authorizeOAuthFinalize = async (
   credentials: Record<string, unknown> | undefined,
   db: Database = getDb(),
+  language: AppLanguage = DEFAULT_APP_LANGUAGE,
 ): Promise<FinalizeResult> => {
   const claims = verifyGoogleIdentityCarrier(credentials?.carrier);
   if (!claims) {
@@ -384,7 +388,7 @@ export const authorizeOAuthFinalize = async (
     throw new OAuthFinalizeError("carrier_replayed", "oauth_carrier_replayed");
   }
 
-  return finalizeOAuthSignup(claims, candidateProfile, db);
+  return finalizeOAuthSignup(claims, candidateProfile, db, language);
 };
 
 // Redirect base for the signIn-callback interception. signIn can only abort the OAuth flow by

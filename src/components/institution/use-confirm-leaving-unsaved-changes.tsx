@@ -1,23 +1,23 @@
 "use client";
 
+import { useWords } from "@/components/language/use-words";
 import { useModal } from "@/components/ui/primitives";
-
-const UNSAVED_CHANGES_BODY =
-  "Perubahan di halaman ini belum tersimpan dan akan hilang jika Anda keluar.";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 
 // Opens the pop-up that asks whether to drop what was typed. `leave` runs only if the user chooses
 // to drop it. `body` replaces the default sentence when the page knows why it cannot save.
 export function useConfirmLeavingUnsavedChanges() {
   const { openModal } = useModal();
+  const words = useWords(COMPETITION_EDITOR_WORDS).leaveDialog;
 
-  return (leave: () => void, body: string = UNSAVED_CHANGES_BODY) => {
+  return (leave: () => void, body: string = words.body) => {
     openModal({
-      title: "Keluar tanpa menyimpan?",
+      title: words.title,
       body,
       alert: true,
       actions: [
-        { label: "Tetap di sini" },
-        { label: "Buang perubahan", variant: "primary", tone: "danger", onClick: leave },
+        { label: words.stay },
+        { label: words.discard, variant: "primary", tone: "danger", onClick: leave },
       ],
     });
   };

@@ -11,9 +11,11 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { competitionParticipantRemovals, institutionAuditLogs } from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import { skipWithoutDatabase } from "@/server/testing/database-url";
+import { readRequestLanguage } from "@/server/language/request-language";
 import {
   ALLOWED_HOSTS,
   REFUSED_HOSTS,
+  buildHostWithOwnEntry,
   SUBMITTED_REQUEST_TITLE,
   openEntrantDatabase,
   seedEntrantWorld,
@@ -169,6 +171,21 @@ describe.skipIf(skipWithoutDatabase)("the audit log of a host with an entry", ()
         expect(removal?.createdAt).toBeTruthy();
         expect(text).toContain(OTHER_LOMBA_LABEL);
       });
+    });
+  });
+
+  it.each([
+    ["id", HIDDEN_SUMMARY, "Lihat data"],
+    ["en", "Hidden because you are registered for this competition.", "View data"],
+  ] as const)("words the hidden row in %s", async (language, summary, openRow) => {
+    await inScene(buildHostWithOwnEntry, async (scene) => {
+      vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+
+      const html = await renderPage(scene);
+
+      expect(html).toContain(summary);
+      // Only the row of the other lomba can be opened.
+      expect(html.split(openRow)).toHaveLength(2);
     });
   });
 

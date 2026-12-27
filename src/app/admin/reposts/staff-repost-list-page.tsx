@@ -13,12 +13,17 @@ import {
 import { FromInstagramBadge } from "@/components/reposts/instagram-worker-review";
 import { repostListStatusOf } from "@/components/reposts/repost-list-status";
 import { formatWib } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { REPOST_LIST_WORDS } from "@/lib/language/words/repost-list-words";
+import { STAFF_REPOST_LIST_WORDS } from "@/lib/language/words/staff-repost-list-words";
 import { workerMissingFieldsText } from "@/lib/reposts/repost-field-labels";
 import {
   readInstagramWorkerBanner,
   type InstagramWorkerBanner,
   type InstagramWorkerBannerCause,
 } from "@/server/instagram-worker/instagram-worker-banner";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { STALE_RUN_AFTER_HOURS } from "@/server/instagram-worker/instagram-worker-run-store";
 import { countPendingClaims } from "@/server/reposts/repost-claim-staff-service";
 import { countOpenTakedownRequests } from "@/server/reposts/repost-moderation-service";
@@ -31,36 +36,35 @@ import {
   type StaffRepostListRow,
 } from "@/server/reposts/repost-staff-service";
 
-const TITLE_COLUMN: TableColumn = { key: "title", header: "Judul", kind: "name" };
-const MISSING_COLUMN: TableColumn = { key: "missing", header: "Bacaan kurang", kind: "text" };
-const OTHER_REPOST_COLUMNS: readonly TableColumn[] = [
-  { key: "status", header: "Status", kind: "text" },
-  { key: "close", header: "Pendaftaran ditutup", kind: "text" },
-  { key: "updated", header: "Terakhir diubah", kind: "text" },
-];
-
-const REPOST_COLUMNS: readonly TableColumn[] = [TITLE_COLUMN, ...OTHER_REPOST_COLUMNS];
-const INCOMPLETE_REPOST_COLUMNS: readonly TableColumn[] = [
-  TITLE_COLUMN,
-  MISSING_COLUMN,
-  ...OTHER_REPOST_COLUMNS,
-];
-
 const ALL_REPOSTS_PATH = "/admin/reposts";
 const AWAITING_REVIEW_PATH = "/admin/reposts/perlu-ditinjau";
 const INCOMPLETE_PATH = "/admin/reposts/kurang-lengkap";
 
-const BANNER_REASONS: Record<InstagramWorkerBannerCause, string> = {
-  token_refused: "token Instagram ditolak",
-  key_refused: "kunci Isian AI ditolak",
-  empty_runs: "3 putaran tanpa postingan baru",
-  config_missing: "pengaturan di Railway belum lengkap",
-  stale_run: `tidak ada putaran baru lebih dari ${STALE_RUN_AFTER_HOURS} jam`,
-  readings_failed: "Isian AI menolak permintaan baca",
+const repostColumnsOf = (
+  view: StaffRepostListView,
+  language: AppLanguage,
+): readonly TableColumn[] => {
+  const { columns } = wordsIn(STAFF_REPOST_LIST_WORDS, language);
+  const titleColumn: TableColumn = { key: "title", header: columns.title, kind: "name" };
+  const missingColumn: TableColumn = { key: "missing", header: columns.missing, kind: "text" };
+  const otherColumns: TableColumn[] = [
+    { key: "status", header: columns.status, kind: "text" },
+    { key: "close", header: columns.close, kind: "text" },
+    { key: "updated", header: columns.updated, kind: "text" },
+  ];
+  if (view === "incomplete") return [titleColumn, missingColumn, ...otherColumns];
+  return [titleColumn, ...otherColumns];
 };
 
-const bannerTextOf = (banner: InstagramWorkerBanner): string =>
-  `Pembaca Instagram berhenti sejak ${formatWib(banner.since, "longDateTime")} WIB: ${BANNER_REASONS[banner.cause]}. Draf baru tidak masuk sampai ini selesai.`;
+const bannerTextOf = (banner: InstagramWorkerBanner, language: AppLanguage): string => {
+  const words = wordsIn(STAFF_REPOST_LIST_WORDS, language);
+  const cause =
+    banner.cause === "stale_run"
+      ? words.bannerCauses.stale_run(STALE_RUN_AFTER_HOURS)
+      : words.bannerCauses[banner.cause];
+  const since = formatWib(banner.since, "longDateTime", language);
+  return words.banner(since, cause);
+};
 
 function QueuePill({ href, label, count }: { href: string; label: string; count: number }) {
   return (
@@ -78,10 +82,11 @@ const listRepostsOfView = (view: StaffRepostListView): Promise<StaffRepostListRo
   return listStaffReposts();
 };
 
-const tableLabelOf = (view: StaffRepostListView): string => {
-  if (view === "awaiting_review") return "Repost perlu ditinjau";
-  if (view === "incomplete") return "Repost kurang lengkap";
-  return "Repost lomba";
+const tableLabelOf = (view: StaffRepostListView, language: AppLanguage): string => {
+  const { tableNames } = wordsIn(STAFF_REPOST_LIST_WORDS, language);
+  if (view === "awaiting_review") return tableNames.awaitingReview;
+  if (view === "incomplete") return tableNames.incomplete;
+  return tableNames.all;
 };
 
 /** The staff repost list, whole or only the worker's drafts that wait for review or that its reading left short, under the reader's banner and the three views. */
@@ -108,12 +113,14 @@ export const renderStaffRepostListPage = async (
     readInstagramWorkerBanner(),
   ]);
   const now = new Date();
+  const language = await readRequestLanguage();
+  const words = wordsIn(STAFF_REPOST_LIST_WORDS, language);
 
   const rows: TableRowData[] = reposts.map((repost) => {
-    const status = repostListStatusOf(repost, now);
+    const status = repostListStatusOf(repost, now, language);
     const nameLink = (
       <TableNameLink href={`/admin/reposts/${repost.id}`}>
-        {repost.title === "" ? "Tanpa judul" : repost.title}
+        {repost.title === "" ? words.untitled : repost.title}
       </TableNameLink>
     );
     return {
@@ -123,12 +130,12 @@ export const renderStaffRepostListPage = async (
           repost.repostOrigin === "instagram_worker" ? (
             <span className="cluster">
               {nameLink}
-              <FromInstagramBadge />
+              <FromInstagramBadge language={language} />
             </span>
           ) : (
             nameLink
           ),
-        missing: workerMissingFieldsText(repost.workerMissingFields ?? []),
+        missing: workerMissingFieldsText(repost.workerMissingFields ?? [], language),
         status: (
           <span className="status-badge" data-status={status.tone}>
             {status.label}
@@ -136,14 +143,14 @@ export const renderStaffRepostListPage = async (
         ),
         close: repost.registrationEndAt ? (
           <time dateTime={repost.registrationEndAt.toISOString()}>
-            {formatWib(repost.registrationEndAt, "shortDate")}
+            {formatWib(repost.registrationEndAt, "shortDate", language)}
           </time>
         ) : (
           ""
         ),
         updated: (
           <time dateTime={repost.updatedAt.toISOString()}>
-            {formatWib(repost.updatedAt, "shortDateTime")}
+            {formatWib(repost.updatedAt, "shortDateTime", language)}
           </time>
         ),
       },
@@ -153,18 +160,18 @@ export const renderStaffRepostListPage = async (
   return (
     <main className="page-shell app-page admin-page">
       <PageHeader
-        title="Repost lomba"
-        description="Lomba dari postingan di platform lain yang Anda tayangkan atas nama Info Lomba."
+        title={words.title}
+        description={words.description}
         titleMark={
           <>
             <QueuePill
               href="/admin/host-checks/penurunan/permintaan"
-              label="Permintaan penurunan"
+              label={words.takedownRequestsPill}
               count={openTakedownRequestCount}
             />
             <QueuePill
               href="/admin/host-checks/klaim/menunggu"
-              label="Klaim menunggu"
+              label={words.pendingClaimsPill}
               count={pendingClaimCount}
             />
           </>
@@ -172,26 +179,26 @@ export const renderStaffRepostListPage = async (
         action={{
           kind: "text",
           href: "/repost/baru?dari=daftar",
-          label: "Repost baru",
+          label: words.newRepost,
           icon: "plus",
           phoneIcon: true,
         }}
       />
 
-      {banner === null ? null : <Feedback tone="error">{bannerTextOf(banner)}</Feedback>}
+      {banner === null ? null : <Feedback tone="error">{bannerTextOf(banner, language)}</Feedback>}
 
       <TabLinks
-        label="Saring repost"
+        label={words.filterName}
         links={[
-          { href: ALL_REPOSTS_PATH, label: "Semua", isCurrent: view === "all" },
+          { href: ALL_REPOSTS_PATH, label: words.views.all, isCurrent: view === "all" },
           {
             href: AWAITING_REVIEW_PATH,
-            label: `Perlu ditinjau (${awaitingReviewCount})`,
+            label: words.withCount(words.views.awaitingReview, awaitingReviewCount),
             isCurrent: isAwaitingReviewView,
           },
           {
             href: INCOMPLETE_PATH,
-            label: `Kurang lengkap (${incompleteCount})`,
+            label: words.withCount(words.views.incomplete, incompleteCount),
             isCurrent: isIncompleteView,
           },
         ]}
@@ -199,28 +206,28 @@ export const renderStaffRepostListPage = async (
 
       {reposts.length > 0 ? (
         <Table
-          label={tableLabelOf(view)}
-          columns={isIncompleteView ? INCOMPLETE_REPOST_COLUMNS : REPOST_COLUMNS}
+          label={tableLabelOf(view, language)}
+          columns={repostColumnsOf(view, language)}
           rows={rows}
           stacked
         />
       ) : isAwaitingReviewView ? (
         <EmptyState
           kind="queue-clear"
-          title="Tidak ada draf yang perlu ditinjau"
-          description="Draf dari pembaca Instagram yang bacaannya cukup untuk tayang muncul di sini sampai Anda menayangkan atau menghapusnya."
+          title={words.empty.awaitingReview.title}
+          description={words.empty.awaitingReview.description}
         />
       ) : isIncompleteView ? (
         <EmptyState
           kind="queue-clear"
-          title="Tidak ada draf yang kurang lengkap"
-          description="Draf dari pembaca Instagram yang bacaannya belum cukup untuk tayang muncul di sini, dengan bagian yang kurang."
+          title={words.empty.incomplete.title}
+          description={words.empty.incomplete.description}
         />
       ) : (
         <EmptyState
           kind="nothing-yet"
-          title="Belum ada repost"
-          description="Mulai dari tombol Repost baru, isi datanya, lalu tayangkan."
+          title={words.empty.all.title}
+          description={words.empty.all.description}
         />
       )}
     </main>

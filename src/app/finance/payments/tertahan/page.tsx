@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { parsePageParam } from "@/lib/pagination/page-param";
 import { chosenRowsText, pageCountOf, pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
+import { wordsIn } from "@/lib/language/words";
+import { PAYMENT_HOLD_WORDS } from "@/lib/language/words/payment-hold-words";
 import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
 import {
   countOpsBarredProofs,
@@ -15,11 +18,13 @@ import { heldPaymentsHref } from "./held-payments-href";
 import { OpsPaymentActions } from "./ops-payment-actions";
 import { OpsPaymentSearch } from "./ops-payment-search";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { readRequestLanguage } from "@/server/language/request-language";
 
-export const metadata = {
-  title: "Pembayaran tertahan",
-  description: "Batalkan bukti transfer yang menahan lomba atau menghalangi pengiriman ulang.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const words = wordsIn(PAYMENT_HOLD_WORDS, language).page;
+  return { title: words.title, description: words.metadataDescription };
+}
 
 /**
  * The DEC-0132 escape hatch, made findable.
@@ -98,20 +103,22 @@ export default async function FinanceHeldPaymentsPage({
     return text ? [[key, text] as const] : [];
   });
   const clearSearchHref = heldPaymentsHref("", chosenRows);
+  const language = await readRequestLanguage();
+  const words = wordsIn(PAYMENT_HOLD_WORDS, language).page;
 
   return (
     <main className="page-shell app-page admin-page">
       <PageHeader
-        title="Pembayaran tertahan"
+        title={words.title}
         className="ops-payment-heading"
         titleMark={
           proofCount > 0 || allBarred > 0 ? (
             <>
               {proofCount > 0 ? (
-                <span className="status-badge data-text">{`${proofCount} bukti transfer`}</span>
+                <span className="status-badge data-text">{words.proofCount(proofCount)}</span>
               ) : null}
               {allBarred > 0 ? (
-                <span className="status-badge data-text">{`${allBarred} peserta terhalang`}</span>
+                <span className="status-badge data-text">{words.barredCount(allBarred)}</span>
               ) : null}
             </>
           ) : null
@@ -124,9 +131,9 @@ export default async function FinanceHeldPaymentsPage({
 
       {query === "" ? null : (
         <p className="search-result-line" role="status">
-          {`${foundBlocked.competitions} lomba tertahan dan ${foundBarred} peserta terhalang untuk “${query}”`}
+          {words.matchLine(foundBlocked.competitions, foundBarred, query)}
           <ButtonLink variant="link" size="sm" href={clearSearchHref}>
-            Tampilkan semua
+            {words.showAll}
           </ButtonLink>
         </p>
       )}
@@ -136,7 +143,7 @@ export default async function FinanceHeldPaymentsPage({
         clearSearchHref={clearSearchHref}
         blockedPager={
           <TablePaging
-            label="Halaman lomba tertahan"
+            label={words.blockedPagingName}
             className="card-list-paging"
             firstIndex={(blockedPage - 1) * blockedPageSize}
             shownCount={competitions.length}
@@ -149,7 +156,7 @@ export default async function FinanceHeldPaymentsPage({
         }
         barredPager={
           <TablePaging
-            label="Halaman peserta terhalang"
+            label={words.barredPagingName}
             className="card-list-paging"
             firstIndex={(barredPage - 1) * barredPageSize}
             shownCount={barredProofs.length}

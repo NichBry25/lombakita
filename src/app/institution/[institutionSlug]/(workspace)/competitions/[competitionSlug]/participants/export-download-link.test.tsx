@@ -9,7 +9,11 @@ import { ExportDownloadLink } from "./export-download-link";
 const pressExport = () => {
   render(
     <UIPrimitivesProvider>
-      <ExportDownloadLink href="/export/registrants" label="Pendaftar" />
+      <ExportDownloadLink
+        href="/export/registrants"
+        label="Pendaftar"
+        fallbackFileName="pendaftar.csv"
+      />
     </UIPrimitivesProvider>,
   );
   fireEvent.click(screen.getByRole("link", { name: "Pendaftar" }));

@@ -1,17 +1,20 @@
-import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
+import { competitionFieldLabelIn } from "@/lib/competitions/fields";
 import type { CompetitionPublishBlockerCode } from "@/server/competitions/competition-publish-readiness";
-import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
+import { competitionGuidelineTextIn } from "@/lib/competitions/competition-guidelines";
 import { asSentence } from "@/lib/finance/payment-display";
-import { REPOST_CATEGORY_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { PUBLISH_WORDS } from "@/lib/language/words/publish-words";
 import type { HostCheckReadout } from "@/server/host-trust/host-check-service";
 
-// Every Indonesian word the publish control says, in one place, because two shells say it.
+// Everything the publish control says, in one place, because two shells say it.
 //
 // The detail shell and the edit shell are separate components that share one server answer
 // (`resolveCompetitionPublishReadiness`) and one endpoint. The refusals arrive as CODES, and the
-// server's own messages are English — they are written for a log and for an operator, not for the
-// recruiter who pressed the button. So the translation happens here, and the English message never
-// reaches a toast on this path. Two copies of this map would be two chances to translate one code
+// server's own messages are written for a log and for an operator, not for the recruiter who
+// pressed the button. So the translation happens here, and the server's message never reaches a
+// toast on this path. Two copies of this map would be two chances to translate one code
 // two ways, which is the shape the shared-module rule exists to prevent.
 //
 // The code type is imported TYPE-ONLY: `@/server/competitions/competition-publish-readiness` is a
@@ -27,59 +30,61 @@ export type PublishBlockerReason = {
   link: { kind: PublishReasonLinkKind; label: string } | null;
 };
 
-const REASONS: Record<CompetitionPublishBlockerCode, PublishBlockerReason> = {
-  forbidden: {
-    code: "forbidden",
-    text: "Hanya pemilik dan staf institusi yang dapat menerbitkan lomba.",
-    link: null,
-  },
-  // No link: no surface this app renders can turn a published competition back into a draft, so the
-  // sentence names the state rather than pointing at a next step that does not exist.
-  competition_invalid_transition: {
-    code: "competition_invalid_transition",
-    text: "Hanya lomba berstatus draf yang dapat diterbitkan.",
-    link: null,
-  },
-  institution_suspended: {
-    code: "institution_suspended",
-    text: "Institusi ini sedang ditangguhkan oleh tim Lombakita. Lomba tidak dapat diterbitkan.",
-    link: null,
-  },
-  competition_publish_validation_failed: {
-    code: "competition_publish_validation_failed",
-    text: "Data lomba belum lengkap atau belum valid.",
-    link: null,
-  },
-  competition_organizer_contact_missing: {
-    code: "competition_organizer_contact_missing",
-    text: "Tambahkan minimal satu kontak panitia sebelum menerbitkan.",
-    link: { kind: "edit", label: "Isi kontak panitia" },
-  },
-  competition_audience_missing: {
-    code: "competition_audience_missing",
-    text: "Untuk siapa lomba ini belum diisi. Pilih minimal satu pilihan Untuk di bagian Kelayakan.",
-    link: { kind: "edit", label: "Isi Untuk" },
-  },
-  competition_institution_not_verified: {
-    code: "competition_institution_not_verified",
-    text: "Lomba berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.",
-    link: { kind: "verification", label: "Ajukan verifikasi" },
-  },
-  competition_institution_name_check_pending: {
-    code: "competition_institution_name_check_pending",
-    text: "Nama institusi sedang diperiksa staf sebelum lomba berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
-    link: null,
-  },
-  fee_rule_not_in_force: {
-    code: "fee_rule_not_in_force",
-    text: "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
-    link: null,
-  },
+const reasonsIn = (
+  language: AppLanguage,
+): Record<CompetitionPublishBlockerCode, PublishBlockerReason> => {
+  const { reasons, reasonLinks } = wordsIn(PUBLISH_WORDS, language);
+  return {
+    forbidden: { code: "forbidden", text: reasons.forbidden, link: null },
+    // No link: no surface this app renders can turn a published competition back into a draft, so
+    // the sentence names the state rather than pointing at a next step that does not exist.
+    competition_invalid_transition: {
+      code: "competition_invalid_transition",
+      text: reasons.competition_invalid_transition,
+      link: null,
+    },
+    institution_suspended: {
+      code: "institution_suspended",
+      text: reasons.institution_suspended,
+      link: null,
+    },
+    competition_publish_validation_failed: {
+      code: "competition_publish_validation_failed",
+      text: reasons.competition_publish_validation_failed,
+      link: null,
+    },
+    competition_organizer_contact_missing: {
+      code: "competition_organizer_contact_missing",
+      text: reasons.competition_organizer_contact_missing,
+      link: { kind: "edit", label: reasonLinks.contacts },
+    },
+    competition_audience_missing: {
+      code: "competition_audience_missing",
+      text: reasons.competition_audience_missing,
+      link: { kind: "edit", label: reasonLinks.audience },
+    },
+    competition_institution_not_verified: {
+      code: "competition_institution_not_verified",
+      text: reasons.competition_institution_not_verified,
+      link: { kind: "verification", label: reasonLinks.verification },
+    },
+    competition_institution_name_check_pending: {
+      code: "competition_institution_name_check_pending",
+      text: reasons.competition_institution_name_check_pending,
+      link: null,
+    },
+    fee_rule_not_in_force: {
+      code: "fee_rule_not_in_force",
+      text: reasons.fee_rule_not_in_force,
+      link: null,
+    },
+  };
 };
 
 export const getPublishBlockerReason = (
   code: CompetitionPublishBlockerCode,
-): PublishBlockerReason => REASONS[code];
+  language: AppLanguage,
+): PublishBlockerReason => reasonsIn(language)[code];
 
 export const resolvePublishReasonHref = (
   kind: PublishReasonLinkKind,
@@ -95,18 +100,13 @@ export const resolvePublishReasonHref = (
 };
 
 /** Shown when the server refused for a reason this module does not recognise, or named no code. */
-export const PUBLISH_REFUSAL_FALLBACK_TEXT =
-  "Lomba gagal diterbitkan. Coba lagi atau hubungi dukungan Lombakita.";
-
-const HOST_CHECK_WAIT = "Perkiraan 1x24 jam pada hari kerja.";
-const SEND_FOR_CHECK_LABEL = "Kirim untuk diperiksa";
+export const PUBLISH_REFUSAL_FALLBACK_TEXT = PUBLISH_WORDS.id.refusalFallback;
 
 /** The toast after a press that opened a host check instead of publishing. */
-export const HOST_CHECK_SENT_TOAST_TEXT = `Lomba dikirim untuk diperiksa. ${HOST_CHECK_WAIT}`;
+export const HOST_CHECK_SENT_TOAST_TEXT = PUBLISH_WORDS.id.hostCheckSent;
 
 /** The toast after a paid draft's press opened a host check that holds no fee consent. */
-export const HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT =
-  "Persetujuan biaya belum ikut tersimpan karena pemeriksaan sudah dibuka sebelumnya. Setelah pemeriksaan disetujui, terbitkan lomba ini sekali lagi.";
+export const HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT = PUBLISH_WORDS.id.hostCheckSentWithoutConsent;
 
 /** Whether the 202 answer of a publish press says the fee consent was stored with the check. */
 export const readConsentCarried = async (response: Response): Promise<boolean> => {
@@ -115,24 +115,14 @@ export const readConsentCarried = async (response: Response): Promise<boolean> =
   return (body as { consentCarried?: unknown }).consentCarried === true;
 };
 
-/** The toast when the fee terms shown no longer match the stored ones. */
-export const FEE_TERMS_CHANGED_TEXT =
-  "Biaya pendaftaran atau tarif layanan berubah. Muat ulang halaman, periksa rinciannya, lalu setujui lagi.";
-
 /** The toast after the host withdrew a pending host check. */
 export const HOST_CHECK_WITHDRAWN_TOAST_TEXT = "Permintaan ditarik. Draf bisa diubah lagi.";
 
-// The title of the other draft comes only from the server, which gives it only while the caller
-// still runs that draft's institution.
-const pendingOtherDraftSentence = (competitionTitle: string | undefined): string =>
-  competitionTitle === undefined
-    ? "Lomba lain Anda masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain."
-    : `Lomba "${competitionTitle}" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.`;
-
-// Every guideline text ends with its own full stop, and a staff note may not.
-const turnedDownSentence = (guidelineItem: string, note: string): string => {
-  const guidelineText = competitionGuidelineTextOf(guidelineItem) ?? guidelineItem;
-  return `Belum dapat tayang. Pedoman: ${guidelineText} Catatan staf: ${asSentence(note)} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`;
+// Every guideline text ends with its own full stop, and a staff note may not. A code the list does
+// not hold stands as it is.
+const turnedDownSentence = (guidelineItem: string, note: string, language: AppLanguage): string => {
+  const guidelineText = competitionGuidelineTextIn(guidelineItem, language) ?? guidelineItem;
+  return wordsIn(PUBLISH_WORDS, language).turnedDownNote(guidelineText, asSentence(note));
 };
 
 export type PublishControl = {
@@ -144,52 +134,56 @@ export type PublishControl = {
   withdrawable: boolean;
 };
 
-const PUBLISH_NOW_CONTROL: PublishControl = {
-  label: "Terbitkan",
-  pressable: true,
-  note: null,
-  tone: "info",
-  withdrawable: false,
-};
-
 /** What the publish button says, whether it can be pressed, and the sentence beside it. */
-export const describePublishControl = (hostCheck: HostCheckReadout | undefined): PublishControl => {
-  if (hostCheck === undefined) return PUBLISH_NOW_CONTROL;
+export const describePublishControl = (
+  hostCheck: HostCheckReadout | undefined,
+  language: AppLanguage,
+): PublishControl => {
+  const words = wordsIn(PUBLISH_WORDS, language);
+  const publishNow: PublishControl = {
+    label: words.publishButton,
+    pressable: true,
+    note: null,
+    tone: "info",
+    withdrawable: false,
+  };
+  if (hostCheck === undefined) return publishNow;
   switch (hostCheck.state) {
     case "not_needed":
-      return PUBLISH_NOW_CONTROL;
+      return publishNow;
     case "needed":
       return {
-        label: SEND_FOR_CHECK_LABEL,
+        label: words.sendForCheckButton,
         pressable: true,
-        // An account whose trust staff removed has published before, so its sentence has no "pertama".
-        note: hostCheck.trustRemoved
-          ? `Lomba Anda diperiksa staf dulu sebelum tayang. ${HOST_CHECK_WAIT}`
-          : `Lomba pertama Anda diperiksa staf sebelum tayang. ${HOST_CHECK_WAIT}`,
+        // An account whose trust staff removed has published before, so its sentence names no
+        // first competition.
+        note: hostCheck.trustRemoved ? words.neededTrustRemovedNote : words.neededFirstNote,
         tone: "info",
         withdrawable: false,
       };
     case "pending":
       return {
-        label: "Sedang diperiksa",
+        label: words.beingCheckedButton,
         pressable: false,
-        note: `Staf Lombakita sedang memeriksa lomba ini. ${HOST_CHECK_WAIT}`,
+        note: words.pendingNote,
         tone: "info",
         withdrawable: true,
       };
     case "pending_other_draft":
       return {
-        label: SEND_FOR_CHECK_LABEL,
+        label: words.sendForCheckButton,
         pressable: false,
-        note: pendingOtherDraftSentence(hostCheck.competitionTitle),
+        // The title of the other draft comes only from the server, which gives it only while the
+        // caller still runs that draft's institution.
+        note: words.otherDraftPending(hostCheck.competitionTitle),
         tone: "info",
         withdrawable: false,
       };
     case "turned_down":
       return {
-        label: SEND_FOR_CHECK_LABEL,
+        label: words.sendForCheckButton,
         pressable: true,
-        note: turnedDownSentence(hostCheck.guidelineItem ?? "", hostCheck.note ?? ""),
+        note: turnedDownSentence(hostCheck.guidelineItem ?? "", hostCheck.note ?? "", language),
         tone: "warning",
         withdrawable: false,
       };
@@ -201,57 +195,63 @@ export const describePublishControl = (hostCheck: HostCheckReadout | undefined):
 // `competition_publish_validation_failed` names the failing fields, and
 // `competition_invalid_transition` says the status changed underneath the caller. Every other code
 // refuses for a reason that does not change between the control and the attempt.
-const VALIDATION_FAILED_TOAST_PREFIX = "Data lomba belum lengkap";
-
 const CABANG_FIELD_PATTERN = /^categories\.(\d+)\.(.+)$/;
 
-const isCabangFieldKey = (key: string): key is keyof typeof REPOST_CATEGORY_FIELD_LABELS =>
-  Object.prototype.hasOwnProperty.call(REPOST_CATEGORY_FIELD_LABELS, key);
+type CabangFieldKey = keyof (typeof COMPETITION_FIELD_WORDS)["id"]["branch"];
+
+const isCabangFieldKey = (key: string): key is CabangFieldKey =>
+  Object.prototype.hasOwnProperty.call(COMPETITION_FIELD_WORDS.id.branch, key);
 
 // A cabang field is named by its cabang and its label, so a refusal on Cabang 2 is not read as one
 // on the first. A competition with one cabang has nothing to tell apart, so the label stands alone.
-const labelOfFailedField = (field: string, cabangCount: number | undefined): string => {
+const labelOfFailedField = (
+  field: string,
+  cabangCount: number | undefined,
+  language: AppLanguage,
+): string => {
   const match = CABANG_FIELD_PATTERN.exec(field);
   const key = match?.[2];
   if (match === null || key === undefined || !isCabangFieldKey(key)) {
-    return getCompetitionFieldLabel(field);
+    return competitionFieldLabelIn(field, language);
   }
-  if (cabangCount === 1) return REPOST_CATEGORY_FIELD_LABELS[key];
-  return `Cabang ${Number(match[1]) + 1}: ${REPOST_CATEGORY_FIELD_LABELS[key]}`;
+  const words = wordsIn(COMPETITION_FIELD_WORDS, language);
+  if (cabangCount === 1) return words.branch[key];
+  return words.ofBranch(Number(match[1]) + 1, words.branch[key]);
 };
 
 export const resolvePublishRefusalToastText = (
   code: string | null | undefined,
-  failures?: ReadonlyArray<{ field: string }>,
-  pendingCompetitionTitle?: string,
-  cabangCount?: number,
+  failures: ReadonlyArray<{ field: string }> | undefined,
+  pendingCompetitionTitle: string | undefined,
+  cabangCount: number | undefined,
+  language: AppLanguage,
 ): string => {
+  const words = wordsIn(PUBLISH_WORDS, language);
   if (code === "competition_publish_validation_failed") {
     const labels = [
-      ...new Set((failures ?? []).map((failure) => labelOfFailedField(failure.field, cabangCount))),
+      ...new Set(
+        (failures ?? []).map((failure) => labelOfFailedField(failure.field, cabangCount, language)),
+      ),
     ];
     // No field list to name — the envelope carried no `details.failures`. The sentence drops the
     // clause rather than trailing a colon with nothing after it.
     return labels.length > 0
-      ? `${VALIDATION_FAILED_TOAST_PREFIX}: ${labels.join(", ")}.`
-      : `${VALIDATION_FAILED_TOAST_PREFIX}.`;
+      ? `${words.validationFailed}: ${labels.join(", ")}.`
+      : `${words.validationFailed}.`;
   }
 
-  if (code === "competition_not_found") return "Lomba tidak ditemukan.";
-  if (code === "competition_invalid_transition") {
-    return "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.";
-  }
-  if (code === "competition_changed_during_edit") return FEE_TERMS_CHANGED_TEXT;
+  if (code === "competition_not_found") return words.competitionNotFound;
+  if (code === "competition_invalid_transition") return words.statusChanged;
+  if (code === "competition_changed_during_edit") return words.feeTermsChanged;
   if (code === "host_check_pending_other_draft") {
-    return pendingOtherDraftSentence(pendingCompetitionTitle);
+    return words.otherDraftPending(pendingCompetitionTitle);
   }
-  if (code === "host_check_contact_missing") {
-    return "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.";
+  if (code === "host_check_contact_missing") return words.contactMissing;
+
+  const reasons = reasonsIn(language);
+  if (typeof code === "string" && Object.prototype.hasOwnProperty.call(reasons, code)) {
+    return reasons[code as CompetitionPublishBlockerCode].text;
   }
 
-  if (typeof code === "string" && Object.prototype.hasOwnProperty.call(REASONS, code)) {
-    return REASONS[code as CompetitionPublishBlockerCode].text;
-  }
-
-  return PUBLISH_REFUSAL_FALLBACK_TEXT;
+  return words.refusalFallback;
 };

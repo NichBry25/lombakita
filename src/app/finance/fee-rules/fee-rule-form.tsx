@@ -2,18 +2,20 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { useLanguage } from "@/components/language/language-context";
 import { Feedback, FormField, FormHelp, FormInput, FormLabel, SelectField } from "@/components/ui";
 import { useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { computePlatformFee, findFeeRuleRejection, type FeeRuleTerms } from "@/lib/finance/fee";
 import {
   earliestFeeRuleStartMinute,
-  FEE_RULE_START_TOO_EARLY_MESSAGE,
   formatFeeRuleStart,
   wibDateTimeInputValue,
 } from "@/lib/finance/fee-rule-start";
 import { SUPPORTED_CURRENCIES } from "@/lib/finance/money";
-import type { FeeRuleErrorCode } from "@/server/finance/fee-rule-service";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { FEE_RULE_WORDS } from "@/lib/language/words/fee-rule-words";
 import { formatBasisPoints, formatMinorUnits } from "./fee-rule-display";
 
 // A representative sale used only to show the operator what their terms would charge. Nothing is
@@ -23,47 +25,27 @@ const PREVIEW_GROSS_AMOUNT = 100_000;
 
 export const FEE_RULE_FORM_ID = "fee-rule-form";
 
-const SCOPE_OPTIONS = [
-  { value: "global", label: "Global (semua institusi)" },
-  { value: "institution", label: "Institusi tertentu" },
-];
+const scopeOptionsOf = (language: AppLanguage) => {
+  const words = wordsIn(FEE_RULE_WORDS, language).form;
+  return [
+    { value: "global", label: words.globalScopeOption },
+    { value: "institution", label: words.institutionScopeOption },
+  ];
+};
 
 const CURRENCY_OPTIONS = SUPPORTED_CURRENCIES.map((code) => ({ value: code, label: code }));
 
-// The endpoint answers with a stable machine code beside an English developer message. The operator
-// reads the Indonesian line keyed off that code; the developer message is never surfaced. Codes
-// createFeeRule cannot raise are deliberately absent and fall through to the generic line, and the
-// `satisfies` clause makes a key that no longer matches a server code a compile error.
-const ERROR_MESSAGES: Record<string, string> = {
-  fee_rule_takes_entire_payment:
-    "Tarif ini mengambil seluruh pembayaran. Institusi tidak menerima apa pun dari penjualannya sendiri, jadi aturan ini ditolak.",
-  fee_rule_terms_invalid:
-    "Nilai aturan tidak valid. Setiap nominal harus bilangan bulat dan tidak boleh negatif.",
-  fee_rule_effective_window_invalid:
-    "Tanggal dan jam mulai wajib diisi, dan aturan baru tidak memiliki tanggal berakhir.",
-  fee_rule_start_too_early: FEE_RULE_START_TOO_EARLY_MESSAGE,
-  fee_rule_currency_unsupported: "Mata uang ini belum didukung.",
-  fee_rule_institution_not_found: "Institusi tidak ditemukan. Periksa kembali ID institusi.",
-} satisfies Partial<Record<FeeRuleErrorCode, string>>;
-
-// Raised by the operator check in front of the service, so they are not FeeRuleErrorCode values.
-export const OPERATOR_ERROR_MESSAGES: Partial<Record<string, string>> = {
-  operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
-  operator_actor_not_platform_ops:
-    "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
-  operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
-  operator_actor_conflicted:
-    "Anda tidak dapat mengambil tindakan atas institusi ini karena akun Anda pernah mengajukan verifikasi, diundang, atau menjadi anggota institusi tersebut.",
-};
-
-const SAVE_FALLBACK = "Aturan gagal disimpan. Coba lagi.";
-
 type SaveErrorBody = { error?: { code?: string; message?: string } };
 
-const messageFor = (code: string | undefined): string =>
-  errorMessageFor(code, { ...ERROR_MESSAGES, ...OPERATOR_ERROR_MESSAGES }, SAVE_FALLBACK);
+// The endpoint answers with a stable machine code beside an English developer message. The operator
+// reads the line keyed off that code; the developer message is never surfaced. Codes createFeeRule
+// cannot raise are deliberately absent and fall through to the generic line.
+const messageFor = (code: string | undefined, language: AppLanguage): string => {
+  const words = wordsIn(FEE_RULE_WORDS, language).form;
+  return errorMessageFor(code, { ...words.refusals, ...words.operatorRefusals }, words.fallback);
+};
 
-const refusalMessageOf = (body: SaveErrorBody | null): string => {
+const refusalMessageOf = (body: SaveErrorBody | null, language: AppLanguage): string => {
   const code = body?.error?.code;
   const message = body?.error?.message;
 
@@ -71,7 +53,7 @@ const refusalMessageOf = (body: SaveErrorBody | null): string => {
   if (code === "fee_rule_start_too_early" && typeof message === "string") {
     return message;
   }
-  return messageFor(code);
+  return messageFor(code, language);
 };
 
 // A blank optional amount is null, not zero: "no maximum" and "a maximum of nothing" are different
@@ -92,6 +74,8 @@ export function FeeRuleForm() {
   const router = useRouter();
   const { addToast } = useToast();
   const runModalTask = useModalTask();
+  const language = useLanguage();
+  const words = wordsIn(FEE_RULE_WORDS, language).form;
 
   const [scope, setScope] = useState("global");
   const [institutionId, setInstitutionId] = useState("");
@@ -157,14 +141,14 @@ export function FeeRuleForm() {
       const data = (await response.json()) as SaveErrorBody;
 
       if (!response.ok) {
-        return { ok: false, message: refusalMessageOf(data) };
+        return { ok: false, message: refusalMessageOf(data, language) };
       }
 
-      addToast({ type: "success", message: "Aturan biaya tersimpan." });
+      addToast({ type: "success", message: words.saved });
       router.refresh();
       return { ok: true };
     } catch {
-      return { ok: false, message: "Terjadi kesalahan jaringan." };
+      return { ok: false, message: words.networkFailed };
     }
   };
 
@@ -178,23 +162,23 @@ export function FeeRuleForm() {
       <div className="form-grid fee-rule-form-grid">
         <FormField>
           <FormLabel htmlFor="fee-rule-scope" required>
-            Cakupan
+            {words.scopeLabel}
           </FormLabel>
           <SelectField
             id="fee-rule-scope"
-            label="Cakupan aturan biaya"
+            label={words.scopeName}
             required
-            options={SCOPE_OPTIONS}
+            options={scopeOptionsOf(language)}
             value={scope}
             onChange={setScope}
           />
-          <FormHelp>Aturan institusi mengalahkan aturan global saat keduanya berlaku.</FormHelp>
+          <FormHelp>{words.scopeHelp}</FormHelp>
         </FormField>
 
         {scope === "institution" && (
           <FormField>
             <FormLabel htmlFor="fee-rule-institution" required>
-              ID institusi
+              {words.institutionIdLabel}
             </FormLabel>
             <FormInput
               id="fee-rule-institution"
@@ -202,17 +186,17 @@ export function FeeRuleForm() {
               onChange={(event) => setInstitutionId(event.target.value)}
               required
             />
-            <FormHelp>Institusi yang tidak ditemukan akan ditolak saat disimpan.</FormHelp>
+            <FormHelp>{words.institutionIdHelp}</FormHelp>
           </FormField>
         )}
 
         <FormField>
           <FormLabel htmlFor="fee-rule-currency" required>
-            Mata uang
+            {words.currencyLabel}
           </FormLabel>
           <SelectField
             id="fee-rule-currency"
-            label="Mata uang aturan biaya"
+            label={words.currencyName}
             required
             options={CURRENCY_OPTIONS}
             value={currency}
@@ -222,7 +206,7 @@ export function FeeRuleForm() {
 
         <FormField>
           <FormLabel htmlFor="fee-rule-basis-points" required>
-            Tarif (basis poin)
+            {words.rateLabel}
           </FormLabel>
           <FormInput
             id="fee-rule-basis-points"
@@ -235,14 +219,12 @@ export function FeeRuleForm() {
             onChange={(event) => setBasisPoints(event.target.value)}
             required
           />
-          <FormHelp>
-            100 basis poin = 1%. Saat ini {formatBasisPoints(toAmount(basisPoints))}.
-          </FormHelp>
+          <FormHelp>{words.rateHelp(formatBasisPoints(toAmount(basisPoints), language))}</FormHelp>
         </FormField>
 
         <FormField>
           <FormLabel htmlFor="fee-rule-flat" optional>
-            Biaya tetap
+            {words.flatLabel}
           </FormLabel>
           <FormInput
             id="fee-rule-flat"
@@ -253,12 +235,12 @@ export function FeeRuleForm() {
             value={flatAmount}
             onChange={(event) => setFlatAmount(event.target.value)}
           />
-          <FormHelp>Ditambahkan di atas komponen persentase.</FormHelp>
+          <FormHelp>{words.flatHelp}</FormHelp>
         </FormField>
 
         <FormField>
           <FormLabel htmlFor="fee-rule-minimum" optional>
-            Biaya minimum
+            {words.minimumLabel}
           </FormLabel>
           <FormInput
             id="fee-rule-minimum"
@@ -269,12 +251,12 @@ export function FeeRuleForm() {
             value={minimumFeeAmount}
             onChange={(event) => setMinimumFeeAmount(event.target.value)}
           />
-          <FormHelp>Kosongkan bila tidak ada batas bawah.</FormHelp>
+          <FormHelp>{words.minimumHelp}</FormHelp>
         </FormField>
 
         <FormField>
           <FormLabel htmlFor="fee-rule-maximum" optional>
-            Biaya maksimum
+            {words.maximumLabel}
           </FormLabel>
           <FormInput
             id="fee-rule-maximum"
@@ -285,12 +267,12 @@ export function FeeRuleForm() {
             value={maximumFeeAmount}
             onChange={(event) => setMaximumFeeAmount(event.target.value)}
           />
-          <FormHelp>Kosongkan bila tidak ada batas atas.</FormHelp>
+          <FormHelp>{words.maximumHelp}</FormHelp>
         </FormField>
 
         <FormField>
           <FormLabel htmlFor="fee-rule-effective-from" required>
-            Berlaku mulai (WIB)
+            {words.startLabel}
           </FormLabel>
           <FormInput
             id="fee-rule-effective-from"
@@ -302,24 +284,26 @@ export function FeeRuleForm() {
             required
           />
           <FormHelp>
-            Paling cepat{" "}
-            <time dateTime={earliestStart.toISOString()}>{formatFeeRuleStart(earliestStart)}</time>.
+            {words.earliestStartLead}{" "}
+            <time dateTime={earliestStart.toISOString()}>
+              {formatFeeRuleStart(earliestStart, language)}
+            </time>
+            .
           </FormHelp>
         </FormField>
       </div>
 
       {preview?.rejected === true && (
-        <Feedback tone="warning">
-          Tarif ini mengambil seluruh pembayaran. Institusi tidak menerima apa pun dari penjualannya
-          sendiri, jadi aturan ini akan ditolak saat disimpan.
-        </Feedback>
+        <Feedback tone="warning">{words.takesEntirePaymentWarning}</Feedback>
       )}
 
       {preview?.rejected === false && (
         <Feedback tone="info">
-          Pada penjualan {formatMinorUnits(PREVIEW_GROSS_AMOUNT, currency)}: platform menerima{" "}
-          {formatMinorUnits(preview.fee, currency)}, institusi menerima{" "}
-          {formatMinorUnits(preview.net, currency)}.
+          {words.preview(
+            formatMinorUnits(PREVIEW_GROSS_AMOUNT, currency, language),
+            formatMinorUnits(preview.fee, currency, language),
+            formatMinorUnits(preview.net, currency, language),
+          )}
         </Feedback>
       )}
     </form>

@@ -6,6 +6,8 @@ import {
   TablePaging,
   usePagedRows,
 } from "@/components/dashboard/table-parts";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import {
   EmptyState,
@@ -15,6 +17,10 @@ import {
   type TableRowData,
 } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
+import { DATE_LOCALES } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { ORGANIZER_DASHBOARD_WORDS } from "@/lib/language/words/organizer-dashboard-words";
 import {
   countdownLabelOf,
   daysFromToday,
@@ -25,10 +31,12 @@ import type { DashboardLombaRow } from "./host-dashboard-view";
 type StatusFilter = "all" | "published" | "draft";
 type SortDirection = "ascending" | "descending";
 
-const STATUS_FILTERS: { id: StatusFilter; label: string }[] = [
-  { id: "all", label: "Semua" },
-  { id: "published", label: "Terbit" },
-  { id: "draft", label: "Draf" },
+type DashboardWords = (typeof ORGANIZER_DASHBOARD_WORDS)[AppLanguage];
+
+const statusFiltersOf = (words: DashboardWords): { id: StatusFilter; label: string }[] => [
+  { id: "all", label: words.table.allFilter },
+  { id: "published", label: words.competitionStatuses.published },
+  { id: "draft", label: words.competitionStatuses.draft },
 ];
 
 const matchesStatus = (row: DashboardLombaRow, filter: StatusFilter): boolean =>
@@ -66,25 +74,28 @@ function LombaCell({ row }: { row: DashboardLombaRow }) {
 }
 
 function DateCell({ row, now }: { row: DashboardLombaRow; now: Date }) {
-  if (row.nextDate === null) return <span className="record-meta">Tanpa tenggat aktif</span>;
+  const language = useLanguage();
+  const words = useWords(ORGANIZER_DASHBOARD_WORDS).table;
+  if (row.nextDate === null) return <span className="record-meta">{words.noActiveDeadline}</span>;
   const days = daysFromToday(new Date(row.nextDate), now);
   return (
     <span className="registration-table-stack">
       <LocalDate value={row.nextDate} format="shortDate" />
       <span className="registration-table-countdown" data-near={isNearDeadline(days) || undefined}>
-        {countdownLabelOf(days, "id")}
+        {countdownLabelOf(days, language)}
       </span>
     </span>
   );
 }
 
 function ActivityCell({ row }: { row: DashboardLombaRow }) {
+  const words = useWords(ORGANIZER_DASHBOARD_WORDS).table;
   if (row.activity === null) return null;
   return (
     <span className="registration-table-stack">
       <span className="registration-table-activity" data-new={row.isNew || undefined}>
         {row.activity.label}
-        {row.isNew ? <span className="registration-table-new">Baru</span> : null}
+        {row.isNew ? <span className="registration-table-new">{words.newMark}</span> : null}
       </span>
       <span className="record-meta">
         <LocalDate value={row.activity.at} format="dayMonthShortNumeric" />
@@ -93,7 +104,7 @@ function ActivityCell({ row }: { row: DashboardLombaRow }) {
   );
 }
 
-const tableRowOf = (row: DashboardLombaRow, now: Date): TableRowData => ({
+const tableRowOf = (row: DashboardLombaRow, now: Date, language: AppLanguage): TableRowData => ({
   key: row.id,
   highlighted: row.isNew,
   cells: {
@@ -104,14 +115,18 @@ const tableRowOf = (row: DashboardLombaRow, now: Date): TableRowData => ({
       </span>
     ),
     date: <DateCell row={row} now={now} />,
-    participants: <span className="data-text">{row.participantCount.toLocaleString("id-ID")}</span>,
+    participants: (
+      <span className="data-text">
+        {row.participantCount.toLocaleString(DATE_LOCALES[language])}
+      </span>
+    ),
     activity: row.activity === null ? null : <ActivityCell row={row} />,
     open: (
       <IconButtonLink
         href={row.manageHref}
         icon="chevron-right"
         variant="plain"
-        label={`Kelola ${row.title}`}
+        label={wordsIn(ORGANIZER_DASHBOARD_WORDS, language).table.manageName(row.title)}
       />
     ),
   },
@@ -119,6 +134,8 @@ const tableRowOf = (row: DashboardLombaRow, now: Date): TableRowData => ({
 
 /** Lomba Anda: every hosted lomba of the organizer's institutions in one table. */
 export function LombaTable({ rows, nowIso }: { rows: DashboardLombaRow[]; nowIso: string }) {
+  const language = useLanguage();
+  const words = useWords(ORGANIZER_DASHBOARD_WORDS);
   const now = new Date(nowIso);
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [direction, setDirection] = useState<SortDirection>("ascending");
@@ -139,11 +156,11 @@ export function LombaTable({ rows, nowIso }: { rows: DashboardLombaRow[]; nowIso
   };
 
   const columns: TableColumn[] = [
-    { key: "lomba", header: "Lomba", kind: "name", wide: true },
-    { key: "status", header: "Status", kind: "pill" },
+    { key: "lomba", header: words.table.competitionColumn, kind: "name", wide: true },
+    { key: "status", header: words.table.statusColumn, kind: "pill" },
     {
       key: "date",
-      header: "Tanggal",
+      header: words.table.dateColumn,
       nowrap: true,
       sort: {
         direction,
@@ -151,15 +168,15 @@ export function LombaTable({ rows, nowIso }: { rows: DashboardLombaRow[]; nowIso
           setDirection((current) => (current === "ascending" ? "descending" : "ascending")),
       },
     },
-    { key: "participants", header: "Peserta" },
-    { key: "activity", header: "Aktivitas terkini" },
-    { key: "open", header: "Buka", kind: "control", hideHeader: true },
+    { key: "participants", header: words.table.participantsColumn },
+    { key: "activity", header: words.table.activityColumn },
+    { key: "open", header: words.table.openColumn, kind: "control", hideHeader: true },
   ];
 
   const footer = (
     <div className="registration-table-footer">
       <div />
-      <TablePaging label="Halaman lomba" {...pagingProps} />
+      <TablePaging label={words.table.pagingName} {...pagingProps} />
       <div />
     </div>
   );
@@ -167,10 +184,10 @@ export function LombaTable({ rows, nowIso }: { rows: DashboardLombaRow[]; nowIso
   return (
     <section className="content-section registration-table" aria-labelledby="host-lomba-heading">
       <div className="section-heading registration-table-heading">
-        <h2 id="host-lomba-heading">Lomba Anda</h2>
+        <h2 id="host-lomba-heading">{words.table.heading}</h2>
         <SegmentedCountFilter
-          label="Status lomba"
-          options={STATUS_FILTERS}
+          label={words.table.statusFilterName}
+          options={statusFiltersOf(words)}
           counts={counts}
           selected={filter}
           onChange={changeFilter}
@@ -180,14 +197,14 @@ export function LombaTable({ rows, nowIso }: { rows: DashboardLombaRow[]; nowIso
         <EmptyState
           kind="nothing-yet"
           size="compact"
-          title={rows.length === 0 ? "Belum ada lomba" : "Tidak ada lomba dengan status ini"}
-          description="Lomba yang dibuat di institusi Anda akan muncul di sini."
+          title={rows.length === 0 ? words.table.emptyTitle : words.table.noMatchTitle}
+          description={words.table.emptyDescription}
         />
       ) : (
         <Table
-          label="Lomba Anda"
+          label={words.table.heading}
           columns={columns}
-          rows={pageRows.map((row) => tableRowOf(row, now))}
+          rows={pageRows.map((row) => tableRowOf(row, now, language))}
           stacked
           footer={footer}
         />

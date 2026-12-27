@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Feedback,
   FormInput,
@@ -16,9 +18,9 @@ import {
   useCompetitionEditorPart,
   type CompetitionPartSaveResult,
 } from "@/components/institution/competition-editor-parts";
-import { CONTACT_REQUIRED_TO_SAVE_MESSAGE } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
-import { ORGANIZER_COMPETITION_FROZEN_MESSAGE } from "@/lib/competitions/competition-freeze-copy";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import {
   DOCUMENT_SCOPE_OPTIONS,
@@ -26,26 +28,6 @@ import {
 } from "@/lib/competitions/document-scope-labels";
 
 const MAX_DOCUMENTS = 10;
-
-const SAVE_ERROR_COPY: Partial<Record<string, string>> = {
-  competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-  competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
-  forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
-  competition_documents_invalid_payload:
-    "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  competition_documents_invalid_value:
-    "Periksa daftar dokumen lalu coba lagi. Nama dokumen tidak boleh kosong atau kembar.",
-  competition_document_not_found: "Dokumen tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  competition_document_locked:
-    "Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus. Muat ulang halaman lalu coba lagi.",
-  competition_document_list_closed: "Daftar dokumen tidak dapat diubah setelah acara dimulai.",
-  competition_document_add_closed_until_start:
-    "Dokumen baru tidak dapat ditambahkan sejak pendaftaran ditutup sampai acara dimulai.",
-};
-
-const SAVE_FALLBACK = "Gagal menyimpan daftar dokumen. Coba lagi.";
-
-const SCOPE_OPTIONS = DOCUMENT_SCOPE_OPTIONS;
 
 type DocumentRow = {
   id: string | null;
@@ -92,9 +74,6 @@ const documentRowsEqual = (a: DocumentRow[], b: DocumentRow[]): boolean =>
     );
   });
 
-const DOCUMENT_LOCK_REASON =
-  "Sudah diminta ke peserta, jadi dokumen ini tidak dapat diubah atau dihapus.";
-
 // One requested document: its number, its name, from whom on a team competition, and a note that
 // stays folded behind a "+" button until the organiser opens it or it holds text.
 function DocumentEntry({
@@ -112,6 +91,11 @@ function DocumentEntry({
   onChange: (patch: Partial<DocumentRow>) => void;
   onRemove: () => void;
 }) {
+  const words = useWords(COMPETITION_SECTION_WORDS).documents;
+  const scopeOptions = DOCUMENT_SCOPE_OPTIONS.map(({ value }) => ({
+    value,
+    label: words.scopes[value],
+  }));
   const [showsNote, setShowsNote] = useState(row.note !== "");
   const lockNoteId = `required-document-lock-${index}`;
   return (
@@ -124,9 +108,9 @@ function DocumentEntry({
           <div className="form-field">
             <span className="form-label-row">
               <FormLabel htmlFor={`required-document-title-${index}`} required>
-                Nama dokumen
+                {words.nameLabel}
               </FormLabel>
-              {row.isLocked ? <InfoHint id={lockNoteId} text={DOCUMENT_LOCK_REASON} /> : null}
+              {row.isLocked ? <InfoHint id={lockNoteId} text={words.lockReason} /> : null}
             </span>
             <FormInput
               id={`required-document-title-${index}`}
@@ -141,9 +125,9 @@ function DocumentEntry({
             <div className="form-field">
               <SelectField
                 id={`required-document-scope-${index}`}
-                label={`Diminta dari (dokumen ${index + 1})`}
+                label={words.scopeName(index + 1)}
                 value={row.scope}
-                options={SCOPE_OPTIONS}
+                options={scopeOptions}
                 disabled={frozen}
                 onChange={(value) => onChange({ scope: value as DocumentScope })}
               />
@@ -152,7 +136,7 @@ function DocumentEntry({
           {frozen ? null : (
             <IconButton
               icon="trash"
-              label={`Hapus dokumen ${index + 1}`}
+              label={words.deleteName(index + 1)}
               variant="outline"
               className="remove-row-button"
               onClick={onRemove}
@@ -161,7 +145,7 @@ function DocumentEntry({
         </div>
         {showsNote ? (
           <div className="form-field">
-            <FormLabel htmlFor={`required-document-note-${index}`}>Catatan untuk peserta</FormLabel>
+            <FormLabel htmlFor={`required-document-note-${index}`}>{words.noteLabel}</FormLabel>
             <FormTextarea
               id={`required-document-note-${index}`}
               rows={3}
@@ -176,7 +160,7 @@ function DocumentEntry({
           <IconButton
             icon="plus"
             variant="outline"
-            label={`Tambah catatan dokumen ${index + 1}`}
+            label={words.addNoteName(index + 1)}
             className="panel-icon-button"
             onClick={() => setShowsNote(true)}
           />
@@ -201,6 +185,14 @@ export const CompetitionRequiredDocumentsEditor = ({
   const [addingPausedUntilStart, setAddingPausedUntilStart] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [hasLoaded, setHasLoaded] = useState(false);
+  const language = useLanguage();
+  const sectionWords = useWords(COMPETITION_SECTION_WORDS);
+  const words = sectionWords.documents;
+  // The loader reads the language from here, so a change of language does not load the list again.
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
 
   const loadDocuments = useCallback(async () => {
     setIsLoading(true);
@@ -210,7 +202,8 @@ export const CompetitionRequiredDocumentsEditor = ({
         credentials: "include",
       });
       if (!response.ok) {
-        addToast({ type: "error", message: "Gagal memuat daftar dokumen." });
+        const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).documents;
+        addToast({ type: "error", message: loadFailed });
         return;
       }
       const loaded = (await response.json()) as DocumentsResponse;
@@ -228,7 +221,8 @@ export const CompetitionRequiredDocumentsEditor = ({
       setAddingPausedUntilStart(loaded.addingPausedUntilStart);
       setHasLoaded(true);
     } catch {
-      addToast({ type: "error", message: "Gagal memuat daftar dokumen." });
+      const { loadFailed } = wordsIn(COMPETITION_SECTION_WORDS, languageRef.current).documents;
+      addToast({ type: "error", message: loadFailed });
     } finally {
       setIsLoading(false);
     }
@@ -247,10 +241,7 @@ export const CompetitionRequiredDocumentsEditor = ({
   const saveDocuments = async (): Promise<CompetitionPartSaveResult> => {
     const sentRows = rows.filter((row) => !isBlankDocument(row));
     if (sentRows.some((row) => row.title.trim() === "")) {
-      return {
-        ok: false,
-        errorMessage: "Periksa daftar dokumen lalu coba lagi. Setiap dokumen wajib memiliki nama.",
-      };
+      return { ok: false, errorMessage: words.nameMissing };
     }
     const documents = sentRows.map((row) => ({
       id: row.id,
@@ -271,12 +262,15 @@ export const CompetitionRequiredDocumentsEditor = ({
       );
       if (!response.ok) {
         const code = await readErrorCode(response);
-        return { ok: false, errorMessage: errorMessageFor(code, SAVE_ERROR_COPY, SAVE_FALLBACK) };
+        return {
+          ok: false,
+          errorMessage: errorMessageFor(code, words.saveRefusals, words.saveFallback),
+        };
       }
       await loadDocuments();
       return { ok: true };
     } catch {
-      return { ok: false, errorMessage: "Gagal menyimpan daftar dokumen karena gangguan koneksi." };
+      return { ok: false, errorMessage: words.networkFailed };
     }
   };
 
@@ -290,9 +284,9 @@ export const CompetitionRequiredDocumentsEditor = ({
       <div className="section-heading">
         <span className="form-label-row">
           <h2 id="required-documents-heading" className="section-title">
-            Dokumen peserta
+            {words.heading}
           </h2>
-          <InfoHint text="Dokumen yang sudah diminta ke peserta tidak dapat diubah atau dihapus." />
+          <InfoHint text={words.hint} />
         </span>
         {canAdd ? (
           <span className="cabang-card-actions">
@@ -301,8 +295,8 @@ export const CompetitionRequiredDocumentsEditor = ({
               type="button"
               variant="outline"
               icon="plus"
-              label="Tambah dokumen"
-              tooltip={atLimit ? `Paling banyak ${MAX_DOCUMENTS} dokumen` : undefined}
+              label={words.addName}
+              tooltip={atLimit ? words.limit(MAX_DOCUMENTS) : undefined}
               disabled={atLimit}
               onClick={() => setRows((previous) => [...previous, emptyRow()])}
             />
@@ -311,23 +305,16 @@ export const CompetitionRequiredDocumentsEditor = ({
       </div>
 
       {isLoading ? (
-        <p className="muted-copy">Memuat daftar dokumen…</p>
+        <p className="muted-copy">{words.loadingLine}</p>
       ) : !hasLoaded ? (
-        <Feedback tone="error">{describePartLoadFailure("documents")}</Feedback>
+        <Feedback tone="error">{describePartLoadFailure("documents", language)}</Feedback>
       ) : (
         <div className="stack-md">
-          {listClosed ? (
-            <Feedback tone="info">
-              Daftar dokumen tidak dapat diubah setelah acara dimulai.
-            </Feedback>
-          ) : null}
+          {listClosed ? <Feedback tone="info">{words.listClosed}</Feedback> : null}
           {!listClosed && addingPausedUntilStart ? (
-            <Feedback tone="info">
-              Pendaftaran sudah ditutup, jadi dokumen baru tidak dapat ditambahkan. Peserta tetap
-              dapat mengunggah dokumen yang sudah diminta sampai acara dimulai.
-            </Feedback>
+            <Feedback tone="info">{words.addingPaused}</Feedback>
           ) : null}
-          {rows.length === 0 ? <p className="muted-copy">Belum ada dokumen yang diminta.</p> : null}
+          {rows.length === 0 ? <p className="muted-copy">{words.empty}</p> : null}
 
           <ol className="edit-document-list">
             {rows.map((row, index) => (

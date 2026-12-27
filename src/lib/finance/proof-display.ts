@@ -1,4 +1,5 @@
-// How a bukti transfer's own state is NAMED and TONED for the ORGANISER reviewing it.
+// How a bukti transfer's own state is TONED for the ORGANISER reviewing it. Its names are in
+// `@/lib/language/words/proof-check-words`.
 //
 // Client-safe: the only import is a type, erased at compile time.
 //
@@ -11,14 +12,6 @@
 
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import type { StatusBadgeTone } from "@/lib/ui/status-badge-tone";
-
-// Single-word values capitalized, multi-word sentence case, per the form and control standards.
-export const PROOF_STATUS_LABELS: Record<ManualPaymentProofStatus, string> = {
-  pending_review: "Perlu ditinjau",
-  verified: "Diverifikasi",
-  rejected: "Ditolak",
-  voided: "Dibatalkan platform",
-};
 
 // Values must be tones `.status-badge` styles; `status-badge-tone.test.ts` enforces it against
 // globals.css.

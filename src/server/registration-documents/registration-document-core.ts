@@ -287,8 +287,8 @@ export const parseDocumentFileDeclaration = (payload: unknown): DocumentFileDecl
   const body = requireObject(payload);
   const fileSizeBytes = body.fileSizeBytes;
 
-  if (typeof fileSizeBytes !== "number" || !Number.isFinite(fileSizeBytes)) {
-    invalidValue("fileSizeBytes must be a number", "fileSizeBytes");
+  if (typeof fileSizeBytes !== "number" || !Number.isInteger(fileSizeBytes)) {
+    invalidValue("fileSizeBytes must be a whole number", "fileSizeBytes");
   }
 
   return {

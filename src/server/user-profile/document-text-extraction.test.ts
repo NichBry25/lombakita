@@ -1,38 +1,26 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { strToU8, Zip, ZipDeflate, zipSync, type UnzipFile } from "fflate";
+import { deflateSync, strToU8, Zip, ZipDeflate, zipSync, type FlateStreamHandler } from "fflate";
 
-const { inflatedEntries, unpacked, zipReader } = vi.hoisted(() => ({
-  inflatedEntries: [] as string[],
+const { inflates, unpacked, zipReader } = vi.hoisted(() => ({
+  inflates: { started: 0 },
   unpacked: { bytes: 0 },
   zipReader: { afterPiece: () => {} },
 }));
 
-// Wraps the zip reader so each test can see which entries were started and how many bytes came out,
-// and can act after a piece is handed to it.
+// Wraps the unpacker so each test can see how often one was started and how many bytes came out, and
+// can act after a piece is handed to it.
 vi.mock("fflate", async (importOriginal) => {
   const actual = await importOriginal<typeof import("fflate")>();
 
-  const recordStart = (file: UnzipFile) => {
-    const start = file.start;
-    file.start = () => {
-      inflatedEntries.push(file.name);
-      const readPiece = file.ondata;
-      file.ondata = (error, data, final) => {
-        unpacked.bytes += data?.length ?? 0;
-        readPiece(error, data, final);
-      };
-      start();
-    };
-  };
-
-  class RecordingUnzip extends actual.Unzip {
-    constructor(onFile?: (file: UnzipFile) => void) {
-      super((file) => {
-        recordStart(file);
-        onFile?.(file);
+  class RecordingInflate extends actual.Inflate {
+    constructor(onData?: FlateStreamHandler) {
+      super((data, final) => {
+        unpacked.bytes += data.length;
+        onData?.(data, final);
       });
+      inflates.started += 1;
     }
 
     push(chunk: Uint8Array, final?: boolean) {
@@ -41,15 +29,18 @@ vi.mock("fflate", async (importOriginal) => {
     }
   }
 
-  return { ...actual, Unzip: RecordingUnzip };
+  return { ...actual, Inflate: RecordingInflate };
 });
 
 import { readCvSections } from "@/server/user-profile/cv-reader-core";
-import { extractDocumentText } from "@/server/user-profile/document-text-extraction";
+import {
+  DOCX_READ_LIMITS,
+  extractDocumentText,
+} from "@/server/user-profile/document-text-extraction";
 import { MAX_GROWTH_FOR_DOUBLE_TEXT, measureShortestReadsMs } from "@/test/growth-timing";
 
 beforeEach(() => {
-  inflatedEntries.length = 0;
+  inflates.started = 0;
   unpacked.bytes = 0;
   zipReader.afterPiece = () => {};
 });
@@ -92,6 +83,11 @@ const documentXml = (paragraphs: string[]): string =>
 
 const buildDocx = (xml: string): Uint8Array => zipSync({ "word/document.xml": strToU8(xml) });
 
+const UNLIMITED_DOCUMENT_BYTES = {
+  ...DOCX_READ_LIMITS,
+  maxDocumentXmlBytes: Number.POSITIVE_INFINITY,
+};
+
 describe("extractDocumentText", () => {
   it("extracts the text of a PDF", async () => {
     const text = await extractDocumentText(buildPdf(["PENDIDIKAN", LONG_LINE]), USER_ID);
@@ -112,7 +108,7 @@ describe("extractDocumentText", () => {
       "PENDIDIKAN",
       "Dewi & Rekan, Teknik Informatika, 2018 sampai 2022",
     ]);
-    expect(inflatedEntries).toEqual(["word/document.xml"]);
+    expect(inflates.started).toBe(1);
   });
 
   it("refuses a .docx whose document is over 5 MB uncompressed", async () => {
@@ -122,7 +118,16 @@ describe("extractDocumentText", () => {
     const text = await extractDocumentText(docx, USER_ID);
 
     expect(text).toBe("");
-    expect(inflatedEntries).toEqual([]);
+    expect(inflates.started).toBe(0);
+  });
+
+  it("gives the text of that document when the size limit is lifted", async () => {
+    const sixMegabytes = "kata ".repeat((6 * 1024 * 1024) / 5);
+    const docx = buildDocx(documentXml([sixMegabytes]));
+
+    const text = await extractDocumentText(docx, USER_ID, UNLIMITED_DOCUMENT_BYTES);
+
+    expect(text).toBe(sixMegabytes.slice(0, 100_000));
   });
 
   it("returns empty on garbage", async () => {
@@ -132,7 +137,7 @@ describe("extractDocumentText", () => {
     expect(await extractDocumentText(randomBytes, USER_ID)).toBe("");
     expect(await extractDocumentText(new Uint8Array(0), USER_ID)).toBe("");
     expect(await extractDocumentText(zipWithoutDocument, USER_ID)).toBe("");
-    expect(inflatedEntries).toEqual([]);
+    expect(inflates.started).toBe(0);
   });
 
   it("returns empty for a document with under 40 characters of text", async () => {
@@ -189,7 +194,7 @@ describe("the .docx text pattern on a crafted document", () => {
       );
 
       expect(wholeMs).toBeLessThan(halfMs * MAX_GROWTH_FOR_DOUBLE_TEXT);
-      expect(inflatedEntries).toContain("word/document.xml");
+      expect(inflates.started).toBeGreaterThan(0);
     },
     TIMING_TEST_TIMEOUT_MS,
   );
@@ -260,7 +265,7 @@ describe("the .docx zip reader", () => {
     const text = await extractDocumentText(docx, USER_ID);
 
     expect(text).toBe(DOCUMENT_TEXT);
-    expect(inflatedEntries).toEqual(["word/document.xml"]);
+    expect(inflates.started).toBe(1);
   });
 
   it("gives the first of two entries that hold the document and unpacks only that one", async () => {
@@ -273,7 +278,7 @@ describe("the .docx zip reader", () => {
     const text = await extractDocumentText(docx, USER_ID);
 
     expect(text).toBe(DOCUMENT_TEXT);
-    expect(inflatedEntries).toEqual(["word/document.xml"]);
+    expect(inflates.started).toBe(1);
   });
 
   it("gives no text for a document that declares 4 KB and holds more than 5 MB", async () => {
@@ -288,6 +293,15 @@ describe("the .docx zip reader", () => {
     expect(text).toBe("");
     expect(unpacked.bytes).toBeGreaterThan(limitBytes);
     expect(unpacked.bytes).toBeLessThan(limitBytes + mostFromOnePieceBytes);
+  });
+
+  it("gives the text of the document that declares 4 KB when the size limit is lifted", async () => {
+    const xml = documentXml(PARAGRAPHS) + " ".repeat(32 * 1024 * 1024);
+    const docx = buildDocxDeclaring(xml, 4 * 1024);
+    // A clock that stands still, so that a slow machine does not reach the time limit.
+    vi.useFakeTimers();
+
+    expect(await extractDocumentText(docx, USER_ID, UNLIMITED_DOCUMENT_BYTES)).toBe(DOCUMENT_TEXT);
   });
 
   const paragraphs = variedParagraphs(2000);
@@ -360,6 +374,14 @@ describe("the .docx zip reader", () => {
     expect(await extractDocumentText(docx, USER_ID)).toBe("");
   });
 
+  it("gives the text of that document when the entry limit is lifted", async () => {
+    const docx = buildDocxAfterTinyEntries(10_001);
+    const limits = { ...DOCX_READ_LIMITS, maxEntriesUpToDocument: Number.POSITIVE_INFINITY };
+    vi.useFakeTimers();
+
+    expect(await extractDocumentText(docx, USER_ID, limits)).toBe(DOCUMENT_TEXT);
+  });
+
   it(
     "takes less than 3 times as long for 2,000 records of the document as for 1,000",
     async () => {
@@ -377,6 +399,193 @@ describe("the .docx zip reader", () => {
     },
     TIMING_TEST_TIMEOUT_MS,
   );
+});
+
+// A zip written field by field, for the forms that no writer at hand gives. The checksums are left at
+// zero, because the reader does not check them.
+type ZipEntry = {
+  name: string;
+  data: Uint8Array;
+  declaredBytes: number;
+  method?: number;
+};
+
+type ZipForm = {
+  // What the local header and what follows the data say of the sizes.
+  sizes?: "in the local header" | "in the directory only" | "in a descriptor with no signature";
+  zip64?: boolean;
+  directoryOrder?: number[];
+  afterDirectory?: Uint8Array;
+  comment?: Uint8Array;
+};
+
+const littleEndian = (...fields: Array<readonly [bytes: 2 | 4 | 8, value: number]>): Buffer => {
+  const parts = fields.map(([bytes, value]) => {
+    const part = Buffer.alloc(bytes);
+    if (bytes === 8) part.writeBigUInt64LE(BigInt(value));
+    else part.writeUIntLE(value, 0, bytes);
+    return part;
+  });
+  return Buffer.concat(parts);
+};
+
+const IN_ZIP64 = 0xffffffff;
+
+const localRecord = (entry: ZipEntry, form: ZipForm): Buffer => {
+  const sizes = form.sizes ?? "in the local header";
+  const inHeader = sizes === "in the local header";
+  const flags = sizes === "in a descriptor with no signature" ? 0x0008 : 0;
+  const compressedBytes = inHeader ? entry.data.length : 0;
+  const declaredBytes = inHeader ? entry.declaredBytes : 0;
+  const header = littleEndian(
+    [4, 0x04034b50],
+    [2, 20],
+    [2, flags],
+    [2, entry.method ?? 8],
+    [4, 0],
+    [4, 0],
+    [4, compressedBytes],
+    [4, declaredBytes],
+    [2, entry.name.length],
+    [2, 0],
+  );
+  const descriptor = flags
+    ? littleEndian([4, 0], [4, entry.data.length], [4, entry.declaredBytes])
+    : Buffer.alloc(0);
+  return Buffer.concat([header, strToU8(entry.name), entry.data, descriptor]);
+};
+
+const directoryRecord = (entry: ZipEntry, localHeaderAt: number, form: ZipForm): Buffer => {
+  const wide = form.zip64 === true;
+  // A field of another kind stands before the zip64 one.
+  const extra = wide
+    ? littleEndian(
+        [2, 0x000a],
+        [2, 4],
+        [4, 0],
+        [2, 0x0001],
+        [2, 24],
+        [8, entry.declaredBytes],
+        [8, entry.data.length],
+        [8, localHeaderAt],
+      )
+    : Buffer.alloc(0);
+  const header = littleEndian(
+    [4, 0x02014b50],
+    [2, 45],
+    [2, 20],
+    [2, 0],
+    [2, entry.method ?? 8],
+    [4, 0],
+    [4, 0],
+    [4, wide ? IN_ZIP64 : entry.data.length],
+    [4, wide ? IN_ZIP64 : entry.declaredBytes],
+    [2, entry.name.length],
+    [2, extra.length],
+    [2, 0],
+    [2, 0],
+    [2, 0],
+    [4, 0],
+    [4, wide ? IN_ZIP64 : localHeaderAt],
+  );
+  return Buffer.concat([header, strToU8(entry.name), extra]);
+};
+
+const zip64EndRecords = (count: number, directoryBytes: number, directoryAt: number): Buffer => {
+  const endRecord = littleEndian(
+    [4, 0x06064b50],
+    [8, 44],
+    [2, 45],
+    [2, 45],
+    [4, 0],
+    [4, 0],
+    [8, count],
+    [8, count],
+    [8, directoryBytes],
+    [8, directoryAt],
+  );
+  const locator = littleEndian([4, 0x07064b50], [4, 0], [8, directoryAt + directoryBytes], [4, 1]);
+  return Buffer.concat([endRecord, locator]);
+};
+
+const buildZip = (entries: ZipEntry[], form: ZipForm = {}): Uint8Array => {
+  const locals = entries.map((entry) => localRecord(entry, form));
+  const localHeaderAt = locals.map((_, index) => Buffer.concat(locals.slice(0, index)).length);
+  const directoryAt = Buffer.concat(locals).length;
+  const order = form.directoryOrder ?? entries.map((_, index) => index);
+  const records = order.map((index) =>
+    directoryRecord(entries[index]!, localHeaderAt[index]!, form),
+  );
+  const directory = Buffer.concat(records);
+  const wide = form.zip64 === true;
+  const zip64Records = wide
+    ? zip64EndRecords(entries.length, directory.length, directoryAt)
+    : Buffer.alloc(0);
+  const comment = form.comment ?? new Uint8Array(0);
+  const endRecord = littleEndian(
+    [4, 0x06054b50],
+    [2, 0],
+    [2, 0],
+    [2, wide ? 0xffff : entries.length],
+    [2, wide ? 0xffff : entries.length],
+    [4, wide ? IN_ZIP64 : directory.length],
+    [4, wide ? IN_ZIP64 : directoryAt],
+    [2, comment.length],
+  );
+  const afterDirectory = form.afterDirectory ?? new Uint8Array(0);
+  const parts = [...locals, directory, afterDirectory, zip64Records, endRecord, comment];
+  return new Uint8Array(Buffer.concat(parts));
+};
+
+const deflatedEntry = (name: string, content: string): ZipEntry => {
+  const bytes = strToU8(content);
+  return { name, data: deflateSync(bytes), declaredBytes: bytes.length };
+};
+
+describe("the forms of a .docx zip", () => {
+  const PARAGRAPHS = ["PENDIDIKAN", LONG_LINE];
+
+  it("gives no text for a stored document that declares 4 KB and holds more than 5 MB", async () => {
+    const data = strToU8(documentXml(PARAGRAPHS) + " ".repeat(6 * 1024 * 1024));
+    const stored = { name: "word/document.xml", data, declaredBytes: 4 * 1024, method: 0 };
+
+    expect(await extractDocumentText(buildZip([stored]), USER_ID)).toBe("");
+  });
+  const DOCUMENT_TEXT = PARAGRAPHS.join("\n");
+  const contentTypes = deflatedEntry("[Content_Types].xml", "<Types/>");
+  const document = deflatedEntry("word/document.xml", documentXml(PARAGRAPHS));
+
+  it.each<[string, ZipForm]>([
+    [
+      "a data descriptor without its signature on the last entry",
+      { sizes: "in a descriptor with no signature" },
+    ],
+    ["its sizes only in the directory", { sizes: "in the directory only" }],
+    ["its sizes and its place in zip64 fields", { zip64: true }],
+    ["extra bytes after the directory", { afterDirectory: new Uint8Array(40).fill(7) }],
+    ["the longest comment after the directory", { comment: new Uint8Array(0xffff).fill(65) }],
+  ])("gives the text of a document with %s", async (_label, form) => {
+    const docx = buildZip([contentTypes, document], form);
+
+    expect(await extractDocumentText(docx, USER_ID)).toBe(DOCUMENT_TEXT);
+  });
+
+  it("takes the first of two entries in the order of the directory, not of the file", async () => {
+    const other = deflatedEntry("word/document.xml", documentXml(["PENGALAMAN", LONG_LINE]));
+    const docx = buildZip([other, document], { directoryOrder: [1, 0] });
+
+    expect(await extractDocumentText(docx, USER_ID)).toBe(DOCUMENT_TEXT);
+    expect(inflates.started).toBe(1);
+  });
+
+  it("gives no text for a whole document whose directory is cut off", async () => {
+    const docx = buildZip([document]);
+    const endRecordBytes = 22;
+
+    const cut = docx.subarray(0, docx.length - endRecordBytes);
+
+    expect(await extractDocumentText(cut, USER_ID)).toBe("");
+  });
 });
 
 // Eight empty DEFLATE blocks, each with its own Huffman tables as deep as DEFLATE allows, so that
@@ -435,16 +644,7 @@ const buildDocxInEmptyBlocks = (xml: string, compressedBytes: number): Uint8Arra
   const units = Math.floor((compressedBytes - lastBlock.length) / unit.length);
   const data = Buffer.concat([...Array<Uint8Array>(units).fill(unit), lastBlock]);
 
-  const name = strToU8("word/document.xml");
-  const header = new Uint8Array(30 + name.length);
-  const view = new DataView(header.buffer);
-  view.setUint32(0, 0x04034b50, true);
-  view.setUint16(8, 8, true);
-  view.setUint32(18, data.length, true);
-  view.setUint32(22, content.length, true);
-  view.setUint16(26, name.length, true);
-  header.set(name, 30);
-  return new Uint8Array(Buffer.concat([header, data]));
+  return buildZip([{ name: "word/document.xml", data, declaredBytes: content.length }]);
 };
 
 describe("extractDocumentText time limit on a .docx", () => {
@@ -464,6 +664,17 @@ describe("extractDocumentText time limit on a .docx", () => {
       const crafted = buildDocxInEmptyBlocks(documentXml([LONG_LINE]), 2 * 1024 * 1024);
 
       expect(await extractDocumentText(crafted, USER_ID)).toBe("");
+    },
+    TIMING_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "gives the text behind the empty blocks when the time limit is lifted",
+    async () => {
+      const crafted = buildDocxInEmptyBlocks(documentXml([LONG_LINE]), 2 * 1024 * 1024);
+      const limits = { ...DOCX_READ_LIMITS, readTimeoutMs: Number.POSITIVE_INFINITY };
+
+      expect(await extractDocumentText(crafted, USER_ID, limits)).toBe(LONG_LINE);
     },
     TIMING_TEST_TIMEOUT_MS,
   );

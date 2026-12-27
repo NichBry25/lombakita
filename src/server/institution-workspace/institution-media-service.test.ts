@@ -68,7 +68,7 @@ describe("generateInstitutionMediaUploadUrl", () => {
       "user_1",
       "kampus-merdeka",
       "logo",
-      { contentType: "image/png" },
+      { contentType: "image/png", sizeBytes: 1024 },
       db,
     );
 
@@ -84,7 +84,7 @@ describe("generateInstitutionMediaUploadUrl", () => {
       "user_1",
       "kampus-merdeka",
       "banner",
-      { contentType: "image/jpeg" },
+      { contentType: "image/jpeg", sizeBytes: 1024 },
       db,
     );
 
@@ -98,7 +98,7 @@ describe("generateInstitutionMediaUploadUrl", () => {
       "user_1",
       "kampus-merdeka",
       "banner",
-      { contentType: "image/png" },
+      { contentType: "image/png", sizeBytes: 1024 },
       db,
     );
 
@@ -114,7 +114,7 @@ describe("generateInstitutionMediaUploadUrl", () => {
         "user_2",
         "kampus-merdeka",
         "logo",
-        { contentType: "image/png" },
+        { contentType: "image/png", sizeBytes: 1024 },
         db,
       ),
     ).rejects.toThrow();

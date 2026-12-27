@@ -1,6 +1,9 @@
 import { HOST_STATUS_ANCHOR } from "@/components/host/host-status-anchor";
 import { resolveResultAnnouncement } from "@/lib/competitions/competition-phase";
 import { getCompetitionStatusLabel } from "@/lib/competitions/status-labels";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { ORGANIZER_DASHBOARD_WORDS } from "@/lib/language/words/organizer-dashboard-words";
 import {
   deriveUpcomingDeadlines,
   type UpcomingDeadline,
@@ -98,7 +101,8 @@ type TaskScope = {
   submittedDocumentCount: number;
 };
 
-const taskScopesOf = (lomba: HostDashboardLomba, now: Date): TaskScope[] => {
+const taskScopesOf = (lomba: HostDashboardLomba, now: Date, language: AppLanguage): TaskScope[] => {
+  const words = wordsIn(ORGANIZER_DASHBOARD_WORDS, language).tasks;
   if (lomba.cabang.length === 0) {
     return [
       {
@@ -112,7 +116,7 @@ const taskScopesOf = (lomba: HostDashboardLomba, now: Date): TaskScope[] => {
   }
   return lomba.cabang.map((cabang) => ({
     key: `${lomba.id}:${cabang.id}`,
-    subject: `${lomba.title} · Cabang ${cabang.title}`,
+    subject: words.cabangSubject(lomba.title, cabang.title),
     resultDueDate: cabangResultDueDateOf(lomba, cabang, now),
     awaitingProofCount: cabang.awaitingProofCount,
     submittedDocumentCount: cabang.submittedDocumentCount,
@@ -134,7 +138,9 @@ const tasksOfLomba = (
   institution: UserInstitutionMembership,
   hostStatus: HostStatus,
   now: Date,
+  language: AppLanguage,
 ): HostTask[] => {
+  const words = wordsIn(ORGANIZER_DASHBOARD_WORDS, language).tasks;
   const manageHref = manageHrefOf(institution, lomba);
   const taskOf = (
     scope: Pick<TaskScope, "key" | "subject">,
@@ -156,27 +162,26 @@ const tasksOfLomba = (
   // A tepercaya account publishes without a staff check, so an old turn-down asks nothing of it. A
   // draft still in its check asks nothing of the organizer either, so it is no task.
   if (lomba.staffCheck === "turned_down" && hostStatus.state !== "trusted") {
-    tasks.push(taskOf(lombaScope, "draft_turned_down", "Draf dikembalikan staf", manageHref));
+    tasks.push(taskOf(lombaScope, "draft_turned_down", words.draftTurnedDown, manageHref));
   }
-  const scopes = taskScopesOf(lomba, now);
+  const scopes = taskScopesOf(lomba, now, language);
   const ownScopes = lomba.hostHoldsEntry ? scopes.map(withoutJudgingWork) : scopes;
   for (const scope of ownScopes) {
     if (scope.resultDueDate !== null) {
-      const text = "Hasil belum diterbitkan";
       const href = `${manageHref}/participants`;
-      tasks.push(taskOf(scope, "results_due", text, href, scope.resultDueDate));
+      tasks.push(taskOf(scope, "results_due", words.resultsDue, href, scope.resultDueDate));
     }
     if (scope.awaitingProofCount > 0) {
-      const text = `${scope.awaitingProofCount} bukti transfer menunggu keputusan`;
+      const text = words.transferProofs(scope.awaitingProofCount);
       tasks.push(taskOf(scope, "transfer_proofs", text, `${manageHref}/payments`));
     }
     if (scope.submittedDocumentCount > 0) {
-      const text = `${scope.submittedDocumentCount} dokumen peserta menunggu diperiksa`;
+      const text = words.documents(scope.submittedDocumentCount);
       tasks.push(taskOf(scope, "documents", text, `${manageHref}/participants`));
     }
   }
   if (lomba.hostHoldsEntry && scopes.some(hasJudgingWork)) {
-    const text = "Ada peserta yang perlu diperiksa staf lain";
+    const text = words.otherStaffNeeded;
     const teamHref = `/institution/${institution.slug}/team`;
     tasks.push(taskOf(lombaScope, "other_staff_needed", text, teamHref));
   }
@@ -188,13 +193,14 @@ const tasksOfLomba = (
 const nameProofTaskOf = (
   institution: UserInstitutionMembership,
   hasDocumentsInReview: boolean,
+  language: AppLanguage,
 ): HostTask | null => {
   if (institution.nameProofDueAt === null || !institution.isOwner) return null;
   if (hasDocumentsInReview) return null;
   return {
     key: `name_proof:${institution.institutionId}`,
     kind: "name_proof",
-    text: "Kirim bukti nama institusi",
+    text: wordsIn(ORGANIZER_DASHBOARD_WORDS, language).tasks.nameProof,
     subject: institution.displayName,
     href: `/institution/${institution.slug}/verification`,
     dueAt: institution.nameProofDueAt.toISOString(),
@@ -202,12 +208,15 @@ const nameProofTaskOf = (
 };
 
 // The Email organisasi field is on the status card of this page, so the task leads there.
-const organizationEmailTaskOf = (hostStatus: HostStatus): HostTask | null => {
+const organizationEmailTaskOf = (
+  hostStatus: HostStatus,
+  language: AppLanguage,
+): HostTask | null => {
   if (hostStatus.state !== "not_trusted" || hostStatus.organizationEmailConfirmed) return null;
   return {
     key: "organization_email",
     kind: "organization_email",
-    text: "Konfirmasi email organisasi agar lomba Anda langsung tayang",
+    text: wordsIn(ORGANIZER_DASHBOARD_WORDS, language).tasks.organizationEmail,
     subject: null,
     href: `#${HOST_STATUS_ANCHOR}`,
     dueAt: null,
@@ -239,6 +248,7 @@ export const hostTasksOf = (
   dashboard: HostDashboard,
   hostStatus: HostStatus,
   now: Date,
+  language: AppLanguage,
 ): HostTask[] => {
   const workable = workableInstitutionsOf(dashboard);
   const tasks: HostTask[] = [];
@@ -246,15 +256,15 @@ export const hostTasksOf = (
     const hasDocumentsInReview = dashboard.institutionIdsWithDocumentsInReview.includes(
       institution.institutionId,
     );
-    const nameProofTask = nameProofTaskOf(institution, hasDocumentsInReview);
+    const nameProofTask = nameProofTaskOf(institution, hasDocumentsInReview, language);
     if (nameProofTask !== null) tasks.push(nameProofTask);
   }
   for (const lomba of dashboard.lomba) {
     const institution = workable.get(lomba.institutionId);
     if (institution === undefined) continue;
-    tasks.push(...tasksOfLomba(lomba, institution, hostStatus, now));
+    tasks.push(...tasksOfLomba(lomba, institution, hostStatus, now, language));
   }
-  const organizationEmailTask = organizationEmailTaskOf(hostStatus);
+  const organizationEmailTask = organizationEmailTaskOf(hostStatus, language);
   if (organizationEmailTask !== null) tasks.push(organizationEmailTask);
   return tasks.sort(byUrgency);
 };
@@ -298,16 +308,20 @@ const statusOf = (
   lomba: HostDashboardLomba,
   institution: UserInstitutionMembership,
   now: Date,
+  language: AppLanguage,
 ): Pick<DashboardLombaRow, "statusLabel" | "statusTone"> => {
+  const words = wordsIn(ORGANIZER_DASHBOARD_WORDS, language);
   if (lomba.status === "draft") {
-    return { statusLabel: getCompetitionStatusLabel("draft"), statusTone: "awaiting" };
+    return { statusLabel: getCompetitionStatusLabel("draft", language), statusTone: "awaiting" };
   }
-  if (lomba.cancelledAt !== null) return { statusLabel: "Dibatalkan", statusTone: "closed" };
+  if (lomba.cancelledAt !== null) {
+    return { statusLabel: words.canceledStatus, statusTone: "closed" };
+  }
   if (lomba.eventEndAt !== null && lomba.eventEndAt < now) {
-    return { statusLabel: "Selesai", statusTone: "closed" };
+    return { statusLabel: words.finishedStatus, statusTone: "closed" };
   }
-  if (institution.isSuspended) return { statusLabel: "Ditangguhkan", statusTone: "closed" };
-  return { statusLabel: getCompetitionStatusLabel("published"), statusTone: "open" };
+  if (institution.isSuspended) return { statusLabel: words.suspendedStatus, statusTone: "closed" };
+  return { statusLabel: getCompetitionStatusLabel("published", language), statusTone: "open" };
 };
 
 type Activity = { label: string; at: Date };
@@ -319,10 +333,11 @@ const newestOf = (activities: Activity[]): Activity | null =>
   );
 
 // What still waits on the organizer outranks a registration that only came in.
-const waitingActivityOf = (lomba: HostDashboardLomba): Activity | null => {
+const waitingActivityOf = (lomba: HostDashboardLomba, language: AppLanguage): Activity | null => {
+  const words = wordsIn(ORGANIZER_DASHBOARD_WORDS, language).activities;
   const waiting: Activity[] = [];
   if (lomba.awaitingProofCount > 0 && lomba.newestAwaitingProofAt !== null) {
-    waiting.push({ label: "Bukti transfer masuk", at: lomba.newestAwaitingProofAt });
+    waiting.push({ label: words.transferProof, at: lomba.newestAwaitingProofAt });
   }
   const ownsDocumentCheck = !lomba.hostHoldsEntry;
   if (
@@ -330,23 +345,31 @@ const waitingActivityOf = (lomba: HostDashboardLomba): Activity | null => {
     lomba.submittedDocumentCount > 0 &&
     lomba.newestSubmittedDocumentAt !== null
   ) {
-    waiting.push({ label: "Dokumen peserta masuk", at: lomba.newestSubmittedDocumentAt });
+    waiting.push({ label: words.document, at: lomba.newestSubmittedDocumentAt });
   }
   return newestOf(waiting);
 };
 
-const activityOf = (lomba: HostDashboardLomba): Pick<DashboardLombaRow, "activity" | "isNew"> => {
-  const waiting = waitingActivityOf(lomba);
+const activityOf = (
+  lomba: HostDashboardLomba,
+  language: AppLanguage,
+): Pick<DashboardLombaRow, "activity" | "isNew"> => {
+  const waiting = waitingActivityOf(lomba, language);
   if (waiting !== null) {
     return { activity: { label: waiting.label, at: waiting.at.toISOString() }, isNew: true };
   }
   if (lomba.newestRegistrationAt === null) return { activity: null, isNew: false };
   const at = lomba.newestRegistrationAt.toISOString();
-  return { activity: { label: "Pendaftaran masuk", at }, isNew: false };
+  const { registration } = wordsIn(ORGANIZER_DASHBOARD_WORDS, language).activities;
+  return { activity: { label: registration, at }, isNew: false };
 };
 
 /** The rows of Lomba Anda. A lomba whose institution the account no longer runs has no row. */
-export const lombaRowsOf = (dashboard: HostDashboard, now: Date): DashboardLombaRow[] => {
+export const lombaRowsOf = (
+  dashboard: HostDashboard,
+  now: Date,
+  language: AppLanguage,
+): DashboardLombaRow[] => {
   const institutionById = new Map(
     dashboard.institutions.map((institution) => [institution.institutionId, institution]),
   );
@@ -360,10 +383,10 @@ export const lombaRowsOf = (dashboard: HostDashboard, now: Date): DashboardLomba
       institutionName: institution.displayName,
       logoUrl: institution.logoUrl,
       status: lomba.status,
-      ...statusOf(lomba, institution, now),
+      ...statusOf(lomba, institution, now, language),
       nextDate: nextDateOf(lomba, now)?.toISOString() ?? null,
       participantCount: lomba.participantCount,
-      ...activityOf(lomba),
+      ...activityOf(lomba, language),
       manageHref: manageHrefOf(institution, lomba),
     });
   }

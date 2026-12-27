@@ -2,6 +2,7 @@ import {
   RESUME_DOC_UNSUPPORTED_MESSAGE,
   RESUME_SIGNATURE_MISMATCH_MESSAGE,
 } from "@/server/user-profile/profile-files-core";
+import { RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import type { ImageFrame } from "@/lib/media/image-frames";
 import type { WordsByLanguage } from "../words";
 
@@ -11,6 +12,7 @@ type ProfileFileWords = {
     | "profile_resume_doc_unsupported"
     | "profile_resume_signature_mismatch"
     | "profile_resume_not_found"
+    | "profile_file_invalid_payload"
     | "profile_file_type_not_allowed"
     | "profile_file_too_large"
     | "profile_file_unavailable"
@@ -87,6 +89,7 @@ export const PROFILE_FILE_WORDS: WordsByLanguage<ProfileFileWords> = {
       profile_resume_doc_unsupported: RESUME_DOC_UNSUPPORTED_MESSAGE,
       profile_resume_signature_mismatch: RESUME_SIGNATURE_MISMATCH_MESSAGE,
       profile_resume_not_found: "CV tidak ditemukan. Unggah ulang CV Anda.",
+      profile_file_invalid_payload: RELOAD_THEN_UPLOAD_MESSAGE,
       profile_file_type_not_allowed: "Tipe berkas tidak didukung.",
       profile_file_too_large: "Ukuran berkas melebihi batas.",
       profile_file_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
@@ -167,6 +170,7 @@ export const PROFILE_FILE_WORDS: WordsByLanguage<ProfileFileWords> = {
         "This file type is not supported. Save the file as .docx or PDF, then upload it.",
       profile_resume_signature_mismatch: "The content of the CV file does not match its file type.",
       profile_resume_not_found: "The CV was not found. Upload your CV again.",
+      profile_file_invalid_payload: "Reload the page, then upload the file again.",
       profile_file_type_not_allowed: "This file type is not supported.",
       profile_file_too_large: "The file is larger than the limit.",
       profile_file_unavailable: "File uploads are not available right now. Try again later.",
@@ -206,7 +210,7 @@ export const PROFILE_FILE_WORDS: WordsByLanguage<ProfileFileWords> = {
         "Reading a CV replaces the profile sections found in it: education, experience, skills, certifications, summary and links. Upload the CV first, then edit your profile.",
       privacyHintName: "About a public resume",
       privacyNote:
-        "If you check this box, everyone can see the CV on your profile. Remove your phone number and address from it first if you do not want them to be seen.",
+        "The CV is shown to everyone on your profile while this box is checked. Remove your phone number and address from it if you do not want them to be seen.",
       publicCheckbox: "Show the resume on the public profile",
       viewLink: "View",
       pickButton: "Resume",

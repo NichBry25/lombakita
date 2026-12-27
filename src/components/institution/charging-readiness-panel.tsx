@@ -1,5 +1,9 @@
+"use client";
+
 import Link from "next/link";
 import { Feedback, Icon } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
+import { PAYMENT_DETAILS_WORDS } from "@/lib/language/words/payment-details-words";
 import type { ChargingBlocker } from "@/server/finance/charging-readiness";
 
 /**
@@ -26,32 +30,36 @@ export function ChargingReadinessPanel({
   institutionSlug: string;
   viewerIsOwner: boolean;
 }) {
+  const words = useWords(PAYMENT_DETAILS_WORDS).readiness;
+
   if (blockers.length === 0) return null;
 
   const base = `/institution/${institutionSlug}`;
 
   const ACTIONS: Record<ChargingBlocker, { what: string; action: React.ReactNode }> = {
     institution_unverified: {
-      what: "Institusi ini belum terverifikasi.",
-      action: <Link href={`${base}/verification`}>Ajukan verifikasi</Link>,
+      what: words.blockers.institution_unverified.what,
+      action: (
+        <Link href={`${base}/verification`}>{words.blockers.institution_unverified.action}</Link>
+      ),
     },
     payment_instructions_missing: {
-      what: "Informasi pembayaran belum diisi.",
+      what: words.blockers.payment_instructions_missing.what,
       action: viewerIsOwner ? (
-        <Link href={`${base}/settings`}>Isi informasi pembayaran</Link>
+        <Link href={`${base}/settings`}>{words.blockers.payment_instructions_missing.action}</Link>
       ) : (
-        <span className="muted-copy">
-          Pemilik institusi mengisi informasi pembayaran di Pengaturan.
-        </span>
+        <span className="muted-copy">{words.staffPaymentDetails}</span>
       ),
     },
     fee_rule_not_in_force: {
-      what: "Tarif layanan Lombakita belum dikonfigurasi.",
-      action: <span className="muted-copy">Hubungi tim Lombakita.</span>,
+      what: words.blockers.fee_rule_not_in_force.what,
+      action: <span className="muted-copy">{words.blockers.fee_rule_not_in_force.action}</span>,
     },
     fee_rule_consent_missing: {
-      what: "Ada lomba berbayar yang menunggu persetujuan biaya layanan baru.",
-      action: <Link href={`${base}/competitions`}>Buka daftar lomba</Link>,
+      what: words.blockers.fee_rule_consent_missing.what,
+      action: (
+        <Link href={`${base}/competitions`}>{words.blockers.fee_rule_consent_missing.action}</Link>
+      ),
     },
   };
 
@@ -62,8 +70,7 @@ export function ChargingReadinessPanel({
       <details className="reading-fold readiness-fold">
         <summary>
           <span>
-            <strong>Pendaftaran berbayar belum dapat diaktifkan.</strong> Lomba yang terbit tetap
-            tayang dan tidak diturunkan.
+            <strong>{words.blockedLead}</strong> {words.publishedStaysLive}
           </span>
           <Icon name="chevron-down" size="sm" className="reading-fold-chevron" aria-hidden="true" />
         </summary>

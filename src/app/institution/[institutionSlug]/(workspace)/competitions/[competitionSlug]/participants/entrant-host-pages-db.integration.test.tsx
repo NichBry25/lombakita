@@ -26,6 +26,7 @@ import {
   type RivalWork,
 } from "@/server/testing/entrant-host-seed";
 import { HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { getRegistrationReview } from "@/server/participants/review-service";
 import { getResultForInstitution } from "@/server/participants/result-service";
 import { getSubmissionForInstitution } from "@/server/participants/submission-file-service";
@@ -266,6 +267,27 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
         expect(html).toContain("Verifikasi pembayaran");
         expect(html).not.toContain("/export/");
       });
+    });
+  });
+
+  it.each([
+    [
+      "id",
+      "Anda terdaftar di lomba ini, jadi tidak dapat menilai peserta atau membuka karya dan dokumen mereka. Minta pemilik atau staf lain untuk melakukannya.",
+    ],
+    [
+      "en",
+      "You are registered for this competition, so you cannot review its participants or open their submissions and documents. Ask another owner or staff member to do it.",
+    ],
+  ] as const)("words the notice of both pages in %s", async (language, notice) => {
+    await inScene(buildHostWithOwnEntry, async (scene) => {
+      vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+      const list = await renderList(scene);
+      vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+      const detail = await renderDetail(scene);
+
+      expect(list).toContain(notice);
+      expect(detail).toContain(notice);
     });
   });
 

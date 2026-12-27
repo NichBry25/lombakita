@@ -6,7 +6,8 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { REPOST_SOURCE_PLATFORM_OPTIONS } from "@/components/reposts/repost-form-options";
+import { repostSourcePlatformOptionsOf } from "@/components/reposts/repost-form-options";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import {
@@ -977,7 +978,8 @@ describe("the hosted layout of a repost page for a signed-in viewer", () => {
       "<dt>Kontak</dt>",
     ]);
     expect(html).toContain("<dt>Situs penyelenggara</dt><dd>Tidak disebut</dd>");
-    const instagram = REPOST_SOURCE_PLATFORM_OPTIONS.find((option) => option.value === "instagram");
+    const platforms = repostSourcePlatformOptionsOf(REPOST_FORM_WORDS.id.optionLabels);
+    const instagram = platforms.find((option) => option.value === "instagram");
     expect(html).toContain(
       `<dt>Sumber info</dt><dd>Info dari ${instagram?.label} @himpunanuji, diambil ${formatCalendarDate("2026-12-01", "id")}</dd>`,
     );

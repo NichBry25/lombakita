@@ -1,64 +1,45 @@
+import { CHECK_BADGE_LABEL } from "@/components/institution/dokumen-lomba-texts";
 import type { RepostCategoryValues } from "@/components/reposts/repost-form-values";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { formatWib } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
-import {
-  REPOST_CATEGORY_FIELD_LABELS,
-  REPOST_FIELD_LABELS,
-} from "@/lib/reposts/repost-field-labels";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { AI_FILL_WORDS, type FeeBasisSuffix } from "@/lib/language/words/ai-fill-words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import type {
   ReadingCheck,
   ReadingCheckCandidate,
   ReadingCheckField,
-  ReadingCheckReason,
-  ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export const joinParts = (...parts: Array<string | null>): string =>
   parts.filter((part): part is string => Boolean(part)).join(" · ");
 
-export const longDateOf = (date: string): string => formatWib(`${date}T00:00:00+07:00`, "longDate");
+export const longDateOf = (date: string, language: AppLanguage): string =>
+  formatWib(`${date}T00:00:00+07:00`, "longDate", language);
 
-export const READING_SOURCE_LABELS: Record<ReadingSource, string> = {
-  poster: "Poster",
-  caption: "Keterangan",
-  document: "Dokumen",
-  website: "Situs",
-};
+export { CHECK_BADGE_LABEL };
 
-export const CHECK_BADGE_LABEL = "Perlu dicek";
-
-export const CHECK_NOTE_BY_REASON: Record<ReadingCheckReason, string> = {
-  sources_differ: "Perlu dicek: sumber berbeda",
-  not_stated: "Perlu dicek: tidak disebut di sumber",
-  qr_only: "Perlu dicek: hanya ada kode QR",
-  words_only: "Perlu dicek: hadiah hanya ditulis dengan kata",
-  date_before_close: "Perlu dicek: tanggal sebelum pendaftaran ditutup",
-  named_after_event: "Perlu dicek: sama dengan judul lomba",
-  awarding_out_of_order: "Perlu dicek: tanggal sebelum jadwal lain",
-};
-
-export const IMAGE_CUT_OFF_LINE =
-  "Gambar tampak terpotong. Periksa apakah ada bagian poster di unggahan lain.";
-
-const QR_ONLY_LINE = "Hanya ada kode QR. Pindai kodenya lalu isi tautannya.";
-
-export const CHECK_FIELD_LABELS: Record<ReadingCheckField, string> = {
-  competition_title: REPOST_CATEGORY_FIELD_LABELS.title,
-  registration_open: REPOST_FIELD_LABELS.registrationStartDate,
-  registration_close: REPOST_CATEGORY_FIELD_LABELS.registrationEnd,
-  submission_deadline: REPOST_CATEGORY_FIELD_LABELS.submissionDeadline,
-  event_start: REPOST_FIELD_LABELS.eventStartDate,
-  event_end: REPOST_FIELD_LABELS.eventEndDate,
-  result_date: REPOST_FIELD_LABELS.resultAnnouncementDate,
-  location: REPOST_FIELD_LABELS.location,
-  fee: REPOST_CATEGORY_FIELD_LABELS.feeState,
-  prize_total: REPOST_CATEGORY_FIELD_LABELS.prizeTotalAmount,
-  prize_first: REPOST_CATEGORY_FIELD_LABELS.prizeFirstAmount,
-  registration_link: REPOST_FIELD_LABELS.registrationUrl,
-  guidebook_link: REPOST_FIELD_LABELS.guidebookUrl,
-  awarding_date: REPOST_FIELD_LABELS.awardingDate,
+const checkFieldLabelsOf = (language: AppLanguage): Record<ReadingCheckField, string> => {
+  const { repost, branch } = wordsIn(COMPETITION_FIELD_WORDS, language);
+  return {
+    competition_title: branch.title,
+    registration_open: repost.registrationStartDate,
+    registration_close: branch.registrationEnd,
+    submission_deadline: branch.submissionDeadline,
+    event_start: repost.eventStartDate,
+    event_end: repost.eventEndDate,
+    result_date: repost.resultAnnouncementDate,
+    location: repost.location,
+    fee: branch.feeState,
+    prize_total: branch.prizeTotalAmount,
+    prize_first: branch.prizeFirstAmount,
+    registration_link: repost.registrationUrl,
+    guidebook_link: repost.guidebookUrl,
+    awarding_date: repost.awardingDate,
+  };
 };
 
 const DATE_CHECK_FIELDS: readonly ReadingCheckField[] = [
@@ -72,59 +53,78 @@ const DATE_CHECK_FIELDS: readonly ReadingCheckField[] = [
 const MONEY_CHECK_FIELDS: readonly ReadingCheckField[] = ["fee", "prize_total", "prize_first"];
 const AMOUNTS_WITH_BASIS = /^(\d+(?:, \d+)*)( per orang| per tim)?$/;
 
-const moneyValueOf = (value: string): string => {
+const moneyValueOf = (value: string, language: AppLanguage): string => {
   const match = AMOUNTS_WITH_BASIS.exec(value);
   if (match === null) return value;
-  const amounts = (match[1] ?? "").split(", ").map((amount) => formatRupiah(Number(amount), "IDR"));
-  return `${amounts.join(", ")}${match[2] ?? ""}`;
+  const amounts = (match[1] ?? "")
+    .split(", ")
+    .map((amount) => formatRupiah(Number(amount), "IDR", language));
+  const basis = match[2] as FeeBasisSuffix | undefined;
+  const { feeBasisSuffixes } = wordsIn(AI_FILL_WORDS, language);
+  const shownBasis = basis === undefined ? "" : feeBasisSuffixes[basis];
+  return `${amounts.join(", ")}${shownBasis}`;
 };
 
-const candidateValueOf = (field: ReadingCheckField, value: string): string => {
-  if (DATE_CHECK_FIELDS.includes(field)) return isCalendarDate(value) ? longDateOf(value) : value;
-  if (MONEY_CHECK_FIELDS.includes(field)) return moneyValueOf(value);
-  if (field === "location") return getCompetitionLocationLabel(value) || value;
+const candidateValueOf = (
+  field: ReadingCheckField,
+  value: string,
+  language: AppLanguage,
+): string => {
+  if (DATE_CHECK_FIELDS.includes(field)) {
+    return isCalendarDate(value) ? longDateOf(value, language) : value;
+  }
+  if (MONEY_CHECK_FIELDS.includes(field)) return moneyValueOf(value, language);
+  if (field === "location") return getCompetitionLocationLabel(value, language) || value;
   return value;
 };
 
-const candidateLineOf = (field: ReadingCheckField, candidate: ReadingCheckCandidate): string => {
-  const value = candidateValueOf(field, candidate.value);
+const candidateLineOf = (
+  field: ReadingCheckField,
+  candidate: ReadingCheckCandidate,
+  language: AppLanguage,
+): string => {
+  const value = candidateValueOf(field, candidate.value, language);
   if (candidate.source === null) return value;
-  return `${READING_SOURCE_LABELS[candidate.source]}: ${value}`;
+  return `${wordsIn(AI_FILL_WORDS, language).sources[candidate.source]}: ${value}`;
 };
 
-const dateBeforeCloseLineOf = (check: ReadingCheck): string => {
+const dateBeforeCloseLineOf = (check: ReadingCheck, language: AppLanguage): string => {
+  const words = wordsIn(AI_FILL_WORDS, language);
   const [candidate] = check.candidates;
-  if (candidate === undefined) return CHECK_NOTE_BY_REASON.date_before_close;
-  const read = `Terbaca ${longDateOf(candidate.value)}, sebelum pendaftaran ditutup`;
+  if (candidate === undefined) return words.checkNotes.date_before_close;
+  const read = words.dateBeforeClose(longDateOf(candidate.value, language));
   if (check.suggestion === null) return `${read}.`;
-  return `${read}. Mungkin maksudnya ${longDateOf(check.suggestion)}.`;
+  return `${read}. ${words.suggestedDate(longDateOf(check.suggestion, language))}`;
 };
 
-const awardingOutOfOrderLineOf = (check: ReadingCheck): string => {
+const awardingOutOfOrderLineOf = (check: ReadingCheck, language: AppLanguage): string => {
+  const words = wordsIn(AI_FILL_WORDS, language);
   const [candidate] = check.candidates;
-  if (candidate === undefined) return CHECK_NOTE_BY_REASON.awarding_out_of_order;
-  const read = `Terbaca ${longDateOf(candidate.value)}`;
-  return `${read}, sebelum pengumuman hasil, acara selesai, acara mulai atau pendaftaran ditutup.`;
+  if (candidate === undefined) return words.checkNotes.awarding_out_of_order;
+  return words.awardingOutOfOrder(longDateOf(candidate.value, language));
 };
 
-const checkLinesOf = (check: ReadingCheck): string[] => {
-  if (check.reason === "qr_only") return [QR_ONLY_LINE];
-  if (check.reason === "date_before_close") return [dateBeforeCloseLineOf(check)];
-  if (check.reason === "awarding_out_of_order") return [awardingOutOfOrderLineOf(check)];
+const checkLinesOf = (check: ReadingCheck, language: AppLanguage): string[] => {
+  const words = wordsIn(AI_FILL_WORDS, language);
+  if (check.reason === "qr_only") return [words.qrOnly];
+  if (check.reason === "date_before_close") return [dateBeforeCloseLineOf(check, language)];
+  if (check.reason === "awarding_out_of_order") return [awardingOutOfOrderLineOf(check, language)];
   if (check.reason === "sources_differ" || check.reason === "words_only") {
-    return check.candidates.map((candidate) => candidateLineOf(check.field, candidate));
+    return check.candidates.map((candidate) => candidateLineOf(check.field, candidate, language));
   }
-  return [CHECK_NOTE_BY_REASON[check.reason]];
+  return [words.checkNotes[check.reason]];
 };
 
 export type CheckRow = { key: string; label: string; lines: string[] };
 
-export const checkRowsOf = (checks: ReadingCheck[]): CheckRow[] =>
-  checks.map((check) => ({
+export const checkRowsOf = (checks: ReadingCheck[], language: AppLanguage): CheckRow[] => {
+  const fieldLabels = checkFieldLabelsOf(language);
+  return checks.map((check) => ({
     key: `${check.field}:${check.cabangIndex ?? "all"}`,
-    label: joinParts(CHECK_FIELD_LABELS[check.field], check.cabangLabel),
-    lines: checkLinesOf(check),
+    label: joinParts(fieldLabels[check.field], check.cabangLabel),
+    lines: checkLinesOf(check, language),
   }));
+};
 
 export type RepostLombaNoteField =
   | "registrationStartDate"
@@ -189,10 +189,12 @@ const cabangOfCheck = (
 export const checkNotesOf = (
   checks: ReadingCheck[],
   usedCategories: RepostCategoryValues[] | undefined,
+  language: AppLanguage,
 ): RepostCheckNotes => {
+  const { checkNotes } = wordsIn(AI_FILL_WORDS, language);
   const notes: RepostCheckNotes = { lomba: {}, cabang: {} };
   for (const check of checks) {
-    const note = CHECK_NOTE_BY_REASON[check.reason];
+    const note = checkNotes[check.reason];
     const lombaField = LOMBA_NOTE_FIELD_OF_CHECK[check.field];
     if (lombaField !== undefined) {
       notes.lomba[lombaField] = note;

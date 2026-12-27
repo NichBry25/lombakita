@@ -181,6 +181,12 @@ const ENDINGS: Array<[string, ReadEnding]> = [
       thread.emit("error", new Error("the thread broke"));
     },
   ],
+  [
+    "the exit of the thread",
+    async (thread) => {
+      thread.emit("exit", 1);
+    },
+  ],
 ];
 
 beforeEach(() => {
@@ -287,7 +293,7 @@ describe("the PDF reader with its real thread", () => {
     expect(everyLoggerCall()).not.toContain(SECRET_WORD);
   });
 
-  it("no word of the file reaches the log from a file that is cut off", async () => {
+  it("only the name of the error is logged for a file that is cut off", async () => {
     const cutOff = new TextEncoder().encode(`%PDF-1.4\n1 0 obj\n<< /Type /${SECRET_WORD} `);
 
     const output = await readAndCollectOutput(cutOff);
@@ -486,6 +492,23 @@ describe("the order of PDF reads", () => {
     await endThreadWithText(threadAt(threads, 1), "read again");
 
     expect(await again).toBe("read again");
+  });
+
+  it("the same user and another can read after the memory reading at the start throws", async () => {
+    const { read, threads } = controlledReader();
+    vi.mocked(process.memoryUsage.rss).mockImplementationOnce(() => {
+      throw new Error("no memory reading");
+    });
+
+    expect(await read(SOME_BYTES, USER_ID)).toBe("");
+
+    const again = read(SOME_BYTES, USER_ID);
+    const another = read(SOME_BYTES, "usr_2");
+    await letPendingWorkRun();
+    await endThreadWithText(threadAt(threads, 0), "read again");
+    await endThreadWithText(threadAt(threads, 1), "read by another");
+    expect(await again).toBe("read again");
+    expect(await another).toBe("read by another");
   });
 
   it("the same user can read again after a start function that throws", async () => {

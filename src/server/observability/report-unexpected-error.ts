@@ -34,30 +34,39 @@ const describeUnexpectedError = (error: unknown): UnexpectedErrorDetails => {
   }
 };
 
-const sendToSentryAndFlush = async (where: string, error: unknown): Promise<void> => {
+type SentryCapture = (sentry: typeof import("@sentry/nextjs")) => void;
+
+type SentrySend = {
+  // The log event a failed or skipped send is recorded under, and the place it came from.
+  logEvent: string;
+  where: string;
+  capture: SentryCapture;
+};
+
+const sendToSentryAndFlush = async ({ logEvent, where, capture }: SentrySend): Promise<void> => {
   try {
     const Sentry = await import("@sentry/nextjs");
-    Sentry.captureException(error, { tags: { where } });
+    capture(Sentry);
     const flushed = await Sentry.flush(SENTRY_FLUSH_TIMEOUT_MS);
     if (!flushed) {
-      logger.warn("route.unexpected_error.sentry_unflushed", { where });
+      logger.warn(`${logEvent}.sentry_unflushed`, { where });
     }
   } catch {
-    logger.warn("route.unexpected_error.sentry_failed", { where });
+    logger.warn(`${logEvent}.sentry_failed`, { where });
   }
 };
 
 // NEXT_RUNTIME is set by Next.js in both of its runtimes and never by the Railway worker, which
 // also loads this module (its own Sentry setup is src/server/observability/worker-sentry.ts).
 // after() keeps a Vercel function alive until the flush settles, and throws outside a request.
-const captureInSentryAfterResponse = (where: string, error: unknown): void => {
+export const captureInSentryAfterResponse = (send: SentrySend): void => {
   if (!process.env.NEXT_RUNTIME) {
     return;
   }
   try {
-    after(() => sendToSentryAndFlush(where, error));
+    after(() => sendToSentryAndFlush(send));
   } catch {
-    logger.warn("route.unexpected_error.sentry_skipped", { where });
+    logger.warn(`${send.logEvent}.sentry_skipped`, { where: send.where });
   }
 };
 
@@ -69,5 +78,9 @@ const captureInSentryAfterResponse = (where: string, error: unknown): void => {
  */
 export const reportUnexpectedError = (where: string, error: unknown): void => {
   logger.error("route.unexpected_error", { where, ...describeUnexpectedError(error) });
-  captureInSentryAfterResponse(where, error);
+  captureInSentryAfterResponse({
+    logEvent: "route.unexpected_error",
+    where,
+    capture: (Sentry) => Sentry.captureException(error, { tags: { where } }),
+  });
 };

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Button,
@@ -15,7 +15,7 @@ import {
   TileHeader,
   usePageTransition,
 } from "@/components/ui";
-import { CompetitionTopicTile } from "@/components/institution/competition-edit-frame";
+import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { DetailLinimasa } from "@/app/competitions/[institutionSlug]/[slug]/detail-linimasa";
 import {
   fixedDateLinimasaNodes,
@@ -24,21 +24,31 @@ import {
 import { CompetitionGuidelinesPanel } from "@/components/institution/competition-guidelines-panel";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { competitionFieldLabelIn } from "@/lib/competitions/fields";
+import {
+  competitionGuidelineTextIn,
+  type CompetitionGuidelineCode,
+} from "@/lib/competitions/competition-guidelines";
 import {
   getCompetitionHeaderPillTone,
   getCompetitionStatusLabel,
 } from "@/lib/competitions/status-labels";
 import { resolveResultAnnouncement } from "@/lib/competitions/competition-phase";
 import { useWithdrawalAvailability } from "@/components/competitions/use-withdrawal-availability";
-import { errorMessageFor, NETWORK_ERROR_MESSAGE } from "@/lib/errors/error-copy";
+import { errorMessageFor } from "@/lib/errors/error-copy";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
+import { PUBLISH_WORDS } from "@/lib/language/words/publish-words";
+import { SERVICE_FEE_WORDS } from "@/lib/language/words/service-fee-words";
 import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 import { capitalizeFirst } from "@/lib/text/capitalize";
 import {
   describePublishControl,
   getPublishBlockerReason,
-  HOST_CHECK_SENT_TOAST_TEXT,
-  HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT,
   readConsentCarried,
   resolvePublishReasonHref,
   resolvePublishRefusalToastText,
@@ -49,15 +59,10 @@ import {
   type CabangDashboardCardView,
 } from "@/components/institution/cabang-dashboard-card";
 import {
-  PARTICIPATION_DECISION_REFUSAL_COPY,
-  PARTICIPATION_DECISION_REFUSAL_FALLBACK,
-} from "@/components/institution/cabang-participation-panel";
-import {
   FeeRuleConsentBanner,
   type FeeConsentBannerView,
 } from "@/components/institution/fee-rule-consent-banner";
 import {
-  FEE_CONSENT_REQUIRED_REASON,
   feeConsentBodyOf,
   PaidPublishConsent,
   type GivenFeeConsent,
@@ -69,14 +74,6 @@ import {
   getCompetitionParticipationStateLabel,
   type CompetitionParticipationState,
 } from "@/lib/competitions/competition-participation";
-import {
-  COMPETITION_UNDER_REVIEW_TITLE,
-  DATE_CHECK_BANNER_BODY,
-  DATE_CHECK_BANNER_TITLE,
-  ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-  ORGANIZER_FREEZE_BANNER_BODY,
-  ORGANIZER_FREEZE_BANNER_TITLE,
-} from "@/lib/competitions/competition-freeze-copy";
 
 type CompetitionStatus = "draft" | "published";
 type CompetitionMode = "individual" | "team" | "both";
@@ -114,7 +111,7 @@ type ParticipationSummary = {
 
 export type OrganizerFreezeNoticeView = {
   decisionDueAt: string;
-  guidelineText: string | null;
+  guidelineItem: CompetitionGuidelineCode | null;
   staffNote: string | null;
 };
 
@@ -124,56 +121,42 @@ type PublishValidationFailure = {
   message: string;
 };
 
-const formatFailures = (failures: PublishValidationFailure[] | undefined): string => {
+const formatFailures = (
+  failures: PublishValidationFailure[] | undefined,
+  language: AppLanguage,
+): string => {
   if (!failures || failures.length === 0) return "";
   return failures
-    .map((f) => `${getCompetitionFieldLabel(f.field)}: ${capitalizeFirst(f.message)}`)
+    .map((f) => `${competitionFieldLabelIn(f.field, language)}: ${capitalizeFirst(f.message)}`)
     .join("; ");
 };
 
 type RefusalAction = "load" | "unpublish" | "decision" | "delete" | "showAgain";
 
-const REFUSAL_COPY: Record<RefusalAction, Partial<Record<string, string>>> = {
-  load: {
-    competition_not_found: "Lomba tidak ditemukan.",
-    forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
-  },
-  unpublish: {
-    competition_not_found: "Lomba tidak ditemukan.",
-    forbidden: "Hanya pemilik dan staf institusi yang dapat menarik lomba.",
-    competition_invalid_transition:
-      "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.",
-    competition_already_cancelled: "Lomba ini sudah dibatalkan.",
-    competition_frozen: ORGANIZER_COMPETITION_FROZEN_MESSAGE,
-    competition_unpublish_blocked_after_registration_close:
-      "Lomba tidak dapat ditarik setelah pendaftaran ditutup.",
-    competition_unpublish_blocked_payment_in_flight:
-      "Lomba tidak dapat ditarik selama masih ada bukti transfer yang menunggu verifikasi atau sudah diverifikasi. Verifikasi atau tolak dulu setiap bukti yang menunggu. Lomba dengan transfer yang sudah diverifikasi tidak dapat ditarik.",
-    competition_unpublish_blocked_after_start:
-      "Lomba yang sudah dimulai dan masih memiliki peserta tidak dapat ditarik. Ubah data lomba sebagai gantinya.",
-    competition_unpublish_blocked_trust_removed:
-      "Status tepercaya akun Anda dicabut staf, jadi lomba yang sudah terbit tidak dapat Anda tarik. Minta pemilik atau staf lain di institusi ini menariknya, atau hubungi staf Lombakita lewat halaman Kontak.",
-  },
-  decision: PARTICIPATION_DECISION_REFUSAL_COPY,
-  delete: {
-    competition_not_found: "Lomba tidak ditemukan.",
-    forbidden: "Anda tidak memiliki akses ke lomba institusi ini.",
-    competition_delete_not_allowed: "Hanya lomba berstatus draf yang dapat dihapus.",
-  },
-  showAgain: {
-    competition_dates_still_passed:
-      "Batas pendaftaran masih terlewat. Majukan dulu batas pendaftaran.",
-    competition_not_waiting_for_date_check:
-      "Lomba ini tidak sedang menunggu untuk ditampilkan lagi.",
-  },
+const refusalCopyOf = (
+  language: AppLanguage,
+): Record<RefusalAction, Partial<Record<string, string>>> => {
+  const { page, decision } = wordsIn(ORGANIZER_COMPETITION_PAGE_WORDS, language);
+  const publish = wordsIn(PUBLISH_WORDS, language);
+  return {
+    load: page.loadRefusals,
+    unpublish: publish.unpublishRefusals,
+    decision: decision.refusals,
+    delete: page.deleteRefusals,
+    showAgain: publish.showAgainRefusals,
+  };
 };
 
-const REFUSAL_FALLBACK: Record<RefusalAction, string> = {
-  load: "Data lomba gagal dimuat. Muat ulang halaman lalu coba lagi.",
-  unpublish: "Lomba gagal ditarik. Coba lagi atau hubungi dukungan Lombakita.",
-  decision: PARTICIPATION_DECISION_REFUSAL_FALLBACK,
-  delete: "Draf gagal dihapus. Coba lagi.",
-  showAgain: "Lomba gagal ditampilkan lagi. Coba lagi.",
+const refusalFallbackOf = (language: AppLanguage): Record<RefusalAction, string> => {
+  const { page, decision } = wordsIn(ORGANIZER_COMPETITION_PAGE_WORDS, language);
+  const publish = wordsIn(PUBLISH_WORDS, language);
+  return {
+    load: page.loadFailed,
+    unpublish: publish.unpublishFailed,
+    decision: decision.failed,
+    delete: page.deleteFailed,
+    showAgain: publish.showAgainFailed,
+  };
 };
 
 const extractError = async (
@@ -203,9 +186,9 @@ const extractError = async (
 type ActionKind = "publish" | "unpublish";
 type ParticipationDecision = "cancel" | "proceed";
 
-const actionLabel: Record<ActionKind, string> = {
-  publish: "Lomba diterbitkan.",
-  unpublish: "Lomba ditarik ke draft dan semua pendaftaran dibatalkan.",
+const actionToastsOf = (language: AppLanguage): Record<ActionKind, string> => {
+  const publish = wordsIn(PUBLISH_WORDS, language);
+  return { publish: publish.published, unpublish: publish.unpublished };
 };
 
 export const InstitutionCompetitionDetailShell = ({
@@ -236,6 +219,18 @@ export const InstitutionCompetitionDetailShell = ({
   const { openModal } = useModal();
   const { addToast } = useToast();
   const { begin: beginPageTransition } = usePageTransition();
+  const language = useLanguage();
+  // The read takes its refusal language from this ref, so that a change of the page's language
+  // does not read again over the fee approval the owner has ticked.
+  const languageRef = useRef(language);
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
+  const pageWords = useWords(ORGANIZER_COMPETITION_PAGE_WORDS);
+  const words = pageWords.page;
+  const { entries, networkFailed } = pageWords;
+  const publishWords = useWords(PUBLISH_WORDS);
+  const feeWords = useWords(SERVICE_FEE_WORDS).publish;
   const [competition, setCompetition] = useState<Competition | null>(null);
   const [cabang, setCabang] = useState<CabangDashboardCardView[]>([]);
   const [withdrawalClosesAt, setWithdrawalClosesAt] = useState<string | null>(null);
@@ -250,7 +245,7 @@ export const InstitutionCompetitionDetailShell = ({
   // Whether the readiness above came from a live read. A refetch that FAILS leaves the answer
   // UNKNOWN rather than stale — the same rule the edit shell applies (F5): the server is still the
   // authority, so the control stays offered and pressing it sends the attempt, whose refusal arrives
-  // as Indonesian text through `competition-publish-messages`. Holding the last known value would
+  // in the reader's language through `competition-publish-messages`. Holding the last known value would
   // disable the control on a reason nobody was shown.
   const [readinessIsKnown, setReadinessIsKnown] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
@@ -270,7 +265,11 @@ export const InstitutionCompetitionDetailShell = ({
       const { code } = await extractError(response);
       addToast({
         type: "error",
-        message: errorMessageFor(code, REFUSAL_COPY.load, REFUSAL_FALLBACK.load),
+        message: errorMessageFor(
+          code,
+          refusalCopyOf(languageRef.current).load,
+          refusalFallbackOf(languageRef.current).load,
+        ),
       });
       // The read failed, so the readiness on screen is no longer an answer to anything. Drop it.
       setReadinessIsKnown(false);
@@ -341,26 +340,38 @@ export const InstitutionCompetitionDetailShell = ({
     if (!response.ok) {
       const { code, failures, pendingCompetitionTitle } = await extractError(response);
       // A publish refusal is translated from its code, never relayed. The server's message is
-      // English and written for a log; the person who pressed the button gets Indonesian.
+      // written for a log; the person who pressed the button gets the reader's language.
       if (action === "publish") {
         return {
           ok: false,
           message: resolveSessionMismatchMessage(
             code,
-            resolvePublishRefusalToastText(code, failures, pendingCompetitionTitle, cabang.length),
+            resolvePublishRefusalToastText(
+              code,
+              failures,
+              pendingCompetitionTitle,
+              cabang.length,
+              language,
+            ),
           ),
         };
       }
-      const message = errorMessageFor(code, REFUSAL_COPY.unpublish, REFUSAL_FALLBACK.unpublish);
-      const failureText = formatFailures(failures);
+      const message = errorMessageFor(
+        code,
+        refusalCopyOf(language).unpublish,
+        refusalFallbackOf(language).unpublish,
+      );
+      const failureText = formatFailures(failures, language);
       return { ok: false, message: failureText ? `${message} (${failureText})` : message };
     }
     // A 202 is the host check the press opened instead of publishing.
     const opensHostCheck = action === "publish" && response.status === 202;
-    const successMessage = opensHostCheck ? HOST_CHECK_SENT_TOAST_TEXT : actionLabel[action];
+    const successMessage = opensHostCheck
+      ? publishWords.hostCheckSent
+      : actionToastsOf(language)[action];
     addToast({ type: "success", message: successMessage });
     if (opensHostCheck && paidCabang.length > 0 && !(await readConsentCarried(response))) {
-      addToast({ type: "info", message: HOST_CHECK_SENT_WITHOUT_CONSENT_TEXT });
+      addToast({ type: "info", message: publishWords.hostCheckSentWithoutConsent });
     }
     void load();
     return { ok: true };
@@ -382,14 +393,18 @@ export const InstitutionCompetitionDetailShell = ({
         const { code } = await extractError(response);
         addToast({
           type: "error",
-          message: errorMessageFor(code, REFUSAL_COPY.showAgain, REFUSAL_FALLBACK.showAgain),
+          message: errorMessageFor(
+            code,
+            refusalCopyOf(language).showAgain,
+            refusalFallbackOf(language).showAgain,
+          ),
         });
         return;
       }
-      addToast({ type: "success", message: "Lomba tampil lagi di daftar." });
+      addToast({ type: "success", message: publishWords.shownAgain });
       void load();
     } catch {
-      addToast({ type: "error", message: NETWORK_ERROR_MESSAGE });
+      addToast({ type: "error", message: networkFailed });
     } finally {
       setIsShowingAgain(false);
     }
@@ -408,12 +423,19 @@ export const InstitutionCompetitionDetailShell = ({
       const { code } = await extractError(response);
       return {
         ok: false,
-        message: errorMessageFor(code, REFUSAL_COPY.decision, REFUSAL_FALLBACK.decision),
+        message: errorMessageFor(
+          code,
+          refusalCopyOf(language).decision,
+          refusalFallbackOf(language).decision,
+        ),
       };
     }
     addToast({
       type: "success",
-      message: decision === "cancel" ? "Lomba dibatalkan." : "Lomba dikonfirmasi tetap berjalan.",
+      message:
+        decision === "cancel"
+          ? pageWords.decision.competitionCanceled
+          : pageWords.decision.competitionProceeded,
     });
     void load();
     return { ok: true };
@@ -429,11 +451,15 @@ export const InstitutionCompetitionDetailShell = ({
       const { code } = await extractError(response);
       return {
         ok: false,
-        message: errorMessageFor(code, REFUSAL_COPY.delete, REFUSAL_FALLBACK.delete),
+        message: errorMessageFor(
+          code,
+          refusalCopyOf(language).delete,
+          refusalFallbackOf(language).delete,
+        ),
       };
     }
     // Deleting the draft leaves this page for the competition list.
-    beginPageTransition("Menghapus draf…");
+    beginPageTransition(words.deleting);
     window.location.href = `/institution/${encodeURIComponent(institutionSlug)}/competitions`;
     return { ok: true };
   };
@@ -441,12 +467,12 @@ export const InstitutionCompetitionDetailShell = ({
   const confirmDelete = () => {
     if (!competition) return;
     openModal({
-      title: "Hapus draf lomba ini?",
-      body: `“${competition.title}” akan dihapus dan tidak dapat dikembalikan.`,
+      title: words.deleteDialog.title,
+      body: words.deleteDialog.body(competition.title),
       alert: true,
       actions: [
-        { label: "Batal" },
-        { label: "Hapus", variant: "primary", tone: "danger", onClick: requestDelete },
+        { label: pageWords.goBack },
+        { label: words.deleteButton, variant: "primary", tone: "danger", onClick: requestDelete },
       ],
     });
   };
@@ -454,13 +480,13 @@ export const InstitutionCompetitionDetailShell = ({
   const confirmWithdrawPublication = () => {
     if (!competition) return;
     openModal({
-      title: "Tarik publikasi lomba?",
-      body: `Tarik mengembalikan lomba ini ke draf dan menghapusnya dari daftar publik. Semua pendaftaran peserta untuk “${competition.title}” dibatalkan, semua tim dibubarkan, dan setiap peserta diberi tahu. Jika lomba diterbitkan lagi, pendaftaran yang sudah dibatalkan tidak kembali.`,
+      title: publishWords.unpublishDialog.title,
+      body: publishWords.unpublishDialog.body(competition.title),
       alert: true,
       actions: [
-        { label: "Batal" },
+        { label: pageWords.goBack },
         {
-          label: "Tarik",
+          label: publishWords.unpublishDialog.confirm,
           variant: "primary",
           tone: "danger",
           onClick: () => requestAction("unpublish"),
@@ -471,12 +497,12 @@ export const InstitutionCompetitionDetailShell = ({
 
   const confirmProceedDespiteMinimum = () => {
     openModal({
-      title: "Tetap jalankan lomba?",
-      body: "Lomba akan dikonfirmasi tetap berjalan meskipun minimum peserta belum tercapai. Setelah dikonfirmasi, lomba tidak dapat dibatalkan karena kekurangan peserta.",
+      title: words.proceedDialog.title,
+      body: words.proceedDialog.body,
       actions: [
-        { label: "Batal" },
+        { label: pageWords.goBack },
         {
-          label: "Tetap jalankan",
+          label: entries.proceedButton,
           variant: "primary",
           onClick: () => requestParticipationDecision("proceed"),
         },
@@ -486,13 +512,13 @@ export const InstitutionCompetitionDetailShell = ({
 
   const confirmCancelForMinimum = () => {
     openModal({
-      title: "Batalkan lomba?",
-      body: "Minimum peserta belum tercapai. Lomba akan tetap terlihat dengan status Dibatalkan, semua pendaftaran aktif dibatalkan, dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
+      title: words.cancelDialog.title,
+      body: words.cancelDialog.body,
       alert: true,
       actions: [
-        { label: "Batal" },
+        { label: pageWords.goBack },
         {
-          label: "Batalkan",
+          label: entries.cancelCompetitionButton,
           variant: "primary",
           tone: "danger",
           onClick: () => requestParticipationDecision("cancel"),
@@ -504,7 +530,7 @@ export const InstitutionCompetitionDetailShell = ({
   if (isLoading) {
     return (
       <main className="page-shell app-page competition-management-page">
-        <div className="stack-md" aria-label="Memuat lomba">
+        <div className="stack-md" aria-label={words.loadingName}>
           <Skeleton variant="title" />
           <Skeleton variant="media" />
           <Skeleton variant="media" />
@@ -519,10 +545,10 @@ export const InstitutionCompetitionDetailShell = ({
         <EmptyState
           kind="not-found"
           titleIsPageHeading
-          title="Lomba tidak ditemukan"
-          description="Data lomba tidak dapat dimuat."
+          title={words.notFoundTitle}
+          description={words.notFoundDescription}
           action={{
-            label: "Kembali ke daftar",
+            label: words.backToList,
             href: `/institution/${institutionSlug}/competitions`,
           }}
         />
@@ -542,12 +568,13 @@ export const InstitutionCompetitionDetailShell = ({
   // Every reason the server would refuse a publish, in the publish path's own order. The one
   // reason only this shell can see, a fee breakdown not yet agreed to, is shown beside the consent.
   const publishBlockers = publishIsBlockedByServer
-    ? publishReadiness.blockers.map(getPublishBlockerReason)
+    ? publishReadiness.blockers.map((code) => getPublishBlockerReason(code, language))
     : [];
   // The host check of this draft names the button and the sentence under it. A readiness the shell
   // could not refresh names none, so the control falls back to Terbitkan.
   const publishControl = describePublishControl(
     readinessIsKnown ? publishReadiness.hostCheck : undefined,
+    language,
   );
   const publishHostCheckNoteId =
     publishControl.note === null ? undefined : "publish-host-check-note";
@@ -557,7 +584,10 @@ export const InstitutionCompetitionDetailShell = ({
   // When no date was entered the public page falls back to one derived from the event end; show
   // the organizer the same value, marked as the estimate it is.
   const resolvedAnnouncement = resolveResultAnnouncement(competition);
-  const publicPath = `/competitions/${encodeURIComponent(institutionSlug)}/${encodeURIComponent(competition.slug)}`;
+  const publicPath = addressInLanguage(
+    language,
+    `/competitions/${encodeURIComponent(institutionSlug)}/${encodeURIComponent(competition.slug)}`,
+  );
   const publicUrl = `${window.location.origin}${publicPath}`;
   const participantsPath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competition.slug)}/participants`;
   const paymentsPath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competition.slug)}/payments`;
@@ -571,9 +601,9 @@ export const InstitutionCompetitionDetailShell = ({
   const copyPublicUrl = async () => {
     try {
       await navigator.clipboard.writeText(publicUrl);
-      addToast({ type: "success", message: "Tautan disalin ke papan klip." });
+      addToast({ type: "success", message: words.linkCopied });
     } catch {
-      addToast({ type: "error", message: "Gagal menyalin tautan. Coba lagi." });
+      addToast({ type: "error", message: words.linkCopyFailed });
     }
   };
 
@@ -593,29 +623,30 @@ export const InstitutionCompetitionDetailShell = ({
           : null,
       },
       nowIso,
+      language,
     );
   // A disabled Tarik says why in its i icon, and what to do instead. The server refuses the call on
   // the same condition, so the two never disagree.
   const withdrawBlockedReason = isFrozen
-    ? ORGANIZER_COMPETITION_FROZEN_MESSAGE
+    ? publishWords.frozenMessage
     : canWithdraw
       ? null
       : withdrawalClosesAt && new Date() >= new Date(withdrawalClosesAt)
-        ? "Pendaftaran sudah ditutup. Lomba tidak dapat ditarik lagi; gunakan keputusan minimum peserta yang tersedia."
-        : "Lomba sudah dimulai dan pesertanya sudah terdaftar. Menarik publikasi akan membatalkan pendaftaran mereka semua, jadi tombol ini terkunci. Untuk memperbaiki informasi yang keliru, ubah lewat halaman edit. Semua peserta akan diberi tahu.";
+        ? publishWords.closedBlocksUnpublish
+        : publishWords.startedBlocksUnpublish;
 
   // A frozen competition carries the public page's own status, so the organiser and the public
   // never read two different statuses for the same competition.
   const headerPill = isFrozen ? (
     <span className="status-badge" data-status="overdue">
-      {COMPETITION_UNDER_REVIEW_TITLE}
+      {words.underReviewPill}
     </span>
   ) : (
     <span
       className="status-badge"
       data-status={getCompetitionHeaderPillTone({ status: competition.status, isCancelled })}
     >
-      {isCancelled ? "Dibatalkan" : getCompetitionStatusLabel(competition.status)}
+      {isCancelled ? words.canceledPill : getCompetitionStatusLabel(competition.status, language)}
     </span>
   );
 
@@ -626,34 +657,40 @@ export const InstitutionCompetitionDetailShell = ({
         title={competition.title}
         mark={headerPill}
         backHref={`/institution/${institutionSlug}/competitions`}
-        backName="Lomba"
+        backName={words.listName}
+        language={language}
       />
 
       {isFrozen ? (
-        <Feedback tone="warning" lead={ORGANIZER_FREEZE_BANNER_TITLE}>
+        <Feedback tone="warning" lead={publishWords.freezeBannerTitle}>
           <p>
-            {ORGANIZER_FREEZE_BANNER_BODY}
+            {publishWords.freezeBannerBody}
             {freezeNotice ? (
               <>
-                {" Staf memutuskan paling lambat "}
+                {` ${publishWords.staffDecidesBy} `}
                 <LocalDate value={freezeNotice.decisionDueAt} format="longDate" />
                 {"."}
               </>
             ) : null}
           </p>
-          {freezeNotice?.guidelineText ? (
+          {freezeNotice?.guidelineItem ? (
             <p>
-              <strong>Pedoman:</strong> {freezeNotice.guidelineText}
+              <strong>{publishWords.guidelineLead}</strong>{" "}
+              {competitionGuidelineTextIn(freezeNotice.guidelineItem, language)}
             </p>
           ) : null}
           {freezeNotice?.staffNote ? (
             <p>
-              <strong>Catatan staf:</strong> {freezeNotice.staffNote}
+              <strong>{publishWords.staffNoteLead}</strong> {freezeNotice.staffNote}
             </p>
           ) : null}
           <p>
-            <ButtonLink href="/panduan#pemeriksaan" variant="link" size="sm">
-              Apa yang terjadi selama pemeriksaan
+            <ButtonLink
+              href={addressInLanguage(language, "/panduan#pemeriksaan")}
+              variant="link"
+              size="sm"
+            >
+              {publishWords.duringCheckLink}
             </ButtonLink>
           </p>
         </Feedback>
@@ -670,21 +707,21 @@ export const InstitutionCompetitionDetailShell = ({
       {isWaitingForDateCheck ? (
         <Feedback
           tone="warning"
-          lead={DATE_CHECK_BANNER_TITLE}
+          lead={publishWords.dateCheckTitle}
           action={
             <Button type="button" loading={isShowingAgain} onClick={() => void requestShowAgain()}>
-              Tampilkan lagi
+              {publishWords.showAgainButton}
             </Button>
           }
         >
-          <p>{DATE_CHECK_BANNER_BODY}</p>
+          <p>{publishWords.dateCheckBody}</p>
         </Feedback>
       ) : null}
 
       {isPublished && !isCancelled ? (
         <div className="public-link-row">
           <div className="public-link-text">
-            <span className="record-meta">Tautan publik</span>
+            <span className="record-meta">{words.publicLinkLabel}</span>
             <span className="data-text public-link-url" title={publicUrl}>
               {publicUrl}
             </span>
@@ -692,7 +729,7 @@ export const InstitutionCompetitionDetailShell = ({
           <div className="public-link-actions">
             <IconButton
               icon="copy"
-              label="Salin tautan"
+              label={words.copyLinkName}
               variant="outline"
               onClick={copyPublicUrl}
             />
@@ -701,7 +738,7 @@ export const InstitutionCompetitionDetailShell = ({
               variant="link"
               leadingIcon={<Icon name="arrow-up-right" size="sm" />}
             >
-              Lihat halaman
+              {words.viewPageLink}
             </ButtonLink>
           </div>
         </div>
@@ -709,10 +746,10 @@ export const InstitutionCompetitionDetailShell = ({
 
       <section className="page-card" aria-labelledby="manage-linimasa-heading">
         <div className="page-card-head">
-          <h2 id="manage-linimasa-heading">Linimasa</h2>
+          <h2 id="manage-linimasa-heading">{words.timelineHeading}</h2>
           {competition.publishedAt ? (
             <p className="page-card-head-note">
-              Diterbitkan <LocalDate value={competition.publishedAt} format="shortDate" />
+              {words.publishedLead} <LocalDate value={competition.publishedAt} format="shortDate" />
             </p>
           ) : null}
           <div className="page-card-head-action">
@@ -720,7 +757,7 @@ export const InstitutionCompetitionDetailShell = ({
               href={editPath}
               icon="edit"
               variant="outline"
-              label="Ubah informasi lomba"
+              label={words.editName}
               className="panel-icon-button"
             />
           </div>
@@ -732,21 +769,22 @@ export const InstitutionCompetitionDetailShell = ({
             labelledBy="manage-linimasa-heading"
           />
         ) : (
-          <p className="muted-copy">Belum ada tanggal yang diisi.</p>
+          <p className="muted-copy">{words.noDates}</p>
         )}
       </section>
 
       {cabang.length > 1 ? (
         <section className="stack-md manage-cabang-group" aria-labelledby="manage-cabang-heading">
           <h2 id="manage-cabang-heading" className="section-title">
-            Cabang lomba
+            {words.branchesHeading}
           </h2>
           {isCancelled ? (
             <Feedback tone="error">
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
-              ) ?? "Lomba dibatalkan."}
+                language,
+              ) ?? words.canceled}
             </Feedback>
           ) : null}
           {cabang.map((card) => (
@@ -768,7 +806,8 @@ export const InstitutionCompetitionDetailShell = ({
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
-              ) ?? "Lomba dibatalkan."}
+                language,
+              ) ?? words.canceled}
             </Feedback>
           ) : null}
           <CabangDashboardCard
@@ -786,21 +825,20 @@ export const InstitutionCompetitionDetailShell = ({
       competition.minimumParticipantEntries >= 1 ? (
         <section className="page-card">
           <div className="page-card-head">
-            <h2>{getCompetitionParticipationStateLabel(participation.state)}</h2>
+            <h2>{getCompetitionParticipationStateLabel(participation.state, language)}</h2>
           </div>
           <p className="data-text">
-            {participation.participantEntryCount.toLocaleString("id-ID")} dari{" "}
-            {competition.minimumParticipantEntries.toLocaleString("id-ID")} pendaftaran
+            {entries.count(participation.participantEntryCount)}{" "}
+            {entries.ofMinimum(competition.minimumParticipantEntries)}
           </p>
-          <p className="form-help">
-            Satu peserta individu atau satu tim dihitung sebagai satu pendaftaran.
-          </p>
+          <p className="form-help">{entries.countingRule}</p>
           {isCancelled ? (
             <Feedback tone="error">
               {getCompetitionCancellationReasonLabel(
                 competition.cancellationReason,
                 cabang.length,
-              ) ?? "Lomba dibatalkan."}
+                language,
+              ) ?? words.canceled}
             </Feedback>
           ) : null}
           {participation.canCancel || participation.canConfirmProceed ? (
@@ -812,7 +850,7 @@ export const InstitutionCompetitionDetailShell = ({
                   aria-describedby={isFrozen ? "participation-frozen-reason" : undefined}
                   onClick={confirmProceedDespiteMinimum}
                 >
-                  Tetap jalankan
+                  {entries.proceedButton}
                 </Button>
               ) : null}
               {participation.canCancel ? (
@@ -823,14 +861,14 @@ export const InstitutionCompetitionDetailShell = ({
                   aria-describedby={isFrozen ? "participation-frozen-reason" : undefined}
                   onClick={confirmCancelForMinimum}
                 >
-                  Batalkan
+                  {entries.cancelCompetitionButton}
                 </Button>
               ) : null}
             </div>
           ) : null}
           {isFrozen && (participation.canCancel || participation.canConfirmProceed) ? (
             <p className="form-field-aside" id="participation-frozen-reason">
-              {ORGANIZER_COMPETITION_FROZEN_MESSAGE}
+              {publishWords.frozenMessage}
             </p>
           ) : null}
         </section>
@@ -838,7 +876,7 @@ export const InstitutionCompetitionDetailShell = ({
 
       <section className="page-card lifecycle-card">
         <div className="page-card-head">
-          <h2>Aksi status</h2>
+          <h2>{words.statusActionsHeading}</h2>
           {isPublished && !isCancelled ? (
             <div className="page-card-head-action">
               {withdrawBlockedReason ? (
@@ -851,7 +889,7 @@ export const InstitutionCompetitionDetailShell = ({
                 disabled={isSubmitting || !canWithdraw || isFrozen}
                 aria-describedby={withdrawBlockedReason ? "unpublish-blocked-reason" : undefined}
               >
-                Tarik
+                {publishWords.unpublishDialog.confirm}
               </Button>
             </div>
           ) : null}
@@ -882,7 +920,7 @@ export const InstitutionCompetitionDetailShell = ({
                 onClick={confirmDelete}
                 disabled={isSubmitting}
               >
-                Hapus
+                {words.deleteButton}
               </Button>
             </div>
           ) : null}
@@ -899,7 +937,7 @@ export const InstitutionCompetitionDetailShell = ({
             ) : null}
             {!publishIsBlockedByServer && feeConsentIsMissing ? (
               <p className="form-field-aside" id="publish-fee-consent-reason">
-                {FEE_CONSENT_REQUIRED_REASON}
+                {feeWords.consentRequired}
               </p>
             ) : null}
             {!publishIsBlockedByServer && publishControl.note !== null ? (

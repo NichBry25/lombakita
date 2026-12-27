@@ -18,15 +18,15 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { ORGANIZER_DOCUMENT_WORDS } from "@/lib/language/words/organizer-document-words";
 import {
-  DOCUMENT_REQUEST_STATUS_LABELS,
+  documentRequestStatusLabelsOf,
   documentRequestTone,
   type RegistrationDocumentDisplayStatus,
 } from "@/lib/registration-documents/request-status";
-import {
-  DOCUMENT_ASKING_PAUSED_NOTICE,
-  resolveDocumentRequestErrorMessage,
-} from "@/lib/registration-documents/document-request-error-copy";
+import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents/document-request-error-copy";
 import { formatFileSize } from "@/lib/text/format-file-size";
 import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
 
@@ -63,11 +63,7 @@ type PanelProps = {
 
 type TeamScope = "this_member" | "each_member" | "once_per_team";
 
-const TEAM_SCOPE_OPTIONS: Array<{ value: TeamScope; label: string }> = [
-  { value: "this_member", label: "Anggota ini saja" },
-  { value: "each_member", label: "Setiap anggota tim" },
-  { value: "once_per_team", label: "Satu kali per tim" },
-];
+const TEAM_SCOPES: TeamScope[] = ["this_member", "each_member", "once_per_team"];
 
 // Default deadline offered on the create form and on a reopening rejection: seven days out, as a
 // datetime-local value.
@@ -100,6 +96,9 @@ export function OrganiserDocumentRequestPanel({
   const router = useRouter();
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const language = useLanguage();
+  const words = useWords(ORGANIZER_DOCUMENT_WORDS);
+  const documentStatusNames = documentRequestStatusLabelsOf(language);
 
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
@@ -116,7 +115,7 @@ export function OrganiserDocumentRequestPanel({
     if (creating) return;
 
     if (title.trim().length === 0) {
-      addToast({ type: "error", message: "Isi nama dokumen yang diminta." });
+      addToast({ type: "error", message: words.titleMissing });
       return;
     }
 
@@ -145,19 +144,20 @@ export function OrganiserDocumentRequestPanel({
           type: "error",
           message: resolveDocumentRequestErrorMessage(
             payload?.error?.code,
-            "Gagal mengirim permintaan. Coba lagi.",
+            words.sendFailed,
+            language,
           ),
         });
         return;
       }
 
-      addToast({ type: "success", message: "Permintaan dokumen terkirim." });
+      addToast({ type: "success", message: words.panel.requestSent });
       setTitle("");
       setInstructions("");
       setDueAt(defaultDeadlineValue());
       router.refresh();
     } catch {
-      addToast({ type: "error", message: "Gagal mengirim permintaan karena gangguan koneksi." });
+      addToast({ type: "error", message: words.sendConnectionFailed });
     } finally {
       setCreating(false);
     }
@@ -186,7 +186,8 @@ export function OrganiserDocumentRequestPanel({
           ok: false,
           message: resolveDocumentRequestErrorMessage(
             payload?.error?.code,
-            "Tindakan gagal. Muat ulang halaman lalu coba lagi.",
+            words.panel.actionFailed,
+            language,
           ),
         };
       }
@@ -195,7 +196,7 @@ export function OrganiserDocumentRequestPanel({
       router.refresh();
       return { ok: true };
     } catch {
-      return { ok: false, message: "Tindakan gagal karena gangguan koneksi." };
+      return { ok: false, message: words.panel.actionConnectionFailed };
     }
   };
 
@@ -222,7 +223,7 @@ export function OrganiserDocumentRequestPanel({
       );
 
       if (!response.ok) {
-        const message = await failureMessageFrom(response, "Gagal membuka dokumen. Coba lagi.");
+        const message = await failureMessageFrom(response, words.panel.openFailed, language);
         addToast({ type: "error", message });
         return;
       }
@@ -230,7 +231,7 @@ export function OrganiserDocumentRequestPanel({
       const { url } = (await response.json()) as { url: string };
       window.open(url, "_blank", "noopener,noreferrer");
     } catch {
-      addToast({ type: "error", message: "Gagal membuka dokumen karena gangguan koneksi." });
+      addToast({ type: "error", message: words.panel.openConnectionFailed });
     }
   };
 
@@ -238,22 +239,25 @@ export function OrganiserDocumentRequestPanel({
   // and legible may still be refused. The form owns its fields and the pop-up footer submits it.
   const confirmReject = (request: OrganiserDocumentRequest) => {
     openModal({
-      title: "Tolak dokumen ini?",
+      title: words.rejectDialog.title,
       wide: true,
       formId: rejectFormId(request.id),
       body: (
         <RejectForm
           request={request}
-          onSubmit={(body) => sendRequestPatch(request.id, body, "Dokumen ditolak.")}
+          onSubmit={(body) => sendRequestPatch(request.id, body, words.panel.rejected)}
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Tolak dokumen", variant: "primary" }],
+      actions: [
+        { label: words.rejectDialog.cancel },
+        { label: words.rejectDialog.confirm, variant: "primary" },
+      ],
     });
   };
 
   const confirmExtend = (request: OrganiserDocumentRequest) => {
     openModal({
-      title: "Perpanjang tenggat?",
+      title: words.extendDialog.title,
       wide: true,
       formId: EXTEND_FORM_ID,
       body: (
@@ -262,27 +266,30 @@ export function OrganiserDocumentRequestPanel({
             sendRequestPatch(
               request.id,
               { action: "extend", dueAt: dueAtIso },
-              "Tenggat diperpanjang.",
+              words.panel.extended,
             )
           }
         />
       ),
-      actions: [{ label: "Batal" }, { label: "Perpanjang", variant: "primary" }],
+      actions: [
+        { label: words.extendDialog.cancel },
+        { label: words.extendDialog.confirm, variant: "primary" },
+      ],
     });
   };
 
   const confirmCancel = (request: OrganiserDocumentRequest) => {
     openModal({
-      title: "Tarik permintaan ini?",
-      body: `Permintaan "${request.title}" akan ditarik. Peserta tidak perlu lagi mengunggah dokumen.`,
+      title: words.withdrawDialog.title,
+      body: words.withdrawDialog.body(request.title),
       alert: true,
       actions: [
-        { label: "Batal" },
+        { label: words.withdrawDialog.keep },
         {
-          label: "Tarik Permintaan",
+          label: words.panel.withdrawButton,
           variant: "primary",
           tone: "danger",
-          onClick: () => sendRequestPatch(request.id, { action: "cancel" }, "Permintaan ditarik."),
+          onClick: () => sendRequestPatch(request.id, { action: "cancel" }, words.panel.withdrawn),
         },
       ],
     });
@@ -291,12 +298,9 @@ export function OrganiserDocumentRequestPanel({
   return (
     <section className="page-card">
       <div className="page-card-head">
-        <h2>Verifikasi dokumen</h2>
+        <h2>{words.panel.heading}</h2>
       </div>
-      <p className="muted-copy">
-        Minta bukti kelayakan dari peserta ini. Permintaan tidak menghentikan pendaftaran, karya,
-        atau hasil mereka.
-      </p>
+      <p className="muted-copy">{words.panel.intro}</p>
 
       {requests.length > 0 ? (
         <ul className="document-request-rows">
@@ -314,28 +318,27 @@ export function OrganiserDocumentRequestPanel({
                       now: new Date(),
                     })}
                   >
-                    {DOCUMENT_REQUEST_STATUS_LABELS[request.displayStatus]}
+                    {documentStatusNames[request.displayStatus]}
                   </span>
                 </div>
 
                 <span className="record-meta">
-                  Tenggat{" "}
+                  {words.deadlineLabel}{" "}
                   <span className="data-text">
                     <LocalDate value={request.dueAt} format="shortDateTime" />
                   </span>
-                  {request.isLate ? " · Diunggah terlambat" : ""}
-                  {request.revisionCount > 0 ? ` · Penolakan ke-${request.revisionCount}` : ""}
+                  {request.isLate ? ` · ${words.panel.uploadedLate}` : ""}
+                  {request.revisionCount > 0
+                    ? ` · ${words.panel.rejectionNumber(request.revisionCount)}`
+                    : ""}
                 </span>
 
                 {request.reviewNote ? (
-                  <span className="record-meta">Catatan: {request.reviewNote}</span>
+                  <span className="record-meta">{words.panel.note(request.reviewNote)}</span>
                 ) : null}
 
                 {request.isOverdue ? (
-                  <Feedback tone="warning">
-                    Tenggat lewat tanpa unggahan. Anda dapat menolak, memperpanjang tenggat, atau
-                    membiarkannya.
-                  </Feedback>
+                  <Feedback tone="warning">{words.panel.overdue}</Feedback>
                 ) : null}
 
                 {request.files.length > 0 ? (
@@ -354,26 +357,26 @@ export function OrganiserDocumentRequestPanel({
                               type="button"
                               variant="link"
                               size="sm"
-                              aria-label={`Lihat ${file.originalFileName}`}
+                              aria-label={words.panel.viewFileName(file.originalFileName)}
                               leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
                               onClick={() => void openFile(request.id, file.id, "inline")}
                             >
-                              Lihat
+                              {words.panel.viewButton}
                             </Button>
                             <Button
                               type="button"
                               variant="link"
                               size="sm"
-                              aria-label={`Unduh ${file.originalFileName}`}
+                              aria-label={words.panel.downloadFileName(file.originalFileName)}
                               leadingIcon={<Icon name="download" size="sm" aria-hidden="true" />}
                               onClick={() => void openFile(request.id, file.id, "attachment")}
                             >
-                              Unduh
+                              {words.panel.downloadButton}
                             </Button>
                             <span className="record-meta">
                               {formatFileSize(file.fileSizeBytes)}
                               {file.uploaderName !== null
-                                ? ` · Diunggah oleh ${file.uploaderName}`
+                                ? ` · ${words.panel.uploadedBy(file.uploaderName)}`
                                 : null}
                             </span>
                           </div>
@@ -393,26 +396,26 @@ export function OrganiserDocumentRequestPanel({
                         void patchRequest(
                           request.id,
                           { action: "review", verdict: "accept" },
-                          "Dokumen diterima.",
+                          words.panel.accepted,
                         )
                       }
                     >
-                      Terima
+                      {words.panel.acceptButton}
                     </Button>
                     <Button type="button" variant="outline" onClick={() => confirmReject(request)}>
-                      Tolak
+                      {words.panel.rejectButton}
                     </Button>
                     <Button type="button" variant="outline" onClick={() => confirmExtend(request)}>
-                      Perpanjang
+                      {words.panel.extendButton}
                     </Button>
                     <Button
                       type="button"
                       variant="outline"
                       tone="danger"
-                      aria-label={`Tarik Permintaan ${request.title}`}
+                      aria-label={words.panel.withdrawName(request.title)}
                       onClick={() => confirmCancel(request)}
                     >
-                      Tarik Permintaan
+                      {words.panel.withdrawButton}
                     </Button>
                   </SideScrollRow>
                 ) : null}
@@ -423,12 +426,12 @@ export function OrganiserDocumentRequestPanel({
       ) : null}
 
       {askingPausedUntilStart ? (
-        <Feedback tone="info">{DOCUMENT_ASKING_PAUSED_NOTICE}</Feedback>
+        <Feedback tone="info">{words.askingPaused}</Feedback>
       ) : (
         <form className="document-request-form" data-layout="single" onSubmit={createRequest}>
           <div className="form-field">
             <FormLabel htmlFor="document-request-title" required>
-              Dokumen yang diminta
+              {words.titleLabel}
             </FormLabel>
             <FormInput
               id="document-request-title"
@@ -436,16 +439,16 @@ export function OrganiserDocumentRequestPanel({
               onChange={(event) => setTitle(event.target.value)}
               maxLength={160}
               required
-              placeholder="Kartu pelajar"
+              placeholder={words.titlePlaceholder}
             />
           </div>
 
           <div className="form-field">
             <span className="form-label-row">
               <FormLabel htmlFor="document-request-instructions" optional>
-                Petunjuk
+                {words.instructionsLabel}
               </FormLabel>
-              <InfoHint text="Jelaskan apa yang dianggap sah. Peserta melihat teks ini apa adanya." />
+              <InfoHint text={words.panel.instructionsHint} />
             </span>
             <FormTextarea
               id="document-request-instructions"
@@ -453,16 +456,16 @@ export function OrganiserDocumentRequestPanel({
               value={instructions}
               onChange={(event) => setInstructions(event.target.value)}
               maxLength={2000}
-              placeholder="Pastikan nama dan nama sekolah terbaca jelas."
+              placeholder={words.instructionsPlaceholder}
             />
           </div>
 
           <div className="form-field">
             <span className="form-label-row">
               <FormLabel htmlFor="document-request-due" required>
-                Tenggat
+                {words.deadlineLabel}
               </FormLabel>
-              <InfoHint text="Tenggat yang lewat tanpa unggahan ditandai sebagai tidak dipenuhi. Tidak ada tindakan otomatis." />
+              <InfoHint text={words.deadlineHint} />
             </span>
             <FormInput
               id="document-request-due"
@@ -475,12 +478,14 @@ export function OrganiserDocumentRequestPanel({
 
           {isTeam ? (
             <div className="form-field">
-              <FormLabel htmlFor="document-request-team-scope">Diminta dari</FormLabel>
+              <FormLabel htmlFor="document-request-team-scope">
+                {words.panel.teamScopeLabel}
+              </FormLabel>
               <SelectField
                 id="document-request-team-scope"
-                label="Diminta dari"
+                label={words.panel.teamScopeLabel}
                 value={teamScope}
-                options={TEAM_SCOPE_OPTIONS}
+                options={TEAM_SCOPES.map((value) => ({ value, label: words.teamScopes[value] }))}
                 onChange={(value) => setTeamScope(value as TeamScope)}
               />
             </div>
@@ -488,7 +493,7 @@ export function OrganiserDocumentRequestPanel({
 
           <div className="card-actions">
             <Button type="submit" loading={creating}>
-              Minta
+              {words.askButton}
             </Button>
           </div>
         </form>
@@ -500,9 +505,6 @@ export function OrganiserDocumentRequestPanel({
 const rejectFormId = (requestId: string) => `reject-document-form-${requestId}`;
 
 const EXTEND_FORM_ID = "extend-document-deadline-form";
-
-const REJECT_NOTE_REQUIRED_MESSAGE = "Alasan penolakan wajib diisi.";
-const DEADLINE_REQUIRED_MESSAGE = "Tenggat wajib diisi.";
 
 // An empty or half-typed datetime-local value is an invalid date, and toISOString throws on one.
 const toIsoDeadlineOrNull = (localValue: string): string | null => {
@@ -519,6 +521,7 @@ function RejectForm({
   onSubmit: (body: Record<string, unknown>) => Promise<ModalOutcome>;
 }) {
   const runModalTask = useModalTask();
+  const words = useWords(ORGANIZER_DOCUMENT_WORDS);
   const [note, setNote] = useState("");
   const [allowReupload, setAllowReupload] = useState(true);
   const [dueAt, setDueAt] = useState(defaultDeadlineValue);
@@ -544,12 +547,10 @@ function RejectForm({
 
   return (
     <form id={rejectFormId(request.id)} className="auth-form" noValidate onSubmit={submit}>
-      <p className="muted-copy">
-        Alasan ini ditampilkan kepada peserta sebagai isi halaman, bukan notifikasi sesaat.
-      </p>
+      <p className="muted-copy">{words.rejectDialog.intro}</p>
       <div className="form-field">
         <FormLabel htmlFor={`reject-note-${request.id}`} required>
-          Alasan penolakan
+          {words.rejectDialog.reasonLabel}
         </FormLabel>
         <FormTextareaWithLimit
           id={`reject-note-${request.id}`}
@@ -557,7 +558,7 @@ function RejectForm({
           value={note}
           onChange={(event) => setNote(event.target.value)}
           maxLength={2000}
-          error={hasTriedToSubmit && noteIsInvalid ? REJECT_NOTE_REQUIRED_MESSAGE : undefined}
+          error={hasTriedToSubmit && noteIsInvalid ? words.rejectDialog.reasonMissing : undefined}
           required
         />
       </div>
@@ -568,18 +569,15 @@ function RejectForm({
           checked={allowReupload}
           onChange={(event) => setAllowReupload(event.target.checked)}
         >
-          Izinkan unggah ulang
+          {words.rejectDialog.allowReupload}
         </CheckboxField>
-        <p className="form-help">
-          Sebagian besar penolakan hanya soal foto yang tidak terbaca. Hilangkan centang ini bila
-          permintaan harus ditutup permanen.
-        </p>
+        <p className="form-help">{words.rejectDialog.reuploadHelp}</p>
       </div>
 
       {allowReupload ? (
         <div className="form-field">
           <FormLabel htmlFor={`reject-due-${request.id}`} required>
-            Tenggat baru
+            {words.newDeadlineLabel}
           </FormLabel>
           <FormInput
             id={`reject-due-${request.id}`}
@@ -593,7 +591,7 @@ function RejectForm({
             required
           />
           {hasTriedToSubmit && deadlineIsInvalid ? (
-            <FormError id={`reject-due-error-${request.id}`}>{DEADLINE_REQUIRED_MESSAGE}</FormError>
+            <FormError id={`reject-due-error-${request.id}`}>{words.deadlineMissing}</FormError>
           ) : null}
         </div>
       ) : null}
@@ -603,6 +601,7 @@ function RejectForm({
 
 function DeadlineForm({ onSubmit }: { onSubmit: (dueAtIso: string) => Promise<ModalOutcome> }) {
   const runModalTask = useModalTask();
+  const words = useWords(ORGANIZER_DOCUMENT_WORDS);
   const [dueAt, setDueAt] = useState(defaultDeadlineValue);
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const dueAtIso = toIsoDeadlineOrNull(dueAt);
@@ -619,7 +618,7 @@ function DeadlineForm({ onSubmit }: { onSubmit: (dueAtIso: string) => Promise<Mo
     <form id={EXTEND_FORM_ID} className="auth-form" noValidate onSubmit={submit}>
       <div className="form-field">
         <FormLabel htmlFor="extend-due" required>
-          Tenggat baru
+          {words.newDeadlineLabel}
         </FormLabel>
         <FormInput
           id="extend-due"
@@ -631,7 +630,7 @@ function DeadlineForm({ onSubmit }: { onSubmit: (dueAtIso: string) => Promise<Mo
           required
         />
         {showsDeadlineError ? (
-          <FormError id="extend-due-error">{DEADLINE_REQUIRED_MESSAGE}</FormError>
+          <FormError id="extend-due-error">{words.deadlineMissing}</FormError>
         ) : null}
       </div>
     </form>

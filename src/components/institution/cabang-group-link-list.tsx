@@ -1,5 +1,6 @@
 "use client";
 
+import { useWords } from "@/components/language/use-words";
 import { FormField, FormInputWithLimit, FormLabel, IconButton } from "@/components/ui";
 import type { HostedGroupLinkValues } from "@/components/institution/competition-cabang-values";
 import {
@@ -13,6 +14,7 @@ import {
   MAX_GROUP_LINK_DESCRIPTION_LENGTH,
   MAX_GROUP_LINKS_PER_CABANG,
 } from "@/lib/competitions/group-links";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { categoryFieldKey, groupLinkFieldKey } from "@/lib/reposts/repost-field-labels";
 
 type GroupLinkListProps = {
@@ -27,6 +29,7 @@ const emptyGroupLink = (): HostedGroupLinkValues => ({ url: "", description: "" 
 
 /** The group links of one cabang: the + at the top right, then one row per link with its bin. */
 export function GroupLinkList({ position, labelId, links, errors, onChange }: GroupLinkListProps) {
+  const words = useWords(COMPETITION_FIELD_WORDS).groupLinks;
   const setLink = (index: number, patch: Partial<HostedGroupLinkValues>) => {
     onChange(links.map((link, at) => (at === index ? { ...link, ...patch } : link)));
   };
@@ -41,7 +44,7 @@ export function GroupLinkList({ position, labelId, links, errors, onChange }: Gr
             type="button"
             variant="outline"
             icon="plus"
-            label="Tambah tautan grup"
+            label={words.addName}
             onClick={() => onChange([...links, emptyGroupLink()])}
           />
         </div>
@@ -53,7 +56,7 @@ export function GroupLinkList({ position, labelId, links, errors, onChange }: Gr
             <RepostTextField
               errorKey={groupLinkFieldKey(position, index, "url")}
               errors={errors}
-              label={`Tautan grup ${index + 1}`}
+              label={words.linkLabel(index + 1)}
               value={link.url}
               onChange={(url) => setLink(index, { url })}
               type="url"
@@ -62,13 +65,13 @@ export function GroupLinkList({ position, labelId, links, errors, onChange }: Gr
             />
             <FormField>
               <FormLabel htmlFor={fieldIdOf(descriptionKey)} optional>
-                {`Keterangan ${index + 1}`}
+                {words.noteLabel(index + 1)}
               </FormLabel>
               <FormInputWithLimit
                 id={fieldIdOf(descriptionKey)}
                 value={link.description}
                 maxLength={MAX_GROUP_LINK_DESCRIPTION_LENGTH}
-                placeholder="Contoh: Grup WhatsApp peserta"
+                placeholder={words.notePlaceholder}
                 onChange={(event) => setLink(index, { description: event.target.value })}
                 aria-invalid={errors[descriptionKey] ? true : undefined}
                 aria-describedby={describedByOf(descriptionKey, errors)}
@@ -79,7 +82,7 @@ export function GroupLinkList({ position, labelId, links, errors, onChange }: Gr
               type="button"
               variant="outline"
               icon="trash"
-              label={`Hapus tautan grup ${index + 1}`}
+              label={words.removeName(index + 1)}
               onClick={() => removeLink(index)}
             />
           </div>

@@ -103,7 +103,7 @@ const wordScheduledNotice = async (
   institutionId: string,
   institution: Institution,
 ): Promise<NoticeWords | null> => {
-  const start = formatFeeRuleStart(rule.effectiveFrom);
+  const start = formatFeeRuleStart(rule.effectiveFrom, "id");
   const previous = await resolveFeeRule(institutionId, instantBefore(rule.effectiveFrom));
   const lombas = await listOpenPaidLombas(institutionId, rule.effectiveFrom);
   const firstLomba = lombas[0];
@@ -111,8 +111,8 @@ const wordScheduledNotice = async (
 
   const titles = lombas.map((lomba) => lomba.title).join(", ");
   const sentences = [
-    ...(previous === null ? [] : [`Biaya saat ini ${describeFeeTerms(previous)}.`]),
-    `Biaya baru ${describeFeeTerms(rule)}.`,
+    ...(previous === null ? [] : [`Biaya saat ini ${describeFeeTerms(previous, "id")}.`]),
+    `Biaya baru ${describeFeeTerms(rule, "id")}.`,
     `Setujui sebelum ${start} agar pendaftaran berbayar tetap dibuka.`,
     `Persetujuan berlaku untuk semua lomba ${institution.displayName}.`,
     `Lomba yang terdampak: ${titles}.`,
@@ -132,9 +132,9 @@ const wordCancelledNotice = async (
   institutionId: string,
   institution: Institution,
 ): Promise<NoticeWords> => {
-  const start = formatFeeRuleStart(rule.effectiveFrom);
+  const start = formatFeeRuleStart(rule.effectiveFrom, "id");
   const current = await resolveFeeRule(institutionId, rule.effectiveFrom);
-  const stays = current === null ? "" : ` Biaya tetap ${describeFeeTerms(current)}.`;
+  const stays = current === null ? "" : ` Biaya tetap ${describeFeeTerms(current, "id")}.`;
 
   return {
     title: "Perubahan biaya layanan Lombakita dibatalkan",

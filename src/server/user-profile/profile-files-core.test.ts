@@ -11,32 +11,45 @@ import {
 
 describe("parseUploadRequest", () => {
   it("accepts an allowed mime type per kind", () => {
-    expect(parseUploadRequest("avatar", { fileName: "me.png", mimeType: "image/png" })).toEqual({
+    expect(
+      parseUploadRequest("avatar", { fileName: "me.png", mimeType: "image/png", sizeBytes: 1024 }),
+    ).toEqual({
       fileName: "me.png",
       mimeType: "image/png",
+      sizeBytes: 1024,
     });
     expect(
-      parseUploadRequest("resume", { fileName: "cv.pdf", mimeType: "application/pdf" }).mimeType,
+      parseUploadRequest("resume", {
+        fileName: "cv.pdf",
+        mimeType: "application/pdf",
+        sizeBytes: 1024,
+      }).mimeType,
     ).toBe("application/pdf");
   });
 
   it("rejects a disallowed mime type", () => {
     expect(() =>
-      parseUploadRequest("resume", { fileName: "cv.png", mimeType: "image/png" }),
+      parseUploadRequest("resume", { fileName: "cv.png", mimeType: "image/png", sizeBytes: 1024 }),
     ).toThrow(ProfileFileError);
     expect(() =>
-      parseUploadRequest("avatar", { fileName: "x.gif", mimeType: "image/gif" }),
+      parseUploadRequest("avatar", { fileName: "x.gif", mimeType: "image/gif", sizeBytes: 1024 }),
     ).toThrow(ProfileFileError);
   });
 
   it("requires a fileName", () => {
-    expect(() => parseUploadRequest("avatar", { mimeType: "image/png" })).toThrow(ProfileFileError);
+    expect(() => parseUploadRequest("avatar", { mimeType: "image/png", sizeBytes: 1024 })).toThrow(
+      ProfileFileError,
+    );
   });
 
   it("accepts the same image types for a banner as for an avatar", () => {
     expect(PROFILE_FILE_RULES.banner.mimeTypes).toEqual(PROFILE_FILE_RULES.avatar.mimeTypes);
     expect(
-      parseUploadRequest("banner", { fileName: "cover.webp", mimeType: "image/webp" }).mimeType,
+      parseUploadRequest("banner", {
+        fileName: "cover.webp",
+        mimeType: "image/webp",
+        sizeBytes: 1024,
+      }).mimeType,
     ).toBe("image/webp");
   });
 
@@ -99,14 +112,19 @@ describe("the resume rule", () => {
   it("accepts a PDF and a .docx, up to 10 MB", () => {
     expect(PROFILE_FILE_RULES.resume.mimeTypes).toEqual(["application/pdf", DOCX]);
     expect(PROFILE_FILE_RULES.resume.maxBytes).toBe(10 * 1024 * 1024);
-    expect(parseUploadRequest("resume", { fileName: "cv.docx", mimeType: DOCX }).mimeType).toBe(
-      DOCX,
-    );
+    expect(
+      parseUploadRequest("resume", { fileName: "cv.docx", mimeType: DOCX, sizeBytes: 1024 })
+        .mimeType,
+    ).toBe(DOCX);
   });
 
   it("refuses a .doc by type and by name with the re-save message", () => {
     const byType = () =>
-      parseUploadRequest("resume", { fileName: "cv.doc", mimeType: "application/msword" });
+      parseUploadRequest("resume", {
+        fileName: "cv.doc",
+        mimeType: "application/msword",
+        sizeBytes: 1024,
+      });
     const byName = () =>
       parseFileMetadata("resume", {
         fileKey: "resumes/u1/a",
@@ -128,7 +146,11 @@ describe("the resume rule", () => {
 
   it("does not apply the .doc refusal to other kinds", () => {
     expect(() =>
-      parseUploadRequest("certification", { fileName: "x.doc", mimeType: "application/msword" }),
+      parseUploadRequest("certification", {
+        fileName: "x.doc",
+        mimeType: "application/msword",
+        sizeBytes: 1024,
+      }),
     ).toThrow("File type application/msword is not allowed for certification");
   });
 });

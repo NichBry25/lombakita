@@ -69,7 +69,7 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
       return {
         documentType: String(doc.documentType ?? ""),
         originalFileName: String(doc.originalFileName ?? ""),
-        fileSizeBytes: Number(doc.fileSizeBytes ?? 0),
+        fileSizeBytes: doc.fileSizeBytes,
         contentType: String(doc.contentType ?? ""),
       };
     });

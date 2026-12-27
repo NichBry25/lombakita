@@ -759,10 +759,7 @@ describe("sending a bukti transfer", () => {
   });
 
   it.each([
-    [
-      "manual_proof_file_size_invalid",
-      "Ukuran berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
-    ],
+    ["manual_proof_file_size_invalid", "Muat ulang halaman, lalu unggah berkas sekali lagi."],
     ["manual_proof_file_too_large", "Ukuran berkas melebihi 10 MB."],
   ])("names the refusal %s of the upload address", async (code, sentence) => {
     vi.stubGlobal(

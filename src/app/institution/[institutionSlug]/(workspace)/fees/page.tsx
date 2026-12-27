@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
@@ -21,19 +22,26 @@ import { describeFeeTerms, formatBasisPoints } from "@/lib/finance/fee-display";
 import { formatFeeRuleStartShort } from "@/lib/finance/fee-rule-start";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { SERVICE_FEE_WORDS, type ServiceFeeWords } from "@/lib/language/words/service-fee-words";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 type Props = { params: Promise<{ institutionSlug: string }> };
 
-const LINE_COLUMNS: readonly TableColumn[] = [
-  { key: "date", header: "Tanggal", kind: "date" },
-  { key: "competition", header: "Lomba", kind: "long" },
-  { key: "grossAmount", header: "Biaya pendaftaran", kind: "number" },
-  { key: "rate", header: "Tarif saat itu", kind: "number" },
-  { key: "fee", header: "Biaya layanan", kind: "number" },
+type StatementWords = ServiceFeeWords["statement"];
+
+const lineColumnsOf = (words: StatementWords): readonly TableColumn[] => [
+  { key: "date", header: words.dateColumn, kind: "date" },
+  { key: "competition", header: words.competitionColumn, kind: "long" },
+  { key: "grossAmount", header: words.registrationFeeColumn, kind: "number" },
+  { key: "rate", header: words.rateAtTheTimeColumn, kind: "number" },
+  { key: "fee", header: words.serviceFeeColumn, kind: "number" },
 ];
 
 // A correction carries a Koreksi chip after the competition and its reason on a muted line under it.
-const describeCompetition = (line: FeeStatementLine): ReactNode => {
+const describeCompetition = (line: FeeStatementLine, words: StatementWords): ReactNode => {
   const title = line.competitionTitle ?? "—";
   const isCorrection = line.entryType === "reversed";
   return (
@@ -42,7 +50,7 @@ const describeCompetition = (line: FeeStatementLine): ReactNode => {
         {title}
         {isCorrection ? (
           <span className="status-badge" data-status="neutral">
-            Koreksi
+            {words.correction}
           </span>
         ) : null}
       </span>
@@ -53,37 +61,38 @@ const describeCompetition = (line: FeeStatementLine): ReactNode => {
 
 // THE RATE AS IT STOOD ON THIS LINE, read from the accrual's own snapshot. Rendering today's rate
 // against a historical line would show a figure that was never charged.
-const describeRateAtThatTime = (line: FeeStatementLine): string => {
-  const rate = formatBasisPoints(line.feeBasisPoints);
+const describeRateAtThatTime = (line: FeeStatementLine, language: AppLanguage): string => {
+  const rate = formatBasisPoints(line.feeBasisPoints, language);
   if (line.feeFlatAmount <= 0) return rate;
-  return `${rate} + ${formatRupiah(line.feeFlatAmount, line.currency)}`;
+  return `${rate} + ${formatRupiah(line.feeFlatAmount, line.currency, language)}`;
 };
 
 // `Math.abs` because the stored amount on a `reversed` row is already negative. Formatting it
 // as-is under an explicit "−" prints the sign twice.
-const describeServiceFee = (line: FeeStatementLine): ReactNode => {
-  const amount = formatRupiah(Math.abs(line.amount), line.currency);
+const describeServiceFee = (line: FeeStatementLine, language: AppLanguage): ReactNode => {
+  const amount = formatRupiah(Math.abs(line.amount), line.currency, language);
   if (line.entryType !== "reversed") return <strong>{amount}</strong>;
   return <strong className="fee-line-correction">{`−${amount}`}</strong>;
 };
 
-const ACKNOWLEDGEMENT_COLUMNS: readonly TableColumn[] = [
-  { key: "name", header: "Nama", kind: "name", wide: true },
-  { key: "rate", header: "Tarif disetujui", kind: "number" },
-  { key: "fee", header: "Untuk biaya", kind: "number" },
-  { key: "approvedAt", header: "Disetujui", kind: "date" },
+const acknowledgementColumnsOf = (words: StatementWords): readonly TableColumn[] => [
+  { key: "name", header: words.nameColumn, kind: "name", wide: true },
+  { key: "rate", header: words.approvedRateColumn, kind: "number" },
+  { key: "fee", header: words.approvedForFeeColumn, kind: "number" },
+  { key: "approvedAt", header: words.approvedAtColumn, kind: "date" },
 ];
 
-const FEE_RULE_CONSENT_COLUMNS: readonly TableColumn[] = [
-  { key: "rate", header: "Tarif disetujui", kind: "number" },
-  { key: "from", header: "Berlaku mulai", kind: "date" },
-  { key: "approvedAt", header: "Disetujui", kind: "date" },
+const feeRuleConsentColumnsOf = (words: StatementWords): readonly TableColumn[] => [
+  { key: "rate", header: words.approvedRateColumn, kind: "number" },
+  { key: "from", header: words.appliesFromColumn, kind: "date" },
+  { key: "approvedAt", header: words.approvedAtColumn, kind: "date" },
 ];
 
-export const metadata = {
-  title: "Biaya layanan tercatat",
-  description: "Rincian biaya layanan Lombakita yang tercatat atas lembaga Anda.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const { title, description } = wordsIn(SERVICE_FEE_WORDS, language).statement;
+  return { title, description };
+}
 
 /**
  * What this institution owes Lombakita, and what it agreed to.
@@ -124,6 +133,9 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
   const institutionName = summary?.displayName || institutionSlug;
   const logoUrl = await resolveInstitutionMediaUrl(summary?.logoR2Key ?? null);
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(SERVICE_FEE_WORDS, language).statement;
+
   const statement = await loadInstitutionFeeStatement(institutionId, db);
   const currency = statement.currency ?? "IDR";
 
@@ -131,10 +143,10 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
     key: line.accrualId,
     cells: {
       date: <LocalDate value={line.recordedAt} format="shortDateTime" />,
-      competition: describeCompetition(line),
-      grossAmount: formatRupiah(line.grossAmount, line.currency),
-      rate: describeRateAtThatTime(line),
-      fee: describeServiceFee(line),
+      competition: describeCompetition(line, words),
+      grossAmount: formatRupiah(line.grossAmount, line.currency, language),
+      rate: describeRateAtThatTime(line, language),
+      fee: describeServiceFee(line, language),
     },
   }));
 
@@ -144,8 +156,8 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
     key: `${ack.competitionId}:${ack.acknowledgedAt.toISOString()}`,
     cells: {
       name: ack.competitionTitle,
-      rate: formatBasisPoints(ack.feeBasisPoints),
-      fee: formatRupiah(ack.feeAmount, ack.feeCurrency),
+      rate: formatBasisPoints(ack.feeBasisPoints, language),
+      fee: formatRupiah(ack.feeAmount, ack.feeCurrency, language),
       approvedAt: <LocalDate value={ack.acknowledgedAt} format="shortDateTime" />,
     },
   }));
@@ -154,16 +166,19 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
   const feeRuleConsentRows: TableRowData[] = feeRuleConsents.map((consent) => ({
     key: consent.feeRuleId,
     cells: {
-      rate: describeFeeTerms({
-        basisPoints: consent.feeBasisPoints,
-        flatAmount: consent.feeFlatAmount,
-        minimumFeeAmount: consent.minimumFeeAmount,
-        maximumFeeAmount: consent.maximumFeeAmount,
-        currency: consent.currency,
-      }),
+      rate: describeFeeTerms(
+        {
+          basisPoints: consent.feeBasisPoints,
+          flatAmount: consent.feeFlatAmount,
+          minimumFeeAmount: consent.minimumFeeAmount,
+          maximumFeeAmount: consent.maximumFeeAmount,
+          currency: consent.currency,
+        },
+        language,
+      ),
       from: (
         <time dateTime={consent.effectiveFrom.toISOString()}>
-          {formatFeeRuleStartShort(consent.effectiveFrom)}
+          {formatFeeRuleStartShort(consent.effectiveFrom, language)}
         </time>
       ),
       approvedAt: <LocalDate value={consent.consentedAt} format="shortDateTime" />,
@@ -176,51 +191,51 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
     <main className="page-shell app-page card-stack-page">
       <TileHeader
         tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={institutionName} />}
-        title="Biaya layanan tercatat"
-        backHref={`/institution/${institutionSlug}`}
+        title={words.title}
+        backHref={addressInLanguage(language, `/institution/${institutionSlug}`)}
+        language={language}
       />
 
-      <Feedback tone="info" lead="Biaya layanan tidak dipotong dari transfer peserta.">
-        Angka di bawah adalah catatan tagihan, bukan saldo yang kami simpan, dan belum ada penagihan
-        yang berjalan.
+      <Feedback tone="info" lead={words.notWithheldLead}>
+        {words.recordOnly}
       </Feedback>
 
       <section className="brand-band palm-block" aria-labelledby="fee-summary-heading">
-        <h2 id="fee-summary-heading">Ringkasan</h2>
+        <h2 id="fee-summary-heading">{words.summaryHeading}</h2>
         <dl className="stat-columns">
           <div>
-            <dt>Total tercatat</dt>
-            <dd>{formatRupiah(statement.accruedAmount, currency)}</dd>
+            <dt>{words.totalRecorded}</dt>
+            <dd>{formatRupiah(statement.accruedAmount, currency, language)}</dd>
           </div>
           {hasCorrections ? (
             <div>
-              <dt>Koreksi</dt>
-              <dd>−{formatRupiah(statement.reversedAmount, currency)}</dd>
+              <dt>{words.correction}</dt>
+              <dd>−{formatRupiah(statement.reversedAmount, currency, language)}</dd>
             </div>
           ) : null}
           <div className={hasCorrections ? "fee-summary-total" : undefined}>
-            <dt>Belum ditagihkan</dt>
-            <dd>{formatRupiah(statement.outstandingAmount, currency)}</dd>
+            <dt>{words.notBilledYet}</dt>
+            <dd>{formatRupiah(statement.outstandingAmount, currency, language)}</dd>
           </div>
         </dl>
       </section>
 
       <section className="ui-page-section">
         <div className="page-card-head">
-          <h2>Rincian</h2>
+          <h2>{words.linesHeading}</h2>
         </div>
         {statement.lines.length === 0 ? (
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada biaya layanan"
-            description="Tercatat saat Anda memverifikasi pembayaran peserta pertama."
+            title={words.noLinesTitle}
+            description={words.noLinesDescription}
           />
         ) : (
           <PagedTable
-            label="Rincian"
-            pagingLabel="Halaman rincian biaya layanan"
-            columns={LINE_COLUMNS}
+            label={words.linesHeading}
+            pagingLabel={words.linesPagingName}
+            columns={lineColumnsOf(words)}
             rows={lineRows}
           />
         )}
@@ -228,25 +243,22 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
 
       <section className="ui-page-section">
         <div className="page-card-head">
-          <h2>Persetujuan tarif</h2>
+          <h2>{words.rateApprovalsHeading}</h2>
         </div>
         {statement.acknowledgements.length === 0 ? (
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada persetujuan tarif"
-            description="Tercatat saat Anda mengaktifkan pendaftaran berbayar pada sebuah lomba."
+            title={words.noRateApprovalsTitle}
+            description={words.noRateApprovalsDescription}
           />
         ) : (
           <>
-            <p className="muted-copy">
-              Tarif yang Anda setujui sebelum mengaktifkan pendaftaran berbayar, tersimpan apa
-              adanya.
-            </p>
+            <p className="muted-copy">{words.rateApprovalsNote}</p>
             <PagedTable
-              label="Persetujuan tarif"
-              pagingLabel="Halaman persetujuan tarif"
-              columns={ACKNOWLEDGEMENT_COLUMNS}
+              label={words.rateApprovalsHeading}
+              pagingLabel={words.rateApprovalsPagingName}
+              columns={acknowledgementColumnsOf(words)}
               rows={acknowledgementRows}
             />
           </>
@@ -255,25 +267,22 @@ export default async function InstitutionFeeStatementPage({ params }: Props) {
 
       <section className="ui-page-section">
         <div className="page-card-head">
-          <h2>Persetujuan biaya layanan</h2>
+          <h2>{words.feeApprovalsHeading}</h2>
         </div>
         {feeRuleConsents.length === 0 ? (
           <EmptyState
             kind="nothing-yet"
             size="compact"
-            title="Belum ada persetujuan biaya layanan"
-            description="Tercatat saat Anda menyetujui perubahan biaya layanan Lombakita."
+            title={words.noFeeApprovalsTitle}
+            description={words.noFeeApprovalsDescription}
           />
         ) : (
           <>
-            <p className="muted-copy">
-              Biaya layanan baru yang Anda setujui untuk semua lomba lembaga Anda, tersimpan apa
-              adanya.
-            </p>
+            <p className="muted-copy">{words.feeApprovalsNote}</p>
             <PagedTable
-              label="Persetujuan biaya layanan"
-              pagingLabel="Halaman persetujuan biaya layanan"
-              columns={FEE_RULE_CONSENT_COLUMNS}
+              label={words.feeApprovalsHeading}
+              pagingLabel={words.feeApprovalsPagingName}
+              columns={feeRuleConsentColumnsOf(words)}
               rows={feeRuleConsentRows}
             />
           </>

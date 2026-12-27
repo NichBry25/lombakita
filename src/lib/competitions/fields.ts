@@ -1,26 +1,13 @@
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 
-const COMPETITION_FIELD_LABELS: Record<string, string> = {
-  title: "Judul",
-  slug: "Slug",
-  description: "Deskripsi",
-  topics: "Topik",
-  mode: "Format peserta (mode)",
-  location: "Lokasi",
-  locationCity: "Kota",
-  minTeamSize: "Minimum anggota tim",
-  maxTeamSize: "Maksimum anggota tim",
-  registrationStartAt: "Pendaftaran mulai",
-  registrationEndAt: "Pendaftaran berakhir",
-  eventStartAt: "Acara mulai",
-  eventEndAt: "Acara berakhir",
-  resultAnnouncementAt: "Pengumuman hasil",
-  minimumParticipantEntries: "Minimum peserta",
-  feeAmount: "Biaya",
-  feeCurrency: "Mata uang biaya",
-  allowCancellation: "Pembatalan oleh peserta",
-  cancellationCutoffDays: "Batas pembatalan",
+export const competitionFieldLabelIn = (field: string, language: AppLanguage): string => {
+  const labels: Record<string, string> = wordsIn(COMPETITION_FIELD_WORDS, language).competition;
+  return labels[field] ?? formatDisplayToken(field);
 };
 
+// Takes no language, so it can be handed to `map` as it stands.
 export const getCompetitionFieldLabel = (field: string): string =>
-  COMPETITION_FIELD_LABELS[field] ?? formatDisplayToken(field);
+  competitionFieldLabelIn(field, "id");

@@ -47,10 +47,10 @@ const dashboardTasksFor = async (tx: Database, build: BuildHost) => {
   await announceResultsYesterday(tx, world);
   const dashboard = await readHostDashboard(host.userId, tx);
   const now = new Date();
-  const tasks = hostTasksOf(dashboard, { state: "trusted" }, now).filter(
+  const tasks = hostTasksOf(dashboard, { state: "trusted" }, now, "id").filter(
     (task) => task.subject === world.competition.title,
   );
-  const row = lombaRowsOf(dashboard, now).find((lomba) => lomba.id === world.competition.id);
+  const row = lombaRowsOf(dashboard, now, "id").find((lomba) => lomba.id === world.competition.id);
   return { tasks: tasks.map((task) => task.kind), activity: row?.activity?.label };
 };
 

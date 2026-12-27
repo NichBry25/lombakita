@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  PAYMENT_LEDGER_STATUS_LABELS,
   PAYMENT_STATUS_TONES,
   derivePaymentDisplayStatus,
   formatCurrencyCode,
@@ -8,6 +7,9 @@ import {
   paymentStatusLabelsOf,
   type PaymentDisplayStatus,
 } from "@/lib/finance/payment-display";
+import { PAYMENT_DISPUTE_WORDS } from "@/lib/language/words/payment-dispute-words";
+
+const PAYMENT_LEDGER_STATUS_LABELS = PAYMENT_DISPUTE_WORDS.id.ledgerStatuses;
 
 const withProof = (
   status: "pending_review" | "verified" | "rejected" | "voided",

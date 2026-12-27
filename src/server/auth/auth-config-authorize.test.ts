@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // Step 6.5c — the credentials authorize() maps the service's account_suspended status to a thrown
 // ACCOUNT_SUSPENDED signal. next-auth v4 (core/routes/callback.js) redirects credentials authorize
@@ -30,6 +30,7 @@ vi.mock("@/config/env.server", () => ({
     databaseUrl: "postgresql://local",
     authSecret: "secret",
     authUrl: "http://localhost:3000",
+    redisUrl: "redis://localhost:6379",
   },
 }));
 vi.mock("@/lib/logger", () => ({ logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() } }));
@@ -42,11 +43,18 @@ vi.mock("@/server/auth/credentials-auth", () => ({
 // Mocked so tests can drive the over-limit branch and assert record-on-fail / clear-on-success.
 const { isFailedAttemptLimitedMock, recordFailedAttemptMock, clearFailedAttemptsMock } = vi.hoisted(
   () => ({
-    isFailedAttemptLimitedMock: vi.fn(async () => false as boolean),
-    recordFailedAttemptMock: vi.fn(async () => undefined),
-    clearFailedAttemptsMock: vi.fn(async () => undefined),
+    isFailedAttemptLimitedMock: vi.fn<
+      (params: { key: string; limit: number; windowSeconds: number }) => Promise<boolean>
+    >(async () => false),
+    recordFailedAttemptMock: vi.fn<
+      (params: { key: string; windowSeconds: number }) => Promise<void>
+    >(async () => undefined),
+    clearFailedAttemptsMock: vi.fn<(key: string) => Promise<void>>(async () => undefined),
   }),
 );
+const { getRedisClientMock } = vi.hoisted(() => ({ getRedisClientMock: vi.fn() }));
+vi.mock("@/server/redis/client", () => ({ getRedisClient: getRedisClientMock }));
+vi.mock("@sentry/nextjs", () => ({ captureException: vi.fn() }));
 vi.mock("@/server/redis/rate-limit", () => ({
   isFailedAttemptLimited: isFailedAttemptLimitedMock,
   recordFailedAttempt: recordFailedAttemptMock,
@@ -166,6 +174,7 @@ describe("credentials authorize — failed-attempt rate limit (Step 6.5-HARDENIN
     expect(isFailedAttemptLimitedMock).toHaveBeenCalledWith({
       key: "rl:login-fail:203.0.113.9:user@example.com",
       limit: 5,
+      windowSeconds: 900,
     });
     expect(recordFailedAttemptMock).toHaveBeenCalledWith({
       key: "rl:login-fail:203.0.113.9:user@example.com",
@@ -216,6 +225,130 @@ describe("credentials authorize — failed-attempt rate limit (Step 6.5-HARDENIN
   });
 });
 
+type Counter = { count: number; expirySeconds: number | null };
+
+// A Redis that keeps each counter and its expiry. `endWindowBeforeNextIncrement` lets a window end
+// between two commands of one request.
+const buildCounterRedis = () => {
+  const counters = new Map<string, Counter>();
+  const redis = {
+    status: "ready",
+    endWindowBeforeNextIncrement: false,
+    get: async (key: string) => {
+      const counter = counters.get(key);
+      return counter ? String(counter.count) : null;
+    },
+    incr: async (key: string) => {
+      if (redis.endWindowBeforeNextIncrement) counters.delete(key);
+      redis.endWindowBeforeNextIncrement = false;
+      const counter = counters.get(key) ?? { count: 0, expirySeconds: null };
+      counter.count += 1;
+      counters.set(key, counter);
+      return counter.count;
+    },
+    ttl: async (key: string) => {
+      const counter = counters.get(key);
+      if (!counter) return -2;
+      return counter.expirySeconds ?? -1;
+    },
+    expire: async (key: string, seconds: number) => {
+      const counter = counters.get(key);
+      if (counter) counter.expirySeconds = seconds;
+      return counter ? 1 : 0;
+    },
+    del: async (key: string) => (counters.delete(key) ? 1 : 0),
+  };
+  return { redis, counters };
+};
+
+describe("credentials authorize with the login counter in Redis", () => {
+  const KEY = "rl:login-fail:203.0.113.9:user@example.com";
+  const authenticatedUser = { id: "user_1", email: "user@example.com", role: "candidate" };
+  let store: ReturnType<typeof buildCounterRedis>;
+
+  beforeEach(async () => {
+    const limiter = await vi.importActual<typeof import("@/server/redis/rate-limit")>(
+      "@/server/redis/rate-limit",
+    );
+    isFailedAttemptLimitedMock.mockImplementation(limiter.isFailedAttemptLimited);
+    recordFailedAttemptMock.mockImplementation(limiter.recordFailedAttempt);
+    clearFailedAttemptsMock.mockImplementation(limiter.clearFailedAttempts);
+    store = buildCounterRedis();
+    getRedisClientMock.mockReturnValue(store.redis);
+  });
+
+  afterEach(() => {
+    isFailedAttemptLimitedMock.mockImplementation(async () => false);
+    recordFailedAttemptMock.mockImplementation(async () => undefined);
+    clearFailedAttemptsMock.mockImplementation(async () => undefined);
+  });
+
+  const logIn = async (): Promise<unknown> => {
+    const authorize = await loadAuthorize();
+    return authorize({ email: "user@example.com", password: "a-password" }, reqWithIp);
+  };
+
+  const failToLogIn = async (): Promise<void> => {
+    authenticateMock.mockResolvedValue({ status: "invalid_credentials" });
+    await expect(logIn()).rejects.toThrow("INVALID_CREDENTIALS");
+  };
+
+  it("gives an expiry to a counter that stands at the limit without one", async () => {
+    store.counters.set(KEY, { count: 5, expirySeconds: null });
+
+    await expect(logIn()).rejects.toThrow("RATE_LIMITED");
+
+    expect(store.counters.get(KEY)).toEqual({ count: 5, expirySeconds: 900 });
+  });
+
+  it("gives an expiry to a counter that lost it, when a password is wrong", async () => {
+    store.counters.set(KEY, { count: 2, expirySeconds: null });
+
+    await failToLogIn();
+
+    expect(store.counters.get(KEY)).toEqual({ count: 3, expirySeconds: 900 });
+  });
+
+  it("leaves no counter without an expiry when the window ends during a request", async () => {
+    store.counters.set(KEY, { count: 2, expirySeconds: 1 });
+    store.redis.endWindowBeforeNextIncrement = true;
+
+    await failToLogIn();
+
+    expect(store.counters.get(KEY)).toEqual({ count: 1, expirySeconds: 900 });
+  });
+
+  it("never changes an expiry that is there", async () => {
+    store.counters.set(KEY, { count: 4, expirySeconds: 60 });
+
+    await failToLogIn();
+    await expect(logIn()).rejects.toThrow("RATE_LIMITED");
+
+    expect(store.counters.get(KEY)).toEqual({ count: 5, expirySeconds: 60 });
+  });
+
+  it("refuses a login at the limit when the counter cannot be given an expiry", async () => {
+    store.counters.set(KEY, { count: 5, expirySeconds: null });
+    store.redis.expire = async () => {
+      throw new Error("expire refused");
+    };
+
+    await expect(logIn()).rejects.toThrow("RATE_LIMITED");
+
+    expect(authenticateMock).not.toHaveBeenCalled();
+  });
+
+  it("lets a login pass when Redis is down", async () => {
+    const down = async (): Promise<never> => {
+      throw new Error("redis down");
+    };
+    getRedisClientMock.mockReturnValue({ status: "ready", get: down, incr: down, del: down });
+    authenticateMock.mockResolvedValue({ status: "authenticated", user: authenticatedUser });
+
+    await expect(logIn()).resolves.toEqual(authenticatedUser);
+  });
+});
+
 type OAuthFinalizeAuthorizeFn = (credentials: Record<string, string>) => Promise<unknown>;
 
 const loadOAuthFinalizeAuthorize = async (): Promise<OAuthFinalizeAuthorizeFn> => {
@@ -262,5 +395,25 @@ describe("oauth-finalize authorize — sign-in error signal", () => {
       /^OAUTH_FINALIZE_FAILED$/,
     );
     expect(reportUnexpectedErrorMock).toHaveBeenCalledWith("oauth finalize", error);
+  });
+
+  it("hands the language of the request to the finish", async () => {
+    const authorize = await loadOAuthFinalizeAuthorize();
+    // Imported after the providers, so that it is the instance auth.config holds.
+    const { readRequestLanguage } = await import("@/server/language/request-language");
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce("en");
+    authorizeOAuthFinalizeMock.mockResolvedValue({
+      id: "user_1",
+      email: "user@example.com",
+      role: "candidate",
+    });
+
+    await authorize({ carrier: "c", role: "candidate" });
+
+    expect(authorizeOAuthFinalizeMock).toHaveBeenCalledWith(
+      { carrier: "c", role: "candidate" },
+      undefined,
+      "en",
+    );
   });
 });

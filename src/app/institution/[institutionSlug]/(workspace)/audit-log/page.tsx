@@ -23,10 +23,15 @@ import {
 } from "@/components/ui";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { LocalDate } from "@/components/ui/local-date";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { AUDIT_LOG_WORDS } from "@/lib/language/words/audit-log-words";
 import { pageSizeOf, ROWS_KEY } from "@/lib/pagination/page-size";
 import { parsePageParam } from "@/lib/pagination/page-param";
 import { redirectPastLastPage } from "@/lib/pagination/past-last-page";
 import { keptAddressValues, PAGE_KEY, type PagingAddress } from "@/lib/pagination/paging-address";
+import { readRequestLanguage } from "@/server/language/request-language";
 import { auditEventDataEntries, auditEventName, auditEventSummary } from "./audit-event-display";
 import { AuditActorFilter, AuditTimeFilter } from "./audit-log-column-filters";
 import { AuditLogControls } from "./audit-log-controls";
@@ -42,21 +47,26 @@ import {
 
 const AUDIT_LOG_PAGE_SIZE = 50;
 
-const HIDDEN_FROM_ENTRANT_SUMMARY = "Disembunyikan karena Anda terdaftar di lomba ini.";
-
 type Props = {
   params: Promise<{ institutionSlug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 // Aktor and Waktu carry their filters in their headers.
-const auditColumnsOf = (actorFilter: ReactNode, timeFilter: ReactNode): TableColumn[] => [
-  { key: "event", header: "Peristiwa", kind: "name" },
-  { key: "actor", header: "Aktor", kind: "text", headerAction: actorFilter },
-  { key: "summary", header: "Ringkasan", kind: "long" },
-  { key: "time", header: "Waktu", kind: "date", headerAction: timeFilter },
-  { key: "data", header: "Tindakan", kind: "control", hideHeader: true },
-];
+const auditColumnsOf = (
+  actorFilter: ReactNode,
+  timeFilter: ReactNode,
+  language: AppLanguage,
+): TableColumn[] => {
+  const headers = wordsIn(AUDIT_LOG_WORDS, language).columns;
+  return [
+    { key: "event", header: headers.event, kind: "name" },
+    { key: "actor", header: headers.actor, kind: "text", headerAction: actorFilter },
+    { key: "summary", header: headers.summary, kind: "long" },
+    { key: "time", header: headers.time, kind: "date", headerAction: timeFilter },
+    { key: "data", header: headers.actions, kind: "control", hideHeader: true },
+  ];
+};
 
 export default async function AuditLogPage({ params, searchParams }: Props) {
   const { institutionSlug } = await params;
@@ -79,6 +89,9 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
     throw e;
   }
 
+  const language = await readRequestLanguage();
+  const words = wordsIn(AUDIT_LOG_WORDS, language);
+
   const page = parsePageParam(sp[PAGE_KEY]) ?? 1;
   const limit = pageSizeOf(sp[ROWS_KEY], AUDIT_LOG_PAGE_SIZE);
   const offset = (page - 1) * limit;
@@ -92,7 +105,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
   const { rows: events, total } = await listAuditLogPage(
     institutionId,
     session.user.id,
-    toAuditLogQuery(filters, choices.eventTypes),
+    toAuditLogQuery(filters, choices.eventTypes, language),
     { limit, offset },
     db,
   );
@@ -105,8 +118,8 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
   redirectPastLastPage(pagingAddress, { page, total, pageSize: limit });
 
   const eventOptions = choices.eventTypes
-    .map((action) => ({ value: action, label: auditEventName(action) }))
-    .sort((a, b) => a.label.localeCompare(b.label, "id"));
+    .map((action) => ({ value: action, label: auditEventName(action, language) }))
+    .sort((a, b) => a.label.localeCompare(b.label, language));
   const actorOptions = choices.actors.map((row) => ({ value: row.id, label: row.name ?? row.id }));
   const isFiltered = hasAuditLogFilters(filters);
 
@@ -115,13 +128,15 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
   const auditRows: TableRowData[] = events.map((event) => ({
     key: event.id,
     cells: {
-      event: auditEventName(event.eventType),
+      event: auditEventName(event.eventType, language),
       actor: event.actorName,
       summary: event.isHiddenFromEntrant
-        ? HIDDEN_FROM_ENTRANT_SUMMARY
-        : auditEventSummary(event.eventType, event.metadata, event.participantRemoval),
+        ? words.hiddenFromEntrant
+        : auditEventSummary(event.eventType, event.metadata, event.participantRemoval, language),
       time: <LocalDate value={event.createdAt} format="shortDateTimeSeconds" />,
-      data: event.isHiddenFromEntrant ? null : <TableExpandToggle>Lihat data</TableExpandToggle>,
+      data: event.isHiddenFromEntrant ? null : (
+        <TableExpandToggle>{words.viewData}</TableExpandToggle>
+      ),
     },
     band: event.isHiddenFromEntrant ? undefined : (
       <TableDataList entries={auditEventDataEntries(event.metadata)} />
@@ -132,9 +147,10 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
     <main className="page-shell app-page audit-log-page">
       <TileHeader
         tile={<HeaderPictureTile pictureUrl={logoUrl} motifSeedText={institutionName} />}
-        title="Log audit"
-        subLine={`Riwayat perubahan penting untuk ${institutionName}, diurutkan dari yang terbaru.`}
-        backHref={`/institution/${institutionSlug}`}
+        title={words.title}
+        subLine={words.history(institutionName)}
+        backHref={addressInLanguage(language, `/institution/${institutionSlug}`)}
+        language={language}
       />
 
       {choices.eventTypes.length > 0 ? (
@@ -151,16 +167,12 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
       {events.length === 0 ? (
         <EmptyState
           kind={isFiltered ? "no-match" : "nothing-yet"}
-          title={isFiltered ? "Tidak ada entri yang cocok" : "Belum ada entri audit"}
-          description={
-            isFiltered
-              ? "Coba kata kunci lain atau longgarkan filternya."
-              : "Tindakan administratif dan perubahan penting akan muncul di sini."
-          }
+          title={isFiltered ? words.noMatchTitle : words.emptyTitle}
+          description={isFiltered ? words.noMatchDescription : words.emptyDescription}
           action={
             isFiltered
               ? {
-                  label: "Bersihkan filter",
+                  label: words.clearFilters,
                   href: auditLogHref(path, withoutAuditLogFilters(filters)),
                 }
               : undefined
@@ -170,14 +182,15 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
         <section className="content-section">
           <div className="section-heading">
             <div>
-              <h2>{total} entri tercatat</h2>
+              <h2>{words.entryCount(total)}</h2>
             </div>
           </div>
           <Table
-            label="Log audit"
+            label={words.title}
             columns={auditColumnsOf(
               <AuditActorFilter path={path} filters={filters} actors={actorOptions} />,
               <AuditTimeFilter path={path} filters={filters} />,
+              language,
             )}
             rows={auditRows}
             stacked
@@ -186,7 +199,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
       )}
 
       <TablePaging
-        label="Halaman log audit"
+        label={words.pagingName}
         className="card-list-paging"
         firstIndex={offset}
         shownCount={events.length}
@@ -201,7 +214,11 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
 }
 
 /** The page's filters as the log query reads them, with Cari resolved to shown event names. */
-function toAuditLogQuery(filters: AuditLogFilters, eventTypes: readonly string[]): AuditLogQuery {
+function toAuditLogQuery(
+  filters: AuditLogFilters,
+  eventTypes: readonly string[],
+  language: AppLanguage,
+): AuditLogQuery {
   const needle = filters.q.toLowerCase();
   return {
     eventType: filters.event,
@@ -210,7 +227,9 @@ function toAuditLogQuery(filters: AuditLogFilters, eventTypes: readonly string[]
     toExclusive: filters.to ? endOfWibDayExclusive(filters.to) : null,
     text: filters.q,
     eventTypesNamedByText: filters.q
-      ? eventTypes.filter((action) => auditEventName(action).toLowerCase().includes(needle))
+      ? eventTypes.filter((action) =>
+          auditEventName(action, language).toLowerCase().includes(needle),
+        )
       : [],
   };
 }

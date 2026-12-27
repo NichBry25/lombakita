@@ -2,9 +2,12 @@
 
 import { useRouter } from "next/navigation";
 import { useTransition, type FormEvent } from "react";
+import { useWords } from "@/components/language/use-words";
 import { Button, FilterDropdown, Icon, SideScrollRow } from "@/components/ui";
+import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
+import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
 import { ROWS_KEY } from "@/lib/pagination/page-size";
-import { REVIEW_STATUS_LABELS, REVIEW_STATUS_ORDER } from "./review-status-labels";
+import { REVIEW_STATUS_ORDER } from "./review-status-labels";
 
 type FilterValues = {
   cabang: string | null;
@@ -57,6 +60,8 @@ export function ParticipantsFilterForm({
   offersJudgingFilters,
 }: Props) {
   const router = useRouter();
+  const words = useWords(PARTICIPANT_LIST_WORDS);
+  const { reviewStatuses } = useWords(RESULT_FORM_WORDS);
   const [isSearching, startSearching] = useTransition();
   const current: FilterValues = { cabang, status, type, payment, documents, reviewStatus, q, rows };
 
@@ -93,80 +98,77 @@ export function ParticipantsFilterForm({
       >
         <Icon name="search" />
         <label className="sr-only" htmlFor="participant-search">
-          Cari peserta
+          {words.searchName}
         </label>
         <input
           id="participant-search"
           name="q"
           type="search"
-          placeholder="Cari nama peserta atau tim…"
+          placeholder={words.searchPlaceholder}
           // Keyed on the applied term so a navigation resets the box to what the server actually
           // searched for, while typing between submits stays untouched.
           key={q}
           defaultValue={q}
-          aria-label="Cari peserta"
+          aria-label={words.searchName}
         />
         {keptWithoutSearch.map(([name, value]) => (
           <input key={name} type="hidden" name={name} value={value} />
         ))}
         <Button type="submit" variant="primary" size="sm" loading={isSearching}>
-          Cari
+          {words.searchButton}
         </Button>
       </form>
       <SideScrollRow className="participant-filter-row">
         <FilterDropdown
-          label="Status"
+          label={words.statusName}
           value={status}
           onChange={(value) => push({ status: value })}
           options={[
-            { value: "all", label: "Semua" },
-            { value: "confirmed", label: "Dikonfirmasi" },
-            { value: "cancelled", label: "Dibatalkan" },
+            { value: "all", label: words.allFilter },
+            { value: "confirmed", label: words.registrationStatuses.confirmed },
+            { value: "cancelled", label: words.registrationStatuses.cancelled },
           ]}
         />
         <FilterDropdown
-          label="Tipe"
+          label={words.typeName}
           value={type}
           onChange={(value) => push({ type: value })}
           options={[
-            { value: "all", label: "Semua" },
-            { value: "individual", label: "Individu" },
-            { value: "team", label: "Tim" },
+            { value: "all", label: words.allFilter },
+            { value: "individual", label: words.participantTypes.individual },
+            { value: "team", label: words.participantTypes.team },
           ]}
         />
         {cabangIsPaid ? (
           <FilterDropdown
-            label="Pembayaran"
+            label={words.paymentName}
             value={payment}
             onChange={(value) => push({ payment: value })}
             options={[
-              { value: "all", label: "Semua" },
-              { value: "paid", label: "Sudah bayar" },
-              { value: "unpaid", label: "Belum bayar" },
+              { value: "all", label: words.allFilter },
+              { value: "paid", label: words.paymentStates.paid },
+              { value: "unpaid", label: words.paymentStates.unpaid },
             ]}
           />
         ) : null}
         {offersJudgingFilters ? (
           <>
             <FilterDropdown
-              label="Dokumen"
+              label={words.documentsName}
               value={documents}
               onChange={(value) => push({ documents: value })}
               options={[
-                { value: "all", label: "Semua" },
-                { value: "missing", label: "Dokumen kurang" },
+                { value: "all", label: words.allFilter },
+                { value: "missing", label: words.missingDocumentsFilter },
               ]}
             />
             <FilterDropdown
-              label="Catatan"
+              label={words.notesName}
               value={reviewStatus}
               onChange={(value) => push({ reviewStatus: value })}
               options={[
-                { value: "all", label: "Semua" },
-                ...REVIEW_STATUS_ORDER.map((value) => ({
-                  value,
-                  label: REVIEW_STATUS_LABELS[value],
-                })),
+                { value: "all", label: words.allFilter },
+                ...REVIEW_STATUS_ORDER.map((value) => ({ value, label: reviewStatuses[value] })),
               ]}
             />
           </>

@@ -9,6 +9,7 @@ import { runConnectorProbe } from "@/server/connectors/shared";
 import { probeDatabaseIdentity } from "@/server/db/database-identity-probe";
 import { deployEnvironmentOf } from "@/server/db/migration-database-probe";
 import { isDatabaseConfigured, probeDatabase } from "@/server/db/probe";
+import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
 import {
   reportWorkerSelfCheckFailure,
   type WorkerSelfCheckName,
@@ -16,33 +17,9 @@ import {
 import { getRedisClient } from "@/server/redis/client";
 import { isRedisConfigured, probeRedis } from "@/server/redis/probe";
 import { isMeilisearchConfigured, probeMeilisearch } from "@/server/search/probe";
-import { isR2Configured, probeR2 } from "@/server/storage/probe";
+import { isR2Configured, probeR2Bucket } from "@/server/storage/probe";
 
 const PROBE_TIME_LIMIT_MS = 30_000;
-const IDENTITY_MISMATCH_TEXT = /^(database|role): observed "/;
-// Admits codes such as ENOTFOUND or 28P01, and nothing that holds a dot or a colon.
-const DRIVER_CODE = /^[A-Z0-9_]+$/;
-
-// A driver's message can hold a connection address, so only the error's class name and short code
-// are passed on. The identity mismatch is this repository's own text and holds database and role
-// names only.
-const describeFailureWithoutAddress = (error: unknown): string => {
-  if (!(error instanceof Error)) {
-    return "non-Error value";
-  }
-
-  if (IDENTITY_MISMATCH_TEXT.test(error.message)) {
-    return error.message;
-  }
-
-  const { code } = error as { code?: unknown };
-
-  if (typeof code === "string" && DRIVER_CODE.test(code)) {
-    return `${error.constructor.name} ${code}`;
-  }
-
-  return error.constructor.name;
-};
 
 // The connector runner logs and returns the message of whatever a probe throws.
 const withoutDriverMessage = (probe: () => Promise<void>) => async (): Promise<void> => {
@@ -146,7 +123,11 @@ export const runWorkerSelfCheck = async (): Promise<void> => {
       configured: isMeilisearchConfigured(),
       probe: probeMeilisearch,
     }),
-    probeAndReportFailure({ name: "r2", configured: isR2Configured(), probe: probeR2 }),
+    probeAndReportFailure({
+      name: "r2",
+      configured: isR2Configured(),
+      probe: () => probeR2Bucket(environment),
+    }),
   ]);
 
   logger.info("worker.self_check.completed", { failedChecks: failedChecks.flat() });

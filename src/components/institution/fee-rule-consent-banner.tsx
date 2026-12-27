@@ -3,7 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button, Feedback } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
 import { useToast } from "@/components/ui/primitives";
+import { SERVICE_FEE_WORDS, type ServiceFeeWords } from "@/lib/language/words/service-fee-words";
 import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 
 export type FeeConsentBannerView = {
@@ -15,29 +17,28 @@ export type FeeConsentBannerView = {
   institutionName: string;
 };
 
-const CONSENT_SAVED_MESSAGE = "Biaya baru disetujui.";
-const CONSENT_FAILED_MESSAGE = "Persetujuan gagal disimpan. Coba lagi.";
-const NETWORK_FAILED_MESSAGE = "Terjadi kesalahan jaringan.";
 const STALE_CONSENT_CODE = "fee_rule_consent_stale";
 
-const leadOf = (view: FeeConsentBannerView): string =>
-  view.phase === "scheduled"
-    ? `Biaya layanan Lombakita berubah mulai ${view.startDateText}`
-    : `Pendaftaran berbayar dijeda sejak ${view.startDateText} sampai biaya baru disetujui.`;
+type BannerWords = ServiceFeeWords["banner"];
 
-const bodyOf = (view: FeeConsentBannerView): string => {
-  const scope = `Persetujuan berlaku untuk semua lomba ${view.institutionName}.`;
-  const newTerms = `Biaya baru ${view.newTermsText}.`;
+const leadOf = (view: FeeConsentBannerView, words: BannerWords): string =>
+  view.phase === "scheduled"
+    ? words.changesFrom(view.startDateText)
+    : words.pausedSince(view.startDateText);
+
+const bodyOf = (view: FeeConsentBannerView, words: BannerWords): string => {
+  const scope = words.scope(view.institutionName);
+  const newTerms = words.newTerms(view.newTermsText);
 
   if (view.phase === "scheduled") {
     const currentTerms =
-      view.currentTermsText === null ? "" : `Biaya saat ini ${view.currentTermsText}. `;
-    return `${currentTerms}${newTerms} Setujui sebelum ${view.startDateText} agar pendaftaran berbayar tetap dibuka. ${scope}`;
+      view.currentTermsText === null ? "" : `${words.currentTerms(view.currentTermsText)} `;
+    return `${currentTerms}${newTerms} ${words.approveBefore(view.startDateText)} ${scope}`;
   }
 
   const previousTerms =
-    view.currentTermsText === null ? "" : `Biaya sebelumnya ${view.currentTermsText}. `;
-  return `${previousTerms}${newTerms} Pembayaran yang sudah masuk tidak berubah. Tim yang belum mengirim pendaftaran juga menunggu persetujuan ini. ${scope}`;
+    view.currentTermsText === null ? "" : `${words.previousTerms(view.currentTermsText)} `;
+  return `${previousTerms}${newTerms} ${words.receivedUnchanged} ${scope}`;
 };
 
 type Refusal = { code: string | null; message: string | null };
@@ -51,11 +52,11 @@ const readRefusal = async (response: Response): Promise<Refusal> => {
   };
 };
 
-const refusalMessageOf = (refusal: Refusal): string => {
+const refusalMessageOf = (refusal: Refusal, words: BannerWords): string => {
   const serverWords =
     refusal.code === STALE_CONSENT_CODE && refusal.message !== null
       ? refusal.message
-      : CONSENT_FAILED_MESSAGE;
+      : words.notApproved;
   return resolveSessionMismatchMessage(refusal.code, serverWords);
 };
 
@@ -70,6 +71,7 @@ export function FeeRuleConsentBanner({
 }) {
   const router = useRouter();
   const { addToast } = useToast();
+  const words = useWords(SERVICE_FEE_WORDS).banner;
   const [pending, setPending] = useState(false);
 
   const giveConsent = async () => {
@@ -87,14 +89,14 @@ export function FeeRuleConsentBanner({
 
       if (!response.ok) {
         const refusal = await readRefusal(response);
-        addToast({ type: "error", message: refusalMessageOf(refusal) });
+        addToast({ type: "error", message: refusalMessageOf(refusal, words) });
         return;
       }
 
-      addToast({ type: "success", message: CONSENT_SAVED_MESSAGE });
+      addToast({ type: "success", message: words.approved });
       router.refresh();
     } catch {
-      addToast({ type: "error", message: NETWORK_FAILED_MESSAGE });
+      addToast({ type: "error", message: words.networkFailed });
     } finally {
       setPending(false);
     }
@@ -103,14 +105,14 @@ export function FeeRuleConsentBanner({
   return (
     <Feedback
       tone="warning"
-      lead={leadOf(view)}
+      lead={leadOf(view, words)}
       action={
         <Button type="button" loading={pending} onClick={() => void giveConsent()}>
-          Setujui biaya baru
+          {words.approveButton}
         </Button>
       }
     >
-      <p>{bodyOf(view)}</p>
+      <p>{bodyOf(view, words)}</p>
     </Feedback>
   );
 }

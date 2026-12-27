@@ -9,6 +9,8 @@ import {
   FormLabel,
   type SelectFieldOption,
 } from "@/components/ui";
+import { useWords } from "@/components/language/use-words";
+import { AUDIT_LOG_WORDS } from "@/lib/language/words/audit-log-words";
 import { auditLogHref, type AuditLogFilters } from "./audit-log-filters";
 
 function useApplyFilters(path: string, filters: AuditLogFilters) {
@@ -27,16 +29,17 @@ const isChronological = (from: string, to: string): boolean => !from || !to || f
 /** The Waktu column's filter: a Dari and a Sampai day, applied together. */
 export function AuditTimeFilter({ path, filters }: { path: string; filters: AuditLogFilters }) {
   const { isLoading, apply } = useApplyFilters(path, filters);
+  const words = useWords(AUDIT_LOG_WORDS);
   const [from, setFrom] = useState(filters.from);
   const [to, setTo] = useState(filters.to);
   const isActive = filters.from !== "" || filters.to !== "";
 
   return (
-    <ColumnFilter label="Saring waktu" isActive={isActive} loading={isLoading}>
+    <ColumnFilter label={words.timeFilterName} isActive={isActive} loading={isLoading}>
       {(close) => (
         <>
           <div className="form-field">
-            <FormLabel htmlFor="audit-log-from">Dari</FormLabel>
+            <FormLabel htmlFor="audit-log-from">{words.fromLabel}</FormLabel>
             <FormInput
               id="audit-log-from"
               type="date"
@@ -46,7 +49,7 @@ export function AuditTimeFilter({ path, filters }: { path: string; filters: Audi
             />
           </div>
           <div className="form-field">
-            <FormLabel htmlFor="audit-log-to">Sampai</FormLabel>
+            <FormLabel htmlFor="audit-log-to">{words.toLabel}</FormLabel>
             <FormInput
               id="audit-log-to"
               type="date"
@@ -65,7 +68,7 @@ export function AuditTimeFilter({ path, filters }: { path: string; filters: Audi
                 apply({ from: "", to: "" });
               }}
             >
-              Hapus
+              {words.clearDates}
             </Button>
             <Button
               type="button"
@@ -76,7 +79,7 @@ export function AuditTimeFilter({ path, filters }: { path: string; filters: Audi
                 apply({ from, to });
               }}
             >
-              Terapkan
+              {words.apply}
             </Button>
           </div>
         </>
@@ -96,6 +99,7 @@ export function AuditActorFilter({
   actors: readonly SelectFieldOption[];
 }) {
   const { isLoading, apply } = useApplyFilters(path, filters);
+  const words = useWords(AUDIT_LOG_WORDS);
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();
   const shown = actors.filter((actor) => actor.label.toLowerCase().includes(needle));
@@ -105,11 +109,11 @@ export function AuditActorFilter({
   };
 
   return (
-    <ColumnFilter label="Saring aktor" isActive={filters.actor !== ""} loading={isLoading}>
+    <ColumnFilter label={words.actorFilterName} isActive={filters.actor !== ""} loading={isLoading}>
       {(close) => (
         <>
           <div className="form-field">
-            <FormLabel htmlFor="audit-log-actor-search">Cari aktor</FormLabel>
+            <FormLabel htmlFor="audit-log-actor-search">{words.actorSearchLabel}</FormLabel>
             <FormInput
               id="audit-log-actor-search"
               type="search"
@@ -126,7 +130,7 @@ export function AuditActorFilter({
                 aria-pressed={filters.actor === ""}
                 onClick={() => pick(close, "")}
               >
-                Semua aktor
+                {words.allActors}
               </button>
             </li>
             {shown.map((actor) => (
@@ -142,7 +146,7 @@ export function AuditActorFilter({
               </li>
             ))}
           </ul>
-          {shown.length === 0 ? <p className="form-help">Tidak ada aktor yang cocok.</p> : null}
+          {shown.length === 0 ? <p className="form-help">{words.noActorMatch}</p> : null}
         </>
       )}
     </ColumnFilter>

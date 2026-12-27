@@ -4,6 +4,9 @@ import { useState } from "react";
 import { Button, Icon, IconButton, SideScrollRow, TextWithLinks } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
+import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
 import { formatFileSize } from "@/lib/text/format-file-size";
 import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
 
@@ -36,6 +39,8 @@ export function OrganiserSubmissionPanel({
   submission,
 }: PanelProps) {
   const { addToast } = useToast();
+  const language = useLanguage();
+  const words = useWords(RESULT_FORM_WORDS).submission;
   const [pending, setPending] = useState<"inline" | "attachment" | null>(null);
 
   const openFile = async (disposition: "inline" | "attachment") => {
@@ -47,7 +52,7 @@ export function OrganiserSubmissionPanel({
       );
 
       if (!response.ok) {
-        const message = await failureMessageFrom(response, "Gagal membuka berkas. Coba lagi.");
+        const message = await failureMessageFrom(response, words.openFailed, language);
         addToast({ type: "error", message });
         return;
       }
@@ -55,7 +60,7 @@ export function OrganiserSubmissionPanel({
       const { url } = (await response.json()) as { url: string };
       window.open(url, "_blank", "noopener,noreferrer");
     } catch {
-      addToast({ type: "error", message: "Gagal membuka berkas karena gangguan koneksi." });
+      addToast({ type: "error", message: words.openConnectionFailed });
     } finally {
       setPending(null);
     }
@@ -64,20 +69,18 @@ export function OrganiserSubmissionPanel({
   return (
     <section className="page-card">
       <div className="page-card-head">
-        <h2>Karya peserta</h2>
+        <h2>{words.heading}</h2>
         {submission === null ? null : (
           <span className="page-card-head-action">
             <span className="status-badge" data-status="open">
-              Diunggah
+              {words.uploadedStatus}
             </span>
           </span>
         )}
       </div>
 
       {submission === null ? (
-        <p className="muted-copy">
-          Peserta ini belum mengunggah karya. Berkasnya akan muncul di sini begitu diunggah.
-        </p>
+        <p className="muted-copy">{words.none}</p>
       ) : (
         <div className="file-row">
           <span className="file-row-tile" aria-hidden="true">
@@ -94,18 +97,18 @@ export function OrganiserSubmissionPanel({
                   variant="link"
                   size="sm"
                   loading={pending === "inline"}
-                  aria-label={`Lihat berkas ${submission.fileName}`}
+                  aria-label={words.viewFileName(submission.fileName)}
                   leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
                   onClick={() => void openFile("inline")}
                 >
-                  Lihat
+                  {words.viewButton}
                 </Button>
               ) : null}
               <IconButton
                 icon="download"
                 variant="outline"
-                label={`Unduh berkas ${submission.fileName}`}
-                tooltip="Unduh"
+                label={words.downloadFileName(submission.fileName)}
+                tooltip={words.downloadButton}
                 loading={pending === "attachment"}
                 onClick={() => void openFile("attachment")}
               />
@@ -113,7 +116,7 @@ export function OrganiserSubmissionPanel({
                 {submission.fileSizeBytes != null
                   ? `${formatFileSize(submission.fileSizeBytes)} · `
                   : ""}
-                Versi {submission.version} · Diunggah{" "}
+                {words.versionUploadedLead(submission.version)}{" "}
                 <span className="data-text">
                   <LocalDate value={submission.submittedAt} format="shortDateTime" />
                 </span>
@@ -124,7 +127,7 @@ export function OrganiserSubmissionPanel({
       )}
       {submission?.description ? (
         <div className="stack-xs">
-          <h3 className="form-label submission-description-label">Deskripsi dari peserta</h3>
+          <h3 className="form-label submission-description-label">{words.descriptionHeading}</h3>
           <TextWithLinks className="submission-description" text={submission.description} />
         </div>
       ) : null}

@@ -1,3 +1,4 @@
+import { RELOAD_THEN_UPLOAD_MESSAGE } from "@/lib/errors/error-copy";
 import type { WordsByLanguage } from "../words";
 
 type SubmissionRefusalCode =
@@ -31,7 +32,10 @@ type SubmissionWords = {
   refusals: Record<SubmissionRefusalCode, string>;
   // One code, two sentences: what a wrong file type means depends on the request that was refused.
   // The browser's check of a chosen file says the upload address's sentence too.
-  uploadAddressRefusals: { submission_invalid_file_type: (formats: string) => string };
+  uploadAddressRefusals: {
+    submission_invalid_file_type: (formats: string) => string;
+    submission_invalid_payload: string;
+  };
   recordRefusals: { submission_invalid_file_type: (megabytes: number) => string };
 };
 
@@ -73,6 +77,7 @@ export const SUBMISSION_WORDS: WordsByLanguage<SubmissionWords> = {
     uploadAddressRefusals: {
       submission_invalid_file_type: (formats) =>
         `Format tidak didukung. Unggah ${formats}, atau kemas berkas Anda sebagai ZIP.`,
+      submission_invalid_payload: RELOAD_THEN_UPLOAD_MESSAGE,
     },
     recordRefusals: {
       submission_invalid_file_type: (megabytes) =>
@@ -114,6 +119,7 @@ export const SUBMISSION_WORDS: WordsByLanguage<SubmissionWords> = {
     uploadAddressRefusals: {
       submission_invalid_file_type: (formats) =>
         `This format is not supported. Upload ${formats}, or pack your file as a ZIP.`,
+      submission_invalid_payload: "Reload the page, then upload the file again.",
     },
     recordRefusals: {
       submission_invalid_file_type: (megabytes) =>

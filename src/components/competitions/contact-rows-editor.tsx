@@ -1,11 +1,13 @@
 "use client";
 
+import { useWords } from "@/components/language/use-words";
 import { FormField, FormInput, FormLabel, IconButton } from "@/components/ui";
 import {
   FieldError,
   describedByOf,
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
+import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 
 export type ContactRowValues = { name: string; phone: string; roleLabel: string };
 
@@ -37,6 +39,7 @@ export function ContactRowsEditor({
   phoneAndRoleRequired: boolean;
   labels: ContactRowLabels;
 }) {
+  const words = useWords(COMPETITION_SECTION_WORDS).contacts;
   const setField = (position: number, key: ContactRowKey, value: string) => {
     onChange(rows.map((row, at) => (at === position ? { ...row, [key]: value } : row)));
   };
@@ -108,7 +111,7 @@ export function ContactRowsEditor({
               variant="outline"
               icon="trash"
               className="remove-row-button"
-              label={`Hapus kontak ${position + 1}`}
+              label={words.deleteName(position + 1)}
               onClick={() => removeRow(position)}
             />
           </li>

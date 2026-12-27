@@ -1,4 +1,10 @@
 import type { IconName } from "@/components/ui";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import {
+  INSTITUTION_FRAME_WORDS,
+  type InstitutionSectionPath,
+} from "@/lib/language/words/institution-frame-words";
 
 export type InstitutionSection = {
   href: string;
@@ -8,61 +14,32 @@ export type InstitutionSection = {
   icon: IconName;
 };
 
-type SectionDefinition = Omit<InstitutionSection, "href"> & {
-  path: string;
+type SectionDefinition = {
+  path: InstitutionSectionPath;
+  icon: IconName;
   ownerOnly?: boolean;
 };
 
 const SECTION_DEFINITIONS: readonly SectionDefinition[] = [
-  {
-    path: "competitions",
-    label: "Lomba",
-    description: "Buat, terbitkan, dan tinjau partisipasi lomba.",
-    icon: "trophy",
-  },
-  {
-    path: "team",
-    label: "Anggota",
-    description: "Kelola anggota, peran, dan undangan pengelola.",
-    icon: "users",
-  },
-  {
-    path: "settings",
-    label: "Pengaturan",
-    description: "Perbarui identitas institusi dan profil penyelenggara.",
-    icon: "settings",
-    ownerOnly: true,
-  },
-  {
-    path: "verification",
-    label: "Centang terverifikasi",
-    description: "Dapatkan centang lewat email organisasi, media sosial, atau dokumen.",
-    descriptionWhenVerified:
-      "Institusi ini sudah terverifikasi. Lihat jalur centang dan riwayatnya.",
-    icon: "check",
-  },
-  {
-    path: "fees",
-    label: "Biaya layanan tercatat",
-    description: "Lihat biaya layanan Lombakita yang tercatat atas lembaga Anda.",
-    icon: "file",
-  },
-  {
-    path: "audit-log",
-    label: "Log audit",
-    description: "Telusuri perubahan penting dalam urutan waktu.",
-    icon: "clock",
-  },
+  { path: "competitions", icon: "trophy" },
+  { path: "team", icon: "users" },
+  { path: "settings", icon: "settings", ownerOnly: true },
+  { path: "verification", icon: "check" },
+  { path: "fees", icon: "file" },
+  { path: "audit-log", icon: "clock" },
 ];
 
 /** The workspace sections this viewer may open, in the order the hub page and the bar list them. */
-export function institutionSectionsOf(slug: string, viewerIsOwner: boolean): InstitutionSection[] {
+export function institutionSectionsOf(
+  slug: string,
+  viewerIsOwner: boolean,
+  language: AppLanguage,
+): InstitutionSection[] {
+  const sectionWords = wordsIn(INSTITUTION_FRAME_WORDS, language).sections;
   const visible = SECTION_DEFINITIONS.filter((section) => viewerIsOwner || !section.ownerOnly);
   return visible.map((section) => ({
     href: `/institution/${slug}/${section.path}`,
-    label: section.label,
-    description: section.description,
-    descriptionWhenVerified: section.descriptionWhenVerified,
+    ...sectionWords[section.path],
     icon: section.icon,
   }));
 }

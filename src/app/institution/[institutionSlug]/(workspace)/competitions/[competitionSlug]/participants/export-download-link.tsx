@@ -1,11 +1,12 @@
 "use client";
 
 import { useState, type MouseEvent } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import { Icon, Spinner } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
-
-const EXPORT_FAILED_MESSAGE = "Gagal mengunduh ekspor. Coba lagi.";
+import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
 
 // The server names the file in Content-Disposition. The fallback is only used when it does not.
 const fileNameOf = (response: Response, fallback: string): string => {
@@ -29,8 +30,18 @@ function saveBlob(blob: Blob, fileName: string): void {
  * One export link. A press fetches the CSV and saves it, with a spinner in the icon's place until
  * the file is ready. Without JavaScript the link downloads the file directly.
  */
-export function ExportDownloadLink({ href, label }: { href: string; label: string }) {
+export function ExportDownloadLink({
+  href,
+  label,
+  fallbackFileName,
+}: {
+  href: string;
+  label: string;
+  fallbackFileName: string;
+}) {
   const { addToast } = useToast();
+  const language = useLanguage();
+  const failedMessage = useWords(PARTICIPANT_LIST_WORDS).exports.failed;
   const [isDownloading, setIsDownloading] = useState(false);
 
   const download = async (event: MouseEvent<HTMLAnchorElement>) => {
@@ -40,14 +51,14 @@ export function ExportDownloadLink({ href, label }: { href: string; label: strin
     try {
       const response = await fetch(href);
       if (!response.ok) {
-        const message = await failureMessageFrom(response, EXPORT_FAILED_MESSAGE);
+        const message = await failureMessageFrom(response, failedMessage, language);
         addToast({ type: "error", message });
         return;
       }
       const blob = await response.blob();
-      saveBlob(blob, fileNameOf(response, `${label.toLowerCase()}.csv`));
+      saveBlob(blob, fileNameOf(response, fallbackFileName));
     } catch {
-      addToast({ type: "error", message: EXPORT_FAILED_MESSAGE });
+      addToast({ type: "error", message: failedMessage });
     } finally {
       setIsDownloading(false);
     }

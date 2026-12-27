@@ -69,11 +69,16 @@ const MANAGE = "/institution/seed-academy/competitions/lomba-esai";
 
 describe("the tasks that wait on an organizer", () => {
   it("is empty when nothing waits", () => {
-    expect(hostTasksOf(dashboardOf([lombaOf()]), TRUSTED, NOW)).toEqual([]);
+    expect(hostTasksOf(dashboardOf([lombaOf()]), TRUSTED, NOW, "id")).toEqual([]);
   });
 
   it("names the waiting transfer proofs of a lomba and leads to its payments page", () => {
-    const tasks = hostTasksOf(dashboardOf([lombaOf({ awaitingProofCount: 4 })]), TRUSTED, NOW);
+    const tasks = hostTasksOf(
+      dashboardOf([lombaOf({ awaitingProofCount: 4 })]),
+      TRUSTED,
+      NOW,
+      "id",
+    );
 
     expect(tasks).toEqual([
       {
@@ -88,7 +93,12 @@ describe("the tasks that wait on an organizer", () => {
   });
 
   it("names the answered documents of a lomba and leads to its participants page", () => {
-    const tasks = hostTasksOf(dashboardOf([lombaOf({ submittedDocumentCount: 2 })]), TRUSTED, NOW);
+    const tasks = hostTasksOf(
+      dashboardOf([lombaOf({ submittedDocumentCount: 2 })]),
+      TRUSTED,
+      NOW,
+      "id",
+    );
 
     expect(tasks).toMatchObject([
       {
@@ -103,7 +113,7 @@ describe("the tasks that wait on an organizer", () => {
   it("names a draft whose staff check turned it down", () => {
     const draft = lombaOf({ status: "draft", staffCheck: "turned_down" });
 
-    expect(hostTasksOf(dashboardOf([draft]), NOT_TRUSTED_WITH_EMAIL, NOW)).toMatchObject([
+    expect(hostTasksOf(dashboardOf([draft]), NOT_TRUSTED_WITH_EMAIL, NOW, "id")).toMatchObject([
       { kind: "draft_turned_down", text: "Draf dikembalikan staf", subject: "Lomba Esai" },
     ]);
   });
@@ -111,7 +121,7 @@ describe("the tasks that wait on an organizer", () => {
   it("names no draft whose staff check is still open, since the organizer can do nothing", () => {
     const draft = lombaOf({ status: "draft", staffCheck: "pending" });
 
-    expect(hostTasksOf(dashboardOf([draft]), NOT_TRUSTED_WITH_EMAIL, NOW)).toEqual([]);
+    expect(hostTasksOf(dashboardOf([draft]), NOT_TRUSTED_WITH_EMAIL, NOW, "id")).toEqual([]);
   });
 
   describe("a lomba of several cabang", () => {
@@ -137,7 +147,7 @@ describe("the tasks that wait on an organizer", () => {
         ],
       });
 
-      expect(hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW)).toEqual([
+      expect(hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW, "id")).toEqual([
         {
           key: "results_due:lomba-1:cabang-b",
           kind: "results_due",
@@ -165,7 +175,10 @@ describe("the tasks that wait on an organizer", () => {
       });
 
       expect(
-        hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW).map((task) => [task.text, task.subject]),
+        hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW, "id").map((task) => [
+          task.text,
+          task.subject,
+        ]),
       ).toEqual([
         ["3 bukti transfer menunggu keputusan", "Lomba Esai · Cabang Fisika"],
         ["1 dokumen peserta menunggu diperiksa", "Lomba Esai · Cabang Kimia"],
@@ -176,14 +189,14 @@ describe("the tasks that wait on an organizer", () => {
   it("asks nothing of a tepercaya account about a draft staff turned down earlier", () => {
     const draft = lombaOf({ status: "draft", staffCheck: "turned_down" });
 
-    expect(hostTasksOf(dashboardOf([draft]), TRUSTED, NOW)).toEqual([]);
+    expect(hostTasksOf(dashboardOf([draft]), TRUSTED, NOW, "id")).toEqual([]);
   });
 
   describe("results that are due", () => {
     const pastAnnouncement = { resultAnnouncementAt: daysFromNow(-1), eventEndAt: daysFromNow(-9) };
 
     it("names a lomba past its announcement date with no published result", () => {
-      const tasks = hostTasksOf(dashboardOf([lombaOf(pastAnnouncement)]), TRUSTED, NOW);
+      const tasks = hostTasksOf(dashboardOf([lombaOf(pastAnnouncement)]), TRUSTED, NOW, "id");
 
       expect(tasks).toEqual([
         {
@@ -201,8 +214,8 @@ describe("the tasks that wait on an organizer", () => {
       const notYet = lombaOf({ resultAnnouncementAt: null, eventEndAt: daysFromNow(-6) });
       const due = lombaOf({ resultAnnouncementAt: null, eventEndAt: daysFromNow(-8) });
 
-      expect(hostTasksOf(dashboardOf([notYet]), TRUSTED, NOW)).toEqual([]);
-      expect(hostTasksOf(dashboardOf([due]), TRUSTED, NOW)).toMatchObject([
+      expect(hostTasksOf(dashboardOf([notYet]), TRUSTED, NOW, "id")).toEqual([]);
+      expect(hostTasksOf(dashboardOf([due]), TRUSTED, NOW, "id")).toMatchObject([
         { kind: "results_due", dueAt: daysFromNow(-1).toISOString() },
       ]);
     });
@@ -216,14 +229,14 @@ describe("the tasks that wait on an organizer", () => {
     ])("names nothing when %s", (_name, patch) => {
       const lomba = lombaOf({ ...pastAnnouncement, ...patch });
 
-      expect(hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW)).toEqual([]);
+      expect(hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW, "id")).toEqual([]);
     });
   });
 
   it("names a name proof with its date and leads to the institution's verification page", () => {
     const institution = institutionOf({ nameProofDueAt: daysFromNow(12) });
 
-    expect(hostTasksOf(dashboardOf([], [institution]), TRUSTED, NOW)).toEqual([
+    expect(hostTasksOf(dashboardOf([], [institution]), TRUSTED, NOW, "id")).toEqual([
       {
         key: "name_proof:inst-1",
         kind: "name_proof",
@@ -242,18 +255,18 @@ describe("the tasks that wait on an organizer", () => {
       nameProofDueAt: daysFromNow(12),
     });
 
-    expect(hostTasksOf(dashboardOf([], [staffed]), TRUSTED, NOW)).toEqual([]);
+    expect(hostTasksOf(dashboardOf([], [staffed]), TRUSTED, NOW, "id")).toEqual([]);
   });
 
   it("asks for no name proof while the owner's documents are with staff", () => {
     const institution = institutionOf({ nameProofDueAt: daysFromNow(12) });
 
-    expect(hostTasksOf(dashboardOf([], [institution], ["inst-1"]), TRUSTED, NOW)).toEqual([]);
+    expect(hostTasksOf(dashboardOf([], [institution], ["inst-1"]), TRUSTED, NOW, "id")).toEqual([]);
   });
 
   describe("Email organisasi", () => {
     it("is a task of an account that is not tepercaya and has confirmed none", () => {
-      expect(hostTasksOf(dashboardOf([]), NOT_TRUSTED, NOW)).toEqual([
+      expect(hostTasksOf(dashboardOf([]), NOT_TRUSTED, NOW, "id")).toEqual([
         {
           key: "organization_email",
           kind: "organization_email",
@@ -274,7 +287,7 @@ describe("the tasks that wait on an organizer", () => {
         { state: "not_trusted", organizationEmailConfirmed: true } as const,
       ],
     ])("is no task for %s", (_name, hostStatus) => {
-      expect(hostTasksOf(dashboardOf([]), hostStatus, NOW)).toEqual([]);
+      expect(hostTasksOf(dashboardOf([]), hostStatus, NOW, "id")).toEqual([]);
     });
   });
 
@@ -297,7 +310,7 @@ describe("the tasks that wait on an organizer", () => {
       { ...draft, id: "lomba-4", staffCheck: "turned_down" as const },
     ];
 
-    const kinds = hostTasksOf(dashboardOf(lomba, [institution]), NOT_TRUSTED, NOW).map(
+    const kinds = hostTasksOf(dashboardOf(lomba, [institution]), NOT_TRUSTED, NOW, "id").map(
       (task) => task.kind,
     );
 
@@ -315,7 +328,7 @@ describe("the tasks that wait on an organizer", () => {
     const suspended = institutionOf({ isSuspended: true, nameProofDueAt: daysFromNow(5) });
     const lomba = lombaOf({ awaitingProofCount: 4, submittedDocumentCount: 2 });
 
-    expect(hostTasksOf(dashboardOf([lomba], [suspended]), TRUSTED, NOW)).toEqual([]);
+    expect(hostTasksOf(dashboardOf([lomba], [suspended]), TRUSTED, NOW, "id")).toEqual([]);
   });
 });
 
@@ -333,7 +346,7 @@ describe("a lomba in which the organizer holds an entry", () => {
   it("gives no result and no document task, one line for other staff, and keeps the transfer task", () => {
     const lomba = lombaOf({ ...overdue, submittedDocumentCount: 2, awaitingProofCount: 4 });
 
-    const tasks = hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW);
+    const tasks = hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW, "id");
 
     expect(tasks.map((task) => task.kind)).toEqual(["transfer_proofs", "other_staff_needed"]);
     expect(tasks[1]).toEqual(otherStaffTask);
@@ -355,13 +368,24 @@ describe("a lomba in which the organizer holds an entry", () => {
       cabang: [cabang, { ...cabang, id: "cabang-b", title: "Kimia" }],
     });
 
-    expect(hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW)).toEqual([otherStaffTask]);
+    expect(hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW, "id")).toEqual([otherStaffTask]);
+  });
+
+  it.each([
+    ["id", "Ada peserta yang perlu diperiksa staf lain"],
+    ["en", "Participants need a review by another owner or staff member"],
+  ] as const)("words the line for other staff in %s", (language, text) => {
+    const lomba = lombaOf({ ...overdue, submittedDocumentCount: 2 });
+
+    const tasks = hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW, language);
+
+    expect(tasks).toEqual([{ ...otherStaffTask, text }]);
   });
 
   it("gives no line for other staff when nothing waits to be judged", () => {
     const lomba = lombaOf({ hostHoldsEntry: true, awaitingProofCount: 4 });
 
-    const tasks = hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW);
+    const tasks = hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW, "id");
 
     expect(tasks.map((task) => task.kind)).toEqual(["transfer_proofs"]);
   });
@@ -373,7 +397,7 @@ describe("a lomba in which the organizer holds an entry", () => {
       newestSubmittedDocumentAt: daysFromNow(-1),
     });
 
-    const row = lombaRowsOf(dashboardOf([lomba]), NOW)[0];
+    const row = lombaRowsOf(dashboardOf([lomba]), NOW, "id")[0];
 
     expect(row).toMatchObject({ activity: { label: "Pendaftaran masuk" }, isNew: false });
   });
@@ -420,7 +444,7 @@ describe("the coming dates of an organizer's lomba", () => {
 
 describe("the rows of Lomba Anda", () => {
   it("shows a published lomba with its institution, next date, participants and newest registration", () => {
-    expect(lombaRowsOf(dashboardOf([lombaOf()]), NOW)).toEqual([
+    expect(lombaRowsOf(dashboardOf([lombaOf()]), NOW, "id")).toEqual([
       {
         id: "lomba-1",
         title: "Lomba Esai",
@@ -442,10 +466,10 @@ describe("the rows of Lomba Anda", () => {
     const closed = lombaOf({ registrationEndAt: daysFromNow(-1) });
     const started = lombaOf({ registrationEndAt: daysFromNow(-5), eventStartAt: daysFromNow(-1) });
 
-    expect(lombaRowsOf(dashboardOf([closed]), NOW)[0]?.nextDate).toBe(
+    expect(lombaRowsOf(dashboardOf([closed]), NOW, "id")[0]?.nextDate).toBe(
       daysFromNow(10).toISOString(),
     );
-    expect(lombaRowsOf(dashboardOf([started]), NOW)[0]?.nextDate).toBeNull();
+    expect(lombaRowsOf(dashboardOf([started]), NOW, "id")[0]?.nextDate).toBeNull();
   });
 
   it.each([
@@ -453,7 +477,7 @@ describe("the rows of Lomba Anda", () => {
     ["a cancelled lomba", { cancelledAt: daysFromNow(-1) }, "Dibatalkan", "closed"],
     ["a lomba whose event has ended", { eventEndAt: daysFromNow(-1) }, "Selesai", "closed"],
   ])("words the status of %s", (_name, patch, statusLabel, statusTone) => {
-    expect(lombaRowsOf(dashboardOf([lombaOf(patch)]), NOW)[0]).toMatchObject({
+    expect(lombaRowsOf(dashboardOf([lombaOf(patch)]), NOW, "id")[0]).toMatchObject({
       statusLabel,
       statusTone,
     });
@@ -468,7 +492,7 @@ describe("the rows of Lomba Anda", () => {
       newestRegistrationAt: daysFromNow(-1),
     });
 
-    expect(lombaRowsOf(dashboardOf([lomba]), NOW)[0]).toMatchObject({
+    expect(lombaRowsOf(dashboardOf([lomba]), NOW, "id")[0]).toMatchObject({
       activity: { label: "Dokumen peserta masuk", at: daysFromNow(-3).toISOString() },
       isNew: true,
     });
@@ -477,7 +501,7 @@ describe("the rows of Lomba Anda", () => {
   it("shows no activity for a lomba nobody has joined", () => {
     const lomba = lombaOf({ participantCount: 0, newestRegistrationAt: null });
 
-    expect(lombaRowsOf(dashboardOf([lomba]), NOW)[0]).toMatchObject({
+    expect(lombaRowsOf(dashboardOf([lomba]), NOW, "id")[0]).toMatchObject({
       activity: null,
       isNew: false,
     });
@@ -487,7 +511,7 @@ describe("the rows of Lomba Anda", () => {
     const suspended = [institutionOf({ isSuspended: true })];
 
     it("shows a published lomba of a suspended institution as Ditangguhkan", () => {
-      const row = lombaRowsOf(dashboardOf([lombaOf()], suspended), NOW)[0];
+      const row = lombaRowsOf(dashboardOf([lombaOf()], suspended), NOW, "id")[0];
 
       expect(row).toMatchObject({
         statusLabel: "Ditangguhkan",
@@ -499,7 +523,7 @@ describe("the rows of Lomba Anda", () => {
     it("keeps Dibatalkan over Ditangguhkan", () => {
       const lomba = lombaOf({ cancelledAt: daysFromNow(-1) });
 
-      expect(lombaRowsOf(dashboardOf([lomba], suspended), NOW)[0]).toMatchObject({
+      expect(lombaRowsOf(dashboardOf([lomba], suspended), NOW, "id")[0]).toMatchObject({
         statusLabel: "Dibatalkan",
       });
     });
@@ -507,7 +531,7 @@ describe("the rows of Lomba Anda", () => {
     it("keeps Selesai over Ditangguhkan", () => {
       const lomba = lombaOf({ eventEndAt: daysFromNow(-1) });
 
-      expect(lombaRowsOf(dashboardOf([lomba], suspended), NOW)[0]).toMatchObject({
+      expect(lombaRowsOf(dashboardOf([lomba], suspended), NOW, "id")[0]).toMatchObject({
         statusLabel: "Selesai",
       });
     });
@@ -515,21 +539,25 @@ describe("the rows of Lomba Anda", () => {
     it("keeps Draf for a draft of a suspended institution", () => {
       const lomba = lombaOf({ status: "draft" });
 
-      expect(lombaRowsOf(dashboardOf([lomba], suspended), NOW)[0]).toMatchObject({
+      expect(lombaRowsOf(dashboardOf([lomba], suspended), NOW, "id")[0]).toMatchObject({
         statusLabel: "Draf",
         statusTone: "awaiting",
       });
     });
 
     it("still shows Terbit for a published lomba of an institution that is not suspended", () => {
-      const row = lombaRowsOf(dashboardOf([lombaOf()], [institutionOf()]), NOW)[0];
+      const row = lombaRowsOf(dashboardOf([lombaOf()], [institutionOf()]), NOW, "id")[0];
 
       expect(row).toMatchObject({ statusLabel: "Terbit", statusTone: "open" });
     });
   });
 
   it("keeps the lomba of a suspended institution in the list", () => {
-    const rows = lombaRowsOf(dashboardOf([lombaOf()], [institutionOf({ isSuspended: true })]), NOW);
+    const rows = lombaRowsOf(
+      dashboardOf([lombaOf()], [institutionOf({ isSuspended: true })]),
+      NOW,
+      "id",
+    );
 
     expect(rows).toHaveLength(1);
   });
@@ -537,6 +565,6 @@ describe("the rows of Lomba Anda", () => {
   it("has no row for a lomba whose institution is not among the account's own", () => {
     const foreign = lombaOf({ institutionId: "inst-other" });
 
-    expect(lombaRowsOf(dashboardOf([foreign]), NOW)).toEqual([]);
+    expect(lombaRowsOf(dashboardOf([foreign]), NOW, "id")).toEqual([]);
   });
 });
