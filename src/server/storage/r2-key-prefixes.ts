@@ -51,3 +51,6 @@ export const R2_PREFIX_REPOST_CLAIMS = "repost-claims/{userId}/{claimId}/";
 
 /** The one PDF or DOCX a staff member or poster hands the reader. Writer: `src/server/reposts/repost-reading-document.ts`. */
 export const R2_PREFIX_REPOST_READING_DOCUMENTS = "repost-reading-documents/{competitionId}/";
+
+/** The guidebook files of the cabang of a repost. Writer: `src/server/reposts/repost-guidebook-upload.ts`. */
+export const R2_PREFIX_REPOST_GUIDEBOOKS = "repost-guidebooks/{competitionId}/";

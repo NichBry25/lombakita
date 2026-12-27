@@ -15,10 +15,14 @@ export const SOURCE_POST_LINK_NOTE =
 export const imagesLeftOutNote = (count: number): string =>
   `Perlu dicek: ${count} gambar berbingkai atau bertanda akun promosi tidak dipakai`;
 
+export const removedLinkCabangNote = (name: string): string =>
+  `${name} tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan`;
+
 export const buildWorkerReviewNotes = (
   proposal: RepostInput,
   checks: ReadingCheck[],
   leftOutImageCount: number,
+  leftOutCabang: readonly string[],
 ): WorkerReviewNotes => {
   const cabang = proposal.categories ?? [];
   const notes: string[] = [];
@@ -31,6 +35,7 @@ export const buildWorkerReviewNotes = (
   if (leftOutImageCount > 0) {
     notes.push(imagesLeftOutNote(leftOutImageCount));
   }
+  notes.push(...leftOutCabang.map(removedLinkCabangNote));
   notes.push(SOURCE_POST_LINK_NOTE);
   return { checks, notes };
 };

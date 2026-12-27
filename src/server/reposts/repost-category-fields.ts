@@ -1,18 +1,30 @@
 import { COMPETITION_AUDIENCE_VALUES, normalizeAudience } from "@/lib/competitions/audiences";
+import {
+  validateCompetitionTimeline,
+  type CompetitionTimelineField,
+} from "@/lib/competitions/competition-timeline";
+import { COMPETITION_LOCATION_VALUES } from "@/lib/competitions/locations";
 import { COMPETITION_MODE_VALUES } from "@/lib/competitions/modes";
 import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
+import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import {
   categoryFieldKey,
   feeWaveFieldKey,
+  prizeRowFieldKey,
   REPOST_CATEGORY_FIELD_LABELS,
   REPOST_FEE_WAVE_FIELD_LABELS,
+  REPOST_PRIZE_ROW_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import {
+  MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
   MAX_REPOST_CATEGORIES,
   MAX_REPOST_DESCRIPTION_LENGTH,
   MAX_REPOST_FEE_WAVES,
+  MAX_REPOST_PRIZE_ROWS,
+  MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
+import { holdsLinkOrPhoneNumber } from "@/lib/reposts/repost-prize-text";
 import {
   CompetitionTopicsInputError,
   parseCompetitionTopicsInput,
@@ -21,6 +33,7 @@ import {
   repostFeeBasisEnum,
   repostFeeStateEnum,
   type CompetitionAudience,
+  type CompetitionLocation,
   type CompetitionMode,
   type CompetitionTopic,
 } from "@/server/db/schema";
@@ -29,6 +42,7 @@ import {
   readChoice,
   readDate,
   readDateAndTime,
+  readLink,
   readText,
   readWholeNumber,
   type Body,
@@ -36,9 +50,10 @@ import {
   type FieldRef,
 } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
-import { END_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
+import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 const MAX_CATEGORY_TITLE_LENGTH = 200;
+const MAX_CABANG_SHORT_TEXT_LENGTH = 200;
 const MAX_MONEY_AMOUNT = 9_999_999_999;
 const MAX_TEAM_SIZE = 1000;
 
@@ -63,12 +78,52 @@ export type RepostCategoryInput = {
   description: string | null;
 };
 
+export type RepostPrizeRow = { title: string; description: string };
+
+/** The values a repost cabang holds for itself. Each date is YYYY-MM-DD. */
+export type RepostCabangOwnFields = {
+  registrationUrl: string | null;
+  guidebookUrl: string | null;
+  guidebookFileId: string | null;
+  registrationStartDate: string | null;
+  eventStartDate: string | null;
+  eventEndDate: string | null;
+  resultAnnouncementDate: string | null;
+  location: CompetitionLocation | null;
+  locationCity: string | null;
+  prizes: RepostPrizeRow[];
+};
+
 // A repost cabang may say that its post states no audience or no topic. The hosted reader and
-// writer share RepostCategoryInput and never see these two flags.
+// writer share RepostCategoryInput and never see these two flags, nor the cabang's own values. The
+// own values are absent only on the stored cabang of an unmoved repost.
 export type RepostCabangInput = RepostCategoryInput & {
   audienceNotStated: boolean;
   topicsNotStated: boolean;
-};
+} & Partial<RepostCabangOwnFields>;
+
+type CabangDates = Pick<
+  RepostCabangOwnFields,
+  "registrationStartDate" | "eventStartDate" | "eventEndDate" | "resultAnnouncementDate"
+>;
+
+const instantOrNull = (date: string | null | undefined, time: string): Date | null =>
+  date ? wibInstant(date, time) : null;
+
+/** The WIB date of a stored instant, as YYYY-MM-DD. */
+export const wibStampOrNull = (instant: Date | null): string | null =>
+  instant === null ? null : formatWibDateStamp(instant);
+
+export const placeHoldsCity = (location: CompetitionLocation | null): boolean =>
+  location === "offline" || location === "hybrid";
+
+/** The instants the four dates of one cabang are stored as. */
+export const cabangDateColumns = (dates: Partial<CabangDates>) => ({
+  registrationStartAt: instantOrNull(dates.registrationStartDate, START_OF_DAY_WIB),
+  eventStartAt: instantOrNull(dates.eventStartDate, START_OF_DAY_WIB),
+  eventEndAt: instantOrNull(dates.eventEndDate, END_OF_DAY_WIB),
+  resultAnnouncementAt: instantOrNull(dates.resultAnnouncementDate, START_OF_DAY_WIB),
+});
 
 type CategoryField = keyof typeof REPOST_CATEGORY_FIELD_LABELS;
 
@@ -116,16 +171,16 @@ const readPositiveAmount = (source: Body, position: number, field: CategoryField
   return amount;
 };
 
-const readDescription = (source: Body, position: number): string | null => {
+const readDescription = (source: Body, position: number, maxLength: number): string | null => {
   const raw = source.description;
   if (raw === null || raw === undefined) return null;
   const ref = fieldRef(position, "description");
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus berupa teks.`);
-  if (raw.length > MAX_REPOST_DESCRIPTION_LENGTH) {
-    const limit = MAX_REPOST_DESCRIPTION_LENGTH;
-    throw invalidRepostValue(ref.key, SENTENCES.limited.over_character_limit(ref.label, limit), {
+  if (raw.length > maxLength) {
+    const sentence = SENTENCES.limited.over_character_limit(ref.label, maxLength);
+    throw invalidRepostValue(ref.key, sentence, {
       reason: "over_character_limit",
-      limit,
+      limit: maxLength,
     });
   }
   return raw.trim() === "" ? null : raw;
@@ -260,7 +315,11 @@ const readPrizes = (
   return { prizeTotalAmount, prizeFirstAmount };
 };
 
-export const readCategory = (raw: unknown, position: number): RepostCategoryInput => {
+export const readCategory = (
+  raw: unknown,
+  position: number,
+  maxDescriptionLength: number = MAX_REPOST_DESCRIPTION_LENGTH,
+): RepostCategoryInput => {
   if (!isBody(raw)) {
     throw invalidRepostValue(categoryFieldKey(position, "title"), "Data lomba tidak valid.");
   }
@@ -297,49 +356,156 @@ export const readCategory = (raw: unknown, position: number): RepostCategoryInpu
     feeWaves: readFeeWaves(raw, position, feeState, registrationEnd?.date ?? null),
     ...readPrizes(raw, position),
     topics: readTopics(raw, position),
-    description: readDescription(raw, position),
+    description: readDescription(raw, position, maxDescriptionLength),
   };
 };
 
-type NotStatedKey = "audienceNotStated" | "topicsNotStated";
+const CABANG_DATE_FIELDS: Partial<Record<CompetitionTimelineField, keyof CabangDates>> = {
+  eventStartAt: "eventStartDate",
+  eventEndAt: "eventEndDate",
+  resultAnnouncementAt: "resultAnnouncementDate",
+};
 
-// A request from a form that predates the flags carries no key, which reads as false.
-const readNotStated = (
-  source: Body,
-  key: NotStatedKey,
-  ref: FieldRef,
-  message: string,
-): boolean => {
-  const raw = source[key];
+// The only two orders a request can break, because a cabang is checked without its close.
+const CABANG_DATE_ORDER_REASONS: Partial<
+  Record<CompetitionTimelineField, "event_ends_before_start" | "results_before_event_end">
+> = {
+  eventEndAt: "event_ends_before_start",
+  resultAnnouncementAt: "results_before_event_end",
+};
+
+// The cabang's close is left out of the order check. The result is checked as the end of its day,
+// so results may be announced on the day the event ends.
+export const assertCabangDatesInOrder = (dates: Partial<CabangDates>, position: number): void => {
+  const [error] = validateCompetitionTimeline(
+    {
+      ...cabangDateColumns(dates),
+      registrationEndAt: null,
+      resultAnnouncementAt: instantOrNull(dates.resultAnnouncementDate, END_OF_DAY_WIB),
+    },
+    "id",
+  );
+  if (!error) return;
+  const field = CABANG_DATE_FIELDS[error.field] ?? "eventStartDate";
+  const reason = CABANG_DATE_ORDER_REASONS[error.field];
+  throw invalidRepostValue(categoryFieldKey(position, field), error.message, reason && { reason });
+};
+
+const readCabangDates = (source: Body, position: number): CabangDates => {
+  const readCabangDate = (key: keyof CabangDates) => readDate(source, key, fieldRef(position, key));
+  return {
+    registrationStartDate: readCabangDate("registrationStartDate"),
+    eventStartDate: readCabangDate("eventStartDate"),
+    eventEndDate: readCabangDate("eventEndDate"),
+    resultAnnouncementDate: readCabangDate("resultAnnouncementDate"),
+  };
+};
+
+const isBlankPrizeText = (raw: unknown): boolean =>
+  raw === null || raw === undefined || (typeof raw === "string" && raw.trim() === "");
+
+const assertNoContactInPrizeText = (text: string, ref: FieldRef): void => {
+  if (!holdsLinkOrPhoneNumber(text)) return;
+  throw invalidRepostValue(ref.key, SENTENCES.fixed.prize_holds_contact, {
+    reason: "prize_holds_contact",
+  });
+};
+
+const readPrizeRow = (raw: unknown, position: number, row: number): RepostPrizeRow => {
+  const titleRef: FieldRef = {
+    key: prizeRowFieldKey(position, row, "title"),
+    label: REPOST_PRIZE_ROW_FIELD_LABELS.title,
+  };
+  const descriptionRef: FieldRef = {
+    key: prizeRowFieldKey(position, row, "description"),
+    label: REPOST_PRIZE_ROW_FIELD_LABELS.description,
+  };
+  if (!isBody(raw)) throw invalidRepostValue(titleRef.key, "Baris hadiah tidak valid.");
+  if (isBlankPrizeText(raw.title)) {
+    throw invalidRepostValue(titleRef.key, SENTENCES.fixed.prize_title_missing, {
+      reason: "prize_title_missing",
+    });
+  }
+  if (isBlankPrizeText(raw.description)) {
+    throw invalidRepostValue(descriptionRef.key, SENTENCES.fixed.prize_description_missing, {
+      reason: "prize_description_missing",
+    });
+  }
+  const title = readText(raw, "title", titleRef, MAX_REPOST_PRIZE_TEXT_LENGTH) ?? "";
+  const description =
+    readText(raw, "description", descriptionRef, MAX_REPOST_PRIZE_TEXT_LENGTH) ?? "";
+  assertNoContactInPrizeText(title, titleRef);
+  assertNoContactInPrizeText(description, descriptionRef);
+  return { title, description };
+};
+
+const readPrizeRows = (source: Body, position: number): RepostPrizeRow[] => {
+  const ref = fieldRef(position, "prizes");
+  const raw = source.prizes ?? [];
+  if (!Array.isArray(raw)) throw invalidRepostValue(ref.key, `${ref.label} harus berupa daftar.`);
+  if (raw.length > MAX_REPOST_PRIZE_ROWS) {
+    const sentence = SENTENCES.limited.too_many_prize_rows(ref.label, MAX_REPOST_PRIZE_ROWS);
+    throw invalidRepostValue(ref.key, sentence, {
+      reason: "too_many_prize_rows",
+      limit: MAX_REPOST_PRIZE_ROWS,
+    });
+  }
+  return raw.map((row, index) => readPrizeRow(row, position, index));
+};
+
+const readCabangOwnValues = (source: Body, position: number): RepostCabangOwnFields => {
+  const readCabangLink = (key: "registrationUrl" | "guidebookUrl") =>
+    readLink(source, key, fieldRef(position, key));
+  const readCabangText = (key: "guidebookFileId" | "locationCity") =>
+    readText(source, key, fieldRef(position, key), MAX_CABANG_SHORT_TEXT_LENGTH);
+  const dates = readCabangDates(source, position);
+  assertCabangDatesInOrder(dates, position);
+  const location = readChoice(
+    source,
+    "location",
+    fieldRef(position, "location"),
+    COMPETITION_LOCATION_VALUES,
+  );
+
+  return {
+    registrationUrl: readCabangLink("registrationUrl"),
+    guidebookUrl: readCabangLink("guidebookUrl"),
+    guidebookFileId: readCabangText("guidebookFileId"),
+    ...dates,
+    location,
+    locationCity: placeHoldsCity(location) ? readCabangText("locationCity") : null,
+    prizes: readPrizeRows(source, position),
+  };
+};
+
+// A cabang that carries no flag reads as false.
+const readAudienceNotStated = (source: Body, ref: FieldRef): boolean => {
+  const raw = source.audienceNotStated;
   if (raw === undefined) return false;
-  if (typeof raw !== "boolean") throw invalidRepostValue(ref.key, message);
+  if (typeof raw !== "boolean") throw invalidRepostValue(ref.key, "Audiens tidak valid.");
   return raw;
 };
 
-/** One repost cabang of a request: the shared fields, then the two not-stated flags. */
+/**
+ * One repost cabang of a request: the shared fields, the audience flag, then its own values. The
+ * topics flag reads as false, because the save sets it from the topics.
+ */
 export const readRepostCategory = (raw: unknown, position: number): RepostCabangInput => {
-  const category = readCategory(raw, position);
+  const category = readCategory(raw, position, MAX_REPOST_CABANG_DESCRIPTION_LENGTH);
   const source = raw as Body;
   const audienceRef = fieldRef(position, "audience");
-  const topicsRef = fieldRef(position, "topics");
-  const audienceNotStated = readNotStated(
-    source,
-    "audienceNotStated",
-    audienceRef,
-    "Audiens tidak valid.",
-  );
-  const topicsNotStated = readNotStated(source, "topicsNotStated", topicsRef, "Topik tidak valid.");
+  const audienceNotStated = readAudienceNotStated(source, audienceRef);
   if (audienceNotStated && category.audience.length > 0) {
     throw invalidRepostValue(audienceRef.key, SENTENCES.fixed.audience_and_not_stated, {
       reason: "audience_and_not_stated",
     });
   }
-  if (topicsNotStated && category.topics.length > 0) {
-    throw invalidRepostValue(topicsRef.key, SENTENCES.fixed.topics_and_not_stated, {
-      reason: "topics_and_not_stated",
-    });
-  }
-  return { ...category, audienceNotStated, topicsNotStated };
+  return {
+    ...category,
+    audienceNotStated,
+    topicsNotStated: false,
+    ...readCabangOwnValues(source, position),
+  };
 };
 
 /** The cabang list of a request, each one checked against itself. Whether it is complete is a later question. */
@@ -357,8 +523,17 @@ export const readCategories = (raw: unknown): RepostCabangInput[] => {
   return raw.map(readRepostCategory);
 };
 
-/** The request keys a published repost still lacks in its cabang list. */
-export const findMissingCategoryFields = (categories: readonly RepostCabangInput[]): string[] => {
+const holdsSignUpPath = (cabang: RepostCabangInput): boolean =>
+  Boolean(cabang.registrationUrl || cabang.guidebookUrl || cabang.guidebookFileId);
+
+/**
+ * The request keys a published repost still lacks in its cabang list. While the values stand on the
+ * repost row, the row's own sign-up link counts for every cabang and no cabang is asked for one.
+ */
+export const findMissingCategoryFields = (
+  categories: readonly RepostCabangInput[],
+  valuesStandOnCabang: boolean,
+): string[] => {
   if (categories.length === 0 || categories.length > MAX_REPOST_CATEGORIES) return ["categories"];
   const missing: string[] = [];
   categories.forEach((category, position) => {
@@ -373,10 +548,8 @@ export const findMissingCategoryFields = (categories: readonly RepostCabangInput
     if (category.feeState === "stated" && category.feeWaves.length === 0) {
       missing.push(categoryFieldKey(position, "feeWaves"));
     }
-    const topicCountIsOutside =
-      category.topics.length < 1 || category.topics.length > MAX_COMPETITION_TOPICS;
-    if (topicCountIsOutside && !category.topicsNotStated) {
-      missing.push(categoryFieldKey(position, "topics"));
+    if (valuesStandOnCabang && !holdsSignUpPath(category)) {
+      missing.push(categoryFieldKey(position, "registrationUrl"));
     }
   });
   return missing;

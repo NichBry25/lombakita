@@ -6,11 +6,13 @@ import { COMPETITION_EDITOR_WORDS } from "./competition-editor-words";
 type RepostRefusalCode =
   | "forbidden"
   | "repost_not_found"
+  | "repost_page_outdated"
   | "repost_storage_unavailable"
   | "repost_already_taken_down"
   | "repost_email_not_confirmed"
   | "host_trust_removed"
   | "competition_organizer_contact_missing"
+  | "repost_guidebook_file_not_found"
   | "repost_reading_unavailable"
   | "repost_reading_rate_limited"
   | "repost_reading_nothing_to_read"
@@ -34,7 +36,8 @@ type ServerWordedCode =
   | "repost_claim_target_invalid"
   | "repost_claim_open_exists"
   | "repost_claim_not_open"
-  | "repost_claim_document_limit";
+  | "repost_claim_document_limit"
+  | "repost_cabang_link_required";
 
 // The actions that can meet repost_not_draft.
 export type DraftOnlyAction = "delete" | "publish";
@@ -47,6 +50,12 @@ type RepostRefusalWords = {
   draftOnly: Partial<Record<DraftOnlyAction, string>>;
   // The sentence of repost_link_removed for each reason the server names.
   removedLinkReasons: Record<RepostLinkRemovalReason, string>;
+  // That sentence for one cabang. The server's own Indonesian sentence already names the cabang.
+  removedLinkOfBranch: (
+    branchNumber: number,
+    reasonSentence: string,
+    serverSentence: string,
+  ) => string;
   // What the new repost page and the claim page say to an account that may not act on reposts.
   accountRefusals: Record<"repost_email_not_confirmed" | "host_trust_removed", string>;
   // The codes that carry Retry-After, each with the sentence that opens its wait message.
@@ -55,6 +64,8 @@ type RepostRefusalWords = {
   waitHours: (hours: number) => string;
   waitMessage: (opening: string, wait: string) => string;
   requiredField: string;
+  branchSourceNeeded: string;
+  organizerNeeded: string;
   // What leads the list of missing fields. The server writes its sentence in Indonesian only.
   incompleteSentence: (serverSentence: string) => string;
   otherFields: (count: number) => string;
@@ -72,16 +83,18 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     refusals: {
       forbidden: "Anda tidak punya akses untuk mengubah repost ini.",
       repost_not_found: "Repost tidak ditemukan.",
+      repost_page_outdated: "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.",
       repost_storage_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
       repost_already_taken_down: "Repost ini sudah diturunkan.",
       repost_email_not_confirmed: "Konfirmasi email Anda dulu sebelum melanjutkan.",
       host_trust_removed: HOST_TRUST_REMOVED_ID,
       competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
+      repost_guidebook_file_not_found: "Berkas buku panduan tidak ditemukan pada repost ini.",
       repost_reading_unavailable:
         "Pembacaan postingan sedang tidak tersedia. Isi kolomnya secara manual.",
       repost_reading_rate_limited: `${READING_TOO_OFTEN_ID} Coba lagi nanti.`,
       repost_reading_nothing_to_read:
-        "Tidak ada yang bisa dibaca. Tempel keterangan, pilih dokumen, atau tambahkan gambar poster.",
+        "Tidak ada yang bisa dibaca. Tempel keterangan, unggah buku panduan, atau tambahkan gambar poster.",
       repost_reading_refused:
         "Isi postingan ini tidak bisa dibaca otomatis. Isi kolomnya secara manual.",
       repost_reading_cut_short:
@@ -104,6 +117,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       claimed: "Tautan ini sudah dipakai info lomba yang sudah diklaim penyelenggaranya.",
       staff: "Tautan ini sudah dipakai info lomba yang diturunkan tim Lombakita.",
     },
+    removedLinkOfBranch: (_branchNumber, _reasonSentence, serverSentence) => serverSentence,
     accountRefusals: {
       repost_email_not_confirmed: "Konfirmasi email Anda dulu sebelum menambahkan lomba.",
       host_trust_removed: HOST_TRUST_REMOVED_ID,
@@ -116,6 +130,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     waitHours: (hours) => `${hours} jam`,
     waitMessage: (opening, wait) => `${opening} Coba lagi dalam ${wait}.`,
     requiredField: "Wajib diisi.",
+    branchSourceNeeded: "Isi tautan pendaftaran atau buku panduan.",
+    organizerNeeded: "Isi nama atau akun penyelenggara.",
     incompleteSentence: (serverSentence) => serverSentence,
     otherFields: (count) => `${count} isian lain`,
     fieldOfBranch: (branchNumber, label) => `Cabang ${branchNumber} · ${label}`,
@@ -124,17 +140,19 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     refusals: {
       forbidden: "You do not have access to change this repost.",
       repost_not_found: "Repost not found.",
+      repost_page_outdated: "This page has changed. Reload the page, then try again.",
       repost_storage_unavailable: "File upload is not available right now. Try again later.",
       repost_already_taken_down: "This repost has already been taken down.",
       repost_email_not_confirmed: "Confirm your email first before you continue.",
       host_trust_removed: HOST_TRUST_REMOVED_EN,
       competition_organizer_contact_missing:
         COMPETITION_EDITOR_WORDS.en.saveRefusals.competition_organizer_contact_missing,
+      repost_guidebook_file_not_found: "The guidebook file was not found on this repost.",
       repost_reading_unavailable:
         "Reading the post is not available right now. Fill in the fields manually.",
       repost_reading_rate_limited: `${READING_TOO_OFTEN_EN} Try again later.`,
       repost_reading_nothing_to_read:
-        "There is nothing to read. Paste the caption, choose a document or add a poster image.",
+        "There is nothing to read. Paste the caption, upload a guidebook or add a poster image.",
       repost_reading_refused:
         "The content of this post cannot be read automatically. Fill in the fields manually.",
       repost_reading_cut_short:
@@ -160,6 +178,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       repost_claim_open_exists: "You already have a claim waiting for this competition.",
       repost_claim_not_open: "This claim has already been decided.",
       repost_claim_document_limit: "Max. 3 documents per claim.",
+      repost_cabang_link_required:
+        "A branch needs a registration link, a guidebook link or a guidebook file.",
     },
     draftOnly: {
       delete: "Only a draft can be deleted.",
@@ -172,6 +192,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       claimed: "This link is already used by competition info that its organizer has claimed.",
       staff: "This link is already used by competition info that Lombakita staff took down.",
     },
+    removedLinkOfBranch: (branchNumber, reasonSentence) =>
+      `Branch ${branchNumber}: ${reasonSentence}`,
     accountRefusals: {
       repost_email_not_confirmed: "Confirm your email first before you add a competition.",
       host_trust_removed: HOST_TRUST_REMOVED_EN,
@@ -184,6 +206,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     waitHours: (hours) => (hours === 1 ? "1 hour" : `${hours} hours`),
     waitMessage: (opening, wait) => `${opening} Try again in ${wait}.`,
     requiredField: "Required.",
+    branchSourceNeeded: "Fill in a registration link or a guidebook.",
+    organizerNeeded: "Fill in the organizer name or account.",
     incompleteSentence: () => "Fill in the required fields.",
     otherFields: (count) => (count === 1 ? "1 other field" : `${count} other fields`),
     fieldOfBranch: (branchNumber, label) => `Branch ${branchNumber} · ${label}`,

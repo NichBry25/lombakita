@@ -365,12 +365,13 @@ const completeCabang = (overrides: Partial<RepostCabangInput> = {}): RepostCaban
   description: null,
   audienceNotStated: false,
   topicsNotStated: false,
+  registrationUrl: `https://lomba.example/daftar/${crypto.randomUUID()}`,
   ...overrides,
 });
 
 const inputWith = (cabang: RepostCabangInput): RepostInput => ({
   title: "Olimpiade Sains Uji Lengkap",
-  registrationUrl: `https://lomba.example/daftar/${crypto.randomUUID()}`,
+  organizerDisplayName: "Himpunan Uji",
   categories: [cabang],
 });
 

@@ -8,6 +8,11 @@ import { and, asc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { competitionContacts, competitions, instagramSeenPosts } from "@/server/db/schema";
 import { competitionImageKeyPrefix } from "@/server/competitions/competition-image-service";
+import {
+  deleteGuidebookObjectsAfterCommit,
+  guidebookKeyPrefix,
+  removeEveryGuidebookFile,
+} from "@/server/reposts/repost-guidebook-store";
 import { deleteObject, listObjects } from "@/server/storage/r2.client";
 
 export const UNCLOSED_WORKER_DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
@@ -16,15 +21,16 @@ export const SEEN_POST_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
 /**
  * Deletes the Instagram worker's drafts that staff never published, once their last close has
- * passed or, with no close, 30 days after they were made, as a staff delete does, and returns how
- * many it deleted. It never touches a listing without the worker's mark or one that is not a draft.
+ * passed or, with no close, 30 days after they were made, as a staff delete does, their guidebook
+ * files included, and returns how many it deleted. It never touches a listing without the worker's
+ * mark or one that is not a draft.
  */
 export const expireUnreviewedInstagramWorkerDrafts = async (
   db: Database,
   now: Date,
 ): Promise<number> => {
   const unclosedCutoff = new Date(now.getTime() - UNCLOSED_WORKER_DRAFT_MAX_AGE_MS);
-  return db.transaction(async (tx) => {
+  const outcome = await db.transaction(async (tx) => {
     const deleted = await tx
       .update(competitions)
       .set({ deletedAt: now, updatedAt: now })
@@ -45,8 +51,11 @@ export const expireUnreviewedInstagramWorkerDrafts = async (
     if (ids.length > 0) {
       await tx.delete(competitionContacts).where(inArray(competitionContacts.competitionId, ids));
     }
-    return ids.length;
+    const removedFiles = await removeEveryGuidebookFile(tx, ids);
+    return { draftsDeleted: ids.length, removedFiles };
   });
+  await deleteGuidebookObjectsAfterCommit(outcome.removedFiles);
+  return outcome.draftsDeleted;
 };
 
 // One condition for the list, the check before the posters and the row delete, so none of them can reach a row the others would not.
@@ -73,9 +82,9 @@ export const listDeletedInstagramWorkerDraftsDue = async (
 };
 
 /**
- * Removes one Instagram worker draft deleted more than 7 days before now, its posters in storage
- * first and then its row with its images, cabang and contacts. Returns false and touches nothing
- * when the draft is not due.
+ * Removes one Instagram worker draft deleted more than 7 days before now, its posters and guidebook
+ * files in storage first and then its row with its images, cabang and contacts. Returns false and
+ * touches nothing when the draft is not due.
  */
 export const purgeDeletedInstagramWorkerDraft = async (
   db: Database,
@@ -91,6 +100,11 @@ export const purgeDeletedInstagramWorkerDraft = async (
   const posters = await listObjects(competitionImageKeyPrefix(competitionId));
   for (const poster of posters) {
     await deleteObject(poster.key);
+  }
+  // The guidebook files go before the row for the same reason.
+  const guidebooks = await listObjects(guidebookKeyPrefix(competitionId));
+  for (const guidebook of guidebooks) {
+    await deleteObject(guidebook.key);
   }
 
   await db.delete(competitions).where(isDue);

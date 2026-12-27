@@ -95,6 +95,7 @@ export const WRITABLE_KEY_FIRST_SEGMENTS: readonly string[] = Object.freeze([
   "repost-posters",
   "repost-claims",
   "repost-reading-documents",
+  "repost-guidebooks",
   "payment-proofs",
   "payment-instructions",
 ]);

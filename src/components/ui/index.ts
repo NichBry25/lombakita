@@ -7,6 +7,7 @@ export { usePictureFallback } from "./use-picture-fallback";
 export { useToastLiftAbove } from "./use-toast-lift-above";
 export { BarNote } from "./bar-note";
 export { findInvalidFields, focusFirstInvalidField } from "./invalid-fields";
+export { useFocusOnRefusedSubmit } from "./use-focus-on-refused-submit";
 export { SelectField } from "./select-field";
 export type { SelectFieldOption } from "./select-field";
 export { Card, DetailList, Fact, LinkCard, PageSection, Panel } from "./card";

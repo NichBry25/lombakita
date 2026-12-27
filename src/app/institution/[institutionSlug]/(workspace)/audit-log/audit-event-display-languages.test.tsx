@@ -52,6 +52,7 @@ describe("every event name in both languages", () => {
     ["repost.image_attached", "Gambar repost ditambahkan", "Repost image added"],
     ["repost.image_removed", "Gambar repost dihapus", "Repost image deleted"],
     ["repost.images_reordered", "Urutan gambar repost diubah", "Order of repost images changed"],
+    ["repost.guidebook_attached", "Buku panduan repost ditambahkan", "Repost guidebook added"],
     ["institution.archived", "Institution archived", "Institution archived"],
   ])("names %s", (action, indonesian, english) => {
     expect(auditEventName(action, "id")).toBe(indonesian);

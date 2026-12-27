@@ -3,7 +3,7 @@
 // The branches of a repost, on an English page.
 
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { RepostCategoriesSection } from "./repost-categories-section";
@@ -29,6 +29,12 @@ const renderSection = (categories: RepostCabangValues[], isPublished = false) =>
           isPublished={isPublished}
           onStructureChange={vi.fn()}
           onCategoryChange={vi.fn()}
+          guidebookUploadRoute={{
+            apiBasePath: "/api/v1/reposts",
+            expectedUserId: null,
+            resolveCompetitionId: async () => null,
+          }}
+          onGuidebookFileChange={vi.fn()}
         />
       </UIPrimitivesProvider>
     </LanguageProvider>,
@@ -80,5 +86,93 @@ describe("the branches of a repost in English", () => {
     expect(popUp.getByText(body)).toBeTruthy();
     expect(popUp.getByRole("button", { name: "Go back" })).toBeTruthy();
     expect(popUp.getByRole("button", { name: "Delete branch" })).toBeTruthy();
+  });
+
+  it("names the rows of a branch in order", () => {
+    renderSection([emptyRepostCabang()]);
+
+    const rowTitles = [...document.querySelectorAll(".cabang-row-title")].map((title) =>
+      title.textContent?.replace(/ \*.*$/, ""),
+    );
+    expect(rowTitles).toEqual([
+      "Branch name",
+      "Registration link",
+      "Guidebook",
+      "Schedule",
+      "Place",
+      "Participants",
+      "Registration fee",
+      "Topics",
+      "Prizes",
+      "Branch description",
+    ]);
+  });
+
+  it("names every date, the two times and their hint", () => {
+    renderSection([emptyRepostCabang()]);
+
+    for (const label of [
+      "Registration opens",
+      /^Registration closes/,
+      "Submission deadline",
+      "Event start",
+      "Event end",
+      "Results announcement",
+    ]) {
+      expect(screen.getByLabelText(label).getAttribute("type")).toBe("date");
+    }
+    for (const label of ["Closing time", "Submission time"]) {
+      expect(screen.getByLabelText(label).getAttribute("type")).toBe("time");
+    }
+    expect(screen.getByText("Date")).toBeTruthy();
+    expect(screen.getByText("Time")).toBeTruthy();
+    expect(document.body.textContent?.replace(/\u00a0/g, " ")).toContain(
+      "Leave this empty if only a date is stated. The time is then 23:59 WIB.",
+    );
+  });
+
+  it("names the places and the city", () => {
+    renderSection([{ ...emptyRepostCabang(), location: "offline" }]);
+
+    expect(screen.getByLabelText(/^City/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("combobox", { name: /^Location/ }));
+    const places = screen.getAllByRole("option").map((option) => option.textContent);
+    expect(places).toEqual(["Online", "Offline", "Hybrid"]);
+
+    cleanup();
+    renderSection([{ ...emptyRepostCabang(), location: "online" }]);
+
+    expect(screen.queryByLabelText(/^City/)).toBeNull();
+  });
+
+  it("says what a branch needs and what empty topics become", () => {
+    renderSection([emptyRepostCabang()]);
+
+    expect(
+      screen.getByText("Each branch needs a registration link or a guidebook before it goes live."),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Topics are still empty and will be saved as Not stated."),
+    ).toBeTruthy();
+    expect(screen.getByLabelText(/^Guidebook link/)).toBeTruthy();
+  });
+
+  it("names the prize rows and their limit", () => {
+    const rowsOf = (count: number) =>
+      Array.from({ length: count }, () => ({ title: "", description: "" }));
+    renderSection([{ ...emptyRepostCabang(), prizes: rowsOf(2) }]);
+
+    expect(screen.getByLabelText(/^Prize name 2/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Prize 2/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add prize" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Delete prize 2" })).toBeTruthy();
+
+    cleanup();
+    renderSection([{ ...emptyRepostCabang(), prizes: rowsOf(10) }]);
+
+    const addButton = screen.getByRole("button", { name: "Add prize" }) as HTMLButtonElement;
+    expect(screen.getByText("10/10")).toBeTruthy();
+    expect(addButton.disabled).toBe(true);
+    expect(addButton.getAttribute("data-tooltip")).toBe("Up to 10 prize rows");
   });
 });

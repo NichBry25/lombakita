@@ -120,11 +120,13 @@ import {
   paidCabang,
   paramsOf,
   plantMinimumEntries,
+  prizeRowsOfAmounts,
   publishHosted,
   publishStaffRepost,
   publishedHosted,
   publishedStaffRepost,
   reply,
+  repostCabang,
   repostFields,
   saveRoundsAndPrizes,
   seedHost,
@@ -240,6 +242,25 @@ const COMPETITION_PRICE_KEYS = [
   "samePriceInEveryCabang",
 ].sort();
 
+// Each cabang holds a sign-up link of its own. "poster" stands only in the second cabang.
+const movedRepostWithContactInCabang = (): Body =>
+  repostFields(
+    {
+      title: `Lomba Uji Tersembunyi ${freshLetters()}`,
+      categories: [
+        repostCabang("Cabang Rencana Bisnis", {
+          registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+          description: "Hubungi panitia di 081234567890 atau bit.ly/rahasiaabc sekarang.",
+        }),
+        repostCabang("Cabang Desain", {
+          registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+          description: "Kumpulkan poster tepat waktu.",
+        }),
+      ],
+    },
+    { location: undefined },
+  );
+
 const paidTeamCabang = (title: string): Body =>
   paidCabang(title, { mode: "team", minTeamSize: 3, maxTeamSize: 4 });
 
@@ -291,7 +312,7 @@ describeDb("the open search and single read of a repost", () => {
     await inRollback(async (tx) => {
       const competitionId = await publishedStaffRepost(
         tx,
-        repostFields({ description: "Deskripsi yang hanya untuk pembaca yang masuk." }),
+        repostFields({}, { description: "Deskripsi yang hanya untuk pembaca yang masuk." }),
       );
 
       const item = await searchItemOf(tx, competitionId);
@@ -307,7 +328,7 @@ describeDb("the open search and single read of a repost", () => {
       const word = `kataunik${freshLetters()}`;
       const competitionId = await publishedStaffRepost(
         tx,
-        repostFields({ description: `Deskripsi dengan ${word} di dalamnya.` }),
+        repostFields({}, { description: `Deskripsi dengan ${word} di dalamnya.` }),
       );
 
       const answer = await openSearchOfWorkspaceOf(tx, competitionId, { q: word });
@@ -319,10 +340,10 @@ describeDb("the open search and single read of a repost", () => {
   });
 
   const repostWithContactInDescription = (): Body =>
-    repostFields({
-      title: `Lomba Uji Tersembunyi ${freshLetters()}`,
-      description: "Hubungi panitia di 081234567890 atau bit.ly/rahasiaabc sekarang.",
-    });
+    repostFields(
+      { title: `Lomba Uji Tersembunyi ${freshLetters()}` },
+      { description: "Hubungi panitia di 081234567890 atau bit.ly/rahasiaabc sekarang." },
+    );
 
   it("a repost's hidden description answers no digit and no part of a word", async () => {
     await inRollback(async (tx) => {
@@ -355,7 +376,7 @@ describeDb("the open search and single read of a repost", () => {
       const competitionId = await publishedStaffRepost(tx, repostWithContactInDescription());
       const { slug } = await competitionRowOf(tx, competitionId);
       const institutionSlug = await institutionSlugOf(tx, competitionId);
-      const query = new URLSearchParams({ q: "0812", status: "all", institutionSlug });
+      const query = new URLSearchParams({ q: "panit", status: "all", institutionSlug });
 
       const answer = await reply(
         await siteListGET(new Request(`http://localhost/api/v1/competitions?${query}`)),
@@ -410,7 +431,7 @@ describeDb("the open search and single read of a repost", () => {
         hiddenRepostBody(
           houseTexts,
           houseNumbers,
-          { submissionDeadline: 53, resultDate: 61, awarding: 67 },
+          { submissionDeadline: 53, resultDate: 61 },
           "081377700011",
         ),
       );
@@ -430,7 +451,7 @@ describeDb("the open search and single read of a repost", () => {
             hiddenRepostBody(
               movedTexts,
               movedNumbers,
-              { submissionDeadline: 57, resultDate: 71, awarding: 73 },
+              { submissionDeadline: 57, resultDate: 71 },
               "081377700022",
             ),
           ),
@@ -500,14 +521,18 @@ describeDb("the open search and single read of a repost", () => {
             "price",
             "prizeTotalAmount",
             "topics",
+            "prizes",
           ].sort(),
         );
+        expect(answer.body.cabang[0].prizeTotalAmount).toBeNull();
         expect(sortedKeys(answer.body.cabang[0].price)).toEqual(
           ["state", "basis", "amountToday", "currency"].sort(),
         );
         expect(sortedKeys(answer.body.price)).toEqual(COMPETITION_PRICE_KEYS);
       }
       expect(moved.body.institutionSlug).toBe(organizer.workspaceSlug);
+      expect(house.body.cabang[0].prizes).toEqual(prizeRowsOfAmounts(houseNumbers.firstPrize));
+      expect(moved.body.cabang[0].prizes).toEqual(prizeRowsOfAmounts(movedNumbers.firstPrize));
       const housePrivate = [
         ...Object.values(houseTexts),
         ...(await storedDatesOf(tx, houseId)),
@@ -526,6 +551,19 @@ describeDb("the open search and single read of a repost", () => {
         workspaceProfile.socialLinks[0]!.url,
       ];
       expectAbsent(moved.body, movedPrivate, Object.values(movedNumbers));
+    });
+  });
+
+  it("the open reads of a moved repost find words of a cabang text and no part of them", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await publishedStaffRepost(tx, movedRepostWithContactInCabang());
+      const { slug } = await competitionRowOf(tx, competitionId);
+
+      for (const q of ["0812", "panit", "rahasia"]) {
+        expect(await slugsFoundFor(tx, competitionId, q), q).toEqual([]);
+      }
+      expect(await slugsFoundFor(tx, competitionId, "panitia")).toEqual([slug]);
+      expect(await slugsFoundFor(tx, competitionId, "panitia.poster")).toEqual([]);
     });
   });
 

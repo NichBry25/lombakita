@@ -37,7 +37,7 @@ vi.mock("@/components/reposts/repost-form", () => ({
     return null;
   },
 }));
-vi.mock("@/components/reposts/repost-form-initial-values", () => ({
+vi.mock("@/components/reposts/repost-edit-form-values", () => ({
   toRepostFormValues: () => ({}),
 }));
 

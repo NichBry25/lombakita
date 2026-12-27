@@ -4,7 +4,7 @@ assertServerOnly("server/open-api/open-competitions");
 
 import { absoluteSiteUrl } from "@/config/site-url";
 import {
-  deriveCompetitionPhase,
+  deriveCompetitionPhaseByCabang,
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
 import {
@@ -96,7 +96,10 @@ type OpenCabangFields = {
   topics: CompetitionTopic[];
 };
 
-export type OpenRepostCabang = OpenCabangFields & { price: OpenRepostCabangPrice };
+export type OpenRepostCabang = OpenCabangFields & {
+  price: OpenRepostCabangPrice;
+  prizes: OpenPrize[];
+};
 
 export type OpenHostedCabang = OpenCabangFields & {
   price: OpenHostedCabangPrice;
@@ -199,7 +202,7 @@ const toCompetitionPrice = (
 };
 
 const toSearchItem = (item: PublicCompetitionItem): OpenSearchItem => {
-  const phase = deriveCompetitionPhase({
+  const phase = deriveCompetitionPhaseByCabang({
     cancelledAt: item.cancelledAt,
     registrationStartAt: item.registrationStartAt,
     registrationEndAt: item.registrationEndAt,
@@ -207,6 +210,7 @@ const toSearchItem = (item: PublicCompetitionItem): OpenSearchItem => {
     eventEndAt: item.eventEndAt,
     resultAnnouncementAt: item.resultAnnouncementAt,
     hasPublishedResult: item.hasPublishedResult,
+    cabangDates: item.cabangDates,
   });
   const description: OpenDescriptionByChannel =
     item.channel === "hosted"
@@ -274,16 +278,27 @@ const toHostedCabangPrice = (cabang: RepostCategoryView): OpenHostedCabangPrice 
   };
 };
 
-const toRepostCabang = (cabang: RepostTeaserCategoryView): OpenRepostCabang => ({
-  title: cabang.title,
-  registrationEndAt: cabang.registrationEndAt,
-  registrationEndHasTime: cabang.registrationEndHasTime,
-  audience: cabang.audience,
-  mode: cabang.mode,
-  price: toRepostCabangPrice(cabang),
-  prizeTotalAmount: cabang.prizeTotalAmount,
-  topics: cabang.topics,
-});
+const toRepostCabang = (cabang: RepostTeaserCategoryView): OpenRepostCabang => {
+  const prizes = cabang.prizes.map((prize) => ({
+    rankLabel: prize.rankLabel,
+    title: prize.title,
+    description: prize.description,
+    cashAmount: prize.cashAmount,
+    isCertificate: prize.isCertificate,
+  }));
+  return {
+    title: cabang.title,
+    registrationEndAt: cabang.registrationEndAt,
+    registrationEndHasTime: cabang.registrationEndHasTime,
+    audience: cabang.audience,
+    mode: cabang.mode,
+    price: toRepostCabangPrice(cabang),
+    // A repost states its prizes as text rows, never as an amount.
+    prizeTotalAmount: null,
+    topics: cabang.topics,
+    prizes,
+  };
+};
 
 const toHostedCabang = (cabang: RepostCategoryView): OpenHostedCabang => {
   const prizes = cabang.prizes.map((prize) => ({

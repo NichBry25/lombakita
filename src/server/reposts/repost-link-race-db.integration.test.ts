@@ -16,6 +16,7 @@
 
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
@@ -203,8 +204,32 @@ const plantCompleteDraft = async (
   return row!.id;
 };
 
+const CABANG_KEY_PREFIX = `lomba.example/${MARKER}/`;
+
+// A complete draft whose values stand on its one cabang, so only the cabang holds its sign-up key.
+const plantMovedDraft = async (
+  houseId: string,
+  staffId: string,
+  cabangKey: string,
+): Promise<string> => {
+  const competitionId = await plantCompleteDraft(houseId, staffId, {
+    originalKey: `instagram.com/p/${randomUUID().slice(0, 8)}`,
+    registrationKey: `lomba.example/daftar/${randomUUID().slice(0, 8)}`,
+  });
+  const registrationUrl = `https://${cabangKey}`;
+  await control.db
+    .update(schema.competitions)
+    .set({ cabangFieldsMovedAt: new Date(), registrationUrl, registrationUrlKey: null })
+    .where(eq(schema.competitions.id, competitionId));
+  await control.db
+    .update(schema.competitionCategories)
+    .set({ registrationUrl, registrationUrlKey: cabangKey })
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
+  return competitionId;
+};
+
 // The listings and audit rows of the repeat that just ran, so the next repeat starts clean while the
-// staff account stays.
+// staff account stays. A listing takes its cabang with it.
 const purgeMarkedListings = async (): Promise<void> => {
   const slug = `${MARKER}-%`;
   const username = `${MARKER}_%`;
@@ -223,8 +248,12 @@ const purgeMarkedRows = async (): Promise<void> => {
 const countMarkedSurvivors = async (): Promise<Record<string, number>> => {
   const slug = `${MARKER}-%`;
   const username = `${MARKER}_%`;
+  const cabangKey = `${CABANG_KEY_PREFIX}%`;
   const rows = await control.sql<{ table_name: string; count: string }[]>`
     select 'competitions' as table_name, count(*) as count from competitions where slug like ${slug}
+    union all
+    select 'competition_categories', count(*) from competition_categories
+      where registration_url_key like ${cabangKey}
     union all
     select 'users', count(*) from users where username like ${username}
     union all
@@ -362,6 +391,33 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link, under real conte
           select id from competitions
           where original_post_url_key = ${key} and status = 'published'`;
       expect(holders).toHaveLength(1);
+      expect(settled.filter((outcome) => outcome.ok)).toHaveLength(1);
+      expect(settled.map(refusalCodeOf).filter((code) => code !== null)).toEqual([
+        "repost_link_exists",
+      ]);
+      await purgeMarkedListings();
+    }
+  }, 120_000);
+
+  it(`lets one of two publishes of the same cabang link win and refuses the other, ${REPEATS} times`, async () => {
+    const houseId = await houseWorkspaceId();
+    const staffId = await seedStaff();
+
+    for (let repeat = 0; repeat < REPEATS; repeat += 1) {
+      const key = `${CABANG_KEY_PREFIX}${randomUUID().slice(0, 8)}`;
+      const firstId = await plantMovedDraft(houseId, staffId, key);
+      const secondId = await plantMovedDraft(houseId, staffId, key);
+
+      const settled = await withLinkKeyHeld(key, async () => {
+        const first = settle(publishStaffRepost(staffId, firstId, racerA.db as never));
+        const second = settle(publishStaffRepost(staffId, secondId, racerB.db as never));
+        await awaitBlockedBy(racerAPid, barrierPid, "the first publish");
+        await awaitBlockedBy(racerBPid, barrierPid, "the second publish");
+        return [first, second];
+      }).then((racers) => Promise.all(racers));
+
+      const statuses = await statusesOf([firstId, secondId]);
+      expect(statuses.filter((status) => status === "published")).toHaveLength(1);
       expect(settled.filter((outcome) => outcome.ok)).toHaveLength(1);
       expect(settled.map(refusalCodeOf).filter((code) => code !== null)).toEqual([
         "repost_link_exists",

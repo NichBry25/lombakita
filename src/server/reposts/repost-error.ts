@@ -6,10 +6,12 @@ export type RepostErrorCode =
   | "forbidden"
   | "repost_claimed"
   | "repost_invalid_value"
+  | "repost_page_outdated"
   | "repost_publish_incomplete"
   | "repost_registration_closed"
   | "repost_link_exists"
   | "repost_link_removed"
+  | "repost_cabang_link_required"
   | "repost_not_draft"
   | "repost_not_published"
   | "repost_already_taken_down"
@@ -39,6 +41,7 @@ export type RepostErrorCode =
   | "repost_claim_document_not_found"
   | "repost_claim_restore_first"
   | "repost_claim_takedown_final"
+  | "repost_guidebook_file_not_found"
   | "repost_reading_unavailable"
   | "repost_reading_nothing_to_read"
   | "repost_reading_rate_limited"
@@ -105,3 +108,10 @@ export const withRefusalReason = (refusal: RepostError, reason: RepostValueReaso
     { ...refusal.details, ...reason },
     refusal.retryAfterSeconds,
   );
+
+export const OUTDATED_PAGE_MESSAGE =
+  "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.";
+
+/** The refusal of a request that only a page opened before a change of the request shape sends. */
+export const outdatedPageError = (): RepostError =>
+  new RepostError("repost_page_outdated", 400, OUTDATED_PAGE_MESSAGE, { fields: ["body"] });

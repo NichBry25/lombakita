@@ -10,7 +10,7 @@
 // place says so.
 
 import { randomUUID } from "node:crypto";
-import { TransactionRollbackError, and, eq, inArray, ne, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -19,12 +19,14 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
   actorUserId: null as string | null,
   actorRole: "candidate" as string,
   storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
+  deletedKeys: [] as string[],
   windowCounts: new Map<string, number>(),
 }));
 
@@ -49,7 +51,9 @@ vi.mock("@/server/storage/r2.client", () => ({
   generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
   headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
-  deleteObject: async () => undefined,
+  deleteObject: async (fileKey: string) => {
+    routeState.deletedKeys.push(fileKey);
+  },
 }));
 
 vi.mock("@/server/db/client", async (importOriginal) => {
@@ -121,6 +125,7 @@ const INSTAGRAM_HANDLE = "himpunanuji";
 const CONTACT_NAME = "Panitia Uji Staf";
 const STAFF_NOTE = "Diperiksa staf lewat surel penyelenggara.";
 const NEW_REGISTRATION_URL = "https://lomba.example/daftar-koreksi";
+const LOMBA_DESCRIPTION = "Deskripsi lomba uji klaim.";
 const REQUESTER_EMAIL = "penyelenggara.nyata@contoh.test";
 const REQUEST_REASON = "Kami penyelenggara asli dan tidak mengizinkan unggahan ulang ini.";
 const REQUESTER_IP = "198.51.100.9";
@@ -154,6 +159,7 @@ beforeEach(() => {
   routeState.actorUserId = null;
   routeState.actorRole = "candidate";
   routeState.storedObjects.clear();
+  routeState.deletedKeys.length = 0;
   routeState.windowCounts.clear();
 });
 
@@ -428,28 +434,28 @@ const attachOneDocument = async (
 const futureDate = (days: number): string =>
   new Date(Date.now() + days * DAY_MS).toISOString().slice(0, 10);
 
-const lombaFields = (overrides: Body = {}): Body => ({
-  title: BASE_TITLE,
-  organizerDisplayName: "Himpunan Uji",
-  organizerWebsiteUrl: ORGANIZER_SITE,
-  sourcePlatform: "instagram",
-  sourceAccount: `@${INSTAGRAM_HANDLE}`,
-  originalPostUrl: `https://instagram.com/p/${freshPart()}`,
-  registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  location: "online",
-  contacts: [{ name: CONTACT_NAME, phone: "081234567890", roleLabel: "Ketua" }],
-  categories: [
-    {
-      title: "Cabang Olimpiade",
-      registrationEnd: { date: futureDate(10), time: null },
-      audience: ["sma_smk"],
-      mode: "individual",
-      feeState: "free",
-      topics: ["olympiad"],
-    },
-  ],
-  ...overrides,
-});
+// The sign-up link, the place and the description stand on each cabang, and a value a cabang holds
+// itself is kept.
+const lombaFields = (overrides: Body = {}): Body => {
+  const {
+    categories = [oneCabang("Cabang Olimpiade")],
+    signUpUrl = `https://lomba.example/daftar/${freshPart()}`,
+    description,
+    ...lomba
+  } = overrides;
+  const shared = { registrationUrl: signUpUrl, location: "online", description };
+  return {
+    title: BASE_TITLE,
+    organizerDisplayName: "Himpunan Uji",
+    organizerWebsiteUrl: ORGANIZER_SITE,
+    sourcePlatform: "instagram",
+    sourceAccount: `@${INSTAGRAM_HANDLE}`,
+    originalPostUrl: `https://instagram.com/p/${freshPart()}`,
+    contacts: [{ name: CONTACT_NAME, phone: "081234567890", roleLabel: "Ketua" }],
+    ...lomba,
+    categories: (categories as Body[]).map((cabang) => ({ ...shared, ...cabang })),
+  };
+};
 
 type RouteContext = { params: Promise<{ competitionId: string }> };
 
@@ -502,19 +508,55 @@ const createPublished = async (lane: Lane, fields: Body = lombaFields()): Promis
 };
 
 // A published staff repost. The session is left on the staff member who posted it.
-const createStaffRepost = async (tx: Database): Promise<string> => {
+const createStaffRepost = async (tx: Database, fields: Body = lombaFields()): Promise<string> => {
   const poster = await seedStaff(tx, "penulis");
   actAs(poster, "platform_ops");
-  return createPublished(staffLane);
+  return createPublished(staffLane, fields);
 };
+
+const categoryRowsOf = (tx: Database, competitionId: string) =>
+  tx
+    .select()
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId))
+    .orderBy(asc(schema.competitionCategories.position));
+
+const cabangIdAt = async (tx: Database, competitionId: string, position: number) => {
+  const cabang = (await categoryRowsOf(tx, competitionId))[position];
+  if (!cabang) throw new Error("No cabang row");
+  return cabang.id;
+};
+
+const oneCabang = (title: string, overrides: Body = {}): Body => ({
+  title,
+  registrationEnd: { date: futureDate(10), time: null },
+  audience: ["sma_smk"],
+  mode: "individual",
+  feeState: "free",
+  topics: ["olympiad"],
+  ...overrides,
+});
+
+// A repost saved with its values on the cabang, so the row holds no sign-up link of its own.
+const movedListingFields = (): Body =>
+  lombaFields({
+    categories: [
+      oneCabang("Cabang Olimpiade", {
+        registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+        location: undefined,
+        guidebookFileId: null,
+      }),
+    ],
+  });
 
 // A published manual repost. The session is left on the poster.
 const createManualRepost = async (
   tx: Database,
+  fields: Body = lombaFields(),
 ): Promise<{ competitionId: string; poster: SeededUser }> => {
   const poster = await seedUser(tx, "pengunggah");
   actAs(poster);
-  return { competitionId: await createPublished(manualLane), poster };
+  return { competitionId: await createPublished(manualLane, fields), poster };
 };
 
 // Moves the repost.updated audit rows of a repost to the given time, except the rows already at
@@ -561,8 +603,11 @@ type Dispute = {
 };
 
 // The first claim passes at once and moves the repost. The second is stored disputed.
-const buildMovedThenDisputed = async (tx: Database): Promise<Dispute> => {
-  const competitionId = await createStaffRepost(tx);
+const buildMovedThenDisputed = async (
+  tx: Database,
+  fields: Body = lombaFields(),
+): Promise<Dispute> => {
+  const competitionId = await createStaffRepost(tx, fields);
   const first = await seedClaimant(tx, "pertama");
   actAs(first.user);
   const moved = await fileClaim(
@@ -581,6 +626,52 @@ const buildMovedThenDisputed = async (tx: Database): Promise<Dispute> => {
     second,
     secondClaimId: disputed.body.claimId,
   };
+};
+
+// Planted directly: a guidebook file and the pointer a save writes. No takedown case here uploads one.
+const plantNamedGuidebookFile = async (tx: Database, competitionId: string): Promise<string> => {
+  const [file] = await tx
+    .insert(schema.repostGuidebookFiles)
+    .values({
+      competitionId,
+      r2Key: `repost-guidebooks/${competitionId}/panduan.pdf`,
+      fileName: "panduan.pdf",
+      contentType: "application/pdf",
+      byteSize: 1000,
+    })
+    .returning({ id: schema.repostGuidebookFiles.id });
+  if (!file) throw new Error("No file row");
+  await tx
+    .update(schema.competitionCategories)
+    .set({ guidebookFileId: file.id })
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
+  return file.id;
+};
+
+const guidebookHoldingsOf = async (tx: Database, competitionId: string) => {
+  const files = await tx
+    .select({ id: schema.repostGuidebookFiles.id })
+    .from(schema.repostGuidebookFiles)
+    .where(eq(schema.repostGuidebookFiles.competitionId, competitionId));
+  const cabang = await tx
+    .select({ fileId: schema.competitionCategories.guidebookFileId })
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.competitionId, competitionId));
+  return { fileIds: files.map((row) => row.id), namedIds: cabang.map((row) => row.fileId) };
+};
+
+// Planted directly: the takedown of a take_down claim as old as the given number of days. The claim
+// stamps both columns with one time, so both move together.
+const ageClaimTakedown = async (
+  tx: Database,
+  competitionId: string,
+  days: number,
+): Promise<void> => {
+  const takenDownAt = new Date(Date.now() - days * DAY_MS);
+  await tx
+    .update(schema.competitions)
+    .set({ takenDownAt, claimedAt: takenDownAt })
+    .where(eq(schema.competitions.id, competitionId));
 };
 
 const describeDb = describe.skipIf(skipWithoutDatabase);
@@ -840,10 +931,11 @@ describeDb("the decision of a dispute (real database)", () => {
       actAs(staff, "platform_ops");
       vi.mocked(enqueueCompetitionSearchSync).mockClear();
 
+      const cabangId = await cabangIdAt(tx, dispute.competitionId, 0);
       const overturned = await decideClaim(dispute.secondClaimId, {
         action: "overturn",
         note: STAFF_NOTE,
-        corrections: { registrationUrl: NEW_REGISTRATION_URL },
+        corrections: { categories: { [cabangId]: { registrationUrl: NEW_REGISTRATION_URL } } },
       });
 
       expect(overturned.status).toBe(200);
@@ -882,6 +974,219 @@ describeDb("the decision of a dispute (real database)", () => {
       );
       expect(audit).toHaveLength(1);
       expect(audit[0]?.targetInstitutionId).toBe(dispute.second.workspaceId);
+    });
+  });
+
+  it("an overturn corrects the sign-up link of one cabang and leaves an old listing with no correction unmoved", async () => {
+    await inRollback(async (tx) => {
+      const buildUnmovedThenDisputed = async (): Promise<Dispute> => {
+        const values = {
+          registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
+          location: "online" as const,
+          description: LOMBA_DESCRIPTION,
+        };
+        const fields = lombaFields({
+          signUpUrl: values.registrationUrl,
+          description: values.description,
+          categories: [oneCabang("Cabang Olimpiade"), oneCabang("Cabang Debat")],
+        });
+        const dispute = await buildMovedThenDisputed(tx, fields);
+        await plantUnmovedRepost(tx, dispute.competitionId, values);
+        return dispute;
+      };
+      const corrected = await buildUnmovedThenDisputed();
+      const storedUrl = (await rowOf(tx, corrected.competitionId)).registrationUrl;
+      const secondCabangId = await cabangIdAt(tx, corrected.competitionId, 1);
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const overturned = await decideClaim(corrected.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: {
+          categories: { [secondCabangId]: { registrationUrl: NEW_REGISTRATION_URL } },
+        },
+      });
+
+      expect(overturned.status).toBe(200);
+      expect((await rowOf(tx, corrected.competitionId)).cabangFieldsMovedAt).not.toBeNull();
+      const cabang = await categoryRowsOf(tx, corrected.competitionId);
+      expect(cabang.map((row) => row.registrationUrl)).toEqual([storedUrl, NEW_REGISTRATION_URL]);
+
+      const untouched = await buildUnmovedThenDisputed();
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const overturnedWithNone = await decideClaim(untouched.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: {},
+      });
+
+      expect(overturnedWithNone.status).toBe(200);
+      const row = await rowOf(tx, untouched.competitionId);
+      expect(row.cabangFieldsMovedAt).toBeNull();
+      expect(row.description).toBe("");
+    });
+  });
+
+  it("an overturn empties the general description and guidebook link of the row once the cabang hold the values", async () => {
+    await inRollback(async (tx) => {
+      const guidebookUrl = `https://lomba.example/panduan/${freshPart()}`;
+      const buildUnmovedThenDisputed = async (): Promise<Dispute> => {
+        const registrationUrl = `https://lomba.example/daftar/${freshPart()}`;
+        const fields = lombaFields({ signUpUrl: registrationUrl, description: LOMBA_DESCRIPTION });
+        const dispute = await buildMovedThenDisputed(tx, fields);
+        await plantUnmovedRepost(tx, dispute.competitionId, {
+          registrationUrl,
+          guidebookUrl,
+          location: "online",
+          description: LOMBA_DESCRIPTION,
+        });
+        return dispute;
+      };
+      const corrected = await buildUnmovedThenDisputed();
+      const cabangId = await cabangIdAt(tx, corrected.competitionId, 0);
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const overturned = await decideClaim(corrected.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { categories: { [cabangId]: { registrationUrl: NEW_REGISTRATION_URL } } },
+      });
+
+      expect(overturned.status).toBe(200);
+      const emptied = await rowOf(tx, corrected.competitionId);
+      expect(emptied.description).toBe("");
+      expect(emptied.guidebookUrl).toBeNull();
+
+      const untouched = await buildUnmovedThenDisputed();
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const overturnedWithNone = await decideClaim(untouched.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(overturnedWithNone.status).toBe(200);
+      const kept = await rowOf(tx, untouched.competitionId);
+      expect(kept.description).toBe("");
+      expect(kept.guidebookUrl).toBe(guidebookUrl);
+    });
+  });
+
+  // An unmoved repost of two cabang, overturned with no correction. Each cabang holds the
+  // description given for it.
+  const overturnUnmovedRepost = async (tx: Database, cabangDescriptions: string[]) => {
+    const registrationUrl = `https://lomba.example/daftar/${freshPart()}`;
+    const fields = lombaFields({
+      signUpUrl: registrationUrl,
+      categories: cabangDescriptions.map((description, at) =>
+        oneCabang(`Cabang ${at}`, { description }),
+      ),
+    });
+    const dispute = await buildMovedThenDisputed(tx, fields);
+    await plantUnmovedRepost(tx, dispute.competitionId, {
+      registrationUrl,
+      location: "online",
+      description: LOMBA_DESCRIPTION,
+    });
+    actAs(await seedStaff(tx), "platform_ops");
+    const overturned = await decideClaim(dispute.secondClaimId, {
+      action: "overturn",
+      note: STAFF_NOTE,
+    });
+    expect(overturned.status).toBe(200);
+    return rowOf(tx, dispute.competitionId);
+  };
+
+  it("an overturn empties the general description once every cabang has its own", async () => {
+    await inRollback(async (tx) => {
+      const row = await overturnUnmovedRepost(tx, ["Uraian olimpiade.", "Uraian debat."]);
+
+      expect(row.description).toBe("");
+      expect(row.cabangFieldsMovedAt).toBeNull();
+      expect(row.location).toBe("online");
+    });
+  });
+
+  it("an overturn keeps the general description while one cabang has none of its own", async () => {
+    await inRollback(async (tx) => {
+      const row = await overturnUnmovedRepost(tx, ["Uraian olimpiade.", "   "]);
+
+      expect(row.description).toBe(LOMBA_DESCRIPTION);
+    });
+  });
+
+  it("an overturn that takes the repost down may leave a cabang with no link", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const first = await seedClaimant(tx, "pertama");
+      actAs(first.user);
+      const moved = await fileClaim(
+        competitionId,
+        moveClaimBody("organization_email", first.workspaceId),
+      );
+      expect(moved.body.outcome).toBe("moved");
+      const second = await seedClaimant(tx, "kedua");
+      actAs(second.user);
+      const disputed = await fileClaim(competitionId, takeDownClaimBody("staff_check"));
+      expect(disputed.body.outcome).toBe("disputed");
+      actAs(await seedStaff(tx), "platform_ops");
+      const cabangId = await cabangIdAt(tx, competitionId, 0);
+
+      const overturned = await decideClaim(disputed.body.claimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { categories: { [cabangId]: { registrationUrl: "" } } },
+      });
+
+      expect(overturned.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownAt).not.toBeNull();
+      const cabang = await categoryRowsOf(tx, competitionId);
+      expect(cabang.map((row) => row.registrationUrl)).toEqual([null]);
+    });
+  });
+
+  it("an overturn that moves a live repost refuses the same correction", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      actAs(await seedStaff(tx), "platform_ops");
+      const cabangId = await cabangIdAt(tx, dispute.competitionId, 0);
+
+      const refused = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { categories: { [cabangId]: { registrationUrl: "" } } },
+      });
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_cabang_link_required");
+      expect((await claimRowOf(tx, dispute.firstClaimId)).status).toBe("approved");
+      expect((await claimRowOf(tx, dispute.secondClaimId)).status).toBe("disputed");
+    });
+  });
+
+  it("an overturn deletes the guidebook file it corrects", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx, movedListingFields());
+      expect((await rowOf(tx, dispute.competitionId)).cabangFieldsMovedAt).not.toBeNull();
+      await plantNamedGuidebookFile(tx, dispute.competitionId);
+      actAs(await seedStaff(tx), "platform_ops");
+      const cabangId = await cabangIdAt(tx, dispute.competitionId, 0);
+
+      const overturned = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { categories: { [cabangId]: { removeGuidebookFile: true } } },
+      });
+
+      expect(overturned.status).toBe(200);
+      expect(await guidebookHoldingsOf(tx, dispute.competitionId)).toEqual({
+        fileIds: [],
+        namedIds: [null],
+      });
+      expect(routeState.deletedKeys).toContain(
+        `repost-guidebooks/${dispute.competitionId}/panduan.pdf`,
+      );
     });
   });
 
@@ -1232,9 +1537,104 @@ describeDb("the decision of a dispute (real database)", () => {
     });
   });
 
+  it("a take down claim keeps the guidebook file, and a restore shows it on its cabang again", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const fileId = await plantNamedGuidebookFile(tx, competitionId);
+      const claimant = await seedClaimant(tx, "pertama");
+      actAs(claimant.user);
+      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      expect(takenDown.body.outcome).toBe("taken_down");
+      const held = { fileIds: [fileId], namedIds: [fileId] };
+      expect(await guidebookHoldingsOf(tx, competitionId)).toEqual(held);
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const restored = await restore(competitionId);
+
+      expect(restored.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
+      expect(await guidebookHoldingsOf(tx, competitionId)).toEqual(held);
+    });
+  });
+
+  const takeDownByClaimWithAFile = async (
+    tx: Database,
+  ): Promise<{ competitionId: string; claimId: string; fileId: string }> => {
+    const competitionId = await createStaffRepost(tx);
+    const fileId = await plantNamedGuidebookFile(tx, competitionId);
+    const claimant = await seedClaimant(tx, "pertama");
+    actAs(claimant.user);
+    const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+    expect(takenDown.body.outcome).toBe("taken_down");
+    return { competitionId, claimId: takenDown.body.claimId, fileId };
+  };
+
+  it("a restore 29 days after a take down claim goes through and shows the file on its cabang", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, fileId } = await takeDownByClaimWithAFile(tx);
+      await ageClaimTakedown(tx, competitionId, 29);
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const restored = await restore(competitionId);
+
+      expect(restored.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
+      expect(await guidebookHoldingsOf(tx, competitionId)).toEqual({
+        fileIds: [fileId],
+        namedIds: [fileId],
+      });
+    });
+  });
+
+  it("a restore 30 days after a take down claim is refused and changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await takeDownByClaimWithAFile(tx);
+      await ageClaimTakedown(tx, competitionId, 30);
+      actAs(await seedStaff(tx), "platform_ops");
+      const before = await rowOf(tx, competitionId);
+      const heldBefore = await guidebookHoldingsOf(tx, competitionId);
+
+      const refused = await restore(competitionId);
+
+      expect(await rowOf(tx, competitionId)).toEqual(before);
+      expect(await guidebookHoldingsOf(tx, competitionId)).toEqual(heldBefore);
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_not_restorable");
+    });
+  });
+
+  it("an overturn 30 days after a take down claim is refused and changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, claimId } = await takeDownByClaimWithAFile(tx);
+      const second = await seedClaimant(tx, "kedua");
+      actAs(second.user);
+      const disputed = await fileClaim(
+        competitionId,
+        moveClaimBody("staff_check", second.workspaceId),
+      );
+      expect(disputed.body.outcome).toBe("disputed");
+      await ageClaimTakedown(tx, competitionId, 30);
+      actAs(await seedStaff(tx), "platform_ops");
+      const before = await rowOf(tx, competitionId);
+
+      const refused = await decideClaim(disputed.body.claimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(await rowOf(tx, competitionId)).toEqual(before);
+      expect((await claimRowOf(tx, claimId)).status).toBe("approved");
+      expect((await claimRowOf(tx, disputed.body.claimId)).status).toBe("disputed");
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_claim_takedown_final");
+    });
+  });
+
   it("a restored take down claim leaves the repost unclaimed, so its poster can edit it again", async () => {
     await inRollback(async (tx) => {
-      const { competitionId, poster } = await createManualRepost(tx);
+      const fields = lombaFields();
+      const { competitionId, poster } = await createManualRepost(tx, fields);
       const claimant = await seedClaimant(tx, "pertama");
       actAs(claimant.user);
       const filed = await fileClaim(competitionId, takeDownClaimBody("staff_check"));
@@ -1254,14 +1654,17 @@ describeDb("the decision of a dispute (real database)", () => {
       expect(live.claimedAt).toBeNull();
       expect(live.claimedByUserId).toBeNull();
       actAs(poster);
+      const description = "Deskripsi setelah dipulihkan.";
+      const categories = (fields.categories as Body[]).map((cabang) => ({
+        ...cabang,
+        description,
+      }));
       const edited = await reply(
-        await manualPatchRoute(
-          jsonRequest("PATCH", { description: "Deskripsi setelah dipulihkan." }),
-          paramsOf(competitionId),
-        ),
+        await manualPatchRoute(jsonRequest("PATCH", { categories }), paramsOf(competitionId)),
       );
       expect(edited.status).toBe(200);
-      expect((await rowOf(tx, competitionId)).description).toBe("Deskripsi setelah dipulihkan.");
+      const saved = await categoryRowsOf(tx, competitionId);
+      expect(saved.map((row) => row.description)).toEqual([description]);
     });
   });
 
@@ -1552,6 +1955,7 @@ describeDb("the audit of a staff action on a claim (real database)", () => {
         "overturnedClaimId",
         "previousInstitutionId",
         "documentIndex",
+        "cabangFields",
       ]);
       const staff = await seedStaff(tx);
 
@@ -1590,12 +1994,13 @@ describeDb("the audit of a staff action on a claim (real database)", () => {
         (await decideClaim(secondFiled.body.claimId, { action: "keep", note: STAFF_NOTE })).status,
       ).toBe(200);
       expect((await readDocument(firstFiled.body.claimId, "0")).status).toBe(200);
+      const cabangId = await cabangIdAt(tx, competitionId, 0);
       expect(
         (
           await decideClaim(thirdFiled.body.claimId, {
             action: "overturn",
             note: STAFF_NOTE,
-            corrections: { registrationUrl: NEW_REGISTRATION_URL },
+            corrections: { categories: { [cabangId]: { registrationUrl: NEW_REGISTRATION_URL } } },
           })
         ).status,
       ).toBe(200);

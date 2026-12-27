@@ -3,19 +3,14 @@ import {
   type RepostCabangValues,
   type RepostCategoryValues,
   type RepostContactValues,
-  type RepostFormValues,
+  type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
-import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { cabangNameMatchesTitle } from "@/lib/reposts/repost-cabang-name";
 import type {
   RepostCabangInput,
   RepostCategoryInput,
 } from "@/server/reposts/repost-category-fields";
 import type { RepostContactInput } from "@/server/reposts/repost-fields";
-import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
-
-const wibDateOrEmpty = (instant: Date | null): string =>
-  instant === null ? "" : formatWibDateStamp(instant);
 
 export const textOrEmpty = (value: string | null): string => value ?? "";
 
@@ -54,10 +49,25 @@ export const toCategoryValues = (category: RepostCategoryInput): RepostCategoryV
   description: textOrEmpty(category.description),
 });
 
-export const toRepostCabangValues = (category: RepostCabangInput): RepostCabangValues => ({
+// The two rupiah amounts are left empty, because the repost form neither shows nor sends them.
+export const toRepostCabangValues = (
+  category: RepostCabangInput,
+  guidebookFile: RepostGuidebookFileValues | null = null,
+): RepostCabangValues => ({
   ...toCategoryValues(category),
+  prizeTotalAmount: "",
+  prizeFirstAmount: "",
   audienceNotStated: category.audienceNotStated,
-  topicsNotStated: category.topicsNotStated,
+  registrationUrl: category.registrationUrl ?? "",
+  guidebookUrl: category.guidebookUrl ?? "",
+  registrationStartDate: category.registrationStartDate ?? "",
+  eventStartDate: category.eventStartDate ?? "",
+  eventEndDate: category.eventEndDate ?? "",
+  resultAnnouncementDate: category.resultAnnouncementDate ?? "",
+  location: category.location ?? "",
+  locationCity: category.locationCity ?? "",
+  prizes: (category.prizes ?? []).map(({ title, description }) => ({ title, description })),
+  guidebookFile,
 });
 
 /**
@@ -73,31 +83,3 @@ export const withOnlyCabangFollowingTitle = (
   if (!cabangNameMatchesTitle(only.title, title)) return categories;
   return [{ ...only, titleEdited: false }];
 };
-
-/** What the repost form shows for a saved repost. */
-export const toRepostFormValues = ({
-  repost,
-  categories,
-  contacts,
-}: RepostEditDetail): RepostFormValues => ({
-  title: repost.title,
-  organizerDisplayName: textOrEmpty(repost.organizerDisplayName),
-  organizerWebsiteUrl: textOrEmpty(repost.organizerWebsiteUrl),
-  originalPostUrl: textOrEmpty(repost.originalPostUrl),
-  sourcePlatform: textOrEmpty(repost.sourcePlatform),
-  sourcePlatformOther: textOrEmpty(repost.sourcePlatformOther),
-  sourceAccount: textOrEmpty(repost.sourceAccount),
-  sourceTakenOn: textOrEmpty(repost.sourceTakenOn),
-  registrationUrl: textOrEmpty(repost.registrationUrl),
-  guidebookUrl: textOrEmpty(repost.guidebookUrl),
-  registrationStartDate: wibDateOrEmpty(repost.registrationStartAt),
-  eventStartDate: wibDateOrEmpty(repost.eventStartAt),
-  eventEndDate: wibDateOrEmpty(repost.eventEndAt),
-  resultAnnouncementDate: wibDateOrEmpty(repost.resultAnnouncementAt),
-  awardingDate: wibDateOrEmpty(repost.awardingAt),
-  location: textOrEmpty(repost.location),
-  locationCity: textOrEmpty(repost.locationCity),
-  description: repost.description ?? "",
-  contacts: contacts.map(toContactValues),
-  categories: withOnlyCabangFollowingTitle(categories.map(toRepostCabangValues), repost.title),
-});

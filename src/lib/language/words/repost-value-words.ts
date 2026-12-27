@@ -1,4 +1,7 @@
-import { REPOST_GROUP_LINK_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
+import {
+  REPOST_GROUP_LINK_FIELD_LABELS,
+  REPOST_PRIZE_ROW_FIELD_LABELS,
+} from "@/lib/reposts/repost-field-labels";
 import type { WordsByLanguage } from "../words";
 import { AI_FILL_WORDS } from "./ai-fill-words";
 import { BRANCH_EDITOR_WORDS } from "./branch-editor-words";
@@ -21,13 +24,18 @@ type FixedReason =
   | "wave_end_after_close"
   | "fee_missing"
   | "audience_and_not_stated"
-  | "topics_and_not_stated"
+  | "prize_holds_contact"
+  | "prize_title_missing"
+  | "prize_description_missing"
+  | "guidebook_wrong_type"
+  | "guidebook_size_not_valid"
+  | "guidebook_too_large"
+  | "guidebook_not_uploaded"
+  | "guidebook_upload_expired"
+  | "guidebook_already_attached"
+  | "guidebook_not_found"
   | "title_missing"
   | "title_address_taken"
-  | "awards_before_results"
-  | "awards_before_event_end"
-  | "awards_before_event_start"
-  | "awards_before_close"
   | "website_social_media"
   | "website_not_public"
   | "post_as_fixed"
@@ -79,7 +87,8 @@ type LimitedReason =
   | "too_many_contacts"
   | "too_many_branches"
   | "too_many_topics"
-  | "too_many_fee_waves";
+  | "too_many_fee_waves"
+  | "too_many_prize_rows";
 
 /** Why a value was refused, as the details of the refusal carry it. */
 export type RepostValueReason =
@@ -103,6 +112,8 @@ type RepostValueWords = {
   fieldNames: Record<UnlabelledField, string>;
   // The fields of one group link, whose request keys also carry the place of the link.
   groupLinkNames: Record<"url" | "description", string>;
+  // The fields of one prize row, whose request keys also carry the place of the row.
+  prizeRowNames: Record<"title" | "description", string>;
   // A refused value whose answer gives no reason, with and without a name for its field.
   notValid: (fieldName: string) => string;
   notValidUnnamed: string;
@@ -134,13 +145,18 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       wave_end_after_close: "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
       fee_missing: "Isi minimal satu biaya.",
       audience_and_not_stated: `Pilih audiens atau ${notStatedChoiceOf("id")}, bukan keduanya.`,
-      topics_and_not_stated: `Pilih topik atau ${notStatedChoiceOf("id")}, bukan keduanya.`,
+      prize_holds_contact: "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.",
+      prize_title_missing: "Isi nama hadiah.",
+      prize_description_missing: "Isi keterangan hadiah.",
+      guidebook_wrong_type: "Berkas harus berupa PDF atau DOCX.",
+      guidebook_size_not_valid: "Ukuran berkas tidak valid.",
+      guidebook_too_large: "Ukuran berkas melebihi 10 MB.",
+      guidebook_not_uploaded: "Berkas belum selesai diunggah.",
+      guidebook_upload_expired: "Berkas ini sudah terlalu lama diunggah. Unggah berkasnya lagi.",
+      guidebook_already_attached: "Berkas ini sudah dilampirkan.",
+      guidebook_not_found: "Berkas buku panduan tidak ditemukan pada repost ini.",
       title_missing: REPOST_FORM_WORDS.id.form.titleNeeded,
       title_address_taken: "Judul ini sudah dipakai. Ubah judul lalu coba lagi.",
-      awards_before_results: "Penganugerahan harus pada atau setelah pengumuman hasil.",
-      awards_before_event_end: "Penganugerahan harus pada atau setelah acara selesai.",
-      awards_before_event_start: "Penganugerahan harus pada atau setelah acara mulai.",
-      awards_before_close: "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
       website_social_media:
         "Tautan media sosial tidak bisa dibaca di sini. Pakai tautan situs lomba.",
       website_not_public:
@@ -195,6 +211,7 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       too_many_branches: (_fieldName, limit) => `Maksimal ${limit} cabang lomba.`,
       too_many_topics: (fieldName, limit) => `${fieldName} maksimal ${limit}.`,
       too_many_fee_waves: (fieldName, limit) => `${fieldName} maksimal ${limit}.`,
+      too_many_prize_rows: (fieldName, limit) => `${fieldName} maksimal ${limit} baris.`,
     },
     fieldNames: {
       caption: "Teks postingan",
@@ -205,6 +222,7 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       categoryDescriptions: "Deskripsi",
     },
     groupLinkNames: REPOST_GROUP_LINK_FIELD_LABELS,
+    prizeRowNames: REPOST_PRIZE_ROW_FIELD_LABELS,
     notValid: (fieldName) => `${fieldName} tidak valid.`,
     notValidUnnamed: "Isi permintaan tidak valid.",
   },
@@ -221,13 +239,18 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       wave_end_after_close: "The end date of a fee period cannot be after registration closes.",
       fee_missing: "Enter at least one fee.",
       audience_and_not_stated: `Choose an audience or "${notStatedChoiceOf("en")}", not both.`,
-      topics_and_not_stated: `Choose a topic or "${notStatedChoiceOf("en")}", not both.`,
+      prize_holds_contact: "A prize row cannot hold a link, an account name or a phone number.",
+      prize_title_missing: "Enter the name of the prize.",
+      prize_description_missing: "Enter what the winner gets.",
+      guidebook_wrong_type: "The file must be a PDF or DOCX.",
+      guidebook_size_not_valid: "The size of the file is not valid.",
+      guidebook_too_large: "The file is larger than 10 MB.",
+      guidebook_not_uploaded: "The file has not finished uploading.",
+      guidebook_upload_expired: "This file was uploaded too long ago. Upload the file again.",
+      guidebook_already_attached: "This file is already attached.",
+      guidebook_not_found: "The guidebook file was not found on this repost.",
       title_missing: REPOST_FORM_WORDS.en.form.titleNeeded,
       title_address_taken: "This title is already in use. Change the title, then try again.",
-      awards_before_results: "The award ceremony must be on or after the results announcement.",
-      awards_before_event_end: "The award ceremony must be on or after the end of the event.",
-      awards_before_event_start: "The award ceremony must be on or after the start of the event.",
-      awards_before_close: "The award ceremony must be on or after the close of registration.",
       website_social_media:
         "A social media link cannot be read here. Use the link of the competition website.",
       website_not_public:
@@ -287,6 +310,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
         limit === 1 ? "Max. 1 topic." : `Max. ${limit} topics.`,
       too_many_fee_waves: (_fieldName, limit) =>
         limit === 1 ? "Max. 1 fee period." : `Max. ${limit} fee periods.`,
+      too_many_prize_rows: (_fieldName, limit) =>
+        limit === 1 ? "Max. 1 prize row." : `Max. ${limit} prize rows.`,
     },
     fieldNames: {
       caption: "Post caption",
@@ -297,6 +322,7 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       categoryDescriptions: "Branch description",
     },
     groupLinkNames: { url: "Group link", description: "Group link description" },
+    prizeRowNames: { title: "Prize name", description: "Prize" },
     notValid: (fieldName) => `The value of ${fieldName} is not valid.`,
     notValidUnnamed: "One of the values is not valid.",
   },

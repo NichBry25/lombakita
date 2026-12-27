@@ -34,6 +34,9 @@ const state = vi.hoisted(() => ({
   presignedByteLengths: [] as Array<number | undefined>,
   windowCounts: new Map<string, number>(),
   storageReads: 0,
+  bytesReadKeys: [] as string[],
+  clockAheadMs: 0,
+  clockJumpOnBytesReadMs: 0,
   create: vi.fn(),
   fetchPage: vi.fn(),
   clientOptions: [] as Array<Record<string, unknown>>,
@@ -83,6 +86,8 @@ vi.mock("@/server/storage/r2.client", () => ({
   },
   readObjectHead: async (fileKey: string) => {
     state.storageReads += 1;
+    state.bytesReadKeys.push(fileKey);
+    state.clockAheadMs += state.clockJumpOnBytesReadMs;
     return state.objectBytes.get(fileKey) ?? new Uint8Array(0);
   },
   deleteObject: async (fileKey: string) => {
@@ -172,6 +177,10 @@ import { POST as staffReadingRoute } from "@/app/api/platform-ops/reposts/[compe
 import { PATCH as staffPatchRoute } from "@/app/api/platform-ops/reposts/[competitionId]/route";
 import { POST as staffDocumentGrantRoute } from "@/app/api/platform-ops/reposts/[competitionId]/reading-document-upload-url/route";
 import { POST as staffImageGrantRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
+import { POST as manualGuidebookGrantRoute } from "@/app/api/v1/reposts/[competitionId]/guidebook-upload-url/route";
+import { POST as manualGuidebookAttachRoute } from "@/app/api/v1/reposts/[competitionId]/guidebook-files/route";
+import { POST as staffGuidebookGrantRoute } from "@/app/api/platform-ops/reposts/[competitionId]/guidebook-upload-url/route";
+import { POST as staffGuidebookAttachRoute } from "@/app/api/platform-ops/reposts/[competitionId]/guidebook-files/route";
 import {
   REPOST_READING_ACCOUNT_DAY_LIMIT,
   REPOST_READING_ACCOUNT_HOUR_LIMIT,
@@ -179,6 +188,7 @@ import {
 } from "@/server/auth/rate-limit-constants";
 import { readingDocumentKeyPrefix } from "@/server/reposts/repost-reading-document";
 import {
+  GUIDEBOOK_READING_SCHEMA,
   READING_CHECKS_DESCRIPTION,
   READING_INSTRUCTION,
   READING_SCHEMA,
@@ -250,6 +260,9 @@ beforeEach(() => {
   state.presignedByteLengths.length = 0;
   state.windowCounts.clear();
   state.storageReads = 0;
+  state.bytesReadKeys.length = 0;
+  state.clockAheadMs = 0;
+  state.clockJumpOnBytesReadMs = 0;
   state.clientOptions.length = 0;
   state.sentrySends.length = 0;
   state.create.mockReset();
@@ -1454,14 +1467,14 @@ const statedFee = (amount: number, basis = "per_person") => ({
 const DIFFERENT_FEE_LINE = "differ | fee | Cabang Poster | poster: 50000 ; document: 45000";
 const DIFFERENT_OPEN_LINE =
   "differ | registration_open | Cabang Olimpiade | poster: 2026-12-01 ; caption: 2026-11-28";
-const RESULT_BEFORE_CLOSE_CHECK = {
+const resultBeforeCloseCheckOf = (cabangLabel: string) => ({
   field: "result_date",
-  cabangIndex: null,
-  cabangLabel: null,
+  cabangIndex: 0,
+  cabangLabel,
   reason: "date_before_close",
   candidates: [{ source: null, value: "2026-01-05" }],
   suggestion: "2027-01-05",
-};
+});
 
 describeDb("the checks of a reading (real database)", () => {
   it("returns no check when the reading found nothing", async () => {
@@ -1549,7 +1562,7 @@ describeDb("the checks of a reading (real database)", () => {
 
       expect(answer.status).toBe(200);
       expect(answer.body.checks).toEqual([]);
-      expect(answer.body.proposal.locationCity).toBe("Bandung");
+      expect(answer.body.proposal.categories[0].locationCity).toBe("Bandung");
       expect(answer.body.proposal.categories[0].feeWaves).toEqual([
         { amount: 75000, endsOn: null },
       ]);
@@ -1566,12 +1579,12 @@ describeDb("the checks of a reading (real database)", () => {
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
-      expect(answer.body.proposal).not.toHaveProperty("registrationStartDate");
+      expect(answer.body.proposal.categories[0].registrationStartDate).toBeNull();
       expect(answer.body.checks).toEqual([
         {
           field: "registration_open",
-          cabangIndex: null,
-          cabangLabel: null,
+          cabangIndex: 0,
+          cabangLabel: "Cabang Olimpiade",
           reason: "sources_differ",
           candidates: [
             { source: "poster", value: "2026-12-01" },
@@ -1669,12 +1682,12 @@ describeDb("the checks of a reading (real database)", () => {
       const second = await readManual(competitionId, body);
 
       expect(first.status).toBe(200);
-      expect(first.body.proposal).not.toHaveProperty("registrationUrl");
+      expect(first.body.proposal.categories[0].registrationUrl).toBeNull();
       expect(first.body.checks).toEqual([
         {
           field: "registration_link",
-          cabangIndex: null,
-          cabangLabel: null,
+          cabangIndex: 0,
+          cabangLabel: "Cabang Olimpiade",
           reason: "qr_only",
           candidates: [],
           suggestion: null,
@@ -1682,7 +1695,9 @@ describeDb("the checks of a reading (real database)", () => {
       ]);
       expect(second.status).toBe(200);
       expect(second.body.checks).toEqual([]);
-      expect(second.body.proposal.registrationUrl).toBe("https://lomba.example/daftar");
+      expect(second.body.proposal.categories[0].registrationUrl).toBe(
+        "https://lomba.example/daftar",
+      );
     });
   });
 
@@ -1724,8 +1739,8 @@ describeDb("the checks of a reading (real database)", () => {
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
-      expect(answer.body.proposal).not.toHaveProperty("resultAnnouncementDate");
-      expect(answer.body.checks).toEqual([RESULT_BEFORE_CLOSE_CHECK]);
+      expect(answer.body.proposal.categories[0].resultAnnouncementDate).toBeNull();
+      expect(answer.body.checks).toEqual([resultBeforeCloseCheckOf("Cabang Olimpiade")]);
     });
   });
 
@@ -1740,7 +1755,7 @@ describeDb("the checks of a reading (real database)", () => {
 
       expect(answer.status).toBe(200);
       expect(answer.body.proposal).not.toHaveProperty("awardingDate");
-      expect(answer.body.proposal.resultAnnouncementDate).toBe("2027-02-06");
+      expect(answer.body.proposal.categories[0].resultAnnouncementDate).toBe("2027-02-06");
       expect(answer.body.checks).toEqual([
         {
           field: "awarding_date",
@@ -1753,11 +1768,15 @@ describeDb("the checks of a reading (real database)", () => {
       ]);
 
       const onResultDay = { awarding_date: { day: 6, month: 2, year: 2027 } };
-      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang, lomba: onResultDay })));
+      const noResultDay = { day: 0, month: 0, year: 0 };
+      const withUndated = [...cabang, { competition_title: "Debat", result_date: noResultDay }];
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerWith({ cabang: withUndated, lomba: onResultDay })),
+      );
 
       const sameDay = await readManual(competitionId, body);
 
-      expect(sameDay.body.proposal.awardingDate).toBe("2027-02-06");
+      expect(sameDay.body.proposal.categories[1].resultAnnouncementDate).toBe("2027-02-06");
       expect(sameDay.body.checks).toEqual([]);
     });
   });
@@ -1781,7 +1800,7 @@ describeDb("the checks of a reading (real database)", () => {
 
       expect(answer.status).toBe(200);
       expect(answer.body.checks).toEqual([
-        RESULT_BEFORE_CLOSE_CHECK,
+        resultBeforeCloseCheckOf("Cabang Poster"),
         {
           field: "registration_close",
           cabangIndex: 0,
@@ -1813,9 +1832,10 @@ describeDb("the checks of a reading (real database)", () => {
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
-      expect(answer.body.proposal).not.toHaveProperty("eventStartDate");
-      expect(answer.body.proposal.registrationStartDate).toBe("2026-12-01");
-      expect(answer.body.proposal.eventEndDate).toBe("2027-01-10");
+      const [category] = answer.body.proposal.categories;
+      expect(category.eventStartDate).toBeNull();
+      expect(category.registrationStartDate).toBe("2026-12-01");
+      expect(category.eventEndDate).toBe("2027-01-10");
     });
   });
 
@@ -1835,8 +1855,9 @@ describeDb("the checks of a reading (real database)", () => {
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
-      expect(answer.body.proposal).not.toHaveProperty("eventStartDate");
-      expect(answer.body.proposal).not.toHaveProperty("registrationStartDate");
+      const [category] = answer.body.proposal.categories;
+      expect(category.eventStartDate).toBeNull();
+      expect(category.registrationStartDate).toBeNull();
     });
   });
 
@@ -1855,7 +1876,7 @@ describeDb("the checks of a reading (real database)", () => {
     });
   });
 
-  it("proposes each cabang's submission deadline and the latest result date", async () => {
+  it("proposes each cabang's submission deadline and result date", async () => {
     await inRollback(async (tx) => {
       const { competitionId, body } = await draftToRead(tx);
       const close = { day: 20, month: 12, year: 2026 };
@@ -1881,7 +1902,8 @@ describeDb("the checks of a reading (real database)", () => {
       const categories = answer.body.proposal.categories;
       expect(categories[0].submissionDeadline).toEqual({ date: "2027-01-10", time: null });
       expect(categories[1].submissionDeadline).toEqual({ date: "2027-01-12", time: null });
-      expect(answer.body.proposal.resultAnnouncementDate).toBe("2027-01-25");
+      expect(categories[0].resultAnnouncementDate).toBe("2027-01-20");
+      expect(categories[1].resultAnnouncementDate).toBe("2027-01-25");
     });
   });
 
@@ -1896,8 +1918,9 @@ describeDb("the checks of a reading (real database)", () => {
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
-      expect(answer.body.proposal.registrationUrl).toBe("https://bit.ly/daftar-contoh");
-      expect(answer.body.proposal.guidebookUrl).toBe("https://www.lomba.example/panduan");
+      const [category] = answer.body.proposal.categories;
+      expect(category.registrationUrl).toBe("https://bit.ly/daftar-contoh");
+      expect(category.guidebookUrl).toBe("https://www.lomba.example/panduan");
     });
   });
 
@@ -1917,9 +1940,122 @@ describeDb("the checks of a reading (real database)", () => {
       const second = await readManual(competitionId, body);
 
       expect(first.status).toBe(200);
-      expect(first.body.proposal.registrationUrl).toBe(WEBSITE_ADDRESS);
+      expect(first.body.proposal.categories[0].registrationUrl).toBe(WEBSITE_ADDRESS);
       expect(second.status).toBe(200);
-      expect(second.body.proposal.registrationUrl).toBe("https://lomba-uji.example.org/daftar");
+      expect(second.body.proposal.categories[0].registrationUrl).toBe(
+        "https://lomba-uji.example.org/daftar",
+      );
+    });
+  });
+
+  it("takes the given site address as the link of each cabang that prints only the name of that site", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await draftToRead(tx);
+      stageReadablePage();
+      const cabang = [
+        { registration_link: "lomba-uji.example.org" },
+        { registration_link: "lomba-uji.example.org/daftar" },
+        { registration_link: "https://lain.example.org" },
+      ];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readManual(competitionId, {
+        caption: CAPTION,
+        websiteUrl: WEBSITE_ADDRESS,
+      });
+
+      expect(answer.status).toBe(200);
+      const categories = answer.body.proposal.categories as Array<{ registrationUrl: string }>;
+      expect(categories.map((category) => category.registrationUrl)).toEqual([
+        WEBSITE_ADDRESS,
+        "https://lomba-uji.example.org/daftar",
+        "https://lain.example.org",
+      ]);
+    });
+  });
+
+  it("answers each cabang with its own values and none beside them", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const cabang = [
+        {
+          competition_title: "Lomba Esai",
+          registration_link: "",
+          registration_open: { day: 5, month: 12, year: 2026 },
+          event_start: { day: 10, month: 1, year: 2027 },
+          event_end: { day: 12, month: 1, year: 2027 },
+          location_type: "online",
+          prizes: [{ title: "Juara 1", text: "Trofi" }],
+        },
+        {
+          competition_title: "Lomba Poster",
+          registration_link: "https://lomba.example/daftar",
+          guidebook_link: "https://lomba.example/panduan",
+          registration_open: { day: 1, month: 12, year: 2026 },
+          event_start: { day: 8, month: 1, year: 2027 },
+          event_end: { day: 9, month: 1, year: 2027 },
+          location_type: "offline",
+          city: "Bandung",
+          prizes: [{ title: "Juara 1", text: "Medali" }],
+        },
+      ];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readManual(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      const { proposal } = answer.body;
+      expect(proposal.categories[0]).toMatchObject({
+        registrationUrl: null,
+        guidebookUrl: null,
+        registrationStartDate: "2026-12-05",
+        eventStartDate: "2027-01-10",
+        eventEndDate: "2027-01-12",
+        resultAnnouncementDate: null,
+        location: "online",
+        locationCity: null,
+        prizes: [{ title: "Juara 1", description: "Trofi" }],
+      });
+      expect(proposal.categories[1]).toMatchObject({
+        registrationUrl: "https://lomba.example/daftar",
+        guidebookUrl: "https://lomba.example/panduan",
+        registrationStartDate: "2026-12-01",
+        eventStartDate: "2027-01-08",
+        eventEndDate: "2027-01-09",
+        resultAnnouncementDate: null,
+        location: "offline",
+        locationCity: "Bandung",
+        prizes: [{ title: "Juara 1", description: "Medali" }],
+      });
+      const oldTopKeys = [
+        "registrationUrl",
+        "guidebookUrl",
+        "registrationStartDate",
+        "eventStartDate",
+        "eventEndDate",
+        "resultAnnouncementDate",
+        "awardingDate",
+        "location",
+        "locationCity",
+        "description",
+      ];
+      expect(oldTopKeys.filter((key) => key in proposal)).toEqual([]);
+    });
+  });
+
+  it("cuts a description of more than 2000 characters at a sentence end", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const sentence = `${"a".repeat(99)}.`;
+      const description = Array(21).fill(sentence).join(" ");
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang: [{ description }] })));
+
+      const answer = await readManual(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      const [category] = answer.body.proposal.categories;
+      expect(category.description).toBe(Array(19).fill(sentence).join(" "));
+      expect(category.description).toHaveLength(1918);
     });
   });
 
@@ -2108,6 +2244,435 @@ describeDb("the staff routes to an operator who may edit the repost (real databa
       expect(refused.status).toBe(status);
       expect(refused.body.error.code).toBe(code);
       expect(state.presignedByteLengths).toEqual([]);
+    });
+  });
+});
+
+const manualGuidebookRoutes = {
+  grant: manualGuidebookGrantRoute,
+  attach: manualGuidebookAttachRoute,
+};
+
+const staffGuidebookRoutes = {
+  grant: staffGuidebookGrantRoute,
+  attach: staffGuidebookAttachRoute,
+};
+
+// Grants, stores and attaches one guidebook file, the way the form does, and returns its id.
+const saveGuidebookFile = async (
+  routes: typeof manualGuidebookRoutes,
+  competitionId: string,
+): Promise<string> => {
+  const file = {
+    mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    sizeBytes: 3000,
+  };
+  const grant = await reply(await routes.grant(jsonRequest(file), paramsOf(competitionId)));
+  expect(grant.status).toBe(201);
+  const fileKey = grant.body.fileKey as string;
+  storeDocument(fileKey);
+  const attached = await reply(
+    await routes.attach(
+      jsonRequest({ fileKey, fileName: "panduan.docx" }),
+      paramsOf(competitionId),
+    ),
+  );
+  expect(attached.status).toBe(201);
+  return attached.body.file.id as string;
+};
+
+const guidebookRowsOf = (tx: Database, fileId: string) =>
+  tx.select().from(schema.repostGuidebookFiles).where(eq(schema.repostGuidebookFiles.id, fileId));
+
+// Saves one guidebook file and puts the given text in its stored bytes.
+const saveGuidebookWithText = async (
+  tx: Database,
+  competitionId: string,
+  text: string,
+): Promise<{ fileId: string; r2Key: string }> => {
+  const fileId = await saveGuidebookFile(manualGuidebookRoutes, competitionId);
+  const [row] = await guidebookRowsOf(tx, fileId);
+  if (!row) throw new Error("No guidebook row");
+  const bytes = docxWithText(text);
+  state.storedObjects.set(row.r2Key, { sizeBytes: bytes.length, contentType: null });
+  state.objectBytes.set(row.r2Key, bytes);
+  return { fileId, r2Key: row.r2Key };
+};
+
+const guidebookFilesBody = (...files: Array<[fileId: string, cabangTitle: string]>) => ({
+  guidebookFiles: files.map(([fileId, cabangTitle]) => ({ fileId, cabangTitle })),
+});
+
+// The text between the markers of each guidebook section of a sent request.
+const sentGuidebookSectionsOf = (callIndex: number): string[] => {
+  const pattern =
+    /\[GUIDEBOOK OF ONE CABANG START ([0-9a-f]{8})\]\n([\s\S]*?)\n\[GUIDEBOOK OF ONE CABANG END \1\]/g;
+  return [...sentTextOf(callIndex).matchAll(pattern)].map((match) => match[2] ?? "");
+};
+
+const DEBATE_TEXT = "Buku panduan lomba debat dengan biaya pendaftaran seratus ribu rupiah";
+const ESSAY_TEXT = "Buku panduan lomba esai dengan batas pengumpulan naskah bulan depan";
+const SCANNED_TEXT = "";
+const UNREAD_TEXT = "(This file could not be read.)";
+
+const sectionTextOf = (number: number, cabangName: string, text: string): string =>
+  `Guidebook number: ${number}\nCabang in the form: ${cabangName}\n\n${text}`;
+
+// The guidebook file the proposal names for each of its cabang, in the order of the cabang.
+const namedFileIdsOf = (answer: Reply): Array<string | null> =>
+  (answer.body.proposal.categories as Array<{ guidebookFileId: string | null }>).map(
+    (category) => category.guidebookFileId,
+  );
+
+describe("the repost reading route limits", () => {
+  it("each repost reading route allows 180 seconds", async () => {
+    const manualRoute = await import("@/app/api/v1/reposts/[competitionId]/reading/route");
+    const staffRoute = await import("@/app/api/platform-ops/reposts/[competitionId]/reading/route");
+
+    expect(manualRoute.maxDuration).toBe(180);
+    expect(staffRoute.maxDuration).toBe(180);
+  });
+});
+
+describeDb("the guidebook files of several cabang (real database)", () => {
+  it("sends each cabang's file in its own section with its title, in the order sent", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const debate = await saveGuidebookWithText(tx, competitionId, DEBATE_TEXT);
+      const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(
+        competitionId,
+        guidebookFilesBody([essay.fileId, "Esai"], [debate.fileId, "Debat"]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.documentRead).toBe(true);
+      expect(answer.body.unreadGuidebooks).toEqual([]);
+      expect(sentGuidebookSectionsOf(0)).toEqual([
+        sectionTextOf(1, "Esai", ESSAY_TEXT),
+        sectionTextOf(2, "Debat", DEBATE_TEXT),
+      ]);
+    });
+  });
+
+  it("refuses a file of another repost in second place, reading and sending nothing", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const otherId = await createManualDraft();
+      const own = await saveGuidebookWithText(tx, competitionId, DEBATE_TEXT);
+      const foreign = await saveGuidebookWithText(tx, otherId, ESSAY_TEXT);
+      state.create.mockResolvedValue(modelReply());
+      const storageReadsBefore = state.storageReads;
+
+      const refused = await readManual(
+        competitionId,
+        guidebookFilesBody([own.fileId, "Debat"], [foreign.fileId, "Esai"]),
+      );
+
+      expect(state.create).not.toHaveBeenCalled();
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.code).toBe("repost_guidebook_file_not_found");
+      expect(refused.body.error.details).toEqual({ fields: ["guidebookFiles"] });
+      expect(state.storageReads).toBe(storageReadsBefore);
+    });
+  });
+
+  it("names a file without text as unread and still reads the others, uncut with two texts", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const scanned = await saveGuidebookWithText(tx, competitionId, SCANNED_TEXT);
+      const debate = await saveGuidebookWithText(tx, competitionId, "d".repeat(150_000));
+      const essay = await saveGuidebookWithText(tx, competitionId, "e".repeat(150_000));
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(
+        competitionId,
+        guidebookFilesBody([debate.fileId, "Debat"], [scanned.fileId, ""], [essay.fileId, "Esai"]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.unreadGuidebooks).toEqual([{ position: 1, title: "" }]);
+      expect(sentGuidebookSectionsOf(0)).toEqual([
+        sectionTextOf(1, "Debat", "d".repeat(100_000)),
+        sectionTextOf(2, "(no name yet)", UNREAD_TEXT),
+        sectionTextOf(3, "Esai", "e".repeat(100_000)),
+      ]);
+    });
+  });
+
+  it("cuts each of three texts at its share of 200000 characters and keeps a shorter one", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const debate = await saveGuidebookWithText(tx, competitionId, "d".repeat(150_000));
+      const essay = await saveGuidebookWithText(tx, competitionId, "e".repeat(150_000));
+      const poster = await saveGuidebookWithText(tx, competitionId, DEBATE_TEXT);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(
+        competitionId,
+        guidebookFilesBody(
+          [debate.fileId, "Debat"],
+          [essay.fileId, "Esai"],
+          [poster.fileId, "Poster"],
+        ),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(sentGuidebookSectionsOf(0)).toEqual([
+        sectionTextOf(1, "Debat", "d".repeat(66_666)),
+        sectionTextOf(2, "Esai", "e".repeat(66_666)),
+        sectionTextOf(3, "Poster", DEBATE_TEXT),
+      ]);
+    });
+  });
+
+  it("asks for the guidebook number of each cabang and names that file in the proposal", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const scanned = await saveGuidebookWithText(tx, competitionId, SCANNED_TEXT);
+      const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
+      const cabang = [
+        { competition_title: "Lomba Esai", guidebook_number: 2 },
+        { competition_title: "Lomba Debat", guidebook_number: 1 },
+      ];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readManual(
+        competitionId,
+        guidebookFilesBody([scanned.fileId, "Debat"], [essay.fileId, "Esai"]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(sentGuidebookSectionsOf(0)).toEqual([
+        sectionTextOf(1, "Debat", UNREAD_TEXT),
+        sectionTextOf(2, "Esai", ESSAY_TEXT),
+      ]);
+      expect(sentRequestOf(0).output_config.format.schema).toEqual(GUIDEBOOK_READING_SCHEMA);
+      expect(namedFileIdsOf(answer)).toEqual([essay.fileId, scanned.fileId]);
+      expect(answer.body.unreadGuidebooks).toEqual([{ position: 0, title: "Debat" }]);
+    });
+  });
+
+  it("names no file for a number given twice or one outside the guidebooks", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const debate = await saveGuidebookWithText(tx, competitionId, DEBATE_TEXT);
+      const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
+      const numbers = [1, 1, 0, 7, -1, 1.5, 2];
+      const cabang = numbers.map((guidebook_number, at) => ({
+        competition_title: `Lomba ${at}`,
+        guidebook_number,
+      }));
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readManual(
+        competitionId,
+        guidebookFilesBody([debate.fileId, "Debat"], [essay.fileId, "Esai"]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(namedFileIdsOf(answer)).toEqual([
+        debate.fileId,
+        null,
+        null,
+        null,
+        null,
+        null,
+        essay.fileId,
+      ]);
+    });
+  });
+
+  it("reads the other files when one is not in storage, and names the missing one", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const debate = await saveGuidebookWithText(tx, competitionId, DEBATE_TEXT);
+      const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
+      state.storedObjects.delete(debate.r2Key);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(
+        competitionId,
+        guidebookFilesBody([debate.fileId, "Debat"], [essay.fileId, "Esai"]),
+      );
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.unreadGuidebooks).toEqual([{ position: 0, title: "Debat" }]);
+      expect(sentGuidebookSectionsOf(0)).toEqual([
+        sectionTextOf(1, "Debat", UNREAD_TEXT),
+        sectionTextOf(2, "Esai", ESSAY_TEXT),
+      ]);
+    });
+  });
+
+  it("refuses a reading whose only source is a guidebook that could not be read", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const scanned = await saveGuidebookWithText(tx, competitionId, SCANNED_TEXT);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(competitionId, guidebookFilesBody([scanned.fileId, "Debat"]));
+
+      expect(answer.body.error.code).toBe("repost_reading_nothing_to_read");
+      expect(state.create).not.toHaveBeenCalled();
+    });
+  });
+
+  it("never cuts a text between the two halves of one character", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const debateText = `${"d".repeat(99_999)}\u{1F3C6}${"d".repeat(100)}`;
+      const debate = await saveGuidebookWithText(tx, competitionId, debateText);
+      const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
+      state.create.mockResolvedValue(modelReply());
+
+      await readManual(
+        competitionId,
+        guidebookFilesBody([debate.fileId, "Debat"], [essay.fileId, "Esai"]),
+      );
+
+      expect(sentGuidebookSectionsOf(0)[0]).toBe(sectionTextOf(1, "Debat", "d".repeat(99_999)));
+    });
+  });
+
+  it("leaves a file unread when its turn comes after 40 seconds", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const debate = await saveGuidebookWithText(tx, competitionId, DEBATE_TEXT);
+      const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
+      state.create.mockResolvedValue(modelReply());
+      const realNow = Date.now.bind(Date);
+      const clock = vi.spyOn(Date, "now").mockImplementation(() => realNow() + state.clockAheadMs);
+      state.clockJumpOnBytesReadMs = 40_000;
+      // Attaching the files read their first bytes, so only the reads of the reading are looked at.
+      state.bytesReadKeys.length = 0;
+
+      try {
+        const answer = await readManual(
+          competitionId,
+          guidebookFilesBody([debate.fileId, "Debat"], [essay.fileId, "Esai"]),
+        );
+
+        expect(answer.body.unreadGuidebooks).toEqual([{ position: 1, title: "Esai" }]);
+        expect(state.bytesReadKeys).toEqual([debate.r2Key]);
+        expect(sentGuidebookSectionsOf(0)).toEqual([
+          sectionTextOf(1, "Debat", DEBATE_TEXT),
+          sectionTextOf(2, "Esai", UNREAD_TEXT),
+        ]);
+      } finally {
+        clock.mockRestore();
+      }
+    });
+  });
+
+  it("audits each guidebook sent in a staff reading", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      const first = await saveGuidebookFile(staffGuidebookRoutes, competitionId);
+      const second = await saveGuidebookFile(staffGuidebookRoutes, competitionId);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readStaff(
+        competitionId,
+        guidebookFilesBody([first, "Debat"], [second, "Esai"]),
+      );
+
+      expect(answer.status).toBe(200);
+      const audit = await operatorAuditRowsOf(tx, competitionId);
+      const readings = audit.filter(
+        (entry) => entry.eventType === REPOST_AUDIT_EVENTS.readByReader,
+      );
+      expect(readings[0]?.metadata).toMatchObject({ documentsSent: 2 });
+    });
+  });
+});
+
+describeDb("the saved guidebook file of a reading (real database)", () => {
+  it("reads a saved guidebook file, sends its text and keeps it", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const guidebookFileId = await saveGuidebookFile(manualGuidebookRoutes, competitionId);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readManual(competitionId, guidebookFilesBody([guidebookFileId, ""]));
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.documentRead).toBe(true);
+      expect(JSON.stringify(sentRequestOf(0).messages)).toContain("Biaya pendaftaran gratis");
+      expect(state.deleteAttempts).toEqual([]);
+      expect(await guidebookRowsOf(tx, guidebookFileId)).toHaveLength(1);
+    });
+  });
+
+  it("keeps the saved guidebook file when the reading fails", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const guidebookFileId = await saveGuidebookFile(manualGuidebookRoutes, competitionId);
+      state.create.mockResolvedValue(modelReply("refusal"));
+
+      const answer = await readManual(competitionId, guidebookFilesBody([guidebookFileId, ""]));
+
+      expect(answer.body.error.code).toBe("repost_reading_refused");
+      expect(state.deleteAttempts).toEqual([]);
+      expect(await guidebookRowsOf(tx, guidebookFileId)).toHaveLength(1);
+    });
+  });
+
+  it("refuses the guidebook file of another repost before anything is read", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const otherId = await createManualDraft();
+      const guidebookFileId = await saveGuidebookFile(manualGuidebookRoutes, otherId);
+      state.create.mockResolvedValue(modelReply());
+      const storageReadsBefore = state.storageReads;
+
+      const refused = await readManual(competitionId, guidebookFilesBody([guidebookFileId, ""]));
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.code).toBe("repost_guidebook_file_not_found");
+      expect(refused.body.error.details).toEqual({ fields: ["guidebookFiles"] });
+      expect(refused.body.error.message).toBe(
+        "Berkas buku panduan tidak ditemukan pada repost ini.",
+      );
+      expect(state.create).not.toHaveBeenCalled();
+      expect(state.storageReads).toBe(storageReadsBefore);
+    });
+  });
+
+  it("staff read a saved guidebook file of a staff repost", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      const guidebookFileId = await saveGuidebookFile(staffGuidebookRoutes, competitionId);
+      state.create.mockResolvedValue(modelReply());
+
+      const answer = await readStaff(competitionId, guidebookFilesBody([guidebookFileId, ""]));
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.documentRead).toBe(true);
+      expect(state.deleteAttempts).toEqual([]);
+      const audit = await operatorAuditRowsOf(tx, competitionId);
+      const readings = audit.filter(
+        (entry) => entry.eventType === REPOST_AUDIT_EVENTS.readByReader,
+      );
+      expect(readings).toHaveLength(1);
+      expect(readings[0]?.metadata).toMatchObject({ documentsSent: 1 });
     });
   });
 });
