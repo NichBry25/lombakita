@@ -19,7 +19,10 @@ import {
   PAYMENT_PROOF_PURGE_START,
   UNSENT_PAYMENT_PROOF_PURGE_AGE_MS,
 } from "@/server/finance/payment-proof-age";
-import { CLAIM_DOCUMENT_PURGE_START } from "@/server/reposts/claim-document-age";
+import {
+  CLAIM_DOCUMENT_PURGE_START,
+  UNATTACHED_CLAIM_DOCUMENT_PURGE_AGE_MS,
+} from "@/server/reposts/claim-document-age";
 
 const startDayOf = (start: Date): string =>
   new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(start);
@@ -75,7 +78,7 @@ describe("PrivacyPage", () => {
 
     expect(html).toContain("<span>Versi 2.6</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 27 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 28 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
@@ -448,6 +451,14 @@ describe("PrivacyPage", () => {
     it("names the age at which an unsent transfer proof is deleted", () => {
       const days = UNSENT_PAYMENT_PROOF_PURGE_AGE_MS / (24 * 60 * 60 * 1000);
       const sentence = `bukti transfer yang diunggah tetapi tidak dikirim, ${days} hari setelah diunggah.`;
+      const automatic = listItemsAfter(renderPage(), "<strong>Dihapus otomatis.</strong>");
+
+      expect(automatic.filter((item) => item.startsWith(sentence))).toHaveLength(1);
+    });
+
+    it("names the age at which an unattached claim document is deleted", () => {
+      const days = UNATTACHED_CLAIM_DOCUMENT_PURGE_AGE_MS / (24 * 60 * 60 * 1000);
+      const sentence = `dokumen klaim listing yang diunggah tetapi tidak dilampirkan, ${days} hari setelah diunggah.`;
       const automatic = listItemsAfter(renderPage(), "<strong>Dihapus otomatis.</strong>");
 
       expect(automatic.filter((item) => item.startsWith(sentence))).toHaveLength(1);
