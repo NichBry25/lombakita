@@ -1101,6 +1101,7 @@ describe("a sentence any route can send, on the edit page in English", () => {
   it("reads in English when the save is refused", async () => {
     await open({}, { patch: () => refusal("unauthenticated") });
 
+    editDescription();
     press("Save");
 
     expect(
