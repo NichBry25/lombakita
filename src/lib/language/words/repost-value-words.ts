@@ -1,0 +1,298 @@
+import type { WordsByLanguage } from "../words";
+import { AI_FILL_WORDS } from "./ai-fill-words";
+import { BRANCH_EDITOR_WORDS } from "./branch-editor-words";
+import { COMPETITION_FIELD_WORDS } from "./competition-field-words";
+import { COMPETITION_REQUEST_WORDS } from "./competition-request-words";
+import { COMPETITION_SECTION_WORDS } from "./competition-section-words";
+import { PUBLISH_LOCK_WORDS } from "./publish-lock-words";
+import { REPOST_CLAIM_WORDS } from "./repost-claim-words";
+import { REPOST_FORM_WORDS } from "./repost-form-words";
+
+// The reasons whose sentence holds nothing that differs between two requests.
+type FixedReason =
+  | "contact_name_missing"
+  | "contact_phone_not_valid"
+  | "platform_name_missing"
+  | "event_ends_before_start"
+  | "results_before_event_end"
+  | "wave_end_date_missing"
+  | "wave_end_dates_not_rising"
+  | "wave_end_after_close"
+  | "fee_missing"
+  | "audience_and_not_stated"
+  | "topics_and_not_stated"
+  | "title_missing"
+  | "title_address_taken"
+  | "awards_before_results"
+  | "awards_before_event_end"
+  | "awards_before_event_start"
+  | "awards_before_close"
+  | "website_social_media"
+  | "website_not_public"
+  | "post_as_fixed"
+  | "address_just_taken"
+  | "address_taken_in_institution"
+  | "field_staff_only"
+  | "field_locked_by_claim"
+  | "image_wrong_type"
+  | "image_size_not_valid"
+  | "image_too_large"
+  | "image_not_uploaded"
+  | "image_upload_expired"
+  | "image_already_attached"
+  | "image_order_mismatch"
+  | "reading_document_wrong_type"
+  | "claim_document_wrong_type"
+  | "document_size_not_valid"
+  | "document_too_large"
+  | "document_not_uploaded"
+  | "document_upload_expired"
+  | "document_already_attached"
+  | "proof_type_missing"
+  | "claim_action_missing"
+  | "claim_target_missing"
+  | "email_missing"
+  | "email_not_valid"
+  | "request_reason_missing"
+  | "takedown_scope_missing"
+  | "takedown_reason_missing"
+  | "note_missing"
+  | "takedown_only_dismiss";
+
+// The reasons whose sentence names the field it refuses.
+type NamedReason =
+  | "not_a_web_link"
+  | "not_a_date"
+  | "not_a_time"
+  | "not_a_whole_number"
+  | "not_above_zero"
+  | "below_one"
+  | "min_members_above_max"
+  | "first_prize_above_total"
+  | "fee_amount_missing";
+
+// The reasons whose sentence holds a limit.
+type LimitedReason =
+  | "too_long"
+  | "over_character_limit"
+  | "too_many_contacts"
+  | "too_many_branches"
+  | "too_many_topics"
+  | "too_many_fee_waves";
+
+/** Why a value was refused, as the details of the refusal carry it. */
+export type RepostValueReason =
+  | { reason: FixedReason | NamedReason }
+  | { reason: LimitedReason; limit: number };
+
+// The request keys a refusal can name that no field of the form is labelled by in
+// COMPETITION_FIELD_WORDS.
+type UnlabelledField =
+  | "caption"
+  | "websiteUrl"
+  | "reason"
+  | "requesterEmail"
+  | "note"
+  | "categoryDescriptions";
+
+type RepostValueWords = {
+  fixed: Record<FixedReason, string>;
+  named: Record<NamedReason, (fieldName: string) => string>;
+  limited: Record<LimitedReason, (fieldName: string, limit: number) => string>;
+  fieldNames: Record<UnlabelledField, string>;
+  // A refused value whose answer gives no reason, with and without a name for its field.
+  notValid: (fieldName: string) => string;
+  notValidUnnamed: string;
+};
+
+const notStatedChoiceOf = (language: "id" | "en"): string =>
+  BRANCH_EDITOR_WORDS[language].notStatedChoice;
+
+const maxTeamSizeLabelId = COMPETITION_FIELD_WORDS.id.branch.maxTeamSize.toLowerCase();
+
+const charactersEn = (limit: number): string =>
+  limit === 1 ? "1 character" : `${limit} characters`;
+
+const tooLongEn = (fieldName: string, limit: number): string =>
+  `${fieldName} is too long. Max. ${charactersEn(limit)}.`;
+
+// The server writes its Indonesian sentence from the Indonesian side, so an Indonesian page shows
+// the server's sentence. An English page words the reason from the English side.
+export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
+  id: {
+    fixed: {
+      contact_name_missing: COMPETITION_SECTION_WORDS.id.contacts.nameRequired,
+      contact_phone_not_valid: "Nomor telepon kontak tidak valid.",
+      platform_name_missing: "Isi nama platform lainnya.",
+      event_ends_before_start: PUBLISH_LOCK_WORDS.id.timeline.eventEndNotAfterStart,
+      results_before_event_end: PUBLISH_LOCK_WORDS.id.timeline.resultBeforeEventEnd,
+      wave_end_date_missing: "Hanya gelombang terakhir yang boleh tanpa tanggal akhir.",
+      wave_end_dates_not_rising: "Tanggal akhir gelombang harus makin lambat.",
+      wave_end_after_close: "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
+      fee_missing: "Isi minimal satu biaya.",
+      audience_and_not_stated: `Pilih audiens atau ${notStatedChoiceOf("id")}, bukan keduanya.`,
+      topics_and_not_stated: `Pilih topik atau ${notStatedChoiceOf("id")}, bukan keduanya.`,
+      title_missing: REPOST_FORM_WORDS.id.form.titleNeeded,
+      title_address_taken: "Judul ini sudah dipakai. Ubah judul lalu coba lagi.",
+      awards_before_results: "Penganugerahan harus pada atau setelah pengumuman hasil.",
+      awards_before_event_end: "Penganugerahan harus pada atau setelah acara selesai.",
+      awards_before_event_start: "Penganugerahan harus pada atau setelah acara mulai.",
+      awards_before_close: "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
+      website_social_media:
+        "Tautan media sosial tidak bisa dibaca di sini. Pakai tautan situs lomba.",
+      website_not_public:
+        "Tautan situs harus berupa alamat web publik yang diawali http:// atau https://.",
+      post_as_fixed: "Posting sebagai tidak bisa diubah setelah repost tayang.",
+      address_just_taken: "Alamat repost ini baru saja dipakai. Coba simpan lagi.",
+      address_taken_in_institution: "Alamat lomba tidak tersedia di institusi ini.",
+      field_staff_only: "Kolom ini hanya bisa diubah oleh tim Lombakita.",
+      field_locked_by_claim: REPOST_FORM_WORDS.id.fields.lockedByClaim,
+      image_wrong_type: COMPETITION_SECTION_WORDS.id.images.wrongType,
+      image_size_not_valid: "Ukuran gambar tidak valid.",
+      image_too_large: COMPETITION_SECTION_WORDS.id.images.tooLarge,
+      image_not_uploaded: "Gambar belum selesai diunggah.",
+      image_upload_expired: "Gambar ini sudah terlalu lama diunggah. Unggah gambarnya lagi.",
+      image_already_attached: "Gambar ini sudah dilampirkan.",
+      image_order_mismatch: "Urutan gambar tidak cocok dengan gambar yang ada.",
+      reading_document_wrong_type: AI_FILL_WORDS.id.documentWrongType,
+      claim_document_wrong_type: REPOST_CLAIM_WORDS.id.documents.wrongType,
+      document_size_not_valid: "Ukuran dokumen tidak valid.",
+      document_too_large: AI_FILL_WORDS.id.documentTooLarge,
+      document_not_uploaded: "Dokumen belum selesai diunggah.",
+      document_upload_expired:
+        "Dokumen ini diunggah lebih dari 6 hari yang lalu. Unggah sekali lagi.",
+      document_already_attached: "Dokumen ini sudah dilampirkan.",
+      proof_type_missing: "Pilih cara bukti.",
+      claim_action_missing: "Pilih tindakan.",
+      claim_target_missing: REPOST_CLAIM_WORDS.id.missing.target,
+      email_missing: "Email wajib diisi.",
+      email_not_valid: "Email tidak valid.",
+      request_reason_missing: "Alasan wajib diisi.",
+      takedown_scope_missing: COMPETITION_REQUEST_WORDS.id.takedown.scopeMissing,
+      takedown_reason_missing: "Alasan penurunan wajib diisi.",
+      note_missing: "Catatan wajib diisi.",
+      takedown_only_dismiss: "Repost ini sudah diturunkan. Permintaan ini hanya bisa ditolak.",
+    },
+    named: {
+      not_a_web_link: (fieldName) => `${fieldName} harus diawali http:// atau https://.`,
+      not_a_date: (fieldName) => `${fieldName} bukan tanggal valid.`,
+      not_a_time: (fieldName) => `Jam pada ${fieldName} tidak valid.`,
+      not_a_whole_number: (fieldName) => `${fieldName} harus berupa bilangan bulat yang valid.`,
+      not_above_zero: (fieldName) => `${fieldName} harus lebih dari nol.`,
+      below_one: (fieldName) => `${fieldName} minimal 1.`,
+      min_members_above_max: (fieldName) =>
+        `${fieldName} tidak boleh melebihi ${maxTeamSizeLabelId}.`,
+      first_prize_above_total: (fieldName) => `${fieldName} tidak boleh melebihi total hadiah.`,
+      fee_amount_missing: (fieldName) => `${fieldName} wajib diisi.`,
+    },
+    limited: {
+      too_long: (fieldName, limit) => `${fieldName} terlalu panjang. Maksimal ${limit} karakter.`,
+      over_character_limit: (fieldName, limit) => `${fieldName} maksimal ${limit} karakter.`,
+      too_many_contacts: (_fieldName, limit) => `Maksimal ${limit} kontak.`,
+      too_many_branches: (_fieldName, limit) => `Maksimal ${limit} cabang lomba.`,
+      too_many_topics: (fieldName, limit) => `${fieldName} maksimal ${limit}.`,
+      too_many_fee_waves: (fieldName, limit) => `${fieldName} maksimal ${limit}.`,
+    },
+    fieldNames: {
+      caption: "Teks postingan",
+      websiteUrl: "Tautan situs",
+      reason: "Alasan",
+      requesterEmail: "Email",
+      note: "Catatan",
+      categoryDescriptions: "Deskripsi",
+    },
+    notValid: (fieldName) => `${fieldName} tidak valid.`,
+    notValidUnnamed: "Isi permintaan tidak valid.",
+  },
+  en: {
+    fixed: {
+      contact_name_missing: COMPETITION_SECTION_WORDS.en.contacts.nameRequired,
+      contact_phone_not_valid: "The phone number of the contact is not valid.",
+      platform_name_missing: "Enter the name of the other platform.",
+      event_ends_before_start: PUBLISH_LOCK_WORDS.en.timeline.eventEndNotAfterStart,
+      results_before_event_end: PUBLISH_LOCK_WORDS.en.timeline.resultBeforeEventEnd,
+      wave_end_date_missing: "Only the last fee period can have no end date.",
+      wave_end_dates_not_rising:
+        "The end date of a fee period must be later than the one before it.",
+      wave_end_after_close: "The end date of a fee period cannot be after registration closes.",
+      fee_missing: "Enter at least one fee.",
+      audience_and_not_stated: `Choose an audience or "${notStatedChoiceOf("en")}", not both.`,
+      topics_and_not_stated: `Choose a topic or "${notStatedChoiceOf("en")}", not both.`,
+      title_missing: REPOST_FORM_WORDS.en.form.titleNeeded,
+      title_address_taken: "This title is already in use. Change the title, then try again.",
+      awards_before_results: "The award ceremony must be on or after the results announcement.",
+      awards_before_event_end: "The award ceremony must be on or after the end of the event.",
+      awards_before_event_start: "The award ceremony must be on or after the start of the event.",
+      awards_before_close: "The award ceremony must be on or after the close of registration.",
+      website_social_media:
+        "A social media link cannot be read here. Use the link of the competition website.",
+      website_not_public:
+        "The website link must be a public web address that starts with http:// or https://.",
+      post_as_fixed: `"${REPOST_FORM_WORDS.en.fields.postAsLabel}" cannot be changed after the repost is live.`,
+      address_just_taken: "The address of this repost was just taken. Try to save again.",
+      address_taken_in_institution:
+        "The address of the competition is not available in this institution.",
+      field_staff_only: "Only Lombakita staff can change this field.",
+      field_locked_by_claim: REPOST_FORM_WORDS.en.fields.lockedByClaim,
+      image_wrong_type: COMPETITION_SECTION_WORDS.en.images.wrongType,
+      image_size_not_valid: "The size of the image is not valid.",
+      image_too_large: COMPETITION_SECTION_WORDS.en.images.tooLarge,
+      image_not_uploaded: "The image has not finished uploading.",
+      image_upload_expired: "This image was uploaded too long ago. Upload the image again.",
+      image_already_attached: "This image is already attached.",
+      image_order_mismatch: "The order of the images does not match the images that are there.",
+      reading_document_wrong_type: AI_FILL_WORDS.en.documentWrongType,
+      claim_document_wrong_type: REPOST_CLAIM_WORDS.en.documents.wrongType,
+      document_size_not_valid: "The size of the document is not valid.",
+      document_too_large: AI_FILL_WORDS.en.documentTooLarge,
+      document_not_uploaded: "The document has not finished uploading.",
+      document_upload_expired: "This document was uploaded more than 6 days ago. Upload it again.",
+      document_already_attached: "This document is already attached.",
+      proof_type_missing: REPOST_CLAIM_WORDS.en.missing.method,
+      claim_action_missing: "Choose an action.",
+      claim_target_missing: REPOST_CLAIM_WORDS.en.missing.target,
+      email_missing: "An email is required.",
+      email_not_valid: "The email is not valid.",
+      request_reason_missing: "A reason is required.",
+      takedown_scope_missing: COMPETITION_REQUEST_WORDS.en.takedown.scopeMissing,
+      takedown_reason_missing: "A reason for the takedown is required.",
+      note_missing: "A note is required.",
+      takedown_only_dismiss:
+        "This repost has already been taken down. This request can only be rejected.",
+    },
+    named: {
+      not_a_web_link: (fieldName) => `${fieldName} must start with http:// or https://.`,
+      not_a_date: (fieldName) => `${fieldName} is not a valid date.`,
+      not_a_time: (fieldName) => `The time in ${fieldName} is not valid.`,
+      not_a_whole_number: (fieldName) => `${fieldName} must be a valid whole number.`,
+      not_above_zero: (fieldName) => `${fieldName} must be more than zero.`,
+      below_one: (fieldName) => `${fieldName} must be at least 1.`,
+      min_members_above_max: (fieldName) =>
+        `${fieldName} cannot be more than the maximum team members.`,
+      first_prize_above_total: (fieldName) => `${fieldName} cannot be more than the total prizes.`,
+      fee_amount_missing: (fieldName) => `${fieldName} is required.`,
+    },
+    limited: {
+      too_long: tooLongEn,
+      over_character_limit: tooLongEn,
+      too_many_contacts: (_fieldName, limit) =>
+        limit === 1 ? "Max. 1 contact." : `Max. ${limit} contacts.`,
+      too_many_branches: (_fieldName, limit) =>
+        limit === 1 ? "Max. 1 competition branch." : `Max. ${limit} competition branches.`,
+      too_many_topics: (_fieldName, limit) =>
+        limit === 1 ? "Max. 1 topic." : `Max. ${limit} topics.`,
+      too_many_fee_waves: (_fieldName, limit) =>
+        limit === 1 ? "Max. 1 fee period." : `Max. ${limit} fee periods.`,
+    },
+    fieldNames: {
+      caption: "Text of the post",
+      websiteUrl: "Website link",
+      reason: "Reason",
+      requesterEmail: "Email",
+      note: "Note",
+      categoryDescriptions: "Branch description",
+    },
+    notValid: (fieldName) => `The value of ${fieldName} is not valid.`,
+    notValidUnnamed: "One of the values is not valid.",
+  },
+};

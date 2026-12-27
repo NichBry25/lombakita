@@ -10,6 +10,7 @@ import type { WorkerReviewNotes } from "@/server/instagram-worker/instagram-revi
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import { closeInstantOf, type RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import {
   findMissingPublishFields,
@@ -210,9 +211,16 @@ export const publishStaffRepost = (
 
 const parseTakedownReason = (reason: unknown): string => {
   const text = typeof reason === "string" ? reason.trim() : "";
-  if (text === "") throw invalidRepostValue("reason", "Alasan penurunan wajib diisi.");
+  const sentences = REPOST_VALUE_WORDS.id;
+  if (text === "") {
+    throw invalidRepostValue("reason", sentences.fixed.takedown_reason_missing, {
+      reason: "takedown_reason_missing",
+    });
+  }
   if (text.length > MAX_TAKEDOWN_REASON_LENGTH) {
-    throw invalidRepostValue("reason", `Alasan maksimal ${MAX_TAKEDOWN_REASON_LENGTH} karakter.`);
+    const limit = MAX_TAKEDOWN_REASON_LENGTH;
+    const sentence = sentences.limited.over_character_limit(sentences.fieldNames.reason, limit);
+    throw invalidRepostValue("reason", sentence, { reason: "over_character_limit", limit });
   }
   return text;
 };

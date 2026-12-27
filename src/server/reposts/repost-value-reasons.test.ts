@@ -1,0 +1,811 @@
+// @vitest-environment node
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  REPOST_VALUE_WORDS,
+  type RepostValueReason,
+} from "@/lib/language/words/repost-value-words";
+import {
+  attachCompetitionImage,
+  competitionImageKeyPrefix,
+  createCompetitionImageUploadGrant,
+  reorderCompetitionImages,
+  type CompetitionImageActor,
+} from "@/server/competitions/competition-image-service";
+import type { Database } from "@/server/db/client";
+import { targetSlugUnavailableError } from "@/server/reposts/repost-claim-approval";
+import {
+  attachClaimDocument,
+  createClaimDocumentUploadGrant,
+  fileRepostClaim,
+} from "@/server/reposts/repost-claim-service";
+import { RepostError } from "@/server/reposts/repost-error";
+import {
+  buildRepostPatch,
+  parseRepostInput,
+  type RepostInput,
+  type RepostRow,
+} from "@/server/reposts/repost-fields";
+import { updateManualRepost } from "@/server/reposts/repost-manual-service";
+import {
+  decideTakedownRequest,
+  readRequiredNote,
+} from "@/server/reposts/repost-moderation-service";
+import {
+  presignReadingDocumentUpload,
+  readReadingDocumentText,
+} from "@/server/reposts/repost-reading-document";
+import { parseReadingBody } from "@/server/reposts/repost-reading-request";
+import { takedownRepostAsStaff } from "@/server/reposts/repost-staff-service";
+import { readTakedownRequestOnLiveRepost } from "@/server/reposts/repost-takedown-request-service";
+import { createDraftWithFreeSlug, writeRepostInput } from "@/server/reposts/repost-write-steps";
+import { R2_PREFIX_REPOST_CLAIMS } from "@/server/storage/r2-key-prefixes";
+
+const state = vi.hoisted(() => ({
+  repost: {} as Record<string, unknown>,
+  tx: null as unknown,
+  storedObject: null as null | { sizeBytes: number; contentType: string; lastModified: Date },
+  isAddressTaken: false,
+}));
+
+vi.mock("@/server/storage/r2.client", () => ({
+  isR2Available: () => true,
+  headObject: async () => state.storedObject,
+  generatePresignedPutUrl: async () => "https://r2.test/put",
+  generatePresignedGetUrl: async () => "https://r2.test/get",
+  readObjectHead: async () => new Uint8Array(),
+  deleteObject: async () => undefined,
+}));
+
+vi.mock("@/server/competitions/competition-address", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/competitions/competition-address")>()),
+  isCompetitionAddressTaken: async () => state.isAddressTaken,
+}));
+
+vi.mock("@/server/reposts/repost-store", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/reposts/repost-store")>()),
+  loadRepost: async () => state.repost,
+  loadRepostForUpdate: async () => state.repost,
+  loadHouseWorkspaceId: async () => "house-workspace",
+  assertRepostIsUnclaimedStaffRepost: () => undefined,
+  assertEditorMayEditRepost: async () => undefined,
+}));
+
+vi.mock("@/server/reposts/repost-staff-mutation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/reposts/repost-staff-mutation")>()),
+  runStaffRepostMutation: async (
+    _actorUserId: string,
+    _competitionId: string,
+    _db: unknown,
+    mutate: (context: unknown) => unknown,
+  ) => mutate({ tx: state.tx, repost: state.repost, actor: { userId: "staff-1" } }),
+  writeAuditRow: async () => undefined,
+}));
+
+vi.mock("@/server/reposts/repost-manual-mutation", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/reposts/repost-manual-mutation")>()),
+  runManualRepostMutation: async (
+    _poster: unknown,
+    _competitionId: string,
+    _db: unknown,
+    mutate: (mutation: unknown) => unknown,
+  ) => mutate({ tx: state.tx, repost: state.repost }),
+  isLockedByContactRemoval: async () => true,
+  areSourceFieldsLockedByClaim: async () => true,
+  writeManualAuditRow: async () => undefined,
+}));
+
+vi.mock("@/server/platform-ops/operator-actor", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/platform-ops/operator-actor")>()),
+  resolvePlatformOpsActor: async () => ({ userId: "staff-1" }),
+}));
+
+vi.mock("@/server/institution-verification/operator-institution-conflict", async (original) => ({
+  ...(await original<
+    typeof import("@/server/institution-verification/operator-institution-conflict")
+  >()),
+  assertOperatorHasNoInstitutionRelationship: async () => undefined,
+}));
+
+// Every query of this database answers with the next of the given results, and with no rows once
+// they run out. An Error among them rejects its query.
+const databaseAnswering = (...results: unknown[]): Database => {
+  const query = (): unknown =>
+    new Proxy(() => undefined, {
+      get: (_target, property) => {
+        if (property !== "then") return () => query();
+        return (resolve: (value: unknown) => void, reject: (error: unknown) => void) => {
+          const next = results.shift() ?? [];
+          if (next instanceof Error) reject(next);
+          else resolve(next);
+        };
+      },
+    });
+  const database = {
+    select: () => query(),
+    insert: () => query(),
+    update: () => query(),
+    delete: () => query(),
+    transaction: async (run: (tx: unknown) => unknown) => run(database),
+  };
+  return database as unknown as Database;
+};
+
+const storedRepost = (values: Record<string, unknown> = {}): RepostRow =>
+  ({
+    id: "11111111-1111-4111-8111-111111111111",
+    institutionId: "workspace-1",
+    createdByUserId: "poster-1",
+    channel: "manual_repost",
+    status: "draft",
+    title: "Lomba Esai",
+    sourcePlatform: null,
+    sourcePlatformOther: null,
+    sourceAccount: null,
+    organizerDisplayName: null,
+    location: null,
+    locationCity: null,
+    registrationStartAt: null,
+    registrationEndAt: null,
+    eventStartAt: null,
+    eventEndAt: null,
+    resultAnnouncementAt: null,
+    awardingAt: null,
+    takenDownAt: null,
+    takenDownKind: null,
+    ...values,
+  }) as unknown as RepostRow;
+
+const ID = "11111111-1111-4111-8111-111111111111";
+const CLAIM_ID = "22222222-2222-4222-8222-222222222222";
+const CLAIMANT = { userId: "claimant-1" };
+const POSTER = { userId: "poster-1" } as Parameters<typeof updateManualRepost>[0];
+const STAFF: CompetitionImageActor = { kind: "staff", userId: "staff-1" };
+const AS_POSTER: CompetitionImageActor = { kind: "poster", editor: POSTER };
+
+const IMAGE_KEY = `${competitionImageKeyPrefix(ID)}poster.png`;
+const CLAIM_KEY = `${R2_PREFIX_REPOST_CLAIMS.replace("{userId}", CLAIMANT.userId).replace(
+  "{claimId}",
+  CLAIM_ID,
+)}proof.pdf`;
+const OPEN_CLAIM = { id: CLAIM_ID, status: "pending", documentR2Keys: [] as string[] };
+
+const storedFile = (contentType: string, lastModified = new Date()) => ({
+  sizeBytes: 100,
+  contentType,
+  lastModified,
+});
+
+const input = (value: Record<string, unknown>) => () => parseRepostInput(value);
+const branch = (value: Record<string, unknown>) => input({ categories: [value] });
+const statedFees = (feeWaves: unknown[], extra: Record<string, unknown> = {}) =>
+  branch({ feeState: "stated", feeWaves, ...extra });
+const patch = (value: RepostInput) => () => buildRepostPatch(storedRepost(), value);
+const write =
+  (value: RepostInput, stored: Record<string, unknown> = {}) =>
+  () =>
+    writeRepostInput(databaseAnswering() as never, storedRepost(stored), value);
+
+const update =
+  (value: RepostInput, stored: Record<string, unknown>, ...results: unknown[]) =>
+  () => {
+    state.repost = storedRepost(stored);
+    state.tx = databaseAnswering(...results);
+    return updateManualRepost(POSTER, ID, value, databaseAnswering());
+  };
+
+const moveDraft =
+  (stored: Record<string, unknown>, ...results: unknown[]) =>
+  () => {
+    state.repost = storedRepost(stored);
+    state.tx = databaseAnswering(...results);
+    return updateManualRepost(POSTER, ID, {}, databaseAnswering(), null);
+  };
+
+const takedownRequest = (value: Record<string, unknown>) => () =>
+  readTakedownRequestOnLiveRepost(
+    ID,
+    {
+      scope: "whole_listing",
+      requesterEmail: "panitia@example.com",
+      reason: "Poster salah",
+      ...value,
+    },
+    databaseAnswering(),
+  );
+
+const claim = (value: Record<string, unknown>) => () =>
+  fileRepostClaim(
+    CLAIMANT,
+    ID,
+    { method: "staff_check", claimAction: "move", targetInstitutionId: "workspace-1", ...value },
+    databaseAnswering(),
+  );
+
+const claimUpload = (contentType: string, sizeBytes: number) => () =>
+  createClaimDocumentUploadGrant(
+    CLAIMANT,
+    ID,
+    CLAIM_ID,
+    { contentType, sizeBytes },
+    databaseAnswering([OPEN_CLAIM]),
+  );
+
+const claimAttach =
+  (stored: typeof state.storedObject, documentR2Keys: string[] = []) =>
+  () => {
+    state.storedObject = stored;
+    const claimRow = { ...OPEN_CLAIM, documentR2Keys };
+    return attachClaimDocument(CLAIMANT, ID, CLAIM_ID, CLAIM_KEY, databaseAnswering([claimRow]));
+  };
+
+const readingUpload = (contentType: string, sizeBytes: number) => () =>
+  presignReadingDocumentUpload(ID, { contentType, sizeBytes }, new Date());
+
+const imageUpload = (contentType: string, sizeBytes: number) => () =>
+  createCompetitionImageUploadGrant(STAFF, ID, { contentType, sizeBytes }, databaseAnswering());
+
+const imageAttach =
+  (stored: typeof state.storedObject, ...results: unknown[]) =>
+  () => {
+    state.storedObject = stored;
+    state.tx = databaseAnswering(...results);
+    return attachCompetitionImage(STAFF, ID, IMAGE_KEY, databaseAnswering());
+  };
+
+type Case = {
+  reason: RepostValueReason["reason"];
+  provoke: () => unknown;
+  field: string;
+  message: string;
+  limit?: number;
+  code?: "repost_field_locked";
+};
+
+const CASES: Case[] = [
+  {
+    reason: "too_long",
+    provoke: input({ sourceAccount: "a".repeat(201) }),
+    field: "sourceAccount",
+    message: "Akun sumber terlalu panjang. Maksimal 200 karakter.",
+    limit: 200,
+  },
+  {
+    reason: "not_a_web_link",
+    provoke: input({ registrationUrl: "ftp://example.com" }),
+    field: "registrationUrl",
+    message: "Tautan pendaftaran harus diawali http:// atau https://.",
+  },
+  {
+    reason: "not_a_date",
+    provoke: input({ eventStartDate: "2027-13" }),
+    field: "eventStartDate",
+    message: "Acara mulai bukan tanggal valid.",
+  },
+  {
+    reason: "not_a_time",
+    provoke: branch({ registrationEnd: { date: "2027-05-10", time: "99:99" } }),
+    field: "categories.0.registrationEnd",
+    message: "Jam pada Pendaftaran ditutup tidak valid.",
+  },
+  {
+    reason: "not_a_whole_number",
+    provoke: branch({ prizeTotalAmount: 1.5 }),
+    field: "categories.0.prizeTotalAmount",
+    message: "Total hadiah (rupiah) harus berupa bilangan bulat yang valid.",
+  },
+  {
+    reason: "contact_name_missing",
+    provoke: input({ contacts: [{ name: "" }] }),
+    field: "contacts",
+    message: "Nama kontak wajib diisi.",
+  },
+  {
+    reason: "contact_phone_not_valid",
+    provoke: input({ contacts: [{ name: "Budi", phone: "123" }] }),
+    field: "contacts",
+    message: "Nomor telepon kontak tidak valid.",
+  },
+  {
+    reason: "too_many_contacts",
+    provoke: input({ contacts: Array.from({ length: 11 }, () => ({ name: "Budi" })) }),
+    field: "contacts",
+    message: "Maksimal 10 kontak.",
+    limit: 10,
+  },
+  {
+    reason: "over_character_limit",
+    provoke: input({ description: "a".repeat(501) }),
+    field: "description",
+    message: "Deskripsi lomba maksimal 500 karakter.",
+    limit: 500,
+  },
+  {
+    reason: "over_character_limit",
+    provoke: input({ title: "a".repeat(201) }),
+    field: "title",
+    message: "Judul maksimal 200 karakter.",
+    limit: 200,
+  },
+  {
+    reason: "over_character_limit",
+    provoke: branch({ description: "a".repeat(501) }),
+    field: "categories.0.description",
+    message: "Deskripsi cabang maksimal 500 karakter.",
+    limit: 500,
+  },
+  {
+    reason: "over_character_limit",
+    provoke: () => parseReadingBody({ caption: "a".repeat(5001) }),
+    field: "caption",
+    message: "Teks postingan maksimal 5000 karakter.",
+    limit: 5000,
+  },
+  {
+    reason: "over_character_limit",
+    provoke: () => parseReadingBody({ websiteUrl: "a".repeat(2049) }),
+    field: "websiteUrl",
+    message: "Tautan situs maksimal 2048 karakter.",
+    limit: 2048,
+  },
+  {
+    reason: "over_character_limit",
+    provoke: () => takedownRepostAsStaff("staff-1", ID, "a".repeat(1001), databaseAnswering()),
+    field: "reason",
+    message: "Alasan maksimal 1000 karakter.",
+    limit: 1000,
+  },
+  {
+    reason: "platform_name_missing",
+    provoke: patch({ sourcePlatform: "other", sourcePlatformOther: null }),
+    field: "sourcePlatformOther",
+    message: "Isi nama platform lainnya.",
+  },
+  {
+    reason: "event_ends_before_start",
+    provoke: patch({ eventStartDate: "2027-05-10", eventEndDate: "2027-05-01" }),
+    field: "eventEndDate",
+    message: "Acara berakhir harus setelah acara mulai.",
+  },
+  {
+    reason: "results_before_event_end",
+    provoke: patch({ eventEndDate: "2027-05-10", resultAnnouncementDate: "2027-05-01" }),
+    field: "resultAnnouncementDate",
+    message: "Pengumuman hasil harus pada atau setelah acara berakhir.",
+  },
+  {
+    reason: "too_many_topics",
+    provoke: branch({
+      topics: ["hackathon", "essay", "debate", "olympiad", "business", "engineering"],
+    }),
+    field: "categories.0.topics",
+    message: "Topik maksimal 5.",
+    limit: 5,
+  },
+  {
+    reason: "not_above_zero",
+    provoke: branch({ prizeTotalAmount: 0 }),
+    field: "categories.0.prizeTotalAmount",
+    message: "Total hadiah (rupiah) harus lebih dari nol.",
+  },
+  {
+    reason: "below_one",
+    provoke: branch({ mode: "team", minTeamSize: 0 }),
+    field: "categories.0.minTeamSize",
+    message: "Anggota tim minimum minimal 1.",
+  },
+  {
+    reason: "min_members_above_max",
+    provoke: branch({ mode: "team", minTeamSize: 5, maxTeamSize: 2 }),
+    field: "categories.0.minTeamSize",
+    message: "Anggota tim minimum tidak boleh melebihi anggota tim maksimum.",
+  },
+  {
+    reason: "fee_amount_missing",
+    provoke: statedFees([{}]),
+    field: "categories.0.feeWaves.0.amount",
+    message: "Biaya (rupiah) wajib diisi.",
+  },
+  {
+    reason: "wave_end_date_missing",
+    provoke: statedFees([{ amount: 1 }, { amount: 2 }]),
+    field: "categories.0.feeWaves.0.endsOn",
+    message: "Hanya gelombang terakhir yang boleh tanpa tanggal akhir.",
+  },
+  {
+    reason: "wave_end_dates_not_rising",
+    provoke: statedFees([
+      { amount: 1, endsOn: "2027-05-10" },
+      { amount: 2, endsOn: "2027-05-10" },
+      { amount: 3 },
+    ]),
+    field: "categories.0.feeWaves.1.endsOn",
+    message: "Tanggal akhir gelombang harus makin lambat.",
+  },
+  {
+    reason: "wave_end_after_close",
+    provoke: statedFees([{ amount: 1, endsOn: "2027-05-10" }, { amount: 2 }], {
+      registrationEnd: { date: "2027-05-01" },
+    }),
+    field: "categories.0.feeWaves.0.endsOn",
+    message: "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
+  },
+  {
+    reason: "fee_missing",
+    provoke: statedFees([]),
+    field: "categories.0.feeWaves",
+    message: "Isi minimal satu biaya.",
+  },
+  {
+    reason: "too_many_fee_waves",
+    provoke: statedFees(Array.from({ length: 6 }, () => ({ amount: 1 }))),
+    field: "categories.0.feeWaves",
+    message: "Gelombang biaya maksimal 5.",
+    limit: 5,
+  },
+  {
+    reason: "first_prize_above_total",
+    provoke: branch({ prizeTotalAmount: 1, prizeFirstAmount: 2 }),
+    field: "categories.0.prizeFirstAmount",
+    message: "Hadiah juara 1 (rupiah) tidak boleh melebihi total hadiah.",
+  },
+  {
+    reason: "audience_and_not_stated",
+    provoke: branch({ audience: ["umum"], audienceNotStated: true }),
+    field: "categories.0.audience",
+    message: "Pilih audiens atau Tidak disebut, bukan keduanya.",
+  },
+  {
+    reason: "topics_and_not_stated",
+    provoke: branch({ topics: ["essay"], topicsNotStated: true }),
+    field: "categories.0.topics",
+    message: "Pilih topik atau Tidak disebut, bukan keduanya.",
+  },
+  {
+    reason: "too_many_branches",
+    provoke: input({ categories: Array.from({ length: 21 }, () => ({})) }),
+    field: "categories",
+    message: "Maksimal 20 cabang lomba.",
+    limit: 20,
+  },
+  {
+    reason: "title_missing",
+    provoke: write({ title: "" }),
+    field: "title",
+    message: "Judul wajib diisi.",
+  },
+  {
+    reason: "title_address_taken",
+    provoke: () => {
+      state.isAddressTaken = true;
+      return createDraftWithFreeSlug("Lomba Esai", "workspace-1", databaseAnswering(), vi.fn());
+    },
+    field: "title",
+    message: "Judul ini sudah dipakai. Ubah judul lalu coba lagi.",
+  },
+  {
+    reason: "awards_before_results",
+    provoke: write(
+      { awardingDate: "2027-01-01" },
+      { resultAnnouncementAt: new Date("2027-02-01T00:00:00+07:00") },
+    ),
+    field: "awardingDate",
+    message: "Penganugerahan harus pada atau setelah pengumuman hasil.",
+  },
+  {
+    reason: "awards_before_event_end",
+    provoke: write(
+      { awardingDate: "2027-01-01" },
+      { eventEndAt: new Date("2027-02-01T00:00:00+07:00") },
+    ),
+    field: "awardingDate",
+    message: "Penganugerahan harus pada atau setelah acara selesai.",
+  },
+  {
+    reason: "awards_before_event_start",
+    provoke: write(
+      { awardingDate: "2027-01-01" },
+      { eventStartAt: new Date("2027-02-01T00:00:00+07:00") },
+    ),
+    field: "awardingDate",
+    message: "Penganugerahan harus pada atau setelah acara mulai.",
+  },
+  {
+    reason: "awards_before_close",
+    provoke: write(
+      { awardingDate: "2027-01-01" },
+      { registrationEndAt: new Date("2027-02-01T00:00:00+07:00") },
+    ),
+    field: "awardingDate",
+    message: "Penganugerahan harus pada atau setelah pendaftaran ditutup.",
+  },
+  {
+    reason: "website_social_media",
+    provoke: () => parseReadingBody({ websiteUrl: "https://instagram.com/lomba" }),
+    field: "websiteUrl",
+    message: "Tautan media sosial tidak bisa dibaca di sini. Pakai tautan situs lomba.",
+  },
+  {
+    reason: "website_not_public",
+    provoke: () => parseReadingBody({ websiteUrl: "bukan alamat" }),
+    field: "websiteUrl",
+    message: "Tautan situs harus berupa alamat web publik yang diawali http:// atau https://.",
+  },
+  {
+    reason: "post_as_fixed",
+    provoke: moveDraft({ status: "published" }, [{ isHouseWorkspace: false }]),
+    field: "postAsInstitutionId",
+    message: "Posting sebagai tidak bisa diubah setelah repost tayang.",
+  },
+  {
+    reason: "address_just_taken",
+    provoke: moveDraft(
+      {},
+      [{ isHouseWorkspace: false }],
+      Object.assign(new Error("duplicate key"), {
+        code: "23505",
+        constraint: "competitions_institution_id_slug_unique_idx",
+      }),
+    ),
+    field: "postAsInstitutionId",
+    message: "Alamat repost ini baru saja dipakai. Coba simpan lagi.",
+  },
+  {
+    reason: "address_taken_in_institution",
+    provoke: () => {
+      throw targetSlugUnavailableError();
+    },
+    field: "slug",
+    message: "Alamat lomba tidak tersedia di institusi ini.",
+  },
+  {
+    reason: "field_staff_only",
+    provoke: update({ organizerDisplayName: "Nama lain" }, {}, [{ isHouseWorkspace: false }]),
+    field: "organizerDisplayName",
+    message: "Kolom ini hanya bisa diubah oleh tim Lombakita.",
+    code: "repost_field_locked",
+  },
+  {
+    reason: "field_staff_only",
+    provoke: () => {
+      state.tx = databaseAnswering();
+      return reorderCompetitionImages(AS_POSTER, ID, [], databaseAnswering());
+    },
+    field: "images",
+    message: "Kolom ini hanya bisa diubah oleh tim Lombakita.",
+    code: "repost_field_locked",
+  },
+  {
+    reason: "field_locked_by_claim",
+    provoke: update({ sourceAccount: "akunlain" }, {}, [{ isHouseWorkspace: true }]),
+    field: "sourceAccount",
+    message: "Kolom ini terkunci selama ada klaim atas info lomba ini.",
+    code: "repost_field_locked",
+  },
+  {
+    reason: "image_wrong_type",
+    provoke: imageUpload("text/plain", 1),
+    field: "mimeType",
+    message: "Gambar harus berupa JPEG, PNG, atau WebP.",
+  },
+  {
+    reason: "image_wrong_type",
+    provoke: imageAttach(storedFile("text/plain")),
+    field: "fileKey",
+    message: "Gambar harus berupa JPEG, PNG, atau WebP.",
+  },
+  {
+    reason: "image_size_not_valid",
+    provoke: imageUpload("image/png", 0),
+    field: "sizeBytes",
+    message: "Ukuran gambar tidak valid.",
+  },
+  {
+    reason: "image_too_large",
+    provoke: imageUpload("image/png", 9 * 1024 * 1024),
+    field: "sizeBytes",
+    message: "Ukuran gambar melebihi 8 MB.",
+  },
+  {
+    reason: "image_too_large",
+    provoke: imageAttach({ ...storedFile("image/png"), sizeBytes: 9 * 1024 * 1024 }),
+    field: "fileKey",
+    message: "Ukuran gambar melebihi 8 MB.",
+  },
+  {
+    reason: "image_not_uploaded",
+    provoke: imageAttach(null),
+    field: "fileKey",
+    message: "Gambar belum selesai diunggah.",
+  },
+  {
+    reason: "image_upload_expired",
+    provoke: imageAttach(storedFile("image/png", new Date(0))),
+    field: "fileKey",
+    message: "Gambar ini sudah terlalu lama diunggah. Unggah gambarnya lagi.",
+  },
+  {
+    reason: "image_already_attached",
+    provoke: imageAttach(storedFile("image/png"), [{ r2Key: IMAGE_KEY }]),
+    field: "fileKey",
+    message: "Gambar ini sudah dilampirkan.",
+  },
+  {
+    reason: "image_order_mismatch",
+    provoke: () => {
+      state.tx = databaseAnswering([{ id: "image-1" }]);
+      return reorderCompetitionImages(STAFF, ID, [], databaseAnswering());
+    },
+    field: "imageIds",
+    message: "Urutan gambar tidak cocok dengan gambar yang ada.",
+  },
+  {
+    reason: "reading_document_wrong_type",
+    provoke: readingUpload("text/plain", 1),
+    field: "mimeType",
+    message: "Dokumen harus berupa PDF atau DOCX.",
+  },
+  {
+    reason: "claim_document_wrong_type",
+    provoke: claimUpload("text/plain", 1),
+    field: "mimeType",
+    message: "Dokumen harus berupa PDF, JPEG, atau PNG.",
+  },
+  {
+    reason: "claim_document_wrong_type",
+    provoke: claimAttach(storedFile("text/plain")),
+    field: "fileKey",
+    message: "Dokumen harus berupa PDF, JPEG, atau PNG.",
+  },
+  {
+    reason: "document_size_not_valid",
+    provoke: claimUpload("application/pdf", 0),
+    field: "sizeBytes",
+    message: "Ukuran dokumen tidak valid.",
+  },
+  {
+    reason: "document_size_not_valid",
+    provoke: readingUpload("application/pdf", 0),
+    field: "sizeBytes",
+    message: "Ukuran dokumen tidak valid.",
+  },
+  {
+    reason: "document_too_large",
+    provoke: claimUpload("application/pdf", 11 * 1024 * 1024),
+    field: "sizeBytes",
+    message: "Ukuran dokumen melebihi 10 MB.",
+  },
+  {
+    reason: "document_too_large",
+    provoke: readingUpload("application/pdf", 11 * 1024 * 1024),
+    field: "sizeBytes",
+    message: "Ukuran dokumen melebihi 10 MB.",
+  },
+  {
+    reason: "document_not_uploaded",
+    provoke: claimAttach(null),
+    field: "fileKey",
+    message: "Dokumen belum selesai diunggah.",
+  },
+  {
+    reason: "document_not_uploaded",
+    provoke: () => {
+      state.storedObject = null;
+      return readReadingDocumentText("reading/key.pdf", "staff-1");
+    },
+    field: "documentKey",
+    message: "Dokumen belum selesai diunggah.",
+  },
+  {
+    reason: "document_upload_expired",
+    provoke: claimAttach(storedFile("application/pdf", new Date(0))),
+    field: "fileKey",
+    message: "Dokumen ini diunggah lebih dari 6 hari yang lalu. Unggah sekali lagi.",
+  },
+  {
+    reason: "document_already_attached",
+    provoke: claimAttach(storedFile("application/pdf"), [CLAIM_KEY]),
+    field: "fileKey",
+    message: "Dokumen ini sudah dilampirkan.",
+  },
+  {
+    reason: "proof_type_missing",
+    provoke: claim({ method: null }),
+    field: "method",
+    message: "Pilih cara bukti.",
+  },
+  {
+    reason: "claim_action_missing",
+    provoke: claim({ claimAction: null }),
+    field: "claimAction",
+    message: "Pilih tindakan.",
+  },
+  {
+    reason: "claim_target_missing",
+    provoke: claim({ targetInstitutionId: "" }),
+    field: "targetInstitutionId",
+    message: "Pilih institusi tujuan.",
+  },
+  {
+    reason: "email_missing",
+    provoke: takedownRequest({ requesterEmail: "" }),
+    field: "requesterEmail",
+    message: "Email wajib diisi.",
+  },
+  {
+    reason: "email_not_valid",
+    provoke: takedownRequest({ requesterEmail: "panitia" }),
+    field: "requesterEmail",
+    message: "Email tidak valid.",
+  },
+  {
+    reason: "request_reason_missing",
+    provoke: takedownRequest({ reason: "" }),
+    field: "reason",
+    message: "Alasan wajib diisi.",
+  },
+  {
+    reason: "takedown_scope_missing",
+    provoke: takedownRequest({ scope: null }),
+    field: "scope",
+    message: "Pilih apa yang ingin diturunkan.",
+  },
+  {
+    reason: "takedown_reason_missing",
+    provoke: () => takedownRepostAsStaff("staff-1", ID, "", databaseAnswering()),
+    field: "reason",
+    message: "Alasan penurunan wajib diisi.",
+  },
+  {
+    reason: "note_missing",
+    provoke: () => readRequiredNote({}),
+    field: "note",
+    message: "Catatan wajib diisi.",
+  },
+  {
+    reason: "takedown_only_dismiss",
+    provoke: () => {
+      state.repost = storedRepost({ takenDownAt: new Date(), takenDownKind: "staff" });
+      const database = databaseAnswering([{ competitionId: ID }], [{ scope: "own_contact_only" }]);
+      const decision = { action: "take_down", note: "Diturunkan" };
+      return decideTakedownRequest("staff-1", "request-1", decision, database);
+    },
+    field: "action",
+    message: "Repost ini sudah diturunkan. Permintaan ini hanya bisa ditolak.",
+  },
+];
+
+const refusalOf = async (provoke: () => unknown) => {
+  try {
+    await provoke();
+  } catch (error) {
+    if (!(error instanceof RepostError)) throw error;
+    return { code: error.code, message: error.message, details: error.details };
+  }
+  throw new Error("nothing was refused");
+};
+
+beforeEach(() => {
+  state.repost = storedRepost();
+  state.tx = databaseAnswering();
+  state.storedObject = null;
+  state.isAddressTaken = false;
+});
+
+describe("the reason of a refused value", () => {
+  it.each(CASES)("$reason on $field", async ({ reason, provoke, field, message, limit, code }) => {
+    await expect(refusalOf(provoke)).resolves.toEqual({
+      code: code ?? "repost_invalid_value",
+      message,
+      details: { fields: [field], reason, ...(limit === undefined ? {} : { limit }) },
+    });
+  });
+
+  it("is provoked for every reason the word file holds", () => {
+    const { fixed, named, limited } = REPOST_VALUE_WORDS.id;
+    const everyReason = Object.keys({ ...fixed, ...named, ...limited }).sort();
+    const provoked = [...new Set(CASES.map(({ reason }) => reason))].sort();
+
+    expect(provoked).toEqual(everyReason);
+  });
+});

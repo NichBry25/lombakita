@@ -95,14 +95,22 @@ describe("every refusal in both languages", () => {
       "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
       "Your account is suspended by Lombakita staff.",
     ],
-    // A code without a sentence here shows what the server wrote, in either language.
-    ["repost_invalid_value", "Kalimat dari server.", "Kalimat dari server."],
   ])("writes %s", async (code, indonesian, english) => {
     const inIndonesian = await toRefusal(refusedWith(code), "fallback", undefined, "id");
     const inEnglish = await toRefusal(refusedWith(code), "fallback", undefined, "en");
 
     expect(inIndonesian.message).toBe(indonesian);
     expect(inEnglish.message).toBe(english);
+  });
+
+  it("writes repost_invalid_value without a reason as a general sentence in English", async () => {
+    const response = () => refusedWith("repost_invalid_value");
+
+    const inIndonesian = await toRefusal(response(), "fallback", undefined, "id");
+    const inEnglish = await toRefusal(response(), "fallback", undefined, "en");
+
+    expect(inIndonesian.message).toBe("Kalimat dari server.");
+    expect(inEnglish.message).toBe("One of the values is not valid.");
   });
 });
 

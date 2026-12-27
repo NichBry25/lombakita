@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import type { RepostValueReason } from "@/lib/language/words/repost-value-words";
 
 export type RepostErrorCode =
   | "repost_not_found"
@@ -50,6 +51,9 @@ export type RepostErrorDetails = {
   fields?: string[];
   // The public address of the listing that already holds the link, when it is live.
   listingPath?: string;
+  // Why a value was refused, and the limit its sentence names.
+  reason?: RepostValueReason["reason"];
+  limit?: number;
 };
 
 export class RepostError extends Error {
@@ -82,5 +86,19 @@ export const toRepostErrorResponse = (error: RepostError): NextResponse =>
     },
   );
 
-export const invalidRepostValue = (field: string, message: string): RepostError =>
-  new RepostError("repost_invalid_value", 400, message, { fields: [field] });
+export const invalidRepostValue = (
+  field: string,
+  message: string,
+  reason?: RepostValueReason,
+): RepostError =>
+  new RepostError("repost_invalid_value", 400, message, { fields: [field], ...reason });
+
+/** The same refusal with the reason a page words it by. */
+export const withRefusalReason = (refusal: RepostError, reason: RepostValueReason): RepostError =>
+  new RepostError(
+    refusal.code,
+    refusal.httpStatus,
+    refusal.message,
+    { ...refusal.details, ...reason },
+    refusal.retryAfterSeconds,
+  );

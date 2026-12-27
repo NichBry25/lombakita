@@ -4,6 +4,7 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { separatorBefore } from "@/lib/text/indonesian-list";
 
 type RefusalPayload = {
@@ -11,6 +12,9 @@ type RefusalPayload = {
   message: string | null;
   fields: string[];
   listingPath: string | null;
+  // Why a value was refused and the limit its sentence names. Both null when the answer has none.
+  reason: string | null;
+  limit: number | null;
 };
 
 export type Refusal = {
@@ -20,8 +24,10 @@ export type Refusal = {
 };
 
 const INCOMPLETE_PUBLISH_CODE = "repost_publish_incomplete";
+const INVALID_VALUE_CODE = "repost_invalid_value";
 
 const CABANG_FIELD_KEY = /^categories\.(\d+)\.(\w+)$/;
+const FEE_WAVE_FIELD_KEY = /^categories\.(\d+)\.feeWaves\.\d+\.(\w+)$/;
 
 const MAX_NAMED_FIELDS = 3;
 
@@ -41,6 +47,67 @@ const fieldNameOf = (key: string, cabangCount: number, language: AppLanguage): s
   const label = fieldLabels.branch[field];
   if (cabangCount < 2) return label;
   return wordsIn(REPOST_REFUSAL_WORDS, language).fieldOfBranch(Number(match[1]) + 1, label);
+};
+
+const feeWaveNameOf = (key: string, cabangCount: number, language: AppLanguage): string | null => {
+  const feeWaveLabels = wordsIn(COMPETITION_FIELD_WORDS, language).feeWave;
+  const match = FEE_WAVE_FIELD_KEY.exec(key);
+  const field = match?.[2];
+  if (match === null || field === undefined) return null;
+  if (!isLabelKey(feeWaveLabels, field)) return null;
+  const label = feeWaveLabels[field];
+  if (cabangCount < 2) return label;
+  return wordsIn(REPOST_REFUSAL_WORDS, language).fieldOfBranch(Number(match[1]) + 1, label);
+};
+
+/** The name of the refused field in a sentence about its value, or null for a key with no name. */
+const valueFieldNameOf = (
+  key: string,
+  cabangCount: number,
+  language: AppLanguage,
+): string | null => {
+  const formName = fieldNameOf(key, cabangCount, language);
+  if (formName !== null) return formName;
+  const feeWaveName = feeWaveNameOf(key, cabangCount, language);
+  if (feeWaveName !== null) return feeWaveName;
+  const { fieldNames } = wordsIn(REPOST_VALUE_WORDS, language);
+  return isLabelKey(fieldNames, key) ? fieldNames[key] : null;
+};
+
+/** The sentence of a reason, or null for a reason this page does not know or cannot complete. */
+const reasonSentenceOf = (
+  { reason, limit }: RefusalPayload,
+  fieldName: string | null,
+  language: AppLanguage,
+): string | null => {
+  const words = wordsIn(REPOST_VALUE_WORDS, language);
+  if (reason === null) return null;
+  if (isLabelKey(words.fixed, reason)) return words.fixed[reason];
+  if (fieldName === null) return null;
+  if (isLabelKey(words.named, reason)) return words.named[reason](fieldName);
+  if (isLabelKey(words.limited, reason) && limit !== null) {
+    return words.limited[reason](fieldName, limit);
+  }
+  return null;
+};
+
+/**
+ * The English sentence of a refused value. Null on an Indonesian page, which shows the server's own
+ * sentence, and for a refusal that is no refused value.
+ */
+const refusedValueMessageOf = (
+  payload: RefusalPayload,
+  cabangCount: number,
+  language: AppLanguage,
+): string | null => {
+  if (language === "id") return null;
+  const [field] = payload.fields;
+  const fieldName = field === undefined ? null : valueFieldNameOf(field, cabangCount, language);
+  const reasonSentence = reasonSentenceOf(payload, fieldName, language);
+  if (reasonSentence !== null) return reasonSentence;
+  if (payload.code !== INVALID_VALUE_CODE) return null;
+  const words = wordsIn(REPOST_VALUE_WORDS, language);
+  return fieldName === null ? words.notValidUnnamed : words.notValid(fieldName);
 };
 
 /** The sentence of an incomplete repost, then up to three of the fields it names, in its order. */
@@ -97,7 +164,12 @@ const readRefusalPayload = async (response: Response): Promise<RefusalPayload> =
       error?: {
         code?: unknown;
         message?: unknown;
-        details?: { fields?: unknown; listingPath?: unknown };
+        details?: {
+          fields?: unknown;
+          listingPath?: unknown;
+          reason?: unknown;
+          limit?: unknown;
+        };
       };
     };
     const error = body.error;
@@ -110,9 +182,18 @@ const readRefusalPayload = async (response: Response): Promise<RefusalPayload> =
       fields,
       listingPath:
         typeof error?.details?.listingPath === "string" ? error.details.listingPath : null,
+      reason: typeof error?.details?.reason === "string" ? error.details.reason : null,
+      limit: typeof error?.details?.limit === "number" ? error.details.limit : null,
     };
   } catch {
-    return { code: null, message: null, fields: [], listingPath: null };
+    return {
+      code: null,
+      message: null,
+      fields: [],
+      listingPath: null,
+      reason: null,
+      limit: null,
+    };
   }
 };
 
@@ -142,6 +223,7 @@ export const toRefusal = async (
   const serverMessage = payload.message ?? fallback;
   const message =
     waitMessageOf(payload.code, response, language) ??
+    refusedValueMessageOf(payload, cabangCount, language) ??
     errorMessageFor(payload.code, words.refusals, serverMessage, language);
   const fieldErrors = toFieldErrors(payload, message, language);
   if (payload.code !== INCOMPLETE_PUBLISH_CODE) {

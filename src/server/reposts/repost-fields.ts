@@ -4,6 +4,10 @@ import {
   type CompetitionTimelineField,
 } from "@/lib/competitions/competition-timeline";
 import { COMPETITION_LOCATION_VALUES } from "@/lib/competitions/locations";
+import {
+  REPOST_VALUE_WORDS,
+  type RepostValueReason,
+} from "@/lib/language/words/repost-value-words";
 import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CONTACTS, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
 import { competitions, repostSourcePlatformEnum } from "@/server/db/schema";
@@ -33,6 +37,8 @@ const MAX_TITLE_LENGTH = 200;
 const MAX_SHORT_TEXT_LENGTH = 200;
 const MAX_CONTACT_NAME_LENGTH = 100;
 const MAX_CONTACT_ROLE_LENGTH = 100;
+
+const SENTENCES = REPOST_VALUE_WORDS.id;
 
 export type RepostContactInput = { name: string; phone: string | null; roleLabel: string | null };
 
@@ -67,11 +73,17 @@ const readContact = (raw: unknown): RepostContactInput => {
   const ref = refOf("contacts");
   if (!isBody(raw)) throw invalidRepostValue(ref.key, "Kontak tidak valid.");
   const name = readText(raw, "name", ref, MAX_CONTACT_NAME_LENGTH);
-  if (name === null) throw invalidRepostValue(ref.key, "Nama kontak wajib diisi.");
+  if (name === null) {
+    throw invalidRepostValue(ref.key, SENTENCES.fixed.contact_name_missing, {
+      reason: "contact_name_missing",
+    });
+  }
   const phoneText = readText(raw, "phone", ref, 40);
   const phone = phoneText === null ? null : toDialDigits(phoneText);
   if (phoneText !== null && phone === null) {
-    throw invalidRepostValue(ref.key, "Nomor telepon kontak tidak valid.");
+    throw invalidRepostValue(ref.key, SENTENCES.fixed.contact_phone_not_valid, {
+      reason: "contact_phone_not_valid",
+    });
   }
   return { name, phone, roleLabel: readText(raw, "roleLabel", ref, MAX_CONTACT_ROLE_LENGTH) };
 };
@@ -81,7 +93,11 @@ const readContacts = (body: Body): RepostContactInput[] => {
   const raw = body.contacts;
   if (!Array.isArray(raw)) throw invalidRepostValue(ref.key, "Kontak harus berupa daftar.");
   if (raw.length > MAX_REPOST_CONTACTS) {
-    throw invalidRepostValue(ref.key, `Maksimal ${MAX_REPOST_CONTACTS} kontak.`);
+    const sentence = SENTENCES.limited.too_many_contacts(ref.label, MAX_REPOST_CONTACTS);
+    throw invalidRepostValue(ref.key, sentence, {
+      reason: "too_many_contacts",
+      limit: MAX_REPOST_CONTACTS,
+    });
   }
   return raw.map(readContact);
 };
@@ -91,10 +107,11 @@ const readDescription = (body: Body): string => {
   const raw = body.description;
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus teks.`);
   if (raw.length > MAX_REPOST_DESCRIPTION_LENGTH) {
-    throw invalidRepostValue(
-      ref.key,
-      `${ref.label} maksimal ${MAX_REPOST_DESCRIPTION_LENGTH} karakter.`,
-    );
+    const limit = MAX_REPOST_DESCRIPTION_LENGTH;
+    throw invalidRepostValue(ref.key, SENTENCES.limited.over_character_limit(ref.label, limit), {
+      reason: "over_character_limit",
+      limit,
+    });
   }
   return raw;
 };
@@ -105,7 +122,11 @@ const readTitle = (body: Body): string => {
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus teks.`);
   const trimmed = raw.trim();
   if (trimmed.length > MAX_TITLE_LENGTH) {
-    throw invalidRepostValue(ref.key, `${ref.label} maksimal ${MAX_TITLE_LENGTH} karakter.`);
+    const sentence = SENTENCES.limited.over_character_limit(ref.label, MAX_TITLE_LENGTH);
+    throw invalidRepostValue(ref.key, sentence, {
+      reason: "over_character_limit",
+      limit: MAX_TITLE_LENGTH,
+    });
   }
   return trimmed;
 };
@@ -220,7 +241,9 @@ const settlePairedColumns = (merged: RepostRow): RepostPatch => {
   const settled: RepostPatch = {};
   if (merged.sourcePlatform === "other") {
     if (merged.sourcePlatformOther === null) {
-      throw invalidRepostValue("sourcePlatformOther", "Isi nama platform lainnya.");
+      throw invalidRepostValue("sourcePlatformOther", SENTENCES.fixed.platform_name_missing, {
+        reason: "platform_name_missing",
+      });
     }
   } else {
     settled.sourcePlatformOther = null;
@@ -233,6 +256,12 @@ const TIMELINE_INPUT_FIELDS: Partial<Record<CompetitionTimelineField, LombaField
   eventStartAt: "eventStartDate",
   eventEndAt: "eventEndDate",
   resultAnnouncementAt: "resultAnnouncementDate",
+};
+
+// The registration close is left out of the check, so these are the two orders it can break.
+const TIMELINE_ORDER_REASONS: Partial<Record<CompetitionTimelineField, RepostValueReason>> = {
+  eventEndAt: { reason: "event_ends_before_start" },
+  resultAnnouncementAt: { reason: "results_before_event_end" },
 };
 
 // The registration close belongs to the cabang, so it is left out of the order check here.
@@ -249,7 +278,7 @@ const assertTimelineInOrder = (merged: RepostRow): void => {
   );
   if (!error) return;
   const field = TIMELINE_INPUT_FIELDS[error.field] ?? "eventStartDate";
-  throw invalidRepostValue(field, error.message);
+  throw invalidRepostValue(field, error.message, TIMELINE_ORDER_REASONS[error.field]);
 };
 
 /** The columns a save writes, with the pairs the table checks settled against the stored row. */
