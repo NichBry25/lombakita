@@ -9,7 +9,7 @@ import {
   HOSTED_READING_SCHEMA,
 } from "@/server/competitions/hosted-reading-request";
 
-const HOSTED_REQUEST_SHA256 = "2b87360b619a4cc9676d657d5c8a1b5f3a70990815639ec851ec55e8a10587aa";
+const HOSTED_REQUEST_SHA256 = "d0e5876fe1c438c4ef3344934ec0ed53f6f1aec386860705294cd9fe1d262d30";
 
 const IMAGE_BLOCK: Anthropic.ImageBlockParam = {
   type: "image",

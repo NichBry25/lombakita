@@ -20,6 +20,10 @@ const DATE_PARTS = {
   required: ["day", "month", "year"],
 };
 
+// The service refuses a format whose compiled grammar is too large, and a date written out at each
+// field takes most of it, so the format defines a date once and its fields refer to it.
+const DATE_REFERENCE = { $ref: "#/$defs/date" };
+
 const CONTACT = {
   type: "object",
   additionalProperties: false,
@@ -30,7 +34,7 @@ const CONTACT = {
 const FEE_WAVE = {
   type: "object",
   additionalProperties: false,
-  properties: { amount_idr: { type: "integer" }, until: DATE_PARTS },
+  properties: { amount_idr: { type: "integer" }, until: DATE_REFERENCE },
   required: ["amount_idr", "until"],
 };
 
@@ -56,13 +60,13 @@ export const readingSchemaWith = <GivenProperties extends Record<string, object>
     contacts: { type: "array", items: CONTACT },
     location_type: { type: "string", enum: [...COMPETITION_LOCATION_VALUES, ""] },
     city: TEXT,
-    registration_open: DATE_PARTS,
-    registration_close: DATE_PARTS,
+    registration_open: DATE_REFERENCE,
+    registration_close: DATE_REFERENCE,
     registration_close_time: TEXT,
-    event_start: DATE_PARTS,
-    event_end: DATE_PARTS,
-    submission_deadline: DATE_PARTS,
-    result_date: DATE_PARTS,
+    event_start: DATE_REFERENCE,
+    event_end: DATE_REFERENCE,
+    submission_deadline: DATE_REFERENCE,
+    result_date: DATE_REFERENCE,
     audience: { type: "array", items: { type: "string", enum: [...COMPETITION_AUDIENCE_VALUES] } },
     mode: { type: "string", enum: [...COMPETITION_MODE_VALUES, ""] },
     team_min: INTEGER_OR_ZERO,
@@ -87,7 +91,7 @@ export const readingSchemaWith = <GivenProperties extends Record<string, object>
     organizer_instagram_handle: TEXT,
     organizer_website: TEXT,
     cabang: { type: "array", items: cabang },
-    awarding_date: DATE_PARTS,
+    awarding_date: DATE_REFERENCE,
     reading_checks: { type: "array", description: checksDescription, items: TEXT },
   };
   return {
@@ -95,6 +99,7 @@ export const readingSchemaWith = <GivenProperties extends Record<string, object>
     additionalProperties: false,
     properties,
     required: Object.keys(properties),
+    $defs: { date: DATE_PARTS },
   };
 };
 

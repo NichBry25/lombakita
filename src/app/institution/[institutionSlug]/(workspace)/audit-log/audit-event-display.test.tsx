@@ -33,7 +33,9 @@ describe("audit event names", () => {
   });
 
   it("names an attached guidebook", () => {
-    expect(auditEventName("repost.guidebook_attached", "id")).toBe("Buku panduan repost ditambahkan");
+    expect(auditEventName("repost.guidebook_attached", "id")).toBe(
+      "Buku panduan repost ditambahkan",
+    );
   });
 
   it("keeps the English reading of an action it has no name for", () => {
