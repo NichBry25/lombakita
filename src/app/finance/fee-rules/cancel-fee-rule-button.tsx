@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useLanguage } from "@/components/language/language-context";
 import { Button } from "@/components/ui";
 import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitives";
-import { OPERATOR_ERROR_MESSAGES } from "./fee-rule-form";
-
-const CANCEL_FALLBACK = "Aturan gagal dibatalkan. Coba lagi.";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { FEE_RULE_WORDS } from "@/lib/language/words/fee-rule-words";
 
 // These three refusals come from the server already worded in Indonesian.
 const SERVER_WORDED_CODES = [
@@ -16,23 +17,27 @@ const SERVER_WORDED_CODES = [
 
 type CancelErrorBody = { error?: { code?: string; message?: string } };
 
-const refusalMessageOf = (body: CancelErrorBody | null): string => {
+const refusalMessageOf = (body: CancelErrorBody | null, language: AppLanguage): string => {
   const code = body?.error?.code;
   const message = body?.error?.message;
 
   if (code !== undefined && message !== undefined && SERVER_WORDED_CODES.includes(code)) {
     return message;
   }
+  const words = wordsIn(FEE_RULE_WORDS, language);
   if (code !== undefined) {
-    return OPERATOR_ERROR_MESSAGES[code] ?? CANCEL_FALLBACK;
+    const operatorRefusals: Partial<Record<string, string>> = words.form.operatorRefusals;
+    return operatorRefusals[code] ?? words.cancel.fallback;
   }
-  return CANCEL_FALLBACK;
+  return words.cancel.fallback;
 };
 
 export function CancelFeeRuleButton({ ruleId }: { ruleId: string }) {
   const router = useRouter();
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const language = useLanguage();
+  const words = wordsIn(FEE_RULE_WORDS, language).cancel;
 
   const cancelRule = async (): Promise<ModalOutcome> => {
     try {
@@ -42,37 +47,32 @@ export function CancelFeeRuleButton({ ruleId }: { ruleId: string }) {
 
       if (!response.ok) {
         const body = (await response.json().catch(() => null)) as CancelErrorBody | null;
-        return { ok: false, message: refusalMessageOf(body) };
+        return { ok: false, message: refusalMessageOf(body, language) };
       }
 
-      addToast({ type: "success", message: "Aturan dibatalkan." });
+      addToast({ type: "success", message: words.cancelled });
       router.refresh();
       return { ok: true };
     } catch {
-      return { ok: false, message: "Terjadi kesalahan jaringan." };
+      return { ok: false, message: words.networkFailed };
     }
   };
 
   const openConfirm = () => {
     openModal({
-      title: "Batalkan aturan terjadwal?",
+      title: words.title,
       alert: true,
-      body: (
-        <p>
-          Aturan ini tidak akan berlaku. Institusi yang sudah diberi tahu akan menerima kabar bahwa
-          perubahan ini dibatalkan.
-        </p>
-      ),
+      body: <p>{words.consequence}</p>,
       actions: [
-        { label: "Batal" },
-        { label: "Batalkan aturan", variant: "primary", tone: "danger", onClick: cancelRule },
+        { label: words.goBack },
+        { label: words.button, variant: "primary", tone: "danger", onClick: cancelRule },
       ],
     });
   };
 
   return (
     <Button variant="link" size="sm" className="danger-link" onClick={openConfirm}>
-      Batalkan aturan
+      {words.button}
     </Button>
   );
 }

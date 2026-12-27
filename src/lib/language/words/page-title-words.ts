@@ -1,4 +1,5 @@
 import type { WordsByLanguage } from "../words";
+import { STAFF_FRAME_WORDS } from "./staff-frame-words";
 
 type PageWithDescription = { title: string; description: string };
 
@@ -9,6 +10,7 @@ type PageTitleWords = {
   guide: PageWithDescription;
   about: PageWithDescription;
   contact: PageWithDescription;
+  staffQueue: PageWithDescription;
   addCompetitionTitle: string;
   reviewsTitle: string;
   notFoundTitle: string;
@@ -21,6 +23,10 @@ type PageTitleWords = {
 
 export const PAGE_TITLE_WORDS: WordsByLanguage<PageTitleWords> = {
   id: {
+    staffQueue: {
+      title: STAFF_FRAME_WORDS.id.queue.title,
+      description: STAFF_FRAME_WORDS.id.queue.description,
+    },
     siteDescription:
       "Temukan lomba, beasiswa, dan magang di Indonesia. Terbuka untuk pelajar, mahasiswa, lulusan baru, dan profesional.",
     competitionList: {
@@ -53,6 +59,10 @@ export const PAGE_TITLE_WORDS: WordsByLanguage<PageTitleWords> = {
     profileDescription: (name) => `Profil ${name} di Lombakita.`,
   },
   en: {
+    staffQueue: {
+      title: STAFF_FRAME_WORDS.en.queue.title,
+      description: STAFF_FRAME_WORDS.en.queue.description,
+    },
     siteDescription:
       "Find competitions, scholarships and internships in Indonesia. Open to school students, university students, new graduates and professionals.",
     competitionList: {

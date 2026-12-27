@@ -2,7 +2,10 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { LinkPendingSlot } from "@/components/ui";
 import { SectionNavLinks } from "@/components/navigation/section-nav-links";
+import { wordsIn } from "@/lib/language/words";
+import { STAFF_FRAME_WORDS } from "@/lib/language/words/staff-frame-words";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 // The return address for every page under /finance/*, for the same reason /admin/layout.tsx carries
 // one: a layout cannot read the pathname of the page it wraps.
@@ -13,28 +16,29 @@ import { requireRolePage } from "@/server/auth/page-guard";
 // away from the other's actions. Two shells, two roles, no overlap.
 const PAGE_PATH = "/finance";
 
-const STAFF_LINKS = [
-  { href: "/finance/payments", label: "Sengketa Pembayaran" },
-  { href: "/finance/payments/tertahan", label: "Pembayaran Tertahan" },
-  { href: "/finance/fee-rules", label: "Aturan Biaya" },
+type NavigationWords = (typeof STAFF_FRAME_WORDS)["id"]["financeNavigation"];
+
+const staffLinksOf = (words: NavigationWords) => [
+  { href: "/finance/payments", label: words.disputes },
+  { href: "/finance/payments/tertahan", label: words.heldPayments },
+  { href: "/finance/fee-rules", label: words.feeRules },
 ];
 
 export default async function FinanceLayout({ children }: { children: ReactNode }) {
   // finance_ops is not a self-service role, so this call also applies the operational MFA challenge
   // by construction, the same choke point every /admin page sits behind.
   await requireRolePage("finance_ops", { callbackPath: PAGE_PATH });
+  const language = await readRequestLanguage();
+  const words = wordsIn(STAFF_FRAME_WORDS, language).financeNavigation;
 
   return (
     <div className="admin-shell">
-      <nav
-        className="admin-nav admin-nav-picker-only glass-chrome"
-        aria-label="Navigasi Finance Operations"
-      >
+      <nav className="admin-nav admin-nav-picker-only glass-chrome" aria-label={words.name}>
         <Link href="/finance" className="admin-nav-brand">
           Finance Operations
           <LinkPendingSlot />
         </Link>
-        <SectionNavLinks links={STAFF_LINKS} />
+        <SectionNavLinks links={staffLinksOf(words)} />
       </nav>
       {children}
     </div>

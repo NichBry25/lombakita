@@ -1,19 +1,24 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Feedback, Icon, PageHeader, SideScrollRow } from "@/components/ui";
 import { ShortDateWithTime } from "@/components/ui/local-date";
 import { loadDisputeLedgerState, loadDisputePaymentDetail } from "@/server/finance/dispute-view";
-import { PAYMENT_LEDGER_STATUS_LABELS, formatCurrencyCode } from "@/lib/finance/payment-display";
-import { PROOF_STATUS_LABELS, PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import { formatCurrencyCode } from "@/lib/finance/payment-display";
+import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import { wordsIn } from "@/lib/language/words";
+import { PAYMENT_DISPUTE_WORDS } from "@/lib/language/words/payment-dispute-words";
 import { formatFileSize } from "@/lib/text/format-file-size";
 import { DisputeProofFileButton } from "./dispute-proof-file-button";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 type Props = { params: Promise<{ paymentId: string }> };
 
-export const metadata = {
-  title: "Rincian pembayaran",
-  description: "Riwayat lengkap satu bukti transfer untuk penanganan sengketa.",
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const language = await readRequestLanguage();
+  const words = wordsIn(PAYMENT_DISPUTE_WORDS, language).detail;
+  return { title: words.title, description: words.metadataDescription };
+}
 
 /**
  * One payment, read forwards: every attempt in the order it happened, then what the ledger says.
@@ -35,6 +40,13 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
   if (!detail) notFound();
 
   const ledger = await loadDisputeLedgerState(paymentId);
+  const language = await readRequestLanguage();
+  const {
+    detail: words,
+    list,
+    proofStatuses,
+    ledgerStatuses,
+  } = wordsIn(PAYMENT_DISPUTE_WORDS, language);
 
   // The sender is named only when someone other than the payer in the title sent the proof.
   const sentBySomeoneElse =
@@ -46,40 +58,42 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
         title={detail.payerDisplayName}
         description={detail.competitionTitle}
         backHref="/finance/payments"
-        backName="Sengketa pembayaran"
+        backName={list.title}
+        language={language}
       />
 
-      <Feedback tone="info">
-        Dana pembayaran ini masuk ke rekening lembaga penyelenggara, bukan ke Lombakita. Keputusan
-        atas bukti transfer sepenuhnya milik penyelenggara.
-      </Feedback>
+      <Feedback tone="info">{words.moneyGoesToOrganizer}</Feedback>
 
       <section className="page-card">
         <div className="page-card-head">
-          <h2>Pembayaran</h2>
+          <h2>{words.paymentHeading}</h2>
         </div>
         <dl className="stat-columns">
           <div>
-            <dt>Jumlah</dt>
-            <dd>{formatCurrencyCode(detail.owedAmount, detail.currency)}</dd>
+            <dt>{words.amountLabel}</dt>
+            <dd>{formatCurrencyCode(detail.owedAmount, detail.currency, language)}</dd>
           </div>
           <div>
-            <dt>Tercatat diterima</dt>
+            <dt>{words.recordedLabel}</dt>
             <dd>
-              {formatCurrencyCode(ledger.netRecordedAmount, ledger.currency ?? detail.currency)}
+              {formatCurrencyCode(
+                ledger.netRecordedAmount,
+                ledger.currency ?? detail.currency,
+                language,
+              )}
             </dd>
           </div>
           <div>
-            <dt>Status pencatatan</dt>
+            <dt>{words.ledgerStatusLabel}</dt>
             {/* FOLDED from the append-only event stream, never read from a column. There is no
                 status column to read (DEC-0133). This is what the ledger actually says happened,
                 which is the figure a billing dispute turns on. */}
-            <dd>{PAYMENT_LEDGER_STATUS_LABELS[ledger.status]}</dd>
+            <dd>{ledgerStatuses[ledger.status]}</dd>
           </div>
         </dl>
         <dl className="stat-columns stat-columns-plain payment-detail-facts">
           <div>
-            <dt>Lembaga</dt>
+            <dt>{words.institutionLabel}</dt>
             <dd>
               {detail.institutionName}
               <p className="record-meta">{detail.institutionSlug}</p>
@@ -87,7 +101,7 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
           </div>
           {detail.dueAt ? (
             <div>
-              <dt>Batas waktu</dt>
+              <dt>{words.deadlineLabel}</dt>
               <dd>
                 <ShortDateWithTime value={detail.dueAt} />
               </dd>
@@ -95,7 +109,7 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
           ) : null}
           {sentBySomeoneElse ? (
             <div>
-              <dt>Dikirim oleh</dt>
+              <dt>{words.sentByLabel}</dt>
               <dd>{detail.sentByDisplayName}</dd>
             </div>
           ) : null}
@@ -103,22 +117,20 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
       </section>
 
       {detail.proofId === null ? (
-        <Feedback tone="warning">
-          Peserta ini belum pernah mengirim bukti transfer untuk pembayaran tersebut.
-        </Feedback>
+        <Feedback tone="warning">{words.noProof}</Feedback>
       ) : (
         <section className="page-card">
           <div className="page-card-head payment-proof-head">
-            <h2>Bukti transfer terkini</h2>
+            <h2>{words.currentProofHeading}</h2>
             {detail.proofStatus ? (
               <span className="page-card-head-action">
                 <span className="status-badge" data-status={PROOF_STATUS_TONES[detail.proofStatus]}>
-                  {PROOF_STATUS_LABELS[detail.proofStatus]}
+                  {proofStatuses[detail.proofStatus]}
                 </span>
               </span>
             ) : null}
           </div>
-          <h3>{`Percobaan ke-${detail.resubmissionCount + 1}`}</h3>
+          <h3>{words.attempt(detail.resubmissionCount + 1)}</h3>
           <div className="file-row">
             <span className="file-row-tile" aria-hidden="true">
               <Icon name="file" />
@@ -138,7 +150,7 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
           {detail.submittedAt ? (
             <dl className="attempt-row-facts">
               <div>
-                <dt>Dikirim</dt>
+                <dt>{words.sentAtLabel}</dt>
                 <dd>
                   <ShortDateWithTime value={detail.submittedAt} />
                 </dd>
@@ -146,50 +158,48 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
             </dl>
           ) : null}
           {detail.rejectionReason ? (
-            <Feedback tone="error">{`Alasan tercatat: ${detail.rejectionReason}`}</Feedback>
+            <Feedback tone="error">{words.recordedReason(detail.rejectionReason)}</Feedback>
           ) : null}
         </section>
       )}
 
       <section className="page-card">
         <div className="page-card-head">
-          <h2>Riwayat percobaan</h2>
+          <h2>{words.historyHeading}</h2>
         </div>
         {detail.history.length === 0 ? (
-          <p className="muted-copy">
-            Belum ada percobaan yang ditutup. Bukti transfer di atas masih percobaan pertama.
-          </p>
+          <p className="muted-copy">{words.noClosedAttempt}</p>
         ) : (
           <ol className="attempt-rows">
             {detail.history.map((attempt) => (
               <li key={attempt.attemptNumber}>
                 <div className="attempt-row-head">
                   <div>
-                    <h3>{`Percobaan ke-${attempt.attemptNumber + 1}`}</h3>
+                    <h3>{words.attempt(attempt.attemptNumber + 1)}</h3>
                     <p className="muted-copy">
                       {attempt.originalFileName} · {formatFileSize(attempt.fileSizeBytes)}
                     </p>
                   </div>
                   <span className="status-badge" data-status={PROOF_STATUS_TONES[attempt.verdict]}>
-                    {PROOF_STATUS_LABELS[attempt.verdict]}
+                    {proofStatuses[attempt.verdict]}
                   </span>
                 </div>
                 <dl className="attempt-row-facts">
                   <div>
-                    <dt>Dikirim</dt>
+                    <dt>{words.sentAtLabel}</dt>
                     <dd>
                       <ShortDateWithTime value={attempt.submittedAt} />
                     </dd>
                   </div>
                   <div>
-                    <dt>Diputus</dt>
+                    <dt>{words.decidedLabel}</dt>
                     <dd>
                       <ShortDateWithTime value={attempt.reviewedAt} />
                     </dd>
                   </div>
                   {attempt.verdictReason ? (
                     <div>
-                      <dt>Alasan</dt>
+                      <dt>{words.reasonLabel}</dt>
                       <dd>{attempt.verdictReason}</dd>
                     </div>
                   ) : null}

@@ -31,7 +31,10 @@ export const isCompetitionGuidelineCode = (value: string): value is CompetitionG
   (COMPETITION_GUIDELINE_CODES as readonly string[]).includes(value);
 
 // Null for a code the list does not hold.
-export const competitionGuidelineTextOf = (code: string): string | null => {
-  const guideline = COMPETITION_GUIDELINES.find((entry) => entry.code === code);
+export const competitionGuidelineTextIn = (code: string, language: AppLanguage): string | null => {
+  const guideline = competitionGuidelinesIn(language).find((entry) => entry.code === code);
   return guideline?.text ?? null;
 };
+
+export const competitionGuidelineTextOf = (code: string): string | null =>
+  competitionGuidelineTextIn(code, "id");

@@ -1,25 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import { useWords } from "@/components/language/use-words";
 import { Button, CheckboxField, FormInput } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { errorMessageFor } from "@/lib/errors/error-copy";
-
-const FEATURED_ERROR_COPY: Partial<Record<string, string>> = {
-  invalid_competition_id: "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  invalid_body: "Urutan harus berupa bilangan bulat.",
-  competition_not_found: "Lomba tidak ditemukan.",
-  competition_not_published:
-    "Hanya lomba berstatus terbit yang dapat dijadikan unggulan. Muat ulang halaman untuk melihat status terbaru.",
-  operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
-  operator_actor_not_platform_ops:
-    "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
-  operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
-  operator_actor_conflicted:
-    "Anda tidak dapat mengambil tindakan atas institusi ini karena akun Anda pernah mengajukan verifikasi, diundang, atau menjadi anggota institusi tersebut.",
-};
-
-const FEATURED_SAVE_FALLBACK = "Pengaturan unggulan gagal disimpan. Coba lagi.";
+import { FEATURED_WORDS } from "@/lib/language/words/featured-words";
 
 type FeaturedRowFormProps = {
   competitionId: string;
@@ -33,6 +19,7 @@ export function FeaturedRowForm({
   initialFeaturedOrder,
 }: FeaturedRowFormProps) {
   const { addToast } = useToast();
+  const words = useWords(FEATURED_WORDS).form;
   const [isFeatured, setIsFeatured] = useState(initialIsFeatured);
   const [featuredOrder, setFeaturedOrder] = useState<string>(
     initialFeaturedOrder !== null ? String(initialFeaturedOrder) : "",
@@ -46,7 +33,7 @@ export function FeaturedRowForm({
     const parsedOrder = featuredOrder.trim() === "" ? null : parseInt(featuredOrder.trim(), 10);
 
     if (featuredOrder.trim() !== "" && (isNaN(parsedOrder!) || !Number.isInteger(parsedOrder))) {
-      addToast({ type: "error", message: "Urutan harus berupa bilangan bulat." });
+      addToast({ type: "error", message: words.orderMustBeWhole });
       setSaving(false);
       return;
     }
@@ -61,15 +48,15 @@ export function FeaturedRowForm({
       if (!res.ok) {
         addToast({
           type: "error",
-          message: errorMessageFor(data?.error?.code, FEATURED_ERROR_COPY, FEATURED_SAVE_FALLBACK),
+          message: errorMessageFor(data?.error?.code, words.refusals, words.fallback),
         });
         return;
       }
       setIsFeatured(data.isFeatured);
       setFeaturedOrder(data.featuredOrder !== null ? String(data.featuredOrder) : "");
-      addToast({ type: "success", message: "Pengaturan unggulan disimpan." });
+      addToast({ type: "success", message: words.saved });
     } catch {
-      addToast({ type: "error", message: "Terjadi kesalahan jaringan." });
+      addToast({ type: "error", message: words.networkFailed });
     } finally {
       setSaving(false);
     }
@@ -78,18 +65,18 @@ export function FeaturedRowForm({
   return (
     <form onSubmit={(e) => void handleSubmit(e)} className="featured-row-form">
       <CheckboxField checked={isFeatured} onChange={(e) => setIsFeatured(e.target.checked)}>
-        Unggulan
+        {words.featuredLabel}
       </CheckboxField>
       <FormInput
         type="number"
         value={featuredOrder}
         onChange={(e) => setFeaturedOrder(e.target.value)}
-        placeholder="Urutan"
-        aria-label="Urutan unggulan"
+        placeholder={words.orderPlaceholder}
+        aria-label={words.orderName}
         className="featured-order-input"
       />
       <Button type="submit" variant="outline" loading={saving} size="sm">
-        Simpan
+        {words.saveButton}
       </Button>
     </form>
   );

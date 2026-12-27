@@ -3,11 +3,15 @@
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
+  useRef,
   useState,
   type ComponentProps,
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useLanguage } from "@/components/language/language-context";
+import { useWords } from "@/components/language/use-words";
 import {
   Button,
   Card,
@@ -35,7 +39,10 @@ import { CompetitionRemovalLog } from "@/components/admin/competition-removal-lo
 import { QueueCard } from "@/components/admin/queue-card";
 import { getAppRoleLabel } from "@/lib/access/role-labels";
 import { errorMessageFor } from "@/lib/errors/error-copy";
-import { INSTITUTION_VERIFICATION_STATUS_LABELS } from "@/lib/institutions/verification-status-labels";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { MODERATION_WORDS } from "@/lib/language/words/moderation-words";
+import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import type { InstitutionVerificationStatus } from "@/server/db/schema";
 import { moderationTabIdOf, type ModerationTabId } from "./moderation-tabs";
@@ -84,79 +91,29 @@ type NoteItem = {
   createdAt: string;
 };
 
-// Refusals an operator action surfaces as plain Indonesian rather than as a code. Duplicated from
-// `src/server/accounts/deactivated-account.ts`, the de-identification service and the moderation
-// service rather than imported: those modules pull in the database client, and this is a client
-// component.
-const OPERATOR_ACTION_ERROR_COPY: Partial<Record<string, string>> = {
-  account_deactivated: "Data akun ini sudah dihapus. Tindakan ini tidak tersedia.",
-  institution_has_no_owner:
-    "Institusi ini tidak memiliki pemilik aktif, sehingga tidak dapat dipulihkan.",
-  user_not_found: "Tidak ada pengguna dengan email itu.",
-  note_required: "Catatan wajib diisi.",
-  note_not_found: "Catatan tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  invalid_note_target: "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  tier_invalid_payload: "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  tier_invalid_target: "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  tier_account_not_found: "Akun tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  tier_target_not_recruiter_verified:
-    "Akun ini belum terverifikasi sebagai rekruter, jadi tingkatnya tidak dapat dinaikkan.",
-  host_trust_reason_required: "Alasan wajib diisi, maksimal 1000 karakter.",
-  host_trust_account_not_found: "Akun tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  host_trust_not_trusted:
-    "Akun ini sudah tidak tepercaya. Muat ulang halaman untuk melihat status terbaru.",
-  email_required: "Masukkan email pengguna terlebih dahulu.",
-  reason_required: "Alasan wajib diisi.",
-  cannot_suspend_platform_ops: "Akun tim internal Lombakita tidak dapat ditangguhkan.",
-  user_already_suspended:
-    "Pengguna ini sudah ditangguhkan. Muat ulang halaman untuk melihat status terbaru.",
-  user_not_suspended:
-    "Pengguna ini tidak sedang ditangguhkan. Muat ulang halaman untuk melihat status terbaru.",
-  slug_required: "Masukkan nama institusi terlebih dahulu.",
-  institution_not_found: "Tidak ada institusi yang cocok dengan pencarian itu.",
-  competition_slugs_required: "Masukkan slug institusi dan slug lomba.",
-  competition_not_found: "Tidak ada lomba dengan slug itu.",
-  institution_already_suspended:
-    "Institusi ini sudah ditangguhkan. Muat ulang halaman untuk melihat status terbaru.",
-  institution_not_suspended:
-    "Institusi ini tidak sedang ditangguhkan. Muat ulang halaman untuk melihat status terbaru.",
-  operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
-  operator_actor_not_platform_ops:
-    "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
-  operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
-  operator_actor_is_target: "Anda tidak dapat melakukan tindakan ini pada akun Anda sendiri.",
-  operator_actor_conflicted:
-    "Anda tidak dapat mengambil tindakan atas institusi ini karena akun Anda pernah mengajukan verifikasi, diundang, atau menjadi anggota institusi tersebut.",
-};
+const moderationWordsIn = (language: AppLanguage) => wordsIn(MODERATION_WORDS, language);
 
-const NOTE_SAVE_FALLBACK = "Catatan gagal disimpan. Coba lagi.";
-const NOTES_LOAD_FALLBACK = "Catatan gagal dimuat. Coba lagi.";
-const NOTE_ADD_FALLBACK = "Catatan gagal ditambahkan. Coba lagi.";
-const RECRUITER_TIER_FALLBACK = "Tingkat rekruter gagal dinaikkan. Coba lagi.";
-const HOST_TRUST_REMOVAL_FALLBACK = "Status tepercaya gagal dicabut. Coba lagi.";
-const DEIDENTIFY_FALLBACK = "Data akun gagal dihapus. Muat ulang halaman lalu periksa statusnya.";
-const USER_LOOKUP_FALLBACK = "Pencarian pengguna gagal. Coba lagi.";
-const INSTITUTION_LOOKUP_FALLBACK = "Pencarian institusi gagal. Coba lagi.";
-const COMPETITION_LOOKUP_FALLBACK = "Pencarian lomba gagal. Coba lagi.";
+// What runs after a wait or inside an effect reads the language from here, so a change of language
+// loads nothing again.
+function useLanguageRef() {
+  const language = useLanguage();
+  const languageRef = useRef(language);
+  useLayoutEffect(() => {
+    languageRef.current = language;
+  });
+  return languageRef;
+}
 
-const USER_ACTION_FALLBACK: Record<"suspend" | "unsuspend", string> = {
-  suspend: "Pengguna gagal ditangguhkan. Coba lagi.",
-  unsuspend: "Penangguhan gagal dicabut. Coba lagi.",
-};
-
-const INSTITUTION_ACTION_FALLBACK: Record<"suspend" | "reinstate", string> = {
-  suspend: "Institusi gagal ditangguhkan. Coba lagi.",
-  reinstate: "Institusi gagal dipulihkan. Coba lagi.",
-};
-
-async function readError(res: Response, fallback: string): Promise<string> {
+async function readError(res: Response, fallback: string, language: AppLanguage): Promise<string> {
   const data = await res.json().catch(() => null);
   const code = typeof data?.error?.code === "string" ? data.error.code : null;
-  return errorMessageFor(code, OPERATOR_ACTION_ERROR_COPY, fallback);
+  return errorMessageFor(code, moderationWordsIn(language).refusals, fallback);
 }
 
 function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
   const { addToast } = useToast();
+  const words = useWords(MODERATION_WORDS).notes;
+  const languageRef = useLanguageRef();
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(note.note);
   const [busy, setBusy] = useState(false);
@@ -170,13 +127,16 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
         body: JSON.stringify({ note: editText }),
       });
       if (!res.ok) {
-        addToast({ type: "error", message: await readError(res, NOTE_SAVE_FALLBACK) });
+        const language = languageRef.current;
+        const fallback = moderationWordsIn(language).notes.saveFailed;
+        addToast({ type: "error", message: await readError(res, fallback, language) });
         return;
       }
       setEditing(false);
       onSaved();
     } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan saat menyimpan." });
+      const message = moderationWordsIn(languageRef.current).notes.saveNetworkFailed;
+      addToast({ type: "error", message });
     } finally {
       setBusy(false);
     }
@@ -187,12 +147,12 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
       {editing ? (
         <div className="moderation-note-edit">
           <FormInput
-            aria-label="Edit catatan"
+            aria-label={words.editFieldName}
             value={editText}
             onChange={(e) => setEditText(e.target.value)}
           />
           <Button variant="outline" loading={busy} onClick={() => void save()}>
-            Simpan
+            {words.saveButton}
           </Button>
           <Button
             variant="outline"
@@ -201,7 +161,7 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
               setEditText(note.note);
             }}
           >
-            Batal
+            {words.cancelButton}
           </Button>
         </div>
       ) : (
@@ -214,7 +174,7 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
           <IconButton
             icon="edit"
             variant="outline"
-            label="Edit catatan ini"
+            label={words.editButtonName}
             onClick={() => setEditing(true)}
           />
         </div>
@@ -228,31 +188,10 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
 // this is a client component.
 const ELEVATION_TARGET_TIER = "elevated";
 
-// Every refusal of the de-identification action that has one fixed sentence. The codes absent from
-// this map are the ones whose sentence only the server knows, so its message is shown as it arrives:
-// those that count or name the institutions, teams or competitions still standing in the way, and
-// deidentify_retry, whose sentence says whether the files are already deleted.
-const DEIDENTIFY_ERROR_COPY: Partial<Record<string, string>> = {
-  deidentify_invalid_payload: "Permintaan tidak dapat diproses. Muat ulang halaman lalu coba lagi.",
-  deidentify_reason_required: "Alasan wajib diisi.",
-  deidentify_reason_too_long: "Alasan terlalu panjang (maksimal 500 karakter).",
-  deidentify_account_not_found: "Akun tidak ditemukan. Muat ulang halaman lalu coba lagi.",
-  deidentify_commit_failed:
-    "Berkas sudah dihapus tetapi data akun belum diubah. Jalankan lagi untuk menyelesaikan.",
-  operator_actor_not_found: "Akun Anda tidak ditemukan. Masuk lagi untuk melanjutkan.",
-  operator_actor_not_platform_ops:
-    "Akun Anda tidak lagi memiliki peran yang diperlukan untuk tindakan ini.",
-  operator_actor_suspended: "Akun Anda sedang ditangguhkan oleh tim Lombakita.",
-  deidentify_confirmation_mismatch: "Nama pengguna konfirmasi tidak cocok.",
-  deidentify_already_done: "Data akun ini sudah dihapus sebelumnya.",
-  deidentify_target_is_operator: "Akun operator tidak dapat dihapus lewat tindakan ini.",
-  operator_actor_is_target: "Anda tidak dapat menghapus akun Anda sendiri.",
-  deidentify_storage_unavailable: "Penyimpanan berkas tidak tersedia. Coba lagi nanti.",
-  deidentify_storage_failed: "Sebagian berkas gagal dihapus. Jalankan lagi untuk menyelesaikan.",
-  deidentify_rehearsal_failed:
-    "Penghapusan tidak dapat diproses. Tidak ada data yang diubah. Laporkan ke tim teknis.",
-};
-
+// The codes without a fixed sentence are the ones whose sentence only the server knows, so its
+// message is shown as it arrives: those that count or name the institutions, teams or competitions
+// still standing in the way, and deidentify_retry, whose sentence says whether the files are
+// already deleted.
 const DEIDENTIFY_SERVER_MESSAGE_CODES = [
   "deidentify_retry",
   "deidentify_last_owner",
@@ -263,7 +202,8 @@ const DEIDENTIFY_SERVER_MESSAGE_CODES = [
   "deidentify_institution_named_after_username",
 ];
 
-async function readDeidentifyError(res: Response): Promise<string> {
+async function readDeidentifyError(res: Response, language: AppLanguage): Promise<string> {
+  const { refusals, fallback } = moderationWordsIn(language).deidentify;
   try {
     const data = await res.json();
     const code = typeof data?.error?.code === "string" ? data.error.code : "";
@@ -273,15 +213,17 @@ async function readDeidentifyError(res: Response): Promise<string> {
       return message;
     }
 
-    return errorMessageFor(code, DEIDENTIFY_ERROR_COPY, DEIDENTIFY_FALLBACK);
+    return errorMessageFor(code, refusals, fallback);
   } catch {
-    return DEIDENTIFY_FALLBACK;
+    return fallback;
   }
 }
 
 function RecruiterTierAction({ account, onDone }: { account: UserResult; onDone: () => void }) {
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const words = useWords(MODERATION_WORDS).levelRaise;
+  const languageRef = useLanguageRef();
 
   // The confirm pop-up shows the waiting and the failure, so this reports an outcome.
   const elevate = async (): Promise<ModalOutcome> => {
@@ -292,20 +234,17 @@ function RecruiterTierAction({ account, onDone }: { account: UserResult; onDone:
         body: JSON.stringify({ tier: ELEVATION_TARGET_TIER }),
       });
       if (!res.ok) {
-        return { ok: false, message: await readError(res, RECRUITER_TIER_FALLBACK) };
+        const language = languageRef.current;
+        const fallback = moderationWordsIn(language).levelRaise.fallback;
+        return { ok: false, message: await readError(res, fallback, language) };
       }
       const data = await res.json();
-      addToast({
-        type: "success",
-        message:
-          data?.changed === false
-            ? "Akun ini sudah di tingkat penuh."
-            : "Tingkat rekruter dinaikkan.",
-      });
+      const { alreadyFull, done } = moderationWordsIn(languageRef.current).levelRaise;
+      addToast({ type: "success", message: data?.changed === false ? alreadyFull : done });
       onDone();
       return { ok: true };
     } catch {
-      return { ok: false, message: "Kesalahan jaringan." };
+      return { ok: false, message: moderationWordsIn(languageRef.current).networkFailed };
     }
   };
 
@@ -313,13 +252,16 @@ function RecruiterTierAction({ account, onDone }: { account: UserResult; onDone:
     <Button
       onClick={() =>
         openModal({
-          title: "Naikkan tingkat rekruter?",
-          body: "Akun ini akan dapat membuat institusi dan menerbitkan lomba.",
-          actions: [{ label: "Batal" }, { label: "Naikkan", variant: "primary", onClick: elevate }],
+          title: words.title,
+          body: words.body,
+          actions: [
+            { label: words.dismissButton },
+            { label: words.confirmButton, variant: "primary", onClick: elevate },
+          ],
         })
       }
     >
-      Naikkan ke tingkat penuh
+      {words.openButton}
     </Button>
   );
 }
@@ -336,6 +278,7 @@ function HostTrustRemovalForm({
   onSubmit: (reason: string) => Promise<ModalOutcome>;
 }) {
   const runModalTask = useModalTask();
+  const { trustRemoval: words, refusals } = useWords(MODERATION_WORDS);
   const [reason, setReason] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
@@ -350,13 +293,10 @@ function HostTrustRemovalForm({
 
   return (
     <form id={HOST_TRUST_REMOVAL_FORM_ID} noValidate onSubmit={submit} className="stack-md">
-      <p>
-        Lomba yang sudah tayang tetap tayang. Lomba berikutnya dari akun ini diperiksa staf sebelum
-        tayang.
-      </p>
+      <p>{words.sentence}</p>
       <FormField>
         <FormLabel htmlFor="host-trust-removal-reason" required>
-          Alasan
+          {words.reasonLabel}
         </FormLabel>
         <FormTextareaWithLimit
           id="host-trust-removal-reason"
@@ -364,11 +304,11 @@ function HostTrustRemovalForm({
           maxLength={HOST_TRUST_REASON_MAX_LENGTH}
           rows={3}
           aria-describedby="host-trust-removal-reason-help"
-          error={showsReasonError ? OPERATOR_ACTION_ERROR_COPY.reason_required : undefined}
+          error={showsReasonError ? refusals.reason_required : undefined}
           onChange={(event) => setReason(event.target.value)}
         />
         <p className="form-help" id="host-trust-removal-reason-help">
-          Penyelenggara membaca alasan ini di kotak masuk dan email mereka.
+          {words.reasonHelp}
         </p>
       </FormField>
     </form>
@@ -378,6 +318,8 @@ function HostTrustRemovalForm({
 function HostTrustRemovalAction({ account, onDone }: { account: UserResult; onDone: () => void }) {
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const words = useWords(MODERATION_WORDS).trustRemoval;
+  const languageRef = useLanguageRef();
 
   // The reason pop-up shows the waiting and the failure, so this reports an outcome.
   const removeTrust = async (reason: string): Promise<ModalOutcome> => {
@@ -388,13 +330,16 @@ function HostTrustRemovalAction({ account, onDone }: { account: UserResult; onDo
         body: JSON.stringify({ reason }),
       });
       if (!res.ok) {
-        return { ok: false, message: await readError(res, HOST_TRUST_REMOVAL_FALLBACK) };
+        const language = languageRef.current;
+        const fallback = moderationWordsIn(language).trustRemoval.fallback;
+        return { ok: false, message: await readError(res, fallback, language) };
       }
-      addToast({ type: "success", message: "Status tepercaya dicabut." });
+      const message = moderationWordsIn(languageRef.current).trustRemoval.done;
+      addToast({ type: "success", message });
       onDone();
       return { ok: true };
     } catch {
-      return { ok: false, message: "Kesalahan jaringan." };
+      return { ok: false, message: moderationWordsIn(languageRef.current).networkFailed };
     }
   };
 
@@ -404,17 +349,20 @@ function HostTrustRemovalAction({ account, onDone }: { account: UserResult; onDo
       tone="danger"
       onClick={() =>
         openModal({
-          title: `Cabut status tepercaya @${account.username}?`,
+          title: words.title(account.username),
           wide: true,
           alert: true,
           formId: HOST_TRUST_REMOVAL_FORM_ID,
           body: <HostTrustRemovalForm onSubmit={removeTrust} />,
-          actions: [{ label: "Batal" }, { label: "Cabut", variant: "primary", tone: "danger" }],
+          actions: [
+            { label: words.dismissButton },
+            { label: words.confirmButton, variant: "primary", tone: "danger" },
+          ],
         })
       }
-      aria-label="Cabut status tepercaya"
+      aria-label={words.buttonName}
     >
-      Cabut
+      {words.button}
     </Button>
   );
 }
@@ -431,6 +379,8 @@ function DeidentifyForm({
 }) {
   const runModalTask = useModalTask();
   const setMainActionDisabled = useModalMainActionDisabled();
+  const words = useWords(MODERATION_WORDS).deidentify;
+  const language = useLanguage();
   const [confirmUsername, setConfirmUsername] = useState("");
   const [reason, setReason] = useState("");
   const isConfirmed = confirmUsername === account.username;
@@ -447,13 +397,11 @@ function DeidentifyForm({
 
   return (
     <form id={DEIDENTIFY_FORM_ID} noValidate onSubmit={submit} className="stack-md">
-      <p className="queue-card-meta">{`${account.email} · ${getAppRoleLabel(account.appRole)}`}</p>
-      <Feedback tone="warning">
-        {`Akun @${account.username} akan dihapus. Nama, email, profil, dan berkas akun ini akan dihapus permanen, dan akun tidak dapat masuk lagi. Catatan pendaftaran, hasil lomba, keuangan, dan audit tetap disimpan tanpa data pribadi. Tindakan ini tidak dapat dibatalkan.`}
-      </Feedback>
+      <p className="queue-card-meta">{`${account.email} · ${getAppRoleLabel(account.appRole, language)}`}</p>
+      <Feedback tone="warning">{words.warning(account.username)}</Feedback>
       <FormField>
         <FormLabel htmlFor="deidentify-confirm-username" required>
-          Ketik nama pengguna akun untuk konfirmasi: <strong>{account.username}</strong>
+          {words.confirmUsernameLabel} <strong>{account.username}</strong>
         </FormLabel>
         <FormInput
           id="deidentify-confirm-username"
@@ -464,14 +412,14 @@ function DeidentifyForm({
       </FormField>
       <FormField>
         <FormLabel htmlFor="deidentify-reason" required>
-          Alasan
+          {words.reasonLabel}
         </FormLabel>
         <FormInput
           id="deidentify-reason"
           value={reason}
           autoComplete="off"
           maxLength={500}
-          placeholder="contoh: permintaan melalui email tanggal 28 September 2026"
+          placeholder={words.reasonPlaceholder}
           onChange={(e) => setReason(e.target.value)}
         />
       </FormField>
@@ -482,6 +430,8 @@ function DeidentifyForm({
 function DeidentifyAction({ account, onDone }: { account: UserResult; onDone: () => void }) {
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const words = useWords(MODERATION_WORDS).deidentify;
+  const languageRef = useLanguageRef();
 
   const deidentify = async (confirmUsername: string, reason: string): Promise<ModalOutcome> => {
     try {
@@ -491,17 +441,15 @@ function DeidentifyAction({ account, onDone }: { account: UserResult; onDone: ()
         body: JSON.stringify({ confirmUsername, reason }),
       });
       if (!res.ok) {
-        return { ok: false, message: await readDeidentifyError(res) };
+        return { ok: false, message: await readDeidentifyError(res, languageRef.current) };
       }
       const data = await res.json();
-      addToast({
-        type: "success",
-        message: `Data akun dihapus. ${data?.objectsDeleted ?? 0} berkas dihapus.`,
-      });
+      const { done } = moderationWordsIn(languageRef.current).deidentify;
+      addToast({ type: "success", message: done(data?.objectsDeleted ?? 0) });
       onDone();
       return { ok: true };
     } catch {
-      return { ok: false, message: "Kesalahan jaringan." };
+      return { ok: false, message: moderationWordsIn(languageRef.current).networkFailed };
     }
   };
 
@@ -509,22 +457,22 @@ function DeidentifyAction({ account, onDone }: { account: UserResult; onDone: ()
     <Button
       variant="outline"
       tone="danger"
-      aria-label="Hapus data akun"
+      aria-label={words.buttonName}
       onClick={() =>
         openModal({
-          title: `Hapus data akun ${account.name ?? `@${account.username}`}?`,
+          title: words.title(account.name ?? `@${account.username}`),
           wide: true,
           alert: true,
           formId: DEIDENTIFY_FORM_ID,
           body: <DeidentifyForm account={account} onSubmit={deidentify} />,
           actions: [
-            { label: "Batal" },
-            { label: "Hapus data akun", variant: "primary", tone: "danger" },
+            { label: words.dismissButton },
+            { label: words.confirmButton, variant: "primary", tone: "danger" },
           ],
         })
       }
     >
-      Hapus
+      {words.button}
     </Button>
   );
 }
@@ -535,6 +483,8 @@ function NotesPanel({
   target: { targetUserId?: string; targetInstitutionId?: string };
 }) {
   const { addToast } = useToast();
+  const words = useWords(MODERATION_WORDS).notes;
+  const languageRef = useLanguageRef();
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [noteInput, setNoteInput] = useState("");
   const [busy, setBusy] = useState(false);
@@ -547,15 +497,18 @@ function NotesPanel({
     try {
       const res = await fetch(`/api/platform-ops/notes?${query}`);
       if (!res.ok) {
-        addToast({ type: "error", message: await readError(res, NOTES_LOAD_FALLBACK) });
+        const language = languageRef.current;
+        const fallback = moderationWordsIn(language).notes.loadFailed;
+        addToast({ type: "error", message: await readError(res, fallback, language) });
         return;
       }
       const data = await res.json();
       setNotes(data.notes ?? []);
     } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan saat memuat catatan." });
+      const message = moderationWordsIn(languageRef.current).notes.loadNetworkFailed;
+      addToast({ type: "error", message });
     }
-  }, [query, addToast]);
+  }, [query, addToast, languageRef]);
 
   useEffect(() => {
     void load();
@@ -570,13 +523,16 @@ function NotesPanel({
         body: JSON.stringify({ ...target, note: noteInput }),
       });
       if (!res.ok) {
-        addToast({ type: "error", message: await readError(res, NOTE_ADD_FALLBACK) });
+        const language = languageRef.current;
+        const fallback = moderationWordsIn(language).notes.addFailed;
+        addToast({ type: "error", message: await readError(res, fallback, language) });
         return;
       }
       setNoteInput("");
       await load();
     } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan saat menambah catatan." });
+      const message = moderationWordsIn(languageRef.current).notes.addNetworkFailed;
+      addToast({ type: "error", message });
     } finally {
       setBusy(false);
     }
@@ -585,21 +541,21 @@ function NotesPanel({
   return (
     <section className="moderation-column" aria-labelledby={`${query}-notes-heading`}>
       <h3 id={`${query}-notes-heading`} className="moderation-column-heading">
-        Catatan internal
+        {words.heading}
       </h3>
       <div className="moderation-inline-form">
         <FormInput
-          placeholder="Tambah catatan…"
-          aria-label="Tambah catatan internal"
+          placeholder={words.newPlaceholder}
+          aria-label={words.newName}
           value={noteInput}
           onChange={(e) => setNoteInput(e.target.value)}
         />
         <Button variant="outline" loading={busy} onClick={() => void addNote()}>
-          Simpan
+          {words.saveButton}
         </Button>
       </div>
       {notes.length === 0 ? (
-        <p className="record-meta">Belum ada catatan.</p>
+        <p className="record-meta">{words.empty}</p>
       ) : (
         <ul className="moderation-note-list">
           {notes.map((n) => (
@@ -611,13 +567,14 @@ function NotesPanel({
   );
 }
 
+// The tone of the button is chosen by its Indonesian label, whichever language is shown.
 function ActionForm({
-  buttonLabel,
-  placeholder,
+  indonesianLabel,
+  words,
   onSubmit,
 }: {
-  buttonLabel: string;
-  placeholder: string;
+  indonesianLabel: "Tangguhkan" | "Cabut penangguhan" | "Pulihkan";
+  words: { button: string; reasonFieldName: string; reasonPlaceholder: string };
   onSubmit: (reason: string) => Promise<void>;
 }) {
   const [reason, setReason] = useState("");
@@ -625,13 +582,13 @@ function ActionForm({
   return (
     <div className="moderation-inline-form">
       <FormInput
-        placeholder={placeholder}
-        aria-label={`Alasan ${buttonLabel}`}
+        placeholder={words.reasonPlaceholder}
+        aria-label={words.reasonFieldName}
         value={reason}
         onChange={(e) => setReason(e.target.value)}
       />
       <Button
-        variant={buttonLabel === "Tangguhkan" ? "outline" : "primary"}
+        variant={indonesianLabel === "Tangguhkan" ? "outline" : "primary"}
         loading={busy}
         onClick={async () => {
           setBusy(true);
@@ -642,7 +599,7 @@ function ActionForm({
           }
         }}
       >
-        {buttonLabel}
+        {words.button}
       </Button>
     </div>
   );
@@ -679,17 +636,18 @@ function SuspensionStatusPill({
   suspendedAt: string | null;
   place: "header-aside" | "meta-row";
 }) {
+  const words = useWords(MODERATION_WORDS).suspension;
   const placeClassName = `moderation-status-${place}`;
   if (suspendedAt) {
     return (
       <span className={`status-badge ${placeClassName}`} data-status="closing">
-        Ditangguhkan
+        {words.suspended}
       </span>
     );
   }
   return (
     <span className={`status-badge ${placeClassName}`} data-status="open">
-      Aktif
+      {words.active}
     </span>
   );
 }
@@ -701,8 +659,9 @@ function SuspensionReasonLine({
   suspendedAt: string | null;
   reason: string | null;
 }) {
+  const words = useWords(MODERATION_WORDS).suspension;
   if (!suspendedAt) return null;
-  return <p className="record-meta">{`Alasan penangguhan: ${reason ?? "tanpa alasan"}`}</p>;
+  return <p className="record-meta">{words.reasonLine(reason ?? words.noReason)}</p>;
 }
 
 const isOpsAccount = (account: UserResult): boolean =>
@@ -712,14 +671,16 @@ const isTrustedHost = (account: UserResult): boolean =>
   account.recruiterVerificationTier === ELEVATION_TARGET_TIER;
 
 function UserMeta({ account }: { account: UserResult }) {
+  const words = useWords(MODERATION_WORDS).userSearch;
+  const language = useLanguage();
   return (
     <span className="moderation-meta">
       <span>{account.email}</span>
-      <span className="status-badge">{getAppRoleLabel(account.appRole)}</span>
+      <span className="status-badge">{getAppRoleLabel(account.appRole, language)}</span>
       {isTrustedHost(account) && account.status !== "deactivated" ? (
         <span className="status-badge" data-status="verified">
           <Icon name="check" size="sm" aria-hidden="true" />
-          <span className="sr-only">Tepercaya</span>
+          <span className="sr-only">{words.trustedMark}</span>
         </span>
       ) : null}
       <SuspensionStatusPill suspendedAt={account.suspendedAt} place="meta-row" />
@@ -740,15 +701,16 @@ type UserSearchState = Omit<SearchState<UserResult>, "lookup"> & {
 
 function useUserLookup(): UserSearchState {
   const { addToast } = useToast();
+  const languageRef = useLanguageRef();
   const [result, setResult] = useState<UserResult | null>(null);
   const [searching, setSearching] = useState(false);
 
   useEffect(() => {
     if (result && isOpsAccount(result)) {
-      addToast({
-        type: "error",
-        message: `Akun ops internal (${getAppRoleLabel(result.appRole)}) tidak dapat ditangguhkan.`,
-      });
+      const language = languageRef.current;
+      const roleLabel = getAppRoleLabel(result.appRole, language);
+      const message = moderationWordsIn(language).userSearch.opsAccountNotice(roleLabel);
+      addToast({ type: "error", message });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result]);
@@ -759,13 +721,16 @@ function useUserLookup(): UserSearchState {
     try {
       const res = await fetch(`/api/platform-ops/users/lookup?email=${encodeURIComponent(email)}`);
       if (!res.ok) {
-        addToast({ type: "error", message: await readError(res, USER_LOOKUP_FALLBACK) });
+        const language = languageRef.current;
+        const fallback = moderationWordsIn(language).userSearch.fallback;
+        addToast({ type: "error", message: await readError(res, fallback, language) });
         return;
       }
       const data = await res.json();
       setResult(data.user);
     } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan." });
+      const message = moderationWordsIn(languageRef.current).networkFailed;
+      addToast({ type: "error", message });
     } finally {
       setSearching(false);
     }
@@ -776,6 +741,7 @@ function useUserLookup(): UserSearchState {
 
 function useInstitutionLookup(slug: string): SearchState<InstitutionResult> {
   const { addToast } = useToast();
+  const languageRef = useLanguageRef();
   const [result, setResult] = useState<InstitutionResult | null>(null);
   const [searching, setSearching] = useState(false);
 
@@ -787,13 +753,16 @@ function useInstitutionLookup(slug: string): SearchState<InstitutionResult> {
         `/api/platform-ops/institutions/lookup?slug=${encodeURIComponent(slug)}`,
       );
       if (!res.ok) {
-        addToast({ type: "error", message: await readError(res, INSTITUTION_LOOKUP_FALLBACK) });
+        const language = languageRef.current;
+        const fallback = moderationWordsIn(language).institutionSearch.fallback;
+        addToast({ type: "error", message: await readError(res, fallback, language) });
         return;
       }
       const data = await res.json();
       setResult(data.institution);
     } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan." });
+      const message = moderationWordsIn(languageRef.current).networkFailed;
+      addToast({ type: "error", message });
     } finally {
       setSearching(false);
     }
@@ -807,6 +776,7 @@ function useCompetitionLookup(
   competitionSlug: string,
 ): SearchState<CompetitionResult> {
   const { addToast } = useToast();
+  const languageRef = useLanguageRef();
   const [result, setResult] = useState<CompetitionResult | null>(null);
   const [searching, setSearching] = useState(false);
 
@@ -818,13 +788,16 @@ function useCompetitionLookup(
         `/api/platform-ops/competitions/lookup?institution=${encodeURIComponent(institutionSlug)}&competition=${encodeURIComponent(competitionSlug)}`,
       );
       if (!res.ok) {
-        addToast({ type: "error", message: await readError(res, COMPETITION_LOOKUP_FALLBACK) });
+        const language = languageRef.current;
+        const fallback = moderationWordsIn(language).competitionSearch.fallback;
+        addToast({ type: "error", message: await readError(res, fallback, language) });
         return;
       }
       const data = await res.json();
       setResult(data.competition);
     } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan." });
+      const message = moderationWordsIn(languageRef.current).networkFailed;
+      addToast({ type: "error", message });
     } finally {
       setSearching(false);
     }
@@ -844,14 +817,15 @@ function SearchInput(props: ComponentProps<typeof FormInput>) {
 }
 
 function SearchButton({ searching }: { searching: boolean }) {
+  const words = useWords(MODERATION_WORDS).search;
   return (
     <Button type="submit" loading={searching}>
-      Cari
+      {words.button}
     </Button>
   );
 }
 
-// A search card is a form, so Enter in any of its fields runs the search as Cari does.
+// A search card is a form, so Enter in any of its fields runs the search as its button does.
 function SearchForm({ onSearch, children }: { onSearch: () => void; children: ReactNode }) {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -876,7 +850,7 @@ const userSuggestionsOf = (body: unknown): SearchSuggestion[] =>
     body as { suggestions: { email: string; name: string | null; username: string }[] }
   ).suggestions.map(({ email, name, username }) => ({
     id: email,
-    kind: "Akun",
+    kind: "",
     label: email,
     detail: name ? `${name} · ${username}` : username,
   }));
@@ -896,14 +870,19 @@ function UserSearchForm({
     userSuggestionsOf,
     USER_SUGGESTION_OPTIONS,
   );
+  const words = useWords(MODERATION_WORDS).userSearch;
+  const suggestionsInLanguage = suggestions.map((suggestion) => ({
+    ...suggestion,
+    kind: words.suggestionKind,
+  }));
 
   return (
     <SearchSuggest
-      label="Email atau username"
-      placeholder="nama@email.com atau username"
+      label={words.fieldLabel}
+      placeholder={words.fieldPlaceholder}
       value={email}
       onValueChange={onEmailChange}
-      suggestions={suggestions}
+      suggestions={suggestionsInLanguage}
       suggestionsLoading={isLoading}
       minLetters={USER_SUGGESTION_MIN_LETTERS}
       maxSuggestions={USER_SUGGESTION_MAX_COUNT}
@@ -927,18 +906,19 @@ function InstitutionSearchForm({
   onSlugChange: (slug: string) => void;
   search: SearchState<InstitutionResult>;
 }) {
+  const words = useWords(MODERATION_WORDS).institutionSearch;
   return (
     <SearchForm onSearch={() => void search.lookup()}>
       <FormLabel htmlFor="institution-lookup-slug" required>
-        Slug / Nama
+        {words.fieldLabel}
       </FormLabel>
       <div className="moderation-search-row">
         <SearchInput
           id="institution-lookup-slug"
           value={slug}
           onChange={(e) => onSlugChange(e.target.value)}
-          placeholder="nama-institusi atau Nama Institusi"
-          aria-label="Cari institusi berdasarkan slug atau nama"
+          placeholder={words.fieldPlaceholder}
+          aria-label={words.fieldName}
         />
         <SearchButton searching={search.searching} />
       </div>
@@ -959,31 +939,32 @@ function CompetitionSearchForm({
   onCompetitionSlugChange: (slug: string) => void;
   search: SearchState<CompetitionResult>;
 }) {
+  const words = useWords(MODERATION_WORDS).competitionSearch;
   return (
     <SearchForm onSearch={() => void search.lookup()}>
       <div className="moderation-search-row">
         <FormField>
           <FormLabel htmlFor="competition-lookup-institution" required>
-            Slug institusi
+            {words.institutionSlugLabel}
           </FormLabel>
           <SearchInput
             id="competition-lookup-institution"
             value={institutionSlug}
             onChange={(e) => onInstitutionSlugChange(e.target.value)}
-            placeholder="nama-institusi"
-            aria-label="Cari lomba berdasarkan slug institusi"
+            placeholder={words.institutionSlugPlaceholder}
+            aria-label={words.institutionSlugName}
           />
         </FormField>
         <FormField>
           <FormLabel htmlFor="competition-lookup-slug" required>
-            Slug lomba
+            {words.competitionSlugLabel}
           </FormLabel>
           <SearchInput
             id="competition-lookup-slug"
             value={competitionSlug}
             onChange={(e) => onCompetitionSlugChange(e.target.value)}
-            placeholder="nama-kompetisi"
-            aria-label="Cari lomba berdasarkan slug lomba"
+            placeholder={words.competitionSlugPlaceholder}
+            aria-label={words.competitionSlugName}
           />
         </FormField>
         <SearchButton searching={search.searching} />
@@ -999,26 +980,27 @@ function UserStatusColumn({
   account: UserResult;
   onSuspensionAction: (action: "suspend" | "unsuspend", reason: string) => Promise<void>;
 }) {
+  const words = useWords(MODERATION_WORDS);
   const isActiveAccount = account.status !== "deactivated";
   const showsSuspension = !isOpsAccount(account) && isActiveAccount;
 
   return (
     <section className="moderation-column" aria-labelledby="user-status-heading">
       <h3 id="user-status-heading" className="moderation-column-heading">
-        Status akun
+        {words.userSearch.statusHeading}
       </h3>
       <SuspensionReasonLine suspendedAt={account.suspendedAt} reason={account.suspensionReason} />
       {showsSuspension ? (
         account.suspendedAt ? (
           <ActionForm
-            buttonLabel="Cabut penangguhan"
-            placeholder="Alasan…"
+            indonesianLabel="Cabut penangguhan"
+            words={words.userActions.unsuspend}
             onSubmit={(reason) => onSuspensionAction("unsuspend", reason)}
           />
         ) : (
           <ActionForm
-            buttonLabel="Tangguhkan"
-            placeholder="Alasan penangguhan…"
+            indonesianLabel="Tangguhkan"
+            words={words.userActions.suspend}
             onSubmit={(reason) => onSuspensionAction("suspend", reason)}
           />
         )
@@ -1034,20 +1016,21 @@ function UserSettingRows({ account, onChanged }: { account: UserResult; onChange
   const showsTierElevation =
     account.recruiterVerifiedAt !== null && !isTrustedHost(account) && isActiveAccount;
   const showsTrustRemoval = isTrustedHost(account) && isActiveAccount;
+  const words = useWords(MODERATION_WORDS);
   if (!showsTierElevation && !showsTrustRemoval) return null;
 
   return (
     <div className="moderation-setting-rows">
       {showsTierElevation ? (
         <SettingRow
-          title="Tingkat rekruter"
+          title={words.levelRaise.rowTitle}
           action={<RecruiterTierAction account={account} onDone={onChanged} />}
         />
       ) : null}
       {showsTrustRemoval ? (
         <SettingRow
-          title="Status tepercaya"
-          description="Akun ini penyelenggara tepercaya."
+          title={words.trustRemoval.rowTitle}
+          description={words.trustRemoval.rowDescription}
           action={<HostTrustRemovalAction account={account} onDone={onChanged} />}
         />
       ) : null}
@@ -1065,6 +1048,8 @@ function UserResultCard({
   onDeleted: () => void;
 }) {
   const { addToast } = useToast();
+  const words = useWords(MODERATION_WORDS);
+  const languageRef = useLanguageRef();
 
   const runAction = async (action: "suspend" | "unsuspend", reason: string) => {
     try {
@@ -1074,16 +1059,17 @@ function UserResultCard({
         body: JSON.stringify({ reason }),
       });
       if (!res.ok) {
-        addToast({ type: "error", message: await readError(res, USER_ACTION_FALLBACK[action]) });
+        const language = languageRef.current;
+        const { fallback } = moderationWordsIn(language).userActions[action];
+        addToast({ type: "error", message: await readError(res, fallback, language) });
         return;
       }
-      addToast({
-        type: "success",
-        message: action === "suspend" ? "Pengguna ditangguhkan." : "Penangguhan dicabut.",
-      });
+      const { done } = moderationWordsIn(languageRef.current).userActions[action];
+      addToast({ type: "success", message: done });
       await onLookupAgain();
     } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan." });
+      const message = moderationWordsIn(languageRef.current).networkFailed;
+      addToast({ type: "error", message });
     }
   };
 
@@ -1092,7 +1078,7 @@ function UserResultCard({
   return (
     <QueueCard
       as="section"
-      title={account.name ?? "(tanpa nama)"}
+      title={account.name ?? words.userSearch.noName}
       meta={<UserMeta account={account} />}
       headerAside={<SuspensionStatusPill suspendedAt={account.suspendedAt} place="header-aside" />}
       main={
@@ -1107,8 +1093,8 @@ function UserResultCard({
       status={
         canDelete ? (
           <div className="moderation-setting-text moderation-danger-row">
-            <p className="moderation-setting-title">Hapus data akun</p>
-            <p className="record-meta">Perlu konfirmasi nama pengguna dan alasan permintaan.</p>
+            <p className="moderation-setting-title">{words.deidentify.rowTitle}</p>
+            <p className="record-meta">{words.deidentify.rowDescription}</p>
           </div>
         ) : null
       }
@@ -1120,8 +1106,8 @@ function UserResultCard({
   );
 }
 
-const verificationLabelOf = (institution: InstitutionResult): string =>
-  INSTITUTION_VERIFICATION_STATUS_LABELS[
+const verificationLabelOf = (institution: InstitutionResult, language: AppLanguage): string =>
+  wordsIn(STAFF_INSTITUTION_WORDS, language).list.statusNames[
     institution.verificationStatus as InstitutionVerificationStatus
   ] ?? formatDisplayToken(institution.verificationStatus);
 
@@ -1133,6 +1119,9 @@ function InstitutionResultCard({
   onLookupAgain: () => Promise<void>;
 }) {
   const { addToast } = useToast();
+  const words = useWords(MODERATION_WORDS);
+  const verificationLabel = verificationLabelOf(institution, useLanguage());
+  const languageRef = useLanguageRef();
 
   const runAction = async (action: "suspend" | "reinstate", reason: string) => {
     try {
@@ -1142,17 +1131,18 @@ function InstitutionResultCard({
         body: JSON.stringify({ reason }),
       });
       if (!res.ok) {
-        const message = await readError(res, INSTITUTION_ACTION_FALLBACK[action]);
+        const language = languageRef.current;
+        const { fallback } = moderationWordsIn(language).institutionActions[action];
+        const message = await readError(res, fallback, language);
         addToast({ type: "error", message });
         return;
       }
-      addToast({
-        type: "success",
-        message: action === "suspend" ? "Institusi ditangguhkan." : "Institusi dipulihkan.",
-      });
+      const { done } = moderationWordsIn(languageRef.current).institutionActions[action];
+      addToast({ type: "success", message: done });
       await onLookupAgain();
     } catch {
-      addToast({ type: "error", message: "Kesalahan jaringan." });
+      const message = moderationWordsIn(languageRef.current).networkFailed;
+      addToast({ type: "error", message });
     }
   };
 
@@ -1163,11 +1153,14 @@ function InstitutionResultCard({
       meta={
         <span className="moderation-meta">
           <span>{institution.slug}</span>
-          <span className="status-badge">{verificationLabelOf(institution)}</span>
+          <span className="status-badge">{verificationLabel}</span>
           <SuspensionStatusPill suspendedAt={institution.suspendedAt} place="meta-row" />
         </span>
       }
-      titleNote={`Pemilik: ${institution.ownerName ?? "—"} (${institution.ownerEmail ?? "—"})`}
+      titleNote={words.institutionSearch.ownerLine(
+        institution.ownerName ?? "—",
+        institution.ownerEmail ?? "—",
+      )}
       headerAside={
         <SuspensionStatusPill suspendedAt={institution.suspendedAt} place="header-aside" />
       }
@@ -1175,7 +1168,7 @@ function InstitutionResultCard({
         <div className="moderation-columns">
           <section className="moderation-column" aria-labelledby="institution-status-heading">
             <h3 id="institution-status-heading" className="moderation-column-heading">
-              Status operasional
+              {words.institutionSearch.statusHeading}
             </h3>
             <SuspensionReasonLine
               suspendedAt={institution.suspendedAt}
@@ -1183,14 +1176,14 @@ function InstitutionResultCard({
             />
             {institution.suspendedAt ? (
               <ActionForm
-                buttonLabel="Pulihkan"
-                placeholder="Alasan…"
+                indonesianLabel="Pulihkan"
+                words={words.institutionActions.reinstate}
                 onSubmit={(reason) => runAction("reinstate", reason)}
               />
             ) : (
               <ActionForm
-                buttonLabel="Tangguhkan"
-                placeholder="Alasan penangguhan…"
+                indonesianLabel="Tangguhkan"
+                words={words.institutionActions.suspend}
                 onSubmit={(reason) => runAction("suspend", reason)}
               />
             )}
@@ -1203,6 +1196,7 @@ function InstitutionResultCard({
 }
 
 function CompetitionResultCard({ competition }: { competition: CompetitionResult }) {
+  const words = useWords(MODERATION_WORDS).competitionSearch;
   return (
     <QueueCard
       as="section"
@@ -1211,7 +1205,7 @@ function CompetitionResultCard({ competition }: { competition: CompetitionResult
       main={
         <section className="moderation-column" aria-labelledby="competition-removal-heading">
           <h3 id="competition-removal-heading" className="moderation-column-heading">
-            Penghapusan peserta
+            {words.removalsHeading}
           </h3>
           <CompetitionRemovalLog key={competition.id} competitionId={competition.id} />
         </section>
@@ -1232,6 +1226,7 @@ export function ModerationConsole({
   initialInstitutionSlug?: string;
   initialTabId?: ModerationTabId;
 }) {
+  const words = useWords(MODERATION_WORDS);
   const [tabId, setTabId] = useState<ModerationTabId>(initialTabId);
 
   const [email, setEmail] = useState(initialEmail ?? "");
@@ -1259,12 +1254,12 @@ export function ModerationConsole({
   const tabs = [
     {
       id: "pengguna",
-      label: "Pengguna",
+      label: words.userSearch.tabName,
       panel: <UserSearchForm email={email} onEmailChange={setEmail} search={userSearch} />,
     },
     {
       id: "institusi",
-      label: "Institusi",
+      label: words.institutionSearch.tabName,
       panel: (
         <InstitutionSearchForm
           slug={institutionQuery}
@@ -1275,7 +1270,7 @@ export function ModerationConsole({
     },
     {
       id: "kompetisi",
-      label: "Lomba",
+      label: words.competitionSearch.tabName,
       panel: (
         <CompetitionSearchForm
           institutionSlug={institutionSlug}
@@ -1294,7 +1289,7 @@ export function ModerationConsole({
     <div className="moderation-console">
       <Card className="moderation-search-card">
         <Tabs
-          label="Cari"
+          label={words.search.tabListName}
           tabs={tabs}
           selectedId={initialTabId}
           queryKey={MODERATION_TAB_QUERY_KEY}
