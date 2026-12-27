@@ -220,7 +220,8 @@ describe("PrivacyPage", () => {
         "Jika Anda pemilik terakhir sebuah institusi yang masih memiliki anggota lain, " +
           "kepemilikannya perlu dipindahkan terlebih dahulu. Institusi yang hanya Anda kelola " +
           "dianonimkan dan ditangguhkan: namanya diganti, halamannya tidak tampil lagi, dan " +
-          "lombanya tetap disimpan sebagai catatan tetapi tidak tampil untuk umum. " +
+          "lombanya beserta posternya tetap disimpan sebagai catatan tetapi tidak tampil untuk " +
+          "umum. " +
           "Permintaan Anda perlu menunggu jika institusi itu masih memiliki bukti transfer " +
           "yang menunggu pemeriksaan, pembayaran yang masih berjalan, atau undangan yang masih " +
           "terbuka. Jika institusi lain yang Anda ikuti masih memakai nama bawaannya atau " +
@@ -249,8 +250,8 @@ describe("PrivacyPage", () => {
           "tetap disimpan, tetapi tanpa data yang mengidentifikasi Anda: pendaftaran dan hasil " +
           "lomba, keanggotaan tim, karya yang diunggah anggota tim lain, info lomba yang Anda " +
           "bagikan beserta poster dan buku panduannya, laporan yang Anda kirim, dan catatan " +
-          "audit keamanan. Catatan keuangan, termasuk bukti transfer, tetap disimpan apa adanya " +
-          "sebagai catatan pembayaran.",
+          "audit keamanan. Catatan keuangan, termasuk bukti transfer dan gambar QRIS yang masih " +
+          "dirujuknya, tetap disimpan apa adanya sebagai catatan pembayaran.",
       );
     });
 

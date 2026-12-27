@@ -262,10 +262,15 @@ export const publicLocationCitySql = sql<string | null>`case
 end`;
 
 // A word that may spell a number, a link or an account name: one with a character that is neither a
-// letter, a sentence mark, a slash nor a square bracket, or with a dot or a colon between two
-// letters. The closing square bracket stands first, where the pattern reads it as a character.
-const UNSEARCHABLE_WORD_PATTERN =
-  "[^][[:alpha:]/.,;:!?()\"'&%+*\u2013\u2014\u2018\u2019\u201C\u201D\u2026-]|[[:alpha:]][.:][[:alpha:]]";
+// letter, a sentence mark, a slash nor a square bracket, with a dot or a colon between two letters
+// or before a slash, or with a square bracket that has a letter on both sides of it. A closing
+// square bracket stands first in a set, where the pattern reads it as a character.
+const UNSEARCHABLE_WORD_PATTERN = [
+  "[^][[:alpha:]/.,;:!?()\"'&%+*\u2013\u2014\u2018\u2019\u201C\u201D\u2026-]",
+  "[[:alpha:]][.:][[:alpha:]]",
+  "[.:].*/",
+  "[[:alpha:]].*[][].*[[:alpha:]]",
+].join("|");
 
 /**
  * A repost description as a search may read it: its words in order with single spaces, without any

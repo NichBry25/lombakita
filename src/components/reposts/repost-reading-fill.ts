@@ -63,35 +63,44 @@ const hasNoGuidebookFile = (cabang: RepostCabangValues): boolean => cabang.guide
 
 /**
  * The proposed cabang with the guidebook files of the form, because a save deletes a file no cabang
- * names. A proposed cabang keeps the file the reading named for it. Each other file goes to the
- * proposed cabang of the same name, and the file of a form's only cabang to the first one without a
- * file. A file that has no place keeps its own cabang, after the proposed ones. Only a list that is
- * full gives such a file to the first proposed cabang without one.
+ * names. A file of the form goes to the proposed cabang with the name of the cabang that holds it.
+ * Each other file goes to the proposed cabang the reading named for it, and the file of a form's
+ * only cabang to the first one without a file. A file that has no place keeps its own cabang, after
+ * the proposed ones. Only a list that is full gives such a file to the first proposed cabang without
+ * one.
  */
 export const withGuidebookFilesKept = (
   proposed: RepostCabangValues[],
   current: RepostCabangValues[],
 ): RepostCabangValues[] => {
-  const formFiles = current.flatMap((cabang) => cabang.guidebookFile ?? []);
-  const kept = proposed.map((cabang) => {
-    const namedFile = formFiles.find((file) => file.id === cabang.guidebookFile?.id);
-    return { ...cabang, guidebookFile: namedFile ?? null };
-  });
-  const namedFileIds = new Set(kept.map((cabang) => cabang.guidebookFile?.id));
+  const kept: RepostCabangValues[] = proposed.map((cabang) => ({
+    ...cabang,
+    guidebookFile: null,
+  }));
   const giveFile = (at: number, file: RepostGuidebookFileValues) => {
     kept[at] = { ...kept[at]!, guidebookFile: file };
   };
 
   // Every match by name is placed first, so no other file takes a named cabang's place.
-  const unplaced: RepostCabangValues[] = [];
+  const unmatched: RepostCabangValues[] = [];
   for (const cabang of current) {
     const { title, guidebookFile } = cabang;
-    if (guidebookFile === null || namedFileIds.has(guidebookFile.id)) continue;
+    if (guidebookFile === null) continue;
     const sameNameAt = kept.findIndex(
       (entry) => hasNoGuidebookFile(entry) && cabangNameMatchesTitle(entry.title, title),
     );
-    if (title.trim() === "" || sameNameAt === -1) unplaced.push(cabang);
+    if (title.trim() === "" || sameNameAt === -1) unmatched.push(cabang);
     else giveFile(sameNameAt, guidebookFile);
+  }
+
+  const unplaced: RepostCabangValues[] = [];
+  for (const cabang of unmatched) {
+    const file = cabang.guidebookFile!;
+    const namedAt = kept.findIndex(
+      (entry, at) => hasNoGuidebookFile(entry) && proposed[at]?.guidebookFile?.id === file.id,
+    );
+    if (namedAt === -1) unplaced.push(cabang);
+    else giveFile(namedAt, file);
   }
 
   for (const cabang of unplaced) {

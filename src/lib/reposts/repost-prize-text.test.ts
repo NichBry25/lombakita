@@ -64,6 +64,13 @@ describe("a prize text that holds a way to reach the organiser", () => {
     "@ panitia_lomba",
     "3 tim @sertifikat.id",
     "@uang_hadiah",
+    "+62.812.3456.7890",
+    "0812\u00B73456\u00B77890",
+    "0812\u20223456\u20227890",
+    "62 21 555 1234",
+    "(62) 21 5551234",
+    "Hubungi 0812 @lomba 3456 7890",
+    "0812 [] 3456 7890",
   ])("is refused: %s", (text) => {
     expect(holdsLinkOrPhoneNumber(text)).toBe(true);
     const cleanedText = withoutLinksAndPhoneNumbers(text);
@@ -119,9 +126,27 @@ describe("a prize text that holds none", () => {
     "Periode 2026/2027",
     "Rp1.500.000,-",
     "Uang tunai + e-sertifikat",
+    "875.250.500 rupiah",
+    "Total 875.250.500,00",
+    "US$ 812.500.250",
+    "8500000000 rupiah",
+    "812 500 250 000 rupiah",
+    "$8500000000",
+    "Rp:8500000000",
+    "Rp : 8500000000",
+    "Rp 62.800.000.000",
+    "Rp 62 250 000 000",
+    "Juara 1: Rp 5.000.000_medali",
+    "Juara 1_Rp 5.000.000",
   ])("is allowed: %s", (text) => {
     expect(holdsLinkOrPhoneNumber(text)).toBe(false);
     expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+
+  it("keeps the amount beside a word joined to it by an underscore", () => {
+    const cleanedText = withoutLinksAndPhoneNumbers("Rp5.000.000_Trofi_Sertifikat");
+
+    expect(cleanedText).toBe("Rp5.000.000_");
   });
 
   it("is allowed with a run of spaces before an amount, and only that run is tidied", () => {

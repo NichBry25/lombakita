@@ -241,6 +241,15 @@ describe("withGuidebookFilesKept", () => {
     ]);
   });
 
+  it("keeps each cabang's own file under its own name when the named files are crossed", () => {
+    const proposed = [cabangOf("Debat", ESSAY_FILE), cabangOf("Esai", DEBATE_FILE)];
+
+    expect(titlesAndFilesOf(withGuidebookFilesKept(proposed, form))).toEqual([
+      ["Debat", "debat.pdf"],
+      ["Esai", "esai.pdf"],
+    ]);
+  });
+
   it("keeps both cabang of the form when two new names come with no file named", () => {
     const kept = withGuidebookFilesKept([cabangOf("Puisi"), cabangOf("Cerpen")], form);
 

@@ -349,13 +349,26 @@ export function RepostForm({
     });
   };
 
+  // An upload ends in a handler of the render that started it, so the cabang the form holds by
+  // then are read from this ref.
+  const categoriesRef = useRef(values.categories);
+  useEffect(() => {
+    categoriesRef.current = values.categories;
+  }, [values.categories]);
+
   // A file lands when its upload ends, when its cabang may have been moved or removed, so the
-  // cabang is found by its key.
+  // cabang is found by its key. Pakai gives a proposed cabang a new key.
   const changeGuidebookFile = (
     cabangKey: string,
     position: number,
     file: RepostGuidebookFileValues | null,
   ) => {
+    const isCabangInForm = categoriesRef.current.some((category) => category.key === cabangKey);
+    if (file !== null && !isCabangInForm) {
+      const message = words.branches.guidebookFile.notKept(file.fileName);
+      addToast({ type: "error", message });
+      return;
+    }
     setValues((previous) => ({
       ...previous,
       categories: previous.categories.map((category) =>

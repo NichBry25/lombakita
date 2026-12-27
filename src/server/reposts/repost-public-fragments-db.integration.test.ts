@@ -561,8 +561,9 @@ describeDb("the public fragments of a repost, real database", () => {
   it("the search text of a repost keeps words with a slash, an ellipsis or square brackets", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
-      const found = "UI/UX SMA/SMK [GRATIS] pendaftaran\u2026";
-      const linkAndNumber = "bit.ly/abc \u0660\u0668\u0661\u0662";
+      const found = "UI/UX SMA/SMK. (SMA/SMK) [GRATIS] [GRATIS], pendaftaran\u2026";
+      const linkAndNumber =
+        "bit.ly/abc bit[.]ly/abc panitia[at]gmail[dot]com ig:/panitialomba \u0660\u0668\u0661\u0662";
       const competitionId = await publishLomba(
         movedRepostBody([posterCabang({ description: `${found} ${linkAndNumber}` })]),
       );

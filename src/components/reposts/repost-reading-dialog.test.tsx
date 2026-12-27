@@ -619,6 +619,15 @@ describe("the guidebook files of several cabang", () => {
     ]);
   });
 
+  it("saves each file under its cabang's own name when the answer crosses the named files", async () => {
+    const proposal = proposalOfCabang(["Debat", "Esai"], ["file-esai", "file-debat"]);
+
+    expect(await savedCabangAfterPakai(proposal)).toEqual([
+      ["Debat", "file-debat"],
+      ["Esai", "file-esai"],
+    ]);
+  });
+
   it("saves a cabang the answer leaves out, with its file", async () => {
     const proposal = proposalOfCabang(["Esai"], ["file-esai"]);
 
@@ -626,6 +635,37 @@ describe("the guidebook files of several cabang", () => {
       ["Esai", "file-esai"],
       ["Debat", "file-debat"],
     ]);
+  });
+
+  it("says that a file was not kept when its upload ends after Pakai replaced its cabang", async () => {
+    let answerGrant: (response: Response) => void = () => {};
+    const uploadUrl = "https://storage.example/guidebook";
+    const proposal = proposalOfCabang(["Esai"]);
+    answerByUrl({
+      [`${REPOST_PATH}/guidebook-upload-url`]: () =>
+        new Promise<Response>((resolve) => (answerGrant = resolve)),
+      [uploadUrl]: () => new Response(null, { status: 200 }),
+      [`${REPOST_PATH}/guidebook-files`]: () =>
+        jsonResponse(201, {
+          file: { id: "file-late", fileName: "susulan.pdf", uploadedAt: storedFile.uploadedAt },
+        }),
+      [READING_URL]: () => jsonResponse(200, readingResultOf({ proposal })),
+    });
+    renderForm();
+    const chosen = new File([new Uint8Array(10)], "susulan.pdf", { type: "application/pdf" });
+    const fileInput = document.getElementById("repost-categories-0-guidebookFileId-input")!;
+    fireEvent.change(fileInput, { target: { files: [chosen] } });
+    startReading();
+    const panel = await readingPanel();
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    await act(async () =>
+      answerGrant(jsonResponse(201, { uploadUrl, fileKey: "guidebook/key-1.pdf" })),
+    );
+
+    const message =
+      "Berkas susulan.pdf tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.";
+    expect(await screen.findByText(message)).toBeTruthy();
   });
 
   it.each<[string, Partial<RepostFormValues> | undefined, string]>([

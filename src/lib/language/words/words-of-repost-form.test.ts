@@ -89,6 +89,11 @@ describe("the Indonesian side", () => {
       words.branches.guidebookFile.uploadFailed,
       "Buku panduan gagal diunggah. Coba lagi.",
     ],
+    [
+      "the guidebook file that was not kept",
+      words.branches.guidebookFile.notKept("panduan.pdf"),
+      "Berkas panduan.pdf tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.",
+    ],
   ])("keeps %s", (_name, actual, present) => {
     expect(actual).toBe(present);
   });

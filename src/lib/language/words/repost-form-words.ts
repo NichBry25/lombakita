@@ -95,6 +95,7 @@ type RepostFormWords = {
       deleteName: string;
       uploadedLead: string;
       uploadFailed: string;
+      notKept: (fileName: string) => string;
     };
     placeRow: string;
     topicsEmpty: string;
@@ -210,6 +211,8 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         deleteName: "Hapus berkas buku panduan",
         uploadedLead: "Diunggah",
         uploadFailed: "Buku panduan gagal diunggah. Coba lagi.",
+        notKept: (fileName) =>
+          `Berkas ${fileName} tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.`,
       },
       placeRow: "Tempat",
       topicsEmpty: "Topik masih kosong dan akan tercatat sebagai Tidak disebut.",
@@ -333,6 +336,8 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         deleteName: "Delete guidebook file",
         uploadedLead: "Uploaded",
         uploadFailed: "Could not upload the guidebook. Try again.",
+        notKept: (fileName) =>
+          `The file ${fileName} was not kept because its branch has changed. Upload it again on the right branch.`,
       },
       placeRow: "Place",
       topicsEmpty: "Topics are still empty and will be saved as Not stated.",

@@ -16,22 +16,34 @@ const DOTTED_NAME_WITH_PATH = String.raw`(?<![\w.-])(?:[a-z0-9-]+\.)*[a-z0-9-]{2
 const EACH_AMOUNT = String.raw`(?:rp|idr)\.?\s?\d`;
 const EACH_WORD = String.raw`(?:masing|sertifikat|piala|medali|trofi|uang|voucher)(?![a-z0-9_]|\.[a-z0-9])`;
 const ACCOUNT_NAME = String.raw`(?<![a-z0-9.])@(?!${EACH_AMOUNT}|${EACH_WORD})[a-z_][a-z0-9_.]{2,}`;
-const UNDERSCORED_ACCOUNT_NAME = String.raw`(?:@ ?)?(?<![a-z0-9])[a-z0-9]+(?:_+[a-z0-9]+)+`;
-
 const NOT_AFTER_A_NUMBER = String.raw`(?<!\d)(?<!\d[.,])`;
-const MOBILE_NUMBER = String.raw`${NOT_AFTER_A_NUMBER}(?:\+?62|0)[\s()_${DASHES}]*8(?:[\s.()_${DASHES}]*\d){7,11}(?!\d)`;
+// It begins with a letter and does not follow a number, so an amount joined to a word stays whole.
+const UNDERSCORED_ACCOUNT_NAME = String.raw`(?:@ ?)?(?<![a-z0-9])${NOT_AFTER_A_NUMBER}[a-z][a-z0-9]*(?:_+[a-z0-9]+)+`;
+
+// The middle dot and the bullet, which never stand inside an amount.
+const DOTS_AT_MID_HEIGHT = String.raw`\u00B7\u2022`;
+const MOBILE_GAP = String.raw`\s()_${DOTS_AT_MID_HEIGHT}${DASHES}`;
+// A dot may follow +62 only, because 62.800.000.000 is an amount.
+const MOBILE_NUMBER = String.raw`${NOT_AFTER_A_NUMBER}(?:\+62[.${MOBILE_GAP}]*|(?:62|0)[${MOBILE_GAP}]*)8(?:[.${MOBILE_GAP}]*\d){7,11}(?!\d)`;
 const SLASHED_MOBILE_NUMBER = String.raw`${NOT_AFTER_A_NUMBER}08\d\d ?\/ ?\d{3,4}(?: ?\/ ?)?\d{3,5}(?!\d)`;
-// A number that starts at 8 also reads as an amount, so one that follows a currency is left alone,
-// and so is one in three groups of thousands.
-const NOT_AFTER_A_NUMBER_OR_CURRENCY = String.raw`${NOT_AFTER_A_NUMBER}(?<!(?:rp|idr|usd)\.?\s?)`;
-const THOUSANDS = String.raw`8\d\d[\s.]\d{3}[\s.]000(?!\d)`;
-const UNSPACED_NUMBER_FROM_8 = String.raw`${NOT_AFTER_A_NUMBER_OR_CURRENCY}8[1-9]\d{8,10}(?!\d)`;
-const GROUPED_NUMBER_FROM_8 = String.raw`${NOT_AFTER_A_NUMBER_OR_CURRENCY}(?!${THOUSANDS})8[1-9]\d[\s.${DASHES}]\d{3,4}[\s.${DASHES}]\d{3,5}(?!\d)`;
+// A number that starts at 8 also reads as an amount, so one beside a currency is left alone, and
+// so is one in three groups of thousands. With dots between its groups it is a phone number only
+// when its middle group has four digits.
+const NOT_AFTER_A_NUMBER_OR_CURRENCY = String.raw`${NOT_AFTER_A_NUMBER}(?<!(?:(?:rp|idr|usd)\.?|rp ?:|\$)\s?)`;
+const NOT_BEFORE_RUPIAH = String.raw`(?!\s?rupiah)`;
+const THOUSANDS = String.raw`8\d\d\s\d{3}\s000(?!\d)`;
+const UNSPACED_NUMBER_FROM_8 = String.raw`${NOT_AFTER_A_NUMBER_OR_CURRENCY}8[1-9]\d{8,10}(?!\d)${NOT_BEFORE_RUPIAH}`;
+const GROUPS_WITHOUT_DOTS = String.raw`[\s${DASHES}]\d{3,4}[\s${DASHES}]`;
+const GROUPS_WITH_A_FOUR_DIGIT_MIDDLE = String.raw`[\s.${DASHES}]\d{4}[\s.${DASHES}]`;
+const GROUPED_NUMBER_FROM_8 = String.raw`${NOT_AFTER_A_NUMBER_OR_CURRENCY}(?!${THOUSANDS})8[1-9]\d(?:${GROUPS_WITHOUT_DOTS}|${GROUPS_WITH_A_FOUR_DIGIT_MIDDLE})\d{3,5}(?!\d)${NOT_BEFORE_RUPIAH}`;
 const AREA_CODE = String.raw`0[2-79]\d{1,2}`;
 const LANDLINE_NUMBER = String.raw`${NOT_AFTER_A_NUMBER}(?:\(${AREA_CODE}\)|${AREA_CODE})[\s.\/${DASHES}]*\d{3,4}[\s.\/${DASHES}]*\d{2,4}(?!\d)`;
 // The same number behind the country code, which stands in place of the area code's 0.
 const AREA_CODE_WITHOUT_0 = String.raw`[2-79]\d{1,2}`;
-const INTERNATIONAL_LANDLINE_NUMBER = String.raw`${NOT_AFTER_A_NUMBER}(?:\(\+62\)|\+62)[\s.\/${DASHES}]*(?:\(${AREA_CODE_WITHOUT_0}\)|${AREA_CODE_WITHOUT_0})[\s.\/${DASHES}]*\d{3,4}[\s.\/${DASHES}]*\d{2,4}(?!\d)`;
+// A bare 62 also begins an amount, so it counts only before a space and away from a currency.
+const BARE_COUNTRY_CODE = String.raw`${NOT_AFTER_A_NUMBER_OR_CURRENCY}62(?= )`;
+const COUNTRY_CODE = String.raw`(?:\(\+?62\)|\+62|${BARE_COUNTRY_CODE})`;
+const INTERNATIONAL_LANDLINE_NUMBER = String.raw`${NOT_AFTER_A_NUMBER}${COUNTRY_CODE}[\s.\/${DASHES}]*(?:\(${AREA_CODE_WITHOUT_0}\)|${AREA_CODE_WITHOUT_0})[\s.\/${DASHES}]*\d{3,4}[\s.\/${DASHES}]*\d{2,4}(?!\d)`;
 
 const CONTACT_SOURCE = [
   WEB_ADDRESS,
@@ -70,15 +82,23 @@ export const holdsLinkOrPhoneNumber = (text: string): boolean => {
   return CONTACT_PATTERN.test(judgedFormOf(visibleText));
 };
 
+// A removal can join the parts left around it into another contact, so it repeats until none is left.
+const withEveryContactTakenOut = (judgedText: string): string => {
+  const remainingText = tidiedText(judgedText.replace(EVERY_CONTACT_PATTERN, " "));
+  if (!holdsLinkOrPhoneNumber(remainingText)) return remainingText;
+  return withEveryContactTakenOut(judgedFormOf(remainingText));
+};
+
 /**
  * The text with every link, account name and phone number taken out, and the marks they leave behind
- * tidied. A text that holds none keeps its own characters.
+ * tidied. A text that holds none, also once tidied, keeps its own characters.
  */
 export const withoutLinksAndPhoneNumbers = (text: string): string => {
   const visibleText = withoutInvisibleCharacters(text);
-  const judgedText = judgedFormOf(visibleText);
-  const withoutContacts = judgedText.replace(EVERY_CONTACT_PATTERN, " ");
+  const tidiedOwnText = tidiedText(visibleText);
+  const holdsNone = !holdsLinkOrPhoneNumber(visibleText) && !holdsLinkOrPhoneNumber(tidiedOwnText);
   // An end such as ",-" belongs to an amount unless a removal left it there.
-  if (withoutContacts === judgedText) return tidiedText(visibleText);
-  return tidiedText(withoutContacts).replace(LOOSE_END_PATTERN, "");
+  if (holdsNone) return tidiedOwnText;
+  const judgedText = judgedFormOf(visibleText);
+  return withEveryContactTakenOut(judgedText).replace(LOOSE_END_PATTERN, "");
 };
