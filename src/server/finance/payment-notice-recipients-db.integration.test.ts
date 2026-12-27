@@ -7,6 +7,7 @@
 // The job's processor is called directly with the enqueue module mocked, and no recipient resolver
 // is mocked.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -335,7 +336,7 @@ const sendProof = async (
     {
       paymentId,
       submittedByUserId: payerUserId,
-      r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,

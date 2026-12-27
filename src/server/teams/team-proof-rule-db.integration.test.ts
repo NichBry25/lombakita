@@ -270,7 +270,7 @@ const sendProof = async (
     {
       paymentId,
       submittedByUserId: payerUserId,
-      r2Key: `payment-proofs/${competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,
@@ -1196,7 +1196,7 @@ describe.skipIf(skipWithoutDatabase)(
             {
               paymentId,
               submittedByUserId: outsiderUserId,
-              r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti.jpg`,
+              r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/${randomUUID()}`,
               originalFileName: "bukti.jpg",
             },
             tx as never,
@@ -1228,7 +1228,7 @@ describe.skipIf(skipWithoutDatabase)(
             {
               proofId,
               submittedByUserId: outsiderUserId,
-              r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti-baru.jpg`,
+              r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/${randomUUID()}`,
               originalFileName: "bukti-baru.jpg",
             },
             tx as never,

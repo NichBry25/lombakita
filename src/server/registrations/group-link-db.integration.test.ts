@@ -14,6 +14,7 @@
 // submitted, a cabang cancelled outright, and the links of a cabang inserted out of their order.
 // Each is marked where it is built.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -568,7 +569,7 @@ const sendProof = async (
     {
       paymentId,
       submittedByUserId: payer.id,
-      r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx,

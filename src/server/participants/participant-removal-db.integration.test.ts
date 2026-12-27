@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -403,7 +404,7 @@ const sendProof = async (
     {
       paymentId,
       submittedByUserId: payerUserId,
-      r2Key: `payment-proofs/${competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,
@@ -1690,7 +1691,7 @@ const runRace = async (order: RaceOrder) => {
       {
         paymentId,
         submittedByUserId: person.id,
-        r2Key: `payment-proofs/${world.competitionId}/${paymentId}/bukti.jpg`,
+        r2Key: `payment-proofs/${world.competitionId}/${paymentId}/${randomUUID()}`,
         originalFileName: "bukti.jpg",
       },
       connection.db as never,

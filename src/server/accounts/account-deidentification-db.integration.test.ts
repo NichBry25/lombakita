@@ -1227,7 +1227,7 @@ const submitProofThroughService = async (
     {
       paymentId,
       submittedByUserId: candidate.id,
-      r2Key: `payment-proofs/${competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,

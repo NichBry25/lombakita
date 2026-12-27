@@ -51,6 +51,7 @@ import {
   notifyPaymentProofSubmitted,
 } from "@/server/finance/payment-notifications";
 import { SENDABLE_PAYMENT_PROOF_MAX_AGE_MS } from "@/server/finance/payment-proof-age";
+import { isProofKeyShaped } from "@/server/finance/payment-proof-key";
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -348,23 +349,15 @@ const requireOpenManualLane = async (
 };
 
 /**
- * Refuses an object key that is not this payment's own.
+ * Refuses an object key that is not one this payment's upload address could have named.
  *
- * THE ONE PLACE THE PREFIX IS ENFORCED, called by every path that writes `r2_key`. Checking it at
- * one of two write paths is what makes the prefix a naming convention rather than a boundary: a
- * proof row could then point at any object in the bucket, including another payer's receipt, which
+ * THE ONE PLACE THE KEY IS HELD TO ITS PAYMENT, called by every path that writes `r2_key`. Checking
+ * it at one of two write paths is what makes the prefix a naming convention rather than a boundary:
+ * a proof row could then point at any object in the bucket, including another payer's receipt, which
  * the row would go on to present as its own evidence.
  *
- * Three rules, and the second is the one that is easy to argue away:
- *
- *   1. The key sits under this competition and payment's prefix. The trailing slash is doing real
- *      work, because without it a competition whose id is a string prefix of another's would match.
- *   2. No path segment is `..`. Object keys are literal strings in R2 and `..` resolves to nothing
- *      there, so this is not exploitable against today's storage. It is refused anyway because that
- *      is a property of the CURRENT STORAGE LAYER rather than of the key, and keys travel: a local
- *      cache, a presigner that canonicalises, or a CDN that collapses segments each turn the same
- *      string into a traversal.
- *   3. Something follows the prefix. A key equal to the prefix names a folder, not evidence.
+ * Any other spelling under the prefix is refused too. A row holding a second spelling of a file's
+ * key would not protect the file from the daily clean-up if storage resolved both to one object.
  */
 const assertObjectKeyBelongsToPayment = (
   r2Key: string,
@@ -372,9 +365,8 @@ const assertObjectKeyBelongsToPayment = (
   paymentId: string,
 ): void => {
   const prefix = buildManualProofObjectPrefix(competitionId, paymentId);
-  const hasTraversalSegment = r2Key.split("/").includes("..");
 
-  if (!r2Key.startsWith(prefix) || r2Key.length === prefix.length || hasTraversalSegment) {
+  if (!isProofKeyShaped(r2Key, prefix)) {
     throw new ManualProofError(
       "manual_proof_object_key_invalid",
       "Berkas yang diunggah tidak tersimpan di lokasi bukti transfer pembayaran ini",

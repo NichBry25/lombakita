@@ -12,6 +12,7 @@
 // A call "at" an instant calls the service the route calls, with the test transaction as its
 // database and that instant as its clock.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, asc, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -1376,7 +1377,7 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
         {
           paymentId: paidPaymentId,
           submittedByUserId: paidTeam.captain.id,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paidPaymentId}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paidPaymentId}/${randomUUID()}`,
           originalFileName: "bukti.jpg",
         },
         tx,
@@ -1399,7 +1400,7 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
         {
           paymentId: unpaidPaymentId,
           submittedByUserId: unpaidTeam.captain.id,
-          r2Key: `payment-proofs/${fixture.competitionId}/${unpaidPaymentId}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${unpaidPaymentId}/${randomUUID()}`,
           originalFileName: "bukti.jpg",
         },
         tx,
@@ -1450,7 +1451,7 @@ describe.skipIf(skipWithoutDatabase)("the participation decision lives on each c
         {
           paymentId: paidPaymentId,
           submittedByUserId: paidTeam.captain.id,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paidPaymentId}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paidPaymentId}/${randomUUID()}`,
           originalFileName: "bukti.jpg",
         },
         tx,

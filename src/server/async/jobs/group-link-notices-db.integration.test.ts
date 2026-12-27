@@ -10,6 +10,7 @@
 // Two states have no production path the test can reach, so a plain UPDATE builds them. Each is
 // marked where it is built.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -511,7 +512,7 @@ const sendProof = async (
     {
       paymentId,
       submittedByUserId: payer.id,
-      r2Key: `payment-proofs/${competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx,
@@ -900,7 +901,7 @@ describe.skipIf(skipWithoutDatabase)(
           {
             paymentId,
             submittedByUserId: seed.captainUserId,
-            r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti.jpg`,
+            r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/${randomUUID()}`,
             originalFileName: "bukti.jpg",
           },
           tx,
@@ -1034,7 +1035,7 @@ const verifiedPaidTeamWithRemovedThird = async (
     {
       paymentId,
       submittedByUserId: seed.captainUserId,
-      r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx,

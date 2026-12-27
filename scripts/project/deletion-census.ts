@@ -2055,11 +2055,13 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
       "finance_manual_payment_proof_attempts.r2_key",
     ],
     reachedBy:
-      "the key on the proof row — which DEC-0133 forbids deleting, so the objects are " +
-      "exactly addressable AND permanently undeletable by a procedure that respects the ledger",
+      "the key on the proof row — which DEC-0133 forbids deleting, so the objects of sent " +
+      "proofs are exactly addressable AND permanently undeletable by a procedure that respects " +
+      "the ledger. A file that was never sent has no row, and the daily clean-up " +
+      "(payment-proof-purge.ts) deletes it if it was stored from that clean-up's start date on",
     reason:
-      "bukti transfer images; the key is recorded on rows that survive, which is what makes " +
-      "them reachable and what makes them impossible to remove",
+      "bukti transfer images; the key of a sent proof is recorded on rows that survive, which is " +
+      "what makes it reachable and what makes it impossible to remove",
   },
   {
     prefix: R2_PREFIX_PAYMENT_INSTRUCTIONS,

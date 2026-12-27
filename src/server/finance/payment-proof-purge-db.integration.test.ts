@@ -279,6 +279,30 @@ const reject = (tx: Database, payment: SeededPayment, proofId: string) =>
     tx,
   );
 
+type PreparedStatement = { execute: (...values: unknown[]) => Promise<unknown> };
+type StatementSession = {
+  prepareQuery: (query: { sql: string }, ...rest: unknown[]) => PreparedStatement;
+};
+
+// Runs the work once, right after the first statement on this transaction that reads a proof table.
+const runAfterTheFirstProofRead = (tx: Database, work: () => Promise<void>): void => {
+  const { session } = tx as unknown as { session: StatementSession };
+  const prepare = session.prepareQuery.bind(session);
+  let hasRun = false;
+  session.prepareQuery = (query, ...rest) => {
+    const statement = prepare(query, ...rest);
+    const execute = statement.execute.bind(statement);
+    statement.execute = async (...values) => {
+      const rows = await execute(...values);
+      if (hasRun || !query.sql.includes("finance_manual_payment_proof")) return rows;
+      hasRun = true;
+      await work();
+      return rows;
+    };
+    return statement;
+  };
+};
+
 const proofRowsOf = (tx: Database, payment: SeededPayment) =>
   tx
     .select({
@@ -432,11 +456,12 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of transfer proofs never
       const suffixed = age(`${folder}${randomUUID()}.jpg`);
       const tailless = age(folder);
       const shallow = age(`payment-proofs/oracle.jpg`);
+      const upperCase = age(`${folder}${randomUUID().toUpperCase()}`);
 
       await processRetentionPurgeJob(job);
 
-      expect(storedKeys()).toEqual([seeded, nested, suffixed, tailless, shallow].sort());
-      expect(purgeOutcome()).toMatchObject({ filesDeleted: 0, filesUnknown: 5 });
+      expect(storedKeys()).toEqual([seeded, nested, suffixed, tailless, shallow, upperCase].sort());
+      expect(purgeOutcome()).toMatchObject({ filesDeleted: 0, filesUnknown: 6 });
     });
   });
 
@@ -468,6 +493,46 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of transfer proofs never
       await processRetentionPurgeJob(job);
 
       expect(storedKeys()).toEqual([second]);
+    });
+  });
+
+  it("keeps a proof that is rejected and replaced while its rows are read", async () => {
+    await inRollback(async (tx) => {
+      const payment = await seedPayment(tx);
+      const first = await uploadProof(tx, payment);
+      const proof = await send(tx, payment, first);
+      age(first);
+      const second = await uploadProof(tx, payment);
+      runAfterTheFirstProofRead(tx, async () => {
+        await reject(tx, payment, proof.id);
+        await resend(tx, payment, proof.id, second);
+      });
+
+      await processRetentionPurgeJob(job);
+
+      expect(await proofRowsOf(tx, payment)).toEqual([
+        { status: "pending_review", r2Key: second, resubmissionCount: 1 },
+      ]);
+      expect(storedKeys()).toEqual([first, second].sort());
+    });
+  });
+
+  it("logs the key before the delete and says afterwards that the delete finished", async () => {
+    await inRollback(async (tx) => {
+      const payment = await seedPayment(tx);
+      const unused = age(await uploadProof(tx, payment));
+      let loggedBeforeTheDeleteReturned: unknown[] = [];
+      state.onDelete = async () => {
+        loggedBeforeTheDeleteReturned = [...loggerSpies.info.mock.calls];
+      };
+
+      await processRetentionPurgeJob(job);
+
+      const intent = ["payment.proof.purge-deleting", { fileKey: unused }];
+      const finished = ["payment.proof.purge-deleted", { fileKey: unused }];
+      expect(loggedBeforeTheDeleteReturned).toContainEqual(intent);
+      expect(loggedBeforeTheDeleteReturned).not.toContainEqual(finished);
+      expect(loggerSpies.info.mock.calls).toContainEqual(finished);
     });
   });
 

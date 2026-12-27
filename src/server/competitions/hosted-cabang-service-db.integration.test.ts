@@ -2131,7 +2131,7 @@ describe.skipIf(skipWithoutDatabase)("the cabang save against rows the routes wr
         {
           paymentId: payment!.id,
           submittedByUserId: candidate.id,
-          r2Key: `payment-proofs/${fixture.competitionId}/${payment!.id}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${payment!.id}/${randomUUID()}`,
           originalFileName: "bukti.jpg",
         },
         tx,

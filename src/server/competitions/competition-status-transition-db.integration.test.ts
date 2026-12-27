@@ -6,6 +6,7 @@
 // after the call, not on the refusal alone, because a refusal thrown after the status write has
 // already committed draft.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -239,7 +240,7 @@ const registerWithProofPendingReview = async (tx: Tx, seed: Seed): Promise<strin
     {
       paymentId: payment!.id,
       submittedByUserId: candidateId,
-      r2Key: `payment-proofs/${seed.competitionId}/${payment!.id}/bukti.jpg`,
+      r2Key: `payment-proofs/${seed.competitionId}/${payment!.id}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,

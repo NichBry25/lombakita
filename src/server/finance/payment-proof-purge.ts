@@ -5,7 +5,6 @@ assertServerOnly("server/finance/payment-proof-purge");
 import { and, eq } from "drizzle-orm";
 import { union } from "drizzle-orm/pg-core";
 import { logger } from "@/lib/logger";
-import { isUuidShaped } from "@/lib/text/uuid-shape";
 import type { Database } from "@/server/db/client";
 import {
   competitionRegistrations,
@@ -17,6 +16,7 @@ import {
   PAYMENT_PROOF_PURGE_START,
   UNSENT_PAYMENT_PROOF_PURGE_AGE_MS,
 } from "@/server/finance/payment-proof-age";
+import { isProofKeyShaped } from "@/server/finance/payment-proof-key";
 import { deleteObject, listObjects } from "@/server/storage/r2.client";
 import { R2_PREFIX_PAYMENT_PROOFS } from "@/server/storage/r2-financial-key-prefixes";
 
@@ -30,12 +30,12 @@ export type UnsentPaymentProofPurgeOutcome = {
 
 type PaymentOfKey = { competitionId: string; paymentId: string };
 
-// Null for a key that is not one UUID-named file directly under one payment of one competition.
+// Null for a key that does not have the shape of a proof key of one payment of one competition.
 const paymentOfProofKey = (fileKey: string): PaymentOfKey | null => {
-  const relativeKey = fileKey.slice(PROOFS_ROOT.length);
-  const [competitionId, paymentId, fileName, ...deeper] = relativeKey.split("/");
-  if (!competitionId || !paymentId || !fileName || deeper.length > 0) return null;
-  return isUuidShaped(fileName) ? { competitionId, paymentId } : null;
+  const [competitionId, paymentId] = fileKey.slice(PROOFS_ROOT.length).split("/");
+  if (!competitionId || !paymentId) return null;
+  const paymentPrefix = `${PROOFS_ROOT}${competitionId}/${paymentId}/`;
+  return isProofKeyShaped(fileKey, paymentPrefix) ? { competitionId, paymentId } : null;
 };
 
 const isPaymentOfCompetition = async (db: Database, payment: PaymentOfKey): Promise<boolean> => {
@@ -77,8 +77,8 @@ const isNamedByAProofRow = async (db: Database, fileKey: string): Promise<boolea
  * shape, or whose payment this database does not know under that competition, may belong to another
  * environment, so it is counted and left, and so is a file from before the start date. A file the
  * storage gives no time for is left. The rows are read right before each delete, and only for a
- * file old enough to delete. Each deleted key is logged. A failed delete is logged with the key and
- * skipped, and the next run tries it again.
+ * file old enough to delete. Each key is logged before its delete and again once the delete has
+ * finished. A failed delete is logged with the key and skipped, and the next run tries it again.
  */
 export const purgeUnsentPaymentProofs = async (
   db: Database,
@@ -108,6 +108,7 @@ export const purgeUnsentPaymentProofs = async (
       continue;
     }
     if (await isNamedByAProofRow(db, key)) continue;
+    logger.info("payment.proof.purge-deleting", { fileKey: key });
     try {
       await deleteObject(key);
       filesDeleted += 1;

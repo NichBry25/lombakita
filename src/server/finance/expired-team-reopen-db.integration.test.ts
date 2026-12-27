@@ -417,7 +417,7 @@ describe.skipIf(skipWithoutDatabase)("reopening a team whose payment lapsed", ()
         {
           paymentId: seed.paymentId,
           submittedByUserId: seed.captainUserId,
-          r2Key: `payment-proofs/${seed.competitionId}/${seed.paymentId}/bukti.jpg`,
+          r2Key: `payment-proofs/${seed.competitionId}/${seed.paymentId}/${randomUUID()}`,
           originalFileName: "bukti.jpg",
         },
         tx,

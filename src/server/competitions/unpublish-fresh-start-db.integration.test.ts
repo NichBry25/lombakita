@@ -317,7 +317,7 @@ const registerWithProof = async (
     {
       paymentId: payment!.id,
       submittedByUserId: candidateId,
-      r2Key: `payment-proofs/${seed.competitionId}/${payment!.id}/bukti.jpg`,
+      r2Key: `payment-proofs/${seed.competitionId}/${payment!.id}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,

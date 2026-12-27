@@ -11,6 +11,7 @@
 // A test that has to run at a moment other than the run's clock calls the service the route calls,
 // with the test transaction as its database and that moment as its clock.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -772,7 +773,7 @@ describe.skipIf(skipWithoutDatabase)("an individual registration is written in o
         {
           paymentId: payment!.id,
           submittedByUserId: candidate,
-          r2Key: `payment-proofs/${fixture.competitionId}/${payment!.id}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${payment!.id}/${randomUUID()}`,
           originalFileName: "bukti.jpg",
         },
         tx,

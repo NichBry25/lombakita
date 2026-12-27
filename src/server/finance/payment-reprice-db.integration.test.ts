@@ -8,6 +8,7 @@
 // the routes call, with the test transaction as the database and the named moment as the clock.
 // Every test runs inside a transaction that is always rolled back, so nothing it seeds survives it.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -447,15 +448,15 @@ const registerInMatematika = async (
   return { candidate, registrationId: registration.id, paymentId: payment!.id };
 };
 
-const proofKeyOf = (fixture: PricedCabang, registrant: Registrant, fileName: string): string =>
-  `payment-proofs/${fixture.competitionId}/${registrant.paymentId}/${fileName}`;
+const proofKeyOf = (fixture: PricedCabang, registrant: Registrant): string =>
+  `payment-proofs/${fixture.competitionId}/${registrant.paymentId}/${randomUUID()}`;
 
 const fileProof = (tx: Database, fixture: PricedCabang, registrant: Registrant) =>
   submitManualPaymentProof(
     {
       paymentId: registrant.paymentId,
       submittedByUserId: registrant.candidate.id,
-      r2Key: proofKeyOf(fixture, registrant, "bukti.jpg"),
+      r2Key: proofKeyOf(fixture, registrant),
       originalFileName: "bukti.jpg",
     },
     tx,
@@ -488,7 +489,7 @@ const reopenProof = (
     {
       proofId,
       submittedByUserId: registrant.candidate.id,
-      r2Key: proofKeyOf(fixture, registrant, fileName),
+      r2Key: proofKeyOf(fixture, registrant),
       originalFileName: fileName,
     },
     tx,
