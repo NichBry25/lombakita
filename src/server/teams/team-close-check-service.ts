@@ -15,6 +15,7 @@ import {
   type CompetitionStatus,
 } from "@/server/db/schema";
 import { enqueueTeamCancelledBelowMinimum, enqueueTeamJoinReminder } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   isPublishedAndNotCancelledOrDeleted,
@@ -300,12 +301,14 @@ const enqueueNoticesForTeamsCancelledAtClose = (settled: TeamsSettledAtClose): v
   );
 
   for (const notice of notices) {
-    enqueueTeamCancelledBelowMinimum(notice).catch((error: unknown) => {
-      logger.warn("team.cancelled_below_minimum.enqueue_failed", {
-        registrationId: notice.registrationId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
+    finishAfterResponse(
+      enqueueTeamCancelledBelowMinimum(notice).catch((error: unknown) => {
+        logger.warn("team.cancelled_below_minimum.enqueue_failed", {
+          registrationId: notice.registrationId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }),
+    );
   }
 };
 
@@ -392,17 +395,19 @@ export const remindCaptainsBeforeClose = async (now: Date, db: Database): Promis
 
   // The marker is already set, so a failed enqueue loses this reminder. It is logged.
   for (const row of marked) {
-    enqueueTeamJoinReminder({
-      teamId: row.teamId,
-      competitionId: row.competitionId,
-      closesAt: row.closesAt,
-      markedClose: row.markedClose,
-    }).catch((error: unknown) => {
-      logger.warn("team.join_reminder.enqueue_failed", {
+    finishAfterResponse(
+      enqueueTeamJoinReminder({
         teamId: row.teamId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
+        competitionId: row.competitionId,
+        closesAt: row.closesAt,
+        markedClose: row.markedClose,
+      }).catch((error: unknown) => {
+        logger.warn("team.join_reminder.enqueue_failed", {
+          teamId: row.teamId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }),
+    );
   }
 
   return marked.length;

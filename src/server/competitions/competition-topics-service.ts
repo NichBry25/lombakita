@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { getDb, type Database } from "@/server/db/client";
 import { competitionTopics, type CompetitionTopic } from "@/server/db/schema";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { assertNoPendingHostCheck } from "@/server/host-trust/host-check-drafts";
 import {
   assertCompetitionAccess,
@@ -125,14 +126,16 @@ export const setCompetitionTopicsForEditor = async (
   });
 
   if (competition.status === "published") {
-    enqueueCompetitionSearchSync({ competitionId: competition.id, action: "upsert" }).catch(
-      (error) => {
-        logger.error("competition.search-sync.enqueue-failed", {
-          competitionId: competition.id,
-          action: "upsert",
-          error: error instanceof Error ? error.message : String(error),
-        });
-      },
+    finishAfterResponse(
+      enqueueCompetitionSearchSync({ competitionId: competition.id, action: "upsert" }).catch(
+        (error) => {
+          logger.error("competition.search-sync.enqueue-failed", {
+            competitionId: competition.id,
+            action: "upsert",
+            error: error instanceof Error ? error.message : String(error),
+          });
+        },
+      ),
     );
   }
 

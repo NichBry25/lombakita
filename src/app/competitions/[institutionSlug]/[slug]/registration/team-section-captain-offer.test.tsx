@@ -2,7 +2,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { CompetitionTeamSection } from "./team-section";
 
 vi.mock("next/navigation", () => ({
@@ -35,33 +37,36 @@ const renderTeamAs = (
     offersCaptainRole?: boolean;
     captainOffer?: { id: string; toName: string } | null;
   },
+  language: AppLanguage = "id",
 ) =>
   render(
-    <UIPrimitivesProvider>
-      <CompetitionTeamSection
-        competitionId="comp-1"
-        competitionMode="team"
-        minTeamSize={2}
-        maxTeamSize={4}
-        registrationOpen
-        expectedUserId={viewerId}
-        initialTeam={{
-          id: "team-1",
-          name: "Tim Uji",
-          viewerIsCaptain: viewerId === CAPTAIN,
-          status: "submitted",
-        }}
-        initialMembers={membersSeenBy(viewerId)}
-        initialPendingInvitations={[]}
-        registrationWithheld={false}
-        cancellationClosedByPaymentProof={false}
-        isFreeCompetition
-        openInvitationCount={0}
-        registrationClosesAt={null}
-        registerAgainClosedByPaymentProof={false}
-        {...extra}
-      />
-    </UIPrimitivesProvider>,
+    <LanguageProvider language={language}>
+      <UIPrimitivesProvider>
+        <CompetitionTeamSection
+          competitionId="comp-1"
+          competitionMode="team"
+          minTeamSize={2}
+          maxTeamSize={4}
+          registrationOpen
+          expectedUserId={viewerId}
+          initialTeam={{
+            id: "team-1",
+            name: "Tim Uji",
+            viewerIsCaptain: viewerId === CAPTAIN,
+            status: "submitted",
+          }}
+          initialMembers={membersSeenBy(viewerId)}
+          initialPendingInvitations={[]}
+          registrationWithheld={false}
+          cancellationClosedByPaymentProof={false}
+          isFreeCompetition
+          openInvitationCount={0}
+          registrationClosesAt={null}
+          registerAgainClosedByPaymentProof={false}
+          {...extra}
+        />
+      </UIPrimitivesProvider>
+    </LanguageProvider>,
   );
 
 afterEach(() => {
@@ -99,6 +104,25 @@ describe("the captain's hand-over on the team section", () => {
     expect(url).toBe("/api/v1/teams/team-1/captain-offers");
     expect(init.body).toBe(JSON.stringify({ membershipId: "m-2" }));
   });
+
+  it.each([
+    ["id", /Serahkan peran kapten/, "Terlalu banyak permintaan. Coba lagi dalam beberapa menit."],
+    ["en", /captain role/i, "Too many requests. Try again in a few minutes."],
+  ] as const)(
+    "shows the sentence of a spent offer budget in %s",
+    async (language, offerButton, sentence) => {
+      const body = JSON.stringify({ error: { code: "rate_limited", message: "x" } });
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => new Response(body, { status: 429 })),
+      );
+      renderTeamAs(CAPTAIN, { offersCaptainRole: true }, language);
+
+      fireEvent.click(screen.getByRole("button", { name: offerButton }));
+
+      expect(await screen.findByText(sentence)).toBeTruthy();
+    },
+  );
 
   it("shows the pending offer with a way to take it back, and no second offer", () => {
     renderTeamAs(CAPTAIN, {

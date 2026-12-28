@@ -13,6 +13,7 @@ import {
   enqueueCompetitionCategoryCancelled,
   enqueueCompetitionSearchSync,
 } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competition-lifecycle";
 import {
@@ -300,20 +301,24 @@ export const cancelCompetitionForInsufficientParticipation = async (
     cancelledRegistrations: result.cancelledRegistrationCount,
   });
 
-  enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action: "upsert",
-      error: error instanceof Error ? error.message : String(error),
-    });
-  });
-  enqueueCompetitionCancelled({ competitionId, epoch: result.decisionAt.getTime() }).catch(
-    (error) => {
-      logger.warn("competition.cancelled.enqueue-failed", {
+  finishAfterResponse(
+    enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
+      logger.error("competition.search-sync.enqueue-failed", {
         competitionId,
+        action: "upsert",
         error: error instanceof Error ? error.message : String(error),
       });
-    },
+    }),
+  );
+  finishAfterResponse(
+    enqueueCompetitionCancelled({ competitionId, epoch: result.decisionAt.getTime() }).catch(
+      (error) => {
+        logger.warn("competition.cancelled.enqueue-failed", {
+          competitionId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      },
+    ),
   );
 
   return {
@@ -620,37 +625,43 @@ export const cancelCabangForInsufficientParticipation = async (
     competitionCancelled: result.competitionCancelled,
   });
 
-  enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action: "upsert",
-      error: error instanceof Error ? error.message : String(error),
-    });
-  });
+  finishAfterResponse(
+    enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
+      logger.error("competition.search-sync.enqueue-failed", {
+        competitionId,
+        action: "upsert",
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }),
+  );
   // A competition with one cabang is one competition to its participants, so its only cabang being
   // cancelled sends the competition notice and never the cabang one.
   if (result.isOnlyCabang) {
-    enqueueCompetitionCancelled({
-      competitionId,
-      epoch: result.decisionAt.getTime(),
-    }).catch((error) => {
-      logger.warn("competition.cancelled.enqueue-failed", {
+    finishAfterResponse(
+      enqueueCompetitionCancelled({
         competitionId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
+        epoch: result.decisionAt.getTime(),
+      }).catch((error) => {
+        logger.warn("competition.cancelled.enqueue-failed", {
+          competitionId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }),
+    );
   } else {
-    enqueueCompetitionCategoryCancelled({
-      competitionId,
-      categoryId,
-      epoch: result.decisionAt.getTime(),
-    }).catch((error) => {
-      logger.warn("competition.category_cancelled.enqueue-failed", {
+    finishAfterResponse(
+      enqueueCompetitionCategoryCancelled({
         competitionId,
         categoryId,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
+        epoch: result.decisionAt.getTime(),
+      }).catch((error) => {
+        logger.warn("competition.category_cancelled.enqueue-failed", {
+          competitionId,
+          categoryId,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }),
+    );
   }
 
   return {

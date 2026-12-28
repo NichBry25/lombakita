@@ -100,14 +100,15 @@ export const areSourceFieldsLockedByClaim = async (
 /**
  * True once staff decided a request to delete one contact of this repost. From then on the poster
  * may not put back what staff removed: contacts, images, every description, the guidebook link and
- * file and the prizes of each cabang are staff's to change. Read under the row lock the manual runner
- * holds, so a save cannot slip in beside the decision.
+ * file and the prizes of each cabang are staff's to change. A write reads it under the row lock the
+ * manual runner holds, so a save cannot slip in beside the decision. An upload grant reads it without
+ * the lock, because it writes nothing and the attach reads it again.
  */
 export const isLockedByContactRemoval = async (
-  tx: TransactionClient,
+  db: Pick<Database, "select">,
   competitionId: string,
 ): Promise<boolean> => {
-  const [decided] = await tx
+  const [decided] = await db
     .select({ id: repostTakedownRequests.id })
     .from(repostTakedownRequests)
     .where(
