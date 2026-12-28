@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 import {
-  AccessError,
   assertSessionMatchesExpectedUser,
   type AuthenticatedSession,
   toAccessDeniedResponse,
 } from "@/server/auth/access-core";
+import { assertExpectedUserNamed } from "@/server/auth/expected-user-named";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { findConnectedAppClientByKey } from "@/server/connected-apps/connected-app-clients";
 import { reportUnavailableConnectedApps } from "@/server/connected-apps/connected-app-grant-service";
@@ -15,17 +14,6 @@ type RouteContext = { params: Promise<{ appKey: string }> };
 
 const refuse = (code: string, status: number): NextResponse =>
   NextResponse.json({ error: { code } }, { status });
-
-// Unlike assertSessionMatchesExpectedUser, this refuses a request that names no account at all.
-const assertExpectedUserNamed = (request: Request): void => {
-  if (!request.headers.get(SESSION_USER_HEADER)) {
-    throw new AccessError(
-      "session_user_mismatch",
-      409,
-      "Session changed since this page was rendered — reload the page and try again",
-    );
-  }
-};
 
 export async function DELETE(request: Request, context: RouteContext) {
   let session: AuthenticatedSession;

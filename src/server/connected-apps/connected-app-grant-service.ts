@@ -111,6 +111,14 @@ export const findConnectedAppCode = async (rawCode: string) => {
   return code ?? null;
 };
 
+export const findConnectedAppGrant = async (grantId: string) => {
+  const [grant] = await getDb()
+    .select(grantColumns)
+    .from(connectedAppGrants)
+    .where(eq(connectedAppGrants.id, grantId));
+  return grant ?? null;
+};
+
 /** A token of the other kind is not found. */
 export const findConnectedAppToken = async (rawToken: string, kind: TokenKind) => {
   const tokenHash = hashVerificationToken(rawToken);

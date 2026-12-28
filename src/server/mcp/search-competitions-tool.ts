@@ -196,6 +196,7 @@ export const searchCompetitionsTool: McpTool<SearchInput> = {
   inputJsonSchema: z.toJSONSchema(inputSchema, { io: "input" }),
   outputSchema,
   isAnswerCopied: true,
+  requiredScope: null,
   async run(input) {
     const found = await searchOpenCompetitions(toListingFilters(input));
     const hasRepost = found.data.some((item) => item.channel === "repost");

@@ -328,6 +328,13 @@ export const CONNECTED_APP_CONSENT_LIMIT = {
   keyPrefix: "rl:connected-app-consent:",
 } as const;
 
+/** Calls of tools that need a person, keyed by the user id of that person. FAIL OPEN. */
+export const CONNECTED_APP_PERSON_LIMIT = {
+  limit: 60,
+  windowSeconds: 60,
+  keyPrefix: "rl:connected-app-person:",
+} as const;
+
 /** Token endpoint requests for one connected app grant, keyed by the grant id. FAIL OPEN. */
 export const CONNECTED_APP_GRANT_TOKEN_LIMIT = {
   limit: 60,

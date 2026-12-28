@@ -1,0 +1,852 @@
+// @vitest-environment node
+//
+// The tool that needs a person, through the POST of the MCP address against real rows. Every person
+// is connected through the allow route and the token endpoint, every repost is made through the
+// production routes, and the Redis client is a stand-in that keeps real counts and real texts.
+// Every test runs in a transaction that is rolled back.
+
+import { createHash } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import * as schema from "@/server/db/schema";
+import type { Database } from "@/server/db/client";
+import { skipWithoutDatabase } from "@/server/testing/database-url";
+
+const routeState = vi.hoisted(() => ({
+  transaction: null as Database | null,
+  actorUserId: null as string | null,
+  actorRole: "candidate" as string,
+  storedObjects: new Map<string, { sizeBytes: number; contentType: string | null }>(),
+  scheduled: [] as Array<() => unknown>,
+}));
+
+const { redisState, sentryCapture } = vi.hoisted(() => ({
+  redisState: { counts: new Map<string, number>(), texts: new Map<string, string>() },
+  sentryCapture: vi.fn(),
+}));
+
+vi.mock("@/server/async/enqueue", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
+  const spiedEnqueues = Object.fromEntries(
+    Object.keys(actual)
+      .filter((name) => name.startsWith("enqueue"))
+      .map((name) => [name, vi.fn(async () => ({}))]),
+  );
+  return { ...actual, ...spiedEnqueues };
+});
+
+vi.mock("@/server/storage/r2.client", () => ({
+  isR2Available: () => true,
+  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
+  readObjectHead: async () => new Uint8Array(16),
+  headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
+  deleteObject: async () => undefined,
+}));
+
+// after() needs the request scope of the framework.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: (task: () => unknown) => {
+    routeState.scheduled.push(task);
+  },
+}));
+
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return { ...actual, getDb: () => routeState.transaction ?? actual.getDb() };
+});
+
+vi.mock("@/config/env.server", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config/env.server")>();
+  return {
+    ...actual,
+    assertRuntimeEnv: vi.fn(),
+    serverEnv: { ...actual.serverEnv, redisUrl: "redis://stand-in" },
+  };
+});
+
+vi.mock("@/server/redis/client", () => ({
+  getRedisClient: () => ({
+    status: "ready",
+    incr: async (key: string) => {
+      const count = (redisState.counts.get(key) ?? 0) + 1;
+      redisState.counts.set(key, count);
+      return count;
+    },
+    expire: async () => 1,
+    ttl: async () => 60,
+    get: async (key: string) => redisState.texts.get(key) ?? null,
+    set: async (key: string, value: string) => {
+      redisState.texts.set(key, value);
+      return "OK";
+    },
+  }),
+}));
+
+// The session the person holds in the browser. Null when nobody is signed in.
+vi.mock("next-auth", () => ({
+  getServerSession: async () =>
+    routeState.actorUserId === null
+      ? null
+      : {
+          user: {
+            id: routeState.actorUserId,
+            role: routeState.actorRole,
+            verifiedRoles: [],
+            mfaStatus: "satisfied",
+            signedInAtMs: Date.now(),
+          },
+        },
+}));
+
+vi.mock("@/server/observability/report-unexpected-error", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/observability/report-unexpected-error")>()),
+  reportUnexpectedError: sentryCapture,
+  captureInSentryAfterResponse: (send: { capture: (sentry: unknown) => void }) =>
+    send.capture({ captureException: sentryCapture }),
+}));
+
+import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
+import { POST as staffAttachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
+import { POST as takedownStaffRepostRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
+import { DELETE as disconnectDELETE } from "@/app/api/v1/me/connected-apps/[appKey]/route";
+import { POST as allowPOST } from "@/app/api/v1/me/connected-apps/route";
+import { POST as mcpPOST } from "@/app/mcp/route";
+import { POST as tokenPOST } from "@/app/oauth/token/route";
+import { absoluteSiteUrl } from "@/config/site-url";
+import { logger } from "@/lib/logger";
+import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
+import { REGISTRATION_NOTES } from "@/server/mcp/repost-details-answer";
+import {
+  actAs,
+  attachPoster,
+  bindRouteState,
+  categoryRowsOf,
+  closeFixtureDatabase,
+  competitionRowOf,
+  createStaffRepostDraft,
+  freshLetters,
+  inRollback,
+  institutionSlugOf,
+  jsonRequest,
+  paramsOf,
+  publishStaffRepost,
+  publishedHosted,
+  publishedStaffRepost,
+  reply,
+  repostCabang,
+  repostFields,
+  seedUser,
+  stageStaff,
+  type Body,
+} from "@/server/testing/open-competition-fixtures";
+
+bindRouteState(routeState);
+afterAll(closeFixtureDatabase);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  routeState.actorUserId = null;
+  routeState.storedObjects.clear();
+  routeState.scheduled.length = 0;
+  redisState.counts.clear();
+  redisState.texts.clear();
+  vi.spyOn(logger, "info").mockImplementation(() => {});
+  vi.spyOn(logger, "warn").mockImplementation(() => {});
+  vi.spyOn(logger, "error").mockImplementation(() => {});
+});
+
+const CLIENT = CONNECTED_APP_CLIENTS[0]!;
+const VERIFIER = "v".repeat(43);
+const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
+// An address Claude calls from, so that the shared limit of one address does not stand in the way.
+const CLAUDE_ADDRESS = "160.79.104.1";
+const TOOL = "read_repost_details";
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const metadataUrl = () => absoluteSiteUrl("/.well-known/oauth-protected-resource/mcp");
+const sha256 = (text: string): string => createHash("sha256").update(text).digest("hex");
+
+type Person = { userId: string; accessToken: string };
+
+const allowRequest = (userId: string): Request => {
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id: CLIENT.clientId,
+    redirect_uri: CLIENT.redirectUri,
+    code_challenge: CHALLENGE,
+    code_challenge_method: "S256",
+    state: "state",
+  });
+  return new Request("http://localhost/api/v1/me/connected-apps", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-expected-user-id": userId },
+    body: JSON.stringify({ query: query.toString() }),
+  });
+};
+
+const exchange = (code: string): Promise<Response> => {
+  const params = {
+    grant_type: "authorization_code",
+    client_id: CLIENT.clientId,
+    code,
+    redirect_uri: CLIENT.redirectUri,
+    code_verifier: VERIFIER,
+  };
+  return tokenPOST(
+    new Request("http://localhost/oauth/token", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams(params).toString(),
+    }),
+  );
+};
+
+// A candidate who allowed the app, and the access token the app got for it.
+const connectPerson = async (tx: Database): Promise<Person> => {
+  const userId = await seedUser(tx, "person", "candidate");
+  actAs(userId, "candidate");
+  const allowed = await allowPOST(allowRequest(userId));
+  expect(allowed.status).toBe(200);
+  const { redirectTo } = (await allowed.json()) as { redirectTo: string };
+  const exchanged = await exchange(new URL(redirectTo).searchParams.get("code")!);
+  expect(exchanged.status).toBe(200);
+  const tokens = (await exchanged.json()) as { access_token: string };
+  routeState.actorUserId = null;
+  return { userId, accessToken: tokens.access_token };
+};
+
+const disconnect = async (userId: string): Promise<number> => {
+  actAs(userId, "candidate");
+  const response = await disconnectDELETE(
+    new Request(`http://localhost/api/v1/me/connected-apps/${CLIENT.key}`, {
+      method: "DELETE",
+      headers: { "x-expected-user-id": userId },
+    }),
+    { params: Promise.resolve({ appKey: CLIENT.key }) },
+  );
+  routeState.actorUserId = null;
+  return response.status;
+};
+
+const messageOf = (method: string, params: Body = {}): Body => {
+  const meta = {
+    "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+    "io.modelcontextprotocol/clientInfo": { name: "test", version: "1" },
+    "io.modelcontextprotocol/clientCapabilities": {},
+  };
+  return { jsonrpc: "2.0", id: 1, method, params: { ...params, _meta: meta } };
+};
+
+type Sent = { token?: string; address?: string };
+
+const headersOf = (method: string, toolName: string | null, sent: Sent) => ({
+  "content-type": "application/json",
+  accept: "application/json, text/event-stream",
+  "x-forwarded-for": sent.address ?? CLAUDE_ADDRESS,
+  "MCP-Protocol-Version": "2026-07-28",
+  "Mcp-Method": method,
+  ...(toolName === null ? {} : { "Mcp-Name": toolName }),
+  ...(sent.token === undefined ? {} : { authorization: `Bearer ${sent.token}` }),
+});
+
+const postCall = (name: string, input: Body, sent: Sent = {}): Promise<Response> =>
+  mcpPOST(
+    new Request("http://localhost/mcp", {
+      method: "POST",
+      headers: headersOf("tools/call", name, sent),
+      body: JSON.stringify(messageOf("tools/call", { name, arguments: input })),
+    }),
+  );
+
+type ToolReply = {
+  isError: boolean;
+  content: [{ type: "text"; text: string }];
+  structuredContent: Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+};
+
+const toolReplyOf = async (response: Response): Promise<ToolReply> => {
+  expect(response.status).toBe(200);
+  const body = (await response.json()) as { result: ToolReply };
+  return body.result;
+};
+
+type Repost = { competitionId: string; institutionSlug: string; slug: string };
+
+const repostOf = async (tx: Database, competitionId: string): Promise<Repost> => {
+  const institutionSlug = await institutionSlugOf(tx, competitionId);
+  const { slug } = await competitionRowOf(tx, competitionId);
+  return { competitionId, institutionSlug, slug };
+};
+
+// Fixed links, so that no random part of one can read as a phone number.
+const REGISTRATION_URL = "https://lomba.example/daftar/rencana";
+
+const plainRepostBody = (overrides: Body = {}): Body =>
+  repostFields(
+    {
+      categories: [repostCabang("Rencana Bisnis", { description: "Uraian cabang." })],
+      ...overrides,
+    },
+    { registrationUrl: REGISTRATION_URL },
+  );
+
+const publishedRepost = async (tx: Database, body: Body = plainRepostBody()): Promise<Repost> => {
+  const competitionId = await publishedStaffRepost(tx, body);
+  routeState.actorUserId = null;
+  return repostOf(tx, competitionId);
+};
+
+const inputOf = ({ institutionSlug, slug }: Repost): Body => ({ institutionSlug, slug });
+
+const readRepost = async (person: Person, repost: Repost): Promise<ToolReply> =>
+  toolReplyOf(await postCall(TOOL, inputOf(repost), { token: person.accessToken }));
+
+const errorCodeOf = (answer: ToolReply): string | undefined =>
+  answer.isError ? JSON.parse(answer.content[0].text).error.code : undefined;
+
+const callRowsOf = async (tx: Database, userId: string) =>
+  tx
+    .select({ tool: schema.connectedAppCalls.tool, outcome: schema.connectedAppCalls.outcome })
+    .from(schema.connectedAppCalls)
+    .innerJoin(
+      schema.connectedAppGrants,
+      eq(schema.connectedAppGrants.id, schema.connectedAppCalls.grantId),
+    )
+    .where(eq(schema.connectedAppGrants.userId, userId));
+
+const grantOf = async (tx: Database, userId: string) => {
+  const [grant] = await tx
+    .select()
+    .from(schema.connectedAppGrants)
+    .where(eq(schema.connectedAppGrants.userId, userId));
+  return grant!;
+};
+
+const loggedToolCalls = () =>
+  vi.mocked(logger.info).mock.calls.filter(([event]) => event === "mcp.tool_call");
+
+type Stage = "select" | "insert";
+
+// The test's transaction, with one kind of statement on one table failing as a lost database would.
+const failingOn = (tx: Database, stage: Stage, table: unknown): Database => {
+  const failure = () => {
+    throw new Error("The database did not answer");
+  };
+  return new Proxy(tx, {
+    get(target, property) {
+      const value = Reflect.get(target, property, target) as unknown;
+      if (property === "insert" && stage === "insert") {
+        return (written: unknown) =>
+          written === table ? failure() : target.insert(written as typeof schema.users);
+      }
+      if (property === "select" && stage === "select") {
+        return (columns: unknown) => {
+          const builder = (
+            target.select as (columns: unknown) => { from: (t: unknown) => unknown }
+          )(columns);
+          return { from: (read: unknown) => (read === table ? failure() : builder.from(read)) };
+        };
+      }
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+};
+
+// A call whose body is sent only after `whileOnItsWay` has run.
+const postCallWithLateBody = (
+  input: Body,
+  token: string,
+  whileOnItsWay: () => Promise<unknown>,
+): Promise<Response> => {
+  const text = JSON.stringify(messageOf("tools/call", { name: TOOL, arguments: input }));
+  const body = new ReadableStream<Uint8Array>(
+    {
+      async pull(controller) {
+        await whileOnItsWay();
+        controller.enqueue(new TextEncoder().encode(text));
+        controller.close();
+      },
+    },
+    { highWaterMark: 0 },
+  );
+  const init = {
+    method: "POST",
+    headers: headersOf("tools/call", TOOL, { token }),
+    body,
+    duplex: "half",
+  };
+  return mcpPOST(new Request("http://localhost/mcp", init));
+};
+
+const describeDb = describe.skipIf(skipWithoutDatabase);
+
+describeDb("who may call the tool that needs a person", () => {
+  it("a call without a token is asked to sign in, and reads and writes nothing", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const rowsBefore = await tx.select().from(schema.connectedAppCalls);
+
+      const response = await postCall(TOOL, inputOf(repost));
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toBe(
+        `Bearer scope="repost_details", resource_metadata="${metadataUrl()}"`,
+      );
+      expect(await response.text()).toBe("");
+      expect(await tx.select().from(schema.connectedAppCalls)).toEqual(rowsBefore);
+      expect(loggedToolCalls()).toEqual([]);
+    });
+  });
+
+  it("a person who disconnects is refused on the next call", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const person = await connectPerson(tx);
+      expect((await readRepost(person, repost)).isError).toBe(false);
+      expect(await disconnect(person.userId)).toBe(204);
+
+      const response = await postCall(TOOL, inputOf(repost), { token: person.accessToken });
+
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toContain('error="invalid_token"');
+      expect(await response.text()).toBe("");
+    });
+  });
+
+  it("a connection that ends while the body is on its way gets 401, no row and no repost", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const person = await connectPerson(tx);
+      let disconnected = 0;
+
+      const response = await postCallWithLateBody(inputOf(repost), person.accessToken, async () => {
+        disconnected = await disconnect(person.userId);
+      });
+
+      expect(disconnected).toBe(204);
+      expect(response.status).toBe(401);
+      expect(response.headers.get("www-authenticate")).toBe(
+        `Bearer error="invalid_token", scope="repost_details", ` +
+          `resource_metadata="${metadataUrl()}"`,
+      );
+      expect(await response.text()).toBe("");
+      expect(await callRowsOf(tx, person.userId)).toEqual([]);
+      expect(loggedToolCalls()).toEqual([]);
+    });
+  });
+
+  it("a grant that cannot be read again after the body gets 503 and no repost", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const person = await connectPerson(tx);
+
+      // The token is judged before the body, and the grant is read by itself only after it.
+      const response = await postCallWithLateBody(inputOf(repost), person.accessToken, async () => {
+        routeState.transaction = failingOn(tx, "select", schema.connectedAppGrants);
+      });
+      routeState.transaction = tx;
+
+      expect(response.status).toBe(503);
+      expect(await response.text()).toBe("");
+      expect(await callRowsOf(tx, person.userId)).toEqual([]);
+    });
+  });
+
+  it("a caller without a session cannot allow an app", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "nobody", "candidate");
+
+      const response = await allowPOST(allowRequest(userId));
+
+      expect(response.status).toBe(401);
+      const grants = await tx.select().from(schema.connectedAppGrants);
+      expect(grants.filter((grant) => grant.userId === userId)).toEqual([]);
+    });
+  });
+});
+
+describeDb("the call record", () => {
+  it("each call past the gate writes one row: answered, refused or failed", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const person = await connectPerson(tx);
+
+      expect((await readRepost(person, repost)).isError).toBe(false);
+      const unknown = { ...repost, slug: "tidak-ada" };
+      expect(errorCodeOf(await readRepost(person, unknown))).toBe("competition_not_found");
+      routeState.transaction = failingOn(tx, "select", schema.competitions);
+      const failed = await readRepost(person, repost);
+      routeState.transaction = tx;
+
+      expect(errorCodeOf(failed)).toBe("temporarily_unavailable");
+      const rows = await callRowsOf(tx, person.userId);
+      expect(rows.map((row) => row.outcome).sort()).toEqual(["answered", "failed", "refused"]);
+      expect(new Set(rows.map((row) => row.tool))).toEqual(new Set([TOOL]));
+    });
+  });
+
+  it("when the row cannot be written, nothing of the repost goes out", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const person = await connectPerson(tx);
+      routeState.transaction = failingOn(tx, "insert", schema.connectedAppCalls);
+
+      const answer = await readRepost(person, repost);
+      routeState.transaction = tx;
+
+      expect(errorCodeOf(answer)).toBe("temporarily_unavailable");
+      expect(answer.structuredContent).toBeUndefined();
+      expect(JSON.stringify(answer)).not.toContain("Uraian cabang");
+      expect(JSON.stringify(answer)).not.toContain(REGISTRATION_URL);
+      expect(loggedToolCalls().at(-1)![1]).toMatchObject({
+        tool: TOOL,
+        outcome: "temporarily_unavailable",
+      });
+    });
+  });
+
+  it("the open tools write no row, with a token or without", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const person = await connectPerson(tx);
+
+      await postCall("search_competitions", {}, { token: person.accessToken });
+      await postCall("read_competition", inputOf(repost), { token: person.accessToken });
+
+      expect(await callRowsOf(tx, person.userId)).toEqual([]);
+    });
+  });
+});
+
+describeDb("the limit for each person", () => {
+  it("the 61st call in a minute of one person is refused, and another person is answered", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const first = await connectPerson(tx);
+      const second = await connectPerson(tx);
+      redisState.counts.set(`rl:connected-app-person:${first.userId}`, 59);
+
+      const sixtieth = await readRepost(first, repost);
+      const refused = await readRepost(first, repost);
+      const other = await readRepost(second, repost);
+
+      expect(sixtieth.isError).toBe(false);
+      expect(errorCodeOf(refused)).toBe("rate_limited");
+      expect(other.isError).toBe(false);
+      const rows = await callRowsOf(tx, first.userId);
+      expect(rows.map((row) => row.outcome).sort()).toEqual(["answered", "refused"]);
+    });
+  });
+
+  it("sixty calls go through and the next one does not", async () => {
+    await inRollback(async (tx) => {
+      const person = await connectPerson(tx);
+      const nothing = { institutionSlug: "tidak-ada", slug: "tidak-ada" };
+      const codes: (string | undefined)[] = [];
+      for (let sent = 0; sent < 61; sent += 1) {
+        const response = await postCall(TOOL, nothing, { token: person.accessToken });
+        codes.push(errorCodeOf(await toolReplyOf(response)));
+      }
+
+      expect(codes.slice(0, 60)).toEqual(Array(60).fill("competition_not_found"));
+      expect(codes[60]).toBe("rate_limited");
+    });
+  });
+
+  it("a call the shared limit refuses is not counted for the person", async () => {
+    await inRollback(async (tx) => {
+      const person = await connectPerson(tx);
+      redisState.counts.set("rl:mcp-claude:shared", 3000);
+
+      const answer = await readRepost(person, {
+        competitionId: "",
+        institutionSlug: "tidak-ada",
+        slug: "tidak-ada",
+      });
+
+      expect(errorCodeOf(answer)).toBe("rate_limited");
+      expect(redisState.counts.has(`rl:connected-app-person:${person.userId}`)).toBe(false);
+    });
+  });
+});
+
+describeDb("what the tool gives", () => {
+  it("answers the description and registration link of a repost, field by field", async () => {
+    await inRollback(async (tx) => {
+      const body = plainRepostBody({
+        title: "Lomba Rencana Bisnis Contoh",
+        categories: [
+          repostCabang("Rencana Bisnis", {
+            description: "Tulis rencana bisnis.\nMaksimal sepuluh halaman.",
+          }),
+        ],
+      });
+      const repost = await publishedRepost(tx, body);
+      const person = await connectPerson(tx);
+
+      const answer = await readRepost(person, repost);
+
+      const [category] = await categoryRowsOf(tx, repost.competitionId);
+      const description = { listingText: "Tulis rencana bisnis.\nMaksimal sepuluh halaman." };
+      const path = `/competitions/${repost.institutionSlug}/${repost.slug}`;
+      expect(answer.structuredContent).toEqual({
+        url: absoluteSiteUrl(path),
+        institutionSlug: repost.institutionSlug,
+        slug: repost.slug,
+        title: { listingText: "Lomba Rencana Bisnis Contoh" },
+        description,
+        cabang: [
+          {
+            title: { listingText: "Rencana Bisnis" },
+            description,
+            registrationEndAt: category!.registrationEndAt!.toISOString(),
+            registrationEndHasTime: false,
+            registrationState: "open",
+            registrationUrl: { listingText: REGISTRATION_URL },
+            registrationNote: null,
+          },
+        ],
+      });
+      expect(JSON.parse(answer.content[0].text)).toEqual(answer.structuredContent);
+    });
+  });
+
+  it("makes each answer from the rows of that moment and keeps no copy of it", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const first = await connectPerson(tx);
+      const second = await connectPerson(tx);
+      const before = await readRepost(first, repost);
+      // Planted directly: a second read must see the row as it now stands.
+      await tx
+        .update(schema.competitionCategories)
+        .set({ description: "Uraian yang baru." })
+        .where(eq(schema.competitionCategories.competitionId, repost.competitionId));
+
+      const after = await readRepost(second, repost);
+
+      expect(before.structuredContent.description).toEqual({ listingText: "Uraian cabang." });
+      expect(after.structuredContent.description).toEqual({ listingText: "Uraian yang baru." });
+      expect([...redisState.texts.keys()]).toEqual([]);
+      expect(await callRowsOf(tx, first.userId)).toHaveLength(1);
+      expect(await callRowsOf(tx, second.userId)).toHaveLength(1);
+    });
+  });
+
+  it("a draft, a taken-down one, a hosted one and an unknown one are not found", async () => {
+    await inRollback(async (tx) => {
+      const draftId = await createStaffRepostDraft(tx, plainRepostBody());
+      const draft = await repostOf(tx, draftId);
+      const takenDown = await publishedRepost(tx);
+      await stageStaff(tx);
+      const takedown = await reply(
+        await takedownStaffRepostRoute(
+          jsonRequest("POST", { reason: "Lomba dibatalkan." }),
+          paramsOf(takenDown.competitionId),
+        ),
+      );
+      expect(takedown.status).toBe(200);
+      const hosted = await repostOf(tx, (await publishedHosted(tx)).competitionId);
+      const unknown = { ...takenDown, slug: "tidak-ada" };
+      const person = await connectPerson(tx);
+
+      for (const repost of [draft, takenDown, hosted, unknown]) {
+        expect(errorCodeOf(await readRepost(person, repost))).toBe("competition_not_found");
+      }
+    });
+  });
+
+  it("a cabang that closed or was cancelled gives no link, and an open one does", async () => {
+    await inRollback(async (tx) => {
+      const body = plainRepostBody({
+        categories: ["Buka", "Tutup", "Batal"].map((title) => repostCabang(title)),
+      });
+      const repost = await publishedRepost(tx, body);
+      const [, closed, cancelled] = await categoryRowsOf(tx, repost.competitionId);
+      const past = new Date(Date.now() - 2 * DAY_MS);
+      // Planted directly: no route publishes a repost that has already closed or been cancelled.
+      await tx
+        .update(schema.competitionCategories)
+        .set({ registrationEndAt: past })
+        .where(eq(schema.competitionCategories.id, closed!.id));
+      await tx
+        .update(schema.competitionCategories)
+        .set({
+          minimumParticipantEntries: 1,
+          cancelledAt: new Date(Date.now() + 40 * DAY_MS),
+          cancellationReason: "insufficient_participants",
+        })
+        .where(eq(schema.competitionCategories.id, cancelled!.id));
+      const person = await connectPerson(tx);
+
+      const answer = await readRepost(person, repost);
+
+      const linkOf = (cabang: Body) => [
+        (cabang.title as { listingText: string }).listingText,
+        cabang.registrationState,
+        cabang.registrationUrl,
+        cabang.registrationNote,
+      ];
+      expect(answer.structuredContent.cabang.map(linkOf)).toEqual([
+        ["Buka", "open", { listingText: REGISTRATION_URL }, null],
+        ["Tutup", "closed", null, REGISTRATION_NOTES.closed],
+        ["Batal", "closed", null, REGISTRATION_NOTES.closed],
+      ]);
+    });
+  });
+
+  it("once the lomba itself has closed, no cabang gives a link", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      // Planted directly: no route publishes a repost that has already closed.
+      await tx
+        .update(schema.competitions)
+        .set({ registrationEndAt: new Date(Date.now() - DAY_MS) })
+        .where(eq(schema.competitions.id, repost.competitionId));
+      const person = await connectPerson(tx);
+
+      const answer = await readRepost(person, repost);
+
+      expect(answer.structuredContent.cabang[0]).toMatchObject({
+        registrationState: "closed",
+        registrationUrl: null,
+        registrationNote: REGISTRATION_NOTES.closed,
+      });
+      expect(JSON.stringify(answer)).not.toContain(REGISTRATION_URL);
+    });
+  });
+
+  it("a planted contact never reaches the answer", async () => {
+    await inRollback(async (tx) => {
+      const part = freshLetters();
+      const planted = {
+        phone: "0812-3456-7801",
+        email: `panitia.${part}@contoh.co.id`,
+        whatsApp: "https://wa.me/6281234567802",
+        chatHost: `https://chat.whatsapp.com/${part}`,
+        encodedPhone: "https://formulir.example/daftar?nomor=%2B62%20812-3456-7803",
+        contactName: `Kontak ${part}`,
+        contactPhone: "081234567804",
+        organizerSite: `https://situs.example/${part}`,
+        originalPost: `https://instagram.com/p/${part}`,
+        guidebook: `https://panduan.example/${part}`,
+        sourceAccount: `@akun${part}`,
+      };
+      const cabang = (title: string, contact: string, registrationUrl: string) =>
+        repostCabang(title, {
+          description: `Uraian ${title}. Hubungi ${contact} untuk tanya.`,
+          registrationUrl,
+          guidebookUrl: planted.guidebook,
+        });
+      const body = repostFields({
+        organizerWebsiteUrl: planted.organizerSite,
+        originalPostUrl: planted.originalPost,
+        sourceAccount: planted.sourceAccount,
+        contacts: [{ name: planted.contactName, phone: planted.contactPhone, roleLabel: "Ketua" }],
+        categories: [
+          cabang("Satu", planted.phone, planted.whatsApp),
+          cabang("Dua", planted.email, planted.encodedPhone),
+          cabang("Tiga", planted.whatsApp, planted.chatHost),
+        ],
+      });
+      const competitionId = await createStaffRepostDraft(tx, body);
+      const posterKey = await attachPoster(competitionId, {
+        upload: staffImageUploadRoute,
+        attach: staffAttachImageRoute,
+      });
+      await publishStaffRepost(competitionId);
+      routeState.actorUserId = null;
+      const repost = await repostOf(tx, competitionId);
+      const person = await connectPerson(tx);
+
+      const answer = await readRepost(person, repost);
+
+      expect(answer.isError, answer.content[0].text).toBe(false);
+      const text = JSON.stringify(answer);
+      const absent = [
+        ...Object.values(planted),
+        "3456-7801",
+        "34567802",
+        "3456-7803",
+        "81234567804",
+        "wa.me",
+        "whatsapp.com",
+        posterKey,
+      ];
+      for (const value of absent) expect(text).not.toContain(value);
+      for (const cabangAnswer of answer.structuredContent.cabang) {
+        expect(cabangAnswer.registrationUrl).toBeNull();
+        expect(cabangAnswer.registrationNote).toBe(REGISTRATION_NOTES.contactOnly);
+        expect(cabangAnswer.description.listingText).toContain("Uraian");
+      }
+    });
+  });
+});
+
+describeDb("the open messages and the token", () => {
+  it("tools/list, search_competitions and read_competition answer the same with a token", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const person = await connectPerson(tx);
+      const listRequest = (sent: Sent) =>
+        new Request("http://localhost/mcp", {
+          method: "POST",
+          headers: headersOf("tools/list", null, sent),
+          body: JSON.stringify(messageOf("tools/list")),
+        });
+      const answersOf = async (sent: Sent) => {
+        const listed = await mcpPOST(listRequest(sent));
+        const searched = await postCall(
+          "search_competitions",
+          { institutionSlug: repost.institutionSlug },
+          sent,
+        );
+        const read = await postCall("read_competition", inputOf(repost), sent);
+        const responses = [listed, searched, read];
+        return Promise.all(
+          responses.map(async (response) => ({
+            status: response.status,
+            body: await response.text(),
+          })),
+        );
+      };
+
+      const without = await answersOf({});
+      redisState.texts.clear();
+      const withToken = await answersOf({ token: person.accessToken });
+
+      expect(withToken).toEqual(without);
+      expect(without.map((answer) => answer.status)).toEqual([200, 200, 200]);
+      expect(without[0]!.body).toContain(TOOL);
+    });
+  });
+
+  it("neither the access token nor its hash reaches a log line or Sentry", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const person = await connectPerson(tx);
+      const grant = await grantOf(tx, person.userId);
+
+      await readRepost(person, repost);
+      routeState.transaction = failingOn(tx, "select", schema.competitions);
+      await readRepost(person, repost);
+      routeState.transaction = failingOn(tx, "insert", schema.connectedAppCalls);
+      await readRepost(person, repost);
+      routeState.transaction = tx;
+
+      const written = [logger.info, logger.warn, logger.error].flatMap(
+        (log) => vi.mocked(log).mock.calls,
+      );
+      const reported = sentryCapture.mock.calls
+        .flat()
+        .map((entry) => (entry instanceof Error ? `${entry.message} ${entry.stack}` : entry));
+      const everything = JSON.stringify([written, reported]);
+      expect(grant.userId).toBe(person.userId);
+      expect(sentryCapture).toHaveBeenCalled();
+      expect(everything).not.toContain(person.accessToken);
+      expect(everything).not.toContain(sha256(person.accessToken));
+    });
+  });
+});

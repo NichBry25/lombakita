@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
-import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 import {
-  AccessError,
   assertSessionMatchesExpectedUser,
   type AuthenticatedSession,
   toAccessDeniedResponse,
 } from "@/server/auth/access-core";
+import { assertExpectedUserNamed } from "@/server/auth/expected-user-named";
 import { CONNECTED_APP_CONSENT_LIMIT } from "@/server/auth/rate-limit-constants";
 import { checkOptionalBound, rateLimitedResponse } from "@/server/auth/rate-limit-response";
 import { requireSessionRole } from "@/server/auth/session";
@@ -22,17 +21,6 @@ import {
 
 const refuse = (code: string, status: number): NextResponse =>
   NextResponse.json({ error: { code } }, { status, headers: { "Cache-Control": "no-store" } });
-
-// Unlike assertSessionMatchesExpectedUser, this refuses a request that names no account at all.
-const assertExpectedUserNamed = (request: Request): void => {
-  if (!request.headers.get(SESSION_USER_HEADER)) {
-    throw new AccessError(
-      "session_user_mismatch",
-      409,
-      "Session changed since this page was rendered — reload the page and try again",
-    );
-  }
-};
 
 // Null for a body that holds no request this site accepts.
 const readAcceptedRequest = async (request: Request): Promise<AuthorizeRequest | null> => {
