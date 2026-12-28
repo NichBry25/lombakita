@@ -19,14 +19,16 @@ import type { RepostEditor } from "@/server/reposts/repost-access";
 import { invalidRepostValue, RepostError, withRefusalReason } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
-  assertAccountMayActOnReposts,
   fieldLockedError,
   isLockedByContactRemoval,
   MANUAL_REPOST_AUDIT_ACTIONS,
   runManualRepostMutation,
   writeManualAuditRow,
 } from "@/server/reposts/repost-manual-mutation";
-import { editorOfReadingActor } from "@/server/reposts/repost-reading-access";
+import {
+  assertActorFamilyMayReadRepost,
+  editorOfReadingActor,
+} from "@/server/reposts/repost-reading-access";
 import {
   assertRepostNotTakenDown,
   REPOST_AUDIT_EVENTS,
@@ -193,7 +195,7 @@ const assertMayUploadTo = async (
   const repost = await loadRepost(db, competitionId);
   if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
-  if (actor.kind === "poster") await assertAccountMayActOnReposts(actor.editor.userId, db);
+  await assertActorFamilyMayReadRepost(actor, repost, db);
   assertRepostNotTakenDown(repost);
 };
 
