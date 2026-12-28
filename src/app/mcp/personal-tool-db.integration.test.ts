@@ -117,6 +117,7 @@ import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
+import { mcpHandler } from "@/server/mcp/mcp-http";
 import { REGISTRATION_NOTES } from "@/server/mcp/repost-details-answer";
 import {
   actAs,
@@ -733,6 +734,16 @@ describeDb("what the tool gives", () => {
         originalPost: `https://instagram.com/p/${part}`,
         guidebook: `https://panduan.example/${part}`,
         sourceAccount: `@akun${part}`,
+        foreignNumber: "+65 9123 4509",
+        markedNumber: "0812|3456|7805",
+        keycapNumber: "081234567806".replace(/\d/g, "$&\uFE0F\u20E3"),
+        splitNumber: ["0812", "3456", "7807"].join("\u2064"),
+        plusLink: "https://formulir.example/daftar?cp=0812+3456+7808",
+        twiceEncodedLink: "https://formulir.example/daftar?wa=%25308123456810",
+        foreignLink: "https://formulir.example/daftar?cp=%2B6591234511",
+        nestedHostLink: "https://l.instagram.com/?u=https%3A%2F%2Fwa.link%2Fabc123",
+        chatLink: `https://t.me/${part}`,
+        emailLink: "https://formulir.example/daftar?email=panitia%40x.example",
       };
       const cabang = (title: string, contact: string, registrationUrl: string) =>
         repostCabang(title, {
@@ -749,6 +760,12 @@ describeDb("what the tool gives", () => {
           cabang("Satu", planted.phone, planted.whatsApp),
           cabang("Dua", planted.email, planted.encodedPhone),
           cabang("Tiga", planted.whatsApp, planted.chatHost),
+          cabang("Empat", planted.foreignNumber, planted.plusLink),
+          cabang("Lima", planted.markedNumber, planted.twiceEncodedLink),
+          cabang("Enam", planted.keycapNumber, planted.foreignLink),
+          cabang("Tujuh", planted.splitNumber, planted.nestedHostLink),
+          cabang("Delapan", planted.foreignNumber, planted.chatLink),
+          cabang("Sembilan", planted.markedNumber, planted.emailLink),
         ],
       });
       const competitionId = await createStaffRepostDraft(tx, body);
@@ -771,6 +788,16 @@ describeDb("what the tool gives", () => {
         "34567802",
         "3456-7803",
         "81234567804",
+        "9123 4509",
+        "3456|7805",
+        "081234567806",
+        "081234567807",
+        "3456+7808",
+        "8123456810",
+        "6591234511",
+        "wa.link",
+        "t.me/",
+        "panitia%40",
         "wa.me",
         "whatsapp.com",
         posterKey,
@@ -820,6 +847,28 @@ describeDb("the open messages and the token", () => {
       expect(withToken).toEqual(without);
       expect(without.map((answer) => answer.status)).toEqual([200, 200, 200]);
       expect(without[0]!.body).toContain(TOOL);
+    });
+  });
+
+  it("the library is handed the grant and the user, and neither the token nor its hash", async () => {
+    await inRollback(async (tx) => {
+      const repost = await publishedRepost(tx);
+      const person = await connectPerson(tx);
+      const grant = await grantOf(tx, person.userId);
+      const handled = vi.spyOn(mcpHandler, "fetch");
+
+      expect((await readRepost(person, repost)).isError).toBe(false);
+
+      const { authInfo } = handled.mock.calls[0]![1]!;
+      expect(authInfo).toEqual({
+        token: "",
+        clientId: "",
+        scopes: [],
+        extra: { grantId: grant.id, userId: person.userId },
+      });
+      const handedOn = JSON.stringify(authInfo);
+      expect(handedOn).not.toContain(person.accessToken);
+      expect(handedOn).not.toContain(sha256(person.accessToken));
     });
   });
 

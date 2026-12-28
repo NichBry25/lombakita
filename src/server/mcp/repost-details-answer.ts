@@ -4,12 +4,9 @@ assertServerOnly("server/mcp/repost-details-answer");
 
 import { isRegistrationOpenIn } from "@/app/competitions/[institutionSlug]/[slug]/repost-shared-values";
 import { absoluteSiteUrl } from "@/config/site-url";
-import {
-  holdsLinkOrPhoneNumber,
-  withoutLinksAndPhoneNumbers,
-} from "@/lib/reposts/repost-prize-text";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import { type ListingText, toListingText } from "@/server/mcp/competition-answers";
+import { isContactLink, withoutContactsKeepingLines } from "@/server/mcp/repost-contact-check";
 import type { PublicRepostDetail, RepostCabangView } from "@/server/reposts/repost-public-read";
 
 // What the tool for a connected account says of a repost. Never a contact, a guidebook, an organizer
@@ -20,42 +17,6 @@ export const REGISTRATION_NOTES = {
   noLink: "The page of this repost holds no registration link.",
   contactOnly: "The registration goes through a contact that only the page shows.",
 } as const;
-
-// A link to one of these, or to a host under one, is a way to write to a person.
-const CONTACT_LINK_HOSTS = ["wa.me", "whatsapp.com", "wa.link"];
-
-const isContactHost = (hostname: string): boolean => {
-  const host = hostname.replace(/\.+$/, "");
-  return CONTACT_LINK_HOSTS.some((domain) => host === domain || host.endsWith(`.${domain}`));
-};
-
-// Every run of percent escapes is read as the text it stands for. It never throws.
-const decodedTextOf = (link: string): string =>
-  link.replace(/(?:%[0-9a-f]{2})+/gi, (escapes) =>
-    Buffer.from(escapes.replaceAll("%", ""), "hex").toString("utf8"),
-  );
-
-// With its letters taken out, the only thing the shared check can still find in a link is a phone
-// number.
-const holdsPhoneNumber = (text: string): boolean =>
-  holdsLinkOrPhoneNumber(text.replace(/\p{L}+/gu, "|"));
-
-const isContactLink = (link: string): boolean => {
-  if (!URL.canParse(link)) return true;
-  const { protocol, hostname } = new URL(link);
-  if (protocol !== "http:" && protocol !== "https:") return true;
-  if (isContactHost(hostname)) return true;
-  return holdsPhoneNumber(decodedTextOf(link));
-};
-
-// Line by line, so that line breaks stay. A contact written over two lines is found only in the
-// whole text, which then loses its line breaks.
-const withoutContactsKeepingLines = (text: string): string => {
-  const cleanedLines = text.split(/\r?\n/).map(withoutLinksAndPhoneNumbers);
-  const joinedText = cleanedLines.join("\n");
-  if (!holdsLinkOrPhoneNumber(joinedText)) return joinedText;
-  return withoutLinksAndPhoneNumbers(joinedText);
-};
 
 const toDescriptionText = (description: string | null): ListingText | null => {
   if (description === null) return null;

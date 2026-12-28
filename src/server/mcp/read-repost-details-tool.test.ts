@@ -2,18 +2,26 @@
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { getPublicCompetitionDetail, getPublicRepostDetail, recordConnectedAppCall } = vi.hoisted(
-  () => ({
+const { getPublicCompetitionDetail, getPublicRepostDetail, recordConnectedAppCall, limitState } =
+  vi.hoisted(() => ({
     getPublicCompetitionDetail: vi.fn(),
     getPublicRepostDetail: vi.fn(),
     recordConnectedAppCall: vi.fn(async () => true),
-  }),
-);
+    // The start of the key of the one limit that refuses. Null when every limit permits.
+    limitState: { refusedKeyPrefix: null as string | null },
+  }));
 
 vi.mock("@/config/env.server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/config/env.server")>();
   return { ...actual, serverEnv: { ...actual.serverEnv, redisUrl: undefined } };
 });
+vi.mock("@/server/redis/rate-limit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/redis/rate-limit")>()),
+  checkFixedWindowLimit: async ({ key }: { key: string }) => ({
+    allowed: limitState.refusedKeyPrefix === null || !key.startsWith(limitState.refusedKeyPrefix),
+    retryAfterSeconds: 30,
+  }),
+}));
 vi.mock("@/server/competitions/competition-public-service", () => ({ getPublicCompetitionDetail }));
 vi.mock("@/server/reposts/repost-public-read", () => ({ getPublicRepostDetail }));
 vi.mock("@/server/connected-apps/connected-app-call-record", () => ({ recordConnectedAppCall }));
@@ -23,6 +31,7 @@ vi.mock("@/server/observability/report-unexpected-error", async (importOriginal)
 }));
 
 import { logger } from "@/lib/logger";
+import { CONNECTED_APP_PERSON_LIMIT } from "@/server/auth/rate-limit-constants";
 import { MCP_TOOLS } from "@/server/mcp/mcp-tools";
 import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { runToolCall } from "@/server/mcp/run-tool-call";
@@ -37,6 +46,7 @@ const codeOf = async (result: ReturnType<typeof runToolCall>): Promise<string> =
 
 beforeEach(() => {
   vi.clearAllMocks();
+  limitState.refusedKeyPrefix = null;
   vi.spyOn(logger, "info").mockImplementation(() => {});
 });
 
@@ -65,6 +75,15 @@ describe("read_repost_details", () => {
     expect(await codeOf(runToolCall("read_repost_details", INPUT, "203.0.113.70"))).toBe(
       "temporarily_unavailable",
     );
+    expect(getPublicCompetitionDetail).not.toHaveBeenCalled();
+  });
+
+  it("reads nothing for a person whose limit is spent", async () => {
+    limitState.refusedKeyPrefix = CONNECTED_APP_PERSON_LIMIT.keyPrefix;
+
+    const code = await codeOf(runToolCall("read_repost_details", INPUT, "203.0.113.70", PERSON));
+
+    expect(code).toBe("rate_limited");
     expect(getPublicCompetitionDetail).not.toHaveBeenCalled();
   });
 
