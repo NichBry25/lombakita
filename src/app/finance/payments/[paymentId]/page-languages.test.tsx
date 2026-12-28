@@ -324,3 +324,18 @@ describe("a change of the language while the proof is asked for", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("a deleted institution on one payment dispute", () => {
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("is named beside its address in %s", async (language, shownName) => {
+    mocks.loadDisputePaymentDetail.mockResolvedValue(
+      detailOf({ institutionName: "Institusi dihapus" }),
+    );
+
+    const markup = await drawnPage(language);
+
+    expect(markup).toContain(`<dd>${shownName}<p class="record-meta">acme</p></dd>`);
+  });
+});

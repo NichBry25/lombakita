@@ -12,6 +12,7 @@ import { loadDisputePayments } from "@/server/finance/dispute-view";
 import { LocalDate } from "@/components/ui/local-date";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { PAYMENT_DISPUTE_WORDS } from "@/lib/language/words/payment-dispute-words";
@@ -67,7 +68,7 @@ export default async function FinanceDisputePaymentsPage() {
       competition: payment.competitionTitle,
       institution: (
         <>
-          {payment.institutionName}
+          {shownStoredText(payment.institutionName, language)}
           <span className="ui-table-sub data-text">{payment.institutionSlug}</span>
         </>
       ),

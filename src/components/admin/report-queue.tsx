@@ -29,6 +29,7 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { competitionReportReasonLabelsOf } from "@/lib/competitions/competition-freeze-copy";
 import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { competitionGuidelinesIn } from "@/lib/competitions/competition-guidelines";
@@ -263,7 +264,9 @@ const reportPairRowsOf = (report: ReportQueueReport, language: AppLanguage) => {
     ...(report.reporterEmail === null
       ? []
       : [{ label: labels.reporter, value: report.reporterEmail }]),
-    ...(report.note === null ? [] : [{ label: labels.note, value: report.note }]),
+    ...(report.note === null
+      ? []
+      : [{ label: labels.note, value: shownStoredText(report.note, language) }]),
   ];
 };
 
@@ -285,7 +288,8 @@ function ReportPairRows({ reports }: { reports: ReportQueueReport[] }) {
 
 const newReportMetaOf = (group: ReportQueueGroup, language: AppLanguage): string => {
   const reportCount = reportWordsIn(language).reportCount(group.reports.length);
-  return `${group.institutionDisplayName} \u00B7 ${reportCount}`;
+  const institutionName = shownStoredText(group.institutionDisplayName, language);
+  return `${institutionName} \u00B7 ${reportCount}`;
 };
 
 function ReportList({ reports }: { reports: ReportQueueReport[] }) {
@@ -307,7 +311,7 @@ function ReportList({ reports }: { reports: ReportQueueReport[] }) {
             {report.reporterEmail === null ? null : (
               <p className="muted-copy">{words.reporterLine(report.reporterEmail)}</p>
             )}
-            {report.note === null ? null : <p>{report.note}</p>}
+            {report.note === null ? null : <p>{shownStoredText(report.note, language)}</p>}
           </li>
         ))}
       </ul>
@@ -541,7 +545,9 @@ function ReportGroupCard({
       title={group.title}
       titleHref={titleHrefOf(group, language)}
       meta={
-        group.reports.length === 0 ? group.institutionDisplayName : newReportMetaOf(group, language)
+        group.reports.length === 0
+          ? shownStoredText(group.institutionDisplayName, language)
+          : newReportMetaOf(group, language)
       }
       headerAside={group.reports.length === 0 ? null : <ReportPairRows reports={group.reports} />}
       main={hasReportGroupMain(group) ? <ReportGroupMain group={group} /> : null}
@@ -606,8 +612,9 @@ function FrozenCompetitionActions({
 }
 
 const frozenMetaOf = (item: ReportQueueFrozen, language: AppLanguage): string => {
-  if (item.frozenWithFraudOf === null) return item.institutionDisplayName;
-  return `${item.institutionDisplayName} · ${reportWordsIn(language).frozenAutomatically}`;
+  const institutionName = shownStoredText(item.institutionDisplayName, language);
+  if (item.frozenWithFraudOf === null) return institutionName;
+  return `${institutionName} · ${reportWordsIn(language).frozenAutomatically}`;
 };
 
 function FrozenCompetitionCard({

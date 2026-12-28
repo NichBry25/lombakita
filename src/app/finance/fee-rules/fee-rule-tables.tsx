@@ -15,6 +15,7 @@ import { PageSection } from "@/components/ui/card";
 import { TablePagingFooter, usePagedRows } from "@/components/dashboard/table-parts";
 import { Table, type TableColumn, type TableRowData } from "@/components/ui/table";
 import { formatFeeRuleStartShort } from "@/lib/finance/fee-rule-start";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { FEE_RULE_WORDS } from "@/lib/language/words/fee-rule-words";
@@ -102,11 +103,11 @@ const missingGlobalRowOf = (language: AppLanguage): TableRowData => ({
   },
 });
 
-const scopeCellOf = (rule: FeeRuleRow): ReactNode => {
+const scopeCellOf = (rule: FeeRuleRow, language: AppLanguage): ReactNode => {
   if (rule.isGlobal || rule.institutionName === null) return rule.scope;
   return (
     <>
-      {rule.institutionName}
+      {shownStoredText(rule.institutionName, language)}
       <span className="ui-table-sub data-text fee-rule-scope-slug">{rule.scope}</span>
     </>
   );
@@ -153,7 +154,7 @@ const feeRuleStartCellOf = (start: string, language: AppLanguage): ReactNode => 
 const toTableRow = (rule: FeeRuleRow, language: AppLanguage): TableRowData => ({
   key: rule.id,
   cells: {
-    scope: scopeCellOf(rule),
+    scope: scopeCellOf(rule, language),
     rate: formatBasisPoints(rule.basisPoints, language),
     flatAmount: formatMinorUnits(rule.flatAmount, rule.currency, language),
     minimum:

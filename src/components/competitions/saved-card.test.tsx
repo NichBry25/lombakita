@@ -130,3 +130,25 @@ describe("the saved card in each language", () => {
     expect(html).not.toContain("/en/");
   });
 });
+
+describe("the saved card of a deleted institution", () => {
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("names the organizer in %s", (language, shownName) => {
+    const html = renderToStaticMarkup(
+      <LanguageProvider language={language}>
+        <ul>
+          <SavedCard
+            item={itemOf({ institutionName: "Institusi dihapus" })}
+            logoUrl={null}
+            now={NOW}
+            language={language}
+          />
+        </ul>
+      </LanguageProvider>,
+    );
+
+    expect(html).toContain(`<span class="record-meta">${shownName}</span>`);
+  });
+});

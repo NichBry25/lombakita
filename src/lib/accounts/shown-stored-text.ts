@@ -1,0 +1,15 @@
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { DELETED_ACCOUNT_WORDS } from "@/lib/language/words/deleted-account-words";
+
+/**
+ * A stored value as a page shows it. Only a value that is wholly one of the texts a deletion writes
+ * changes.
+ */
+export const shownStoredText = (storedText: string, language: AppLanguage): string => {
+  const storedWords = DELETED_ACCOUNT_WORDS.id;
+  const keys = Object.keys(storedWords) as (keyof typeof storedWords)[];
+  const key = keys.find((candidate) => storedWords[candidate] === storedText);
+  if (key === undefined) return storedText;
+  return wordsIn(DELETED_ACCOUNT_WORDS, language)[key];
+};

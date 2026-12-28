@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StarRating, formatStars } from "@/components/ui";
-import { shownAccountName } from "@/lib/accounts/shown-account-name";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
@@ -30,7 +30,7 @@ const writerNameOf = (
   language: AppLanguage,
 ): string => {
   if (storedName === null) return words.reviewWriterWithoutName;
-  return shownAccountName(storedName, language);
+  return shownStoredText(storedName, language);
 };
 
 /** One review: its stars, its writer, its text and its upvote. */

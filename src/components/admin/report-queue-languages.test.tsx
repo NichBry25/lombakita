@@ -779,3 +779,54 @@ describe("a refusal that any route can send, on a decision", () => {
     );
   });
 });
+
+describe("what a deletion wrote, on the report queue", () => {
+  it.each([
+    [
+      "id",
+      "Institusi dihapus · 1 laporan",
+      "Institusi dihapus",
+      "Institusi dihapus · Dibekukan otomatis",
+      "[dihapus]",
+    ],
+    [
+      "en",
+      "Deleted institution · 1 report",
+      "Deleted institution",
+      "Deleted institution · Frozen automatically",
+      "[deleted]",
+    ],
+  ] as const)(
+    "shows the deleted institution and the replaced note in %s",
+    async (language, newMeta, plainMeta, fraudMeta, replacedText) => {
+      const institutionDisplayName = "Institusi dihapus";
+      const replaced = report({ note: "[dihapus]" });
+      await showQueue(language, {
+        groups: [
+          groupFixture({ institutionDisplayName, reports: [replaced] }),
+          groupFixture({
+            competitionId: "comp_c",
+            title: "Lomba Tari",
+            institutionDisplayName,
+            reports: [],
+          }),
+        ],
+        frozen: [
+          frozenFixture({
+            institutionDisplayName,
+            frozenWithFraudOf: { competitionId: "comp_z", title: "Lomba Lama" },
+            reports: [report({ id: "rep_3", note: "[dihapus]" })],
+          }),
+        ],
+      });
+
+      const reported = cardOf("Lomba Esai");
+      expect(within(reported).getByText(newMeta)).toBeTruthy();
+      expect(within(reported).getByText(replacedText)).toBeTruthy();
+      expect(within(cardOf("Lomba Tari")).getByText(plainMeta)).toBeTruthy();
+      const frozen = cardOf("Lomba Puisi");
+      expect(within(frozen).getByText(fraudMeta)).toBeTruthy();
+      expect(within(frozen).getByText(replacedText)).toBeTruthy();
+    },
+  );
+});

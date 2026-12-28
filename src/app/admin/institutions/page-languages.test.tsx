@@ -770,3 +770,88 @@ describe("a refusal that any route can send, on a rename", () => {
     );
   });
 });
+
+describe("a deleted institution and account on the list of institutions", () => {
+  const deletedRow = () => rowFixture({ displayName: "Institusi dihapus" });
+
+  it.each([
+    ["id", "Institusi dihapus", "Buka institusi", "Ubah nama", "Aksi lainnya untuk"],
+    ["en", "Deleted institution", "Open institution", "Change the name of", "More actions for"],
+  ] as const)(
+    "names the row and its controls in %s",
+    async (language, shownName, openLead, renameLead, moreLead) => {
+      await showRows(language, [deletedRow()]);
+
+      const link = screen.getByRole("link", { name: `${openLead} ${shownName}` });
+      expect(link.textContent).toBe(shownName);
+      expect(screen.getByRole("button", { name: `${renameLead} ${shownName}` })).toBeTruthy();
+      expect(screen.getByRole("button", { name: `${moreLead} ${shownName}` })).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ["id", "Cabut centang", "Cabut centang Institusi dihapus?"],
+    ["en", "Remove checkmark", "Remove the checkmark from Deleted institution?"],
+  ] as const)("names it in the tick pop-up in %s", async (language, buttonName, title) => {
+    await showRows(language, [deletedRow()]);
+
+    fireEvent.click(screen.getByRole("button", { name: buttonName }));
+
+    expect(screen.getByRole("dialog", { name: title })).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "id",
+      "Aksi lainnya untuk Institusi dihapus",
+      "Lihat log",
+      "Riwayat status Institusi dihapus",
+      "Akun dihapus",
+    ],
+    [
+      "en",
+      "More actions for Deleted institution",
+      "View log",
+      "Status history of Deleted institution",
+      "Deleted account",
+    ],
+  ] as const)(
+    "names it and a deleted actor in the history in %s",
+    async (language, menuName, logName, tableName, actorName) => {
+      const entry = {
+        id: "1",
+        fromStatus: "verified",
+        toStatus: "rejected",
+        reason: null,
+        createdAt: "2026-11-02T03:00:00.000Z",
+        actorUserId: "u1",
+        actorName: "Akun dihapus",
+        actorUsername: null,
+      };
+      auditAnswer = () => json({ entries: [entry] });
+      await showRows(language, [deletedRow()]);
+
+      fireEvent.click(screen.getByRole("button", { name: menuName }));
+      fireEvent.click(screen.getByRole("menuitem", { name: logName }));
+
+      const history = await screen.findByRole("table", { name: tableName });
+      const actorCells = Array.from(history.querySelectorAll("tbody td")).map(
+        (cell) => cell.textContent,
+      );
+      expect(actorCells).toContain(actorName);
+    },
+  );
+
+  it.each([
+    ["id", "Cari institusi", "Institusi dihapus"],
+    ["en", "Search institutions", "Deleted institution"],
+  ] as const)("names it in a suggestion in %s", async (language, searchName, shownName) => {
+    await showRows(language, [deletedRow()]);
+
+    const search = screen.getByRole("combobox", { name: searchName });
+    fireEvent.change(search, { target: { value: "dele" } });
+
+    const option = await screen.findByRole("option", { name: new RegExp(shownName) });
+    expect(option.textContent).toContain(shownName);
+  });
+});

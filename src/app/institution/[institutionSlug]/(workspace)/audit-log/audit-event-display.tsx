@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { LocalDate } from "@/components/ui/local-date";
 import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
-import { shownAccountName } from "@/lib/accounts/shown-account-name";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { AUDIT_LOG_WORDS } from "@/lib/language/words/audit-log-words";
@@ -67,7 +67,8 @@ const submissionFileSummary = (metadata: AuditMetadata, language: AppLanguage): 
   const fileName = textField(metadata, "fileName");
   const version = numberField(metadata, "version");
   if (!fileName || version === null) return null;
-  return wordsIn(AUDIT_LOG_WORDS, language).fileVersion(fileName, version);
+  const shownFileName = shownStoredText(fileName, language);
+  return wordsIn(AUDIT_LOG_WORDS, language).fileVersion(shownFileName, version);
 };
 
 // `attempt` counts from zero, so the first submission reads as attempt 1.
@@ -103,7 +104,7 @@ const removedParticipantSummary = (
   language: AppLanguage,
 ): string | null => {
   if (removal === null) return null;
-  const shownNames = removal.removedNames.map((name) => shownAccountName(name, language));
+  const shownNames = removal.removedNames.map((name) => shownStoredText(name, language));
   const participantNames = shownNames.join(", ");
   return wordsIn(AUDIT_LOG_WORDS, language).removedFrom(participantNames, removal.competitionTitle);
 };

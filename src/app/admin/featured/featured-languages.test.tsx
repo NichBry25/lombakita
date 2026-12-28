@@ -252,3 +252,25 @@ describe("every refusal in both languages", () => {
     }
   });
 });
+
+describe("a deleted institution on the featured competitions page", () => {
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("is named in its cell and found by that name in %s", async (language, shownName) => {
+    databaseRows.push(rowOf("c1", "Olimpiade", "Institusi dihapus"));
+    databaseRows.push(rowOf("c2", "Lomba Esai", "Juara Dua"));
+    await showPageIn(language);
+    const field = screen.getByRole("combobox");
+
+    fireEvent.change(field, { target: { value: shownName } });
+    const options = screen.getAllByRole("option").map((option) => option.textContent);
+    fireEvent.submit(field.closest("form") as HTMLFormElement);
+
+    expect(options[0]).toContain(shownName);
+    const rows = screen.getAllByRole("row").slice(1);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.textContent).toContain("Olimpiade");
+    expect(rows[0]?.textContent).toContain(shownName);
+  });
+});

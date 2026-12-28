@@ -17,6 +17,7 @@ import { useModal, useModalTask, useToast, type ModalOutcome } from "@/component
 import { LocalDate } from "@/components/ui/local-date";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { asSentence, formatCurrencyCode } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -240,7 +241,7 @@ export function OpsPaymentActions({
               <QueueCard
                 key={proof.proofId}
                 title={proof.payerDisplayName}
-                meta={`${proof.institutionName} (${proof.institutionSlug}) · ${amountLineOf(proof, language)} · ${proof.competitionTitle}`}
+                meta={`${shownStoredText(proof.institutionName, language)} (${proof.institutionSlug}) · ${amountLineOf(proof, language)} · ${proof.competitionTitle}`}
                 headerAside={<ProofFacts proof={proof} />}
                 main={
                   proof.rejectionReason ? (
@@ -287,7 +288,7 @@ function BlockedCompetitionGroup({
     <li className="ops-payment-group">
       <div className="section-heading ops-payment-group-head">
         <div>
-          <p>{competition.institutionName}</p>
+          <p>{shownStoredText(competition.institutionName, language)}</p>
           <p className="record-meta">{competition.institutionSlug}</p>
           <h3 className="ops-payment-group-title">{competition.title}</h3>
         </div>

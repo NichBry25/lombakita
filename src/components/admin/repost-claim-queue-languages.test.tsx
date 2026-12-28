@@ -749,3 +749,20 @@ describe("a change of the language on the claim queue", () => {
     );
   });
 });
+
+describe("a deleted account that made the first claim", () => {
+  it.each([
+    ["id", "Klaim pertama", /^Akun dihapus, /],
+    ["en", "First claim", /^Deleted account, /],
+  ] as const)("is named on the disputed claim in %s", async (language, label, firstClaimLine) => {
+    const approvedClaim = {
+      id: "claim_first",
+      claimantName: "Akun dihapus",
+      claimAction: "move" as const,
+    };
+
+    await showQueue(language, [disputedClaim({ approvedClaim })]);
+
+    expect(valueOf(cardOf("Lomba Sengketa"), label)).toMatch(firstClaimLine);
+  });
+});

@@ -240,3 +240,79 @@ describe("the search and the filters of the audit log in English", () => {
     expect(screen.getByText("No matching actors.")).toBeTruthy();
   });
 });
+
+describe("a deleted account in the audit log", () => {
+  const logDeletedAccount = () => {
+    mockListAuditLogFilterChoices.mockResolvedValue({
+      eventTypes: ["participant.removed", "submission.file_accessed"],
+      actors: [{ id: "user-9", name: "Akun dihapus" }],
+    });
+    mockListAuditLogPage.mockResolvedValue({
+      rows: [
+        {
+          ...eventOf(1, "participant.removed"),
+          actorName: "Akun dihapus",
+          participantRemoval: {
+            removedNames: ["Akun dihapus"],
+            competitionTitle: "Lomba Puisi",
+          },
+        },
+        {
+          ...eventOf(2, "submission.file_accessed"),
+          metadata: { fileName: "[dihapus]", version: 2 },
+        },
+      ],
+      total: 2,
+    });
+  };
+
+  const cellTextsOf = (container: HTMLElement, rowIndex: number): string[] => {
+    const rows = container.querySelectorAll("tbody tr");
+    return textsOf(rows[rowIndex]!.querySelectorAll("td, th"));
+  };
+
+  it.each([
+    ["id", "Akun dihapus"],
+    ["en", "Deleted account"],
+  ] as const)("is named as the actor in %s", async (language, shownName) => {
+    logDeletedAccount();
+
+    const container = await renderPage({}, language);
+
+    expect(cellTextsOf(container, 0)).toContain(shownName);
+  });
+
+  it.each([
+    ["id", "Saring aktor", "Akun dihapus"],
+    ["en", "Filter by actor", "Deleted account"],
+  ] as const)("is named in the actor filter in %s", async (language, filterName, shownName) => {
+    logDeletedAccount();
+    await renderPage({}, language);
+
+    fireEvent.click(screen.getByRole("button", { name: filterName }));
+
+    expect(screen.getByRole("button", { name: shownName })).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Akun dihapus dari Lomba Puisi"],
+    ["en", "Deleted account from Lomba Puisi"],
+  ] as const)("is named as the removed participant in %s", async (language, summary) => {
+    logDeletedAccount();
+
+    const container = await renderPage({}, language);
+
+    expect(cellTextsOf(container, 0)).toContain(summary);
+  });
+
+  it.each([
+    ["id", "[dihapus], versi 2"],
+    ["en", "[deleted], version 2"],
+  ] as const)("reads the replaced file name in %s", async (language, summary) => {
+    logDeletedAccount();
+
+    const container = await renderPage({}, language);
+
+    expect(cellTextsOf(container, 1)).toContain(summary);
+  });
+});

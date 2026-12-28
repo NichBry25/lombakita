@@ -36,6 +36,7 @@ import { ROWS_KEY } from "@/lib/pagination/page-size";
 import { QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { resolveVerificationRefusalMessage } from "@/lib/institutions/verification-refusal-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -169,7 +170,8 @@ const statusBadgesOf = (row: InstitutionRow, language: AppLanguage): StatusBadge
 
 const actorLabelOf = (entry: AuditEntry, language: AppLanguage): string => {
   if (entry.actorUserId === null) return listWordsIn(language).systemActor;
-  return entry.actorName ?? entry.actorUsername ?? entry.actorUserId;
+  const storedName = entry.actorName ?? entry.actorUsername ?? entry.actorUserId;
+  return shownStoredText(storedName, language);
 };
 
 const statusHistoryColumnsOf = ({ history }: ListWords): readonly TableColumn[] => [
@@ -487,6 +489,7 @@ export default function AdminInstitutionsPage() {
   );
   const suggestionsInLanguage = suggestions.map((suggestion) => ({
     ...suggestion,
+    label: shownStoredText(suggestion.label, language),
     kind: words.suggestionKind,
   }));
   // Rows each carry their own controls, so the key records which row-action is running.
@@ -542,7 +545,7 @@ export default function AdminInstitutionsPage() {
 
   const openTickDecisionModal = (row: InstitutionRow, decision: TickDecision) => {
     const { title: actionLabel, confirmTitle } = words.tickDecisions[decision];
-    const title = confirmTitle(row.displayName);
+    const title = confirmTitle(shownStoredText(row.displayName, language));
     openModal({
       title,
       wide: true,
@@ -636,6 +639,7 @@ export default function AdminInstitutionsPage() {
   };
 
   const buildInstitutionRow = (row: InstitutionRow): TableRowData => {
+    const institutionName = shownStoredText(row.displayName, language);
     return {
       key: row.id,
       open: row.auditExpanded === true,
@@ -645,9 +649,9 @@ export default function AdminInstitutionsPage() {
           <>
             <TableNameLink
               href={addressInLanguage(language, `/institution/${row.slug}`)}
-              aria-label={words.openName(row.displayName)}
+              aria-label={words.openName(institutionName)}
             >
-              {row.displayName}
+              {institutionName}
             </TableNameLink>
             <span className="ui-table-sub data-text">{row.slug}</span>
           </>
@@ -683,12 +687,12 @@ export default function AdminInstitutionsPage() {
             <IconButton
               icon="edit"
               variant="outline"
-              label={words.renameName(row.displayName)}
+              label={words.renameName(institutionName)}
               onClick={() => openRenameModal(row)}
             />
             <MenuButton
               icon="more"
-              label={words.moreActionsName(row.displayName)}
+              label={words.moreActionsName(institutionName)}
               tooltip={words.moreActions}
               loading={pendingRowAction === `audit:${row.id}`}
               items={moreActionsOf(row)}
@@ -696,7 +700,7 @@ export default function AdminInstitutionsPage() {
           </div>
         ),
       },
-      band: <StatusHistory institutionName={row.displayName} entries={row.auditLog ?? []} />,
+      band: <StatusHistory institutionName={institutionName} entries={row.auditLog ?? []} />,
     };
   };
 

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { readRequestLanguage } from "@/server/language/request-language";
 import ParticipantsPage from "./page";
@@ -132,7 +133,10 @@ const requestOf = (registrationId: string, status: string) => ({
   display: { status, isOverdue: false, isLate: false },
 });
 
-const showPage = async (searchParams: Record<string, string> = {}) => {
+const showPage = async (
+  searchParams: Record<string, string> = {},
+  language: AppLanguage = "en",
+) => {
   const page = await ParticipantsPage({
     params: Promise.resolve({
       institutionSlug: "komunitas-pena",
@@ -141,7 +145,7 @@ const showPage = async (searchParams: Record<string, string> = {}) => {
     searchParams: Promise.resolve(searchParams),
   });
   return render(
-    <LanguageProvider language="en">
+    <LanguageProvider language={language}>
       <UIPrimitivesProvider>{page}</UIPrimitivesProvider>
     </LanguageProvider>,
   );
@@ -473,4 +477,40 @@ describe("the name of an exported file", () => {
     await vi.waitFor(() => expect(saved).toEqual([fileName]));
     click.mockRestore();
   });
+});
+
+describe("a deleted account on the participant list", () => {
+  it.each([
+    ["id", "Akun dihapus", "Tinjau pendaftaran Akun dihapus"],
+    ["en", "Deleted account", "Review the registration of Deleted account"],
+  ] as const)("is named in its row in %s", async (language, shownName, spokenName) => {
+    vi.mocked(readRequestLanguage).mockResolvedValue(language);
+    const candidate = { userId: "user-1", displayName: "Akun dihapus", username: "deleted-user-1" };
+    mockListCompetitionParticipants.mockResolvedValue(listOf([participantOf({ candidate })]));
+
+    await showPage({}, language);
+
+    expect(screen.getByRole("link", { name: spokenName }).textContent).toBe(shownName);
+  });
+
+  it.each([
+    ["id", "Akun dihapus", "Dokumen belum terpenuhi"],
+    ["en", "Deleted account", "Documents not yet accepted"],
+  ] as const)(
+    "is named among the missing documents in %s",
+    async (language, shownName, heading) => {
+      vi.mocked(readRequestLanguage).mockResolvedValue(language);
+      const member = {
+        registrationId: "reg-1",
+        name: "Akun dihapus",
+        documents: [{ title: "Kartu pelajar", status: "rejected" }],
+      };
+      mockListUnmetDocumentRegistrations.mockResolvedValue([{ teamName: null, members: [member] }]);
+
+      await showPage({}, language);
+
+      const section = screen.getByRole("region", { name: heading });
+      expect(within(section).getByRole("link").textContent).toBe(shownName);
+    },
+  );
 });

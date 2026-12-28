@@ -6,7 +6,7 @@ import { useWords } from "@/components/language/use-words";
 import { Button, Card, DetailList, EmptyState, Skeleton } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { shownAccountName } from "@/lib/accounts/shown-account-name";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { wordsIn } from "@/lib/language/words";
 import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
@@ -49,14 +49,14 @@ function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
   const language = useLanguage();
   const { facts } = words;
   const hostName =
-    item.hostName === null ? words.deletedAccount : shownAccountName(item.hostName, language);
+    item.hostName === null ? words.deletedAccount : shownStoredText(item.hostName, language);
   const factRows = [
     { label: facts.organizer, value: hostName },
     { label: facts.removed, value: words.scopes[item.scope] },
     ...(item.teamName === null ? [] : [{ label: facts.team, value: item.teamName }]),
     ...(item.newCaptainName === null
       ? []
-      : [{ label: facts.newCaptain, value: shownAccountName(item.newCaptainName, language) }]),
+      : [{ label: facts.newCaptain, value: shownStoredText(item.newCaptainName, language) }]),
     { label: facts.reason, value: item.reason },
     { label: facts.at, value: <LocalDate value={item.removedAt} format="longDateTime" /> },
     ...(item.undoneAt === null
@@ -72,7 +72,7 @@ function RemovalCard({ item }: { item: ParticipantRemovalLogItem }) {
   return (
     <Card as="li" className="content-section stack-md">
       <div className="section-heading">
-        <h3>{shownAccountName(item.participantName, language)}</h3>
+        <h3>{shownStoredText(item.participantName, language)}</h3>
         {item.undoneAt === null ? null : (
           <span className="status-badge" data-status="closed">
             {words.undonePill}

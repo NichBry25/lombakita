@@ -1344,3 +1344,76 @@ describe("a refusal that any route can send, on the moderation page", () => {
     await waitFor(() => expect(dialog.textContent).toContain(ENDED));
   });
 });
+
+describe("what a deletion wrote, on the moderation page", () => {
+  const SUSPENDED_AT = "2027-01-02T00:00:00.000Z";
+
+  it.each([
+    [
+      "id",
+      "Akun dihapus",
+      "Alasan penangguhan: Akun dihapus atas permintaan pemilik",
+      "— Akun dihapus ·",
+    ],
+    [
+      "en",
+      "Deleted account",
+      "Reason for the suspension: Account deleted at the request of its owner",
+      "— Deleted account ·",
+    ],
+  ] as const)("shows a deleted account in %s", async (language, name, reasonLine, authorLead) => {
+    answers.notesRead = () => json({ notes: [{ ...noteFixture, createdByName: "Akun dihapus" }] });
+
+    await showAccount(language, {
+      name: "Akun dihapus",
+      suspendedAt: SUSPENDED_AT,
+      suspensionReason: "Akun dihapus atas permintaan pemilik",
+    });
+
+    expect(screen.getByRole("heading", { level: 2, name })).toBeTruthy();
+    expect(screen.getByText(reasonLine)).toBeTruthy();
+    const note = await noteList();
+    expect(note.textContent).toContain(authorLead);
+  });
+
+  it.each([
+    ["id", "Institusi dihapus", "Alasan penangguhan: Pemilik akun meminta penghapusan data"],
+    [
+      "en",
+      "Deleted institution",
+      "Reason for the suspension: The account owner asked for the data to be deleted",
+    ],
+  ] as const)("shows a deleted institution in %s", async (language, name, reasonLine) => {
+    answers.institutionLookup = () =>
+      json({
+        institution: institutionFixture({
+          name: "Institusi dihapus",
+          suspendedAt: SUSPENDED_AT,
+          suspensionReason: "Pemilik akun meminta penghapusan data",
+        }),
+      });
+
+    showConsole(language, institutionProps);
+
+    expect(await screen.findByRole("heading", { level: 2, name })).toBeTruthy();
+    expect(screen.getByText(reasonLine)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)(
+    "names the deleted institution of a competition in %s",
+    async (language, institutionName) => {
+      answers.competitionLookup = () =>
+        json({ competition: { ...competitionFixture, institutionName: "Institusi dihapus" } });
+      showConsole(language);
+
+      fillCompetitionSearch(language);
+
+      const title = await screen.findByRole("heading", { level: 2, name: "Seed Design Sprint" });
+      const card = title.closest("section") as HTMLElement;
+      expect(within(card).getByText(institutionName)).toBeTruthy();
+    },
+  );
+});

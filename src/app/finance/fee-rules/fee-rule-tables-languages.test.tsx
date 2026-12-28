@@ -210,3 +210,20 @@ describe("the fee rule tables on an English page", () => {
     expect(cellsOfFirstRow("Saved rules")[1]).toBe("5%");
   });
 });
+
+describe("a deleted institution that has its own fee rule", () => {
+  it.each([
+    ["id", "Aturan tersimpan", "Institusi dihapus"],
+    ["en", "Saved rules", "Deleted institution"],
+  ] as const)("is named in the scope column in %s", (language, tableName, shownName) => {
+    const ownRule = rule({
+      scope: "acme",
+      institutionName: "Institusi dihapus",
+      isGlobal: false,
+    });
+
+    render(tablesIn(language, [ownRule]));
+
+    expect(cellsOfFirstRow(tableName)[0]).toBe(`${shownName}acme`);
+  });
+});

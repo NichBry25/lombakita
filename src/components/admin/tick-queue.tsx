@@ -34,6 +34,7 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { resolveVerificationRefusalMessage } from "@/lib/institutions/verification-refusal-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -248,9 +249,11 @@ function ReviewPanelBody({
   const documentRows: TableRowData[] = detail.documents.map((doc) => ({
     key: doc.id,
     cells: {
-      type: words.documentNames[doc.documentType] ?? formatDisplayToken(doc.documentType),
-      fileName: doc.originalFileName,
-      format: doc.contentType,
+      type:
+        words.documentNames[doc.documentType] ??
+        formatDisplayToken(shownStoredText(doc.documentType, language)),
+      fileName: shownStoredText(doc.originalFileName, language),
+      format: shownStoredText(doc.contentType, language),
     },
   }));
 
@@ -286,7 +289,7 @@ function ReviewPanelBody({
   return (
     <div className="stack-md admin-review-panel">
       <p className="muted-copy">
-        <strong>{detail.institutionDisplayName}</strong> →{" "}
+        <strong>{shownStoredText(detail.institutionDisplayName, language)}</strong> →{" "}
         {words.institutionTypes[detail.targetInstitutionType]}
         {detail.proposedDisplayName && (
           <span className="admin-proposed-name">
@@ -473,7 +476,10 @@ function InstagramSteps({
   instagramUrl: string;
 }) {
   const { addToast } = useToast();
+  const language = useLanguage();
   const words = useWords(TICK_QUEUE_WORDS).instagram;
+  const shownInstitutionName = shownStoredText(institutionDisplayName, language);
+  const shownInstagramUrl = shownStoredText(instagramUrl, language);
 
   const copyPageUrl = async () => {
     try {
@@ -490,8 +496,8 @@ function InstagramSteps({
         <span className="queue-card-step-number">1</span>
         <div className="queue-card-step-text">
           <span className="muted-copy">{words.openStep}</span>
-          <span className="queue-card-step-value" title={instagramUrl}>
-            {instagramUrl}
+          <span className="queue-card-step-value" title={shownInstagramUrl}>
+            {shownInstagramUrl}
           </span>
         </div>
         <IconButtonLink
@@ -500,7 +506,7 @@ function InstagramSteps({
           rel="noopener noreferrer"
           icon="link"
           variant="outline"
-          label={words.openName(institutionDisplayName)}
+          label={words.openName(shownInstitutionName)}
         />
       </li>
       <li className="queue-card-step">
@@ -514,7 +520,7 @@ function InstagramSteps({
         <IconButton
           icon="copy"
           variant="outline"
-          label={words.copyName(institutionDisplayName)}
+          label={words.copyName(shownInstitutionName)}
           onClick={() => void copyPageUrl()}
         />
       </li>
@@ -624,7 +630,7 @@ function TickRequestCard({
   const words = useWords(TICK_QUEUE_WORDS);
   return (
     <QueueCard
-      title={item.institutionDisplayName}
+      title={shownStoredText(item.institutionDisplayName, language)}
       meta={requestMetaLineOf(item, language)}
       main={<TickRequestMain item={item} />}
       status={<TickRequestStatus item={item} now={now} />}
@@ -675,7 +681,7 @@ function TickNameCheckCard({
   const waitingDays = waitingDaysOf(item.since, now);
   return (
     <QueueCard
-      title={item.institutionDisplayName}
+      title={shownStoredText(item.institutionDisplayName, language)}
       meta={item.institutionSlug}
       headerAside={
         <QueueCardFacts rows={nameCheckFactRowsOf(item, language)} className={HEADER_PAIRS_CLASS} />
@@ -724,6 +730,7 @@ function TickProofCard({
   onRevoke: () => void;
   onNameOk: () => void;
 }) {
+  const language = useLanguage();
   const words = useWords(TICK_QUEUE_WORDS);
   const rows = [
     {
@@ -734,7 +741,7 @@ function TickProofCard({
   ];
   return (
     <QueueCard
-      title={item.institutionDisplayName}
+      title={shownStoredText(item.institutionDisplayName, language)}
       meta={item.institutionSlug}
       headerAside={<QueueCardFacts rows={rows} className={HEADER_PAIRS_CLASS} />}
       status={null}
@@ -996,7 +1003,7 @@ export function TickQueue({
         fallback: words.revokeFallback,
       });
     openModal({
-      title: words.revoke.title(institutionDisplayName),
+      title: words.revoke.title(shownStoredText(institutionDisplayName, language)),
       wide: true,
       formId: REVOKE_FORM_ID,
       body: (

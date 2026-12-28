@@ -29,6 +29,7 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { HOST_CHECK_QUEUE_WORDS } from "@/lib/language/words/host-check-queue-words";
@@ -217,8 +218,11 @@ const cabangPartsOf = (draft: HostCheckDraft, language: AppLanguage): string[] =
   return singleCabangPartsOf(draft, language);
 };
 
+const shownInstitutionNameOf = (draft: HostCheckDraft, language: AppLanguage): string =>
+  draft.institutionName === null ? EMPTY_TEXT : shownStoredText(draft.institutionName, language);
+
 const metaLineOf = (draft: HostCheckDraft, language: AppLanguage): string =>
-  [draft.institutionName ?? EMPTY_TEXT, ...cabangPartsOf(draft, language)].join(" · ");
+  [shownInstitutionNameOf(draft, language), ...cabangPartsOf(draft, language)].join(" · ");
 
 function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   const language = useLanguage();

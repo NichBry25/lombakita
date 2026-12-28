@@ -541,3 +541,17 @@ describe("every refusal in both languages", () => {
     },
   );
 });
+
+describe("a deleted institution on the organizer check queue", () => {
+  it.each([
+    ["id", /^Institusi dihapus · /],
+    ["en", /^Deleted institution · /],
+  ] as const)("is named under the title in %s", async (language, metaLine) => {
+    const base = itemFixture();
+    const draft = { ...base.draft, institutionName: "Institusi dihapus" };
+
+    await showQueue(language, [itemFixture({ draft })]);
+
+    expect(screen.getByText(metaLine)).toBeTruthy();
+  });
+});

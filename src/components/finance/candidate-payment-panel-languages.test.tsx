@@ -577,3 +577,42 @@ describe("a refusal that any route can send, on a proof of transfer", () => {
     ).toBeTruthy();
   });
 });
+
+describe("a deleted account that sent the team's proof", () => {
+  it.each([
+    ["id", "Bukti transfer sudah dikirim oleh Akun dihapus."],
+    ["en", "Deleted account already sent the proof of transfer."],
+  ] as const)("is named on the card in %s", (language, sentence) => {
+    renderCard(language, {
+      isTeamPayment: true,
+      canSubmitProof: false,
+      proofSender: { name: "Akun dihapus", isViewer: false },
+    });
+
+    expect(screen.getByText(sentence)).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "id",
+      "Bukti transfer tim ini sudah dikirim oleh Akun dihapus. Jika Anda juga sudah mentransfer, hubungi penyelenggara.",
+    ],
+    [
+      "en",
+      "Deleted account has already sent the proof of transfer for your team. If you have also made a transfer, contact the organizer.",
+    ],
+  ] as const)("is named in the refusal of a second proof in %s", async (language, sentence) => {
+    const error = {
+      code: "team_payment_proof_already_sent",
+      details: { senderName: "Akun dihapus" },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ error }), { status: 409 })),
+    );
+
+    sendReceipt(language);
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});

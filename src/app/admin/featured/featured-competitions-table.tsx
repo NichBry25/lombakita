@@ -11,6 +11,7 @@ import {
   type TableColumn,
   type TableRowData,
 } from "@/components/ui";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { FEATURED_WORDS } from "@/lib/language/words/featured-words";
@@ -136,8 +137,20 @@ export function FeaturedCompetitionsTable({ rows }: { rows: FeaturedCompetitionR
   const words = useWords(FEATURED_WORDS).table;
   const [typed, setTyped] = useState("");
   const [search, setSearch] = useState<FeaturedSearch>({ kind: "all" });
-  const suggestions = useMemo(() => suggestionsFor(rows, typed, language), [rows, typed, language]);
-  const keptRows = rows.filter((row) => rowIsKept(row, search));
+  // Search and table both read these, so what is searched is what is shown.
+  const shownRows = useMemo(
+    () =>
+      rows.map((row) => ({
+        ...row,
+        institutionName: shownStoredText(row.institutionName, language),
+      })),
+    [rows, language],
+  );
+  const suggestions = useMemo(
+    () => suggestionsFor(shownRows, typed, language),
+    [shownRows, typed, language],
+  );
+  const keptRows = shownRows.filter((row) => rowIsKept(row, search));
   const searchedFor = searchedForText(search);
 
   const showAll = () => {
@@ -156,7 +169,7 @@ export function FeaturedCompetitionsTable({ rows }: { rows: FeaturedCompetitionR
         onSearch={(query) => setSearch(query === "" ? { kind: "all" } : { kind: "text", query })}
         onPick={(suggestion) => {
           setTyped(suggestion.label);
-          setSearch(searchOfSuggestion(rows, suggestion));
+          setSearch(searchOfSuggestion(shownRows, suggestion));
         }}
         onClear={showAll}
       />

@@ -23,6 +23,7 @@ import {
 import { LocalDate } from "@/components/ui/local-date";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import {
@@ -106,6 +107,7 @@ function RemovalForm({
   const setMainActionLabel = useModalMainActionLabel();
   const clearModalFailure = useModalFailureClear();
   const words = useWords(PARTICIPANT_REMOVAL_WORDS);
+  const language = useLanguage();
   const [reason, setReason] = useState("");
   const [scope, setScope] = useState("member");
   const [switchedByRefusal, setSwitchedByRefusal] = useState(false);
@@ -151,7 +153,7 @@ function RemovalForm({
 
   return (
     <form id={REMOVE_FORM_ID} noValidate onSubmit={submit} className="stack-md">
-      <p>{words.explanation(state.participantName)}</p>
+      <p>{words.explanation(shownStoredText(state.participantName, language))}</p>
 
       {state.isTeamMember ? (
         <>
@@ -197,7 +199,7 @@ function RemovalForm({
             required
             options={state.otherMembers.map((member) => ({
               value: member.userId,
-              label: member.name,
+              label: shownStoredText(member.name, language),
             }))}
             value={newCaptainUserId}
             onChange={setNewCaptainUserId}

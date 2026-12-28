@@ -260,3 +260,38 @@ describe("cancelling a removal in English", () => {
     expect(await within(dialog).findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a deleted account in the removal dialog", () => {
+  it.each([
+    [
+      "id",
+      "Akun dihapus",
+      "Hapus",
+      /^Kapten baru/,
+      "Akun dihapus dihapus dari lomba ini dan diberi tahu beserta alasannya. Orang ini tidak dapat mendaftar lagi.",
+    ],
+    [
+      "en",
+      "Deleted account",
+      "Remove",
+      /^New captain/,
+      "Deleted account is removed from this competition and is told, with the reason. This person cannot register again.",
+    ],
+  ] as const)(
+    "names the participant and the new captain in %s",
+    (language, shownName, removeName, captainName, sentence) => {
+      const state: RemovableState = {
+        ...CAPTAIN,
+        participantName: "Akun dihapus",
+        otherMembers: [{ userId: "u-2", name: "Akun dihapus" }],
+      };
+      showPanel(state, language);
+      fireEvent.click(screen.getByRole("button", { name: removeName }));
+      const dialog = screen.getByRole("dialog");
+
+      expect(within(dialog).getByText(sentence)).toBeTruthy();
+      fireEvent.click(within(dialog).getByRole("combobox", { name: captainName }));
+      expect(screen.getByRole("option", { name: shownName })).toBeTruthy();
+    },
+  );
+});

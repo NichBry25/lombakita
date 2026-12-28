@@ -39,6 +39,7 @@ import {
   refusalOfDecisionResponse,
 } from "@/components/admin/repost-takedown-queue";
 import { repostSourcePlatformOptionsOf } from "@/components/reposts/repost-form-options";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
@@ -348,7 +349,9 @@ const claimRowsOf = (
     });
   }
   if (claim.approvedClaim !== null) {
-    const firstClaimant = claim.approvedClaim.claimantName ?? words.noName;
+    const { claimantName } = claim.approvedClaim;
+    const firstClaimant =
+      claimantName === null ? words.noName : shownStoredText(claimantName, language);
     const firstAction =
       claim.approvedClaim.claimAction === "move" ? words.movedTheRepost : words.tookDownTheRepost;
     rows.push({ label: labels.firstClaim, value: `${firstClaimant}, ${firstAction}` });

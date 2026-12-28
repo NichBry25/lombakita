@@ -508,3 +508,22 @@ describe("a refusal that any route can send, on a voided proof", () => {
     expect(await within(openDialog()).findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a deleted institution on the payments on hold", () => {
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("is named on a barred proof and over its group in %s", (language, shownName) => {
+    const institutionName = "Institusi dihapus";
+
+    render(
+      actionsIn(language, {
+        competitions: [competitionOf({ institutionName })],
+        barredProofs: [barredOf({ institutionName })],
+      }),
+    );
+
+    expect(screen.getByText(shownName)).toBeTruthy();
+    expect(screen.getByText(new RegExp(`^${shownName} \\(universitas-contoh\\) · `))).toBeTruthy();
+  });
+});
