@@ -53,17 +53,29 @@ const chainedCallOn = (node: ts.Node): ts.CallExpression | null => {
   return ts.isCallExpression(call) && call.expression === access ? call : null;
 };
 
+const callReceivingFunction = (node: ts.Node): ts.CallExpression | null => {
+  if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) return null;
+  const call = node.parent;
+  return ts.isCallExpression(call) && call.arguments.includes(node) ? call : null;
+};
+
 // forEach throws away what its callback returns, so nothing waits for a send that ends there.
 const isForEachCallback = (node: ts.Node): boolean => {
-  if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) return false;
-  const call = node.parent;
-  if (!ts.isCallExpression(call) || !call.arguments.includes(node)) return false;
-  return calleeName(call) === "forEach";
+  const call = callReceivingFunction(node);
+  return call !== null && calleeName(call) === "forEach";
+};
+
+// Only what map builds can wait for its callback, so a map nothing waits for drops the send.
+const isCallbackOfDroppedMap = (node: ts.Node): boolean => {
+  const call = callReceivingFunction(node);
+  if (call === null || !MAPPERS.has(calleeName(call))) return false;
+  return verdictOfValue(call) === "dropped";
 };
 
 const verdictOfWait = (wait: ts.Node): Verdict => {
   const waiter = ts.findAncestor(wait, ts.isFunctionLike);
-  return waiter && isForEachCallback(waiter) ? "dropped" : "handled";
+  if (!waiter) return "handled";
+  return isForEachCallback(waiter) || isCallbackOfDroppedMap(waiter) ? "dropped" : "handled";
 };
 
 const verdictOfArrowBody = (arrow: ts.ArrowFunction): Verdict => {
@@ -195,6 +207,14 @@ describe("sends in the server and the API routes", () => {
       "an await in an async function of forEach",
       "list.forEach(async function (a) { await enqueueNotice(a); });",
     ],
+    [
+      "an await in an async callback of a map left on its own",
+      "list.map(async (a) => { await enqueueNotice(a); });",
+    ],
+    [
+      "a return in a callback of a map left on its own",
+      "list.map(async (a) => { return enqueueNotice(a); });",
+    ],
   ])("finds %s", (_shape, text) => {
     expect(verdictsIn(text)).toEqual(["dropped"]);
   });
@@ -218,6 +238,14 @@ describe("sends in the server and the API routes", () => {
     [
       "collected",
       "const run = async () => { await Promise.all(list.map((a) => enqueueNotice(a))); };",
+    ],
+    [
+      "awaited in an async callback of a joined map",
+      "const run = async () => { await Promise.all(list.map(async (a) => { await enqueueNotice(a); })); };",
+    ],
+    [
+      "awaited in an async callback of a map that is settled",
+      "const run = async () => { await Promise.allSettled(list.map(async (a) => { await enqueueNotice(a); })); };",
     ],
     ["handed to the helper", "finishAfterResponse(enqueueNotice(a).catch(log));"],
     ["handed to after", "after(() => enqueueNotice(a));"],
