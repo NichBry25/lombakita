@@ -2852,7 +2852,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
-      // Postgres refuses a NUL character in a text value, so the draft's insert fails, and the
+      // Postgres refuses a NUL character in a text value, so the write of the draft fails, and the
       // refused statement holds the post address.
       const answer = answerOf(suffix, { lomba: { organizer_name: "Himpunan\u0000Uji" } });
       state.create.mockResolvedValue(replyWithAnswer(answer));
@@ -2865,11 +2865,11 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       expect(thrown).toBeInstanceOf(Error);
       const error = thrown as Error;
-      expect(error.message).toBe(`The reading of Instagram post ${post.id} failed (22021)`);
-      expect(error.cause).toBeUndefined();
       const everything = `${error.message} ${JSON.stringify(error)}`;
       expect(everything).not.toContain(post.permalink);
       expect(everything).not.toContain(repostLinkKey(post.permalink!));
+      expect(error.message).toBe(`The reading of Instagram post ${post.id} failed (22021)`);
+      expect(error.cause).toBeUndefined();
       expect((await seenRowOf(tx, post.id))?.outcome).toBe("reading_failed");
     });
   });
