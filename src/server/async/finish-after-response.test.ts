@@ -7,6 +7,7 @@ import { eq, TransactionRollbackError } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { logger } from "@/lib/logger";
 import type { Database } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
@@ -84,12 +85,18 @@ describe("finishAfterResponse", () => {
     expect(finished).toBe(true);
   });
 
-  it("throws any other error of after()", () => {
+  it("logs any other error of after() and throws nothing", () => {
+    const logged = vi.spyOn(logger, "error").mockImplementation(() => undefined);
     mocks.after.mockImplementation(() => {
       throw new Error("after_is_broken");
     });
 
-    expect(() => finishAfterResponse(Promise.resolve())).toThrow("after_is_broken");
+    expect(() => finishAfterResponse(Promise.resolve())).not.toThrow();
+
+    expect(logged.mock.calls).toEqual([
+      ["async.finish_after_response.failed", { error: "after_is_broken" }],
+    ]);
+    logged.mockRestore();
   });
 });
 
@@ -105,6 +112,21 @@ describe("a service that asks for a search update", () => {
       "competition-a",
       "competition-b",
     ]);
+  });
+
+  it("goes on to the next update after an error of after()", () => {
+    const logged = vi.spyOn(logger, "error").mockImplementation(() => undefined);
+    mocks.enqueueCompetitionSearchSync.mockResolvedValue(undefined);
+    mocks.after.mockImplementation(() => {
+      throw new Error("after_is_broken");
+    });
+
+    enqueueSearchSyncForCompetitions(["competition-a", "competition-b"]);
+
+    expect(
+      mocks.enqueueCompetitionSearchSync.mock.calls.map(([input]) => input.competitionId),
+    ).toEqual(["competition-a", "competition-b"]);
+    logged.mockRestore();
   });
 });
 
