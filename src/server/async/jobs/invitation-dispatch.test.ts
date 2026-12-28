@@ -20,7 +20,8 @@ import { processInstitutionInvitationDispatchJob } from "@/server/async/jobs/ins
 const makeDb = (row: unknown) => {
   const limit = vi.fn().mockResolvedValue(row ? [row] : []);
   const where = vi.fn().mockReturnValue({ limit });
-  const innerJoin = vi.fn().mockReturnValue({ where });
+  const leftJoin = vi.fn().mockReturnValue({ where });
+  const innerJoin = vi.fn().mockReturnValue({ leftJoin });
   const from = vi.fn().mockReturnValue({ innerJoin });
   const select = vi.fn().mockReturnValue({ from });
   return { select };
@@ -35,6 +36,7 @@ const baseRow = (status: string) => ({
   status,
   expiresAt: new Date(Date.now() + 60_000),
   institutionDisplayName: "Univ",
+  recipientLanguage: "id",
 });
 
 afterEach(() => vi.clearAllMocks());

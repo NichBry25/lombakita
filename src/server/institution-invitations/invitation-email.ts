@@ -44,15 +44,25 @@ export type InstitutionInvitationEmailMode = "targeted" | "claim";
 
 export type InvitationEmail = { subject: string; text: string; html: string };
 
-// For an address with no account, whose language nothing tells.
-export const joinInvitationEmailLanguages = (
-  indonesian: InvitationEmail,
-  english: InvitationEmail,
-): InvitationEmail => ({
-  subject: `${indonesian.subject} / ${english.subject}`,
-  text: `${indonesian.text}\n\n${english.text}`,
-  html: `<div lang="id">${indonesian.html}</div><div lang="en">${english.html}</div>`,
-});
+// A null language is an address with no known account: nothing tells which language its reader
+// reads, so the email holds both.
+export const wordInvitationEmail = (
+  language: AppLanguage | null,
+  wordIn: (language: AppLanguage) => InvitationEmail,
+): InvitationEmail => {
+  if (language !== null) {
+    return wordIn(language);
+  }
+
+  const indonesian = wordIn("id");
+  const english = wordIn("en");
+
+  return {
+    subject: `${indonesian.subject} / ${english.subject}`,
+    text: `${indonesian.text}\n\n${english.text}`,
+    html: `<div lang="id">${indonesian.html}</div><div lang="en">${english.html}</div>`,
+  };
+};
 
 const wordInstitutionInvitationEmail = (options: {
   institutionDisplayName: string;
@@ -113,25 +123,6 @@ const wordInstitutionInvitationEmail = (options: {
   };
 };
 
-export const wordInstitutionInvitationEmailInBothLanguages = (options: {
-  institutionDisplayName: string;
-  invitedRole: InstitutionMembershipRole;
-  expiresAt: Date;
-  rawToken: string;
-}): InvitationEmail => {
-  const wordClaimEmail = (language: AppLanguage): InvitationEmail =>
-    wordInstitutionInvitationEmail({
-      institutionDisplayName: options.institutionDisplayName,
-      invitedRole: options.invitedRole,
-      expiresAt: options.expiresAt,
-      mode: "claim",
-      actionUrl: buildClaimSignupUrl(options.rawToken, language),
-      language,
-    });
-
-  return joinInvitationEmailLanguages(wordClaimEmail("id"), wordClaimEmail("en"));
-};
-
 export const sendInstitutionInvitationEmail = async (options: {
   toEmail: string;
   institutionDisplayName: string;
@@ -140,35 +131,39 @@ export const sendInstitutionInvitationEmail = async (options: {
   mode: InstitutionInvitationEmailMode;
   // Required for `claim` mode (the signup link); ignored for `targeted`.
   rawToken?: string;
-  language: AppLanguage;
+  // Null when no account is known for the address.
+  language: AppLanguage | null;
 }): Promise<void> => {
   if (options.mode === "claim" && !options.rawToken) {
     throw new Error("claim-mode invitation email requires a rawToken");
   }
 
-  const actionUrl =
+  const actionUrlIn = (language: AppLanguage): string =>
     options.mode === "claim"
-      ? buildClaimSignupUrl(options.rawToken as string, options.language)
-      : buildInboxUrl(options.language);
+      ? buildClaimSignupUrl(options.rawToken as string, language)
+      : buildInboxUrl(language);
 
+  // Delivery takes one address: for an email in both languages, that of the Indonesian block.
   const delivery = resolveEmailDelivery({
     kind: "institution_invitation",
     to: options.toEmail,
-    actionUrl,
+    actionUrl: actionUrlIn(options.language ?? "id"),
   });
 
   if (!delivery) {
     return;
   }
 
-  const message = wordInstitutionInvitationEmail({
-    institutionDisplayName: options.institutionDisplayName,
-    invitedRole: options.invitedRole,
-    expiresAt: options.expiresAt,
-    mode: options.mode,
-    actionUrl,
-    language: options.language,
-  });
+  const message = wordInvitationEmail(options.language, (language) =>
+    wordInstitutionInvitationEmail({
+      institutionDisplayName: options.institutionDisplayName,
+      invitedRole: options.invitedRole,
+      expiresAt: options.expiresAt,
+      mode: options.mode,
+      actionUrl: actionUrlIn(language),
+      language,
+    }),
+  );
   const resend = new Resend(delivery.apiKey);
 
   const { error } = await resend.emails.send({

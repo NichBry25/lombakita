@@ -20,7 +20,7 @@ vi.mock("resend", () => ({
   })),
 }));
 
-import { sendTeamInvitationEmail, wordTeamInvitationEmailInBothLanguages } from "./team-email";
+import { sendTeamInvitationEmail } from "./team-email";
 
 const EXPIRES_AT = new Date("2026-12-15T16:30:00.000Z");
 const INBOX_URL = "https://lombakita.test/inbox";
@@ -195,25 +195,24 @@ describe("the team invitation email in one language", () => {
 });
 
 describe("the team invitation email in both languages", () => {
-  it.each([false, true])(
-    "holds the Indonesian text before the English one when the team is registered: %s",
-    (joinsRegisteredTeam) => {
-      const invitation = {
-        joinsRegisteredTeam,
-        inviterDisplayName: "Budi",
-      };
-
-      const message = wordTeamInvitationEmailInBothLanguages({
+  it.each(INVITATIONS)(
+    "holds the Indonesian text before the English one for %o",
+    async (invitation) => {
+      await sendTeamInvitationEmail({
+        toEmail: "dewi@example.test",
         teamName: "Tim <Satu>",
         competitionTitle: "Lomba <Uji>",
         expiresAt: EXPIRES_AT,
         rawToken: "rawtok",
+        language: null,
         ...invitation,
       });
 
-      const indonesian = expectedEmail("id", { ...invitation, mode: "claim" });
-      const english = expectedEmail("en", { ...invitation, mode: "claim" });
-      expect(message).toEqual({
+      const indonesian = expectedEmail("id", invitation);
+      const english = expectedEmail("en", invitation);
+      expect(sentMessage()).toEqual({
+        from: "noreply@lombakita.test",
+        to: "dewi@example.test",
         subject: `${indonesian.subject} / ${english.subject}`,
         text: `${indonesian.text}\n\n${english.text}`,
         html: `<div lang="id">${indonesian.html}</div><div lang="en">${english.html}</div>`,

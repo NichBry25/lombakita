@@ -12,7 +12,7 @@ import { resolveEmailDelivery } from "@/server/email/delivery";
 import { escapeHtml } from "@/server/email/escape-html";
 import { throwEmailSendFailure } from "@/server/email/send-failure";
 import {
-  joinInvitationEmailLanguages,
+  wordInvitationEmail,
   type InvitationEmail,
 } from "@/server/institution-invitations/invitation-email";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
@@ -108,29 +108,6 @@ const wordTeamInvitationEmail = (options: {
   };
 };
 
-export const wordTeamInvitationEmailInBothLanguages = (options: {
-  teamName: string;
-  competitionTitle: string;
-  inviterDisplayName: string | null;
-  expiresAt: Date;
-  joinsRegisteredTeam: boolean;
-  rawToken: string;
-}): InvitationEmail => {
-  const wordClaimEmail = (language: AppLanguage): InvitationEmail =>
-    wordTeamInvitationEmail({
-      teamName: options.teamName,
-      competitionTitle: options.competitionTitle,
-      inviterDisplayName: options.inviterDisplayName,
-      expiresAt: options.expiresAt,
-      joinsRegisteredTeam: options.joinsRegisteredTeam,
-      mode: "claim",
-      actionUrl: buildClaimSignupUrl(options.rawToken, language),
-      language,
-    });
-
-  return joinInvitationEmailLanguages(wordClaimEmail("id"), wordClaimEmail("en"));
-};
-
 export const sendTeamInvitationEmail = async (options: {
   toEmail: string;
   teamName: string;
@@ -142,37 +119,41 @@ export const sendTeamInvitationEmail = async (options: {
   mode: TeamInvitationEmailMode;
   // Required for `claim` mode (the signup link); ignored for `targeted`.
   rawToken?: string;
-  language: AppLanguage;
+  // Null when no account is known for the address.
+  language: AppLanguage | null;
 }): Promise<void> => {
   if (options.mode === "claim" && !options.rawToken) {
     throw new Error("claim-mode team invitation email requires a rawToken");
   }
 
-  const actionUrl =
+  const actionUrlIn = (language: AppLanguage): string =>
     options.mode === "claim"
-      ? buildClaimSignupUrl(options.rawToken as string, options.language)
-      : buildInboxUrl(options.language);
+      ? buildClaimSignupUrl(options.rawToken as string, language)
+      : buildInboxUrl(language);
 
+  // Delivery takes one address: for an email in both languages, that of the Indonesian block.
   const delivery = resolveEmailDelivery({
     kind: "team_invitation",
     to: options.toEmail,
-    actionUrl,
+    actionUrl: actionUrlIn(options.language ?? "id"),
   });
 
   if (!delivery) {
     return;
   }
 
-  const message = wordTeamInvitationEmail({
-    teamName: options.teamName,
-    competitionTitle: options.competitionTitle,
-    inviterDisplayName: options.inviterDisplayName,
-    expiresAt: options.expiresAt,
-    joinsRegisteredTeam: options.joinsRegisteredTeam,
-    mode: options.mode,
-    actionUrl,
-    language: options.language,
-  });
+  const message = wordInvitationEmail(options.language, (language) =>
+    wordTeamInvitationEmail({
+      teamName: options.teamName,
+      competitionTitle: options.competitionTitle,
+      inviterDisplayName: options.inviterDisplayName,
+      expiresAt: options.expiresAt,
+      joinsRegisteredTeam: options.joinsRegisteredTeam,
+      mode: options.mode,
+      actionUrl: actionUrlIn(language),
+      language,
+    }),
+  );
   const resend = new Resend(delivery.apiKey);
 
   const { error } = await resend.emails.send({

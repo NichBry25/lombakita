@@ -20,10 +20,7 @@ vi.mock("resend", () => ({
   })),
 }));
 
-import {
-  sendInstitutionInvitationEmail,
-  wordInstitutionInvitationEmailInBothLanguages,
-} from "./invitation-email";
+import { sendInstitutionInvitationEmail } from "./invitation-email";
 
 type Role = "institution_owner" | "institution_staff" | "institution_member";
 
@@ -180,21 +177,33 @@ describe("the institution invitation email in one language", () => {
   });
 });
 
-describe("the institution invitation email in both languages", () => {
-  it.each(ROLES)("holds the Indonesian text before the English one for %s", (role) => {
-    const message = wordInstitutionInvitationEmailInBothLanguages({
-      institutionDisplayName: NAME,
-      invitedRole: role,
-      expiresAt: EXPIRES_AT,
-      rawToken: "rawtok",
-    });
+const bothLanguageCases = (["claim", "targeted"] as const).flatMap((mode) =>
+  ROLES.map((role) => [mode, role] as const),
+);
 
-    const indonesian = expectedEmail("id", "claim", role);
-    const english = expectedEmail("en", "claim", role);
-    expect(message).toEqual({
-      subject: `${indonesian.subject} / ${english.subject}`,
-      text: `${indonesian.text}\n\n${english.text}`,
-      html: `<div lang="id">${indonesian.html}</div><div lang="en">${english.html}</div>`,
-    });
-  });
+describe("the institution invitation email in both languages", () => {
+  it.each(bothLanguageCases)(
+    "holds the Indonesian text before the English one, %s for %s",
+    async (mode, role) => {
+      await sendInstitutionInvitationEmail({
+        toEmail: "dewi@example.test",
+        institutionDisplayName: NAME,
+        invitedRole: role,
+        expiresAt: EXPIRES_AT,
+        mode,
+        rawToken: "rawtok",
+        language: null,
+      });
+
+      const indonesian = expectedEmail("id", mode, role);
+      const english = expectedEmail("en", mode, role);
+      expect(sentMessage()).toEqual({
+        from: "noreply@lombakita.test",
+        to: "dewi@example.test",
+        subject: `${indonesian.subject} / ${english.subject}`,
+        text: `${indonesian.text}\n\n${english.text}`,
+        html: `<div lang="id">${indonesian.html}</div><div lang="en">${english.html}</div>`,
+      });
+    },
+  );
 });

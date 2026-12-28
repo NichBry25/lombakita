@@ -207,6 +207,7 @@ describe.skipIf(skipWithoutDatabase)("requestPasswordReset — the population ru
         userId: account.id,
         email: account.email,
         name: "Siti Aminah",
+        language: "id",
       });
       expect(await tokensOf(tx, account.id)).toEqual([]);
     });
@@ -275,7 +276,12 @@ describe.skipIf(skipWithoutDatabase)("confirmPasswordReset", () => {
 
       const result = await confirmPasswordReset({ token, password: NEW_PASSWORD }, tx);
 
-      expect(result).toEqual({ userId: account.id, email: account.email, name: "Siti Aminah" });
+      expect(result).toEqual({
+        userId: account.id,
+        email: account.email,
+        name: "Siti Aminah",
+        language: "id",
+      });
       const hash = await storedHashOf(tx, account.id);
       expect(await realVerifyPassword(NEW_PASSWORD, hash)).toBe(true);
       expect(await realVerifyPassword(OLD_PASSWORD, hash)).toBe(false);
@@ -629,7 +635,12 @@ describe.skipIf(skipWithoutDatabase)("changePassword", () => {
         tx,
       );
 
-      expect(result).toEqual({ outcome: "changed", email: account.email, name: "Siti Aminah" });
+      expect(result).toEqual({
+        outcome: "changed",
+        email: account.email,
+        name: "Siti Aminah",
+        language: "id",
+      });
       const hash = await storedHashOf(tx, account.id);
       expect(await realVerifyPassword(NEW_PASSWORD, hash)).toBe(true);
       expect(await realVerifyPassword(OLD_PASSWORD, hash)).toBe(false);

@@ -5,8 +5,7 @@ assertServerOnly("server/async/jobs/team-invitation-dispatch");
 import { eq } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
-import { competitions, teamInvitations, teams, userProfiles } from "@/server/db/schema";
-import type { AppLanguage } from "@/lib/language/app-languages";
+import { competitions, teamInvitations, teams, userProfiles, users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type TeamInvitationDispatchPayload } from "@/server/async/contracts";
 import { teamCabangIsPaidSql } from "@/server/teams/team-cabang";
@@ -37,10 +36,13 @@ export const processTeamInvitationDispatchJob = async (
       teamStatus: teams.status,
       competitionTitle: competitions.title,
       teamCabangIsPaid: teamCabangIsPaidSql(),
+      // Null when the invitation names no account.
+      recipientLanguage: users.language,
     })
     .from(teamInvitations)
     .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
     .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+    .leftJoin(users, eq(users.id, teamInvitations.targetUserId))
     .where(eq(teamInvitations.id, invitationId))
     .limit(1);
 
@@ -78,8 +80,6 @@ export const processTeamInvitationDispatchJob = async (
   // A submitted free team takes invites only while it is registered and registration is open.
   const joinsRegisteredTeam = invitation.teamStatus === "submitted" && !invitation.teamCabangIsPaid;
 
-  const recipientLanguage: AppLanguage = "id";
-
   await sendTeamInvitationEmail({
     toEmail: invitation.invitedEmail,
     teamName: invitation.teamName,
@@ -89,6 +89,6 @@ export const processTeamInvitationDispatchJob = async (
     joinsRegisteredTeam,
     mode,
     rawToken: mode === "claim" ? rawToken : undefined,
-    language: recipientLanguage,
+    language: invitation.recipientLanguage,
   });
 };
