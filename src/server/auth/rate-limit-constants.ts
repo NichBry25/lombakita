@@ -320,3 +320,10 @@ export const MCP_CLAUDE_ALERT = {
   windowSeconds: 3600,
   keyPrefix: "mcp-claude-alert:",
 } as const;
+
+/** Token endpoint requests for one connected app grant, keyed by the grant id. FAIL OPEN. */
+export const CONNECTED_APP_GRANT_TOKEN_LIMIT = {
+  limit: 60,
+  windowSeconds: 60,
+  keyPrefix: "rl:connected-app-grant:",
+} as const;

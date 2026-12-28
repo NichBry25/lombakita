@@ -16,6 +16,7 @@ const OPERATIONAL_ROUTE_ROOTS = [
   "src/app/api/finance-ops",
   "src/app/api/open",
   "src/app/mcp",
+  "src/app/oauth",
 ] as const;
 const GUARDED_IMPORTS: Record<string, readonly string[]> = {
   "@/server/auth/session": ["requireAuthenticatedSession", "requireSessionRole"],
@@ -84,6 +85,8 @@ const EXCEPTIONS: Record<string, string> = {
     "Public read-only tools for AI programs; they hold only the listed fields and are limited per call.",
   "src/app/mcp/route.ts#GET": "Answers 405 for every caller.",
   "src/app/mcp/route.ts#DELETE": "Answers 405 for every caller.",
+  "src/app/oauth/token/route.ts#POST":
+    "Exchanges a one-time code or a refresh token, with no session.",
   "src/app/api/v1/auth/mfa/challenge/route.ts#POST":
     "MFA lifecycle is guarded by withMfaRouteAuth.",
   "src/app/api/v1/auth/mfa/enroll/confirm/route.ts#POST":

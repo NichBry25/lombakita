@@ -24,6 +24,7 @@ export const NON_PUBLIC_FIRST_PARTS: readonly string[] = [
   "inbox",
   "klaim",
   "mcp",
+  "oauth",
   "profile",
   "recruiter-dashboard",
   "repost",
