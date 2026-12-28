@@ -23,6 +23,7 @@ const {
   mockPurgeDeletedWorkerDraft,
   mockPurgeOldSeenPosts,
   mockCaptureWorkerProblem,
+  mockPurgeConnectedApps,
 } = vi.hoisted(() => ({
   mockIsR2Available: vi.fn(),
   mockListDocumentsDue: vi.fn(),
@@ -44,6 +45,7 @@ const {
   mockPurgeDeletedWorkerDraft: vi.fn(),
   mockPurgeOldSeenPosts: vi.fn(),
   mockCaptureWorkerProblem: vi.fn(),
+  mockPurgeConnectedApps: vi.fn(),
 }));
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
@@ -85,6 +87,9 @@ vi.mock("@/server/finance/payment-proof-purge", () => ({
 }));
 vi.mock("@/server/reposts/repost-unnamed-draft-purge", () => ({
   purgeAbandonedUnnamedRepostDrafts: mockPurgeUnnamedDrafts,
+}));
+vi.mock("@/server/connected-apps/connected-app-purge", () => ({
+  purgeExpiredConnectedAppRecords: mockPurgeConnectedApps,
 }));
 vi.mock("@/server/instagram-worker/instagram-worker-alert", () => ({
   alertIfInstagramWorkerStale: mockAlertInstagramWorkerStale,
@@ -142,6 +147,7 @@ beforeEach(() => {
   mockListDeletedWorkerDraftsDue.mockResolvedValue([]);
   mockPurgeDeletedWorkerDraft.mockResolvedValue(true);
   mockPurgeOldSeenPosts.mockResolvedValue(0);
+  mockPurgeConnectedApps.mockResolvedValue({});
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -153,6 +159,29 @@ describe("processRetentionPurgeJob", () => {
 
     expect(mockPurgeUnnamedDrafts).toHaveBeenCalledTimes(1);
     expect(mockPurgeUnnamedDrafts.mock.calls[0]?.[0]).toBe(JOB_DB);
+  });
+
+  it("purges the connected app records with the job's database before the storage check", async () => {
+    const outcome = { callsDeleted: 1, grantsDeleted: 2, codesDeleted: 3, tokensDeleted: 4 };
+    mockPurgeConnectedApps.mockResolvedValue(outcome);
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockPurgeConnectedApps).toHaveBeenCalledExactlyOnceWith(JOB_DB, expect.any(Date));
+    expect(logger.info).toHaveBeenCalledWith("retention.purge.connected_apps_completed", outcome);
+  });
+
+  it("logs a failed purge of the connected app records without its message and goes on", async () => {
+    mockPurgeConnectedApps.mockRejectedValue(new Error("params: planted-value"));
+    mockListDocumentsDue.mockResolvedValue(["comp_4"]);
+
+    await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledWith("retention.purge.connected_apps_failed", {
+      error: "Error",
+    });
+    expect(mockPurgeDocuments).toHaveBeenCalledExactlyOnceWith("comp_4");
   });
 
   it("purges the unsent transfer proofs with the job's database and logs what it did", async () => {
