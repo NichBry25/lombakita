@@ -196,8 +196,9 @@ describe("PrivacyPage", () => {
           "diunggah sebelum 18 Januari 2027 tetap disimpan.",
         "dokumen klaim listing yang diunggah tetapi tidak dilampirkan, 7 hari setelah diunggah. " +
           "Yang diunggah sebelum 4 Januari 2027 disimpan sampai akun pengunggah dihapus.",
-        "izin aplikasi terhubung, paling lambat 120 hari setelah aplikasi itu terakhir dipakai, " +
-          "dan catatan pemakaiannya, 90 hari setelah dipakai.",
+        "izin aplikasi terhubung, paling lambat 121 hari setelah aplikasi itu terakhir dipakai, " +
+          "atau setelah terhubung jika belum pernah dipakai, dan catatan pemakaiannya, 90 hari " +
+          "setelah dipakai.",
       ]);
     });
 
