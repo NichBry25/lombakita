@@ -165,6 +165,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
           audience: testCase.audience,
           institutionSlug: "komunitas-pena",
           competitionSlug: "lomba-esai",
+          language: "id",
         });
       }
     }
@@ -202,6 +203,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
         audience: "organizer",
         institutionSlug: "komunitas-pena",
         competitionSlug: "lomba-esai",
+        language: "id",
       });
     }
   });

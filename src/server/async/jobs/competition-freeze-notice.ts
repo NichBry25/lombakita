@@ -18,9 +18,13 @@ import {
 } from "@/server/db/schema";
 import { formatWib } from "@/lib/dates/date-format";
 import { foldPaymentEvents } from "@/lib/finance/payment-state";
-import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
+import { isCompetitionGuidelineCode } from "@/lib/competitions/competition-guidelines";
 import { asSentence } from "@/lib/finance/payment-display";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
+import { COMPETITION_GUIDELINE_WORDS } from "@/lib/language/words/competition-guideline-words";
 import { ASYNC_JOB_NAMES, type CompetitionFreezeNoticePayload } from "@/server/async/contracts";
 import { MEMBER_ROLES } from "@/server/competitions/competition-access";
 import { REPORT_OVERDUE_AFTER_DAYS } from "@/server/competitions/competition-report-core";
@@ -41,9 +45,6 @@ type SkipReason = "competition_not_found" | "no_recipients" | "guideline_unknown
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EVENT = "competition.freeze.notice";
 
-const LIFT_DATE_CHECK_ORGANIZER_SENTENCE =
-  "Batas pendaftaran terlewat selama pemeriksaan. Majukan batas pendaftaran, lalu tekan Tampilkan lagi.";
-
 const logSkipped = (job: CompetitionFreezeNoticeJob, reason: SkipReason): void => {
   logger.warn("notification.skipped", {
     event: EVENT,
@@ -57,29 +58,34 @@ const wordFrozenOrganizerNotice = (
   payload: CompetitionFreezeNoticePayload,
   competitionTitle: string,
   guidelineText: string,
+  language: AppLanguage,
 ): Notice => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).freeze.organizerFrozen;
   const decisionDate = formatWib(
     new Date(payload.epoch + REPORT_OVERDUE_AFTER_DAYS * DAY_MS),
     "longDate",
+    language,
   );
   const staffNote = asSentence(payload.note ?? "");
 
   return {
-    title: "Lomba Anda sedang diperiksa",
-    body: `"${competitionTitle}" dibekukan untuk diperiksa. Pedoman: ${guidelineText} Catatan staf: ${staffNote} Staf memutuskan paling lambat ${decisionDate}. Selama pemeriksaan Anda tetap dapat memverifikasi atau menolak bukti transfer.`,
+    title: words.title,
+    body: words.body({ competitionTitle, guidelineText, staffNote, decisionDate }),
   };
 };
 
 const wordLiftedOrganizerNotice = (
   payload: CompetitionFreezeNoticePayload,
   competitionTitle: string,
+  language: AppLanguage,
 ): Notice => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).freeze;
   const staffNote = asSentence(payload.note ?? "");
-  const lifted = `"${competitionTitle}" tidak lagi dibekukan. Catatan staf: ${staffNote}`;
+  const lifted = words.organizerLifted.body(competitionTitle, staffNote);
 
   return {
-    title: "Pemeriksaan selesai",
-    body: payload.dateCheckRequired ? `${lifted} ${LIFT_DATE_CHECK_ORGANIZER_SENTENCE}` : lifted,
+    title: words.checkFinishedTitle,
+    body: payload.dateCheckRequired ? `${lifted} ${words.organizerLifted.dateCheck}` : lifted,
   };
 };
 
@@ -87,57 +93,69 @@ const wordFraudCancelledOrganizerNotice = (
   payload: CompetitionFreezeNoticePayload,
   competitionTitle: string,
   guidelineText: string,
+  language: AppLanguage,
 ): Notice => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).freeze.organizerFraudCanceled;
   const staffNote = asSentence(payload.note ?? "");
-  const frozenTitles = payload.frozenCompetitionTitles ?? [];
-  const quotedTitles = frozenTitles.map((title) => `"${title}"`).join(", ");
-  const otherCompetitionsSentence =
-    frozenTitles.length > 0
-      ? ` Lomba Anda yang lain ikut dibekukan sampai staf memutuskan: ${quotedTitles}.`
-      : "";
+  const otherFrozenTitles = payload.frozenCompetitionTitles ?? [];
 
   return {
-    title: "Lomba Anda dibatalkan",
-    body: `"${competitionTitle}" dibatalkan oleh staf Lombakita karena penipuan. Pedoman: ${guidelineText} Catatan staf: ${staffNote} Institusi Anda ditangguhkan.${otherCompetitionsSentence} Jika keberatan, hubungi staf Lombakita lewat halaman kontak.`,
+    title: words.title,
+    body: words.body({ competitionTitle, guidelineText, staffNote, otherFrozenTitles }),
   };
 };
 
 const wordParticipantsNotice = (
   payload: CompetitionFreezeNoticePayload,
   competitionTitle: string,
+  language: AppLanguage,
 ): Notice => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).freeze;
+
   if (payload.kind === "frozen") {
     return {
-      title: "Lomba sedang diperiksa",
-      body: `"${competitionTitle}" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaran Anda tetap tersimpan.`,
+      title: words.participantsFrozen.title,
+      body: words.participantsFrozen.body(competitionTitle),
     };
   }
 
-  const dateCheckSentence = payload.dateCheckRequired
-    ? "Penyelenggara akan memperbarui jadwalnya sebelum pendaftaran dibuka kembali."
-    : "Pendaftaran Anda tetap tersimpan.";
+  const nextSentence = payload.dateCheckRequired
+    ? words.participantsLifted.scheduleWillChange
+    : words.participantsLifted.registrationStaysSaved;
 
   return {
-    title: "Pemeriksaan selesai",
-    body: `"${competitionTitle}" selesai diperiksa. ${dateCheckSentence}`,
+    title: words.checkFinishedTitle,
+    body: words.participantsLifted.body(competitionTitle, nextSentence),
   };
 };
 
-// Null when a freeze notice names a guideline item whose text is not known.
-const wordNotice = (
+type NoticeWriter = (language: AppLanguage) => Notice;
+
+// The writer words the notice in the language of one recipient. Null when a freeze notice names a
+// guideline item whose text is not known, which no language changes.
+export const noticeWriterOf = (
   payload: CompetitionFreezeNoticePayload,
   competitionTitle: string,
-): Notice | null => {
-  if (payload.audience === "participants") return wordParticipantsNotice(payload, competitionTitle);
-  if (payload.kind === "lifted") return wordLiftedOrganizerNotice(payload, competitionTitle);
-
-  const guidelineText = competitionGuidelineTextOf(payload.guidelineItem ?? "");
-  if (guidelineText === null) return null;
-
-  if (payload.kind === "cancelled_for_fraud") {
-    return wordFraudCancelledOrganizerNotice(payload, competitionTitle, guidelineText);
+): NoticeWriter | null => {
+  if (payload.audience === "participants") {
+    return (language) => wordParticipantsNotice(payload, competitionTitle, language);
   }
-  return wordFrozenOrganizerNotice(payload, competitionTitle, guidelineText);
+  if (payload.kind === "lifted") {
+    return (language) => wordLiftedOrganizerNotice(payload, competitionTitle, language);
+  }
+
+  const guidelineItem = payload.guidelineItem ?? "";
+  if (!isCompetitionGuidelineCode(guidelineItem)) return null;
+
+  const wordGuidelineNotice =
+    payload.kind === "cancelled_for_fraud"
+      ? wordFraudCancelledOrganizerNotice
+      : wordFrozenOrganizerNotice;
+
+  return (language) => {
+    const guidelineText = wordsIn(COMPETITION_GUIDELINE_WORDS, language).texts[guidelineItem];
+    return wordGuidelineNotice(payload, competitionTitle, guidelineText, language);
+  };
 };
 
 const readCompetitionForNotice = async (db: Database, competitionId: string) => {
@@ -208,8 +226,10 @@ const readParticipantRecipients = async (
 
 const SETTLED_PAYMENT_STATUSES = ["succeeded", "refunded", "expired"];
 
-const wordPaymentDeadlineSentence = (dueAt: Date): string =>
-  `Anda bisa melanjutkan pembayaran sampai ${formatWib(dueAt, "longDate")}.`;
+export const wordPaymentDeadlineSentence = (dueAt: Date, language: AppLanguage): string => {
+  const deadline = formatWib(dueAt, "longDate", language);
+  return wordsIn(COMPETITION_NOTICE_WORDS, language).freeze.paymentDeadline(deadline);
+};
 
 // The active members of each team, so the deadline of a team's payment reaches everyone who may now
 // send its proof and not only the payer.
@@ -322,8 +342,8 @@ export const processCompetitionFreezeNoticeJob = async (
     return;
   }
 
-  const notice = wordNotice(job.data, competition.title);
-  if (notice === null) {
+  const writeNotice = noticeWriterOf(job.data, competition.title);
+  if (writeNotice === null) {
     logSkipped(job, "guideline_unknown");
     return;
   }
@@ -342,9 +362,11 @@ export const processCompetitionFreezeNoticeJob = async (
     : new Map<string, Date>();
 
   for (const recipient of recipients) {
+    const recipientLanguage: AppLanguage = "id";
+    const notice = writeNotice(recipientLanguage);
     const newDeadline = deadlineByPayer.get(recipient.userId);
     const body = newDeadline
-      ? `${notice.body} ${wordPaymentDeadlineSentence(newDeadline)}`
+      ? `${notice.body} ${wordPaymentDeadlineSentence(newDeadline, recipientLanguage)}`
       : notice.body;
 
     await writeInboxNotificationSafely(
@@ -367,6 +389,7 @@ export const processCompetitionFreezeNoticeJob = async (
         audience,
         institutionSlug: competition.institutionSlug,
         competitionSlug: competition.slug,
+        language: recipientLanguage,
       });
     } catch (error) {
       logger.warn("notification.failed", {

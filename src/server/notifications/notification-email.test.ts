@@ -434,6 +434,7 @@ describe("sendCompetitionCancelledEmail: the refund sentence", () => {
       recipientId: "user_1",
       competitionTitle: "Seed Coding League",
       transferRefundNotice: true,
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -453,6 +454,7 @@ describe("sendCompetitionCancelledEmail: the refund sentence", () => {
       toEmail: "delivered@resend.dev",
       recipientId: "user_2",
       competitionTitle: "Seed Coding League",
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -479,6 +481,7 @@ describe("sendCompetitionCategoryCancelledEmail: the refund line", () => {
       categoryTitle: "Biologi",
       transferRefundNotice: true,
       publicCompetition: { institutionSlug: "lk-univ", competitionSlug: "seed-coding-league" },
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -497,6 +500,7 @@ describe("sendCompetitionCategoryCancelledEmail: the refund line", () => {
       categoryTitle: "Biologi",
       transferRefundNotice: false,
       publicCompetition: { institutionSlug: "lk-univ", competitionSlug: "seed-coding-league" },
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -519,6 +523,7 @@ describe("sendCompetitionCancelledEmail: a fraud cancellation", () => {
       cancelledForFraud: true,
       cancellationReason: "Minimum peserta tidak tercapai.",
       publicCompetition: { institutionSlug: "komunitas-pena", competitionSlug: "lomba-esai" },
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -533,6 +538,7 @@ describe("sendCompetitionCancelledEmail: a fraud cancellation", () => {
       recipientId: "user_2",
       competitionTitle: "Lomba Esai Nasional 2027",
       cancelledForFraud: true,
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -658,6 +664,7 @@ describe("recruiter verification notices", () => {
       body: "Isi pemberitahuan.",
       institutionSlug: "komunitas-pena",
       competitionSlug: "lomba-esai",
+      language: "id" as const,
     };
 
     await sendCompetitionFreezeNoticeEmail({ ...notice, audience: "organizer" });
@@ -689,6 +696,7 @@ describe("sendRegistrantReminderEmail", () => {
     body: "Lomba Teknologi 2026: 10 Desember 2090 pukul 17.00.",
     institutionSlug: "inst-a",
     competitionSlug: "lomba-teknologi",
+    language: "id" as const,
   };
 
   it("sends the given subject, the body and the public page of the competition", async () => {

@@ -101,6 +101,7 @@ describe("competition event start moved fan-out", () => {
         toEmail: "a@seed.lombakita.local",
         competitionTitle: "Lomba Uji",
         newEventStartAtIso: NEW_START_ISO,
+        language: "id",
       }),
     );
     expect(mockSendCompetitionEventStartMovedEmail).toHaveBeenCalledWith(
@@ -108,6 +109,7 @@ describe("competition event start moved fan-out", () => {
         toEmail: "b@seed.lombakita.local",
         competitionTitle: "Lomba Uji",
         newEventStartAtIso: NEW_START_ISO,
+        language: "id",
       }),
     );
 

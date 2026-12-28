@@ -11,17 +11,12 @@ import { formatWib } from "@/lib/dates/date-format";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
 import { EMAIL_WORDS } from "@/lib/language/words/email-words";
 import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { logger } from "@/lib/logger";
 import { resolveEmailDelivery, type EmailDelivery } from "@/server/email/delivery";
 import { throwEmailSendFailure } from "@/server/email/send-failure";
-import {
-  CABANG_CANCELLATION_REFUND_NOTICE,
-  cabangCancellationNoticeOpening,
-  FRAUD_CANCELLATION_MONEY_NOTICE,
-  fraudCancellationNoticeOpening,
-} from "@/lib/competitions/competition-participation";
 import { groupLinkLine, type GroupLink } from "@/lib/competitions/group-links";
 
 // A deadline carried on a job payload travels as an ISO string. Rendered in long form to match the
@@ -39,6 +34,9 @@ const resolveHomeUrl = (language: AppLanguage): string => {
   const homePath = addressInLanguage(language, "/");
   return homePath === "/" ? resolveBaseUrl() : `${resolveBaseUrl()}${homePath}`;
 };
+
+const resolvePageUrl = (language: AppLanguage, path: string): string =>
+  `${resolveBaseUrl()}${addressInLanguage(language, path)}`;
 
 const resolveRegistrationsUrl = (): string =>
   `${resolveBaseUrl()}/candidate-dashboard/registrations`;
@@ -226,6 +224,7 @@ export const sendCompetitionEditedEmail = async (options: {
   recipientId: string;
   competitionTitle: string;
   changeCategories?: string[];
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("competition_edited", options.toEmail);
 
@@ -235,23 +234,24 @@ export const sendCompetitionEditedEmail = async (options: {
 
   const { apiKey, from } = delivery;
 
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, options.language).edited;
   const categories = options.changeCategories ?? [];
   const changeLine =
     categories.length > 0
-      ? `Bagian yang berubah: ${categories.join(", ")}.`
-      : "Beberapa detail lomba diperbarui.";
+      ? words.changedLine(words.listOfChanges(categories))
+      : words.emailSomeDetails;
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Lomba diperbarui — ${options.competitionTitle}`,
+    subject: words.emailSubject(options.competitionTitle),
     text: [
-      `Lomba "${options.competitionTitle}" yang Anda daftarkan diperbarui oleh penyelenggara.`,
+      words.emailOpening(options.competitionTitle),
       "",
       changeLine,
       "",
-      `Cek perubahannya di ${resolveBaseUrl()}.`,
+      words.emailCheckLine(resolveHomeUrl(options.language)),
     ].join("\n"),
   });
 
@@ -270,6 +270,7 @@ export const sendCompetitionEventStartMovedEmail = async (options: {
   recipientId: string;
   competitionTitle: string;
   newEventStartAtIso: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("competition_event_start_moved", options.toEmail);
 
@@ -278,16 +279,18 @@ export const sendCompetitionEventStartMovedEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, options.language).eventStartMoved;
+  const start = formatEmailDate(options.newEventStartAtIso, options.language);
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Jadwal acara berubah: ${options.competitionTitle}`,
+    subject: words.emailSubject(options.competitionTitle),
     text: [
-      `Acara ${options.competitionTitle} sekarang dimulai ${formatEmailDate(options.newEventStartAtIso, "id")}.`,
+      words.body(options.competitionTitle, start),
       "",
-      `Cek jadwalnya di ${resolveBaseUrl()}.`,
+      words.emailCheckLine(resolveHomeUrl(options.language)),
     ].join("\n"),
   });
 
@@ -301,21 +304,57 @@ export const sendCompetitionEventStartMovedEmail = async (options: {
   });
 };
 
-const wordFraudCancelledEmailText = (competitionTitle: string, isPayer: boolean): string =>
-  [
-    fraudCancellationNoticeOpening(competitionTitle),
-    ...(isPayer ? ["", FRAUD_CANCELLATION_MONEY_NOTICE, `${resolveBaseUrl()}/kontak`] : []),
+const wordFraudCancelledEmailText = (
+  competitionTitle: string,
+  isPayer: boolean,
+  language: AppLanguage,
+): string => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).canceled;
+  return [
+    words.byLombakita(competitionTitle),
+    ...(isPayer ? ["", words.payerOfFraudCancel, resolvePageUrl(language, "/kontak")] : []),
     "",
-    `Lihat lomba lainnya di ${resolveBaseUrl()}.`,
+    words.emailOtherCompetitionsLine(resolveHomeUrl(language)),
   ].join("\n");
+};
 
-const publicCompetitionUrlOf = (publicCompetition: {
-  institutionSlug: string;
-  competitionSlug: string;
-}): string =>
-  `${resolveBaseUrl()}/competitions/${encodeURIComponent(
-    publicCompetition.institutionSlug,
-  )}/${encodeURIComponent(publicCompetition.competitionSlug)}`;
+const publicCompetitionUrlOf = (
+  publicCompetition: {
+    institutionSlug: string;
+    competitionSlug: string;
+  },
+  language: AppLanguage,
+): string => {
+  const institutionPart = encodeURIComponent(publicCompetition.institutionSlug);
+  const competitionPart = encodeURIComponent(publicCompetition.competitionSlug);
+  return resolvePageUrl(language, `/competitions/${institutionPart}/${competitionPart}`);
+};
+
+const wordOrganizerCancelledEmailText = (options: {
+  competitionTitle: string;
+  cancellationReason: string | undefined;
+  isPayer: boolean;
+  publicCompetitionUrl: string | null;
+  language: AppLanguage;
+}): string => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, options.language).canceled;
+  const emailWords = wordsIn(EMAIL_WORDS, options.language);
+  return [
+    words.emailByOrganizer(options.competitionTitle),
+    ...(options.cancellationReason ? ["", emailWords.reasonLine(options.cancellationReason)] : []),
+    ...(options.isPayer
+      ? [
+          "",
+          words.payerOfOrganizerCancel,
+          `${resolveBaseUrl()}/syarat-ketentuan#pembatalan-kompetisi`,
+        ]
+      : []),
+    "",
+    options.publicCompetitionUrl
+      ? emailWords.seeCompetitionStatusLine(options.publicCompetitionUrl)
+      : words.emailOtherCompetitionsLine(resolveHomeUrl(options.language)),
+  ].join("\n");
+};
 
 export const sendCompetitionCancelledEmail = async (options: {
   toEmail: string;
@@ -330,6 +369,7 @@ export const sendCompetitionCancelledEmail = async (options: {
     institutionSlug: string;
     competitionSlug: string;
   };
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("competition_cancelled", options.toEmail);
 
@@ -338,34 +378,26 @@ export const sendCompetitionCancelledEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, options.language).canceled;
   const publicCompetitionUrl = options.publicCompetition
-    ? publicCompetitionUrlOf(options.publicCompetition)
+    ? publicCompetitionUrlOf(options.publicCompetition, options.language)
     : null;
+  const isPayer = options.transferRefundNotice === true;
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Lomba dibatalkan — ${options.competitionTitle}`,
+    subject: words.emailSubject(options.competitionTitle),
     text: options.cancelledForFraud
-      ? wordFraudCancelledEmailText(options.competitionTitle, options.transferRefundNotice === true)
-      : [
-          `Lomba "${options.competitionTitle}" yang Anda daftarkan telah dibatalkan oleh penyelenggara.`,
-          ...(options.cancellationReason ? ["", `Alasan: ${options.cancellationReason}`] : []),
-          // DEC-0130: the transfer went to the organiser's account and Lombakita never held it, so the
-          // only honest thing this notice can do is say who has the money.
-          ...(options.transferRefundNotice
-            ? [
-                "",
-                "Jika Anda sudah melakukan transfer, dana tersebut ada di rekening penyelenggara. Hubungi penyelenggara secara langsung untuk pengembaliannya. Ketentuan lengkapnya ada di Syarat & Ketentuan Lombakita.",
-                `${resolveBaseUrl()}/syarat-ketentuan#pembatalan-kompetisi`,
-              ]
-            : []),
-          "",
-          publicCompetitionUrl
-            ? `Lihat status lomba di ${publicCompetitionUrl}.`
-            : `Lihat lomba lainnya di ${resolveBaseUrl()}.`,
-        ].join("\n"),
+      ? wordFraudCancelledEmailText(options.competitionTitle, isPayer, options.language)
+      : wordOrganizerCancelledEmailText({
+          competitionTitle: options.competitionTitle,
+          cancellationReason: options.cancellationReason,
+          isPayer,
+          publicCompetitionUrl,
+          language: options.language,
+        }),
   });
 
   if (error) {
@@ -388,6 +420,7 @@ export const sendCompetitionCategoryCancelledEmail = async (options: {
     institutionSlug: string;
     competitionSlug: string;
   };
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("competition_category_cancelled", options.toEmail);
 
@@ -396,18 +429,22 @@ export const sendCompetitionCategoryCancelledEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
-  const publicCompetitionUrl = publicCompetitionUrlOf(options.publicCompetition);
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, options.language).branchCanceled;
+  const publicCompetitionUrl = publicCompetitionUrlOf(options.publicCompetition, options.language);
+  const statusLine = wordsIn(EMAIL_WORDS, options.language).seeCompetitionStatusLine(
+    publicCompetitionUrl,
+  );
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Cabang lomba dibatalkan: ${options.competitionTitle}`,
+    subject: words.emailSubject(options.competitionTitle),
     text: [
-      cabangCancellationNoticeOpening(options.categoryTitle, options.competitionTitle),
-      ...(options.transferRefundNotice ? ["", CABANG_CANCELLATION_REFUND_NOTICE] : []),
+      words.body(options.categoryTitle, options.competitionTitle),
+      ...(options.transferRefundNotice ? ["", words.payerRefund] : []),
       "",
-      `Lihat status lomba di ${publicCompetitionUrl}.`,
+      statusLine,
     ].join("\n"),
   });
 
@@ -691,6 +728,7 @@ export const sendSavedListingReminderEmail = async (options: {
   body: string;
   institutionSlug: string;
   competitionSlug: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("saved_listing_reminder", options.toEmail);
 
@@ -699,7 +737,11 @@ export const sendSavedListingReminderEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
-  const linkLine = `Lihat lombanya di ${resolveBaseUrl()}/competitions/${options.institutionSlug}/${options.competitionSlug}.`;
+  const competitionUrl = resolvePageUrl(
+    options.language,
+    `/competitions/${options.institutionSlug}/${options.competitionSlug}`,
+  );
+  const linkLine = wordsIn(EMAIL_WORDS, options.language).seeCompetitionLine(competitionUrl);
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
@@ -728,6 +770,7 @@ export const sendRegistrantReminderEmail = async (options: {
   body: string;
   institutionSlug: string;
   competitionSlug: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("registrant_reminder", options.toEmail);
 
@@ -736,7 +779,11 @@ export const sendRegistrantReminderEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
-  const linkLine = `Lihat lombanya di ${resolveBaseUrl()}/competitions/${options.institutionSlug}/${options.competitionSlug}.`;
+  const competitionUrl = resolvePageUrl(
+    options.language,
+    `/competitions/${options.institutionSlug}/${options.competitionSlug}`,
+  );
+  const linkLine = wordsIn(EMAIL_WORDS, options.language).seeCompetitionLine(competitionUrl);
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
@@ -767,6 +814,7 @@ export const sendCompetitionFreezeNoticeEmail = async (options: {
   audience: "organizer" | "participants";
   institutionSlug: string;
   competitionSlug: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("competition_freeze_notice", options.toEmail);
 
@@ -778,8 +826,10 @@ export const sendCompetitionFreezeNoticeEmail = async (options: {
   const base = resolveBaseUrl();
   const linkLine =
     options.audience === "organizer"
-      ? `Buka lomba Anda di ${base}/institution/${options.institutionSlug}/competitions/${options.competitionSlug}.`
-      : `Lihat pendaftaran Anda di ${base}/candidate-dashboard.`;
+      ? wordsIn(COMPETITION_NOTICE_WORDS, options.language).freeze.emailOpenCompetitionLine(
+          `${base}/institution/${options.institutionSlug}/competitions/${options.competitionSlug}`,
+        )
+      : wordsIn(EMAIL_WORDS, options.language).seeRegistrationsLine(`${base}/candidate-dashboard`);
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({

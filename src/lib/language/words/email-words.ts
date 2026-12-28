@@ -9,6 +9,8 @@ type EmailWords = {
   openRegistrationsLine: (address: string) => string;
   seeRegistrationsLine: (address: string) => string;
   uploadDocumentsLine: (address: string, documentCount: number) => string;
+  seeCompetitionLine: (address: string) => string;
+  seeCompetitionStatusLine: (address: string) => string;
 };
 
 export const EMAIL_WORDS: WordsByLanguage<EmailWords> = {
@@ -19,6 +21,8 @@ export const EMAIL_WORDS: WordsByLanguage<EmailWords> = {
     openRegistrationsLine: (address) => `Buka pendaftaran Anda di ${address}.`,
     seeRegistrationsLine: (address) => `Lihat pendaftaran Anda di ${address}.`,
     uploadDocumentsLine: (address) => `Unggah dokumen Anda di ${address}.`,
+    seeCompetitionLine: (address) => `Lihat lombanya di ${address}.`,
+    seeCompetitionStatusLine: (address) => `Lihat status lomba di ${address}.`,
   },
   en: {
     greeting: (recipientName) => (recipientName ? `Hi ${recipientName},` : "Hi,"),
@@ -30,5 +34,7 @@ export const EMAIL_WORDS: WordsByLanguage<EmailWords> = {
       documentCount === 1
         ? `Upload your document at ${address}.`
         : `Upload your documents at ${address}.`,
+    seeCompetitionLine: (address) => `See the competition at ${address}.`,
+    seeCompetitionStatusLine: (address) => `See the status of the competition at ${address}.`,
   },
 };

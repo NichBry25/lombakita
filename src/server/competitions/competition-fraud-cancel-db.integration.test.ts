@@ -236,11 +236,9 @@ import {
 } from "@/server/async/enqueue";
 import type { CompetitionFreezeNoticePayload } from "@/server/async/contracts";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
-import {
-  FRAUD_CANCELLATION_MONEY_NOTICE,
-  deriveCompetitionParticipationState,
-  fraudCancellationNoticeOpening,
-} from "@/lib/competitions/competition-participation";
+import { deriveCompetitionParticipationState } from "@/lib/competitions/competition-participation";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 
@@ -1531,14 +1529,16 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
       expect(payerInbox).toHaveLength(1);
       expect(payerInbox[0]?.title).toBe("Lomba dibatalkan");
       expect(payerInbox[0]?.body).toBe(
-        `${fraudCancellationNoticeOpening("Lomba Bayar")} ${FRAUD_CANCELLATION_MONEY_NOTICE}`,
+        `${wordsIn(COMPETITION_NOTICE_WORDS, "id").canceled.byLombakita("Lomba Bayar")} ${wordsIn(COMPETITION_NOTICE_WORDS, "id").canceled.payerOfFraudCancel}`,
       );
       expect(payerInbox[0]?.body).not.toContain("Hubungi penyelenggara");
       expect(payerInbox[0]?.body).not.toContain("dibatalkan oleh penyelenggara");
 
       const freeRegistrantInbox = await inboxRowsOf(tx, freeRegistrant.candidateId);
       expect(freeRegistrantInbox[0]?.body).toBe(
-        fraudCancellationNoticeOpening((await competitionRowOf(tx, free.competitionId)).title),
+        wordsIn(COMPETITION_NOTICE_WORDS, "id").canceled.byLombakita(
+          (await competitionRowOf(tx, free.competitionId)).title,
+        ),
       );
 
       const minimumInbox = await inboxRowsOf(tx, minimumPayer.candidateId);

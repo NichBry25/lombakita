@@ -197,7 +197,7 @@ describe("competition-edited fan-out", () => {
       expect.stringContaining("jadwal"),
     );
     expect(mockSendCompetitionEditedEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ changeCategories: ["jadwal"] }),
+      expect.objectContaining({ changeCategories: ["jadwal"], language: "id" }),
     );
   });
 
@@ -283,6 +283,7 @@ describe("competition-cancelled fan-out", () => {
     expect(mockSendCompetitionCancelledEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         cancellationReason: "Minimum peserta tidak tercapai.",
+        language: "id",
         publicCompetition: {
           institutionSlug: "kampus",
           competitionSlug: "hackathon-2026",

@@ -8,10 +8,12 @@ import { getDb } from "@/server/db/client";
 import { competitions, competitionRegistrations, institutions, users } from "@/server/db/schema";
 import { loadCompetitionPaymentGroupUserIds } from "@/server/finance/paid-registration";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
+import { EMAIL_WORDS } from "@/lib/language/words/email-words";
 import {
-  FRAUD_CANCELLATION_MONEY_NOTICE,
   FRAUD_CANCELLATION_REASON,
-  fraudCancellationNoticeOpening,
   getCompetitionCancellationReasonLabel,
   INSUFFICIENT_PARTICIPANTS_REASON,
 } from "@/lib/competitions/competition-participation";
@@ -27,33 +29,35 @@ export type CompetitionCancelledJob = Job<
   typeof ASYNC_JOB_NAMES.competitionCancelled
 >;
 
-/**
- * What a payer is told about their money when the competition is cancelled under them.
- *
- * DEC-0130 is the whole of it: the transfer went to the ORGANISER'S bank account and Lombakita
- * never held a rupiah of it, so the platform cannot refund what it never received. Saying who to
- * ask is the only useful thing this notice can do, and promising a platform-mediated refund would
- * be a promise no part of this system can keep.
- */
-const TRANSFER_REFUND_NOTICE =
-  "Jika Anda sudah melakukan transfer, dana tersebut ada di rekening penyelenggara. " +
-  "Hubungi penyelenggara secara langsung untuk pengembaliannya. Ketentuan lengkapnya ada di " +
-  "Syarat & Ketentuan Lombakita. /syarat-ketentuan#pembatalan-kompetisi";
+// The terms have no English address, so the link reads the same in both languages.
+const CANCELLATION_TERMS_PATH = "/syarat-ketentuan#pembatalan-kompetisi";
 
-const wordCancelledNoticeBody = (
+export const wordCancelledNoticeBody = (
   competitionTitle: string,
   cancellationReason: string | null,
   isPayer: boolean,
+  language: AppLanguage,
 ): string => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).canceled;
   const opening = cancellationReason
-    ? `"${competitionTitle}" dibatalkan oleh penyelenggara. Alasan: ${cancellationReason}`
-    : `"${competitionTitle}" yang Anda daftarkan telah dibatalkan oleh penyelenggara.`;
-  return isPayer ? `${opening} ${TRANSFER_REFUND_NOTICE}` : opening;
+    ? words.inboxByOrganizerWithReason(
+        competitionTitle,
+        wordsIn(EMAIL_WORDS, language).reasonLine(cancellationReason),
+      )
+    : words.inboxByOrganizer(competitionTitle);
+  return isPayer
+    ? `${opening} ${words.payerOfOrganizerCancel} ${CANCELLATION_TERMS_PATH}`
+    : opening;
 };
 
-const wordFraudCancelledNoticeBody = (competitionTitle: string, isPayer: boolean): string => {
-  const opening = fraudCancellationNoticeOpening(competitionTitle);
-  return isPayer ? `${opening} ${FRAUD_CANCELLATION_MONEY_NOTICE}` : opening;
+export const wordFraudCancelledNoticeBody = (
+  competitionTitle: string,
+  isPayer: boolean,
+  language: AppLanguage,
+): string => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).canceled;
+  const opening = words.byLombakita(competitionTitle);
+  return isPayer ? `${opening} ${words.payerOfFraudCancel}` : opening;
 };
 
 export const buildCompetitionCancellationRecipientsCondition = (
@@ -153,12 +157,17 @@ export const processCompetitionCancelledJob = async (
   const payerIds = await loadCompetitionPaymentGroupUserIds(competitionId, db);
 
   for (const recipient of recipients) {
+    const recipientLanguage: AppLanguage = "id";
     const isPayer = payerIds.has(recipient.userId);
     const cancelledForInsufficientParticipants =
       competition.cancellationReason === INSUFFICIENT_PARTICIPANTS_REASON ||
       recipient.registrationCancellationReason === INSUFFICIENT_PARTICIPANTS_REASON;
     const cancellationReason = cancelledForInsufficientParticipants
-      ? getCompetitionCancellationReasonLabel(INSUFFICIENT_PARTICIPANTS_REASON)
+      ? getCompetitionCancellationReasonLabel(
+          INSUFFICIENT_PARTICIPANTS_REASON,
+          undefined,
+          recipientLanguage,
+        )
       : null;
     const publicCompetition =
       competition.cancelledAt && cancellationReason
@@ -168,8 +177,8 @@ export const processCompetitionCancelledJob = async (
           }
         : undefined;
     const body = cancelledForFraud
-      ? wordFraudCancelledNoticeBody(competition.title, isPayer)
-      : wordCancelledNoticeBody(competition.title, cancellationReason, isPayer);
+      ? wordFraudCancelledNoticeBody(competition.title, isPayer, recipientLanguage)
+      : wordCancelledNoticeBody(competition.title, cancellationReason, isPayer, recipientLanguage);
 
     // In-app notification row written FIRST (isolated/swallowed), so it lands regardless of the
     // stub email outcome.
@@ -178,7 +187,7 @@ export const processCompetitionCancelledJob = async (
       {
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.competitionCancelled,
-        title: "Lomba dibatalkan",
+        title: wordsIn(COMPETITION_NOTICE_WORDS, recipientLanguage).canceled.title,
         body,
         registrationLink: { kind: "registration", registrationId: recipient.registrationId },
       },
@@ -195,6 +204,7 @@ export const processCompetitionCancelledJob = async (
         transferRefundNotice: isPayer,
         publicCompetition,
         cancelledForFraud,
+        language: recipientLanguage,
       });
     } catch (error) {
       logger.warn("notification.failed", {

@@ -12,6 +12,9 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
 import { GROUP_LINKS_FIELD } from "@/lib/competitions/group-links";
 import { ASYNC_JOB_NAMES, type CompetitionEditedPayload } from "@/server/async/contracts";
 import { maySeeGroupLinksOfCabang } from "@/server/registrations/group-link-service";
@@ -112,18 +115,20 @@ export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Pr
     return;
   }
 
-  const title = "Lomba diperbarui";
   const since = new Date(epoch);
 
   for (const recipient of recipients) {
     const shownFields = await fieldsShownTo(changedFields ?? [], recipient.userId, categoryId, db);
     if (shownFields === null) continue;
 
-    const categories = summarizeChangeCategories(shownFields);
+    const recipientLanguage: AppLanguage = "id";
+    const { title } = wordsIn(COMPETITION_NOTICE_WORDS, recipientLanguage).edited;
+    const categories = summarizeChangeCategories(shownFields, recipientLanguage);
     const body = buildCabangEditNoticeBody({
       competitionTitle: facts.title,
       cabangTitle: facts.cabangCount >= 2 ? facts.cabangTitle : null,
       changedFields: shownFields,
+      language: recipientLanguage,
     });
     const alreadyNotified = await hasInboxNoticeSince(db, {
       userId: recipient.userId,
@@ -149,6 +154,7 @@ export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Pr
         recipientId: recipient.userId,
         competitionTitle: facts.title,
         changeCategories: categories,
+        language: recipientLanguage,
       });
     } catch (error) {
       logger.warn("notification.failed", {

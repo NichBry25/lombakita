@@ -13,6 +13,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { ASYNC_JOB_NAMES, type RegistrantReminderPayload } from "@/server/async/contracts";
 import { hasInboxNoticeSince } from "@/server/notifications/inbox-duplicate-check";
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
@@ -81,12 +82,14 @@ export const processRegistrantReminderJob = async (job: RegistrantReminderJob): 
     return;
   }
 
-  const title = registrantReminderTitle(reminderKind);
+  const recipientLanguage: AppLanguage = "id";
+  const title = registrantReminderTitle(reminderKind, recipientLanguage);
   const body = registrantReminderBody({
     competitionTitle: recipient.competitionTitle,
     cabangTitle: recipient.cabangCount >= 2 ? recipient.cabangTitle : null,
     dueFor,
     hasTime: reminderKind === "event_start_one_day" ? true : recipient.hasTime === true,
+    language: recipientLanguage,
   });
 
   const alreadyNotified = await hasInboxNoticeSince(db, {
@@ -109,10 +112,15 @@ export const processRegistrantReminderJob = async (job: RegistrantReminderJob): 
     await sendRegistrantReminderEmail({
       toEmail: recipient.email,
       recipientId: userId,
-      subject: registrantReminderSubject(reminderKind, recipient.competitionTitle),
+      subject: registrantReminderSubject(
+        reminderKind,
+        recipient.competitionTitle,
+        recipientLanguage,
+      ),
       body,
       institutionSlug: recipient.institutionSlug,
       competitionSlug: recipient.competitionSlug,
+      language: recipientLanguage,
     });
   } catch (error) {
     logger.error("notification.failed", {

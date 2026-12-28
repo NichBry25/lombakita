@@ -7,6 +7,9 @@ import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { competitions, competitionRegistrations, users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
 import { formatWib } from "@/lib/dates/date-format";
 import { ASYNC_JOB_NAMES, type CompetitionEventStartMovedPayload } from "@/server/async/contracts";
 import { sendCompetitionEventStartMovedEmail } from "@/server/notifications/notification-email";
@@ -18,6 +21,16 @@ export type CompetitionEventStartMovedJob = Job<
   void,
   typeof ASYNC_JOB_NAMES.competitionEventStartMoved
 >;
+
+export const wordEventStartMovedNotice = (
+  competitionTitle: string,
+  newEventStartAtIso: string,
+  language: AppLanguage,
+): { title: string; body: string } => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).eventStartMoved;
+  const start = formatWib(newEventStartAtIso, "longDateTime", language);
+  return { title: words.title, body: words.body(competitionTitle, start) };
+};
 
 // Tells every registration that is not cancelled the new event start. Recipients are read at job-run
 // time. The inbox row is written first and the email second, and a failure in either never blocks
@@ -70,16 +83,21 @@ export const processCompetitionEventStartMovedJob = async (
     return;
   }
 
-  const body = `Acara ${competition.title} sekarang dimulai ${formatWib(newEventStartAtIso, "longDateTime")}.`;
-
   for (const recipient of recipients) {
+    const recipientLanguage: AppLanguage = "id";
+    const notice = wordEventStartMovedNotice(
+      competition.title,
+      newEventStartAtIso,
+      recipientLanguage,
+    );
+
     await writeRegistrationLinkedInboxNotificationSafely(
       db,
       {
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.competitionEventStartMoved,
-        title: "Jadwal acara berubah",
-        body,
+        title: notice.title,
+        body: notice.body,
         registrationLink: { kind: "registration", registrationId: recipient.registrationId },
       },
       { event: "competition.event_start_moved", jobId: job.id ?? undefined },
@@ -91,6 +109,7 @@ export const processCompetitionEventStartMovedJob = async (
         recipientId: recipient.userId,
         competitionTitle: competition.title,
         newEventStartAtIso,
+        language: recipientLanguage,
       });
     } catch (error) {
       logger.warn("notification.failed", {
