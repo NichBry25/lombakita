@@ -49,6 +49,39 @@ const press = (key: string, init: KeyboardEventInit = {}) =>
     document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, ...init }));
   });
 
+// Outside act, React schedules its work the way it does in a browser.
+const withoutActEnvironment = async (run: () => Promise<void>) => {
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const previous = environment.IS_REACT_ACT_ENVIRONMENT;
+  environment.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    await run();
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = previous;
+  }
+};
+
+const dispatchKeydown = (target: EventTarget, key: string) => {
+  const event = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true });
+  target.dispatchEvent(event);
+  return event;
+};
+
+// Opens a pop-up as an answer of the server does. The observer's callback runs after the task that
+// put the pop-up in the page and before any later one, so a key press can land there.
+const openFromServerAnswer = (open: () => void, onFirstSight: (dialog: HTMLElement) => void) =>
+  new Promise<void>((resolve) => {
+    const observer = new MutationObserver(() => {
+      const dialog = screen.queryByRole("dialog");
+      if (!dialog) return;
+      observer.disconnect();
+      onFirstSight(dialog);
+      resolve();
+    });
+    observer.observe(document.body, { childList: true });
+    void Promise.resolve().then(open);
+  });
+
 describe("Modal — accessibility", () => {
   it("moves focus into the dialog when it opens", () => {
     const { openModal } = renderModal();
@@ -553,6 +586,54 @@ describe("Modal — footer, focus and waiting", () => {
 
     expect(stay).toHaveBeenCalledOnce();
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("Modal — keys pressed as a pop-up opens", () => {
+  const confirmation = (stay: () => void): ModalConfig => ({
+    title: "Hapus?",
+    body: "Body",
+    actions: [
+      { label: "Batal", onClick: stay },
+      { label: "Hapus", variant: "primary" },
+    ],
+  });
+
+  it("does the safe choice on an Escape pressed the moment the pop-up is in the page", async () => {
+    const { openModal } = renderModal();
+    const stay = vi.fn();
+
+    await withoutActEnvironment(async () => {
+      await openFromServerAnswer(
+        () => openModal(confirmation(stay)),
+        () => dispatchKeydown(document, "Escape"),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    });
+
+    expect(stay).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a Tab pressed the moment the pop-up is in the page inside it", async () => {
+    const { openModal } = renderModal();
+    let tabWasPrevented = false;
+    let focusWasInside = false;
+
+    await withoutActEnvironment(() =>
+      openFromServerAnswer(
+        () => openModal(confirmation(() => {})),
+        (dialog) => {
+          const tab = dispatchKeydown(document, "Tab");
+          tabWasPrevented = tab.defaultPrevented;
+          focusWasInside = dialog.contains(document.activeElement);
+        },
+      ),
+    );
+
+    expect({ tabWasPrevented, focusWasInside }).toEqual({
+      tabWasPrevented: true,
+      focusWasInside: true,
+    });
   });
 });
 
