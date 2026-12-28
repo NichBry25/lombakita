@@ -1019,7 +1019,7 @@ describe.skipIf(skipWithoutDatabase)(
 
         const renamed = await decide(request.requestId, {
           action: "remove_contact",
-          guidebooks: [{ url: "https://lomba.example/panduan/satu", name: "" }],
+          guidebooks: [{ url: "https://lomba.example/panduan/satu", name: "\u3164\u200B" }],
         });
 
         expect(refusalOf(unknown)).toEqual({
@@ -1119,6 +1119,7 @@ describe.skipIf(skipWithoutDatabase)(
           "https://wa.me/c/6281234567890",
           "https://api.whatsapp.com/send/6281234567890",
           "https://wa.me/6281234567890&text=Halo",
+          "https://t.me/+6281234567890",
         ];
 
         expect(decided.status).toBe(200);

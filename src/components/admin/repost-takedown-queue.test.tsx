@@ -339,7 +339,7 @@ describe("what each action posts", () => {
     );
     const dialog = screen.getByRole("dialog");
     const name = within(dialog).getByLabelText("Nama buku panduan 1");
-    fireEvent.change(name, { target: { value: "Unduh di kampus.ac.id" } });
+    fireEvent.change(name, { target: { value: "Unduh di kampus.ac.id/panduan" } });
     typeNote(dialog, NOTE_TYPED);
     fireEvent.click(within(dialog).getByRole("button", { name: "Hapus kontak" }));
 

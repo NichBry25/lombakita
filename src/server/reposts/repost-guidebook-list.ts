@@ -11,10 +11,19 @@ import {
   MAX_REPOST_GUIDEBOOK_NAME_LENGTH,
   MAX_REPOST_GUIDEBOOKS,
 } from "@/lib/reposts/repost-limits";
-import { isRefusedGuidebookName } from "@/lib/reposts/repost-prize-text";
+import {
+  isRefusedGuidebookName,
+  withoutUnseenNameCharacters,
+} from "@/lib/reposts/repost-prize-text";
 import type { Database } from "@/server/db/client";
 import { competitionCategories, competitions, repostGuidebooks } from "@/server/db/schema";
-import { isBody, readLink, readText, type FieldRef } from "@/server/reposts/repost-body-readers";
+import {
+  isBody,
+  readLink,
+  readText,
+  type Body,
+  type FieldRef,
+} from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 
@@ -56,11 +65,18 @@ export const assertGuidebookNameHoldsNoLink = (name: string, fieldKey: string): 
   });
 };
 
+/** The name a request gives a guidebook, without the characters nobody sees. Null when none is left. */
+export const readVisibleGuidebookName = (raw: Body, ref: FieldRef): string | null => {
+  const writtenName = readText(raw, "name", ref, MAX_REPOST_GUIDEBOOK_NAME_LENGTH);
+  if (writtenName === null) return null;
+  const visibleName = withoutUnseenNameCharacters(writtenName);
+  return visibleName === "" ? null : visibleName;
+};
+
 const readGuidebook = (raw: unknown, position: number): RepostGuidebookInput => {
   const urlRef = guidebookRef(position, "url");
   if (!isBody(raw)) throw invalidRepostValue(urlRef.key, "Buku panduan tidak valid.");
-  const nameRef = guidebookRef(position, "name");
-  const name = readText(raw, "name", nameRef, MAX_REPOST_GUIDEBOOK_NAME_LENGTH);
+  const name = readVisibleGuidebookName(raw, guidebookRef(position, "name"));
   const url = readLink(raw, "url", urlRef);
   const fileId = readText(raw, "fileId", guidebookRef(position, "fileId"), MAX_FILE_ID_LENGTH);
   if ((url === null) === (fileId === null)) {
@@ -117,7 +133,8 @@ export const assertNewGuidebookNamesHoldNoLink = (
   sent: readonly RepostGuidebookInput[],
   stored: readonly RepostGuidebookInput[],
 ): void => {
-  const storedNames = new Set(stored.map(({ name }) => name));
+  // A sent name has lost its unseen characters, so a stored one is compared without them too.
+  const storedNames = new Set(stored.map(({ name }) => withoutUnseenNameCharacters(name)));
   sent.forEach(({ name }, position) => {
     if (storedNames.has(name)) return;
     assertGuidebookNameHoldsNoLink(name, guidebookFieldKey(position, "name"));

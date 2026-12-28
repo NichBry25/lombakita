@@ -11,7 +11,8 @@ const LINK_TAIL = String.raw`[^\s()[\]]`;
 
 const WEB_ADDRESS = String.raw`(?:https?:\/\/|www\.)\S${LINK_TAIL}*`;
 const EMAIL_ADDRESS = String.raw`[\w.+-]{0,64}@(?:[a-z0-9-]+\.)+[a-z]{2,}`;
-const DOMAIN_NAME = String.raw`(?<![a-z0-9.-])(?:[a-z0-9-]+\.)+(?:${LINK_ENDINGS})(?![a-z0-9])(?:[/?#]${LINK_TAIL}*)?`;
+const HOST_WITH_A_KNOWN_ENDING = String.raw`(?:[a-z0-9-]+\.)+(?:${LINK_ENDINGS})`;
+const DOMAIN_NAME = String.raw`(?<![a-z0-9.-])${HOST_WITH_A_KNOWN_ENDING}(?![a-z0-9])(?:[/?#]${LINK_TAIL}*)?`;
 // Any ending of two to four letters counts once a path follows it, but not the .js of a library name.
 const DOTTED_NAME_WITH_PATH = String.raw`(?<![\w.-])(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\.(?!js\/)[a-z]{2,4}\/(?!\/)(?=\S)${LINK_TAIL}*`;
 // An @ before an amount or before one of these words means "each", as in a number of winners.
@@ -62,13 +63,26 @@ const CONTACT_SOURCE = [
   UNDERSCORED_ACCOUNT_NAME,
 ].join("|");
 
-// A dot with a slash alone is no address, so that "Kat.SD/MI" stays a name.
-const ADDRESS_IN_A_NAME_PATTERN = new RegExp([WEB_ADDRESS, DOMAIN_NAME].join("|"), "i");
+// A dot with a slash alone is no address, so that "Kat.SD/MI" stays a name. A host that nothing
+// follows is one only when it is the whole name, so that "Kat.AI" stays a name too.
+const HOST_BEFORE_A_PATH = String.raw`(?<![a-z0-9.-])${HOST_WITH_A_KNOWN_ENDING}[/?#]`;
+const HOST_AS_THE_WHOLE_NAME = String.raw`^${HOST_WITH_A_KNOWN_ENDING}$`;
+const ADDRESS_IN_A_NAME_PATTERN = new RegExp(
+  [WEB_ADDRESS, HOST_BEFORE_A_PATH, HOST_AS_THE_WHOLE_NAME].join("|"),
+  "i",
+);
 
 const CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "i");
 const EVERY_CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "gi");
 // Characters nobody sees, which would otherwise split a number or a link apart.
 const INVISIBLE_PATTERN = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+// The longer list that a guidebook name loses. U+200D is judged apart, because it joins emoji.
+const UNSEEN_NAME_PATTERN =
+  /[\u00AD\u034F\u061C\u115F\u1160\u180E\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u2800\u3164\uFEFF\uFFA0]/g;
+const JOINER_OUTSIDE_EMOJI_PATTERN = new RegExp(
+  String.raw`(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F])\u200D|\u200D(?!\p{Extended_Pictographic})`,
+  "gu",
+);
 const EMPTY_BRACKETS_PATTERN = /\(\s*\)|\[\s*\]/g;
 const LOOSE_END_PATTERN = /[\s:;,-]+$/;
 
@@ -87,15 +101,19 @@ export const holdsLinkOrPhoneNumber = (text: string): boolean => {
   return CONTACT_PATTERN.test(judgedFormOf(visibleText));
 };
 
+/** A guidebook name without the characters nobody sees, trimmed. A joiner between two emoji stays. */
+export const withoutUnseenNameCharacters = (name: string): string =>
+  name.replace(UNSEEN_NAME_PATTERN, "").replace(JOINER_OUTSIDE_EMOJI_PATTERN, "").trim();
+
 /**
- * True when a guidebook name holds a web address (one that starts with http://, https:// or www., or
- * a host with a known ending), a control character or a character nobody sees. A blank name is not
- * refused, because it is no name.
+ * True when a guidebook name holds a control character or a web address: one that starts with
+ * http://, https:// or www., a host with a known ending that a slash, a question mark or a hash
+ * follows, or such a host as the whole name. A blank name is not refused, because it is no name.
  */
 export const isRefusedGuidebookName = (name: string): boolean => {
   if (hasLineBreakOrControlCharacter(name)) return true;
-  if (withoutInvisibleCharacters(name) !== name) return true;
-  return ADDRESS_IN_A_NAME_PATTERN.test(judgedFormOf(name));
+  const visibleName = withoutUnseenNameCharacters(name);
+  return ADDRESS_IN_A_NAME_PATTERN.test(judgedFormOf(visibleName));
 };
 
 // A removal can join the parts left around it into another contact, so it repeats until none is left.

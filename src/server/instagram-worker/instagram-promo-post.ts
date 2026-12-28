@@ -51,6 +51,7 @@ import {
   qrAddressNote,
   QR_LINK_NOTE,
   QR_UNREAD_NOTE,
+  SEVERAL_REGISTRATION_WAYS_NOTE,
   unclearRegistrationNote,
 } from "@/server/instagram-worker/instagram-review-notes";
 import {
@@ -366,6 +367,7 @@ type CabangRegistration = {
   ways: RegistrationWay[];
   linkOrigin: RegistrationLinkOrigin | "qr_code" | null;
   isQrCodeFirst: boolean;
+  isAnotherWayFirst: boolean;
   notes: string[];
 };
 
@@ -373,11 +375,14 @@ const cabangRegistrationsOf = ({
   reading,
   waysOfCabang,
   linkSourceOfCabang,
+  isAnotherWayFirstOfCabang,
 }: RegisteredRepostReading): CabangRegistration[] =>
   (reading.proposal.categories ?? []).map((cabang, index) => {
-    const { origin, isQrCodeFirst } = linkSourceOfCabang[index]!;
+    const { origin, isQrCodeFirst, isQrCodeSkipped } = linkSourceOfCabang[index]!;
     const ways = waysOfCabang[index] ?? [];
-    return { cabang, ways, linkOrigin: origin, isQrCodeFirst, notes: [] };
+    const isAnotherWayFirst = isAnotherWayFirstOfCabang[index] ?? false;
+    const notes = isQrCodeSkipped ? [QR_UNREAD_NOTE] : [];
+    return { cabang, ways, linkOrigin: origin, isQrCodeFirst, isAnotherWayFirst, notes };
   });
 
 type QrLinks = { links: string[]; isTimeOver: boolean };
@@ -488,6 +493,11 @@ const withNumberLinkNote = (registration: CabangRegistration): CabangRegistratio
   return { ...registration, notes: [...registration.notes, NUMBER_LINK_NOTE] };
 };
 
+const withSeveralWaysNote = (registration: CabangRegistration): CabangRegistration => {
+  if (!registration.isAnotherWayFirst) return registration;
+  return { ...registration, notes: [...registration.notes, SEVERAL_REGISTRATION_WAYS_NOTE] };
+};
+
 const numberedCabangNameOf = (title: string, number: number): string =>
   title.trim() === "" ? `Cabang ${number}` : `Cabang "${title}"`;
 
@@ -517,7 +527,7 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
   const registered = withRegistrationWays(reading, plan.answer, sources);
   const ofWays = cabangRegistrationsOf(registered);
   const ofCodes = await withQrLinks(ofWays, plan.readQrLinks);
-  const settled = ofCodes.map(withTextOrNote).map(withNumberLinkNote);
+  const settled = ofCodes.map(withTextOrNote).map(withNumberLinkNote).map(withSeveralWaysNote);
   const categories = settled.map((registration) => registration.cabang);
   const isFilledCabang = settled.map(
     ({ linkOrigin }) => linkOrigin === "printed" || linkOrigin === "qr_code",

@@ -1234,6 +1234,40 @@ describeDb("the staff decision on a takedown request (real database)", () => {
     });
   });
 
+  it("a chat link in an old guidebook column goes with a final takedown", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const webLink = "https://lomba.example/panduan";
+      const { competitionId } = await createPublishedBase(staffLane, lombaFields());
+      const [firstCabang, secondCabang] = await categoryRowsOf(tx, competitionId);
+      if (!firstCabang || !secondCabang) throw new Error("No cabang rows");
+      // Planted directly: no route writes the old guidebook columns.
+      const setCabangGuidebook = (categoryId: string, guidebookUrl: string) =>
+        tx
+          .update(schema.competitionCategories)
+          .set({ guidebookUrl })
+          .where(eq(schema.competitionCategories.id, categoryId));
+      await setCabangGuidebook(firstCabang.id, "https://wa.me/6281200000011");
+      await setCabangGuidebook(secondCabang.id, webLink);
+      await tx
+        .update(schema.competitions)
+        .set({ guidebookUrl: "https://t.me/+6281200000012" })
+        .where(eq(schema.competitions.id, competitionId));
+      const request = await requestTakedown(competitionId);
+
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      const cabang = await categoryRowsOf(tx, competitionId);
+      expect(cabang.slice(0, 2).map((row) => row.guidebookUrl)).toEqual([null, webLink]);
+      expect((await rowOf(tx, competitionId)).guidebookUrl).toBeNull();
+    });
+  });
+
   it("take down keeps the link blocked until release", async () => {
     await inRollback(async (tx) => {
       const staff = await seedStaff(tx);

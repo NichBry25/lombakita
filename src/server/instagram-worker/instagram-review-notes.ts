@@ -21,6 +21,8 @@ export const QR_UNREAD_NOTE = "Kode QR di postingan tidak terbaca. Periksa posti
 export const NUMBER_LINK_NOTE = "Tautan WhatsApp dibuat dari nomor di postingan, periksa dulu.";
 export const NO_REGISTRATION_WAY_NOTE =
   "Tidak ada cara mendaftar yang ditemukan. Periksa postingannya.";
+export const SEVERAL_REGISTRATION_WAYS_NOTE =
+  "Postingan menyebut lebih dari satu cara mendaftar. Periksa postingannya.";
 
 export const qrAddressNote = (address: string): string => `Kode QR di gambar: ${address}`;
 

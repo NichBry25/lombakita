@@ -9,9 +9,8 @@ import {
   REPOST_GUIDEBOOK_FIELD_LABELS,
   UNNAMED_GUIDEBOOK,
 } from "@/lib/reposts/repost-field-labels";
-import { MAX_REPOST_GUIDEBOOK_NAME_LENGTH } from "@/lib/reposts/repost-limits";
 import { competitionCategories } from "@/server/db/schema";
-import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
+import { isBody, type Body } from "@/server/reposts/repost-body-readers";
 import {
   holdsSignUpPath,
   readRepostCategory,
@@ -29,6 +28,7 @@ import {
   assertGuidebookNameHoldsNoLink,
   guidebookIdentityOf,
   loadRepostGuidebooks,
+  readVisibleGuidebookName,
   type RepostGuidebookInput,
 } from "@/server/reposts/repost-guidebook-list";
 import type { StoredGuidebookObject } from "@/server/reposts/repost-guidebook-store";
@@ -106,7 +106,7 @@ const invalidGuidebookCorrection = (): RepostError =>
 
 const readGuidebookName = (raw: Body): string => {
   const ref = { key: "guidebooks", label: REPOST_GUIDEBOOK_FIELD_LABELS.name };
-  const name = readText(raw, "name", ref, MAX_REPOST_GUIDEBOOK_NAME_LENGTH);
+  const name = readVisibleGuidebookName(raw, ref);
   if (name !== null) assertGuidebookNameHoldsNoLink(name, ref.key);
   return name ?? UNNAMED_GUIDEBOOK;
 };

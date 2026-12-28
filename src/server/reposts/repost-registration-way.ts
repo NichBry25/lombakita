@@ -45,16 +45,25 @@ const wayOf = (part: string): RegistrationWay | null => {
 
 const rankOf = ({ kind }: RegistrationWay): number => REGISTRATION_WAY_KINDS.indexOf(kind);
 
+const waysAsWritten = (text: unknown): RegistrationWay[] =>
+  textOf(text)
+    .split(";")
+    .map(wayOf)
+    .filter((way) => way !== null);
+
 /**
  * The ways a registration_ways text names, in the order of REGISTRATION_WAY_KINDS and without a
  * word that is no way. Two ways of one kind keep the order of the text.
  */
 export const readRegistrationWays = (text: unknown): RegistrationWay[] =>
-  textOf(text)
-    .split(";")
-    .map(wayOf)
-    .filter((way) => way !== null)
-    .sort((left, right) => rankOf(left) - rankOf(right));
+  waysAsWritten(text).sort((left, right) => rankOf(left) - rankOf(right));
+
+// True when the order of the ways puts another one first than the text does.
+const isAnotherWayPutFirst = (text: unknown): boolean => {
+  const [writtenFirst] = waysAsWritten(text);
+  const [rankedFirst] = readRegistrationWays(text);
+  return writtenFirst?.kind !== rankedFirst?.kind;
+};
 
 export type RegistrationLinkSources = {
   printedLink: string | null;
@@ -147,6 +156,9 @@ export type CabangLinkSource = {
   origin: RegistrationLinkOrigin | null;
   // True when a link read from a code takes the place of what the cabang holds.
   isQrCodeFirst: boolean;
+  // True when the sources differ on the link, the cabang holds none and a way names a code, which is
+  // then not read.
+  isQrCodeSkipped: boolean;
 };
 
 export type RegisteredRepostReading = {
@@ -155,6 +167,8 @@ export type RegisteredRepostReading = {
   waysOfCabang: RegistrationWay[][];
   // In the same order.
   linkSourceOfCabang: CabangLinkSource[];
+  // In the same order. True when the first way of the cabang is not the one the answer put first.
+  isAnotherWayFirstOfCabang: boolean[];
   // True when a cabang is registered for on the read post and the request gave no address of it.
   sourcePostNeeded: boolean;
 };
@@ -177,23 +191,31 @@ export const withRegistrationWays = (
   const waysOfCabang = proposed.map((entry) =>
     readRegistrationWays(entry.answerCabang.registration_ways),
   );
+  const isAnotherWayFirstOfCabang = proposed.map((entry) =>
+    isAnotherWayPutFirst(entry.answerCabang.registration_ways),
+  );
 
   const registeredWithSource = categories.map((category, index) => {
     const registrationInstructions = instructionsOf(
       proposed[index]?.answerCabang.registration_instructions,
     );
     const printedLink = category.registrationUrl ?? null;
+    const ways = waysOfCabang[index] ?? [];
+    const sources = { printedLink, sourcePostUrl, organiserHandle };
     if (isLinkDisputed(reading.checks, index)) {
       const origin = printedLink === null ? null : ("printed" as const);
       const cabang = { ...category, registrationInstructions };
-      return { cabang, linkSource: { origin, isQrCodeFirst: false } };
+      const isQrCodeSkipped = isQrCodeFirst(ways, sources);
+      return { cabang, linkSource: { origin, isQrCodeFirst: false, isQrCodeSkipped } };
     }
-    const ways = waysOfCabang[index] ?? [];
-    const sources = { printedLink, sourcePostUrl, organiserHandle };
     const found = foundLinkOf(ways, sources);
     const cabang = { ...category, registrationInstructions, registrationUrl: found?.link ?? null };
-    const origin = found?.origin ?? null;
-    return { cabang, linkSource: { origin, isQrCodeFirst: isQrCodeFirst(ways, sources) } };
+    const linkSource = {
+      origin: found?.origin ?? null,
+      isQrCodeFirst: isQrCodeFirst(ways, sources),
+      isQrCodeSkipped: false,
+    };
+    return { cabang, linkSource };
   });
   const registered = registeredWithSource.map((entry) => entry.cabang);
   const linkSourceOfCabang = registeredWithSource.map((entry) => entry.linkSource);
@@ -215,6 +237,7 @@ export const withRegistrationWays = (
     reading: { ...reading, proposal, checks },
     waysOfCabang,
     linkSourceOfCabang,
+    isAnotherWayFirstOfCabang,
     sourcePostNeeded,
   };
 };

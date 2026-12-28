@@ -607,6 +607,8 @@ const QR_LINK_NOTE_TEXT = "Tautan dari kode QR, periksa dulu.";
 const QR_UNREAD_NOTE_TEXT = "Kode QR di postingan tidak terbaca. Periksa postingannya.";
 const NUMBER_LINK_NOTE_TEXT = "Tautan WhatsApp dibuat dari nomor di postingan, periksa dulu.";
 const NO_WAY_NOTE_TEXT = "Tidak ada cara mendaftar yang ditemukan. Periksa postingannya.";
+const SEVERAL_WAYS_NOTE_TEXT =
+  "Postingan menyebut lebih dari satu cara mendaftar. Periksa postingannya.";
 const PROFILE_LINK = "https://www.instagram.com/himpunanuji";
 
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
@@ -3167,6 +3169,57 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
         `Cabang "Cabang Olimpiade": ${QR_UNREAD_NOTE_TEXT}`,
       ]);
       expect(notesOf(withDifferingSources.row).notes).toEqual([]);
+    });
+  });
+
+  it("a promo link beside a QR code leaves a note when the sources differ", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, {
+        registration_link: "https://linktr.ee/infolomba",
+        registration_ways: "qr_code",
+      });
+      // The poster's link is the one a draft takes, and here it is the promo link.
+      const readingChecks = [
+        "differ | registration_link | | poster: https://linktr.ee/infolomba ; caption: https://dua.example/b",
+      ];
+      state.downloadImage.mockResolvedValue(await qrImageOf(linkOf(`qr-${suffix}`)));
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(suffix, { cabang: [cabang], readingChecks })),
+      );
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.registrationUrl).toBeNull();
+      expect(notesOf(made.row).notes).toEqual([QR_UNREAD_NOTE_TEXT]);
+    });
+  });
+
+  it("another first way than the one of the answer leaves a note", async () => {
+    const [single, pair] = [freshPart(), freshPart()];
+    await inRollback(async (tx) => {
+      stageWays(single, "email;this_post", "Komentar di postingan ini.");
+      const post = promoPostOf(single);
+      const alone = await runToDraft(tx, post);
+      const reordered = cabangOf(pair, {
+        registration_link: "",
+        registration_ways: "whatsapp 0812-3456-7890;this_post",
+      });
+      const ordered = cabangOf(pair, {
+        competition_title: "Cabang Debat",
+        registration_link: "",
+        registration_ways: "this_post;whatsapp 0812-3456-7890",
+      });
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(pair, { cabang: [reordered, ordered] })),
+      );
+      const paired = await runToDraft(tx, promoPostOf(pair));
+
+      expect(alone.cabang?.registrationUrl).toBe(post.permalink);
+      expect(notesOf(alone.row).notes).toEqual([SEVERAL_WAYS_NOTE_TEXT]);
+      expect(notesOf(paired.row).notes).toEqual([
+        `Cabang "Cabang Olimpiade": ${SEVERAL_WAYS_NOTE_TEXT}`,
+      ]);
     });
   });
 

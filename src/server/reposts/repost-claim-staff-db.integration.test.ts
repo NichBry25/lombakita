@@ -1720,6 +1720,36 @@ describeDb("the decision of a dispute (real database)", () => {
     });
   });
 
+  it("the nightly step finds a repost that holds only a chat guidebook", async () => {
+    await inRollback(async (tx) => {
+      const chatLink = "https://wa.me/6281200000000";
+      const listed = { name: "Chat panitia", url: chatLink, fileId: null };
+      const withList = await createStaffRepost(tx, lombaFields({ guidebooks: [listed] }));
+      const withColumn = await createStaffRepost(tx);
+      // Planted directly: no route writes the old guidebook column.
+      await tx
+        .update(schema.competitionCategories)
+        .set({ guidebookUrl: chatLink })
+        .where(eq(schema.competitionCategories.competitionId, withColumn));
+      for (const competitionId of [withList, withColumn]) {
+        const claimant = await seedClaimant(tx, "pertama");
+        actAs(claimant.user);
+        const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+        expect(takenDown.body.outcome).toBe("taken_down");
+        await ageClaimTakedown(tx, competitionId, 30);
+      }
+      const columnLinks = async () =>
+        (await categoryRowsOf(tx, withColumn)).map((row) => row.guidebookUrl);
+      expect(await loadRepostGuidebooks(tx, withList)).toEqual([listed]);
+      expect(await columnLinks()).toEqual([chatLink]);
+
+      await purgeUnusedGuidebookFiles(tx, new Date());
+
+      expect(await loadRepostGuidebooks(tx, withList)).toEqual([]);
+      expect(await columnLinks()).toEqual([null]);
+    });
+  });
+
   it("a restored take down claim leaves the repost unclaimed, so its poster can edit it again", async () => {
     await inRollback(async (tx) => {
       const fields = lombaFields();
