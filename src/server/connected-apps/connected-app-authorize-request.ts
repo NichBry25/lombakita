@@ -15,6 +15,9 @@ const AUTHORIZE_PATH = "/oauth/authorize";
 const MAX_STATE_LENGTH = 1024;
 // The base64url text of a SHA-256 digest.
 const S256_CHALLENGE_SHAPE = /^[A-Za-z0-9_-]{43}$/;
+// Claude publishes more than one client document, and the path tells which one was refused.
+const CLAUDE_HOST = "claude.ai";
+const CLAUDE_CLIENT_DOCUMENT_PATH = /^\/oauth\/[a-z0-9-]{1,80}$/;
 
 export type ConnectedAppScope = (typeof connectedAppScopeEnum.enumValues)[number];
 
@@ -39,6 +42,8 @@ type RefusedAddress = {
   status: "refused_address";
   failedCheck: "client_id" | "redirect_uri";
   host: string | null;
+  // The path of a client document of claude.ai, and null for every other address.
+  clientDocument: string | null;
 };
 
 export type AuthorizeReading =
@@ -79,10 +84,16 @@ const readParam = (params: URLSearchParams, name: string): string | null =>
 const readSingleParam = (params: URLSearchParams, name: string): string | null =>
   params.getAll(name).length === 1 ? readParam(params, name) : null;
 
-// Only the host of a refused address is ever logged.
+// Of a refused address only the host is logged, and the path of a client document of claude.ai.
 const hostOf = (address: string | null): string | null => {
   if (address === null || !URL.canParse(address)) return null;
   return new URL(address).host || null;
+};
+
+const claudeClientDocumentOf = (clientId: string | null): string | null => {
+  if (clientId === null || hostOf(clientId) !== CLAUDE_HOST) return null;
+  const { pathname } = new URL(clientId);
+  return CLAUDE_CLIENT_DOCUMENT_PATH.test(pathname) ? pathname : null;
 };
 
 const hasRepeatedName = (params: URLSearchParams): boolean => {
@@ -133,12 +144,14 @@ export const readAuthorizeRequest = (params: URLSearchParams): AuthorizeReading 
   const clientId = readSingleParam(params, "client_id");
   const client = clientId === null ? null : findConnectedAppClient(clientId);
   if (!client) {
-    const host = hostOf(readParam(params, "client_id"));
-    return { status: "refused_address", failedCheck: "client_id", host };
+    const refusedClientId = readParam(params, "client_id");
+    const host = hostOf(refusedClientId);
+    const clientDocument = claudeClientDocumentOf(refusedClientId);
+    return { status: "refused_address", failedCheck: "client_id", host, clientDocument };
   }
   if (readSingleParam(params, "redirect_uri") !== client.redirectUri) {
     const host = hostOf(readParam(params, "redirect_uri"));
-    return { status: "refused_address", failedCheck: "redirect_uri", host };
+    return { status: "refused_address", failedCheck: "redirect_uri", host, clientDocument: null };
   }
 
   const query = params.toString();
@@ -153,6 +166,7 @@ export const readAuthorizeRequest = (params: URLSearchParams): AuthorizeReading 
   return { status: "good", request: { client, state, path, query, ...checked } };
 };
 
-export const logRefusedAuthorizeAddress = ({ failedCheck, host }: RefusedAddress): void => {
-  logger.warn("connected_apps.authorize_address_refused", { failedCheck, host });
+export const logRefusedAuthorizeAddress = (refused: RefusedAddress): void => {
+  const { failedCheck, host, clientDocument } = refused;
+  logger.warn("connected_apps.authorize_address_refused", { failedCheck, host, clientDocument });
 };

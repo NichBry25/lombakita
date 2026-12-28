@@ -190,7 +190,54 @@ describe("a refused client or redirect address", () => {
       "claude.ai",
     ],
   ])("sends nothing back for %s", (_case, params, failedCheck, host) => {
-    expect(read(params)).toEqual({ status: "refused_address", failedCheck, host });
+    expect(read(params)).toEqual({
+      status: "refused_address",
+      failedCheck,
+      host,
+      clientDocument: null,
+    });
+  });
+
+  const refusedDocumentOf = (params: URLSearchParams): unknown => {
+    const reading = read(params);
+    return reading.status === "refused_address" ? reading.clientDocument : "not refused";
+  };
+
+  it.each([
+    ["a document of claude.ai", "https://claude.ai/oauth/another-document"],
+    ["one with a query and a fragment", "https://claude.ai/oauth/another-document?k=v#part"],
+    ["one with a user in the address", "https://user:secret@claude.ai/oauth/another-document"],
+  ])("names the path of %s", (_case, clientId) => {
+    expect(refusedDocumentOf(paramsWith({ client_id: clientId }))).toBe("/oauth/another-document");
+  });
+
+  it("names a path of 80 characters after /oauth/ and none of 81", () => {
+    const pathOf = (length: number) => `/oauth/${"a".repeat(length)}`;
+    const documentOf = (length: number) =>
+      refusedDocumentOf(paramsWith({ client_id: `https://claude.ai${pathOf(length)}` }));
+
+    expect(documentOf(80)).toBe(pathOf(80));
+    expect(documentOf(81)).toBeNull();
+  });
+
+  it.each([
+    ["another host", "https://evil.example/oauth/another-document"],
+    ["a host that ends like claude.ai", "https://evilclaude.ai/oauth/another-document"],
+    ["a subdomain of claude.ai", "https://docs.claude.ai/oauth/another-document"],
+    ["another port", "https://claude.ai:8443/oauth/another-document"],
+    ["another folder", "https://claude.ai/share/another-document"],
+    ["a deeper path", "https://claude.ai/oauth/another/document"],
+    ["capital letters", "https://claude.ai/oauth/Another"],
+    ["an encoded character", "https://claude.ai/oauth/another%2Fdocument"],
+    ["no name after the folder", "https://claude.ai/oauth/"],
+  ])("names no path for %s", (_case, clientId) => {
+    expect(refusedDocumentOf(paramsWith({ client_id: clientId }))).toBeNull();
+  });
+
+  it("names no path for a refused redirect address", () => {
+    const params = paramsWith({ redirect_uri: "https://claude.ai/oauth/another-document" });
+
+    expect(refusedDocumentOf(params)).toBeNull();
   });
 
   it("is judged before every other check", () => {
