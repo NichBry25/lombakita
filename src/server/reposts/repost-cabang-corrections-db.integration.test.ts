@@ -993,7 +993,7 @@ describe.skipIf(skipWithoutDatabase)(
           action: "remove_contact",
           guidebooks: [
             { url: oldValueOfSecond, remove: true },
-            { url: "https://lomba.example/panduan/satu", name: "Panduan resmi" },
+            { url: "https://lomba.example/panduan/satu", name: "Pan\u3164duan resmi\u200B" },
           ],
         });
 
@@ -1019,7 +1019,7 @@ describe.skipIf(skipWithoutDatabase)(
 
         const renamed = await decide(request.requestId, {
           action: "remove_contact",
-          guidebooks: [{ url: "https://lomba.example/panduan/satu", name: "\u3164\u200B" }],
+          guidebooks: [{ url: "https://lomba.example/panduan/satu", name: "" }],
         });
 
         expect(refusalOf(unknown)).toEqual({
