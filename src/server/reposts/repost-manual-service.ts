@@ -24,6 +24,7 @@ import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { RepostError, invalidRepostValue, withRefusalReason } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
+import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import {
   deleteGuidebookObjectsAfterCommit,
   listGuidebookFilesOfRepost,
@@ -615,6 +616,7 @@ export const getManualRepostDetail = async (
     contacts: await loadRepostContacts(db, competitionId),
     images: await listCompetitionImages(competitionId, db),
     guidebookFiles: await listGuidebookFilesOfRepost(db, competitionId),
+    guidebooks: await loadRepostGuidebooks(db, competitionId),
     workspaceDisplayName: workspace.displayName,
     isHouseWorkspace: workspace.isHouseWorkspace,
     sourceFieldsLocked: await areSourceFieldsLockedByClaim(db, repost),

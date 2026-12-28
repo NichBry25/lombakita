@@ -17,6 +17,7 @@ import {
   listGuidebookFilesOfRepost,
   removeEveryGuidebookFile,
 } from "@/server/reposts/repost-guidebook-store";
+import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import {
   findMissingPublishFields,
   type RepostInput,
@@ -513,6 +514,7 @@ export const getStaffRepostDetail = async (
     contacts: await loadRepostContacts(db, competitionId),
     images: await listCompetitionImages(competitionId, db),
     guidebookFiles: await listGuidebookFilesOfRepost(db, competitionId),
+    guidebooks: await loadRepostGuidebooks(db, competitionId),
     workerReview:
       repost.repostOrigin === "instagram_worker" ? await loadWorkerReview(db, repost) : null,
   };

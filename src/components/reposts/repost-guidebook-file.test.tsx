@@ -494,7 +494,7 @@ describe("the guidebook file of a cabang", () => {
     const signUpError = () => document.getElementById("repost-categories-0-registrationUrl-error");
     press("Tayangkan");
     await waitFor(() =>
-      expect(signUpError()?.textContent).toBe("Isi tautan pendaftaran atau buku panduan."),
+      expect(signUpError()?.textContent).toBe("Isi tautan pendaftaran atau cara mendaftar."),
     );
 
     chooseFile(guidebookPdf());

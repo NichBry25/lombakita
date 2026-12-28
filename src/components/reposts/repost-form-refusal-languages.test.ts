@@ -171,14 +171,14 @@ describe("a refusal that names fields", () => {
     );
     expect(inIndonesian.fieldErrors).toEqual({
       organizerDisplayName: "Isi nama atau akun penyelenggara.",
-      "categories.1.registrationUrl": "Isi tautan pendaftaran atau buku panduan.",
+      "categories.1.registrationUrl": "Isi tautan pendaftaran atau cara mendaftar.",
     });
     expect(inEnglish.message).toBe(
       "Fill in the required fields: Organizer name and Branch 2 · Registration link.",
     );
     expect(inEnglish.fieldErrors).toEqual({
       organizerDisplayName: "Fill in the organizer name or account.",
-      "categories.1.registrationUrl": "Fill in a registration link or a guidebook.",
+      "categories.1.registrationUrl": "Fill in a registration link or how to register.",
     });
   });
 

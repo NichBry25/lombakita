@@ -1,5 +1,6 @@
 import {
   REPOST_GROUP_LINK_FIELD_LABELS,
+  REPOST_GUIDEBOOK_FIELD_LABELS,
   REPOST_PRIZE_ROW_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import type { WordsByLanguage } from "../words";
@@ -34,6 +35,8 @@ type FixedReason =
   | "guidebook_upload_expired"
   | "guidebook_already_attached"
   | "guidebook_not_found"
+  | "guidebook_link_or_file"
+  | "guidebook_repeated"
   | "title_missing"
   | "title_address_taken"
   | "website_social_media"
@@ -88,7 +91,8 @@ type LimitedReason =
   | "too_many_branches"
   | "too_many_topics"
   | "too_many_fee_waves"
-  | "too_many_prize_rows";
+  | "too_many_prize_rows"
+  | "too_many_guidebooks";
 
 /** Why a value was refused, as the details of the refusal carry it. */
 export type RepostValueReason =
@@ -103,7 +107,8 @@ type UnlabelledField =
   | "reason"
   | "requesterEmail"
   | "note"
-  | "categoryDescriptions";
+  | "categoryDescriptions"
+  | "guidebooks";
 
 type RepostValueWords = {
   fixed: Record<FixedReason, string>;
@@ -114,6 +119,8 @@ type RepostValueWords = {
   groupLinkNames: Record<"url" | "description", string>;
   // The fields of one prize row, whose request keys also carry the place of the row.
   prizeRowNames: Record<"title" | "description", string>;
+  // The fields of one guidebook of the list, whose request keys also carry its place.
+  guidebookNames: Record<"name" | "url" | "fileId", string>;
   // A refused value whose answer gives no reason, with and without a name for its field.
   notValid: (fieldName: string) => string;
   notValidUnnamed: string;
@@ -155,6 +162,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       guidebook_upload_expired: "Berkas ini sudah terlalu lama diunggah. Unggah berkasnya lagi.",
       guidebook_already_attached: "Berkas ini sudah dilampirkan.",
       guidebook_not_found: "Berkas buku panduan tidak ditemukan pada repost ini.",
+      guidebook_link_or_file: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
+      guidebook_repeated: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
       title_missing: REPOST_FORM_WORDS.id.form.titleNeeded,
       title_address_taken: "Judul ini sudah dipakai. Ubah judul lalu coba lagi.",
       website_social_media:
@@ -212,6 +221,7 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       too_many_topics: (fieldName, limit) => `${fieldName} maksimal ${limit}.`,
       too_many_fee_waves: (fieldName, limit) => `${fieldName} maksimal ${limit}.`,
       too_many_prize_rows: (fieldName, limit) => `${fieldName} maksimal ${limit} baris.`,
+      too_many_guidebooks: (_fieldName, limit) => `Maksimal ${limit} buku panduan.`,
     },
     fieldNames: {
       caption: "Teks postingan",
@@ -220,9 +230,11 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       requesterEmail: "Email",
       note: "Catatan",
       categoryDescriptions: "Deskripsi",
+      guidebooks: "Buku panduan",
     },
     groupLinkNames: REPOST_GROUP_LINK_FIELD_LABELS,
     prizeRowNames: REPOST_PRIZE_ROW_FIELD_LABELS,
+    guidebookNames: REPOST_GUIDEBOOK_FIELD_LABELS,
     notValid: (fieldName) => `${fieldName} tidak valid.`,
     notValidUnnamed: "Isi permintaan tidak valid.",
   },
@@ -249,6 +261,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       guidebook_upload_expired: "This file was uploaded too long ago. Upload the file again.",
       guidebook_already_attached: "This file is already attached.",
       guidebook_not_found: "The guidebook file was not found on this repost.",
+      guidebook_link_or_file: "Give each guidebook either a link or a file.",
+      guidebook_repeated: "The same guidebook cannot be listed twice.",
       title_missing: REPOST_FORM_WORDS.en.form.titleNeeded,
       title_address_taken: "This title is already in use. Change the title, then try again.",
       website_social_media:
@@ -312,6 +326,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
         limit === 1 ? "Max. 1 fee period." : `Max. ${limit} fee periods.`,
       too_many_prize_rows: (_fieldName, limit) =>
         limit === 1 ? "Max. 1 prize row." : `Max. ${limit} prize rows.`,
+      too_many_guidebooks: (_fieldName, limit) =>
+        limit === 1 ? "Max. 1 guidebook." : `Max. ${limit} guidebooks.`,
     },
     fieldNames: {
       caption: "Post caption",
@@ -320,9 +336,11 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       requesterEmail: "Email",
       note: "Note",
       categoryDescriptions: "Branch description",
+      guidebooks: "Guidebooks",
     },
     groupLinkNames: { url: "Group link", description: "Group link description" },
     prizeRowNames: { title: "Prize name", description: "Prize" },
+    guidebookNames: { name: "Guidebook name", url: "Guidebook link", fileId: "Guidebook file" },
     notValid: (fieldName) => `The value of ${fieldName} is not valid.`,
     notValidUnnamed: "One of the values is not valid.",
   },

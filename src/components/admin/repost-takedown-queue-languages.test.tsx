@@ -493,7 +493,7 @@ describe("the actions of the takedown queue on an English page", () => {
     [
       "repost_cabang_link_required",
       {},
-      "A branch needs a registration link, a guidebook link or a guidebook file.",
+      "A branch needs a registration link or a text on how to register.",
     ],
   ])("words a refused correction of a branch, %s", async (code, details, sentence) => {
     await showQueue("en", CONTROLS.removeContact.items());

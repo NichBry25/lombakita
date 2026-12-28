@@ -17,6 +17,7 @@ import {
   REPOST_PRIZE_ROW_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import {
+  MAX_REGISTRATION_INSTRUCTIONS_LENGTH,
   MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
   MAX_REPOST_CATEGORIES,
   MAX_REPOST_DESCRIPTION_LENGTH,
@@ -83,6 +84,7 @@ export type RepostPrizeRow = { title: string; description: string };
 /** The values a repost cabang holds for itself. Each date is YYYY-MM-DD. */
 export type RepostCabangOwnFields = {
   registrationUrl: string | null;
+  registrationInstructions: string | null;
   guidebookUrl: string | null;
   guidebookFileId: string | null;
   registrationStartDate: string | null;
@@ -171,10 +173,16 @@ const readPositiveAmount = (source: Body, position: number, field: CategoryField
   return amount;
 };
 
-const readDescription = (source: Body, position: number, maxLength: number): string | null => {
-  const raw = source.description;
+// A text that keeps its line breaks and is stored as typed. A blank one is no value.
+const readParagraph = (
+  source: Body,
+  position: number,
+  field: "description" | "registrationInstructions",
+  maxLength: number,
+): string | null => {
+  const raw = source[field];
   if (raw === null || raw === undefined) return null;
-  const ref = fieldRef(position, "description");
+  const ref = fieldRef(position, field);
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus berupa teks.`);
   if (raw.length > maxLength) {
     const sentence = SENTENCES.limited.over_character_limit(ref.label, maxLength);
@@ -356,7 +364,7 @@ export const readCategory = (
     feeWaves: readFeeWaves(raw, position, feeState, registrationEnd?.date ?? null),
     ...readPrizes(raw, position),
     topics: readTopics(raw, position),
-    description: readDescription(raw, position, maxDescriptionLength),
+    description: readParagraph(raw, position, "description", maxDescriptionLength),
   };
 };
 
@@ -453,7 +461,26 @@ const readPrizeRows = (source: Body, position: number): RepostPrizeRow[] => {
   return raw.map((row, index) => readPrizeRow(row, position, index));
 };
 
-const readCabangOwnValues = (source: Body, position: number): RepostCabangOwnFields => {
+// The text stays absent when the request sends no key for it, so a save can tell that apart from a
+// text that was emptied.
+type ReadCabangOwnValues = Omit<RepostCabangOwnFields, "registrationInstructions"> &
+  Partial<Pick<RepostCabangOwnFields, "registrationInstructions">>;
+
+const readSentInstructions = (
+  source: Body,
+  position: number,
+): Partial<Pick<RepostCabangOwnFields, "registrationInstructions">> => {
+  if (source.registrationInstructions === undefined) return {};
+  const registrationInstructions = readParagraph(
+    source,
+    position,
+    "registrationInstructions",
+    MAX_REGISTRATION_INSTRUCTIONS_LENGTH,
+  );
+  return { registrationInstructions };
+};
+
+const readCabangOwnValues = (source: Body, position: number): ReadCabangOwnValues => {
   const readCabangLink = (key: "registrationUrl" | "guidebookUrl") =>
     readLink(source, key, fieldRef(position, key));
   const readCabangText = (key: "guidebookFileId" | "locationCity") =>
@@ -469,6 +496,7 @@ const readCabangOwnValues = (source: Body, position: number): RepostCabangOwnFie
 
   return {
     registrationUrl: readCabangLink("registrationUrl"),
+    ...readSentInstructions(source, position),
     guidebookUrl: readCabangLink("guidebookUrl"),
     guidebookFileId: readCabangText("guidebookFileId"),
     ...dates,
@@ -523,16 +551,19 @@ export const readCategories = (raw: unknown): RepostCabangInput[] => {
   return raw.map(readRepostCategory);
 };
 
-const holdsSignUpPath = (cabang: RepostCabangInput): boolean =>
-  Boolean(cabang.registrationUrl || cabang.guidebookUrl || cabang.guidebookFileId);
+/** True when a cabang says how to register: with a sign-up link or with a text. */
+export const holdsSignUpPath = (
+  cabang: Partial<Pick<RepostCabangOwnFields, "registrationUrl" | "registrationInstructions">>,
+): boolean => Boolean(cabang.registrationUrl || cabang.registrationInstructions);
 
 /**
- * The request keys a published repost still lacks in its cabang list. While the values stand on the
- * repost row, the row's own sign-up link counts for every cabang and no cabang is asked for one.
+ * The request keys a published repost still lacks in its cabang list. No cabang is asked for a
+ * sign-up path while the values stand on the repost row, whose own sign-up link counts for every
+ * cabang, or when the caller does not ask for one.
  */
 export const findMissingCategoryFields = (
   categories: readonly RepostCabangInput[],
-  valuesStandOnCabang: boolean,
+  asksEachCabangForSignUpPath: boolean,
 ): string[] => {
   if (categories.length === 0 || categories.length > MAX_REPOST_CATEGORIES) return ["categories"];
   const missing: string[] = [];
@@ -548,7 +579,7 @@ export const findMissingCategoryFields = (
     if (category.feeState === "stated" && category.feeWaves.length === 0) {
       missing.push(categoryFieldKey(position, "feeWaves"));
     }
-    if (valuesStandOnCabang && !holdsSignUpPath(category)) {
+    if (asksEachCabangForSignUpPath && !holdsSignUpPath(category)) {
       missing.push(categoryFieldKey(position, "registrationUrl"));
     }
   });

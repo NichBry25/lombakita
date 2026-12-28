@@ -519,6 +519,25 @@ const ROWS: Row[] = [
     indonesian: "Repost ini sudah diturunkan. Permintaan ini hanya bisa ditolak.",
     english: "This repost has already been taken down. This request can only be rejected.",
   },
+  {
+    reason: "guidebook_link_or_file",
+    field: "guidebooks.0.url",
+    indonesian: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
+    english: "Give each guidebook either a link or a file.",
+  },
+  {
+    reason: "guidebook_repeated",
+    field: "guidebooks.1.url",
+    indonesian: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
+    english: "The same guidebook cannot be listed twice.",
+  },
+  {
+    reason: "too_many_guidebooks",
+    field: "guidebooks",
+    limit: 10,
+    indonesian: "Maksimal 10 buku panduan.",
+    english: "Max. 10 guidebooks.",
+  },
 ];
 
 const messageOf = async (response: Response, language: AppLanguage, branchCount = 1) => {

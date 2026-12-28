@@ -5,7 +5,7 @@ assertServerOnly("server/reposts/repost-guidebook-store");
 import { and, asc, eq, inArray, isNotNull, notExists } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import type { Database } from "@/server/db/client";
-import { competitionCategories, repostGuidebookFiles } from "@/server/db/schema";
+import { competitionCategories, repostGuidebookFiles, repostGuidebooks } from "@/server/db/schema";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
 import { deleteObject, isR2Available } from "@/server/storage/r2.client";
 import { R2_PREFIX_REPOST_GUIDEBOOKS } from "@/server/storage/r2-key-prefixes";
@@ -40,7 +40,7 @@ export const findGuidebookFileKey = async (
 
 export type RepostGuidebookFileRow = { id: string; fileName: string; uploadedAt: Date };
 
-/** Every guidebook file of one repost, oldest first, whether or not a cabang names it. */
+/** Every guidebook file of one repost, oldest first, whether or not anything names it. */
 export const listGuidebookFilesOfRepost = async (
   db: Pick<Database, "select">,
   competitionId: string,
@@ -55,13 +55,16 @@ export const listGuidebookFilesOfRepost = async (
     .where(eq(repostGuidebookFiles.competitionId, competitionId))
     .orderBy(asc(repostGuidebookFiles.uploadedAt), asc(repostGuidebookFiles.id));
 
-/** The file ids the cabang of one repost name, whatever the marker of the repost says. */
-export const listGuidebookFileIdsNamedByCabang = async (
+/**
+ * The file ids the cabang and the guidebook list of one repost name, whatever the marker of the
+ * repost says. A file that both name comes twice.
+ */
+export const listNamedGuidebookFileIds = async (
   tx: TransactionClient,
   competitionId: string,
 ): Promise<string[]> => {
-  const rows = await tx
-    .selectDistinct({ fileId: competitionCategories.guidebookFileId })
+  const cabangRows = await tx
+    .select({ fileId: competitionCategories.guidebookFileId })
     .from(competitionCategories)
     .where(
       and(
@@ -69,16 +72,46 @@ export const listGuidebookFileIdsNamedByCabang = async (
         isNotNull(competitionCategories.guidebookFileId),
       ),
     );
-  return rows.flatMap(({ fileId }) => (fileId === null ? [] : [fileId]));
+  const listRows = await tx
+    .select({ fileId: repostGuidebooks.fileId })
+    .from(repostGuidebooks)
+    .where(
+      and(eq(repostGuidebooks.competitionId, competitionId), isNotNull(repostGuidebooks.fileId)),
+    );
+  return [...cabangRows, ...listRows].flatMap(({ fileId }) => (fileId === null ? [] : [fileId]));
 };
 
-/** Unnames and deletes every file row of these reposts and returns the objects the rows held. */
+/** True for a file row that no cabang and no guidebook of a list names. */
+export const isNamedByNothing = (db: Pick<Database, "select">) => {
+  const cabangNamingTheFile = db
+    .select({ id: competitionCategories.id })
+    .from(competitionCategories)
+    .where(eq(competitionCategories.guidebookFileId, repostGuidebookFiles.id));
+  const guidebookNamingTheFile = db
+    .select({ id: repostGuidebooks.id })
+    .from(repostGuidebooks)
+    .where(eq(repostGuidebooks.fileId, repostGuidebookFiles.id));
+  return and(notExists(cabangNamingTheFile), notExists(guidebookNamingTheFile));
+};
+
+/**
+ * Unnames and deletes every file row of these reposts and returns the objects the rows held. A
+ * guidebook of a list that holds a link stays.
+ */
 export const removeEveryGuidebookFile = async (
   tx: TransactionClient,
   competitionIds: readonly string[],
 ): Promise<StoredGuidebookObject[]> => {
   if (competitionIds.length === 0) return [];
-  // The pointer goes first, because the foreign key refuses the other order.
+  // What names a file goes first, because the foreign keys refuse the other order.
+  await tx
+    .delete(repostGuidebooks)
+    .where(
+      and(
+        inArray(repostGuidebooks.competitionId, [...competitionIds]),
+        isNotNull(repostGuidebooks.fileId),
+      ),
+    );
   await tx
     .update(competitionCategories)
     .set({ guidebookFileId: null })
@@ -94,29 +127,20 @@ export const removeEveryGuidebookFile = async (
     .returning(deletedObjectColumns);
 };
 
-/** Deletes those of the given file rows of one repost that none of its cabang names. */
+/** Deletes those of the given file rows of one repost that nothing names. */
 export const removeUnnamedGuidebookFiles = async (
   tx: TransactionClient,
   competitionId: string,
   fileIds: readonly string[],
 ): Promise<StoredGuidebookObject[]> => {
   if (fileIds.length === 0) return [];
-  const cabangNamingTheFile = tx
-    .select({ id: competitionCategories.id })
-    .from(competitionCategories)
-    .where(
-      and(
-        eq(competitionCategories.competitionId, competitionId),
-        eq(competitionCategories.guidebookFileId, repostGuidebookFiles.id),
-      ),
-    );
   return tx
     .delete(repostGuidebookFiles)
     .where(
       and(
         eq(repostGuidebookFiles.competitionId, competitionId),
         inArray(repostGuidebookFiles.id, [...fileIds]),
-        notExists(cabangNamingTheFile),
+        isNamedByNothing(tx),
       ),
     )
     .returning(deletedObjectColumns);

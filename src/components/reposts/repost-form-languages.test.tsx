@@ -262,7 +262,7 @@ describe("saving and publishing in English", () => {
     );
     renderForm();
     const organizerNeed = "Fill in the organizer name or account.";
-    const signUpNeed = "Fill in a registration link or a guidebook.";
+    const signUpNeed = "Fill in a registration link or how to register.";
 
     press("Publish");
 

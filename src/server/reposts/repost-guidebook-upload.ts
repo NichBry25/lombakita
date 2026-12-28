@@ -261,7 +261,7 @@ const assertKeyNotAttached = async (tx: TransactionClient, fileKey: string): Pro
 
 /**
  * Records an uploaded object as a guidebook file of the repost, after its key, name, age, size and
- * first bytes have been checked. No cabang names it until a save does.
+ * first bytes have been checked. Nothing names it until a save does.
  */
 export const attachGuidebookFile = async (
   actor: RepostReadingActor,

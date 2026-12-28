@@ -2,13 +2,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-guidebook-purge");
 
-import { and, eq, lt, lte, notExists } from "drizzle-orm";
+import { and, eq, lt, lte } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import type { Database } from "@/server/db/client";
-import { competitionCategories, competitions, repostGuidebookFiles } from "@/server/db/schema";
+import { competitions, repostGuidebookFiles } from "@/server/db/schema";
 import { CLAIM_TAKEDOWN_UNDO_WINDOW_MS } from "@/server/reposts/repost-claim-undo";
 import {
   deleteGuidebookObjectsAfterCommit,
+  isNamedByNothing,
   removeEveryGuidebookFile,
   removeUnnamedGuidebookFiles,
   type StoredGuidebookObject,
@@ -91,19 +92,15 @@ const removeFilesOfFinalTakedowns = async (db: Database, now: Date): Promise<num
   return filesRemoved;
 };
 
-// The ids of the old file rows no cabang names, by the repost that holds them.
+// The ids of the old file rows nothing names, by the repost that holds them.
 const listOldUnnamedFileIdsByRepost = async (
   db: Database,
   cutoff: Date,
 ): Promise<Map<string, string[]>> => {
-  const cabangNamingTheFile = db
-    .select({ id: competitionCategories.id })
-    .from(competitionCategories)
-    .where(eq(competitionCategories.guidebookFileId, repostGuidebookFiles.id));
   const rows = await db
     .select({ id: repostGuidebookFiles.id, competitionId: repostGuidebookFiles.competitionId })
     .from(repostGuidebookFiles)
-    .where(and(lt(repostGuidebookFiles.uploadedAt, cutoff), notExists(cabangNamingTheFile)));
+    .where(and(lt(repostGuidebookFiles.uploadedAt, cutoff), isNamedByNothing(db)));
   const idsByRepost = new Map<string, string[]>();
   for (const { id, competitionId } of rows) {
     idsByRepost.set(competitionId, [...(idsByRepost.get(competitionId) ?? []), id]);
@@ -190,7 +187,7 @@ const deleteUnreferencedGuidebookObjects = async (
 
 /**
  * Deletes every guidebook file of a repost whose takedown for the organiser can no longer be undone,
- * then the guidebook file rows older than a day that no cabang names, with their objects, and then
+ * then the guidebook file rows older than a day that nothing names, with their objects, and then
  * every stored guidebook file older than a day that no row names. A failed delete is logged and
  * skipped, and the next run tries it again.
  */

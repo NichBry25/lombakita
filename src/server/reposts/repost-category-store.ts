@@ -59,6 +59,7 @@ export const toCategoryInput = (
 
 const ownValuesOfRow = (row: CategoryRow, prizes: RepostPrizeRow[]): RepostCabangOwnFields => ({
   registrationUrl: row.registrationUrl,
+  registrationInstructions: row.registrationInstructions,
   guidebookUrl: row.guidebookUrl,
   guidebookFileId: row.guidebookFileId,
   registrationStartDate: wibStampOrNull(row.registrationStartAt),
@@ -173,6 +174,7 @@ const ownColumnsOf = (category: RepostCabangInput) => {
   return {
     registrationUrl,
     registrationUrlKey: registrationUrl === null ? null : repostLinkKey(registrationUrl),
+    registrationInstructions: category.registrationInstructions ?? null,
     guidebookUrl: category.guidebookUrl ?? null,
     guidebookFileId: category.guidebookFileId ?? null,
     ...cabangDateColumns(category),

@@ -717,7 +717,7 @@ describeDb("what the public reads return for a published repost", () => {
       const teaser = await getPublicRepostTeaser(competitionId, tx);
 
       expect(teaser?.organizerLine).toBe("Himpunan Uji");
-      expect(teaser?.hasRegistrationLink).toBe(true);
+      expect(teaser?.hasRegistration).toBe(true);
       expect(teaser?.firstPosterId).toBeNull();
       expect(teaser?.takedownContacts).toEqual([
         { id: full?.contacts[0]?.id, name: "Panitia Uji", roleLabel: "Ketua" },

@@ -479,7 +479,7 @@ describe("the fields of one cabang of a repost", () => {
     press("Tayangkan");
 
     await waitFor(() =>
-      expect(signUpError()?.textContent).toBe("Isi tautan pendaftaran atau buku panduan."),
+      expect(signUpError()?.textContent).toBe("Isi tautan pendaftaran atau cara mendaftar."),
     );
     expect(organizerError()?.textContent).toBe("Isi nama atau akun penyelenggara.");
 

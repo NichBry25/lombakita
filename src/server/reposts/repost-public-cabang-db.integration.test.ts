@@ -445,7 +445,7 @@ const signedOutAnswersOf = async (tx: Database, competitionId: string) => {
     apiSearch: JSON.stringify(apiSearchItem),
     apiRead: JSON.stringify(apiRead),
     pageHtml,
-    hasRegistrationLink: shortRead.hasRegistrationLink,
+    hasRegistration: shortRead.hasRegistration,
   };
 };
 
@@ -700,7 +700,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       ] as string[];
 
       for (const competitionId of [moved, old]) {
-        const { hasRegistrationLink, ...answers } = await signedOutAnswersOf(tx, competitionId);
+        const { hasRegistration, ...answers } = await signedOutAnswersOf(tx, competitionId);
 
         for (const [name, answer] of Object.entries(answers)) {
           for (const value of hidden) expect(answer, `${name} ${value}`).not.toContain(value);
@@ -712,7 +712,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
         expect(answers.shortRead).toContain("Juara 1");
         expect(answers.apiRead).toContain("Juara 1");
         expect(answers.pageHtml).toContain("Juara 1");
-        expect(hasRegistrationLink).toBe(true);
+        expect(hasRegistration).toBe(true);
       }
     });
   });

@@ -7,6 +7,7 @@ import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { competitionCategories } from "@/server/db/schema";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
 import {
+  holdsSignUpPath,
   readRepostCategory,
   type RepostCabangInput,
 } from "@/server/reposts/repost-category-fields";
@@ -28,6 +29,7 @@ export type CabangCorrection = {
   guidebookUrl?: unknown;
   removeGuidebookFile?: true;
   prizes?: unknown;
+  registrationInstructions?: unknown;
   registrationUrl?: unknown;
 };
 
@@ -35,7 +37,13 @@ export type CabangCorrection = {
 export type CabangCorrections = Record<string, CabangCorrection>;
 
 // The values a correction types in, each read by the reader of the save.
-const TYPED_KEYS = ["description", "guidebookUrl", "prizes", "registrationUrl"] as const;
+const TYPED_KEYS = [
+  "description",
+  "guidebookUrl",
+  "prizes",
+  "registrationInstructions",
+  "registrationUrl",
+] as const;
 
 const CORRECTION_KEYS: readonly string[] = [...TYPED_KEYS, "removeGuidebookFile"];
 
@@ -114,19 +122,24 @@ const correctedCabang = (
   return { ...current, ...changed, ...fileRemoval };
 };
 
-const lacksSignUpSource = (cabang: RepostCabangInput): boolean =>
-  !cabang.registrationUrl && !cabang.guidebookUrl && !cabang.guidebookFileId;
-
-const assertEveryCabangKeepsASource = (cabang: readonly RepostCabangInput[]): void => {
-  const position = cabang.findIndex(lacksSignUpSource);
+// A cabang that had no sign-up link and no text before the correction is left as it is. Both lists
+// name the same cabang at the same position.
+const assertEveryCabangKeepsASource = (
+  before: readonly RepostCabangInput[],
+  after: readonly RepostCabangInput[],
+): void => {
+  const position = after.findIndex((cabang, index) => {
+    const held = holdsSignUpPath(before[index] ?? {});
+    return held && !holdsSignUpPath(cabang);
+  });
   if (position === -1) return;
-  const title = cabang[position]?.title.trim() ?? "";
+  const title = after[position]?.title.trim() ?? "";
   const name = title === "" ? `Cabang ${position + 1}` : `Cabang "${title}"`;
   throw new RepostError(
     "repost_cabang_link_required",
     409,
-    `${name} tidak punya tautan pendaftaran atau buku panduan lagi. Isi tautan buku panduan, atau turunkan repost ini.`,
-    { fields: [categoryFieldKey(position, "guidebookUrl")] },
+    `${name} tidak punya tautan pendaftaran atau cara mendaftar lagi. Isi cara mendaftar, atau turunkan repost ini.`,
+    { fields: [categoryFieldKey(position, "registrationInstructions")] },
   );
 };
 
@@ -152,10 +165,15 @@ export const storeCabangCorrections = async (
     const correction = correctionByPosition.get(position);
     return correction ? correctedCabang(cabang, correction, position) : cabang;
   });
-  if (repost.takenDownAt === null) assertEveryCabangKeepsASource(merged);
+  if (repost.takenDownAt === null) assertEveryCabangKeepsASource(current, merged);
 
   // One write for every cabang, because a save gives each cabang a new id.
-  const saved = await writeRepostInput(tx, repost, { categories: merged });
+  const saved = await writeRepostInput(
+    tx,
+    repost,
+    { categories: merged },
+    { signUpPathRule: "do_not_ask" },
+  );
   const cabangFields = (saved.auditMetadata.cabangFields as string[] | undefined) ?? [];
   return { cabangFields, removedGuidebookFiles: saved.removedGuidebookFiles };
 };

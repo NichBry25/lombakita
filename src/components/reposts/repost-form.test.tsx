@@ -1635,7 +1635,14 @@ const storedRepostWithOneCabang = (cabangTitle: string, repostTitle: string): Re
     audienceNotStated: false,
     topicsNotStated: false,
   };
-  return { repost, categories: [cabang], contacts: [], images: [], guidebookFiles: [] };
+  return {
+    repost,
+    categories: [cabang],
+    contacts: [],
+    images: [],
+    guidebookFiles: [],
+    guidebooks: [],
+  };
 };
 
 const lombaTitleField = () =>

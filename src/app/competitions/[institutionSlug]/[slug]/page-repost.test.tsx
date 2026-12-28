@@ -208,6 +208,7 @@ const CATEGORY: RepostCabangView = {
   cancellationReason: null,
   prizes: [],
   registrationUrl: REGISTRATION_URL,
+  registrationInstructions: null,
   guidebookUrl: null,
   guidebookFile: null,
   registrationStartAt: null,
@@ -228,13 +229,14 @@ const REPOST: PublicRepostDetail = {
   images: [{ id: "image-1", position: 0, previewUrl: "https://files.test/poster.png" }],
   contacts: [{ id: "contact-1", name: "Sari Panitia", phone: "081234567890", roleLabel: "Humas" }],
   categories: [CATEGORY],
+  guidebooks: [],
 };
 
 const TEASER: PublicRepostTeaser = {
   organizerLine: "Himpunan Uji",
   locationCity: null,
   claimedAt: null,
-  hasRegistrationLink: true,
+  hasRegistration: true,
   firstPosterId: "image-1",
   takedownContacts: [{ id: "contact-1", name: "Sari Panitia", roleLabel: "Humas" }],
   categories: [
@@ -699,7 +701,7 @@ describe("a repost page for a visitor who is not signed in", () => {
   });
 
   it("says the register link is not there while a repost with no link is open", async () => {
-    mocks.repostTeaser.mockResolvedValue({ ...TEASER, hasRegistrationLink: false });
+    mocks.repostTeaser.mockResolvedValue({ ...TEASER, hasRegistration: false });
 
     const html = await renderPage(null);
 

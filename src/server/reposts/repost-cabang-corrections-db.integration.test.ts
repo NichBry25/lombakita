@@ -676,7 +676,7 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("a live cabang keeps a link or a guidebook", async () => {
+    it("a live cabang keeps a link or a text", async () => {
       await inRollback(async (tx) => {
         await seedStaff(tx);
         const competitionId = await createDraft(
@@ -685,7 +685,11 @@ describe.skipIf(skipWithoutDatabase)(
         );
         const file = await uploadGuidebook(staffLane, competitionId);
         const named = await saveChanging(tx, staffLane, competitionId, {
-          1: { guidebookFileId: file.id, registrationUrl: null },
+          1: {
+            guidebookFileId: file.id,
+            registrationUrl: null,
+            registrationInstructions: "Daftar lewat panitia.",
+          },
         });
         expect(named.status).toBe(200);
         await publish(staffLane, competitionId);
@@ -693,15 +697,15 @@ describe.skipIf(skipWithoutDatabase)(
         const [, secondId] = await cabangIdsOf(tx, competitionId);
 
         const refused = await removeContact(request.requestId, {
-          [secondId!]: { removeGuidebookFile: true },
+          [secondId!]: { removeGuidebookFile: true, registrationInstructions: null },
         });
 
         expect(refused.body.error.code).toBe("repost_cabang_link_required");
         expect(refusalOf(refused)).toEqual({
           status: 409,
           message:
-            'Cabang "Cabang Dua" tidak punya tautan pendaftaran atau buku panduan lagi. Isi tautan buku panduan, atau turunkan repost ini.',
-          fields: ["categories.1.guidebookUrl"],
+            'Cabang "Cabang Dua" tidak punya tautan pendaftaran atau cara mendaftar lagi. Isi cara mendaftar, atau turunkan repost ini.',
+          fields: ["categories.1.registrationInstructions"],
         });
         expect(await contactRowsOf(tx, competitionId)).toHaveLength(2);
         expect(await fileRowsOf(tx, competitionId)).toHaveLength(1);
@@ -711,7 +715,7 @@ describe.skipIf(skipWithoutDatabase)(
         const accepted = await removeContact(request.requestId, {
           [secondId!]: {
             removeGuidebookFile: true,
-            guidebookUrl: "https://lomba.example/panduan/pengganti",
+            registrationInstructions: "Daftar lewat panitia sekolah.",
           },
         });
 

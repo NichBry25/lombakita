@@ -675,7 +675,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
     });
   });
 
-  it("a moved repost publishes with a guidebook file alone", async () => {
+  it("a moved repost does not publish with a guidebook alone", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const fileDraftId = await createDraft(
@@ -703,10 +703,10 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       const withNone = await publishRepost(bareDraftId);
       await checkDeferredConstraints(tx);
 
-      expect(withFile.status).toBe(200);
-      expect((await rowOf(tx, fileDraftId)).status).toBe("published");
-      expect(withLink.status).toBe(200);
-      expect((await rowOf(tx, linkDraftId)).status).toBe("published");
+      expect(withFile.body.error.details.fields).toEqual(["categories.0.registrationUrl"]);
+      expect((await rowOf(tx, fileDraftId)).status).toBe("draft");
+      expect(withLink.body.error.details.fields).toEqual(["categories.0.registrationUrl"]);
+      expect((await rowOf(tx, linkDraftId)).status).toBe("draft");
       expect(withNone.body.error.details.fields).toEqual(["categories.1.registrationUrl"]);
     });
   });

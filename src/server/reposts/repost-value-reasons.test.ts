@@ -571,6 +571,31 @@ const CASES: Case[] = [
     message: "Berkas buku panduan tidak ditemukan pada repost ini.",
   },
   {
+    reason: "guidebook_link_or_file",
+    provoke: input({ guidebooks: [{ name: "Panduan" }] }),
+    field: "guidebooks.0.url",
+    message: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
+  },
+  {
+    reason: "guidebook_repeated",
+    provoke: input({ guidebooks: [{ fileId: ID }, { fileId: ID }] }),
+    field: "guidebooks.1.fileId",
+    message: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
+  },
+  {
+    reason: "too_many_guidebooks",
+    provoke: () => {
+      const guidebooks = Array.from({ length: 11 }, (_unused, position) => ({
+        url: `https://panduan.example.org/${position}`,
+      }));
+      const value = parseRepostInput({ guidebooks });
+      return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
+    },
+    field: "guidebooks",
+    message: "Maksimal 10 buku panduan.",
+    limit: 10,
+  },
+  {
     reason: "field_staff_only",
     provoke: guidebookAttach(storedFile("application/pdf"), { actor: AS_POSTER }),
     field: "guidebookFileId",
@@ -901,7 +926,8 @@ describe("the reason of a removed sign-up link of one branch", () => {
     ...values,
   });
 
-  // The rows of the holder of the link, then the open whole-listing requests of that holder.
+  // The stored cabang of the repost, which are none, then the rows of the holder of the link, then
+  // the open whole-listing requests of that holder.
   it.each<[string, unknown[][], string]>([
     [
       "organizer_request",
@@ -927,7 +953,7 @@ describe("the reason of a removed sign-up link of one branch", () => {
     const value = parseRepostInput({
       categories: [{ registrationUrl: "https://daftar.example.org/esai" }],
     });
-    const database = databaseAnswering(...answers) as never;
+    const database = databaseAnswering([], ...answers) as never;
 
     await expect(
       refusalOf(() => writeRepostInput(database, storedRepost(), value)),

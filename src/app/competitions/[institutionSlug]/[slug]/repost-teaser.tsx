@@ -167,7 +167,7 @@ export function RepostTeaser({
   const repostWords = wordsIn(COMPETITION_REPOST_WORDS, language);
   const closeAt = competition.registrationEndAt;
   const isLombaClosed = closeAt !== null && closeAt.getTime() < now.getTime();
-  const isRegistrationOpen = !isLombaClosed && teaser.hasRegistrationLink;
+  const isRegistrationOpen = !isLombaClosed && teaser.hasRegistration;
   const hasSeveralCabang = teaser.categories.length > 1;
   const singleCabang = teaser.categories.length === 1 ? teaser.categories[0] : undefined;
   const facts = signedOutFactCellsOf(competition, teaser, language);
