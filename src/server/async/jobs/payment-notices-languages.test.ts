@@ -98,7 +98,7 @@ const verifiedNotice = {
   },
   en: {
     title: "Payment verified for Robot",
-    body: "The organizer has verified your payment of Rp\u00a0150,000. Your registration is active.",
+    body: "The organizer has verified the payment of Rp\u00a0150,000. Your registration is active.",
   },
 };
 

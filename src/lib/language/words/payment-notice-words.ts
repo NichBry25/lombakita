@@ -145,7 +145,7 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
     },
     verified: {
       inboxBody: (amount) =>
-        `The organizer has verified your payment of ${amount}. Your registration is active.`,
+        `The organizer has verified the payment of ${amount}. Your registration is active.`,
       emailOpening: (amount, competitionTitle) =>
         `The organizer has verified the payment of ${amount} for ${competitionTitle}.`,
       emailNothingToDo: "Your registration is active. You do not need to do anything else.",
