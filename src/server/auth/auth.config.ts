@@ -51,13 +51,24 @@ export const isGoogleAuthConfigured = Boolean(
 
 export const isAuthPersistenceConfigured = Boolean(serverEnv.databaseUrl);
 
+// The provider hands a link its access, refresh and id tokens. Nothing reads them, so a link stores
+// the identity alone.
+const storingAccountIdentityOnly = (adapter: Adapter): Adapter => ({
+  ...adapter,
+  linkAccount: async ({ type, provider, providerAccountId, userId }) => {
+    await adapter.linkAccount!({ type, provider, providerAccountId, userId });
+  },
+});
+
 const authAdapter: Adapter | undefined = isAuthPersistenceConfigured
-  ? (DrizzleAdapter(getDb(), {
-      usersTable: users,
-      accountsTable: accounts,
-      sessionsTable: sessions,
-      verificationTokensTable: verificationTokens,
-    }) as Adapter)
+  ? storingAccountIdentityOnly(
+      DrizzleAdapter(getDb(), {
+        usersTable: users,
+        accountsTable: accounts,
+        sessionsTable: sessions,
+        verificationTokensTable: verificationTokens,
+      }) as Adapter,
+    )
   : undefined;
 
 // Persistent session cookie behaviour.
