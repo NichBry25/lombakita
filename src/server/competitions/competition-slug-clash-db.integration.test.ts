@@ -196,6 +196,10 @@ const countMarkedRows = async (): Promise<number> => {
   return row!.count;
 };
 
+const purgeOnSignal = () => {
+  void purgeMarkedRows().catch(() => undefined);
+};
+
 describe.skipIf(skipWithoutDatabase)("an address taken while a competition is written", () => {
   beforeAll(async () => {
     control = openConnection();
@@ -203,6 +207,10 @@ describe.skipIf(skipWithoutDatabase)("an address taken while a competition is wr
     writer = openConnection();
     holderPid = await backendPidOf(holder);
     writerPid = await backendPidOf(writer);
+    await purgeMarkedRows();
+
+    process.on("SIGINT", purgeOnSignal);
+    process.on("SIGTERM", purgeOnSignal);
   });
 
   afterEach(async () => {
@@ -210,6 +218,9 @@ describe.skipIf(skipWithoutDatabase)("an address taken while a competition is wr
   });
 
   afterAll(async () => {
+    process.off("SIGINT", purgeOnSignal);
+    process.off("SIGTERM", purgeOnSignal);
+
     try {
       expect(await countMarkedRows()).toBe(0);
     } finally {
