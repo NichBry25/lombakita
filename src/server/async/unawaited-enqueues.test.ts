@@ -53,9 +53,25 @@ const chainedCallOn = (node: ts.Node): ts.CallExpression | null => {
   return ts.isCallExpression(call) && call.expression === access ? call : null;
 };
 
+// forEach throws away what its callback returns, so nothing waits for a send that ends there.
+const isForEachCallback = (node: ts.Node): boolean => {
+  if (!ts.isArrowFunction(node) && !ts.isFunctionExpression(node)) return false;
+  const call = node.parent;
+  if (!ts.isCallExpression(call) || !call.arguments.includes(node)) return false;
+  return calleeName(call) === "forEach";
+};
+
+const verdictOfWait = (wait: ts.Node): Verdict => {
+  const waiter = ts.findAncestor(wait, ts.isFunctionLike);
+  return waiter && isForEachCallback(waiter) ? "dropped" : "handled";
+};
+
 const verdictOfArrowBody = (arrow: ts.ArrowFunction): Verdict => {
+  if (isForEachCallback(arrow)) return "dropped";
+
   const holder = arrow.parent;
-  // A named function hands the promise to its caller, and that call is judged where it stands.
+  // An arrow kept in a variable counts as handled where it is declared. Its calls are judged only
+  // when the variable has a send name.
   if (ts.isVariableDeclaration(holder)) return "handled";
   if (ts.isPropertyAssignment(holder)) {
     return STORED_SENDS.has(holder.name.getText()) ? "handled" : "unclassified";
@@ -80,7 +96,7 @@ const verdictOfValue = (node: ts.Expression): Verdict => {
   if (chained) return verdictOfValue(chained);
 
   const parent = node.parent;
-  if (ts.isAwaitExpression(parent) || ts.isReturnStatement(parent)) return "handled";
+  if (ts.isAwaitExpression(parent) || ts.isReturnStatement(parent)) return verdictOfWait(parent);
   if (ts.isExpressionStatement(parent) || ts.isVoidExpression(parent)) return "dropped";
   if (passesValueOn(parent, node)) return verdictOfValue(parent as ts.Expression);
   if (ts.isArrowFunction(parent) && parent.body === node) return verdictOfArrowBody(parent);
@@ -169,12 +185,21 @@ describe("sends in the server and the API routes", () => {
     ["a void expression", "void enqueueNotice(a).catch(log);"],
     ["a stored send left on its own", "result.tellAfterCommit();"],
     ["a join that nothing waits for", "Promise.all(list.map((a) => enqueueNotice(a)));"],
+    ["an arrow given to forEach", "list.forEach((a) => enqueueNotice(a));"],
+    ["a block arrow given to forEach", "list.forEach((a) => { return enqueueNotice(a); });"],
+    [
+      "an await in an async callback of forEach",
+      "list.forEach(async (a) => { await enqueueNotice(a); });",
+    ],
+    [
+      "an await in an async function of forEach",
+      "list.forEach(async function (a) { await enqueueNotice(a); });",
+    ],
   ])("finds %s", (_shape, text) => {
     expect(verdictsIn(text)).toEqual(["dropped"]);
   });
 
   it.each([
-    ["an arrow given to forEach", "list.forEach((a) => enqueueNotice(a));"],
     ["a promise kept in a variable", "const pending = enqueueNotice(a);"],
     ["a promise given to another function", "keep(enqueueNotice(a));"],
     ["a promise put in an object", "const all = { pending: enqueueNotice(a) };"],
@@ -196,6 +221,10 @@ describe("sends in the server and the API routes", () => {
     ],
     ["handed to the helper", "finishAfterResponse(enqueueNotice(a).catch(log));"],
     ["handed to after", "after(() => enqueueNotice(a));"],
+    [
+      "handed to the helper inside forEach",
+      "list.forEach((a) => { finishAfterResponse(enqueueNotice(a)); });",
+    ],
     ["stored for later", "const result = { tellAfterCommit: () => enqueueNotice(a) };"],
   ])("accepts a send that is %s", (_shape, text) => {
     expect(verdictsIn(text)).toEqual(["handled"]);
