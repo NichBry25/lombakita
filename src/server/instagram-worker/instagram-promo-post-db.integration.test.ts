@@ -389,6 +389,13 @@ const contactNamesOf = async (tx: Database, competitionId: string): Promise<stri
   return rows.map((row) => row.name);
 };
 
+const guidebookEntriesOf = (tx: Database, competitionId: string) =>
+  tx
+    .select({ name: schema.repostGuidebooks.name, url: schema.repostGuidebooks.url })
+    .from(schema.repostGuidebooks)
+    .where(eq(schema.repostGuidebooks.competitionId, competitionId))
+    .orderBy(schema.repostGuidebooks.position);
+
 const operatorAuditRowsOf = (tx: Database, competitionId: string) =>
   tx
     .select()
@@ -956,7 +963,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
         competition_title: "A",
         registration_close: closeOn(1, 12, 2026),
         registration_link: linkOf(`a-${suffix}`),
-        guidebook_link: `https://lomba.example/panduan/a-${suffix}`,
         contacts: [{ name: "Panitia A", phone: "0811-1111-1111", role: "Ketua" }],
         location_type: "offline",
         city: "Bandung",
@@ -968,7 +974,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const open = cabangOf(suffix, {
         competition_title: "B",
         registration_link: linkOf(`b-${suffix}`),
-        guidebook_link: `https://lomba.example/panduan/b-${suffix}`,
         contacts: [{ name: "Panitia B", phone: "0822-2222-2222", role: "Ketua" }],
         location_type: "offline",
         city: "Surabaya",
@@ -984,7 +989,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       const row = await competitionOf(tx, draftId);
       expect(row.registrationUrl).toBe(linkOf(`b-${suffix}`));
-      expect(row.guidebookUrl).toBe(`https://lomba.example/panduan/b-${suffix}`);
       expect(row.location).toBe("offline");
       expect(row.locationCity).toBe("Surabaya");
       expect(row.registrationStartAt).toEqual(new Date("2026-11-02T00:00:00+07:00"));
@@ -1376,11 +1380,14 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
             lomba: {
               organizer_name: "Info Lomba",
               organizer_website: "https://linktr.ee/infolomba",
+              guidebooks: [
+                "Panduan | https://www.infolomba.id/panduan",
+                `Info Lomba | https://lomba.example/panduan/${suffix}`,
+              ],
             },
             cabang: [
               cabangOf(suffix, {
                 registration_link: "https://www.instagram.com/infolomba/",
-                guidebook_link: "https://www.infolomba.id/panduan",
                 contacts: [
                   { name: "Info Lomba", phone: "0812-3456-7890", role: "Admin" },
                   { name: "Panitia Uji", phone: "0812-3456-7891", role: "Ketua" },
@@ -1398,7 +1405,9 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(row.organizerWebsiteUrl).toBeNull();
       expect(row.organizerDisplayName).toBeNull();
       expect(await contactNamesOf(tx, draftId)).toEqual(["Panitia Uji"]);
-      expect(row.guidebookUrl).toBeNull();
+      expect(await guidebookEntriesOf(tx, draftId)).toEqual([
+        { name: "Buku panduan", url: `https://lomba.example/panduan/${suffix}` },
+      ]);
       expect(row.workerMissingFields).toEqual(["categories.0.registrationUrl"]);
     });
   });
@@ -1688,7 +1697,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const first = cabangOf(suffix, {
         competition_title: "A",
         registration_link: linkOf(`a-${suffix}`),
-        guidebook_link: `https://lomba.example/panduan/a-${suffix}`,
         registration_open: closeOn(1, 11, 2026),
         event_start: closeOn(10, 1, 2027),
         event_end: closeOn(11, 1, 2027),
@@ -1698,7 +1706,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const second = cabangOf(suffix, {
         competition_title: "B",
         registration_link: linkOf(`b-${suffix}`),
-        guidebook_link: `https://lomba.example/panduan/b-${suffix}`,
         registration_open: closeOn(2, 11, 2026),
         event_start: closeOn(15, 1, 2027),
         event_end: closeOn(16, 1, 2027),
@@ -1707,14 +1714,23 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
         city: "Bandung",
         prizes: [{ title: "Juara 2", text: "Piagam" }],
       });
-      const answer = answerOf(suffix, { cabang: [first, second] });
+      const lomba = {
+        guidebooks: [
+          `Panduan A | https://lomba.example/panduan/a-${suffix}`,
+          `Panduan B | https://lomba.example/panduan/b-${suffix}`,
+        ],
+      };
+      const answer = answerOf(suffix, { lomba, cabang: [first, second] });
       state.create.mockResolvedValue(replyWithAnswer(answer));
 
       const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
 
+      expect(await guidebookEntriesOf(tx, draftId)).toEqual([
+        { name: "Panduan A", url: `https://lomba.example/panduan/a-${suffix}` },
+        { name: "Panduan B", url: `https://lomba.example/panduan/b-${suffix}` },
+      ]);
       const firstValues = {
         registrationUrl: linkOf(`a-${suffix}`),
-        guidebookUrl: `https://lomba.example/panduan/a-${suffix}`,
         registrationStartAt: new Date("2026-11-01T00:00:00+07:00"),
         eventStartAt: new Date("2027-01-10T00:00:00+07:00"),
         eventEndAt: new Date("2027-01-11T23:59:00+07:00"),
@@ -1726,7 +1742,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(firstRow).toMatchObject({ ...firstValues, guidebookFileId: null });
       expect(secondRow).toMatchObject({
         registrationUrl: linkOf(`b-${suffix}`),
-        guidebookUrl: `https://lomba.example/panduan/b-${suffix}`,
+        guidebookUrl: null,
         guidebookFileId: null,
         registrationStartAt: new Date("2026-11-02T00:00:00+07:00"),
         eventStartAt: new Date("2027-01-15T00:00:00+07:00"),

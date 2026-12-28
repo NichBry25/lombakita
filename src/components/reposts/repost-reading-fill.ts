@@ -3,9 +3,18 @@ import {
   toContactValues,
   toRepostCabangValues,
 } from "@/components/reposts/repost-form-initial-values";
-import type { RepostCabangValues, RepostFormValues } from "@/components/reposts/repost-form-values";
+import {
+  newGuidebookKey,
+  type RepostCabangValues,
+  type RepostFormValues,
+  type RepostGuidebookFileValues,
+  type RepostGuidebookValues,
+} from "@/components/reposts/repost-form-values";
+import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
+import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
+import { repostLinkKey } from "@/server/reposts/repost-link-key";
 
 const TEXT_FIELDS = [
   "title",
@@ -20,10 +29,22 @@ const TEXT_FIELDS = [
 
 type ProposalOptions = {
   areSourceFieldsLocked?: boolean;
+  // The files of the list that was sent to be read. A proposed entry names its file by id.
+  guidebookFiles?: RepostGuidebookFileValues[];
 };
 
 const isLockedSourceField = (field: string): boolean =>
   SOURCE_FIELDS_LOCKED_BY_CLAIM.includes(field);
+
+const toGuidebookValues = (
+  guidebooks: NonNullable<RepostInput["guidebooks"]>,
+  files: RepostGuidebookFileValues[],
+): RepostGuidebookValues[] =>
+  guidebooks.flatMap(({ name, url, fileId }) => {
+    const file = files.find((candidate) => candidate.id === fileId) ?? null;
+    if (fileId !== null && file === null) return [];
+    return [{ key: newGuidebookKey(), name, url: url ?? "", file }];
+  });
 
 /**
  * The form values a reading proposes. A field the proposal does not hold is left out, and so are
@@ -31,7 +52,7 @@ const isLockedSourceField = (field: string): boolean =>
  */
 export const proposalToFormValues = (
   proposal: RepostInput,
-  { areSourceFieldsLocked = false }: ProposalOptions = {},
+  { areSourceFieldsLocked = false, guidebookFiles = [] }: ProposalOptions = {},
 ): Partial<RepostFormValues> => {
   const proposed: Partial<RepostFormValues> = {};
   for (const field of TEXT_FIELDS) {
@@ -45,7 +66,67 @@ export const proposalToFormValues = (
   if (proposal.categories && proposal.categories.length > 0) {
     proposed.categories = proposal.categories.map(toRepostCabangValues);
   }
+  const guidebooks = toGuidebookValues(proposal.guidebooks ?? [], guidebookFiles);
+  if (guidebooks.length > 0) proposed.guidebooks = guidebooks;
   return proposed;
+};
+
+const guidebookIdentityOf = ({ url, file }: RepostGuidebookValues): string => {
+  if (file !== null) return `file:${file.id}`;
+  const trimmedUrl = url.trim();
+  return repostLinkKey(trimmedUrl) ?? trimmedUrl;
+};
+
+const isUnnamed = (name: string): boolean => {
+  const trimmedName = name.trim();
+  return trimmedName === "" || trimmedName === UNNAMED_GUIDEBOOK;
+};
+
+const withProposedName = (
+  entry: RepostGuidebookValues,
+  proposed: RepostGuidebookValues[],
+): RepostGuidebookValues => {
+  if (!isUnnamed(entry.name)) return entry;
+  const identity = guidebookIdentityOf(entry);
+  const named = proposed.find(
+    (candidate) => guidebookIdentityOf(candidate) === identity && !isUnnamed(candidate.name),
+  );
+  return named === undefined ? entry : { ...entry, name: named.name };
+};
+
+const missingLinksOf = (
+  current: RepostGuidebookValues[],
+  proposed: RepostGuidebookValues[],
+): RepostGuidebookValues[] => {
+  const held = new Set(current.map(guidebookIdentityOf));
+  return proposed.filter(
+    (guidebook) => guidebook.file === null && !held.has(guidebookIdentityOf(guidebook)),
+  );
+};
+
+/** The entries that get a proposed name, as they would read, then the links the list lacks. */
+export const guidebookChangesOf = (
+  current: RepostGuidebookValues[],
+  proposed: RepostGuidebookValues[],
+): RepostGuidebookValues[] => {
+  const renamed = current
+    .map((entry) => withProposedName(entry, proposed))
+    .filter((entry, position) => entry.name !== current[position]?.name);
+  return [...renamed, ...missingLinksOf(current, proposed)];
+};
+
+/**
+ * The form's list with what a reading proposes. No entry is removed and no typed name is changed,
+ * and a missing link is added only while the list has room.
+ */
+export const withProposedGuidebooks = (
+  current: RepostGuidebookValues[],
+  proposed: RepostGuidebookValues[],
+): RepostGuidebookValues[] => {
+  const named = current.map((entry) => withProposedName(entry, proposed));
+  const room = Math.max(MAX_REPOST_GUIDEBOOKS - current.length, 0);
+  const added = missingLinksOf(current, proposed).slice(0, room);
+  return [...named, ...added];
 };
 
 /** A proposed cabang with no text on how to register keeps the one the form holds at its place. */

@@ -20,6 +20,9 @@ export const REPOST_PRIZE_ROW_FIELD_LABELS = {
   description: "Hadiah",
 } as const;
 
+// The name a guidebook is stored under when it was given none.
+export const UNNAMED_GUIDEBOOK = "Buku panduan";
+
 export const REPOST_GUIDEBOOK_FIELD_LABELS = {
   name: "Nama buku panduan",
   url: "Tautan buku panduan",

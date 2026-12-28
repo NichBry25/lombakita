@@ -6,11 +6,7 @@ import { LanguageChangeQuestionProvider } from "@/components/language/language-c
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { answerStorageUploadsWithFetch } from "@/test/fake-storage-upload";
-import {
-  buildProposal,
-  calendarMonthInWib,
-  GUIDEBOOK_FILE_ID,
-} from "@/server/reposts/repost-reading-proposal";
+import { buildProposal, calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
 import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
 import { RepostForm, type RepostFormStatus, type RepostPoster } from "./repost-form";
 import {
@@ -213,13 +209,31 @@ describe("the Isian AI dialog", () => {
 
       expect(bodyOfCall(url)).toEqual({
         caption: "Lomba esai untuk mahasiswa",
-        guidebookFiles: [{ fileId: "file-1", cabangTitle: "Dua" }],
+        guidebookFiles: [{ fileId: "file-1", name: "Dua" }],
         websiteUrl: WEBSITE,
       });
       const headers = new Headers(initOfCall(url).headers);
       expect(headers.get(EXPECTED_USER_HEADER)).toBe(poster ? POSTER_ID : null);
     },
   );
+
+  it("sends the source post link of the form, and says when people register on the post", async () => {
+    const sourcePost = "https://www.instagram.com/p/contoh/";
+    answerByUrl({
+      [READING_URL]: () => jsonResponse(200, readingResultOf({ sourcePostNeeded: true })),
+    });
+    renderForm({ values: { originalPostUrl: ` ${sourcePost} ` } });
+
+    startReading();
+    const panel = await readingPanel();
+
+    expect(bodyOfCall(READING_URL)).toEqual({ caption: "", sourcePostUrl: sourcePost });
+    const line = within(panel).getByText(/^Pendaftaran lewat postingan ini\./);
+    expect(line.textContent).toBe(
+      'Pendaftaran lewat postingan ini. Isi "Tautan postingan sumber" lalu baca lagi, atau isi sendiri tautan pendaftarannya.',
+    );
+    expect(line.className).toBe("form-help");
+  });
 
   it("sends the caption alone when there is no file and the website is blank", async () => {
     answerByUrl({ [READING_URL]: READ });
@@ -422,11 +436,9 @@ const NOT_PRINTED = { day: 0, month: 0, year: 0 };
 
 // The proposal of a reading that found these cabang, built by the production proposal code.
 const proposalOfCabang = (names: string[], namedFileIds: string[] = []) => {
-  const cabang = names.map((name, at) => ({
-    [GUIDEBOOK_FILE_ID]: namedFileIds[at],
+  const cabang = names.map((name) => ({
     competition_title: name,
     registration_link: "",
-    guidebook_link: "",
     contacts: [],
     location_type: "online",
     city: "",
@@ -454,9 +466,10 @@ const proposalOfCabang = (names: string[], namedFileIds: string[] = []) => {
     source_account: "",
     organizer_website: "",
     cabang,
+    guidebooks: namedFileIds.map((_fileId, at) => `${names[at]} | file ${at + 1}`),
     reading_checks: [],
   };
-  return buildProposal(answer, calendarMonthInWib(new Date()));
+  return buildProposal(answer, calendarMonthInWib(new Date()), namedFileIds);
 };
 
 const unreadResult = (unreadGuidebooks: UnreadGuidebook[], patch: Record<string, unknown> = {}) =>
@@ -476,8 +489,8 @@ describe("the guidebook files of the list", () => {
     expect(bodyOfCall(READING_URL)).toEqual({
       caption: "",
       guidebookFiles: [
-        { fileId: "file-debat", cabangTitle: "Debat Bahasa" },
-        { fileId: "file-esai", cabangTitle: "Esai" },
+        { fileId: "file-debat", name: "Debat Bahasa" },
+        { fileId: "file-esai", name: "Esai" },
       ],
     });
   });

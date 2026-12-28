@@ -4,7 +4,11 @@ assertServerOnly("server/reposts/repost-cabang-corrections");
 
 import { asc, eq } from "drizzle-orm";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
-import { categoryFieldKey, REPOST_GUIDEBOOK_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
+import {
+  categoryFieldKey,
+  REPOST_GUIDEBOOK_FIELD_LABELS,
+  UNNAMED_GUIDEBOOK,
+} from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_GUIDEBOOK_NAME_LENGTH } from "@/lib/reposts/repost-limits";
 import { competitionCategories } from "@/server/db/schema";
 import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
@@ -24,7 +28,6 @@ import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
   guidebookIdentityOf,
   loadRepostGuidebooks,
-  UNNAMED_GUIDEBOOK,
   type RepostGuidebookInput,
 } from "@/server/reposts/repost-guidebook-list";
 import type { StoredGuidebookObject } from "@/server/reposts/repost-guidebook-store";

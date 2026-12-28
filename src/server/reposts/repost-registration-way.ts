@@ -1,0 +1,159 @@
+// How each cabang of a read post is registered for: the ways the answer names, the link they give
+// and the text on what to do.
+
+import { toDialDigits } from "@/lib/competitions/organizer-contact";
+import { MAX_REGISTRATION_INSTRUCTIONS_LENGTH } from "@/lib/reposts/repost-limits";
+import { cutAtSentenceEnd } from "@/server/instagram-worker/instagram-cabang-description";
+import { organiserHandleOf } from "@/server/instagram-worker/instagram-promo-accounts";
+import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
+import type { CheckedRepostReading, ReadingCheck } from "@/server/reposts/repost-reading-checks";
+import {
+  objectsOf,
+  proposedCabangOf,
+  textOf,
+  type CalendarMonth,
+} from "@/server/reposts/repost-reading-proposal";
+import { cutToWholeCharacters } from "@/server/reposts/repost-reading-request";
+
+const REGISTRATION_WAY_KINDS = [
+  "printed_link",
+  "qr_code",
+  "this_post",
+  "organiser_post",
+  "organiser_profile",
+  "whatsapp",
+  "guidebook",
+  "email",
+  "other",
+  "not_stated",
+] as const;
+
+export type RegistrationWayKind = (typeof REGISTRATION_WAY_KINDS)[number];
+
+// number is the printed number of a whatsapp way, and empty for every other way.
+export type RegistrationWay = { kind: RegistrationWayKind; number: string };
+
+const isWayKind = (word: string): word is RegistrationWayKind =>
+  (REGISTRATION_WAY_KINDS as readonly string[]).includes(word);
+
+const wayOf = (part: string): RegistrationWay | null => {
+  const [word = "", ...rest] = part.trim().split(/\s+/);
+  const kind = word.toLowerCase();
+  if (!isWayKind(kind)) return null;
+  return { kind, number: kind === "whatsapp" ? rest.join(" ") : "" };
+};
+
+/** The ways a registration_ways text names, in its order, without a word that is no way. */
+export const readRegistrationWays = (text: unknown): RegistrationWay[] =>
+  textOf(text)
+    .split(";")
+    .map(wayOf)
+    .filter((way) => way !== null);
+
+export type RegistrationLinkSources = {
+  printedLink: string | null;
+  sourcePostUrl: string | null;
+  organiserHandle: string | null;
+};
+
+const whatsappChatOf = (number: string): string | null => {
+  const digits = toDialDigits(number);
+  return digits === null ? null : `https://wa.me/${digits}`;
+};
+
+const linkOfWay = (way: RegistrationWay, sources: RegistrationLinkSources): string | null => {
+  if (way.kind === "this_post") return sources.sourcePostUrl;
+  if (way.kind === "whatsapp") return whatsappChatOf(way.number);
+  if (way.kind !== "organiser_post" && way.kind !== "organiser_profile") return null;
+  const { organiserHandle } = sources;
+  return organiserHandle === null ? null : `https://www.instagram.com/${organiserHandle}`;
+};
+
+/** The printed link when there is one, else the link of the first way that has one. */
+export const registrationLinkOf = (
+  ways: readonly RegistrationWay[],
+  sources: RegistrationLinkSources,
+): string | null => {
+  if (sources.printedLink !== null) return sources.printedLink;
+  for (const way of ways) {
+    const link = linkOfWay(way, sources);
+    const accepted = link === null ? null : acceptedLinkOf(link);
+    if (accepted !== null) return accepted;
+  }
+  return null;
+};
+
+const instructionsOf = (value: unknown): string | null => {
+  const cut = cutAtSentenceEnd(textOf(value), MAX_REGISTRATION_INSTRUCTIONS_LENGTH);
+  const text = cutToWholeCharacters(cut, MAX_REGISTRATION_INSTRUCTIONS_LENGTH);
+  return text === "" ? null : text;
+};
+
+const isAboutCabang = (check: ReadingCheck, index: number): boolean =>
+  check.cabangIndex === null || check.cabangIndex === index;
+
+const isLinkDisputed = (checks: ReadingCheck[], index: number): boolean =>
+  checks.some(
+    (check) =>
+      check.field === "registration_link" &&
+      check.reason === "sources_differ" &&
+      isAboutCabang(check, index),
+  );
+
+export type RegisteredRepostReading = {
+  reading: CheckedRepostReading;
+  // True when a cabang is registered for on the read post and the request gave no address of it.
+  sourcePostNeeded: boolean;
+};
+
+/**
+ * The checked reading with the text on how to register on each cabang, and a link on each cabang
+ * whose ways give one and whose sources do not differ on it. A qr_only check on a link goes once
+ * every cabang it speaks of holds one. The answer must be the one the reading was built from, and
+ * neither is changed.
+ */
+export const withRegistrationWays = (
+  reading: CheckedRepostReading,
+  answer: unknown,
+  { sourcePostUrl, today }: { sourcePostUrl: string | null; today: CalendarMonth },
+): RegisteredRepostReading => {
+  const categories = reading.proposal.categories ?? [];
+  const answerCabang = objectsOf(isBody(answer) ? answer.cabang : undefined);
+  const proposed = proposedCabangOf(answerCabang, today);
+  const organiserHandle = organiserHandleOf(answer);
+  const waysOfCabang = proposed.map((entry) =>
+    readRegistrationWays(entry.answerCabang.registration_ways),
+  );
+
+  const registered = categories.map((category, index) => {
+    const registrationInstructions = instructionsOf(
+      proposed[index]?.answerCabang.registration_instructions,
+    );
+    if (isLinkDisputed(reading.checks, index)) return { ...category, registrationInstructions };
+    const registrationUrl = registrationLinkOf(waysOfCabang[index] ?? [], {
+      printedLink: category.registrationUrl ?? null,
+      sourcePostUrl,
+      organiserHandle,
+    });
+    return { ...category, registrationInstructions, registrationUrl };
+  });
+
+  const isSettledQrCheck = (check: ReadingCheck): boolean => {
+    if (check.field !== "registration_link" || check.reason !== "qr_only") return false;
+    const concerned = registered.filter((_, index) => isAboutCabang(check, index));
+    return concerned.length > 0 && concerned.every((cabang) => cabang.registrationUrl);
+  };
+  const sourcePostNeeded =
+    sourcePostUrl === null &&
+    registered.some(
+      (cabang, index) =>
+        !cabang.registrationUrl &&
+        !isLinkDisputed(reading.checks, index) &&
+        (waysOfCabang[index] ?? []).some((way) => way.kind === "this_post"),
+    );
+
+  const checks = reading.checks.filter((check) => !isSettledQrCheck(check));
+  const proposal =
+    registered.length > 0 ? { ...reading.proposal, categories: registered } : reading.proposal;
+  return { reading: { ...reading, proposal, checks }, sourcePostNeeded };
+};

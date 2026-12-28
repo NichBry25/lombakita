@@ -28,7 +28,7 @@ import {
   READING_DIALOG_FORM_ID,
   RepostReadingDialogForm,
 } from "@/components/reposts/repost-reading-dialog";
-import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
+import { guidebookChangesOf, proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import {
   RepostReadingPanel,
   unreadGuidebooksLineOf,
@@ -125,6 +125,7 @@ export type ReadingRequestBody = {
   documentKey?: string;
   guidebookFiles?: ReadingGuidebookFile[];
   websiteUrl?: string;
+  sourcePostUrl?: string;
 };
 
 export async function requestReading<Result>(
@@ -242,6 +243,7 @@ type OpenReading = {
   websiteSkipReason: RepostReadingResult["websiteSkipReason"];
   checks: RepostReadingResult["checks"];
   imageCutOff: boolean;
+  sourcePostNeeded: boolean;
 };
 
 type RepostReadingControlProps = {
@@ -264,27 +266,29 @@ type RepostReadingControlProps = {
 type ReadingSources = {
   guidebooks: (ReadingGuidebookFile & { file: RepostGuidebookFileValues })[];
   websiteUrl: string | undefined;
+  // Never read by the model: it is the link of a cabang where people register on the post itself.
+  sourcePostUrl: string | undefined;
 };
 
-// The request names the title of a file a cabang title, and the file of a list entry has its name.
 const guidebooksOf = (guidebooks: RepostFormValues["guidebooks"]): ReadingSources["guidebooks"] =>
-  guidebooks.flatMap(({ name, file }) =>
-    file === null ? [] : [{ fileId: file.id, file, cabangTitle: name }],
-  );
+  guidebooks.flatMap(({ name, file }) => (file === null ? [] : [{ fileId: file.id, file, name }]));
 
-const readingSourcesOf = (values: RepostFormValues): ReadingSources => {
-  const trimmedWebsiteUrl = values.organizerWebsiteUrl.trim();
-  return {
-    guidebooks: guidebooksOf(values.guidebooks),
-    websiteUrl: trimmedWebsiteUrl === "" ? undefined : trimmedWebsiteUrl,
-  };
+const typedOrUndefined = (value: string): string | undefined => {
+  const trimmedValue = value.trim();
+  return trimmedValue === "" ? undefined : trimmedValue;
 };
+
+const readingSourcesOf = (values: RepostFormValues): ReadingSources => ({
+  guidebooks: guidebooksOf(values.guidebooks),
+  websiteUrl: typedOrUndefined(values.organizerWebsiteUrl),
+  sourcePostUrl: typedOrUndefined(values.originalPostUrl),
+});
 
 const guidebookFilesToSend = (
   guidebooks: ReadingSources["guidebooks"],
 ): ReadingGuidebookFile[] | undefined => {
   if (guidebooks.length === 0) return undefined;
-  return guidebooks.map(({ fileId, cabangTitle }) => ({ fileId, cabangTitle }));
+  return guidebooks.map(({ fileId, name }) => ({ fileId, name }));
 };
 
 // A guidebook with no name yet is named by its file. The position counts over the files sent.
@@ -342,10 +346,19 @@ export function RepostReadingControl({
 
   const keepResult = (result: RepostReadingResult, sources: ReadingSources) => {
     const unreadGuidebooks = withFileNameWhereUnnamed(result.unreadGuidebooks, sources.guidebooks);
-    const proposed = proposalToFormValues(result.proposal, { areSourceFieldsLocked });
+    const guidebookFiles = sources.guidebooks.map((guidebook) => guidebook.file);
+    const proposed = proposalToFormValues(result.proposal, {
+      areSourceFieldsLocked,
+      guidebookFiles,
+    });
     if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
+    const { guidebooks = [], ...otherProposed } = proposed;
     const holdsNothingToShow =
-      Object.keys(proposed).length === 0 && result.checks.length === 0 && !result.imageCutOff;
+      Object.keys(otherProposed).length === 0 &&
+      guidebookChangesOf(currentValues.guidebooks, guidebooks).length === 0 &&
+      result.checks.length === 0 &&
+      !result.imageCutOff &&
+      !result.sourcePostNeeded;
     if (holdsNothingToShow) {
       const lines = [
         words.nothingFound,
@@ -362,6 +375,7 @@ export function RepostReadingControl({
       websiteSkipReason: result.websiteSkipReason,
       checks: result.checks,
       imageCutOff: result.imageCutOff,
+      sourcePostNeeded: result.sourcePostNeeded,
     };
   };
 
@@ -374,6 +388,7 @@ export function RepostReadingControl({
         caption: typedCaption,
         guidebookFiles: guidebookFilesToSend(sources.guidebooks),
         websiteUrl: sources.websiteUrl,
+        sourcePostUrl: sources.sourcePostUrl,
       };
       const reading = await requestReading<RepostReadingResult>(route, body, language);
       if ("refusal" in reading) {
@@ -448,6 +463,7 @@ export function RepostReadingControl({
           websiteSkipReason={openReading.websiteSkipReason}
           checks={openReading.checks}
           imageCutOff={openReading.imageCutOff}
+          sourcePostNeeded={openReading.sourcePostNeeded}
           onUse={useChosenValues}
           onDismiss={closePanel}
         />

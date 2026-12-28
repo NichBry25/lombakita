@@ -90,6 +90,7 @@ const renderEnglishPanel = (parts: PanelParts = {}) => {
           websiteSkipReason={parts.websiteSkipReason ?? null}
           checks={parts.checks ?? []}
           imageCutOff={parts.imageCutOff ?? false}
+          sourcePostNeeded={false}
           onUse={onUse}
           onDismiss={() => {}}
         />

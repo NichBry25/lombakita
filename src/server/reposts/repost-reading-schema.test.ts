@@ -67,7 +67,7 @@ const READING_INPUTS = {
 
 const GUIDEBOOK_INPUTS = {
   ...READING_INPUTS,
-  documents: [{ text: "Isi buku debat", cabangTitle: "Debat" }],
+  documents: [{ text: "Isi buku debat", guidebookName: "Debat" }],
 };
 
 const sentSchemaOf = (params: Anthropic.MessageCreateParamsNonStreaming): SchemaNode => {
@@ -142,6 +142,7 @@ describe("the reading schema against the structured output limits", () => {
       "organizer_website",
       "cabang",
       "awarding_date",
+      "guidebooks",
       "reading_checks",
     ];
 

@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
-import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
-import { isBody } from "@/server/reposts/repost-body-readers";
+import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
+import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import { parsePublicWebAddress, RefusedWebAddressError } from "@/server/net/public-web-page-fetch";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
 import {
@@ -11,7 +11,6 @@ import {
 } from "@/server/reposts/repost-reading-error";
 import { PROMO_INSTAGRAM_ACCOUNTS } from "@/server/instagram-worker/instagram-promo-accounts";
 import {
-  GUIDEBOOK_READING_SCHEMA,
   GUIDEBOOK_SECTIONS_INSTRUCTION,
   READING_CHECKS_DESCRIPTION,
   READING_INSTRUCTION,
@@ -22,16 +21,18 @@ import {
 
 export const MAX_READING_CAPTION_CHARACTERS = 5000;
 export const MAX_READING_WEBSITE_URL_CHARACTERS = 2048;
-export const MAX_READING_CABANG_TITLE_CHARACTERS = 200;
+export const MAX_READING_GUIDEBOOK_NAME_CHARACTERS = 200;
 
-// A saved guidebook file and the title of the cabang whose form field holds it, which may be empty.
-export type ReadingGuidebookFile = { fileId: string; cabangTitle: string };
+// A saved guidebook file and the name its entry has in the form, which may be empty.
+export type ReadingGuidebookFile = { fileId: string; name: string };
 
 export type ReadingBody = {
   caption: string;
   documentKey: string | null;
   guidebookFiles: ReadingGuidebookFile[];
   websiteUrl: string | null;
+  // The address of the post that is read. It is never sent to the model.
+  sourcePostUrl: string | null;
 };
 
 const overLimitError = (field: "caption" | "websiteUrl", limit: number) => {
@@ -65,16 +66,18 @@ export const cutToWholeCharacters = (text: string, limit: number): string =>
 
 const readGuidebookFile = (entry: unknown): ReadingGuidebookFile => {
   if (!isBody(entry)) throw invalidGuidebookFiles();
-  const { fileId, cabangTitle } = entry;
+  const { fileId } = entry;
+  // A page opened before a deploy still sends the name as cabangTitle.
+  const sentName = entry.name ?? entry.cabangTitle;
   if (typeof fileId !== "string" || fileId.trim() === "") throw guidebookFileNotFoundError();
-  if (typeof cabangTitle !== "string") throw invalidGuidebookFiles();
-  const title = cutToWholeCharacters(cabangTitle.trim(), MAX_READING_CABANG_TITLE_CHARACTERS);
-  return { fileId: fileId.trim(), cabangTitle: title };
+  if (typeof sentName !== "string") throw invalidGuidebookFiles();
+  const name = cutToWholeCharacters(sentName.trim(), MAX_READING_GUIDEBOOK_NAME_CHARACTERS);
+  return { fileId: fileId.trim(), name };
 };
 
 const readGuidebookFiles = (value: unknown): ReadingGuidebookFile[] => {
   if (value === undefined || value === null) return [];
-  if (!Array.isArray(value) || value.length > MAX_REPOST_CATEGORIES) throw invalidGuidebookFiles();
+  if (!Array.isArray(value) || value.length > MAX_REPOST_GUIDEBOOKS) throw invalidGuidebookFiles();
   const guidebookFiles = value.map(readGuidebookFile);
   const distinctFileIds = new Set(guidebookFiles.map((file) => file.fileId));
   if (distinctFileIds.size !== guidebookFiles.length) throw invalidGuidebookFiles();
@@ -110,6 +113,10 @@ const readWebsiteUrl = (value: unknown): string | null => {
   return websiteUrl;
 };
 
+// An address the form would not save is no address, and refuses no reading.
+const readSourcePostUrl = (value: unknown): string | null =>
+  typeof value === "string" ? acceptedLinkOf(value) : null;
+
 /**
  * The body of a reading request. The caption is checked and never echoed back in a refusal. A
  * website address that is malformed or not a public web address is refused here, before any cost.
@@ -120,12 +127,14 @@ export const parseReadingBody = (raw: unknown): ReadingBody => {
   const documentKey = readDocumentKey(raw.documentKey);
   const guidebookFiles = readGuidebookFiles(raw.guidebookFiles);
   assertOneFileToRead(documentKey, guidebookFiles);
-  return { caption, documentKey, guidebookFiles, websiteUrl: readWebsiteUrl(raw.websiteUrl) };
+  const websiteUrl = readWebsiteUrl(raw.websiteUrl);
+  const sourcePostUrl = readSourcePostUrl(raw.sourcePostUrl);
+  return { caption, documentKey, guidebookFiles, websiteUrl, sourcePostUrl };
 };
 
-// The text of one file. The title is the cabang's for a guidebook, and null for a plain document. A
-// guidebook that was not read has no text.
-export type ReadingDocument = { text: string; cabangTitle: string | null };
+// The text of one file. guidebookName is the name of a guidebook's entry, and null for a plain
+// document. A guidebook that was not read has no text.
+export type ReadingDocument = { text: string; guidebookName: string | null };
 
 export type ReadingInputs = {
   caption: string;
@@ -145,10 +154,10 @@ const markedSection = (label: string, tag: string, text: string): string =>
 
 const LINE_BREAK = /\r\n|[\n\v\f\r\u0085\u2028\u2029]/g;
 
-// The title is typed by a person, so it stands inside the section on one line, never in a marker.
-const cabangLineOf = (cabangTitle: string): string => {
-  const title = cabangTitle.replace(LINE_BREAK, " ");
-  return `Cabang in the form: ${title === "" ? "(no name yet)" : title}`;
+// The name is typed by a person, so it stands inside the section on one line, never in a marker.
+const guidebookNameLineOf = (guidebookName: string): string => {
+  const name = guidebookName.replace(LINE_BREAK, " ");
+  return `Name in the form: ${name === "" ? "(no name yet)" : name}`;
 };
 
 const UNREAD_GUIDEBOOK_TEXT = "(This file could not be read.)";
@@ -156,18 +165,18 @@ const UNREAD_GUIDEBOOK_TEXT = "(This file could not be read.)";
 // A guidebook is numbered by its place among the guidebooks of the request, counted from 1.
 const documentSectionsOf = (documents: ReadingDocument[], tag: string): string[] => {
   let guidebookNumber = 0;
-  return documents.map(({ text, cabangTitle }) => {
-    if (cabangTitle === null) return markedSection("ATTACHED DOCUMENT", tag, text);
+  return documents.map(({ text, guidebookName }) => {
+    if (guidebookName === null) return markedSection("ATTACHED DOCUMENT", tag, text);
     guidebookNumber += 1;
     const numberLine = `Guidebook number: ${guidebookNumber}`;
     const guidebookText = text === "" ? UNREAD_GUIDEBOOK_TEXT : text;
-    const sectionText = `${numberLine}\n${cabangLineOf(cabangTitle)}\n\n${guidebookText}`;
-    return markedSection("GUIDEBOOK OF ONE CABANG", tag, sectionText);
+    const sectionText = `${numberLine}\n${guidebookNameLineOf(guidebookName)}\n\n${guidebookText}`;
+    return markedSection("GUIDEBOOK", tag, sectionText);
   });
 };
 
 const holdsGuidebook = (documents: ReadingDocument[]): boolean =>
-  documents.some((document) => document.cabangTitle !== null);
+  documents.some((document) => document.guidebookName !== null);
 
 const textBlockOf = (
   { caption, documents, websiteText }: ReadingInputs,
@@ -208,10 +217,8 @@ export const readingParamsFrom = (
 
 export const buildReadingParams = (
   inputs: ReadingInputs,
-): Anthropic.MessageCreateParamsNonStreaming => {
-  const schema = holdsGuidebook(inputs.documents) ? GUIDEBOOK_READING_SCHEMA : READING_SCHEMA;
-  return readingParamsFrom(inputs, READING_INSTRUCTION, schema);
-};
+): Anthropic.MessageCreateParamsNonStreaming =>
+  readingParamsFrom(inputs, READING_INSTRUCTION, READING_SCHEMA);
 
 const labelledImageBlocksOf = (
   imageBlocks: Anthropic.ImageBlockParam[],

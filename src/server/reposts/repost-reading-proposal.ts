@@ -3,6 +3,7 @@ import { formatWibDateStamp } from "@/lib/dates/date-format";
 import {
   MAX_REPOST_CATEGORIES,
   MAX_REPOST_CONTACTS,
+  MAX_REPOST_GUIDEBOOKS,
   MAX_REPOST_PRIZE_ROWS,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
@@ -20,17 +21,17 @@ import {
 } from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
+import {
+  cutToNameLength,
+  guidebookIdentityOf,
+  readRepostGuidebooks,
+  type RepostGuidebookInput,
+} from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { readingFailedError } from "@/server/reposts/repost-reading-error";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export type JsonObject = Record<string, unknown>;
-
-// The id of the guidebook file the service found for a cabang of the answer. The key is a symbol, so
-// no text the model writes can set it.
-export const GUIDEBOOK_FILE_ID = Symbol("guidebookFileId");
-
-export type AnswerCabang = JsonObject & { [GUIDEBOOK_FILE_ID]?: string };
 
 export type CalendarMonth = { year: number; month: number };
 
@@ -179,12 +180,11 @@ const prizeRowsOf = (cabang: JsonObject): RepostPrizeRow[] =>
     .filter(isUsablePrizeRow)
     .slice(0, MAX_REPOST_PRIZE_ROWS);
 
-const repostCabangBody = (cabang: AnswerCabang, today: CalendarMonth): JsonObject => {
+const repostCabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
   const body = cabangBody(cabang, today);
   const registrationStartDate = completeDate(cabang.registration_open, today);
   const eventStartDate = completeDate(cabang.event_start, today);
   putIfPresent(body, "registrationUrl", withWebScheme(textOf(cabang.registration_link)));
-  putIfPresent(body, "guidebookUrl", withWebScheme(textOf(cabang.guidebook_link)));
   putIfPresent(body, "registrationStartDate", registrationStartDate);
   if (eventStartDate !== registrationStartDate)
     putIfPresent(body, "eventStartDate", eventStartDate);
@@ -192,7 +192,6 @@ const repostCabangBody = (cabang: AnswerCabang, today: CalendarMonth): JsonObjec
   putIfPresent(body, "resultAnnouncementDate", completeDate(cabang.result_date, today));
   putIfPresent(body, "location", textOf(cabang.location_type));
   putIfPresent(body, "locationCity", textOf(cabang.city));
-  body.guidebookFileId = cabang[GUIDEBOOK_FILE_ID] ?? null;
   body.prizes = prizeRowsOf(cabang);
   return body;
 };
@@ -420,13 +419,70 @@ const keptRepostCabang = (cabang: JsonObject, today: CalendarMonth): RepostCaban
   return kept === null ? null : withResultBeforeCloseKept(kept, cabang, today);
 };
 
+const FILE_OF_REQUEST = /^file\s*(\d+)$/i;
+
+// A line of the answer's guidebooks, "name | link" or "name | file N". Null for a line in neither
+// form and for a number that names no file of the request.
+const guidebookOfLine = (line: string, fileIds: readonly string[]): JsonObject | null => {
+  const separator = line.lastIndexOf("|");
+  if (separator === -1) return null;
+  const name = cutToNameLength(line.slice(0, separator).trim());
+  const target = line.slice(separator + 1).trim();
+  const fileNumber = FILE_OF_REQUEST.exec(target)?.[1];
+  if (fileNumber === undefined) return { name, url: withWebScheme(target) };
+  const fileId = fileIds[Number(fileNumber) - 1];
+  return fileId === undefined ? null : { name, fileId };
+};
+
+const acceptedGuidebookOf = (candidate: JsonObject): RepostGuidebookInput | null => {
+  try {
+    return readRepostGuidebooks([candidate])[0] ?? null;
+  } catch (error) {
+    if (!(error instanceof RepostError)) throw error;
+    return null;
+  }
+};
+
+// Each file and each link once, the first line that names it.
+const guidebooksOf = (lines: unknown, fileIds: readonly string[]): RepostGuidebookInput[] => {
+  const byIdentity = new Map<string, RepostGuidebookInput>();
+  for (const line of textsOf(lines)) {
+    const candidate = guidebookOfLine(line, fileIds);
+    const guidebook = candidate === null ? null : acceptedGuidebookOf(candidate);
+    if (guidebook === null) continue;
+    const identity = guidebookIdentityOf(guidebook);
+    if (!byIdentity.has(identity)) byIdentity.set(identity, guidebook);
+  }
+  return [...byIdentity.values()].slice(0, MAX_REPOST_GUIDEBOOKS);
+};
+
+export type ProposedCabang = { category: RepostCabangInput; answerCabang: JsonObject };
+
+/** The cabang of the proposal in order, each with the cabang of the answer it was read from. */
+export const proposedCabangOf = (
+  answerCabang: JsonObject[],
+  today: CalendarMonth,
+): ProposedCabang[] => {
+  const kept = answerCabang.slice(0, MAX_REPOST_CATEGORIES).flatMap((cabang) => {
+    const category = keptRepostCabang(cabang, today);
+    return category === null ? [] : [{ category, answerCabang: cabang }];
+  });
+  const categories = kept.map((entry) => entry.category);
+  const distinct = new Set(withoutDuplicateCabang(categories, repostCabangKeyOf));
+  return kept.filter((entry) => distinct.has(entry.category));
+};
+
 /**
  * The proposal for the form from the model's answer. Every value the form saves passes the same
  * parse as that save, one field at a time, and a value that parse refuses is left out. A date
  * without a year is completed against `today`, and a phone number becomes the digits the contacts
- * store. Nothing is written.
+ * store. guidebookFileIds are the files of the request in the order sent. Nothing is written.
  */
-export const buildProposal = (answer: unknown, today: CalendarMonth): RepostProposal => {
+export const buildProposal = (
+  answer: unknown,
+  today: CalendarMonth,
+  guidebookFileIds: readonly string[] = [],
+): RepostProposal => {
   if (!isBody(answer) || !Array.isArray(answer.cabang)) throw readingFailedError();
   const cabangs = objectsOf(answer.cabang);
 
@@ -435,12 +491,10 @@ export const buildProposal = (answer: unknown, today: CalendarMonth): RepostProp
   if (awardingDate !== null && isCalendarDate(awardingDate)) proposal.awardingDate = awardingDate;
   const contacts = keepAcceptedContacts(collectContacts(cabangs));
   if (contacts.length > 0) proposal.contacts = contacts;
+  const guidebooks = guidebooksOf(answer.guidebooks, guidebookFileIds);
+  if (guidebooks.length > 0) proposal.guidebooks = guidebooks;
 
-  const categories = cabangs
-    .slice(0, MAX_REPOST_CATEGORIES)
-    .map((cabang) => keptRepostCabang(cabang, today))
-    .filter((category) => category !== null);
-  const distinctCategories = withoutDuplicateCabang(categories, repostCabangKeyOf);
-  if (distinctCategories.length > 0) proposal.categories = distinctCategories;
+  const categories = proposedCabangOf(cabangs, today).map((entry) => entry.category);
+  if (categories.length > 0) proposal.categories = categories;
   return proposal;
 };

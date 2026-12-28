@@ -9,6 +9,8 @@ import {
   EMPTY_REPOST_FORM_VALUES,
   emptyRepostCabang,
   type RepostFormValues,
+  type RepostGuidebookFileValues,
+  type RepostGuidebookValues,
 } from "@/components/reposts/repost-form-values";
 import {
   REPOST_CATEGORY_FIELD_LABELS,
@@ -38,6 +40,7 @@ const renderPanel = ({
   websiteSkipReason = null,
   checks = [],
   imageCutOff = false,
+  guidebookFiles = [],
 }: {
   proposal: RepostInput;
   current?: RepostFormValues;
@@ -45,18 +48,20 @@ const renderPanel = ({
   websiteSkipReason?: WebsiteSkipReason | null;
   checks?: ReadingCheck[];
   imageCutOff?: boolean;
+  guidebookFiles?: RepostGuidebookFileValues[];
 }) => {
   const onUse = vi.fn();
   const onDismiss = vi.fn();
   render(
     <RepostReadingPanel
-      proposed={proposalToFormValues(proposal)}
+      proposed={proposalToFormValues(proposal, { guidebookFiles })}
       currentValues={current}
       leftOutImagePositions={leftOutImagePositions}
       unreadGuidebooks={[]}
       websiteSkipReason={websiteSkipReason}
       checks={checks}
       imageCutOff={imageCutOff}
+      sourcePostNeeded={false}
       onUse={onUse}
       onDismiss={onDismiss}
     />,
@@ -500,6 +505,7 @@ describe("the reading panel", () => {
         websiteSkipReason={null}
         checks={[]}
         imageCutOff={false}
+        sourcePostNeeded={false}
         onUse={vi.fn()}
         onDismiss={vi.fn()}
       />,
@@ -515,6 +521,7 @@ describe("the reading panel", () => {
         websiteSkipReason={null}
         checks={[]}
         imageCutOff={false}
+        sourcePostNeeded={false}
         onUse={vi.fn()}
         onDismiss={vi.fn()}
       />,
@@ -543,6 +550,148 @@ describe("the reading panel", () => {
     renderPanel({ proposal: { title: "Lomba Esai Nasional" } });
 
     expect(screen.queryByText(/tidak dibaca karena ukurannya/)).toBeNull();
+  });
+});
+
+const guidebookFileNamed = (id: string, fileName: string): RepostGuidebookFileValues => ({
+  id,
+  fileName,
+  uploadedAt: "2026-12-27T03:00:00.000Z",
+  openPath: null,
+});
+
+const linkEntry = (name: string, url: string): RepostGuidebookValues => ({
+  key: `held-${url}`,
+  name,
+  url,
+  file: null,
+});
+
+const fileEntry = (name: string, file: RepostGuidebookFileValues): RepostGuidebookValues => ({
+  key: `held-${file.id}`,
+  name,
+  url: "",
+  file,
+});
+
+// The proposal of an answer that lists these guidebook lines, its files numbered in the order given.
+const proposalOfGuidebooks = (lines: string[], fileIds: string[] = []): RepostInput =>
+  buildProposal(answerOf([], [], { guidebooks: lines }), calendarMonthInWib(new Date()), fileIds);
+
+const pressPakai = () => fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
+
+const guidebooksHandedTo = (onUse: ReturnType<typeof vi.fn>): RepostGuidebookValues[] => {
+  const picked = onUse.mock.calls[0]?.[0] as Partial<RepostFormValues>;
+  return picked.guidebooks ?? [];
+};
+
+describe("the guidebook row of the reading panel", () => {
+  const debateFile = guidebookFileNamed("file-debat", "debat.pdf");
+
+  it("Pakai adds the links that are missing and keeps every entry", () => {
+    const held = [
+      fileEntry("Panduan Debat", debateFile),
+      linkEntry("Panduan Lama", "https://lomba.example/lama"),
+    ];
+    const proposal = proposalOfGuidebooks(
+      [
+        "Panduan Esai | https://lomba.example/esai",
+        "Nama lain | https://www.lomba.example/lama/",
+        "Nama berkas | file 1",
+      ],
+      [debateFile.id],
+    );
+    const { onUse } = renderPanel({
+      proposal,
+      current: currentValuesOf({ guidebooks: held }),
+      guidebookFiles: [debateFile],
+    });
+
+    expect((rowCheckbox("Buku panduan (1)") as HTMLInputElement).checked).toBe(true);
+    expect(
+      screen.getByText("Panduan Esai (domain lomba.example): https://lomba.example/esai"),
+    ).toBeTruthy();
+    pressPakai();
+
+    expect(guidebooksHandedTo(onUse)).toEqual([
+      ...held,
+      expect.objectContaining({
+        name: "Panduan Esai",
+        url: "https://lomba.example/esai",
+        file: null,
+      }),
+    ]);
+  });
+
+  it("Pakai names an unnamed file and keeps a typed name", () => {
+    const essayFile = guidebookFileNamed("file-esai", "esai.pdf");
+    const posterFile = guidebookFileNamed("file-poster", "poster.pdf");
+    const files = [essayFile, debateFile, posterFile];
+    const proposal = proposalOfGuidebooks(
+      ["Panduan Esai | file 1", "Panduan Debat | file 2", "Panduan Poster | file 3"],
+      files.map((file) => file.id),
+    );
+    const held = [
+      fileEntry("", essayFile),
+      fileEntry("Buku panduan", debateFile),
+      fileEntry("Nama ketikan", posterFile),
+    ];
+    const { onUse } = renderPanel({
+      proposal,
+      current: currentValuesOf({ guidebooks: held }),
+      guidebookFiles: files,
+    });
+
+    expect(rowCheckbox("Buku panduan (2)")).toBeTruthy();
+    expect(screen.getByText("Panduan Esai · esai.pdf")).toBeTruthy();
+    pressPakai();
+
+    expect(guidebooksHandedTo(onUse).map((entry) => entry.name)).toEqual([
+      "Panduan Esai",
+      "Panduan Debat",
+      "Nama ketikan",
+    ]);
+  });
+
+  it("adds no more links than the list has room for", () => {
+    const held = Array.from({ length: 9 }, (_, at) =>
+      linkEntry(`P${at}`, `https://lomba.example/p${at}`),
+    );
+    const proposal = proposalOfGuidebooks([
+      "Satu | https://lomba.example/satu",
+      "Dua | https://lomba.example/dua",
+    ]);
+    const { onUse } = renderPanel({ proposal, current: currentValuesOf({ guidebooks: held }) });
+
+    pressPakai();
+
+    expect(guidebooksHandedTo(onUse).map((entry) => entry.name)).toEqual([
+      ...held.map((entry) => entry.name),
+      "Satu",
+    ]);
+  });
+
+  it("has no row when the list holds every proposed guidebook with a name", () => {
+    const proposal = proposalOfGuidebooks(["Lain | https://lomba.example/lama"]);
+    const held = [linkEntry("Panduan Lama", "https://lomba.example/lama")];
+
+    renderPanel({ proposal, current: currentValuesOf({ guidebooks: held }) });
+
+    expect(screen.queryByRole("checkbox", { name: /^Buku panduan/ })).toBeNull();
+  });
+});
+
+describe("the text on how to register in the reading panel", () => {
+  it("shows Cara mendaftar in its cabang and marks a text without a link Perlu dicek", () => {
+    const [cabang] = proposalOfOneCabang().categories ?? [];
+    renderPanel({
+      proposal: {
+        categories: [{ ...cabang!, registrationInstructions: "Follow akun penyelenggara." }],
+      },
+    });
+
+    expect(screen.getByText("Cara mendaftar: Follow akun penyelenggara.")).toBeTruthy();
+    expect(screen.getByText("Perlu dicek")).toBeTruthy();
   });
 });
 

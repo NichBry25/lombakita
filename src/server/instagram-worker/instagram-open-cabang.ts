@@ -74,7 +74,8 @@ const positionsNamedByLine = (line: unknown, titles: readonly string[]): number[
   const openNowName = openNowCabangNameOf(line);
   if (openNowName !== null) return positionsNamedBy(titles, openNowName);
   const parsed = parseReadingCheckLine(line);
-  if (parsed === null) return [];
+  // A line on a guidebook link is about the whole lomba, so a closed cabang never takes it out.
+  if (parsed === null || parsed.field === "guidebook_link") return [];
   return positionsNamedBy(titles, tidyText(parsed.cabang));
 };
 

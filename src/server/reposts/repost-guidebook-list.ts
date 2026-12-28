@@ -5,6 +5,7 @@ import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import {
   guidebookFieldKey,
   REPOST_GUIDEBOOK_FIELD_LABELS,
+  UNNAMED_GUIDEBOOK,
 } from "@/lib/reposts/repost-field-labels";
 import {
   MAX_REPOST_GUIDEBOOK_NAME_LENGTH,
@@ -26,7 +27,6 @@ export type OldGuidebookHolder = {
 };
 
 const SENTENCES = REPOST_VALUE_WORDS.id;
-export const UNNAMED_GUIDEBOOK = "Buku panduan";
 const MAX_FILE_ID_LENGTH = 200;
 
 const guidebookRef = (
@@ -103,8 +103,8 @@ export const assertGuidebookListWithinLimit = (
   throw tooManyGuidebooksError();
 };
 
-// Cut to the length the reader accepts, never between the two halves of one character.
-const cutToNameLength = (text: string): string => {
+/** The text cut to the length of a guidebook name, never between the halves of one character. */
+export const cutToNameLength = (text: string): string => {
   const head = text.slice(0, MAX_REPOST_GUIDEBOOK_NAME_LENGTH);
   const endsInHalfCharacter = /[\uD800-\uDBFF]$/.test(head);
   const whole = endsInHalfCharacter ? head.slice(0, -1) : head;

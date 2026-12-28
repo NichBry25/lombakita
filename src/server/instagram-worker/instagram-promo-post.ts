@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { DrizzleQueryError } from "drizzle-orm";
 import { logger } from "@/lib/logger";
+import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import { REPOST_IMAGE_EXTENSIONS } from "@/lib/reposts/repost-image-rules";
 import {
   attachCompetitionImage,
@@ -61,6 +62,7 @@ import {
 } from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
+import type { RepostGuidebookInput } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { findRepostLinkHolderId } from "@/server/reposts/repost-link-guard";
 import type {
@@ -276,6 +278,15 @@ const withoutCabangPromoLinks = (category: RepostCabangInput): RepostCabangInput
   return cabang;
 };
 
+const guidebooksWithoutPromoDetails = (
+  guidebooks: RepostGuidebookInput[],
+): RepostGuidebookInput[] =>
+  guidebooks
+    .filter((guidebook) => guidebook.url === null || !isPromoLink(guidebook.url))
+    .map((guidebook) =>
+      isPromoName(guidebook.name) ? { ...guidebook, name: UNNAMED_GUIDEBOOK } : guidebook,
+    );
+
 // A promo account or a promo link in these fields would show the promo account as the listing's own.
 const withoutPromoDetails = (base: RepostInput): RepostInput => {
   const input: RepostInput = { ...base };
@@ -283,6 +294,9 @@ const withoutPromoDetails = (base: RepostInput): RepostInput => {
   if (typeof website === "string" && isPromoLink(website)) delete input.organizerWebsiteUrl;
   if (input.categories !== undefined) {
     input.categories = input.categories.map(withoutCabangPromoLinks);
+  }
+  if (input.guidebooks !== undefined) {
+    input.guidebooks = guidebooksWithoutPromoDetails(input.guidebooks);
   }
   const { organizerDisplayName } = input;
   if (typeof organizerDisplayName === "string" && isPromoName(organizerDisplayName)) {

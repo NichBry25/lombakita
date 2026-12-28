@@ -85,7 +85,6 @@ describe("readingOfOpenCabang", () => {
     const closedCabang = cabangOf("Cabang A", {
       ...closedOn1December,
       registration_link: "https://a.example/daftar",
-      guidebook_link: "https://a.example/panduan",
       contacts: [{ name: "Panitia A", phone: "0811-1111-1111", role: "Ketua" }],
       location_type: "offline",
       city: "Bandung",
@@ -96,7 +95,6 @@ describe("readingOfOpenCabang", () => {
     });
     const openCabang = cabangOf("Cabang B", {
       registration_link: "https://b.example/daftar",
-      guidebook_link: "https://b.example/panduan",
       contacts: [{ name: "Panitia B", phone: "0822-2222-2222", role: "Ketua" }],
       location_type: "offline",
       city: "Surabaya",
@@ -113,7 +111,6 @@ describe("readingOfOpenCabang", () => {
     expect(proposal.contacts?.map((contact) => contact.name)).toEqual(["Panitia B"]);
     expect(proposal.categories?.[0]).toMatchObject({
       registrationUrl: "https://b.example/daftar",
-      guidebookUrl: "https://b.example/panduan",
       location: "offline",
       locationCity: "Surabaya",
       registrationStartDate: "2026-11-02",
