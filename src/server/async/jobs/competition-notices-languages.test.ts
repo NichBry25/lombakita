@@ -610,6 +610,51 @@ type JobCase = {
   sent: Record<string, unknown>;
 };
 
+const runEventStartMoved = () =>
+  processCompetitionEventStartMovedJob(
+    jobWith({ competitionId: "comp_1", newEventStartAtIso: START }),
+  );
+const runCategoryCancelled = () =>
+  processCompetitionCategoryCancelledJob(
+    jobWith({ competitionId: "comp_1", categoryId: "cat_1", epoch: EPOCH }),
+  );
+const runFreezeLift = () =>
+  processCompetitionFreezeNoticeJob(
+    jobWith({
+      competitionId: "comp_1",
+      kind: "lifted",
+      audience: "participants",
+      dateCheckRequired: false,
+      epoch: EPOCH,
+    }),
+    new Date("2027-01-06T03:00:00.000Z"),
+  );
+const runSavedReminder = () =>
+  processSavedListingReminderJob(
+    jobWith({
+      userId: "u_1",
+      competitionId: "comp_1",
+      deadlineKind: "registration_close",
+      reminderKind: "one_day",
+      closeAt: CLOSE.toISOString(),
+    }),
+  );
+
+const categoryRead = [
+  {
+    competitionTitle: "Robot",
+    competitionSlug: "robot",
+    institutionSlug: "kampus",
+    categoryTitle: "Biologi",
+  },
+];
+const freezeCompetitionRead = [
+  { title: "Robot", slug: "robot", institutionId: "inst_1", institutionSlug: "kampus" },
+];
+const repostListingRead = [
+  { title: "Robot", slug: "robot", channel: "repost", institutionSlug: "kampus" },
+];
+
 const jobCases: JobCase[] = [
   {
     name: "a changed competition",
@@ -633,10 +678,7 @@ const jobCases: JobCase[] = [
   },
   {
     name: "a moved start",
-    run: () =>
-      processCompetitionEventStartMovedJob(
-        jobWith({ competitionId: "comp_1", newEventStartAtIso: START }),
-      ),
+    run: runEventStartMoved,
     reads: [[{ title: "Robot" }], [{ ...person, registrationId: "reg_1" }]],
     writer: mockWriteLinkedInbox,
     email: "sendCompetitionEventStartMovedEmail",
@@ -667,21 +709,8 @@ const jobCases: JobCase[] = [
   },
   {
     name: "a canceled branch",
-    run: () =>
-      processCompetitionCategoryCancelledJob(
-        jobWith({ competitionId: "comp_1", categoryId: "cat_1", epoch: EPOCH }),
-      ),
-    reads: [
-      [
-        {
-          competitionTitle: "Robot",
-          competitionSlug: "robot",
-          institutionSlug: "kampus",
-          categoryTitle: "Biologi",
-        },
-      ],
-      [person],
-    ],
+    run: runCategoryCancelled,
+    reads: [categoryRead, [person]],
     writer: mockWriteInbox,
     email: "sendCompetitionCategoryCancelledEmail",
     row: { title: "Cabang lomba dibatalkan", body: branchOpening.id },
@@ -695,19 +724,9 @@ const jobCases: JobCase[] = [
   },
   {
     name: "a lift with a running payment",
-    run: () =>
-      processCompetitionFreezeNoticeJob(
-        jobWith({
-          competitionId: "comp_1",
-          kind: "lifted",
-          audience: "participants",
-          dateCheckRequired: false,
-          epoch: EPOCH,
-        }),
-        new Date("2027-01-06T03:00:00.000Z"),
-      ),
+    run: runFreezeLift,
     reads: [
-      [{ title: "Robot", slug: "robot", institutionId: "inst_1", institutionSlug: "kampus" }],
+      freezeCompetitionRead,
       [person],
       [],
       [{ id: "pay_1", payerUserId: "u_1", dueAt: CLOSE, anchorTeamId: null }],
@@ -730,21 +749,8 @@ const jobCases: JobCase[] = [
   },
   {
     name: "a reminder of a saved competition",
-    run: () =>
-      processSavedListingReminderJob(
-        jobWith({
-          userId: "u_1",
-          competitionId: "comp_1",
-          deadlineKind: "registration_close",
-          reminderKind: "one_day",
-          closeAt: CLOSE.toISOString(),
-        }),
-      ),
-    reads: [
-      [{ email: person.email, language: "id" }],
-      [{ title: "Robot", slug: "robot", channel: "repost", institutionSlug: "kampus" }],
-      [],
-    ],
+    run: runSavedReminder,
+    reads: [[{ email: person.email, language: "id" }], repostListingRead, []],
     writer: mockWriteInbox,
     email: "sendSavedListingReminderEmail",
     row: {
@@ -839,4 +845,154 @@ describe("the jobs hand the saved language to the email", () => {
       expect.objectContaining({ language: "en" }),
     );
   });
+});
+
+const englishPerson = { userId: "u_2", email: "participant@seed.lombakita.local", language: "en" };
+const emailToEnglishPerson = { toEmail: englishPerson.email, recipientId: englishPerson.userId };
+
+type ReaderCase = {
+  name: string;
+  run: () => Promise<void>;
+  reads: unknown[][];
+  writer: typeof mockWriteInbox;
+  email: keyof typeof emailSpies;
+  rows: (Notice & { userId: string })[];
+  sent: Record<string, unknown>[];
+};
+
+const movedInIndonesian = {
+  title: "Jadwal acara berubah",
+  body: "Acara Robot sekarang dimulai 10 Januari 2027 pukul 10.00.",
+};
+const movedInEnglish = {
+  title: "Event schedule changed",
+  body: "Robot now starts on 10 January 2027 at 10:00.",
+};
+const branchSent = {
+  competitionTitle: "Robot",
+  categoryTitle: "Biologi",
+  transferRefundNotice: false,
+  publicCompetition: { institutionSlug: "kampus", competitionSlug: "robot" },
+};
+const liftedInIndonesian = {
+  title: "Pemeriksaan selesai",
+  body: '"Robot" selesai diperiksa. Pendaftaran Anda tetap tersimpan. Anda bisa melanjutkan pembayaran sampai 10 Januari 2027.',
+};
+const liftedInEnglish = {
+  title: "Check finished",
+  body: 'The check of "Robot" is finished. Your registration or team stays saved. You can continue your payment until 10 January 2027.',
+};
+const liftedSent = {
+  audience: "participants",
+  institutionSlug: "kampus",
+  competitionSlug: "robot",
+};
+const savedInEnglish = {
+  title: "Registration for Robot closes tomorrow",
+  body: "Closes on 10 January 2027.\nRegister through the organizer's link.",
+};
+
+const readerCases: ReaderCase[] = [
+  {
+    name: "a moved start",
+    run: runEventStartMoved,
+    reads: [
+      [{ title: "Robot" }],
+      [
+        { ...person, registrationId: "reg_1" },
+        { ...englishPerson, registrationId: "reg_2" },
+      ],
+    ],
+    writer: mockWriteLinkedInbox,
+    email: "sendCompetitionEventStartMovedEmail",
+    rows: [
+      { userId: "u_1", ...movedInIndonesian },
+      { userId: "u_2", ...movedInEnglish },
+    ],
+    sent: [
+      { ...emailTo, competitionTitle: "Robot", newEventStartAtIso: START, language: "id" },
+      {
+        ...emailToEnglishPerson,
+        competitionTitle: "Robot",
+        newEventStartAtIso: START,
+        language: "en",
+      },
+    ],
+  },
+  {
+    name: "a canceled branch",
+    run: runCategoryCancelled,
+    reads: [categoryRead, [person, englishPerson]],
+    writer: mockWriteInbox,
+    email: "sendCompetitionCategoryCancelledEmail",
+    rows: [
+      { userId: "u_1", title: "Cabang lomba dibatalkan", body: branchOpening.id },
+      { userId: "u_2", title: "Competition branch canceled", body: branchOpening.en },
+    ],
+    sent: [
+      { ...emailTo, ...branchSent, language: "id" },
+      { ...emailToEnglishPerson, ...branchSent, language: "en" },
+    ],
+  },
+  {
+    name: "a lift with two running payments",
+    run: runFreezeLift,
+    reads: [
+      freezeCompetitionRead,
+      [person, englishPerson],
+      [],
+      [
+        { id: "pay_1", payerUserId: "u_1", dueAt: CLOSE, anchorTeamId: null },
+        { id: "pay_2", payerUserId: "u_2", dueAt: CLOSE, anchorTeamId: null },
+      ],
+      [],
+    ],
+    writer: mockWriteInbox,
+    email: "sendCompetitionFreezeNoticeEmail",
+    rows: [
+      { userId: "u_1", ...liftedInIndonesian },
+      { userId: "u_2", ...liftedInEnglish },
+    ],
+    sent: [
+      { ...emailTo, ...liftedInIndonesian, ...liftedSent, language: "id" },
+      { ...emailToEnglishPerson, ...liftedInEnglish, ...liftedSent, language: "en" },
+    ],
+  },
+  {
+    name: "a reminder of a saved competition",
+    run: runSavedReminder,
+    reads: [[{ email: englishPerson.email, language: "en" }], repostListingRead, []],
+    writer: mockWriteInbox,
+    email: "sendSavedListingReminderEmail",
+    rows: [{ userId: "u_1", ...savedInEnglish }],
+    sent: [
+      {
+        toEmail: englishPerson.email,
+        recipientId: "u_1",
+        ...savedInEnglish,
+        institutionSlug: "kampus",
+        competitionSlug: "robot",
+        language: "en",
+      },
+    ],
+  },
+];
+
+describe("the jobs write each inbox row in the language of its reader", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it.each(readerCases)(
+    "for $name, in the inbox and in the email",
+    async ({ run, reads, writer, email, rows, sent }) => {
+      stageReads(reads);
+      mockPayerIds.mockResolvedValue(new Set<string>());
+
+      await run();
+
+      const written = writer.mock.calls.map((call) => call[1]);
+      expect(written).toMatchObject(rows);
+      const handedToEmail = emailSpies[email].mock.calls.map((call) => call[0]);
+      expect(handedToEmail).toEqual(sent);
+    },
+  );
 });

@@ -316,7 +316,7 @@ const wordedCases: WordedCase[] = [
     },
     {
       title: "You were removed from the competition",
-      body: "The organizer removed you from Robot. Reason: Curang\n\nIf you transferred money, it is with the organizer, not with Lombakita. Contact the organizer for a refund.",
+      body: "The organizer removed you from Robot. Reason: Curang\n\nIf you transferred money, it is with the organizer, not with Lombakita, so contact the organizer for a refund.",
     },
   ],
   [
@@ -368,9 +368,15 @@ type JobCase = {
   writer: typeof mockWriteInbox;
   email: keyof typeof emailSpies;
   row: { title: string; body: string };
+  english: { row: { title: string; body: string }; sent: Record<string, unknown> };
 };
 
-const confirmationCase = (name: string, links: typeof groupLinks, body: string): JobCase => ({
+const confirmationCase = (
+  name: string,
+  links: typeof groupLinks,
+  body: string,
+  englishBody: string,
+): JobCase => ({
   name,
   rows: [RECIPIENT, COMPETITION, [{ registeredAt: new Date(0), categoryId: "cat_1" }]],
   links,
@@ -386,9 +392,24 @@ const confirmationCase = (name: string, links: typeof groupLinks, body: string):
   writer: mockWriteInbox,
   email: "sendRegistrationConfirmedEmail",
   row: { title: "Pendaftaran dikonfirmasi", body },
+  english: {
+    row: { title: "Registration confirmed", body: englishBody },
+    sent: {
+      recipientId: "u_1",
+      competitionTitle: "Robot",
+      registrationType: "individual",
+      registeredAt: new Date(0),
+      groupLinks: links,
+    },
+  },
 });
 
-const submissionCase = (name: string, rows: unknown[][], body: string): JobCase => ({
+const submissionCase = (
+  name: string,
+  rows: unknown[][],
+  body: string,
+  englishBody: string,
+): JobCase => ({
   name,
   rows,
   run: () =>
@@ -406,12 +427,17 @@ const submissionCase = (name: string, rows: unknown[][], body: string): JobCase 
   writer: mockWriteInbox,
   email: "sendSubmissionReceivedEmail",
   row: { title: "Karya diterima", body },
+  english: {
+    row: { title: "Submission received", body: englishBody },
+    sent: { recipientId: "u_2", competitionTitle: "Robot", body: englishBody },
+  },
 });
 
 const resultCase = (
   name: string,
   firstPublishedAt: Date,
   row: { title: string; body: string },
+  englishRow: { title: string; body: string },
 ): JobCase => ({
   name,
   rows: [
@@ -424,12 +450,17 @@ const resultCase = (
   writer: mockWriteLinkedInbox,
   email: "sendResultPublishedEmail",
   row,
+  english: {
+    row: englishRow,
+    sent: { recipientId: "u_1", displayName: "Andi", competitionTitle: "Robot" },
+  },
 });
 
 const verdictCase = (
   outcome: "accepted" | "rejected" | "revision_requested",
   reviewNote: string | null,
   row: { title: string; body: string },
+  englishRow: { title: string; body: string },
 ): JobCase => ({
   name: `a document with the outcome ${outcome}`,
   rows: [RECIPIENT],
@@ -449,18 +480,40 @@ const verdictCase = (
   writer: mockWriteLinkedInbox,
   email: "sendRegistrationDocumentReviewedEmail",
   row,
+  english: {
+    row: englishRow,
+    sent: {
+      recipientId: "u_1",
+      competitionTitle: "Robot",
+      title: "KTP",
+      outcome,
+      reviewNote,
+      dueAtIso: null,
+    },
+  },
 });
+
+const removedInEnglish = {
+  title: "You were removed from the competition",
+  body: "The organizer removed you from Robot. Reason: Curang",
+};
+const undoneInEnglish = {
+  title: "Removal undone",
+  body: "The organizer undid your removal from Robot.",
+};
 
 const jobCases: JobCase[] = [
   confirmationCase(
     "a confirmation",
     [],
     'Pendaftaran Anda untuk lomba "Robot" telah dikonfirmasi.',
+    'Your registration for the competition "Robot" has been confirmed.',
   ),
   confirmationCase(
     "a confirmation with group links",
     groupLinks,
     `Pendaftaran Anda untuk lomba "Robot" telah dikonfirmasi. Gabung grup peserta: ${linksLine}`,
+    `Your registration for the competition "Robot" has been confirmed. Join the participant group: ${linksLine}`,
   ),
   {
     name: "a cancellation",
@@ -480,11 +533,19 @@ const jobCases: JobCase[] = [
       title: "Pendaftaran dibatalkan",
       body: 'Pendaftaran Anda untuk lomba "Robot" telah dibatalkan.',
     },
+    english: {
+      row: {
+        title: "Registration canceled",
+        body: 'Your registration for the competition "Robot" has been canceled.',
+      },
+      sent: { recipientId: "u_1", competitionTitle: "Robot", registrationType: "individual" },
+    },
   },
   submissionCase(
     "a submission of an individual",
     [RECIPIENT, COMPETITION, [{ registrationType: "individual", teamId: null }]],
     'Karya Anda diterima: karya.pdf untuk lomba "Robot".',
+    'Your submission was received: karya.pdf for the competition "Robot".',
   ),
   submissionCase(
     "a submission of a team",
@@ -496,15 +557,23 @@ const jobCases: JobCase[] = [
       [{ displayName: "Andi", username: "andi" }],
     ],
     'Karya Elang diterima: karya.pdf (diunggah Andi) untuk lomba "Robot".',
+    'The submission of the team Elang was received: karya.pdf (uploaded by Andi) for the competition "Robot".',
   ),
-  resultCase("announced results", new Date(1000), {
-    title: "Hasil diumumkan",
-    body: 'Hasil lomba "Robot" telah diumumkan.',
-  }),
-  resultCase("updated results", new Date(0), {
-    title: "Hasil diperbarui",
-    body: 'Hasil lomba "Robot" diperbarui.',
-  }),
+  resultCase(
+    "announced results",
+    new Date(1000),
+    { title: "Hasil diumumkan", body: 'Hasil lomba "Robot" telah diumumkan.' },
+    {
+      title: "Results announced",
+      body: 'The results of the competition "Robot" have been announced.',
+    },
+  ),
+  resultCase(
+    "updated results",
+    new Date(0),
+    { title: "Hasil diperbarui", body: 'Hasil lomba "Robot" diperbarui.' },
+    { title: "Results updated", body: 'The results of the competition "Robot" have been updated.' },
+  ),
   {
     name: "one requested document",
     rows: [RECIPIENT],
@@ -527,6 +596,20 @@ const jobCases: JobCase[] = [
       title: "Dokumen diminta untuk Robot",
       body: 'Kampus Uji meminta "KTP" paling lambat 20 Desember 2026. Pendaftaran Anda tetap aktif.',
     },
+    english: {
+      row: {
+        title: "Document requested for Robot",
+        body: 'Kampus Uji asks for "KTP" by 20 December 2026. Your registration stays active.',
+      },
+      sent: {
+        recipientId: "u_1",
+        competitionTitle: "Robot",
+        institutionName: "Kampus Uji",
+        title: "KTP",
+        instructions: null,
+        dueAtIso: "2026-12-20T10:00:00.000Z",
+      },
+    },
   },
   {
     name: "a list of requested documents",
@@ -548,19 +631,44 @@ const jobCases: JobCase[] = [
       title: "Dokumen diminta untuk Robot",
       body: 'Kampus Uji meminta dokumen berikut: "KTP", "Rapor". Batas unggah: 20 Desember 2026 pukul 17.00.',
     },
+    english: {
+      row: {
+        title: "Documents requested for Robot",
+        body: 'Kampus Uji asks for these documents: "KTP", "Rapor". Upload deadline: 20 December 2026 at 17:00.',
+      },
+      sent: {
+        recipientId: "u_1",
+        competitionTitle: "Robot",
+        institutionName: "Kampus Uji",
+        titles: ["KTP", "Rapor"],
+        dueAtIso: "2026-12-20T10:00:00.000Z",
+      },
+    },
   },
-  verdictCase("accepted", null, {
-    title: "Dokumen diterima untuk Robot",
-    body: 'Dokumen "KTP" Anda telah diterima.',
-  }),
-  verdictCase("revision_requested", "Buram.", {
-    title: "Dokumen perlu diunggah ulang untuk Robot",
-    body: 'Dokumen "KTP" belum diterima. Alasan: Buram. Anda dapat mengunggah ulang.',
-  }),
-  verdictCase("rejected", null, {
-    title: "Dokumen ditolak untuk Robot",
-    body: 'Dokumen "KTP" belum diterima.',
-  }),
+  verdictCase(
+    "accepted",
+    null,
+    { title: "Dokumen diterima untuk Robot", body: 'Dokumen "KTP" Anda telah diterima.' },
+    { title: "Document accepted for Robot", body: 'Your document "KTP" has been accepted.' },
+  ),
+  verdictCase(
+    "revision_requested",
+    "Buram.",
+    {
+      title: "Dokumen perlu diunggah ulang untuk Robot",
+      body: 'Dokumen "KTP" belum diterima. Alasan: Buram. Anda dapat mengunggah ulang.',
+    },
+    {
+      title: "Upload your document again for Robot",
+      body: 'Your document "KTP" has not been accepted. Reason: Buram. You can upload it again.',
+    },
+  ),
+  verdictCase(
+    "rejected",
+    null,
+    { title: "Dokumen ditolak untuk Robot", body: 'Dokumen "KTP" belum diterima.' },
+    { title: "Document rejected for Robot", body: 'Your document "KTP" has not been accepted.' },
+  ),
   {
     name: "a removal",
     rows: [
@@ -575,6 +683,18 @@ const jobCases: JobCase[] = [
       title: "Anda dihapus dari lomba",
       body: "Penyelenggara menghapus Anda dari Robot. Alasan: Curang",
     },
+    english: {
+      row: removedInEnglish,
+      sent: {
+        kind: "participant_removed",
+        recipientId: "u_1",
+        notice: {
+          inboxTitle: removedInEnglish.title,
+          emailSubject: "You were removed from Robot",
+          body: removedInEnglish.body,
+        },
+      },
+    },
   },
   {
     name: "an undone removal",
@@ -585,6 +705,18 @@ const jobCases: JobCase[] = [
     row: {
       title: "Penghapusan dibatalkan",
       body: "Penghapusan Anda dari Robot dibatalkan oleh penyelenggara.",
+    },
+    english: {
+      row: undoneInEnglish,
+      sent: {
+        kind: "participant_removal_undone",
+        recipientId: "u_1",
+        notice: {
+          inboxTitle: undoneInEnglish.title,
+          emailSubject: "Your removal from Robot was undone",
+          body: undoneInEnglish.body,
+        },
+      },
     },
   },
 ];
@@ -622,14 +754,22 @@ const inEnglish = (reads: unknown[][]): unknown[][] =>
 describe("each job about a registration, for an account in English", () => {
   afterEach(() => vi.clearAllMocks());
 
-  it.each(jobCases)("hands the email English for $name", async ({ rows, links, run, email }) => {
-    mockGetDb.mockReturnValue(makeDb(inEnglish(rows)));
-    mockGroupLinks.mockResolvedValue(links ?? []);
+  it.each(jobCases)(
+    "writes $name in English and hands the email that language",
+    async ({ rows, links, run, writer, email, english }) => {
+      mockGetDb.mockReturnValue(makeDb(inEnglish(rows)));
+      mockGroupLinks.mockResolvedValue(links ?? []);
 
-    await run();
+      await run();
 
-    expect(emailSpies[email]).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ language: "en" }),
-    );
-  });
+      expect(writer).toHaveBeenCalledOnce();
+      const written = writer.mock.calls[0]![1] as { title: string; body: string };
+      expect({ title: written.title, body: written.body }).toEqual(english.row);
+      expect(emailSpies[email]).toHaveBeenCalledExactlyOnceWith({
+        ...english.sent,
+        toEmail: "peserta@seed.lombakita.local",
+        language: "en",
+      });
+    },
+  );
 });

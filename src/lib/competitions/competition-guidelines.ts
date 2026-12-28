@@ -35,6 +35,3 @@ export const competitionGuidelineTextIn = (code: string, language: AppLanguage):
   const guideline = competitionGuidelinesIn(language).find((entry) => entry.code === code);
   return guideline?.text ?? null;
 };
-
-export const competitionGuidelineTextOf = (code: string): string | null =>
-  competitionGuidelineTextIn(code, "id");

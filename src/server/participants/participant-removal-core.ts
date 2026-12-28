@@ -166,9 +166,6 @@ export type ParticipantRemovalNotice = {
   body: string;
 };
 
-export const PAYER_REFUND_SENTENCE =
-  REGISTRATION_NOTICE_WORDS.id.inbox.participantRemoved.payerRefund;
-
 export const buildParticipantRemovedNotice = (input: {
   competitionTitle: string;
   reason: string;

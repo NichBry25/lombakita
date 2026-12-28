@@ -144,7 +144,7 @@ export const wordScheduledNotice = (
   };
 };
 
-export const wordCancelledNotice = (
+export const wordCanceledFeeChangeNotice = (
   facts: CancelledNoticeFacts,
   language: AppLanguage,
 ): NoticeWords => {
@@ -184,7 +184,7 @@ const readCancelledNoticeWriter = async (
 ): Promise<NoticeWriter> => {
   const currentRule = await resolveFeeRule(institutionId, rule.effectiveFrom);
   const facts = { rule, currentRule, institution };
-  return (language) => wordCancelledNotice(facts, language);
+  return (language) => wordCanceledFeeChangeNotice(facts, language);
 };
 
 const prepareScheduledNotice = async (data: FeeRuleChangeNoticePayload): Promise<Prepared> => {

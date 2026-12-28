@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { serverEnv, sendEmailMock } = vi.hoisted(() => ({
   serverEnv: {
@@ -18,9 +18,14 @@ vi.mock("@/config/env.server", () => ({ serverEnv }));
 vi.mock("@/config/env", () => ({ publicEnv: { appUrl: "https://lombakita.local" } }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
-const { mockGetDb } = vi.hoisted(() => ({ mockGetDb: vi.fn() }));
+const { mockGetDb, mockWriteInbox } = vi.hoisted(() => ({
+  mockGetDb: vi.fn(),
+  mockWriteInbox: vi.fn(),
+}));
 vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
-vi.mock("@/server/notifications/inbox-write", () => ({ writeInboxNotificationSafely: vi.fn() }));
+vi.mock("@/server/notifications/inbox-write", () => ({
+  writeInboxNotificationSafely: mockWriteInbox,
+}));
 vi.mock("@/server/participants/participant-removal-notices", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/server/participants/participant-removal-notices")>();
@@ -140,7 +145,7 @@ const closeCases: CloseCase[] = [
       },
       en: {
         title: reminderTitles.en,
-        body: `${closeSentences.en} Sari, Dewi have not accepted the invitation yet. Your team still needs 2 more members to reach the minimum of 4 members. If the team still has too few members by then, the team registration is canceled automatically. You can still cancel invitations and invite other people before registration closes.`,
+        body: `${closeSentences.en} Invitations not accepted yet: Sari, Dewi. Your team still needs 2 more members to reach the minimum of 4 members. If the team still has too few members by then, the team registration is canceled automatically. You can still cancel invitations and invite other people before registration closes.`,
       },
     },
   },
@@ -155,7 +160,7 @@ const closeCases: CloseCase[] = [
       },
       en: {
         title: reminderTitles.en,
-        body: `${closeSentences.en} Sari has not accepted the invitation yet. Invitations not accepted by then can no longer be accepted. You can still cancel invitations and invite other people before registration closes.`,
+        body: `${closeSentences.en} Invitations not accepted yet: Sari. Invitations not accepted by then can no longer be accepted. You can still cancel invitations and invite other people before registration closes.`,
       },
     },
   },
@@ -345,7 +350,7 @@ const captainCases: CaptainCase[] = [
       },
       en: {
         inboxTitle: "Captain offer no longer valid",
-        emailSubject: "Your captain offer in the team Biru is no longer valid",
+        emailSubject: "Your captain offer for the team Biru is no longer valid",
         body: "Your captain offer to Sari is no longer valid because Sari is no longer an active member of the team. You are still the captain.",
       },
     },
@@ -395,14 +400,19 @@ const offerRow = {
   teamName: "Biru",
   competitionTitle: "Robot",
 };
-const HOUR_MS = 60 * 60 * 1000;
-
 type HandOverCase = {
   name: string;
   reads: () => unknown[][];
   run: () => Promise<void>;
   send: typeof sendTeamCloseNoticeEmail | typeof sendParticipantRemovalNoticeEmail;
+  row: { userId: string; title: string; body: string };
+  sent: Record<string, unknown>;
 };
+
+const canceledBody =
+  "When registration closed, your team had only 1 member, fewer than the minimum of 2 members. So the team registration was canceled automatically. Your team stays, with the members who have joined. The organizer did not cancel it, and it was not canceled at your request.";
+const reminderBody =
+  "Registration closes on 15 December 2026 at 23:59 WIB. Your team still needs 2 more members to reach the minimum of 3 members. If the team still has too few members by then, the team registration is canceled automatically. You can still invite new members before registration closes.";
 
 const handOverCases: HandOverCase[] = [
   {
@@ -416,6 +426,20 @@ const handOverCases: HandOverCase[] = [
         jobWith({ studentId: "u_1", teamId: "team_1", memberCount: 1, minTeamSize: 2 }),
       ),
     send: sendTeamCloseNoticeEmail,
+    row: {
+      userId: "u_1",
+      title: "Team registration canceled automatically for Robot",
+      body: canceledBody,
+    },
+    sent: {
+      kind: "team_cancelled_below_minimum",
+      recipientId: "u_1",
+      notice: {
+        title: "Team registration canceled automatically for Robot",
+        body: canceledBody,
+      },
+      teamPagePath: "/competitions/kampus/robot/registration",
+    },
   },
   {
     name: "a new captain",
@@ -429,6 +453,20 @@ const handOverCases: HandOverCase[] = [
         jobWith({ teamId: "team_1", recipientUserId: "u_1", newCaptainUserId: "u_2" }),
       ),
     send: sendParticipantRemovalNoticeEmail,
+    row: {
+      userId: "u_1",
+      title: "Team captain changed",
+      body: "The captain of the team Biru is now Citra.",
+    },
+    sent: {
+      kind: "team_captain_changed",
+      recipientId: "u_1",
+      notice: {
+        inboxTitle: "Team captain changed",
+        emailSubject: "The captain of the team Biru changed",
+        body: "The captain of the team Biru is now Citra.",
+      },
+    },
   },
   {
     name: "an answered captain offer",
@@ -436,12 +474,40 @@ const handOverCases: HandOverCase[] = [
     run: () =>
       processTeamCaptainOfferAnsweredJob(jobWith({ offerId: "offer_1", answer: "accepted" })),
     send: sendParticipantRemovalNoticeEmail,
+    row: {
+      userId: "u_1",
+      title: "Offer accepted",
+      body: "Sari is now the captain of the team Biru.",
+    },
+    sent: {
+      kind: "team_captain_offer_answered",
+      recipientId: "u_1",
+      notice: {
+        inboxTitle: "Offer accepted",
+        emailSubject: "Sari accepted the role of captain of the team Biru",
+        body: "Sari is now the captain of the team Biru.",
+      },
+    },
   },
   {
     name: "a received captain offer",
     reads: () => [[offerRow], [englishAccount], [{ name: "Andi" }]],
     run: () => processTeamCaptainOfferReceivedJob(jobWith({ offerId: "offer_1" })),
     send: sendParticipantRemovalNoticeEmail,
+    row: {
+      userId: "u_2",
+      title: "Captain offer",
+      body: "Andi offers you the role of captain of the team Biru in Robot. Open the Inbox to accept or decline.",
+    },
+    sent: {
+      kind: "team_captain_offer_received",
+      recipientId: "u_2",
+      notice: {
+        inboxTitle: "Captain offer",
+        emailSubject: "Offer to be captain of the team Biru",
+        body: "Andi offers you the role of captain of the team Biru in Robot. Open the Inbox to accept or decline.",
+      },
+    },
   },
   {
     name: "a join reminder",
@@ -455,7 +521,7 @@ const handOverCases: HandOverCase[] = [
           competitionSlug: "robot",
           institutionSlug: "kampus",
           minTeamSize: 3,
-          registrationEndAt: new Date(Date.now() + HOUR_MS),
+          registrationEndAt: closesAt,
           competitionStatus: "published",
           cancelledAt: null,
           deletedAt: null,
@@ -465,15 +531,42 @@ const handOverCases: HandOverCase[] = [
     ],
     run: () => processTeamJoinReminderJob(jobWith({ teamId: "team_1", markedClose: "2027-01-01" })),
     send: sendTeamCloseNoticeEmail,
+    row: {
+      userId: "u_1",
+      title: "Registration for Robot closes within 24 hours",
+      body: reminderBody,
+    },
+    sent: {
+      kind: "team_join_reminder",
+      recipientId: "u_1",
+      notice: { title: "Registration for Robot closes within 24 hours", body: reminderBody },
+      teamPagePath: "/competitions/kampus/robot/registration",
+    },
   },
 ];
 
 describe("each job about a team, for an account in English", () => {
-  it.each(handOverCases)("hands the email English for $name", async ({ reads, run, send }) => {
-    mockGetDb.mockReturnValue(databaseServing(reads()));
-
-    await run();
-
-    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ language: "en" }));
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // One hour before the close, so the join reminder is still due.
+    vi.setSystemTime(new Date("2026-12-15T15:59:00.000Z"));
   });
+  afterEach(() => vi.useRealTimers());
+
+  it.each(handOverCases)(
+    "writes the inbox row and hands the email English for $name",
+    async ({ reads, run, send, row, sent }) => {
+      mockGetDb.mockReturnValue(databaseServing(reads()));
+
+      await run();
+
+      expect(mockWriteInbox).toHaveBeenCalledOnce();
+      expect(mockWriteInbox.mock.calls[0]![1]).toMatchObject(row);
+      expect(send).toHaveBeenCalledExactlyOnceWith({
+        ...sent,
+        toEmail: englishAccount.email,
+        language: "en",
+      });
+    },
+  );
 });

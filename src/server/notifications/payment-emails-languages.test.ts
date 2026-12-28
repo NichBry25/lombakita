@@ -28,7 +28,7 @@ vi.mock("resend", () => ({
 
 import type { AppLanguage } from "@/lib/language/app-languages";
 import {
-  wordCancelledNotice,
+  wordCanceledFeeChangeNotice,
   wordScheduledNotice,
 } from "@/server/async/jobs/fee-rule-change-notice";
 import type { FinanceFeeRuleRecord } from "@/server/db/schema";
@@ -156,7 +156,7 @@ const verifiedBody = {
 
 const rejectedOpening = {
   id: "Bukti transfer Anda untuk Robot ditolak oleh penyelenggara.",
-  en: "The proof of transfer for your registration for Robot was rejected by the organizer.",
+  en: "The organizer rejected the proof of transfer for your registration in Robot.",
 };
 const newProofLine = {
   id: "Unggah bukti transfer yang baru sebelum batas waktu pembayaran.",
@@ -199,7 +199,7 @@ const voidedCase = (name: string, rejectionReason: string | null): EmailCase =>
         "Anda dapat mengirim bukti transfer baru sebelum batas waktu pembayaran.",
       ],
       en: [
-        "Lombakita staff canceled the proof of transfer for your registration for Robot. This was not a decision by the organizer.",
+        "Lombakita staff canceled the proof of transfer for your registration in Robot. This was not a decision by the organizer.",
         ...(rejectionReason ? ["", "Reason: Buram."] : []),
         "",
         "You can send a new proof of transfer before the payment deadline.",
@@ -281,7 +281,10 @@ const sendScheduled = (language: AppLanguage, previousRule: FinanceFeeRuleRecord
 };
 
 const sendCanceled = (language: AppLanguage, currentRule: FinanceFeeRuleRecord | null) => {
-  const notice = wordCancelledNotice({ rule: feeRule(250), currentRule, institution }, language);
+  const notice = wordCanceledFeeChangeNotice(
+    { rule: feeRule(250), currentRule, institution },
+    language,
+  );
   return sendFeeRuleChangeEmail({ ...recipient, ...notice });
 };
 

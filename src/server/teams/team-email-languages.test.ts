@@ -214,8 +214,8 @@ describe("the team invitation email in both languages", () => {
         from: "noreply@lombakita.test",
         to: "dewi@example.test",
         subject: `${indonesian.subject} / ${english.subject}`,
-        text: `${indonesian.text}\n\n${english.text}`,
-        html: `<div lang="id">${indonesian.html}</div><div lang="en">${english.html}</div>`,
+        text: `${indonesian.text}\n\n----------\n\n${english.text}`,
+        html: `<div lang="id">${indonesian.html}</div><hr style="color: #3d5c56;" /><div lang="en">${english.html}</div>`,
       });
     },
   );

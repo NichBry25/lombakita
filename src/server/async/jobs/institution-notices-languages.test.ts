@@ -1,14 +1,15 @@
 // @vitest-environment node
 
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/config/env.server", () => ({
   serverEnv: { appBaseUrl: "https://lombakita.local", appEnv: "test" },
 }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
-const { mockGetDb, emailSpies } = vi.hoisted(() => ({
+const { mockGetDb, mockWriteInbox, emailSpies } = vi.hoisted(() => ({
   mockGetDb: vi.fn(),
+  mockWriteInbox: vi.fn(),
   emailSpies: {
     sendHostTrustRemovedEmail: vi.fn(),
     sendInstitutionTickNoticeEmail: vi.fn(),
@@ -19,7 +20,9 @@ const { mockGetDb, emailSpies } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
-vi.mock("@/server/notifications/inbox-write", () => ({ writeInboxNotificationSafely: vi.fn() }));
+vi.mock("@/server/notifications/inbox-write", () => ({
+  writeInboxNotificationSafely: mockWriteInbox,
+}));
 vi.mock("@/server/notifications/notification-email", () => emailSpies);
 
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -158,7 +161,7 @@ const tickCases: NoticeCase[] = [
       },
       en: {
         title: "Institution name checked",
-        body: "Paid competitions of Kampus Uji can now be published. If you have a draft, open it, then press Publish.",
+        body: "Paid competitions of Kampus Uji can now be published. If you have a paid draft, open it, then press Publish.",
       },
     },
   },
@@ -248,7 +251,7 @@ const hostCases: NoticeCase[] = [
       },
       en: {
         title: "Your trusted status was removed",
-        body: "Reason: Laporan palsu. Competitions that are live stay live. From now on, Lombakita staff check your competitions before they go live.",
+        body: "Reason: Laporan palsu. Competitions that are live stay live. Lombakita staff check your next competition before it goes live.",
       },
     },
   },
@@ -439,7 +442,7 @@ const repostCases: NoticeCase[] = [
       },
       en: {
         title: "The takedown of your repost is now final",
-        body: "Lomba Esai was taken down earlier. Its organizer asked for it to be taken down, so this repost cannot be restored. Reason: Duplikat.",
+        body: "Lomba Esai was taken down earlier. Its organizer has now asked for it to be taken down too, so this repost cannot be restored. Reason: Duplikat.",
       },
     },
   },
@@ -644,6 +647,31 @@ type HandOverCase = {
   reads: unknown[][];
   run: () => Promise<void>;
   email: keyof typeof emailSpies;
+  rows: { userId: string; title: string; body: string }[];
+  sent: Record<string, unknown>[];
+};
+
+const toEnglishHost = { toEmail: englishAccount.email, recipientId: "u_1", language: "en" };
+
+const trustRemovedNotice = {
+  title: "Your trusted status was removed",
+  body: "Reason: Kontak palsu. Competitions that are live stay live. Lombakita staff check your next competition before it goes live.",
+};
+const grantedInEnglish = {
+  title: "Your institution is verified",
+  body: "Kampus Uji now has the verified checkmark.",
+};
+const grantedInIndonesian = {
+  title: "Institusi Anda terverifikasi",
+  body: "Kampus Uji kini memiliki centang terverifikasi.",
+};
+const trustRaisedNotice = {
+  title: "Your account is now a trusted organizer",
+  body: "You can now publish competitions from the Organizer Dashboard.",
+};
+const takenOverNotice = {
+  title: "The organizer has taken over your repost",
+  body: "Lomba Esai is now managed by its organizer. You can no longer change it.",
 };
 
 const handOverCases: HandOverCase[] = [
@@ -652,22 +680,43 @@ const handOverCases: HandOverCase[] = [
     reads: [[englishAccount]],
     run: () => processHostTrustRemovedJob(jobWith({ userId: "u_1", reason: "Kontak palsu." })),
     email: "sendHostTrustRemovedEmail",
+    rows: [{ userId: "u_1", ...trustRemovedNotice }],
+    sent: [{ ...toEnglishHost, ...trustRemovedNotice }],
   },
   {
     name: "a granted checkmark",
     reads: [
       [{ displayName: "Kampus Uji", slug: "kampus-uji" }],
-      [{ id: "u_1", ...englishAccount }],
+      [
+        { id: "u_1", ...englishAccount },
+        { id: "u_2", email: "owner@seed.lombakita.local", language: "id" },
+      ],
     ],
     run: () =>
       processInstitutionTickNoticeJob(jobWith({ institutionId: "inst_1", kind: "tick_granted" })),
     email: "sendInstitutionTickNoticeEmail",
+    rows: [
+      { userId: "u_1", ...grantedInEnglish },
+      { userId: "u_2", ...grantedInIndonesian },
+    ],
+    sent: [
+      { ...toEnglishHost, ...grantedInEnglish, institutionSlug: "kampus-uji" },
+      {
+        toEmail: "owner@seed.lombakita.local",
+        recipientId: "u_2",
+        language: "id",
+        ...grantedInIndonesian,
+        institutionSlug: "kampus-uji",
+      },
+    ],
   },
   {
     name: "a raise to trusted organizer",
     reads: [[englishAccount], []],
     run: () => processRecruiterVerificationApprovedJob(jobWith({ userId: "u_1" })),
     email: "sendRecruiterVerificationApprovedEmail",
+    rows: [{ userId: "u_1", ...trustRaisedNotice }],
+    sent: [{ ...toEnglishHost, ...trustRaisedNotice, path: "/recruiter-dashboard" }],
   },
   {
     name: "a rejected request",
@@ -677,6 +726,14 @@ const handOverCases: HandOverCase[] = [
         jobWith({ userId: "u_1", rejectionReason: "Buram.", resubmissionAllowed: true }),
       ),
     email: "sendRecruiterVerificationRejectedEmail",
+    rows: [
+      {
+        userId: "u_1",
+        title: "Verified organizer request rejected",
+        body: "Reason: Buram. Update your details and documents, then send a new request.",
+      },
+    ],
+    sent: [{ ...toEnglishHost, rejectionReason: "Buram.", resubmissionAllowed: true }],
   },
   {
     name: "a claimed repost",
@@ -686,20 +743,25 @@ const handOverCases: HandOverCase[] = [
         jobWith({ recipientUserId: "u_1", competitionId: "comp_1", kind: "poster_claimed" }),
       ),
     email: "sendRepostNoticeEmail",
+    rows: [{ userId: "u_1", ...takenOverNotice }],
+    sent: [{ ...toEnglishHost, ...takenOverNotice, audience: "poster" }],
   },
 ];
 
 describe("each job about an institution or a repost", () => {
+  beforeEach(() => vi.clearAllMocks());
+
   it.each(handOverCases)(
-    "hands the email English for $name, to an account in English",
-    async ({ reads, run, email }) => {
+    "writes the inbox row and hands the email the language of each reader for $name",
+    async ({ reads, run, email, rows, sent }) => {
       mockGetDb.mockReturnValue(databaseServing([...reads]));
 
       await run();
 
-      expect(emailSpies[email]).toHaveBeenCalledExactlyOnceWith(
-        expect.objectContaining({ language: "en" }),
-      );
+      const written = mockWriteInbox.mock.calls.map((call) => call[1]);
+      expect(written).toMatchObject(rows);
+      const handedToEmail = emailSpies[email].mock.calls.map((call) => call[0]);
+      expect(handedToEmail).toEqual(sent);
     },
   );
 });

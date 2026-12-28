@@ -279,7 +279,7 @@ export const REGISTRATION_NOTICE_WORDS: WordsByLanguage<RegistrationNoticeWords>
         reasonParagraph: (competitionTitle, reason) =>
           `The organizer removed you from ${competitionTitle}. Reason: ${reason}`,
         payerRefund:
-          "If you transferred money, it is with the organizer, not with Lombakita. Contact the organizer for a refund.",
+          "If you transferred money, it is with the organizer, not with Lombakita, so contact the organizer for a refund.",
       },
       removalUndone: {
         title: CANDIDATE_DASHBOARD_WORDS.en.activity.linkedNotices.participant_removal_undone,
@@ -295,7 +295,7 @@ export const REGISTRATION_NOTICE_WORDS: WordsByLanguage<RegistrationNoticeWords>
         kindLine: (kind) =>
           `${CANDIDATE_DASHBOARD_WORDS.en.table.kindFilterName}: ${CANDIDATE_DASHBOARD_WORDS.en.table.kindNames[kind]}`,
         dateLine: (date) => `Registration date: ${date}`,
-        followLine: (address) => `Follow the competition at ${address}.`,
+        followLine: (address) => `Sign in at ${address} to follow the competition.`,
       },
       canceled: {
         subject: (competitionTitle) => `Your registration was canceled — ${competitionTitle}`,

@@ -240,7 +240,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
       nameChecked: {
         title: "Institution name checked",
         body: (institutionName) =>
-          `Paid competitions of ${institutionName} can now be published. If you have a draft, open it, then press Publish.`,
+          `Paid competitions of ${institutionName} can now be published. If you have a paid draft, open it, then press Publish.`,
       },
       nameProofRequested: {
         title: "Prove the name of your institution",
@@ -262,7 +262,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
     trustRemoved: {
       title: "Your trusted status was removed",
       body: (reason) =>
-        `${EMAIL_WORDS.en.reasonLine(reason)} Competitions that are live stay live. From now on, Lombakita staff check your competitions before they go live.`,
+        `${EMAIL_WORDS.en.reasonLine(reason)} Competitions that are live stay live. Lombakita staff check your next competition before it goes live.`,
     },
     trustRaised: {
       title: "Your account is now a trusted organizer",
@@ -309,7 +309,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
       takedownFinal: {
         title: "The takedown of your repost is now final",
         body: (competitionTitle, reason) =>
-          `${competitionTitle} was taken down earlier. Its organizer asked for it to be taken down, so this repost cannot be restored. ${EMAIL_WORDS.en.reasonLine(reason)}`,
+          `${competitionTitle} was taken down earlier. Its organizer has now asked for it to be taken down too, so this repost cannot be restored. ${EMAIL_WORDS.en.reasonLine(reason)}`,
       },
       takenOver: {
         title: "The organizer has taken over your repost",

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_REMOVAL_REASON_LENGTH,
   PARTICIPANT_REMOVAL_MESSAGES,
-  PAYER_REFUND_SENTENCE,
   ParticipantRemovalError,
   buildParticipantRemovalUndoneNotice,
   buildParticipantRemovedNotice,
@@ -143,7 +142,9 @@ describe("the notices", () => {
         includePaymentSentence: true,
         language: "id",
       }).body,
-    ).toContain(PAYER_REFUND_SENTENCE);
+    ).toContain(
+      "Pembayaran Anda ada pada penyelenggara, bukan pada Lombakita. Hubungi penyelenggara untuk pengembalian dana.",
+    );
   });
 
   it("tells the participant a removal was undone", () => {

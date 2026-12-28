@@ -187,7 +187,7 @@ const hostCases: EmailCase[] = [
       en: {
         subject: "Your trusted status was removed",
         lines: [
-          "Reason: Laporan palsu. Competitions that are live stay live. From now on, Lombakita staff check your competitions before they go live.",
+          "Reason: Laporan palsu. Competitions that are live stay live. Lombakita staff check your next competition before it goes live.",
           "",
           dashboardLines.en,
         ],

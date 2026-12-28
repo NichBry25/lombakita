@@ -153,7 +153,7 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
     rejected: {
       inboxOpening: "The organizer rejected the proof of transfer for your registration.",
       emailOpening: (competitionTitle) =>
-        `The proof of transfer for your registration for ${competitionTitle} was rejected by the organizer.`,
+        `The organizer rejected the proof of transfer for your registration in ${competitionTitle}.`,
       uploadNewProof: "Upload a new proof of transfer before the payment deadline.",
       inboxNoNewProof: "You cannot send a new proof. Contact the organizer before the deadline.",
       emailNoNewProof:
@@ -161,9 +161,9 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
     },
     voided: {
       inboxOpening:
-        "Lombakita staff canceled the proof of transfer for your registration, not the organizer.",
+        "Lombakita staff, not the organizer, canceled the proof of transfer for your registration.",
       emailOpening: (competitionTitle) =>
-        `Lombakita staff canceled the proof of transfer for your registration for ${competitionTitle}. This was not a decision by the organizer.`,
+        `Lombakita staff canceled the proof of transfer for your registration in ${competitionTitle}. This was not a decision by the organizer.`,
       sendNewProof: "You can send a new proof of transfer before the payment deadline.",
     },
     expired: {

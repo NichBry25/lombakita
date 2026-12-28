@@ -166,7 +166,7 @@ const institutionBoth = {
   text: `${institutionText.id(
     "Buat akun Lombakita dengan email ini untuk menerima undangan sebagai Staf institusi.",
     CLAIM_URL,
-  )}\n\n${institutionText.en(
+  )}\n\n----------\n\n${institutionText.en(
     "Create a Lombakita account with this email to accept the invitation as an institution staff member.",
     CLAIM_URL,
   )}`,
@@ -219,7 +219,7 @@ const teamBoth = {
   text: `${teamText.id(
     "Buat akun Lombakita dengan email ini untuk menerima atau menolak undangan.",
     CLAIM_URL,
-  )}\n\n${teamText.en(
+  )}\n\n----------\n\n${teamText.en(
     "Create a Lombakita account with this email to accept or decline the invitation.",
     CLAIM_URL,
   )}`,

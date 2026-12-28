@@ -35,7 +35,7 @@ vi.mock("@/server/finance/paid-registration", () => ({
 import type { AppLanguage } from "@/lib/language/app-languages";
 import type { PaymentOutcomePayload } from "@/server/async/contracts";
 import type { FinanceFeeRuleRecord } from "@/server/db/schema";
-import { wordCancelledNotice, wordScheduledNotice } from "./fee-rule-change-notice";
+import { wordCanceledFeeChangeNotice, wordScheduledNotice } from "./fee-rule-change-notice";
 import {
   processPaymentOutcomeJob,
   wordOutcomeInboxNotice,
@@ -185,7 +185,7 @@ const outcomeCases: OutcomeCase[] = [
       },
       en: {
         title: voidedTitles.en,
-        body: "Lombakita staff canceled the proof of transfer for your registration, not the organizer. Reason: Milik orang lain. You can send a new proof of transfer before the payment deadline.",
+        body: "Lombakita staff, not the organizer, canceled the proof of transfer for your registration. Reason: Milik orang lain. You can send a new proof of transfer before the payment deadline.",
       },
     },
   },
@@ -199,7 +199,7 @@ const outcomeCases: OutcomeCase[] = [
       },
       en: {
         title: voidedTitles.en,
-        body: "Lombakita staff canceled the proof of transfer for your registration, not the organizer. You can send a new proof of transfer before the payment deadline.",
+        body: "Lombakita staff, not the organizer, canceled the proof of transfer for your registration. You can send a new proof of transfer before the payment deadline.",
       },
     },
   },
@@ -250,7 +250,7 @@ const ACTORS: Record<Outcome, Record<AppLanguage, { named: RegExp[]; unnamed: Re
   },
   voided: {
     id: { named: [/^Tim Lombakita membatalkan/, /bukan penyelenggara/], unnamed: [/menolak/] },
-    en: { named: [/^Lombakita staff canceled/, /not the organizer/], unnamed: [/rejected/] },
+    en: { named: [/^Lombakita staff, not the organizer, canceled/], unnamed: [/rejected/] },
   },
   expired: {
     id: { named: [/Ini bukan keputusan penyelenggara/], unnamed: [/Lombakita/, /menolak/] },
@@ -379,7 +379,7 @@ describe("the notice of a canceled fee change", () => {
   ] as const)("is worded in %s with a present fee", (language, expected) => {
     const facts = { rule: feeRule(250), currentRule: feeRule(0), institution };
 
-    expect(wordCancelledNotice(facts, language)).toEqual(expected);
+    expect(wordCanceledFeeChangeNotice(facts, language)).toEqual(expected);
   });
 
   it.each([
@@ -388,7 +388,7 @@ describe("the notice of a canceled fee change", () => {
   ] as const)("is worded in %s with no present fee", (language, body) => {
     const facts = { rule: feeRule(250), currentRule: null, institution };
 
-    expect(wordCancelledNotice(facts, language).body).toBe(body);
+    expect(wordCanceledFeeChangeNotice(facts, language).body).toBe(body);
   });
 });
 
@@ -439,24 +439,73 @@ describe("the language a payment job names", () => {
   });
 });
 
+const dbOfTwoManagers = {
+  select: () => ({
+    from: () => ({
+      where: async () => [
+        { id: "user_1", email: "a@example.test", language: "id" },
+        { id: "user_2", email: "b@example.test", language: "en" },
+      ],
+    }),
+  }),
+};
+
 describe("a payment job for an account in English", () => {
-  it("hands the email of a new proof English", async () => {
-    mockRecipientIds.mockResolvedValue(["user_1"]);
-    mockGetDb.mockReturnValue(dbOfRecipients("en"));
+  it("writes each manager's inbox row and email of a new proof in their own language", async () => {
+    vi.clearAllMocks();
+    mockRecipientIds.mockResolvedValue(["user_1", "user_2"]);
+    mockGetDb.mockReturnValue(dbOfTwoManagers);
 
     await processPaymentProofSubmittedJob({
       id: "job_sub",
       data: {
         competitionTitle: "Robot",
+        institutionSlug: "kampus-uji",
+        competitionSlug: "puisi",
         senderDisplayName: "Sari",
         owedAmount: 150_000,
         currency: "IDR",
       },
     } as unknown as PaymentProofSubmittedJob);
 
-    expect(emailSpies.sendPaymentProofSubmittedEmail).toHaveBeenLastCalledWith(
-      expect.objectContaining({ amount: "Rp\u00a0150,000", language: "en" }),
+    const written = mockWriteInbox.mock.calls.map((call) => call[1]);
+    expect(written).toMatchObject([
+      {
+        userId: "user_1",
+        title: "Bukti transfer baru untuk Robot",
+        body: "Sari mengirim bukti transfer sebesar Rp\u00a0150.000. Tinjau dan beri keputusan.",
+      },
+      {
+        userId: "user_2",
+        title: "New proof of transfer for Robot",
+        body: "Sari sent a proof of transfer of Rp\u00a0150,000. Review it, then verify or reject it.",
+      },
+    ]);
+    const sharedFacts = {
+      competitionTitle: "Robot",
+      institutionSlug: "kampus-uji",
+      competitionSlug: "puisi",
+      senderDisplayName: "Sari",
+    };
+    const handedToEmail = emailSpies.sendPaymentProofSubmittedEmail.mock.calls.map(
+      (call) => call[0],
     );
+    expect(handedToEmail).toEqual([
+      {
+        ...sharedFacts,
+        toEmail: "a@example.test",
+        recipientId: "user_1",
+        amount: "Rp\u00a0150.000",
+        language: "id",
+      },
+      {
+        ...sharedFacts,
+        toEmail: "b@example.test",
+        recipientId: "user_2",
+        amount: "Rp\u00a0150,000",
+        language: "en",
+      },
+    ]);
   });
 
   it("hands the email of an outcome English", async () => {

@@ -120,10 +120,8 @@ export const TEAM_NOTICE_WORDS: WordsByLanguage<TeamNoticeWords> = {
       title: (competitionTitle, hoursLeft) =>
         `Registration for ${competitionTitle} closes within ${hoursLeft === 1 ? "1 hour" : `${hoursLeft} hours`}`,
       closeSentence: (closesAt) => `Registration closes on ${closesAt} WIB.`,
-      pendingSentence: (inviteeNames) => {
-        const verb = inviteeNames.length === 1 ? "has" : "have";
-        return `${inviteeNames.join(", ")} ${verb} not accepted the invitation yet.`;
-      },
+      pendingSentence: (inviteeNames) =>
+        `Invitations not accepted yet: ${inviteeNames.join(", ")}.`,
       invitationsExpire: "Invitations not accepted by then can no longer be accepted.",
       membersStillNeeded: (missingMemberCount, minTeamSize) =>
         `Your team still needs ${missingMemberCount} more ${missingMemberCount === 1 ? "member" : "members"} to reach the minimum of ${englishMembers(minTeamSize)}.`,
@@ -172,7 +170,7 @@ export const TEAM_NOTICE_WORDS: WordsByLanguage<TeamNoticeWords> = {
     },
     captainOfferLapsed: {
       title: "Captain offer no longer valid",
-      emailSubject: (teamName) => `Your captain offer in the team ${teamName} is no longer valid`,
+      emailSubject: (teamName) => `Your captain offer for the team ${teamName} is no longer valid`,
       body: (memberName) =>
         `Your captain offer to ${memberName} is no longer valid because ${memberName} is no longer an active member of the team. You are still the captain.`,
     },
