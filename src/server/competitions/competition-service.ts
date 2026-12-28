@@ -58,6 +58,7 @@ import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competiti
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
+import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   assertColleagueEditSeen,
@@ -138,17 +139,11 @@ export const MAX_SLUG_ATTEMPTS = 20;
 const FALLBACK_SLUG_BASE = "kompetisi";
 
 export const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
-  if (!error || typeof error !== "object") return false;
-  const e = error as {
-    code?: string;
-    constraint?: string;
-    constraint_name?: string;
-    detail?: string;
-  };
-  if (e.code !== "23505") return false;
+  const driverError = findPostgresDriverError(error);
+  if (driverError?.code !== "23505") return false;
   if (
-    e.constraint === "competitions_institution_id_slug_unique_idx" ||
-    e.constraint_name === "competitions_institution_id_slug_unique_idx"
+    driverError.constraint === "competitions_institution_id_slug_unique_idx" ||
+    driverError.constraint_name === "competitions_institution_id_slug_unique_idx"
   ) {
     return true;
   }
@@ -156,7 +151,7 @@ export const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
   // violations (vs unique-constraint violations). Fall back to scanning the detail message,
   // which for a (institution_id, slug) unique-index breach reads:
   //   "Key (institution_id, slug)=(...) already exists."
-  const detail = e.detail?.toLowerCase() ?? "";
+  const detail = driverError.detail?.toLowerCase() ?? "";
   return detail.includes("(institution_id, slug)") || detail.includes("(slug)");
 };
 
