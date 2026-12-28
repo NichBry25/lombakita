@@ -290,6 +290,20 @@ describe("the members in English", () => {
   });
 });
 
+describe("an invitation budget that is spent", () => {
+  it.each([
+    ["id", "Terlalu banyak permintaan. Coba lagi dalam beberapa menit."],
+    ["en", "Too many requests. Try again in a few minutes."],
+  ] as const)("shows the sentence of the refusal in %s", async (language, sentence) => {
+    writeAnswer = () => jsonResponse(429, { error: { code: "rate_limited", message: "x" } });
+    await renderTeam(language);
+
+    await sendInvitation(language);
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
 describe("an owner stepping down in both languages", () => {
   it.each([
     {

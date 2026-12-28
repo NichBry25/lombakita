@@ -2267,7 +2267,8 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       " · rl:org-email-domain-try: · rl:password-reset-ip: · rl:password-reset-addr: · " +
       "rl:password-change-fail: · rl:upload-url: · rl:repost-reading-hour: · rl:repost-reading-day: · " +
       "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition: · " +
-      "rl:public-competition-read: · rl:registration: · rl:team-invitation: · rl:mcp-claude: · " +
+      "rl:public-competition-read: · rl:registration: · rl:team-invitation: · " +
+      "rl:institution-invitation: · rl:captain-offer: · rl:mcp-claude: · " +
       "rl:mcp-claude-half: · rl:mcp-answer-copy:",
     scope: "user",
     reached: false,
@@ -2277,7 +2278,8 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "or by IP:email (rl:login-fail:), or by an " +
       "email address (rl:verify-email-addr:, rl:password-reset-addr:), or by user id (rl:mfa:, " +
       "rl:register-code-day:, rl:password-change-fail:, rl:upload-url:, rl:repost-reading-hour:, " +
-      "rl:repost-reading-day:, rl:registration:, rl:team-invitation:), or by a code's row id " +
+      "rl:repost-reading-day:, rl:registration:, rl:team-invitation:, " +
+      "rl:institution-invitation:, rl:captain-offer:), or by a code's row id " +
       "(rl:register-code:), or " +
       "by competition id and IP (rl:repost-takedown-competition:), or by an email domain " +
       "(rl:org-email-domain-try:). " +

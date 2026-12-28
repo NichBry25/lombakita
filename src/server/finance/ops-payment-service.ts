@@ -30,6 +30,7 @@ import {
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
 import { markCompetitionRegistrationsPublicationClosed } from "@/server/registrations/registration-service";
 import { enqueueCompetitionCancelled, enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { logger } from "@/lib/logger";
 import {
   ManualProofError,
@@ -229,19 +230,23 @@ export const cancelCompetitionAsOps = async (
 
   // Fire-and-forget post-commit dispatch, matching the sibling cancel paths: neither enqueue
   // failure may fail a cancellation that has already committed.
-  enqueueCompetitionSearchSync({ competitionId, action: "remove" }).catch((error) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action: "remove",
-      error: error instanceof Error ? error.message : String(error),
-    });
-  });
-  enqueueCompetitionCancelled({ competitionId, epoch: now.getTime() }).catch((error) => {
-    logger.warn("competition.cancelled.enqueue-failed", {
-      competitionId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-  });
+  finishAfterResponse(
+    enqueueCompetitionSearchSync({ competitionId, action: "remove" }).catch((error) => {
+      logger.error("competition.search-sync.enqueue-failed", {
+        competitionId,
+        action: "remove",
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }),
+  );
+  finishAfterResponse(
+    enqueueCompetitionCancelled({ competitionId, epoch: now.getTime() }).catch((error) => {
+      logger.warn("competition.cancelled.enqueue-failed", {
+        competitionId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }),
+  );
 
   return result;
 };

@@ -95,10 +95,7 @@ export const requestSearchSync = (
     },
   );
 
-// The driver error arrives wrapped, with the database's own error as its cause.
-export const isSlugCollision = (error: unknown): boolean =>
-  isCompetitionSlugUniqueViolation(error) ||
-  (error instanceof Error && isCompetitionSlugUniqueViolation(error.cause));
+export const isSlugCollision = (error: unknown): boolean => isCompetitionSlugUniqueViolation(error);
 
 const SENTENCES = REPOST_VALUE_WORDS.id;
 

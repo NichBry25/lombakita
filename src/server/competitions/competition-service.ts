@@ -25,6 +25,7 @@ import {
   enqueueCompetitionSearchSync,
   enqueueFeeRuleNoticeAfterLombaChange,
 } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { listScheduledRulesAwaitingConsent } from "@/server/finance/organiser-fee-consent";
 import { recordCompetitionWideEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
 import {
@@ -57,6 +58,7 @@ import { INSTITUTION_CANCELLATION_REASON } from "@/server/competitions/competiti
 import { hasCompetitionStarted } from "@/lib/competitions/competition-withdrawal";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
+import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   assertColleagueEditSeen,
@@ -137,17 +139,11 @@ export const MAX_SLUG_ATTEMPTS = 20;
 const FALLBACK_SLUG_BASE = "kompetisi";
 
 export const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
-  if (!error || typeof error !== "object") return false;
-  const e = error as {
-    code?: string;
-    constraint?: string;
-    constraint_name?: string;
-    detail?: string;
-  };
-  if (e.code !== "23505") return false;
+  const driverError = findPostgresDriverError(error);
+  if (driverError?.code !== "23505") return false;
   if (
-    e.constraint === "competitions_institution_id_slug_unique_idx" ||
-    e.constraint_name === "competitions_institution_id_slug_unique_idx"
+    driverError.constraint === "competitions_institution_id_slug_unique_idx" ||
+    driverError.constraint_name === "competitions_institution_id_slug_unique_idx"
   ) {
     return true;
   }
@@ -155,7 +151,7 @@ export const isCompetitionSlugUniqueViolation = (error: unknown): boolean => {
   // violations (vs unique-constraint violations). Fall back to scanning the detail message,
   // which for a (institution_id, slug) unique-index breach reads:
   //   "Key (institution_id, slug)=(...) already exists."
-  const detail = e.detail?.toLowerCase() ?? "";
+  const detail = driverError.detail?.toLowerCase() ?? "";
   return detail.includes("(institution_id, slug)") || detail.includes("(slug)");
 };
 
@@ -1147,15 +1143,17 @@ const updatePublishedCompetition = async (
   }
 
   if (movedEventStart !== null) {
-    enqueueCompetitionEventStartMoved({
-      competitionId: competition.id,
-      newEventStartAtIso: movedEventStart.toISOString(),
-    }).catch((error) => {
-      logger.warn("competition.event_start_moved.enqueue-failed", {
+    finishAfterResponse(
+      enqueueCompetitionEventStartMoved({
         competitionId: competition.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
+        newEventStartAtIso: movedEventStart.toISOString(),
+      }).catch((error) => {
+        logger.warn("competition.event_start_moved.enqueue-failed", {
+          competitionId: competition.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }),
+    );
   }
 
   return updated;
@@ -1709,13 +1707,15 @@ export const transitionCompetitionStatus = async (
   // The enqueue is fire-and-forget: a failure to enqueue (e.g. Redis unavailable) must not
   // fail the transition itself. The sync job handles its own retry via BullMQ backoff.
   const syncAction = targetStatus === "published" ? "upsert" : "remove";
-  enqueueCompetitionSearchSync({ competitionId, action: syncAction }).catch((err) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action: syncAction,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  });
+  finishAfterResponse(
+    enqueueCompetitionSearchSync({ competitionId, action: syncAction }).catch((err) => {
+      logger.error("competition.search-sync.enqueue-failed", {
+        competitionId,
+        action: syncAction,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }),
+  );
 
   return { competition: withoutPosterIdOfRepost(row) };
 };
@@ -1886,20 +1886,24 @@ export const unpublishCompetition = async (
   });
 
   // Fire-and-forget post-commit dispatch — neither enqueue failure may fail the unpublish.
-  enqueueCompetitionSearchSync({ competitionId, action: "remove" }).catch((err) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action: "remove",
-      error: err instanceof Error ? err.message : String(err),
-    });
-  });
-  enqueueCompetitionCancelled({ competitionId, epoch: result.cancellationAt.getTime() }).catch(
-    (err) => {
-      logger.warn("competition.cancelled.enqueue-failed", {
+  finishAfterResponse(
+    enqueueCompetitionSearchSync({ competitionId, action: "remove" }).catch((err) => {
+      logger.error("competition.search-sync.enqueue-failed", {
         competitionId,
+        action: "remove",
         error: err instanceof Error ? err.message : String(err),
       });
-    },
+    }),
+  );
+  finishAfterResponse(
+    enqueueCompetitionCancelled({ competitionId, epoch: result.cancellationAt.getTime() }).catch(
+      (err) => {
+        logger.warn("competition.cancelled.enqueue-failed", {
+          competitionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      },
+    ),
   );
 
   return {

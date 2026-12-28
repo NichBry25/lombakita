@@ -40,6 +40,7 @@ import {
   enqueueRegistrationConfirmed,
   enqueueTeamInvitationDispatch,
 } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
@@ -1419,17 +1420,19 @@ export const acceptTeamInvitationForUser = async (
     await notifyRegistrantsOfRequiredDocuments(accepted.competitionId, accepted.askedDocuments, db);
   }
   if (registrationId !== null) {
-    enqueueRegistrationConfirmed({
-      registrationId,
-      studentId: sessionUserId,
-      competitionId: accepted.competitionId,
-      registrationType: "team",
-    }).catch((err: unknown) => {
-      logger.warn("registration.confirmed.enqueue_failed", {
+    finishAfterResponse(
+      enqueueRegistrationConfirmed({
         registrationId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+        studentId: sessionUserId,
+        competitionId: accepted.competitionId,
+        registrationType: "team",
+      }).catch((err: unknown) => {
+        logger.warn("registration.confirmed.enqueue_failed", {
+          registrationId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }),
+    );
     await recordOrganizerActivityQuietly(db, { registrationId, activityKind: "registration" });
   }
 

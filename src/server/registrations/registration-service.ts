@@ -17,6 +17,7 @@ import {
   REGISTRATION_FEE_CHANGED_MESSAGE,
 } from "@/lib/errors/error-copy";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
@@ -496,17 +497,19 @@ export const createIndividualRegistration = async (
 
     await notifyRegistrantsOfRequiredDocuments(competitionId, created.askedDocuments, db);
 
-    enqueueRegistrationConfirmed({
-      registrationId: inserted.id,
-      studentId,
-      competitionId,
-      registrationType: "individual",
-    }).catch((err: unknown) => {
-      logger.warn("registration.confirmed.enqueue_failed", {
+    finishAfterResponse(
+      enqueueRegistrationConfirmed({
         registrationId: inserted.id,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+        studentId,
+        competitionId,
+        registrationType: "individual",
+      }).catch((err: unknown) => {
+        logger.warn("registration.confirmed.enqueue_failed", {
+          registrationId: inserted.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }),
+    );
 
     await recordOrganizerActivityQuietly(db, {
       registrationId: inserted.id,
@@ -716,17 +719,19 @@ export const cancelRegistration = async (
     throw new RegistrationError("registration_not_found", "Registration not found");
   }
 
-  enqueueRegistrationCancelled({
-    registrationId: updated.id,
-    studentId,
-    competitionId,
-    registrationType: "individual",
-  }).catch((err: unknown) => {
-    logger.warn("registration.cancelled.enqueue_failed", {
+  finishAfterResponse(
+    enqueueRegistrationCancelled({
       registrationId: updated.id,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  });
+      studentId,
+      competitionId,
+      registrationType: "individual",
+    }).catch((err: unknown) => {
+      logger.warn("registration.cancelled.enqueue_failed", {
+        registrationId: updated.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }),
+  );
 
   return updated;
 };
