@@ -160,8 +160,54 @@ function OrganizerNameField({
   );
 }
 
-/** Where the organiser's post stands, who posted it and when it was taken. */
-function SourceFields({
+const ORGANIZER_HEADING_ID = "repost-organizer-heading";
+
+/** Who runs the competition: the name, and the account and website it posts from. */
+function OrganizerPart({
+  isOrganizerNameLocked,
+  areSourceFieldsLocked,
+  ...sectionProps
+}: RepostSectionProps & { isOrganizerNameLocked: boolean; areSourceFieldsLocked: boolean }) {
+  const { values } = sectionProps;
+  const words = useWords(REPOST_FORM_WORDS).fields;
+  return (
+    <section className="stack-md repost-lomba-group" aria-labelledby={ORGANIZER_HEADING_ID}>
+      <h3 className="section-title" id={ORGANIZER_HEADING_ID}>
+        {words.organizerHeading}
+      </h3>
+      <OrganizerNameField {...sectionProps} isLocked={isOrganizerNameLocked} />
+      <div className="form-grid">
+        <SourcePlatformField {...sectionProps} isLocked={areSourceFieldsLocked} />
+        {values.sourcePlatform === "other" ? (
+          <LombaTextField
+            {...sectionProps}
+            field="sourcePlatformOther"
+            required
+            isLocked={areSourceFieldsLocked}
+          />
+        ) : null}
+        <LombaTextField
+          {...sectionProps}
+          field="sourceAccount"
+          help={words.sourceAccountHelp}
+          isLocked={areSourceFieldsLocked}
+        />
+        <LombaTextField
+          {...sectionProps}
+          field="organizerWebsiteUrl"
+          type="url"
+          inputMode="url"
+          isLocked={areSourceFieldsLocked}
+        />
+      </div>
+    </section>
+  );
+}
+
+const SOURCE_POST_HEADING_ID = "repost-source-post-heading";
+
+/** Where the organiser's post stands and when it was taken. */
+function SourcePostPart({
   areSourceFieldsLocked,
   ...sectionProps
 }: RepostSectionProps & { areSourceFieldsLocked: boolean }) {
@@ -169,32 +215,22 @@ function SourceFields({
   const words = useWords(REPOST_FORM_WORDS).fields;
   const isWhatsApp = values.sourcePlatform === "whatsapp";
   return (
-    <div className="form-grid">
-      <SourcePlatformField {...sectionProps} isLocked={areSourceFieldsLocked} />
-      {values.sourcePlatform === "other" ? (
+    <section className="stack-md repost-lomba-group" aria-labelledby={SOURCE_POST_HEADING_ID}>
+      <h3 className="section-title" id={SOURCE_POST_HEADING_ID}>
+        {words.sourcePostHeading}
+      </h3>
+      <div className="form-grid">
         <LombaTextField
           {...sectionProps}
-          field="sourcePlatformOther"
-          required
+          field="originalPostUrl"
+          type="url"
+          inputMode="url"
+          help={isWhatsApp ? words.noPublicLinkHelp : words.sourcePostPrivateHelp}
           isLocked={areSourceFieldsLocked}
         />
-      ) : null}
-      <LombaTextField
-        {...sectionProps}
-        field="sourceAccount"
-        help={words.sourceAccountHelp}
-        isLocked={areSourceFieldsLocked}
-      />
-      <LombaTextField
-        {...sectionProps}
-        field="originalPostUrl"
-        type="url"
-        inputMode="url"
-        help={isWhatsApp ? words.noPublicLinkHelp : undefined}
-        isLocked={areSourceFieldsLocked}
-      />
-      <LombaTextField {...sectionProps} field="sourceTakenOn" type="date" />
-    </div>
+        <LombaTextField {...sectionProps} field="sourceTakenOn" type="date" />
+      </div>
+    </section>
   );
 }
 
@@ -204,7 +240,7 @@ function ContactsPart({ values, errors, onChange }: RepostSectionProps) {
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
   const isFull = values.contacts.length >= MAX_REPOST_CONTACTS;
   return (
-    <section className="stack-md" aria-labelledby="repost-contacts-heading">
+    <section className="stack-md repost-lomba-group" aria-labelledby="repost-contacts-heading">
       <div className="section-heading cabang-card-heading">
         <span className="form-label-row">
           <h3 className="section-title" id="repost-contacts-heading">
@@ -273,15 +309,12 @@ export function RepostLombaSection({
             options={postAs.options}
           />
         ) : null}
-        <OrganizerNameField {...sectionProps} isLocked={isOrganizerNameLocked} />
-        <LombaTextField
+        <OrganizerPart
           {...sectionProps}
-          field="organizerWebsiteUrl"
-          type="url"
-          inputMode="url"
-          isLocked={areSourceFieldsLocked}
+          isOrganizerNameLocked={isOrganizerNameLocked}
+          areSourceFieldsLocked={areSourceFieldsLocked}
         />
-        <SourceFields {...sectionProps} areSourceFieldsLocked={areSourceFieldsLocked} />
+        <SourcePostPart {...sectionProps} areSourceFieldsLocked={areSourceFieldsLocked} />
         <ContactsPart {...sectionProps} />
       </section>
     </>

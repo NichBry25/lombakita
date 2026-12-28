@@ -301,7 +301,7 @@ describe("the entries of the claim queue on an English page", () => {
       "Action",
       "Sent",
       "Source",
-      "Original post",
+      "Source post link",
       "Organizer website",
       "Changed after going live",
     ]);

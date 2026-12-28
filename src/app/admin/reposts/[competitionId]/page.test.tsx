@@ -38,7 +38,9 @@ vi.mock("@/components/reposts/repost-form", () => ({
   },
 }));
 vi.mock("@/components/reposts/repost-edit-form-values", () => ({
-  toRepostFormValues: () => ({}),
+  toRepostFormValues: ({ repost }: { repost: { originalPostUrl?: string | null } }) => ({
+    originalPostUrl: repost.originalPostUrl ?? "",
+  }),
 }));
 
 import EditRepostPage from "./page";
@@ -254,6 +256,46 @@ describe("the staff page of a repost the Instagram worker made", () => {
     await renderPage();
 
     expect(mockReadSourcePostLink).not.toHaveBeenCalled();
+  });
+
+  const STORED_LINK = "https://www.instagram.com/p/TERSIMPAN1/";
+
+  const workerDraftHolding = (originalPostUrl: string | null) => ({
+    ...detailOf({ status: "draft", originalPostUrl }),
+    workerReview: REVIEW_OF_DRAFT,
+  });
+
+  const fieldValueOfLastForm = (): string | undefined =>
+    (lastFormProps().initialValues as { originalPostUrl?: string }).originalPostUrl;
+
+  it("gives the card and the field the stored source post link and does not read the store", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(workerDraftHolding(STORED_LINK));
+    mockReadSourcePostLink.mockResolvedValue(SOURCE_LINK);
+
+    await renderPage();
+
+    expect(reviewMarkupOfLastForm()).toContain(`href="${STORED_LINK}"`);
+    expect(fieldValueOfLastForm()).toBe(STORED_LINK);
+    expect(mockReadSourcePostLink).not.toHaveBeenCalled();
+  });
+
+  it("with an empty stored value the card links to the reader's record and the field is empty", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(workerDraftHolding(null));
+    mockReadSourcePostLink.mockResolvedValue(SOURCE_LINK);
+
+    await renderPage();
+
+    expect(reviewMarkupOfLastForm()).toContain(`href="${SOURCE_LINK}"`);
+    expect(fieldValueOfLastForm()).toBe("");
+  });
+
+  it("leaves the card and the field without a link when the store holds none either", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(workerDraftHolding(null));
+
+    await renderPage();
+
+    expect(reviewMarkupOfLastForm()).not.toContain("Buka postingan sumber");
+    expect(fieldValueOfLastForm()).toBe("");
   });
 
   it("reads no source link when the staff gate refuses", async () => {

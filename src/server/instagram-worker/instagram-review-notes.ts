@@ -9,8 +9,6 @@ export type WorkerReviewNotes = { checks: ReadingCheck[]; notes: string[] };
 
 export const NO_SINGLE_CLOSE_NOTE = "Perlu dicek: tidak ada satu tanggal tutup";
 export const AUDIENCE_NOT_STATED_NOTE = "Perlu dicek: audiens tidak disebut";
-export const SOURCE_POST_LINK_NOTE =
-  "Isi sumber dengan tautan unggahan penyelenggara, bukan tautan profil";
 
 export const imagesLeftOutNote = (count: number): string =>
   `Perlu dicek: ${count} gambar berbingkai atau bertanda akun promosi tidak dipakai`;
@@ -36,6 +34,5 @@ export const buildWorkerReviewNotes = (
     notes.push(imagesLeftOutNote(leftOutImageCount));
   }
   notes.push(...leftOutCabang.map(removedLinkCabangNote));
-  notes.push(SOURCE_POST_LINK_NOTE);
   return { checks, notes };
 };

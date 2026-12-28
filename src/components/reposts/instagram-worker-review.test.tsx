@@ -104,7 +104,7 @@ describe("the mark and the notes Card of a draft the Instagram worker made", () 
     expect(linked).toContain('target="_blank"');
     expect(linked).toContain('rel="noopener noreferrer"');
     expect(linked).toContain('aria-label="Buka postingan sumber, buka di tab baru"');
-    expect(linked).toContain('data-variant="outline"');
+    expect(linked).toContain('data-variant="link"');
     expect(linked).toContain("Buka postingan sumber");
     expect(linked).toMatch(
       /<div class="cluster"><a [^>]*><span>Buka postingan sumber<\/span><\/a><\/div>/,

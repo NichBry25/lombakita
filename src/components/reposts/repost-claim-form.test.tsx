@@ -118,7 +118,9 @@ describe("what the form offers", () => {
     expect(screen.getByRole("radio", { name: "Turunkan sekarang" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Email organisasi" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Bio Instagram" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Pemeriksaan tim Lombakita" })).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "Pemeriksaan tim Lombakita dengan dokumen" }),
+    ).toBeTruthy();
   });
 
   it("offers only the staff check when the repost supports no other method", () => {
@@ -126,7 +128,9 @@ describe("what the form offers", () => {
 
     expect(screen.queryByRole("radio", { name: "Email organisasi" })).toBeNull();
     expect(screen.queryByRole("radio", { name: "Bio Instagram" })).toBeNull();
-    expect(screen.getByRole("radio", { name: "Pemeriksaan tim Lombakita" })).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "Pemeriksaan tim Lombakita dengan dokumen" }),
+    ).toBeTruthy();
   });
 
   it("disables the move and links to workspace creation when the account runs no workspace", () => {
@@ -215,7 +219,7 @@ describe("sending a claim", () => {
     fetchMock.mockResolvedValue(jsonResponse(201, { claimId: "claim-1", outcome: "taken_down" }));
     renderForm();
     chooseRadio("Turunkan sekarang");
-    chooseRadio("Pemeriksaan tim Lombakita");
+    chooseRadio("Pemeriksaan tim Lombakita dengan dokumen");
 
     submit();
 
@@ -248,7 +252,7 @@ describe("what the form says after a claim", () => {
     fetchMock.mockResolvedValue(jsonResponse(201, { claimId: "claim-1", outcome }));
     renderForm();
     chooseRadio("Turunkan sekarang");
-    chooseRadio("Pemeriksaan tim Lombakita");
+    chooseRadio("Pemeriksaan tim Lombakita dengan dokumen");
     submit();
   };
 

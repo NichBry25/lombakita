@@ -393,7 +393,7 @@ describe("the actions of the takedown queue on an English page", () => {
     expect(within(dialog).getByRole("checkbox", { name: "Release links" })).toBeTruthy();
     expect(
       within(dialog).getByText(
-        "The registration link and the original post can be used again, for example by an organizer who wants to post this competition themselves.",
+        "The registration link and the source post can be used again, for example by an organizer who wants to post this competition themselves.",
       ),
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Take down repost" }));
