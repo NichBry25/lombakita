@@ -128,6 +128,7 @@ describe("the notices", () => {
         competitionTitle: "Lomba Desain",
         reason: "Karya bukan buatan sendiri",
         includePaymentSentence: false,
+        language: "id",
       }),
     ).toEqual({
       inboxTitle: "Anda dihapus dari lomba",
@@ -140,12 +141,15 @@ describe("the notices", () => {
         competitionTitle: "Lomba Desain",
         reason: "Karya bukan buatan sendiri",
         includePaymentSentence: true,
+        language: "id",
       }).body,
     ).toContain(PAYER_REFUND_SENTENCE);
   });
 
   it("tells the participant a removal was undone", () => {
-    expect(buildParticipantRemovalUndoneNotice({ competitionTitle: "Lomba Desain" })).toEqual({
+    expect(
+      buildParticipantRemovalUndoneNotice({ competitionTitle: "Lomba Desain", language: "id" }),
+    ).toEqual({
       inboxTitle: "Penghapusan dibatalkan",
       emailSubject: "Penghapusan Anda dari Lomba Desain dibatalkan",
       body: "Penghapusan Anda dari Lomba Desain dibatalkan oleh penyelenggara.",

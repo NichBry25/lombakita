@@ -13,6 +13,9 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { ASYNC_JOB_NAMES, type SubmissionReceivedPayload } from "@/server/async/contracts";
 import { sendSubmissionReceivedEmail } from "@/server/notifications/notification-email";
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
@@ -40,17 +43,6 @@ const loadTeamNoticeNames = async (teamId: string, uploaderUserId: string, db: D
     uploaderName: uploader ? (uploader.displayName ?? uploader.username) : null,
   };
 };
-
-const wordIndividualNoticeBody = (fileName: string, competitionTitle: string): string =>
-  `Karya Anda diterima: ${fileName} untuk lomba "${competitionTitle}".`;
-
-const wordTeamNoticeBody = (input: {
-  teamName: string;
-  fileName: string;
-  uploaderName: string;
-  competitionTitle: string;
-}): string =>
-  `Karya ${input.teamName} diterima: ${input.fileName} (diunggah ${input.uploaderName}) untuk lomba "${input.competitionTitle}".`;
 
 // One job per recipient. Dual-channel (DEC-0076): the in-app row is written first and isolated,
 // then the email, which rethrows so BullMQ retries it. The inbox row lands whatever the email does.
@@ -94,7 +86,9 @@ export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): 
     return;
   }
 
-  let body = wordIndividualNoticeBody(fileName, competition.title);
+  const recipientLanguage: AppLanguage = "id";
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, recipientLanguage).inbox.submissionReceived;
+  let body = words.individualBody(fileName, competition.title);
 
   if (registration.registrationType === "team" && registration.teamId) {
     const { teamName, uploaderName } = await loadTeamNoticeNames(
@@ -114,7 +108,7 @@ export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): 
       return;
     }
 
-    body = wordTeamNoticeBody({
+    body = words.teamBody({
       teamName,
       fileName,
       uploaderName,
@@ -127,7 +121,7 @@ export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): 
     {
       userId: recipientUserId,
       type: NOTIFICATION_TYPES.submissionReceived,
-      title: "Karya diterima",
+      title: words.title,
       body,
     },
     { event: "submission.received", jobId: job.id ?? undefined },
@@ -139,6 +133,7 @@ export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): 
       recipientId: recipientUserId,
       competitionTitle: competition.title,
       body,
+      language: recipientLanguage,
     });
   } catch (error) {
     logger.error("notification.failed", {

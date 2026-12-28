@@ -7,6 +7,9 @@ import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { competitions, competitionRegistrations, userProfiles, users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { ASYNC_JOB_NAMES, type RegistrationConfirmedPayload } from "@/server/async/contracts";
 import { sendRegistrationConfirmedEmail } from "@/server/notifications/notification-email";
 import { groupLinksInboxText } from "@/lib/competitions/group-links";
@@ -76,7 +79,9 @@ export const processRegistrationConfirmedJob = async (
   // A failed read throws before any row is written and BullMQ retries the job.
   const groupLinks =
     categoryId === undefined ? [] : await getGroupLinksForUserInCabang(studentId, categoryId, db);
-  const confirmedBody = `Pendaftaran Anda untuk lomba "${competition.title}" telah dikonfirmasi.`;
+  const recipientLanguage: AppLanguage = "id";
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, recipientLanguage).inbox.confirmed;
+  const confirmedBody = words.body(competition.title);
 
   // Dual-channel (DEC-0076): write the in-app notification row FIRST, in its own isolated
   // try/catch (the helper swallows failure, warns notification.inbox.failed, never rethrows).
@@ -87,11 +92,11 @@ export const processRegistrationConfirmedJob = async (
     {
       userId: studentId,
       type: NOTIFICATION_TYPES.registrationConfirmed,
-      title: "Pendaftaran dikonfirmasi",
+      title: words.title,
       body:
         groupLinks.length === 0
           ? confirmedBody
-          : `${confirmedBody} Gabung grup peserta: ${groupLinksInboxText(groupLinks)}`,
+          : words.bodyWithGroupLinks(confirmedBody, groupLinksInboxText(groupLinks)),
     },
     { event: "registration.confirmed", jobId: job.id ?? undefined },
   );
@@ -104,6 +109,7 @@ export const processRegistrationConfirmedJob = async (
       registrationType,
       registeredAt,
       groupLinks,
+      language: recipientLanguage,
     });
   } catch (error) {
     logger.error("notification.failed", {

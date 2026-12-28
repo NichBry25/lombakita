@@ -7,6 +7,9 @@ import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import {
   ASYNC_JOB_NAMES,
   type RegistrationDocumentReviewedPayload,
@@ -48,19 +51,18 @@ export const processRegistrationDocumentReviewedJob = async (
     return;
   }
 
-  const inboxTitle =
-    outcome === "accepted"
-      ? `Dokumen diterima untuk ${competitionTitle}`
-      : outcome === "revision_requested"
-        ? `Dokumen perlu diunggah ulang untuk ${competitionTitle}`
-        : `Dokumen ditolak untuk ${competitionTitle}`;
+  const recipientLanguage: AppLanguage = "id";
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, recipientLanguage).inbox.documentVerdict;
+  const inboxTitle = words.titles[outcome](competitionTitle);
 
   const inboxBody =
     outcome === "accepted"
-      ? `Dokumen "${title}" Anda telah diterima.`
-      : `Dokumen "${title}" belum diterima.${reviewNote ? ` Alasan: ${reviewNote}` : ""}${
-          outcome === "revision_requested" ? " Anda dapat mengunggah ulang." : ""
-        }`;
+      ? words.acceptedBody(title)
+      : words.notAcceptedBody({
+          documentTitle: title,
+          reviewNote,
+          mayUploadAgain: outcome === "revision_requested",
+        });
 
   await writeRegistrationLinkedInboxNotificationSafely(
     db,
@@ -83,6 +85,7 @@ export const processRegistrationDocumentReviewedJob = async (
       outcome,
       reviewNote,
       dueAtIso,
+      language: recipientLanguage,
     });
   } catch (error) {
     logger.error("notification.failed", {

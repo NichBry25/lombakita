@@ -82,6 +82,7 @@ export const processTeamCaptainChangedJob = async (job: TeamCaptainChangedJob): 
       toEmail: recipient.email,
       recipientId: recipientUserId,
       notice,
+      language: "id",
     });
   } catch (error) {
     logger.error("notification.failed", {

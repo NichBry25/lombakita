@@ -234,6 +234,7 @@ describe("processSubmissionReceivedJob", () => {
       recipientId: "stud_2",
       competitionTitle: "Hackathon 2026",
       body: individualBody,
+      language: "id",
     });
   });
 

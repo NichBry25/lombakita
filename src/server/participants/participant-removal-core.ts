@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
+import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { REGISTRATION_PAGE_WORDS } from "@/lib/language/words/registration-page-words";
 import { teamNamePhrase } from "@/lib/teams/team-name-phrase";
 
@@ -166,32 +167,39 @@ export type ParticipantRemovalNotice = {
 };
 
 export const PAYER_REFUND_SENTENCE =
-  "Pembayaran Anda ada pada penyelenggara, bukan pada Lombakita. Hubungi penyelenggara untuk pengembalian dana.";
+  REGISTRATION_NOTICE_WORDS.id.inbox.participantRemoved.payerRefund;
 
 export const buildParticipantRemovedNotice = (input: {
   competitionTitle: string;
   reason: string;
   includePaymentSentence: boolean;
+  language: AppLanguage;
 }): ParticipantRemovalNotice => {
-  const reasonParagraph = `Penyelenggara menghapus Anda dari ${input.competitionTitle}. Alasan: ${input.reason}`;
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, input.language).inbox.participantRemoved;
+  const reasonParagraph = words.reasonParagraph(input.competitionTitle, input.reason);
   const paragraphs = input.includePaymentSentence
-    ? [reasonParagraph, PAYER_REFUND_SENTENCE]
+    ? [reasonParagraph, words.payerRefund]
     : [reasonParagraph];
 
   return {
-    inboxTitle: "Anda dihapus dari lomba",
-    emailSubject: `Anda dihapus dari ${input.competitionTitle}`,
+    inboxTitle: words.title,
+    emailSubject: words.emailSubject(input.competitionTitle),
     body: paragraphs.join("\n\n"),
   };
 };
 
 export const buildParticipantRemovalUndoneNotice = (input: {
   competitionTitle: string;
-}): ParticipantRemovalNotice => ({
-  inboxTitle: "Penghapusan dibatalkan",
-  emailSubject: `Penghapusan Anda dari ${input.competitionTitle} dibatalkan`,
-  body: `Penghapusan Anda dari ${input.competitionTitle} dibatalkan oleh penyelenggara.`,
-});
+  language: AppLanguage;
+}): ParticipantRemovalNotice => {
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, input.language).inbox.removalUndone;
+
+  return {
+    inboxTitle: words.title,
+    emailSubject: words.emailSubject(input.competitionTitle),
+    body: words.body(input.competitionTitle),
+  };
+};
 
 export const buildTeamCaptainChangedNotice = (input: {
   teamName: string;

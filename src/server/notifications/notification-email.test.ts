@@ -55,6 +55,7 @@ describe("sendRegistrationConfirmedEmail", () => {
       competitionTitle: "Lomba Teknologi 2026",
       registrationType: "individual",
       registeredAt: new Date("2026-06-01T10:00:00Z"),
+      language: "id",
     });
 
     expect(sendEmailMock).toHaveBeenCalledOnce();
@@ -74,6 +75,7 @@ describe("sendRegistrationConfirmedEmail", () => {
       competitionTitle: "Lomba Tim 2026",
       registrationType: "team",
       registeredAt: new Date("2026-06-01T10:00:00Z"),
+      language: "id",
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -91,6 +93,7 @@ describe("sendRegistrationConfirmedEmail", () => {
         competitionTitle: "Lomba X",
         registrationType: "individual",
         registeredAt: new Date(),
+        language: "id",
       }),
     ).rejects.toThrow("rate_limit");
   });
@@ -105,6 +108,7 @@ describe("sendRegistrationConfirmedEmail", () => {
         competitionTitle: "Lomba X",
         registrationType: "individual",
         registeredAt: new Date(),
+        language: "id",
       }),
     ).rejects.toThrow("not fully configured");
 
@@ -118,6 +122,7 @@ describe("sendRegistrationConfirmedEmail", () => {
       competitionTitle: "Lomba Teknologi 2026",
       registrationType: "individual",
       registeredAt: new Date("2026-06-01T10:00:00Z"),
+      language: "id",
       ...extra,
     });
 
@@ -164,6 +169,7 @@ describe("sendRegistrationCancelledEmail", () => {
       recipientId: "user_1",
       competitionTitle: "Lomba Sains 2026",
       registrationType: "individual",
+      language: "id",
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -187,6 +193,7 @@ describe("sendSubmissionReceivedEmail", () => {
       recipientId: "user_1",
       competitionTitle: "Hackathon 2026",
       body,
+      language: "id",
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -210,6 +217,7 @@ describe("sendResultPublishedEmail", () => {
       recipientId: "user_1",
       displayName: "Budi Santoso",
       competitionTitle: "Lomba Desain 2026",
+      language: "id",
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -225,6 +233,7 @@ describe("sendResultPublishedEmail", () => {
       recipientId: "user_1",
       displayName: null,
       competitionTitle: "Lomba Desain 2026",
+      language: "id",
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion

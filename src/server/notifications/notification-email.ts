@@ -8,6 +8,11 @@ import { TEAM_MAY_REGISTER_AGAIN_MESSAGE } from "@/lib/finance/registration-canc
 import { publicEnv } from "@/config/env";
 import { serverEnv } from "@/config/env.server";
 import { formatWib } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { EMAIL_WORDS } from "@/lib/language/words/email-words";
+import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { logger } from "@/lib/logger";
 import { resolveEmailDelivery, type EmailDelivery } from "@/server/email/delivery";
 import { throwEmailSendFailure } from "@/server/email/send-failure";
@@ -19,22 +24,35 @@ import {
 } from "@/lib/competitions/competition-participation";
 import { groupLinkLine, type GroupLink } from "@/lib/competitions/group-links";
 
-// A deadline carried on a job payload travels as an ISO string. Rendered in Indonesian long form
-// to match the registration-confirmation email, and with the time included because a document
-// deadline is acted on the same day it falls.
-const formatEmailDate = (isoDate: string): string => formatWib(isoDate, "longDateTime");
+// A deadline carried on a job payload travels as an ISO string. Rendered in long form to match the
+// registration-confirmation email, and with the time included because a document deadline is acted
+// on the same day it falls.
+const formatEmailDate = (isoDate: string, language: AppLanguage): string =>
+  formatWib(isoDate, "longDateTime", language);
 
 export const resolveBaseUrl = (): string => {
   return serverEnv.authUrl ?? serverEnv.appBaseUrl ?? publicEnv.appUrl ?? "http://localhost:3000";
 };
 
+// The front page in the language of the email. In Indonesian it is the base address alone.
+const resolveHomeUrl = (language: AppLanguage): string => {
+  const homePath = addressInLanguage(language, "/");
+  return homePath === "/" ? resolveBaseUrl() : `${resolveBaseUrl()}${homePath}`;
+};
+
+const resolveRegistrationsUrl = (): string =>
+  `${resolveBaseUrl()}/candidate-dashboard/registrations`;
+
 const resolveNotificationDelivery = (kind: string, toEmail: string): EmailDelivery | null => {
   return resolveEmailDelivery({ kind, to: toEmail });
 };
 
-const groupLinkLines = (groupLinks: readonly GroupLink[] | undefined): string[] => {
+const groupLinkLines = (
+  groupLinks: readonly GroupLink[] | undefined,
+  language: AppLanguage,
+): string[] => {
   if (groupLinks === undefined || groupLinks.length === 0) return [];
-  return ["Gabung grup peserta:", ...groupLinks.map(groupLinkLine)];
+  return [wordsIn(EMAIL_WORDS, language).groupLinksLead, ...groupLinks.map(groupLinkLine)];
 };
 
 export const sendRegistrationConfirmedEmail = async (options: {
@@ -44,6 +62,7 @@ export const sendRegistrationConfirmedEmail = async (options: {
   registrationType: "individual" | "team";
   registeredAt: Date;
   groupLinks?: readonly GroupLink[];
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("registration_confirmed", options.toEmail);
 
@@ -52,22 +71,22 @@ export const sendRegistrationConfirmedEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
-  const typeLabel = options.registrationType === "team" ? "Tim" : "Individu";
-  const dateFormatted = formatWib(options.registeredAt, "longDate");
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, options.language).email.confirmed;
+  const dateFormatted = formatWib(options.registeredAt, "longDate", options.language);
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Pendaftaran Anda berhasil — ${options.competitionTitle}`,
+    subject: words.subject(options.competitionTitle),
     text: [
-      `Pendaftaran Anda untuk lomba "${options.competitionTitle}" telah berhasil.`,
+      words.opening(options.competitionTitle),
       "",
-      `Jenis pendaftaran: ${typeLabel}`,
-      `Tanggal daftar: ${dateFormatted}`,
-      ...groupLinkLines(options.groupLinks),
+      words.kindLine(options.registrationType),
+      words.dateLine(dateFormatted),
+      ...groupLinkLines(options.groupLinks, options.language),
       "",
-      `Pantau perkembangan lomba Anda di ${resolveBaseUrl()}.`,
+      words.followLine(resolveHomeUrl(options.language)),
     ].join("\n"),
   });
 
@@ -86,6 +105,7 @@ export const sendRegistrationCancelledEmail = async (options: {
   recipientId: string;
   competitionTitle: string;
   registrationType: "individual" | "team";
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("registration_cancelled", options.toEmail);
 
@@ -94,17 +114,17 @@ export const sendRegistrationCancelledEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
-  const typeLabel = options.registrationType === "team" ? "tim" : "individu";
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, options.language).email.canceled;
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Pendaftaran Anda dibatalkan — ${options.competitionTitle}`,
+    subject: words.subject(options.competitionTitle),
     text: [
-      `Pendaftaran ${typeLabel} Anda untuk lomba "${options.competitionTitle}" telah dibatalkan.`,
+      words.opening(options.registrationType, options.competitionTitle),
       "",
-      `Kunjungi ${resolveBaseUrl()} untuk melihat lomba lainnya.`,
+      words.otherCompetitionsLine(resolveHomeUrl(options.language)),
     ].join("\n"),
   });
 
@@ -123,6 +143,7 @@ export const sendSubmissionReceivedEmail = async (options: {
   recipientId: string;
   competitionTitle: string;
   body: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("submission_received", options.toEmail);
 
@@ -131,17 +152,17 @@ export const sendSubmissionReceivedEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, options.language).email.submissionReceived;
+  const registrationsLine = wordsIn(EMAIL_WORDS, options.language).seeRegistrationsLine(
+    resolveRegistrationsUrl(),
+  );
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Karya diterima - ${options.competitionTitle}`,
-    text: [
-      options.body,
-      "",
-      `Lihat pendaftaran Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
-    ].join("\n"),
+    subject: words.subject(options.competitionTitle),
+    text: [options.body, "", registrationsLine].join("\n"),
   });
 
   if (error) {
@@ -159,6 +180,7 @@ export const sendResultPublishedEmail = async (options: {
   recipientId: string;
   displayName: string | null;
   competitionTitle: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("result_published", options.toEmail);
 
@@ -167,19 +189,21 @@ export const sendResultPublishedEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
-  const greeting = options.displayName ? `Hai ${options.displayName},` : "Hai,";
+  const greeting = wordsIn(EMAIL_WORDS, options.language).greeting(options.displayName);
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, options.language);
+  const announced = words.inbox.resultAnnounced.body(options.competitionTitle);
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Hasil lomba telah diumumkan — ${options.competitionTitle}`,
+    subject: words.email.resultPublished.subject(options.competitionTitle),
     text: [
       greeting,
       "",
-      `Hasil lomba "${options.competitionTitle}" telah diumumkan.`,
+      announced,
       "",
-      `Cek hasil Anda di ${resolveBaseUrl()}.`,
+      words.email.resultPublished.checkLine(resolveHomeUrl(options.language)),
     ].join("\n"),
   });
 
@@ -261,7 +285,7 @@ export const sendCompetitionEventStartMovedEmail = async (options: {
     to: options.toEmail,
     subject: `Jadwal acara berubah: ${options.competitionTitle}`,
     text: [
-      `Acara ${options.competitionTitle} sekarang dimulai ${formatEmailDate(options.newEventStartAtIso)}.`,
+      `Acara ${options.competitionTitle} sekarang dimulai ${formatEmailDate(options.newEventStartAtIso, "id")}.`,
       "",
       `Cek jadwalnya di ${resolveBaseUrl()}.`,
     ].join("\n"),
@@ -785,6 +809,7 @@ export const sendRegistrationDocumentRequestedEmail = async (options: {
   title: string;
   instructions: string | null;
   dueAtIso: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("registration_document_requested", options.toEmail);
 
@@ -793,23 +818,30 @@ export const sendRegistrationDocumentRequestedEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
+  const allWords = wordsIn(REGISTRATION_NOTICE_WORDS, options.language);
+  const words = allWords.email.documentRequest;
+  const deadline = formatEmailDate(options.dueAtIso, options.language);
+  const uploadLine = wordsIn(EMAIL_WORDS, options.language).uploadDocumentsLine(
+    resolveRegistrationsUrl(),
+    1,
+  );
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Dokumen diminta untuk ${options.competitionTitle}`,
+    subject: allWords.inbox.documentRequest.title(options.competitionTitle, 1),
     text: [
-      `${options.institutionName} meminta dokumen untuk pendaftaran Anda di ${options.competitionTitle}.`,
+      words.opening(options.institutionName, options.competitionTitle),
       "",
-      `Dokumen yang diminta: ${options.title}`,
+      words.documentLine(options.title),
       ...(options.instructions ? ["", options.instructions] : []),
       "",
-      `Batas waktu: ${formatEmailDate(options.dueAtIso)}`,
+      words.deadlineLine(deadline),
       "",
-      "Pendaftaran Anda tetap aktif selama proses ini.",
+      words.staysActive,
       "",
-      `Unggah dokumen Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
+      uploadLine,
     ].join("\n"),
   });
 
@@ -826,6 +858,7 @@ export const sendRegistrationDocumentsRequestedEmail = async (options: {
   institutionName: string;
   titles: string[];
   dueAtIso: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("registration_documents_requested", options.toEmail);
 
@@ -834,21 +867,29 @@ export const sendRegistrationDocumentsRequestedEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
+  const documentCount = options.titles.length;
+  const allWords = wordsIn(REGISTRATION_NOTICE_WORDS, options.language);
+  const words = allWords.email.documentList;
+  const deadline = formatEmailDate(options.dueAtIso, options.language);
+  const uploadLine = wordsIn(EMAIL_WORDS, options.language).uploadDocumentsLine(
+    resolveRegistrationsUrl(),
+    documentCount,
+  );
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Dokumen diminta untuk ${options.competitionTitle}`,
+    subject: allWords.inbox.documentRequest.title(options.competitionTitle, documentCount),
     text: [
-      `${options.institutionName} meminta dokumen untuk pendaftaran Anda di ${options.competitionTitle}.`,
+      words.opening(options.institutionName, options.competitionTitle, documentCount),
       "",
-      "Dokumen yang diminta:",
+      words.documentsLead(documentCount),
       ...options.titles.map((title) => `- ${title}`),
       "",
-      `Batas unggah: ${formatEmailDate(options.dueAtIso)}`,
+      words.uploadDeadlineLine(deadline),
       "",
-      `Unggah dokumen Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
+      uploadLine,
     ].join("\n"),
   });
 
@@ -867,6 +908,7 @@ export const sendRegistrationDocumentReviewedEmail = async (options: {
   outcome: "accepted" | "rejected" | "revision_requested";
   reviewNote: string | null;
   dueAtIso: string | null;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("registration_document_reviewed", options.toEmail);
 
@@ -876,39 +918,38 @@ export const sendRegistrationDocumentReviewedEmail = async (options: {
 
   const { apiKey, from } = delivery;
 
-  const subject =
-    options.outcome === "accepted"
-      ? `Dokumen diterima untuk ${options.competitionTitle}`
-      : options.outcome === "revision_requested"
-        ? `Dokumen perlu diunggah ulang untuk ${options.competitionTitle}`
-        : `Dokumen ditolak untuk ${options.competitionTitle}`;
+  const verdictWords = wordsIn(REGISTRATION_NOTICE_WORDS, options.language);
+  const emailWords = wordsIn(EMAIL_WORDS, options.language);
+  const subject = verdictWords.inbox.documentVerdict.titles[options.outcome](
+    options.competitionTitle,
+  );
+  const reasonLines = options.reviewNote ? ["", emailWords.reasonLine(options.reviewNote)] : [];
+  const newDeadlineLines = options.dueAtIso
+    ? [
+        "",
+        verdictWords.email.documentVerdict.newDeadlineLine(
+          formatEmailDate(options.dueAtIso, options.language),
+        ),
+      ]
+    : [];
 
   const body =
     options.outcome === "accepted"
-      ? [`Dokumen "${options.title}" Anda telah diterima.`]
+      ? [verdictWords.inbox.documentVerdict.acceptedBody(options.title)]
       : options.outcome === "revision_requested"
         ? [
-            `Dokumen "${options.title}" Anda belum dapat diterima dan perlu diunggah ulang.`,
-            ...(options.reviewNote ? ["", `Alasan: ${options.reviewNote}`] : []),
-            ...(options.dueAtIso
-              ? ["", `Batas waktu baru: ${formatEmailDate(options.dueAtIso)}`]
-              : []),
+            verdictWords.email.documentVerdict.uploadAgainOpening(options.title),
+            ...reasonLines,
+            ...newDeadlineLines,
           ]
-        : [
-            `Dokumen "${options.title}" Anda ditolak.`,
-            ...(options.reviewNote ? ["", `Alasan: ${options.reviewNote}`] : []),
-          ];
+        : [verdictWords.email.documentVerdict.rejectedOpening(options.title), ...reasonLines];
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
     subject,
-    text: [
-      ...body,
-      "",
-      `Buka pendaftaran Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
-    ].join("\n"),
+    text: [...body, "", emailWords.openRegistrationsLine(resolveRegistrationsUrl())].join("\n"),
   });
 
   if (error) {
@@ -1071,7 +1112,7 @@ export const sendPaymentOutcomeEmail = async (options: {
     subject,
     text: [
       ...body,
-      ...groupLinkLines(options.groupLinks),
+      ...groupLinkLines(options.groupLinks, "id"),
       "",
       `Buka pendaftaran Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
     ].join("\n"),

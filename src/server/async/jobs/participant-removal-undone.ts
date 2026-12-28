@@ -5,6 +5,7 @@ assertServerOnly("server/async/jobs/participant-removal-undone");
 import { eq } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { getDb } from "@/server/db/client";
 import { competitionParticipantRemovals, competitions, users } from "@/server/db/schema";
 import { ASYNC_JOB_NAMES, type ParticipantRemovalUndonePayload } from "@/server/async/contracts";
@@ -66,8 +67,10 @@ export const processParticipantRemovalUndoneJob = async (
     return;
   }
 
+  const recipientLanguage: AppLanguage = "id";
   const notice = buildParticipantRemovalUndoneNotice({
     competitionTitle: removal.competitionTitle,
+    language: recipientLanguage,
   });
 
   await writeRegistrationLinkedInboxNotificationSafely(
@@ -88,6 +91,7 @@ export const processParticipantRemovalUndoneJob = async (
       toEmail: user.email,
       recipientId: removal.userId,
       notice,
+      language: recipientLanguage,
     });
   } catch (error) {
     logger.error("notification.failed", {
