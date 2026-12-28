@@ -8,6 +8,8 @@ import { getDb } from "@/server/db/client";
 import { users } from "@/server/db/schema";
 import { formatWib } from "@/lib/dates/date-format";
 import { logger } from "@/lib/logger";
+import { wordsIn } from "@/lib/language/words";
+import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import {
   ASYNC_JOB_NAMES,
   type RegistrationDocumentRequestedPayload,
@@ -37,7 +39,7 @@ export const processRegistrationDocumentRequestedJob = async (
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -53,7 +55,8 @@ export const processRegistrationDocumentRequestedJob = async (
     return;
   }
 
-  const dueLabel = formatWib(dueAtIso, "longDate");
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, user.language).inbox.documentRequest;
+  const dueLabel = formatWib(dueAtIso, "longDate", user.language);
 
   // Dual-channel: the in-app row is written first and its failure is swallowed, so the email keeps
   // its own rethrow-for-retry semantics.
@@ -62,8 +65,8 @@ export const processRegistrationDocumentRequestedJob = async (
     {
       userId,
       type: NOTIFICATION_TYPES.registrationDocumentRequested,
-      title: `Dokumen diminta untuk ${competitionTitle}`,
-      body: `${institutionName} meminta "${title}" paling lambat ${dueLabel}. Pendaftaran Anda tetap aktif.`,
+      title: words.title(competitionTitle, 1),
+      body: words.body({ institutionName, documentTitle: title, due: dueLabel }),
       registrationLink: { kind: "same_cabang_as_document_request", requestId },
     },
     { event: "registration.document.requested", jobId: job.id ?? undefined },
@@ -78,6 +81,7 @@ export const processRegistrationDocumentRequestedJob = async (
       title,
       instructions,
       dueAtIso,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

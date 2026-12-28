@@ -51,10 +51,7 @@ import {
 } from "@/server/finance/manual-payment-proof-service";
 import { appendPaymentEvent } from "@/server/finance/payment-service";
 import { mintManualExpiryEventKey } from "@/server/finance/idempotency-key";
-import {
-  PAYER_REFUND_SENTENCE,
-  ParticipantRemovalError,
-} from "@/server/participants/participant-removal-core";
+import { ParticipantRemovalError } from "@/server/participants/participant-removal-core";
 import {
   PARTICIPANT_REMOVAL_LOG_PAGE_SIZE,
   getParticipantRemovalPanelData,
@@ -1387,7 +1384,9 @@ describe.skipIf(skipWithoutDatabase)("the refund sentence", () => {
       expect(payerCall.includePaymentSentence).toBe(true);
       expect(payerNotice?.type).toBe("participant_removed");
       expect(payerNotice?.body).toContain(`Alasan: ${REASON}`);
-      expect(payerNotice?.body).toContain(PAYER_REFUND_SENTENCE);
+      expect(payerNotice?.body).toContain(
+        "Pembayaran Anda ada pada penyelenggara, bukan pada Lombakita. Hubungi penyelenggara untuk pengembalian dana.",
+      );
       expect(memberCall.includePaymentSentence).toBe(false);
       expect(memberNotice?.body).toBe(
         `Penyelenggara menghapus Anda dari ${teamCompetition!.title}. Alasan: ${REASON}`,

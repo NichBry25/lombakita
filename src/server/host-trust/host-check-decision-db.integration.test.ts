@@ -926,6 +926,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         title: "Lomba Anda lolos pemeriksaan",
         body: 'Akun Anda kini tepercaya dan "Lomba Esai Nasional" sudah tayang.',
         path: `/competitions/${workspace.slug}/${await competitionSlugOf(tx, draft)}`,
+        language: "id",
       });
     });
   });
@@ -995,6 +996,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
           title: "Lomba Anda belum dapat tayang",
           body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
         },
+        language: "id",
       });
     });
   });
@@ -1625,6 +1627,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         title: "Lomba Anda lolos pemeriksaan",
         body: FALLBACK_BODY,
         path: "/recruiter-dashboard",
+        language: "id",
       });
     });
   });
@@ -1661,6 +1664,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         title: "Lomba Anda lolos pemeriksaan",
         body: FALLBACK_BODY,
         path: "/recruiter-dashboard",
+        language: "id",
       });
     });
   });
@@ -1692,6 +1696,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         title: "Akun Anda kini penyelenggara tepercaya",
         body: RAISE_FALLBACK_BODY,
         path: "/recruiter-dashboard",
+        language: "id",
       });
     });
   });
@@ -1722,6 +1727,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         title: "Akun Anda kini penyelenggara tepercaya",
         body: RAISE_FALLBACK_BODY,
         path: "/recruiter-dashboard",
+        language: "id",
       });
     });
   });

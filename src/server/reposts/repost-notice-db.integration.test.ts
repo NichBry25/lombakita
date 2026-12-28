@@ -687,6 +687,7 @@ describeDb("the notices of a claim (real database)", () => {
           title: "Repost Anda sudah diturunkan",
           body: expectedBody,
           audience: "poster",
+          language: "id",
         },
       ]);
     });

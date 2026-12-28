@@ -27,13 +27,13 @@ const scheduleResetEmail = (outcome: PasswordResetRequestOutcome): void => {
     return;
   }
 
-  const { userId, email, name } = outcome;
+  const { userId, email, name, language } = outcome;
 
   if (outcome.action === "send_reset") {
     const { rawToken } = outcome;
     after(() =>
       dispatchPasswordEmail({ userId, kind: "password_reset" }, () =>
-        sendPasswordResetEmail({ email, name, rawToken }),
+        sendPasswordResetEmail({ email, name, rawToken, language }),
       ),
     );
     return;
@@ -41,7 +41,7 @@ const scheduleResetEmail = (outcome: PasswordResetRequestOutcome): void => {
 
   after(() =>
     dispatchPasswordEmail({ userId, kind: "password_reset_google_notice" }, () =>
-      sendPasswordResetGoogleNoticeEmail({ email, name }),
+      sendPasswordResetGoogleNoticeEmail({ email, name, language }),
     ),
   );
 };

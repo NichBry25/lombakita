@@ -13,6 +13,9 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { ASYNC_JOB_NAMES, type ResultPublishedPayload } from "@/server/async/contracts";
 import { sendResultPublishedEmail } from "@/server/notifications/notification-email";
 import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
@@ -27,6 +30,7 @@ export type ResultPublishedJob = Job<
 type RecipientRow = {
   userId: string;
   email: string;
+  language: AppLanguage;
   displayName: string | null;
 };
 
@@ -45,6 +49,7 @@ const loadRecipients = async (
       .select({
         userId: users.id,
         email: users.email,
+        language: users.language,
         displayName: userProfiles.displayName,
       })
       .from(competitionRegistrations)
@@ -64,6 +69,7 @@ const loadRecipients = async (
     .select({
       userId: users.id,
       email: users.email,
+      language: users.language,
       displayName: userProfiles.displayName,
     })
     .from(competitionRegistrations)
@@ -84,10 +90,12 @@ const isRepublish = (row: { publishedAt: Date | null; firstPublishedAt: Date | n
 const noticeFor = (
   competitionTitle: string,
   republish: boolean,
-): { title: string; body: string } =>
-  republish
-    ? { title: "Hasil diperbarui", body: `Hasil lomba "${competitionTitle}" diperbarui.` }
-    : { title: "Hasil diumumkan", body: `Hasil lomba "${competitionTitle}" telah diumumkan.` };
+  language: AppLanguage,
+): { title: string; body: string } => {
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, language).inbox;
+  const notice = republish ? words.resultUpdated : words.resultAnnounced;
+  return { title: notice.title, body: notice.body(competitionTitle) };
+};
 
 export const processResultPublishedJob = async (job: ResultPublishedJob): Promise<void> => {
   const { registrationId, competitionId, teamId } = job.data;
@@ -133,10 +141,12 @@ export const processResultPublishedJob = async (job: ResultPublishedJob): Promis
     return;
   }
 
-  const notice = noticeFor(competition.title, isRepublish(result));
+  const republish = isRepublish(result);
 
   const errors: string[] = [];
   for (const recipient of recipients) {
+    const notice = noticeFor(competition.title, republish, recipient.language);
+
     // Dual-channel (DEC-0076): one in-app notification row per confirmed recipient, written FIRST.
     // Isolated from the per-recipient email attempt below — its failure is swallowed and does not
     // affect the email error accounting or the all-failed BullMQ retry decision. Writing before the
@@ -159,6 +169,7 @@ export const processResultPublishedJob = async (job: ResultPublishedJob): Promis
         recipientId: recipient.userId,
         displayName: recipient.displayName,
         competitionTitle: competition.title,
+        language: recipient.language,
       });
     } catch (error) {
       errors.push(recipient.userId);

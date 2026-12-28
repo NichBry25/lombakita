@@ -1,4 +1,7 @@
 import { and, eq, isNull, ne } from "drizzle-orm";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { ACCOUNT_EMAIL_WORDS } from "@/lib/language/words/account-email-words";
 import { CredentialsAuthError, parsePassword } from "@/server/auth/credentials-auth";
 import {
   hashPassword,
@@ -17,7 +20,8 @@ import {
 
 export const PASSWORD_RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
-const FALLBACK_DISPLAY_NAME = "Pengguna Lombakita";
+const greetedName = (name: string | null, language: AppLanguage): string =>
+  name ?? wordsIn(ACCOUNT_EMAIL_WORDS, language).password.unnamedRecipient;
 
 type AccountEligibility = {
   status: (typeof users.$inferSelect)["status"];
@@ -60,10 +64,18 @@ export const accountHasPassword = async (
   return credential !== undefined;
 };
 
+// Whom a password email goes to, how it greets them and the language it is written in.
+type PasswordEmailRecipient = {
+  userId: string;
+  email: string;
+  name: string;
+  language: AppLanguage;
+};
+
 export type PasswordResetRequestOutcome =
   | { action: "none" }
-  | { action: "send_reset"; userId: string; email: string; name: string; rawToken: string }
-  | { action: "send_google_notice"; userId: string; email: string; name: string };
+  | ({ action: "send_reset"; rawToken: string } & PasswordEmailRecipient)
+  | ({ action: "send_google_notice" } & PasswordEmailRecipient);
 
 const issuePasswordResetToken = async (userId: string, db: Database): Promise<string> => {
   const issued = issueVerificationToken();
@@ -100,6 +112,7 @@ export const requestPasswordReset = async (
     .select({
       id: users.id,
       name: users.name,
+      language: users.language,
       status: users.status,
       suspendedAt: users.suspendedAt,
       emailVerified: users.emailVerified,
@@ -114,15 +127,17 @@ export const requestPasswordReset = async (
     return { action: "none" };
   }
 
-  const name = account.name ?? FALLBACK_DISPLAY_NAME;
+  const { id: userId, language } = account;
+  const name = greetedName(account.name, language);
+  const recipient = { userId, email, name, language };
 
   if (!account.passwordUserId) {
-    return { action: "send_google_notice", userId: account.id, email, name };
+    return { action: "send_google_notice", ...recipient };
   }
 
-  const rawToken = await issuePasswordResetToken(account.id, db);
+  const rawToken = await issuePasswordResetToken(userId, db);
 
-  return { action: "send_reset", userId: account.id, email, name, rawToken };
+  return { action: "send_reset", ...recipient, rawToken };
 };
 
 /**
@@ -134,7 +149,7 @@ export const requestPasswordReset = async (
 export const confirmPasswordReset = async (
   payload: unknown,
   db: Database = getDb(),
-): Promise<{ userId: string; email: string; name: string }> => {
+): Promise<PasswordEmailRecipient> => {
   const { token, password } = parseResetConfirmPayload(payload);
   const tokenHash = hashVerificationToken(token);
 
@@ -146,6 +161,7 @@ export const confirmPasswordReset = async (
       consumedAt: userPasswordResetTokens.consumedAt,
       email: users.email,
       name: users.name,
+      language: users.language,
       status: users.status,
       suspendedAt: users.suspendedAt,
       emailVerified: users.emailVerified,
@@ -217,7 +233,8 @@ export const confirmPasswordReset = async (
   return {
     userId: tokenRecord.userId,
     email: tokenRecord.email,
-    name: tokenRecord.name ?? FALLBACK_DISPLAY_NAME,
+    name: greetedName(tokenRecord.name, tokenRecord.language),
+    language: tokenRecord.language,
   };
 };
 
@@ -234,7 +251,7 @@ const parseCurrentPassword = (currentPassword: string): string => {
 };
 
 export type PasswordChangeOutcome =
-  | { outcome: "changed"; email: string; name: string }
+  | { outcome: "changed"; email: string; name: string; language: AppLanguage }
   | { outcome: "rate_limited"; retryAfterSeconds: number }
   | { outcome: "limiter_unavailable" };
 
@@ -274,6 +291,7 @@ export const changePassword = async (
     .select({
       email: users.email,
       name: users.name,
+      language: users.language,
       passwordHash: userPasswordCredentials.passwordHash,
     })
     .from(users)
@@ -332,5 +350,10 @@ export const changePassword = async (
 
   await clearFailedAttempts(failedAttemptKey);
 
-  return { outcome: "changed", email: account.email, name: account.name ?? FALLBACK_DISPLAY_NAME };
+  return {
+    outcome: "changed",
+    email: account.email,
+    name: greetedName(account.name, account.language),
+    language: account.language,
+  };
 };

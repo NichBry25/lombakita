@@ -4,6 +4,9 @@ assertServerOnly("server/participants/participant-removal-notices");
 
 import { Resend } from "resend";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { EMAIL_WORDS } from "@/lib/language/words/email-words";
 import { resolveBaseUrl } from "@/server/auth/email-verification";
 import { resolveEmailDelivery } from "@/server/email/delivery";
 import { throwEmailSendFailure } from "@/server/email/send-failure";
@@ -23,6 +26,7 @@ export const sendParticipantRemovalNoticeEmail = async (options: {
   toEmail: string;
   recipientId: string;
   notice: ParticipantRemovalNotice;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveEmailDelivery({ kind: options.kind, to: options.toEmail });
 
@@ -30,16 +34,14 @@ export const sendParticipantRemovalNoticeEmail = async (options: {
     return;
   }
 
+  const words = wordsIn(EMAIL_WORDS, options.language);
+  const registrationsAddress = `${resolveBaseUrl()}${REGISTRATIONS_PAGE_PATH}`;
   const resend = new Resend(delivery.apiKey);
   const { error } = await resend.emails.send({
     from: delivery.from,
     to: options.toEmail,
     subject: options.notice.emailSubject,
-    text: [
-      options.notice.body,
-      "",
-      `Buka pendaftaran Anda di ${resolveBaseUrl()}${REGISTRATIONS_PAGE_PATH}.`,
-    ].join("\n"),
+    text: [options.notice.body, "", words.openRegistrationsLine(registrationsAddress)].join("\n"),
   });
 
   if (error) {
