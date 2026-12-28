@@ -15,11 +15,12 @@ vi.mock("@/server/db/client", () => ({ getDb }));
 
 import { processTeamInvitationDispatchJob } from "@/server/async/jobs/team-invitation-dispatch";
 
-// The job's select joins teams and then competitions, so the chain has two inner joins.
+// The job's select joins teams, then competitions, then the invited account.
 const makeDb = (row: unknown) => {
   const limit = vi.fn().mockResolvedValue(row ? [row] : []);
   const where = vi.fn().mockReturnValue({ limit });
-  const secondInnerJoin = vi.fn().mockReturnValue({ where });
+  const leftJoin = vi.fn().mockReturnValue({ where });
+  const secondInnerJoin = vi.fn().mockReturnValue({ leftJoin });
   const firstInnerJoin = vi.fn().mockReturnValue({ innerJoin: secondInnerJoin });
   const from = vi.fn().mockReturnValue({ innerJoin: firstInnerJoin });
   const select = vi.fn().mockReturnValue({ from });
@@ -38,6 +39,7 @@ const baseRow = (teamStatus: string, teamCabangIsPaid: boolean) => ({
   competitionTitle: "Lomba Uji",
   teamStatus,
   teamCabangIsPaid,
+  recipientLanguage: "id",
 });
 
 afterEach(() => vi.clearAllMocks());
@@ -49,7 +51,7 @@ describe("processTeamInvitationDispatchJob — what the email says about the tea
     await processTeamInvitationDispatchJob(makeJob());
 
     expect(sendTeamInvitationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ joinsRegisteredTeam: true, mode: "targeted" }),
+      expect.objectContaining({ joinsRegisteredTeam: true, mode: "targeted", language: "id" }),
     );
   });
 
@@ -59,7 +61,7 @@ describe("processTeamInvitationDispatchJob — what the email says about the tea
     await processTeamInvitationDispatchJob(makeJob());
 
     expect(sendTeamInvitationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ joinsRegisteredTeam: false }),
+      expect.objectContaining({ joinsRegisteredTeam: false, language: "id" }),
     );
   });
 
@@ -69,7 +71,7 @@ describe("processTeamInvitationDispatchJob — what the email says about the tea
     await processTeamInvitationDispatchJob(makeJob());
 
     expect(sendTeamInvitationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ joinsRegisteredTeam: false }),
+      expect.objectContaining({ joinsRegisteredTeam: false, language: "id" }),
     );
   });
 });

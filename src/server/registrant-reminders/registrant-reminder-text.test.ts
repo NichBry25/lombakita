@@ -10,17 +10,19 @@ import {
 
 describe("registrantReminderTitle", () => {
   it("titles each kind", () => {
-    expect(registrantReminderTitle("submission_three_days")).toBe(
+    expect(registrantReminderTitle("submission_three_days", "id")).toBe(
       "Batas pengumpulan karya 3 hari lagi",
     );
-    expect(registrantReminderTitle("submission_one_day")).toBe("Batas pengumpulan karya besok");
-    expect(registrantReminderTitle("event_start_one_day")).toBe("Lomba dimulai besok");
+    expect(registrantReminderTitle("submission_one_day", "id")).toBe(
+      "Batas pengumpulan karya besok",
+    );
+    expect(registrantReminderTitle("event_start_one_day", "id")).toBe("Lomba dimulai besok");
   });
 });
 
 describe("registrantReminderSubject", () => {
   it("puts the competition after the title in the subject", () => {
-    expect(registrantReminderSubject("submission_one_day", "Olimpiade Sains Nasional")).toBe(
+    expect(registrantReminderSubject("submission_one_day", "Olimpiade Sains Nasional", "id")).toBe(
       "Batas pengumpulan karya besok · Olimpiade Sains Nasional",
     );
   });
@@ -35,6 +37,7 @@ describe("registrantReminderBody", () => {
       cabangTitle: "Biologi",
       dueFor,
       hasTime: true,
+      language: "id",
     });
 
     expect(body).toBe(`Olimpiade Sains Nasional · Biologi: ${formatWib(dueFor, "longDateTime")}.`);
@@ -47,6 +50,7 @@ describe("registrantReminderBody", () => {
       cabangTitle: null,
       dueFor,
       hasTime: true,
+      language: "id",
     });
 
     expect(body).toBe(`Olimpiade Sains Nasional: ${formatWib(dueFor, "longDateTime")}.`);
@@ -58,6 +62,7 @@ describe("registrantReminderBody", () => {
       cabangTitle: null,
       dueFor: new Date("2090-12-10T16:59:00.000Z"),
       hasTime: false,
+      language: "id",
     });
 
     expect(body).toBe("Olimpiade Sains Nasional: 10 Desember 2090.");

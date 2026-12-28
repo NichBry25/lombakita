@@ -188,6 +188,7 @@ describe("a real send site, driven end to end", () => {
       competitionTitle: "Lomba Teknologi 2026",
       registrationType: "individual",
       registeredAt: new Date("2026-06-01T10:00:00Z"),
+      language: "id",
     });
 
     await expect(attempt).rejects.toBeInstanceOf(EmailSendError);
@@ -211,6 +212,7 @@ describe("a real send site, driven end to end", () => {
         competitionTitle: "Lomba Teknologi 2026",
         registrationType: "individual",
         registeredAt: new Date("2026-06-01T10:00:00Z"),
+        language: "id",
       }),
     ).rejects.toMatchObject({ failureClass: "transient" });
   });
@@ -224,6 +226,7 @@ describe("a real send site, driven end to end", () => {
       competitionTitle: "Lomba Teknologi 2026",
       registrationType: "individual",
       registeredAt: new Date("2026-06-01T10:00:00Z"),
+      language: "id",
     });
 
     await expect(attempt).rejects.toBeInstanceOf(ReservedRecipientError);

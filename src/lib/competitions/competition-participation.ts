@@ -97,21 +97,3 @@ export const getCompetitionCancellationReasonLabel = (
   }
   return null;
 };
-
-// Staff found the organizer to be a fraud, so the notice names Lombakita and tells a payer what
-// Lombakita knows of the money. DEC-0130 points a payer at the organizer and is not used here.
-export const fraudCancellationNoticeOpening = (competitionTitle: string): string =>
-  `"${competitionTitle}" dibatalkan oleh Lombakita karena melanggar pedoman lomba.`;
-
-export const FRAUD_CANCELLATION_MONEY_NOTICE =
-  "Uang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.";
-
-export const cabangCancellationNoticeOpening = (
-  categoryTitle: string,
-  competitionTitle: string,
-): string =>
-  `Cabang "${categoryTitle}" di "${competitionTitle}" dibatalkan oleh penyelenggara. Alasan: ${getCompetitionCancellationReasonLabel(INSUFFICIENT_PARTICIPANTS_REASON, undefined, "id")}`;
-
-// DEC-0130: the transfer went to the organizer's account, so the notice points a payer at the
-// organizer and promises nothing of the platform.
-export const CABANG_CANCELLATION_REFUND_NOTICE = "Hubungi penyelenggara untuk pengembalian dana.";

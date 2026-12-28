@@ -131,8 +131,15 @@ describe("POST /api/v1/auth/password-reset/request", () => {
   it("answers { requested: true } with 200 for every kind of address", async () => {
     const outcomes = [
       { action: "none" },
-      { action: "send_reset", userId: "u1", email: KNOWN, name: "Ada", rawToken: "t".repeat(64) },
-      { action: "send_google_notice", userId: "u2", email: KNOWN, name: "Ada" },
+      {
+        action: "send_reset",
+        userId: "u1",
+        email: KNOWN,
+        name: "Ada",
+        language: "id",
+        rawToken: "t".repeat(64),
+      },
+      { action: "send_google_notice", userId: "u2", email: KNOWN, name: "Ada", language: "id" },
     ];
     const answers: Array<{ status: number; body: unknown }> = [];
 
@@ -149,12 +156,33 @@ describe("POST /api/v1/auth/password-reset/request", () => {
     ]);
   });
 
+  it("answers a known address in English, one in Indonesian and an unknown one alike", async () => {
+    const reset = { action: "send_reset", userId: "u1", name: "Ada", rawToken: "t".repeat(64) };
+    const outcomes = [
+      { ...reset, email: KNOWN, language: "en" },
+      { ...reset, email: KNOWN, language: "id" },
+      { action: "none" },
+    ];
+    const answers: Array<{ status: number; body: unknown }> = [];
+
+    for (const [index, outcome] of outcomes.entries()) {
+      mocks.requestPasswordReset.mockResolvedValueOnce(outcome);
+      const response = await requestPost(requestFor(`reader${index}@seed.lombakita.local`));
+      answers.push({ status: response.status, body: await response.json() });
+    }
+
+    expect(answers[0]).toEqual({ status: 200, body: { requested: true } });
+    expect(answers[1]).toEqual(answers[0]);
+    expect(answers[2]).toEqual(answers[0]);
+  });
+
   it("sends a reset link only for the send_reset outcome, after the response is built", async () => {
     mocks.requestPasswordReset.mockResolvedValueOnce({
       action: "send_reset",
       userId: "u1",
       email: KNOWN,
       name: "Ada",
+      language: "id",
       rawToken: "t".repeat(64),
     });
 
@@ -166,6 +194,7 @@ describe("POST /api/v1/auth/password-reset/request", () => {
       email: KNOWN,
       name: "Ada",
       rawToken: "t".repeat(64),
+      language: "id",
     });
     expect(mocks.sendPasswordResetGoogleNoticeEmail).not.toHaveBeenCalled();
   });
@@ -176,6 +205,7 @@ describe("POST /api/v1/auth/password-reset/request", () => {
       userId: "u2",
       email: KNOWN,
       name: "Ada",
+      language: "id",
     });
 
     await requestPost(requestFor(KNOWN));
@@ -184,6 +214,7 @@ describe("POST /api/v1/auth/password-reset/request", () => {
     expect(mocks.sendPasswordResetGoogleNoticeEmail).toHaveBeenCalledWith({
       email: KNOWN,
       name: "Ada",
+      language: "id",
     });
     expect(mocks.sendPasswordResetEmail).not.toHaveBeenCalled();
   });
@@ -201,6 +232,7 @@ describe("POST /api/v1/auth/password-reset/request", () => {
       userId: "u1",
       email: KNOWN,
       name: "Ada",
+      language: "id",
       rawToken,
     });
     mocks.sendPasswordResetEmail.mockRejectedValue(new Error(`provider refused ${KNOWN}`));
@@ -350,14 +382,23 @@ describe("POST /api/v1/auth/password-reset/confirm", () => {
     postJson("http://localhost/api/v1/auth/password-reset/confirm", body);
 
   it("answers { reset: true } and schedules the password-changed email", async () => {
-    mocks.confirmPasswordReset.mockResolvedValue({ userId: "u1", email: KNOWN, name: "Ada" });
+    mocks.confirmPasswordReset.mockResolvedValue({
+      userId: "u1",
+      email: KNOWN,
+      name: "Ada",
+      language: "id",
+    });
 
     const response = await confirmPost(confirmRequest({ token: "a".repeat(64), password: "x" }));
     await runScheduled();
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ reset: true });
-    expect(mocks.sendPasswordChangedEmail).toHaveBeenCalledWith({ email: KNOWN, name: "Ada" });
+    expect(mocks.sendPasswordChangedEmail).toHaveBeenCalledWith({
+      email: KNOWN,
+      name: "Ada",
+      language: "id",
+    });
   });
 
   it("clears the sign-in lock for the device that completed the reset, at the literal key", async () => {
@@ -365,6 +406,7 @@ describe("POST /api/v1/auth/password-reset/confirm", () => {
       userId: "u1",
       email: "Ada@Seed.Lombakita.Local",
       name: "Ada",
+      language: "id",
     });
 
     await confirmPost(
@@ -380,7 +422,12 @@ describe("POST /api/v1/auth/password-reset/confirm", () => {
   });
 
   it("clears nothing when the client IP is unresolvable, because sign-in keeps no lock then", async () => {
-    mocks.confirmPasswordReset.mockResolvedValue({ userId: "u1", email: KNOWN, name: "Ada" });
+    mocks.confirmPasswordReset.mockResolvedValue({
+      userId: "u1",
+      email: KNOWN,
+      name: "Ada",
+      language: "id",
+    });
 
     await confirmPost(confirmRequest({ token: "a".repeat(64), password: "x" }));
 
@@ -408,7 +455,12 @@ describe("POST /api/v1/auth/password-reset/confirm", () => {
   });
 
   it("is not behind a limiter", async () => {
-    mocks.confirmPasswordReset.mockResolvedValue({ userId: "u1", email: KNOWN, name: "Ada" });
+    mocks.confirmPasswordReset.mockResolvedValue({
+      userId: "u1",
+      email: KNOWN,
+      name: "Ada",
+      language: "id",
+    });
 
     await confirmPost(confirmRequest({ token: "a".repeat(64), password: "x" }));
 
@@ -492,7 +544,12 @@ describe("POST /api/v1/auth/password/change", () => {
 
   it("changes the password for the session user and schedules the email", async () => {
     signIn();
-    mocks.changePassword.mockResolvedValue({ outcome: "changed", email: KNOWN, name: "Ada" });
+    mocks.changePassword.mockResolvedValue({
+      outcome: "changed",
+      email: KNOWN,
+      name: "Ada",
+      language: "id",
+    });
 
     const response = await changePost(
       changeRequest(BODY, { "x-expected-user-id": "user_1" }) as never,
@@ -506,7 +563,11 @@ describe("POST /api/v1/auth/password/change", () => {
       currentPassword: "old-password-1",
       newPassword: "new-password-2",
     });
-    expect(mocks.sendPasswordChangedEmail).toHaveBeenCalledWith({ email: KNOWN, name: "Ada" });
+    expect(mocks.sendPasswordChangedEmail).toHaveBeenCalledWith({
+      email: KNOWN,
+      name: "Ada",
+      language: "id",
+    });
   });
 
   it("answers 429 with Retry-After when the account is limited", async () => {

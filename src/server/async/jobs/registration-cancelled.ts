@@ -7,6 +7,8 @@ import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { competitions, userProfiles, users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { wordsIn } from "@/lib/language/words";
+import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { ASYNC_JOB_NAMES, type RegistrationCancelledPayload } from "@/server/async/contracts";
 import { sendRegistrationCancelledEmail } from "@/server/notifications/notification-email";
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
@@ -27,7 +29,7 @@ export const processRegistrationCancelledJob = async (
 
   const [[user], [competition]] = await Promise.all([
     db
-      .select({ email: users.email })
+      .select({ email: users.email, language: users.language })
       .from(users)
       .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
       .where(eq(users.id, studentId))
@@ -59,6 +61,8 @@ export const processRegistrationCancelledJob = async (
     return;
   }
 
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, user.language).inbox.canceled;
+
   // Dual-channel (DEC-0076): in-app notification row written FIRST, isolated/swallowed; the email
   // block below keeps its rethrow-for-retry semantics. In-app row lands regardless of email outcome.
   await writeInboxNotificationSafely(
@@ -66,8 +70,8 @@ export const processRegistrationCancelledJob = async (
     {
       userId: studentId,
       type: NOTIFICATION_TYPES.registrationCancelled,
-      title: "Pendaftaran dibatalkan",
-      body: `Pendaftaran Anda untuk lomba "${competition.title}" telah dibatalkan.`,
+      title: words.title,
+      body: words.body(competition.title),
     },
     { event: "registration.cancelled", jobId: job.id ?? undefined },
   );
@@ -78,6 +82,7 @@ export const processRegistrationCancelledJob = async (
       recipientId: studentId,
       competitionTitle: competition.title,
       registrationType,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

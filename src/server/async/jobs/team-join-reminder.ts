@@ -40,6 +40,7 @@ const loadReminderRecipient = async (teamId: string, markedClose: string, db: Da
     .select({
       captainId: teams.captainId,
       captainEmail: users.email,
+      captainLanguage: users.language,
       competitionTitle: competitions.title,
       competitionSlug: competitions.slug,
       institutionSlug: institutions.slug,
@@ -151,6 +152,7 @@ export const processTeamJoinReminderJob = async (job: TeamJoinReminderJob): Prom
     closesAt: recipient.registrationEndAt,
     pendingInvitees,
     shortfall,
+    language: recipient.captainLanguage,
   });
 
   await writeInboxNotificationSafely(
@@ -171,6 +173,7 @@ export const processTeamJoinReminderJob = async (job: TeamJoinReminderJob): Prom
       recipientId: recipient.captainId,
       notice,
       teamPagePath: buildTeamPagePath(recipient.institutionSlug, recipient.competitionSlug),
+      language: recipient.captainLanguage,
     });
   } catch (error) {
     logger.error("notification.failed", {

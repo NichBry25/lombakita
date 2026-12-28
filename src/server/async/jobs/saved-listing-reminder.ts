@@ -9,6 +9,9 @@ import { getDb, type Database } from "@/server/db/client";
 import { competitionCategories, competitions, institutions, users } from "@/server/db/schema";
 import { formatWib } from "@/lib/dates/date-format";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
 import {
   ASYNC_JOB_NAMES,
   type SavedListingDeadlineKind,
@@ -25,16 +28,6 @@ export type SavedListingReminderJob = Job<
   typeof ASYNC_JOB_NAMES.savedListingReminder
 >;
 
-const SUBJECT_BY_DEADLINE_KIND: Record<SavedListingDeadlineKind, string> = {
-  registration_close: "Pendaftaran",
-  submission_deadline: "Pengumpulan karya",
-};
-
-const CLOSES_BY_REMINDER_KIND: Record<SavedListingReminderKind, string> = {
-  three_days: "ditutup dalam 3 hari",
-  one_day: "ditutup besok",
-};
-
 type CabangClose = {
   title: string;
   closeAt: Date | null;
@@ -49,35 +42,42 @@ type ListingFacts = {
   isHosted: boolean;
 };
 
-const reminderTitleOf = (
+export const reminderTitleOf = (
   deadlineKind: SavedListingDeadlineKind,
   reminderKind: SavedListingReminderKind,
   listingTitle: string,
-): string =>
-  `${SUBJECT_BY_DEADLINE_KIND[deadlineKind]} ${listingTitle} ${CLOSES_BY_REMINDER_KIND[reminderKind]}`;
+  language: AppLanguage,
+): string => {
+  const { titles } = wordsIn(COMPETITION_NOTICE_WORDS, language).savedReminder;
+  return titles[deadlineKind][reminderKind](listingTitle);
+};
 
-const reminderBodyOf = (input: {
+export const reminderBodyOf = (input: {
   listing: ListingFacts;
   deadlineKind: SavedListingDeadlineKind;
   closeAt: Date;
   cabangCloses: CabangClose[];
+  language: AppLanguage;
 }): string => {
-  const { listing, deadlineKind, closeAt, cabangCloses } = input;
+  const { listing, deadlineKind, closeAt, cabangCloses, language } = input;
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).savedReminder;
   const cabangAtClose = cabangCloses.filter(
     (cabang) => !cabang.cancelled && cabang.closeAt?.getTime() === closeAt.getTime(),
   );
   const isHostedWithNoCabang = listing.isHosted && cabangCloses.length === 0;
   const showsTime = isHostedWithNoCabang || cabangAtClose.some((cabang) => cabang.hasTime === true);
 
-  const lines = [`Ditutup ${formatWib(closeAt, showsTime ? "longDateTime" : "longDate")}.`];
+  const format = showsTime ? "longDateTime" : "longDate";
+  const closeDate = formatWib(closeAt, format, language);
+  const lines = [words.closesLine(closeDate)];
 
   if (cabangCloses.length >= 2 && cabangAtClose.length > 0) {
-    const titles = cabangAtClose.map((cabang) => cabang.title).join(", ");
-    lines.push(`Cabang: ${titles}.`);
+    const titles = cabangAtClose.map((cabang) => cabang.title);
+    lines.push(words.branchLine(titles));
   }
 
   if (!listing.isHosted && deadlineKind === "registration_close") {
-    lines.push("Daftar lewat tautan penyelenggara.");
+    lines.push(words.organizerLinkLine);
   }
 
   return lines.join("\n");
@@ -178,7 +178,7 @@ export const processSavedListingReminderJob = async (
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -202,8 +202,14 @@ export const processSavedListingReminderJob = async (
     return;
   }
 
-  const title = reminderTitleOf(deadlineKind, reminderKind, listing.title);
-  const body = reminderBodyOf({ listing, deadlineKind, closeAt, cabangCloses });
+  const title = reminderTitleOf(deadlineKind, reminderKind, listing.title, user.language);
+  const body = reminderBodyOf({
+    listing,
+    deadlineKind,
+    closeAt,
+    cabangCloses,
+    language: user.language,
+  });
 
   // Dual-channel (DEC-0076): in-app row written FIRST, isolated and swallowed. The email block keeps
   // its rethrow-for-retry semantics so the row lands regardless of email outcome.
@@ -221,6 +227,7 @@ export const processSavedListingReminderJob = async (
       body,
       institutionSlug: listing.institutionSlug,
       competitionSlug: listing.slug,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

@@ -26,7 +26,7 @@ vi.mock("@/server/notifications/notification-email", () => ({
 import { makeSequencedSelect } from "@/server/testing/operator-writer-stubs";
 import { processRepostNoticeJob, type RepostNoticeJob } from "./repost-notice";
 
-const USER_ROW = { email: "poster@seed.lombakita.local" };
+const USER_ROW = { email: "poster@seed.lombakita.local", language: "id" };
 const LIVE_COMPETITION_ROW = { title: "Lomba Esai", takenDownReason: null };
 const TAKEN_DOWN_COMPETITION_ROW = { title: "Lomba Esai", takenDownReason: "Duplikat listing" };
 
@@ -148,6 +148,7 @@ describe("processRepostNoticeJob", () => {
         title,
         body,
         audience,
+        language: "id",
       });
     },
   );

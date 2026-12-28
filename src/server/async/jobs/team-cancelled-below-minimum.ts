@@ -46,7 +46,11 @@ export const processTeamCancelledBelowMinimumJob = async (
   const db = getDb();
 
   const [[user], teamCompetition] = await Promise.all([
-    db.select({ email: users.email }).from(users).where(eq(users.id, studentId)).limit(1),
+    db
+      .select({ email: users.email, language: users.language })
+      .from(users)
+      .where(eq(users.id, studentId))
+      .limit(1),
     loadTeamCompetition(teamId, db),
   ]);
 
@@ -76,6 +80,7 @@ export const processTeamCancelledBelowMinimumJob = async (
     competitionTitle: teamCompetition.competitionTitle,
     memberCount,
     minTeamSize,
+    language: user.language,
   });
 
   await writeInboxNotificationSafely(
@@ -99,6 +104,7 @@ export const processTeamCancelledBelowMinimumJob = async (
         teamCompetition.institutionSlug,
         teamCompetition.competitionSlug,
       ),
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

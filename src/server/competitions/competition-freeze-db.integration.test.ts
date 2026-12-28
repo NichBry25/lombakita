@@ -208,7 +208,7 @@ import {
   enqueueCompetitionSearchSync,
 } from "@/server/async/enqueue";
 import type { CompetitionFreezeNoticePayload } from "@/server/async/contracts";
-import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
+import { COMPETITION_GUIDELINE_WORDS } from "@/lib/language/words/competition-guideline-words";
 import { formatWib } from "@/lib/dates/date-format";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { POST as freezeRoute } from "@/app/api/platform-ops/competitions/[competitionId]/freeze/route";
@@ -1692,7 +1692,7 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
       const frozenOrganizerRows = await expectReached(frozenOrganizer, organizerIds);
       expect(frozenOrganizerRows.get(owner.ownerId)).toEqual({
         title: "Lomba Anda sedang diperiksa",
-        body: `"Lomba Tim" dibekukan untuk diperiksa. Pedoman: ${competitionGuidelineTextOf(GUIDELINE_ITEM)} Catatan staf: ${FREEZE_NOTE} Staf memutuskan paling lambat ${decisionDate}. Selama pemeriksaan Anda tetap dapat memverifikasi atau menolak bukti transfer.`,
+        body: `"Lomba Tim" dibekukan untuk diperiksa. Pedoman: ${COMPETITION_GUIDELINE_WORDS.id.texts[GUIDELINE_ITEM]} Catatan staf: ${FREEZE_NOTE} Staf memutuskan paling lambat ${decisionDate}. Selama pemeriksaan Anda tetap dapat memverifikasi atau menolak bukti transfer.`,
       });
       const frozenParticipantRows = await expectReached(frozenParticipants, participantIds);
       expect(frozenParticipantRows.get(teamAMembers.captain)).toEqual({

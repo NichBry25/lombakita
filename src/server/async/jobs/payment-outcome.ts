@@ -11,13 +11,16 @@ import { ASYNC_JOB_NAMES, type PaymentOutcomePayload } from "@/server/async/cont
 import { resolvePaymentGroupMemberUserIds } from "@/server/finance/paid-registration";
 import { resolveMemberUserIdsCancelledByExpiry } from "@/server/finance/payment-expiry-service";
 import { mayExpiredTeamRegisterAgain } from "@/server/finance/expired-team-reopen-service";
-import { TEAM_MAY_REGISTER_AGAIN_MESSAGE } from "@/lib/finance/registration-cancellation";
 import { sendPaymentOutcomeEmail } from "@/server/notifications/notification-email";
 import { groupLinksInboxText, type GroupLink } from "@/lib/competitions/group-links";
 import { getGroupLinksForUserInCabang } from "@/server/registrations/group-link-service";
 import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { EMAIL_WORDS } from "@/lib/language/words/email-words";
+import { PAYMENT_NOTICE_WORDS } from "@/lib/language/words/payment-notice-words";
 
 export type PaymentOutcomeJob = Job<
   PaymentOutcomePayload,
@@ -35,50 +38,55 @@ const inboxCopy = (
   amount: string,
   rejectionReason: string | null,
   resubmissionAllowed: boolean | null,
+  language: AppLanguage,
 ): { title: string; body: string } => {
+  const words = wordsIn(PAYMENT_NOTICE_WORDS, language);
+  const title = words.outcomeTitles[outcome](competitionTitle);
+  const reasonPart = rejectionReason
+    ? ` ${wordsIn(EMAIL_WORDS, language).reasonLine(asSentence(rejectionReason))}`
+    : "";
+
   if (outcome === "verified") {
-    return {
-      title: `Pembayaran diverifikasi untuk ${competitionTitle}`,
-      body: `Penyelenggara telah memverifikasi pembayaran sebesar ${amount}. Pendaftaran Anda aktif.`,
-    };
+    return { title, body: words.verified.inboxBody(amount) };
   }
 
   if (outcome === "rejected") {
-    return {
-      title: `Bukti transfer ditolak untuk ${competitionTitle}`,
-      body:
-        `Penyelenggara menolak bukti transfer Anda.` +
-        (rejectionReason ? ` Alasan: ${asSentence(rejectionReason)}` : "") +
-        (resubmissionAllowed === false
-          ? " Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu."
-          : " Unggah bukti transfer yang baru sebelum batas waktu pembayaran."),
-    };
+    const nextStep =
+      resubmissionAllowed === false
+        ? words.rejected.inboxNoNewProof
+        : words.rejected.uploadNewProof;
+    return { title, body: `${words.rejected.inboxOpening}${reasonPart} ${nextStep}` };
   }
 
   if (outcome === "voided") {
-    // LOMBAKITA IS THE ACTOR HERE, and saying so is the whole job of this arm. An operator voided
-    // the proof; the organiser did not reject it. Naming the organiser would send the payer to
-    // argue a decision that was never theirs.
-    //
-    // Resubmission is stated UNCONDITIONALLY because the write path allows it unconditionally: the
-    // voided arm of `reopenManualPaymentProof` bypasses the organiser's bar (R9/R20). Hedging the
-    // sentence would reintroduce in copy the restriction the code deliberately drops.
-    return {
-      title: `Bukti transfer dibatalkan untuk ${competitionTitle}`,
-      body:
-        `Tim Lombakita membatalkan bukti transfer Anda, bukan penyelenggara.` +
-        (rejectionReason ? ` Alasan: ${asSentence(rejectionReason)}` : "") +
-        " Anda dapat mengirim bukti transfer baru sebelum batas waktu pembayaran.",
-    };
+    const { inboxOpening, sendNewProof } = words.voided;
+    return { title, body: `${inboxOpening}${reasonPart} ${sendNewProof}` };
   }
 
-  // NO ACTOR. "secara otomatis" and the explicit denial are both load-bearing: a cancellation with
-  // no named cause reads as the organiser rejecting them, and this candidate would then appeal to
-  // someone who made no decision.
-  return {
-    title: `Pendaftaran dibatalkan otomatis untuk ${competitionTitle}`,
-    body: "Batas waktu pembayaran telah lewat, sehingga pendaftaran Anda dibatalkan secara otomatis. Ini bukan keputusan penyelenggara. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
-  };
+  return { title, body: words.expired.inboxBody };
+};
+
+export const wordOutcomeInboxNotice = (
+  data: PaymentOutcomeJob["data"],
+  groupLinks: readonly GroupLink[] | undefined,
+  teamMayRegisterAgain: boolean,
+  language: AppLanguage,
+): { title: string; body: string } => {
+  const amount = formatRupiah(readOwedAmount(data), data.currency, language);
+  const { title, body } = inboxCopy(
+    data.outcome,
+    data.competitionTitle,
+    amount,
+    data.rejectionReason,
+    data.resubmissionAllowed,
+    language,
+  );
+  const registerAgain = wordsIn(PAYMENT_NOTICE_WORDS, language).teamMayRegisterAgain;
+  const fullBody = teamMayRegisterAgain ? `${body} ${registerAgain}` : body;
+  if (groupLinks === undefined) return { title, body: fullBody };
+
+  const { groupLinksLead } = wordsIn(EMAIL_WORDS, language);
+  return { title, body: `${fullBody} ${groupLinksLead} ${groupLinksInboxText(groupLinks)}` };
 };
 
 /**
@@ -152,37 +160,29 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
   }
 
   const recipients = await db
-    .select({ id: users.id, email: users.email })
+    .select({ id: users.id, email: users.email, language: users.language })
     .from(users)
     .where(inArray(users.id, recipientIds));
-
-  const amount = formatRupiah(readOwedAmount(job.data), job.data.currency);
-  const { title, body } = inboxCopy(
-    outcome,
-    competitionTitle,
-    amount,
-    job.data.rejectionReason,
-    job.data.resubmissionAllowed,
-  );
 
   const linksByRecipient = await readGroupLinksByRecipient(job.data, recipientIds, db);
   const teamMayRegisterAgain =
     outcome === "expired" &&
     (await mayExpiredTeamRegisterAgain(job.data.registrationId, new Date(), db));
-  const inboxBody = teamMayRegisterAgain ? `${body} ${TEAM_MAY_REGISTER_AGAIN_MESSAGE}` : body;
 
   for (const recipient of recipients) {
-    const groupLinks = linksByRecipient.get(recipient.id);
+    const { title, body } = wordOutcomeInboxNotice(
+      job.data,
+      linksByRecipient.get(recipient.id),
+      teamMayRegisterAgain,
+      recipient.language,
+    );
     await writeRegistrationLinkedInboxNotificationSafely(
       db,
       {
         userId: recipient.id,
         type: NOTIFICATION_TYPES.paymentOutcome,
         title,
-        body:
-          groupLinks === undefined
-            ? inboxBody
-            : `${inboxBody} Gabung grup peserta: ${groupLinksInboxText(groupLinks)}`,
+        body,
         registrationLink: {
           kind: "same_cabang_as_registration",
           registrationId: job.data.registrationId,
@@ -193,6 +193,7 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
   }
 
   for (const recipient of recipients) {
+    const amount = formatRupiah(readOwedAmount(job.data), job.data.currency, recipient.language);
     try {
       await sendPaymentOutcomeEmail({
         toEmail: recipient.email,
@@ -204,6 +205,7 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
         amount,
         groupLinks: linksByRecipient.get(recipient.id) ?? [],
         teamMayRegisterAgain,
+        language: recipient.language,
       });
     } catch (error) {
       logger.error("notification.failed", {

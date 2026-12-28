@@ -35,6 +35,7 @@ const main = async (): Promise<void> => {
       competitionTitle: "Probe Competition",
       registrationType: "individual",
       registeredAt: new Date(0),
+      language: "id",
     });
   } catch (error) {
     refusal = error instanceof Error ? error.name : "unknown";

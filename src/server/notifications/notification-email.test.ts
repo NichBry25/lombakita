@@ -55,6 +55,7 @@ describe("sendRegistrationConfirmedEmail", () => {
       competitionTitle: "Lomba Teknologi 2026",
       registrationType: "individual",
       registeredAt: new Date("2026-06-01T10:00:00Z"),
+      language: "id",
     });
 
     expect(sendEmailMock).toHaveBeenCalledOnce();
@@ -74,6 +75,7 @@ describe("sendRegistrationConfirmedEmail", () => {
       competitionTitle: "Lomba Tim 2026",
       registrationType: "team",
       registeredAt: new Date("2026-06-01T10:00:00Z"),
+      language: "id",
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -91,6 +93,7 @@ describe("sendRegistrationConfirmedEmail", () => {
         competitionTitle: "Lomba X",
         registrationType: "individual",
         registeredAt: new Date(),
+        language: "id",
       }),
     ).rejects.toThrow("rate_limit");
   });
@@ -105,6 +108,7 @@ describe("sendRegistrationConfirmedEmail", () => {
         competitionTitle: "Lomba X",
         registrationType: "individual",
         registeredAt: new Date(),
+        language: "id",
       }),
     ).rejects.toThrow("not fully configured");
 
@@ -118,6 +122,7 @@ describe("sendRegistrationConfirmedEmail", () => {
       competitionTitle: "Lomba Teknologi 2026",
       registrationType: "individual",
       registeredAt: new Date("2026-06-01T10:00:00Z"),
+      language: "id",
       ...extra,
     });
 
@@ -164,6 +169,7 @@ describe("sendRegistrationCancelledEmail", () => {
       recipientId: "user_1",
       competitionTitle: "Lomba Sains 2026",
       registrationType: "individual",
+      language: "id",
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -187,6 +193,7 @@ describe("sendSubmissionReceivedEmail", () => {
       recipientId: "user_1",
       competitionTitle: "Hackathon 2026",
       body,
+      language: "id",
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -210,6 +217,7 @@ describe("sendResultPublishedEmail", () => {
       recipientId: "user_1",
       displayName: "Budi Santoso",
       competitionTitle: "Lomba Desain 2026",
+      language: "id",
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -225,6 +233,7 @@ describe("sendResultPublishedEmail", () => {
       recipientId: "user_1",
       displayName: null,
       competitionTitle: "Lomba Desain 2026",
+      language: "id",
     });
 
     // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
@@ -248,6 +257,7 @@ describe("sendPaymentProofSubmittedEmail", () => {
       competitionSlug: "seed-coding-league",
       senderDisplayName: "Sari Melati",
       amount: "Rp 150.000",
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -269,6 +279,7 @@ describe("sendPaymentProofSubmittedEmail", () => {
       competitionSlug: "seed-coding-league",
       senderDisplayName: "Sari Melati",
       amount: "Rp 150.000",
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -297,6 +308,7 @@ describe("sendPaymentOutcomeEmail", () => {
       rejectionReason: extra.rejectionReason ?? null,
       resubmissionAllowed: extra.resubmissionAllowed ?? null,
       amount: "Rp 150.000",
+      language: "id",
     });
 
   it("confirms a verified payment and asks for nothing further", async () => {
@@ -363,6 +375,7 @@ describe("sendPaymentOutcomeEmail", () => {
       resubmissionAllowed: null,
       amount: "Rp 150.000",
       teamMayRegisterAgain: true,
+      language: "id",
     });
 
     const texts = sendEmailMock.mock.calls.map(([mail]) => (mail as { text: string }).text);
@@ -380,6 +393,7 @@ describe("sendPaymentOutcomeEmail", () => {
       resubmissionAllowed: null,
       amount: "Rp 150.000",
       groupLinks: [{ url: "https://discord.gg/ekonomi1", description: null }],
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as { text: string };
@@ -403,6 +417,7 @@ describe("sendPaymentOutcomeEmail", () => {
       resubmissionAllowed: null,
       amount: "Rp 150.000",
       groupLinks: [],
+      language: "id",
     });
 
     const [absent, emptied] = sendEmailMock.mock.calls.map(
@@ -425,6 +440,7 @@ describe("sendCompetitionCancelledEmail: the refund sentence", () => {
       recipientId: "user_1",
       competitionTitle: "Seed Coding League",
       transferRefundNotice: true,
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -444,6 +460,7 @@ describe("sendCompetitionCancelledEmail: the refund sentence", () => {
       toEmail: "delivered@resend.dev",
       recipientId: "user_2",
       competitionTitle: "Seed Coding League",
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -470,6 +487,7 @@ describe("sendCompetitionCategoryCancelledEmail: the refund line", () => {
       categoryTitle: "Biologi",
       transferRefundNotice: true,
       publicCompetition: { institutionSlug: "lk-univ", competitionSlug: "seed-coding-league" },
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -488,6 +506,7 @@ describe("sendCompetitionCategoryCancelledEmail: the refund line", () => {
       categoryTitle: "Biologi",
       transferRefundNotice: false,
       publicCompetition: { institutionSlug: "lk-univ", competitionSlug: "seed-coding-league" },
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -510,6 +529,7 @@ describe("sendCompetitionCancelledEmail: a fraud cancellation", () => {
       cancelledForFraud: true,
       cancellationReason: "Minimum peserta tidak tercapai.",
       publicCompetition: { institutionSlug: "komunitas-pena", competitionSlug: "lomba-esai" },
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -524,6 +544,7 @@ describe("sendCompetitionCancelledEmail: a fraud cancellation", () => {
       recipientId: "user_2",
       competitionTitle: "Lomba Esai Nasional 2027",
       cancelledForFraud: true,
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -546,6 +567,7 @@ describe("recruiter verification notices", () => {
       title: "Lomba Anda lolos pemeriksaan",
       body: 'Akun Anda kini tepercaya dan "Lomba Esai" sudah tayang.',
       path: "/competitions/budi/lomba-esai",
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -561,6 +583,7 @@ describe("recruiter verification notices", () => {
       recipientId: "u_1",
       rejectionReason: "Dokumen tidak jelas",
       resubmissionAllowed: true,
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -577,6 +600,7 @@ describe("recruiter verification notices", () => {
         title: "Lomba Anda belum dapat tayang",
         body: "Pedoman: X Catatan staf: Y",
       },
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -592,6 +616,7 @@ describe("recruiter verification notices", () => {
       recipientId: "u_1",
       title: "Status tepercaya Anda dicabut",
       body: "Alasan: X Lomba yang sudah tayang tetap tayang. Lomba berikutnya diperiksa staf sebelum tayang.",
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -610,8 +635,8 @@ describe("recruiter verification notices", () => {
       body: "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.",
     };
 
-    await sendRepostNoticeEmail({ ...notice, audience: "poster" });
-    await sendRepostNoticeEmail({ ...notice, audience: "claimant" });
+    await sendRepostNoticeEmail({ ...notice, audience: "poster", language: "id" });
+    await sendRepostNoticeEmail({ ...notice, audience: "claimant", language: "id" });
 
     const posterCall = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
     expect(posterCall.to).toBe("delivered@resend.dev");
@@ -649,6 +674,7 @@ describe("recruiter verification notices", () => {
       body: "Isi pemberitahuan.",
       institutionSlug: "komunitas-pena",
       competitionSlug: "lomba-esai",
+      language: "id" as const,
     };
 
     await sendCompetitionFreezeNoticeEmail({ ...notice, audience: "organizer" });
@@ -680,6 +706,7 @@ describe("sendRegistrantReminderEmail", () => {
     body: "Lomba Teknologi 2026: 10 Desember 2090 pukul 17.00.",
     institutionSlug: "inst-a",
     competitionSlug: "lomba-teknologi",
+    language: "id" as const,
   };
 
   it("sends the given subject, the body and the public page of the competition", async () => {

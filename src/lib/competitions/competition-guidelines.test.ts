@@ -4,7 +4,6 @@ import {
   COMPETITION_GUIDELINES,
   competitionGuidelinesIn,
   competitionGuidelineTextIn,
-  competitionGuidelineTextOf,
   isCompetitionGuidelineCode,
 } from "./competition-guidelines";
 
@@ -25,7 +24,7 @@ describe("competition guidelines", () => {
       "konten-pantas",
       "identitas-benar",
     ]);
-    expect(competitionGuidelineTextOf("kontak-nyata")).toBe(
+    expect(competitionGuidelineTextIn("kontak-nyata", "id")).toBe(
       "Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta.",
     );
   });
@@ -34,7 +33,7 @@ describe("competition guidelines", () => {
     expect(isCompetitionGuidelineCode("tanpa-judi")).toBe(true);
     expect(isCompetitionGuidelineCode("bukan-pedoman")).toBe(false);
     expect(isCompetitionGuidelineCode("")).toBe(false);
-    expect(competitionGuidelineTextOf("bukan-pedoman")).toBeNull();
+    expect(competitionGuidelineTextIn("bukan-pedoman", "id")).toBeNull();
   });
 });
 
@@ -88,7 +87,7 @@ describe("the guidelines by language", () => {
       ...COMPETITION_GUIDELINE_CODES,
     ]);
     for (const guideline of englishGuidelines) {
-      expect(guideline.text).not.toBe(competitionGuidelineTextOf(guideline.code));
+      expect(guideline.text).not.toBe(competitionGuidelineTextIn(guideline.code, "id"));
     }
   });
 });

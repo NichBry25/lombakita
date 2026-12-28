@@ -14,11 +14,10 @@ import {
 } from "@/server/db/schema";
 import { loadCompetitionPaymentGroupUserIds } from "@/server/finance/paid-registration";
 import { logger } from "@/lib/logger";
-import {
-  CABANG_CANCELLATION_REFUND_NOTICE,
-  cabangCancellationNoticeOpening,
-  INSUFFICIENT_PARTICIPANTS_REASON,
-} from "@/lib/competitions/competition-participation";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
+import { INSUFFICIENT_PARTICIPANTS_REASON } from "@/lib/competitions/competition-participation";
 import {
   ASYNC_JOB_NAMES,
   type CompetitionCategoryCancelledPayload,
@@ -32,6 +31,17 @@ export type CompetitionCategoryCancelledJob = Job<
   void,
   typeof ASYNC_JOB_NAMES.competitionCategoryCancelled
 >;
+
+export const wordCabangCancelledNotice = (
+  cabang: { categoryTitle: string; competitionTitle: string },
+  isPayer: boolean,
+  language: AppLanguage,
+): { title: string; body: string } => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).branchCanceled;
+  const opening = words.body(cabang.categoryTitle, cabang.competitionTitle);
+  const body = isPayer ? `${opening} ${words.payerRefund}` : opening;
+  return { title: words.title, body };
+};
 
 // Fan-out worker for the notice of a cabang cancelled for missing its minimum. Recipients are
 // re-derived at run time from the rows the cancel wrote: that cabang, the reason and cancelled_at
@@ -69,7 +79,11 @@ export const processCompetitionCategoryCancelledJob = async (
   }
 
   const recipients = await db
-    .select({ userId: competitionRegistrations.studentId, email: users.email })
+    .select({
+      userId: competitionRegistrations.studentId,
+      email: users.email,
+      language: users.language,
+    })
     .from(competitionRegistrations)
     .innerJoin(users, eq(users.id, competitionRegistrations.studentId))
     .where(
@@ -94,19 +108,18 @@ export const processCompetitionCategoryCancelledJob = async (
   }
 
   const payerIds = await loadCompetitionPaymentGroupUserIds(competitionId, db, categoryId);
-  const opening = cabangCancellationNoticeOpening(cabang.categoryTitle, cabang.competitionTitle);
 
   for (const recipient of recipients) {
     const isPayer = payerIds.has(recipient.userId);
-    const body = isPayer ? `${opening} ${CABANG_CANCELLATION_REFUND_NOTICE}` : opening;
+    const notice = wordCabangCancelledNotice(cabang, isPayer, recipient.language);
 
     await writeInboxNotificationSafely(
       db,
       {
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.competitionCategoryCancelled,
-        title: "Cabang lomba dibatalkan",
-        body,
+        title: notice.title,
+        body: notice.body,
       },
       { event: "competition.category_cancelled", jobId: job.id ?? undefined },
     );
@@ -122,6 +135,7 @@ export const processCompetitionCategoryCancelledJob = async (
           institutionSlug: cabang.institutionSlug,
           competitionSlug: cabang.competitionSlug,
         },
+        language: recipient.language,
       });
     } catch (error) {
       logger.warn("notification.failed", {

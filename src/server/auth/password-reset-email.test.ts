@@ -45,6 +45,7 @@ describe("password-recovery emails", () => {
       email: "ada@example.test",
       name: "Ada",
       rawToken: "t".repeat(64),
+      language: "id",
     });
 
     const message = sentMessage();
@@ -68,6 +69,7 @@ describe("password-recovery emails", () => {
       email: "ada@example.test",
       name: HOSTILE_NAME,
       rawToken: "t".repeat(64),
+      language: "id",
     });
 
     const message = sentMessage();
@@ -81,7 +83,11 @@ describe("password-recovery emails", () => {
   it("sends the Google notice with a link to the sign-in page", async () => {
     mocks.resolveEmailDelivery.mockReturnValue(DELIVERY);
 
-    await sendPasswordResetGoogleNoticeEmail({ email: "ada@example.test", name: "Ada" });
+    await sendPasswordResetGoogleNoticeEmail({
+      email: "ada@example.test",
+      name: "Ada",
+      language: "id",
+    });
 
     const message = sentMessage();
     expect(message.subject).toBe("Akun Lombakita Anda masuk dengan Google");
@@ -92,7 +98,7 @@ describe("password-recovery emails", () => {
   it("sends the password-changed notice with the support address", async () => {
     mocks.resolveEmailDelivery.mockReturnValue(DELIVERY);
 
-    await sendPasswordChangedEmail({ email: "ada@example.test", name: "Ada" });
+    await sendPasswordChangedEmail({ email: "ada@example.test", name: "Ada", language: "id" });
 
     const message = sentMessage();
     expect(message.subject).toBe("Password Lombakita Anda berubah");
@@ -103,7 +109,7 @@ describe("password-recovery emails", () => {
   it("sends nothing when delivery is suppressed", async () => {
     mocks.resolveEmailDelivery.mockReturnValue(null);
 
-    await sendPasswordChangedEmail({ email: "ada@example.test", name: "Ada" });
+    await sendPasswordChangedEmail({ email: "ada@example.test", name: "Ada", language: "id" });
 
     expect(mocks.sendMail).not.toHaveBeenCalled();
   });
@@ -113,10 +119,10 @@ describe("password-recovery emails", () => {
     mocks.sendMail.mockRejectedValue(Object.assign(new Error("refused"), { responseCode: 550 }));
 
     await expect(
-      sendPasswordChangedEmail({ email: "ada@example.test", name: "Ada" }),
+      sendPasswordChangedEmail({ email: "ada@example.test", name: "Ada", language: "id" }),
     ).rejects.toMatchObject({ name: "EmailSendError", kind: "password_changed", statusCode: 550 });
     await expect(
-      sendPasswordChangedEmail({ email: "ada@example.test", name: "Ada" }),
+      sendPasswordChangedEmail({ email: "ada@example.test", name: "Ada", language: "id" }),
     ).rejects.toBeInstanceOf(EmailSendError);
   });
 });
@@ -130,6 +136,7 @@ describe("the reset link in a suppressed-send log", () => {
       email: "ada@example.test",
       name: "Ada",
       rawToken: "t".repeat(64),
+      language: "id",
     });
     return mocks.resolveEmailDelivery.mock.calls[0]![0] as Record<string, unknown>;
   };
