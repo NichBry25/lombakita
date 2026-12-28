@@ -23,7 +23,7 @@ describe("the Indonesian side", () => {
     ["the duplicate link name", workerReview.duplicateLinkName("A"), "A, buka di tab baru"],
     ["the action question", claim.actionQuestion, "Apa yang ingin Anda lakukan?"],
     ["the email method", claim.methods.organization_email, "Email organisasi"],
-    ["the staff method", claim.methods.staff_check, "Pemeriksaan tim Lombakita"],
+    ["the staff method", claim.methods.staff_check, "Pemeriksaan tim Lombakita dengan dokumen"],
     ["the missing proof", claim.missing.method, "Pilih bukti."],
     ["the failed send", claim.sendFailed, "Klaim gagal dikirim. Coba lagi."],
     [

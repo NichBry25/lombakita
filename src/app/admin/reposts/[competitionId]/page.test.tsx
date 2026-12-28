@@ -38,7 +38,9 @@ vi.mock("@/components/reposts/repost-form", () => ({
   },
 }));
 vi.mock("@/components/reposts/repost-edit-form-values", () => ({
-  toRepostFormValues: () => ({}),
+  toRepostFormValues: ({ repost }: { repost: { originalPostUrl?: string | null } }) => ({
+    originalPostUrl: repost.originalPostUrl ?? "",
+  }),
 }));
 
 import EditRepostPage from "./page";
@@ -276,14 +278,14 @@ describe("the staff page of a repost the Instagram worker made", () => {
     expect(mockReadSourcePostLink).not.toHaveBeenCalled();
   });
 
-  it("gives the card and the field the store's link when the stored one is empty", async () => {
+  it("with an empty stored value the card links to the reader's record and the field is empty", async () => {
     mockGetStaffRepostDetail.mockResolvedValue(workerDraftHolding(null));
     mockReadSourcePostLink.mockResolvedValue(SOURCE_LINK);
 
     await renderPage();
 
     expect(reviewMarkupOfLastForm()).toContain(`href="${SOURCE_LINK}"`);
-    expect(fieldValueOfLastForm()).toBe(SOURCE_LINK);
+    expect(fieldValueOfLastForm()).toBe("");
   });
 
   it("leaves the card and the field without a link when the store holds none either", async () => {
@@ -292,7 +294,7 @@ describe("the staff page of a repost the Instagram worker made", () => {
     await renderPage();
 
     expect(reviewMarkupOfLastForm()).not.toContain("Buka postingan sumber");
-    expect(fieldValueOfLastForm()).toBeUndefined();
+    expect(fieldValueOfLastForm()).toBe("");
   });
 
   it("reads no source link when the staff gate refuses", async () => {

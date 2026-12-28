@@ -49,7 +49,7 @@ const PAGE_WORDS = {
     moveChoice: "Pindahkan ke institusi saya",
     takeDownChoice: "Turunkan sekarang",
     targetField: /Institusi tujuan/,
-    staffCheck: "Pemeriksaan tim Lombakita",
+    staffCheck: "Pemeriksaan tim Lombakita dengan dokumen",
     sendClaim: "Kirim klaim",
     outcomes: {
       moved: "Lomba ini sudah dipindahkan ke institusi Anda.",
@@ -78,7 +78,7 @@ const PAGE_WORDS = {
     moveChoice: "Move it to my institution",
     takeDownChoice: "Take it down",
     targetField: /Destination institution/,
-    staffCheck: "Check by Lombakita staff",
+    staffCheck: "Check by Lombakita staff, with documents",
     sendClaim: "Send claim",
     outcomes: {
       moved: "This competition has been moved to your institution.",

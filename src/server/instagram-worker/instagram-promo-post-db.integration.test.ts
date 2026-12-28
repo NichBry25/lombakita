@@ -103,6 +103,11 @@ import {
 } from "@/server/instagram-worker/instagram-seen-post-store";
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
 import { parseRepostInput } from "@/server/reposts/repost-fields";
+import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import {
+  createManualRepostDraft,
+  publishManualRepost,
+} from "@/server/reposts/repost-manual-service";
 import { REPOST_AUDIT_EVENTS } from "@/server/reposts/repost-staff-mutation";
 import {
   createStaffRepostDraft,
@@ -563,7 +568,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(row.originalPostUrl).toBe(post.permalink);
       expect(row.workerMissingFields).toBeNull();
       expect(row.registrationEndAt?.toISOString()).toBe("2026-12-20T16:59:00.000Z");
-      expect(row.workerReviewNotes).toEqual({ checks: [], notes: [SOURCE_POST_NOTE] });
+      expect(row.workerReviewNotes).toEqual({ checks: [], notes: [] });
 
       const images = await imageRowsOf(tx, draftId);
       expect(images).toHaveLength(1);
@@ -1330,7 +1335,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
         expect(row.sourceAccount).toBeNull();
         expect(row.originalPostUrl).toBe(post.permalink);
         expect(row.organizerInstagramHandle).toBeNull();
-        expect(notesOf(row).notes).toEqual([SOURCE_POST_NOTE]);
+        expect(notesOf(row).notes).toEqual([]);
         expect(state.fetchRecentMedia).not.toHaveBeenCalled();
       });
     }
@@ -1607,7 +1612,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
         const row = await competitionOf(tx, draftId);
         expect(row.registrationStartAt).toEqual(new Date(start));
         expect(notesOf(row).checks).toEqual([]);
-        expect(notesOf(row).notes).toEqual([SOURCE_POST_NOTE]);
+        expect(notesOf(row).notes).toEqual([]);
       });
     }
   });
@@ -1911,7 +1916,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(checks).toEqual([
         expect.objectContaining({ field: "fee", cabangIndex: 0, cabangLabel: "B" }),
       ]);
-      expect(notes).toEqual([REMOVED_CABANG_A_NOTE, SOURCE_POST_NOTE]);
+      expect(notes).toEqual([REMOVED_CABANG_A_NOTE]);
     });
   });
 
@@ -2038,7 +2043,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       const rows = await cabangRowsInOrder(tx, draftId);
       expect(rows.map((entry) => entry.title)).toEqual(["A", "B"]);
-      expect(notesOf(await competitionOf(tx, draftId)).notes).toEqual([SOURCE_POST_NOTE]);
+      expect(notesOf(await competitionOf(tx, draftId)).notes).toEqual([]);
     });
   });
 
@@ -2394,7 +2399,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(state.storedObjects.size).toBe(0);
       const row = await competitionOf(tx, draftId);
       expect(row.workerMissingFields).toEqual(["images"]);
-      expect(notesOf(row).notes).toEqual([SOURCE_POST_NOTE]);
+      expect(notesOf(row).notes).toEqual([]);
       expect(row.sourceAccount).toBe("@himpunanuji");
       expect(row.originalPostUrl).toBe(post.permalink);
       const audit = await operatorAuditRowsOf(tx, draftId);
@@ -2774,6 +2779,98 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const stored = (await seenRowOf(tx, post.id))?.permalink;
       expect(stored).toContain("%00");
       expect(stored).not.toContain("\u0000");
+    });
+  });
+
+  // A listing of another title, so only its post address ties the read post to it.
+  const inputAtPostLink = (suffix: string, originalPostUrl: string) => {
+    const fields = listingFieldsOf(suffix, { title: `Lomba Lain ${suffix}` });
+    return { ...completeInputOf(fields), originalPostUrl };
+  };
+
+  const publishManualRepostAtPostLink = async (
+    tx: Database,
+    suffix: string,
+    originalPostUrl: string,
+  ): Promise<string> => {
+    // Any account with a confirmed address may post a manual repost.
+    const poster = { userId: await seedStaff(tx), role: "platform_ops" };
+    const input = inputAtPostLink(suffix, originalPostUrl);
+    const draft = await createManualRepostDraft(poster, input, null, tx, NOW);
+    const listing = await publishManualRepost(poster, draft.id, tx, NOW);
+    return listing.id;
+  };
+
+  it("a listing that holds only the post address does not keep the post out", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const post = promoPostOf(suffix);
+      const listingId = await publishManualRepostAtPostLink(tx, suffix, post.permalink!);
+
+      const result = await runPost(tx, post);
+
+      const draftId = recordedDraftIdOf(result);
+      expect(result).toEqual({ kind: "recorded", outcome: "borderline_draft", draftId });
+      const row = await competitionOf(tx, draftId);
+      expect(row.originalPostUrl).toBeNull();
+      expect(row.originalPostUrlKey).toBeNull();
+      expect(row.possibleDuplicateOfId).toBe(listingId);
+      expect(await readSourcePostLinkOfDraft(draftId)).toBe(post.permalink);
+    });
+  });
+
+  it("a removed listing that holds the post address keeps the post out", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const post = promoPostOf(suffix);
+      const staffId = await seedStaff(tx);
+      const input = inputAtPostLink(suffix, post.permalink!);
+      const draft = await createStaffRepostDraft(staffId, input, tx, NOW);
+      const listing = await publishStaffRepost(staffId, draft.id, tx, NOW);
+      // Planted: the organiser's request is filed through a public route this test does not stage.
+      // While it is open, a staff takedown keeps the listing's links held.
+      await tx.insert(schema.repostTakedownRequests).values({
+        competitionId: listing.id,
+        requesterEmail: "penyelenggara@example.test",
+        reason: "Mohon diturunkan",
+        scope: "whole_listing",
+        status: "open",
+      });
+      await takedownRepostAsStaff(staffId, listing.id, "Diturunkan staf", tx, NOW);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBe(listing.id);
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  it("a database error names no post address", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      // Postgres refuses a NUL character in a text value, so the draft's insert fails, and the
+      // refused statement holds the post address.
+      const answer = answerOf(suffix, { lomba: { organizer_name: "Himpunan\u0000Uji" } });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+      const post = promoPostOf(suffix);
+
+      const thrown = await runPost(tx, post).then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+      expect(thrown).toBeInstanceOf(Error);
+      const error = thrown as Error;
+      expect(error.message).toBe(`The reading of Instagram post ${post.id} failed (22021)`);
+      expect(error.cause).toBeUndefined();
+      const everything = `${error.message} ${JSON.stringify(error)}`;
+      expect(everything).not.toContain(post.permalink);
+      expect(everything).not.toContain(repostLinkKey(post.permalink!));
+      expect((await seenRowOf(tx, post.id))?.outcome).toBe("reading_failed");
     });
   });
 

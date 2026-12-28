@@ -988,9 +988,7 @@ describe("the groups of the form", () => {
       sourcePost.getByLabelText(labelWithMarker("Tautan postingan sumber", "opsional")),
     ).toBeTruthy();
     expect(sourcePost.getByLabelText(/^Tanggal postingan diambil/)).toBeTruthy();
-    expect(
-      sourcePost.getByText("Hanya terlihat di halaman ini, tidak di halaman lomba."),
-    ).toBeTruthy();
+    expect(sourcePost.getByText("Tidak ditampilkan di halaman lomba.")).toBeTruthy();
   });
 
   it("names the guidebook file part apart from the guidebook link", () => {
@@ -1012,8 +1010,9 @@ describe("the Isian AI control", () => {
     renderForm();
 
     expect(readButton().getAttribute("data-variant")).toBe("primary");
+    const buttonRow = readButton().closest("span")!;
     expect(
-      screen.getByText(
+      within(buttonRow).getByText(
         "Membaca poster, keterangan postingan, buku panduan, dan situs penyelenggara, lalu mengusulkan isian.",
       ),
     ).toBeTruthy();

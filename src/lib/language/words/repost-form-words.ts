@@ -179,7 +179,7 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       aboutHeading: "Tentang lomba",
       sourceAccountHelp: "Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi.",
       noPublicLinkHelp: "Siaran WhatsApp tidak punya tautan publik.",
-      sourcePostPrivateHelp: "Hanya terlihat di halaman ini, tidak di halaman lomba.",
+      sourcePostPrivateHelp: "Tidak ditampilkan di halaman lomba.",
       organizerHeading: "Penyelenggara",
       sourcePostHeading: "Postingan sumber",
       captionLabel: "Keterangan postingan",
@@ -303,7 +303,7 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       sourceAccountHelp:
         "For WhatsApp, enter the name of the group or channel, not a personal number.",
       noPublicLinkHelp: "A WhatsApp broadcast has no public link.",
-      sourcePostPrivateHelp: "Shown on this page only, not on the competition page.",
+      sourcePostPrivateHelp: "Not shown on the competition page.",
       organizerHeading: "Organizer",
       sourcePostHeading: "Source post",
       captionLabel: "Post caption",

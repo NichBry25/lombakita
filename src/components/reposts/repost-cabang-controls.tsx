@@ -120,7 +120,7 @@ function FeeWaveRow({
   // One compact line: the amount, the end date (the last price holds until registration closes),
   // and the bin beside them.
   return (
-    <div className="fee-wave-row">
+    <div className="fee-wave-row fee-wave-fields">
       <RepostTextField
         errorKey={feeWaveFieldKey(position, wave, "amount")}
         errors={errors}

@@ -171,7 +171,7 @@ function OrganizerPart({
   const { values } = sectionProps;
   const words = useWords(REPOST_FORM_WORDS).fields;
   return (
-    <section className="stack-md" aria-labelledby={ORGANIZER_HEADING_ID}>
+    <section className="stack-md repost-lomba-group" aria-labelledby={ORGANIZER_HEADING_ID}>
       <h3 className="section-title" id={ORGANIZER_HEADING_ID}>
         {words.organizerHeading}
       </h3>
@@ -215,7 +215,7 @@ function SourcePostPart({
   const words = useWords(REPOST_FORM_WORDS).fields;
   const isWhatsApp = values.sourcePlatform === "whatsapp";
   return (
-    <section className="stack-md" aria-labelledby={SOURCE_POST_HEADING_ID}>
+    <section className="stack-md repost-lomba-group" aria-labelledby={SOURCE_POST_HEADING_ID}>
       <h3 className="section-title" id={SOURCE_POST_HEADING_ID}>
         {words.sourcePostHeading}
       </h3>
@@ -240,7 +240,7 @@ function ContactsPart({ values, errors, onChange }: RepostSectionProps) {
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
   const isFull = values.contacts.length >= MAX_REPOST_CONTACTS;
   return (
-    <section className="stack-md" aria-labelledby="repost-contacts-heading">
+    <section className="stack-md repost-lomba-group" aria-labelledby="repost-contacts-heading">
       <div className="section-heading cabang-card-heading">
         <span className="form-label-row">
           <h3 className="section-title" id="repost-contacts-heading">

@@ -1298,6 +1298,43 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
     });
   });
 
+  it("the refusal names no listing when only the post address of a reader listing matched", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const suffix = freshPart();
+      const postAddress = `https://www.instagram.com/p/${suffix}`;
+      const signUpLink = `https://lomba.example/daftar/${suffix}`;
+      const listingId = await createCompleteDraft(tx, {
+        originalPostUrl: postAddress,
+        categories: [completeCabang({ registrationUrl: signUpLink })],
+      });
+      await publishRepost(listingId);
+      // Planted: the Instagram reader makes a draft only from a post it read.
+      await tx
+        .update(schema.competitions)
+        .set({ repostOrigin: "instagram_worker" })
+        .where(eq(schema.competitions.id, listingId));
+      const secondId = (await postDraft({})).body.repost.id as string;
+      const cabangWithSignUpLink = [completeCabang({ registrationUrl: signUpLink })];
+
+      const byPostAddress = await patchRepost(secondId, { originalPostUrl: postAddress });
+      const bySignUpLink = await patchRepost(secondId, { categories: cabangWithSignUpLink });
+      const byBoth = await patchRepost(secondId, {
+        originalPostUrl: postAddress,
+        categories: cabangWithSignUpLink,
+      });
+
+      expect(byPostAddress.status).toBe(409);
+      expect(byPostAddress.body.error.code).toBe("repost_link_exists");
+      expect(byPostAddress.body.error.message).toBe("Lomba ini sudah ada di Lombakita.");
+      expect(byPostAddress.body.error.details.listingPath).toBeUndefined();
+      const listing = await rowOf(tx, listingId);
+      const listingPath = `/competitions/info-lomba/${listing.slug}`;
+      expect(bySignUpLink.body.error.details.listingPath).toBe(listingPath);
+      expect(byBoth.body.error.details.listingPath).toBe(listingPath);
+    });
+  });
+
   it("saves a draft whose link another draft holds", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);

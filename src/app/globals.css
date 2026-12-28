@@ -245,6 +245,8 @@ svg {
 
 .page-heading h1 {
   font-size: var(--text-page-title);
+  /* A browser that does not know `pretty` keeps `wrap`, not the balance of every heading. */
+  text-wrap: wrap;
   text-wrap: pretty;
 }
 
@@ -7253,7 +7255,7 @@ input.form-input[type="file"]::file-selector-button {
   font-weight: 700;
 }
 
-.fee-wave-row .form-label {
+.fee-wave-fields .form-label {
   font-size: var(--text-meta);
   font-weight: 500;
 }
@@ -9053,6 +9055,22 @@ input.form-input[type="file"]::file-selector-button {
   min-inline-size: 0;
 }
 
+/* The tighter gap leaves room for the heading to stay on one line on a phone. */
+.repost-reading-control > .section-heading > .cabang-card-actions {
+  gap: var(--space-2);
+}
+
+/* The groups of the first card stand var(--space-8) under what comes before them: the card's own
+   gap is var(--space-4). */
+.repost-lomba-group {
+  margin-block-start: var(--space-4);
+}
+
+/* A heading row one heading line tall, so the + beside it adds nothing to that space. */
+.repost-lomba-group > .section-heading {
+  block-size: calc(var(--text-bagian) * var(--leading-heading));
+}
+
 .repost-reading-file {
   min-inline-size: 0;
   color: var(--color-ink-soft);
@@ -9101,6 +9119,12 @@ input.form-input[type="file"]::file-selector-button {
 /* A long link in a worker note must wrap inside the card on a phone, not widen the page. */
 .worker-review-card {
   overflow-wrap: anywhere;
+}
+
+/* The link's label starts where the card's heading starts. */
+.worker-review-card .ui-button[data-variant="link"] {
+  border-inline-start-width: var(--space-0);
+  padding-inline-start: var(--space-0);
 }
 
 /* The rows of the worker's notes have no checkbox before them, so they start at the card's edge. */

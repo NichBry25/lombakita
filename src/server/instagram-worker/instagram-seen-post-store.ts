@@ -32,6 +32,15 @@ export const instagramPostLinkOf = (permalink: string | null): string | null => 
   return isInstagramLink ? href : null;
 };
 
+/**
+ * A database failure restated without the failed statement's parameters, the post's link among
+ * them, so none of it goes on to the worker log.
+ */
+export const instagramPostDatabaseError = (part: string, postId: string, error: unknown): Error => {
+  const code = findPostgresDriverError(error)?.code ?? "no code";
+  return new Error(`The ${part} of Instagram post ${postId} failed (${code})`);
+};
+
 // One statement is the claim: a post another run holds, or has finished, comes back with no row.
 export const claimInstagramPost = async (
   db: Database,
@@ -68,10 +77,7 @@ export const claimInstagramPost = async (
       .returning({ postId: instagramSeenPosts.postId });
     return claimed.length > 0;
   } catch (error) {
-    // The caught error carries the statement's parameters, the post's link among them, so none of
-    // it goes on to the worker log.
-    const code = findPostgresDriverError(error)?.code ?? "no code";
-    throw new Error(`The claim of Instagram post ${post.postId} failed (${code})`);
+    throw instagramPostDatabaseError("claim", post.postId, error);
   }
 };
 

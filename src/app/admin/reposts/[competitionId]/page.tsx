@@ -5,7 +5,6 @@ import { LocalDate } from "@/components/ui/local-date";
 import { FromInstagramBadge, WorkerReviewCard } from "@/components/reposts/instagram-worker-review";
 import { RepostForm } from "@/components/reposts/repost-form";
 import { toRepostFormValues } from "@/components/reposts/repost-edit-form-values";
-import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -53,18 +52,10 @@ const takedownRowsOf = async (
   ];
 };
 
-// A draft whose field is empty takes the address from the reader's own record of the post.
+// The review card of a draft whose field is empty links to the reader's own record of the post.
 const readWorkerDraftPostLink = async (
   repost: RepostEditDetail["repost"],
 ): Promise<string | null> => repost.originalPostUrl ?? (await readSourcePostLinkOfDraft(repost.id));
-
-const formValuesWithSourcePostLink = (
-  detail: StaffRepostDetail,
-  sourcePostLink: string | null,
-): RepostFormValues => {
-  const values = toRepostFormValues(detail);
-  return sourcePostLink === null ? values : { ...values, originalPostUrl: sourcePostLink };
-};
 
 const loadDetailOrNotFound = async (competitionId: string): Promise<StaffRepostDetail> => {
   if (!isRepostIdShaped(competitionId)) notFound();
@@ -130,7 +121,7 @@ export default async function EditRepostPage({
           heading={repost.title}
           competitionId={repost.id}
           status={repost.status === "draft" ? "draft" : "published"}
-          initialValues={formValuesWithSourcePostLink(detail, sourcePostLink)}
+          initialValues={toRepostFormValues(detail)}
           initialImages={detail.images}
           apiBasePath={REPOST_API_PATH}
           listHref={LIST_HREF}

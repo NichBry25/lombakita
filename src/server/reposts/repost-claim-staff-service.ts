@@ -99,10 +99,9 @@ const MANUAL_REPOST_MARK = "Sumber dan situs ditulis pengunggah";
 
 const STAFF_CHECK_LINES = {
   instagramBio:
-    "Pastikan sendiri lewat pencarian bahwa akun sumber milik penyelenggara, lalu buka unggahan asli dan bio akun itu.",
-  staffCheckOnManualRepost:
+    "Pastikan sendiri lewat pencarian bahwa akun sumber milik penyelenggara, lalu buka bio akun itu.",
+  contactThroughOwnChannel:
     "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing.",
-  staffCheckOnStaffRepost: "Hubungi penyelenggara lewat kanal yang ditunjukkan unggahan asli.",
 } as const;
 
 type ClaimRow = typeof repostClaims.$inferSelect;
@@ -837,11 +836,10 @@ const readSourceChangeTimesAfterPublish = async (
   return new Map(rows.map((row) => [row.competitionId, row.changedAt]));
 };
 
-const staffCheckLineOf = (method: ClaimMethod, channel: RepostChannel): string | null => {
+const staffCheckLineOf = (method: ClaimMethod): string | null => {
   if (method === "instagram_bio") return STAFF_CHECK_LINES.instagramBio;
   if (method === "organization_email") return null;
-  if (channel === "manual_repost") return STAFF_CHECK_LINES.staffCheckOnManualRepost;
-  return STAFF_CHECK_LINES.staffCheckOnStaffRepost;
+  return STAFF_CHECK_LINES.contactThroughOwnChannel;
 };
 
 const toClaimQueueItem = async (
@@ -878,7 +876,7 @@ const toClaimQueueItem = async (
     },
     manualRepostMark: row.channel === "manual_repost" ? MANUAL_REPOST_MARK : null,
     sourceChangedAfterPublishAt: sourceChangeTimes.get(row.competitionId) ?? null,
-    staffCheck: staffCheckLineOf(row.method, row.channel),
+    staffCheck: staffCheckLineOf(row.method),
     approvedClaim: isDisputed ? (approvedClaims.get(row.competitionId) ?? null) : null,
     overturnContent: isDisputed ? await loadRepostContent(tx, row.competitionId) : null,
   };
