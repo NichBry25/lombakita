@@ -8,7 +8,6 @@ import { LocalDate } from "@/components/ui/local-date";
 import { type ModalOutcome, useModal, useToast } from "@/components/ui/primitives";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { CONNECTED_APP_WORDS } from "@/lib/language/words/connected-app-words";
-import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import type { ConnectedApp } from "@/server/connected-apps/connected-app-list-service";
 
@@ -23,7 +22,6 @@ export function ConnectedAppsList({ apps, expectedUserId }: ConnectedAppsListPro
   const { addToast } = useToast();
   const language = useLanguage();
   const words = useWords(CONNECTED_APP_WORDS);
-  const { requestNotSent } = useWords(SHARED_REFUSAL_WORDS);
 
   const disconnect = async (appKey: string): Promise<ModalOutcome> => {
     const response = await sessionFetch(expectedUserId, `/api/v1/me/connected-apps/${appKey}`, {
@@ -31,7 +29,8 @@ export function ConnectedAppsList({ apps, expectedUserId }: ConnectedAppsListPro
     });
     if (!response.ok) {
       const code = await readErrorCode(response);
-      return { ok: false, message: errorMessageFor(code, {}, requestNotSent, language) };
+      const message = errorMessageFor(code, {}, words.list.notDisconnected, language);
+      return { ok: false, message };
     }
 
     addToast({ type: "success", message: words.list.disconnectedToast });

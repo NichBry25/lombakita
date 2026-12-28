@@ -185,7 +185,7 @@ describe.skipIf(skipWithoutDatabase)("the list of an account's apps", () => {
       "a suspension",
       async (tx: Database, userId: string) => changeUser(tx, userId, { suspendedAt: new Date() }),
     ],
-  ])("does not list a connection ended by %s", async (_case, endAccess) => {
+  ])("does not list a connection that has no access after %s", async (_case, endAccess) => {
     await inRollback(async (tx) => {
       const userId = await seedUser(tx, "list_ended", "candidate");
       await connect(userId);

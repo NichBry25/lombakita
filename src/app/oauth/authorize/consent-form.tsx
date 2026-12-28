@@ -51,7 +51,9 @@ export function ConsentForm({
 
   const showRefusal = async (response: Response) => {
     const code = await readErrorCode(response);
-    const message = errorMessageFor(code, {}, words.refusedPress, language);
+    // The shared sentence for forbidden speaks of access to an action, not of the access asked here.
+    const surfaceCopy = { forbidden: words.refusedPress };
+    const message = errorMessageFor(code, surfaceCopy, words.refusedPress, language);
     addToast({ type: "error", message });
   };
 

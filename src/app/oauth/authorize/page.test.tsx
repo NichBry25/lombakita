@@ -110,15 +110,22 @@ beforeEach(() => {
 
 describe("a refused client or redirect address", () => {
   it.each([
-    ["another client", { client_id: "https://evil.example/app" }, "client_id"],
-    ["another redirect address", { redirect_uri: "https://evil.example/cb" }, "redirect_uri"],
-    ["the client given twice", { client_id: [CLIENT.clientId, CLIENT.clientId] }, "client_id"],
+    ["another client", { client_id: "https://evil.example/app" }, "client_id", null],
+    ["another redirect address", { redirect_uri: "https://evil.example/cb" }, "redirect_uri", null],
+    [
+      "the client given twice",
+      { client_id: [CLIENT.clientId, CLIENT.clientId] },
+      "client_id",
+      new URL(CLIENT.clientId).pathname,
+    ],
     [
       "the redirect address given twice",
       { redirect_uri: [CLIENT.redirectUri, CLIENT.redirectUri] },
       "redirect_uri",
+      null,
     ],
-  ])("shows the error page for %s and sends nothing back", async (_case, change, failedCheck) => {
+  ])("shows the error page for %s and sends nothing back", async (_case, change, ...logged) => {
+    const [failedCheck, clientDocument] = logged;
     await renderPage({ ...REQUEST, ...change });
 
     expect(headingText()).toBe("Aplikasi ini tidak dapat dihubungkan");
@@ -133,6 +140,7 @@ describe("a refused client or redirect address", () => {
     expect(logger.warn).toHaveBeenCalledWith("connected_apps.authorize_address_refused", {
       failedCheck,
       host: expect.any(String),
+      clientDocument,
     });
   });
 
@@ -142,7 +150,7 @@ describe("a refused client or redirect address", () => {
     expect(vi.mocked(logger.warn).mock.calls).toEqual([
       [
         "connected_apps.authorize_address_refused",
-        { failedCheck: "client_id", host: "evil.example:8443" },
+        { failedCheck: "client_id", host: "evil.example:8443", clientDocument: null },
       ],
     ]);
   });
@@ -228,6 +236,12 @@ describe("the consent", () => {
       ["melihat password Anda", "mendaftar lomba atau membayar atas nama Anda"],
       "Kebijakan privasi",
       "Tolak",
+      [
+        "Yang dibaca Claude diproses oleh Anthropic. Anda dapat memutuskan hubungan kapan saja " +
+          "di menu akun, Aplikasi terhubung. Kebijakan privasi",
+        "Lanjutkan hanya jika Anda sendiri yang baru menekan Connect di Claude.",
+        "Bukan akun Anda? Ganti akun",
+      ],
     ],
     [
       "en" as const,
@@ -239,10 +253,16 @@ describe("the consent", () => {
       ["see your password", "register for a competition or pay for you"],
       "Privacy policy",
       "Decline",
+      [
+        "What Claude reads is processed by Anthropic. You can disconnect at any time in the " +
+          "account menu, under Connected apps. Privacy policy",
+        "Continue only if you just pressed Connect in Claude yourself.",
+        "Not your account? Switch account",
+      ],
     ],
   ])(
     "reads in %s",
-    async (language, heading, access, can, permission, cannot, limits, privacy, decline) => {
+    async (language, heading, access, can, permission, cannot, limits, privacy, decline, notes) => {
       const { container } = await renderPage(REQUEST, language);
 
       expect(headingText()).toBe(heading);
@@ -255,6 +275,8 @@ describe("the consent", () => {
         "/kebijakan-privasi",
       );
       expect(screen.getByRole("link", { name: decline })).toBeTruthy();
+      const sentences = [...container.querySelectorAll(".consent-note, .consent-switch")];
+      expect(sentences.map((sentence) => sentence.textContent)).toEqual(notes);
     },
   );
 

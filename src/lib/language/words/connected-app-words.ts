@@ -32,6 +32,7 @@ type ConnectedAppWords = {
     disconnectDialogText: string;
     cancelButton: string;
     disconnectedToast: string;
+    notDisconnected: string;
     emptyTitle: string;
     emptyText: string;
     lapseNote: string;
@@ -78,6 +79,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "Claude langsung kehilangan akses. Anda dapat menghubungkannya lagi dari Claude.",
       cancelButton: "Batal",
       disconnectedToast: "Claude sudah diputuskan.",
+      notDisconnected: "Claude belum diputuskan. Coba lagi.",
       emptyTitle: "Belum ada aplikasi yang terhubung",
       emptyText: "Aplikasi yang Anda izinkan memakai akun ini muncul di sini.",
       lapseNote: "Hubungan berakhir sendiri setelah 30 hari tidak dipakai.",
@@ -121,6 +123,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       disconnectDialogText: "Claude loses access at once. You can connect it again from Claude.",
       cancelButton: "Cancel",
       disconnectedToast: "Claude is disconnected.",
+      notDisconnected: "Claude was not disconnected. Try again.",
       emptyTitle: "No connected apps",
       emptyText: "Apps you allow to use this account appear here.",
       lapseNote: "A connection ends by itself after 30 days without use.",

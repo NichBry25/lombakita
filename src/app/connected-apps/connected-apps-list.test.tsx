@@ -142,11 +142,6 @@ describe("disconnecting an app", () => {
       () => Response.json({ error: { code: "session_user_mismatch" } }, { status: 409 }),
       "Sesi telah berubah ke akun lain. Muat ulang halaman dan coba lagi.",
     ],
-    [
-      "a server failure",
-      () => new Response(null, { status: 500 }),
-      "Gagal mengirim permintaan karena gangguan koneksi.",
-    ],
   ])("keeps the dialog open and says why after %s", async (_case, answer, message) => {
     fetchMock.mockResolvedValue(answer());
     renderList([APP]);
@@ -154,6 +149,43 @@ describe("disconnecting an app", () => {
     fireEvent.click(within(openDialog()).getByRole("button", { name: "Putuskan" }));
 
     expect(await within(screen.getByRole("alertdialog")).findByText(message)).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["id" as const, "Putuskan", "Claude belum diputuskan. Coba lagi."],
+    ["en" as const, "Disconnect", "Claude was not disconnected. Try again."],
+  ])("says in %s that the app is still connected", async (language, button, message) => {
+    const answers = [
+      new Response(null, { status: 500 }),
+      Response.json({ error: { code: "temporarily_unavailable" } }, { status: 503 }),
+    ];
+    for (const answer of answers) {
+      fetchMock.mockResolvedValue(answer);
+      const { unmount } = renderList([APP], language);
+      fireEvent.click(screen.getByRole("button", { name: button }));
+      const dialog = screen.getByRole("alertdialog");
+
+      fireEvent.click(within(dialog).getByRole("button", { name: button }));
+
+      expect(await within(dialog).findByText(message)).toBeTruthy();
+      unmount();
+    }
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["id" as const, "Putuskan", "Gagal mengirim permintaan karena gangguan koneksi."],
+    ["en" as const, "Disconnect", "Could not send the request because of a connection problem."],
+  ])("says in %s that a request never got an answer", async (language, button, message) => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    renderList([APP], language);
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    const dialog = screen.getByRole("alertdialog");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: button }));
+
+    expect(await within(dialog).findByText(message)).toBeTruthy();
     expect(refresh).not.toHaveBeenCalled();
   });
 });

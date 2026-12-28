@@ -126,6 +126,20 @@ describe("a refused press", () => {
       429,
       "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
     ],
+    [
+      "id" as const,
+      "Izinkan",
+      "forbidden",
+      403,
+      "Izin belum diberikan. Buka Claude dan tekan Connect lagi.",
+    ],
+    [
+      "en" as const,
+      "Allow",
+      "forbidden",
+      403,
+      "Access was not given. Open Claude and press Connect again.",
+    ],
   ])("says in %s why, for the code %s", async (language, button, code, status, message) => {
     fetchMock.mockResolvedValue(refusal(code, status));
     renderForm(language);
