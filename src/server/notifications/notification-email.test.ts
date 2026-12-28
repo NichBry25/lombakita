@@ -257,6 +257,7 @@ describe("sendPaymentProofSubmittedEmail", () => {
       competitionSlug: "seed-coding-league",
       senderDisplayName: "Sari Melati",
       amount: "Rp 150.000",
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -278,6 +279,7 @@ describe("sendPaymentProofSubmittedEmail", () => {
       competitionSlug: "seed-coding-league",
       senderDisplayName: "Sari Melati",
       amount: "Rp 150.000",
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -306,6 +308,7 @@ describe("sendPaymentOutcomeEmail", () => {
       rejectionReason: extra.rejectionReason ?? null,
       resubmissionAllowed: extra.resubmissionAllowed ?? null,
       amount: "Rp 150.000",
+      language: "id",
     });
 
   it("confirms a verified payment and asks for nothing further", async () => {
@@ -372,6 +375,7 @@ describe("sendPaymentOutcomeEmail", () => {
       resubmissionAllowed: null,
       amount: "Rp 150.000",
       teamMayRegisterAgain: true,
+      language: "id",
     });
 
     const texts = sendEmailMock.mock.calls.map(([mail]) => (mail as { text: string }).text);
@@ -389,6 +393,7 @@ describe("sendPaymentOutcomeEmail", () => {
       resubmissionAllowed: null,
       amount: "Rp 150.000",
       groupLinks: [{ url: "https://discord.gg/ekonomi1", description: null }],
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as { text: string };
@@ -412,6 +417,7 @@ describe("sendPaymentOutcomeEmail", () => {
       resubmissionAllowed: null,
       amount: "Rp 150.000",
       groupLinks: [],
+      language: "id",
     });
 
     const [absent, emptied] = sendEmailMock.mock.calls.map(

@@ -1,0 +1,195 @@
+import { TEAM_MAY_REGISTER_AGAIN_MESSAGE } from "@/lib/finance/registration-cancellation";
+import type { PaymentOutcomePayload } from "@/server/async/contracts";
+import type { WordsByLanguage } from "../words";
+import { SERVICE_FEE_WORDS } from "./service-fee-words";
+
+// The notices and emails about a proof of transfer, the outcome of a payment and a change of the
+// service fee. An inbox title and the subject of its email read one entry.
+type PaymentNoticeWords = {
+  proofSubmitted: {
+    title: (competitionTitle: string) => string;
+    // The platform never sees the money, so no sentence says that it arrived. Each one says what the
+    // sender claims and asks the organizer, whose account statement alone can settle it.
+    inboxBody: (senderName: string, amount: string) => string;
+    emailOpening: (senderName: string, amount: string, competitionTitle: string) => string;
+    emailCompareStatement: string;
+    emailReviewLine: (address: string) => string;
+  };
+  outcomeTitles: Record<PaymentOutcomePayload["outcome"], (competitionTitle: string) => string>;
+  verified: {
+    inboxBody: (amount: string) => string;
+    emailOpening: (amount: string, competitionTitle: string) => string;
+    emailNothingToDo: string;
+  };
+  rejected: {
+    inboxOpening: string;
+    emailOpening: (competitionTitle: string) => string;
+    uploadNewProof: string;
+    inboxNoNewProof: string;
+    emailNoNewProof: string;
+  };
+  // A void is the act of Lombakita staff and not of the organizer. Both are said, so that the payer
+  // does not dispute it with the organizer, who decided nothing.
+  voided: {
+    inboxOpening: string;
+    emailOpening: (competitionTitle: string) => string;
+    // Unconditional, because a payer may always send a new proof after a void, also one whom the
+    // organizer had barred.
+    sendNewProof: string;
+  };
+  // An expiry has no actor: nobody rejected the payer. The deadline is named as the cause and the
+  // organizer is denied, or the payer would appeal to someone who made no decision.
+  expired: {
+    inboxBody: string;
+    emailOpening: (competitionTitle: string) => string;
+    emailNobodyDecided: string;
+  };
+  teamMayRegisterAgain: string;
+  feeChange: {
+    scheduledTitle: (start: string) => string;
+    currentTerms: (terms: string) => string;
+    newTerms: (terms: string) => string;
+    approveBefore: (start: string) => string;
+    approvalScope: (institutionName: string) => string;
+    affectedCompetitions: (competitionTitles: readonly string[]) => string;
+    approveLinkLine: (competitionTitle: string, address: string) => string;
+    canceledTitle: string;
+    canceledBody: (start: string) => string;
+    feeStays: (terms: string) => string;
+    institutionPageLine: (address: string) => string;
+  };
+};
+
+export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
+  id: {
+    proofSubmitted: {
+      title: (competitionTitle) => `Bukti transfer baru untuk ${competitionTitle}`,
+      inboxBody: (senderName, amount) =>
+        `${senderName} mengirim bukti transfer sebesar ${amount}. Tinjau dan beri keputusan.`,
+      emailOpening: (senderName, amount, competitionTitle) =>
+        `${senderName} mengirim bukti transfer sebesar ${amount} untuk ${competitionTitle}.`,
+      emailCompareStatement:
+        "Cocokkan dengan mutasi rekening lembaga Anda sebelum memberi keputusan. Dana peserta masuk langsung ke rekening Anda, bukan ke Lombakita.",
+      emailReviewLine: (address) => `Tinjau di ${address}.`,
+    },
+    outcomeTitles: {
+      verified: (competitionTitle) => `Pembayaran diverifikasi untuk ${competitionTitle}`,
+      rejected: (competitionTitle) => `Bukti transfer ditolak untuk ${competitionTitle}`,
+      voided: (competitionTitle) => `Bukti transfer dibatalkan untuk ${competitionTitle}`,
+      expired: (competitionTitle) => `Pendaftaran dibatalkan otomatis untuk ${competitionTitle}`,
+    },
+    verified: {
+      inboxBody: (amount) =>
+        `Penyelenggara telah memverifikasi pembayaran sebesar ${amount}. Pendaftaran Anda aktif.`,
+      emailOpening: (amount, competitionTitle) =>
+        `Penyelenggara telah memverifikasi pembayaran sebesar ${amount} untuk ${competitionTitle}.`,
+      emailNothingToDo: "Pendaftaran Anda aktif. Tidak ada tindakan lain yang diperlukan.",
+    },
+    rejected: {
+      inboxOpening: "Penyelenggara menolak bukti transfer Anda.",
+      emailOpening: (competitionTitle) =>
+        `Bukti transfer Anda untuk ${competitionTitle} ditolak oleh penyelenggara.`,
+      uploadNewProof: "Unggah bukti transfer yang baru sebelum batas waktu pembayaran.",
+      inboxNoNewProof:
+        "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu.",
+      emailNoNewProof:
+        "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+    },
+    voided: {
+      inboxOpening: "Tim Lombakita membatalkan bukti transfer Anda, bukan penyelenggara.",
+      emailOpening: (competitionTitle) =>
+        `Tim Lombakita membatalkan bukti transfer Anda untuk ${competitionTitle}. Pembatalan ini bukan keputusan penyelenggara.`,
+      sendNewProof: "Anda dapat mengirim bukti transfer baru sebelum batas waktu pembayaran.",
+    },
+    expired: {
+      inboxBody:
+        "Batas waktu pembayaran telah lewat, sehingga pendaftaran Anda dibatalkan secara otomatis. Ini bukan keputusan penyelenggara. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
+      emailOpening: (competitionTitle) =>
+        `Batas waktu pembayaran untuk ${competitionTitle} telah lewat, sehingga pendaftaran Anda dibatalkan secara otomatis.`,
+      emailNobodyDecided:
+        "Pembatalan ini tidak dilakukan oleh penyelenggara dan bukan atas permintaan Anda. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
+    },
+    teamMayRegisterAgain: TEAM_MAY_REGISTER_AGAIN_MESSAGE,
+    feeChange: {
+      scheduledTitle: SERVICE_FEE_WORDS.id.banner.changesFrom,
+      currentTerms: SERVICE_FEE_WORDS.id.banner.currentTerms,
+      newTerms: SERVICE_FEE_WORDS.id.banner.newTerms,
+      approveBefore: SERVICE_FEE_WORDS.id.banner.approveBefore,
+      approvalScope: SERVICE_FEE_WORDS.id.banner.scope,
+      affectedCompetitions: (competitionTitles) =>
+        `Lomba yang terdampak: ${competitionTitles.join(", ")}.`,
+      approveLinkLine: (competitionTitle, address) =>
+        `Buka lomba ${competitionTitle} untuk menyetujui: ${address}`,
+      canceledTitle: "Perubahan biaya layanan Lombakita dibatalkan",
+      canceledBody: (start) => `Biaya baru yang dijadwalkan mulai ${start} tidak jadi berlaku.`,
+      feeStays: (terms) => `Biaya tetap ${terms}.`,
+      institutionPageLine: (address) => `Buka halaman lembaga di ${address}.`,
+    },
+  },
+  en: {
+    proofSubmitted: {
+      title: (competitionTitle) => `New proof of transfer for ${competitionTitle}`,
+      inboxBody: (senderName, amount) =>
+        `${senderName} sent a proof of transfer of ${amount}. Review it and make a decision.`,
+      emailOpening: (senderName, amount, competitionTitle) =>
+        `${senderName} sent a proof of transfer of ${amount} for ${competitionTitle}.`,
+      emailCompareStatement:
+        "Compare it with your institution's account statement before you decide. Participants' money goes straight into your account, not to Lombakita.",
+      emailReviewLine: (address) => `Review it at ${address}.`,
+    },
+    outcomeTitles: {
+      verified: (competitionTitle) => `Payment verified for ${competitionTitle}`,
+      rejected: (competitionTitle) => `Proof of transfer rejected for ${competitionTitle}`,
+      voided: (competitionTitle) => `Proof of transfer canceled for ${competitionTitle}`,
+      expired: (competitionTitle) => `Registration canceled automatically for ${competitionTitle}`,
+    },
+    verified: {
+      inboxBody: (amount) =>
+        `The organizer has verified your payment of ${amount}. Your registration is active.`,
+      emailOpening: (amount, competitionTitle) =>
+        `The organizer has verified the payment of ${amount} for ${competitionTitle}.`,
+      emailNothingToDo: "Your registration is active. You do not need to do anything else.",
+    },
+    rejected: {
+      inboxOpening: "The organizer rejected your proof of transfer.",
+      emailOpening: (competitionTitle) =>
+        `Your proof of transfer for ${competitionTitle} was rejected by the organizer.`,
+      uploadNewProof: "Upload a new proof of transfer before the payment deadline.",
+      inboxNoNewProof: "You cannot send a new proof. Contact the organizer before the deadline.",
+      emailNoNewProof:
+        "You cannot send a new proof. Contact the organizer before the deadline. If it passes, the registration is canceled automatically.",
+    },
+    voided: {
+      inboxOpening: "Lombakita staff canceled your proof of transfer, not the organizer.",
+      emailOpening: (competitionTitle) =>
+        `Lombakita staff canceled your proof of transfer for ${competitionTitle}. This was not a decision by the organizer.`,
+      sendNewProof: "You can send a new proof of transfer before the payment deadline.",
+    },
+    expired: {
+      inboxBody:
+        "The payment deadline has passed, so your registration was canceled automatically. This is not a decision by the organizer. If you already made the transfer, contact the organizer.",
+      emailOpening: (competitionTitle) =>
+        `The payment deadline for ${competitionTitle} has passed, so your registration was canceled automatically.`,
+      emailNobodyDecided:
+        "The organizer did not cancel it, and it was not canceled at your request. If you already made the transfer, contact the organizer.",
+    },
+    teamMayRegisterAgain: "The team can register again while registration is still open.",
+    feeChange: {
+      scheduledTitle: SERVICE_FEE_WORDS.en.banner.changesFrom,
+      currentTerms: SERVICE_FEE_WORDS.en.banner.currentTerms,
+      newTerms: SERVICE_FEE_WORDS.en.banner.newTerms,
+      approveBefore: SERVICE_FEE_WORDS.en.banner.approveBefore,
+      approvalScope: SERVICE_FEE_WORDS.en.banner.scope,
+      affectedCompetitions: (competitionTitles) => {
+        const lead = competitionTitles.length === 1 ? "competition" : "competitions";
+        return `Affected ${lead}: ${competitionTitles.join(", ")}.`;
+      },
+      approveLinkLine: (competitionTitle, address) =>
+        `Open the competition ${competitionTitle} to approve it: ${address}`,
+      canceledTitle: "The change of the Lombakita service fee was canceled",
+      canceledBody: (start) => `The new fee scheduled to start on ${start} will not take effect.`,
+      feeStays: (terms) => `The fee stays ${terms}.`,
+      institutionPageLine: (address) => `Open the institution page at ${address}.`,
+    },
+  },
+};

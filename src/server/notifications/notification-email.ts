@@ -4,7 +4,6 @@ assertServerOnly("server/notifications/notification-email");
 
 import { Resend } from "resend";
 import { asSentence } from "@/lib/finance/payment-display";
-import { TEAM_MAY_REGISTER_AGAIN_MESSAGE } from "@/lib/finance/registration-cancellation";
 import { publicEnv } from "@/config/env";
 import { serverEnv } from "@/config/env.server";
 import { formatWib } from "@/lib/dates/date-format";
@@ -13,6 +12,7 @@ import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
 import { EMAIL_WORDS } from "@/lib/language/words/email-words";
+import { PAYMENT_NOTICE_WORDS } from "@/lib/language/words/payment-notice-words";
 import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { logger } from "@/lib/logger";
 import { resolveEmailDelivery, type EmailDelivery } from "@/server/email/delivery";
@@ -1007,13 +1007,7 @@ export const sendRegistrationDocumentReviewedEmail = async (options: {
   }
 };
 
-/**
- * The organiser's copy of "someone says they paid".
- *
- * Deliberately does not assert that money arrived, because the platform never sees it (DEC-0130).
- * It says what the candidate CLAIMS and asks for a decision, because the organiser's bank
- * statement is the only record that can settle it.
- */
+/** The organiser's copy of "someone says they paid". */
 export const sendPaymentProofSubmittedEmail = async (options: {
   toEmail: string;
   recipientId: string;
@@ -1022,6 +1016,7 @@ export const sendPaymentProofSubmittedEmail = async (options: {
   competitionSlug: string;
   senderDisplayName: string;
   amount: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("payment_proof_submitted", options.toEmail);
 
@@ -1035,17 +1030,19 @@ export const sendPaymentProofSubmittedEmail = async (options: {
     `${resolveBaseUrl()}/institution/${encodeURIComponent(options.institutionSlug)}` +
     `/competitions/${encodeURIComponent(options.competitionSlug)}/payments`;
 
+  const words = wordsIn(PAYMENT_NOTICE_WORDS, options.language).proofSubmitted;
+
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
-    subject: `Bukti transfer baru untuk ${options.competitionTitle}`,
+    subject: words.title(options.competitionTitle),
     text: [
-      `${options.senderDisplayName} mengirim bukti transfer sebesar ${options.amount} untuk ${options.competitionTitle}.`,
+      words.emailOpening(options.senderDisplayName, options.amount, options.competitionTitle),
       "",
-      "Cocokkan dengan mutasi rekening lembaga Anda sebelum memberi keputusan. Dana peserta masuk langsung ke rekening Anda, bukan ke Lombakita.",
+      words.emailCompareStatement,
       "",
-      `Tinjau di ${reviewQueueUrl}.`,
+      words.emailReviewLine(reviewQueueUrl),
     ].join("\n"),
   });
 
@@ -1055,14 +1052,6 @@ export const sendPaymentProofSubmittedEmail = async (options: {
 };
 
 type PaymentOutcomeKind = "verified" | "rejected" | "expired" | "voided";
-
-/** One line per outcome. Separate from the body so the four arms are read once, not twice. */
-const paymentOutcomeSubject = (outcome: PaymentOutcomeKind, competitionTitle: string): string => {
-  if (outcome === "verified") return `Pembayaran diverifikasi untuk ${competitionTitle}`;
-  if (outcome === "rejected") return `Bukti transfer ditolak untuk ${competitionTitle}`;
-  if (outcome === "voided") return `Bukti transfer dibatalkan untuk ${competitionTitle}`;
-  return `Pendaftaran dibatalkan otomatis untuk ${competitionTitle}`;
-};
 
 /**
  * The body lines for one outcome.
@@ -1078,61 +1067,52 @@ const paymentOutcomeBody = (options: {
   resubmissionAllowed: boolean | null;
   amount: string;
   teamMayRegisterAgain?: boolean;
+  language: AppLanguage;
 }): string[] => {
+  const words = wordsIn(PAYMENT_NOTICE_WORDS, options.language);
+  const { reasonLine } = wordsIn(EMAIL_WORDS, options.language);
   const reasonLines = options.rejectionReason
-    ? ["", `Alasan: ${asSentence(options.rejectionReason)}`]
+    ? ["", reasonLine(asSentence(options.rejectionReason))]
     : [];
 
   if (options.outcome === "verified") {
     return [
-      `Penyelenggara telah memverifikasi pembayaran sebesar ${options.amount} untuk ${options.competitionTitle}.`,
+      words.verified.emailOpening(options.amount, options.competitionTitle),
       "",
-      "Pendaftaran Anda aktif. Tidak ada tindakan lain yang diperlukan.",
+      words.verified.emailNothingToDo,
     ];
   }
 
   if (options.outcome === "rejected") {
     return [
-      `Bukti transfer Anda untuk ${options.competitionTitle} ditolak oleh penyelenggara.`,
+      words.rejected.emailOpening(options.competitionTitle),
       ...reasonLines,
       "",
       options.resubmissionAllowed === false
-        ? "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu. Jika terlewat, pendaftaran dibatalkan secara otomatis."
-        : "Unggah bukti transfer yang baru sebelum batas waktu pembayaran.",
+        ? words.rejected.emailNoNewProof
+        : words.rejected.uploadNewProof,
     ];
   }
 
   if (options.outcome === "voided") {
-    // Lombakita is named as the actor and the organiser is explicitly excluded. Resubmission is
-    // stated unconditionally because the voided arm of the reopen CAS bypasses the organiser's bar.
     return [
-      `Tim Lombakita membatalkan bukti transfer Anda untuk ${options.competitionTitle}. Pembatalan ini bukan keputusan penyelenggara.`,
+      words.voided.emailOpening(options.competitionTitle),
       ...reasonLines,
       "",
-      "Anda dapat mengirim bukti transfer baru sebelum batas waktu pembayaran.",
+      words.voided.sendNewProof,
     ];
   }
 
-  // No actor. The sentence names the deadline as the cause and says outright that nobody decided
-  // this, so the recipient does not go looking for someone to appeal to.
-  const registerAgainLines = options.teamMayRegisterAgain
-    ? ["", TEAM_MAY_REGISTER_AGAIN_MESSAGE]
-    : [];
+  const registerAgainLines = options.teamMayRegisterAgain ? ["", words.teamMayRegisterAgain] : [];
   return [
-    `Batas waktu pembayaran untuk ${options.competitionTitle} telah lewat, sehingga pendaftaran Anda dibatalkan secara otomatis.`,
+    words.expired.emailOpening(options.competitionTitle),
     "",
-    "Pembatalan ini tidak dilakukan oleh penyelenggara dan bukan atas permintaan Anda. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
+    words.expired.emailNobodyDecided,
     ...registerAgainLines,
   ];
 };
 
-/**
- * What became of the money, to a member of the payment group.
- *
- * THE EXPIRED ARM HAS NO AUTHOR AND MUST NOT SOUND LIKE IT DOES. Nobody rejected this candidate;
- * a deadline passed. Wording it as a decision would have them contact an organiser to appeal
- * something no organiser did.
- */
+/** What became of the money, to a member of the payment group. */
 export const sendPaymentOutcomeEmail = async (options: {
   toEmail: string;
   recipientId: string;
@@ -1143,6 +1123,7 @@ export const sendPaymentOutcomeEmail = async (options: {
   amount: string;
   groupLinks?: readonly GroupLink[];
   teamMayRegisterAgain?: boolean;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("payment_outcome", options.toEmail);
 
@@ -1152,8 +1133,12 @@ export const sendPaymentOutcomeEmail = async (options: {
 
   const { apiKey, from } = delivery;
 
-  const subject = paymentOutcomeSubject(options.outcome, options.competitionTitle);
+  const words = wordsIn(PAYMENT_NOTICE_WORDS, options.language);
+  const subject = words.outcomeTitles[options.outcome](options.competitionTitle);
   const body = paymentOutcomeBody(options);
+  const registrationsLine = wordsIn(EMAIL_WORDS, options.language).openRegistrationsLine(
+    resolveRegistrationsUrl(),
+  );
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
@@ -1162,9 +1147,9 @@ export const sendPaymentOutcomeEmail = async (options: {
     subject,
     text: [
       ...body,
-      ...groupLinkLines(options.groupLinks, "id"),
+      ...groupLinkLines(options.groupLinks, options.language),
       "",
-      `Buka pendaftaran Anda di ${resolveBaseUrl()}/candidate-dashboard/registrations.`,
+      registrationsLine,
     ].join("\n"),
   });
 

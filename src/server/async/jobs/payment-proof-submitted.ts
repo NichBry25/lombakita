@@ -7,6 +7,9 @@ import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { PAYMENT_NOTICE_WORDS } from "@/lib/language/words/payment-notice-words";
 import { ASYNC_JOB_NAMES, type PaymentProofSubmittedPayload } from "@/server/async/contracts";
 import { listInstitutionAdminUserIds } from "@/server/institution-members/member-service";
 import { sendPaymentProofSubmittedEmail } from "@/server/notifications/notification-email";
@@ -34,6 +37,17 @@ const readSenderDisplayName = (data: PaymentProofSubmittedJob["data"]): string =
 // A job queued before owedAmount existed carries the amount as grossAmount alone.
 const readOwedAmount = (data: { owedAmount: number } | { grossAmount: number }): number =>
   "owedAmount" in data ? data.owedAmount : data.grossAmount;
+
+export const wordProofSubmittedNotice = (
+  proof: { senderDisplayName: string; competitionTitle: string; amount: string },
+  language: AppLanguage,
+): { title: string; body: string } => {
+  const words = wordsIn(PAYMENT_NOTICE_WORDS, language).proofSubmitted;
+  return {
+    title: words.title(proof.competitionTitle),
+    body: words.inboxBody(proof.senderDisplayName, proof.amount),
+  };
+};
 
 /**
  * Tells the organiser a bukti transfer is waiting for them.
@@ -65,23 +79,27 @@ export const processPaymentProofSubmittedJob = async (
     return;
   }
 
-  const recipients = await db
+  const recipientRows = await db
     .select({ id: users.id, email: users.email })
     .from(users)
     .where(inArray(users.id, recipientIds));
-
-  const amount = formatRupiah(readOwedAmount(job.data), job.data.currency);
-  const title = `Bukti transfer baru untuk ${competitionTitle}`;
-  const body = `${senderDisplayName} mengirim bukti transfer sebesar ${amount}. Tinjau dan beri keputusan.`;
+  const recipientLanguage: AppLanguage = "id";
+  const recipients = recipientRows.map((row) => ({ ...row, language: recipientLanguage }));
+  const owedAmount = readOwedAmount(job.data);
 
   for (const recipient of recipients) {
+    const amount = formatRupiah(owedAmount, job.data.currency, recipient.language);
+    const notice = wordProofSubmittedNotice(
+      { senderDisplayName, competitionTitle, amount },
+      recipient.language,
+    );
     await writeInboxNotificationSafely(
       db,
       {
         userId: recipient.id,
         type: NOTIFICATION_TYPES.paymentProofSubmitted,
-        title,
-        body,
+        title: notice.title,
+        body: notice.body,
       },
       { event: "payment.proof.submitted", jobId: job.id ?? undefined },
     );
@@ -90,6 +108,7 @@ export const processPaymentProofSubmittedJob = async (
   // Email failures throw so BullMQ retries. The inbox rows above are written first and written
   // safely, so a retry re-sends mail without duplicating inbox entries the recipient has read.
   for (const recipient of recipients) {
+    const amount = formatRupiah(owedAmount, job.data.currency, recipient.language);
     try {
       await sendPaymentProofSubmittedEmail({
         toEmail: recipient.email,
@@ -99,6 +118,7 @@ export const processPaymentProofSubmittedJob = async (
         competitionSlug: job.data.competitionSlug,
         senderDisplayName,
         amount,
+        language: recipient.language,
       });
     } catch (error) {
       logger.error("notification.failed", {
