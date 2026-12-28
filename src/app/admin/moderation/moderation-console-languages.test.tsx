@@ -1348,55 +1348,72 @@ describe("a refusal that any route can send, on the moderation page", () => {
 describe("what a deletion wrote, on the moderation page", () => {
   const SUSPENDED_AT = "2027-01-02T00:00:00.000Z";
 
-  it.each([
-    [
-      "id",
-      "Akun dihapus",
-      "Alasan penangguhan: Akun dihapus atas permintaan pemilik",
-      "— Akun dihapus ·",
-    ],
-    [
-      "en",
-      "Deleted account",
-      "Reason for the suspension: Account deleted at the request of its owner",
-      "— Deleted account ·",
-    ],
-  ] as const)("shows a deleted account in %s", async (language, name, reasonLine, authorLead) => {
-    answers.notesRead = () => json({ notes: [{ ...noteFixture, createdByName: "Akun dihapus" }] });
-
-    await showAccount(language, {
+  const showDeletedAccount = (language: AppLanguage) =>
+    showAccount(language, {
       name: "Akun dihapus",
       suspendedAt: SUSPENDED_AT,
       suspensionReason: "Akun dihapus atas permintaan pemilik",
     });
 
+  const answerDeletedInstitution = () => {
+    const institution = institutionFixture({
+      name: "Institusi dihapus",
+      suspendedAt: SUSPENDED_AT,
+      suspensionReason: "Pemilik akun meminta penghapusan data",
+    });
+    answers.institutionLookup = () => json({ institution });
+  };
+
+  it.each([
+    ["id", "Akun dihapus"],
+    ["en", "Deleted account"],
+  ] as const)("heads a deleted account in %s", async (language, name) => {
+    await showDeletedAccount(language);
+
     expect(screen.getByRole("heading", { level: 2, name })).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Alasan penangguhan: Akun dihapus atas permintaan pemilik"],
+    ["en", "Reason for the suspension: Account deleted at the request of its owner"],
+  ] as const)("gives the reason of a deleted account in %s", async (language, reasonLine) => {
+    await showDeletedAccount(language);
+
     expect(screen.getByText(reasonLine)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "— Akun dihapus ·"],
+    ["en", "— Deleted account ·"],
+  ] as const)("signs a note of a deleted account in %s", async (language, authorLead) => {
+    answers.notesRead = () => json({ notes: [{ ...noteFixture, createdByName: "Akun dihapus" }] });
+
+    await showAccount(language);
+
     const note = await noteList();
     expect(note.textContent).toContain(authorLead);
   });
 
   it.each([
-    ["id", "Institusi dihapus", "Alasan penangguhan: Pemilik akun meminta penghapusan data"],
-    [
-      "en",
-      "Deleted institution",
-      "Reason for the suspension: The account owner asked for the data to be deleted",
-    ],
-  ] as const)("shows a deleted institution in %s", async (language, name, reasonLine) => {
-    answers.institutionLookup = () =>
-      json({
-        institution: institutionFixture({
-          name: "Institusi dihapus",
-          suspendedAt: SUSPENDED_AT,
-          suspensionReason: "Pemilik akun meminta penghapusan data",
-        }),
-      });
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("heads a deleted institution in %s", async (language, name) => {
+    answerDeletedInstitution();
 
     showConsole(language, institutionProps);
 
     expect(await screen.findByRole("heading", { level: 2, name })).toBeTruthy();
-    expect(screen.getByText(reasonLine)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Alasan penangguhan: Pemilik akun meminta penghapusan data"],
+    ["en", "Reason for the suspension: The account owner asked for the data to be deleted"],
+  ] as const)("gives the reason of a deleted institution in %s", async (language, reasonLine) => {
+    answerDeletedInstitution();
+
+    showConsole(language, institutionProps);
+
+    expect(await screen.findByText(reasonLine)).toBeTruthy();
   });
 
   it.each([

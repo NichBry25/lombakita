@@ -904,70 +904,89 @@ describe("every refusal in both languages", () => {
 });
 
 describe("what a deletion wrote, on the queue of checkmarks", () => {
+  const showDeletedCards = (language: AppLanguage) =>
+    showQueue(language, {
+      requests: [
+        requestFixture({
+          institutionDisplayName: "Institusi dihapus",
+          instagramUrl: "[dihapus]",
+        }),
+      ],
+      nameChecks: [nameCheckFixture({ institutionDisplayName: "Institusi dihapus" })],
+      runningProofs: [proofFixture({ institutionDisplayName: "Institusi dihapus" })],
+    });
+
   it.each([
-    [
-      "id",
-      "Institusi dihapus",
-      "[dihapus]",
-      "Buka profil Instagram Institusi dihapus",
-      "Salin tautan halaman Institusi dihapus",
-    ],
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("heads the three cards by the shown name in %s", async (language, name) => {
+    await showDeletedCards(language);
+
+    expect(screen.getAllByRole("heading", { level: 2, name })).toHaveLength(3);
+  });
+
+  it.each([
+    ["id", "[dihapus]"],
+    ["en", "[deleted]"],
+  ] as const)("shows the replaced Instagram address in %s", async (language, replacedText) => {
+    await showDeletedCards(language);
+
+    expect(screen.getByText(replacedText).getAttribute("title")).toBe(replacedText);
+  });
+
+  it.each([
+    ["id", "Buka profil Instagram Institusi dihapus", "Salin tautan halaman Institusi dihapus"],
     [
       "en",
-      "Deleted institution",
-      "[deleted]",
       "Open the Instagram profile of Deleted institution",
       "Copy the page link of Deleted institution",
     ],
   ] as const)(
-    "shows the deleted institution and the replaced address on the cards in %s",
-    async (language, name, replacedText, openName, copyName) => {
-      await showQueue(language, {
-        requests: [
-          requestFixture({
-            institutionDisplayName: "Institusi dihapus",
-            instagramUrl: "[dihapus]",
-          }),
-        ],
-        nameChecks: [nameCheckFixture({ institutionDisplayName: "Institusi dihapus" })],
-        runningProofs: [proofFixture({ institutionDisplayName: "Institusi dihapus" })],
-      });
+    "names the institution on the Instagram controls in %s",
+    async (language, openName, copyName) => {
+      await showDeletedCards(language);
 
-      expect(screen.getAllByRole("heading", { level: 2, name })).toHaveLength(3);
-      expect(screen.getByText(replacedText).getAttribute("title")).toBe(replacedText);
       expect(screen.getByRole("link", { name: openName }).getAttribute("href")).toBe("[dihapus]");
       expect(screen.getByRole("button", { name: copyName })).toBeTruthy();
     },
   );
 
+  const openDeletedReview = async (language: AppLanguage) => {
+    const replacedDocument = {
+      id: "doc_1",
+      documentType: "[dihapus]",
+      r2Key: "doc_1",
+      originalFileName: "[dihapus]",
+      fileSizeBytes: 10,
+      contentType: "[dihapus]",
+    };
+    const detail = {
+      ...detailOf("campus_organization", []),
+      institutionDisplayName: "Institusi dihapus",
+      documents: [replacedDocument],
+    };
+    detailAnswer = () => json({ submission: detail });
+    await showQueue(language, { requests: [requestFixture()] });
+    return openReview(language);
+  };
+
   it.each([
-    ["id", "Institusi dihapus", "[dihapus]"],
-    ["en", "Deleted institution", "[deleted]"],
-  ] as const)(
-    "shows them in the review of a request in %s",
-    async (language, name, replacedText) => {
-      const replacedDocument = {
-        id: "doc_1",
-        documentType: "[dihapus]",
-        r2Key: "doc_1",
-        originalFileName: "[dihapus]",
-        fileSizeBytes: 10,
-        contentType: "[dihapus]",
-      };
-      const detail = {
-        ...detailOf("campus_organization", []),
-        institutionDisplayName: "Institusi dihapus",
-        documents: [replacedDocument],
-      };
-      detailAnswer = () => json({ submission: detail });
-      await showQueue(language, { requests: [requestFixture()] });
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("names the institution in the review in %s", async (language, name) => {
+    const dialog = await openDeletedReview(language);
 
-      const dialog = await openReview(language);
+    expect(dialog.querySelector(".muted-copy strong")?.textContent).toBe(name);
+  });
 
-      expect(dialog.querySelector(".muted-copy strong")?.textContent).toBe(name);
-      expect(textsOf("tbody td", dialog)).toEqual([replacedText, replacedText, replacedText]);
-    },
-  );
+  it.each([
+    ["id", "[dihapus]"],
+    ["en", "[deleted]"],
+  ] as const)("reads the replaced document in the review in %s", async (language, replacedText) => {
+    const dialog = await openDeletedReview(language);
+
+    expect(textsOf("tbody td", dialog)).toEqual([replacedText, replacedText, replacedText]);
+  });
 
   it.each([
     ["id", "Cabut centang", "Cabut centang Institusi dihapus?"],

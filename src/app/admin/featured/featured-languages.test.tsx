@@ -254,13 +254,28 @@ describe("every refusal in both languages", () => {
 });
 
 describe("a deleted institution on the featured competitions page", () => {
-  it.each([
-    ["id", "Institusi dihapus"],
-    ["en", "Deleted institution"],
-  ] as const)("is named in its cell and found by that name in %s", async (language, shownName) => {
+  const showWithDeletedInstitution = async (language: "id" | "en") => {
     databaseRows.push(rowOf("c1", "Olimpiade", "Institusi dihapus"));
     databaseRows.push(rowOf("c2", "Lomba Esai", "Juara Dua"));
     await showPageIn(language);
+  };
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("is named in its cell in %s", async (language, shownName) => {
+    await showWithDeletedInstitution(language);
+
+    const rows = screen.getAllByRole("row").slice(1);
+
+    expect(rows[0]?.textContent).toContain(shownName);
+  });
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("is found by the shown name in %s", async (language, shownName) => {
+    await showWithDeletedInstitution(language);
     const field = screen.getByRole("combobox");
 
     fireEvent.change(field, { target: { value: shownName } });

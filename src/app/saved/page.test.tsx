@@ -359,26 +359,38 @@ describe("a deleted institution among the organizers of the saved list", () => {
     vi.clearAllMocks();
   });
 
+  const showSearchField = async (language: "id" | "en"): Promise<HTMLInputElement> => {
+    const { SavedControls } =
+      await vi.importActual<typeof import("./saved-controls")>("./saved-controls");
+    render(
+      <LanguageProvider language={language}>
+        <SavedControls
+          filters={{ q: "Institusi dihapus", status: "", pageSize: 20, defaultPageSize: 20 }}
+          names={{ titles: [], organizers: ["Institusi dihapus"] }}
+          matchCount={1}
+        />
+      </LanguageProvider>,
+    );
+    const searchForm = screen.getByRole("search");
+    return within(searchForm).getByRole("combobox") as HTMLInputElement;
+  };
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("fills the search field by the shown name in %s", async (language, shownName) => {
+    const field = await showSearchField(language);
+
+    expect(field.value).toBe(shownName);
+  });
+
   it.each([
     ["id", "Institusi dihapus"],
     ["en", "Deleted institution"],
   ] as const)(
     "is suggested by the shown name and searched by the stored one in %s",
     async (language, shownName) => {
-      const { SavedControls } =
-        await vi.importActual<typeof import("./saved-controls")>("./saved-controls");
-      render(
-        <LanguageProvider language={language}>
-          <SavedControls
-            filters={{ q: "Institusi dihapus", status: "", pageSize: 20, defaultPageSize: 20 }}
-            names={{ titles: [], organizers: ["Institusi dihapus"] }}
-            matchCount={1}
-          />
-        </LanguageProvider>,
-      );
-      const searchForm = screen.getByRole("search");
-      const field = within(searchForm).getByRole("combobox") as HTMLInputElement;
-      expect(field.value).toBe(shownName);
+      const field = await showSearchField(language);
 
       fireEvent.change(field, { target: { value: shownName.slice(0, 6) } });
       const option = screen.getByRole("option", { name: new RegExp(shownName) });

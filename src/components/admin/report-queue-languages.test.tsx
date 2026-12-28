@@ -781,52 +781,61 @@ describe("a refusal that any route can send, on a decision", () => {
 });
 
 describe("what a deletion wrote, on the report queue", () => {
-  it.each([
-    [
-      "id",
-      "Institusi dihapus · 1 laporan",
-      "Institusi dihapus",
-      "Institusi dihapus · Dibekukan otomatis",
-      "[dihapus]",
-    ],
-    [
-      "en",
-      "Deleted institution · 1 report",
-      "Deleted institution",
-      "Deleted institution · Frozen automatically",
-      "[deleted]",
-    ],
-  ] as const)(
-    "shows the deleted institution and the replaced note in %s",
-    async (language, newMeta, plainMeta, fraudMeta, replacedText) => {
-      const institutionDisplayName = "Institusi dihapus";
-      const replaced = report({ note: "[dihapus]" });
-      await showQueue(language, {
-        groups: [
-          groupFixture({ institutionDisplayName, reports: [replaced] }),
-          groupFixture({
-            competitionId: "comp_c",
-            title: "Lomba Tari",
-            institutionDisplayName,
-            reports: [],
-          }),
-        ],
-        frozen: [
-          frozenFixture({
-            institutionDisplayName,
-            frozenWithFraudOf: { competitionId: "comp_z", title: "Lomba Lama" },
-            reports: [report({ id: "rep_3", note: "[dihapus]" })],
-          }),
-        ],
-      });
+  const showDeletedReports = (language: AppLanguage) => {
+    const institutionDisplayName = "Institusi dihapus";
+    const replaced = report({ note: "[dihapus]" });
+    return showQueue(language, {
+      groups: [
+        groupFixture({ institutionDisplayName, reports: [replaced] }),
+        groupFixture({
+          competitionId: "comp_c",
+          title: "Lomba Tari",
+          institutionDisplayName,
+          reports: [],
+        }),
+      ],
+      frozen: [
+        frozenFixture({
+          institutionDisplayName,
+          frozenWithFraudOf: { competitionId: "comp_z", title: "Lomba Lama" },
+          reports: [report({ id: "rep_3", note: "[dihapus]" })],
+        }),
+      ],
+    });
+  };
 
-      const reported = cardOf("Lomba Esai");
-      expect(within(reported).getByText(newMeta)).toBeTruthy();
-      expect(within(reported).getByText(replacedText)).toBeTruthy();
-      expect(within(cardOf("Lomba Tari")).getByText(plainMeta)).toBeTruthy();
-      const frozen = cardOf("Lomba Puisi");
-      expect(within(frozen).getByText(fraudMeta)).toBeTruthy();
-      expect(within(frozen).getByText(replacedText)).toBeTruthy();
-    },
-  );
+  // As [place, card, Indonesian, English].
+  const PLACES = [
+    [
+      "the line of a reported competition",
+      "Lomba Esai",
+      "Institusi dihapus · 1 laporan",
+      "Deleted institution · 1 report",
+    ],
+    [
+      "the line of a competition without a report",
+      "Lomba Tari",
+      "Institusi dihapus",
+      "Deleted institution",
+    ],
+    [
+      "the line of a frozen competition",
+      "Lomba Puisi",
+      "Institusi dihapus · Dibekukan otomatis",
+      "Deleted institution · Frozen automatically",
+    ],
+    ["the note beside a reported competition", "Lomba Esai", "[dihapus]", "[deleted]"],
+    ["the note on a frozen competition", "Lomba Puisi", "[dihapus]", "[deleted]"],
+  ] as const;
+
+  const CASES = PLACES.flatMap(([place, title, indonesian, english]) => [
+    ["id", place, title, indonesian] as const,
+    ["en", place, title, english] as const,
+  ]);
+
+  it.each(CASES)("reads in %s %s", async (language, _place, title, shownText) => {
+    await showDeletedReports(language);
+
+    expect(within(cardOf(title)).getByText(shownText)).toBeTruthy();
+  });
 });

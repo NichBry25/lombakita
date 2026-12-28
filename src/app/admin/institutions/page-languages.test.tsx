@@ -800,39 +800,59 @@ describe("a deleted institution and account on the list of institutions", () => 
     expect(screen.getByRole("dialog", { name: title })).toBeTruthy();
   });
 
+  const answerHistoryByDeletedAccount = () => {
+    const entry = {
+      id: "1",
+      fromStatus: "verified",
+      toStatus: "rejected",
+      reason: null,
+      createdAt: "2026-11-02T03:00:00.000Z",
+      actorUserId: "u1",
+      actorName: "Akun dihapus",
+      actorUsername: null,
+    };
+    auditAnswer = () => json({ entries: [entry] });
+  };
+
+  const openHistory = (menuName: string | RegExp, logName: string) => {
+    fireEvent.click(screen.getByRole("button", { name: menuName }));
+    fireEvent.click(screen.getByRole("menuitem", { name: logName }));
+  };
+
+  it.each([
+    ["id", /^Aksi lainnya untuk /, "Lihat log", "Riwayat status Institusi dihapus"],
+    ["en", /^More actions for /, "View log", "Status history of Deleted institution"],
+  ] as const)("names it over its history in %s", async (language, menuName, logName, tableName) => {
+    answerHistoryByDeletedAccount();
+    await showRows(language, [deletedRow()]);
+
+    openHistory(menuName, logName);
+
+    expect(await screen.findByRole("table", { name: tableName })).toBeTruthy();
+  });
+
   it.each([
     [
       "id",
-      "Aksi lainnya untuk Institusi dihapus",
+      "Aksi lainnya untuk Komunitas Lama",
       "Lihat log",
-      "Riwayat status Institusi dihapus",
+      "Riwayat status Komunitas Lama",
       "Akun dihapus",
     ],
     [
       "en",
-      "More actions for Deleted institution",
+      "More actions for Komunitas Lama",
       "View log",
-      "Status history of Deleted institution",
+      "Status history of Komunitas Lama",
       "Deleted account",
     ],
   ] as const)(
-    "names it and a deleted actor in the history in %s",
+    "names a deleted actor in the history in %s",
     async (language, menuName, logName, tableName, actorName) => {
-      const entry = {
-        id: "1",
-        fromStatus: "verified",
-        toStatus: "rejected",
-        reason: null,
-        createdAt: "2026-11-02T03:00:00.000Z",
-        actorUserId: "u1",
-        actorName: "Akun dihapus",
-        actorUsername: null,
-      };
-      auditAnswer = () => json({ entries: [entry] });
-      await showRows(language, [deletedRow()]);
+      answerHistoryByDeletedAccount();
+      await showRows(language, [rowFixture()]);
 
-      fireEvent.click(screen.getByRole("button", { name: menuName }));
-      fireEvent.click(screen.getByRole("menuitem", { name: logName }));
+      openHistory(menuName, logName);
 
       const history = await screen.findByRole("table", { name: tableName });
       const actorCells = Array.from(history.querySelectorAll("tbody td")).map(
