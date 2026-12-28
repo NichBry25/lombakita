@@ -101,7 +101,7 @@ const STAFF_CHECK_LINES = {
   instagramBio:
     "Pastikan sendiri lewat pencarian bahwa akun sumber milik penyelenggara, lalu buka bio akun itu.",
   contactThroughOwnChannel:
-    "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing.",
+    "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing atau di dokumen klaim.",
 } as const;
 
 type ClaimRow = typeof repostClaims.$inferSelect;

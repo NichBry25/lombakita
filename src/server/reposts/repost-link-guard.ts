@@ -82,7 +82,6 @@ const findLinkHolder = async (
       takenDownAt: competitions.takenDownAt,
       takenDownKind: competitions.takenDownKind,
       claimedAt: competitions.claimedAt,
-      repostOrigin: competitions.repostOrigin,
       institutionSlug: institutions.slug,
     })
     .from(competitions)
@@ -144,12 +143,10 @@ const refusalForHolder = async (
     const reason = await removalReasonOf(tx, holder);
     return new RepostError("repost_link_removed", 409, REMOVED_LINK_MESSAGES[reason], { reason });
   }
-  // The post address of a listing the Instagram reader made is not public, so a write that matched
-  // it and no sign-up link of that listing is not told which listing it is.
-  const isHiddenByPostAddress =
-    holder.repostOrigin === "instagram_worker" &&
-    !(await holdsSignUpLink(tx, holder.id, writeKeys));
-  const isNamed = holder.status === "published" && !isHiddenByPostAddress;
+  // The source post link of a repost is not public, so a write that matched no sign-up link of the
+  // listing is not told which listing it is.
+  const isNamed =
+    holder.status === "published" && (await holdsSignUpLink(tx, holder.id, writeKeys));
   return new RepostError("repost_link_exists", 409, "Lomba ini sudah ada di Lombakita.", {
     ...(isNamed ? { listingPath: `/competitions/${holder.institutionSlug}/${holder.slug}` } : {}),
   });

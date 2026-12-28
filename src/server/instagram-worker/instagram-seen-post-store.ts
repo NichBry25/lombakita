@@ -32,13 +32,28 @@ export const instagramPostLinkOf = (permalink: string | null): string | null => 
   return isInstagramLink ? href : null;
 };
 
+const errorCodeOf = (error: unknown): string => findPostgresDriverError(error)?.code ?? "no code";
+
 /**
  * A database failure restated without the failed statement's parameters, the post's link among
  * them, so none of it goes on to the worker log.
  */
 export const instagramPostDatabaseError = (part: string, postId: string, error: unknown): Error => {
-  const code = findPostgresDriverError(error)?.code ?? "no code";
-  return new Error(`The ${part} of Instagram post ${postId} failed (${code})`);
+  const driverError = findPostgresDriverError(error);
+  const constraint = driverError?.constraint_name ?? driverError?.constraint;
+  const code = errorCodeOf(error);
+  const failure = constraint ? `${code}, ${constraint}` : code;
+  return new Error(`The ${part} of Instagram post ${postId} failed (${failure})`);
+};
+
+/** The failure to mark a post as failed, which also names the code of the error being marked. */
+export const instagramPostMarkError = (
+  postId: string,
+  markError: unknown,
+  readingError: unknown,
+): Error => {
+  const { message } = instagramPostDatabaseError("failure mark", postId, markError);
+  return new Error(`${message}, after the reading failed (${errorCodeOf(readingError)})`);
 };
 
 // One statement is the claim: a post another run holds, or has finished, comes back with no row.

@@ -47,6 +47,7 @@ import {
   finishInstagramPost,
   instagramPostDatabaseError,
   instagramPostLinkOf,
+  instagramPostMarkError,
   markInstagramPostReadingFailed,
   releaseInstagramPostClaim,
   type SeenPostFinish,
@@ -445,25 +446,6 @@ const linkKeyOf = (link: string | null | undefined): string | null =>
 const signUpLinkKeysOf = (input: RepostInput): (string | null)[] =>
   (input.categories ?? []).map((cabang) => linkKeyOf(cabang.registrationUrl));
 
-// A held post address alone does not keep a post out, or whoever lists that address first would.
-// The draft is then made without it, as a possible duplicate of the listing that holds it.
-const planWithoutHeldPostLink = async (
-  run: PostRun,
-  plan: DraftPlan,
-  refused: Extract<DraftTry, { kind: "refused" }>,
-): Promise<DraftPlan | null> => {
-  const { error, input } = refused;
-  if (!(error instanceof RepostError) || error.code !== "repost_link_exists") return null;
-  const { db } = run.context;
-  const signUpHolderId = await findRepostLinkHolderId(db, signUpLinkKeysOf(input));
-  if (signUpHolderId !== null) return null;
-  const postHolderId = await findRepostLinkHolderId(db, [linkKeyOf(input.originalPostUrl)]);
-  if (postHolderId === null) return null;
-  const possibleDuplicateOfId = plan.possibleDuplicateOfId ?? postHolderId;
-  return { ...plan, sourcePostLink: null, possibleDuplicateOfId };
-};
-
-// The holder is looked up with the post's own address, which a draft made without it lacks.
 const finishAsLinkDuplicate = async (
   run: PostRun,
   keys: PostKeys,
@@ -574,12 +556,14 @@ const logLeftOutImages = (postId: string, plan: DraftPlan): void => {
   });
 };
 
-const finishWithDraft = async (
+const makeDraftAndFinish = async (
   run: PostRun,
   keys: PostKeys,
   plan: DraftPlan,
-  draft: RepostRow,
 ): Promise<PromoPostResult> => {
+  const attempt = await createWorkerDraft(run, plan);
+  if (attempt.kind === "refused") return endAfterRefusedDraft(run, keys, attempt);
+  const { draft } = attempt;
   logLeftOutImages(run.post.id, plan);
   const missingFields = await attachPromoImages(run, draft, plan.images);
   return finishPost(run, {
@@ -588,20 +572,6 @@ const finishWithDraft = async (
     duplicateOfId: null,
     ...keys,
   });
-};
-
-const makeDraftAndFinish = async (
-  run: PostRun,
-  keys: PostKeys,
-  plan: DraftPlan,
-): Promise<PromoPostResult> => {
-  const attempt = await createWorkerDraft(run, plan);
-  if (attempt.kind === "made") return finishWithDraft(run, keys, plan, attempt.draft);
-  const retryPlan = await planWithoutHeldPostLink(run, plan, attempt);
-  if (retryPlan === null) return endAfterRefusedDraft(run, keys, attempt);
-  const retry = await createWorkerDraft(run, retryPlan);
-  if (retry.kind === "made") return finishWithDraft(run, keys, retryPlan, retry.draft);
-  return endAfterRefusedDraft(run, keys, retry);
 };
 
 type MarkDropReason = Extract<ReturnType<typeof markedImagePositionsOf>, string>;
@@ -688,8 +658,8 @@ const endClaimedPost = async (run: PostRun): Promise<PromoPostResult> => {
 };
 
 // A query error prints the values of its statement. Every other error goes on as it is.
-const withoutStatementValues = (part: string, postId: string, error: unknown): unknown =>
-  error instanceof DrizzleQueryError ? instagramPostDatabaseError(part, postId, error) : error;
+const withoutStatementValues = (postId: string, error: unknown): unknown =>
+  error instanceof DrizzleQueryError ? instagramPostDatabaseError("reading", postId, error) : error;
 
 /**
  * Claims one promo post, reads it in memory, checks it and ends it as a worker draft, a recorded
@@ -714,8 +684,8 @@ export const readAndRecordPromoPost = async (
     try {
       await markReadingFailed(run, true);
     } catch (markError) {
-      throw withoutStatementValues("failure mark", post.id, markError);
+      throw instagramPostMarkError(post.id, markError, error);
     }
-    throw withoutStatementValues("reading", post.id, error);
+    throw withoutStatementValues(post.id, error);
   }
 };

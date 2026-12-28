@@ -99,6 +99,7 @@ import {
 import type { PromoInstagramAccount } from "@/server/instagram-worker/instagram-promo-accounts";
 import {
   claimInstagramPost,
+  instagramPostDatabaseError,
   readSourcePostLinkOfDraft,
 } from "@/server/instagram-worker/instagram-seen-post-store";
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
@@ -2801,7 +2802,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     return listing.id;
   };
 
-  it("a listing that holds only the post address does not keep the post out", async () => {
+  it("a post whose address a live listing holds ends as a duplicate of it", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
@@ -2810,13 +2811,9 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       const result = await runPost(tx, post);
 
-      const draftId = recordedDraftIdOf(result);
-      expect(result).toEqual({ kind: "recorded", outcome: "borderline_draft", draftId });
-      const row = await competitionOf(tx, draftId);
-      expect(row.originalPostUrl).toBeNull();
-      expect(row.originalPostUrlKey).toBeNull();
-      expect(row.possibleDuplicateOfId).toBe(listingId);
-      expect(await readSourcePostLinkOfDraft(draftId)).toBe(post.permalink);
+      expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBe(listingId);
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
     });
   });
 
@@ -2871,6 +2868,55 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(error.message).toBe(`The reading of Instagram post ${post.id} failed (22021)`);
       expect(error.cause).toBeUndefined();
       expect((await seenRowOf(tx, post.id))?.outcome).toBe("reading_failed");
+    });
+  });
+
+  it("a failed failure mark names the code of the first error too", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, { lomba: { organizer_name: "Himpunan\u0000Uji" } });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+      const post = promoPostOf(suffix);
+      // Planted: the count of model calls is full, so the mark that adds this run's call is refused.
+      await tx.insert(schema.instagramSeenPosts).values({
+        postId: post.id,
+        account: "akun_uji",
+        outcome: "reading_failed",
+        attempts: 1,
+        modelCalls: 32767,
+      });
+
+      const thrown = await runPost(tx, post).then(
+        () => null,
+        (error: unknown) => error,
+      );
+
+      expect(thrown).toBeInstanceOf(Error);
+      const error = thrown as Error;
+      expect(error.message).toBe(
+        `The failure mark of Instagram post ${post.id} failed (22003), after the reading failed (22021)`,
+      );
+      expect(`${error.message} ${JSON.stringify(error)}`).not.toContain(post.permalink);
+      expect(error.cause).toBeUndefined();
+    });
+  });
+
+  it("a database error names the constraint that refused the statement", async () => {
+    await inRollback(async (tx) => {
+      const refused = await tx
+        .insert(schema.instagramWorkerCallDays)
+        .values({ wibDate: "2000-01-01", calls: 101 })
+        .then(
+          () => null,
+          (error: unknown) => error,
+        );
+
+      const restated = instagramPostDatabaseError("reading", "123", refused);
+
+      expect(restated.message).toBe(
+        "The reading of Instagram post 123 failed (23514, instagram_worker_call_days_calls_chk)",
+      );
     });
   });
 
