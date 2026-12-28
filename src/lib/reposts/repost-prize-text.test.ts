@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { holdsLinkOrPhoneNumber, withoutLinksAndPhoneNumbers } from "./repost-prize-text";
+import {
+  holdsLinkOrPhoneNumber,
+  isRefusedGuidebookName,
+  withoutLinksAndPhoneNumbers,
+} from "./repost-prize-text";
 
 const EN_DASH = "\u2013";
 const ZERO_WIDTH_SPACE = "\u200B";
@@ -165,5 +169,30 @@ describe("a prize text that holds none", () => {
     const text = "Hadiah\u2026 Rp\uFF15\u00BD juta";
 
     expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+});
+
+describe("a guidebook name", () => {
+  it.each([
+    "Kategori Kat.SD/MI",
+    "Juknis Kel.SMA/SMK",
+    "Juknis.pdf/Panduan",
+    "Juknis 2026/2027",
+    "Panduan S.Pd/M.Pd",
+    "",
+  ])("is allowed as %j, where a dot with a slash is no address", (name) => {
+    expect(isRefusedGuidebookName(name)).toBe(false);
+  });
+
+  it.each([
+    "kampus.ac.id",
+    "Unduh di kampus.ac.id/panduan",
+    "http://lomba",
+    "www.lomba",
+    "Panduan\tresmi",
+    `Panduan${ZERO_WIDTH_SPACE}resmi`,
+    ZERO_WIDTH_SPACE,
+  ])("is refused as %j", (name) => {
+    expect(isRefusedGuidebookName(name)).toBe(true);
   });
 });

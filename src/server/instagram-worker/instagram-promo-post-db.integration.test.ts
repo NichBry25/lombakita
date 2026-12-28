@@ -3255,6 +3255,30 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("takes a text that only says to send a work as no way to write to an account", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const instructions = "Follow @himpunanuji lalu kirim karyamu.";
+      const cabang = cabangOf(suffix, {
+        registration_link: "",
+        registration_ways: "organiser_post",
+        registration_instructions: instructions,
+      });
+      const lomba = { organizer_instagram_handle: "" };
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(suffix, { lomba, cabang: [cabang] })),
+      );
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.registrationInstructions).toBeNull();
+      expect(notesOf(made.row).notes).toEqual([
+        `Cara mendaftar belum jelas. Kata AI: ${instructions}`,
+      ]);
+    });
+  });
+
   it("says that no way to register was found when no way is named", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
