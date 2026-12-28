@@ -5,6 +5,7 @@ import {
   InstitutionInvitationError,
   toInstitutionInvitationErrorResponse,
 } from "@/server/institution-invitations/invitation-core";
+import { assertInstitutionInvitationRequestAllowed } from "@/server/institution-invitations/institution-invitation-rate-limit";
 import {
   createInstitutionInvitation,
   listPendingInvitations,
@@ -35,6 +36,8 @@ export async function POST(
 ): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
+    const limited = await assertInstitutionInvitationRequestAllowed(session.user.id);
+    if (limited) return limited;
     const { institutionSlug } = await context.params;
     const payload = await request.json();
     const result = await createInstitutionInvitation(session.user.id, institutionSlug, payload);
