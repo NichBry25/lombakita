@@ -117,10 +117,10 @@ afterEach(() => {
 });
 
 // The stream fails after its first part, as a broken upload does.
-const brokenTokenRequest = (): Request => {
+const brokenUpload = (url: string, contentType: string, firstPart: string): Request => {
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(new TextEncoder().encode("grant_type=refresh_token&"));
+      controller.enqueue(new TextEncoder().encode(firstPart));
     },
     pull(controller) {
       controller.error(new Error("The connection was reset"));
@@ -128,12 +128,19 @@ const brokenTokenRequest = (): Request => {
   });
   const init: RequestInit & { duplex: "half" } = {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
+    headers: { "content-type": contentType },
     body,
     duplex: "half",
   };
-  return new Request("http://localhost/oauth/token", init);
+  return new Request(url, init);
 };
+
+const brokenTokenRequest = (): Request =>
+  brokenUpload(
+    "http://localhost/oauth/token",
+    "application/x-www-form-urlencoded",
+    "grant_type=refresh_token&",
+  );
 
 describe("when the body of a token request breaks off", () => {
   it("answers invalid_request and reports no failure", async () => {
@@ -141,6 +148,23 @@ describe("when the body of a token request breaks off", () => {
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "invalid_request" });
+    expect(await everythingReported()).toBe("");
+    expect(sentry.captureException).not.toHaveBeenCalled();
+  });
+});
+
+describe("when the body of a request to the MCP address breaks off", () => {
+  it("answers 400 and reports no failure", async () => {
+    const request = brokenUpload("http://localhost/mcp", "application/json", '{"jsonrpc":');
+
+    const response = await mcpPOST(request);
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({
+      jsonrpc: "2.0",
+      id: null,
+      error: { code: -32700, message: "Request body could not be read." },
+    });
     expect(await everythingReported()).toBe("");
     expect(sentry.captureException).not.toHaveBeenCalled();
   });

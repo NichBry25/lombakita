@@ -96,7 +96,9 @@ const screenToolCall = async (request: Request, parsedBody: unknown): Promise<Sc
 
 // One array could start a hundred reads at once, and a cancel inside it can leave the answer open.
 export const screenRequestBody = async (request: Request): Promise<ScreenedRequest> => {
-  const body = await readRequestBody(request, MAX_REQUEST_BODY_BYTES);
+  // A body that breaks off is the caller's failure, so it must not be reported as one of the site.
+  const body = await readRequestBody(request, MAX_REQUEST_BODY_BYTES).catch(() => null);
+  if (!body) return refuseBody(400, -32700, "Request body could not be read.");
   if (body.tooLarge) return refuseBody(413, -32000, "Request body is too large.");
 
   let parsedBody: unknown;

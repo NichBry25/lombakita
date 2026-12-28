@@ -884,6 +884,69 @@ describe.skipIf(skipWithoutDatabase)("the live check of a grant", () => {
   });
 });
 
+describe.skipIf(skipWithoutDatabase)("a grant that stops after the live check of a call", () => {
+  // The body is read after the live check and before the write of the use, so a change made while
+  // it arrives lands between the two.
+  const searchCallChangedWhileArriving = (
+    accessToken: string,
+    change: () => Promise<void>,
+  ): Request => {
+    const ready = searchCallRequest(`Bearer ${accessToken}`);
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          await change();
+          controller.enqueue(new Uint8Array(await ready.arrayBuffer()));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const init: RequestInit & { duplex: "half" } = {
+      method: "POST",
+      headers: ready.headers,
+      body,
+      duplex: "half",
+    };
+    return new Request(ready.url, init);
+  };
+
+  it.each([
+    {
+      stop: "it ended",
+      values: () => ({ endedAt: new Date(), endedReason: "disconnected" as const }),
+    },
+    {
+      stop: "30 days passed since its last use",
+      values: () => ({ createdAt: ago(40 * DAY_MS), lastUsedAt: ago(30 * DAY_MS + 1000) }),
+    },
+    {
+      stop: "30 days passed and it was never used",
+      values: () => ({ createdAt: ago(30 * DAY_MS + 1000) }),
+    },
+  ])("writes no use when $stop", async ({ values }) => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "app", "candidate");
+      const otherUserId = await seedUser(tx, "other", "candidate");
+      const first = await connect(userId);
+      await connect(otherUserId);
+      const otherGrant = await grantOf(tx, otherUserId);
+      let stoppedGrant: Awaited<ReturnType<typeof grantOf>> | null = null;
+      const request = searchCallChangedWhileArriving(first.access, async () => {
+        await changeGrant(tx, userId, values());
+        stoppedGrant = await grantOf(tx, userId);
+      });
+
+      const response = await mcpPOST(request);
+
+      expect(response.status).toBe(200);
+      expect(searchOpenCompetitions).toHaveBeenCalledTimes(1);
+      expect(await grantOf(tx, userId)).toEqual(stoppedGrant);
+      expect(await grantOf(tx, otherUserId)).toEqual(otherGrant);
+    });
+  });
+});
+
 describe.skipIf(skipWithoutDatabase)("a token the MCP address refuses", () => {
   it.each(["Basic abc", "Bearer", "Bearer one two", "abc", ""])(
     "answers 401 to every method for the header %o",

@@ -3,12 +3,13 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/connected-apps/connected-app-grant-service");
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, eq, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { hashVerificationToken, issueVerificationToken } from "@/server/auth/password";
 import type { ConnectedAppClient } from "@/server/connected-apps/connected-app-clients";
 import {
   checkConnectedAppGrantLive,
+  CONNECTED_APP_UNUSED_LAPSE_MS,
   isConnectableRole,
 } from "@/server/connected-apps/connected-app-live-check";
 import { type Database, getDb } from "@/server/db/client";
@@ -352,16 +353,26 @@ export const refreshConnectedAppTokens = async (
   return result;
 };
 
-/** Writes the last use of a grant, at most once an hour. */
+/** Writes the last use of a grant that has not ended or lapsed, at most once an hour. */
 export const recordConnectedAppUse = async (grantId: string): Promise<void> => {
   const now = new Date();
   const writtenBefore = new Date(now.getTime() - LAST_USE_WRITE_INTERVAL_MS);
+  const lapseCutoff = new Date(now.getTime() - CONNECTED_APP_UNUSED_LAPSE_MS);
+  // The lapse reads as in the live check: from the last use, or from the day the grant was made
+  // when it was never used.
+  const isNotLapsed = or(
+    gt(connectedAppGrants.lastUsedAt, lapseCutoff),
+    and(isNull(connectedAppGrants.lastUsedAt), gt(connectedAppGrants.createdAt, lapseCutoff)),
+  );
+  // The grant can end or lapse after the live check of the request.
   await getDb()
     .update(connectedAppGrants)
     .set({ lastUsedAt: now })
     .where(
       and(
         eq(connectedAppGrants.id, grantId),
+        isNull(connectedAppGrants.endedAt),
+        isNotLapsed,
         or(isNull(connectedAppGrants.lastUsedAt), lt(connectedAppGrants.lastUsedAt, writtenBefore)),
       ),
     );
