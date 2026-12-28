@@ -49,7 +49,7 @@ describe("processTeamInvitationDispatchJob — what the email says about the tea
     await processTeamInvitationDispatchJob(makeJob());
 
     expect(sendTeamInvitationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ joinsRegisteredTeam: true, mode: "targeted" }),
+      expect.objectContaining({ joinsRegisteredTeam: true, mode: "targeted", language: "id" }),
     );
   });
 
@@ -59,7 +59,7 @@ describe("processTeamInvitationDispatchJob — what the email says about the tea
     await processTeamInvitationDispatchJob(makeJob());
 
     expect(sendTeamInvitationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ joinsRegisteredTeam: false }),
+      expect.objectContaining({ joinsRegisteredTeam: false, language: "id" }),
     );
   });
 
@@ -69,7 +69,7 @@ describe("processTeamInvitationDispatchJob — what the email says about the tea
     await processTeamInvitationDispatchJob(makeJob());
 
     expect(sendTeamInvitationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ joinsRegisteredTeam: false }),
+      expect.objectContaining({ joinsRegisteredTeam: false, language: "id" }),
     );
   });
 });

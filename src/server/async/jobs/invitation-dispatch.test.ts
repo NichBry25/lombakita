@@ -44,7 +44,7 @@ describe("processInstitutionInvitationDispatchJob — status-derived email mode"
     getDb.mockReturnValue(makeDb(baseRow("pending")));
     await processInstitutionInvitationDispatchJob(makeJob());
     expect(sendInstitutionInvitationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: "targeted", rawToken: undefined }),
+      expect.objectContaining({ mode: "targeted", rawToken: undefined, language: "id" }),
     );
   });
 
@@ -52,7 +52,7 @@ describe("processInstitutionInvitationDispatchJob — status-derived email mode"
     getDb.mockReturnValue(makeDb(baseRow("pending_claim")));
     await processInstitutionInvitationDispatchJob(makeJob("rawtok"));
     expect(sendInstitutionInvitationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ mode: "claim", rawToken: "rawtok" }),
+      expect.objectContaining({ mode: "claim", rawToken: "rawtok", language: "id" }),
     );
   });
 
