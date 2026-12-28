@@ -61,7 +61,6 @@ const connect = async (tx: Database): Promise<Connected> => {
   const allowed = await allowConnectedApp({
     userId,
     client: CLIENT,
-    redirectUri: CLIENT.redirectUri,
     scopes: ["repost_details"],
     codeChallenge: createHash("sha256").update(VERIFIER).digest("base64url"),
     sessionSignedInAt: new Date(),

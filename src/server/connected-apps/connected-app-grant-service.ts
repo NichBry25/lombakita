@@ -6,8 +6,6 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { and, eq, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { hashVerificationToken, issueVerificationToken } from "@/server/auth/password";
-import { CONNECTED_APP_UNKNOWN_SECRET_LIMIT } from "@/server/auth/rate-limit-constants";
-import { checkOptionalBound } from "@/server/auth/rate-limit-response";
 import type { ConnectedAppClient } from "@/server/connected-apps/connected-app-clients";
 import {
   checkConnectedAppGrantLive,
@@ -23,20 +21,17 @@ import {
 } from "@/server/db/schema";
 import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
 import { captureInSentryAfterResponse } from "@/server/observability/report-unexpected-error";
-import type { FixedWindowResult } from "@/server/redis/rate-limit";
 
 export const ACCESS_TOKEN_LIFETIME_SECONDS = 60 * 60;
 const REFRESH_TOKEN_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
 const CODE_LIFETIME_MS = 60 * 1000;
-const REFRESH_REUSE_LEEWAY_MS = 30 * 1000;
+const REFRESH_REUSE_LEEWAY_MS = 60 * 1000;
 const LAST_USE_WRITE_INTERVAL_MS = 60 * 60 * 1000;
-
-// Every unknown code and token counts under this one subject.
-const UNKNOWN_SECRET_SUBJECT = "shared";
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 type ConnectedAppScope = (typeof connectedAppScopeEnum.enumValues)[number];
 type TokenKind = (typeof connectedAppTokens.$inferSelect)["kind"];
+type ReuseEndReason = "code_reused" | "token_reused";
 
 const grantColumns = {
   id: connectedAppGrants.id,
@@ -52,7 +47,6 @@ const grantColumns = {
 export type AllowConnectedAppInput = {
   userId: string;
   client: ConnectedAppClient;
-  redirectUri: string;
   scopes: readonly ConnectedAppScope[];
   codeChallenge: string;
   sessionSignedInAt: Date;
@@ -100,7 +94,7 @@ export const allowConnectedApp = async (
       grantId: grant!.id,
       codeHash: tokenHash,
       codeChallenge: input.codeChallenge,
-      redirectUri: input.redirectUri,
+      redirectUri: input.client.redirectUri,
       expiresAt: new Date(Date.now() + CODE_LIFETIME_MS),
     });
 
@@ -134,8 +128,7 @@ export const findConnectedAppToken = async (rawToken: string, kind: TokenKind) =
 type FoundCode = NonNullable<Awaited<ReturnType<typeof findConnectedAppCode>>>;
 type FoundToken = NonNullable<Awaited<ReturnType<typeof findConnectedAppToken>>>;
 
-// Every rotation and exchange of a grant takes this lock first, so that two at once cannot miss
-// each other's new token.
+// Every rotation and exchange takes this lock first, so two at once run one after the other.
 const lockGrant = async (tx: Transaction, grantId: string) => {
   const [grant] = await tx
     .select(grantColumns)
@@ -145,15 +138,22 @@ const lockGrant = async (tx: Transaction, grantId: string) => {
   return grant ?? null;
 };
 
+// False for a grant that had ended before.
 const endGrant = async (
   tx: Transaction,
   grantId: string,
-  reason: "code_reused" | "token_reused",
-): Promise<void> => {
-  await tx
+  reason: ReuseEndReason,
+): Promise<boolean> => {
+  const ended = await tx
     .update(connectedAppGrants)
     .set({ endedAt: new Date(), endedReason: reason })
-    .where(and(eq(connectedAppGrants.id, grantId), isNull(connectedAppGrants.endedAt)));
+    .where(and(eq(connectedAppGrants.id, grantId), isNull(connectedAppGrants.endedAt)))
+    .returning({ id: connectedAppGrants.id });
+  return ended.length === 1;
+};
+
+const logGrantEnded = (grantId: string, reason: ReuseEndReason): void => {
+  logger.warn("connected_apps.grant_ended", { grantId, reason });
 };
 
 const insertTokenPair = async (tx: Transaction, grantId: string, rotatedFromId: string | null) => {
@@ -211,7 +211,8 @@ export const exchangeConnectedAppCode = async (
   const liveness = await checkConnectedAppGrantLive(found.grant);
   if (liveness === "unavailable") return { status: "unavailable" };
 
-  return getDb().transaction(async (tx) => {
+  let isEndedByReuse = false;
+  const result = await getDb().transaction(async (tx): Promise<TokenGrantResult> => {
     const grant = await lockGrant(tx, found.grant.id);
     const [code] = await tx
       .select()
@@ -221,7 +222,7 @@ export const exchangeConnectedAppCode = async (
 
     // Returned and never thrown: a throw would roll the end of the grant back.
     if (code.consumedAt !== null) {
-      await endGrant(tx, grant.id, "code_reused");
+      isEndedByReuse = await endGrant(tx, grant.id, "code_reused");
       return REFUSED;
     }
     if (liveness !== "live" || grant.endedAt !== null) return REFUSED;
@@ -236,6 +237,9 @@ export const exchangeConnectedAppCode = async (
     const { accessToken, refreshToken } = await insertTokenPair(tx, grant.id, null);
     return { status: "issued", tokens: { accessToken, refreshToken, scopes: grant.scopes } };
   });
+
+  if (isEndedByReuse) logGrantEnded(found.grant.id, "code_reused");
+  return result;
 };
 
 // A superseded token, a used one outside the leeway, or a third use.
@@ -300,11 +304,15 @@ const supersedeOtherRefreshTokens = async (
  * Rotates a refresh token. It works once, and once more within the leeway. Any other use of a used
  * token, or a use of a superseded one, ends its grant.
  */
-export const refreshConnectedAppTokens = async (found: FoundToken): Promise<TokenGrantResult> => {
+export const refreshConnectedAppTokens = async (
+  found: FoundToken,
+  presented: { clientId: string },
+): Promise<TokenGrantResult> => {
   const liveness = await checkConnectedAppGrantLive(found.grant);
   if (liveness === "unavailable") return { status: "unavailable" };
 
-  return getDb().transaction(async (tx) => {
+  let isEndedByReuse = false;
+  const result = await getDb().transaction(async (tx): Promise<TokenGrantResult> => {
     const grant = await lockGrant(tx, found.grant.id);
     const [token] = await tx
       .select()
@@ -314,11 +322,12 @@ export const refreshConnectedAppTokens = async (found: FoundToken): Promise<Toke
 
     // Returned and never thrown: a throw would roll the end of the grant back.
     if (isRefreshTokenReuse(token)) {
-      await endGrant(tx, grant.id, "token_reused");
+      isEndedByReuse = await endGrant(tx, grant.id, "token_reused");
       return REFUSED;
     }
     if (liveness !== "live" || grant.endedAt !== null) return REFUSED;
     if (token.expiresAt.getTime() <= Date.now()) return REFUSED;
+    if (grant.clientId !== presented.clientId) return REFUSED;
 
     const isSecondUse = token.consumedAt !== null;
     const isClaimed = isSecondUse
@@ -338,6 +347,9 @@ export const refreshConnectedAppTokens = async (found: FoundToken): Promise<Toke
     });
     return { status: "issued", tokens: { accessToken, refreshToken, scopes: grant.scopes } };
   });
+
+  if (isEndedByReuse) logGrantEnded(found.grant.id, "token_reused");
+  return result;
 };
 
 /** Writes the last use of a grant, at most once an hour. */
@@ -354,9 +366,6 @@ export const recordConnectedAppUse = async (grantId: string): Promise<void> => {
       ),
     );
 };
-
-export const countUnknownConnectedAppSecret = (): Promise<FixedWindowResult> =>
-  checkOptionalBound(UNKNOWN_SECRET_SUBJECT, CONNECTED_APP_UNKNOWN_SECRET_LIMIT);
 
 /**
  * Records a failure that made a request of an app unanswerable. A database error can hold query

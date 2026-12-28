@@ -1,4 +1,8 @@
-import { refuseBearerOrRecordUse } from "@/server/connected-apps/connected-app-bearer";
+import {
+  type BearerJudgement,
+  judgeBearer,
+  recordUseOrRefuse,
+} from "@/server/connected-apps/connected-app-bearer";
 import { mcpHandler, refuseForeignOrigin, screenRequestBody } from "@/server/mcp/mcp-http";
 
 // The public MCP address. Its tools only read what the public API gives. No session and no cookie
@@ -7,20 +11,29 @@ import { mcpHandler, refuseForeignOrigin, screenRequestBody } from "@/server/mcp
 export const maxDuration = 30;
 
 // The origin and then the token are judged before any of the body is read.
-const refuseBeforeBody = async (request: Request): Promise<Response | null> =>
-  refuseForeignOrigin(request) ?? (await refuseBearerOrRecordUse(request));
+const judgeBeforeBody = async (request: Request): Promise<BearerJudgement> => {
+  const originRefusal = refuseForeignOrigin(request);
+  if (originRefusal) return { refusal: originRefusal };
+  return judgeBearer(request);
+};
 
 export async function POST(request: Request): Promise<Response> {
-  const refusal = await refuseBeforeBody(request);
-  if (refusal) return refusal;
+  const judged = await judgeBeforeBody(request);
+  if ("refusal" in judged) return judged.refusal;
   const screened = await screenRequestBody(request);
   if ("refusal" in screened) return screened.refusal;
+  // Only a request the handler gets counts as use of a grant.
+  const useRefusal = judged.grantId === null ? null : await recordUseOrRefuse(judged.grantId);
+  if (useRefusal) return useRefusal;
   return mcpHandler.fetch(request, { parsedBody: screened.parsedBody });
 }
 
 // The handler answers 405 to both.
-const answerWithoutBody = async (request: Request): Promise<Response> =>
-  (await refuseBeforeBody(request)) ?? mcpHandler.fetch(request);
+const answerWithoutBody = async (request: Request): Promise<Response> => {
+  const judged = await judgeBeforeBody(request);
+  if ("refusal" in judged) return judged.refusal;
+  return mcpHandler.fetch(request);
+};
 
 export async function GET(request: Request): Promise<Response> {
   return answerWithoutBody(request);

@@ -51,6 +51,19 @@ vi.mock("@/config/env.server", async (importOriginal) => {
   return { ...actual, serverEnv: { ...actual.serverEnv, redisUrl: "redis://stand-in" } };
 });
 
+// Every limit is counted by this primitive, so a test can ask whether one was called.
+vi.mock("@/server/redis/rate-limit", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/redis/rate-limit")>();
+  return { ...actual, checkFixedWindowLimit: vi.fn(actual.checkFixedWindowLimit) };
+});
+
+// The list holds one client. A test that needs a second one hands it to the next lookup.
+vi.mock("@/server/connected-apps/connected-app-clients", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/connected-apps/connected-app-clients")>();
+  return { ...actual, findConnectedAppClient: vi.fn(actual.findConnectedAppClient) };
+});
+
 vi.mock("@/server/open-api/open-competitions", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/open-api/open-competitions")>()),
   searchOpenCompetitions,
@@ -61,11 +74,19 @@ import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { resolveSiteOrigin } from "@/config/site-url";
 import { logger } from "@/lib/logger";
 import { hashVerificationToken } from "@/server/auth/password";
-import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
+import {
+  CONNECTED_APP_CLIENTS,
+  findConnectedAppClient,
+} from "@/server/connected-apps/connected-app-clients";
 import {
   allowConnectedApp,
   type AllowConnectedAppInput,
+  exchangeConnectedAppCode,
+  findConnectedAppCode,
+  findConnectedAppToken,
+  refreshConnectedAppTokens,
 } from "@/server/connected-apps/connected-app-grant-service";
+import { checkFixedWindowLimit } from "@/server/redis/rate-limit";
 import {
   bindRouteState,
   closeFixtureDatabase,
@@ -106,7 +127,6 @@ const allowFor = async (
   const result = await allowConnectedApp({
     userId,
     client: CLIENT,
-    redirectUri: CLIENT.redirectUri,
     scopes: ["repost_details"],
     codeChallenge: challengeOf(VERIFIER),
     sessionSignedInAt: new Date(),
@@ -272,6 +292,9 @@ const changeToken = async (
     .where(eq(schema.connectedAppTokens.tokenHash, hashVerificationToken(token)));
 };
 
+const grantEndedLogs = () =>
+  vi.mocked(logger.warn).mock.calls.filter(([event]) => event === "connected_apps.grant_ended");
+
 const expectRefused = (reply: Reply): void => {
   expect(reply.status).toBe(400);
   expect(reply.body).toEqual({ error: "invalid_grant" });
@@ -314,6 +337,33 @@ describe.skipIf(skipWithoutDatabase)("a connected app, from the code to the MCP 
       expect((await callSearch(second.access)).status).toBe(200);
       const lastUsedAt = (await grantOf(tx, userId)).lastUsedAt!;
       expect(Date.now() - lastUsedAt.getTime()).toBeLessThan(HOUR_MS);
+    });
+  });
+
+  it("counts only a request the handler gets as use of the grant", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "app", "candidate");
+      const first = await connect(userId);
+      const authorization = `Bearer ${first.access}`;
+      const headers = { authorization };
+      const address = "http://localhost/mcp";
+      const grantBefore = await grantOf(tx, userId);
+
+      const got = await mcpGET(new Request(address, { headers }));
+      expect(await grantOf(tx, userId)).toEqual(grantBefore);
+      const deleted = await mcpDELETE(new Request(address, { method: "DELETE", headers }));
+      expect(await grantOf(tx, userId)).toEqual(grantBefore);
+      const tooLarge = await mcpPOST(searchCallRequest(authorization, "x".repeat(20_000)));
+      expect(await grantOf(tx, userId)).toEqual(grantBefore);
+      const notJson = await mcpPOST(searchCallRequest(authorization, "{"));
+      expect(await grantOf(tx, userId)).toEqual(grantBefore);
+      expect(grantBefore.lastUsedAt).toBeNull();
+      expect([got.status, deleted.status, tooLarge.status, notJson.status]).toEqual([
+        405, 405, 413, 400,
+      ]);
+
+      expect((await callSearch(first.access)).status).toBe(200);
+      expect((await grantOf(tx, userId)).lastUsedAt).not.toBeNull();
     });
   });
 
@@ -410,11 +460,13 @@ describe.skipIf(skipWithoutDatabase)("the exchange of a code", () => {
 
       const second = await exchange(connected.code);
 
-      expect((await grantOf(tx, userId)).endedReason).toBe("code_reused");
+      const endedGrant = await grantOf(tx, userId);
+      expect(endedGrant.endedReason).toBe("code_reused");
       expectRefused(second);
       const call = await callSearch(connected.access);
       expect(searchOpenCompetitions).not.toHaveBeenCalled();
       await expectInvalidToken(call);
+      expect(await grantOf(tx, userId)).toEqual(endedGrant);
       expect(await grantOf(tx, otherUserId)).toEqual(otherGrant);
       expect((await callSearch(other.access)).status).toBe(200);
     });
@@ -501,7 +553,7 @@ describe.skipIf(skipWithoutDatabase)("the exchange of a code", () => {
 });
 
 describe.skipIf(skipWithoutDatabase)("the rotation of a refresh token", () => {
-  it("ends the grant when a used token comes back after 31 seconds", async () => {
+  it("ends the grant when a used token comes back after 61 seconds", async () => {
     await inRollback(async (tx) => {
       const userId = await seedUser(tx, "app", "candidate");
       const otherUserId = await seedUser(tx, "other", "candidate");
@@ -509,7 +561,7 @@ describe.skipIf(skipWithoutDatabase)("the rotation of a refresh token", () => {
       await connect(otherUserId);
       const otherGrant = await grantOf(tx, otherUserId);
       const second = pairOf(await refresh(first.refresh));
-      await changeToken(tx, first.refresh, { consumedAt: ago(31_000) });
+      await changeToken(tx, first.refresh, { consumedAt: ago(61_000) });
 
       expectRefused(await refresh(first.refresh));
 
@@ -519,7 +571,7 @@ describe.skipIf(skipWithoutDatabase)("the rotation of a refresh token", () => {
     });
   });
 
-  it("gives one more pair within 30 seconds and ends the grant on a third use", async () => {
+  it("gives one more pair after 59 seconds and ends the grant on a third use", async () => {
     await inRollback(async (tx) => {
       const userId = await seedUser(tx, "app", "candidate");
       const otherUserId = await seedUser(tx, "other", "candidate");
@@ -527,7 +579,7 @@ describe.skipIf(skipWithoutDatabase)("the rotation of a refresh token", () => {
       const otherGrant = await grantOf(tx, otherUserId);
       const first = await connect(userId);
       pairOf(await refresh(first.refresh));
-      await changeToken(tx, first.refresh, { consumedAt: ago(29_000) });
+      await changeToken(tx, first.refresh, { consumedAt: ago(59_000) });
 
       pairOf(await refresh(first.refresh));
       expect((await grantOf(tx, userId)).endedAt).toBeNull();
@@ -588,18 +640,152 @@ describe.skipIf(skipWithoutDatabase)("the rotation of a refresh token", () => {
     });
   });
 
+  it.each([
+    {
+      state: "has also expired",
+      spoil: (tx: Database, _userId: string, token: string) =>
+        changeToken(tx, token, { expiresAt: ago(1000) }),
+    },
+    {
+      state: "belongs to a suspended account",
+      spoil: (tx: Database, userId: string) =>
+        changeAccount(tx, userId, { suspendedAt: new Date() }),
+    },
+  ])("ends the grant for a used token that $state", async ({ spoil }) => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "app", "candidate");
+      const otherUserId = await seedUser(tx, "other", "candidate");
+      await connect(otherUserId);
+      const otherGrant = await grantOf(tx, otherUserId);
+      const first = await connect(userId);
+      pairOf(await refresh(first.refresh));
+      await changeToken(tx, first.refresh, { consumedAt: ago(61_000) });
+      await spoil(tx, userId, first.refresh);
+
+      const second = await refresh(first.refresh);
+
+      expect((await grantOf(tx, userId)).endedReason).toBe("token_reused");
+      expectRefused(second);
+      expect(await grantOf(tx, otherUserId)).toEqual(otherGrant);
+    });
+  });
+
+  it("refuses the client that did not get the token and uses up nothing", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "app", "candidate");
+      const first = await connect(userId);
+      const tokensBefore = await tokensOf(tx, userId);
+      const secondClient = { ...CLIENT, clientId: "https://other.example/client" };
+      vi.mocked(findConnectedAppClient).mockReturnValueOnce(secondClient);
+
+      const reply = await postToken({
+        ...refreshParams(first.refresh),
+        client_id: secondClient.clientId,
+      });
+
+      expect(await tokensOf(tx, userId)).toEqual(tokensBefore);
+      expectRefused(reply);
+      expect((await grantOf(tx, userId)).endedAt).toBeNull();
+      expect((await refresh(first.refresh)).status).toBe(200);
+    });
+  });
+
   it("takes a token of one kind at the other address as unknown", async () => {
     await inRollback(async (tx) => {
       const userId = await seedUser(tx, "app", "candidate");
       const first = await connect(userId);
       const tokensBefore = await tokensOf(tx, userId);
+      const grantBefore = await grantOf(tx, userId);
 
       expectRefused(await refresh(first.access));
       await expectInvalidToken(await callSearch(first.refresh));
 
       expect(searchOpenCompetitions).not.toHaveBeenCalled();
       expect(await tokensOf(tx, userId)).toEqual(tokensBefore);
-      expect([...redisCounts.entries()]).toContainEqual(["rl:connected-app-unknown:shared", 2]);
+      expect(await grantOf(tx, userId)).toEqual(grantBefore);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a grant that ends between the lookup and the call", () => {
+  const endedAt = new Date("2026-01-02T03:04:05.000Z");
+  const end = (tx: Database, userId: string) =>
+    changeGrant(tx, userId, { endedAt, endedReason: "disconnected" });
+
+  const expectEndUnchanged = async (tx: Database, userId: string): Promise<void> => {
+    const grant = await grantOf(tx, userId);
+    expect(grant.endedAt).toEqual(endedAt);
+    expect(grant.endedReason).toBe("disconnected");
+  };
+
+  it("refuses the exchange and writes no token", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "app", "candidate");
+      const code = await allowFor(userId);
+      const found = (await findConnectedAppCode(code))!;
+      await end(tx, userId);
+
+      const result = await exchangeConnectedAppCode(found, {
+        clientId: CLIENT.clientId,
+        redirectUri: CLIENT.redirectUri,
+        codeVerifier: VERIFIER,
+      });
+
+      expect(await tokensOf(tx, userId)).toEqual([]);
+      expect(result).toEqual({ status: "refused" });
+      await expectEndUnchanged(tx, userId);
+    });
+  });
+
+  it("refuses the refresh and writes no token", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "app", "candidate");
+      const first = await connect(userId);
+      const found = (await findConnectedAppToken(first.refresh, "refresh"))!;
+      const tokensBefore = await tokensOf(tx, userId);
+      await end(tx, userId);
+
+      const result = await refreshConnectedAppTokens(found, { clientId: CLIENT.clientId });
+
+      expect(await tokensOf(tx, userId)).toEqual(tokensBefore);
+      expect(result).toEqual({ status: "refused" });
+      await expectEndUnchanged(tx, userId);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the log line of a grant that ends by reuse", () => {
+  it("is written once for a code that came back", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "app", "candidate");
+      const connected = await connect(userId);
+      const grantId = (await grantOf(tx, userId)).id;
+      expect(grantEndedLogs()).toEqual([]);
+
+      expectRefused(await exchange(connected.code));
+      expectRefused(await exchange(connected.code));
+
+      expect(grantEndedLogs()).toEqual([
+        ["connected_apps.grant_ended", { grantId, reason: "code_reused" }],
+      ]);
+    });
+  });
+
+  it("is written once for a refresh token that came back", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "app", "candidate");
+      const first = await connect(userId);
+      const grantId = (await grantOf(tx, userId)).id;
+      pairOf(await refresh(first.refresh));
+      await changeToken(tx, first.refresh, { consumedAt: ago(61_000) });
+      expect(grantEndedLogs()).toEqual([]);
+
+      expectRefused(await refresh(first.refresh));
+      expectRefused(await refresh(first.refresh));
+
+      expect(grantEndedLogs()).toEqual([
+        ["connected_apps.grant_ended", { grantId, reason: "token_reused" }],
+      ]);
     });
   });
 });
@@ -674,9 +860,11 @@ describe.skipIf(skipWithoutDatabase)("the live check of a grant", () => {
       const userId = await seedUser(tx, "app", "candidate");
       const first = await connect(userId);
       await spoil(tx, userId);
+      const grantBefore = await grantOf(tx, userId);
 
       const response = await callSearch(first.access);
 
+      expect(await grantOf(tx, userId)).toEqual(grantBefore);
       expect(searchOpenCompetitions).not.toHaveBeenCalled();
       await expectInvalidToken(response);
     });
@@ -700,15 +888,21 @@ describe.skipIf(skipWithoutDatabase)("a token the MCP address refuses", () => {
   it.each(["Basic abc", "Bearer", "Bearer one two", "abc", ""])(
     "answers 401 to every method for the header %o",
     async (authorization) => {
-      const headers = { authorization };
-      const address = "http://localhost/mcp";
+      await inRollback(async (tx) => {
+        const userId = await seedUser(tx, "app", "candidate");
+        await connect(userId);
+        const grantBefore = await grantOf(tx, userId);
+        const headers = { authorization };
+        const address = "http://localhost/mcp";
 
-      await expectInvalidToken(await mcpPOST(searchCallRequest(authorization)));
-      await expectInvalidToken(await mcpGET(new Request(address, { headers })));
-      await expectInvalidToken(
-        await mcpDELETE(new Request(address, { method: "DELETE", headers })),
-      );
-      expect(searchOpenCompetitions).not.toHaveBeenCalled();
+        await expectInvalidToken(await mcpPOST(searchCallRequest(authorization)));
+        await expectInvalidToken(await mcpGET(new Request(address, { headers })));
+        await expectInvalidToken(
+          await mcpDELETE(new Request(address, { method: "DELETE", headers })),
+        );
+        expect(searchOpenCompetitions).not.toHaveBeenCalled();
+        expect(await grantOf(tx, userId)).toEqual(grantBefore);
+      });
     },
   );
 
@@ -717,12 +911,13 @@ describe.skipIf(skipWithoutDatabase)("a token the MCP address refuses", () => {
       const userId = await seedUser(tx, "app", "candidate");
       const first = await connect(userId);
       await changeToken(tx, first.access, { expiresAt: ago(1000) });
+      const grantBefore = await grantOf(tx, userId);
 
       await expectInvalidToken(await callSearch("0".repeat(64)));
       await expectInvalidToken(await callSearch(first.access));
 
       expect(searchOpenCompetitions).not.toHaveBeenCalled();
-      expect((await grantOf(tx, userId)).lastUsedAt).toBeNull();
+      expect(await grantOf(tx, userId)).toEqual(grantBefore);
     });
   });
 
@@ -731,23 +926,34 @@ describe.skipIf(skipWithoutDatabase)("a token the MCP address refuses", () => {
       const userId = await seedUser(tx, "app", "candidate");
       const first = await connect(userId);
       const tooLarge = "x".repeat(20_000);
+      const grantBefore = await grantOf(tx, userId);
 
       await expectInvalidToken(
         await mcpPOST(searchCallRequest(`Bearer ${"0".repeat(64)}`, tooLarge)),
       );
       const live = await mcpPOST(searchCallRequest(`Bearer ${first.access}`, tooLarge));
       expect(live.status).toBe(413);
+      expect(await grantOf(tx, userId)).toEqual(grantBefore);
     });
   });
 
   it("judges the origin before the token", async () => {
-    const request = searchCallRequest("Bearer abc");
-    request.headers.set("origin", "https://other.example");
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "app", "candidate");
+      const first = await connect(userId);
+      const grantBefore = await grantOf(tx, userId);
 
-    const response = await mcpPOST(request);
+      for (const authorization of ["Bearer abc", `Bearer ${first.access}`]) {
+        const request = searchCallRequest(authorization);
+        request.headers.set("origin", "https://other.example");
 
-    expect(response.status).toBe(403);
-    expect(response.headers.get("www-authenticate")).toBeNull();
+        const response = await mcpPOST(request);
+
+        expect(response.status).toBe(403);
+        expect(response.headers.get("www-authenticate")).toBeNull();
+      }
+      expect(await grantOf(tx, userId)).toEqual(grantBefore);
+    });
   });
 });
 
@@ -870,23 +1076,21 @@ describe.skipIf(skipWithoutDatabase)("the limits of the token endpoint", () => {
     });
   }, 60_000);
 
-  it("answers 429 to the 601st unknown token, counted over both addresses", async () => {
+  it("counts no unknown code or token at either address", async () => {
     await inRollback(async (tx) => {
       const userId = await seedUser(tx, "app", "candidate");
-      const first = await connect(userId);
-      for (let request = 1; request <= 300; request += 1) {
-        expectRefused(await refresh(`unknown-${request}`));
-        expect((await callSearch(`unknown-${request}`)).status).toBe(401);
-      }
+      await connect(userId);
+      const grantBefore = await grantOf(tx, userId);
+      vi.mocked(checkFixedWindowLimit).mockClear();
+      redisCounts.clear();
 
-      const overAtMcp = await callSearch("unknown-601");
+      expectRefused(await exchange("unknown-code"));
+      expectRefused(await refresh("unknown-token"));
+      await expectInvalidToken(await callSearch("unknown-token"));
 
-      expect(overAtMcp.status).toBe(429);
-      expect(overAtMcp.headers.get("retry-after")).toBe("60");
-      expect(overAtMcp.headers.get("cache-control")).toBe("no-store");
-      expect(await overAtMcp.text()).toBe("");
-      expectSlowDown(await refresh("unknown-602"));
-      expect((await callSearch(first.access)).status).toBe(200);
+      expect(checkFixedWindowLimit).not.toHaveBeenCalled();
+      expect(redisCounts.size).toBe(0);
+      expect(await grantOf(tx, userId)).toEqual(grantBefore);
     });
-  }, 60_000);
+  });
 });

@@ -1,8 +1,8 @@
 // @vitest-environment node
 //
-// The token endpoint and the MCP address when the database or the account read does not answer. The
-// error holds the secret the caller sent, as a database error can, and it must reach no log line and
-// no captured event.
+// The token endpoint and the MCP address when the database or the account read does not answer, and
+// when a request body breaks off. A database error holds the secret the caller sent, as a real one
+// can, and it must reach no log line and no captured event.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -59,6 +59,13 @@ const databaseWhereTheAccountReadFails = () => ({
   }),
 });
 
+const liveAccountRow = {
+  role: "candidate",
+  status: "active",
+  suspendedAt: null,
+  sessionsInvalidBefore: null,
+};
+
 const databaseWhereEveryReadFails = () => {
   throw databaseError();
 };
@@ -107,6 +114,61 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+});
+
+// The stream fails after its first part, as a broken upload does.
+const brokenTokenRequest = (): Request => {
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("grant_type=refresh_token&"));
+    },
+    pull(controller) {
+      controller.error(new Error("The connection was reset"));
+    },
+  });
+  const init: RequestInit & { duplex: "half" } = {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body,
+    duplex: "half",
+  };
+  return new Request("http://localhost/oauth/token", init);
+};
+
+describe("when the body of a token request breaks off", () => {
+  it("answers invalid_request and reports no failure", async () => {
+    const response = await tokenPOST(brokenTokenRequest());
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: "invalid_request" });
+    expect(await everythingReported()).toBe("");
+    expect(sentry.captureException).not.toHaveBeenCalled();
+  });
+});
+
+const databaseWhereTheLastUseCannotBeWritten = () => ({
+  select: () => ({
+    from: (table: unknown) =>
+      table === users
+        ? { where: () => ({ limit: async () => [liveAccountRow] }) }
+        : { innerJoin: () => ({ where: async () => [liveRow()] }) },
+  }),
+  update: () => ({ set: () => ({ where: () => Promise.reject(databaseError()) }) }),
+});
+
+describe("when the last use cannot be written", () => {
+  it("answers 503 at the MCP address and reports no secret", async () => {
+    database.getDb.mockImplementation(databaseWhereTheLastUseCannotBeWritten);
+
+    const response = await mcpPOST(mcpRequest());
+
+    expect(response.status).toBe(503);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(await response.text()).toBe("");
+    const reported = await everythingReported();
+    expect(reported).toContain("connected_apps.unavailable");
+    expect(reported).not.toContain(PLANTED_SECRET);
+  });
 });
 
 describe.each([

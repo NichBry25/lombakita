@@ -4,7 +4,6 @@ assertServerOnly("server/connected-apps/connected-app-bearer");
 
 import { absoluteSiteUrl } from "@/config/site-url";
 import {
-  countUnknownConnectedAppSecret,
   findConnectedAppToken,
   recordConnectedAppUse,
   reportUnavailableConnectedApps,
@@ -23,40 +22,49 @@ const refuseInvalidToken = (): Response => {
   return refuseWithoutBody(401, { "WWW-Authenticate": challenge });
 };
 
-const refuseUnknownToken = async (): Promise<Response> => {
-  const rate = await countUnknownConnectedAppSecret();
-  if (rate.allowed) return refuseInvalidToken();
-  return refuseWithoutBody(429, { "Retry-After": String(rate.retryAfterSeconds) });
-};
+export type BearerJudgement = { refusal: Response } | { grantId: string | null };
 
-const refuseTokenOrRecordUse = async (accessToken: string): Promise<Response | null> => {
+const judgeAccessToken = async (accessToken: string): Promise<BearerJudgement> => {
   const token = await findConnectedAppToken(accessToken, "access");
-  if (!token) return refuseUnknownToken();
-  if (token.expiresAt.getTime() <= Date.now()) return refuseInvalidToken();
+  if (!token) return { refusal: refuseInvalidToken() };
+  if (token.expiresAt.getTime() <= Date.now()) return { refusal: refuseInvalidToken() };
 
   const liveness = await checkConnectedAppGrantLive(token.grant);
-  if (liveness === "unavailable") return refuseWithoutBody(503);
-  if (liveness === "not_live") return refuseInvalidToken();
+  if (liveness === "unavailable") return { refusal: refuseWithoutBody(503) };
+  if (liveness === "not_live") return { refusal: refuseInvalidToken() };
 
-  await recordConnectedAppUse(token.grant.id);
-  return null;
+  return { grantId: token.grant.id };
+};
+
+const reportAndRefuseUnavailable = (error: unknown): Response => {
+  reportUnavailableConnectedApps("mcp_bearer", error);
+  return refuseWithoutBody(503);
 };
 
 /**
- * Judges the Authorization header of a request. Null for a request that sends none, and for one
- * with a live access token, whose use is then recorded. Every other request gets its refusal.
+ * Judges the Authorization header of a request. A request that sends none has no grant, one with a
+ * live access token has the grant of that token, and every other one gets its refusal.
  */
-export const refuseBearerOrRecordUse = async (request: Request): Promise<Response | null> => {
+export const judgeBearer = async (request: Request): Promise<BearerJudgement> => {
   const authorization = request.headers.get("authorization");
-  if (authorization === null) return null;
+  if (authorization === null) return { grantId: null };
 
   const accessToken = BEARER_HEADER.exec(authorization)?.[1];
-  if (!accessToken) return refuseInvalidToken();
+  if (!accessToken) return { refusal: refuseInvalidToken() };
 
   try {
-    return await refuseTokenOrRecordUse(accessToken);
+    return await judgeAccessToken(accessToken);
   } catch (error) {
-    reportUnavailableConnectedApps("mcp_bearer", error);
-    return refuseWithoutBody(503);
+    return { refusal: reportAndRefuseUnavailable(error) };
+  }
+};
+
+/** Records the use of a grant. Null when it is written, and the refusal when it cannot be. */
+export const recordUseOrRefuse = async (grantId: string): Promise<Response | null> => {
+  try {
+    await recordConnectedAppUse(grantId);
+    return null;
+  } catch (error) {
+    return reportAndRefuseUnavailable(error);
   }
 };

@@ -9,7 +9,6 @@ import { checkOptionalBound } from "@/server/auth/rate-limit-response";
 import { findConnectedAppClient } from "@/server/connected-apps/connected-app-clients";
 import {
   ACCESS_TOKEN_LIFETIME_SECONDS,
-  countUnknownConnectedAppSecret,
   exchangeConnectedAppCode,
   findConnectedAppCode,
   findConnectedAppToken,
@@ -40,14 +39,15 @@ const refuse = (
   headers: Record<string, string> = {},
 ): Response => answer({ error }, TOKEN_ERROR_STATUS[error], headers);
 
-// Null for a body this endpoint does not read: another content type, one too large, or one that
-// sends a parameter twice.
+// Null for a body this endpoint does not read: another content type, one too large, one that
+// cannot be read to its end, or one that sends a parameter twice.
 const readFormParams = async (request: Request): Promise<URLSearchParams | null> => {
   const [mediaType = ""] = (request.headers.get("content-type") ?? "").split(";");
   if (mediaType.trim().toLowerCase() !== FORM_CONTENT_TYPE) return null;
 
-  const body = await readRequestBody(request, MAX_TOKEN_BODY_BYTES);
-  if (body.tooLarge) return null;
+  // A body that breaks off is the caller's failure, so it must not be reported as one of the site.
+  const body = await readRequestBody(request, MAX_TOKEN_BODY_BYTES).catch(() => null);
+  if (!body || body.tooLarge) return null;
 
   const params = new URLSearchParams(body.text);
   const names = [...params.keys()];
@@ -59,18 +59,17 @@ const readFormParams = async (request: Request): Promise<URLSearchParams | null>
 const readParam = (params: URLSearchParams, name: string): string | null =>
   params.get(name) || null;
 
-// A known code or token is counted under its grant, and every unknown one under one shared count.
+// Only a known code or token is counted, under its grant. A count shared by unknown ones would let
+// a stranger keep honest apps from their refusal.
 const answerTokenGrant = async <Found extends { grant: { id: string } }>(
   found: Found | null,
   issueTokens: (found: Found) => Promise<TokenGrantResult>,
 ): Promise<Response> => {
-  const rate = found
-    ? await checkOptionalBound(found.grant.id, CONNECTED_APP_GRANT_TOKEN_LIMIT)
-    : await countUnknownConnectedAppSecret();
+  if (!found) return refuse("invalid_grant");
+  const rate = await checkOptionalBound(found.grant.id, CONNECTED_APP_GRANT_TOKEN_LIMIT);
   if (!rate.allowed) {
     return refuse("slow_down", { "Retry-After": String(rate.retryAfterSeconds) });
   }
-  if (!found) return refuse("invalid_grant");
 
   const result = await issueTokens(found);
   if (result.status === "unavailable") return refuse("temporarily_unavailable");
@@ -102,12 +101,12 @@ const answerCodeExchange = async (params: URLSearchParams, clientId: string): Pr
   );
 };
 
-const answerRefresh = async (params: URLSearchParams): Promise<Response> => {
+const answerRefresh = async (params: URLSearchParams, clientId: string): Promise<Response> => {
   const refreshToken = readParam(params, "refresh_token");
   if (refreshToken === null) return refuse("invalid_request");
 
   const found = await findConnectedAppToken(refreshToken, "refresh");
-  return answerTokenGrant(found, refreshConnectedAppTokens);
+  return answerTokenGrant(found, (known) => refreshConnectedAppTokens(known, { clientId }));
 };
 
 const answerFormRequest = async (params: URLSearchParams): Promise<Response> => {
@@ -124,7 +123,7 @@ const answerFormRequest = async (params: URLSearchParams): Promise<Response> => 
   const resource = readParam(params, "resource");
   if (resource !== null && resource !== absoluteSiteUrl("/mcp")) return refuse("invalid_target");
 
-  if (grantType === "refresh_token") return answerRefresh(params);
+  if (grantType === "refresh_token") return answerRefresh(params, clientId);
   return answerCodeExchange(params, clientId);
 };
 

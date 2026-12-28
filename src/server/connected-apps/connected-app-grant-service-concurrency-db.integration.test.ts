@@ -104,7 +104,6 @@ const allowFor = (userId: string) =>
   allowConnectedApp({
     userId,
     client: CLIENT,
-    redirectUri: CLIENT.redirectUri,
     scopes: ["repost_details"],
     codeChallenge: createHash("sha256").update(VERIFIER).digest("base64url"),
     sessionSignedInAt: new Date(),
@@ -210,7 +209,7 @@ describe.skipIf(skipWithoutDatabase)("two token requests at the same moment", ()
     expect(await grantOf(bystander.id)).toEqual(bystanderGrant);
   }, 120_000);
 
-  it("gives at most two pairs for one refresh token, and only siblings", async () => {
+  it("gives two pairs for one refresh token, and only siblings", async () => {
     for (let round = 1; round <= ROUNDS; round += 1) {
       const user = await createAccount("candidate");
       const first = await exchange(await codeFor(user.id));
@@ -220,12 +219,27 @@ describe.skipIf(skipWithoutDatabase)("two token requests at the same moment", ()
         refresh(first.body.refresh_token),
       ]);
 
-      const issued = replies.filter((reply) => reply.status === 200);
-      expect(issued.length, `round ${round}`).toBeGreaterThanOrEqual(1);
-      expect(issued.length, `round ${round}`).toBeLessThanOrEqual(2);
+      expect(statusesOf(replies), `round ${round}`).toEqual([200, 200]);
+      expect((await grantOf(user.id)).endedAt, `round ${round}`).toBeNull();
       const unused = await unusedRefreshTokensOf(user.id);
       const parents = new Set(unused.map((token) => token.rotatedFromId));
       expect(parents.size, `round ${round}`).toBe(1);
+    }
+  }, 120_000);
+
+  it("leaves one unused refresh token when T comes back while R1 is used", async () => {
+    for (let round = 1; round <= ROUNDS; round += 1) {
+      const user = await createAccount("candidate");
+      const t = await exchange(await codeFor(user.id));
+      const r1 = await refresh(t.body.refresh_token);
+
+      const replies = await Promise.all([
+        refresh(t.body.refresh_token),
+        refresh(r1.body.refresh_token),
+      ]);
+
+      expect(statusesOf(replies), `round ${round}`).toEqual([200, 200]);
+      expect(await unusedRefreshTokensOf(user.id), `round ${round}`).toHaveLength(1);
     }
   }, 120_000);
 
