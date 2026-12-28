@@ -86,7 +86,7 @@ describe("the text beside a withheld number", () => {
     ["CP 0812|34567890", "CP"],
     [`Hubungi ${inKeycaps("081234567890")} ya.`, "Hubungi ya."],
     // The other forms see this number only once the address inside it is gone.
-    ["Hubungi 0812 panitia@contoh.id 3456|7890 ya.", "Hubungi ya."],
+    ["Hubungi 0812 panitia@seed.lombakita.local 3456|7890 ya.", "Hubungi ya."],
     // Taking out the number written over two lines joins what stands around it into another one.
     ["Hubungi 0812 +65 9123\n4567 , 3456|7890 ya.", "Hubungi ya."],
   ])("stays when the number goes: %j", (description, expected) => {

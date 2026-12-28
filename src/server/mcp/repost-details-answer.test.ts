@@ -103,7 +103,7 @@ describe("a description", () => {
   });
 
   it("is null when nothing but a contact was written", () => {
-    expect(onlyCabangOf({ description: "panitia@contoh.co.id" }).description).toBeNull();
+    expect(onlyCabangOf({ description: "panitia@seed.lombakita.local" }).description).toBeNull();
   });
 
   it("stands for the whole repost only when it has one cabang", () => {
