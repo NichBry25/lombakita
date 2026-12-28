@@ -44,7 +44,7 @@ describe("the verification code email", () => {
     mocks.resolveEmailDelivery.mockReturnValue(DELIVERY);
     mocks.serverEnv.emailDeliveryEnabled = true;
 
-    await sendRegistrationVerificationEmail({ email: EMAIL, code: CODE });
+    await sendRegistrationVerificationEmail({ email: EMAIL, code: CODE, language: "id" });
 
     const message = sentMessage();
     for (const part of [message.text, message.html]) {
@@ -61,7 +61,7 @@ describe("the verification code email", () => {
     mocks.resolveEmailDelivery.mockReturnValue(DELIVERY);
     mocks.serverEnv.emailDeliveryEnabled = true;
 
-    await sendRegistrationVerificationEmail({ email: EMAIL, code: CODE });
+    await sendRegistrationVerificationEmail({ email: EMAIL, code: CODE, language: "id" });
 
     const message = sentMessage();
     for (const part of [message.text, message.html]) {
@@ -75,7 +75,7 @@ describe("the verification code email", () => {
     mocks.resolveEmailDelivery.mockReturnValue(null);
     mocks.serverEnv.emailDeliveryEnabled = false;
 
-    await sendRegistrationVerificationEmail({ email: EMAIL, code: CODE });
+    await sendRegistrationVerificationEmail({ email: EMAIL, code: CODE, language: "id" });
 
     expect(logger.info).toHaveBeenCalledWith("auth.registration_code.delivery_suppressed", {
       email: EMAIL,
@@ -88,7 +88,7 @@ describe("the verification code email", () => {
     mocks.sendMail.mockResolvedValue(undefined);
     mocks.serverEnv.emailDeliveryEnabled = true;
 
-    await sendRegistrationVerificationEmail({ email: EMAIL, code: CODE });
+    await sendRegistrationVerificationEmail({ email: EMAIL, code: CODE, language: "id" });
 
     expect(mocks.sendMail).toHaveBeenCalledOnce();
     expect(logger.info).toHaveBeenCalledWith("Registration verification email sent", {
@@ -102,7 +102,7 @@ describe("the verification code email", () => {
     mocks.resolveEmailDelivery.mockReturnValue(null);
     mocks.serverEnv.emailDeliveryEnabled = true;
 
-    await sendRegistrationVerificationEmail({ email: EMAIL, code: CODE });
+    await sendRegistrationVerificationEmail({ email: EMAIL, code: CODE, language: "id" });
 
     const loggedCode = everyLoggerCall().some((call) => JSON.stringify(call).includes(CODE));
     expect(loggedCode).toBe(false);
@@ -117,6 +117,7 @@ describe("the Email organisasi code email", () => {
       email: ORGANIZATION_ADDRESS,
       domain: "acme.example",
       code: CODE,
+      language: "id",
     });
   const loggedAddress = () =>
     everyLoggerCall().some((call) => JSON.stringify(call).includes(ORGANIZATION_ADDRESS));

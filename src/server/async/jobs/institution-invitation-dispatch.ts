@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { institutionInvitations, institutions } from "@/server/db/schema";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { logger } from "@/lib/logger";
 import {
   ASYNC_JOB_NAMES,
@@ -68,6 +69,8 @@ export const processInstitutionInvitationDispatchJob = async (
 
   const mode = invitation.status === "pending_claim" ? "claim" : "targeted";
 
+  const recipientLanguage: AppLanguage = "id";
+
   await sendInstitutionInvitationEmail({
     toEmail: invitation.invitedEmail,
     institutionDisplayName: invitation.institutionDisplayName,
@@ -75,5 +78,6 @@ export const processInstitutionInvitationDispatchJob = async (
     expiresAt: invitation.expiresAt,
     mode,
     rawToken: mode === "claim" ? rawToken : undefined,
+    language: recipientLanguage,
   });
 };

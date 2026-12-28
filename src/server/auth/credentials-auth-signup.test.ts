@@ -225,6 +225,7 @@ describe("the verification email of a sign-up that carries a return address", ()
     expect(sendRegistrationVerificationEmail).toHaveBeenCalledWith({
       email: "candidate@example.com",
       code: "123456",
+      language: "id",
     });
   });
 
@@ -235,6 +236,7 @@ describe("the verification email of a sign-up that carries a return address", ()
     expect(sendRegistrationVerificationEmail).toHaveBeenCalledWith({
       email: "candidate@example.com",
       code: "123456",
+      language: "id",
     });
   });
 });

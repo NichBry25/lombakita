@@ -33,7 +33,7 @@ export async function POST(request: Request): Promise<Response> {
 
     after(() =>
       dispatchPasswordEmail({ userId, kind: "password_changed" }, () =>
-        sendPasswordChangedEmail({ email, name }),
+        sendPasswordChangedEmail({ email, name, language: "id" }),
       ),
     );
 

@@ -166,6 +166,7 @@ describe("POST /api/v1/auth/password-reset/request", () => {
       email: KNOWN,
       name: "Ada",
       rawToken: "t".repeat(64),
+      language: "id",
     });
     expect(mocks.sendPasswordResetGoogleNoticeEmail).not.toHaveBeenCalled();
   });
@@ -184,6 +185,7 @@ describe("POST /api/v1/auth/password-reset/request", () => {
     expect(mocks.sendPasswordResetGoogleNoticeEmail).toHaveBeenCalledWith({
       email: KNOWN,
       name: "Ada",
+      language: "id",
     });
     expect(mocks.sendPasswordResetEmail).not.toHaveBeenCalled();
   });
@@ -357,7 +359,11 @@ describe("POST /api/v1/auth/password-reset/confirm", () => {
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ reset: true });
-    expect(mocks.sendPasswordChangedEmail).toHaveBeenCalledWith({ email: KNOWN, name: "Ada" });
+    expect(mocks.sendPasswordChangedEmail).toHaveBeenCalledWith({
+      email: KNOWN,
+      name: "Ada",
+      language: "id",
+    });
   });
 
   it("clears the sign-in lock for the device that completed the reset, at the literal key", async () => {
@@ -506,7 +512,11 @@ describe("POST /api/v1/auth/password/change", () => {
       currentPassword: "old-password-1",
       newPassword: "new-password-2",
     });
-    expect(mocks.sendPasswordChangedEmail).toHaveBeenCalledWith({ email: KNOWN, name: "Ada" });
+    expect(mocks.sendPasswordChangedEmail).toHaveBeenCalledWith({
+      email: KNOWN,
+      name: "Ada",
+      language: "id",
+    });
   });
 
   it("answers 429 with Retry-After when the account is limited", async () => {

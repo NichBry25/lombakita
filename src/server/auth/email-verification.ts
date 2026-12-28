@@ -1,5 +1,8 @@
 import { publicEnv } from "@/config/env";
 import { serverEnv } from "@/config/env.server";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { ACCOUNT_EMAIL_WORDS } from "@/lib/language/words/account-email-words";
 import { logger } from "@/lib/logger";
 import { resolveEmailDelivery } from "@/server/email/delivery";
 import { rethrowSmtpSendFailure } from "@/server/email/send-failure";
@@ -15,6 +18,7 @@ export const resolveBaseUrl = (): string => {
 export const sendRegistrationVerificationEmail = async (options: {
   email: string;
   code: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveEmailDelivery({
     kind: "registration_verification",
@@ -33,6 +37,8 @@ export const sendRegistrationVerificationEmail = async (options: {
     return;
   }
 
+  const sharedWords = wordsIn(ACCOUNT_EMAIL_WORDS, options.language).code;
+  const words = wordsIn(ACCOUNT_EMAIL_WORDS, options.language).signUpCode;
   const transporter = buildResendSmtpTransport(delivery.apiKey);
 
   // The recipient stays inline at the send call rather than hoisted into a variable: the send-site
@@ -41,28 +47,28 @@ export const sendRegistrationVerificationEmail = async (options: {
     await transporter.sendMail({
       from: delivery.from,
       to: options.email,
-      subject: "Kode verifikasi akun Lombakita",
+      subject: words.subject,
       text: [
-        "Halo,",
+        sharedWords.greeting,
         "",
-        "Kode verifikasi akun Lombakita Anda:",
+        words.codeLead,
         options.code,
         "",
-        "Kode ini berlaku 10 menit. Masukkan kode ini di halaman tempat Anda mendaftar atau masuk.",
+        words.validityLine,
         "",
-        "Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku dari Lombakita atau institusi Anda.",
+        words.secrecyLine,
         "",
-        "Jika Anda tidak meminta kode ini, abaikan email ini.",
+        sharedWords.notRequestedLine,
       ].join("\n"),
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #14453d;">
-          <h2 style="margin-bottom: 12px;">Verifikasi akun Lombakita</h2>
-          <p style="margin: 0 0 12px;">Halo,</p>
-          <p style="margin: 0 0 12px;">Kode verifikasi akun Lombakita Anda:</p>
+          <h2 style="margin-bottom: 12px;">${words.heading}</h2>
+          <p style="margin: 0 0 12px;">${sharedWords.greeting}</p>
+          <p style="margin: 0 0 12px;">${words.codeLead}</p>
           <p style="font-size: 28px; font-weight: 700; letter-spacing: 6px; margin: 0 0 16px;">${options.code}</p>
-          <p style="margin: 0 0 12px;">Kode ini berlaku 10 menit. Masukkan kode ini di halaman tempat Anda mendaftar atau masuk.</p>
-          <p style="margin: 0 0 12px;">Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku dari Lombakita atau institusi Anda.</p>
-          <p style="margin: 0; color: #3d5c56;">Jika Anda tidak meminta kode ini, abaikan email ini.</p>
+          <p style="margin: 0 0 12px;">${words.validityLine}</p>
+          <p style="margin: 0 0 12px;">${words.secrecyLine}</p>
+          <p style="margin: 0; color: #3d5c56;">${sharedWords.notRequestedLine}</p>
         </div>
       `,
     });
@@ -82,6 +88,7 @@ export const sendOrganizationEmailCode = async (options: {
   email: string;
   domain: string;
   code: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveEmailDelivery({
     kind: "organization_email_verification",
@@ -100,6 +107,8 @@ export const sendOrganizationEmailCode = async (options: {
     return;
   }
 
+  const sharedWords = wordsIn(ACCOUNT_EMAIL_WORDS, options.language).code;
+  const words = wordsIn(ACCOUNT_EMAIL_WORDS, options.language).organizationEmailCode;
   const transporter = buildResendSmtpTransport(delivery.apiKey);
 
   // The recipient stays inline at the send call rather than hoisted into a variable: the send-site
@@ -108,28 +117,28 @@ export const sendOrganizationEmailCode = async (options: {
     await transporter.sendMail({
       from: delivery.from,
       to: options.email,
-      subject: "Kode konfirmasi email organisasi Lombakita",
+      subject: words.subject,
       text: [
-        "Halo,",
+        sharedWords.greeting,
         "",
-        "Kode konfirmasi email organisasi Anda di Lombakita:",
+        words.codeLead,
         options.code,
         "",
-        "Kode ini berlaku 10 menit.",
+        words.validityLine,
         "",
-        "Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku dari Lombakita.",
+        words.secrecyLine,
         "",
-        "Jika Anda tidak meminta kode ini, abaikan email ini.",
+        sharedWords.notRequestedLine,
       ].join("\n"),
       html: `
         <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #14453d;">
-          <h2 style="margin-bottom: 12px;">Konfirmasi email organisasi Lombakita</h2>
-          <p style="margin: 0 0 12px;">Halo,</p>
-          <p style="margin: 0 0 12px;">Kode konfirmasi email organisasi Anda di Lombakita:</p>
+          <h2 style="margin-bottom: 12px;">${words.heading}</h2>
+          <p style="margin: 0 0 12px;">${sharedWords.greeting}</p>
+          <p style="margin: 0 0 12px;">${words.codeLead}</p>
           <p style="font-size: 28px; font-weight: 700; letter-spacing: 6px; margin: 0 0 16px;">${options.code}</p>
-          <p style="margin: 0 0 12px;">Kode ini berlaku 10 menit.</p>
-          <p style="margin: 0 0 12px;">Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku dari Lombakita.</p>
-          <p style="margin: 0; color: #3d5c56;">Jika Anda tidak meminta kode ini, abaikan email ini.</p>
+          <p style="margin: 0 0 12px;">${words.validityLine}</p>
+          <p style="margin: 0 0 12px;">${words.secrecyLine}</p>
+          <p style="margin: 0; color: #3d5c56;">${sharedWords.notRequestedLine}</p>
         </div>
       `,
     });

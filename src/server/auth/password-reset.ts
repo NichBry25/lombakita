@@ -1,4 +1,6 @@
 import { and, eq, isNull, ne } from "drizzle-orm";
+import { wordsIn } from "@/lib/language/words";
+import { ACCOUNT_EMAIL_WORDS } from "@/lib/language/words/account-email-words";
 import { CredentialsAuthError, parsePassword } from "@/server/auth/credentials-auth";
 import {
   hashPassword,
@@ -17,7 +19,7 @@ import {
 
 export const PASSWORD_RESET_TOKEN_TTL_MS = 30 * 60 * 1000;
 
-const FALLBACK_DISPLAY_NAME = "Pengguna Lombakita";
+const FALLBACK_DISPLAY_NAME = wordsIn(ACCOUNT_EMAIL_WORDS, "id").password.unnamedRecipient;
 
 type AccountEligibility = {
   status: (typeof users.$inferSelect)["status"];

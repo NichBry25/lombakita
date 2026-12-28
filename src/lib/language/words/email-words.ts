@@ -13,6 +13,7 @@ type EmailWords = {
   seeCompetitionStatusLine: (address: string) => string;
   openTeamLine: (address: string) => string;
   openDashboardLine: (address: string) => string;
+  otherLinkLead: string;
 };
 
 export const EMAIL_WORDS: WordsByLanguage<EmailWords> = {
@@ -27,6 +28,7 @@ export const EMAIL_WORDS: WordsByLanguage<EmailWords> = {
     seeCompetitionStatusLine: (address) => `Lihat status lomba di ${address}.`,
     openTeamLine: (address) => `Buka tim Anda di ${address}.`,
     openDashboardLine: (address) => `Buka dasbor Anda di ${address}.`,
+    otherLinkLead: "Atau gunakan tautan ini:",
   },
   en: {
     greeting: (recipientName) => (recipientName ? `Hi ${recipientName},` : "Hi,"),
@@ -42,5 +44,6 @@ export const EMAIL_WORDS: WordsByLanguage<EmailWords> = {
     seeCompetitionStatusLine: (address) => `See the status of the competition at ${address}.`,
     openTeamLine: (address) => `Open your team at ${address}.`,
     openDashboardLine: (address) => `Open your dashboard at ${address}.`,
+    otherLinkLead: "Or use this link:",
   },
 };

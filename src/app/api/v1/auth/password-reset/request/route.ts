@@ -11,6 +11,7 @@ import {
   requestPasswordReset,
   type PasswordResetRequestOutcome,
 } from "@/server/auth/password-reset";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import {
   PASSWORD_RESET_ADDRESS_LIMIT,
   PASSWORD_RESET_IP_LIMIT,
@@ -28,12 +29,13 @@ const scheduleResetEmail = (outcome: PasswordResetRequestOutcome): void => {
   }
 
   const { userId, email, name } = outcome;
+  const recipientLanguage: AppLanguage = "id";
 
   if (outcome.action === "send_reset") {
     const { rawToken } = outcome;
     after(() =>
       dispatchPasswordEmail({ userId, kind: "password_reset" }, () =>
-        sendPasswordResetEmail({ email, name, rawToken }),
+        sendPasswordResetEmail({ email, name, rawToken, language: recipientLanguage }),
       ),
     );
     return;
@@ -41,7 +43,7 @@ const scheduleResetEmail = (outcome: PasswordResetRequestOutcome): void => {
 
   after(() =>
     dispatchPasswordEmail({ userId, kind: "password_reset_google_notice" }, () =>
-      sendPasswordResetGoogleNoticeEmail({ email, name }),
+      sendPasswordResetGoogleNoticeEmail({ email, name, language: recipientLanguage }),
     ),
   );
 };

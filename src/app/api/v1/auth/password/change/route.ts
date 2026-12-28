@@ -63,7 +63,7 @@ export const POST = withApiAuth(async (request, session) => {
     const { email, name } = result;
     after(() =>
       dispatchPasswordEmail({ userId: session.user.id, kind: "password_changed" }, () =>
-        sendPasswordChangedEmail({ email, name }),
+        sendPasswordChangedEmail({ email, name, language: "id" }),
       ),
     );
 

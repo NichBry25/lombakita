@@ -184,7 +184,7 @@ export const issueOrganizationEmailCode = async (
     return challenge!.expiresAt;
   });
 
-  await sendOrganizationEmailCode({ userId, email, domain, code });
+  await sendOrganizationEmailCode({ userId, email, domain, code, language: "id" });
   return { email, expiresAt };
 };
 

@@ -417,6 +417,7 @@ export const registerUserWithCredentials = async (
         await sendRegistrationVerificationEmail({
           email: input.email,
           code: registrationState.verificationCode,
+          language: "id",
         });
       } catch (error) {
         // The cause never reaches the caller — the response is a generic 503 so it cannot leak
@@ -510,6 +511,7 @@ export const resendRegistrationVerification = async (
     await sendRegistrationVerificationEmail({
       email,
       code: issuedCode.code,
+      language: "id",
     });
   } catch (error) {
     logger.error("auth.verification_email.dispatch_failed", {
