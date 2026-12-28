@@ -75,3 +75,14 @@ describe("the alternates of a public page with English open", () => {
     },
   );
 });
+
+describe("the alternates of a page that is not public, with English open", () => {
+  it.each<AppLanguage>(["id", "en"])(
+    "names the plain address alone for a page drawn in %s",
+    (language) => {
+      openEnglish();
+
+      expect(searchAlternatesOf("/saved", language)).toStrictEqual({ canonical: "/saved" });
+    },
+  );
+});

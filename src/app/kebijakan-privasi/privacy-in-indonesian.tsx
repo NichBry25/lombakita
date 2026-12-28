@@ -1,6 +1,12 @@
 import Link from "next/link";
 import { COMPANY, LEGAL_DOCUMENT } from "@/config/company";
 
+/**
+ * Written against the schema, the upload paths, the retention job and the connector list as they
+ * exist today, not against what the product intends to do later. The retention section says
+ * plainly where no automatic deletion runs, because the alternative is a promise of a period that
+ * no job enforces. `docs/legal/clause-provenance.md` maps each section to the code behind it.
+ */
 export function PrivacyInIndonesian() {
   return (
     <main>

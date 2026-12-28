@@ -3,6 +3,10 @@ import { COMPANY, LEGAL_DOCUMENT } from "@/config/company";
 import { formatWib } from "@/lib/dates/date-format";
 import { addressInLanguage } from "@/lib/language/english-address";
 
+/**
+ * Carries the Indonesian document of `terms-in-indonesian.tsx` sentence by sentence. A change of
+ * one is a change of both.
+ */
 export function TermsInEnglish() {
   return (
     <main>
@@ -142,7 +146,7 @@ export function TermsInEnglish() {
             in their own name with a Personal institution or in the name of an organization.
           </p>
           <p>
-            The organizer decides the content of the competition: the schedule, the rounds, the
+            The organizer decides the content of the competition: the schedule, the stages, the
             prizes, the requirements, the registration fee and who wins. Lombakita does not judge
             participants and takes no part in deciding the results.
           </p>
@@ -243,7 +247,7 @@ export function TermsInEnglish() {
           </p>
           <p>
             Such a competition can only be stopped through the Lombakita operations team, so that
-            someone records and takes care of the participants who have paid.
+            someone records and deals with the participants who have paid.
           </p>
           <p>
             This situation is different from section 6 and is not governed by it. Section 6 applies
@@ -252,10 +256,10 @@ export function TermsInEnglish() {
             fee in this situation.
           </p>
           <p>
-            The registration money is with the organizer, not with Lombakita, so the settlement is
-            handled together with the organizer through our operations team. We say this plainly:
-            there is no automatic refund process in the app at present, so settlement is done case
-            by case. Contact us in the way described in section 16.
+            The registration money is with the organizer, not with Lombakita, so the matter is
+            resolved together with the organizer through our operations team. We say this plainly:
+            there is no automatic refund process in the app at present, so each matter is resolved
+            case by case. Contact us in the way described in section 16.
           </p>
           <p>
             If the organizer sets a minimum number of participants, the competition is only certain

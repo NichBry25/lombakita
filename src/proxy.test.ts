@@ -70,7 +70,7 @@ describe("the rules of the proxy", () => {
     expect(markReceivedAfter(response)).toBeNull();
   });
 
-  it("rule 3: an English address of a page without English redirects to the plain one", () => {
+  it("rule 3: an English address of a page that is not public redirects to the plain one", () => {
     const response = proxy(requestTo("/en/saved?dari=daftar", { cookie: "en" }));
 
     expect(response.status).toBe(307);

@@ -3,6 +3,10 @@ import { COMPANY, LEGAL_DOCUMENT } from "@/config/company";
 import { formatWib } from "@/lib/dates/date-format";
 import { addressInLanguage } from "@/lib/language/english-address";
 
+/**
+ * Carries the Indonesian document of `privacy-in-indonesian.tsx` sentence by sentence. A change of
+ * one is a change of both.
+ */
 export function PrivacyInEnglish() {
   return (
     <main>
@@ -346,7 +350,7 @@ export function PrivacyInEnglish() {
             disbanded first.
           </p>
           <p>
-            Your organization email is released, so that another account can use it. The record of a
+            Your organization email is freed, so that another account can use it. The record of a
             removed trusted status described in section 11 is kept until its retention period ends.
           </p>
           <p>
@@ -489,7 +493,7 @@ export function PrivacyInEnglish() {
               When you use the AI Fill button in the repost form, the caption, the poster images,
               the text of the guidebook files together with the names of the competition branches
               and the text of the website pages you link are sent to Anthropic to be read. Lombakita
-              does not keep the caption and the text of those websites.
+              keeps neither the caption nor the text of those websites.
             </li>
             <li>
               A guidebook file you upload is kept with that competition information. While that

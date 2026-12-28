@@ -28,14 +28,6 @@ const TERMS_BY_LANGUAGE: Record<AppLanguage, ComponentType> = {
   en: TermsInEnglish,
 };
 
-/**
- * The terms of service, one document per language.
- *
- * Every clause here describes behaviour that exists in this codebase today. The mapping from each
- * heading to the behaviour and the decision that backs it is kept in
- * `docs/legal/clause-provenance.md`, so the document can be fact-checked against the product
- * rather than read for plausibility. A clause with nothing behind it does not belong on this page.
- */
 export default async function TermsPage() {
   const language = await readRequestLanguage();
   const TermsInLanguage = TERMS_BY_LANGUAGE[language];

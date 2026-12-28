@@ -28,14 +28,6 @@ const PRIVACY_BY_LANGUAGE: Record<AppLanguage, ComponentType> = {
   en: PrivacyInEnglish,
 };
 
-/**
- * The privacy policy, one document per language.
- *
- * Written against the schema, the upload paths, the retention job and the connector list as they
- * exist today, not against what the product intends to do later. The retention section says
- * plainly where no automatic deletion runs, because the alternative is a promise of a period that
- * no job enforces. `docs/legal/clause-provenance.md` maps each section to the code behind it.
- */
 export default async function PrivacyPage() {
   const language = await readRequestLanguage();
   const PrivacyInLanguage = PRIVACY_BY_LANGUAGE[language];
