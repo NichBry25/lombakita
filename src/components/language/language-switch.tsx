@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Icon, Spinner } from "@/components/ui";
 import { useModal, type ModalAction } from "@/components/ui/primitives";
 import { APP_LANGUAGES, type AppLanguage } from "@/lib/language/app-languages";
@@ -13,7 +13,7 @@ import {
 } from "@/lib/language/english-address";
 import { languageCookieTextOf, languageNamedInCookies } from "@/lib/language/language-cookie";
 import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
-import { sessionFetch } from "@/lib/session/session-fetch";
+import { sendUnsentLanguage, writeUnsentLanguage } from "./account-language-note";
 import {
   useReadLanguageChangeQuestion,
   type LanguageChangeQuestion,
@@ -26,17 +26,6 @@ const OPTION_LETTERS: Record<AppLanguage, string> = { id: "ID", en: "EN" };
 
 function saveLanguageCookie(language: AppLanguage) {
   document.cookie = languageCookieTextOf(language);
-}
-
-// keepalive lets the request outlive a page that is loaded again at once. Nothing waits for the
-// answer: after a refusal or a lost connection the account keeps its older language.
-function saveChoiceOnAccount(userId: string, language: AppLanguage) {
-  void sessionFetch(userId, "/api/v1/users/me/language", {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ language }),
-    keepalive: true,
-  }).catch(() => {});
 }
 
 // The address of the current page in the given language, or null when the page has one address.
@@ -82,9 +71,19 @@ function useReloadOrEndTheWaitOnRestore(
   }, [pageLanguage, setLoadingLanguage]);
 }
 
+// The pop-up keeps the functions of the drawing that opened it, so a choice reads the session here.
+function useSessionRef() {
+  const session = useSession();
+  const sessionRef = useRef(session);
+  useEffect(() => {
+    sessionRef.current = session;
+  });
+  return sessionRef;
+}
+
 export function LanguageSwitch() {
   const router = useRouter();
-  const { data: session, status: sessionStatus } = useSession();
+  const sessionRef = useSessionRef();
   const pageLanguage = useLanguage();
   const words = useWords(LANGUAGE_SWITCH_WORDS);
   const [isRebuildingPage, startRebuildingPage] = useTransition();
@@ -103,9 +102,18 @@ export function LanguageSwitch() {
   const { openModal } = useModal();
   const readLanguageChangeQuestion = useReadLanguageChangeQuestion();
 
-  function changeLanguageTo(choice: AppLanguage) {
+  // Nothing waits for the account: the browser notes the choice until the account has it.
+  function saveLanguageChoice(choice: AppLanguage) {
     saveLanguageCookie(choice);
-    if (sessionStatus === "authenticated") saveChoiceOnAccount(session.user.id, choice);
+    const { data: session, status: sessionStatus } = sessionRef.current;
+    if (sessionStatus === "unauthenticated") return;
+    writeUnsentLanguage(choice, session?.user.id ?? null);
+    // A session that is being read again reads as loading and still names its person.
+    if (session) void sendUnsentLanguage(session.user.id);
+  }
+
+  function changeLanguageTo(choice: AppLanguage) {
+    saveLanguageChoice(choice);
     const otherAddress = currentPageAddressIn(choice);
     // A public page is loaded as a whole document at its other address.
     if (otherAddress !== null) {
@@ -152,7 +160,11 @@ export function LanguageSwitch() {
   }
 
   function chooseLanguage(choice: AppLanguage) {
-    if (choice === shownLanguage) return;
+    // The page stays as it is, so there is nothing to ask about.
+    if (choice === shownLanguage) {
+      saveLanguageChoice(choice);
+      return;
+    }
 
     // Asked before anything is saved: a cookie or an account written first would leave this page in
     // one language and the next one in another.
