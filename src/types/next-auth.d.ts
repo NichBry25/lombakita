@@ -23,6 +23,9 @@ declare module "next-auth" {
       // `"not_applicable"` — the real session callback below always sets a computed value, so this
       // is never actually absent outside a test fixture.
       mfaStatus?: MfaStatus;
+      // Unix-milliseconds instant of the sign-in of this session. A session minted without it has
+      // none.
+      signedInAtMs?: number;
     };
     // JWT-carried flag set via useSession().update() when the user clicks
     // "Skip for now" on the post-login second-role prompt. Clears naturally on next sign-in

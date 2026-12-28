@@ -486,6 +486,10 @@ export const authOptions: NextAuthOptions = {
 
       session.user.verifiedRoles = sanitizeVerifiedRoles(token?.verifiedRoles);
 
+      if (typeof token?.signedInAtMs === "number") {
+        session.user.signedInAtMs = token.signedInAtMs;
+      }
+
       // Recomputed on every session resolution from the SAME live read as role and
       // suspension — never cached beyond this request. `effectiveRole` (not the raw token role) is
       // what decides applicability, so an operational role whose live read failed and fell back to

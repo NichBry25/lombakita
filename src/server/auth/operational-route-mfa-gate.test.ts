@@ -17,6 +17,7 @@ const OPERATIONAL_ROUTE_ROOTS = [
   "src/app/api/open",
   "src/app/mcp",
   "src/app/oauth",
+  "src/app/.well-known",
 ] as const;
 const GUARDED_IMPORTS: Record<string, readonly string[]> = {
   "@/server/auth/session": ["requireAuthenticatedSession", "requireSessionRole"],
@@ -87,6 +88,12 @@ const EXCEPTIONS: Record<string, string> = {
   "src/app/mcp/route.ts#DELETE": "Answers 405 for every caller.",
   "src/app/oauth/token/route.ts#POST":
     "Exchanges a one-time code or a refresh token, with no session.",
+  "src/app/.well-known/oauth-protected-resource/route.ts#GET":
+    "Fixed public description of the protected resource; an app reads it before anyone signs in.",
+  "src/app/.well-known/oauth-protected-resource/mcp/route.ts#GET":
+    "Fixed public description of the MCP address; an app reads it before anyone signs in.",
+  "src/app/.well-known/oauth-authorization-server/route.ts#GET":
+    "Fixed public description of the sign-in addresses; an app reads it before anyone signs in.",
   "src/app/api/v1/auth/mfa/challenge/route.ts#POST":
     "MFA lifecycle is guarded by withMfaRouteAuth.",
   "src/app/api/v1/auth/mfa/enroll/confirm/route.ts#POST":
@@ -131,6 +138,15 @@ const analyzeHandlers = (
     return { name, guarded, lifecycle };
   };
   return source.statements.flatMap((statement) => {
+    // A re-exported handler has no body here, so it counts as unguarded.
+    if (
+      ts.isExportDeclaration(statement) &&
+      statement.exportClause &&
+      ts.isNamedExports(statement.exportClause)
+    )
+      return statement.exportClause.elements
+        .filter((entry) => /^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)$/.test(entry.name.text))
+        .map((entry) => analyze(entry, entry.name.text));
     if (
       !ts.canHaveModifiers(statement) ||
       !ts.getModifiers(statement)?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)

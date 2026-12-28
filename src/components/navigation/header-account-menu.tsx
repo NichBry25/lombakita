@@ -10,8 +10,9 @@ import { addressInLanguage } from "@/lib/language/english-address";
 import { HEADER_WORDS } from "@/lib/language/words/header-words";
 
 const MENU_PANEL_ID = "header-account-menu-panel";
-const ACCOUNT_ROW_COUNT = 3;
+const ACCOUNT_ROW_COUNT = 4;
 const CHANGE_PASSWORD_PATH = "/auth/change-password";
+const CONNECTED_APPS_PATH = "/connected-apps";
 
 type HeaderAccountMenuProps = {
   pathname: string;
@@ -34,6 +35,7 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
   const words = useWords(HEADER_WORDS);
   const isOnProfile = pathname.startsWith("/profile");
   const isOnChangePassword = pathname.startsWith(CHANGE_PASSWORD_PATH);
+  const isOnConnectedApps = pathname.startsWith(CONNECTED_APPS_PATH);
 
   return (
     <div className="header-account-menu-root" ref={rootRef}>
@@ -79,13 +81,24 @@ export function HeaderAccountMenu({ pathname }: HeaderAccountMenuProps) {
           >
             {words.changePasswordLink}
           </Link>
+          <Link
+            href={CONNECTED_APPS_PATH}
+            role="menuitem"
+            tabIndex={-1}
+            className="header-dashboard-menuitem"
+            aria-current={isOnConnectedApps ? "page" : undefined}
+            onClick={() => setOpen(false)}
+            onFocus={() => setActiveIndex(2)}
+          >
+            {words.connectedAppsLink}
+          </Link>
           <div className="header-menu-separator" role="separator" />
           <button
             type="button"
             role="menuitem"
             tabIndex={-1}
             className="header-dashboard-menuitem"
-            onFocus={() => setActiveIndex(2)}
+            onFocus={() => setActiveIndex(3)}
             onClick={() => void signOut({ callbackUrl: addressInLanguage(language, "/") })}
           >
             {words.signOutButton}

@@ -1,0 +1,129 @@
+import type { connectedAppScopeEnum } from "@/server/db/schema";
+import type { WordsByLanguage } from "../words";
+
+type ConnectedAppScope = (typeof connectedAppScopeEnum.enumValues)[number];
+
+type ConnectedAppWords = {
+  consent: {
+    heading: string;
+    accessLine: { beforeEmail: string; afterEmail: string };
+    canHeading: string;
+    cannotHeading: string;
+    cannotDo: readonly string[];
+    processedLine: string;
+    privacyLink: string;
+    confirmLine: string;
+    refusedPress: string;
+    allowButton: string;
+    declineButton: string;
+    notYourAccount: string;
+    switchAccount: string;
+  };
+  permissions: Record<ConnectedAppScope, string>;
+  refusedAddress: { heading: string; text: string };
+  staffText: string;
+  list: {
+    title: string;
+    connectedSince: string;
+    lastUsed: string;
+    notUsedYet: string;
+    disconnectButton: string;
+    disconnectDialogTitle: string;
+    disconnectDialogText: string;
+    cancelButton: string;
+    disconnectedToast: string;
+    emptyTitle: string;
+    emptyText: string;
+    lapseNote: string;
+  };
+};
+
+export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
+  id: {
+    consent: {
+      heading: "Hubungkan Claude ke Lombakita",
+      accessLine: {
+        beforeEmail: "Claude (claude.ai) meminta akses ke akun ",
+        afterEmail: ".",
+      },
+      canHeading: "Claude dapat:",
+      cannotHeading: "Claude tidak dapat:",
+      cannotDo: ["melihat password Anda", "mendaftar lomba atau membayar atas nama Anda"],
+      processedLine:
+        "Yang dibaca Claude diproses oleh Anthropic. Anda dapat memutuskan hubungan kapan saja di menu akun, Aplikasi terhubung.",
+      privacyLink: "Kebijakan privasi",
+      confirmLine: "Lanjutkan hanya jika Anda sendiri yang baru menekan Connect di Claude.",
+      refusedPress: "Izin belum diberikan. Buka Claude dan tekan Connect lagi.",
+      allowButton: "Izinkan",
+      declineButton: "Tolak",
+      notYourAccount: "Bukan akun Anda?",
+      switchAccount: "Ganti akun",
+    },
+    permissions: {
+      repost_details: "membaca keterangan dan link pendaftaran info lomba",
+    },
+    refusedAddress: {
+      heading: "Aplikasi ini tidak dapat dihubungkan",
+      text: "Permintaan ini tidak berasal dari aplikasi yang didukung Lombakita. Tidak ada akses yang diberikan.",
+    },
+    staffText: "Akun tim Lombakita tidak dapat dihubungkan ke aplikasi luar.",
+    list: {
+      title: "Aplikasi terhubung",
+      connectedSince: "Terhubung sejak",
+      lastUsed: "Terakhir dipakai",
+      notUsedYet: "Belum dipakai",
+      disconnectButton: "Putuskan",
+      disconnectDialogTitle: "Putuskan Claude dari akun Anda?",
+      disconnectDialogText:
+        "Claude langsung kehilangan akses. Anda dapat menghubungkannya lagi dari Claude.",
+      cancelButton: "Batal",
+      disconnectedToast: "Claude sudah diputuskan.",
+      emptyTitle: "Belum ada aplikasi yang terhubung",
+      emptyText: "Aplikasi yang Anda izinkan memakai akun ini muncul di sini.",
+      lapseNote: "Hubungan berakhir sendiri setelah 30 hari tidak dipakai.",
+    },
+  },
+  en: {
+    consent: {
+      heading: "Connect Claude to Lombakita",
+      accessLine: {
+        beforeEmail: "Claude (claude.ai) is asking for access to the account ",
+        afterEmail: ".",
+      },
+      canHeading: "Claude can:",
+      cannotHeading: "Claude cannot:",
+      cannotDo: ["see your password", "register for a competition or pay for you"],
+      processedLine:
+        "What Claude reads is processed by Anthropic. You can disconnect at any time in the account menu, under Connected apps.",
+      privacyLink: "Privacy policy",
+      confirmLine: "Continue only if you just pressed Connect in Claude yourself.",
+      refusedPress: "Access was not given. Open Claude and press Connect again.",
+      allowButton: "Allow",
+      declineButton: "Decline",
+      notYourAccount: "Not your account?",
+      switchAccount: "Switch account",
+    },
+    permissions: {
+      repost_details: "read the description and registration link of reposted competitions",
+    },
+    refusedAddress: {
+      heading: "This app cannot be connected",
+      text: "This request does not come from an app that Lombakita supports. No access was given.",
+    },
+    staffText: "Lombakita team accounts cannot be connected to outside apps.",
+    list: {
+      title: "Connected apps",
+      connectedSince: "Connected since",
+      lastUsed: "Last used",
+      notUsedYet: "Not used yet",
+      disconnectButton: "Disconnect",
+      disconnectDialogTitle: "Disconnect Claude from your account?",
+      disconnectDialogText: "Claude loses access at once. You can connect it again from Claude.",
+      cancelButton: "Cancel",
+      disconnectedToast: "Claude is disconnected.",
+      emptyTitle: "No connected apps",
+      emptyText: "Apps you allow to use this account appear here.",
+      lapseNote: "A connection ends by itself after 30 days without use.",
+    },
+  },
+};

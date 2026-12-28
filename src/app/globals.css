@@ -7372,6 +7372,77 @@ input.form-input[type="file"]::file-selector-button {
   font-weight: 600;
 }
 
+/* The permission page of an outside app, and the list of the apps an account connected. */
+.consent-account,
+.consent-note,
+.consent-switch,
+.connected-app-fact {
+  margin: var(--space-0);
+  color: var(--color-ink-soft);
+  overflow-wrap: anywhere;
+}
+
+.consent-note,
+.consent-switch,
+.connected-app-fact {
+  font-size: var(--text-body-sm);
+}
+
+.consent-switch {
+  text-align: center;
+}
+
+.consent-link {
+  color: var(--color-link);
+  text-decoration: underline;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .consent-link:hover {
+    color: var(--color-link-hover);
+  }
+}
+
+.consent-list-heading,
+.connected-app-name {
+  margin: var(--space-0);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.consent-list {
+  display: grid;
+  gap: var(--space-1);
+  margin: var(--space-0);
+  padding-inline-start: var(--space-5);
+  color: var(--color-ink);
+  list-style: disc;
+}
+
+.connected-apps {
+  display: grid;
+  max-width: var(--content-form);
+  gap: var(--space-4);
+}
+
+.connected-apps-rows {
+  display: grid;
+  gap: var(--space-3);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+.connected-app-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
 .second-role-dialog {
   display: grid;
   gap: var(--space-5);

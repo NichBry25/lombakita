@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
+import { Modal } from "@/components/ui/primitives/modal";
+import { ModalProvider } from "@/components/ui/primitives/modal-context";
+import { ToastContainer } from "@/components/ui/primitives/toast";
+import { ToastProvider } from "@/components/ui/primitives/toast-context";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import type { ConnectedApp } from "@/server/connected-apps/connected-app-list-service";
+import { ConnectedAppsList } from "./connected-apps-list";
+
+const { refresh } = vi.hoisted(() => ({ refresh: vi.fn() }));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh }),
+  usePathname: () => "/connected-apps",
+}));
+
+const APP: ConnectedApp = {
+  key: "claude",
+  name: "Claude",
+  host: "claude.ai",
+  scopes: ["repost_details"],
+  connectedAt: new Date("2026-11-20T05:00:00Z"),
+  lastUsedAt: new Date("2026-12-01T05:00:00Z"),
+};
+
+const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+
+const renderList = (apps: ConnectedApp[], language: AppLanguage = "id") =>
+  render(
+    <LanguageProvider language={language}>
+      <ModalProvider>
+        <ToastProvider>
+          <ConnectedAppsList apps={apps} expectedUserId="user-1" />
+          <Modal />
+          <ToastContainer />
+        </ToastProvider>
+      </ModalProvider>
+    </LanguageProvider>,
+  );
+
+const openDialog = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Putuskan" }));
+  return screen.getByRole("alertdialog");
+};
+
+beforeEach(() => {
+  vi.stubGlobal("fetch", fetchMock);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+describe("a connected app in the list", () => {
+  it.each([
+    [
+      "id" as const,
+      ["Claude", "claude.ai", "Terhubung sejak 20 Nov 2026", "Terakhir dipakai 1 Des 2026"],
+      "Claude dapat:",
+      "membaca keterangan dan link pendaftaran info lomba",
+      "Hubungan berakhir sendiri setelah 30 hari tidak dipakai.",
+    ],
+    [
+      "en" as const,
+      ["Claude", "claude.ai", "Connected since 20 Nov 2026", "Last used 1 Dec 2026"],
+      "Claude can:",
+      "read the description and registration link of reposted competitions",
+      "A connection ends by itself after 30 days without use.",
+    ],
+  ])("reads in %s", (language, lines, can, permission, note) => {
+    const { container } = renderList([APP], language);
+
+    const texts = [...container.querySelectorAll(".connected-app-name, .connected-app-fact")];
+    expect(texts.map((entry) => entry.textContent)).toEqual([...lines, note]);
+    expect(screen.getByRole("heading", { level: 3, name: can })).toBeTruthy();
+    expect(screen.getByText(permission)).toBeTruthy();
+  });
+
+  it.each([
+    ["id" as const, "Belum dipakai"],
+    ["en" as const, "Not used yet"],
+  ])("says in %s that an app was never used", (language, text) => {
+    renderList([{ ...APP, lastUsedAt: null }], language);
+
+    expect(screen.getByText(text)).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "id" as const,
+      "Belum ada aplikasi yang terhubung",
+      "Aplikasi yang Anda izinkan memakai akun ini muncul di sini.",
+    ],
+    ["en" as const, "No connected apps", "Apps you allow to use this account appear here."],
+  ])("shows the empty state in %s", (language, title, text) => {
+    renderList([], language);
+
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+});
+
+describe("disconnecting an app", () => {
+  it("asks first, and the safe choice sends nothing", () => {
+    renderList([APP]);
+
+    const dialog = openDialog();
+
+    expect(within(dialog).getByText("Putuskan Claude dari akun Anda?")).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        "Claude langsung kehilangan akses. Anda dapat menghubungkannya lagi dari Claude.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batal" }));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("ends the connection for the account on the page and says so", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    renderList([APP]);
+
+    fireEvent.click(within(openDialog()).getByRole("button", { name: "Putuskan" }));
+
+    expect(await screen.findByText("Claude sudah diputuskan.")).toBeTruthy();
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe("/api/v1/me/connected-apps/claude");
+    expect(init.method).toBe("DELETE");
+    expect(new Headers(init.headers).get("x-expected-user-id")).toBe("user-1");
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "another account's session",
+      () => Response.json({ error: { code: "session_user_mismatch" } }, { status: 409 }),
+      "Sesi telah berubah ke akun lain. Muat ulang halaman dan coba lagi.",
+    ],
+    [
+      "a server failure",
+      () => new Response(null, { status: 500 }),
+      "Gagal mengirim permintaan karena gangguan koneksi.",
+    ],
+  ])("keeps the dialog open and says why after %s", async (_case, answer, message) => {
+    fetchMock.mockResolvedValue(answer());
+    renderList([APP]);
+
+    fireEvent.click(within(openDialog()).getByRole("button", { name: "Putuskan" }));
+
+    expect(await within(screen.getByRole("alertdialog")).findByText(message)).toBeTruthy();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});
