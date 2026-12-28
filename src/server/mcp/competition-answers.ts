@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/mcp/competition-answers");
 
 import { z } from "zod";
+import { signInLinkOf } from "@/lib/auth/signInLinkOf";
 import type {
   OpenCompetitionPrice,
   OpenHostedCabang,
@@ -25,6 +26,17 @@ export type ListingText = z.infer<typeof listingTextSchema>;
 
 export const toListingText = (text: string | null): ListingText | null =>
   text === null ? null : { listingText: text };
+
+export const REPOST_SIGN_IN_NOTE =
+  "A repost's own page shows people who sign in its description, registration link and " +
+  "contacts, where it has them. After registration closes it shows no registration link. A " +
+  "Lombakita account is free.";
+
+const toSignInUrl = (competitionUrl: string): string => {
+  const { origin, pathname } = new URL(competitionUrl);
+  const signInPath = signInLinkOf(pathname);
+  return `${origin}${signInPath}`;
+};
 
 const toPriceAnswer = (price: OpenCompetitionPrice) => ({
   state: price.state,
@@ -98,6 +110,8 @@ export const toRepostCompetitionAnswer = (competition: OpenRepostCompetition) =>
   price: toPriceAnswer(competition.price),
   description: toListingText(competition.description),
   descriptionNeedsSignIn: competition.descriptionNeedsSignIn,
+  signInUrl: toSignInUrl(competition.url),
+  signInNote: REPOST_SIGN_IN_NOTE,
   cabang: competition.cabang.map(toRepostCabangAnswer),
 });
 

@@ -258,6 +258,8 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competitions.taken_down_reason",
   "competitions.organizer_instagram_handle",
   "competitions.worker_review_notes",
+  // connected_app_codes
+  "connected_app_codes.code_challenge",
   // finance_fee_accruals
   "finance_fee_accruals.reason",
   // finance_manual_payment_proof_attempts
@@ -753,6 +755,66 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "competitions.worker_missing_fields",
     reason:
       "publish-check field keys the worker's reading lacked, written by code; nothing a person typed reaches it",
+  },
+  // connected_app_calls
+  {
+    column: "connected_app_calls.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "connected_app_calls.grant_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "connected_app_calls.tool",
+    reason: "the name of one of the application's own tools",
+  },
+  // connected_app_codes
+  {
+    column: "connected_app_codes.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "connected_app_codes.grant_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "connected_app_codes.code_hash",
+    reason: "a hash of a secret the application minted; the secret itself is never stored",
+  },
+  {
+    column: "connected_app_codes.redirect_uri",
+    reason: "one of the fixed values of an app the application lists; no other value is stored",
+  },
+  // connected_app_grants
+  {
+    column: "connected_app_grants.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "connected_app_grants.user_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "connected_app_grants.client_id",
+    reason: "one of the fixed values of an app the application lists; no other value is stored",
+  },
+  // connected_app_tokens
+  {
+    column: "connected_app_tokens.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "connected_app_tokens.grant_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "connected_app_tokens.token_hash",
+    reason: "a hash of a secret the application minted; the secret itself is never stored",
+  },
+  {
+    column: "connected_app_tokens.rotated_from_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
   },
   // finance_fee_accruals
   {
@@ -2295,6 +2357,10 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     "competition_review_upvotes",
     "competition_reviews",
     "competition_saves",
+    "connected_app_calls",
+    "connected_app_codes",
+    "connected_app_grants",
+    "connected_app_tokens",
     "host_organization_emails",
     "mfa_factors",
     "mfa_recovery_codes",

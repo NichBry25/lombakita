@@ -16,7 +16,9 @@ vi.mock("@/config/env.server", async (importOriginal) => {
 
 import { COMPETITION_AUDIENCE_VALUES } from "@/lib/competitions/audiences";
 import { logger } from "@/lib/logger";
+import { REPOST_SIGN_IN_NOTE } from "@/server/mcp/competition-answers";
 import { runToolCall } from "@/server/mcp/run-tool-call";
+import type { OpenSearchItem } from "@/server/open-api/open-competitions";
 
 const ALLOWED_FIELDS =
   "Only these fields are allowed: q, topics, audience, location, status, teamMin, teamMax, " +
@@ -24,6 +26,34 @@ const ALLOWED_FIELDS =
 
 const search = (input: Record<string, unknown>) =>
   runToolCall("search_competitions", input, "203.0.113.20");
+
+const listed = {
+  url: "https://lombakita.example/competitions/ruang/lomba",
+  institutionSlug: "ruang",
+  slug: "lomba",
+  title: "Lomba",
+  organizerName: "Panitia",
+  location: "online" as const,
+  registrationStartAt: null,
+  registrationEndAt: null,
+  eventStartAt: null,
+  eventEndAt: null,
+  phase: "registration_open" as const,
+  cancelledAt: null,
+  cabangCount: 1,
+  mode: "individual" as const,
+  primaryTopic: "essay" as const,
+  price: {
+    state: "free" as const,
+    lowestAmount: 0,
+    currency: "IDR" as const,
+    samePriceInEveryCabang: true,
+  },
+  description: null,
+};
+
+const hostedItem: OpenSearchItem = { ...listed, channel: "hosted", descriptionNeedsSignIn: false };
+const repostItem: OpenSearchItem = { ...listed, channel: "repost", descriptionNeedsSignIn: true };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -111,5 +141,26 @@ describe("the input of the search tool", () => {
         },
       ],
     ]);
+  });
+});
+
+describe("the answer of the search tool", () => {
+  it("the sign-in note comes with a repost and only then", async () => {
+    const cases: [string, OpenSearchItem[], string | null][] = [
+      ["one hosted and one repost", [hostedItem, repostItem], REPOST_SIGN_IN_NOTE],
+      ["one hosted", [hostedItem], null],
+      ["no result", [], null],
+    ];
+
+    for (const [name, data, signInNote] of cases) {
+      searchOpenCompetitions.mockResolvedValue({
+        data,
+        meta: { total: data.length, page: 1, limit: 10, totalPages: 1 },
+      });
+
+      const result = await search({});
+
+      expect(result.structuredContent, name).toHaveProperty("signInNote", signInNote);
+    }
   });
 });
