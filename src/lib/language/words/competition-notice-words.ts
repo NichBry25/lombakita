@@ -269,7 +269,7 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
     },
     eventStartMoved: {
       title: CANDIDATE_DASHBOARD_WORDS.en.activity.linkedNotices.competition_event_start_moved,
-      body: (competitionTitle, start) => `The event of ${competitionTitle} now starts on ${start}.`,
+      body: (competitionTitle, start) => `${competitionTitle} now starts on ${start}.`,
       emailSubject: (competitionTitle) => `Event schedule changed: ${competitionTitle}`,
       emailCheckLine: (address) => `Check the schedule at ${address}.`,
     },
@@ -287,7 +287,7 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
       byLombakita: (competitionTitle) =>
         `"${competitionTitle}" was canceled by Lombakita for breaking the competition guidelines.`,
       payerOfFraudCancel:
-        "The money you transferred went into the organizer's account and is not handled by Lombakita. Keep your proof of transfer and report this transfer to your bank. If you need help, contact Lombakita staff through the Contact page.",
+        "If you transferred money, it went into the organizer's account and is not handled by Lombakita. Keep your proof of transfer and report the transfer to your bank. If you need help, contact Lombakita staff through the Contact page.",
       emailOtherCompetitionsLine: (address) => `See other competitions at ${address}.`,
     },
     branchCanceled: {
@@ -295,14 +295,14 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
       emailSubject: (competitionTitle) => `Competition branch canceled: ${competitionTitle}`,
       body: (categoryTitle, competitionTitle) =>
         `The branch "${categoryTitle}" of "${competitionTitle}" was canceled by the organizer. Reason: ${COMPETITION_PARTICIPATION_WORDS.en.cancellationReason.insufficientParticipants}`,
-      payerRefund: "Contact the organizer for a refund.",
+      payerRefund: "If you already made a transfer, contact the organizer for a refund.",
     },
     freeze: {
       checkFinishedTitle: "Check finished",
       organizerFrozen: {
         title: "Your competition is being checked",
         body: ({ competitionTitle, guidelineText, staffNote, decisionDate }) =>
-          `"${competitionTitle}" was frozen for a check. ${PUBLISH_WORDS.en.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.en.staffNoteLead} ${staffNote} ${PUBLISH_WORDS.en.staffDecidesBy} ${decisionDate}. You can still verify or reject proofs of transfer during the check.`,
+          `"${competitionTitle}" was frozen for a check. ${PUBLISH_WORDS.en.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.en.staffNoteLead} ${staffNote} ${PUBLISH_WORDS.en.staffDecidesBy} ${decisionDate}. If the competition is paid, you can still verify or reject proofs of transfer during the check.`,
       },
       organizerLifted: {
         body: (competitionTitle, staffNote) =>
@@ -318,20 +318,20 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
             otherFrozenTitles.length > 0
               ? ` Your other ${others} also frozen until staff decide: ${quotedTitles}.`
               : "";
-          return `"${competitionTitle}" was canceled by Lombakita staff because of fraud. ${PUBLISH_WORDS.en.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.en.staffNoteLead} ${staffNote} Your institution is suspended.${otherCompetitionsSentence} If you object, contact Lombakita staff through the Contact page.`;
+          return `"${competitionTitle}" was canceled by Lombakita staff because of fraud. ${PUBLISH_WORDS.en.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.en.staffNoteLead} ${staffNote} Your institution is suspended.${otherCompetitionsSentence} If you disagree, contact Lombakita staff through the Contact page.`;
         },
       },
       participantsFrozen: {
         title: "Competition being checked",
         body: (competitionTitle) =>
-          `"${competitionTitle}" is being checked by Lombakita staff. Do not transfer money yet. Your registration stays saved.`,
+          `"${competitionTitle}" is being checked by Lombakita staff. If you still have a payment to make, do not transfer money yet. Your registration or team stays saved.`,
       },
       participantsLifted: {
         body: (competitionTitle, nextSentence) =>
           `The check of "${competitionTitle}" is finished. ${nextSentence}`,
         scheduleWillChange:
           "The organizer will update the schedule before registration opens again.",
-        registrationStaysSaved: "Your registration stays saved.",
+        registrationStaysSaved: "Your registration or team stays saved.",
       },
       paymentDeadline: (deadline) => `You can continue your payment until ${deadline}.`,
       emailOpenCompetitionLine: (address) => `Open your competition at ${address}.`,
@@ -347,7 +347,7 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
           one_day: (listingTitle) => `Submissions for ${listingTitle} close tomorrow`,
         },
       },
-      closesLine: (date) => `Closes ${date}.`,
+      closesLine: (date) => `Closes on ${date}.`,
       branchLine: (branchTitles) => {
         const lead = branchTitles.length === 1 ? "Branch" : "Branches";
         return `${lead}: ${branchTitles.join(", ")}.`;

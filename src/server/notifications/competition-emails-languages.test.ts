@@ -131,7 +131,7 @@ const startMovedCases: EmailCase[] = [
       en: {
         subject: "Event schedule changed: Lomba Uji",
         lines: [
-          "The event of Lomba Uji now starts on 10 January 2027 at 10:00.",
+          "Lomba Uji now starts on 10 January 2027 at 10:00.",
           "",
           `Check the schedule at ${base}/en.`,
         ],
@@ -229,7 +229,7 @@ const canceledCases: EmailCase[] = [
         lines: [
           '"Lomba Uji" was canceled by Lombakita for breaking the competition guidelines.',
           "",
-          "The money you transferred went into the organizer's account and is not handled by Lombakita. Keep your proof of transfer and report this transfer to your bank. If you need help, contact Lombakita staff through the Contact page.",
+          "If you transferred money, it went into the organizer's account and is not handled by Lombakita. Keep your proof of transfer and report the transfer to your bank. If you need help, contact Lombakita staff through the Contact page.",
           `${base}/en/kontak`,
           "",
           `See other competitions at ${base}/en.`,
@@ -296,7 +296,7 @@ const branchCases: EmailCase[] = [
         lines: [
           branchOpening.en,
           "",
-          "Contact the organizer for a refund.",
+          "If you already made a transfer, contact the organizer for a refund.",
           "",
           `See the status of the competition at ${englishPageUrl}.`,
         ],

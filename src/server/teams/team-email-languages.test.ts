@@ -141,7 +141,7 @@ const expectedEmail = (language: AppLanguage, invitation: Invitation) => {
       "If you did not expect this invitation, ignore this email.",
     ].join("\n"),
     html: expectedHtml({
-      heading: "Lombakita team invitation",
+      heading: "Team invitation on Lombakita",
       invitedSentence: `<strong>${inviter}</strong> invites you to join a team for the competition <strong>Lomba &lt;Uji&gt;</strong>.`,
       teamLine: `Team: <strong style="color: #5a6a1f;">Tim &lt;Satu&gt;</strong>`,
       registeredParagraph: registeredParagraph(registeredLine),

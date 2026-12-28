@@ -234,7 +234,7 @@ export const REGISTRATION_NOTICE_WORDS: WordsByLanguage<RegistrationNoticeWords>
         individualBody: (fileName, competitionTitle) =>
           `Your submission was received: ${fileName} for the competition "${competitionTitle}".`,
         teamBody: ({ teamName, fileName, uploaderName, competitionTitle }) =>
-          `The submission of ${teamName} was received: ${fileName} (uploaded by ${uploaderName}) for the competition "${competitionTitle}".`,
+          `The submission of the team ${teamName} was received: ${fileName} (uploaded by ${uploaderName}) for the competition "${competitionTitle}".`,
       },
       resultAnnounced: {
         title: "Results announced",
@@ -262,7 +262,7 @@ export const REGISTRATION_NOTICE_WORDS: WordsByLanguage<RegistrationNoticeWords>
         titles: {
           accepted: (competitionTitle) => `Document accepted for ${competitionTitle}`,
           revision_requested: (competitionTitle) =>
-            `Document needs to be uploaded again for ${competitionTitle}`,
+            `Upload your document again for ${competitionTitle}`,
           rejected: (competitionTitle) => `Document rejected for ${competitionTitle}`,
         },
         acceptedBody: (documentTitle) => `Your document "${documentTitle}" has been accepted.`,
@@ -279,7 +279,7 @@ export const REGISTRATION_NOTICE_WORDS: WordsByLanguage<RegistrationNoticeWords>
         reasonParagraph: (competitionTitle, reason) =>
           `The organizer removed you from ${competitionTitle}. Reason: ${reason}`,
         payerRefund:
-          "Your payment is with the organizer, not with Lombakita. Contact the organizer for a refund.",
+          "If you transferred money, it is with the organizer, not with Lombakita. Contact the organizer for a refund.",
       },
       removalUndone: {
         title: CANDIDATE_DASHBOARD_WORDS.en.activity.linkedNotices.participant_removal_undone,
@@ -295,7 +295,7 @@ export const REGISTRATION_NOTICE_WORDS: WordsByLanguage<RegistrationNoticeWords>
         kindLine: (kind) =>
           `${CANDIDATE_DASHBOARD_WORDS.en.table.kindFilterName}: ${CANDIDATE_DASHBOARD_WORDS.en.table.kindNames[kind]}`,
         dateLine: (date) => `Registration date: ${date}`,
-        followLine: (address) => `Follow the progress of your competition at ${address}.`,
+        followLine: (address) => `Follow the competition at ${address}.`,
       },
       canceled: {
         subject: (competitionTitle) => `Your registration was canceled — ${competitionTitle}`,
@@ -314,7 +314,7 @@ export const REGISTRATION_NOTICE_WORDS: WordsByLanguage<RegistrationNoticeWords>
       },
       documentRequest: {
         opening: (institutionName, competitionTitle) =>
-          `${institutionName} asks for a document for your registration for ${competitionTitle}.`,
+          `${institutionName} asks for a document for your registration in ${competitionTitle}.`,
         documentLine: (documentTitle) =>
           `${ORGANIZER_DOCUMENT_WORDS.en.titleLabel}: ${documentTitle}`,
         deadlineLine: (deadline) => `${DOCUMENT_REQUEST_WORDS.en.deadlineColumn}: ${deadline}`,
@@ -323,7 +323,7 @@ export const REGISTRATION_NOTICE_WORDS: WordsByLanguage<RegistrationNoticeWords>
       documentList: {
         opening: (institutionName, competitionTitle, documentCount) => {
           const asked = documentCount === 1 ? "a document" : "documents";
-          return `${institutionName} asks for ${asked} for your registration for ${competitionTitle}.`;
+          return `${institutionName} asks for ${asked} for your registration in ${competitionTitle}.`;
         },
         documentsLead: (documentCount) =>
           documentCount === 1 ? "Requested document:" : "Requested documents:",

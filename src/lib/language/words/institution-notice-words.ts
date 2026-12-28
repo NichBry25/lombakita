@@ -227,7 +227,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
       turnedDown: {
         title: "Checkmark request not approved yet",
         bodyWithNote: (staffNote) =>
-          `${PUBLISH_WORDS.en.staffNoteLead} ${staffNote} Fix it, then send it again.`,
+          `${PUBLISH_WORDS.en.staffNoteLead} ${staffNote} Fix your request, then send it again.`,
         bodyWithoutNote: "Check the requirements of the route you chose, then send it again.",
       },
       revoked: {
@@ -240,7 +240,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
       nameChecked: {
         title: "Institution name checked",
         body: (institutionName) =>
-          `Paid competitions of ${institutionName} can now be published. Open the draft, then press Publish.`,
+          `Paid competitions of ${institutionName} can now be published. If you have a draft, open it, then press Publish.`,
       },
       nameProofRequested: {
         title: "Prove the name of your institution",
@@ -262,7 +262,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
     trustRemoved: {
       title: "Your trusted status was removed",
       body: (reason) =>
-        `${EMAIL_WORDS.en.reasonLine(reason)} Competitions that are live stay live. Your next competition is checked by Lombakita staff before it goes live.`,
+        `${EMAIL_WORDS.en.reasonLine(reason)} Competitions that are live stay live. From now on, Lombakita staff check your competitions before they go live.`,
     },
     trustRaised: {
       title: "Your account is now a trusted organizer",
@@ -275,7 +275,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
       publishedBody: (competitionTitle) =>
         `Your account is now trusted and "${competitionTitle}" is live.`,
       paidDraftBody: (competitionTitle) =>
-        `Your account is now trusted. You need to approve the registration fee again. Open the draft "${competitionTitle}", check the fee details, then press Publish.`,
+        `Your account is now trusted. You need to approve the Lombakita service fee again. Open the draft "${competitionTitle}", check the fee details, then press Publish.`,
       freeDraftBody: (competitionTitle) =>
         `Your account is now trusted. Open the draft "${competitionTitle}", then press Publish.`,
       bodyWithoutCompetition:
@@ -290,15 +290,15 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
       title: "Verified organizer request rejected",
       body: (reason, resubmissionAllowed) => {
         const nextStep = resubmissionAllowed
-          ? "Update your details and documents, then apply again."
+          ? "Update your details and documents, then send a new request."
           : "Your account cannot send a new request.";
         return `${EMAIL_WORDS.en.reasonLine(reason)} ${nextStep}`;
       },
       emailOpening: "Your request to become a verified organizer was rejected.",
       emailNextStep: (resubmissionAllowed) =>
         resubmissionAllowed
-          ? "Update your details and documents in the Organizer Dashboard, then apply again."
-          : "Your account cannot send a new request. Contact the support team if you think this decision is a mistake.",
+          ? "Update your details and documents in the Organizer Dashboard, then send a new request."
+          : "Your account cannot send a new request. Contact Lombakita staff through the Contact page if you think this decision is a mistake.",
     },
     repost: {
       takenDown: {
@@ -309,7 +309,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
       takedownFinal: {
         title: "The takedown of your repost is now final",
         body: (competitionTitle, reason) =>
-          `${competitionTitle} was taken down earlier. Its organizer asked for this info to be taken down, so this repost cannot be restored. ${EMAIL_WORDS.en.reasonLine(reason)}`,
+          `${competitionTitle} was taken down earlier. Its organizer asked for it to be taken down, so this repost cannot be restored. ${EMAIL_WORDS.en.reasonLine(reason)}`,
       },
       takenOver: {
         title: "The organizer has taken over your repost",
@@ -322,7 +322,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
         `${competitionTitle} has been taken down from Lombakita.`,
       claimRefused: {
         title: "Your competition claim was rejected",
-        body: (competitionTitle) => `Lombakita staff rejected the claim on ${competitionTitle}.`,
+        body: (competitionTitle) => `Lombakita staff rejected your claim to ${competitionTitle}.`,
         noteSentence: (staffNote) => `${PUBLISH_WORDS.en.staffNoteLead} ${staffNote}`,
       },
       claimDisputed: {

@@ -91,7 +91,7 @@ const confirmedCases: EmailCase[] = [
           "Registration type: Individual",
           "Registration date: 20 December 2026",
           "",
-          "Follow the progress of your competition at https://lombakita.local/en.",
+          "Follow the competition at https://lombakita.local/en.",
         ],
       },
     },
@@ -130,7 +130,7 @@ const confirmedCases: EmailCase[] = [
           "Join the participant group:",
           ...groupLinkRows,
           "",
-          "Follow the progress of your competition at https://lombakita.local/en.",
+          "Follow the competition at https://lombakita.local/en.",
         ],
       },
     },
@@ -303,7 +303,7 @@ const documentRequestCases: EmailCase[] = [
       en: {
         subject: "Document requested for Lomba Uji",
         lines: [
-          "Kampus Uji asks for a document for your registration for Lomba Uji.",
+          "Kampus Uji asks for a document for your registration in Lomba Uji.",
           "",
           "Requested document: KTP",
           "",
@@ -339,7 +339,7 @@ const documentRequestCases: EmailCase[] = [
       en: {
         subject: "Document requested for Lomba Uji",
         lines: [
-          "Kampus Uji asks for a document for your registration for Lomba Uji.",
+          "Kampus Uji asks for a document for your registration in Lomba Uji.",
           "",
           "Requested document: KTP",
           "",
@@ -372,7 +372,7 @@ const documentRequestCases: EmailCase[] = [
       en: {
         subject: "Document requested for Lomba Uji",
         lines: [
-          "Kampus Uji asks for a document for your registration for Lomba Uji.",
+          "Kampus Uji asks for a document for your registration in Lomba Uji.",
           "",
           "Requested document:",
           "- KTP",
@@ -405,7 +405,7 @@ const documentRequestCases: EmailCase[] = [
       en: {
         subject: "Documents requested for Lomba Uji",
         lines: [
-          "Kampus Uji asks for documents for your registration for Lomba Uji.",
+          "Kampus Uji asks for documents for your registration in Lomba Uji.",
           "",
           "Requested documents:",
           "- KTP",
@@ -473,7 +473,7 @@ const documentVerdictCases: EmailCase[] = [
         ],
       },
       en: {
-        subject: "Document needs to be uploaded again for Lomba Uji",
+        subject: "Upload your document again for Lomba Uji",
         lines: [
           'Your document "KTP" cannot be accepted yet and needs to be uploaded again.',
           "",
@@ -495,7 +495,7 @@ const documentVerdictCases: EmailCase[] = [
         lines: ['Dokumen "KTP" Anda belum dapat diterima dan perlu diunggah ulang.', "", openIn.id],
       },
       en: {
-        subject: "Document needs to be uploaded again for Lomba Uji",
+        subject: "Upload your document again for Lomba Uji",
         lines: [
           'Your document "KTP" cannot be accepted yet and needs to be uploaded again.',
           "",
@@ -589,7 +589,7 @@ const removalCases: EmailCase[] = [
         lines: [
           "The organizer removed you from Lomba Uji. Reason: Karya bukan buatan sendiri",
           "",
-          "Your payment is with the organizer, not with Lombakita. Contact the organizer for a refund.",
+          "If you transferred money, it is with the organizer, not with Lombakita. Contact the organizer for a refund.",
           "",
           openIn.en,
         ],

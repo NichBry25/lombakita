@@ -81,7 +81,7 @@ const proofCases: EmailCase[] = [
         lines: [
           `Sari sent a proof of transfer of ${amounts.en} for Robot.`,
           "",
-          "Compare it with your institution's account statement before you decide. Participants' money goes straight into your account, not to Lombakita.",
+          "Compare it with your institution's account statement before you decide. Participants' money goes straight into your institution's account, not to Lombakita.",
           "",
           `Review it at ${reviewUrl}.`,
         ],
@@ -156,7 +156,7 @@ const verifiedBody = {
 
 const rejectedOpening = {
   id: "Bukti transfer Anda untuk Robot ditolak oleh penyelenggara.",
-  en: "Your proof of transfer for Robot was rejected by the organizer.",
+  en: "The proof of transfer for your registration for Robot was rejected by the organizer.",
 };
 const newProofLine = {
   id: "Unggah bukti transfer yang baru sebelum batas waktu pembayaran.",
@@ -199,7 +199,7 @@ const voidedCase = (name: string, rejectionReason: string | null): EmailCase =>
         "Anda dapat mengirim bukti transfer baru sebelum batas waktu pembayaran.",
       ],
       en: [
-        "Lombakita staff canceled your proof of transfer for Robot. This was not a decision by the organizer.",
+        "Lombakita staff canceled the proof of transfer for your registration for Robot. This was not a decision by the organizer.",
         ...(rejectionReason ? ["", "Reason: Buram."] : []),
         "",
         "You can send a new proof of transfer before the payment deadline.",
@@ -299,7 +299,7 @@ const scheduledEmail = (currentFee: Record<AppLanguage, string>) => ({
     lines: [
       `${currentFee.en}New fee: 2.5%. Approve it before 21 March 2027 at 10:00 WIB to keep paid registration open. The approval covers all competitions of Kampus Uji. Affected competition: Puisi.`,
       "",
-      `Open the competition Puisi to approve it: ${lombaLink}`,
+      `Open the competition Puisi to approve the new fee: ${lombaLink}`,
     ],
   },
 });
@@ -337,7 +337,7 @@ const feeCases: EmailCase[] = [
   {
     name: "a canceled fee change with a present fee",
     send: (language) => sendCanceled(language, feeRule(0)),
-    expected: canceledEmail({ id: " Biaya tetap 0%.", en: " The fee stays 0%." }),
+    expected: canceledEmail({ id: " Biaya tetap 0%.", en: " The fee stays at 0%." }),
   },
   {
     name: "a canceled fee change with no present fee",

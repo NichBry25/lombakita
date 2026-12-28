@@ -130,11 +130,11 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
     proofSubmitted: {
       title: (competitionTitle) => `New proof of transfer for ${competitionTitle}`,
       inboxBody: (senderName, amount) =>
-        `${senderName} sent a proof of transfer of ${amount}. Review it and make a decision.`,
+        `${senderName} sent a proof of transfer of ${amount}. Review it, then verify or reject it.`,
       emailOpening: (senderName, amount, competitionTitle) =>
         `${senderName} sent a proof of transfer of ${amount} for ${competitionTitle}.`,
       emailCompareStatement:
-        "Compare it with your institution's account statement before you decide. Participants' money goes straight into your account, not to Lombakita.",
+        "Compare it with your institution's account statement before you decide. Participants' money goes straight into your institution's account, not to Lombakita.",
       emailReviewLine: (address) => `Review it at ${address}.`,
     },
     outcomeTitles: {
@@ -151,18 +151,19 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
       emailNothingToDo: "Your registration is active. You do not need to do anything else.",
     },
     rejected: {
-      inboxOpening: "The organizer rejected your proof of transfer.",
+      inboxOpening: "The organizer rejected the proof of transfer for your registration.",
       emailOpening: (competitionTitle) =>
-        `Your proof of transfer for ${competitionTitle} was rejected by the organizer.`,
+        `The proof of transfer for your registration for ${competitionTitle} was rejected by the organizer.`,
       uploadNewProof: "Upload a new proof of transfer before the payment deadline.",
       inboxNoNewProof: "You cannot send a new proof. Contact the organizer before the deadline.",
       emailNoNewProof:
         "You cannot send a new proof. Contact the organizer before the deadline. If it passes, the registration is canceled automatically.",
     },
     voided: {
-      inboxOpening: "Lombakita staff canceled your proof of transfer, not the organizer.",
+      inboxOpening:
+        "Lombakita staff canceled the proof of transfer for your registration, not the organizer.",
       emailOpening: (competitionTitle) =>
-        `Lombakita staff canceled your proof of transfer for ${competitionTitle}. This was not a decision by the organizer.`,
+        `Lombakita staff canceled the proof of transfer for your registration for ${competitionTitle}. This was not a decision by the organizer.`,
       sendNewProof: "You can send a new proof of transfer before the payment deadline.",
     },
     expired: {
@@ -185,10 +186,10 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
         return `Affected ${lead}: ${competitionTitles.join(", ")}.`;
       },
       approveLinkLine: (competitionTitle, address) =>
-        `Open the competition ${competitionTitle} to approve it: ${address}`,
+        `Open the competition ${competitionTitle} to approve the new fee: ${address}`,
       canceledTitle: "The change of the Lombakita service fee was canceled",
       canceledBody: (start) => `The new fee scheduled to start on ${start} will not take effect.`,
-      feeStays: (terms) => `The fee stays ${terms}.`,
+      feeStays: (terms) => `The fee stays at ${terms}.`,
       institutionPageLine: (address) => `Open the institution page at ${address}.`,
     },
   },

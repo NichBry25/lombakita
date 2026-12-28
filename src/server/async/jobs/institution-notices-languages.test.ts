@@ -108,7 +108,7 @@ const tickCases: NoticeCase[] = [
       },
       en: {
         title: turnedDownTitles.en,
-        body: "Staff note: Berkas buram. Fix it, then send it again.",
+        body: "Staff note: Berkas buram. Fix your request, then send it again.",
       },
     },
   },
@@ -158,7 +158,7 @@ const tickCases: NoticeCase[] = [
       },
       en: {
         title: "Institution name checked",
-        body: "Paid competitions of Kampus Uji can now be published. Open the draft, then press Publish.",
+        body: "Paid competitions of Kampus Uji can now be published. If you have a draft, open it, then press Publish.",
       },
     },
   },
@@ -248,7 +248,7 @@ const hostCases: NoticeCase[] = [
       },
       en: {
         title: "Your trusted status was removed",
-        body: "Reason: Laporan palsu. Competitions that are live stay live. Your next competition is checked by Lombakita staff before it goes live.",
+        body: "Reason: Laporan palsu. Competitions that are live stay live. From now on, Lombakita staff check your competitions before they go live.",
       },
     },
   },
@@ -304,7 +304,7 @@ const hostCases: NoticeCase[] = [
       },
       en: {
         title: approvedTitles.en,
-        body: 'Your account is now trusted. You need to approve the registration fee again. Open the draft "Lomba Esai", check the fee details, then press Publish.',
+        body: 'Your account is now trusted. You need to approve the Lombakita service fee again. Open the draft "Lomba Esai", check the fee details, then press Publish.',
       },
     },
   },
@@ -374,7 +374,7 @@ const hostCases: NoticeCase[] = [
       },
       en: {
         title: requestTitles.en,
-        body: "Reason: Dokumen buram. Update your details and documents, then apply again.",
+        body: "Reason: Dokumen buram. Update your details and documents, then send a new request.",
       },
     },
   },
@@ -410,7 +410,7 @@ const claimRefusedNotice = {
   id: { title: "Klaim lomba Anda ditolak", body: "Staf menolak klaim atas Lomba Esai." },
   en: {
     title: "Your competition claim was rejected",
-    body: "Lombakita staff rejected the claim on Lomba Esai.",
+    body: "Lombakita staff rejected your claim to Lomba Esai.",
   },
 };
 
@@ -439,7 +439,7 @@ const repostCases: NoticeCase[] = [
       },
       en: {
         title: "The takedown of your repost is now final",
-        body: "Lomba Esai was taken down earlier. Its organizer asked for this info to be taken down, so this repost cannot be restored. Reason: Duplikat.",
+        body: "Lomba Esai was taken down earlier. Its organizer asked for it to be taken down, so this repost cannot be restored. Reason: Duplikat.",
       },
     },
   },

@@ -129,7 +129,7 @@ const outcomeCases: OutcomeCase[] = [
       },
       en: {
         title: rejectedTitles.en,
-        body: "The organizer rejected your proof of transfer. Reason: Buram. Upload a new proof of transfer before the payment deadline.",
+        body: "The organizer rejected the proof of transfer for your registration. Reason: Buram. Upload a new proof of transfer before the payment deadline.",
       },
     },
   },
@@ -143,7 +143,7 @@ const outcomeCases: OutcomeCase[] = [
       },
       en: {
         title: rejectedTitles.en,
-        body: "The organizer rejected your proof of transfer. Reason: Buram. You cannot send a new proof. Contact the organizer before the deadline.",
+        body: "The organizer rejected the proof of transfer for your registration. Reason: Buram. You cannot send a new proof. Contact the organizer before the deadline.",
       },
     },
   },
@@ -157,7 +157,7 @@ const outcomeCases: OutcomeCase[] = [
       },
       en: {
         title: rejectedTitles.en,
-        body: "The organizer rejected your proof of transfer. Upload a new proof of transfer before the payment deadline.",
+        body: "The organizer rejected the proof of transfer for your registration. Upload a new proof of transfer before the payment deadline.",
       },
     },
   },
@@ -171,7 +171,7 @@ const outcomeCases: OutcomeCase[] = [
       },
       en: {
         title: rejectedTitles.en,
-        body: "The organizer rejected your proof of transfer. You cannot send a new proof. Contact the organizer before the deadline.",
+        body: "The organizer rejected the proof of transfer for your registration. You cannot send a new proof. Contact the organizer before the deadline.",
       },
     },
   },
@@ -185,7 +185,7 @@ const outcomeCases: OutcomeCase[] = [
       },
       en: {
         title: voidedTitles.en,
-        body: "Lombakita staff canceled your proof of transfer, not the organizer. Reason: Milik orang lain. You can send a new proof of transfer before the payment deadline.",
+        body: "Lombakita staff canceled the proof of transfer for your registration, not the organizer. Reason: Milik orang lain. You can send a new proof of transfer before the payment deadline.",
       },
     },
   },
@@ -199,7 +199,7 @@ const outcomeCases: OutcomeCase[] = [
       },
       en: {
         title: voidedTitles.en,
-        body: "Lombakita staff canceled your proof of transfer, not the organizer. You can send a new proof of transfer before the payment deadline.",
+        body: "Lombakita staff canceled the proof of transfer for your registration, not the organizer. You can send a new proof of transfer before the payment deadline.",
       },
     },
   },
@@ -283,7 +283,7 @@ describe("the inbox notice of a new proof", () => {
       "Rp\u00a0150,000",
       {
         title: "New proof of transfer for Robot",
-        body: "Sari sent a proof of transfer of Rp\u00a0150,000. Review it and make a decision.",
+        body: "Sari sent a proof of transfer of Rp\u00a0150,000. Review it, then verify or reject it.",
       },
     ],
   ] as const)("is worded in %s", (language, amount, expected) => {
@@ -333,7 +333,7 @@ describe("the notice of a scheduled fee change", () => {
       {
         title: "The Lombakita service fee changes on 21 March 2027 at 10:00 WIB",
         body: "Current fee: 0%. New fee: 2.5%. Approve it before 21 March 2027 at 10:00 WIB to keep paid registration open. The approval covers all competitions of Kampus Uji. Affected competitions: Puisi, Robot.",
-        linkLine: `Open the competition Puisi to approve it: ${lombaLink}`,
+        linkLine: `Open the competition Puisi to approve the new fee: ${lombaLink}`,
       },
     ],
   ] as const)("is worded in %s with a present fee", (language, expected) => {
@@ -372,7 +372,7 @@ describe("the notice of a canceled fee change", () => {
       "en",
       {
         title: "The change of the Lombakita service fee was canceled",
-        body: "The new fee scheduled to start on 21 March 2027 at 10:00 WIB will not take effect. The fee stays 0%.",
+        body: "The new fee scheduled to start on 21 March 2027 at 10:00 WIB will not take effect. The fee stays at 0%.",
         linkLine: "Open the institution page at https://lombakita.local/en/institution/kampus-uji.",
       },
     ],

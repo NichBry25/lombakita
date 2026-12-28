@@ -190,7 +190,7 @@ const transferSentence = {
 };
 const fraudMoneySentence = {
   id: "Uang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.",
-  en: "The money you transferred went into the organizer's account and is not handled by Lombakita. Keep your proof of transfer and report this transfer to your bank. If you need help, contact Lombakita staff through the Contact page.",
+  en: "If you transferred money, it went into the organizer's account and is not handled by Lombakita. Keep your proof of transfer and report the transfer to your bank. If you need help, contact Lombakita staff through the Contact page.",
 };
 const withReason = {
   id: `"Robot" dibatalkan oleh penyelenggara. Alasan: ${minimumReason.id}`,
@@ -272,7 +272,7 @@ const branchCases: WordedCase[] = [
     },
     {
       title: "Competition branch canceled",
-      body: `${branchOpening.en} Contact the organizer for a refund.`,
+      body: `${branchOpening.en} If you already made a transfer, contact the organizer for a refund.`,
     },
   ],
   [
@@ -290,7 +290,7 @@ const branchCases: WordedCase[] = [
     },
     {
       title: "Event schedule changed",
-      body: "The event of Robot now starts on 10 January 2027 at 10:00.",
+      body: "Robot now starts on 10 January 2027 at 10:00.",
     },
   ],
 ];
@@ -321,7 +321,7 @@ const freezeCases: WordedCase[] = [
     },
     {
       title: "Competition being checked",
-      body: '"Robot" is being checked by Lombakita staff. Do not transfer money yet. Your registration stays saved.',
+      body: '"Robot" is being checked by Lombakita staff. If you still have a payment to make, do not transfer money yet. Your registration or team stays saved.',
     },
   ],
   [
@@ -333,7 +333,7 @@ const freezeCases: WordedCase[] = [
     },
     {
       title: "Check finished",
-      body: 'The check of "Robot" is finished. Your registration stays saved.',
+      body: 'The check of "Robot" is finished. Your registration or team stays saved.',
     },
   ],
   [
@@ -385,7 +385,7 @@ const frozenOrganizerCase: WordedCase = [
   },
   {
     title: "Your competition is being checked",
-    body: `"Robot" was frozen for a check. Guideline: ${guidelineText.en} Staff note: Catatan. Staff will decide by 12 January 2027. You can still verify or reject proofs of transfer during the check.`,
+    body: `"Robot" was frozen for a check. Guideline: ${guidelineText.en} Staff note: Catatan. Staff will decide by 12 January 2027. If the competition is paid, you can still verify or reject proofs of transfer during the check.`,
   },
 ];
 
@@ -402,7 +402,7 @@ const fraudOrganizerCase = (
   },
   {
     title: "Your competition was canceled",
-    body: `"Robot" was canceled by Lombakita staff because of fraud. Guideline: ${guidelineText.en} Staff note: Catatan. Your institution is suspended.${englishOthers} If you object, contact Lombakita staff through the Contact page.`,
+    body: `"Robot" was canceled by Lombakita staff because of fraud. Guideline: ${guidelineText.en} Staff note: Catatan. Your institution is suspended.${englishOthers} If you disagree, contact Lombakita staff through the Contact page.`,
   },
 ];
 
@@ -490,28 +490,28 @@ describe("the reminder of a saved competition in both languages", () => {
       listing,
       [],
       ["Ditutup 10 Januari 2027 pukul 10.00."],
-      ["Closes 10 January 2027 at 10:00."],
+      ["Closes on 10 January 2027 at 10:00."],
     ],
     [
       "one branch of two",
       listing,
       [cabang("Biologi"), { ...cabang("Kimia"), closeAt: null }],
       ["Ditutup 10 Januari 2027 pukul 10.00.", "Cabang: Biologi."],
-      ["Closes 10 January 2027 at 10:00.", "Branch: Biologi."],
+      ["Closes on 10 January 2027 at 10:00.", "Branch: Biologi."],
     ],
     [
       "two branches",
       listing,
       [cabang("Biologi"), cabang("Kimia")],
       ["Ditutup 10 Januari 2027 pukul 10.00.", "Cabang: Biologi, Kimia."],
-      ["Closes 10 January 2027 at 10:00.", "Branches: Biologi, Kimia."],
+      ["Closes on 10 January 2027 at 10:00.", "Branches: Biologi, Kimia."],
     ],
     [
       "a repost",
       { ...listing, isHosted: false },
       [],
       ["Ditutup 10 Januari 2027.", "Daftar lewat tautan penyelenggara."],
-      ["Closes 10 January 2027.", "Register through the organizer's link."],
+      ["Closes on 10 January 2027.", "Register through the organizer's link."],
     ],
   ])("words the body with %s", (_name, facts, cabangCloses, indonesian, english) => {
     const input = {

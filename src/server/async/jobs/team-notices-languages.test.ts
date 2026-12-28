@@ -140,7 +140,7 @@ const closeCases: CloseCase[] = [
       },
       en: {
         title: reminderTitles.en,
-        body: `${closeSentences.en} The invitations for Sari, Dewi have not been accepted yet. Your team still needs 2 more members to reach the minimum of 4 members. If the team still has too few members by then, the team registration is canceled automatically. You can still cancel invitations and invite other people before registration closes.`,
+        body: `${closeSentences.en} Sari, Dewi have not accepted the invitation yet. Your team still needs 2 more members to reach the minimum of 4 members. If the team still has too few members by then, the team registration is canceled automatically. You can still cancel invitations and invite other people before registration closes.`,
       },
     },
   },
@@ -155,7 +155,7 @@ const closeCases: CloseCase[] = [
       },
       en: {
         title: reminderTitles.en,
-        body: `${closeSentences.en} The invitation for Sari has not been accepted yet. Invitations not accepted by then can no longer be accepted. You can still cancel invitations and invite other people before registration closes.`,
+        body: `${closeSentences.en} Sari has not accepted the invitation yet. Invitations not accepted by then can no longer be accepted. You can still cancel invitations and invite other people before registration closes.`,
       },
     },
   },
@@ -311,7 +311,7 @@ const captainCases: CaptainCase[] = [
       },
       en: {
         inboxTitle: "Offer accepted",
-        emailSubject: "Sari accepted the captain role of the team Biru",
+        emailSubject: "Sari accepted the role of captain of the team Biru",
         body: "Sari is now the captain of the team Biru.",
       },
     },
@@ -328,7 +328,7 @@ const captainCases: CaptainCase[] = [
       },
       en: {
         inboxTitle: "Offer declined",
-        emailSubject: "Sari declined the captain role of the team Biru",
+        emailSubject: "Sari declined the role of captain of the team Biru",
         body: "Sari declined the offer to be captain of the team Biru. You are still the captain.",
       },
     },
@@ -345,8 +345,8 @@ const captainCases: CaptainCase[] = [
       },
       en: {
         inboxTitle: "Captain offer no longer valid",
-        emailSubject: "The captain offer of the team Biru is no longer valid",
-        body: "The captain offer for Sari is no longer valid because Sari is no longer an active member of the team. You are still the captain.",
+        emailSubject: "Your captain offer in the team Biru is no longer valid",
+        body: "Your captain offer to Sari is no longer valid because Sari is no longer an active member of the team. You are still the captain.",
       },
     },
   },

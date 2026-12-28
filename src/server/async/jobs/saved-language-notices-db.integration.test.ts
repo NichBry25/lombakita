@@ -352,7 +352,9 @@ describe.skipIf(skipWithoutDatabase)("one job with two recipients of two languag
         expect.objectContaining({
           title: english,
           body: andiNotices[0]!.body,
-          linkLine: expect.stringContaining("Open the competition Lomba Puisi to approve it: "),
+          linkLine: expect.stringContaining(
+            "Open the competition Lomba Puisi to approve the new fee: ",
+          ),
         }),
       ]);
       expect(emailArgumentsOf(spy, budi.id)).toEqual([

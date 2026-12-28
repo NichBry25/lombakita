@@ -132,11 +132,11 @@ export const ACCOUNT_EMAIL_WORDS: WordsByLanguage<AccountEmailWords> = {
       subject: "Your Lombakita account signs in with Google",
       explanation:
         "We received a password reset request for this Lombakita account, but this account signs in with Google and has no password.",
-      signInLine: `To sign in, open the sign-in page, then choose '${SIGN_IN_WORDS.en.googleButton}':`,
+      signInLine: `To sign in, open the sign-in page, then choose “${SIGN_IN_WORDS.en.googleButton}”:`,
       signInButton: "Open the sign-in page",
     },
     passwordChanged: {
-      subject: "Your Lombakita password changed",
+      subject: "Your Lombakita password was changed",
       changedLine:
         "The password of your Lombakita account was just changed. All signed-in devices have been signed out.",
       notYouLine: (forgotPasswordUrl, supportEmail) =>

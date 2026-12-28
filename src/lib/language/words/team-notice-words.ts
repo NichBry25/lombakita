@@ -120,10 +120,10 @@ export const TEAM_NOTICE_WORDS: WordsByLanguage<TeamNoticeWords> = {
       title: (competitionTitle, hoursLeft) =>
         `Registration for ${competitionTitle} closes within ${hoursLeft === 1 ? "1 hour" : `${hoursLeft} hours`}`,
       closeSentence: (closesAt) => `Registration closes on ${closesAt} WIB.`,
-      pendingSentence: (inviteeNames) =>
-        inviteeNames.length === 1
-          ? `The invitation for ${inviteeNames[0]} has not been accepted yet.`
-          : `The invitations for ${inviteeNames.join(", ")} have not been accepted yet.`,
+      pendingSentence: (inviteeNames) => {
+        const verb = inviteeNames.length === 1 ? "has" : "have";
+        return `${inviteeNames.join(", ")} ${verb} not accepted the invitation yet.`;
+      },
       invitationsExpire: "Invitations not accepted by then can no longer be accepted.",
       membersStillNeeded: (missingMemberCount, minTeamSize) =>
         `Your team still needs ${missingMemberCount} more ${missingMemberCount === 1 ? "member" : "members"} to reach the minimum of ${englishMembers(minTeamSize)}.`,
@@ -159,22 +159,22 @@ export const TEAM_NOTICE_WORDS: WordsByLanguage<TeamNoticeWords> = {
     captainOfferAccepted: {
       title: "Offer accepted",
       emailSubject: ({ memberName, teamName }) =>
-        `${memberName} accepted the captain role of the team ${teamName}`,
+        `${memberName} accepted the role of captain of the team ${teamName}`,
       body: ({ memberName, teamName }) =>
         `${memberName} is now the captain of the team ${teamName}.`,
     },
     captainOfferDeclined: {
       title: "Offer declined",
       emailSubject: ({ memberName, teamName }) =>
-        `${memberName} declined the captain role of the team ${teamName}`,
+        `${memberName} declined the role of captain of the team ${teamName}`,
       body: ({ memberName, teamName }) =>
         `${memberName} declined the offer to be captain of the team ${teamName}. You are still the captain.`,
     },
     captainOfferLapsed: {
       title: "Captain offer no longer valid",
-      emailSubject: (teamName) => `The captain offer of the team ${teamName} is no longer valid`,
+      emailSubject: (teamName) => `Your captain offer in the team ${teamName} is no longer valid`,
       body: (memberName) =>
-        `The captain offer for ${memberName} is no longer valid because ${memberName} is no longer an active member of the team. You are still the captain.`,
+        `Your captain offer to ${memberName} is no longer valid because ${memberName} is no longer an active member of the team. You are still the captain.`,
     },
   },
 };

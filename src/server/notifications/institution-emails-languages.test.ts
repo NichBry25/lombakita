@@ -79,7 +79,11 @@ const tickCases: EmailCase[] = [
       },
       en: {
         subject: "Checkmark request not approved yet",
-        lines: ["Staff note: Berkas buram. Fix it, then send it again.", "", tickLines.en],
+        lines: [
+          "Staff note: Berkas buram. Fix your request, then send it again.",
+          "",
+          tickLines.en,
+        ],
       },
     },
   },
@@ -183,7 +187,7 @@ const hostCases: EmailCase[] = [
       en: {
         subject: "Your trusted status was removed",
         lines: [
-          "Reason: Laporan palsu. Competitions that are live stay live. Your next competition is checked by Lombakita staff before it goes live.",
+          "Reason: Laporan palsu. Competitions that are live stay live. From now on, Lombakita staff check your competitions before they go live.",
           "",
           dashboardLines.en,
         ],
@@ -235,7 +239,7 @@ const hostCases: EmailCase[] = [
           "",
           "Reason: Dokumen tidak jelas",
           "",
-          "Update your details and documents in the Organizer Dashboard, then apply again.",
+          "Update your details and documents in the Organizer Dashboard, then send a new request.",
           "",
           dashboardLines.en,
         ],
@@ -265,7 +269,7 @@ const hostCases: EmailCase[] = [
           "",
           "Reason: Dokumen tidak jelas",
           "",
-          "Your account cannot send a new request. Contact the support team if you think this decision is a mistake.",
+          "Your account cannot send a new request. Contact Lombakita staff through the Contact page if you think this decision is a mistake.",
           "",
           dashboardLines.en,
         ],
@@ -333,7 +337,7 @@ const repostCases: EmailCase[] = [
       en: {
         subject: "Your competition claim was rejected",
         lines: [
-          "Lombakita staff rejected the claim on Lomba Esai.",
+          "Lombakita staff rejected your claim to Lomba Esai.",
           "",
           `See your notices at ${base}/inbox.`,
         ],

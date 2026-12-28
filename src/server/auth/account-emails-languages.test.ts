@@ -289,9 +289,8 @@ describe("the Google notice email", () => {
       greeting: "Hi",
       explanation:
         "We received a password reset request for this Lombakita account, but this account signs in with Google and has no password.",
-      signInLine: "To sign in, open the sign-in page, then choose 'Continue with Google':",
-      signInLineHtml:
-        "To sign in, open the sign-in page, then choose &#39;Continue with Google&#39;:",
+      signInLine: "To sign in, open the sign-in page, then choose “Continue with Google”:",
+      signInLineHtml: "To sign in, open the sign-in page, then choose “Continue with Google”:",
       button: "Open the sign-in page",
       notRequestedLine: "If you did not request this, ignore this email.",
     },
@@ -342,7 +341,7 @@ describe("the password changed email", () => {
     },
     {
       language: "en" as const,
-      subject: "Your Lombakita password changed",
+      subject: "Your Lombakita password was changed",
       greeting: "Hi",
       changedLine:
         "The password of your Lombakita account was just changed. All signed-in devices have been signed out.",

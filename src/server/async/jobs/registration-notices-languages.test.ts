@@ -177,7 +177,7 @@ const wordedCases: WordedCase[] = [
     },
     {
       title: "Submission received",
-      body: 'The submission of Elang was received: karya.pdf (uploaded by Andi) for the competition "Robot".',
+      body: 'The submission of the team Elang was received: karya.pdf (uploaded by Andi) for the competition "Robot".',
     },
   ],
   [
@@ -261,7 +261,7 @@ const wordedCases: WordedCase[] = [
       body: 'Dokumen "KTP" belum diterima. Alasan: Buram. Anda dapat mengunggah ulang.',
     },
     {
-      title: "Document needs to be uploaded again for Robot",
+      title: "Upload your document again for Robot",
       body: 'Your document "KTP" has not been accepted. Reason: Buram. You can upload it again.',
     },
   ],
@@ -273,7 +273,7 @@ const wordedCases: WordedCase[] = [
       body: 'Dokumen "KTP" belum diterima. Anda dapat mengunggah ulang.',
     },
     {
-      title: "Document needs to be uploaded again for Robot",
+      title: "Upload your document again for Robot",
       body: 'Your document "KTP" has not been accepted. You can upload it again.',
     },
   ],
@@ -316,7 +316,7 @@ const wordedCases: WordedCase[] = [
     },
     {
       title: "You were removed from the competition",
-      body: "The organizer removed you from Robot. Reason: Curang\n\nYour payment is with the organizer, not with Lombakita. Contact the organizer for a refund.",
+      body: "The organizer removed you from Robot. Reason: Curang\n\nIf you transferred money, it is with the organizer, not with Lombakita. Contact the organizer for a refund.",
     },
   ],
   [

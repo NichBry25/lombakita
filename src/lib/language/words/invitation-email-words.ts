@@ -107,7 +107,7 @@ export const INVITATION_EMAIL_WORDS: WordsByLanguage<InvitationEmailWords> = {
       unnamedInviter: "The team captain",
       subject: (teamName, competitionTitle) =>
         `Team invitation: ${teamName} for ${competitionTitle}`,
-      heading: "Lombakita team invitation",
+      heading: "Team invitation on Lombakita",
       textInvitedLines: (inviterName, competitionTitle) => [
         `${inviterName} invites you to join a team`,
         `for the competition ${competitionTitle} on Lombakita.`,
