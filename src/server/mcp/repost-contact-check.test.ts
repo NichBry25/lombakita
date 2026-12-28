@@ -31,6 +31,8 @@ describe("a number in a form the shared filter lets through", () => {
     "62812,3456,7890",
     "+62812,3456,7890",
     "＋65 9123 4567",
+    `${inKeycaps("1")}081234567890`,
+    `${inKeycaps("1")}0812-3456-7890`,
   ])("is taken out of a description: %j", (number) => {
     const cleaned = withoutContactsKeepingLines(`Hubungi ${number} ya.`);
 
@@ -57,6 +59,8 @@ describe("a number in a form the shared filter lets through", () => {
     "Bonus +10.000.000.",
     "Bonus +10.000.000,00 (2 pemenang).",
     "Bonus +10,000,000.",
+    "Bonus +62.500.000.",
+    "Bonus +62,500,000.",
     "08.00-12.00.",
     "2026/2027.",
     "Juara 1: 5.000.000 | Juara 2: 3.000.000.",
@@ -89,6 +93,15 @@ describe("the text beside a withheld number", () => {
     ["Hubungi 0812 panitia@seed.lombakita.local 3456|7890 ya.", "Hubungi ya."],
     // Taking out the number written over two lines joins what stands around it into another one.
     ["Hubungi 0812 +65 9123\n4567 , 3456|7890 ya.", "Hubungi ya."],
+    ["Telp +62 (0)21 5555 1234", "Telp"],
+    ["Telp +62(0)21-5555-1234", "Telp"],
+    ["Telp +62 (0)274 512345", "Telp"],
+    ["Telp +62 21 508 12345", "Telp"],
+    ["Telp +62 21 57 95 1234", "Telp"],
+    ["Telp +62|21|5555|1234", "Telp"],
+    ["Telp 0062 21 5555 1234", "Telp"],
+    ["Telp +62 21 5555 1234 (08.00-17.00 WIB)", "Telp (08.00-17.00 WIB)"],
+    ["WA: +65 9123 4567", "WA"],
   ])("stays when the number goes: %j", (description, expected) => {
     expect(withoutContactsKeepingLines(description)).toBe(expected);
   });
@@ -109,6 +122,10 @@ describe("the text beside a withheld number", () => {
     "Rp62.812.345.678",
     "Nomor urut 10812|3456|7890",
     "Kode 1.0065 9123 4567",
+    "Contoh: 100.000 + 123 = 100.123",
+    "Peserta 100+ (08.00-12.00 WIB)",
+    "Usia 17+ 12/01/2027",
+    "GMT (+7), 12/01/2027",
   ])("stays as it is when it holds no number: %j", (description) => {
     expect(withoutContactsKeepingLines(description)).toBe(description);
   });
@@ -139,6 +156,8 @@ describe("a link", () => {
     "https://x.example/f?cp=021+555+1234",
     "https://x.example/f?u=ｗａ．ｍｅ/panitia",
     "https://x.example/f?u=wa.me./panitia",
+    "https://x.example/f?wa=+65%209123%204567",
+    "https://signal.me/#p/+65-9123-4567",
   ])("is a contact: %s", (link) => {
     expect(isContactLink(link)).toBe(true);
   });
@@ -176,6 +195,15 @@ describe("the patterns", () => {
     const startedAt = performance.now();
 
     holdsOtherNumberForm(text);
+
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+  });
+
+  it("answer fast for a long run of marks behind a withheld number", () => {
+    const text = `+65 9123 4567${repeatedTo(",;:-")}a`;
+    const startedAt = performance.now();
+
+    withoutContactsKeepingLines(text);
 
     expect(performance.now() - startedAt).toBeLessThan(1000);
   });

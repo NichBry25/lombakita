@@ -11,7 +11,10 @@ import {
 // than the shared filter of the pages counts, because nothing here has to keep a prize readable.
 
 // Characters nobody sees and the keycap sign, any of which splits a number or a host apart.
-const UNSEEN_PATTERN = /[\p{Default_Ignorable_Code_Point}\u20E3]/gu;
+const INVISIBLE_PATTERN = /\p{Default_Ignorable_Code_Point}/gu;
+const KEYCAP_PATTERN = /\u20E3/g;
+// A keycap digit, such as a list marker, is not one number with the plain digits behind it.
+const KEYCAP_BEFORE_PLAIN_DIGIT_PATTERN = /\u20E3(?=\p{Nd}(?!\u20E3))/gu;
 
 // The hyphen and the dashes a phone number is typed or printed with.
 const DASHES = String.raw`\-\u2010-\u2015\u2212`;
@@ -20,17 +23,23 @@ const DASHES = String.raw`\-\u2010-\u2015\u2212`;
 // behind it, as in +1.555.123 4567, it is a number.
 const GROUPED_AMOUNT = String.raw`\d{1,3}([.,])\d{3}(?:\1\d{3})*(?:(?!\1)[.,]\d{1,2})?(?![.,]?\d)(?! \d{4})`;
 
-// GMT+7 and UTC+7 name a time zone.
-const PLUS_SIGN = String.raw`(?<!(?:gmt|utc) ?)\+[ (]{0,2}`;
+// GMT+7 and UTC+7 name a time zone. A plus sign behind a digit adds to it or means "and more", so
+// there it opens no number across a space or a bracket.
+const PLUS_SIGN = String.raw`(?<!(?:gmt|utc) ?\(?)(?<!\d)\+(?:(?<!\d \+)[ (]{1,2})?`;
 // 00 before a country code is dialled where a plus sign is written.
 const DIALLED_PLUS_SIGN = String.raw`(?<![\d.,])00(?=[1-9])`;
 // Past the eighth digit at most one mark stands between two digits, so that what follows a number
 // stays.
 const DIGITS_AFTER_PLUS_SIGN = String.raw`\d(?:[^\p{L}\p{N}]{0,3}\d){7}(?:[ .${DASHES}]?\d){0,7}`;
-// A number behind 62 is left to the shared filter and the grouped mobile form.
-const NUMBER_WITH_PLUS_SIGN = `(?:${PLUS_SIGN}|${DIALLED_PLUS_SIGN})(?!62)(?!${GROUPED_AMOUNT})${DIGITS_AFTER_PLUS_SIGN}`;
-
 const MARKS_BETWEEN_GROUPS = String.raw`[^\p{L}\p{N}]{1,3}`;
+const OPTIONAL_MARKS = `(?:${MARKS_BETWEEN_GROUPS})?`;
+// An area code and six to nine digits more. The 0 that the country code stands in for is at times
+// written all the same.
+const LANDLINE_BEHIND_62 = String.raw`62${OPTIONAL_MARKS}(?:0${OPTIONAL_MARKS})?[2-79]\d{1,2}(?:${OPTIONAL_MARKS}\d){6,9}(?!\d)`;
+// Any other number behind 62 is left to the shared filter and the grouped mobile form. The amount
+// pattern counts its own groups for its back reference, so it may stand only once in the whole source.
+const NUMBER_WITH_PLUS_SIGN = `(?:${PLUS_SIGN}|${DIALLED_PLUS_SIGN})(?!${GROUPED_AMOUNT})(?:${LANDLINE_BEHIND_62}|(?!62)${DIGITS_AFTER_PLUS_SIGN})`;
+
 // A mobile number in groups. The groups after the first may also be written as one.
 const mobileNumberSource = (beginning: string, middleGroup: string): string =>
   String.raw`(?<!\d)${beginning}8\d\d${MARKS_BETWEEN_GROUPS}(?:${middleGroup}${MARKS_BETWEEN_GROUPS}\d{2,5}|\d{6,9}(?!\d))`;
@@ -58,13 +67,19 @@ const CONTACT_HOST_PATTERN = new RegExp(String.raw`${CONTACT_HOSTS}(?!\.?[a-z0-9
 // Inside a link a host name alone, as in utm_source=line.me, reaches nobody.
 const CONTACT_ADDRESS_PATTERN = new RegExp(String.raw`${CONTACT_HOSTS}\.?\/.`, "i");
 // A + in a link stands for a space, except where it opens a number right after one of these marks.
-const LITERAL_PLUS_NUMBER_PATTERN = /[=/:#]\+\d{8,15}(?!\d)/;
+const LITERAL_PLUS_NUMBER_PATTERN = /[=/:#]\+\d(?:(?:%20|-)*\d){7,14}(?!\d)/;
 // What a removal can leave at the end. The shared filter strips it only after a removal of its own.
-const LOOSE_END_PATTERN = /[\s:;,-]+$/;
+// It starts only where a run of these marks starts, so that a long run is read once.
+const LOOSE_END_PATTERN = /(?<![\s:;,-])[\s:;,-]+$/;
 
 const MAX_DECODING_ROUNDS = 5;
 
-const withoutUnseenCharacters = (text: string): string => text.replace(UNSEEN_PATTERN, "");
+// The invisible characters go first, so that none stands between a keycap sign and a digit.
+const withoutUnseenCharacters = (text: string): string =>
+  text
+    .replace(INVISIBLE_PATTERN, "")
+    .replace(KEYCAP_BEFORE_PLAIN_DIGIT_PATTERN, " ")
+    .replace(KEYCAP_PATTERN, "");
 
 // Look-alike characters as their plain ones, and one space for each run of spaces.
 const judgedFormOf = (text: string): string =>
