@@ -5,6 +5,7 @@ import {
   VALUE_MARK,
   indonesianPairFinder,
   leftoversOf,
+  markedPairsTooShortToCompare,
   withoutSeedTexts,
   type LanguagePair,
 } from "./lib-language-leftovers.mjs";
@@ -69,6 +70,15 @@ describe("a text with marks", () => {
     );
 
     expect(placeFoundIn("lombakita.com/sari", [address])).toBeNull();
+  });
+});
+
+describe("markedPairsTooShortToCompare", () => {
+  it("names the text with marks that no page is compared with, and no other", () => {
+    const short = pairOf("a-words:A.by", `Oleh ${VALUE_MARK}`, `By ${VALUE_MARK}`);
+    const same = pairOf("a-words:A.count", `(${VALUE_MARK})`, `(${VALUE_MARK})`);
+
+    expect(markedPairsTooShortToCompare([SAVE, DEADLINE, short, same])).toEqual([short]);
   });
 });
 

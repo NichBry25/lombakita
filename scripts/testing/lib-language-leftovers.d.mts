@@ -14,6 +14,10 @@ export declare const VALUE_MARK: string;
 
 export declare const singleSpaced: (text: string) => string;
 
+export declare const markedPairsTooShortToCompare: (
+  pairs: readonly LanguagePair[],
+) => LanguagePair[];
+
 export declare const indonesianPairFinder: (
   pairs: readonly LanguagePair[],
 ) => (text: string) => LanguagePair | null;

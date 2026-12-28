@@ -107,10 +107,17 @@ const REACHES_NOWHERE =
 const REACHES_THE_APP =
   '      await page.goto(`${BASE}${spec.path}`, { waitUntil: "domcontentloaded", timeout: 45000 });';
 
-const ENGLISH_REACHES_NOWHERE =
-  '    await page.goto("http://127.0.0.1:9/probe-unmeasurable", { waitUntil: "domcontentloaded", timeout: 45000 });';
-const ENGLISH_REACHES_THE_APP =
-  '    await page.goto(`${BASE}${spec.path}`, { waitUntil: "domcontentloaded", timeout: 45000 });';
+const ENGLISH_ADDRESS = "    const address = `${BASE}${spec.path}`;";
+const ENGLISH_ADDRESS_NOWHERE = `    const address = "${NOWHERE}";`;
+// More address parts than any route has, so the served site answers that there is no such page.
+const ENGLISH_ADDRESS_OF_NO_PAGE = "    const address = `${BASE}/probe-no-page/a/b/c/d/e/f`;";
+
+// A signed-in page, because signing in sets the language cookie to the language of the account.
+const SIGNED_IN_PAGE = "^96-auth-change-password";
+const SIGNED_IN_PAGE_IN_INDONESIAN = /NEW {2}96-auth-change-password\|360\|wrong-language/;
+const ENGLISH_COOKIE_LINE =
+  '    await context.addCookies([localCookie("lombakita-language", "en")]);';
+const SESSION_COOKIES_START = "  if (email) {\n    const s = await mintSession(email);";
 
 const HOME_WORDS = "src/lib/language/words/home-words.ts";
 const TOKENS = "src/styles/brand-tokens.css";
@@ -304,14 +311,43 @@ export const probes = [
       backdateStylesheetsToBuild();
       substituteOnce(
         "scripts/testing/lib-browser.mjs",
-        '    await context.addCookies([localCookie("lombakita-language", "en")]);',
+        ENGLISH_COOKIE_LINE,
         "    // probe: no language cookie",
       );
     },
     detect: async () =>
-      refusedWhen(runAudit("language-audit.mjs", "^01-home"), {
+      refusedWhen(runAudit("language-audit.mjs", SIGNED_IN_PAGE), {
         status: FINDINGS_EXIT,
-        reached: /NEW {2}01-home\|360\|wrong-language/,
+        reached: SIGNED_IN_PAGE_IN_INDONESIAN,
+        label: "language of the document",
+      }),
+  },
+  {
+    name: "the English walk fails a signed-in page when the sign-in wins over its cookie — MOVED",
+    klass: "D",
+    harmfulMove:
+      "adding the language cookie before the session cookies, so every signed-in page is read in " +
+      "the language of the account",
+    files: ["scripts/testing/lib-browser.mjs", TOKENS, GLOBALS],
+    appliedMarkers: ["// probe: language cookie moved above the session"],
+    mutate: () => {
+      backdateStylesheetsToBuild();
+      substituteOnce(
+        "scripts/testing/lib-browser.mjs",
+        ENGLISH_COOKIE_LINE,
+        "    // probe: language cookie moved above the session",
+      );
+      substituteOnce(
+        "scripts/testing/lib-browser.mjs",
+        SESSION_COOKIES_START,
+        `  if (language === "en") {\n${ENGLISH_COOKIE_LINE}\n  }\n${SESSION_COOKIES_START}`,
+      );
+    },
+    compiles: () => execFileSync("node", ["--check", "scripts/testing/lib-browser.mjs"]),
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", SIGNED_IN_PAGE), {
+        status: FINDINGS_EXIT,
+        reached: SIGNED_IN_PAGE_IN_INDONESIAN,
         label: "language of the document",
       }),
   },
@@ -353,11 +389,31 @@ export const probes = [
     mutate: () =>
       substituteOnce(
         "scripts/testing/language-audit.mjs",
-        ENGLISH_REACHES_THE_APP,
-        ENGLISH_REACHES_NOWHERE,
+        ENGLISH_ADDRESS,
+        ENGLISH_ADDRESS_NOWHERE,
       ),
     detect: async () =>
       exitedWith(runAudit("language-audit.mjs", "^01-home"), UNMEASURABLE_EXIT, "unmeasurable"),
+  },
+  {
+    name: "an English page that answers with an error fails the run",
+    klass: "D",
+    harmfulMove: "reading the error page in the place of the page, where it passes as clean",
+    files: ["scripts/testing/language-audit.mjs"],
+    appliedMarkers: ["/probe-no-page/"],
+    mutate: () =>
+      substituteOnce(
+        "scripts/testing/language-audit.mjs",
+        ENGLISH_ADDRESS,
+        ENGLISH_ADDRESS_OF_NO_PAGE,
+      ),
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", "^01-home"), {
+        status: UNMEASURABLE_EXIT,
+        reached: /01-home .*the page answered with status 404/,
+        forbidden: REPORT_LINE,
+        label: "error answer",
+      }),
   },
   {
     name: "the disabled exemption reaches a label wrapping its control — REMOVED",

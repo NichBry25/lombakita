@@ -5,7 +5,12 @@ import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { PUBLIC_PAGES_WITHOUT_ENGLISH } from "@/lib/language/english-address";
-import { VALUE_MARK, indonesianPairFinder, type LanguagePair } from "./lib-language-leftovers.mjs";
+import {
+  VALUE_MARK,
+  indonesianPairFinder,
+  singleSpaced,
+  type LanguagePair,
+} from "./lib-language-leftovers.mjs";
 import { pairsOfExports } from "./print-language-pairs";
 
 type Printed = {
@@ -51,6 +56,80 @@ describe("the printed pairs", () => {
       "home-words:HOME_WORDS.addCompetitionHeading",
     );
     expect(findPair("Add a competition you run or have found")).toBeNull();
+  });
+});
+
+// The walk takes a text that stands on any English side for English, so an Indonesian text written
+// there is found only here.
+const SAME_IN_BOTH_LANGUAGES = {
+  namesOfProductsAndPlatforms: ["Facebook", "Instagram", "LinkedIn", "TikTok", "WhatsApp", "X"],
+  wordsThatBothLanguagesWriteAlike: [
+    "Admin",
+    "Bank",
+    "Bio",
+    "CV",
+    "Data science & AI",
+    "Domain",
+    `Domain ${VALUE_MARK}`,
+    `${VALUE_MARK} (domain ${VALUE_MARK}): ${VALUE_MARK}`,
+    `Edit ${VALUE_MARK}`,
+    "Email",
+    "English",
+    "Film",
+    "Filter",
+    `Filter (${VALUE_MARK})`,
+    "Finance ops",
+    "Format",
+    "Hackathon",
+    "Hybrid",
+    "Logo",
+    "Minimum",
+    "Offline",
+    "Online",
+    "Platform",
+    "Platform ops",
+    "Poster",
+    `Poster ${VALUE_MARK} ${VALUE_MARK}`,
+    "Repost",
+    "Resume",
+    "SK Kemenkumham",
+    "Slug",
+    "Status",
+    "Total",
+    "Username",
+    "Video",
+  ],
+  codesThatAreNotShown: [
+    "facebook",
+    "free",
+    "instagram",
+    "linkedin",
+    "not_stated",
+    "other",
+    "per_person",
+    "per_team",
+    "stated",
+    "tiktok",
+    "whatsapp",
+    "x",
+  ],
+  textsOfMarksSignsOrNothing: ["", ".", "?", VALUE_MARK, `${VALUE_MARK} (${VALUE_MARK})`],
+};
+
+describe("a text that is the same on both sides", () => {
+  const sameTexts = new Set(
+    printed.pairs
+      .filter((pair) => singleSpaced(pair.id) === singleSpaced(pair.en))
+      .map((pair) => singleSpaced(pair.id)),
+  );
+  const listedTexts = Object.values(SAME_IN_BOTH_LANGUAGES).flat();
+
+  it("is on the list of texts that need no other English", () => {
+    expect([...sameTexts].filter((text) => !listedTexts.includes(text))).toEqual([]);
+  });
+
+  it("is still held by a pair when the list names it", () => {
+    expect(listedTexts.filter((text) => !sameTexts.has(text))).toEqual([]);
   });
 });
 

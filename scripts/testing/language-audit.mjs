@@ -7,7 +7,10 @@
  *   overflow, wide, target — the phone faults of lib-phone-layout, because an English text can be
  *                     longer than the Indonesian one
  *
- * A page that has no English is left out, and a page that could not be measured fails the run.
+ * A page that has no English is left out. A page that could not be measured fails the run, and so
+ * does one whose address answers with an error or sends a signed-in reader to sign-in.
+ *
+ * Dialogs, closed menus and messages that appear after a press are not read.
  *
  *   node scripts/testing/language-audit.mjs [regex over page ids]
  */
@@ -36,6 +39,7 @@ import {
   indonesianPairFinder,
   leftoversOf,
   withoutSeedTexts,
+  markedPairsTooShortToCompare,
   readShownTextsInPage,
 } from "./lib-language-leftovers.mjs";
 import { PAGES } from "./pages.mjs";
@@ -50,11 +54,6 @@ const SEED_TEXTS = [
     page: "06-detail-open",
     text: "Sertifikat",
     reason: "the title of a prize of the seeded competition, typed by its organizer",
-  },
-  {
-    page: "66-institution-audit-log",
-    text: "Kartu pelajar",
-    reason: "the title of a requested document, kept in the audit log as it was typed",
   },
   {
     page: "85b-admin-host-checks",
@@ -78,6 +77,29 @@ const SEED_TEXTS = [
   },
 ];
 
+// Pages of the inventory whose address answers with an error on purpose.
+const ERROR_ANSWERS_ON_PURPOSE = [
+  { page: "26-detail-404", status: 404, reason: "no competition has this address" },
+  {
+    page: "27-dev-primitives",
+    status: 404,
+    reason: "a production build closes this developer page",
+  },
+];
+
+/** Why the answer to a page's address shows that the page itself was not reached, or null. */
+const faultOfAnswer = (spec, status, finalPath) => {
+  const expected = ERROR_ANSWERS_ON_PURPOSE.find((entry) => entry.page === spec.id);
+  if (expected && status !== expected.status) {
+    return `the page answered with status ${status}, expected ${expected.status}`;
+  }
+  if (!expected && status >= 400) return `the page answered with status ${status}`;
+  if (spec.as && finalPath.startsWith("/auth/login")) {
+    return `a signed-in reader was sent to ${finalPath}`;
+  }
+  return null;
+};
+
 const filter = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const selected = PAGES.filter((p) => !filter || filter.test(p.id));
 
@@ -98,6 +120,10 @@ console.log(`${selected.length - targets.length} page(s) without English left ou
 console.log(
   `${placesWithoutText.length} word function(s) gave no text, so their words are not compared.`,
 );
+console.log(
+  `${markedPairsTooShortToCompare(pairs).length} text(s) with marks are too short in their fixed ` +
+    `pieces to be compared.`,
+);
 
 const browser = await launch();
 const contexts = new Map();
@@ -113,8 +139,12 @@ for (const spec of targets) {
   const page = await contexts.get(key).newPage();
   await page.setViewportSize(VIEWPORT);
   try {
-    await page.goto(`${BASE}${spec.path}`, { waitUntil: "domcontentloaded", timeout: 45000 });
+    const address = `${BASE}${spec.path}`;
+    const response = await page.goto(address, { waitUntil: "domcontentloaded", timeout: 45000 });
     await settle(page);
+    const finalPath = new URL(page.url()).pathname;
+    const answerFault = faultOfAnswer(spec, response.status(), finalPath);
+    if (answerFault) throw new Error(answerFault);
     if (!preflightDone) {
       await preflightOrRefuse(page, "language-audit");
       preflightDone = true;

@@ -25,13 +25,25 @@ const shapeOf = (markedText) => {
   return new RegExp(`^${fixedPieces.map(escapedForPattern).join(".*?")}$`, "su");
 };
 
+const englishTextsOf = (pairs) => new Set(pairs.map((pair) => singleSpaced(pair.en)));
+
+/** The pairs whose text with marks is compared with no page, its fixed pieces being too short. */
+export const markedPairsTooShortToCompare = (pairs) => {
+  const englishTexts = englishTextsOf(pairs);
+  return pairs.filter((pair) => {
+    const indonesian = singleSpaced(pair.id);
+    if (!indonesian.includes(VALUE_MARK) || englishTexts.has(indonesian)) return false;
+    return shapeOf(indonesian) === null;
+  });
+};
+
 /**
  * Returns a function that gives the pair whose Indonesian side a single-spaced text is, or null.
  * A text that stands on an English side of any pair is English. Where several places hold the same
  * Indonesian text, the first pair wins.
  */
 export const indonesianPairFinder = (pairs) => {
-  const englishTexts = new Set(pairs.map((pair) => singleSpaced(pair.en)));
+  const englishTexts = englishTextsOf(pairs);
   const wholeTexts = new Map();
   const shapes = [];
 
