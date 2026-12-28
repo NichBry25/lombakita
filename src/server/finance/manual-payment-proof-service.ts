@@ -50,6 +50,8 @@ import {
   notifyPaymentOutcome,
   notifyPaymentProofSubmitted,
 } from "@/server/finance/payment-notifications";
+import { SENDABLE_PAYMENT_PROOF_MAX_AGE_MS } from "@/server/finance/payment-proof-age";
+import { isProofKeyShaped } from "@/server/finance/payment-proof-key";
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
@@ -95,6 +97,7 @@ export type ManualProofErrorCode =
   | "manual_proof_object_key_invalid"
   | "manual_proof_file_size_invalid"
   | "manual_proof_file_too_large"
+  | "manual_proof_file_too_old"
   | "manual_proof_file_content_invalid"
   // The request named an action the verdict route does not implement. A malformed request, not a
   // judgement about the proof, which is why it does not borrow `manual_proof_not_pending`, a code
@@ -133,10 +136,11 @@ export class ManualProofError extends Error {
  *
  * The second reason does NOT carry over, and the difference matters. For registration documents the
  * competition prefix exists so retention can delete the whole subtree once the competition is over.
- * A BUKTI TRANSFER IS NEVER PURGED, AT ANY AGE. It is financial evidence, and the competition
- * ending is not a reason to destroy the record of who paid for it. Nothing may ever list this prefix
- * for deletion; see finance-retention-exclusion.test.ts, which fails if the retention sweep's purge
- * surface grows a path to it.
+ * A SENT BUKTI TRANSFER IS NEVER PURGED, AT ANY AGE. It is financial evidence, and the competition
+ * ending is not a reason to destroy the record of who paid for it. The one clean-up under this
+ * prefix, in payment-proof-purge.ts, deletes only a file no row names; see
+ * finance-retention-exclusion.test.ts, which fails if the retention sweep's purge surface grows
+ * another path to it.
  */
 export const buildManualProofObjectPrefix = (competitionId: string, paymentId: string): string =>
   `payment-proofs/${competitionId}/${paymentId}/`;
@@ -159,6 +163,15 @@ const assertDeclaredProofSize = (sizeBytes: unknown): number => {
 };
 
 const PROOF_SIGNATURE_READ_BYTES = 16;
+
+// A file with no storage time is refused too, because the daily clean-up goes by that time.
+const assertProofWasStoredRecently = (storedAt: Date | null): void => {
+  if (storedAt && Date.now() - storedAt.getTime() <= SENDABLE_PAYMENT_PROOF_MAX_AGE_MS) return;
+  throw new ManualProofError(
+    "manual_proof_file_too_old",
+    "Bukti transfer ini diunggah lebih dari 6 hari yang lalu. Unggah sekali lagi.",
+  );
+};
 
 /** What the row records about the file, read back from storage. */
 type ConfirmedProofObject = { contentType: DetectedFileType; fileSizeBytes: number };
@@ -196,9 +209,10 @@ const confirmUploadedProofObject = async (
     );
   }
 
+  assertProofWasStoredRecently(head.lastModified);
+
   if (head.sizeBytes <= 0 || head.sizeBytes > PAYMENT_PROOF_MAX_BYTES) {
-    // Removed rather than left behind: it is unreferenced from this moment on, and nothing sweeps
-    // this prefix, because the retention job is deliberately excluded from it.
+    // Removed at once: this file can never be sent, so it does not wait for the daily clean-up.
     await deleteObject(r2Key);
     throw head.sizeBytes <= 0 ? proofFileSizeInvalidError() : proofFileTooLargeError();
   }
@@ -335,23 +349,15 @@ const requireOpenManualLane = async (
 };
 
 /**
- * Refuses an object key that is not this payment's own.
+ * Refuses an object key that is not one this payment's upload address could have named.
  *
- * THE ONE PLACE THE PREFIX IS ENFORCED, called by every path that writes `r2_key`. Checking it at
- * one of two write paths is what makes the prefix a naming convention rather than a boundary: a
- * proof row could then point at any object in the bucket, including another payer's receipt, which
+ * THE ONE PLACE THE KEY IS HELD TO ITS PAYMENT, called by every path that writes `r2_key`. Checking
+ * it at one of two write paths is what makes the prefix a naming convention rather than a boundary:
+ * a proof row could then point at any object in the bucket, including another payer's receipt, which
  * the row would go on to present as its own evidence.
  *
- * Three rules, and the second is the one that is easy to argue away:
- *
- *   1. The key sits under this competition and payment's prefix. The trailing slash is doing real
- *      work, because without it a competition whose id is a string prefix of another's would match.
- *   2. No path segment is `..`. Object keys are literal strings in R2 and `..` resolves to nothing
- *      there, so this is not exploitable against today's storage. It is refused anyway because that
- *      is a property of the CURRENT STORAGE LAYER rather than of the key, and keys travel: a local
- *      cache, a presigner that canonicalises, or a CDN that collapses segments each turn the same
- *      string into a traversal.
- *   3. Something follows the prefix. A key equal to the prefix names a folder, not evidence.
+ * Any other spelling under the prefix is refused too. A row holding a second spelling of a file's
+ * key would not protect the file from the daily clean-up if storage resolved both to one object.
  */
 const assertObjectKeyBelongsToPayment = (
   r2Key: string,
@@ -359,9 +365,8 @@ const assertObjectKeyBelongsToPayment = (
   paymentId: string,
 ): void => {
   const prefix = buildManualProofObjectPrefix(competitionId, paymentId);
-  const hasTraversalSegment = r2Key.split("/").includes("..");
 
-  if (!r2Key.startsWith(prefix) || r2Key.length === prefix.length || hasTraversalSegment) {
+  if (!isProofKeyShaped(r2Key, prefix)) {
     throw new ManualProofError(
       "manual_proof_object_key_invalid",
       "Berkas yang diunggah tidak tersimpan di lokasi bukti transfer pembayaran ini",
@@ -597,8 +602,7 @@ const assertProofSlotIsOpenToCaller = async (
  * payer actually owns is what makes the prefix rule a boundary rather than a late check.
  *
  * A fresh UUID per call, so a re-presign never overwrites the object a previous attempt uploaded.
- * The old object is orphaned rather than replaced; no row references it, and nothing deletes it
- * because the retention job never reaches this prefix.
+ * An object that was never sent stays until the daily clean-up deletes it.
  *
  * The declared size is signed into the address, so storage refuses a PUT of any other size.
  *

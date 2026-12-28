@@ -120,7 +120,7 @@ export class PaymentInstructionsError extends Error {
  * the evidence of what that payer was actually shown with whatever the institution uploaded later.
  * A fresh key per upload leaves every previously-snapshotted image exactly as it was.
  *
- * Nothing deletes a superseded image, for the same reason nothing deletes a bukti transfer: an
+ * Nothing deletes a superseded image, for the same reason nothing deletes a sent bukti transfer: an
  * outdated QRIS is still the record of what somebody was told to scan.
  */
 export const buildQrisObjectPrefix = (institutionId: string): string =>

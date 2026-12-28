@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { CANDIDATE_PAYMENT_WORDS } from "@/lib/language/words/candidate-payment-words";
 import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
 import { PASSWORD_WORDS } from "@/lib/language/words/password-words";
 import { REGISTRATION_PAGE_WORDS } from "@/lib/language/words/registration-page-words";
@@ -61,6 +62,14 @@ describe("the Indonesian sentence of a refusal", () => {
       "password_not_set",
       PASSWORD_WORDS.id.refusals.password_not_set,
       thrownSentenceOf("src/server/auth/password-reset.ts", "password_not_set"),
+    ],
+    [
+      "manual_proof_file_too_old",
+      CANDIDATE_PAYMENT_WORDS.id.recordRefusals.manual_proof_file_too_old,
+      thrownSentenceOf(
+        "src/server/finance/manual-payment-proof-service.ts",
+        "manual_proof_file_too_old",
+      ),
     ],
   ])("is the one the service writes for %s", (_code, onThePage, fromTheService) => {
     expect(onThePage).toBe(fromTheService);

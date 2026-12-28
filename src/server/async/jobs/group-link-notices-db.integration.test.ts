@@ -10,6 +10,7 @@
 // Two states have no production path the test can reach, so a plain UPDATE builds them. Each is
 // marked where it is built.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -93,7 +94,11 @@ vi.mock("@/server/notifications/notification-email", async (importOriginal) => (
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
-  headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
+  headObject: vi.fn(async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  })),
   deleteObject: vi.fn(async () => undefined),
 }));
 
@@ -507,7 +512,7 @@ const sendProof = async (
     {
       paymentId,
       submittedByUserId: payer.id,
-      r2Key: `payment-proofs/${competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx,
@@ -896,7 +901,7 @@ describe.skipIf(skipWithoutDatabase)(
           {
             paymentId,
             submittedByUserId: seed.captainUserId,
-            r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti.jpg`,
+            r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/${randomUUID()}`,
             originalFileName: "bukti.jpg",
           },
           tx,
@@ -1030,7 +1035,7 @@ const verifiedPaidTeamWithRemovedThird = async (
     {
       paymentId,
       submittedByUserId: seed.captainUserId,
-      r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx,

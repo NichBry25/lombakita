@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -89,7 +90,11 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
-  headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
+  headObject: vi.fn(async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  })),
   deleteObject: vi.fn(async () => undefined),
 }));
 
@@ -396,7 +401,7 @@ const sendProof = async (
     {
       paymentId,
       submittedByUserId: payerUserId,
-      r2Key: `payment-proofs/${competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,
@@ -1685,7 +1690,7 @@ const runRace = async (order: RaceOrder) => {
       {
         paymentId,
         submittedByUserId: person.id,
-        r2Key: `payment-proofs/${world.competitionId}/${paymentId}/bukti.jpg`,
+        r2Key: `payment-proofs/${world.competitionId}/${paymentId}/${randomUUID()}`,
         originalFileName: "bukti.jpg",
       },
       connection.db as never,
