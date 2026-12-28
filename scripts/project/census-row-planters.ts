@@ -160,6 +160,16 @@ const insertRecruiterSubmission = async (sql: Sql, userId: string): Promise<stri
   return id;
 };
 
+/** A connected app grant, so the codes, tokens and calls of an app have a parent. */
+const insertConnectedAppGrant = async (sql: Sql, userId: string): Promise<string> => {
+  const id = randomUUID();
+
+  await sql`insert into connected_app_grants (id, user_id, client_id, scopes, session_signed_in_at)
+    values (${id}, ${userId}, 'oracle-client', '{repost_details}', now())`;
+
+  return id;
+};
+
 const insertDocumentRequest = async (
   sql: Sql,
   fx: Fixture,
@@ -749,6 +759,34 @@ const recruiterProbes: Probe[] = [
   }),
 ];
 
+const connectedAppProbes: Probe[] = [
+  probe(["connected_app_grants.user_id"], async (sql, fx) => {
+    const id = await insertConnectedAppGrant(sql, fx.subject);
+    return { table: "connected_app_grants", identity: { id } };
+  }),
+  probe(["connected_app_codes.grant_id"], async (sql, fx) => {
+    const grant = await insertConnectedAppGrant(sql, fx.subject);
+    const id = randomUUID();
+    await sql`insert into connected_app_codes (id, grant_id, code_hash, code_challenge, redirect_uri, expires_at)
+      values (${id}, ${grant}, 'oracle-code-hash', 'oracle-code-challenge', 'https://oracle.example/callback', ${EXPIRES_AT})`;
+    return { table: "connected_app_codes", identity: { id } };
+  }),
+  probe(["connected_app_tokens.grant_id"], async (sql, fx) => {
+    const grant = await insertConnectedAppGrant(sql, fx.subject);
+    const id = randomUUID();
+    await sql`insert into connected_app_tokens (id, grant_id, kind, token_hash, expires_at)
+      values (${id}, ${grant}, 'refresh', 'oracle-token-hash', ${EXPIRES_AT})`;
+    return { table: "connected_app_tokens", identity: { id } };
+  }),
+  probe(["connected_app_calls.grant_id"], async (sql, fx) => {
+    const grant = await insertConnectedAppGrant(sql, fx.subject);
+    const id = randomUUID();
+    await sql`insert into connected_app_calls (id, grant_id, tool, outcome)
+      values (${id}, ${grant}, 'oracle_tool', 'answered')`;
+    return { table: "connected_app_calls", identity: { id } };
+  }),
+];
+
 const platformOpsProbes: Probe[] = [
   probe(["platform_ops_audit_logs.actor_user_id"], async (sql, fx) => {
     const id = randomUUID();
@@ -982,6 +1020,7 @@ export const ALL_PROBES: Probe[] = [
   ...graphProbes,
   ...institutionProbes,
   ...recruiterProbes,
+  ...connectedAppProbes,
   ...platformOpsProbes,
   ...financeProbes,
   ...repostProbes,

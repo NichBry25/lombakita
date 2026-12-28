@@ -24,6 +24,7 @@ import {
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { TransactionRollbackError, and, asc, eq, sql } from "drizzle-orm";
 import postgres from "postgres";
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Database } from "@/server/db/client";
@@ -126,7 +127,11 @@ beforeEach(() => {
   mockEnqueuePaymentProofSubmitted.mockReset();
   mockEnqueuePaymentOutcome.mockReset();
   mockHeadObject.mockReset();
-  mockHeadObject.mockResolvedValue({ sizeBytes: 2048, contentType: "image/jpeg" });
+  mockHeadObject.mockResolvedValue({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  });
   mockReadObjectHead.mockReset();
   mockReadObjectHead.mockResolvedValue(new Uint8Array([0xff, 0xd8, 0xff]));
   mockDeleteObject.mockReset();
@@ -140,6 +145,10 @@ beforeEach(() => {
 const DATABASE_URL = TEST_DATABASE_URL;
 
 const NOW = new Date("2026-08-10T00:00:00.000Z");
+
+// The file names of the proof a test sends first and of the one that replaces it.
+const FIRST_PROOF_FILE_ID = randomUUID();
+const SECOND_PROOF_FILE_ID = randomUUID();
 const LAST_MONTH = new Date("2026-07-01T00:00:00.000Z");
 const DUE = new Date("2026-08-13T00:00:00.000Z");
 
@@ -1474,7 +1483,7 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
       {
         paymentId,
         submittedByUserId: fixture.userId,
-        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${fileName}`,
+        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
         originalFileName: fileName,
       },
       tx as never,
@@ -1492,14 +1501,18 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const paymentId = await seedManualPayment(tx, fixture);
-      mockHeadObject.mockResolvedValue({ sizeBytes: 4096, contentType: "text/html" });
+      mockHeadObject.mockResolvedValue({
+        sizeBytes: 4096,
+        contentType: "text/html",
+        lastModified: new Date(),
+      });
       mockReadObjectHead.mockResolvedValue(PDF_BYTES);
 
       const proof = await submit(tx, fixture, paymentId, "bukti.pdf");
 
       expect(proof.contentType).toBe("application/pdf");
       expect(mockReadObjectHead.mock.calls[0]![0]).toBe(
-        `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.pdf`,
+        `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
       );
     });
   });
@@ -1569,7 +1582,7 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
           {
             proofId,
             submittedByUserId: fixture.userId,
-            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/second.jpg`,
+            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
             originalFileName: "second.jpg",
           },
           tx as never,
@@ -1586,7 +1599,7 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
         .where(eq(financeManualPaymentProofs.id, proofId));
       expect(proofAfter).toEqual({
         status: "rejected",
-        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
       });
     });
   });
@@ -1637,16 +1650,19 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const paymentId = await seedManualPayment(tx, fixture);
-      mockHeadObject.mockResolvedValue({ sizeBytes: 99_000_000, contentType: "image/jpeg" });
+      mockHeadObject.mockResolvedValue({
+        sizeBytes: 99_000_000,
+        contentType: "image/jpeg",
+        lastModified: new Date(),
+      });
 
       await expect(submit(tx, fixture, paymentId, "bukti.jpg")).rejects.toMatchObject({
         code: "manual_proof_file_too_large",
       });
 
-      // Nothing sweeps this prefix (the retention job is excluded from it) so an object refused
-      // here would otherwise sit in the bucket forever, unreferenced.
+      // A file refused for its size can never be sent, so it does not wait for the daily clean-up.
       expect(mockDeleteObject).toHaveBeenCalledWith(
-        `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+        `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
       );
     });
   });
@@ -1655,7 +1671,11 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const paymentId = await seedManualPayment(tx, fixture);
-      mockHeadObject.mockResolvedValue({ sizeBytes: 0, contentType: "image/jpeg" });
+      mockHeadObject.mockResolvedValue({
+        sizeBytes: 0,
+        contentType: "image/jpeg",
+        lastModified: new Date(),
+      });
 
       await expect(submit(tx, fixture, paymentId, "bukti.jpg")).rejects.toMatchObject({
         code: "manual_proof_file_size_invalid",
@@ -1716,7 +1736,11 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const paymentId = await seedManualPayment(tx, fixture);
-      mockHeadObject.mockResolvedValue({ sizeBytes: 31_337, contentType: "image/jpeg" });
+      mockHeadObject.mockResolvedValue({
+        sizeBytes: 31_337,
+        contentType: "image/jpeg",
+        lastModified: new Date(),
+      });
 
       const proof = await submit(tx, fixture, paymentId, "bukti.jpg");
 
@@ -1756,7 +1780,7 @@ describe.skipIf(skipWithoutDatabase)("the lane's write precondition", () => {
         {
           paymentId,
           submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
           originalFileName: "bukti.jpg",
         },
         tx as never,
@@ -1793,7 +1817,7 @@ describe.skipIf(skipWithoutDatabase)("the lane's write precondition", () => {
           {
             proofId,
             submittedByUserId: fixture.userId,
-            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/second.jpg`,
+            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
             originalFileName: "bukti2.jpg",
           },
           tx as never,
@@ -2100,7 +2124,7 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
           {
             proofId,
             submittedByUserId: fixture.userId,
-            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/second.jpg`,
+            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
             originalFileName: "bukti2.jpg",
           },
           tx as never,
@@ -2133,7 +2157,7 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
         {
           proofId,
           submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/second.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
           originalFileName: "bukti2.jpg",
         },
         tx as never,
@@ -2159,7 +2183,9 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
       expect(attempts[0]!.verdict).toBe("rejected");
       expect(attempts[0]!.verdictReason).toBe("nominal tidak sesuai");
       expect(attempts[0]!.r2Key).toContain("bukti.jpg");
-      expect(reopened.r2Key).toContain("second.jpg");
+      expect(reopened.r2Key).toBe(
+        `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
+      );
     });
   });
 
@@ -2314,7 +2340,7 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
           {
             proofId,
             submittedByUserId: fixture.userId,
-            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/third.jpg`,
+            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${randomUUID()}`,
             originalFileName: "bukti3.jpg",
           },
           tx as never,
@@ -2486,7 +2512,7 @@ describe.skipIf(skipWithoutDatabase)("proof access is tenant-scoped (real databa
           {
             paymentId,
             submittedByUserId: fixture.other.userId,
-            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
             originalFileName: "bukti.jpg",
           },
           tx as never,
@@ -2517,7 +2543,7 @@ describe.skipIf(skipWithoutDatabase)("proof access is tenant-scoped (real databa
           {
             proofId,
             submittedByUserId: fixture.other.userId,
-            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/second.jpg`,
+            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
             originalFileName: "bukti2.jpg",
           },
           tx as never,
@@ -2549,7 +2575,7 @@ describe.skipIf(skipWithoutDatabase)("proof access is tenant-scoped (real databa
           {
             proofId,
             submittedByUserId: fixture.userId,
-            r2Key: `payment-proofs/${fixture.other.competitionId}/someone-else/bukti.jpg`,
+            r2Key: `payment-proofs/${fixture.other.competitionId}/someone-else/${randomUUID()}`,
             originalFileName: "bukti2.jpg",
           },
           tx as never,
@@ -2597,7 +2623,7 @@ describe.skipIf(skipWithoutDatabase)("the object key is held to its own payment'
         tx,
         fixture,
         paymentId,
-        `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+        `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
       );
 
       expect(proof.status).toBe("pending_review");
@@ -2605,21 +2631,56 @@ describe.skipIf(skipWithoutDatabase)("the object key is held to its own payment'
     });
   });
 
-  it("accepts a key nested deeper under its own prefix", async () => {
-    await inRollback(async (tx) => {
-      const fixture = await seedFixture(tx);
-      const paymentId = await seedManualPayment(tx, fixture);
+  it.each([
+    ["a ./ segment", (prefix: string) => `${prefix}./${FIRST_PROOF_FILE_ID}`],
+    ["a doubled slash", (prefix: string) => `${prefix}/${FIRST_PROOF_FILE_ID}`],
+    ["a trailing slash", (prefix: string) => `${prefix}${FIRST_PROOF_FILE_ID}/`],
+    ["a nested key", (prefix: string) => `${prefix}2026/08/${FIRST_PROOF_FILE_ID}`],
+    ["upper case", (prefix: string) => `${prefix}${FIRST_PROOF_FILE_ID.toUpperCase()}`],
+    ["a file ending", (prefix: string) => `${prefix}${FIRST_PROOF_FILE_ID}.jpg`],
+  ])(
+    "REFUSES %s under its own prefix on BOTH write paths, before storage is read",
+    async (_spelling, keyUnder) => {
+      await inRollback(async (tx) => {
+        const fixture = await seedFixture(tx);
+        const { rejectManualPaymentProof, reopenManualPaymentProof } =
+          await import("@/server/finance/manual-payment-proof-service");
+        const paymentId = await seedManualPayment(tx, fixture);
+        const otherSpelling = keyUnder(`payment-proofs/${fixture.competitionId}/${paymentId}/`);
+        mockHeadObject.mockClear();
 
-      const proof = await submitWithKey(
-        tx,
-        fixture,
-        paymentId,
-        `payment-proofs/${fixture.competitionId}/${paymentId}/2026/08/bukti.jpg`,
-      );
+        await expect(submitWithKey(tx, fixture, paymentId, otherSpelling)).rejects.toMatchObject({
+          code: "manual_proof_object_key_invalid",
+        });
+        expect(await countProofs(tx, paymentId)).toBe(0);
 
-      expect(proof.status).toBe("pending_review");
-    });
-  });
+        const proofId = await seedProof(tx, fixture, paymentId);
+        await rejectManualPaymentProof(
+          fixture.institutionId,
+          fixture.reviewerUserId,
+          proofId,
+          "nominal tidak sesuai",
+          true,
+          tx as never,
+          NOW,
+        );
+
+        await expect(
+          reopenManualPaymentProof(
+            {
+              proofId,
+              submittedByUserId: fixture.userId,
+              r2Key: otherSpelling,
+              originalFileName: "bukti2.jpg",
+            },
+            tx as never,
+            NOW,
+          ),
+        ).rejects.toMatchObject({ code: "manual_proof_object_key_invalid" });
+        expect(mockHeadObject).not.toHaveBeenCalled();
+      });
+    },
+  );
 
   it("REFUSES a first submission pointed at another competition, and writes nothing", async () => {
     // The order-sensitive assertion. Moving the check below the insert leaves the throw in place and
@@ -2633,7 +2694,7 @@ describe.skipIf(skipWithoutDatabase)("the object key is held to its own payment'
           tx,
           fixture,
           paymentId,
-          `payment-proofs/${fixture.other.competitionId}/${paymentId}/bukti.jpg`,
+          `payment-proofs/${fixture.other.competitionId}/${paymentId}/${randomUUID()}`,
         ),
       ).rejects.toMatchObject({ code: "manual_proof_object_key_invalid" });
 
@@ -2651,7 +2712,7 @@ describe.skipIf(skipWithoutDatabase)("the object key is held to its own payment'
           tx,
           fixture,
           paymentId,
-          `payment-proofs/${fixture.competitionId}/some-other-payment/bukti.jpg`,
+          `payment-proofs/${fixture.competitionId}/some-other-payment/${randomUUID()}`,
         ),
       ).rejects.toMatchObject({ code: "manual_proof_object_key_invalid" });
 
@@ -2668,7 +2729,7 @@ describe.skipIf(skipWithoutDatabase)("the object key is held to its own payment'
       const { rejectManualPaymentProof, reopenManualPaymentProof } =
         await import("@/server/finance/manual-payment-proof-service");
       const paymentId = await seedManualPayment(tx, fixture);
-      const traversal = `payment-proofs/${fixture.competitionId}/${paymentId}/../../${fixture.other.competitionId}/x/bukti.jpg`;
+      const traversal = `payment-proofs/${fixture.competitionId}/${paymentId}/../../${fixture.other.competitionId}/x/${randomUUID()}`;
 
       await expect(submitWithKey(tx, fixture, paymentId, traversal)).rejects.toMatchObject({
         code: "manual_proof_object_key_invalid",
@@ -2731,7 +2792,7 @@ describe.skipIf(skipWithoutDatabase)("the object key is held to its own payment'
           tx,
           fixture,
           paymentId,
-          `payment-proofs/${fixture.competitionId}X/${paymentId}/bukti.jpg`,
+          `payment-proofs/${fixture.competitionId}X/${paymentId}/${randomUUID()}`,
         ),
       ).rejects.toMatchObject({ code: "manual_proof_object_key_invalid" });
 
@@ -4746,7 +4807,7 @@ describe.skipIf(skipWithoutDatabase)(
             {
               proofId,
               submittedByUserId: fixture.userId,
-              r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/second.jpg`,
+              r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
               originalFileName: "bukti2.jpg",
             },
             tx as never,
@@ -5162,7 +5223,7 @@ describe.skipIf(skipWithoutDatabase)(
         {
           paymentId,
           submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
           originalFileName: "bukti.jpg",
         },
         tx as never,
@@ -5476,7 +5537,7 @@ describe.skipIf(skipWithoutDatabase)(
         {
           paymentId,
           submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
           originalFileName: "bukti.jpg",
         },
         tx as never,
@@ -5680,7 +5741,7 @@ describe.skipIf(skipWithoutDatabase)("what the deadline means to the payer (real
       {
         paymentId,
         submittedByUserId: fixture.userId,
-        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
         originalFileName: "bukti.jpg",
       },
       tx as never,
@@ -6290,7 +6351,7 @@ describe.skipIf(skipWithoutDatabase)("every A2 guard in the expiry worker (real 
       {
         paymentId,
         submittedByUserId: fixture.userId,
-        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
         originalFileName: "bukti.jpg",
       },
       tx as never,
@@ -6393,7 +6454,7 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
       {
         paymentId,
         submittedByUserId: fixture.userId,
-        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
         originalFileName: "bukti.jpg",
       },
       tx as never,
@@ -6477,7 +6538,7 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
         {
           proofId: proof.id,
           submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti2.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
           originalFileName: "bukti2.jpg",
         },
         tx as never,
@@ -6516,7 +6577,7 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
         {
           proofId: proof.id,
           submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti2.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
           originalFileName: "bukti2.jpg",
         },
         tx as never,
@@ -6921,7 +6982,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       {
         paymentId,
         submittedByUserId: fixture.userId,
-        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
         originalFileName: "bukti.jpg",
       },
       tx as never,
@@ -7109,7 +7170,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
         {
           proofId: proof.id,
           submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti2.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
           originalFileName: "bukti2.jpg",
         },
         tx as never,
@@ -7162,7 +7223,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
         {
           proofId: proof.id,
           submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti2.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
           originalFileName: "bukti2.jpg",
         },
         tx as never,
@@ -7346,7 +7407,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
           {
             proofId: proof.id,
             submittedByUserId: fixture.userId,
-            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti2.jpg`,
+            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
             originalFileName: "bukti2.jpg",
           },
           tx as never,
@@ -7654,7 +7715,7 @@ describe.skipIf(skipWithoutDatabase)("the finance_ops dispute view (real databas
       {
         paymentId,
         submittedByUserId: fixture.userId,
-        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
         originalFileName: "bukti.jpg",
       },
       tx as never,
@@ -7741,7 +7802,7 @@ describe.skipIf(skipWithoutDatabase)("the finance_ops dispute view (real databas
         {
           proofId: proof.id,
           submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti2.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
           originalFileName: "bukti2.jpg",
         },
         tx as never,
@@ -7789,7 +7850,7 @@ describe.skipIf(skipWithoutDatabase)("the finance_ops dispute view (real databas
           {
             proofId: proof.id,
             submittedByUserId: fixture.userId,
-            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti${index + 2}.jpg`,
+            r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${randomUUID()}`,
             originalFileName: `bukti${index + 2}.jpg`,
           },
           tx as never,
@@ -7843,7 +7904,7 @@ describe.skipIf(skipWithoutDatabase)("the finance_ops dispute view (real databas
         {
           paymentId: rivalPayment!.id,
           submittedByUserId: fixture.other.userId,
-          r2Key: `payment-proofs/${fixture.other.competitionId}/${rivalPayment!.id}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.other.competitionId}/${rivalPayment!.id}/${randomUUID()}`,
           originalFileName: "bukti.jpg",
         },
         tx as never,

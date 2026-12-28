@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SENDABLE_PAYMENT_PROOF_MAX_AGE_MS } from "@/server/finance/payment-proof-age";
 import { CANDIDATE_PAYMENT_WORDS } from "./candidate-payment-words";
 
 const payment = CANDIDATE_PAYMENT_WORDS.id;
@@ -43,5 +44,18 @@ describe("the Indonesian side", () => {
     ["the file over the limit", payment.fileTooLarge("10 MB"), "Ukuran berkas melebihi 10 MB."],
   ])("keeps %s", (_name, actualText, expectedText) => {
     expect(actualText).toBe(expectedText);
+  });
+});
+
+describe("the refusal of a proof that was uploaded too long ago", () => {
+  const days = SENDABLE_PAYMENT_PROOF_MAX_AGE_MS / (24 * 60 * 60 * 1000);
+
+  it.each([
+    ["id", `lebih dari ${days} hari yang lalu`],
+    ["en", `more than ${days} days ago`],
+  ] as const)("names the age the send accepts in %s", (language, ageWords) => {
+    const refusals = CANDIDATE_PAYMENT_WORDS[language].recordRefusals;
+
+    expect(refusals.manual_proof_file_too_old).toContain(ageWords);
   });
 });

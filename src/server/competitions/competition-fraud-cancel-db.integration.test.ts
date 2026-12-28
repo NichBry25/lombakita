@@ -132,7 +132,7 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => {
     ...actual,
     isR2Available: () => true,
     generatePresignedPutUrl: storage.presign,
-    headObject: async () => ({ sizeBytes: 1024 }),
+    headObject: async () => ({ sizeBytes: 1024, lastModified: new Date() }),
     readObjectHead: async () => storage.jpegHead,
     listObjects: async () => [],
     deleteObject: async () => undefined,

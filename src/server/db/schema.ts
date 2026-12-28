@@ -3602,10 +3602,11 @@ export const financeFeeAccruals = pgTable(
 // finance_payments and finance_payment_events, which do not move. Its status changes are the one
 // mutation in the finance domain, made through an optimistic CAS on the status column.
 //
-// RETENTION: a bukti transfer is FINANCIAL EVIDENCE AND IS NEVER PURGED, at any age. The
-// competition-scoped retention sweep must never reach it. See the assertion in
-// finance-retention-exclusion.test.ts, which fails if the sweep's purge surface ever names this
-// table or its object prefix.
+// RETENTION: a sent bukti transfer is FINANCIAL EVIDENCE AND IS NEVER PURGED, at any age. The
+// competition-scoped retention sweep must never reach it. The daily job deletes only an uploaded
+// file that neither this table nor the attempts table names. See the assertion in
+// finance-retention-exclusion.test.ts, which fails if any other module of the job's purge surface
+// names the object prefix, or if any module of it deletes from a finance table.
 export const financeManualPaymentProofs = pgTable(
   "finance_manual_payment_proofs",
   {
@@ -3862,7 +3863,8 @@ export const financePaymentInstructionSnapshots = pgTable(
 // ever moving.
 //
 // The prior `r2_key` values stay referenced from here, which is also what stops them becoming
-// orphaned objects when a resubmission replaces the live pointer. Nothing deletes them.
+// orphaned objects when a resubmission replaces the live pointer. The daily clean-up leaves every
+// file a row names, so nothing deletes them.
 export const financeManualPaymentProofAttempts = pgTable(
   "finance_manual_payment_proof_attempts",
   {
@@ -4249,6 +4251,149 @@ export const mfaRecoveryCodes = pgTable(
 
 export type MfaFactorRecord = typeof mfaFactors.$inferSelect;
 export type MfaRecoveryCodeRecord = typeof mfaRecoveryCodes.$inferSelect;
+
+export const connectedAppScopeEnum = pgEnum("connected_app_scope", ["repost_details"]);
+
+export const connectedAppEndReasonEnum = pgEnum("connected_app_end_reason", [
+  "disconnected",
+  "token_reused",
+  "code_reused",
+]);
+
+export const connectedAppTokenKindEnum = pgEnum("connected_app_token_kind", ["access", "refresh"]);
+
+export const connectedAppCallOutcomeEnum = pgEnum("connected_app_call_outcome", [
+  "answered",
+  "refused",
+  "failed",
+]);
+
+// One row for each time a person allowed an outside app, such as Claude, to act for them. The row
+// stays after it ended, so that a token of an ended grant is recognised and refused.
+// session_signed_in_at is the sign-in the person allowed it from, so that revoking that session
+// also stops the app.
+export const connectedAppGrants = pgTable(
+  "connected_app_grants",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    userId: text("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clientId: text("client_id").notNull(),
+    scopes: connectedAppScopeEnum("scopes").array().notNull(),
+    sessionSignedInAt: timestamp("session_signed_in_at", {
+      mode: "date",
+      withTimezone: true,
+    }).notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+    lastUsedAt: timestamp("last_used_at", { mode: "date", withTimezone: true }),
+    endedAt: timestamp("ended_at", { mode: "date", withTimezone: true }),
+    endedReason: connectedAppEndReasonEnum("ended_reason"),
+  },
+  (table) => [
+    check(
+      "connected_app_grants_scopes_chk",
+      sql`cardinality(${table.scopes}) > 0 AND array_position(${table.scopes}, NULL) IS NULL`,
+    ),
+    check(
+      "connected_app_grants_ended_chk",
+      sql`(${table.endedAt} IS NULL) = (${table.endedReason} IS NULL)`,
+    ),
+    index("connected_app_grants_user_id_idx").on(table.userId),
+  ],
+);
+
+// The one-time code that an app exchanges for its first tokens. Only the hash is stored.
+export const connectedAppCodes = pgTable(
+  "connected_app_codes",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    grantId: text("grant_id")
+      .notNull()
+      .references(() => connectedAppGrants.id, { onDelete: "cascade" }),
+    codeHash: text("code_hash").notNull(),
+    codeChallenge: text("code_challenge").notNull(),
+    redirectUri: text("redirect_uri").notNull(),
+    expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { mode: "date", withTimezone: true }),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("connected_app_codes_code_hash_unique_idx").on(table.codeHash),
+    index("connected_app_codes_grant_id_idx").on(table.grantId),
+    index("connected_app_codes_expires_at_idx").on(table.expiresAt),
+  ],
+);
+
+// Access and refresh tokens, stored as hashes only. A used or superseded refresh token stays until
+// it expires, because a second use of it is how a stolen one is noticed.
+export const connectedAppTokens = pgTable(
+  "connected_app_tokens",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    grantId: text("grant_id")
+      .notNull()
+      .references(() => connectedAppGrants.id, { onDelete: "cascade" }),
+    kind: connectedAppTokenKindEnum("kind").notNull(),
+    tokenHash: text("token_hash").notNull(),
+    expiresAt: timestamp("expires_at", { mode: "date", withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { mode: "date", withTimezone: true }),
+    leewayUsedAt: timestamp("leeway_used_at", { mode: "date", withTimezone: true }),
+    supersededAt: timestamp("superseded_at", { mode: "date", withTimezone: true }),
+    // The refresh token this one was made from. It references nothing, because that token is deleted at
+    // its own expiry.
+    rotatedFromId: text("rotated_from_id"),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    check(
+      "connected_app_tokens_refresh_only_chk",
+      sql`${table.kind} = 'refresh' OR (${table.consumedAt} IS NULL AND ${table.leewayUsedAt} IS NULL AND ${table.supersededAt} IS NULL)`,
+    ),
+    check(
+      "connected_app_tokens_leeway_chk",
+      sql`${table.leewayUsedAt} IS NULL OR ${table.consumedAt} IS NOT NULL`,
+    ),
+    check(
+      "connected_app_tokens_used_or_superseded_chk",
+      sql`${table.consumedAt} IS NULL OR ${table.supersededAt} IS NULL`,
+    ),
+    uniqueIndex("connected_app_tokens_token_hash_unique_idx").on(table.tokenHash),
+    index("connected_app_tokens_grant_id_idx").on(table.grantId),
+    index("connected_app_tokens_expires_at_idx").on(table.expiresAt),
+  ],
+);
+
+// Which tool an app called for a person, and how it ended. It holds no input and no answer.
+export const connectedAppCalls = pgTable(
+  "connected_app_calls",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    grantId: text("grant_id")
+      .notNull()
+      .references(() => connectedAppGrants.id, { onDelete: "cascade" }),
+    tool: text("tool").notNull(),
+    outcome: connectedAppCallOutcomeEnum("outcome").notNull(),
+    createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("connected_app_calls_grant_id_idx").on(table.grantId),
+    index("connected_app_calls_created_at_idx").on(table.createdAt),
+  ],
+);
+
+export type ConnectedAppGrantRecord = typeof connectedAppGrants.$inferSelect;
+export type ConnectedAppCodeRecord = typeof connectedAppCodes.$inferSelect;
+export type ConnectedAppTokenRecord = typeof connectedAppTokens.$inferSelect;
+export type ConnectedAppCallRecord = typeof connectedAppCalls.$inferSelect;
 
 // Non-domain bootstrap table for validating migration workflow only.
 export const infrastructureProbe = pgTable("infrastructure_probe", {

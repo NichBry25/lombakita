@@ -7,6 +7,7 @@
 // (T9b) COMMITS, because two connections cannot contend over rows one of them cannot see, and
 // deletes what it wrote by marker.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -100,7 +101,11 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
-  headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
+  headObject: vi.fn(async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  })),
   deleteObject: vi.fn(async () => undefined),
   isR2Available: () => true,
   generatePresignedPutUrl: vi.fn(async () => "https://storage.example.test/put"),
@@ -427,15 +432,15 @@ const paymentIdOfTeam = async (tx: Tx, world: World): Promise<string> => {
   return payment!.id;
 };
 
-const proofKey = (world: World, paymentId: string, name: string): string =>
-  `payment-proofs/${world.competitionId}/${paymentId}/${name}`;
+const proofKey = (world: World, paymentId: string): string =>
+  `payment-proofs/${world.competitionId}/${paymentId}/${randomUUID()}`;
 
 const sendProof = async (tx: Tx, world: World, paymentId: string, senderId: string) =>
   submitManualPaymentProof(
     {
       paymentId,
       submittedByUserId: senderId,
-      r2Key: proofKey(world, paymentId, "bukti.jpg"),
+      r2Key: proofKey(world, paymentId),
       originalFileName: "bukti.jpg",
     },
     tx as never,
@@ -829,7 +834,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
       await withDelivery(tx, async () => {
         const response = await recordProofRoute(
           requestWith({
-            r2Key: proofKey(world, paymentId, "bukti.jpg"),
+            r2Key: proofKey(world, paymentId),
             originalFileName: "bukti.jpg",
           }),
           context,
@@ -903,7 +908,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
         {
           proofId: first.id,
           submittedByUserId: world.memberBId,
-          r2Key: proofKey(world, paymentId, "bukti-baru.jpg"),
+          r2Key: proofKey(world, paymentId),
           originalFileName: "bukti-baru.jpg",
         },
         tx as never,
@@ -1324,7 +1329,7 @@ const runRemovalAndProof = async (firstIs: "removal" | "proof"): Promise<RaceOut
       {
         paymentId: payment!.id,
         submittedByUserId: world.memberCId,
-        r2Key: proofKey(world, payment!.id, "bukti.jpg"),
+        r2Key: proofKey(world, payment!.id),
         originalFileName: "bukti.jpg",
       },
       racerTwo.db as never,

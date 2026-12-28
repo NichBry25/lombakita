@@ -1,0 +1,4 @@
+ALTER TABLE "connected_app_grants" DROP CONSTRAINT "connected_app_grants_scopes_chk";--> statement-breakpoint
+ALTER TABLE "connected_app_tokens" ADD COLUMN "rotated_from_id" text;--> statement-breakpoint
+ALTER TABLE "connected_app_grants" ADD CONSTRAINT "connected_app_grants_scopes_chk" CHECK (cardinality("connected_app_grants"."scopes") > 0 AND array_position("connected_app_grants"."scopes", NULL) IS NULL);--> statement-breakpoint
+ALTER TABLE "connected_app_tokens" ADD CONSTRAINT "connected_app_tokens_used_or_superseded_chk" CHECK ("connected_app_tokens"."consumed_at" IS NULL OR "connected_app_tokens"."superseded_at" IS NULL);

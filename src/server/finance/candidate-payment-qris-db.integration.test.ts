@@ -13,6 +13,7 @@
 //
 // Every test runs inside a transaction that is ALWAYS rolled back, so nothing here is committed.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
@@ -66,7 +67,11 @@ beforeEach(() => {
   mockEnqueuePaymentProofSubmitted.mockReset();
   mockEnqueuePaymentOutcome.mockReset();
   mockHeadObject.mockReset();
-  mockHeadObject.mockResolvedValue({ sizeBytes: 2048, contentType: "image/jpeg" });
+  mockHeadObject.mockResolvedValue({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  });
   mockDeleteObject.mockReset();
   mockDeleteObject.mockResolvedValue(undefined);
   mockIsR2Available.mockReset();
@@ -241,7 +246,7 @@ const submitProofFor = async (tx: Tx, fixture: Fixture, paymentId: string): Prom
     {
       paymentId,
       submittedByUserId: fixture.payerUserId,
-      r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,

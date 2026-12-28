@@ -35,6 +35,7 @@ import {
   competitionSaves,
   competitionSubmissions,
   competitions,
+  connectedAppGrants,
   financePaymentInstructionSnapshots,
   hostOrganizationEmails,
   institutionInvitations,
@@ -1405,6 +1406,13 @@ const runDeidentificationWrites = async (
       .delete(mfaRecoveryCodes)
       .where(eq(mfaRecoveryCodes.userId, accountId))
       .returning({ id: mfaRecoveryCodes.id }),
+  );
+
+  await deleteFrom("connected_app_grants", () =>
+    tx
+      .delete(connectedAppGrants)
+      .where(eq(connectedAppGrants.userId, accountId))
+      .returning({ id: connectedAppGrants.id }),
   );
 
   await deleteFrom("user_platform_roles", () =>

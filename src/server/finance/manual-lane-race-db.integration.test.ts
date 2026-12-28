@@ -28,6 +28,7 @@
 // the cancel's row update parks on the row the lock would take, so a cancel whose lock call is
 // deleted passes the poll there and the red is on the surviving state.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
@@ -48,7 +49,11 @@ import postgres from "postgres";
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
-  headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
+  headObject: vi.fn(async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  })),
   deleteObject: vi.fn(async () => undefined),
 }));
 // The team registration and withdrawal, and an operator's cancellation, announce themselves on the
@@ -700,7 +705,7 @@ describe.skipIf(skipWithoutDatabase)("the deadline boundary, under real contenti
       {
         paymentId: fixture.paymentId,
         submittedByUserId: fixture.userId,
-        r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/bukti.jpg`,
+        r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/${randomUUID()}`,
         originalFileName: "bukti.jpg",
       },
       connection.db as never,
@@ -889,7 +894,7 @@ describe.skipIf(skipWithoutDatabase)(
         {
           proofId,
           submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/bukti-2.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/${randomUUID()}`,
           originalFileName: "bukti-2.jpg",
         },
         connection.db as never,
@@ -1261,7 +1266,7 @@ describe.skipIf(skipWithoutDatabase)(
         {
           paymentId: fixture.paymentId,
           submittedByUserId: fixture.captainUserId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/${randomUUID()}`,
           originalFileName: "bukti.jpg",
         },
         connection.db as never,
@@ -1518,7 +1523,7 @@ describe.skipIf(skipWithoutDatabase)(
         {
           paymentId: fixture.paymentId,
           submittedByUserId: fixture.payerUserId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/${randomUUID()}`,
           originalFileName: "bukti.jpg",
         },
         connection.db as never,
@@ -2073,7 +2078,7 @@ describe.skipIf(skipWithoutDatabase)(
         {
           paymentId: upload.paymentId,
           submittedByUserId: upload.candidateUserId,
-          r2Key: `payment-proofs/${upload.competitionId}/${upload.paymentId}/${fileName}`,
+          r2Key: `payment-proofs/${upload.competitionId}/${upload.paymentId}/${randomUUID()}`,
           originalFileName: fileName,
         },
         connection.db as never,

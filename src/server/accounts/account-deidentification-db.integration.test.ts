@@ -47,6 +47,10 @@ import {
   competitionSaves,
   competitionSubmissions,
   competitions,
+  connectedAppCalls,
+  connectedAppCodes,
+  connectedAppGrants,
+  connectedAppTokens,
   financeFeeRules,
   financeManualPaymentProofs,
   financePaymentInstructionSnapshots,
@@ -123,7 +127,11 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
     const at = r2.objects.indexOf(key);
     if (at !== -1) r2.objects.splice(at, 1);
   },
-  headObject: async () => ({ sizeBytes: 2048, contentType: "image/jpeg" }),
+  headObject: async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  }),
   generatePresignedPutUrl: async () => "https://r2.test/put",
   readObjectHead: async () => {
     const hook = r2.beforeReadingObjectHead;
@@ -307,10 +315,40 @@ const identityOf = (suffix: string) => ({
   recruiterSubmission: randomUUID(),
   verificationSubmission: randomUUID(),
   payment: randomUUID(),
+  targetGrant: randomUUID(),
+  bystanderGrant: randomUUID(),
   targetEmail: `deident_target_${suffix}@example.test`,
   targetUsername: `deident_target_${suffix}`,
   targetName: `Rina Sasmita ${suffix}`,
 });
+
+/** One connected app of a person: the grant, its code, one token of each kind and one call. */
+const plantConnectedApp = async (tx: Tx, grantId: string, userId: string): Promise<void> => {
+  const expiresAt = new Date(Date.now() + 86_400_000);
+
+  await tx.insert(connectedAppGrants).values({
+    id: grantId,
+    userId,
+    clientId: "https://app.example.test/client",
+    scopes: ["repost_details"],
+    sessionSignedInAt: new Date(),
+  });
+
+  await tx.insert(connectedAppCodes).values({
+    grantId,
+    codeHash: `code-${grantId}`,
+    codeChallenge: "challenge",
+    redirectUri: "https://app.example.test/callback",
+    expiresAt,
+  });
+
+  await tx.insert(connectedAppTokens).values([
+    { grantId, kind: "access", tokenHash: `access-${grantId}`, expiresAt },
+    { grantId, kind: "refresh", tokenHash: `refresh-${grantId}`, expiresAt },
+  ]);
+
+  await tx.insert(connectedAppCalls).values({ grantId, tool: "test_tool", outcome: "answered" });
+};
 
 const buildFixture = async (tx: Tx): Promise<Fixture> => {
   const f = identityOf(uniqueSuffix());
@@ -661,6 +699,9 @@ const buildFixture = async (tx: Tx): Promise<Fixture> => {
     userId: f.target,
     codeHash: `recovery-${f.suffix}`,
   });
+
+  await plantConnectedApp(tx, f.targetGrant, f.target);
+  await plantConnectedApp(tx, f.bystanderGrant, f.bystander);
 
   await tx.insert(userPlatformRoles).values({ userId: f.target, role: "finance_ops" });
 
@@ -1223,7 +1264,7 @@ const submitProofThroughService = async (
     {
       paymentId,
       submittedByUserId: candidate.id,
-      r2Key: `payment-proofs/${competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,
@@ -2571,6 +2612,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           ["user_password_reset_tokens", "user_id"],
           ["mfa_factors", "user_id"],
           ["mfa_recovery_codes", "user_id"],
+          ["connected_app_grants", "user_id"],
           ["user_platform_roles", "user_id"],
           ["profile_certifications", "user_id"],
           ["profile_educations", "user_id"],
@@ -2596,6 +2638,23 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
             0,
           );
         }
+
+        // The codes, tokens and calls of an app name no user, so they are reached through the grant.
+        for (const table of [
+          "connected_app_codes",
+          "connected_app_tokens",
+          "connected_app_calls",
+        ]) {
+          expect(
+            await countRows(tx, table, "grant_id", f.targetGrant),
+            `${table} still holds a row`,
+          ).toBe(0);
+        }
+
+        expect(await countRows(tx, "connected_app_grants", "id", f.bystanderGrant)).toBe(1);
+        expect(await countRows(tx, "connected_app_codes", "grant_id", f.bystanderGrant)).toBe(1);
+        expect(await countRows(tx, "connected_app_tokens", "grant_id", f.bystanderGrant)).toBe(2);
+        expect(await countRows(tx, "connected_app_calls", "grant_id", f.bystanderGrant)).toBe(1);
 
         // The second platform_ops_notes clause, which the loop above cannot reach: a note that names
         // the personal institution and carries no target_user_id at all.
