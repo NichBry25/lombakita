@@ -107,16 +107,16 @@ export async function sendUnsentLanguage(userId: string) {
 
   let sentNote: UnsentLanguage | null = null;
   for (;;) {
-    const userId = lastNamedUserId;
-    removeNoteThatMustNotBeSentFor(userId);
+    const namedUserId = lastNamedUserId;
+    removeNoteThatMustNotBeSentFor(namedUserId);
     const note = readUnsentLanguage();
     // A send does not repeat a save, so a note that was not saved ends it.
     if (note === null || isSameNote(note, sentNote)) break;
 
-    sentNote = { language: note.language, userId };
+    sentNote = { language: note.language, userId: namedUserId };
     // A note without a person belongs from here on to the person it is sent for.
-    writeUnsentLanguage(note.language, userId);
-    const result = await saveLanguageOnAccount(userId, note.language);
+    writeUnsentLanguage(note.language, namedUserId);
+    const result = await saveLanguageOnAccount(namedUserId, note.language);
     const isAnswered = result !== "not-saved";
     if (isAnswered && isSameNote(readUnsentLanguage(), sentNote)) removeUnsentLanguage();
   }
