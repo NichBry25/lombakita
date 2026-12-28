@@ -16,7 +16,7 @@ const isAfterOutsideRequestError = (error: unknown): boolean =>
  */
 export const finishAfterResponse = (work: Promise<unknown>): void => {
   try {
-    after(work);
+    after(() => work);
   } catch (error) {
     if (!isAfterOutsideRequestError(error)) throw error;
   }

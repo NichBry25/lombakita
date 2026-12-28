@@ -12,15 +12,15 @@ import * as schema from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 
 const mocks = vi.hoisted(() => ({
-  after: vi.fn<(work: unknown) => void>(),
-  realAfter: null as unknown as (work: unknown) => void,
+  after: vi.fn<(task: () => unknown) => void>(),
+  realAfter: null as unknown as (task: () => unknown) => void,
   enqueueCompetitionSearchSync: vi.fn(),
   enqueueRegistrationConfirmed: vi.fn(),
 }));
 
 vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
-  mocks.realAfter = actual.after as (work: unknown) => void;
+  mocks.realAfter = actual.after as (task: () => unknown) => void;
   return { ...actual, after: mocks.after };
 });
 
@@ -53,7 +53,7 @@ const inRollback = async (test: (tx: Database) => Promise<void>): Promise<void> 
   }
 };
 
-const handedOverWork = (): unknown[] => mocks.after.mock.calls.map(([work]) => work);
+const handedOverWork = (): unknown[] => mocks.after.mock.calls.map(([task]) => task());
 
 beforeEach(() => {
   mocks.after.mockReset();
