@@ -150,7 +150,6 @@ export type RepostCabangNoteField =
   | "resultAnnouncementDate"
   | "location"
   | "registrationUrl"
-  | "guidebookUrl"
   | "fee"
   | "prizes";
 
@@ -170,7 +169,6 @@ const CABANG_NOTE_FIELD_OF_CHECK: Partial<Record<ReadingCheckField, RepostCabang
   result_date: "resultAnnouncementDate",
   location: "location",
   registration_link: "registrationUrl",
-  guidebook_link: "guidebookUrl",
   fee: "fee",
   prize_total: "prizes",
   prize_first: "prizes",

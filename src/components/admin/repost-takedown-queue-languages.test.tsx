@@ -408,6 +408,8 @@ describe("the actions of the takedown queue on an English page", () => {
     expect(within(dialog).getByRole("img", { name: "Image 1" })).toBeTruthy();
     expect(within(dialog).getByRole("checkbox", { name: "Delete image 1" })).toBeTruthy();
     expect(within(dialog).getByRole("checkbox", { name: "Delete link Panduan esai" })).toBeTruthy();
+    const guidebooks = within(dialog).getByRole("group", { name: "Guidebooks" });
+    expect(within(guidebooks).getByLabelText("Guidebook name 1")).toBeTruthy();
     expect(within(dialog).queryByLabelText("Registration link: Cabang Esai")).toBeNull();
     expect(within(dialog).getByLabelText("Prize name 1: Cabang Esai")).toBeTruthy();
     expect(within(dialog).getByLabelText("Branch description: Cabang Poster")).toBeTruthy();

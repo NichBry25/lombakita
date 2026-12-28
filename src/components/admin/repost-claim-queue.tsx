@@ -33,10 +33,12 @@ import {
   guidebookCorrectionBodyOf,
   GuidebookCorrectionFields,
   hasCabangCorrectionErrors,
+  NO_GUIDEBOOK_EDITS,
   type CabangCorrectionBody,
   type CabangCorrectionContent,
   type GuidebookCorrectionBody,
   type GuidebookCorrectionContent,
+  type GuidebookEdits,
 } from "@/components/admin/repost-cabang-corrections";
 import {
   OptionalNoteForm,
@@ -171,7 +173,7 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const [editedCabang, setEditedCabang] = useState<Record<string, CabangCorrectionBody>>({});
   const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
-  const [removedGuidebooks, setRemovedGuidebooks] = useState<number[]>([]);
+  const [guidebookEdits, setGuidebookEdits] = useState<GuidebookEdits>(NO_GUIDEBOOK_EDITS);
   const { formRef, requestErrorFocus } = useFocusOnRefusedSubmit();
   const trimmedNote = note.trim();
   const showsNoteError = hasTriedToSubmit && trimmedNote.length === 0;
@@ -185,7 +187,7 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
     const corrections: OverturnCorrectionsBody = {};
     const categories = cabangCorrectionBodyOf(content.categories, editedCabang);
     if (Object.keys(categories).length > 0) corrections.categories = categories;
-    const guidebooks = guidebookCorrectionBodyOf(content.guidebooks, removedGuidebooks);
+    const guidebooks = guidebookCorrectionBodyOf(content.guidebooks, guidebookEdits);
     if (guidebooks.length > 0) corrections.guidebooks = guidebooks;
     if (removedImageIds.length > 0) corrections.removeImageIds = removedImageIds;
     return corrections;
@@ -229,8 +231,8 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
       )}
       <GuidebookCorrectionFields
         guidebooks={content.guidebooks}
-        removedPositions={removedGuidebooks}
-        onChange={setRemovedGuidebooks}
+        edits={guidebookEdits}
+        onChange={setGuidebookEdits}
       />
       <CabangCorrectionFields
         categories={content.categories}

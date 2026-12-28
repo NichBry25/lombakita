@@ -262,24 +262,20 @@ type RepostReadingControlProps = {
 
 // What the reading request takes from the form as it stands when the dialog opens.
 type ReadingSources = {
-  guidebooks: (ReadingGuidebookFile & {
-    file: RepostGuidebookFileValues;
-    cabangPosition: number;
-  })[];
+  guidebooks: (ReadingGuidebookFile & { file: RepostGuidebookFileValues })[];
   websiteUrl: string | undefined;
 };
 
-const guidebooksOf = (categories: RepostFormValues["categories"]): ReadingSources["guidebooks"] =>
-  categories.flatMap(({ title, guidebookFile }, cabangPosition) => {
-    if (guidebookFile === null) return [];
-    const fileId = guidebookFile.id;
-    return [{ fileId, file: guidebookFile, cabangTitle: title, cabangPosition }];
-  });
+// The request names the title of a file a cabang title, and the file of a list entry has its name.
+const guidebooksOf = (guidebooks: RepostFormValues["guidebooks"]): ReadingSources["guidebooks"] =>
+  guidebooks.flatMap(({ name, file }) =>
+    file === null ? [] : [{ fileId: file.id, file, cabangTitle: name }],
+  );
 
 const readingSourcesOf = (values: RepostFormValues): ReadingSources => {
   const trimmedWebsiteUrl = values.organizerWebsiteUrl.trim();
   return {
-    guidebooks: guidebooksOf(values.categories),
+    guidebooks: guidebooksOf(values.guidebooks),
     websiteUrl: trimmedWebsiteUrl === "" ? undefined : trimmedWebsiteUrl,
   };
 };
@@ -291,14 +287,14 @@ const guidebookFilesToSend = (
   return guidebooks.map(({ fileId, cabangTitle }) => ({ fileId, cabangTitle }));
 };
 
-// The server counts a position over the files sent, and a cabang is named by its place in the form.
-const unreadGuidebooksByCabang = (
+// A guidebook with no name yet is named by its file. The position counts over the files sent.
+const withFileNameWhereUnnamed = (
   unreadGuidebooks: RepostReadingResult["unreadGuidebooks"],
   guidebooks: ReadingSources["guidebooks"],
 ): RepostReadingResult["unreadGuidebooks"] =>
   unreadGuidebooks.map(({ position, title }) => ({
-    position: guidebooks[position]?.cabangPosition ?? position,
-    title,
+    position,
+    title: title.trim() === "" ? (guidebooks[position]?.file.fileName ?? title) : title,
   }));
 
 // The dialog names one sentence for the whole request, so a refused website says which field it is.
@@ -345,10 +341,8 @@ export function RepostReadingControl({
   }, [readingToOpen]);
 
   const keepResult = (result: RepostReadingResult, sources: ReadingSources) => {
-    const unreadGuidebooks = unreadGuidebooksByCabang(result.unreadGuidebooks, sources.guidebooks);
-    const guidebookFiles = sources.guidebooks.map((guidebook) => guidebook.file);
-    const options = { areSourceFieldsLocked, guidebookFiles };
-    const proposed = proposalToFormValues(result.proposal, options);
+    const unreadGuidebooks = withFileNameWhereUnnamed(result.unreadGuidebooks, sources.guidebooks);
+    const proposed = proposalToFormValues(result.proposal, { areSourceFieldsLocked });
     if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
     const holdsNothingToShow =
       Object.keys(proposed).length === 0 && result.checks.length === 0 && !result.imageCutOff;

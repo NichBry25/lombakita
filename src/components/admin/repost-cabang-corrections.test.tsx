@@ -11,9 +11,11 @@ import {
   CabangCorrectionFields,
   guidebookCorrectionBodyOf,
   GuidebookCorrectionFields,
+  NO_GUIDEBOOK_EDITS,
   type CabangCorrectionBody,
   type CabangCorrectionContent,
   type GuidebookCorrectionContent,
+  type GuidebookEdits,
 } from "./repost-cabang-corrections";
 
 const FILE_OPEN_PATH = "/api/v1/competitions/comp_one/guidebook/file_1";
@@ -72,7 +74,7 @@ function CorrectionForm({
   withRegistrationUrl = false,
 }: FormProps) {
   const [edited, setEdited] = useState<Record<string, CabangCorrectionBody>>({});
-  const [removed, setRemoved] = useState<number[]>([]);
+  const [guidebookEdits, setGuidebookEdits] = useState<GuidebookEdits>(NO_GUIDEBOOK_EDITS);
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -82,8 +84,8 @@ function CorrectionForm({
     <form noValidate onSubmit={submit}>
       <GuidebookCorrectionFields
         guidebooks={guidebooks}
-        removedPositions={removed}
-        onChange={setRemoved}
+        edits={guidebookEdits}
+        onChange={setGuidebookEdits}
       />
       <CabangCorrectionFields
         categories={categories}
@@ -161,11 +163,24 @@ describe("the correction fields of a cabang", () => {
     expect(
       cabangCorrectionBodyOf(categories, { category_2: { description: "Deskripsi baru." } }),
     ).toEqual({ category_2: { description: "Deskripsi baru." } });
-    expect(guidebookCorrectionBodyOf([FILE_GUIDEBOOK, LINK_GUIDEBOOK], [])).toEqual([]);
-    expect(guidebookCorrectionBodyOf([FILE_GUIDEBOOK, LINK_GUIDEBOOK], [1, 0])).toEqual([
+    const guidebooks = [FILE_GUIDEBOOK, LINK_GUIDEBOOK];
+    expect(guidebookCorrectionBodyOf(guidebooks, NO_GUIDEBOOK_EDITS)).toEqual([]);
+    expect(guidebookCorrectionBodyOf(guidebooks, { removedPositions: [1, 0], names: {} })).toEqual([
       { fileId: "file_1", remove: true },
       { url: "https://lomba.test/panduan", remove: true },
     ]);
+    expect(
+      guidebookCorrectionBodyOf(guidebooks, {
+        removedPositions: [0],
+        names: { 0: "Nama lain", 1: "Panduan lomba" },
+      }),
+    ).toEqual([
+      { fileId: "file_1", remove: true },
+      { url: "https://lomba.test/panduan", name: "Panduan lomba" },
+    ]);
+    expect(
+      guidebookCorrectionBodyOf(guidebooks, { removedPositions: [], names: { 1: "Panduan umum" } }),
+    ).toEqual([]);
     expect(
       cabangCorrectionBodyOf(categories, {
         category_1: { prizes: ESSAY.prizes.slice(1) },
@@ -175,6 +190,27 @@ describe("the correction fields of a cabang", () => {
       category_1: { prizes: ESSAY.prizes.slice(1) },
       category_2: { registrationInstructions: "Kirim email ke panitia." },
     });
+  });
+
+  it("shows the list once, with a name, the link or the file, and a way back from a removal", () => {
+    const guidebooks = [FILE_GUIDEBOOK, LINK_GUIDEBOOK];
+    render(<CorrectionForm categories={[ESSAY, POSTER]} guidebooks={guidebooks} />);
+
+    expect(screen.getAllByRole("group", { name: "Buku panduan" })).toHaveLength(1);
+    expect(fieldOf("Nama buku panduan 1").value).toBe("Panduan esai");
+    expect(fieldOf("Nama buku panduan 2").value).toBe("Panduan umum");
+    expect(fieldOf("Nama buku panduan 2").getAttribute("maxlength")).toBe("80");
+    expect(screen.getByText("https://lomba.test/panduan")).toBeTruthy();
+
+    typeInto("Nama buku panduan 2", "Panduan lomba");
+    expect(fieldOf("Hapus tautan Panduan umum")).toBeTruthy();
+
+    fireEvent.click(fieldOf("Hapus tautan Panduan umum"));
+    expect(fieldOf("Nama buku panduan 2").disabled).toBe(true);
+
+    fireEvent.click(fieldOf("Hapus tautan Panduan umum"));
+    expect(fieldOf("Nama buku panduan 2").disabled).toBe(false);
+    expect(fieldOf("Nama buku panduan 2").value).toBe("Panduan lomba");
   });
 
   it("removing a row numbers the rest again and moves focus", async () => {

@@ -35,6 +35,7 @@ const renderSection = (values: Partial<RepostFormValues> = {}, props: SectionPro
           onChange={vi.fn()}
           headingRowOf={(heading) => heading}
           posterPart={null}
+          guidebooksPart={null}
           {...props}
         />
       </UIPrimitivesProvider>

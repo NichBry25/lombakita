@@ -34,7 +34,8 @@ import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website"
 
 export { joinParts, longDateOf } from "@/components/reposts/repost-reading-check-rows";
 
-type FieldKey = keyof RepostFormValues;
+// A reading proposes no guidebook list, so the panel has no row for one.
+type FieldKey = Exclude<keyof RepostFormValues, "guidebooks">;
 
 export type ReadingRowDisplay = {
   label: string;
@@ -50,13 +51,7 @@ const LINK_FIELDS: readonly FieldKey[] = ["organizerWebsiteUrl", "originalPostUr
 
 const DATE_FIELDS: readonly FieldKey[] = ["sourceTakenOn"];
 
-// A cabang that holds only a guidebook file counts as empty, because Pakai keeps the file.
-const CATEGORY_KEYS_THAT_ARE_NOT_INPUT: readonly string[] = [
-  "key",
-  "titleEdited",
-  "title",
-  "guidebookFile",
-];
+const CATEGORY_KEYS_THAT_ARE_NOT_INPUT: readonly string[] = ["key", "titleEdited", "title"];
 
 const domainOf = (link: string): string | null => {
   try {
@@ -163,14 +158,12 @@ const categoryLinesOf = (cabang: RepostCabangValues, language: AppLanguage): str
     daysLineOf(cabang, language),
     placeLineOf(cabang, language),
     linkLineOf(branch.registrationUrl, cabang.registrationUrl, language),
-    linkLineOf(branch.guidebookUrl, cabang.guidebookUrl, language),
     ...prizeLinesOf(cabang, language),
   ];
   return lines.filter((line) => line !== "");
 };
 
-const holdsLink = (cabang: RepostCabangValues): boolean =>
-  cabang.registrationUrl !== "" || cabang.guidebookUrl !== "";
+const holdsLink = (cabang: RepostCabangValues): boolean => cabang.registrationUrl !== "";
 
 const rowNeedsCheck = (key: FieldKey, proposed: Partial<RepostFormValues>): boolean => {
   if (key === "categories") return (proposed.categories ?? []).some(holdsLink);

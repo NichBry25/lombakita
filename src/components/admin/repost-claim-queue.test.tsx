@@ -487,7 +487,7 @@ describe("what each action posts", () => {
   it("shows the server's sentence when a correction is refused", async () => {
     await showQueue(FULL_QUEUE);
     const linkSentence =
-      'Cabang "Cabang Esai" tidak punya tautan pendaftaran atau buku panduan lagi.';
+      'Cabang "Cabang Esai" tidak punya tautan pendaftaran atau cara mendaftar lagi. Isi cara mendaftar, atau turunkan repost ini.';
     const valueSentence = "Tautan buku panduan harus diawali http:// atau https://.";
 
     fireEvent.click(

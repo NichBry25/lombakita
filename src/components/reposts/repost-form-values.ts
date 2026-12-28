@@ -42,12 +42,22 @@ export type RepostGuidebookFileValues = {
   openPath: string | null;
 };
 
-// A repost cabang may say that its post names no audience, and holds its own links, dates, place,
-// prize rows and guidebook file. The hosted editor shares RepostCategoryValues and holds none of these.
+// One guidebook of the whole repost. It holds a file, or else it is a link.
+export type RepostGuidebookValues = {
+  // Names the row for React while rows are added and removed. Never sent.
+  key: string;
+  name: string;
+  url: string;
+  file: RepostGuidebookFileValues | null;
+};
+
+// A repost cabang may say that its post names no audience, and holds its own link, text on how to
+// register, dates, place and prize rows. The hosted editor shares RepostCategoryValues and holds none
+// of these.
 export type RepostCabangValues = RepostCategoryValues & {
   audienceNotStated: boolean;
   registrationUrl: string;
-  guidebookUrl: string;
+  registrationInstructions: string;
   registrationStartDate: string;
   eventStartDate: string;
   eventEndDate: string;
@@ -55,7 +65,6 @@ export type RepostCabangValues = RepostCategoryValues & {
   location: string;
   locationCity: string;
   prizes: RepostPrizeValues[];
-  guidebookFile: RepostGuidebookFileValues | null;
 };
 
 export type RepostFormValues = {
@@ -69,6 +78,7 @@ export type RepostFormValues = {
   sourceTakenOn: string;
   contacts: RepostContactValues[];
   categories: RepostCabangValues[];
+  guidebooks: RepostGuidebookValues[];
 };
 
 let nextCategoryKey = 0;
@@ -76,6 +86,13 @@ let nextCategoryKey = 0;
 export const newCategoryKey = (): string => {
   nextCategoryKey += 1;
   return `cabang-${nextCategoryKey}`;
+};
+
+let nextGuidebookKey = 0;
+
+export const newGuidebookKey = (): string => {
+  nextGuidebookKey += 1;
+  return `guidebook-${nextGuidebookKey}`;
 };
 
 export const emptyFeeWave = (): RepostFeeWaveValues => ({
@@ -109,7 +126,7 @@ export const emptyRepostCabang = (title = ""): RepostCabangValues => ({
   ...emptyCategory(title),
   audienceNotStated: false,
   registrationUrl: "",
-  guidebookUrl: "",
+  registrationInstructions: "",
   registrationStartDate: "",
   eventStartDate: "",
   eventEndDate: "",
@@ -117,20 +134,16 @@ export const emptyRepostCabang = (title = ""): RepostCabangValues => ({
   location: "",
   locationCity: "",
   prizes: [],
-  guidebookFile: null,
 });
 
-/**
- * A new cabang that starts with the links, dates and place of the first one. The guidebook file is
- * left behind, because a file belongs to one cabang.
- */
+/** A new cabang that starts with how to register, the dates and the place of the first one. */
 export const cabangStartingFrom = (first: RepostCabangValues | undefined): RepostCabangValues => {
   const empty = emptyRepostCabang();
   if (first === undefined) return empty;
   return {
     ...empty,
     registrationUrl: first.registrationUrl,
-    guidebookUrl: first.guidebookUrl,
+    registrationInstructions: first.registrationInstructions,
     registrationStartDate: first.registrationStartDate,
     registrationEndDate: first.registrationEndDate,
     registrationEndTime: first.registrationEndTime,
@@ -155,6 +168,7 @@ export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
   sourceTakenOn: "",
   contacts: [],
   categories: [],
+  guidebooks: [],
 };
 
 export const canAddCategory = (values: RepostFormValues): boolean =>
@@ -225,8 +239,7 @@ export const toRepostCabangRequest = (category: RepostCabangValues) => {
     ...shared,
     audienceNotStated: category.audienceNotStated,
     registrationUrl: textOrNull(category.registrationUrl),
-    guidebookUrl: textOrNull(category.guidebookUrl),
-    guidebookFileId: category.guidebookFile?.id ?? null,
+    registrationInstructions: textOrNull(category.registrationInstructions),
     registrationStartDate: textOrNull(category.registrationStartDate),
     eventStartDate: textOrNull(category.eventStartDate),
     eventEndDate: textOrNull(category.eventEndDate),
@@ -236,6 +249,13 @@ export const toRepostCabangRequest = (category: RepostCabangValues) => {
     prizes: category.prizes.map(({ title, description }) => ({ title, description })),
   };
 };
+
+// A link entry with an empty link is sent, so the server refuses it at its place.
+const toRepostGuidebookRequest = ({ name, url, file }: RepostGuidebookValues) => ({
+  name,
+  url: file === null ? textOrNull(url) : null,
+  fileId: file?.id ?? null,
+});
 
 /** The request body of a save: every field, so the saved repost mirrors the form. */
 export const toRepostRequestBody = (values: RepostFormValues) => ({
@@ -253,4 +273,5 @@ export const toRepostRequestBody = (values: RepostFormValues) => ({
     roleLabel: textOrNull(contact.roleLabel),
   })),
   categories: values.categories.map(toRepostCabangRequest),
+  guidebooks: values.guidebooks.map(toRepostGuidebookRequest),
 });

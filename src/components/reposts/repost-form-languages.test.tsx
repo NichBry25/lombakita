@@ -269,8 +269,8 @@ describe("saving and publishing in English", () => {
     expect(await screen.findByText(signUpNeed)).toBeTruthy();
     expect(screen.getByText(organizerNeed)).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText(/^Guidebook link/), {
-      target: { value: "https://contoh.id/panduan" },
+    fireEvent.change(screen.getByLabelText("How to register"), {
+      target: { value: "Follow the organizer's account." },
     });
 
     expect(screen.queryByText(signUpNeed)).toBeNull();

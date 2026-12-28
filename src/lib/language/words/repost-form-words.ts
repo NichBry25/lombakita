@@ -90,23 +90,32 @@ type RepostFormWords = {
       cancel: string;
       confirm: string;
     };
-    linkOrGuidebookHint: string;
-    guidebookRow: string;
-    guidebookFile: {
-      fileLabel: string;
-      uploadName: string;
-      rules: string;
-      viewName: string;
-      deleteName: string;
-      uploadedLead: string;
-      uploadFailed: string;
-      notKept: (fileName: string) => string;
-    };
+    linkOrInstructionsHint: string;
+    instructionsHint: string;
     placeRow: string;
     topicsEmpty: string;
     prizeLimit: (limit: number) => string;
     prizeName: (position: number) => string;
     prizeText: (position: number) => string;
+  };
+  guidebooks: {
+    heading: string;
+    hint: string;
+    limit: (limit: number) => string;
+    nameLabel: string;
+    namePlaceholder: string;
+    linkLabel: string;
+    addLink: string;
+    uploadFile: string;
+    rules: string;
+    // The names of the staff dialogs, where one entry holds no number.
+    viewName: string;
+    deleteName: string;
+    numberedViewName: (number: number) => string;
+    removeName: (number: number) => string;
+    uploadedLead: string;
+    uploadFailed: string;
+    notKept: (fileName: string) => string;
   };
 };
 
@@ -211,25 +220,34 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         cancel: "Batal",
         confirm: "Hapus cabang",
       },
-      linkOrGuidebookHint:
-        "Setiap cabang perlu tautan pendaftaran atau buku panduan sebelum tayang.",
-      guidebookRow: "Buku panduan",
-      guidebookFile: {
-        fileLabel: "Berkas buku panduan",
-        uploadName: "Unggah berkas buku panduan",
-        rules: "PDF atau DOCX, maksimal 10 MB.",
-        viewName: "Lihat berkas buku panduan",
-        deleteName: "Hapus berkas buku panduan",
-        uploadedLead: "Diunggah",
-        uploadFailed: "Buku panduan gagal diunggah. Coba lagi.",
-        notKept: (fileName) =>
-          `Berkas ${fileName} tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.`,
-      },
+      linkOrInstructionsHint:
+        "Sebelum tayang, setiap cabang perlu tautan pendaftaran atau cara mendaftar.",
+      instructionsHint:
+        'Tulis syarat sebelum mendaftar dan cara lain untuk mendaftar. Contoh: follow akun penyelenggara, lalu beri komentar "Ikut" di postingan ini.',
       placeRow: "Tempat",
       topicsEmpty: "Topik masih kosong dan akan tercatat sebagai Tidak disebut.",
       prizeLimit: (limit) => `Paling banyak ${limit} baris hadiah`,
       prizeName: (position) => `Nama hadiah ${position}`,
       prizeText: (position) => `Hadiah ${position}`,
+    },
+    guidebooks: {
+      heading: "Buku panduan",
+      hint: "Berlaku untuk seluruh lomba. Beri nama setiap buku panduan jika ada lebih dari satu, misalnya nama cabangnya.",
+      limit: (limit) => `Paling banyak ${limit} buku panduan`,
+      nameLabel: "Nama",
+      namePlaceholder: "Buku panduan",
+      linkLabel: "Tautan",
+      addLink: "Tambah tautan",
+      uploadFile: "Unggah berkas",
+      rules: "PDF atau DOCX, maksimal 10 MB.",
+      viewName: "Lihat berkas buku panduan",
+      deleteName: "Hapus berkas buku panduan",
+      numberedViewName: (number) => `Lihat berkas buku panduan ${number}`,
+      removeName: (number) => `Hapus buku panduan ${number}`,
+      uploadedLead: "Diunggah",
+      uploadFailed: "Buku panduan gagal diunggah. Coba lagi.",
+      notKept: (fileName) =>
+        `Berkas ${fileName} tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.`,
     },
   },
   en: {
@@ -340,25 +358,34 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         cancel: "Go back",
         confirm: "Delete branch",
       },
-      linkOrGuidebookHint:
-        "Each branch needs a registration link or a guidebook before it goes live.",
-      guidebookRow: "Guidebook",
-      guidebookFile: {
-        fileLabel: "Guidebook file",
-        uploadName: "Choose file to upload a guidebook",
-        rules: "PDF or DOCX. Max. 10 MB.",
-        viewName: "View guidebook file",
-        deleteName: "Delete guidebook file",
-        uploadedLead: "Uploaded",
-        uploadFailed: "Could not upload the guidebook. Try again.",
-        notKept: (fileName) =>
-          `The file ${fileName} was not kept because its branch has changed. Upload it again on the right branch.`,
-      },
+      linkOrInstructionsHint:
+        "Before it goes live, each branch needs a registration link or how to register.",
+      instructionsHint:
+        'Write the conditions before registering and any other way to register. Example: follow the organizer\'s account, then comment "Ikut" on this post.',
       placeRow: "Place",
       topicsEmpty: "Topics are still empty and will be saved as Not stated.",
       prizeLimit: (limit) => `Up to ${limit} prize rows`,
       prizeName: (position) => `Prize name ${position}`,
       prizeText: (position) => `Prize ${position}`,
+    },
+    guidebooks: {
+      heading: "Guidebooks",
+      hint: "These hold for the whole competition. Name each guidebook when there is more than one, for example after its branch.",
+      limit: (limit) => `Up to ${limit} guidebooks`,
+      nameLabel: "Name",
+      namePlaceholder: "Guidebook",
+      linkLabel: "Link",
+      addLink: "Add link",
+      uploadFile: "Upload file",
+      rules: "PDF or DOCX. Max. 10 MB.",
+      viewName: "View guidebook file",
+      deleteName: "Delete guidebook file",
+      numberedViewName: (number) => `View guidebook file ${number}`,
+      removeName: (number) => `Delete guidebook ${number}`,
+      uploadedLead: "Uploaded",
+      uploadFailed: "Could not upload the guidebook. Try again.",
+      notKept: (fileName) =>
+        `The file ${fileName} was not kept because its branch has changed. Upload it again on the right branch.`,
     },
   },
 };

@@ -1,8 +1,8 @@
 "use client";
 
-// The fields of the staff dialogs that correct what each cabang of a repost holds.
+// The fields of the staff dialogs that correct a repost: its guidebook list and what each cabang holds.
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useWords } from "@/components/language/use-words";
 import {
   CheckboxField,
@@ -11,6 +11,7 @@ import {
   FormInput,
   FormInputWithLimit,
   FormLabel,
+  FormLabelText,
   FormTextareaWithLimit,
   Icon,
   IconButton,
@@ -21,6 +22,7 @@ import { TAKEDOWN_QUEUE_WORDS } from "@/lib/language/words/takedown-queue-words"
 import {
   MAX_REGISTRATION_INSTRUCTIONS_LENGTH,
   MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
+  MAX_REPOST_GUIDEBOOK_NAME_LENGTH,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
 import { holdsLinkOrPhoneNumber } from "@/lib/reposts/repost-prize-text";
@@ -59,8 +61,15 @@ export type CabangCorrectionBody = {
   prizes?: PrizeRow[];
 };
 
-// One guidebook a decision takes out of the list.
-export type GuidebookCorrectionBody = { remove: true } & ({ url: string } | { fileId: string });
+type GuidebookTarget = { url: string } | { fileId: string };
+
+// One guidebook a decision takes out of the list, or gives another name.
+export type GuidebookCorrectionBody = GuidebookTarget & ({ remove: true } | { name: string });
+
+// What staff changed in the list, each entry known by its position.
+export type GuidebookEdits = { removedPositions: number[]; names: Record<number, string> };
+
+export const NO_GUIDEBOOK_EDITS: GuidebookEdits = { removedPositions: [], names: {} };
 
 type EditedCabang = Record<string, CabangCorrectionBody>;
 
@@ -98,15 +107,23 @@ export const cabangCorrectionBodyOf = (
       .filter(([, body]) => Object.keys(body).length > 0),
   );
 
-/** The entries staff ticked, by position, each named by its link or its file as the request is. */
+const guidebookTargetOf = ({ url, file }: GuidebookCorrectionContent): GuidebookTarget | null => {
+  if (url !== null) return { url };
+  return file === null ? null : { fileId: file.id };
+};
+
+/** Only the entries staff changed, each named by its link or its file as the request is. */
 export const guidebookCorrectionBodyOf = (
   guidebooks: readonly GuidebookCorrectionContent[],
-  removedPositions: readonly number[],
+  { removedPositions, names }: GuidebookEdits,
 ): GuidebookCorrectionBody[] =>
-  guidebooks.flatMap(({ url, file }, position): GuidebookCorrectionBody[] => {
-    if (!removedPositions.includes(position)) return [];
-    if (url !== null) return [{ url, remove: true }];
-    return file === null ? [] : [{ fileId: file.id, remove: true }];
+  guidebooks.flatMap((guidebook, position): GuidebookCorrectionBody[] => {
+    const target = guidebookTargetOf(guidebook);
+    if (target === null) return [];
+    if (removedPositions.includes(position)) return [{ ...target, remove: true }];
+    const name = names[position];
+    if (name === undefined || name === guidebook.name) return [];
+    return [{ ...target, name }];
   });
 
 const prizeTextErrorOf = (
@@ -204,20 +221,17 @@ function PrizeRowFields({
   );
 }
 
-type GuidebookFileFieldProps = {
+function GuidebookFileLine({
+  file,
+  viewName,
+}: {
   file: GuidebookFile;
-  isRemoved: boolean;
-  labelOf: (label: string) => string;
-  onToggle: (isRemoved: boolean) => void;
-};
-
-function GuidebookFileField({ file, isRemoved, labelOf, onToggle }: GuidebookFileFieldProps) {
+  // The accessible name of the view link.
+  viewName: string;
+}) {
   const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
   return (
-    <FormField>
-      <CheckboxField checked={isRemoved} onChange={(event) => onToggle(event.target.checked)}>
-        {labelOf(words.removeFile)}
-      </CheckboxField>
+    <>
       <p className="repost-reading-file">
         {file.fileName} · {words.uploadedLead}{" "}
         <LocalDate value={file.uploadedAt} format="shortDate" />
@@ -232,66 +246,105 @@ function GuidebookFileField({ file, isRemoved, labelOf, onToggle }: GuidebookFil
             href={file.openPath}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={labelOf(words.viewFileName)}
+            aria-label={viewName}
           >
             <Icon name="eye" size="sm" aria-hidden="true" />
             <span>{words.viewFile}</span>
           </a>
         </div>
       )}
-    </FormField>
+    </>
+  );
+}
+
+type GuidebookCorrectionRowProps = {
+  number: number;
+  guidebook: GuidebookCorrectionContent;
+  // The stored name stands in the labels, so a label does not change while the name is typed.
+  isOneOfSeveral: boolean;
+  editedName: string | undefined;
+  isRemoved: boolean;
+  onNameChange: (name: string) => void;
+  onToggle: (isRemoved: boolean) => void;
+};
+
+function GuidebookCorrectionRow({
+  number,
+  guidebook,
+  isOneOfSeveral,
+  editedName,
+  isRemoved,
+  onNameChange,
+  onToggle,
+}: GuidebookCorrectionRowProps) {
+  const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
+  const nameId = useId();
+  const { name, url, file } = guidebook;
+  const labelOf = (label: string): string => (isOneOfSeveral ? `${label}: ${name}` : label);
+  const removeLabel = url === null ? labelOf(words.removeFile) : words.removeLink(name);
+  return (
+    <div className="stack-xs">
+      <FormField>
+        <FormLabel htmlFor={nameId}>{words.guidebookName(number)}</FormLabel>
+        <FormInputWithLimit
+          id={nameId}
+          value={editedName ?? name}
+          maxLength={MAX_REPOST_GUIDEBOOK_NAME_LENGTH}
+          disabled={isRemoved}
+          onChange={(event) => onNameChange(event.target.value)}
+        />
+      </FormField>
+      {url === null ? null : <p className="repost-reading-file">{url}</p>}
+      {file === null ? null : (
+        <GuidebookFileLine file={file} viewName={labelOf(words.viewFileName)} />
+      )}
+      <CheckboxField checked={isRemoved} onChange={(event) => onToggle(event.target.checked)}>
+        {removeLabel}
+      </CheckboxField>
+    </div>
   );
 }
 
 type GuidebookCorrectionFieldsProps = {
   guidebooks: readonly GuidebookCorrectionContent[];
-  removedPositions: readonly number[];
-  onChange: (removedPositions: number[]) => void;
+  edits: GuidebookEdits;
+  onChange: (edits: GuidebookEdits) => void;
 };
 
 export function GuidebookCorrectionFields({
   guidebooks,
-  removedPositions,
+  edits,
   onChange,
 }: GuidebookCorrectionFieldsProps) {
   const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
+  const headingId = useId();
+  if (guidebooks.length === 0) return null;
 
+  const rename = (position: number, name: string) => {
+    onChange({ ...edits, names: { ...edits.names, [position]: name } });
+  };
   const toggle = (position: number, isRemoved: boolean) => {
-    const others = removedPositions.filter((removed) => removed !== position);
-    onChange(isRemoved ? [...others, position] : others);
+    const others = edits.removedPositions.filter((removed) => removed !== position);
+    const removedPositions = isRemoved ? [...others, position] : others;
+    onChange({ ...edits, removedPositions });
   };
 
   return (
-    <>
-      {guidebooks.map(({ name, url, file }, position) => {
-        const isRemoved = removedPositions.includes(position);
-        if (url !== null) {
-          return (
-            <FormField key={position}>
-              <CheckboxField
-                checked={isRemoved}
-                onChange={(event) => toggle(position, event.target.checked)}
-              >
-                {words.removeLink(name)}
-              </CheckboxField>
-              <p className="repost-reading-file">{url}</p>
-            </FormField>
-          );
-        }
-        if (file === null) return null;
-        const labelOf = (label: string): string =>
-          guidebooks.length > 1 ? `${label}: ${name}` : label;
-        return (
-          <GuidebookFileField
-            key={position}
-            file={file}
-            isRemoved={isRemoved}
-            labelOf={labelOf}
-            onToggle={(removes) => toggle(position, removes)}
-          />
-        );
-      })}
-    </>
+    <div className="stack-md" role="group" aria-labelledby={headingId}>
+      <FormLabelText id={headingId}>{words.guidebooksHeading}</FormLabelText>
+      {guidebooks.map((guidebook, position) => (
+        <GuidebookCorrectionRow
+          key={position}
+          number={position + 1}
+          guidebook={guidebook}
+          isOneOfSeveral={guidebooks.length > 1}
+          editedName={edits.names[position]}
+          isRemoved={edits.removedPositions.includes(position)}
+          onNameChange={(name) => rename(position, name)}
+          onToggle={(isRemoved) => toggle(position, isRemoved)}
+        />
+      ))}
+    </div>
   );
 }
 
@@ -359,6 +412,18 @@ function OneCabangFields({
           />
         </FormField>
       ) : null}
+      <FormField>
+        <FormLabel htmlFor={instructionsId}>
+          {labelOf(fieldLabels.registrationInstructions)}
+        </FormLabel>
+        <FormTextareaWithLimit
+          id={instructionsId}
+          value={edited.registrationInstructions ?? category.registrationInstructions ?? ""}
+          maxLength={MAX_REGISTRATION_INSTRUCTIONS_LENGTH}
+          rows={4}
+          onChange={(event) => onChange({ registrationInstructions: event.target.value })}
+        />
+      </FormField>
       {prizes.map((row, index) => (
         <PrizeRowFields
           key={index}
@@ -382,18 +447,6 @@ function OneCabangFields({
           maxLength={MAX_REPOST_CABANG_DESCRIPTION_LENGTH}
           rows={4}
           onChange={(event) => onChange({ description: event.target.value })}
-        />
-      </FormField>
-      <FormField>
-        <FormLabel htmlFor={instructionsId}>
-          {labelOf(fieldLabels.registrationInstructions)}
-        </FormLabel>
-        <FormTextareaWithLimit
-          id={instructionsId}
-          value={edited.registrationInstructions ?? category.registrationInstructions ?? ""}
-          maxLength={MAX_REGISTRATION_INSTRUCTIONS_LENGTH}
-          rows={4}
-          onChange={(event) => onChange({ registrationInstructions: event.target.value })}
         />
       </FormField>
     </>

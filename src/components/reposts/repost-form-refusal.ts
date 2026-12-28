@@ -49,6 +49,7 @@ const CABANG_FIELD_KEY = /^categories\.(\d+)\.(\w+)$/;
 const FEE_WAVE_FIELD_KEY = /^categories\.(\d+)\.feeWaves\.\d+\.(\w+)$/;
 const GROUP_LINK_FIELD_KEY = /^categories\.(\d+)\.groupLinks\.\d+\.(\w+)$/;
 const PRIZE_ROW_FIELD_KEY = /^categories\.(\d+)\.prizes\.\d+\.(\w+)$/;
+const GUIDEBOOK_ROW_FIELD_KEY = /^guidebooks\.\d+\.(\w+)$/;
 
 const MAX_NAMED_FIELDS = 3;
 
@@ -57,10 +58,21 @@ const isLabelKey = <Labels extends object>(
   key: string,
 ): key is Extract<keyof Labels, string> => Object.hasOwn(labels, key);
 
+// The guidebook list stands once for the repost, so its fields are named without a cabang.
+const guidebookFieldNameOf = (key: string, language: AppLanguage): string | null => {
+  const { fieldNames, guidebookNames } = wordsIn(REPOST_VALUE_WORDS, language);
+  if (key === "guidebooks") return fieldNames.guidebooks;
+  const field = GUIDEBOOK_ROW_FIELD_KEY.exec(key)?.[1];
+  if (field === undefined || !isLabelKey(guidebookNames, field)) return null;
+  return guidebookNames[field];
+};
+
 /** The words that name one request key in the banner, or null for a key the form has no label for. */
 const fieldNameOf = (key: string, cabangCount: number, language: AppLanguage): string | null => {
   const fieldLabels = wordsIn(COMPETITION_FIELD_WORDS, language);
   if (isLabelKey(fieldLabels.repost, key)) return fieldLabels.repost[key];
+  const guidebookName = guidebookFieldNameOf(key, language);
+  if (guidebookName !== null) return guidebookName;
   const match = CABANG_FIELD_KEY.exec(key);
   const field = match?.[2];
   if (match === null || field === undefined) return null;

@@ -36,10 +36,12 @@ import {
   guidebookCorrectionBodyOf,
   GuidebookCorrectionFields,
   hasCabangCorrectionErrors,
+  NO_GUIDEBOOK_EDITS,
   type CabangCorrectionBody,
   type CabangCorrectionContent,
   type GuidebookCorrectionBody,
   type GuidebookCorrectionContent,
+  type GuidebookEdits,
 } from "@/components/admin/repost-cabang-corrections";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -301,7 +303,7 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
   const [note, setNote] = useState("");
   const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
   const [editedCabang, setEditedCabang] = useState<Record<string, CabangCorrectionBody>>({});
-  const [removedGuidebooks, setRemovedGuidebooks] = useState<number[]>([]);
+  const [guidebookEdits, setGuidebookEdits] = useState<GuidebookEdits>(NO_GUIDEBOOK_EDITS);
 
   const toggleImage = (imageId: string, isRemoved: boolean) =>
     setRemovedImageIds((current) =>
@@ -322,7 +324,7 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
       removeImageIds: removedImageIds,
       categories: cabangCorrectionBodyOf(content.categories, editedCabang),
     };
-    const guidebooks = guidebookCorrectionBodyOf(content.guidebooks, removedGuidebooks);
+    const guidebooks = guidebookCorrectionBodyOf(content.guidebooks, guidebookEdits);
     if (guidebooks.length > 0) edit.guidebooks = guidebooks;
     if (mustChooseContact) edit.contactId = chosenContactId;
     void runModalTask(() => onSubmit(edit));
@@ -382,8 +384,8 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
       )}
       <GuidebookCorrectionFields
         guidebooks={content.guidebooks}
-        removedPositions={removedGuidebooks}
-        onChange={setRemovedGuidebooks}
+        edits={guidebookEdits}
+        onChange={setGuidebookEdits}
       />
       <CabangCorrectionFields
         categories={content.categories}

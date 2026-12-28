@@ -93,12 +93,17 @@ const storedFile: RepostGuidebookFileValues = {
   openPath: null,
 };
 
+const guidebookOf = (name: string, file: RepostGuidebookFileValues) => ({
+  key: `guidebook-${file.id}`,
+  name,
+  url: "",
+  file,
+});
+
 const VALUES_WITH_FILE_AND_WEBSITE: Partial<RepostFormValues> = {
   organizerWebsiteUrl: `  ${WEBSITE}  `,
-  categories: [
-    emptyRepostCabang("Satu"),
-    { ...emptyRepostCabang("Dua"), guidebookFile: storedFile },
-  ],
+  categories: [emptyRepostCabang("Satu"), emptyRepostCabang("Dua")],
+  guidebooks: [guidebookOf("Dua", storedFile)],
 };
 
 const renderForm = (
@@ -195,7 +200,7 @@ describe("the Isian AI dialog", () => {
     ["staff", undefined],
     ["a poster", { expectedUserId: POSTER_ID, postAsOptions: [], lockedOrganizerName: null }],
   ])(
-    "sends the caption, the guidebook file of a cabang and the website of the form: %s",
+    "sends the caption, the guidebook file of the list and the website of the form: %s",
     async (_name, poster) => {
       const url = `${poster ? POSTER_API : STAFF_API}/repost-1/reading`;
       answerByUrl({ [url]: READ });
@@ -397,25 +402,20 @@ const fileNamed = (id: string, fileName: string): RepostGuidebookFileValues => (
   fileName,
 });
 
-const cabangWithFiles = (fileNames: string[]): Partial<RepostFormValues> => ({
-  categories: fileNames.map((fileName, at) => ({
-    ...emptyRepostCabang(`Cabang lomba ${at}`),
-    guidebookFile: fileNamed(`file-${at}`, fileName),
-  })),
+const listOfFiles = (fileNames: string[]): Partial<RepostFormValues> => ({
+  guidebooks: fileNames.map((fileName, at) => guidebookOf("", fileNamed(`file-${at}`, fileName))),
 });
 
 const DEBATE_AND_ESSAY: Partial<RepostFormValues> = {
-  categories: [
-    { ...emptyRepostCabang("Debat"), guidebookFile: fileNamed("file-debat", "debat.pdf") },
-    { ...emptyRepostCabang("Esai"), guidebookFile: fileNamed("file-esai", "esai.pdf") },
+  categories: [emptyRepostCabang("Debat"), emptyRepostCabang("Esai")],
+  guidebooks: [
+    guidebookOf("Debat", fileNamed("file-debat", "debat.pdf")),
+    guidebookOf("Esai", fileNamed("file-esai", "esai.pdf")),
   ],
 };
 
-const FILE_ONLY_ON_AN_UNTITLED_SECOND_CABANG: Partial<RepostFormValues> = {
-  categories: [
-    emptyRepostCabang("Debat"),
-    { ...emptyRepostCabang(""), guidebookFile: fileNamed("file-esai", "esai.pdf") },
-  ],
+const UNNAMED_FILE: Partial<RepostFormValues> = {
+  guidebooks: [guidebookOf("", fileNamed("file-esai", "esai.pdf"))],
 };
 
 const NOT_PRINTED = { day: 0, month: 0, year: 0 };
@@ -462,11 +462,11 @@ const proposalOfCabang = (names: string[], namedFileIds: string[] = []) => {
 const unreadResult = (unreadGuidebooks: UnreadGuidebook[], patch: Record<string, unknown> = {}) =>
   jsonResponse(200, readingResultOf({ unreadGuidebooks, ...patch }));
 
-describe("the guidebook files of several cabang", () => {
-  it("sends every cabang's file with the title its field holds now, in the order of the cabang", async () => {
+describe("the guidebook files of the list", () => {
+  it("sends every file with the name its field holds now, in the order of the list", async () => {
     answerByUrl({ [READING_URL]: READ });
     renderForm({ values: DEBATE_AND_ESSAY });
-    fireEvent.change(document.getElementById("repost-categories-0-title")!, {
+    fireEvent.change(document.getElementById("repost-guidebooks-0-name")!, {
       target: { value: "Debat Bahasa" },
     });
 
@@ -500,14 +500,14 @@ describe("the guidebook files of several cabang", () => {
       "gambar poster yang sudah diunggah dan 4 buku panduan",
     ],
   ])("names what else is read with %s", (_name, fileNames, list) => {
-    renderForm({ values: cabangWithFiles(fileNames) });
+    renderForm({ values: listOfFiles(fileNames) });
 
     openDialog();
 
     expect(alsoReadLine()).toBe(`Ikut dibaca: ${list}.`);
   });
 
-  it("names the guidebooks that were not read in the panel, a blank title by its position", async () => {
+  it("names the guidebooks that were not read in the panel, one with no name by its file", async () => {
     const unread = [
       { position: 0, title: "Debat" },
       { position: 1, title: "" },
@@ -520,33 +520,19 @@ describe("the guidebook files of several cabang", () => {
 
     const line = within(panel).getByText(/^Buku panduan yang tidak terbaca:/);
     expect(line.textContent).toBe(
-      "Buku panduan yang tidak terbaca: Debat dan Cabang 2. Isi datanya sendiri.",
+      "Buku panduan yang tidak terbaca: Debat dan esai.pdf. Isi datanya sendiri.",
     );
     expect(line.className).toBe("form-help");
   });
 
-  it("names an untitled cabang by its place in the form, not among the files sent", async () => {
-    const unread = [{ position: 0, title: "" }];
-    answerByUrl({ [READING_URL]: () => unreadResult(unread) });
-    renderForm({ values: FILE_ONLY_ON_AN_UNTITLED_SECOND_CABANG });
-
-    startReading();
-    const panel = await readingPanel();
-
-    const line = within(panel).getByText(/^Buku panduan yang tidak terbaca:/);
-    expect(line.textContent).toBe(
-      "Buku panduan yang tidak terbaca: Cabang 2. Isi datanya sendiri.",
-    );
-  });
-
-  it("names that cabang the same way in the notice when nothing was found", async () => {
+  it("names a guidebook with no name the same way in the notice when nothing was found", async () => {
     const unread = [{ position: 0, title: "" }];
     answerByUrl({ [READING_URL]: () => unreadResult(unread, { proposal: {} }) });
-    renderForm({ values: FILE_ONLY_ON_AN_UNTITLED_SECOND_CABANG });
+    renderForm({ values: UNNAMED_FILE });
 
     startReading();
 
-    const notice = `${NOTHING_FOUND} Buku panduan yang tidak terbaca: Cabang 2. Isi datanya sendiri.`;
+    const notice = `${NOTHING_FOUND} Buku panduan yang tidak terbaca: esai.pdf. Isi datanya sendiri.`;
     expect(await screen.findByText(notice)).toBeTruthy();
   });
 
@@ -572,76 +558,41 @@ describe("the guidebook files of several cabang", () => {
     expect(await screen.findByText(notice)).toBeTruthy();
   });
 
-  it("keeps each cabang's own file after Pakai", async () => {
-    const proposal = proposalOfCabang(["Esai", "Debat"]);
-    answerByUrl({
-      [READING_URL]: () => jsonResponse(200, readingResultOf({ proposal })),
-      [REPOST_PATH]: SAVED,
-    });
-    renderForm({ values: DEBATE_AND_ESSAY });
-    startReading();
-    const panel = await readingPanel();
+  it.each<[string, string[], string[]]>([
+    ["names the files for other cabang", ["Esai Baru", "Debat Baru"], ["file-esai", "file-debat"]],
+    ["leaves a cabang out", ["Esai"], ["file-esai"]],
+  ])(
+    "leaves the list as it was after Pakai when the answer %s",
+    async (_name, cabangNames, namedFileIds) => {
+      const proposal = proposalOfCabang(cabangNames, namedFileIds);
+      answerByUrl({
+        [READING_URL]: () => jsonResponse(200, readingResultOf({ proposal })),
+        [REPOST_PATH]: SAVED,
+      });
+      renderForm({ values: DEBATE_AND_ESSAY });
+      startReading();
+      const panel = await readingPanel();
+      for (const row of within(panel).getAllByRole("checkbox")) {
+        if (!(row as HTMLInputElement).checked) fireEvent.click(row);
+      }
 
-    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
-    press("Simpan");
+      fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+      press("Simpan");
 
-    await waitFor(() => expect(callsTo(REPOST_PATH)).toHaveLength(1));
-    const { categories } = bodyOfCall(REPOST_PATH) as {
-      categories: { title: string; guidebookFileId: string | null }[];
-    };
-    expect(categories.map((cabang) => [cabang.title, cabang.guidebookFileId])).toEqual([
-      ["Esai", "file-esai"],
-      ["Debat", "file-debat"],
-    ]);
-  });
+      await waitFor(() => expect(callsTo(REPOST_PATH)).toHaveLength(1));
+      const { guidebooks, categories } = bodyOfCall(REPOST_PATH) as {
+        guidebooks: unknown;
+        categories: { title: string }[];
+      };
+      expect(categories.map((cabang) => cabang.title)).toEqual(cabangNames);
+      expect(guidebooks).toEqual([
+        { name: "Debat", url: null, fileId: "file-debat" },
+        { name: "Esai", url: null, fileId: "file-esai" },
+      ]);
+    },
+  );
 
-  const savedCabangAfterPakai = async (proposal: unknown) => {
-    answerByUrl({
-      [READING_URL]: () => jsonResponse(200, readingResultOf({ proposal })),
-      [REPOST_PATH]: SAVED,
-    });
-    renderForm({ values: DEBATE_AND_ESSAY });
-    startReading();
-    const panel = await readingPanel();
-
-    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
-    press("Simpan");
-
-    await waitFor(() => expect(callsTo(REPOST_PATH)).toHaveLength(1));
-    const { categories } = bodyOfCall(REPOST_PATH) as {
-      categories: { title: string; guidebookFileId: string | null }[];
-    };
-    return categories.map((cabang) => [cabang.title, cabang.guidebookFileId]);
-  };
-
-  it("saves each file on the cabang the answer named it for, under other names in the other order", async () => {
-    const proposal = proposalOfCabang(["Esai Baru", "Debat Baru"], ["file-esai", "file-debat"]);
-
-    expect(await savedCabangAfterPakai(proposal)).toEqual([
-      ["Esai Baru", "file-esai"],
-      ["Debat Baru", "file-debat"],
-    ]);
-  });
-
-  it("saves each file under its cabang's own name when the answer crosses the named files", async () => {
-    const proposal = proposalOfCabang(["Debat", "Esai"], ["file-esai", "file-debat"]);
-
-    expect(await savedCabangAfterPakai(proposal)).toEqual([
-      ["Debat", "file-debat"],
-      ["Esai", "file-esai"],
-    ]);
-  });
-
-  it("saves a cabang the answer leaves out, with its file", async () => {
-    const proposal = proposalOfCabang(["Esai"], ["file-esai"]);
-
-    expect(await savedCabangAfterPakai(proposal)).toEqual([
-      ["Esai", "file-esai"],
-      ["Debat", "file-debat"],
-    ]);
-  });
-
-  it("says that a file was not kept when its upload ends after Pakai replaced its cabang", async () => {
+  it("keeps a file whose upload ends after Pakai replaced the cabang", async () => {
     let answerGrant: (response: Response) => void = () => {};
     const uploadUrl = "https://storage.example/guidebook";
     const proposal = proposalOfCabang(["Esai"]);
@@ -658,7 +609,7 @@ describe("the guidebook files of several cabang", () => {
     });
     renderForm();
     const chosen = new File([new Uint8Array(10)], "susulan.pdf", { type: "application/pdf" });
-    const fileInput = document.getElementById("repost-categories-0-guidebookFileId-input")!;
+    const fileInput = document.getElementById("repost-guidebooks-upload-input")!;
     fireEvent.change(fileInput, { target: { files: [chosen] } });
     startReading();
     const panel = await readingPanel();
@@ -668,9 +619,7 @@ describe("the guidebook files of several cabang", () => {
       answerGrant(jsonResponse(201, { uploadUrl, fileKey: "guidebook/key-1.pdf" })),
     );
 
-    const message =
-      "Berkas susulan.pdf tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.";
-    expect(await screen.findByText(message)).toBeTruthy();
+    expect(await screen.findByText("susulan.pdf")).toBeTruthy();
   });
 
   it.each<[string, Partial<RepostFormValues> | undefined, string]>([

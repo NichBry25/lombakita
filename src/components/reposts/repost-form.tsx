@@ -40,14 +40,14 @@ import {
   toRepostRequestBody,
   type RepostCabangValues,
   type RepostFormValues,
-  type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
 import {
   EMPTY_CHECK_NOTES,
   type RepostCheckNotes,
 } from "@/components/reposts/repost-reading-check-rows";
 import { RepostReadingControl } from "@/components/reposts/repost-reading-control";
-import { withGuidebookFilesKept } from "@/components/reposts/repost-reading-fill";
+import { RepostGuidebooksPart } from "@/components/reposts/repost-guidebooks-part";
+import { withRegistrationInstructionsKept } from "@/components/reposts/repost-reading-fill";
 import {
   CompetitionImageSection,
   type CompetitionImageItem,
@@ -109,15 +109,10 @@ const ERROR_FIELD_OF_CATEGORY_VALUE: Partial<Record<keyof RepostCabangValues, st
   submissionDate: "submissionDeadline",
   submissionTime: "submissionDeadline",
   audienceNotStated: "audience",
-  guidebookFile: "guidebookFileId",
 };
 
-const withoutErrorsOfCategoryField = (
-  errors: RepostFieldErrors,
-  position: number,
-  field: string,
-): RepostFieldErrors => {
-  const base = `categories.${position}.${field}`;
+// A list's errors stand under its own key and under one key per row and field below it.
+const withoutErrorsUnder = (errors: RepostFieldErrors, base: string): RepostFieldErrors => {
   const kept: RepostFieldErrors = {};
   for (const [key, message] of Object.entries(errors)) {
     const isThisField = key === base || key.startsWith(`${base}.`);
@@ -125,6 +120,12 @@ const withoutErrorsOfCategoryField = (
   }
   return kept;
 };
+
+const withoutErrorsOfCategoryField = (
+  errors: RepostFieldErrors,
+  position: number,
+  field: string,
+): RepostFieldErrors => withoutErrorsUnder(errors, `categories.${position}.${field}`);
 
 const withoutError = (
   errors: RepostFieldErrors,
@@ -339,6 +340,8 @@ export function RepostForm({
     const first = values.categories[0];
     const fillsCabangName = key === "title" && first !== undefined && !first.titleEdited;
     setErrors((previous) => {
+      // A row error names a position, which a changed guidebook list may give to another row.
+      if (key === "guidebooks") return withoutErrorsUnder(previous, key);
       const withoutThisField = { ...previous, [key]: undefined };
       if (!fillsCabangName) return withoutThisField;
       return withoutErrorsOfCategoryField(withoutThisField, 0, "title");
@@ -358,44 +361,9 @@ export function RepostForm({
         const errorField = ERROR_FIELD_OF_CATEGORY_VALUE[field] ?? field;
         remaining = withoutErrorsOfCategoryField(remaining, position, errorField);
       }
-      if (patch.guidebookUrl === undefined) return remaining;
-      // A guidebook answers the need of a sign-up link, and no other refusal of that field.
-      const { branchSourceNeeded } = wordsIn(REPOST_REFUSAL_WORDS, language);
-      const signUpKey = `categories.${position}.registrationUrl`;
-      return withoutError(remaining, signUpKey, branchSourceNeeded);
-    });
-  };
-
-  // An upload ends in a handler of the render that started it, so the cabang the form holds by
-  // then are read from this ref.
-  const categoriesRef = useRef(values.categories);
-  useEffect(() => {
-    categoriesRef.current = values.categories;
-  }, [values.categories]);
-
-  // A file lands when its upload ends, when its cabang may have been moved or removed, so the
-  // cabang is found by its key. Pakai gives a proposed cabang a new key.
-  const changeGuidebookFile = (
-    cabangKey: string,
-    position: number,
-    file: RepostGuidebookFileValues | null,
-  ) => {
-    const isCabangInForm = categoriesRef.current.some((category) => category.key === cabangKey);
-    if (file !== null && !isCabangInForm) {
-      const message = words.branches.guidebookFile.notKept(file.fileName);
-      addToast({ type: "error", message });
-      return;
-    }
-    setValues((previous) => ({
-      ...previous,
-      categories: previous.categories.map((category) =>
-        category.key === cabangKey ? { ...category, guidebookFile: file } : category,
-      ),
-    }));
-    setErrors((previous) => {
-      const remaining = withoutErrorsOfCategoryField(previous, position, "guidebookFileId");
-      if (file === null) return remaining;
-      // A guidebook file answers the need of a sign-up link, and no other refusal of that field.
+      if (!patch.registrationInstructions) return remaining;
+      // A text on how to register answers the need of a sign-up link, and no other refusal of
+      // that field.
       const { branchSourceNeeded } = wordsIn(REPOST_REFUSAL_WORDS, language);
       const signUpKey = `categories.${position}.registrationUrl`;
       return withoutError(remaining, signUpKey, branchSourceNeeded);
@@ -436,8 +404,8 @@ export function RepostForm({
     if (categories) {
       // The only cabang follows the Judul the form holds after this Pakai, not the proposed one.
       const titleAfterPakai = otherValues.title ?? values.title;
-      const categoriesWithFiles = withGuidebookFilesKept(categories, values.categories);
-      changeCategoryStructure(withOnlyCabangFollowingTitle(categoriesWithFiles, titleAfterPakai));
+      const categoriesKept = withRegistrationInstructionsKept(categories, values.categories);
+      changeCategoryStructure(withOnlyCabangFollowingTitle(categoriesKept, titleAfterPakai));
     }
     setCheckNotes(notes);
     addToast({ type: "success", message: words.form.readingApplied });
@@ -781,6 +749,18 @@ export function RepostForm({
                 embeddedHeadingLevel="h3"
               />
             }
+            guidebooksPart={
+              <RepostGuidebooksPart
+                guidebooks={values.guidebooks}
+                errors={errors}
+                uploadRoute={{
+                  apiBasePath,
+                  expectedUserId,
+                  resolveCompetitionId: ensureRepostId,
+                }}
+                onChange={(guidebooks) => changeValue("guidebooks", guidebooks)}
+              />
+            }
             headingRowOf={(aboutHeading) => (
               <RepostReadingControl
                 heading={aboutHeading}
@@ -807,12 +787,6 @@ export function RepostForm({
             onStructureChange={changeCategoryStructure}
             onCategoryChange={changeCategory}
             isPublished={isPublished}
-            guidebookUploadRoute={{
-              apiBasePath,
-              expectedUserId,
-              resolveCompetitionId: ensureRepostId,
-            }}
-            onGuidebookFileChange={changeGuidebookFile}
           />
         </div>
         {poster !== null ? <Feedback tone="info">{publicNotice}</Feedback> : null}

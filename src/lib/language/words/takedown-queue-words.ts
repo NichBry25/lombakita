@@ -69,6 +69,8 @@ type TakedownQueueWords = {
     prizeNameMissing: string;
     prizeTextMissing: string;
     prizeWithContact: string;
+    guidebooksHeading: string;
+    guidebookName: (number: number) => string;
     viewFile: string;
     viewFileName: string;
     removeFile: string;
@@ -162,10 +164,12 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
       prizeTextMissing: "Isi keterangan hadiah.",
       prizeWithContact: "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.",
       viewFile: "Lihat",
-      viewFileName: REPOST_FORM_WORDS.id.branches.guidebookFile.viewName,
-      removeFile: REPOST_FORM_WORDS.id.branches.guidebookFile.deleteName,
+      guidebooksHeading: REPOST_FORM_WORDS.id.guidebooks.heading,
+      guidebookName: (number) => `Nama buku panduan ${number}`,
+      viewFileName: REPOST_FORM_WORDS.id.guidebooks.viewName,
+      removeFile: REPOST_FORM_WORDS.id.guidebooks.deleteName,
       removeLink: PROFILE_COLLECTION_WORDS.id.socialLink.deleteName,
-      uploadedLead: REPOST_FORM_WORDS.id.branches.guidebookFile.uploadedLead,
+      uploadedLead: REPOST_FORM_WORDS.id.guidebooks.uploadedLead,
     },
     requestFacts: {
       requested: "Yang diminta",
@@ -292,10 +296,12 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
       prizeTextMissing: "Enter what the winner gets.",
       prizeWithContact: "A prize row cannot contain a link, an account name or a phone number.",
       viewFile: "View",
-      viewFileName: REPOST_FORM_WORDS.en.branches.guidebookFile.viewName,
-      removeFile: REPOST_FORM_WORDS.en.branches.guidebookFile.deleteName,
+      guidebooksHeading: REPOST_FORM_WORDS.en.guidebooks.heading,
+      guidebookName: (number) => `Guidebook name ${number}`,
+      viewFileName: REPOST_FORM_WORDS.en.guidebooks.viewName,
+      removeFile: REPOST_FORM_WORDS.en.guidebooks.deleteName,
       removeLink: PROFILE_COLLECTION_WORDS.en.socialLink.deleteName,
-      uploadedLead: REPOST_FORM_WORDS.en.branches.guidebookFile.uploadedLead,
+      uploadedLead: REPOST_FORM_WORDS.en.guidebooks.uploadedLead,
     },
     requestFacts: {
       requested: "Requested",

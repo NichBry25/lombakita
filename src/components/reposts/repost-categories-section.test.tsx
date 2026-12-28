@@ -27,12 +27,6 @@ const renderSectionWithTwoCabang = () =>
         isPublished={false}
         onStructureChange={() => {}}
         onCategoryChange={() => {}}
-        guidebookUploadRoute={{
-          apiBasePath: "/api/v1/reposts",
-          expectedUserId: null,
-          resolveCompetitionId: async () => null,
-        }}
-        onGuidebookFileChange={() => {}}
       />
     </UIPrimitivesProvider>,
   );

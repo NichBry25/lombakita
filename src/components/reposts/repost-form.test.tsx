@@ -124,13 +124,13 @@ describe("the required and optional markers", () => {
     expect(
       screen.getByLabelText(labelWithMarker("Tautan postingan sumber", "opsional")),
     ).toBeTruthy();
-    // A link or a guidebook will do, so the sign-up link of a cabang carries no marker.
+    // A link or how to register will do, so the sign-up link of a cabang carries no marker.
     expect(screen.getByLabelText("Tautan pendaftaran")).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Platform (opsional)" })).toBeTruthy();
 
     expect(screen.getByLabelText(labelWithMarker("Nama penyelenggara", "opsional"))).toBeTruthy();
     expect(screen.getByLabelText(labelWithMarker("Situs penyelenggara", "opsional"))).toBeTruthy();
-    expect(screen.getByLabelText(labelWithMarker("Tautan buku panduan", "opsional"))).toBeTruthy();
+    expect(screen.getByLabelText("Cara mendaftar")).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Lokasi (opsional)" })).toBeTruthy();
   });
 
@@ -910,7 +910,7 @@ const pdfOfSize = (sizeBytes: number) =>
   new File([new Uint8Array(sizeBytes)], "info-lomba.pdf", { type: "application/pdf" });
 
 const guidebookInput = () =>
-  document.getElementById("repost-categories-0-guidebookFileId-input") as HTMLInputElement;
+  document.getElementById("repost-guidebooks-upload-input") as HTMLInputElement;
 
 const chooseGuidebook = (file: File) =>
   fireEvent.change(guidebookInput(), { target: { files: [file] } });
@@ -991,17 +991,16 @@ describe("the groups of the form", () => {
     expect(sourcePost.getByText("Tidak ditampilkan di halaman lomba.")).toBeTruthy();
   });
 
-  it("names the guidebook file part apart from the guidebook link", () => {
-    renderForm();
+  it("draws the guidebooks as one part of the whole repost, before the organiser", () => {
+    renderFormWithTwoCabang();
 
-    const filePart = screen.getByRole("group", {
-      name: labelWithMarker("Berkas buku panduan", "opsional"),
-    });
+    const guidebooks = screen.getByRole("region", { name: "Buku panduan" });
+    const organizer = screen.getByRole("region", { name: "Penyelenggara" });
+    const order = guidebooks.compareDocumentPosition(organizer);
 
-    expect(
-      within(filePart).getByRole("button", { name: "Unggah berkas buku panduan" }),
-    ).toBeTruthy();
-    expect(within(filePart).queryByLabelText(/^Tautan buku panduan/)).toBeNull();
+    expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(guidebooks).getByRole("button", { name: "Tambah tautan" })).toBeTruthy();
+    expect(within(guidebooks).getByRole("button", { name: "Unggah berkas" })).toBeTruthy();
   });
 });
 
@@ -2993,5 +2992,110 @@ describe("the Hapus Draf button of the repost form", () => {
 
     expect(deleteButtons()).toHaveLength(0);
     expect(actionBar().getByRole("button", { name: "Turunkan" })).toBeTruthy();
+  });
+});
+
+describe("the guidebooks of a repost and the text on how to register", () => {
+  const LINK = "https://contoh.example/esai";
+
+  const fileAndLink: RepostFormValues["guidebooks"] = [
+    {
+      key: "file-entry",
+      name: "Debat",
+      url: "",
+      file: {
+        id: "file-1",
+        fileName: "debat.pdf",
+        uploadedAt: "2026-12-27T03:00:00.000Z",
+        openPath: null,
+      },
+    },
+    { key: "link-entry", name: "Esai", url: LINK, file: null },
+  ];
+
+  const guidebookPart = () => screen.getByRole("region", { name: "Buku panduan" });
+
+  const guidebookNames = () =>
+    [...guidebookPart().querySelectorAll<HTMLInputElement>('input[id$="-name"]')].map(
+      (input) => input.value,
+    );
+
+  it("the save sends the list and no guidebook on a cabang", async () => {
+    answerEverySaveWithOk();
+    renderSavedStaffForm({ title: "Lomba Esai Nasional", guidebooks: fileAndLink });
+
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    expect(await screen.findByText("Repost tersimpan.")).toBeTruthy();
+    const body = bodyOf(0);
+    expect(body.guidebooks).toEqual([
+      { name: "Debat", url: null, fileId: "file-1" },
+      { name: "Esai", url: LINK, fileId: null },
+    ]);
+    const [cabang] = body.categories as Array<Record<string, unknown>>;
+    expect(cabang).not.toHaveProperty("guidebookUrl");
+    expect(cabang).not.toHaveProperty("guidebookFileId");
+  });
+
+  it("a stored file and a stored link open in the list in order", () => {
+    const detail: RepostEditDetail = {
+      ...storedRepostWithOneCabang("Esai", "Lomba Esai Nasional"),
+      guidebookFiles: [
+        { id: "file-1", fileName: "debat.pdf", uploadedAt: new Date("2026-12-27T03:00:00.000Z") },
+      ] as unknown as RepostEditDetail["guidebookFiles"],
+      guidebooks: [
+        { name: "Debat", url: null, fileId: "file-1" },
+        { name: "Esai", url: LINK, fileId: null },
+      ],
+    };
+
+    renderSavedStaffForm(toRepostFormValues(detail));
+
+    expect(guidebookNames()).toEqual(["Debat", "Esai"]);
+    const [fileRow, linkRow] = guidebookPart().querySelectorAll("li");
+    expect(fileRow!.textContent).toContain("debat.pdf");
+    expect(fileRow!.querySelector('input[type="url"]')).toBeNull();
+    expect(linkRow!.querySelector<HTMLInputElement>('input[type="url"]')?.value).toBe(LINK);
+  });
+
+  it("a text on how to register takes the refusal of the link away", async () => {
+    fetchMock.mockImplementation(async (input: RequestInfo | URL) =>
+      String(input).endsWith("/publish")
+        ? jsonResponse(400, {
+            error: {
+              code: "repost_publish_incomplete",
+              message: "Lengkapi isian yang wajib diisi.",
+              details: { fields: ["categories.0.registrationUrl"] },
+            },
+          })
+        : okResponse(),
+    );
+    renderSavedStaffForm({ title: "Lomba Esai Nasional" });
+    const signUpError = () => document.getElementById("repost-categories-0-registrationUrl-error");
+    fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
+    await waitFor(() =>
+      expect(signUpError()?.textContent).toBe("Isi tautan pendaftaran atau cara mendaftar."),
+    );
+
+    fireEvent.change(screen.getByLabelText("Cara mendaftar"), {
+      target: { value: "Ikuti akun penyelenggara." },
+    });
+
+    expect(signUpError()).toBeNull();
+  });
+
+  it("Pakai keeps every uploaded guidebook", async () => {
+    answerByUrl({
+      [`${API_PATH}/repost-1/reading`]: () => jsonResponse(200, readingResultOf()),
+    });
+    renderSavedStaffForm({ guidebooks: fileAndLink });
+    startReading();
+    const panel = await readingPanel();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    expect(lombaTitleInput().value).toBe("Lomba Esai Nasional");
+    expect(guidebookNames()).toEqual(["Debat", "Esai"]);
+    expect(within(guidebookPart()).getByText("debat.pdf")).toBeTruthy();
   });
 });
