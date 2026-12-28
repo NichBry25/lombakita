@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { lockPageScroll } from "@/components/ui/primitives/page-scroll-lock";
 
 export const PHONE_SHEET_TOGGLE_ID = "mobile-navigation-toggle";
 const ABOVE_PHONE_QUERY = "(min-width: 761px)";
@@ -45,11 +46,7 @@ export function usePhoneSheet(pathname: string) {
 
   useEffect(() => {
     if (!isOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
+    return lockPageScroll();
   }, [isOpen]);
 
   useEffect(() => {

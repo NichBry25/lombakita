@@ -34,6 +34,15 @@ vi.mock("next/link", () => {
   };
 });
 
+// The follower and the sender draw nothing of their own, so a mark stands in to show where the
+// layout draws each.
+vi.mock("@/components/language/page-language-follower", () => ({
+  PageLanguageFollower: () => <span data-page-language-follower />,
+}));
+vi.mock("@/components/language/account-language-sender", () => ({
+  AccountLanguageSender: () => <span data-account-language-sender />,
+}));
+
 import RootLayout, { generateMetadata } from "./layout";
 
 const radioGroupCountOf = (markup: string): number => markup.split('role="radiogroup"').length - 1;
@@ -86,6 +95,38 @@ describe("the root layout", () => {
     const html = await renderRootLayout();
 
     expect(radioGroupCountOf(barMarkupOf(html))).toBe(1);
+  });
+
+  it("draws the follower of the page language with the switch", async () => {
+    vi.stubEnv("APP_ENV", "preview");
+
+    const html = await renderRootLayout();
+
+    expect(html).toContain("data-page-language-follower");
+  });
+
+  it("draws no follower of the page language in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
+
+    const html = await renderRootLayout();
+
+    expect(html).not.toContain("data-page-language-follower");
+  });
+
+  it("draws the sender of an unsent language with the switch", async () => {
+    vi.stubEnv("APP_ENV", "preview");
+
+    const html = await renderRootLayout();
+
+    expect(html).toContain("data-account-language-sender");
+  });
+
+  it("draws no sender of an unsent language in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
+
+    const html = await renderRootLayout();
+
+    expect(html).not.toContain("data-account-language-sender");
   });
 
   it("hands the language of the cookie to client components", async () => {

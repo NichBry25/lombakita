@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from "react";
+import { useLanguageChangeQuestion } from "@/components/language/language-change-question";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
@@ -20,6 +21,7 @@ import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
+import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
 import { REPOST_CLAIM_WORDS } from "@/lib/language/words/repost-claim-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
@@ -408,6 +410,7 @@ export function RepostClaimForm({
 }: RepostClaimFormProps) {
   const language = useLanguage();
   const words = useWords(REPOST_CLAIM_WORDS);
+  const { pageQuestionTitle } = useWords(LANGUAGE_SWITCH_WORDS);
   const [action, setAction] = useState<ClaimAction | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
   const [method, setMethod] = useState<ClaimMethod | null>(null);
@@ -419,6 +422,18 @@ export function RepostClaimForm({
       : null,
   );
   const chosenTarget = targets.find((target) => target.institutionId === targetId);
+
+  // Such a claim takes this page away: drawn again, as a change of the language does, it is not
+  // found.
+  const hasClaimClosedThisPage = filed?.outcome === "moved" || filed?.outcome === "taken_down";
+  const closedClaimQuestion = hasClaimClosedThisPage
+    ? { title: pageQuestionTitle, body: words.languageChangeBody, allowsChange: true }
+    : null;
+  // The claim on its way may be one that takes this page away, before its confirmation is shown.
+  const sendingClaimQuestion = isSending
+    ? { title: words.sendingLanguageTitle, body: words.sendingLanguageBody, allowsChange: false }
+    : null;
+  useLanguageChangeQuestion(closedClaimQuestion ?? sendingClaimQuestion);
 
   if (filed !== null) {
     return (

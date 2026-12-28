@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useSession } from "next-auth/react";
+import { useLanguageChangeQuestion } from "@/components/language/language-change-question";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
@@ -56,6 +57,18 @@ export function MfaEnrollForm({
   const lastToastIdRef = useRef<string | null>(null);
 
   const expectedUserId = sessionData?.user?.id;
+
+  // A change of the language draws this page again from the server, which drops the recovery codes.
+  // Until they are on screen, the language switch refuses the change by the address of this page.
+  useLanguageChangeQuestion(
+    stage === "recovery-codes"
+      ? {
+          title: words.unsavedCodesLanguageTitle,
+          body: words.unsavedCodesLanguageBody(words.continueButton),
+          allowsChange: false,
+        }
+      : null,
+  );
 
   // One toast at a time, so repeated failures replace the previous notice instead of stacking over
   // the very controls the operator needs next.
