@@ -25,7 +25,7 @@ import {
   type RecruiterVerificationRejectedJob,
 } from "./recruiter-verification-rejected";
 
-const USER_ROW = { email: "host@seed.lombakita.local" };
+const USER_ROW = { email: "host@seed.lombakita.local", language: "id" };
 
 const TURN_DOWN_TITLE = "Lomba Anda belum dapat tayang";
 const KONTAK_TEXT = "Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta.";

@@ -8,7 +8,6 @@ import { getDb } from "@/server/db/client";
 import { users } from "@/server/db/schema";
 import { formatWib } from "@/lib/dates/date-format";
 import { logger } from "@/lib/logger";
-import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import {
@@ -36,7 +35,7 @@ export const processRegistrationDocumentsRequestedJob = async (
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -52,9 +51,8 @@ export const processRegistrationDocumentsRequestedJob = async (
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
-  const words = wordsIn(REGISTRATION_NOTICE_WORDS, recipientLanguage).inbox.documentRequest;
-  const dueLabel = formatWib(dueAtIso, "longDateTime", recipientLanguage);
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, user.language).inbox.documentRequest;
+  const dueLabel = formatWib(dueAtIso, "longDateTime", user.language);
   const titleList = titles.map((title) => `"${title}"`).join(", ");
 
   await writeRegistrationLinkedInboxNotificationSafely(
@@ -82,7 +80,7 @@ export const processRegistrationDocumentsRequestedJob = async (
       institutionName,
       titles,
       dueAtIso,
-      language: recipientLanguage,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

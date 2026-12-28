@@ -36,7 +36,7 @@ export const processHostTrustRemovedJob = async (job: HostTrustRemovedJob): Prom
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -51,8 +51,7 @@ export const processHostTrustRemovedJob = async (job: HostTrustRemovedJob): Prom
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
-  const { title, body } = wordTrustRemovedNotice(reason, recipientLanguage);
+  const { title, body } = wordTrustRemovedNotice(reason, user.language);
 
   // Dual-channel (DEC-0076): in-app row written FIRST, isolated and swallowed. The email block keeps
   // its rethrow-for-retry semantics so the row lands regardless of email outcome.
@@ -68,7 +67,7 @@ export const processHostTrustRemovedJob = async (job: HostTrustRemovedJob): Prom
       recipientId: userId,
       title,
       body,
-      language: recipientLanguage,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

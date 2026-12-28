@@ -30,6 +30,7 @@ export type ResultPublishedJob = Job<
 type RecipientRow = {
   userId: string;
   email: string;
+  language: AppLanguage;
   displayName: string | null;
 };
 
@@ -48,6 +49,7 @@ const loadRecipients = async (
       .select({
         userId: users.id,
         email: users.email,
+        language: users.language,
         displayName: userProfiles.displayName,
       })
       .from(competitionRegistrations)
@@ -67,6 +69,7 @@ const loadRecipients = async (
     .select({
       userId: users.id,
       email: users.email,
+      language: users.language,
       displayName: userProfiles.displayName,
     })
     .from(competitionRegistrations)
@@ -142,8 +145,7 @@ export const processResultPublishedJob = async (job: ResultPublishedJob): Promis
 
   const errors: string[] = [];
   for (const recipient of recipients) {
-    const recipientLanguage: AppLanguage = "id";
-    const notice = noticeFor(competition.title, republish, recipientLanguage);
+    const notice = noticeFor(competition.title, republish, recipient.language);
 
     // Dual-channel (DEC-0076): one in-app notification row per confirmed recipient, written FIRST.
     // Isolated from the per-recipient email attempt below — its failure is swallowed and does not
@@ -167,7 +169,7 @@ export const processResultPublishedJob = async (job: ResultPublishedJob): Promis
         recipientId: recipient.userId,
         displayName: recipient.displayName,
         competitionTitle: competition.title,
-        language: recipientLanguage,
+        language: recipient.language,
       });
     } catch (error) {
       errors.push(recipient.userId);

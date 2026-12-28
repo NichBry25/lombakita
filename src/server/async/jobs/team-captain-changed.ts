@@ -4,7 +4,6 @@ assertServerOnly("server/async/jobs/team-captain-changed");
 
 import { eq, sql } from "drizzle-orm";
 import type { Job } from "bullmq";
-import type { AppLanguage } from "@/lib/language/app-languages";
 import { logger } from "@/lib/logger";
 import { getDb } from "@/server/db/client";
 import { competitions, teams, userProfiles, users } from "@/server/db/schema";
@@ -36,7 +35,7 @@ export const processTeamCaptainChangedJob = async (job: TeamCaptainChangedJob): 
     .limit(1);
 
   const [recipient] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, recipientUserId))
     .limit(1);
@@ -59,13 +58,12 @@ export const processTeamCaptainChangedJob = async (job: TeamCaptainChangedJob): 
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
   const notice = buildTeamCaptainChangedNotice({
     teamName: team.teamName,
     competitionTitle: team.competitionTitle,
     newCaptainName: newCaptain.name,
     recipientIsNewCaptain: recipientUserId === newCaptainUserId,
-    language: recipientLanguage,
+    language: recipient.language,
   });
 
   await writeInboxNotificationSafely(
@@ -85,7 +83,7 @@ export const processTeamCaptainChangedJob = async (job: TeamCaptainChangedJob): 
       toEmail: recipient.email,
       recipientId: recipientUserId,
       notice,
-      language: recipientLanguage,
+      language: recipient.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

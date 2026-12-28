@@ -125,7 +125,7 @@ export const processRepostNoticeJob = async (job: RepostNoticeJob): Promise<void
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, recipientUserId))
     .limit(1);
@@ -154,13 +154,12 @@ export const processRepostNoticeJob = async (job: RepostNoticeJob): Promise<void
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
   const facts = {
     competitionTitle: competition.title,
     takenDownReason: competition.takenDownReason,
     note,
   };
-  const { audience, title, body } = wordRepostNotice(kind, facts, recipientLanguage);
+  const { audience, title, body } = wordRepostNotice(kind, facts, user.language);
 
   // Dual-channel (DEC-0076): in-app row written FIRST, isolated and swallowed. The email block keeps
   // its rethrow-for-retry semantics so the row lands regardless of email outcome.
@@ -182,7 +181,7 @@ export const processRepostNoticeJob = async (job: RepostNoticeJob): Promise<void
       title,
       body,
       audience,
-      language: recipientLanguage,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

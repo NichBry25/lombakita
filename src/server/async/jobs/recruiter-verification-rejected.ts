@@ -64,7 +64,7 @@ export const processRecruiterVerificationRejectedJob = async (
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -79,11 +79,10 @@ export const processRecruiterVerificationRejectedJob = async (
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
   const notice =
     guidelineItem === undefined
-      ? buildRequestRejectedNotice(rejectionReason, resubmissionAllowed, recipientLanguage)
-      : buildHostCheckTurnDownNotice(guidelineItem, rejectionReason, recipientLanguage);
+      ? buildRequestRejectedNotice(rejectionReason, resubmissionAllowed, user.language)
+      : buildHostCheckTurnDownNotice(guidelineItem, rejectionReason, user.language);
 
   // Dual-channel (DEC-0076): in-app row written FIRST, isolated and swallowed. The email block keeps
   // its rethrow-for-retry semantics so the row lands regardless of email outcome.
@@ -105,7 +104,7 @@ export const processRecruiterVerificationRejectedJob = async (
       rejectionReason,
       resubmissionAllowed,
       ...(guidelineItem === undefined ? {} : { hostCheckTurnDown: notice }),
-      language: recipientLanguage,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

@@ -135,7 +135,7 @@ export const processRecruiterVerificationApprovedJob = async (
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -150,11 +150,10 @@ export const processRecruiterVerificationApprovedJob = async (
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
   const notice =
     competitionId === undefined
-      ? await buildTrustRaiseNotice(db, userId, recipientLanguage)
-      : await buildHostCheckApprovalNotice(db, userId, competitionId, recipientLanguage);
+      ? await buildTrustRaiseNotice(db, userId, user.language)
+      : await buildHostCheckApprovalNotice(db, userId, competitionId, user.language);
 
   // Dual-channel (DEC-0076): in-app row written FIRST, isolated and swallowed. The email block keeps
   // its rethrow-for-retry semantics so the row lands regardless of email outcome.
@@ -174,7 +173,7 @@ export const processRecruiterVerificationApprovedJob = async (
       toEmail: user.email,
       recipientId: userId,
       ...notice,
-      language: recipientLanguage,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

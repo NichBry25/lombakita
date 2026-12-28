@@ -178,7 +178,7 @@ export const processSavedListingReminderJob = async (
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -202,14 +202,13 @@ export const processSavedListingReminderJob = async (
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
-  const title = reminderTitleOf(deadlineKind, reminderKind, listing.title, recipientLanguage);
+  const title = reminderTitleOf(deadlineKind, reminderKind, listing.title, user.language);
   const body = reminderBodyOf({
     listing,
     deadlineKind,
     closeAt,
     cabangCloses,
-    language: recipientLanguage,
+    language: user.language,
   });
 
   // Dual-channel (DEC-0076): in-app row written FIRST, isolated and swallowed. The email block keeps
@@ -228,7 +227,7 @@ export const processSavedListingReminderJob = async (
       body,
       institutionSlug: listing.institutionSlug,
       competitionSlug: listing.slug,
-      language: recipientLanguage,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

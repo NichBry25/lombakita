@@ -7,7 +7,6 @@ import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
-import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import {
@@ -35,7 +34,7 @@ export const processRegistrationDocumentReviewedJob = async (
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -51,8 +50,7 @@ export const processRegistrationDocumentReviewedJob = async (
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
-  const words = wordsIn(REGISTRATION_NOTICE_WORDS, recipientLanguage).inbox.documentVerdict;
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, user.language).inbox.documentVerdict;
   const inboxTitle = words.titles[outcome](competitionTitle);
 
   const inboxBody =
@@ -85,7 +83,7 @@ export const processRegistrationDocumentReviewedJob = async (
       outcome,
       reviewNote,
       dueAtIso,
-      language: recipientLanguage,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

@@ -101,8 +101,8 @@ const hasCancellationRow = async (feeRuleId: string): Promise<boolean> => {
 };
 
 const readOrganizerRecipients = async (institutionId: string): Promise<Recipient[]> => {
-  const rows = await getDb()
-    .select({ userId: users.id, email: users.email })
+  return getDb()
+    .select({ userId: users.id, email: users.email, language: users.language })
     .from(institutionMemberships)
     .innerJoin(users, eq(users.id, institutionMemberships.userId))
     .where(
@@ -113,8 +113,6 @@ const readOrganizerRecipients = async (institutionId: string): Promise<Recipient
       ),
     )
     .orderBy(asc(institutionMemberships.createdAt));
-  const recipientLanguage: AppLanguage = "id";
-  return rows.map((row) => ({ ...row, language: recipientLanguage }));
 };
 
 const instantBefore = (instant: Date): Date => new Date(instant.getTime() - 1);

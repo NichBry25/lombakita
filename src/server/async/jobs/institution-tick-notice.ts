@@ -112,8 +112,8 @@ const readWorkspace = async (payload: InstitutionTickNoticePayload) => {
 };
 
 const readActiveOwners = async (institutionId: string) => {
-  const rows = await getDb()
-    .select({ id: users.id, email: users.email })
+  return getDb()
+    .select({ id: users.id, email: users.email, language: users.language })
     .from(institutionMemberships)
     .innerJoin(users, eq(users.id, institutionMemberships.userId))
     .where(
@@ -124,8 +124,6 @@ const readActiveOwners = async (institutionId: string) => {
       ),
     )
     .orderBy(asc(institutionMemberships.createdAt));
-  const recipientLanguage: AppLanguage = "id";
-  return rows.map((row) => ({ ...row, language: recipientLanguage }));
 };
 
 type ActiveOwner = Awaited<ReturnType<typeof readActiveOwners>>[number];

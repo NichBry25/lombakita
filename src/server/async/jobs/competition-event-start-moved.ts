@@ -63,6 +63,7 @@ export const processCompetitionEventStartMovedJob = async (
       userId: competitionRegistrations.studentId,
       registrationId: competitionRegistrations.id,
       email: users.email,
+      language: users.language,
     })
     .from(competitionRegistrations)
     .innerJoin(users, eq(users.id, competitionRegistrations.studentId))
@@ -84,11 +85,10 @@ export const processCompetitionEventStartMovedJob = async (
   }
 
   for (const recipient of recipients) {
-    const recipientLanguage: AppLanguage = "id";
     const notice = wordEventStartMovedNotice(
       competition.title,
       newEventStartAtIso,
-      recipientLanguage,
+      recipient.language,
     );
 
     await writeRegistrationLinkedInboxNotificationSafely(
@@ -109,7 +109,7 @@ export const processCompetitionEventStartMovedJob = async (
         recipientId: recipient.userId,
         competitionTitle: competition.title,
         newEventStartAtIso,
-        language: recipientLanguage,
+        language: recipient.language,
       });
     } catch (error) {
       logger.warn("notification.failed", {

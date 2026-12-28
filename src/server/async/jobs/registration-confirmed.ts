@@ -7,7 +7,6 @@ import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { competitions, competitionRegistrations, userProfiles, users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
-import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { ASYNC_JOB_NAMES, type RegistrationConfirmedPayload } from "@/server/async/contracts";
@@ -32,7 +31,11 @@ export const processRegistrationConfirmedJob = async (
 
   const [[user], [competition], registration] = await Promise.all([
     db
-      .select({ email: users.email, displayName: userProfiles.displayName })
+      .select({
+        email: users.email,
+        language: users.language,
+        displayName: userProfiles.displayName,
+      })
       .from(users)
       .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
       .where(eq(users.id, studentId))
@@ -79,8 +82,7 @@ export const processRegistrationConfirmedJob = async (
   // A failed read throws before any row is written and BullMQ retries the job.
   const groupLinks =
     categoryId === undefined ? [] : await getGroupLinksForUserInCabang(studentId, categoryId, db);
-  const recipientLanguage: AppLanguage = "id";
-  const words = wordsIn(REGISTRATION_NOTICE_WORDS, recipientLanguage).inbox.confirmed;
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, user.language).inbox.confirmed;
   const confirmedBody = words.body(competition.title);
 
   // Dual-channel (DEC-0076): write the in-app notification row FIRST, in its own isolated
@@ -109,7 +111,7 @@ export const processRegistrationConfirmedJob = async (
       registrationType,
       registeredAt,
       groupLinks,
-      language: recipientLanguage,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

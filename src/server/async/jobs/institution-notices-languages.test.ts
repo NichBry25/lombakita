@@ -7,8 +7,20 @@ vi.mock("@/config/env.server", () => ({
 }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
-vi.mock("@/server/db/client", () => ({ getDb: vi.fn() }));
-vi.mock("@/server/notifications/notification-email", () => ({}));
+const { mockGetDb, emailSpies } = vi.hoisted(() => ({
+  mockGetDb: vi.fn(),
+  emailSpies: {
+    sendHostTrustRemovedEmail: vi.fn(),
+    sendInstitutionTickNoticeEmail: vi.fn(),
+    sendRecruiterVerificationApprovedEmail: vi.fn(),
+    sendRecruiterVerificationRejectedEmail: vi.fn(),
+    sendRepostNoticeEmail: vi.fn(),
+  },
+}));
+
+vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
+vi.mock("@/server/notifications/inbox-write", () => ({ writeInboxNotificationSafely: vi.fn() }));
+vi.mock("@/server/notifications/notification-email", () => emailSpies);
 
 import type { AppLanguage } from "@/lib/language/app-languages";
 import type {
@@ -22,17 +34,19 @@ import {
   organizerActivityTitle,
 } from "@/server/notifications/organizer-activity-text";
 import { makeSequencedSelect, type SelectRows } from "@/server/testing/operator-writer-stubs";
-import { wordTrustRemovedNotice } from "./host-trust-removed";
-import { noticeWordsOf } from "./institution-tick-notice";
+import { processHostTrustRemovedJob, wordTrustRemovedNotice } from "./host-trust-removed";
+import { noticeWordsOf, processInstitutionTickNoticeJob } from "./institution-tick-notice";
 import {
   buildHostCheckApprovalNotice,
   buildTrustRaiseNotice,
+  processRecruiterVerificationApprovedJob,
 } from "./recruiter-verification-approved";
 import {
   buildHostCheckTurnDownNotice,
   buildRequestRejectedNotice,
+  processRecruiterVerificationRejectedJob,
 } from "./recruiter-verification-rejected";
-import { wordRepostNotice } from "./repost-notice";
+import { processRepostNoticeJob, wordRepostNotice } from "./repost-notice";
 
 const LANGUAGES = ["id", "en"] as const;
 
@@ -604,4 +618,88 @@ describe.each(LANGUAGES)("the actor of a staff decision in %s", (language) => {
 
     expect(title).toMatch(STAFF[language].named);
   });
+});
+
+// Each select() serves the next result, whether the job awaits it after limit or after orderBy.
+const databaseServing = (reads: unknown[][]) => ({
+  select: () => {
+    const rows = reads.shift() ?? [];
+    const chain: Record<string, unknown> = {
+      limit: () => Promise.resolve(rows),
+      then: (resolve: (value: unknown) => unknown, reject?: (error: unknown) => unknown) =>
+        Promise.resolve(rows).then(resolve, reject),
+    };
+    for (const step of ["from", "innerJoin", "where", "orderBy"]) chain[step] = () => chain;
+    return chain;
+  },
+});
+
+const jobWith = <Job>(data: Record<string, unknown>): Job =>
+  ({ id: "job_1", data, updateData: async () => undefined }) as unknown as Job;
+
+const englishAccount = { email: "host@seed.lombakita.local", language: "en" };
+
+type HandOverCase = {
+  name: string;
+  reads: unknown[][];
+  run: () => Promise<void>;
+  email: keyof typeof emailSpies;
+};
+
+const handOverCases: HandOverCase[] = [
+  {
+    name: "a removed trust",
+    reads: [[englishAccount]],
+    run: () => processHostTrustRemovedJob(jobWith({ userId: "u_1", reason: "Kontak palsu." })),
+    email: "sendHostTrustRemovedEmail",
+  },
+  {
+    name: "a granted checkmark",
+    reads: [
+      [{ displayName: "Kampus Uji", slug: "kampus-uji" }],
+      [{ id: "u_1", ...englishAccount }],
+    ],
+    run: () =>
+      processInstitutionTickNoticeJob(jobWith({ institutionId: "inst_1", kind: "tick_granted" })),
+    email: "sendInstitutionTickNoticeEmail",
+  },
+  {
+    name: "a raise to trusted organizer",
+    reads: [[englishAccount], []],
+    run: () => processRecruiterVerificationApprovedJob(jobWith({ userId: "u_1" })),
+    email: "sendRecruiterVerificationApprovedEmail",
+  },
+  {
+    name: "a rejected request",
+    reads: [[englishAccount]],
+    run: () =>
+      processRecruiterVerificationRejectedJob(
+        jobWith({ userId: "u_1", rejectionReason: "Buram.", resubmissionAllowed: true }),
+      ),
+    email: "sendRecruiterVerificationRejectedEmail",
+  },
+  {
+    name: "a claimed repost",
+    reads: [[englishAccount], [{ title: "Lomba Esai", takenDownReason: null }]],
+    run: () =>
+      processRepostNoticeJob(
+        jobWith({ recipientUserId: "u_1", competitionId: "comp_1", kind: "poster_claimed" }),
+      ),
+    email: "sendRepostNoticeEmail",
+  },
+];
+
+describe("each job about an institution or a repost", () => {
+  it.each(handOverCases)(
+    "hands the email English for $name, to an account in English",
+    async ({ reads, run, email }) => {
+      mockGetDb.mockReturnValue(databaseServing([...reads]));
+
+      await run();
+
+      expect(emailSpies[email]).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ language: "en" }),
+      );
+    },
+  );
 });

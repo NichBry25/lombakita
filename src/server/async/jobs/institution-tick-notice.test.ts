@@ -36,8 +36,8 @@ const WORKSPACE_ROW = {
 };
 
 const OWNER_ROWS = [
-  { id: "u_1", email: "satu@seed.lombakita.local", username: "satu" },
-  { id: "u_2", email: "dua@seed.lombakita.local", username: "dua" },
+  { id: "u_1", email: "satu@seed.lombakita.local", language: "id", username: "satu" },
+  { id: "u_2", email: "dua@seed.lombakita.local", language: "id", username: "dua" },
 ];
 
 // A select that serves one result per call, in call order. The job awaits the owner read after

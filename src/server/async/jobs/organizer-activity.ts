@@ -2,11 +2,11 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/async/jobs/organizer-activity");
 
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
-import { competitionCategories, competitions } from "@/server/db/schema";
-import type { AppLanguage } from "@/lib/language/app-languages";
+import { competitionCategories, competitions, users } from "@/server/db/schema";
+import { APP_LANGUAGES, type AppLanguage } from "@/lib/language/app-languages";
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type OrganizerActivityPayload } from "@/server/async/contracts";
 import { listInstitutionAdminUserIds } from "@/server/institution-members/member-service";
@@ -67,21 +67,34 @@ export const processOrganizerActivityJob = async (job: OrganizerActivityJob): Pr
     return;
   }
 
+  // In-app only, so no email query reads these people and their languages are read here.
+  const recipientRows = await db
+    .select({ userId: users.id, language: users.language })
+    .from(users)
+    .where(inArray(users.id, recipientIds));
+  const languageByUserId = new Map(recipientRows.map((row) => [row.userId, row.language]));
+
   const label = cabang.cabangCount >= 2 ? cabang.cabangTitle : cabang.competitionTitle;
+  const wordNotice = (language: AppLanguage) => ({
+    title: organizerActivityTitle(label, activityKind, count, language),
+    body: organizerActivityBody(cabang.competitionTitle, language),
+  });
+  const textsInEveryLanguage = APP_LANGUAGES.map(wordNotice);
   const since = new Date(epoch);
 
   for (const userId of recipientIds) {
-    const recipientLanguage: AppLanguage = "id";
-    const title = organizerActivityTitle(label, activityKind, count, recipientLanguage);
-    const body = organizerActivityBody(cabang.competitionTitle, recipientLanguage);
+    const recipientLanguage = languageByUserId.get(userId);
+    if (recipientLanguage === undefined) continue;
+
     const alreadyNotified = await hasInboxNoticeSince(db, {
       userId,
       type: NOTIFICATION_TYPES.organizerActivity,
-      title,
-      body,
+      texts: textsInEveryLanguage,
       since,
     });
     if (alreadyNotified) continue;
+
+    const { title, body } = wordNotice(recipientLanguage);
 
     await writeInboxNotificationSafely(
       db,

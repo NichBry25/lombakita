@@ -25,7 +25,7 @@ import {
   type RecruiterVerificationApprovedJob,
 } from "./recruiter-verification-approved";
 
-const USER_ROW = { email: "host@seed.lombakita.local" };
+const USER_ROW = { email: "host@seed.lombakita.local", language: "id" };
 const DRAFT_ROW = { title: "Lomba Esai", slug: "lomba-esai", institutionSlug: "budi" };
 
 const approvedJob = (): RecruiterVerificationApprovedJob =>

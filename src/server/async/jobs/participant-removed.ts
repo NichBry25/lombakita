@@ -5,7 +5,6 @@ assertServerOnly("server/async/jobs/participant-removed");
 import { eq } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { logger } from "@/lib/logger";
-import type { AppLanguage } from "@/lib/language/app-languages";
 import { getDb } from "@/server/db/client";
 import { competitionParticipantRemovals, competitions, users } from "@/server/db/schema";
 import { ASYNC_JOB_NAMES, type ParticipantRemovedPayload } from "@/server/async/contracts";
@@ -51,7 +50,7 @@ export const processParticipantRemovedJob = async (job: ParticipantRemovedJob): 
   }
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, removal.userId))
     .limit(1);
@@ -66,12 +65,11 @@ export const processParticipantRemovedJob = async (job: ParticipantRemovedJob): 
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
   const notice = buildParticipantRemovedNotice({
     competitionTitle: removal.competitionTitle,
     reason: removal.reason,
     includePaymentSentence,
-    language: recipientLanguage,
+    language: user.language,
   });
 
   await writeRegistrationLinkedInboxNotificationSafely(
@@ -92,7 +90,7 @@ export const processParticipantRemovedJob = async (job: ParticipantRemovedJob): 
       toEmail: user.email,
       recipientId: removal.userId,
       notice,
-      language: recipientLanguage,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

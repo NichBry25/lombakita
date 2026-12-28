@@ -18,7 +18,28 @@ vi.mock("@/config/env.server", () => ({ serverEnv }));
 vi.mock("@/config/env", () => ({ publicEnv: { appUrl: "https://lombakita.local" } }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
-vi.mock("@/server/db/client", () => ({ getDb: vi.fn() }));
+const { mockGetDb } = vi.hoisted(() => ({ mockGetDb: vi.fn() }));
+vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
+vi.mock("@/server/notifications/inbox-write", () => ({ writeInboxNotificationSafely: vi.fn() }));
+vi.mock("@/server/participants/participant-removal-notices", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/participants/participant-removal-notices")>();
+  return {
+    ...actual,
+    sendParticipantRemovalNoticeEmail: vi.fn(actual.sendParticipantRemovalNoticeEmail),
+  };
+});
+vi.mock("@/server/teams/team-close-notices", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/teams/team-close-notices")>();
+  return { ...actual, sendTeamCloseNoticeEmail: vi.fn(actual.sendTeamCloseNoticeEmail) };
+});
+vi.mock("@/server/teams/team-service", () => ({
+  getTeamForViewer: async () => ({
+    team: { status: "submitted" },
+    roster: [{}],
+    pendingInvitations: [],
+  }),
+}));
 vi.mock("resend", () => ({
   Resend: vi.fn().mockImplementation(() => ({
     emails: { send: sendEmailMock },
@@ -26,6 +47,11 @@ vi.mock("resend", () => ({
 }));
 
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { processTeamCancelledBelowMinimumJob } from "@/server/async/jobs/team-cancelled-below-minimum";
+import { processTeamCaptainChangedJob } from "@/server/async/jobs/team-captain-changed";
+import { processTeamCaptainOfferAnsweredJob } from "@/server/async/jobs/team-captain-offer-answered";
+import { processTeamCaptainOfferReceivedJob } from "@/server/async/jobs/team-captain-offer-received";
+import { processTeamJoinReminderJob } from "@/server/async/jobs/team-join-reminder";
 import { buildTeamCaptainChangedNotice } from "@/server/participants/participant-removal-core";
 import {
   sendParticipantRemovalNoticeEmail,
@@ -347,5 +373,107 @@ describe.each(["id", "en"] as const)("a captain notice in %s", (language) => {
     const { subject, text } = sentEmail();
     expect(subject).toBe(expected[language].emailSubject);
     expect(text).toBe(`${expected[language].body}\n\n${registrationsLines[language]}`);
+  });
+});
+
+// Each select() serves the next result, whichever way the query is chained.
+const databaseServing = (reads: unknown[][]) => ({
+  select: () => {
+    const rows = reads.shift() ?? [];
+    const chain: Record<string, unknown> = { limit: () => Promise.resolve(rows) };
+    for (const step of ["from", "innerJoin", "leftJoin", "where"]) chain[step] = () => chain;
+    return chain;
+  },
+});
+
+const jobWith = <Job>(data: Record<string, unknown>): Job => ({ id: "job_1", data }) as Job;
+
+const englishAccount = { email: "delivered@resend.dev", language: "en" };
+const offerRow = {
+  fromUserId: "u_1",
+  toUserId: "u_2",
+  teamName: "Biru",
+  competitionTitle: "Robot",
+};
+const HOUR_MS = 60 * 60 * 1000;
+
+type HandOverCase = {
+  name: string;
+  reads: () => unknown[][];
+  run: () => Promise<void>;
+  send: typeof sendTeamCloseNoticeEmail | typeof sendParticipantRemovalNoticeEmail;
+};
+
+const handOverCases: HandOverCase[] = [
+  {
+    name: "a team canceled below its minimum",
+    reads: () => [
+      [englishAccount],
+      [{ competitionTitle: "Robot", competitionSlug: "robot", institutionSlug: "kampus" }],
+    ],
+    run: () =>
+      processTeamCancelledBelowMinimumJob(
+        jobWith({ studentId: "u_1", teamId: "team_1", memberCount: 1, minTeamSize: 2 }),
+      ),
+    send: sendTeamCloseNoticeEmail,
+  },
+  {
+    name: "a new captain",
+    reads: () => [
+      [{ teamName: "Biru", competitionTitle: "Robot" }],
+      [englishAccount],
+      [{ name: "Citra" }],
+    ],
+    run: () =>
+      processTeamCaptainChangedJob(
+        jobWith({ teamId: "team_1", recipientUserId: "u_1", newCaptainUserId: "u_2" }),
+      ),
+    send: sendParticipantRemovalNoticeEmail,
+  },
+  {
+    name: "an answered captain offer",
+    reads: () => [[offerRow], [englishAccount], [{ name: "Sari" }]],
+    run: () =>
+      processTeamCaptainOfferAnsweredJob(jobWith({ offerId: "offer_1", answer: "accepted" })),
+    send: sendParticipantRemovalNoticeEmail,
+  },
+  {
+    name: "a received captain offer",
+    reads: () => [[offerRow], [englishAccount], [{ name: "Andi" }]],
+    run: () => processTeamCaptainOfferReceivedJob(jobWith({ offerId: "offer_1" })),
+    send: sendParticipantRemovalNoticeEmail,
+  },
+  {
+    name: "a join reminder",
+    reads: () => [
+      [
+        {
+          captainId: "u_1",
+          captainEmail: "delivered@resend.dev",
+          captainLanguage: "en",
+          competitionTitle: "Robot",
+          competitionSlug: "robot",
+          institutionSlug: "kampus",
+          minTeamSize: 3,
+          registrationEndAt: new Date(Date.now() + HOUR_MS),
+          competitionStatus: "published",
+          cancelledAt: null,
+          deletedAt: null,
+          queuedCloseIsCurrent: true,
+        },
+      ],
+    ],
+    run: () => processTeamJoinReminderJob(jobWith({ teamId: "team_1", markedClose: "2027-01-01" })),
+    send: sendTeamCloseNoticeEmail,
+  },
+];
+
+describe("each job about a team, for an account in English", () => {
+  it.each(handOverCases)("hands the email English for $name", async ({ reads, run, send }) => {
+    mockGetDb.mockReturnValue(databaseServing(reads()));
+
+    await run();
+
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ language: "en" }));
   });
 });

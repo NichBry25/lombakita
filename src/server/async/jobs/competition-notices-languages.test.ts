@@ -597,7 +597,7 @@ const stageReads = (reads: unknown[][]): void => {
 
 const jobWith = <Job>(data: Record<string, unknown>): Job => ({ id: "job_1", data }) as Job;
 
-const person = { userId: "u_1", email: "peserta@seed.lombakita.local" };
+const person = { userId: "u_1", email: "peserta@seed.lombakita.local", language: "id" };
 const emailTo = { toEmail: person.email, recipientId: person.userId };
 
 type JobCase = {
@@ -741,7 +741,7 @@ const jobCases: JobCase[] = [
         }),
       ),
     reads: [
-      [{ email: person.email }],
+      [{ email: person.email, language: "id" }],
       [{ title: "Robot", slug: "robot", channel: "repost", institutionSlug: "kampus" }],
       [],
     ],
@@ -775,6 +775,7 @@ const jobCases: JobCase[] = [
       [
         {
           email: person.email,
+          language: "id",
           competitionTitle: "Robot",
           competitionSlug: "robot",
           institutionSlug: "kampus",
@@ -814,4 +815,28 @@ describe("the jobs word their notices in Indonesian", () => {
       expect(emailSpies[email].mock.calls[0]![0]).toEqual({ ...sent, language: "id" });
     },
   );
+});
+
+// The same reads, for an account that has English saved.
+const inEnglish = (reads: unknown[][]): unknown[][] =>
+  reads.map((rows) =>
+    rows.map((row) => {
+      const columns = row as Record<string, unknown>;
+      return "language" in columns ? { ...columns, language: "en" } : columns;
+    }),
+  );
+
+describe("the jobs hand the saved language to the email", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it.each(jobCases)("for $name, to an account in English", async ({ run, reads, email }) => {
+    stageReads(inEnglish(reads));
+    mockPayerIds.mockResolvedValue(new Set<string>());
+
+    await run();
+
+    expect(emailSpies[email]).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ language: "en" }),
+    );
+  });
 });

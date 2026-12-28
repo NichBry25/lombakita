@@ -13,7 +13,6 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
-import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { ASYNC_JOB_NAMES, type SubmissionReceivedPayload } from "@/server/async/contracts";
@@ -53,7 +52,11 @@ export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): 
   const db = getDb();
 
   const [[recipient], [competition], [registration]] = await Promise.all([
-    db.select({ email: users.email }).from(users).where(eq(users.id, recipientUserId)).limit(1),
+    db
+      .select({ email: users.email, language: users.language })
+      .from(users)
+      .where(eq(users.id, recipientUserId))
+      .limit(1),
     db
       .select({ title: competitions.title })
       .from(competitions)
@@ -86,8 +89,7 @@ export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): 
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
-  const words = wordsIn(REGISTRATION_NOTICE_WORDS, recipientLanguage).inbox.submissionReceived;
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, recipient.language).inbox.submissionReceived;
   let body = words.individualBody(fileName, competition.title);
 
   if (registration.registrationType === "team" && registration.teamId) {
@@ -133,7 +135,7 @@ export const processSubmissionReceivedJob = async (job: SubmissionReceivedJob): 
       recipientId: recipientUserId,
       competitionTitle: competition.title,
       body,
-      language: recipientLanguage,
+      language: recipient.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

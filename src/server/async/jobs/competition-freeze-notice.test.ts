@@ -39,8 +39,8 @@ const COMPETITION_ROW = {
 };
 
 const RECIPIENTS = [
-  { userId: "u_1", email: "satu@seed.lombakita.local" },
-  { userId: "u_2", email: "dua@seed.lombakita.local" },
+  { userId: "u_1", email: "satu@seed.lombakita.local", language: "id" },
+  { userId: "u_2", email: "dua@seed.lombakita.local", language: "id" },
 ];
 
 // A select that serves one result per call, in call order. The job awaits the competition read at

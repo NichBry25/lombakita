@@ -79,7 +79,11 @@ export const processCompetitionCategoryCancelledJob = async (
   }
 
   const recipients = await db
-    .select({ userId: competitionRegistrations.studentId, email: users.email })
+    .select({
+      userId: competitionRegistrations.studentId,
+      email: users.email,
+      language: users.language,
+    })
     .from(competitionRegistrations)
     .innerJoin(users, eq(users.id, competitionRegistrations.studentId))
     .where(
@@ -106,9 +110,8 @@ export const processCompetitionCategoryCancelledJob = async (
   const payerIds = await loadCompetitionPaymentGroupUserIds(competitionId, db, categoryId);
 
   for (const recipient of recipients) {
-    const recipientLanguage: AppLanguage = "id";
     const isPayer = payerIds.has(recipient.userId);
-    const notice = wordCabangCancelledNotice(cabang, isPayer, recipientLanguage);
+    const notice = wordCabangCancelledNotice(cabang, isPayer, recipient.language);
 
     await writeInboxNotificationSafely(
       db,
@@ -132,7 +135,7 @@ export const processCompetitionCategoryCancelledJob = async (
           institutionSlug: cabang.institutionSlug,
           competitionSlug: cabang.competitionSlug,
         },
-        language: recipientLanguage,
+        language: recipient.language,
       });
     } catch (error) {
       logger.warn("notification.failed", {

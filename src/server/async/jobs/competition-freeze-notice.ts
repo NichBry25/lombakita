@@ -38,7 +38,7 @@ export type CompetitionFreezeNoticeJob = Job<
   typeof ASYNC_JOB_NAMES.competitionFreezeNotice
 >;
 
-type Recipient = { userId: string; email: string };
+type Recipient = { userId: string; email: string; language: AppLanguage };
 type Notice = { title: string; body: string };
 type SkipReason = "competition_not_found" | "no_recipients" | "guideline_unknown";
 
@@ -176,7 +176,7 @@ const readCompetitionForNotice = async (db: Database, competitionId: string) => 
 
 const readOrganizerRecipients = async (db: Database, institutionId: string): Promise<Recipient[]> =>
   db
-    .select({ userId: users.id, email: users.email })
+    .select({ userId: users.id, email: users.email, language: users.language })
     .from(institutionMemberships)
     .innerJoin(users, eq(users.id, institutionMemberships.userId))
     .where(
@@ -194,7 +194,7 @@ const readParticipantRecipients = async (
   competitionId: string,
 ): Promise<Recipient[]> => {
   const registrants = await db
-    .select({ userId: users.id, email: users.email })
+    .select({ userId: users.id, email: users.email, language: users.language })
     .from(competitionRegistrations)
     .innerJoin(users, eq(users.id, competitionRegistrations.studentId))
     .where(
@@ -205,7 +205,7 @@ const readParticipantRecipients = async (
     );
 
   const teammates = await db
-    .select({ userId: users.id, email: users.email })
+    .select({ userId: users.id, email: users.email, language: users.language })
     .from(teamMemberships)
     .innerJoin(teams, eq(teams.id, teamMemberships.teamId))
     .innerJoin(users, eq(users.id, teamMemberships.userId))
@@ -362,11 +362,10 @@ export const processCompetitionFreezeNoticeJob = async (
     : new Map<string, Date>();
 
   for (const recipient of recipients) {
-    const recipientLanguage: AppLanguage = "id";
-    const notice = writeNotice(recipientLanguage);
+    const notice = writeNotice(recipient.language);
     const newDeadline = deadlineByPayer.get(recipient.userId);
     const body = newDeadline
-      ? `${notice.body} ${wordPaymentDeadlineSentence(newDeadline, recipientLanguage)}`
+      ? `${notice.body} ${wordPaymentDeadlineSentence(newDeadline, recipient.language)}`
       : notice.body;
 
     await writeInboxNotificationSafely(
@@ -389,7 +388,7 @@ export const processCompetitionFreezeNoticeJob = async (
         audience,
         institutionSlug: competition.institutionSlug,
         competitionSlug: competition.slug,
-        language: recipientLanguage,
+        language: recipient.language,
       });
     } catch (error) {
       logger.warn("notification.failed", {

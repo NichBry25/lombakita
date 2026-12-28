@@ -128,6 +128,7 @@ export const processCompetitionCancelledJob = async (
       userId: competitionRegistrations.studentId,
       registrationId: competitionRegistrations.id,
       email: users.email,
+      language: users.language,
       registrationCancellationReason: competitionRegistrations.cancellationReason,
     })
     .from(competitionRegistrations)
@@ -157,7 +158,6 @@ export const processCompetitionCancelledJob = async (
   const payerIds = await loadCompetitionPaymentGroupUserIds(competitionId, db);
 
   for (const recipient of recipients) {
-    const recipientLanguage: AppLanguage = "id";
     const isPayer = payerIds.has(recipient.userId);
     const cancelledForInsufficientParticipants =
       competition.cancellationReason === INSUFFICIENT_PARTICIPANTS_REASON ||
@@ -166,7 +166,7 @@ export const processCompetitionCancelledJob = async (
       ? getCompetitionCancellationReasonLabel(
           INSUFFICIENT_PARTICIPANTS_REASON,
           undefined,
-          recipientLanguage,
+          recipient.language,
         )
       : null;
     const publicCompetition =
@@ -177,8 +177,8 @@ export const processCompetitionCancelledJob = async (
           }
         : undefined;
     const body = cancelledForFraud
-      ? wordFraudCancelledNoticeBody(competition.title, isPayer, recipientLanguage)
-      : wordCancelledNoticeBody(competition.title, cancellationReason, isPayer, recipientLanguage);
+      ? wordFraudCancelledNoticeBody(competition.title, isPayer, recipient.language)
+      : wordCancelledNoticeBody(competition.title, cancellationReason, isPayer, recipient.language);
 
     // In-app notification row written FIRST (isolated/swallowed), so it lands regardless of the
     // stub email outcome.
@@ -187,7 +187,7 @@ export const processCompetitionCancelledJob = async (
       {
         userId: recipient.userId,
         type: NOTIFICATION_TYPES.competitionCancelled,
-        title: wordsIn(COMPETITION_NOTICE_WORDS, recipientLanguage).canceled.title,
+        title: wordsIn(COMPETITION_NOTICE_WORDS, recipient.language).canceled.title,
         body,
         registrationLink: { kind: "registration", registrationId: recipient.registrationId },
       },
@@ -204,7 +204,7 @@ export const processCompetitionCancelledJob = async (
         transferRefundNotice: isPayer,
         publicCompetition,
         cancelledForFraud,
-        language: recipientLanguage,
+        language: recipient.language,
       });
     } catch (error) {
       logger.warn("notification.failed", {

@@ -159,12 +159,10 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
     return;
   }
 
-  const recipientRows = await db
-    .select({ id: users.id, email: users.email })
+  const recipients = await db
+    .select({ id: users.id, email: users.email, language: users.language })
     .from(users)
     .where(inArray(users.id, recipientIds));
-  const recipientLanguage: AppLanguage = "id";
-  const recipients = recipientRows.map((row) => ({ ...row, language: recipientLanguage }));
 
   const linksByRecipient = await readGroupLinksByRecipient(job.data, recipientIds, db);
   const teamMayRegisterAgain =

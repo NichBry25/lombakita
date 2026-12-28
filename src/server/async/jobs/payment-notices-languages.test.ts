@@ -392,10 +392,10 @@ describe("the notice of a canceled fee change", () => {
   });
 });
 
-const dbOfRecipients = () => ({
+const dbOfRecipients = (language: AppLanguage) => ({
   select: () => ({
     from: () => ({
-      where: async () => [{ id: "user_1", email: "a@example.test" }],
+      where: async () => [{ id: "user_1", email: "a@example.test", language }],
     }),
   }),
 });
@@ -403,7 +403,7 @@ const dbOfRecipients = () => ({
 describe("the language a payment job names", () => {
   it("is the same for the inbox row and the email of a new proof", async () => {
     mockRecipientIds.mockResolvedValue(["user_1"]);
-    mockGetDb.mockReturnValue(dbOfRecipients());
+    mockGetDb.mockReturnValue(dbOfRecipients("id"));
 
     await processPaymentProofSubmittedJob({
       id: "job_sub",
@@ -425,7 +425,7 @@ describe("the language a payment job names", () => {
 
   it("is the same for the inbox row and the email of an outcome", async () => {
     mockRecipientIds.mockResolvedValue(["user_1"]);
-    mockGetDb.mockReturnValue(dbOfRecipients());
+    mockGetDb.mockReturnValue(dbOfRecipients("id"));
 
     await processPaymentOutcomeJob({
       id: "job_out",
@@ -435,6 +435,41 @@ describe("the language a payment job names", () => {
     expect(mockWriteLinkedInbox.mock.calls[0]![1]).toMatchObject({ title: voidedTitles.id });
     expect(emailSpies.sendPaymentOutcomeEmail).toHaveBeenCalledWith(
       expect.objectContaining({ amount: "Rp\u00a0150.000", language: "id" }),
+    );
+  });
+});
+
+describe("a payment job for an account in English", () => {
+  it("hands the email of a new proof English", async () => {
+    mockRecipientIds.mockResolvedValue(["user_1"]);
+    mockGetDb.mockReturnValue(dbOfRecipients("en"));
+
+    await processPaymentProofSubmittedJob({
+      id: "job_sub",
+      data: {
+        competitionTitle: "Robot",
+        senderDisplayName: "Sari",
+        owedAmount: 150_000,
+        currency: "IDR",
+      },
+    } as unknown as PaymentProofSubmittedJob);
+
+    expect(emailSpies.sendPaymentProofSubmittedEmail).toHaveBeenLastCalledWith(
+      expect.objectContaining({ amount: "Rp\u00a0150,000", language: "en" }),
+    );
+  });
+
+  it("hands the email of an outcome English", async () => {
+    mockRecipientIds.mockResolvedValue(["user_1"]);
+    mockGetDb.mockReturnValue(dbOfRecipients("en"));
+
+    await processPaymentOutcomeJob({
+      id: "job_out",
+      data: outcomeData({ outcome: "voided" }),
+    } as unknown as PaymentOutcomeJob);
+
+    expect(emailSpies.sendPaymentOutcomeEmail).toHaveBeenLastCalledWith(
+      expect.objectContaining({ amount: "Rp\u00a0150,000", language: "en" }),
     );
   });
 });

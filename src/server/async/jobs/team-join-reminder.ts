@@ -4,7 +4,6 @@ assertServerOnly("server/async/jobs/team-join-reminder");
 
 import { eq, sql } from "drizzle-orm";
 import type { Job } from "bullmq";
-import type { AppLanguage } from "@/lib/language/app-languages";
 import { logger } from "@/lib/logger";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions, institutions, teams, users } from "@/server/db/schema";
@@ -41,6 +40,7 @@ const loadReminderRecipient = async (teamId: string, markedClose: string, db: Da
     .select({
       captainId: teams.captainId,
       captainEmail: users.email,
+      captainLanguage: users.language,
       competitionTitle: competitions.title,
       competitionSlug: competitions.slug,
       institutionSlug: institutions.slug,
@@ -147,13 +147,12 @@ export const processTeamJoinReminderJob = async (job: TeamJoinReminderJob): Prom
     return;
   }
 
-  const recipientLanguage: AppLanguage = "id";
   const notice = buildTeamJoinReminderNotice({
     competitionTitle: recipient.competitionTitle,
     closesAt: recipient.registrationEndAt,
     pendingInvitees,
     shortfall,
-    language: recipientLanguage,
+    language: recipient.captainLanguage,
   });
 
   await writeInboxNotificationSafely(
@@ -174,7 +173,7 @@ export const processTeamJoinReminderJob = async (job: TeamJoinReminderJob): Prom
       recipientId: recipient.captainId,
       notice,
       teamPagePath: buildTeamPagePath(recipient.institutionSlug, recipient.competitionSlug),
-      language: recipientLanguage,
+      language: recipient.captainLanguage,
     });
   } catch (error) {
     logger.error("notification.failed", {

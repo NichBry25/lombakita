@@ -12,7 +12,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
-import type { AppLanguage } from "@/lib/language/app-languages";
+import { APP_LANGUAGES, type AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
 import { GROUP_LINKS_FIELD } from "@/lib/competitions/group-links";
@@ -94,7 +94,11 @@ export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Pr
   }
 
   const recipients = await db
-    .select({ userId: competitionRegistrations.studentId, email: users.email })
+    .select({
+      userId: competitionRegistrations.studentId,
+      email: users.email,
+      language: users.language,
+    })
     .from(competitionRegistrations)
     .innerJoin(users, eq(users.id, competitionRegistrations.studentId))
     .where(
@@ -121,23 +125,24 @@ export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Pr
     const shownFields = await fieldsShownTo(changedFields ?? [], recipient.userId, categoryId, db);
     if (shownFields === null) continue;
 
-    const recipientLanguage: AppLanguage = "id";
-    const { title } = wordsIn(COMPETITION_NOTICE_WORDS, recipientLanguage).edited;
-    const categories = summarizeChangeCategories(shownFields, recipientLanguage);
-    const body = buildCabangEditNoticeBody({
-      competitionTitle: facts.title,
-      cabangTitle: facts.cabangCount >= 2 ? facts.cabangTitle : null,
-      changedFields: shownFields,
-      language: recipientLanguage,
+    const wordNotice = (language: AppLanguage) => ({
+      title: wordsIn(COMPETITION_NOTICE_WORDS, language).edited.title,
+      body: buildCabangEditNoticeBody({
+        competitionTitle: facts.title,
+        cabangTitle: facts.cabangCount >= 2 ? facts.cabangTitle : null,
+        changedFields: shownFields,
+        language,
+      }),
     });
     const alreadyNotified = await hasInboxNoticeSince(db, {
       userId: recipient.userId,
       type: NOTIFICATION_TYPES.competitionEdited,
-      title,
-      body,
+      texts: APP_LANGUAGES.map(wordNotice),
       since,
     });
     if (alreadyNotified) continue;
+
+    const { title, body } = wordNotice(recipient.language);
 
     // In-app notification row written FIRST (isolated/swallowed), so it lands regardless of the
     // email outcome.
@@ -153,8 +158,8 @@ export const processCompetitionEditedJob = async (job: CompetitionEditedJob): Pr
         toEmail: recipient.email,
         recipientId: recipient.userId,
         competitionTitle: facts.title,
-        changeCategories: categories,
-        language: recipientLanguage,
+        changeCategories: summarizeChangeCategories(shownFields, recipient.language),
+        language: recipient.language,
       });
     } catch (error) {
       logger.warn("notification.failed", {

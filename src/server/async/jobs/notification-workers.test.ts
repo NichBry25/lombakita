@@ -125,7 +125,7 @@ const makeResultJob = (overrides: Partial<ResultPublishedJob["data"]> = {}): Res
     },
   }) as unknown as ResultPublishedJob;
 
-const USER_ROW = { email: "user@test.com", displayName: "Andi" };
+const USER_ROW = { email: "user@test.com", language: "id", displayName: "Andi" };
 const COMP_ROW = { title: "Hackathon 2026" };
 const REG_ROW = { registeredAt: new Date("2026-01-01T00:00:00.000Z") };
 const INDIVIDUAL_ENTRY_REG_ROW = { registrationType: "individual", teamId: null };
@@ -136,6 +136,7 @@ const RESULT_ROW = { id: "res_1" };
 const RECIPIENT_ROW = {
   userId: "stud_1",
   email: "user@test.com",
+  language: "id",
   displayName: "Andi",
 };
 
@@ -361,8 +362,8 @@ describe("processResultPublishedJob", () => {
   });
 
   it("partial-failure: some recipients fail → logs but does not re-throw", async () => {
-    const recipient1 = { userId: "u_1", email: "a@test.com", displayName: "A" };
-    const recipient2 = { userId: "u_2", email: "b@test.com", displayName: "B" };
+    const recipient1 = { userId: "u_1", email: "a@test.com", language: "id", displayName: "A" };
+    const recipient2 = { userId: "u_2", email: "b@test.com", language: "id", displayName: "B" };
 
     // Build a mock that returns two team recipients from the loadRecipients query.
     // Query sequence: competition → result status check → recipients list (team path)
