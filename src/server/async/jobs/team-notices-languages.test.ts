@@ -87,7 +87,7 @@ const canceledFor = (memberCount: number, minTeamSize: number) => (language: App
 
 const reminderTitles = {
   id: "Pendaftaran Robot ditutup dalam 24 jam",
-  en: "Registration for Robot closes in 24 hours",
+  en: "Registration for Robot closes within 24 hours",
 };
 const closeSentences = {
   id: "Pendaftaran ditutup pada 15 Desember 2026 pukul 23.59 WIB.",

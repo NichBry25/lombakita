@@ -118,7 +118,7 @@ export const TEAM_NOTICE_WORDS: WordsByLanguage<TeamNoticeWords> = {
   en: {
     joinReminder: {
       title: (competitionTitle, hoursLeft) =>
-        `Registration for ${competitionTitle} closes in ${hoursLeft === 1 ? "1 hour" : `${hoursLeft} hours`}`,
+        `Registration for ${competitionTitle} closes within ${hoursLeft === 1 ? "1 hour" : `${hoursLeft} hours`}`,
       closeSentence: (closesAt) => `Registration closes on ${closesAt} WIB.`,
       pendingSentence: (inviteeNames) =>
         inviteeNames.length === 1
