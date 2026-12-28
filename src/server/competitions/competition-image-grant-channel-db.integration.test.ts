@@ -1,8 +1,7 @@
 // @vitest-environment node
 
-// The poster's upload address for a picture, asked for a repost of another channel. The reposts and
-// the claim are made through the production routes, and every test runs in a transaction that is
-// rolled back.
+// The poster's upload addresses, asked for a repost of another channel. The reposts and the claim
+// are made through the production routes, and every test runs in a transaction that is rolled back.
 
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/server/db/client";
@@ -79,6 +78,8 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
 
 import { POST as posterImageUploadRoute } from "@/app/api/v1/reposts/[competitionId]/image-upload-url/route";
 import { POST as posterAttachImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/route";
+import { POST as posterGuidebookUploadRoute } from "@/app/api/v1/reposts/[competitionId]/guidebook-upload-url/route";
+import { POST as posterReadingDocumentUploadRoute } from "@/app/api/v1/reposts/[competitionId]/reading-document-upload-url/route";
 import { competitionImageKeyPrefix } from "@/server/competitions/competition-image-service";
 import {
   actAs,
@@ -153,4 +154,26 @@ describe.skipIf(skipWithoutDatabase)("the poster's upload address for a staff re
       expect(grant).toEqual(attached);
       expect(routeState.signedKeys).toEqual([]);
     }));
+});
+
+describe.skipIf(skipWithoutDatabase)("an account without edit right on a staff repost", () => {
+  it.each([
+    ["picture", posterImageUploadRoute, "image/png"],
+    ["guidebook", posterGuidebookUploadRoute, "application/pdf"],
+    ["reading document", posterReadingDocumentUploadRoute, "application/pdf"],
+  ])("reads it as not found at the %s upload address", async (_kind, uploadRoute, mimeType) =>
+    inRollback(async (tx) => {
+      const competitionId = await createStaffRepostDraft(tx, repostFields());
+      const stranger = await seedOrganizer(tx, "Himpunan Lain");
+      actAs(stranger.userId, "candidate");
+      const file = { mimeType, sizeBytes: 2000 };
+
+      const grant = await reply(
+        await uploadRoute(jsonRequest("POST", file), paramsOf(competitionId)),
+      );
+
+      expect(grant).toEqual(NOT_FOUND);
+      expect(routeState.signedKeys).toEqual([]);
+    }),
+  );
 });

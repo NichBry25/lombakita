@@ -202,8 +202,9 @@ const assertMayUploadTo = async (
   }
   const repost = await loadRepost(db, competitionId);
   if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
-  await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
+  // Before the edit check, so another channel reads as not found whatever the account's edit right.
   await assertActorFamilyMayReadRepost(actor, repost, db);
+  await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
   if (actor.kind === "poster") await assertImagesNotLockedByContactRemoval(db, competitionId);
   assertRepostNotTakenDown(repost);
 };
