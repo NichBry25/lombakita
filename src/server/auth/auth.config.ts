@@ -2,7 +2,7 @@ import { DrizzleAdapter } from "@auth/drizzle-adapter";
 import * as Sentry from "@sentry/nextjs";
 import { eq } from "drizzle-orm";
 import type { NextAuthOptions, Session } from "next-auth";
-import type { Adapter } from "next-auth/adapters";
+import type { Adapter, AdapterAccount } from "next-auth/adapters";
 import CredentialsProvider from "next-auth/providers/credentials";
 import GoogleProvider from "next-auth/providers/google";
 import { assertRuntimeEnv, serverEnv } from "@/config/env.server";
@@ -51,13 +51,24 @@ export const isGoogleAuthConfigured = Boolean(
 
 export const isAuthPersistenceConfigured = Boolean(serverEnv.databaseUrl);
 
+// The provider hands a link its access, refresh and id tokens. Nothing reads them, so a link stores
+// the identity alone.
+const storingAccountIdentityOnly = (adapter: Adapter): Adapter => ({
+  ...adapter,
+  linkAccount: async ({ type, provider, providerAccountId, userId }: AdapterAccount) => {
+    await adapter.linkAccount!({ type, provider, providerAccountId, userId });
+  },
+});
+
 const authAdapter: Adapter | undefined = isAuthPersistenceConfigured
-  ? (DrizzleAdapter(getDb(), {
-      usersTable: users,
-      accountsTable: accounts,
-      sessionsTable: sessions,
-      verificationTokensTable: verificationTokens,
-    }) as Adapter)
+  ? storingAccountIdentityOnly(
+      DrizzleAdapter(getDb(), {
+        usersTable: users,
+        accountsTable: accounts,
+        sessionsTable: sessions,
+        verificationTokensTable: verificationTokens,
+      }) as Adapter,
+    )
   : undefined;
 
 // Persistent session cookie behaviour.

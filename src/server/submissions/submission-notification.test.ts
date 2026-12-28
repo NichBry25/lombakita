@@ -10,7 +10,11 @@ const {
   mockHeadObject,
   mockReadObjectHead,
   enqueueSubmissionReceived,
+  mockAfter,
+  mockWarn,
 } = vi.hoisted(() => ({
+  mockAfter: vi.fn<(task: () => unknown) => void>(),
+  mockWarn: vi.fn(),
   mockGetDb: vi.fn(),
   mockIsR2Available: vi.fn(),
   mockHeadObject: vi.fn(),
@@ -36,7 +40,11 @@ vi.mock("@/server/competitions/competition-access", async () => {
     assertCompetitionNotFrozen: vi.fn().mockResolvedValue(undefined),
   };
 });
-vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), info: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/logger", () => ({ logger: { warn: mockWarn, info: vi.fn(), error: vi.fn() } }));
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  after: mockAfter,
+}));
 vi.mock("@/server/async/enqueue", () => ({ enqueueSubmissionReceived }));
 vi.mock("@/server/notifications/organizer-activity-batch", () => ({
   recordOrganizerActivityQuietly: vi.fn(async () => undefined),
@@ -179,6 +187,36 @@ describe("createOrReplaceSubmission — submission.received enqueue", () => {
         version: 2,
       }),
     );
+  });
+
+  it("waits for every notice of a team when one fails, and logs each failure", async () => {
+    let releaseLastSend!: () => void;
+    const lastSend = new Promise<void>((resolve) => (releaseLastSend = resolve));
+    enqueueSubmissionReceived
+      .mockRejectedValueOnce(new Error("first_failed"))
+      .mockRejectedValueOnce(new Error("second_failed"))
+      .mockReturnValueOnce(lastSend);
+    const activeMembers = [{ userId: "stud_1" }, { userId: "mate_2" }, { userId: "mate_3" }];
+    const db = makeDb([[teamRegistrationRow], [{ id: "membership_1" }], [], activeMembers], {
+      insertReturn: [submissionRow],
+    });
+    mockGetDb.mockReturnValue(db);
+
+    await createOrReplaceSubmission("comp_1", "reg_1", "stud_1", metadata, db as never, NOW);
+    let settled = false;
+    const handedOver = Promise.resolve(mockAfter.mock.calls[0]![0]()).then(() => {
+      settled = true;
+    });
+    await settleFireAndForget();
+    const settledWhileOneWasPending = settled;
+    releaseLastSend();
+    await handedOver;
+
+    expect(settledWhileOneWasPending).toBe(false);
+    expect(mockWarn.mock.calls).toEqual([
+      ["submission.received.enqueue_failed", { registrationId: "reg_1", error: "first_failed" }],
+      ["submission.received.enqueue_failed", { registrationId: "reg_1", error: "second_failed" }],
+    ]);
   });
 
   it("returns the recorded submission even when enqueue throws (fire-and-forget)", async () => {

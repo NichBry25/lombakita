@@ -4,6 +4,7 @@ import {
   toAccessDeniedResponse,
 } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
+import { assertCaptainOfferRequestAllowed } from "@/server/teams/captain-offer-rate-limit";
 import { TeamError, toTeamErrorResponse } from "@/server/teams/team-core";
 import { toCaptainOfferError } from "@/server/teams/team-captain-offer-core";
 import {
@@ -47,6 +48,8 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
   try {
     const session = await requireSessionRole(["candidate"]);
     assertSessionMatchesExpectedUser(request, session);
+    const limited = await assertCaptainOfferRequestAllowed(session.user.id);
+    if (limited) return limited;
     const { teamId } = await context.params;
     const target = await parseOfferTarget(request);
 

@@ -53,6 +53,7 @@ import {
   enqueueCompetitionFreezeNotice,
   enqueueCompetitionSearchSync,
 } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { FRAUD_CANCELLATION_REASON } from "@/lib/competitions/competition-participation";
 import { logger } from "@/lib/logger";
 
@@ -67,23 +68,27 @@ const dispatchFreezeEffects = (
   competitionId: string,
   notices: CompetitionFreezeNoticePayload[],
 ): void => {
-  enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action: "upsert",
-      error: errorMessageOf(error),
-    });
-  });
-
-  for (const notice of notices) {
-    enqueueCompetitionFreezeNotice(notice).catch((error) => {
-      logger.warn("competition.freeze-notice.enqueue-failed", {
+  finishAfterResponse(
+    enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
+      logger.error("competition.search-sync.enqueue-failed", {
         competitionId,
-        kind: notice.kind,
-        audience: notice.audience,
+        action: "upsert",
         error: errorMessageOf(error),
       });
-    });
+    }),
+  );
+
+  for (const notice of notices) {
+    finishAfterResponse(
+      enqueueCompetitionFreezeNotice(notice).catch((error) => {
+        logger.warn("competition.freeze-notice.enqueue-failed", {
+          competitionId,
+          kind: notice.kind,
+          audience: notice.audience,
+          error: errorMessageOf(error),
+        });
+      }),
+    );
   }
 };
 
@@ -465,13 +470,15 @@ export const showCompetitionAgain = async (
 
   if (!shownRow) throw await refusalForCompetitionNotShownAgain(db, competitionId);
 
-  enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action: "upsert",
-      error: errorMessageOf(error),
-    });
-  });
+  finishAfterResponse(
+    enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
+      logger.error("competition.search-sync.enqueue-failed", {
+        competitionId,
+        action: "upsert",
+        error: errorMessageOf(error),
+      });
+    }),
+  );
 
   return { competitionId };
 };
@@ -641,12 +648,14 @@ const dispatchFraudCancellationEffects = (
     },
   ]);
 
-  enqueueCompetitionCancelled({ competitionId, epoch: notice.epoch }).catch((error) => {
-    logger.warn("competition.cancelled.enqueue-failed", {
-      competitionId,
-      error: errorMessageOf(error),
-    });
-  });
+  finishAfterResponse(
+    enqueueCompetitionCancelled({ competitionId, epoch: notice.epoch }).catch((error) => {
+      logger.warn("competition.cancelled.enqueue-failed", {
+        competitionId,
+        error: errorMessageOf(error),
+      });
+    }),
+  );
 
   for (const frozen of frozenCompetitions) {
     dispatchFreezeEffects(frozen.id, [
