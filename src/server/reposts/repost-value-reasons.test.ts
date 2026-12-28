@@ -573,9 +573,11 @@ const CASES: Case[] = [
   },
   {
     reason: "guidebook_name_link",
-    provoke: input({
-      guidebooks: [{ name: "kampus.ac.id/panduan", url: "https://lomba.example/p" }],
-    }),
+    provoke: () => {
+      const guidebooks = [{ name: "kampus.ac.id/panduan", url: "https://lomba.example/p" }];
+      const value = parseRepostInput({ guidebooks });
+      return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
+    },
     field: "guidebooks.0.name",
     message: "Nama buku panduan tidak boleh berisi tautan.",
   },

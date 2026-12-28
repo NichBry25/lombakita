@@ -10,6 +10,7 @@ import {
 import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import {
   holdsLinkOrPhoneNumber,
+  isRefusedGuidebookName,
   withoutLinksAndPhoneNumbers,
 } from "@/lib/reposts/repost-prize-text";
 import { CompetitionError } from "@/server/competitions/competition-core";
@@ -25,7 +26,6 @@ import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fiel
 import {
   cutToNameLength,
   guidebookIdentityOf,
-  isRefusedGuidebookName,
   readRepostGuidebooks,
   type RepostGuidebookInput,
 } from "@/server/reposts/repost-guidebook-list";

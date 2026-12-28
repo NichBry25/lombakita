@@ -331,6 +331,25 @@ describe("what each action posts", () => {
     expect(posts()).toHaveLength(0);
   });
 
+  it("a refused guidebook name stops the decision of staff", async () => {
+    await showQueue(FULL_QUEUE);
+
+    fireEvent.click(
+      within(cardOf("Lomba Kontak Uji")).getByRole("button", { name: "Hapus kontak" }),
+    );
+    const dialog = screen.getByRole("dialog");
+    const name = within(dialog).getByLabelText("Nama buku panduan 1");
+    fireEvent.change(name, { target: { value: "Unduh di kampus.ac.id" } });
+    typeNote(dialog, NOTE_TYPED);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Hapus kontak" }));
+
+    expect(
+      await within(dialog).findByText("Nama buku panduan tidak boleh berisi tautan."),
+    ).toBeTruthy();
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(posts()).toHaveLength(0);
+  });
+
   it("posts Hapus kontak with the images and the descriptions staff changed", async () => {
     await showQueue(FULL_QUEUE);
 

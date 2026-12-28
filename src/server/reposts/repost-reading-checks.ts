@@ -402,16 +402,14 @@ const REPOST_CABANG_LEFT_OUT: Partial<Record<ReadingCheckField, Partial<RepostCa
   registration_link: { registrationUrl: null },
 };
 
+// A qr_only line on the sign-up link is not judged here: withoutSettledQrChecks settles it once it
+// is known which link each cabang keeps.
 const repostHoldsValue =
   (proposal: RepostProposal) =>
   (field: ReadingCheckField, cabangIndex: number | null): boolean => {
     const categories = proposal.categories ?? [];
     const concerned =
       cabangIndex === null ? categories : categories.slice(cabangIndex, cabangIndex + 1);
-    // A line on a link that holds for several cabang stays while one of them has no printed link.
-    if (field === "registration_link") {
-      return concerned.length > 0 && concerned.every((one) => one.registrationUrl);
-    }
     if (field === "guidebook_link") {
       return (proposal.guidebooks ?? []).some((guidebook) => guidebook.url !== null);
     }

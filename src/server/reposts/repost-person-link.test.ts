@@ -19,6 +19,7 @@ const PERSON_ADDRESSES = [
   "https://api.whatsapp.com/send?phone=6281234567890",
   "https://api.whatsapp.com/send/?phone=6281234567890",
   "https://web.whatsapp.com/send?phone=6281234567890",
+  "https://wa.me/c/6281234567890",
 ];
 
 const OTHER_ADDRESSES = [
@@ -33,7 +34,6 @@ const OTHER_ADDRESSES = [
   "https://instagram.com/panitialomba/p/Cabc123",
   "https://notinstagram.com/panitialomba",
   "https://wa.me/",
-  "https://wa.me/c/6281234567890",
   "https://wa.me/panitialomba",
   "https://api.whatsapp.com/",
   "https://web.whatsapp.com/",
@@ -68,6 +68,27 @@ describe("isPersonLink", () => {
     expect(texts.map(isPersonLink)).toEqual(texts.map(() => false));
   });
 
+  it("an address of a lomba is no person link", () => {
+    const addresses = [
+      "https://forms.gle/AbC123",
+      "https://docs.google.com/forms/d/e/1FAIpQLSc12345678/viewform",
+      "https://chat.whatsapp.com/AbCdEf12345678",
+      "https://t.me/+AbCdEf12345678",
+      "https://t.me/joinchat/AbCdEf12345678",
+      "https://whatsapp.com/channel/0029VaAbCdEf12345678",
+      "https://instagram.com/p/Cabc123",
+      "https://instagr.am/p/Cabc123",
+      "https://instagram.com/panitialomba/p/Cabc123",
+      "https://instagram.com/panitialomba/reel/Cabc123",
+    ];
+
+    const readAsPerson = addresses.filter(
+      (address) => isPersonLink(address) || isPersonLink(repostLinkKey(address)!),
+    );
+
+    expect(readAsPerson).toEqual([]);
+  });
+
   it("a person link in every spelling", () => {
     const spellings: [address: string, isPerson: boolean][] = [
       ["https://wa.me/qr/ABCDEF123", true],
@@ -87,7 +108,48 @@ describe("isPersonLink", () => {
       ["https://chat.whatsapp.com/AbCdEf123", false],
       ["https://whatsapp.com/channel/0029VaAbCdEf", false],
       ["https://www.whatsapp.com/channel/0029VaAbCdEf/100", false],
-      ["https://wa.me/qr", false],
+      ["https://wa.me/qr", true],
+      ["https://wa.me/send", true],
+      ["https://wa.me/Message/ABCDEF123", true],
+      ["https://whatsapp.com/qr/ABCDEF123", true],
+      ["https://wa.me/c/6281234567890", true],
+      ["https://WA.ME/C/6281234567890", true],
+      ["https://www.wa.me/c/6281234567890", true],
+      ["https://wa.me/p/12345/6281234567890", true],
+      ["https://api.whatsapp.com/send/6281234567890", true],
+      ["https://web.whatsapp.com/c/6281234567890", true],
+      ["https://www.whatsapp.com/c/6281234567890", true],
+      ["https://wa.me/6281234567890&text=Halo", true],
+      ["https://wa.me/c/%2B6281234567890%26ref=poster", true],
+      ["https://wa.me/12345678", true],
+      ["https://wa.me/1234567", false],
+      ["https://wa.me/p/12345", false],
+      ["https://whatsapp.com/Channel/1234567890", false],
+      ["https://instagr.am/panitialomba", true],
+      ["https://instagram.com/_u/panitialomba", true],
+      ["https://instagr.am/_U/Panitialomba", true],
+      ["https://instagram.com/panitialomba/reels", true],
+      ["https://instagram.com/panitialomba/Tagged/", true],
+      ["https://www.instagram.com/panitialomba/posts", true],
+      ["https://instagram.com/panitialomba/reel/Cabc123", false],
+      ["https://instagram.com/_u/explore", false],
+      ["https://t.me/panitialomba", true],
+      ["https://telegram.me/panitialomba", true],
+      ["https://t.me/s/panitialomba", true],
+      ["https://T.ME/S/Panitialomba", true],
+      ["https://t.me/+AbCdEf123", false],
+      ["https://t.me/%2BAbCdEf123", false],
+      ["https://t.me/joinchat", false],
+      ["https://t.me/JoinChat/AbCdEf123", false],
+      ["https://t.me/panitialomba/123", false],
+      ["https://line.me/ti/p/abc123", true],
+      ["https://line.me/R/ti/p/%40panitialomba", true],
+      ["https://line.me/r/ti/p/~panitialomba", true],
+      ["https://line.me/R/ti/g/abc123", false],
+      ["https://line.me/ti/p", false],
+      ["https://m.me/panitialomba", true],
+      ["https://m.me/", false],
+      ["https://m.me/j/AbCdEf123", false],
       ["https://instagram.com/panitia_lomba.2026", true],
       ["https://instagram.com/panitia%2Flomba", false],
       ["https://instagram.com/panitia%20lomba", false],

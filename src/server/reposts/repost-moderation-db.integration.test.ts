@@ -118,6 +118,7 @@ import {
   listPublicCompetitions,
 } from "@/server/competitions/competition-public-service";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import {
   countOpenTakedownRequests,
   listTakedownQueue,
@@ -1202,6 +1203,34 @@ describeDb("the staff decision on a takedown request (real database)", () => {
 
       expect(decided.status).toBe(200);
       expect((await rowOf(tx, competitionId)).workerReviewNotes).toBeNull();
+    });
+  });
+
+  it("a guidebook entry that is a chat link goes with a final takedown", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const linkEntry = {
+        name: "Panduan daring",
+        url: "https://lomba.example/panduan",
+        fileId: null,
+      };
+      const fields = lombaFields({
+        guidebooks: [
+          { name: "Chat panitia", url: "https://wa.me/c/6281200000009", fileId: null },
+          linkEntry,
+        ],
+      });
+      const { competitionId } = await createPublishedBase(staffLane, fields);
+      const request = await requestTakedown(competitionId);
+
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      expect(await loadRepostGuidebooks(tx, competitionId)).toEqual([linkEntry]);
     });
   });
 

@@ -11,12 +11,12 @@ import {
   MAX_REPOST_GUIDEBOOK_NAME_LENGTH,
   MAX_REPOST_GUIDEBOOKS,
 } from "@/lib/reposts/repost-limits";
-import { holdsWebAddress } from "@/lib/reposts/repost-prize-text";
+import { isRefusedGuidebookName } from "@/lib/reposts/repost-prize-text";
 import type { Database } from "@/server/db/client";
 import { competitionCategories, competitions, repostGuidebooks } from "@/server/db/schema";
 import { isBody, readLink, readText, type FieldRef } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
-import { hasLineBreakOrControlCharacter, repostLinkKey } from "@/server/reposts/repost-link-key";
+import { repostLinkKey } from "@/server/reposts/repost-link-key";
 
 export type RepostGuidebookInput = { name: string; url: string | null; fileId: string | null };
 
@@ -48,11 +48,7 @@ export const guidebookIdentityOf = ({
 }: Pick<RepostGuidebookInput, "url" | "fileId">): string =>
   url === null ? `file:${fileId}` : `link:${repostLinkKey(url) ?? url}`;
 
-// A guidebook name is shown to every visitor beside its link or file, so it may not be a link itself.
-export const isRefusedGuidebookName = (name: string): boolean =>
-  holdsWebAddress(name) || hasLineBreakOrControlCharacter(name);
-
-/** Refuses a typed guidebook name that holds a web address or a control character. */
+/** Refuses a typed guidebook name that isRefusedGuidebookName refuses. */
 export const assertGuidebookNameHoldsNoLink = (name: string, fieldKey: string): void => {
   if (!isRefusedGuidebookName(name)) return;
   throw invalidRepostValue(fieldKey, SENTENCES.fixed.guidebook_name_link, {
@@ -65,7 +61,6 @@ const readGuidebook = (raw: unknown, position: number): RepostGuidebookInput => 
   if (!isBody(raw)) throw invalidRepostValue(urlRef.key, "Buku panduan tidak valid.");
   const nameRef = guidebookRef(position, "name");
   const name = readText(raw, "name", nameRef, MAX_REPOST_GUIDEBOOK_NAME_LENGTH);
-  if (name !== null) assertGuidebookNameHoldsNoLink(name, nameRef.key);
   const url = readLink(raw, "url", urlRef);
   const fileId = readText(raw, "fileId", guidebookRef(position, "fileId"), MAX_FILE_ID_LENGTH);
   if ((url === null) === (fileId === null)) {
@@ -115,6 +110,18 @@ export const assertGuidebookListWithinLimit = (
 ): void => {
   if (sent.length <= MAX_REPOST_GUIDEBOOKS || sent.length <= stored.length) return;
   throw tooManyGuidebooksError();
+};
+
+// A name the repost holds already is never refused, so a stored name the rule refuses still saves.
+export const assertNewGuidebookNamesHoldNoLink = (
+  sent: readonly RepostGuidebookInput[],
+  stored: readonly RepostGuidebookInput[],
+): void => {
+  const storedNames = new Set(stored.map(({ name }) => name));
+  sent.forEach(({ name }, position) => {
+    if (storedNames.has(name)) return;
+    assertGuidebookNameHoldsNoLink(name, guidebookFieldKey(position, "name"));
+  });
 };
 
 /** The text cut to the length of a guidebook name, never between the halves of one character. */

@@ -282,15 +282,15 @@ const TEXTS_OF_SEVERAL_LINES: readonly (keyof RepostCabangInput)[] = [
   "registrationInstructions",
 ];
 
-// A stored text may end in spaces or line breaks that the reader of a save cuts off, so the end of a
-// text of several lines is no change.
+// A stored text may begin or end in spaces or line breaks that the reader of a save cuts off, so the
+// ends of a text of several lines are no change.
 const comparableCabangValue = (
   cabang: RepostCabangInput,
   value: keyof RepostCabangInput,
 ): unknown => {
   const held = cabang[value] ?? null;
   if (!TEXTS_OF_SEVERAL_LINES.includes(value) || typeof held !== "string") return held;
-  return held.trimEnd();
+  return held.trim();
 };
 
 const isCabangValueChanged = (
@@ -324,16 +324,10 @@ const isGuidebookChangedBySave = async (
   tx: TransactionClient,
   repost: RepostRow,
   input: RepostInput,
-  cabang: CabangAroundSave,
 ): Promise<boolean> => {
-  if (input.guidebooks !== undefined) {
-    const stored = await loadRepostGuidebooks(tx, repost.id);
-    return !sameJson(stored, input.guidebooks);
-  }
-  // A save without the list still writes the guidebook values its cabang send.
-  return (
-    isCabangValueChanged(cabang, "guidebookUrl") || isCabangValueChanged(cabang, "guidebookFileId")
-  );
+  if (input.guidebooks === undefined) return false;
+  const stored = await loadRepostGuidebooks(tx, repost.id);
+  return !sameJson(stored, input.guidebooks);
 };
 
 // The fields of a save that differ from what is stored among those staff alone may change once they
@@ -350,7 +344,7 @@ const findFieldsChangedAgainstContactRemoval = async (
   }
   const cabang = await viewCabangAroundSave(tx, repost, input);
   const changedCabangValues = findCabangValuesChangedBySave(cabang);
-  const changesGuidebooks = await isGuidebookChangedBySave(tx, repost, input, cabang);
+  const changesGuidebooks = await isGuidebookChangedBySave(tx, repost, input);
   const changedGuidebooks = changesGuidebooks ? ["guidebooks"] : [];
   return [...changed, ...changedCabangValues, ...changedGuidebooks];
 };

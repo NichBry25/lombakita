@@ -290,9 +290,9 @@ const workerReadingInstruction = (): string => {
   const promoAccounts =
     `The post may be published by one of the Instagram accounts ${promoHandlesText()}, ` +
     "which only spread news of competitions: leave their names, handles, links and phone numbers " +
-    "out of every description and every registration_instructions, and write nothing about " +
-    "leaving them out. Where the post makes a follow of such an account a condition, its name may " +
-    "stand.";
+    "out of every description, every registration_instructions, every registration_link and " +
+    "every registration_ways, and write nothing about leaving them out. Where the post makes a " +
+    "follow of such an account a condition, its name may stand.";
   const watermarkRule =
     "A watermark line of reading_checks is required for every image that shows one of these " +
     "accounts or that shows a poster placed inside another design.";
@@ -312,10 +312,11 @@ const workerReadingInstruction = (): string => {
 /**
  * The worker's request: the reading request of a person with thinking disabled and each image
  * labelled with its number. Its instruction names the image labels, keeps the promo accounts out of
- * every description and asks for a watermark line for each marked image and an open_now line for an
- * undated opening. It states what makes a post a lomba and asks for one not_lomba line when no
- * competition in the post is one. Its reading_checks also lists the watermark, open_now and
- * not_lomba forms. The shared instruction and schema are never changed.
+ * every description and every text and link on how to register, and asks for a watermark line for
+ * each marked image and an open_now line for an undated opening. It states what makes a post a lomba
+ * and asks for one not_lomba line when no competition in the post is one. Its reading_checks also
+ * lists the watermark, open_now and not_lomba forms. The shared instruction and schema are never
+ * changed.
  */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,

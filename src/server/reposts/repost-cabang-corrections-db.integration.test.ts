@@ -105,6 +105,12 @@ vi.mock("@/server/redis/rate-limit", () => ({
 }));
 
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { toRepostFormValues } from "@/components/reposts/repost-edit-form-values";
+import { toRepostCabangValues } from "@/components/reposts/repost-form-initial-values";
+import {
+  toRepostCabangRequest,
+  toRepostRequestBody,
+} from "@/components/reposts/repost-form-values";
 import { POST as manualCreateRoute } from "@/app/api/v1/reposts/route";
 import { PATCH as manualPatchRoute } from "@/app/api/v1/reposts/[competitionId]/route";
 import { POST as manualPublishRoute } from "@/app/api/v1/reposts/[competitionId]/publish/route";
@@ -121,6 +127,7 @@ import { POST as decideRoute } from "@/app/api/platform-ops/reposts/takedown-req
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
+import { getManualRepostDetail } from "@/server/reposts/repost-manual-service";
 import { REPOST_MODERATION_AUDIT_EVENTS } from "@/server/reposts/repost-moderation-service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1090,7 +1097,44 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("an empty last line of a correction does not lock the poster out", async () => {
+    it("a chat link in another spelling cannot come back after a contact removal", async () => {
+      await inRollback(async (tx) => {
+        const posterId = await seedPoster(tx);
+        const competitionId = await createPublished(
+          manualLane,
+          lombaFields([
+            movedCabang("Cabang Satu", { registrationUrl: "https://wa.me/6281234567890" }),
+          ]),
+        );
+        const request = await requestContactRemoval(tx, competitionId);
+        const [cabangId] = await cabangIdsOf(tx, competitionId);
+        const decided = await removeContact(request.requestId, {
+          [cabangId!]: {
+            registrationUrl: null,
+            registrationInstructions: "Daftar lewat panitia sekolah.",
+          },
+        });
+        actAs(posterId, "candidate");
+        const spellings = [
+          "https://wa.me/c/6281234567890",
+          "https://api.whatsapp.com/send/6281234567890",
+          "https://wa.me/6281234567890&text=Halo",
+        ];
+
+        expect(decided.status).toBe(200);
+        for (const registrationUrl of spellings) {
+          const again = await saveChanging(tx, manualLane, competitionId, {
+            0: { registrationUrl },
+          });
+          expect(again.status, registrationUrl).toBe(409);
+          expect(again.body.error.details.fields).toEqual(["categoryRegistrationUrls"]);
+        }
+        const [kept] = await cabangRowsOf(tx, competitionId);
+        expect(kept?.registrationUrl).toBeNull();
+      });
+    });
+
+    it("an empty first or last line of a correction does not lock the poster out", async () => {
       await inRollback(async (tx) => {
         const posterId = await seedPoster(tx);
         const competitionId = await createPublished(
@@ -1101,41 +1145,34 @@ describe.skipIf(skipWithoutDatabase)(
         const [cabangId] = await cabangIdsOf(tx, competitionId);
         const description = "Deskripsi yang dikoreksi.";
         const registrationInstructions = "Daftar lewat panitia sekolah.";
+        const textsWithEmptyLines = {
+          description: `\n\n${description}\n\n`,
+          registrationInstructions: `\n${registrationInstructions}\n`,
+        };
         const decided = await removeContact(request.requestId, {
-          [cabangId!]: {
-            description: `${description}\n\n`,
-            registrationInstructions: `${registrationInstructions}\n`,
-          },
+          [cabangId!]: textsWithEmptyLines,
         });
         expect(decided.status).toBe(200);
         const [stored] = await cabangRowsOf(tx, competitionId);
         actAs(posterId, "candidate");
-        // The poster's form sends each text without its empty last line.
-        const asTheFormSends = { description, registrationInstructions };
         const newTitle = async (): Promise<Reply> => {
           const [cabang] = await viewOf(tx, competitionId);
+          const asTheFormSends = toRepostCabangRequest(toRepostCabangValues(cabang!));
           return patch(manualLane, competitionId, {
             title: `Judul Baru ${freshPart()}`,
-            categories: [
-              {
-                ...requestCabangOf(cabang!),
-                guidebookUrl: null,
-                guidebookFileId: null,
-                ...asTheFormSends,
-              },
-            ],
+            categories: [asTheFormSends],
           });
         };
 
         const afterCorrection = await newTitle();
-        // Planted directly: a row stored before the end of a text was cut.
+        // Planted directly: a row stored before the ends of a text were cut.
         await tx
           .update(schema.competitionCategories)
-          .set({ description: `${description}\n\n` })
+          .set(textsWithEmptyLines)
           .where(eq(schema.competitionCategories.competitionId, competitionId));
         const onOldRow = await newTitle();
 
-        expect(stored).toMatchObject(asTheFormSends);
+        expect(stored).toMatchObject({ description, registrationInstructions });
         expect(afterCorrection.status).toBe(200);
         expect(onOldRow.status).toBe(200);
       });
@@ -1214,6 +1251,40 @@ describe.skipIf(skipWithoutDatabase)(
         expect(kept.status).toBe(200);
         const [entry] = await loadRepostGuidebooks(tx, competitionId);
         expect(entry?.name).toBe("kampus.ac.id/panduan");
+      });
+    });
+
+    it("a stored guidebook name still saves", async () => {
+      await inRollback(async (tx) => {
+        const posterId = await seedPoster(tx);
+        const url = "https://lomba.example/panduan/satu";
+        const competitionId = await createPublished(
+          manualLane,
+          lombaFields([movedCabang("Cabang Satu")], {
+            guidebooks: [{ name: "Panduan", url, fileId: null }],
+          }),
+        );
+        const request = await requestContactRemoval(tx, competitionId);
+        const decided = await removeContact(request.requestId);
+        // Planted directly: a name stored before the rule that refuses it.
+        await tx
+          .update(schema.repostGuidebooks)
+          .set({ name: "kampus.ac.id/panduan" })
+          .where(eq(schema.repostGuidebooks.competitionId, competitionId));
+        actAs(posterId, "candidate");
+        const poster = { userId: posterId, role: "candidate" };
+        const detail = await getManualRepostDetail(poster, competitionId);
+        const title = `Judul Baru ${freshPart()}`;
+        const formValues = { ...toRepostFormValues(detail), title };
+
+        const saved = await patch(manualLane, competitionId, toRepostRequestBody(formValues));
+
+        expect(decided.status).toBe(200);
+        expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+        expect((await rowOf(tx, competitionId)).title).toBe(title);
+        expect(await loadRepostGuidebooks(tx, competitionId)).toEqual([
+          { name: "kampus.ac.id/panduan", url, fileId: null },
+        ]);
       });
     });
   },

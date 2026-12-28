@@ -334,6 +334,27 @@ describe("what each action posts", () => {
     });
   });
 
+  it("a refused guidebook name stops the decision of staff", async () => {
+    await showQueue(FULL_QUEUE);
+
+    fireEvent.click(
+      within(cardOf("Lomba Sengketa Uji")).getByRole("button", {
+        name: "Batalkan klaim pertama",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    const name = within(dialog).getByLabelText("Nama buku panduan 1");
+    fireEvent.change(name, { target: { value: "Unduh di kampus.ac.id" } });
+    typeNote(dialog, NOTE_TYPED);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan klaim pertama" }));
+
+    expect(
+      await within(dialog).findByText("Nama buku panduan tidak boleh berisi tautan."),
+    ).toBeTruthy();
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(posts()).toHaveLength(0);
+  });
+
   it("requires a note for Batalkan klaim pertama and posts the corrections", async () => {
     await showQueue(FULL_QUEUE);
 

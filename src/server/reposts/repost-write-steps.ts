@@ -37,6 +37,7 @@ import {
 import { invalidRepostValue, outdatedPageError, RepostError } from "@/server/reposts/repost-error";
 import {
   assertGuidebookListWithinLimit,
+  assertNewGuidebookNamesHoldNoLink,
   loadRepostGuidebooks,
   writeRepostGuidebooks,
   type RepostGuidebookInput,
@@ -517,6 +518,7 @@ export const writeRepostInput = async (
   assertNamedRepostKeepsItsName(repost, patch);
   assertPublishedRepostStaysComplete(repost, patch, input, storedCabang, signUpPathRule);
   assertGuidebookListWithinLimit(input.guidebooks ?? [], storedGuidebooks);
+  assertNewGuidebookNamesHoldNoLink(input.guidebooks ?? [], storedGuidebooks);
   await assertGuidebookFilesBelongToRepost(tx, repost.id, filesNamedByCabang(cabangWithOwnValues));
   await assertGuidebookFilesBelongToRepost(tx, repost.id, filesNamedByList(input.guidebooks ?? []));
   await assertWrittenLinksFree(tx, repost, patch, cabangWithOwnValues, { isStaffWrite });

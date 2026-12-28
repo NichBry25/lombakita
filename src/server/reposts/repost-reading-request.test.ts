@@ -471,7 +471,7 @@ describe("buildWorkerReadingParams", () => {
   const IMAGE_LABEL_SENTENCE =
     "Each image is preceded by its label, Image 1, Image 2 and so on, and the N of a watermark line is the number of that label.";
   const PROMO_ACCOUNT_SENTENCE =
-    "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles, links and phone numbers out of every description and every registration_instructions, and write nothing about leaving them out. Where the post makes a follow of such an account a condition, its name may stand.";
+    "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles, links and phone numbers out of every description, every registration_instructions, every registration_link and every registration_ways, and write nothing about leaving them out. Where the post makes a follow of such an account a condition, its name may stand.";
   const WATERMARK_SENTENCE =
     "A watermark line of reading_checks is required for every image that shows one of these accounts or that shows a poster placed inside another design.";
   const OPEN_NOW_SENTENCE =

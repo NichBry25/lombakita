@@ -1,6 +1,13 @@
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 
-const INSTAGRAM_HOST = "instagram.com";
+// The key of a link has no leading www, so www.whatsapp.com reads as whatsapp.com.
+const WHATSAPP_HOSTS = new Set(["wa.me", "api.whatsapp.com", "web.whatsapp.com", "whatsapp.com"]);
+const WHATSAPP_CHAT_FIRST_PARTS = new Set(["message", "qr", "send"]);
+const WHATSAPP_NUMBER_SEPARATORS = /[\s.()[\]+-]/g;
+// A shorter number, such as that of a product, is no phone number.
+const PHONE_NUMBER = /^\d{8,}$/;
+
+const INSTAGRAM_HOSTS = ["instagram.com", "instagr.am"];
 const INSTAGRAM_PARTS_THAT_ARE_NO_PROFILE = new Set([
   "p",
   "reel",
@@ -9,17 +16,10 @@ const INSTAGRAM_PARTS_THAT_ARE_NO_PROFILE = new Set([
   "stories",
   "explore",
 ]);
-const INSTAGRAM_ACCOUNT_NAME = /^[a-z0-9._]+$/i;
-const WHATSAPP_SEND_HOSTS = new Set(["api.whatsapp.com", "web.whatsapp.com"]);
-// The key of a link has no leading www, so www.whatsapp.com reads as whatsapp.com.
-const WHATSAPP_PHONE_PARAMETER_HOSTS = new Set([
-  "wa.me",
-  "api.whatsapp.com",
-  "web.whatsapp.com",
-  "whatsapp.com",
-]);
-const WHATSAPP_NUMBER_SEPARATORS = /[\s.()[\]+-]/g;
-const DIGITS_ONLY = /^\d+$/;
+const INSTAGRAM_PAGES_OF_AN_ACCOUNT = new Set(["reels", "tagged", "posts"]);
+const INSTAGRAM_ACCOUNT_NAME = /^[a-z0-9._]+$/;
+
+const TELEGRAM_HOSTS = new Set(["t.me", "telegram.me"]);
 
 // A stored link key has no scheme, so it is read with one added.
 const parseAddressOrKey = (link: string): URL | null => {
@@ -36,32 +36,58 @@ const decodedPathPart = (part: string): string => {
   }
 };
 
-const isInstagramProfile = (host: string, pathParts: readonly string[]): boolean => {
-  const isInstagram = host === INSTAGRAM_HOST || host.endsWith(`.${INSTAGRAM_HOST}`);
-  const [firstPart, ...rest] = pathParts;
-  if (!isInstagram || firstPart === undefined || rest.length > 0) return false;
-  const accountName = decodedPathPart(firstPart);
-  if (!INSTAGRAM_ACCOUNT_NAME.test(accountName)) return false;
-  return !INSTAGRAM_PARTS_THAT_ARE_NO_PROFILE.has(accountName.toLowerCase());
+const comparablePathParts = (url: URL): string[] => {
+  const writtenParts = url.pathname.split("/").filter((part) => part !== "");
+  return writtenParts.map((part) => decodedPathPart(part).toLowerCase());
 };
 
 const isPhoneNumberPart = (part: string): boolean => {
-  const digits = decodedPathPart(part).replace(WHATSAPP_NUMBER_SEPARATORS, "");
-  return DIGITS_ONLY.test(digits);
-};
-
-const isWaMeChat = ([first, second, ...rest]: readonly string[]): boolean => {
-  if (first === undefined || rest.length > 0) return false;
-  if (second === undefined) return isPhoneNumberPart(first);
-  return first === "message" || first === "qr";
+  // A link written by hand can join its query to the number with &.
+  const [beforeQuery = ""] = part.split("&");
+  const digits = beforeQuery.replace(WHATSAPP_NUMBER_SEPARATORS, "");
+  return PHONE_NUMBER.test(digits);
 };
 
 const isWhatsAppChat = (url: URL, host: string, pathParts: readonly string[]): boolean => {
   if (host === "wa.link") return true;
-  if (WHATSAPP_PHONE_PARAMETER_HOSTS.has(host) && url.searchParams.has("phone")) return true;
-  if (host === "wa.me") return isWaMeChat(pathParts);
-  return WHATSAPP_SEND_HOSTS.has(host) && pathParts[0]?.toLowerCase() === "send";
+  if (!WHATSAPP_HOSTS.has(host)) return false;
+
+  const firstPart = pathParts[0] ?? "";
+  if (host === "whatsapp.com" && firstPart === "channel") return false;
+  const parameterNames = [...url.searchParams.keys()];
+  if (parameterNames.some((name) => name.toLowerCase() === "phone")) return true;
+  return WHATSAPP_CHAT_FIRST_PARTS.has(firstPart) || pathParts.some(isPhoneNumberPart);
 };
+
+const isInstagramAccountName = (part: string): boolean =>
+  INSTAGRAM_ACCOUNT_NAME.test(part) && !INSTAGRAM_PARTS_THAT_ARE_NO_PROFILE.has(part);
+
+const isInstagramProfile = (host: string, pathParts: readonly string[]): boolean => {
+  const isInstagram = INSTAGRAM_HOSTS.some((one) => host === one || host.endsWith(`.${one}`));
+  const [firstPart = "", secondPart = "", ...rest] = pathParts;
+  if (!isInstagram || rest.length > 0) return false;
+  if (firstPart === "_u" && secondPart !== "") return isInstagramAccountName(secondPart);
+  if (!isInstagramAccountName(firstPart)) return false;
+  return secondPart === "" || INSTAGRAM_PAGES_OF_AN_ACCOUNT.has(secondPart);
+};
+
+// A part that begins with + and joinchat invite into a group.
+const isTelegramAccount = (host: string, pathParts: readonly string[]): boolean => {
+  const [firstPart, secondPart, ...rest] = pathParts;
+  if (!TELEGRAM_HOSTS.has(host) || firstPart === undefined || rest.length > 0) return false;
+  if (secondPart !== undefined) return firstPart === "s";
+  return !firstPart.startsWith("+") && firstPart !== "joinchat";
+};
+
+const isLineContact = (host: string, pathParts: readonly string[]): boolean => {
+  const contactParts = pathParts[0] === "r" ? pathParts.slice(1) : pathParts;
+  const [first, second, code, ...rest] = contactParts;
+  const isContactPath = first === "ti" && second === "p" && code !== undefined;
+  return host === "line.me" && isContactPath && rest.length === 0;
+};
+
+const isMessengerChat = (host: string, pathParts: readonly string[]): boolean =>
+  host === "m.me" && pathParts.length === 1;
 
 /**
  * True for a web address or a stored link key that leads to a person or a profile and not to one
@@ -72,7 +98,13 @@ export const isPersonLink = (link: string): boolean => {
   if (url === null) return false;
 
   const host = url.hostname.replace(/\.$/, "");
-  const pathParts = url.pathname.split("/").filter((part) => part !== "");
+  const pathParts = comparablePathParts(url);
   if (host === "ig.me") return true;
-  return isInstagramProfile(host, pathParts) || isWhatsAppChat(url, host, pathParts);
+  return (
+    isWhatsAppChat(url, host, pathParts) ||
+    isInstagramProfile(host, pathParts) ||
+    isTelegramAccount(host, pathParts) ||
+    isLineContact(host, pathParts) ||
+    isMessengerChat(host, pathParts)
+  );
 };

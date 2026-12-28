@@ -11,6 +11,7 @@ import {
   competitionCategoryTopics,
   competitionPrizes,
   competitions,
+  repostGuidebooks,
 } from "@/server/db/schema";
 import {
   cabangDateColumns,
@@ -242,6 +243,7 @@ type RegistrationContactHolders = {
   textCabangIds: string[];
   linkCabangIds: string[];
   linkRepostIds: string[];
+  linkGuidebookIds: string[];
   noteRepostIds: string[];
   // Every repost that appears in one of the lists above, each once.
   repostIds: string[];
@@ -275,6 +277,15 @@ const findRegistrationContactHolders = async (
     })
     .from(competitions)
     .where(isGivenRepost);
+  const guidebooks = await db
+    .select({
+      id: repostGuidebooks.id,
+      competitionId: repostGuidebooks.competitionId,
+      url: repostGuidebooks.url,
+    })
+    .from(repostGuidebooks)
+    .innerJoin(competitions, eq(competitions.id, repostGuidebooks.competitionId))
+    .where(isGivenRepost);
 
   const textCabang = cabang.filter((row) => row.registrationInstructions !== null);
   const linkCabang = cabang.filter(
@@ -283,17 +294,20 @@ const findRegistrationContactHolders = async (
   const linkReposts = reposts.filter(
     (row) => row.registrationUrl !== null && isPersonLink(row.registrationUrl),
   );
+  const linkGuidebooks = guidebooks.filter((row) => row.url !== null && isPersonLink(row.url));
   const noteReposts = reposts.filter((row) => row.workerReviewNotes !== null);
   const repostIds = [
     ...textCabang.map((row) => row.competitionId),
     ...linkCabang.map((row) => row.competitionId),
     ...linkReposts.map((row) => row.id),
+    ...linkGuidebooks.map((row) => row.competitionId),
     ...noteReposts.map((row) => row.id),
   ];
   return {
     textCabangIds: textCabang.map((row) => row.id),
     linkCabangIds: linkCabang.map((row) => row.id),
     linkRepostIds: linkReposts.map((row) => row.id),
+    linkGuidebookIds: linkGuidebooks.map((row) => row.id),
     noteRepostIds: noteReposts.map((row) => row.id),
     repostIds: [...new Set(repostIds)],
   };
@@ -325,15 +339,16 @@ export const listRepostsWithRegistrationContacts = async (
 /**
  * Empties the text on how to register of every cabang of the given reposts, every registration link
  * with its key that is a person link, on a cabang or on the repost row, and the notes of the
- * Instagram reader. Returns the ids of the reposts it emptied something of. The caller holds the row
- * locks.
+ * Instagram reader, and deletes every guidebook of the list whose link is a person link. Returns the
+ * ids of the reposts it removed something of. The caller holds the row locks.
  */
 export const removeRegistrationContacts = async (
-  tx: Pick<Database, "select" | "update">,
+  tx: Pick<Database, "select" | "update" | "delete">,
   competitionIds: readonly string[],
 ): Promise<string[]> => {
-  const { textCabangIds, linkCabangIds, linkRepostIds, noteRepostIds, repostIds } =
-    await findRegistrationContactHolders(tx, competitionIds);
+  const holders = await findRegistrationContactHolders(tx, competitionIds);
+  const { textCabangIds, linkCabangIds, linkRepostIds, linkGuidebookIds } = holders;
+  const { noteRepostIds, repostIds } = holders;
   const emptiedLink = { registrationUrl: null, registrationUrlKey: null };
   if (textCabangIds.length > 0) {
     await tx
@@ -349,6 +364,9 @@ export const removeRegistrationContacts = async (
   }
   if (linkRepostIds.length > 0) {
     await tx.update(competitions).set(emptiedLink).where(inArray(competitions.id, linkRepostIds));
+  }
+  if (linkGuidebookIds.length > 0) {
+    await tx.delete(repostGuidebooks).where(inArray(repostGuidebooks.id, linkGuidebookIds));
   }
   if (noteRepostIds.length > 0) await removeReaderNotes(tx, noteRepostIds);
   return repostIds;

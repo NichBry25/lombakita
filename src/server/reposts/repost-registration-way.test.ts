@@ -30,6 +30,39 @@ describe("readRegistrationWays", () => {
     ]);
   });
 
+  it("the ways follow the hierarchy, whatever the order of the answer", () => {
+    const answered = [
+      "not_stated",
+      "other",
+      "email",
+      "guidebook",
+      "whatsapp 0812-1111-1111",
+      "organiser_profile",
+      "organiser_post",
+      "this_post",
+      "whatsapp 0812-2222-2222",
+      "qr_code",
+      "printed_link",
+    ].join(";");
+
+    const ways = readRegistrationWays(answered);
+
+    expect(ways.map(({ kind, number }) => `${kind} ${number}`.trim())).toEqual([
+      "printed_link",
+      "qr_code",
+      "this_post",
+      "organiser_post",
+      "organiser_profile",
+      "whatsapp 0812-1111-1111",
+      "whatsapp 0812-2222-2222",
+      "guidebook",
+      "email",
+      "other",
+      "not_stated",
+    ]);
+    expect(linkOf("whatsapp 0812-3456-7890;organiser_profile;this_post")).toBe(SOURCE_POST);
+  });
+
   it("drops a word that is no way, and reads anything but a text as no way", () => {
     expect(readRegistrationWays("carrier_pigeon;;guidebook;")).toEqual([
       { kind: "guidebook", number: "" },
@@ -70,7 +103,7 @@ describe("registrationLinkOf", () => {
   });
 
   it("takes the first way that has a link", () => {
-    expect(linkOf("email;organiser_profile;this_post")).toBe(PROFILE);
+    expect(linkOf("email;organiser_profile;this_post")).toBe(SOURCE_POST);
     expect(linkOf("this_post;organiser_profile")).toBe(SOURCE_POST);
     expect(linkOf("this_post;organiser_profile", { sourcePostUrl: null })).toBe(PROFILE);
   });

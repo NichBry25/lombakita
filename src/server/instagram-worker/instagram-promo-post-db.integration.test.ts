@@ -604,6 +604,7 @@ const runToDraft = async (tx: Database, post: InstagramMedia) => {
 
 const MISSING_LINK = ["categories.0.registrationUrl"];
 const QR_LINK_NOTE_TEXT = "Tautan dari kode QR, periksa dulu.";
+const QR_UNREAD_NOTE_TEXT = "Kode QR di postingan tidak terbaca. Periksa postingannya.";
 const NUMBER_LINK_NOTE_TEXT = "Tautan WhatsApp dibuat dari nomor di postingan, periksa dulu.";
 const NO_WAY_NOTE_TEXT = "Tidak ada cara mendaftar yang ditemukan. Periksa postingannya.";
 const PROFILE_LINK = "https://www.instagram.com/himpunanuji";
@@ -3101,7 +3102,71 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(withCode.cabang?.registrationUrl).toBe(linkOf(`qr-${first}`));
       expect(notesOf(withCode.row).notes).toEqual([QR_LINK_NOTE_TEXT]);
       expect(withoutCode.cabang?.registrationUrl).toBe("https://wa.me/6281299990000");
-      expect(notesOf(withoutCode.row).notes).toEqual([NUMBER_LINK_NOTE_TEXT]);
+      expect(notesOf(withoutCode.row).notes).toEqual([QR_UNREAD_NOTE_TEXT, NUMBER_LINK_NOTE_TEXT]);
+    });
+  });
+
+  it("a QR code nobody could read leaves a note", async () => {
+    const [filled, empty, promo, pair, disputed] = [
+      freshPart(),
+      freshPart(),
+      freshPart(),
+      freshPart(),
+      freshPart(),
+    ];
+    await inRollback(async (tx) => {
+      const runAnswer = (suffix: string, answer: ReturnType<typeof answerOf>) => {
+        state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+        state.create.mockResolvedValue(replyWithAnswer(answer));
+        return runToDraft(tx, promoPostOf(suffix));
+      };
+      const codeOnly = { registration_link: "", registration_ways: "qr_code" };
+
+      stageWays(filled, "qr_code;whatsapp 0812-3456-7890");
+      const withLowerWay = await runToDraft(tx, promoPostOf(filled));
+      stageWays(empty, "qr_code");
+      const withoutLink = await runToDraft(tx, promoPostOf(empty));
+      const besidePromoLink = await runAnswer(
+        promo,
+        answerOf(promo, {
+          cabang: [
+            cabangOf(promo, {
+              ...codeOnly,
+              registration_link: "https://linktr.ee/infolomba",
+            }),
+          ],
+          readingChecks: ["qr_only | registration_link | |"],
+        }),
+      );
+      const besidePrintedLink = await runAnswer(
+        pair,
+        answerOf(pair, {
+          cabang: [cabangOf(pair, codeOnly), cabangOf(pair, { competition_title: "Cabang Debat" })],
+        }),
+      );
+      const withDifferingSources = await runAnswer(
+        disputed,
+        answerOf(disputed, {
+          cabang: [cabangOf(disputed, codeOnly)],
+          readingChecks: [
+            "differ | registration_link | | poster: https://satu.example/a ; caption: https://dua.example/b",
+          ],
+        }),
+      );
+
+      expect(withLowerWay.cabang?.registrationUrl).toBe("https://wa.me/6281234567890");
+      expect(notesOf(withLowerWay.row).notes).toEqual([QR_UNREAD_NOTE_TEXT, NUMBER_LINK_NOTE_TEXT]);
+      expect(withoutLink.cabang?.registrationUrl).toBeNull();
+      expect(notesOf(withoutLink.row).notes).toEqual([QR_UNREAD_NOTE_TEXT]);
+      expect(besidePromoLink.cabang?.registrationUrl).toBeNull();
+      expect(notesOf(besidePromoLink.row)).toEqual({
+        checks: [expect.objectContaining({ field: "registration_link", reason: "qr_only" })],
+        notes: [QR_UNREAD_NOTE_TEXT],
+      });
+      expect(notesOf(besidePrintedLink.row).notes).toEqual([
+        `Cabang "Cabang Olimpiade": ${QR_UNREAD_NOTE_TEXT}`,
+      ]);
+      expect(notesOf(withDifferingSources.row).notes).toEqual([]);
     });
   });
 
@@ -3135,7 +3200,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       now.mockRestore();
 
       expect(cabang?.registrationUrl).toBeNull();
-      expect(notesOf(row).notes).toEqual([`Kode QR di gambar: ${first}`]);
+      expect(notesOf(row).notes).toEqual([`Kode QR di gambar: ${first}`, QR_UNREAD_NOTE_TEXT]);
       expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.qr-read-timed-out", {
         postId: post.id,
       });
@@ -3219,7 +3284,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
-  it("a QR code that leads to a promo account is neither filled nor noted", async () => {
+  it("a QR code that leads to a promo account is not filled and its address is not noted", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageWays(suffix, "qr_code");
@@ -3230,7 +3295,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
 
       expect(cabang?.registrationUrl).toBeNull();
-      expect(notesOf(row).notes).toEqual([]);
+      expect(notesOf(row).notes).toEqual([QR_UNREAD_NOTE_TEXT]);
     });
   });
 

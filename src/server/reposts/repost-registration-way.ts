@@ -43,12 +43,18 @@ const wayOf = (part: string): RegistrationWay | null => {
   return { kind, number: kind === "whatsapp" ? rest.join(" ") : "" };
 };
 
-/** The ways a registration_ways text names, in its order, without a word that is no way. */
+const rankOf = ({ kind }: RegistrationWay): number => REGISTRATION_WAY_KINDS.indexOf(kind);
+
+/**
+ * The ways a registration_ways text names, in the order of REGISTRATION_WAY_KINDS and without a
+ * word that is no way. Two ways of one kind keep the order of the text.
+ */
 export const readRegistrationWays = (text: unknown): RegistrationWay[] =>
   textOf(text)
     .split(";")
     .map(wayOf)
-    .filter((way) => way !== null);
+    .filter((way) => way !== null)
+    .sort((left, right) => rankOf(left) - rankOf(right));
 
 export type RegistrationLinkSources = {
   printedLink: string | null;
@@ -94,14 +100,12 @@ export const registrationLinkOf = (
   sources: RegistrationLinkSources,
 ): string | null => foundLinkOf(ways, sources)?.link ?? null;
 
-// True when a way names a QR code and neither a printed link nor a way above it gives a link.
+// True when a way names a QR code and no link is printed. A printed link is all that stands above a
+// code among the ways that give a link.
 const isQrCodeFirst = (
   ways: readonly RegistrationWay[],
-  sources: RegistrationLinkSources,
-): boolean => {
-  const codeAt = ways.findIndex((way) => way.kind === "qr_code");
-  return codeAt !== -1 && foundLinkOf(ways.slice(0, codeAt), sources) === null;
-};
+  { printedLink }: RegistrationLinkSources,
+): boolean => printedLink === null && ways.some((way) => way.kind === "qr_code");
 
 const instructionsOf = (value: unknown): string | null => {
   const cut = cutAtSentenceEnd(textOf(value), MAX_REGISTRATION_INSTRUCTIONS_LENGTH);

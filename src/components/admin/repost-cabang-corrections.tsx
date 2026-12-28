@@ -25,7 +25,7 @@ import {
   MAX_REPOST_GUIDEBOOK_NAME_LENGTH,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
-import { holdsLinkOrPhoneNumber, holdsWebAddress } from "@/lib/reposts/repost-prize-text";
+import { holdsLinkOrPhoneNumber, isRefusedGuidebookName } from "@/lib/reposts/repost-prize-text";
 
 type PrizeRow = { title: string; description: string };
 
@@ -158,12 +158,14 @@ export const hasCabangCorrectionErrors = (
     }),
   );
 
-// A name staff did not change is not checked.
-const holdsNewNameWithLink = (
+// A name staff did not change is not checked. The server trims a name before it checks it.
+const holdsNewRefusedName = (
   guidebook: GuidebookCorrectionContent,
   editedName: string | undefined,
 ): boolean =>
-  editedName !== undefined && editedName !== guidebook.name && holdsWebAddress(editedName);
+  editedName !== undefined &&
+  editedName !== guidebook.name &&
+  isRefusedGuidebookName(editedName.trim());
 
 export const hasGuidebookCorrectionErrors = (
   guidebooks: readonly GuidebookCorrectionContent[],
@@ -171,7 +173,7 @@ export const hasGuidebookCorrectionErrors = (
 ): boolean =>
   guidebooks.some(
     (guidebook, position) =>
-      !removedPositions.includes(position) && holdsNewNameWithLink(guidebook, names[position]),
+      !removedPositions.includes(position) && holdsNewRefusedName(guidebook, names[position]),
   );
 
 type PrizeRowFieldsProps = {
@@ -298,7 +300,7 @@ function GuidebookCorrectionRow({
   const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
   const nameId = useId();
   const nameErrorId = `${nameId}-error`;
-  const showsNameError = showsErrors && !isRemoved && holdsNewNameWithLink(guidebook, editedName);
+  const showsNameError = showsErrors && !isRemoved && holdsNewRefusedName(guidebook, editedName);
   const { name, url, file } = guidebook;
   const labelOf = (label: string): string => (isOneOfSeveral ? `${label}: ${name}` : label);
   const removeLabel = url === null ? labelOf(words.removeFile) : words.removeLink(name);

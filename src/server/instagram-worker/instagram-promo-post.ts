@@ -50,6 +50,7 @@ import {
   NUMBER_LINK_NOTE,
   qrAddressNote,
   QR_LINK_NOTE,
+  QR_UNREAD_NOTE,
   unclearRegistrationNote,
 } from "@/server/instagram-worker/instagram-review-notes";
 import {
@@ -400,19 +401,21 @@ const readOnce = <T>(read: () => Promise<T>): (() => Promise<T>) => {
 };
 
 // One link fills the cabang. Of two or more, or when the time for the codes ran out, none is chosen,
-// staff are told each, and the cabang keeps the link it holds.
+// staff are told each, and the cabang keeps the link it holds. With fewer than two addresses to
+// tell, staff are also told that the code could not be read.
 const withQrLink = (
   registration: CabangRegistration,
   { links, isTimeOver }: QrLinks,
 ): CabangRegistration => {
   if (!registration.isQrCodeFirst) return registration;
   const [link, ...otherLinks] = links;
-  if (link === undefined) return registration;
-  if (isTimeOver || otherLinks.length > 0) {
-    return { ...registration, notes: links.map(qrAddressNote) };
+  if (link !== undefined && otherLinks.length === 0 && !isTimeOver) {
+    const cabang = { ...registration.cabang, registrationUrl: link };
+    return { ...registration, cabang, linkOrigin: "qr_code", notes: [QR_LINK_NOTE] };
   }
-  const cabang = { ...registration.cabang, registrationUrl: link };
-  return { ...registration, cabang, linkOrigin: "qr_code", notes: [QR_LINK_NOTE] };
+  const addressNotes = links.map(qrAddressNote);
+  const unreadNotes = links.length < 2 ? [QR_UNREAD_NOTE] : [];
+  return { ...registration, notes: [...addressNotes, ...unreadNotes] };
 };
 
 const withQrLinks = async (
@@ -430,7 +433,7 @@ const ACCOUNT_MENTION = /(?<![a-z0-9._])@[a-z0-9._]+/gi;
 // A dot inside an account name ends no sentence, so a break needs a space or a new line after it.
 const SENTENCE_BREAK = /(?<=[.!?])\s+|\n+/;
 const WRITE_OR_BIO_WORD =
-  /(?<![\p{L}\p{N}_])(?:dm|direct\s+message|pesan|chat|hubungi|kirim|message|contact|bio)(?![\p{L}\p{N}_])/iu;
+  /(?<![\p{L}\p{N}_])(?:dm|direct\s+message|pesan|chat|hubungi|message|contact|bio)(?![\p{L}\p{N}_])/iu;
 
 const namesNumber = (text: string, number: string): boolean => {
   const digits = number.replace(/\D/g, "");

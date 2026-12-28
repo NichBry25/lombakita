@@ -1,5 +1,7 @@
-// A prize row is shown to every visitor, so it may not carry a way to reach the organiser.
-// Client-safe.
+// A prize row is shown to every visitor, so it may not carry a way to reach the organiser, and a
+// guidebook name may not be a link itself. Client-safe.
+
+import { hasLineBreakOrControlCharacter } from "@/server/reposts/repost-link-key";
 
 // The hyphen and the dashes a phone number is typed or printed with.
 const DASHES = String.raw`\-\u2010-\u2015\u2212`;
@@ -60,12 +62,8 @@ const CONTACT_SOURCE = [
   UNDERSCORED_ACCOUNT_NAME,
 ].join("|");
 
-// DOTTED_NAME_WITH_PATH asks for a path, so a known host that ends in its slash is read here.
-const HOST_AND_SLASH = String.raw`(?<![a-z0-9.-])(?:[a-z0-9-]+\.)+(?:${LINK_ENDINGS})\/`;
-const WEB_ADDRESS_PATTERN = new RegExp(
-  [WEB_ADDRESS, DOTTED_NAME_WITH_PATH, HOST_AND_SLASH].join("|"),
-  "i",
-);
+// A dot with a slash alone is no address, so that "Kat.SD/MI" stays a name.
+const ADDRESS_IN_A_NAME_PATTERN = new RegExp([WEB_ADDRESS, DOMAIN_NAME].join("|"), "i");
 
 const CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "i");
 const EVERY_CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "gi");
@@ -90,12 +88,14 @@ export const holdsLinkOrPhoneNumber = (text: string): boolean => {
 };
 
 /**
- * True when the text holds a web address: one that starts with http://, https:// or www., or a host
- * followed by a slash. A host alone is none.
+ * True when a guidebook name holds a web address (one that starts with http://, https:// or www., or
+ * a host with a known ending), a control character or a character nobody sees. A blank name is not
+ * refused, because it is no name.
  */
-export const holdsWebAddress = (text: string): boolean => {
-  const visibleText = withoutInvisibleCharacters(text);
-  return WEB_ADDRESS_PATTERN.test(judgedFormOf(visibleText));
+export const isRefusedGuidebookName = (name: string): boolean => {
+  if (hasLineBreakOrControlCharacter(name)) return true;
+  if (withoutInvisibleCharacters(name) !== name) return true;
+  return ADDRESS_IN_A_NAME_PATTERN.test(judgedFormOf(name));
 };
 
 // A removal can join the parts left around it into another contact, so it repeats until none is left.
