@@ -133,6 +133,40 @@ describe("a text that is the same on both sides", () => {
   });
 });
 
+// The walk takes a text that stands on any English side for English, so one place that borrows the
+// Indonesian text of another hides that text on every page. Each text here is one that both
+// languages write.
+const BORROWED_IN_BOTH_LANGUAGES = [
+  { text: "Repost", reason: "English names one repost so, and Indonesian the staff section too" },
+  { text: "Email", reason: "both languages call an email address so" },
+  {
+    text: `Poster ${VALUE_MARK} ${VALUE_MARK}`,
+    reason: "the staff queue names a poster so in both languages",
+  },
+  { text: VALUE_MARK, reason: "a value alone, which holds no word of either language" },
+];
+
+describe("an English text", () => {
+  const translatedTexts = new Set(
+    printed.pairs
+      .map((pair) => ({ id: singleSpaced(pair.id), en: singleSpaced(pair.en) }))
+      .filter((pair) => pair.id !== pair.en)
+      .map((pair) => pair.id),
+  );
+  const borrowing = printed.pairs.filter((pair) => translatedTexts.has(singleSpaced(pair.en)));
+  const listedTexts = BORROWED_IN_BOTH_LANGUAGES.map((entry) => entry.text);
+
+  it("is not the Indonesian text of a pair whose two sides differ, unless it is listed", () => {
+    expect(borrowing.filter((pair) => !listedTexts.includes(singleSpaced(pair.en)))).toEqual([]);
+  });
+
+  it("is still borrowed by a pair when the list names it", () => {
+    const borrowedTexts = borrowing.map((pair) => singleSpaced(pair.en));
+
+    expect(listedTexts.filter((text) => !borrowedTexts.includes(text))).toEqual([]);
+  });
+});
+
 describe("a word function", () => {
   const sideOf = (language: string) => ({
     plain: (name: string) => `${language} name ${name}`,

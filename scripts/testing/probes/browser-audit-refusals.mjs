@@ -111,6 +111,10 @@ const ENGLISH_ADDRESS = "    const address = `${BASE}${spec.path}`;";
 const ENGLISH_ADDRESS_NOWHERE = `    const address = "${NOWHERE}";`;
 // More address parts than any route has, so the served site answers that there is no such page.
 const ENGLISH_ADDRESS_OF_NO_PAGE = "    const address = `${BASE}/probe-no-page/a/b/c/d/e/f`;";
+// A registration that no seed writes, on a route with a loading screen, so the answer is sent before
+// the page finds nothing.
+const ENGLISH_ADDRESS_OF_NO_RECORD =
+  "    const address = `${BASE}/candidate-dashboard/registrations/probe-no-record`;";
 
 // A signed-in page, because signing in sets the language cookie to the language of the account.
 const SIGNED_IN_PAGE = "^96-auth-change-password";
@@ -118,6 +122,7 @@ const SIGNED_IN_PAGE_IN_INDONESIAN = /NEW {2}96-auth-change-password\|360\|wrong
 const ENGLISH_COOKIE_LINE =
   '    await context.addCookies([localCookie("lombakita-language", "en")]);';
 const SESSION_COOKIES_START = "  if (email) {\n    const s = await mintSession(email);";
+const SESSION_COOKIES_LINE = "    await context.addCookies(cookies);";
 
 const HOME_WORDS = "src/lib/language/words/home-words.ts";
 const TOKENS = "src/styles/brand-tokens.css";
@@ -413,6 +418,51 @@ export const probes = [
         reached: /01-home .*the page answered with status 404/,
         forbidden: REPORT_LINE,
         label: "error answer",
+      }),
+  },
+  {
+    name: "an English page that shows the not-found page under status 200 fails the run",
+    klass: "D",
+    harmfulMove: "reading the not-found page in the place of the page, where it passes as clean",
+    files: ["scripts/testing/language-audit.mjs", TOKENS, GLOBALS],
+    appliedMarkers: ["/registrations/probe-no-record"],
+    mutate: () => {
+      backdateStylesheetsToBuild();
+      substituteOnce(
+        "scripts/testing/language-audit.mjs",
+        ENGLISH_ADDRESS,
+        ENGLISH_ADDRESS_OF_NO_RECORD,
+      );
+    },
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", "^32-registration-detail-docreq"), {
+        status: UNMEASURABLE_EXIT,
+        reached: /32-registration-detail-docreq .*status 200 and shows the error page/,
+        forbidden: REPORT_LINE,
+        label: "not-found page",
+      }),
+  },
+  {
+    name: "a signed-in English page that is opened without its session fails the run",
+    klass: "D",
+    harmfulMove: "reading the sign-in page in the place of the page, where it passes as clean",
+    files: ["scripts/testing/lib-browser.mjs", TOKENS, GLOBALS],
+    appliedMarkers: ["// probe: no session cookies"],
+    mutate: () => {
+      backdateStylesheetsToBuild();
+      substituteOnce(
+        "scripts/testing/lib-browser.mjs",
+        SESSION_COOKIES_LINE,
+        "    // probe: no session cookies",
+      );
+    },
+    compiles: () => execFileSync("node", ["--check", "scripts/testing/lib-browser.mjs"]),
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", SIGNED_IN_PAGE), {
+        status: UNMEASURABLE_EXIT,
+        reached: /96-auth-change-password .*the reader ended at \/auth\/login/,
+        forbidden: REPORT_LINE,
+        label: "sign-in path",
       }),
   },
   {

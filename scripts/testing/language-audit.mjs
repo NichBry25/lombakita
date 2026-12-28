@@ -8,7 +8,7 @@
  *                     longer than the Indonesian one
  *
  * A page that has no English is left out. A page that could not be measured fails the run, and so
- * does one whose address answers with an error or sends a signed-in reader to sign-in.
+ * does a page that the reader does not get, as lib-page-answer judges it.
  *
  * Dialogs, closed menus and messages that appear after a press are not read.
  *
@@ -28,6 +28,7 @@ import {
 import { preflightOrRefuse } from "./lib-css-fingerprint.mjs";
 import { finishAudit } from "./lib-audit-baseline.mjs";
 import { finding } from "./finding-classes.mjs";
+import { faultOfPageAnswer } from "./lib-page-answer.mjs";
 import {
   readPhoneLayoutInPage,
   collapseByKey,
@@ -87,18 +88,77 @@ const ERROR_ANSWERS_ON_PURPOSE = [
   },
 ];
 
-/** Why the answer to a page's address shows that the page itself was not reached, or null. */
-const faultOfAnswer = (spec, status, finalPath) => {
-  const expected = ERROR_ANSWERS_ON_PURPOSE.find((entry) => entry.page === spec.id);
-  if (expected && status !== expected.status) {
-    return `the page answered with status ${status}, expected ${expected.status}`;
-  }
-  if (!expected && status >= 400) return `the page answered with status ${status}`;
-  if (spec.as && finalPath.startsWith("/auth/login")) {
-    return `a signed-in reader was sent to ${finalPath}`;
-  }
-  return null;
-};
+// Pages of the inventory that send their reader on by intention, and the path at which each ends.
+const HOLDS_A_REGISTRATION = "a held registration lives on its own page";
+const OLDER_QUEUE_LINK = "an older link with ?tab= opens that tab's first section";
+const REDIRECTS_ON_PURPOSE = [
+  {
+    page: "19-auth-register-redirect",
+    to: "/auth/login",
+    reason: "the register address only forwards to sign-in",
+  },
+  { page: "25-registration-anon", to: "/auth/login", reason: "registering needs a session" },
+  {
+    page: "35-result-detail",
+    to: "/candidate-dashboard/registrations/seed-reg-a-done",
+    reason: "a result shows in a tab of its registration",
+  },
+  {
+    page: "40-registration-both-mode",
+    to: "/candidate-dashboard/registrations/seed-reg-a-open",
+    reason: HOLDS_A_REGISTRATION,
+  },
+  {
+    page: "42a-registration-paid-cancellable",
+    to: "/candidate-dashboard/registrations/seed-reg-a-paid",
+    reason: HOLDS_A_REGISTRATION,
+  },
+  {
+    page: "42b-registration-paid-withheld",
+    to: "/candidate-dashboard/registrations/seed-reg-b-paid",
+    reason: HOLDS_A_REGISTRATION,
+  },
+  {
+    page: "42c-registration-paid-withheld-rejected",
+    to: "/candidate-dashboard/registrations/seed-reg-c-paid",
+    reason: HOLDS_A_REGISTRATION,
+  },
+  {
+    page: "46-post-login",
+    to: "/",
+    reason: "the old landing address only forwards to the home page",
+  },
+  {
+    page: "47-candidate-on-institution",
+    to: "/",
+    reason: "a candidate may not open an institution workspace",
+  },
+  {
+    page: "85b-admin-host-checks",
+    to: "/admin/host-checks/pemeriksaan/antrean",
+    reason: "the queue opens on its first section",
+  },
+  {
+    page: "86-admin-host-checks-centang",
+    to: "/admin/host-checks/centang/permintaan",
+    reason: OLDER_QUEUE_LINK,
+  },
+  {
+    page: "86a-admin-host-checks-laporan",
+    to: "/admin/host-checks/laporan/baru",
+    reason: OLDER_QUEUE_LINK,
+  },
+  {
+    page: "87-ops-on-candidate-surface",
+    to: "/admin",
+    reason: "an operator account is sent to its own workspace",
+  },
+  {
+    page: "92-mfa-gate-redirect",
+    to: "/auth/mfa/enroll",
+    reason: "an operator without a second factor enrols one first",
+  },
+];
 
 const filter = process.argv[2] ? new RegExp(process.argv[2]) : null;
 const selected = PAGES.filter((p) => !filter || filter.test(p.id));
@@ -142,8 +202,15 @@ for (const spec of targets) {
     const address = `${BASE}${spec.path}`;
     const response = await page.goto(address, { waitUntil: "domcontentloaded", timeout: 45000 });
     await settle(page);
-    const finalPath = new URL(page.url()).pathname;
-    const answerFault = faultOfAnswer(spec, response.status(), finalPath);
+    const errorOrNotFoundPages = await page.locator(".system-state-page").count();
+    const answerFault = faultOfPageAnswer({
+      openedPath: new URL(address).pathname,
+      finalPath: new URL(page.url()).pathname,
+      status: response.status(),
+      showsErrorOrNotFoundPage: errorOrNotFoundPages > 0,
+      errorOnPurpose: ERROR_ANSWERS_ON_PURPOSE.find((entry) => entry.page === spec.id),
+      redirectOnPurpose: REDIRECTS_ON_PURPOSE.find((entry) => entry.page === spec.id),
+    });
     if (answerFault) throw new Error(answerFault);
     if (!preflightDone) {
       await preflightOrRefuse(page, "language-audit");
@@ -168,7 +235,7 @@ for (const spec of targets) {
       });
     }
   } catch (error) {
-    unmeasurable.push({ id: spec.id, reason: String(error).slice(0, 160) });
+    unmeasurable.push({ id: spec.id, reason: String(error).slice(0, 300) });
   }
   await orGiveUp(page.close(), CLOSE_PAGE_BUDGET_MS);
 }
