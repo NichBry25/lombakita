@@ -65,6 +65,51 @@ describe("a number in a form the shared filter lets through", () => {
   });
 });
 
+describe("the text beside a withheld number", () => {
+  it.each([
+    ["CP: +62 812-3456-7890, 0813-4567-8901", "CP"],
+    ["CP: +62 812-3456-7890 (08.00-17.00 WIB)", "CP: (08.00-17.00 WIB)"],
+    ["Transfer ke +62 812 3456 7890. 150.000 per tim", "Transfer ke . 150.000 per tim"],
+    ["WA +62 812 3456 7890, 20 Januari 2027", "WA , 20 Januari 2027"],
+    ["WA +65 9123 4567 (09.00-17.00)", "WA (09.00-17.00)"],
+    ["CP +65 9123 4567, +60 12-345 6789", "CP"],
+    ["WA+65 9123 4567", "WA"],
+    ["WA +(65) 9123 4567", "WA"],
+    ["WA + 65 9123 4567", "WA"],
+    ["WA 0065 9123 4567", "WA"],
+    ["WA +1.555.123 4567", "WA"],
+    ["CP 62.812.3456.7890", "CP"],
+    ["CP 0062 812 3456 7890", "CP"],
+    ["CP +62|812|345|678", "CP"],
+    ["CP 0812|34567890", "CP"],
+    [`Hubungi ${inKeycaps("081234567890")} ya.`, "Hubungi ya."],
+    // The other forms see this number only once the address inside it is gone.
+    ["Hubungi 0812 panitia@contoh.id 3456|7890 ya.", "Hubungi ya."],
+  ])("stays when the number goes: %j", (description, expected) => {
+    expect(withoutContactsKeepingLines(description)).toBe(expected);
+  });
+
+  it.each([
+    "Zoom pukul 09.00 (GMT+7) 08.00-16.00",
+    "Batas GMT+7, 12/01/2027",
+    "Batas gmt +7, 12/01/2027",
+    "09.00 (UTC+7)\n2027-01-12 penutupan",
+    "09.00 (UTC+7),\n2027-01-12 penutupan",
+    "1\uFE0F\u20E312 Januari 2027",
+    "Juara 1\uFE0F\u20E35.000.000",
+    "  Syarat  peserta ( )\tdi bawah.  ",
+    "Bonus +10.000.000 2 pemenang",
+    "Bonus + 10.000.000 2 pemenang",
+    "Bonus +(10.000.000)",
+    "Bonus 0010.000.000",
+    "Rp62.812.345.678",
+    "Nomor urut 10812|3456|7890",
+    "Kode 1.0065 9123 4567",
+  ])("stays as it is when it holds no number: %j", (description) => {
+    expect(withoutContactsKeepingLines(description)).toBe(description);
+  });
+});
+
 describe("a link", () => {
   it.each([
     "https://x.example/f?cp=0812+3456+7890",
@@ -84,6 +129,12 @@ describe("a link", () => {
     "https://wa。me/panitia",
     "https://x.example/f?email=panitia%40x.example",
     "https://x.example/f?a=%252525252541",
+    "https://x.example/daftar?wa=+6591234567",
+    "https://signal.me/#p/+6591234567",
+    // Only the space that the + stands for makes this a number.
+    "https://x.example/f?cp=021+555+1234",
+    "https://x.example/f?u=ｗａ．ｍｅ/panitia",
+    "https://x.example/f?u=wa.me./panitia",
   ])("is a contact: %s", (link) => {
     expect(isContactLink(link)).toBe(true);
   });
@@ -98,6 +149,10 @@ describe("a link", () => {
     "https://x.example/daftar?utm_source=a+b&id=20271234567",
     "https://medium.com/@panitia.lomba/daftar",
     "https://x.example/f?a=%2525252541",
+    "https://x.example/f?utm_source=line.me",
+    "https://x.example/f?u=line.me/",
+    "https://x.example/f?id=+1234567",
+    "https://x.example/f?id=+1234567890123456",
   ])("is not a contact: %s", (link) => {
     expect(isContactLink(link)).toBe(false);
   });

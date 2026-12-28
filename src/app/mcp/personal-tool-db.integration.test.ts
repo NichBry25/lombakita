@@ -803,6 +803,9 @@ describeDb("what the tool gives", () => {
         posterKey,
       ];
       for (const value of absent) expect(text).not.toContain(value);
+      // A keycap number keeps its digits apart, so no search for the number would find one left in.
+      const keycapCabang = answer.structuredContent.cabang[5];
+      expect(keycapCabang.description.listingText).toBe("Uraian Enam. Hubungi untuk tanya.");
       for (const cabangAnswer of answer.structuredContent.cabang) {
         expect(cabangAnswer.registrationUrl).toBeNull();
         expect(cabangAnswer.registrationNote).toBe(REGISTRATION_NOTES.contactOnly);

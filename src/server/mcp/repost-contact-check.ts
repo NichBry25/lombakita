@@ -13,22 +13,54 @@ import {
 // Characters nobody sees and the keycap sign, any of which splits a number or a host apart.
 const UNSEEN_PATTERN = /[\p{Default_Ignorable_Code_Point}\u20E3]/gu;
 
-// An amount such as +10.000.000 also starts with a plus sign.
-const GROUPED_AMOUNT = String.raw`\d{1,3}([.,])\d{3}(?:\1\d{3})*(?:(?!\1)[.,]\d{1,2})?(?![.,]?\d)`;
-const NUMBER_WITH_PLUS_SIGN = String.raw`\+(?!${GROUPED_AMOUNT})\d(?:[^\p{L}\p{N}]{0,3}\d){7,14}`;
+// The hyphen and the dashes a phone number is typed or printed with.
+const DASHES = String.raw`\-\u2010-\u2015\u2212`;
+
+// An amount such as +10.000.000 also starts with a plus sign. With a space and four more digits
+// behind it, as in +1.555.123 4567, it is a number.
+const GROUPED_AMOUNT = String.raw`\d{1,3}([.,])\d{3}(?:\1\d{3})*(?:(?!\1)[.,]\d{1,2})?(?![.,]?\d)(?! \d{4})`;
+
+// GMT+7 and UTC+7 name a time zone.
+const PLUS_SIGN = String.raw`(?<!(?:gmt|utc) ?)\+[ (]{0,2}`;
+// 00 before a country code is dialled where a plus sign is written.
+const DIALLED_PLUS_SIGN = String.raw`(?<![\d.,])00(?=[1-9])`;
+// Past the eighth digit at most one mark stands between two digits, so that what follows a number
+// stays.
+const DIGITS_AFTER_PLUS_SIGN = String.raw`\d(?:[^\p{L}\p{N}]{0,3}\d){7}(?:[ .${DASHES}]?\d){0,7}`;
+// A number behind 62 is left to the shared filter and the grouped mobile form.
+const NUMBER_WITH_PLUS_SIGN = `(?:${PLUS_SIGN}|${DIALLED_PLUS_SIGN})(?!62)(?!${GROUPED_AMOUNT})${DIGITS_AFTER_PLUS_SIGN}`;
 
 const MARKS_BETWEEN_GROUPS = String.raw`[^\p{L}\p{N}]{1,3}`;
-const GROUPED_MOBILE_NUMBER = String.raw`(?<!\d)(?:\+62|62|0)8\d\d${MARKS_BETWEEN_GROUPS}\d{3,4}${MARKS_BETWEEN_GROUPS}\d{2,5}`;
+// A mobile number in groups. The groups after the first may also be written as one.
+const mobileNumberSource = (beginning: string, middleGroup: string): string =>
+  String.raw`(?<!\d)${beginning}8\d\d${MARKS_BETWEEN_GROUPS}(?:${middleGroup}${MARKS_BETWEEN_GROUPS}\d{2,5}|\d{6,9}(?!\d))`;
+
+const GROUPED_MOBILE_NUMBER = mobileNumberSource(
+  String.raw`(?:(?:\+62|0062)(?:${MARKS_BETWEEN_GROUPS})?|62|0)`,
+  String.raw`\d{3,4}`,
+);
+// 62.812.345.678 is an amount, so behind a bare 62 and a mark the middle group has four digits.
+const MARKED_62_MOBILE_NUMBER = mobileNumberSource(`62${MARKS_BETWEEN_GROUPS}`, String.raw`\d{4}`);
 
 // The forms of a phone number that the shared filter lets through.
-const OTHER_NUMBER_SOURCE = `${NUMBER_WITH_PLUS_SIGN}|${GROUPED_MOBILE_NUMBER}`;
-const OTHER_NUMBER_PATTERN = new RegExp(OTHER_NUMBER_SOURCE, "u");
-const EVERY_OTHER_NUMBER_PATTERN = new RegExp(OTHER_NUMBER_SOURCE, "gu");
+const OTHER_NUMBER_SOURCE = [
+  NUMBER_WITH_PLUS_SIGN,
+  GROUPED_MOBILE_NUMBER,
+  MARKED_62_MOBILE_NUMBER,
+].join("|");
+const OTHER_NUMBER_PATTERN = new RegExp(OTHER_NUMBER_SOURCE, "iu");
+const EVERY_OTHER_NUMBER_PATTERN = new RegExp(OTHER_NUMBER_SOURCE, "giu");
 
 const EMAIL_PATTERN = /[\w.+-]@(?:[a-z0-9-]+\.)+[a-z]{2,}/i;
 // One of these hosts, or a host under one. A name that only ends in the same letters is another.
-const CONTACT_HOST_PATTERN =
-  /(?<![a-z0-9-])(?:wa\.me|whatsapp\.com|wa\.link|t\.me|telegram\.me|line\.me|lin\.ee|m\.me)(?!\.?[a-z0-9-])/i;
+const CONTACT_HOSTS = String.raw`(?<![a-z0-9-])(?:wa\.me|whatsapp\.com|wa\.link|t\.me|telegram\.me|line\.me|lin\.ee|m\.me)`;
+const CONTACT_HOST_PATTERN = new RegExp(String.raw`${CONTACT_HOSTS}(?!\.?[a-z0-9-])`, "i");
+// Inside a link a host name alone, as in utm_source=line.me, reaches nobody.
+const CONTACT_ADDRESS_PATTERN = new RegExp(String.raw`${CONTACT_HOSTS}\.?\/.`, "i");
+// A + in a link stands for a space, except where it opens a number right after one of these marks.
+const LITERAL_PLUS_NUMBER_PATTERN = /[=/:#]\+\d{8,15}(?!\d)/;
+// What a removal can leave at the end. The shared filter strips it only after a removal of its own.
+const LOOSE_END_PATTERN = /[\s:;,-]+$/;
 
 const MAX_DECODING_ROUNDS = 5;
 
@@ -44,24 +76,38 @@ export const holdsOtherNumberForm = (text: string): boolean =>
 const holdsContact = (text: string): boolean =>
   holdsLinkOrPhoneNumber(text) || holdsOtherNumberForm(text);
 
-// The other forms go first, because the shared filter can take a part of one and leave the rest. A
-// removal can join what is left around it into another, so it repeats until none is left.
+// The other forms go first, because the shared filter can take a part of one and leave the rest.
+const withoutNumberFormsThenContacts = (text: string): string => {
+  const textForSharedFilter = judgedFormOf(text).replace(EVERY_OTHER_NUMBER_PATTERN, " ");
+  return withoutLinksAndPhoneNumbers(textForSharedFilter).replace(LOOSE_END_PATTERN, "");
+};
+
+// A removal can join what is left around it into another, so it repeats until none is left.
 const withoutContactsIn = (text: string): string => {
-  const textForSharedFilter = holdsOtherNumberForm(text)
-    ? judgedFormOf(text).replace(EVERY_OTHER_NUMBER_PATTERN, " ")
-    : text;
-  const cleanedText = withoutLinksAndPhoneNumbers(textForSharedFilter);
+  const cleanedText = holdsOtherNumberForm(text)
+    ? withoutNumberFormsThenContacts(text)
+    : withoutLinksAndPhoneNumbers(text);
   return holdsOtherNumberForm(cleanedText) ? withoutContactsIn(cleanedText) : cleanedText;
+};
+
+const lettersAndDigitsOf = (text: string): string =>
+  judgedFormOf(text).replace(/[^\p{L}\p{N}]/gu, "");
+
+// Every contact holds a letter or a digit, so a line that lost none held no contact and keeps its
+// own characters.
+const withoutContactsInLine = (line: string): string => {
+  const cleanedLine = withoutContactsIn(withoutUnseenCharacters(line));
+  const hasLostNothing = lettersAndDigitsOf(cleanedLine) === lettersAndDigitsOf(line);
+  return hasLostNothing ? line : cleanedLine;
 };
 
 // Line by line, so that line breaks stay. A contact written over two lines is found only in the
 // whole text, which then loses its line breaks.
 export const withoutContactsKeepingLines = (text: string): string => {
-  const visibleText = withoutUnseenCharacters(text);
-  const cleanedLines = visibleText.split(/\r?\n/).map(withoutContactsIn);
-  const joinedText = cleanedLines.join("\n");
-  if (!holdsContact(joinedText)) return joinedText;
-  return withoutContactsIn(joinedText);
+  const joinedText = text.split(/\r?\n/).map(withoutContactsInLine).join("\n");
+  const visibleText = withoutUnseenCharacters(joinedText);
+  if (!holdsContact(visibleText)) return joinedText;
+  return withoutContactsIn(visibleText);
 };
 
 // Every run of percent escapes is read as the text it stands for. It never throws.
@@ -87,7 +133,7 @@ const holdsPhoneNumberInLink = (text: string): boolean =>
 
 const holdsContactInLink = (stage: string): boolean => {
   const judgedStage = judgedFormOf(stage);
-  if (CONTACT_HOST_PATTERN.test(judgedStage)) return true;
+  if (CONTACT_ADDRESS_PATTERN.test(judgedStage)) return true;
   if (EMAIL_PATTERN.test(judgedStage)) return true;
   return holdsPhoneNumberInLink(judgedStage);
 };
@@ -99,7 +145,8 @@ export const isContactLink = (link: string): boolean => {
   if (protocol !== "http:" && protocol !== "https:") return true;
   // The parsed host is in plain characters however the link spelt it.
   if (CONTACT_HOST_PATTERN.test(hostname)) return true;
-  // A literal + stands for a space. One that decoding brings out is a plus sign.
+  if (LITERAL_PLUS_NUMBER_PATTERN.test(link)) return true;
+  // Any other literal + stands for a space. One that decoding brings out is a plus sign.
   const stages = decodingStagesOf(link.replaceAll("+", " "), MAX_DECODING_ROUNDS);
   return stages === null || stages.some(holdsContactInLink);
 };
