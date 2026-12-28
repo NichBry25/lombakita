@@ -10,7 +10,8 @@
 // caller substitutes the ones it knows. A caller that knows only part of the path truncates after
 // the last segment it can fill, which lists a superset and is the safe direction — an over-listed
 // prefix is a delete that finds nothing, an under-listed one is an object left behind.
-// Payment evidence prefixes live in r2-financial-key-prefixes.ts, out of reach of every purge path.
+// Payment evidence prefixes live in r2-financial-key-prefixes.ts, apart from these. The one purge path
+// that takes one of them is the clean-up of transfer proofs that were never sent.
 
 /** One profile photo per user. Writer: `src/server/user-profile/profile-files-service.ts`. */
 export const R2_PREFIX_AVATARS = "avatars/{userId}/";

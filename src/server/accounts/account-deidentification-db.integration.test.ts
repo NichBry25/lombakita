@@ -123,7 +123,11 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
     const at = r2.objects.indexOf(key);
     if (at !== -1) r2.objects.splice(at, 1);
   },
-  headObject: async () => ({ sizeBytes: 2048, contentType: "image/jpeg" }),
+  headObject: async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  }),
   generatePresignedPutUrl: async () => "https://r2.test/put",
   readObjectHead: async () => {
     const hook = r2.beforeReadingObjectHead;
@@ -1223,7 +1227,7 @@ const submitProofThroughService = async (
     {
       paymentId,
       submittedByUserId: candidate.id,
-      r2Key: `payment-proofs/${competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,

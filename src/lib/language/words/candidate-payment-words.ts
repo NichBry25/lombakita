@@ -78,7 +78,7 @@ export type CandidatePaymentWords = {
   refusals: Record<PaymentProofRefusalCode, string>;
   // The size is one the page cannot send, where the same code on a sent file is about the file.
   uploadAddressRefusals: { rate_limited: string; manual_proof_file_size_invalid: string };
-  recordRefusals: { manual_proof_object_key_invalid: string };
+  recordRefusals: { manual_proof_object_key_invalid: string; manual_proof_file_too_old: string };
   // The browser's check of a chosen file says the upload address's object key sentence too.
   refusalsNamingFormats: {
     manual_proof_object_key_invalid: (formats: string) => string;
@@ -199,6 +199,8 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     recordRefusals: {
       manual_proof_object_key_invalid:
         "Berkas bukti transfer tidak valid. Pilih berkas lain lalu unggah ulang.",
+      manual_proof_file_too_old:
+        "Bukti transfer ini diunggah lebih dari 6 hari yang lalu. Unggah sekali lagi.",
     },
     refusalsNamingFormats: {
       manual_proof_object_key_invalid: (formats) =>
@@ -314,6 +316,8 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     recordRefusals: {
       manual_proof_object_key_invalid:
         "The proof of transfer file is not valid. Choose another file, then send it.",
+      manual_proof_file_too_old:
+        "This proof of transfer was uploaded more than 6 days ago. Upload it again.",
     },
     refusalsNamingFormats: {
       manual_proof_object_key_invalid: (formats) =>

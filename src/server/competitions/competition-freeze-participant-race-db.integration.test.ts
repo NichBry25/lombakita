@@ -16,6 +16,7 @@
 // through createCompetitionReport, the freeze and the lift through their services, and the request
 // under test runs on a racer.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
@@ -25,7 +26,7 @@ import postgres from "postgres";
 // The proof writer confirms the uploaded object before recording it, and there is no storage here.
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
-  headObject: vi.fn(async () => ({ sizeBytes: 1024 })),
+  headObject: vi.fn(async () => ({ sizeBytes: 1024, lastModified: new Date() })),
   readObjectHead: vi.fn(async () => new Uint8Array([0xff, 0xd8, 0xff, 0xe0])),
   deleteObject: vi.fn(async () => undefined),
 }));
@@ -708,7 +709,7 @@ describe.skipIf(skipWithoutDatabase)(
         const fixture = await seedPayableRegistration(
           await seedCommittedCompetition({ priced: true }),
         );
-        const proofKey = `${buildManualProofObjectPrefix(fixture.competitionId, fixture.paymentId)}bukti-race`;
+        const proofKey = `${buildManualProofObjectPrefix(fixture.competitionId, fixture.paymentId)}${randomUUID()}`;
 
         const run = await withParticipationLockHeld(fixture.competitionId, async (track) => {
           const freezing = track(freezeOn(racerOne, fixture));

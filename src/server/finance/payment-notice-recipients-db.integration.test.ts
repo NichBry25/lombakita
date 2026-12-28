@@ -7,6 +7,7 @@
 // The job's processor is called directly with the enqueue module mocked, and no recipient resolver
 // is mocked.
 
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { TransactionRollbackError, and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -73,7 +74,11 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
-  headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
+  headObject: vi.fn(async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  })),
   deleteObject: vi.fn(async () => undefined),
 }));
 
@@ -331,7 +336,7 @@ const sendProof = async (
     {
       paymentId,
       submittedByUserId: payerUserId,
-      r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/bukti.jpg`,
+      r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/${randomUUID()}`,
       originalFileName: "bukti.jpg",
     },
     tx as never,
