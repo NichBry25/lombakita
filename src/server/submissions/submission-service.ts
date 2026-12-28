@@ -621,10 +621,7 @@ export const createOrReplaceSubmission = async (
 
   finishAfterResponse(
     enqueueSubmissionReceivedNotices(registration, row, db).catch((err: unknown) => {
-      logger.warn("submission.received.enqueue_failed", {
-        registrationId,
-        error: err instanceof Error ? err.message : String(err),
-      });
+      logSubmissionNoticeFailure(registrationId, err);
     }),
   );
 
@@ -705,6 +702,13 @@ const listSubmissionNoticeRecipientIds = async (
   return members.map((member) => member.userId);
 };
 
+const logSubmissionNoticeFailure = (registrationId: string, error: unknown): void => {
+  logger.warn("submission.received.enqueue_failed", {
+    registrationId,
+    error: error instanceof Error ? error.message : String(error),
+  });
+};
+
 // Runs after the upsert has committed. A failure here only loses a notice, so it is logged and
 // never reaches the caller.
 const enqueueSubmissionReceivedNotices = async (
@@ -718,7 +722,9 @@ const enqueueSubmissionReceivedNotices = async (
     db,
   );
 
-  await Promise.all(
+  // The function is kept alive until this settles, so one failed send must not settle it while
+  // others are still on their way.
+  const sends = await Promise.allSettled(
     recipientIds.map((recipientUserId) =>
       enqueueSubmissionReceived({
         submissionId: submission.id,
@@ -731,6 +737,11 @@ const enqueueSubmissionReceivedNotices = async (
       }),
     ),
   );
+  for (const send of sends) {
+    if (send.status === "rejected") {
+      logSubmissionNoticeFailure(submission.registrationId, send.reason);
+    }
+  }
 };
 
 // ── Page view-model loader ────────────────────────────────────────────────────
