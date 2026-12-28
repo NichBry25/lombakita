@@ -224,6 +224,7 @@ const REPOST_ONLY_CHILD_TABLES = [
   "repost_takedown_requests",
   "competition_address_redirects",
   "repost_guidebook_files",
+  "repost_guidebooks",
 ];
 
 const readHouseWorkspaceMigration = (): string =>
@@ -1321,6 +1322,12 @@ describe.skipIf(skipWithoutDatabase)("repost schema checks", () => {
             file_name: "panduan.pdf",
             content_type: "application/pdf",
             byte_size: 1024,
+          },
+          repost_guidebooks: {
+            competition_id: competitionId,
+            position: 0,
+            name: "Panduan",
+            url: "https://example.test/panduan.pdf",
           },
         };
         return rows[table]!;

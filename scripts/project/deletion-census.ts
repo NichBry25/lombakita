@@ -194,6 +194,7 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competition_categories.registration_url",
   "competition_categories.registration_url_key",
   "competition_categories.guidebook_url",
+  "competition_categories.registration_instructions",
   // competition_category_group_links
   "competition_category_group_links.url",
   "competition_category_group_links.description",
@@ -373,6 +374,9 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   // repost_guidebook_files
   "repost_guidebook_files.file_name",
   "repost_guidebook_files.r2_key",
+  // repost_guidebooks
+  "repost_guidebooks.name",
+  "repost_guidebooks.url",
   // repost_takedown_requests
   "repost_takedown_requests.requester_email",
   "repost_takedown_requests.reason",
@@ -1449,6 +1453,19 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "repost_guidebook_files.content_type",
     reason: "a MIME type the upload declared; it names a format, not a person",
   },
+  // repost_guidebooks
+  {
+    column: "repost_guidebooks.id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_guidebooks.competition_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
+  {
+    column: "repost_guidebooks.file_id",
+    reason: "an app-minted id; nothing a person typed reaches it",
+  },
   // repost_takedown_requests
   {
     column: "repost_takedown_requests.id",
@@ -2408,7 +2425,7 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     reason:
       "child of `competitions`, which survives; nothing reaches it. Its `title` and `description` " +
       "are the words of the post the repost was written from, and they stay on the row with the " +
-      "links and the city of a repost cabang",
+      "links, the city of a repost cabang and the text on how to register",
   },
   {
     store: "competition_category_fee_waves",
@@ -2475,6 +2492,13 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     reason:
       "child of `competitions`, which survives; nothing reaches it. `r2_key` and `file_name` are " +
       "the guidebook file of a repost and stay on the row",
+  },
+  {
+    store: "repost_guidebooks",
+    survival: "detached",
+    reason:
+      "child of `competitions`, which survives; nothing reaches it. `name` and `url` are the " +
+      "guidebooks of a repost and stay on the row",
   },
   {
     store: "competition_part_edits",
