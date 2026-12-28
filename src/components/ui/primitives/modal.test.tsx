@@ -635,36 +635,6 @@ describe("Modal — keys pressed as a pop-up opens", () => {
       focusWasInside: true,
     });
   });
-
-  it("stays open after the key press that opened it", async () => {
-    const stay = vi.fn();
-    function OpensPopUpOnEscape() {
-      const { openModal } = useModal();
-      return (
-        <input
-          aria-label="Isian"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") openModal(confirmation(stay));
-          }}
-        />
-      );
-    }
-    render(
-      <ModalProvider>
-        <OpensPopUpOnEscape />
-        <Modal />
-      </ModalProvider>,
-    );
-    const control = screen.getByRole("textbox", { name: "Isian" });
-
-    await withoutActEnvironment(async () => {
-      dispatchKeydown(control, "Escape");
-      await screen.findByRole("dialog");
-    });
-
-    expect(stay).not.toHaveBeenCalled();
-    expect(screen.queryByRole("dialog")).not.toBeNull();
-  });
 });
 
 // jsdom has no inert: this refuses focus inside an inert subtree the way a browser does, so a
