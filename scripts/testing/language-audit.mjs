@@ -43,8 +43,8 @@ import { BASE, USERS } from "./seeds.mjs";
 
 const VIEWPORT = MOBILE_VIEWPORTS[0];
 
-// Texts that a person of the seeds typed, or that the seeds stored as one, so they are not the
-// site's text although the word files hold the same words. Each counts on its page alone.
+// Stored texts, typed by a person or written by the seeds as one, so they are not the site's text
+// although the word files hold the same words. Each counts on its page alone.
 const SEED_TEXTS = [
   {
     page: "06-detail-open",
@@ -54,7 +54,7 @@ const SEED_TEXTS = [
   {
     page: "66-institution-audit-log",
     text: "Kartu pelajar",
-    reason: "the title of a required document, typed by the organizer of the seeded draft",
+    reason: "the title of a requested document, kept in the audit log as it was typed",
   },
   {
     page: "85b-admin-host-checks",
