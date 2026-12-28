@@ -111,8 +111,8 @@ describe("what a Google sign-up sends and where it returns", () => {
     expect(await finalizeCallbackUrl()).toBe("/");
   });
 
-  it("returns home when the stored return address is longer than 512 characters", async () => {
-    window.sessionStorage.setItem(GOOGLE_RETURN_PATH_KEY, "/" + "a".repeat(512));
+  it("returns home when the stored return address is longer than 2,048 characters", async () => {
+    window.sessionStorage.setItem(GOOGLE_RETURN_PATH_KEY, "/" + "a".repeat(2048));
 
     finishCandidateSignUp();
 

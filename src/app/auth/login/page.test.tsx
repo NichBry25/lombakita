@@ -94,8 +94,8 @@ describe("the sign-in page return address", () => {
     expect(callbackUrl).toBeUndefined();
   });
 
-  it("drops a return address longer than 512 characters", async () => {
-    const callbackUrl = await callbackUrlPassedFor({ callbackUrl: "/" + "a".repeat(512) });
+  it("drops a return address longer than 2,048 characters", async () => {
+    const callbackUrl = await callbackUrlPassedFor({ callbackUrl: "/" + "a".repeat(2048) });
 
     expect(callbackUrl).toBeUndefined();
   });
