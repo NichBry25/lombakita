@@ -93,7 +93,10 @@ import { POST as publishManualRepostRoute } from "@/app/api/v1/reposts/[competit
 import { POST as manualImageUploadRoute } from "@/app/api/v1/reposts/[competitionId]/image-upload-url/route";
 import { POST as manualAttachImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/route";
 import { POST as suspendRoute } from "@/app/api/platform-ops/institutions/[institutionId]/suspend/route";
+import { absoluteSiteUrl } from "@/config/site-url";
+import { signInLinkOf } from "@/lib/auth/signInLinkOf";
 import { logger } from "@/lib/logger";
+import { REPOST_SIGN_IN_NOTE } from "@/server/mcp/competition-answers";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { updateCompetitionDraft } from "@/server/competitions/competition-service";
 import {
@@ -311,6 +314,10 @@ describeDb("the MCP tools against the database", () => {
         expect(read.isError).toBe(false);
         expect(search.isError).toBe(false);
         expect(slugsOf(search)).toContain(slug);
+        const institutionSlug = await institutionSlugOf(tx, repost.competitionId);
+        const signInPath = signInLinkOf(`/competitions/${institutionSlug}/${slug}`);
+        expect(read.structuredContent.signInUrl).toBe(absoluteSiteUrl(signInPath));
+        expect(search.structuredContent.signInNote).toBe(REPOST_SIGN_IN_NOTE);
         const prizes = prizeRowsOfAmounts(repost.firstPrize).map((row) => ({
           ...row,
           title: { listingText: row.title },
@@ -341,6 +348,9 @@ describeDb("the MCP tools against the database", () => {
       expect(search.structuredContent.results).toHaveLength(1);
       expect(search.structuredContent.results[0].description).toEqual(description);
       expect(search.structuredContent.results[0].title).toEqual({ listingText: order });
+      expect(read.structuredContent).not.toHaveProperty("signInUrl");
+      expect(read.structuredContent).not.toHaveProperty("signInNote");
+      expect(search.structuredContent.signInNote).toBeNull();
       for (const answer of [read, search]) {
         expectAbsent(answer, [contact.name, "1377712345", "contacts"], []);
       }
