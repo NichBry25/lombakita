@@ -38,11 +38,8 @@ const DIFFERING_CHECK: ReadingCheck = {
   suggestion: null,
 };
 
-const SOURCE_POST_LINK_NOTE =
-  "Isi sumber dengan tautan unggahan penyelenggara, bukan tautan profil";
-
 describe("buildWorkerReviewNotes", () => {
-  it("lists the close and audience notes in order, then the source note", () => {
+  it("lists the close and audience notes in order", () => {
     const proposal: RepostInput = {
       title: "Olimpiade Sains Contoh",
       categories: [cabang({ registrationEnd: null, audience: [] })],
@@ -54,11 +51,10 @@ describe("buildWorkerReviewNotes", () => {
     expect(built.notes).toEqual([
       "Perlu dicek: tidak ada satu tanggal tutup",
       "Perlu dicek: audiens tidak disebut",
-      SOURCE_POST_LINK_NOTE,
     ]);
   });
 
-  it("gives every draft the source note and no poster note", () => {
+  it("gives a complete draft no note", () => {
     const proposal: RepostInput = {
       title: "Olimpiade Sains Contoh",
       categories: [cabang()],
@@ -66,10 +62,10 @@ describe("buildWorkerReviewNotes", () => {
 
     const built = buildWorkerReviewNotes(proposal, [], 0, []);
 
-    expect(built.notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(built.notes).toEqual([]);
   });
 
-  it("adds the note about images left out before the source note", () => {
+  it("adds the note about images left out", () => {
     const proposal: RepostInput = {
       title: "Olimpiade Sains Contoh",
       categories: [cabang()],
@@ -77,12 +73,11 @@ describe("buildWorkerReviewNotes", () => {
 
     expect(buildWorkerReviewNotes(proposal, [], 2, []).notes).toEqual([
       "Perlu dicek: 2 gambar berbingkai atau bertanda akun promosi tidak dipakai",
-      SOURCE_POST_LINK_NOTE,
     ]);
-    expect(buildWorkerReviewNotes(proposal, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(proposal, [], 0, []).notes).toEqual([]);
   });
 
-  it("names each cabang left out for a removed link before the source note", () => {
+  it("names each cabang left out for a removed link", () => {
     const proposal: RepostInput = {
       title: "Olimpiade Sains Contoh",
       categories: [cabang()],
@@ -94,7 +89,6 @@ describe("buildWorkerReviewNotes", () => {
       "Perlu dicek: 2 gambar berbingkai atau bertanda akun promosi tidak dipakai",
       'Cabang "Esai" tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan',
       "Cabang 3 tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan",
-      SOURCE_POST_LINK_NOTE,
     ]);
   });
 
@@ -112,8 +106,8 @@ describe("buildWorkerReviewNotes", () => {
       categories: [cabang({ description: "Terbuka untuk umum" })],
     };
 
-    expect(buildWorkerReviewNotes(namedByHandle, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
-    expect(buildWorkerReviewNotes(namedByName, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
-    expect(buildWorkerReviewNotes(clean, [], 0, []).notes).toEqual([SOURCE_POST_LINK_NOTE]);
+    expect(buildWorkerReviewNotes(namedByHandle, [], 0, []).notes).toEqual([]);
+    expect(buildWorkerReviewNotes(namedByName, [], 0, []).notes).toEqual([]);
+    expect(buildWorkerReviewNotes(clean, [], 0, []).notes).toEqual([]);
   });
 });

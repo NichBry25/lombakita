@@ -73,6 +73,42 @@ const declarationOf = (body: string, property: string): string | null => {
   return match?.[1] ? normaliseSpace(match[1]) : null;
 };
 
+const lastRuleBodyAtEveryWidth = (selector: string): string => {
+  const bodies = rules
+    .filter((rule) => rule.queries.length === 0 && rule.selectors.includes(selector))
+    .map((rule) => rule.body);
+  expect(bodies.length, `no rule for ${selector} outside a query`).toBeGreaterThan(0);
+  return bodies.at(-1) ?? "";
+};
+
+describe("the styles of the repost draft page", () => {
+  it(".page-heading h1 wraps, prefers pretty lines and has no maximum width", () => {
+    const body = lastRuleBodyAtEveryWidth(".page-heading h1");
+    const bodiesAtAnyWidth = rules
+      .filter((rule) => rule.selectors.includes(".page-heading h1"))
+      .map((rule) => rule.body);
+
+    expect(body.match(/text-wrap:[^;]+;/g)).toEqual(["text-wrap: wrap;", "text-wrap: pretty;"]);
+    expect(bodiesAtAnyWidth.join(" ")).not.toContain("max-width");
+  });
+
+  it(".fee-wave-title is larger and heavier than .fee-wave-fields .form-label", () => {
+    const titleBody = lastRuleBodyAtEveryWidth(".fee-wave-title");
+    const labelBody = lastRuleBodyAtEveryWidth(".fee-wave-fields .form-label");
+
+    expect(declarationOf(titleBody, "font-size")).toBe("var(--text-body)");
+    expect(declarationOf(titleBody, "font-weight")).toBe("700");
+    expect(declarationOf(labelBody, "font-size")).toBe("var(--text-meta)");
+    expect(declarationOf(labelBody, "font-weight")).toBe("500");
+  });
+
+  it(".guidebook-parts keeps the link and the file apart", () => {
+    const body = lastRuleBodyAtEveryWidth(".guidebook-parts");
+
+    expect(declarationOf(body, "gap")).toBe("var(--space-6)");
+  });
+});
+
 const FEATURED_CONTROL_CELL =
   '.ui-table-frame[data-stacked="true"] td[data-kind="control"]:has(.featured-row-form)';
 const FEATURED_FORM = '.ui-table-frame[data-stacked="true"] .featured-row-form';

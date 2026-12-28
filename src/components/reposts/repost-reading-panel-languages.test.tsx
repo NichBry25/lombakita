@@ -121,7 +121,7 @@ describe("the panel of a repost reading on an English page", () => {
     expect(rowsShown()).toEqual([
       ["Title", "Replaces the current entry", "Lomba Contoh Nasional"],
       ["Organizer website", "Needs a check", "Domain contoh.id", "https://contoh.id/tentang"],
-      ["Original post link", "Needs a check", "bukan tautan"],
+      ["Source post link", "Needs a check", "bukan tautan"],
       ["Platform", "Other"],
       ["Date the post was taken", "1 August 2027"],
       ["Contacts (1)", "Needs a check", "Rina Pratama · Ketua · 081234567890"],

@@ -108,7 +108,6 @@ export type PublicRepostDetail = {
   sourceAccount: string | null;
   // The day the source was read, as YYYY-MM-DD.
   sourceTakenOn: string | null;
-  originalPostUrl: string | null;
   // Set once an organiser claimed the repost and it moved into their workspace.
   claimedAt: Date | null;
   images: CompetitionImageView[];
@@ -163,7 +162,6 @@ const selectRepostColumns = (db: Database, competitionId: string) =>
       sourcePlatformOther: competitions.sourcePlatformOther,
       sourceAccount: competitions.sourceAccount,
       sourceTakenOn: competitions.sourceTakenOn,
-      originalPostUrl: competitions.originalPostUrl,
       claimedAt: competitions.claimedAt,
     })
     .from(competitions)

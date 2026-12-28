@@ -13,6 +13,7 @@ export type FeeBasisSuffix = " per orang" | " per tim";
 type AiFillWords = {
   readButton: string;
   readHint: string;
+  repostReadHint: string;
   chooseDocumentButton: string;
   releaseDocumentName: string;
   documentRules: string;
@@ -78,6 +79,8 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
   id: {
     readButton: "Isian AI",
     readHint: "Dokumen yang Anda unggah dibaca dengan AI.",
+    repostReadHint:
+      "Membaca poster, keterangan postingan, buku panduan, dan situs penyelenggara, lalu mengusulkan isian.",
     chooseDocumentButton: "Unggah",
     releaseDocumentName: "Lepas dokumen",
     documentRules: "Dokumen opsional. PDF atau DOCX, maksimal 10 MB.",
@@ -159,6 +162,8 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
   en: {
     readButton: "AI Fill",
     readHint: "The document you upload is read with AI.",
+    repostReadHint:
+      "Reads the posters, the post caption, the guidebooks and the organizer website, then suggests values.",
     chooseDocumentButton: "Choose file",
     releaseDocumentName: "Remove document",
     documentRules: "Optional document in one of these formats: PDF or DOCX. Max. 10 MB.",

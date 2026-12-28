@@ -385,14 +385,6 @@ export const signedInKetentuanRowsOf = (
       ),
     },
     { label: repostWords.infoSource, value: sourceLineOf(repost, language) },
-    {
-      label: repostWords.originalPostLink,
-      value: (
-        <ExternalLink href={repost.originalPostUrl} language={language}>
-          {repostWords.openOriginalPost}
-        </ExternalLink>
-      ),
-    },
   );
   if (isGuidebookShared(repost.categories)) {
     const value = guidebookValueOf(competitionId, repost.categories[0], language);
@@ -499,7 +491,6 @@ export const signedOutKetentuanRowsOf = (
   rows.push(
     placeholderRow(repostWords.organizerWebsite, language),
     placeholderRow(repostWords.infoSource, language),
-    placeholderRow(repostWords.originalPostLink, language),
     placeholderRow(words.guidebook, language),
     placeholderRow(words.contact, language),
   );

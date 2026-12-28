@@ -438,7 +438,8 @@ export function RepostReadingControl({
         <span className="form-label-row">{heading}</span>
         {/* A heading row that ends in this span stays one line on a phone. */}
         <span className="cabang-card-actions">
-          <Button id={READ_BUTTON_ID} variant="outline" onClick={openReadingDialog}>
+          <InfoHint text={words.repostReadHint} />
+          <Button id={READ_BUTTON_ID} variant="primary" onClick={openReadingDialog}>
             {words.readButton}
           </Button>
         </span>

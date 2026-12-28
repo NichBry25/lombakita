@@ -133,7 +133,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     noteMissing: NOTE_MISSING_ID,
     releaseLinksBox: "Bebaskan tautan",
     releaseLinksHelp:
-      "Tautan pendaftaran dan unggahan asli bisa dipakai lagi, misalnya oleh penyelenggara yang ingin memposting lomba ini sendiri.",
+      "Tautan pendaftaran dan postingan sumber bisa dipakai lagi, misalnya oleh penyelenggara yang ingin memposting lomba ini sendiri.",
     contactChanged: "Kontak sudah berubah",
     contactChoiceLabel: COMPETITION_REQUEST_WORDS.id.takedown.contactGroupLabel,
     contactChoiceHelp:
@@ -258,7 +258,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     noteMissing: NOTE_MISSING_EN,
     releaseLinksBox: "Release links",
     releaseLinksHelp:
-      "The registration link and the original post can be used again, for example by an organizer who wants to post this competition themselves.",
+      "The registration link and the source post can be used again, for example by an organizer who wants to post this competition themselves.",
     contactChanged: "The contact has changed",
     contactChoiceLabel: COMPETITION_REQUEST_WORDS.en.takedown.contactGroupLabel,
     contactChoiceHelp:

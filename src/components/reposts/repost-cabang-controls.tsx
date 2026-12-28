@@ -120,7 +120,7 @@ function FeeWaveRow({
   // One compact line: the amount, the end date (the last price holds until registration closes),
   // and the bin beside them.
   return (
-    <div className="fee-wave-row">
+    <div className="fee-wave-row fee-wave-fields">
       <RepostTextField
         errorKey={feeWaveFieldKey(position, wave, "amount")}
         errors={errors}
@@ -190,7 +190,7 @@ export function FeeWaveList({
   return (
     <div className="stack-md" aria-invalid={errors[wavesKey] ? true : undefined}>
       <div className="fee-wave-head">
-        <FormLabelText id={`${fieldIdOf(wavesKey)}-label`} required>
+        <FormLabelText id={`${fieldIdOf(wavesKey)}-label`} className="fee-wave-title" required>
           {fieldLabels.feeWaves}
         </FormLabelText>
         {category.feeWaves.length < MAX_REPOST_FEE_WAVES ? (
