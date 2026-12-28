@@ -2269,7 +2269,7 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition: · " +
       "rl:public-competition-read: · rl:registration: · rl:team-invitation: · " +
       "rl:institution-invitation: · rl:captain-offer: · rl:mcp-claude: · " +
-      "rl:mcp-claude-half: · rl:mcp-answer-copy:",
+      "rl:mcp-claude-half: · rl:mcp-answer-copy: · rl:connected-app-grant:",
     scope: "user",
     reached: false,
     reason:
@@ -2280,7 +2280,8 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:register-code-day:, rl:password-change-fail:, rl:upload-url:, rl:repost-reading-hour:, " +
       "rl:repost-reading-day:, rl:registration:, rl:team-invitation:, " +
       "rl:institution-invitation:, rl:captain-offer:), or by a code's row id " +
-      "(rl:register-code:), or " +
+      "(rl:register-code:), or by the row id of a connection to an outside app " +
+      "(rl:connected-app-grant:), or " +
       "by competition id and IP (rl:repost-takedown-competition:), or by an email domain " +
       "(rl:org-email-domain-try:). " +
       "rl:mcp-claude: and rl:mcp-claude-half: are each one counter shared by all Claude callers, " +

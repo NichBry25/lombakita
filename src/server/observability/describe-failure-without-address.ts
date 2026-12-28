@@ -6,7 +6,16 @@ const MISMATCH_TEXT = /^(database|role|bucket): observed "/;
 // Admits codes such as ENOTFOUND or 28P01, and nothing that holds a dot or a colon.
 const DRIVER_CODE = /^[A-Z0-9_]+$/;
 
-// A driver's message can hold a connection address, so only the error's class name and short code
+const readDriverCode = (error: Error): string | null => {
+  const { code } = error as { code?: unknown };
+  return typeof code === "string" && DRIVER_CODE.test(code) ? code : null;
+};
+
+// Drizzle wraps what the driver threw, so the driver's code sits on the cause.
+const readCauseCode = (error: Error): string | null =>
+  error.cause instanceof Error ? readDriverCode(error.cause) : null;
+
+// A driver's message can hold a connection address, so only the error's class name and a short code
 // are passed on. A mismatch text is this repository's own and holds database, role and bucket names
 // only.
 export const describeFailureWithoutAddress = (error: unknown): string => {
@@ -18,11 +27,6 @@ export const describeFailureWithoutAddress = (error: unknown): string => {
     return error.message;
   }
 
-  const { code } = error as { code?: unknown };
-
-  if (typeof code === "string" && DRIVER_CODE.test(code)) {
-    return `${error.constructor.name} ${code}`;
-  }
-
-  return error.constructor.name;
+  const code = readDriverCode(error) ?? readCauseCode(error);
+  return code === null ? error.constructor.name : `${error.constructor.name} ${code}`;
 };
