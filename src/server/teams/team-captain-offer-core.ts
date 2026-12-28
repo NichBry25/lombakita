@@ -1,12 +1,12 @@
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { INBOX_WORDS } from "@/lib/language/words/inbox-words";
+import { TEAM_NOTICE_WORDS } from "@/lib/language/words/team-notice-words";
 import type { TeamCaptainOfferStatus } from "@/server/db/schema";
 import {
   CAPTAIN_OFFER_REFUSAL_MESSAGES,
   type CaptainOfferRefusalCode,
 } from "@/lib/teams/captain-offer-copy";
-import { teamNamePhrase } from "@/lib/teams/team-name-phrase";
 import { TeamError } from "@/server/teams/team-core";
 
 export type { CaptainOfferRefusalCode };
@@ -71,11 +71,17 @@ export const buildCaptainOfferReceivedNotice = (input: {
   captainName: string;
   teamName: string;
   competitionTitle: string;
-}): CaptainOfferNotice => ({
-  inboxTitle: "Tawaran kapten",
-  emailSubject: `Tawaran menjadi kapten ${teamNamePhrase(input.teamName)}`,
-  body: `${input.captainName} menawarkan peran kapten ${teamNamePhrase(input.teamName)} di ${input.competitionTitle}. Buka Kotak masuk untuk menerima atau menolak.`,
-});
+  language: AppLanguage;
+}): CaptainOfferNotice => {
+  const words = wordsIn(TEAM_NOTICE_WORDS, input.language).captainOfferReceived;
+  const offerSentence = buildCaptainOfferInboxBody(input, input.language);
+
+  return {
+    inboxTitle: words.title,
+    emailSubject: words.emailSubject(input.teamName),
+    body: `${offerSentence} ${words.answerInInbox}`,
+  };
+};
 
 export const buildCaptainOfferInboxBody = (
   input: {
@@ -90,24 +96,29 @@ export const buildCaptainOfferAnsweredNotice = (input: {
   answer: "accepted" | "declined" | "lapsed";
   memberName: string;
   teamName: string;
+  language: AppLanguage;
 }): CaptainOfferNotice => {
+  const words = wordsIn(TEAM_NOTICE_WORDS, input.language);
   if (input.answer === "accepted") {
+    const accepted = words.captainOfferAccepted;
     return {
-      inboxTitle: "Tawaran diterima",
-      emailSubject: `${input.memberName} menerima peran kapten ${teamNamePhrase(input.teamName)}`,
-      body: `${input.memberName} sekarang kapten ${teamNamePhrase(input.teamName)}.`,
+      inboxTitle: accepted.title,
+      emailSubject: accepted.emailSubject(input),
+      body: accepted.body(input),
     };
   }
   if (input.answer === "declined") {
+    const declined = words.captainOfferDeclined;
     return {
-      inboxTitle: "Tawaran ditolak",
-      emailSubject: `${input.memberName} menolak peran kapten ${teamNamePhrase(input.teamName)}`,
-      body: `${input.memberName} menolak tawaran menjadi kapten ${teamNamePhrase(input.teamName)}. Anda tetap kapten.`,
+      inboxTitle: declined.title,
+      emailSubject: declined.emailSubject(input),
+      body: declined.body(input),
     };
   }
+  const lapsed = words.captainOfferLapsed;
   return {
-    inboxTitle: "Tawaran kapten tidak berlaku",
-    emailSubject: `Tawaran kapten ${teamNamePhrase(input.teamName)} tidak berlaku`,
-    body: `Tawaran kapten untuk ${input.memberName} tidak berlaku lagi karena ${input.memberName} tidak lagi menjadi anggota aktif tim. Anda tetap kapten.`,
+    inboxTitle: lapsed.title,
+    emailSubject: lapsed.emailSubject(input.teamName),
+    body: lapsed.body(input.memberName),
   };
 };

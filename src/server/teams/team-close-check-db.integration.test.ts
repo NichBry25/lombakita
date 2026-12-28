@@ -1613,6 +1613,7 @@ describe.skipIf(skipWithoutDatabase)("the captain's reminder and the members' no
         recipientId: captain.id,
         notice: { title, body },
         teamPagePath: `/competitions/${competition.institutionSlug}/${competition.competitionSlug}/registration`,
+        language: "id",
       });
       expect(await notificationsOf(tx, budi.id)).toEqual([]);
       expect(await notificationsOf(tx, sari.id)).toEqual([]);
@@ -2032,6 +2033,7 @@ describe.skipIf(skipWithoutDatabase)("the captain's reminder and the members' no
         recipientId: budi.id,
         notice: { title, body },
         teamPagePath: `/competitions/${competition.institutionSlug}/${competition.competitionSlug}/registration`,
+        language: "id",
       });
     });
   });

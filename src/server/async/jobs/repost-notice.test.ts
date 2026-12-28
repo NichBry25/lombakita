@@ -148,6 +148,7 @@ describe("processRepostNoticeJob", () => {
         title,
         body,
         audience,
+        language: "id",
       });
     },
   );

@@ -51,6 +51,7 @@ describe("processHostTrustRemovedJob", () => {
       recipientId: "u_1",
       title: REMOVED_TITLE,
       body: REMOVED_BODY,
+      language: "id",
     });
   });
 

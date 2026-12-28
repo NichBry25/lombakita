@@ -67,6 +67,7 @@ describe("processRecruiterVerificationRejectedJob", () => {
       rejectionReason: NOTE,
       resubmissionAllowed: false,
       hostCheckTurnDown: { title: TURN_DOWN_TITLE, body: TURN_DOWN_BODY },
+      language: "id",
     });
   });
 
@@ -124,6 +125,7 @@ describe("processRecruiterVerificationRejectedJob", () => {
       recipientId: "u_1",
       rejectionReason: "Dokumen tidak jelas",
       resubmissionAllowed: true,
+      language: "id",
     });
   });
 

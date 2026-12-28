@@ -4,6 +4,10 @@ assertServerOnly("server/teams/team-close-notices");
 
 import { Resend } from "resend";
 import { formatWib } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { EMAIL_WORDS } from "@/lib/language/words/email-words";
+import { TEAM_NOTICE_WORDS } from "@/lib/language/words/team-notice-words";
 import { logger } from "@/lib/logger";
 import { resolveBaseUrl } from "@/server/auth/email-verification";
 import { resolveEmailDelivery } from "@/server/email/delivery";
@@ -22,14 +26,18 @@ export type TeamShortfall = { missingMemberCount: number; minTeamSize: number };
 export const buildTeamPagePath = (institutionSlug: string, competitionSlug: string): string =>
   `/competitions/${institutionSlug}/${competitionSlug}/registration`;
 
-const sentencesAboutTheShortfall = (shortfall: TeamShortfall | null): string[] => {
+const sentencesAboutTheShortfall = (
+  shortfall: TeamShortfall | null,
+  language: AppLanguage,
+): string[] => {
+  const words = wordsIn(TEAM_NOTICE_WORDS, language).joinReminder;
   if (shortfall === null) {
-    return ["Undangan yang belum diterima sampai saat itu tidak dapat diterima lagi."];
+    return [words.invitationsExpire];
   }
 
   return [
-    `Tim Anda masih membutuhkan ${shortfall.missingMemberCount} anggota lagi untuk mencapai jumlah minimal ${shortfall.minTeamSize} anggota.`,
-    "Jika sampai saat itu jumlah anggota masih kurang, pendaftaran tim dibatalkan secara otomatis.",
+    words.membersStillNeeded(shortfall.missingMemberCount, shortfall.minTeamSize),
+    words.canceledIfStillShort,
   ];
 };
 
@@ -38,43 +46,44 @@ export const buildTeamJoinReminderNotice = (input: {
   closesAt: Date;
   pendingInvitees: string[];
   shortfall: TeamShortfall | null;
+  language: AppLanguage;
 }): TeamCloseNotice => {
+  const words = wordsIn(TEAM_NOTICE_WORDS, input.language).joinReminder;
   const hasPendingInvitees = input.pendingInvitees.length > 0;
-  const closeSentence = `Pendaftaran ditutup pada ${formatWib(input.closesAt, "longDateTime")} WIB.`;
-  const pendingSentence = `Undangan untuk ${input.pendingInvitees.join(", ")} belum diterima.`;
+  const closesAt = formatWib(input.closesAt, "longDateTime", input.language);
   const whatTheCaptainCanStillDo = hasPendingInvitees
-    ? "Anda masih dapat membatalkan undangan dan mengundang orang lain sebelum pendaftaran ditutup."
-    : "Anda masih dapat mengundang anggota baru sebelum pendaftaran ditutup.";
+    ? words.canReplaceInvitees
+    : words.canStillInvite;
 
   const sentences = [
-    closeSentence,
-    ...(hasPendingInvitees ? [pendingSentence] : []),
-    ...sentencesAboutTheShortfall(input.shortfall),
+    words.closeSentence(closesAt),
+    ...(hasPendingInvitees ? [words.pendingSentence(input.pendingInvitees)] : []),
+    ...sentencesAboutTheShortfall(input.shortfall, input.language),
     whatTheCaptainCanStillDo,
   ];
 
   return {
-    title: `Pendaftaran ${input.competitionTitle} ditutup dalam ${JOIN_REMINDER_LEAD_HOURS} jam`,
+    title: words.title(input.competitionTitle, JOIN_REMINDER_LEAD_HOURS),
     body: sentences.join(" "),
   };
 };
 
-// Nobody decided this cancellation, so the notice names the close as the cause and says the
-// organiser did not do it, as the payment expiry notice does.
 export const buildTeamCancelledBelowMinimumNotice = (input: {
   competitionTitle: string;
   memberCount: number;
   minTeamSize: number;
+  language: AppLanguage;
 }): TeamCloseNotice => {
+  const words = wordsIn(TEAM_NOTICE_WORDS, input.language).canceledBelowMinimum;
   const sentences = [
-    `Saat pendaftaran ditutup, tim Anda baru memiliki ${input.memberCount} anggota, kurang dari jumlah minimal ${input.minTeamSize} anggota.`,
-    "Karena itu pendaftaran tim dibatalkan secara otomatis.",
-    "Tim Anda tetap ada bersama anggota yang sudah bergabung.",
-    "Pembatalan ini tidak dilakukan oleh penyelenggara dan bukan atas permintaan Anda.",
+    words.tooFewMembers(input.memberCount, input.minTeamSize),
+    words.canceledAutomatically,
+    words.teamStays,
+    words.notByTheOrganizer,
   ];
 
   return {
-    title: `Pendaftaran tim dibatalkan otomatis untuk ${input.competitionTitle}`,
+    title: words.title(input.competitionTitle),
     body: sentences.join(" "),
   };
 };
@@ -85,6 +94,7 @@ export const sendTeamCloseNoticeEmail = async (options: {
   recipientId: string;
   notice: TeamCloseNotice;
   teamPagePath: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveEmailDelivery({ kind: options.kind, to: options.toEmail });
 
@@ -92,16 +102,14 @@ export const sendTeamCloseNoticeEmail = async (options: {
     return;
   }
 
+  const teamAddress = `${resolveBaseUrl()}${options.teamPagePath}`;
+  const teamLine = wordsIn(EMAIL_WORDS, options.language).openTeamLine(teamAddress);
   const resend = new Resend(delivery.apiKey);
   const { error } = await resend.emails.send({
     from: delivery.from,
     to: options.toEmail,
     subject: options.notice.title,
-    text: [
-      options.notice.body,
-      "",
-      `Buka tim Anda di ${resolveBaseUrl()}${options.teamPagePath}.`,
-    ].join("\n"),
+    text: [options.notice.body, "", teamLine].join("\n"),
   });
 
   if (error) {

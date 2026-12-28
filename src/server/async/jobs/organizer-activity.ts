@@ -6,6 +6,7 @@ import { eq } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { competitionCategories, competitions } from "@/server/db/schema";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type OrganizerActivityPayload } from "@/server/async/contracts";
 import { listInstitutionAdminUserIds } from "@/server/institution-members/member-service";
@@ -67,11 +68,12 @@ export const processOrganizerActivityJob = async (job: OrganizerActivityJob): Pr
   }
 
   const label = cabang.cabangCount >= 2 ? cabang.cabangTitle : cabang.competitionTitle;
-  const title = organizerActivityTitle(label, activityKind, count);
-  const body = organizerActivityBody(cabang.competitionTitle);
   const since = new Date(epoch);
 
   for (const userId of recipientIds) {
+    const recipientLanguage: AppLanguage = "id";
+    const title = organizerActivityTitle(label, activityKind, count, recipientLanguage);
+    const body = organizerActivityBody(cabang.competitionTitle, recipientLanguage);
     const alreadyNotified = await hasInboxNoticeSince(db, {
       userId,
       type: NOTIFICATION_TYPES.organizerActivity,

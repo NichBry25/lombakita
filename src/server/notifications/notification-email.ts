@@ -12,6 +12,7 @@ import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
 import { EMAIL_WORDS } from "@/lib/language/words/email-words";
+import { INSTITUTION_NOTICE_WORDS } from "@/lib/language/words/institution-notice-words";
 import { PAYMENT_NOTICE_WORDS } from "@/lib/language/words/payment-notice-words";
 import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { logger } from "@/lib/logger";
@@ -40,6 +41,9 @@ const resolvePageUrl = (language: AppLanguage, path: string): string =>
 
 const resolveRegistrationsUrl = (): string =>
   `${resolveBaseUrl()}/candidate-dashboard/registrations`;
+
+const wordDashboardLine = (language: AppLanguage): string =>
+  wordsIn(EMAIL_WORDS, language).openDashboardLine(`${resolveBaseUrl()}/recruiter-dashboard`);
 
 const resolveNotificationDelivery = (kind: string, toEmail: string): EmailDelivery | null => {
   return resolveEmailDelivery({ kind, to: toEmail });
@@ -464,6 +468,7 @@ export const sendRecruiterVerificationRejectedEmail = async (options: {
   rejectionReason: string;
   resubmissionAllowed: boolean;
   hostCheckTurnDown?: { title: string; body: string };
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("recruiter_verification_rejected", options.toEmail);
 
@@ -473,21 +478,18 @@ export const sendRecruiterVerificationRejectedEmail = async (options: {
 
   const { apiKey, from } = delivery;
 
-  const nextStep = options.resubmissionAllowed
-    ? "Perbarui data dan dokumen Anda di dasbor penyelenggara, lalu ajukan ulang."
-    : "Akun Anda tidak dapat mengirim permohonan baru. Hubungi tim dukungan jika Anda merasa keputusan ini keliru.";
-
-  const dashboardLine = `Buka dasbor Anda di ${resolveBaseUrl()}/recruiter-dashboard.`;
-  const subject =
-    options.hostCheckTurnDown?.title ?? "Permohonan penyelenggara terverifikasi ditolak";
+  const words = wordsIn(INSTITUTION_NOTICE_WORDS, options.language).requestRejected;
+  const { reasonLine } = wordsIn(EMAIL_WORDS, options.language);
+  const dashboardLine = wordDashboardLine(options.language);
+  const subject = options.hostCheckTurnDown?.title ?? words.title;
   const text = options.hostCheckTurnDown
     ? [options.hostCheckTurnDown.body, "", dashboardLine].join("\n")
     : [
-        "Permohonan Anda untuk menjadi penyelenggara terverifikasi ditolak.",
+        words.emailOpening,
         "",
-        `Alasan: ${options.rejectionReason}`,
+        reasonLine(options.rejectionReason),
         "",
-        nextStep,
+        words.emailNextStep(options.resubmissionAllowed),
         "",
         dashboardLine,
       ].join("\n");
@@ -511,6 +513,7 @@ export const sendRecruiterVerificationApprovedEmail = async (options: {
   title: string;
   body: string;
   path: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("recruiter_verification_approved", options.toEmail);
 
@@ -525,7 +528,7 @@ export const sendRecruiterVerificationApprovedEmail = async (options: {
     from,
     to: options.toEmail,
     subject: options.title,
-    text: [options.body, "", `${resolveBaseUrl()}${options.path}`].join("\n"),
+    text: [options.body, "", resolvePageUrl(options.language, options.path)].join("\n"),
   });
 
   if (error) {
@@ -546,6 +549,7 @@ export const sendInstitutionTickNoticeEmail = async (options: {
   title: string;
   body: string;
   institutionSlug: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("institution_tick_notice", options.toEmail);
 
@@ -554,17 +558,15 @@ export const sendInstitutionTickNoticeEmail = async (options: {
   }
 
   const { apiKey, from } = delivery;
+  const words = wordsIn(INSTITUTION_NOTICE_WORDS, options.language).checkmark;
+  const pageAddress = `${resolveBaseUrl()}/institution/${options.institutionSlug}/verification`;
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({
     from,
     to: options.toEmail,
     subject: options.title,
-    text: [
-      options.body,
-      "",
-      `Buka halaman centang di ${resolveBaseUrl()}/institution/${options.institutionSlug}/verification.`,
-    ].join("\n"),
+    text: [options.body, "", words.emailPageLine(pageAddress)].join("\n"),
   });
 
   if (error) {
@@ -617,6 +619,7 @@ export const sendHostTrustRemovedEmail = async (options: {
   recipientId: string;
   title: string;
   body: string;
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("host_trust_removed", options.toEmail);
 
@@ -631,9 +634,7 @@ export const sendHostTrustRemovedEmail = async (options: {
     from,
     to: options.toEmail,
     subject: options.title,
-    text: [options.body, "", `Buka dasbor Anda di ${resolveBaseUrl()}/recruiter-dashboard.`].join(
-      "\n",
-    ),
+    text: [options.body, "", wordDashboardLine(options.language)].join("\n"),
   });
 
   if (error) {
@@ -654,6 +655,7 @@ export const sendRepostNoticeEmail = async (options: {
   title: string;
   body: string;
   audience: "poster" | "claimant";
+  language: AppLanguage;
 }): Promise<void> => {
   const delivery = resolveNotificationDelivery("repost_notice", options.toEmail);
 
@@ -663,10 +665,11 @@ export const sendRepostNoticeEmail = async (options: {
 
   const { apiKey, from } = delivery;
 
+  const words = wordsIn(INSTITUTION_NOTICE_WORDS, options.language).repost;
   const linkLine =
     options.audience === "poster"
-      ? `Lihat repost Anda di ${resolveBaseUrl()}/repost.`
-      : `Lihat pemberitahuan Anda di ${resolveBaseUrl()}/inbox.`;
+      ? words.emailPosterLine(`${resolveBaseUrl()}/repost`)
+      : words.emailClaimantLine(`${resolveBaseUrl()}/inbox`);
 
   const resend = new Resend(apiKey);
   const { error } = await resend.emails.send({

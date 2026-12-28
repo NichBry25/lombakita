@@ -6,6 +6,9 @@ import { eq } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { users } from "@/server/db/schema";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { INSTITUTION_NOTICE_WORDS } from "@/lib/language/words/institution-notice-words";
 import { logger } from "@/lib/logger";
 import {
   ASYNC_JOB_NAMES,
@@ -14,7 +17,7 @@ import {
 import { sendRecruiterVerificationRejectedEmail } from "@/server/notifications/notification-email";
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
-import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
+import { competitionGuidelineTextIn } from "@/lib/competitions/competition-guidelines";
 import { asSentence } from "@/lib/finance/payment-display";
 
 export type RecruiterVerificationRejectedJob = Job<
@@ -25,26 +28,27 @@ export type RecruiterVerificationRejectedJob = Job<
 
 type RejectionNotice = { title: string; body: string };
 
-const buildRequestRejectedNotice = (
+export const buildRequestRejectedNotice = (
   rejectionReason: string,
   resubmissionAllowed: boolean,
+  language: AppLanguage,
 ): RejectionNotice => {
-  const nextStep = resubmissionAllowed
-    ? "Perbarui data dan dokumen Anda, lalu ajukan ulang."
-    : "Akun Anda tidak dapat mengirim permohonan baru.";
-  return {
-    title: "Permohonan penyelenggara terverifikasi ditolak",
-    body: `Alasan: ${rejectionReason} ${nextStep}`,
-  };
+  const words = wordsIn(INSTITUTION_NOTICE_WORDS, language).requestRejected;
+  return { title: words.title, body: words.body(rejectionReason, resubmissionAllowed) };
 };
 
 // A guideline sentence ends with its own full stop. An item the list does not know is shown by its
 // code.
-const buildHostCheckTurnDownNotice = (guidelineItem: string, note: string): RejectionNotice => {
-  const guidelineText = competitionGuidelineTextOf(guidelineItem) ?? guidelineItem;
+export const buildHostCheckTurnDownNotice = (
+  guidelineItem: string,
+  note: string,
+  language: AppLanguage,
+): RejectionNotice => {
+  const words = wordsIn(INSTITUTION_NOTICE_WORDS, language).hostCheckTurnedDown;
+  const guidelineText = competitionGuidelineTextIn(guidelineItem, language) ?? guidelineItem;
   return {
-    title: "Lomba Anda belum dapat tayang",
-    body: `Pedoman: ${guidelineText} Catatan staf: ${asSentence(note)} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
+    title: words.title,
+    body: words.body({ guidelineText, staffNote: asSentence(note) }),
   };
 };
 
@@ -75,10 +79,11 @@ export const processRecruiterVerificationRejectedJob = async (
     return;
   }
 
+  const recipientLanguage: AppLanguage = "id";
   const notice =
     guidelineItem === undefined
-      ? buildRequestRejectedNotice(rejectionReason, resubmissionAllowed)
-      : buildHostCheckTurnDownNotice(guidelineItem, rejectionReason);
+      ? buildRequestRejectedNotice(rejectionReason, resubmissionAllowed, recipientLanguage)
+      : buildHostCheckTurnDownNotice(guidelineItem, rejectionReason, recipientLanguage);
 
   // Dual-channel (DEC-0076): in-app row written FIRST, isolated and swallowed. The email block keeps
   // its rethrow-for-retry semantics so the row lands regardless of email outcome.
@@ -100,6 +105,7 @@ export const processRecruiterVerificationRejectedJob = async (
       rejectionReason,
       resubmissionAllowed,
       ...(guidelineItem === undefined ? {} : { hostCheckTurnDown: notice }),
+      language: recipientLanguage,
     });
   } catch (error) {
     logger.error("notification.failed", {

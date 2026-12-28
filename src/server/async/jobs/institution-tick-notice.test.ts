@@ -232,6 +232,7 @@ describe("processInstitutionTickNoticeJob", () => {
         title,
         body,
         institutionSlug: "ruang-kerja-contoh",
+        language: "id",
       });
     }
   });

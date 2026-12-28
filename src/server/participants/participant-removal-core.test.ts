@@ -162,6 +162,7 @@ describe("the notices", () => {
       competitionTitle: "Uji Tim Berbayar Lokal",
       newCaptainName: "Citra Dewi",
       recipientIsNewCaptain: false,
+      language: "id",
     });
 
     expect(notice.emailSubject).toBe("Kapten Tim Uji Lokal berganti");
@@ -172,6 +173,7 @@ describe("the notices", () => {
       teamName: "Tim Biru",
       competitionTitle: "Lomba Desain",
       newCaptainName: "Sari",
+      language: "id" as const,
     };
     expect(buildTeamCaptainChangedNotice({ ...input, recipientIsNewCaptain: true })).toEqual({
       inboxTitle: "Kapten tim berganti",

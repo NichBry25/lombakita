@@ -7,6 +7,10 @@ import type { Job } from "bullmq";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { formatWib } from "@/lib/dates/date-format";
 import { asSentence } from "@/lib/finance/payment-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { INSTITUTION_NOTICE_WORDS } from "@/lib/language/words/institution-notice-words";
 import { logger } from "@/lib/logger";
 import {
   ASYNC_JOB_NAMES,
@@ -29,63 +33,64 @@ type NoticeWords = { title: string; body: string };
 
 type NoticeFillers = {
   name: string;
-  date: string;
+  dueAt: string | undefined;
   reason: string | undefined;
   institutionSlug: string;
 };
 
-const REVOKED_TITLE = "Centang institusi dicabut";
-const PAID_BLOCKED_SENTENCE =
-  "Lomba berbayar baru tidak dapat diterbitkan sampai centang didapat lagi.";
+const dateOf = (dueAt: string | undefined, language: AppLanguage): string =>
+  dueAt === undefined ? "" : formatWib(dueAt, "longDate", language);
 
-const turnedDownWordsOf = (reason: string | undefined): NoticeWords => ({
-  title: "Permintaan centang belum disetujui",
-  body: reason
-    ? `Catatan staf: ${asSentence(reason)} Perbaiki lalu kirim lagi.`
-    : "Periksa lagi syarat jalur yang Anda pilih lalu kirim lagi.",
-});
+const turnedDownWordsOf = (reason: string | undefined, language: AppLanguage): NoticeWords => {
+  const words = wordsIn(INSTITUTION_NOTICE_WORDS, language).checkmark.turnedDown;
 
-// Each notice is worded once and used for both channels. A staff reason is free text, so it goes
-// through asSentence before the next sentence.
-const noticeWordsOf = (kind: InstitutionTickNoticeKind, fillers: NoticeFillers): NoticeWords => {
-  const { name, date, reason, institutionSlug } = fillers;
+  return {
+    title: words.title,
+    body: reason ? words.bodyWithNote(asSentence(reason)) : words.bodyWithoutNote,
+  };
+};
+
+// One wording of a notice serves both channels. A staff reason is free text, so it goes through
+// asSentence before the next sentence.
+export const noticeWordsOf = (
+  kind: InstitutionTickNoticeKind,
+  fillers: NoticeFillers,
+  language: AppLanguage,
+): NoticeWords => {
+  const { name, dueAt, reason, institutionSlug } = fillers;
+  const words = wordsIn(INSTITUTION_NOTICE_WORDS, language).checkmark;
   const staffReason = asSentence(reason ?? "");
+  const date = dateOf(dueAt, language);
 
   switch (kind) {
     case "tick_granted":
-      return {
-        title: "Institusi Anda terverifikasi",
-        body: `${name} kini memiliki centang terverifikasi.`,
-      };
+      return { title: words.granted.title, body: words.granted.body(name) };
     case "tick_request_turned_down":
-      return turnedDownWordsOf(reason);
+      return turnedDownWordsOf(reason, language);
     case "tick_revoked":
-      return { title: REVOKED_TITLE, body: `Alasan: ${staffReason} ${PAID_BLOCKED_SENTENCE}` };
+      return { title: words.revoked.title, body: words.revoked.bodyWithReason(staffReason) };
     case "tick_removed_name_proof":
-      return {
-        title: REVOKED_TITLE,
-        body: `Bukti nama ${name} tidak kami terima dalam 28 hari. ${PAID_BLOCKED_SENTENCE}`,
-      };
+      return { title: words.revoked.title, body: words.revoked.bodyWithoutNameProof(name) };
     case "name_checked":
-      return {
-        title: "Nama institusi sudah diperiksa",
-        body: `Lomba berbayar ${name} kini dapat diterbitkan. Buka drafnya lalu tekan Terbitkan.`,
-      };
+      return { title: words.nameChecked.title, body: words.nameChecked.body(name) };
     case "name_proof_requested":
       return {
-        title: "Buktikan nama institusi Anda",
-        body: `Staf meminta bukti bahwa ${name} berhak memakai nama ini. Catatan staf: ${staffReason} Kirim dokumen sebagai bukti sebelum ${date}. Tanpa bukti, centang dicabut otomatis.`,
+        title: words.nameProofRequested.title,
+        body: words.nameProofRequested.body({ name, date, staffNote: staffReason }),
       };
     case "name_proof_reminder":
       return {
-        title: "Sisa 7 hari untuk bukti nama",
-        body: `Kirim dokumen sebagai bukti nama ${name} sebelum ${date}. Tanpa bukti, centang dicabut otomatis.`,
+        title: words.nameProofReminder.title,
+        body: words.nameProofReminder.body({ name, date }),
       };
-    case "renamed_by_staff":
+    case "renamed_by_staff": {
+      const publicPath = addressInLanguage(language, `/institution/${institutionSlug}`);
+      const address = absoluteSiteUrl(publicPath);
       return {
-        title: "Nama institusi diubah staf",
-        body: `Nama: ${name}. Alamat: ${absoluteSiteUrl(`/institution/${institutionSlug}`)}. Alasan: ${staffReason}`,
+        title: words.renamedByStaff.title,
+        body: words.renamedByStaff.body({ name, address, reason: staffReason }),
       };
+    }
   }
 };
 
@@ -106,8 +111,8 @@ const readWorkspace = async (payload: InstitutionTickNoticePayload) => {
   return workspace ?? null;
 };
 
-const readActiveOwners = async (institutionId: string) =>
-  getDb()
+const readActiveOwners = async (institutionId: string) => {
+  const rows = await getDb()
     .select({ id: users.id, email: users.email })
     .from(institutionMemberships)
     .innerJoin(users, eq(users.id, institutionMemberships.userId))
@@ -119,6 +124,9 @@ const readActiveOwners = async (institutionId: string) =>
       ),
     )
     .orderBy(asc(institutionMemberships.createdAt));
+  const recipientLanguage: AppLanguage = "id";
+  return rows.map((row) => ({ ...row, language: recipientLanguage }));
+};
 
 type ActiveOwner = Awaited<ReturnType<typeof readActiveOwners>>[number];
 
@@ -133,19 +141,17 @@ const logSkipped = (
   });
 };
 
-const dateOf = (dueAt: string | undefined): string =>
-  dueAt === undefined ? "" : formatWib(dueAt, "longDate");
-
 // The inbox rows are written once. The job's data records that they were, so a retry after a
 // failed email writes no row again.
 const writeInboxRowsOnce = async (
   job: InstitutionTickNoticeJob,
   owners: ActiveOwner[],
-  words: NoticeWords,
+  wordNotice: (language: AppLanguage) => NoticeWords,
 ): Promise<void> => {
   if (job.data.inboxWritten === true) return;
 
   for (const owner of owners) {
+    const words = wordNotice(owner.language);
     await writeInboxNotificationSafely(
       getDb(),
       {
@@ -191,16 +197,18 @@ export const processInstitutionTickNoticeJob = async (
     return;
   }
 
-  const { title, body } = noticeWordsOf(kind, {
+  const fillers = {
     name: workspace.displayName,
-    date: dateOf(dueAt),
+    dueAt,
     reason,
     institutionSlug: workspace.slug,
-  });
+  };
+  const wordNotice = (language: AppLanguage) => noticeWordsOf(kind, fillers, language);
 
-  await writeInboxRowsOnce(job, owners, { title, body });
+  await writeInboxRowsOnce(job, owners, wordNotice);
 
   for (const owner of owners) {
+    const { title, body } = wordNotice(owner.language);
     try {
       await sendInstitutionTickNoticeEmail({
         toEmail: owner.email,
@@ -208,6 +216,7 @@ export const processInstitutionTickNoticeJob = async (
         title,
         body,
         institutionSlug: workspace.slug,
+        language: owner.language,
       });
     } catch (error) {
       logger.error("notification.failed", {

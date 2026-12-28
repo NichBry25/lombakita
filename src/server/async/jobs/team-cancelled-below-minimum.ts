@@ -4,6 +4,7 @@ assertServerOnly("server/async/jobs/team-cancelled-below-minimum");
 
 import { eq } from "drizzle-orm";
 import type { Job } from "bullmq";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { logger } from "@/lib/logger";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions, institutions, teams, users } from "@/server/db/schema";
@@ -72,10 +73,12 @@ export const processTeamCancelledBelowMinimumJob = async (
     return;
   }
 
+  const recipientLanguage: AppLanguage = "id";
   const notice = buildTeamCancelledBelowMinimumNotice({
     competitionTitle: teamCompetition.competitionTitle,
     memberCount,
     minTeamSize,
+    language: recipientLanguage,
   });
 
   await writeInboxNotificationSafely(
@@ -99,6 +102,7 @@ export const processTeamCancelledBelowMinimumJob = async (
         teamCompetition.institutionSlug,
         teamCompetition.competitionSlug,
       ),
+      language: recipientLanguage,
     });
   } catch (error) {
     logger.error("notification.failed", {

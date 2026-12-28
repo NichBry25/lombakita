@@ -7,6 +7,9 @@ import type { Job } from "bullmq";
 import { hostedCompetitionHasPaidCabangSql } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions, institutionMemberships, institutions, users } from "@/server/db/schema";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { INSTITUTION_NOTICE_WORDS } from "@/lib/language/words/institution-notice-words";
 import { logger } from "@/lib/logger";
 import {
   ASYNC_JOB_NAMES,
@@ -25,8 +28,6 @@ export type RecruiterVerificationApprovedJob = Job<
 
 type ApprovalNotice = { title: string; body: string; path: string };
 
-const TRUST_RAISE_TITLE = "Akun Anda kini penyelenggara tepercaya";
-const HOST_CHECK_APPROVED_TITLE = "Lomba Anda lolos pemeriksaan";
 const DASHBOARD_PATH = "/recruiter-dashboard";
 
 const draftPathOf = (institutionSlug: string, competitionSlug: string): string =>
@@ -79,18 +80,19 @@ const findLiveCompetition = async (db: Database, userId: string, competitionId: 
 
 // The staff raise. The newest draft is read when the job runs, so the notice points at what the host
 // has at that moment, and only at a draft of an institution the host still runs as owner or staff.
-const buildTrustRaiseNotice = async (db: Database, userId: string): Promise<ApprovalNotice> => {
+export const buildTrustRaiseNotice = async (
+  db: Database,
+  userId: string,
+  language: AppLanguage,
+): Promise<ApprovalNotice> => {
+  const words = wordsIn(INSTITUTION_NOTICE_WORDS, language).trustRaised;
   const draft = await findNewestDraftOf(db, userId);
   if (!draft) {
-    return {
-      title: TRUST_RAISE_TITLE,
-      body: "Anda sekarang dapat menerbitkan lomba dari dasbor penyelenggara.",
-      path: DASHBOARD_PATH,
-    };
+    return { title: words.title, body: words.bodyWithoutDraft, path: DASHBOARD_PATH };
   }
   return {
-    title: TRUST_RAISE_TITLE,
-    body: `Anda sekarang dapat menerbitkan lomba. Buka draf "${draft.title}" lalu tekan Terbitkan.`,
+    title: words.title,
+    body: words.bodyWithDraft(draft.title),
     path: draftPathOf(draft.institutionSlug, draft.slug),
   };
 };
@@ -98,34 +100,30 @@ const buildTrustRaiseNotice = async (db: Database, userId: string): Promise<Appr
 // A host check approval. The competition is read when the job runs, so the notice says whether the
 // approval's publish went through. A draft of an institution the host no longer runs as owner or
 // staff is not named.
-const buildHostCheckApprovalNotice = async (
+export const buildHostCheckApprovalNotice = async (
   db: Database,
   userId: string,
   competitionId: string,
+  language: AppLanguage,
 ): Promise<ApprovalNotice> => {
+  const words = wordsIn(INSTITUTION_NOTICE_WORDS, language).hostCheckApproved;
   const competition = await findLiveCompetition(db, userId, competitionId);
   if (competition?.status === "published") {
     return {
-      title: HOST_CHECK_APPROVED_TITLE,
-      body: `Akun Anda kini tepercaya dan "${competition.title}" sudah tayang.`,
+      title: words.title,
+      body: words.publishedBody(competition.title),
       path: publicPathOf(competition.institutionSlug, competition.slug),
     };
   }
   if (competition?.status === "draft") {
-    const publishInstruction = competition.hasPaidCabang
-      ? `Biaya pendaftaran perlu Anda setujui lagi. Buka draf "${competition.title}", periksa rincian biayanya, lalu tekan Terbitkan.`
-      : `Buka draf "${competition.title}" lalu tekan Terbitkan.`;
+    const wordDraftBody = competition.hasPaidCabang ? words.paidDraftBody : words.freeDraftBody;
     return {
-      title: HOST_CHECK_APPROVED_TITLE,
-      body: `Akun Anda kini tepercaya. ${publishInstruction}`,
+      title: words.title,
+      body: wordDraftBody(competition.title),
       path: draftPathOf(competition.institutionSlug, competition.slug),
     };
   }
-  return {
-    title: HOST_CHECK_APPROVED_TITLE,
-    body: "Akun Anda kini tepercaya. Lomba yang Anda terbitkan langsung tayang.",
-    path: DASHBOARD_PATH,
-  };
+  return { title: words.title, body: words.bodyWithoutCompetition, path: DASHBOARD_PATH };
 };
 
 // Tells a host their account may now publish, after the staff raise or a host check approval.
@@ -152,10 +150,11 @@ export const processRecruiterVerificationApprovedJob = async (
     return;
   }
 
+  const recipientLanguage: AppLanguage = "id";
   const notice =
     competitionId === undefined
-      ? await buildTrustRaiseNotice(db, userId)
-      : await buildHostCheckApprovalNotice(db, userId, competitionId);
+      ? await buildTrustRaiseNotice(db, userId, recipientLanguage)
+      : await buildHostCheckApprovalNotice(db, userId, competitionId, recipientLanguage);
 
   // Dual-channel (DEC-0076): in-app row written FIRST, isolated and swallowed. The email block keeps
   // its rethrow-for-retry semantics so the row lands regardless of email outcome.
@@ -175,6 +174,7 @@ export const processRecruiterVerificationApprovedJob = async (
       toEmail: user.email,
       recipientId: userId,
       ...notice,
+      language: recipientLanguage,
     });
   } catch (error) {
     logger.error("notification.failed", {

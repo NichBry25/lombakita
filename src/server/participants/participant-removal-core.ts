@@ -3,7 +3,7 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { REGISTRATION_PAGE_WORDS } from "@/lib/language/words/registration-page-words";
-import { teamNamePhrase } from "@/lib/teams/team-name-phrase";
+import { TEAM_NOTICE_WORDS } from "@/lib/language/words/team-notice-words";
 
 // The host's removal of a participant: error codes, fixed texts and the pure input rules.
 
@@ -206,10 +206,15 @@ export const buildTeamCaptainChangedNotice = (input: {
   competitionTitle: string;
   newCaptainName: string;
   recipientIsNewCaptain: boolean;
-}): ParticipantRemovalNotice => ({
-  inboxTitle: "Kapten tim berganti",
-  emailSubject: `Kapten ${teamNamePhrase(input.teamName)} berganti`,
-  body: input.recipientIsNewCaptain
-    ? `Anda sekarang kapten ${teamNamePhrase(input.teamName)} di ${input.competitionTitle}.`
-    : `Kapten ${teamNamePhrase(input.teamName)} sekarang ${input.newCaptainName}.`,
-});
+  language: AppLanguage;
+}): ParticipantRemovalNotice => {
+  const words = wordsIn(TEAM_NOTICE_WORDS, input.language).captainChanged;
+
+  return {
+    inboxTitle: words.title,
+    emailSubject: words.emailSubject(input.teamName),
+    body: input.recipientIsNewCaptain
+      ? words.newCaptainBody(input.teamName, input.competitionTitle)
+      : words.memberBody(input.teamName, input.newCaptainName),
+  };
+};

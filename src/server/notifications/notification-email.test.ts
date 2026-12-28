@@ -567,6 +567,7 @@ describe("recruiter verification notices", () => {
       title: "Lomba Anda lolos pemeriksaan",
       body: 'Akun Anda kini tepercaya dan "Lomba Esai" sudah tayang.',
       path: "/competitions/budi/lomba-esai",
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -582,6 +583,7 @@ describe("recruiter verification notices", () => {
       recipientId: "u_1",
       rejectionReason: "Dokumen tidak jelas",
       resubmissionAllowed: true,
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -598,6 +600,7 @@ describe("recruiter verification notices", () => {
         title: "Lomba Anda belum dapat tayang",
         body: "Pedoman: X Catatan staf: Y",
       },
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -613,6 +616,7 @@ describe("recruiter verification notices", () => {
       recipientId: "u_1",
       title: "Status tepercaya Anda dicabut",
       body: "Alasan: X Lomba yang sudah tayang tetap tayang. Lomba berikutnya diperiksa staf sebelum tayang.",
+      language: "id",
     });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -631,8 +635,8 @@ describe("recruiter verification notices", () => {
       body: "Lomba Esai tidak lagi tampil di Lombakita. Alasan: Duplikat.",
     };
 
-    await sendRepostNoticeEmail({ ...notice, audience: "poster" });
-    await sendRepostNoticeEmail({ ...notice, audience: "claimant" });
+    await sendRepostNoticeEmail({ ...notice, audience: "poster", language: "id" });
+    await sendRepostNoticeEmail({ ...notice, audience: "claimant", language: "id" });
 
     const posterCall = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
     expect(posterCall.to).toBe("delivered@resend.dev");

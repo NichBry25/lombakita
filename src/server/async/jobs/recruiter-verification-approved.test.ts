@@ -70,6 +70,7 @@ describe("processRecruiterVerificationApprovedJob", () => {
       title: "Akun Anda kini penyelenggara tepercaya",
       body: 'Anda sekarang dapat menerbitkan lomba. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
       path: "/institution/budi/competitions/lomba-esai",
+      language: "id",
     });
   });
 
@@ -93,6 +94,7 @@ describe("processRecruiterVerificationApprovedJob", () => {
       title: "Akun Anda kini penyelenggara tepercaya",
       body: "Anda sekarang dapat menerbitkan lomba dari dasbor penyelenggara.",
       path: "/recruiter-dashboard",
+      language: "id",
     });
   });
 
@@ -116,6 +118,7 @@ describe("processRecruiterVerificationApprovedJob", () => {
       title: "Lomba Anda lolos pemeriksaan",
       body: 'Akun Anda kini tepercaya dan "Lomba Esai" sudah tayang.',
       path: "/competitions/budi/lomba-esai",
+      language: "id",
     });
   });
 
@@ -141,6 +144,7 @@ describe("processRecruiterVerificationApprovedJob", () => {
       title: "Lomba Anda lolos pemeriksaan",
       body: 'Akun Anda kini tepercaya. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
       path: "/institution/budi/competitions/lomba-esai",
+      language: "id",
     });
   });
 
@@ -206,6 +210,7 @@ describe("processRecruiterVerificationApprovedJob", () => {
       title: "Lomba Anda lolos pemeriksaan",
       body: "Akun Anda kini tepercaya. Lomba yang Anda terbitkan langsung tayang.",
       path: "/recruiter-dashboard",
+      language: "id",
     });
   });
 
