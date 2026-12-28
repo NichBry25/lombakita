@@ -50,6 +50,7 @@ import {
   enqueueRegistrationDocumentReviewed,
   enqueueRegistrationDocumentsRequested,
 } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
 import {
@@ -737,21 +738,23 @@ const notifyRecipientsOfCreatedRequests = async (
     );
     for (const { requestId, askedRow } of createdRows) {
       for (const userId of resolveRecipients(askedRow)) {
-        enqueueRegistrationDocumentRequested({
-          requestId,
-          userId,
-          competitionTitle: context.title,
-          institutionName: context.institutionName,
-          title: input.title,
-          instructions: input.instructions,
-          dueAtIso: input.dueAt.toISOString(),
-          epoch: now.getTime(),
-        }).catch((error: unknown) => {
-          logger.warn("registration.document.requested.enqueue_failed", {
+        finishAfterResponse(
+          enqueueRegistrationDocumentRequested({
             requestId,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        });
+            userId,
+            competitionTitle: context.title,
+            institutionName: context.institutionName,
+            title: input.title,
+            instructions: input.instructions,
+            dueAtIso: input.dueAt.toISOString(),
+            epoch: now.getTime(),
+          }).catch((error: unknown) => {
+            logger.warn("registration.document.requested.enqueue_failed", {
+              requestId,
+              error: error instanceof Error ? error.message : String(error),
+            });
+          }),
+        );
       }
     }
   } catch (error) {
@@ -1042,25 +1045,27 @@ export const reviewDocumentRequest = async (
 
   const files = await loadFilesByRequestIds([requestId], db);
 
-  enqueueRegistrationDocumentReviewed({
-    requestId,
-    userId: found.candidateUserId,
-    competitionTitle: context?.title ?? "",
-    title: found.row.title,
-    outcome: reopening
-      ? "revision_requested"
-      : review.verdict === "accept"
-        ? "accepted"
-        : "rejected",
-    reviewNote: review.note,
-    dueAtIso: reopening ? review.dueAt.toISOString() : null,
-    epoch: now.getTime(),
-  }).catch((error: unknown) => {
-    logger.warn("registration.document.reviewed.enqueue_failed", {
+  finishAfterResponse(
+    enqueueRegistrationDocumentReviewed({
       requestId,
-      error: error instanceof Error ? error.message : String(error),
-    });
-  });
+      userId: found.candidateUserId,
+      competitionTitle: context?.title ?? "",
+      title: found.row.title,
+      outcome: reopening
+        ? "revision_requested"
+        : review.verdict === "accept"
+          ? "accepted"
+          : "rejected",
+      reviewNote: review.note,
+      dueAtIso: reopening ? review.dueAt.toISOString() : null,
+      epoch: now.getTime(),
+    }).catch((error: unknown) => {
+      logger.warn("registration.document.reviewed.enqueue_failed", {
+        requestId,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }),
+  );
 
   return toRequestView(updated, files.get(requestId) ?? [], now);
 };
@@ -2072,20 +2077,22 @@ export const notifyRegistrantsOfRequiredDocuments = async (
     );
     const noticeByUserId = collectTitlesByRecipient(result.asked, resolveRecipients);
     for (const [userId, notice] of noticeByUserId) {
-      enqueueRegistrationDocumentsRequested({
-        registrationId: notice.registrationId,
-        userId,
-        competitionTitle: context.title,
-        institutionName: context.institutionName,
-        titles: notice.titles,
-        dueAtIso,
-      }).catch((error: unknown) => {
-        logNoticeEnqueueFailure(
-          "registration.documents.requested.enqueue_failed",
-          notice.registrationId,
-          error,
-        );
-      });
+      finishAfterResponse(
+        enqueueRegistrationDocumentsRequested({
+          registrationId: notice.registrationId,
+          userId,
+          competitionTitle: context.title,
+          institutionName: context.institutionName,
+          titles: notice.titles,
+          dueAtIso,
+        }).catch((error: unknown) => {
+          logNoticeEnqueueFailure(
+            "registration.documents.requested.enqueue_failed",
+            notice.registrationId,
+            error,
+          );
+        }),
+      );
     }
   } catch (error) {
     logNoticeEnqueueFailure(
@@ -2119,22 +2126,24 @@ export const notifyParticipantsOfAddedDocuments = async (
       for (const request of asked.requests) {
         const askedRow = { studentId: asked.userId, teamId: asked.teamId, scope: request.scope };
         for (const userId of resolveRecipients(askedRow)) {
-          enqueueRegistrationDocumentRequested({
-            requestId: request.requestId,
-            userId,
-            competitionTitle: context.title,
-            institutionName: context.institutionName,
-            title: request.title,
-            instructions: request.instructions,
-            dueAtIso,
-            epoch: now.getTime(),
-          }).catch((error: unknown) => {
-            logNoticeEnqueueFailure(
-              "registration.document.requested.enqueue_failed",
-              request.requestId,
-              error,
-            );
-          });
+          finishAfterResponse(
+            enqueueRegistrationDocumentRequested({
+              requestId: request.requestId,
+              userId,
+              competitionTitle: context.title,
+              institutionName: context.institutionName,
+              title: request.title,
+              instructions: request.instructions,
+              dueAtIso,
+              epoch: now.getTime(),
+            }).catch((error: unknown) => {
+              logNoticeEnqueueFailure(
+                "registration.document.requested.enqueue_failed",
+                request.requestId,
+                error,
+              );
+            }),
+          );
         }
       }
     }

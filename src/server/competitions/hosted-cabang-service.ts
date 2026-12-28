@@ -17,6 +17,7 @@ import { hasPaidCabang } from "@/lib/competitions/paid-competition";
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { recordCabangEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
 import {
   assertCompetitionAccess,
@@ -820,13 +821,15 @@ const saveInTransaction = async (
 };
 
 const requestSearchSyncOfEditedCabang = (competitionId: string): void => {
-  enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action: "upsert",
-      error: error instanceof Error ? error.message : String(error),
-    });
-  });
+  finishAfterResponse(
+    enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
+      logger.error("competition.search-sync.enqueue-failed", {
+        competitionId,
+        action: "upsert",
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }),
+  );
 };
 
 const OUTDATED_EDITOR_LINK_KEY = "groupLink";

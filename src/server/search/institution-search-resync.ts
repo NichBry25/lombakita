@@ -1,6 +1,7 @@
 import { inArray } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { competitions } from "@/server/db/schema";
 import { type OperatorActorTransaction } from "@/server/platform-ops/operator-actor";
 
@@ -27,12 +28,14 @@ export const readCompetitionIdsOf = async (
 // document, never the write that came before it.
 export const enqueueSearchSyncForCompetitions = (competitionIds: readonly string[]): void => {
   for (const competitionId of competitionIds) {
-    enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error: unknown) => {
-      logger.error("competition.search-sync.enqueue-failed", {
-        competitionId,
-        action: "upsert",
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
+    finishAfterResponse(
+      enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error: unknown) => {
+        logger.error("competition.search-sync.enqueue-failed", {
+          competitionId,
+          action: "upsert",
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }),
+    );
   }
 };
