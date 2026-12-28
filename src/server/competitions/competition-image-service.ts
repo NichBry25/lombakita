@@ -183,6 +183,14 @@ const assertHostMayChangeImages = async (
   await assertRemovedHostLeavesPublishedPostersAlone(db, userId, competition);
 };
 
+const assertImagesNotLockedByContactRemoval = async (
+  db: Pick<Database, "select">,
+  competitionId: string,
+): Promise<void> => {
+  if (!(await isLockedByContactRemoval(db, competitionId))) return;
+  throw withRefusalReason(fieldLockedError(["images"]), { reason: "field_staff_only" });
+};
+
 const assertMayUploadTo = async (
   actor: CompetitionImageActor,
   competitionId: string,
@@ -196,6 +204,7 @@ const assertMayUploadTo = async (
   if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
   await assertActorFamilyMayReadRepost(actor, repost, db);
+  if (actor.kind === "poster") await assertImagesNotLockedByContactRemoval(db, competitionId);
   assertRepostNotTakenDown(repost);
 };
 
@@ -340,9 +349,7 @@ const runImageMutation = <T>(
     );
   }
   return runManualRepostMutation(actor.editor, competitionId, db, async (mutation) => {
-    if (await isLockedByContactRemoval(mutation.tx, mutation.repost.id)) {
-      throw withRefusalReason(fieldLockedError(["images"]), { reason: "field_staff_only" });
-    }
+    await assertImagesNotLockedByContactRemoval(mutation.tx, mutation.repost.id);
     return mutate(mutation, (event, metadata) =>
       writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS[event], metadata),
     );
