@@ -329,7 +329,7 @@ export function RepostGuidebooksPart({
   const addUploadedFile = (file: RepostGuidebookFileValues) => {
     const current = guidebooksRef.current;
     if (current.length >= MAX_REPOST_GUIDEBOOKS) {
-      const message = words.notKept(file.fileName);
+      const message = words.notKept(file.fileName, MAX_REPOST_GUIDEBOOKS);
       addToast({ type: "error", message });
       return;
     }

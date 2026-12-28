@@ -30,6 +30,11 @@ import { formatTeamSizeText } from "./team-size-utils";
 
 const mocks = vi.hoisted(() => ({
   tintArguments: [] as (string | null)[],
+  registerButtons: [] as {
+    registrationUrl: string | null;
+    registrationInstructions: string | null;
+    cabangName: string | null;
+  }[],
   session: vi.fn(),
   competition: vi.fn(),
   listCompetitions: vi.fn(),
@@ -67,6 +72,16 @@ vi.mock("./poster-tint", async (importOriginal) => ({
     return null;
   },
 }));
+// The real button, recording what each one is handed, because its pop-up text is not in the markup.
+vi.mock("./repost-register-button", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./repost-register-button")>();
+  return {
+    RepostRegisterButton: (props: Parameters<typeof actual.RepostRegisterButton>[0]) => {
+      mocks.registerButtons.push(props);
+      return <actual.RepostRegisterButton {...props} />;
+    },
+  };
+});
 vi.mock("@/server/auth/session", () => ({ getCurrentSession: mocks.session }));
 vi.mock("@/server/competitions/competition-public-service", () => ({
   getPublicCompetitionDetail: mocks.competition,
@@ -318,6 +333,7 @@ const hasDisabledButtonNamed = (html: string, text: string): boolean =>
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.tintArguments.length = 0;
+  mocks.registerButtons.length = 0;
   mocks.competition.mockResolvedValue(COMPETITION);
   mocks.repostDetail.mockResolvedValue(REPOST);
   mocks.repostTeaser.mockResolvedValue(TEASER);
@@ -682,9 +698,7 @@ describe("a repost page for a visitor who is not signed in", () => {
     const registerTags = anchorTagsNamed(html, "Masuk untuk mendaftar");
     expect(registerTags).toHaveLength(1);
     expect(registerTags[0]).toContain(`href="${SIGN_IN_PATH}"`);
-    expect(html).toContain(
-      "tautan pendaftaran, kontak, buku panduan, dan detail lengkap lomba ini.",
-    );
+    expect(html).toContain("cara mendaftar, kontak, buku panduan, dan detail lengkap lomba ini.");
     expect(anchorTagsNamed(html, "Masuk")).toHaveLength(1);
     expect(anchorTagsNamed(html, "Masuk untuk melihat")).toHaveLength(1);
   });
@@ -697,7 +711,7 @@ describe("a repost page for a visitor who is not signed in", () => {
     expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(0);
     expect(hasDisabledButtonNamed(html, "Pendaftaran ditutup")).toBe(true);
     expect(html).toContain("kontak, buku panduan, dan detail lengkap lomba ini.");
-    expect(html).not.toContain("tautan pendaftaran");
+    expect(html).not.toContain("cara mendaftar, kontak");
   });
 
   it("says the register link is not there while a repost with no link is open", async () => {
@@ -877,8 +891,11 @@ const teaserCategoryOf = (cabang: RepostCabangView): PublicRepostTeaser["categor
   locationCity: cabang.locationCity,
 });
 
-const stageCabang = (categories: RepostCabangView[]): void => {
-  mocks.repostDetail.mockResolvedValue({ ...REPOST, categories });
+const stageCabang = (
+  categories: RepostCabangView[],
+  guidebooks: PublicRepostDetail["guidebooks"] = [],
+): void => {
+  mocks.repostDetail.mockResolvedValue({ ...REPOST, categories, guidebooks });
   mocks.repostTeaser.mockResolvedValue({
     ...TEASER,
     categories: categories.map(teaserCategoryOf),
@@ -889,6 +906,8 @@ const OTHER_REGISTRATION_URL = "https://lomba.example/daftar/lain";
 const GUIDEBOOK_URL = "https://panduan.example/buku.pdf";
 const COPY_HREF = "/api/v1/competitions/competition-1/guidebook/file-1";
 const UPLOADED_FILE = { id: "file-1", uploadedAt: new Date("2026-12-04T18:00:00.000Z") };
+const LINK_GUIDEBOOK = { name: "Panduan umum", url: GUIDEBOOK_URL, file: null };
+const FILE_GUIDEBOOK = { name: "Panduan esai", url: null, file: UPLOADED_FILE };
 
 const FIRST_CABANG: RepostCabangView = CATEGORY;
 const SECOND_CABANG: RepostCabangView = { ...CATEGORY, id: "cat_2", title: "Cabang Dua" };
@@ -972,6 +991,125 @@ describe("the way to register on a repost page with several cabang", () => {
   });
 });
 
+const EMAIL_TEXT = "Kirim berkas ke surel panitia-uji-unik.";
+const FOLLOW_TEXT = "Ikuti akun penyelenggara, lalu komentari unggahan ini.";
+
+// The opening tag of every button whose visible text is the one given.
+const buttonTagsNamed = (html: string, text: string): string[] =>
+  [...html.matchAll(/(<button [^>]*>)([\s\S]*?)<\/button>/g)]
+    .filter((match) => match[2]?.replace(/<[^>]*>/g, "").trim() === text)
+    .map((match) => match[1] ?? "");
+
+describe("the way out of a repost page with a text on how to register", () => {
+  it("one button and one text when every cabang shares both", async () => {
+    const shared = { registrationInstructions: EMAIL_TEXT };
+    stageCabang([
+      { ...CATEGORY, ...shared },
+      { ...CATEGORY, ...shared, id: "cat_2", title: "Cabang Dua" },
+    ]);
+
+    const html = await renderPage();
+
+    // The button at the top and its copy on the sticky bar.
+    expect(buttonTagsNamed(html, "Daftar di Penyelenggara")).toHaveLength(2);
+    expect(anchorTagsNamed(html, "Daftar di Penyelenggara")).toHaveLength(0);
+    expect(buttonTagsNamed(cabangSectionOf(html), "Daftar di Penyelenggara")).toHaveLength(0);
+    expect(html).not.toContain("Pilih cabang");
+    const handed = {
+      registrationUrl: REGISTRATION_URL,
+      registrationInstructions: EMAIL_TEXT,
+      cabangName: null,
+    };
+    expect(mocks.registerButtons).toEqual([
+      expect.objectContaining(handed),
+      expect.objectContaining(handed),
+    ]);
+  });
+
+  it("a button for each cabang when only the texts differ", async () => {
+    stageCabang([
+      { ...CATEGORY, registrationInstructions: EMAIL_TEXT },
+      { ...CATEGORY, id: "cat_2", title: "Cabang Dua", registrationInstructions: FOLLOW_TEXT },
+    ]);
+
+    const html = await renderPage();
+
+    const panels = panelsOf(html);
+    expect(panels).toHaveLength(2);
+    for (const panel of panels) {
+      const tags = buttonTagsNamed(panel, "Daftar di Penyelenggara");
+      expect(tags).toHaveLength(1);
+      expect(tags[0]).toContain('data-variant="outline"');
+    }
+    expect(anchorTagsNamed(html, "Pilih cabang")).toHaveLength(1);
+    expect(html).not.toContain("register-sticky-bar");
+    expect(mocks.registerButtons.map((button) => button.cabangName).sort()).toEqual([
+      "Cabang Dua",
+      "Cabang Satu",
+    ]);
+    for (const button of mocks.registerButtons) {
+      const text = button.cabangName === "Cabang Satu" ? EMAIL_TEXT : FOLLOW_TEXT;
+      expect(button.registrationInstructions).toBe(text);
+    }
+  });
+
+  it("a repost with a text and no link shows the button and never says that no link is available", async () => {
+    const worded = { registrationUrl: null, registrationInstructions: EMAIL_TEXT };
+    stageCabang([{ ...CATEGORY, ...worded }]);
+    const oneCabang = await renderPage();
+    stageCabang([CATEGORY, { ...CATEGORY, ...worded, id: "cat_2", title: "Cabang Dua" }]);
+    const twoWays = await renderPage();
+
+    expect(buttonTagsNamed(oneCabang, "Daftar di Penyelenggara")).toHaveLength(2);
+    expect(oneCabang).not.toContain(NO_LINK_LINE);
+    expect(buttonTagsNamed(panelsOf(twoWays)[1]!, "Daftar di Penyelenggara")).toHaveLength(1);
+    expect(twoWays).not.toContain(NO_LINK_LINE);
+  });
+
+  it("a closed repost shows no text", async () => {
+    mocks.competition.mockResolvedValue({ ...COMPETITION, registrationEndAt: PAST_CLOSE });
+    const closed = { registrationEndAt: PAST_CLOSE };
+    stageCabang([
+      { ...CATEGORY, ...closed, registrationInstructions: EMAIL_TEXT },
+      {
+        ...CATEGORY,
+        ...closed,
+        id: "cat_2",
+        title: "Cabang Dua",
+        registrationInstructions: FOLLOW_TEXT,
+      },
+    ]);
+
+    const html = await renderPage();
+
+    expect(mocks.registerButtons).toEqual([]);
+    expect(buttonTagsNamed(html, "Daftar di Penyelenggara")).toHaveLength(0);
+    expect(anchorTagsNamed(html, "Daftar di Penyelenggara")).toHaveLength(0);
+    for (const hidden of [EMAIL_TEXT, FOLLOW_TEXT, REGISTRATION_URL]) {
+      expect(html).not.toContain(hidden);
+    }
+  });
+
+  it("a signed-out visitor gets neither the text nor a guidebook name", async () => {
+    const guidebooks = [{ name: "Panduan-rahasia-unik", url: GUIDEBOOK_URL, file: null }];
+    const worded = { ...CATEGORY, registrationInstructions: EMAIL_TEXT };
+    mocks.repostDetail.mockResolvedValue({ ...REPOST, categories: [worded], guidebooks });
+    mocks.repostTeaser.mockResolvedValue({
+      ...TEASER,
+      guidebooks,
+      categories: [
+        { ...teaserCategoryOf(worded), registrationInstructions: EMAIL_TEXT, guidebooks },
+      ],
+    } as unknown as PublicRepostTeaser);
+
+    const html = await renderPage(null);
+
+    expect(html).not.toContain(EMAIL_TEXT);
+    expect(html).not.toContain("Panduan-rahasia-unik");
+    expect(mocks.registerButtons).toEqual([]);
+  });
+});
+
 describe("the values each cabang of a repost shows", () => {
   const ONLINE_TEAM: RepostCabangView = { ...FIRST_CABANG, mode: "team" };
   const IN_BANDUNG: RepostCabangView = {
@@ -1000,7 +1138,6 @@ describe("the values each cabang of a repost shows", () => {
       "Biaya",
       "Topik",
       "Deskripsi",
-      "Buku panduan",
     ]);
     expect(countOf(html, "<dt>Lokasi</dt><dd>Online dan Bandung</dd>")).toBe(1);
     expect(countOf(html, "Online dan Bandung")).toBe(1);
@@ -1038,30 +1175,46 @@ describe("the values each cabang of a repost shows", () => {
   });
 
   it("shows the guidebook link first and then the uploaded copy", async () => {
-    stageCabang([{ ...FIRST_CABANG, guidebookUrl: GUIDEBOOK_URL, guidebookFile: UPLOADED_FILE }]);
+    stageCabang([FIRST_CABANG], [LINK_GUIDEBOOK, FILE_GUIDEBOOK]);
 
     const ketentuan = ketentuanOf(await renderPage());
 
-    expectInOrder(ketentuan, ["Buka buku panduan", "Salinan buku panduan"]);
-    const [copyTag] = anchorTagsNamed(ketentuan, "Salinan buku panduan");
+    expectInOrder(ketentuan, ["Panduan umum", "Panduan esai"]);
+    const [copyTag] = anchorTagsNamed(ketentuan, "Panduan esai");
     expect(copyTag).toContain(`href="${COPY_HREF}"`);
     expect(copyTag).toContain('target="_blank"');
     expect(copyTag).toContain('rel="noopener noreferrer"');
-    expect(ketentuan).toContain("Salinan buku panduan</a> · diunggah 5 Desember 2026");
+    expect(ketentuan).toContain("Panduan esai</a> · diunggah 5 Desember 2026");
   });
 
-  it("shows the guidebook in each cabang when they differ", async () => {
-    stageCabang([
-      { ...FIRST_CABANG, guidebookFile: UPLOADED_FILE },
-      { ...SECOND_CABANG, guidebookUrl: GUIDEBOOK_URL },
-    ]);
+  it("three guidebooks stand once, in order, with their names", async () => {
+    const third = { name: "Panduan debat", url: "https://panduan.example/debat.pdf", file: null };
+    stageCabang([FIRST_CABANG, SECOND_CABANG], [LINK_GUIDEBOOK, FILE_GUIDEBOOK, third]);
 
     const html = await renderPage();
 
-    const panels = panelsOf(html);
-    expect(panels).toHaveLength(2);
-    for (const panel of panels) expect(rowLabelsOf(panel)).toContain("Buku panduan");
-    expect(rowLabelsOf(ketentuanOf(html))).not.toContain("Buku panduan");
+    for (const panel of panelsOf(html)) {
+      expect(rowLabelsOf(panel)).not.toContain("Buku panduan");
+    }
+    expect(countOf(html, "<dt>Buku panduan</dt>")).toBe(1);
+    const cell = ddAfterLabel(ketentuanOf(html), "Buku panduan");
+    expect(countOf(cell, "<li>")).toBe(3);
+    expectInOrder(cell, ["Panduan umum", "Panduan esai", "Panduan debat"]);
+    for (const name of ["Panduan umum", "Panduan esai", "Panduan debat"]) {
+      expect(anchorTagsNamed(html, name)).toHaveLength(1);
+    }
+    expect(anchorTagsNamed(cell, "Panduan debat")[0]).toContain(`href="${third.url}"`);
+  });
+
+  it("shows one guidebook as one line without a list, and none as Tidak disebut", async () => {
+    stageCabang([FIRST_CABANG], [LINK_GUIDEBOOK]);
+    const one = ddAfterLabel(await renderPage(), "Buku panduan");
+    stageCabang([FIRST_CABANG]);
+    const none = ddAfterLabel(await renderPage(), "Buku panduan");
+
+    expect(one).not.toContain("<li");
+    expect(anchorTagsNamed(one, "Panduan umum")[0]).toContain(`href="${GUIDEBOOK_URL}"`);
+    expect(none).toBe("Tidak disebut");
   });
 
   it("shows the description of the only cabang once and of several cabang in each", async () => {
@@ -1140,21 +1293,19 @@ describe("the values each cabang of a repost shows", () => {
   });
 
   it("names the new places in English", async () => {
-    stageCabang([
-      {
-        ...ONLINE_TEAM,
-        eventStartAt: new Date("2099-12-09T17:00:00.000Z"),
-        eventEndAt: new Date("2099-12-12T16:59:00.000Z"),
-        guidebookFile: UPLOADED_FILE,
-      },
-      { ...IN_BANDUNG, registrationUrl: OTHER_REGISTRATION_URL },
-    ]);
+    const firstCabang = {
+      ...ONLINE_TEAM,
+      eventStartAt: new Date("2099-12-09T17:00:00.000Z"),
+      eventEndAt: new Date("2099-12-12T16:59:00.000Z"),
+    };
+    const secondCabang = { ...IN_BANDUNG, registrationUrl: OTHER_REGISTRATION_URL };
+    stageCabang([firstCabang, secondCabang], [FILE_GUIDEBOOK]);
 
     const html = await renderEnglishPage(SIGNED_IN);
 
     expect(html).toContain("Competition dates");
     expect(html).toContain("<dt>Location</dt><dd>Online and Bandung</dd>");
-    expect(html).toContain("Guidebook copy</a> · uploaded 5 December 2026");
+    expect(html).toContain("Panduan esai</a> · uploaded 5 December 2026");
     expect(anchorTagsNamed(html, "Choose a branch")).toHaveLength(1);
     expect(panelsOf(html)[0]).toMatch(
       />10 December 2099<\/time> to <time [^>]*>12 December 2099<\/time>/,
@@ -1750,7 +1901,7 @@ describe("the hosted layout of a repost page for a visitor who is not signed in"
     expect(promptAt).toBeGreaterThan(articleAt);
     expect(promptAt).toBeLessThan(firstPlaceholderInArticle);
     expect(html.slice(promptAt)).toContain(
-      "tautan pendaftaran, kontak, buku panduan, dan detail lengkap lomba ini.",
+      "cara mendaftar, kontak, buku panduan, dan detail lengkap lomba ini.",
     );
   });
 
@@ -2055,7 +2206,7 @@ describe("the repost page for a signed-out reader in English", () => {
     expect(anchorTagsNamed(html, "Sign in to register")).toHaveLength(1);
     expect(anchorTagsNamed(html, "Sign in to see")).toHaveLength(1);
     expect(html).toContain(
-      "the registration link, contact details, guidebook and full details of this competition.",
+      "how to register, contact details, guidebook and full details of this competition.",
     );
     expect(html).toContain('alt="Poster of Lomba Uji Cabang, blurred until you sign in"');
     expect(html).toContain('aria-hidden="true">Available after you sign in to Lombakita<');

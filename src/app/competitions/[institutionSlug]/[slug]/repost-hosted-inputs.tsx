@@ -41,13 +41,7 @@ import {
   formatCalendarDate,
 } from "./repost-category-section";
 import { ExternalLink, GuidebookValue, lombaCloseHasTime } from "./repost-page-parts";
-import {
-  cityNamesOf,
-  isGuidebookShared,
-  placeNamesOf,
-  sharedCityOf,
-  sharedLocationOf,
-} from "./repost-shared-values";
+import { cityNamesOf, placeNamesOf, sharedCityOf, sharedLocationOf } from "./repost-shared-values";
 import type { RepostTeaserCompetition } from "./repost-teaser";
 import { repostTimelineNodesOf } from "./repost-timeline";
 import { SignInPlaceholder } from "./sign-in-placeholder";
@@ -347,19 +341,6 @@ function ContactsValue({
   );
 }
 
-const guidebookValueOf = (
-  competitionId: string,
-  cabang: RepostCabangView | undefined,
-  language: AppLanguage,
-): ReactNode => (
-  <GuidebookValue
-    competitionId={competitionId}
-    guidebookUrl={cabang?.guidebookUrl ?? null}
-    guidebookFile={cabang?.guidebookFile ?? null}
-    language={language}
-  />
-);
-
 export const signedInKetentuanRowsOf = (
   competitionId: string,
   repost: PublicRepostDetail,
@@ -385,15 +366,21 @@ export const signedInKetentuanRowsOf = (
       ),
     },
     { label: repostWords.infoSource, value: sourceLineOf(repost, language) },
+    {
+      label: words.guidebook,
+      value: (
+        <GuidebookValue
+          competitionId={competitionId}
+          guidebooks={repost.guidebooks}
+          language={language}
+        />
+      ),
+    },
+    {
+      label: words.contact,
+      value: <ContactsValue contacts={repost.contacts} language={language} />,
+    },
   );
-  if (isGuidebookShared(repost.categories)) {
-    const value = guidebookValueOf(competitionId, repost.categories[0], language);
-    rows.push({ label: words.guidebook, value });
-  }
-  rows.push({
-    label: words.contact,
-    value: <ContactsValue contacts={repost.contacts} language={language} />,
-  });
   return rows;
 };
 
@@ -534,14 +521,13 @@ function EventDates({
 }
 
 // What differs by who reads a cabang tab: the places that wait behind sign in and how the fee is
-// written. A null guidebook leaves the tab without that row.
+// written.
 type ViewerValues = {
   submissionDeadline: ReactNode;
   results: ReactNode;
   teamSize: ReactNode;
   fee: ReactNode;
   description: ReactNode;
-  guidebook: ReactNode | null;
 };
 
 const cabangTabRowsOf = (
@@ -599,16 +585,13 @@ const cabangTabRowsOf = (
     { label: words.topic, value: topicsTextOf(cabang.topics, language) },
     { label: words.description, value: values.description },
   );
-  if (values.guidebook !== null) {
-    rows.push({ label: words.guidebook, value: values.guidebook });
-  }
   return rows;
 };
 
 /** The rows of one cabang tab for a signed-in viewer. */
 export const signedInCabangTabRowsOf = (
   cabang: RepostCabangView,
-  options: { competitionId: string; closeBadge: ReactNode; showsGuidebook: boolean },
+  closeBadge: ReactNode,
   language: AppLanguage,
 ): Row[] => {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
@@ -627,11 +610,8 @@ export const signedInCabangTabRowsOf = (
     teamSize: teamSizeText || words.notStated,
     fee: <FeeValue category={cabang} kind="repost" language={language} />,
     description: <DescriptionOrNotStated description={cabang.description} language={language} />,
-    guidebook: options.showsGuidebook
-      ? guidebookValueOf(options.competitionId, cabang, language)
-      : null,
   };
-  return cabangTabRowsOf(cabang, options.closeBadge, values, language);
+  return cabangTabRowsOf(cabang, closeBadge, values, language);
 };
 
 /** The rows of one cabang tab for a visitor who is not signed in, with the hidden places blurred. */
@@ -647,7 +627,6 @@ export const signedOutCabangTabRowsOf = (
     teamSize: placeholder,
     fee: todayFeeText(category, language),
     description: placeholder,
-    guidebook: null,
   };
   return cabangTabRowsOf(category, closeBadge, values, language);
 };

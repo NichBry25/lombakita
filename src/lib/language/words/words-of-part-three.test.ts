@@ -60,7 +60,6 @@ describe("the Indonesian side", () => {
       repost.sourceLineWithoutAccount("Instagram", "3 Januari 2027"),
       "Info dari Instagram, diambil 3 Januari 2027",
     ],
-    ["the uploaded guidebook link", page.guidebookCopy, "Salinan buku panduan"],
     [
       "the upload date of a guidebook",
       page.uploadedOn("5 Desember 2026"),

@@ -1,11 +1,12 @@
 import { ReportCompetitionButton } from "@/components/competitions/report-competition-dialog";
 import { RepostTakedownRequestButton } from "@/components/competitions/repost-takedown-request-dialog";
-import { ButtonLink, Feedback, Icon } from "@/components/ui";
+import { ButtonLink, Feedback } from "@/components/ui";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
+import { holdsSignUpPath } from "@/server/reposts/repost-category-fields";
 import type { PublicRepostDetail, RepostCabangView } from "@/server/reposts/repost-public-read";
 import { DetailHeroBand } from "./detail-hero-band";
 import { DetailHeroPoster } from "./detail-hero-poster";
@@ -36,11 +37,8 @@ import {
   RegistrationUnavailable,
   RepostCabangPanel,
 } from "./repost-page-parts";
-import {
-  isGuidebookShared,
-  isRegistrationOpenIn,
-  sharedRegistrationUrlOf,
-} from "./repost-shared-values";
+import { RepostRegisterButton } from "./repost-register-button";
+import { isRegistrationOpenIn, sharedRegistrationWayOf } from "./repost-shared-values";
 import { SaveButton } from "./save-button";
 
 export type RepostDetailViewer = {
@@ -51,31 +49,8 @@ export type RepostDetailViewer = {
   isHost: boolean;
 };
 
-// The one button for the sign-up link that every cabang shares.
-function SharedRegistrationButton({
-  registrationUrl,
-  language,
-}: {
-  registrationUrl: string;
-  language: AppLanguage;
-}) {
-  return (
-    <ButtonLink
-      href={registrationUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      variant="primary"
-      size="lg"
-      fullWidth
-    >
-      {wordsIn(COMPETITION_REPOST_WORDS, language).registerWithOrganizer}
-      <Icon name="arrow-right" size="sm" />
-    </ButtonLink>
-  );
-}
-
-// The action at the top of the page: the shared sign-up link, else the way to the cabang that hold
-// their own.
+// The action at the top of the page: the register button of the way every cabang shares, else the
+// way to the cabang that hold their own.
 function RegistrationAction({
   cabang,
   isLombaClosed,
@@ -89,13 +64,20 @@ function RegistrationAction({
 }) {
   if (isLombaClosed) return <RegistrationUnavailable isLombaClosed language={language} />;
 
-  const sharedUrl = sharedRegistrationUrlOf(cabang);
-  if (sharedUrl !== null) {
-    return <SharedRegistrationButton registrationUrl={sharedUrl} language={language} />;
+  const way = sharedRegistrationWayOf(cabang);
+  if (way.kind === "same") {
+    return (
+      <RepostRegisterButton
+        registrationUrl={way.registrationUrl}
+        registrationInstructions={way.registrationInstructions}
+        cabangName={null}
+        look="main"
+      />
+    );
   }
 
   const hasCabangToChoose = cabang.some(
-    (entry) => entry.registrationUrl !== null && isRegistrationOpenIn(entry, now),
+    (entry) => holdsSignUpPath(entry) && isRegistrationOpenIn(entry, now),
   );
   if (!hasCabangToChoose) {
     return <RegistrationUnavailable isLombaClosed={false} language={language} />;
@@ -119,39 +101,29 @@ function CabangRegistrationAction({
 }) {
   if (!isRegistrationOpenIn(cabang, now)) return null;
 
-  const words = wordsIn(COMPETITION_REPOST_WORDS, language);
-  if (cabang.registrationUrl === null) {
+  if (!holdsSignUpPath(cabang)) {
+    const words = wordsIn(COMPETITION_REPOST_WORDS, language);
     return <p className="detail-rail-note">{words.noRegistrationLink}</p>;
   }
   return (
-    <ButtonLink
-      href={cabang.registrationUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      variant="outline"
-    >
-      {words.registerWithOrganizer}
-      <Icon name="arrow-right" size="sm" />
-    </ButtonLink>
+    <RepostRegisterButton
+      registrationUrl={cabang.registrationUrl}
+      registrationInstructions={cabang.registrationInstructions}
+      cabangName={cabang.title}
+      look="cabang"
+    />
   );
 }
 
-// One tab per cabang. A cabang has its own action only where the cabang do not share one link, and
-// its own guidebook only where they do not share one guidebook.
+// One tab per cabang. A cabang has its own action only where the ways to register differ.
 const signedInCabangTabsOf = (
-  competitionId: string,
   cabang: RepostCabangView[],
   { isLombaClosed, now }: { isLombaClosed: boolean; now: Date },
   language: AppLanguage,
 ) => {
-  const hasOwnLinks =
-    sharedRegistrationUrlOf(cabang) === null &&
-    cabang.some((entry) => entry.registrationUrl !== null);
-  const showsActions = !isLombaClosed && hasOwnLinks;
-  const showsGuidebook = !isGuidebookShared(cabang);
+  const showsActions = !isLombaClosed && sharedRegistrationWayOf(cabang).kind === "different";
   return cabang.map((entry) => {
     const closeBadge = cabangCloseBadgeOf(entry, isLombaClosed, now, language);
-    const options = { competitionId, closeBadge, showsGuidebook };
     const action = showsActions ? (
       <CabangRegistrationAction cabang={entry} now={now} language={language} />
     ) : null;
@@ -160,7 +132,7 @@ const signedInCabangTabsOf = (
       label: entry.title,
       panel: (
         <RepostCabangPanel
-          rows={signedInCabangTabRowsOf(entry, options, language)}
+          rows={signedInCabangTabRowsOf(entry, closeBadge, language)}
           prizes={entry.prizes}
           action={action}
           language={language}
@@ -277,14 +249,9 @@ export function RepostDetail({
   const facts = signedInFactCellsOf(competition, repost, language);
   const linimasaNodes = signedInLinimasaNodesOf(competition, repost, now, language);
   const { posters, tintSourcePath } = signedInHeroPostersOf(competition, repost);
-  const sharedUrl = sharedRegistrationUrlOf(repost.categories);
-  const stickyBarUrl = isLombaClosed ? null : sharedUrl;
-  const cabangTabs = signedInCabangTabsOf(
-    competition.id,
-    repost.categories,
-    { isLombaClosed, now },
-    language,
-  );
+  const sharedWay = sharedRegistrationWayOf(repost.categories);
+  const stickyBarWay = !isLombaClosed && sharedWay.kind === "same" ? sharedWay : null;
+  const cabangTabs = signedInCabangTabsOf(repost.categories, { isLombaClosed, now }, language);
 
   return (
     <>
@@ -341,9 +308,14 @@ export function RepostDetail({
           isLombaClosed={isLombaClosed}
           language={language}
         />
-        {stickyBarUrl !== null ? (
+        {stickyBarWay !== null ? (
           <RegisterStickyBar targetId="register-actions">
-            <SharedRegistrationButton registrationUrl={stickyBarUrl} language={language} />
+            <RepostRegisterButton
+              registrationUrl={stickyBarWay.registrationUrl}
+              registrationInstructions={stickyBarWay.registrationInstructions}
+              cabangName={null}
+              look="main"
+            />
           </RegisterStickyBar>
         ) : null}
       </div>

@@ -100,8 +100,8 @@ describe("the Indonesian side", () => {
     ],
     [
       "the guidebook file that was not kept",
-      words.guidebooks.notKept("panduan.pdf"),
-      "Berkas panduan.pdf tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.",
+      words.guidebooks.notKept("panduan.pdf", 10),
+      "Berkas panduan.pdf tidak tersimpan karena sudah ada 10 buku panduan. Hapus salah satu, lalu unggah lagi.",
     ],
   ])("keeps %s", (_name, actual, present) => {
     expect(actual).toBe(present);

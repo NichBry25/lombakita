@@ -115,7 +115,7 @@ type RepostFormWords = {
     removeName: (number: number) => string;
     uploadedLead: string;
     uploadFailed: string;
-    notKept: (fileName: string) => string;
+    notKept: (fileName: string, limit: number) => string;
   };
 };
 
@@ -246,8 +246,8 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       removeName: (number) => `Hapus buku panduan ${number}`,
       uploadedLead: "Diunggah",
       uploadFailed: "Buku panduan gagal diunggah. Coba lagi.",
-      notKept: (fileName) =>
-        `Berkas ${fileName} tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.`,
+      notKept: (fileName, limit) =>
+        `Berkas ${fileName} tidak tersimpan karena sudah ada ${limit} buku panduan. Hapus salah satu, lalu unggah lagi.`,
     },
   },
   en: {
@@ -384,8 +384,8 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       removeName: (number) => `Delete guidebook ${number}`,
       uploadedLead: "Uploaded",
       uploadFailed: "Could not upload the guidebook. Try again.",
-      notKept: (fileName) =>
-        `The file ${fileName} was not kept because its branch has changed. Upload it again on the right branch.`,
+      notKept: (fileName, limit) =>
+        `The file ${fileName} was not kept because there are already ${limit} guidebooks. Delete one, then upload it again.`,
     },
   },
 };

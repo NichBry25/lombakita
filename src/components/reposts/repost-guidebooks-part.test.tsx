@@ -335,7 +335,7 @@ describe("uploading a guidebook", () => {
     await answerUpload(200);
 
     const message =
-      "Berkas panduan.pdf tidak tersimpan karena cabangnya sudah berubah. Unggah lagi di cabang yang benar.";
+      "Berkas panduan.pdf tidak tersimpan karena sudah ada 10 buku panduan. Hapus salah satu, lalu unggah lagi.";
     expect(await screen.findByText(message)).toBeTruthy();
     expect(counterText()).toBe("10/10");
     expect(fileRows()).toHaveLength(0);
@@ -717,7 +717,7 @@ describe("the guidebooks in English", () => {
     await answerUpload(200);
 
     const message =
-      "The file panduan.pdf was not kept because its branch has changed. Upload it again on the right branch.";
+      "The file panduan.pdf was not kept because there are already 10 guidebooks. Delete one, then upload it again.";
     expect(await screen.findByText(message)).toBeTruthy();
   });
 

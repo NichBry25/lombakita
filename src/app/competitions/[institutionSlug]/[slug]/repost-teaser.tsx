@@ -71,8 +71,8 @@ function SignInAction({
   );
 }
 
-// A closed Lomba, or one with no register link, shows none after sign in either, so the notice
-// does not promise one.
+// A closed Lomba, or one with no register link and no text on how to register, shows neither after
+// sign in either, so the notice does not promise one.
 const signInNoticeOf = (isRegistrationOpen: boolean, language: AppLanguage): string => {
   const words = wordsIn(COMPETITION_REPOST_WORDS, language);
   return isRegistrationOpen

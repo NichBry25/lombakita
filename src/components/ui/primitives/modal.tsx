@@ -9,7 +9,7 @@ import {
   type ModalTaskResult,
 } from "./modal-context";
 import { lockPageScroll } from "./page-scroll-lock";
-import { Button } from "../button";
+import { Button, ButtonLink } from "../button";
 import { Feedback } from "../feedback";
 import { MAIN_CONTENT_ID } from "../main-content-id";
 
@@ -145,6 +145,7 @@ export function Modal() {
   const mainAction = actions.find(isMainAction);
   const safeActions = actions.filter(isSafeAction);
 
+  // A link action has no task, so an Esc or a tap outside that lands here only closes the pop-up.
   const runMainAction = () => {
     if (!mainAction) return;
     const onClick = mainAction.onClick;
@@ -263,24 +264,46 @@ export function Modal() {
     </Button>
   ));
 
-  const mainButton = mainAction ? (
-    <Button
-      variant="primary"
-      size="md"
-      tone={mainAction.tone}
-      className="modal-main-action"
-      loading={isPending}
-      keepFocusWhileLoading
-      data-modal-focus="main"
-      fullWidth={layout === "stack"}
-      disabled={mainActionDisabled}
-      {...(config.formId
-        ? { type: "submit" as const, form: config.formId, onClick: stopSubmitWhilePending }
-        : { onClick: runMainAction })}
-    >
-      {mainActionLabel ?? mainAction.label}
-    </Button>
-  ) : null;
+  const renderMainAction = () => {
+    if (!mainAction) return null;
+    const label = mainActionLabel ?? mainAction.label;
+    if (mainAction.href !== undefined) {
+      return (
+        <ButtonLink
+          href={mainAction.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          variant="primary"
+          size="md"
+          className="modal-main-action"
+          data-modal-focus="main"
+          fullWidth={layout === "stack"}
+          onClick={closeModal}
+        >
+          {label}
+        </ButtonLink>
+      );
+    }
+    return (
+      <Button
+        variant="primary"
+        size="md"
+        tone={mainAction.tone}
+        className="modal-main-action"
+        loading={isPending}
+        keepFocusWhileLoading
+        data-modal-focus="main"
+        fullWidth={layout === "stack"}
+        disabled={mainActionDisabled}
+        {...(config.formId
+          ? { type: "submit" as const, form: config.formId, onClick: stopSubmitWhilePending }
+          : { onClick: runMainAction })}
+      >
+        {label}
+      </Button>
+    );
+  };
+  const mainButton = renderMainAction();
 
   return createPortal(
     <div

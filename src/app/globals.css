@@ -6613,8 +6613,9 @@ input.form-input[type="file"]::file-selector-button {
   color: var(--color-ink-soft);
 }
 
-/* Text a participant wrote: their line breaks kept, a long address wrapped inside the card. */
-.submission-description {
+/* Text a user wrote: their line breaks kept, a long address wrapped inside its box. */
+.submission-description,
+.repost-register-text {
   margin: var(--space-0);
   color: var(--color-ink-soft);
   white-space: pre-line;
