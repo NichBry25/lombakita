@@ -126,6 +126,7 @@ import { GET as guidebookRoute } from "@/app/api/v1/competitions/[competitionId]
 import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
+  listSitemapCompetitions,
 } from "@/server/competitions/competition-public-service";
 import { readCompetitionTool } from "@/server/mcp/read-competition-tool";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
@@ -1008,6 +1009,7 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
         openRead: await readOpenCompetition(institutionSlug, slug),
         publicList: await listPublicCompetitions({ q: title }),
         publicDetail: await getPublicCompetitionDetail(institutionSlug, slug),
+        sitemap: await listSitemapCompetitions(),
         searchDocument: toCompetitionIndexDocument(indexRow!),
       };
 
