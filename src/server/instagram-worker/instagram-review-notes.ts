@@ -16,11 +16,23 @@ export const imagesLeftOutNote = (count: number): string =>
 export const removedLinkCabangNote = (name: string): string =>
   `${name} tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan`;
 
+export const QR_LINK_NOTE = "Tautan dari kode QR, periksa dulu.";
+export const NO_REGISTRATION_WAY_NOTE =
+  "Tidak ada cara mendaftar yang ditemukan. Periksa postingannya.";
+
+export const qrAddressNote = (address: string): string => `Kode QR di gambar: ${address}`;
+
+export const unclearRegistrationNote = (text: string): string =>
+  `Cara mendaftar belum jelas. Kata AI: ${text}`;
+
+export const namedCabangNote = (name: string, note: string): string => `${name}: ${note}`;
+
 export const buildWorkerReviewNotes = (
   proposal: RepostInput,
   checks: ReadingCheck[],
   leftOutImageCount: number,
   leftOutCabang: readonly string[],
+  registrationNotes: readonly string[] = [],
 ): WorkerReviewNotes => {
   const cabang = proposal.categories ?? [];
   const notes: string[] = [];
@@ -34,5 +46,6 @@ export const buildWorkerReviewNotes = (
     notes.push(imagesLeftOutNote(leftOutImageCount));
   }
   notes.push(...leftOutCabang.map(removedLinkCabangNote));
+  notes.push(...registrationNotes);
   return { checks, notes };
 };

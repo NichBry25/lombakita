@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { TransactionRollbackError, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import QRCode from "qrcode";
 import sharp from "sharp";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
@@ -26,7 +27,18 @@ const state = vi.hoisted(() => ({
   deleteObject: vi.fn(),
   refusesStoredObjects: false,
   failsPut: false,
+  failsQrReader: false,
 }));
+
+// The real reader reads every code unless a case asks it to fail.
+vi.mock("zxing-wasm/reader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("zxing-wasm/reader")>();
+  const readBarcodes: typeof actual.readBarcodes = async (...args) => {
+    if (state.failsQrReader) throw new Error("qr_down");
+    return actual.readBarcodes(...args);
+  };
+  return { ...actual, readBarcodes };
+});
 
 vi.mock("@/config/env.server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/config/env.server")>();
@@ -188,6 +200,7 @@ beforeEach(() => {
   });
   state.refusesStoredObjects = false;
   state.failsPut = false;
+  state.failsQrReader = false;
   for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
   (serverEnv as { anthropicApiKey: string | undefined }).anthropicApiKey = FAKE_KEY;
 });
@@ -549,6 +562,44 @@ const makeRemovedListing = async (
   await takedownRepostAsStaff(staffId, listing.id, "Diturunkan staf", tx, NOW);
   return listing.id;
 };
+
+// ── How to register ──────────────────────────────────────────────────────────────────────────
+
+// The stock answer whose one cabang prints no link and says how to register.
+const stageWays = (
+  suffix: string,
+  ways: string,
+  instructions = "",
+  readingChecks: string[] = [],
+): void => {
+  state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+  const cabang = cabangOf(suffix, {
+    registration_link: "",
+    registration_ways: ways,
+    registration_instructions: instructions,
+  });
+  const answer = answerOf(suffix, { cabang: [cabang], readingChecks });
+  state.create.mockResolvedValue(replyWithAnswer(answer));
+};
+
+// An image that is one QR code of the given text.
+const qrImageOf = async (text: string) => ({
+  bytes: new Uint8Array(await QRCode.toBuffer(text, { width: 400, margin: 4 })),
+  contentType: "image/png",
+});
+
+const runToDraft = async (tx: Database, post: InstagramMedia) => {
+  const result = await runPost(tx, post);
+  const draftId = recordedDraftIdOf(result);
+  const row = await competitionOf(tx, draftId);
+  const [cabang] = await categoryRowsOf(tx, draftId);
+  return { result, row, cabang };
+};
+
+const MISSING_LINK = ["categories.0.registrationUrl"];
+const QR_LINK_NOTE_TEXT = "Tautan dari kode QR, periksa dulu.";
+const NO_WAY_NOTE_TEXT = "Tidak ada cara mendaftar yang ditemukan. Periksa postingannya.";
+const PROFILE_LINK = "https://www.instagram.com/himpunanuji";
 
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
 
@@ -2965,6 +3016,196 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(await readSourcePostLinkOfDraft(draftId)).toBeNull();
       await plantPermalink(null);
       expect(await readSourcePostLinkOfDraft(draftId)).toBeNull();
+    });
+  });
+
+  it("a comment on the post gives the address of the post as the link, and the draft is ready", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "this_post", "Komentar di postingan ini.");
+      const post = promoPostOf(suffix);
+
+      const { result, row, cabang } = await runToDraft(tx, post);
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+      expect(cabang?.registrationUrl).toBe(post.permalink);
+      expect(cabang?.registrationInstructions).toBe("Komentar di postingan ini.");
+      expect(row.workerMissingFields).toBeNull();
+      expect(notesOf(row).notes).toEqual([]);
+    });
+  });
+
+  it("conditions alone store no text and leave the draft incomplete, and staff see them in the notes", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "not_stated", "Follow @himpunanuji dan tag 3 teman.");
+
+      const { result, row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ outcome: "below_bar_draft" });
+      expect(cabang?.registrationInstructions).toBeNull();
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(row.workerMissingFields).toEqual(MISSING_LINK);
+      expect(notesOf(row).notes).toEqual([
+        "Cara mendaftar belum jelas. Kata AI: Follow @himpunanuji dan tag 3 teman.",
+      ]);
+    });
+  });
+
+  it("an email way stores the text and the draft is ready", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "email", "Kirim berkas ke panitia@himpunan.test.");
+
+      const { result, row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+      expect(cabang?.registrationInstructions).toBe("Kirim berkas ke panitia@himpunan.test.");
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(row.workerMissingFields).toBeNull();
+      expect(notesOf(row).notes).toEqual([]);
+    });
+  });
+
+  it("one QR code on the poster fills the link and leaves the note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code", "", ["qr_only | registration_link | |"]);
+      state.downloadImage.mockResolvedValue(await qrImageOf(linkOf(`qr-${suffix}`)));
+
+      const { result, row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+      expect(cabang?.registrationUrl).toBe(linkOf(`qr-${suffix}`));
+      expect(row.workerMissingFields).toBeNull();
+      expect(notesOf(row)).toEqual({ checks: [], notes: [QR_LINK_NOTE_TEXT] });
+    });
+  });
+
+  it("two different QR codes fill nothing and stand in the notes", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      const [first, second] = [linkOf(`satu-${suffix}`), linkOf(`dua-${suffix}`)];
+      stageSlides([await qrImageOf(first), await qrImageOf(second)]);
+
+      const { result, row, cabang } = await runToDraft(tx, carouselOf(suffix, 2));
+
+      expect(result).toMatchObject({ outcome: "below_bar_draft" });
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(notesOf(row).notes).toEqual([
+        `Kode QR di gambar: ${first}`,
+        `Kode QR di gambar: ${second}`,
+        NO_WAY_NOTE_TEXT,
+      ]);
+    });
+  });
+
+  it("a QR code that leads to a promo account is neither filled nor noted", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      state.downloadImage.mockResolvedValue(
+        await qrImageOf("https://www.instagram.com/infolomba/"),
+      );
+
+      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(notesOf(row).notes).toEqual([NO_WAY_NOTE_TEXT]);
+    });
+  });
+
+  it("a printed link of a promo account is taken out and the next way gives the link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        registration_link: "https://linktr.ee/infolomba",
+        registration_ways: "printed_link;this_post",
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+      const post = promoPostOf(suffix);
+
+      const made = await runToDraft(tx, post);
+
+      expect(made.result).toMatchObject({ outcome: "draft_created" });
+      expect(made.cabang?.registrationUrl).toBe(post.permalink);
+    });
+  });
+
+  it("a QR library that fails does not end the reading", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      state.downloadImage.mockResolvedValue(await qrImageOf(linkOf(`qr-${suffix}`)));
+      state.failsQrReader = true;
+      const post = promoPostOf(suffix);
+
+      const { result, cabang } = await runToDraft(tx, post);
+
+      expect(result).toMatchObject({ outcome: "below_bar_draft" });
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.qr-read-failed", {
+        postId: post.id,
+        error: "Error",
+      });
+    });
+  });
+
+  it("the same promo post held by a live listing ends as a duplicate", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "this_post", "Komentar di postingan ini.");
+      const post = promoPostOf(suffix);
+      const listingId = await publishManualRepostAtPostLink(tx, suffix, post.permalink!);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBe(listingId);
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  it("two drafts with the same organiser profile are both made", async () => {
+    const [first, second] = [freshPart(), freshPart()];
+    await inRollback(async (tx) => {
+      stageWays(first, "organiser_profile");
+      const earlier = await runToDraft(tx, promoPostOf(first));
+      // Published, so that the first listing holds its links.
+      await publishStaffRepost(await seedStaff(tx), earlier.row.id, tx, NOW);
+      stageWays(second, "organiser_profile");
+
+      const later = await runToDraft(tx, promoPostOf(second));
+
+      expect(earlier.result).toMatchObject({ outcome: "draft_created" });
+      expect(later.result).toMatchObject({ outcome: "draft_created" });
+      expect(earlier.cabang?.registrationUrl).toBe(PROFILE_LINK);
+      expect(later.cabang?.registrationUrl).toBe(PROFILE_LINK);
+    });
+  });
+
+  it("the poster defaults are refused and the second try still holds the link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        registration_link: "",
+        registration_ways: "this_post",
+        event_start: closeOn(5, 1, 2027),
+        event_end: closeOn(10, 1, 2027),
+      });
+      const readingChecks = ["differ | event_end | | poster: 2026-12-01 ; caption: 2027-01-10"];
+      const answer = answerOf(suffix, { cabang: [cabang], readingChecks });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+      const post = promoPostOf(suffix);
+
+      const made = await runToDraft(tx, post);
+
+      expect(made.result).toMatchObject({ outcome: "draft_created" });
+      expect(made.row.eventEndAt).toBeNull();
+      expect(made.cabang?.registrationUrl).toBe(post.permalink);
     });
   });
 });

@@ -42,7 +42,15 @@ import {
   organiserHandleOf,
   type PromoInstagramAccount,
 } from "@/server/instagram-worker/instagram-promo-accounts";
-import { buildWorkerReviewNotes } from "@/server/instagram-worker/instagram-review-notes";
+import { readQrWebAddresses } from "@/server/instagram-worker/instagram-qr-links";
+import {
+  buildWorkerReviewNotes,
+  namedCabangNote,
+  NO_REGISTRATION_WAY_NOTE,
+  qrAddressNote,
+  QR_LINK_NOTE,
+  unclearRegistrationNote,
+} from "@/server/instagram-worker/instagram-review-notes";
 import {
   claimInstagramPost,
   finishInstagramPost,
@@ -56,6 +64,7 @@ import {
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
 import { reserveWorkerModelCall } from "@/server/instagram-worker/instagram-worker-call-cap";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
+import { acceptedLinkOf } from "@/server/reposts/repost-body-readers";
 import {
   assertCabangDatesInOrder,
   type RepostCabangInput,
@@ -71,7 +80,15 @@ import type {
   ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
 import { ReadingServiceFailure } from "@/server/reposts/repost-reading-error";
+import { calendarMonthInWib, type CalendarMonth } from "@/server/reposts/repost-reading-proposal";
 import { ReadingCapReached, readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
+import {
+  isLinkDisputed,
+  withoutSettledQrChecks,
+  withRegistrationWays,
+  type RegisteredRepostReading,
+  type RegistrationWay,
+} from "@/server/reposts/repost-registration-way";
 import {
   clearWorkerMissingImages,
   createStaffRepostDraft,
@@ -328,6 +345,9 @@ const workerDraftInputOf = (base: RepostInput, source: InstagramSource): RepostI
   withInstagramSource(withoutPromoDetails(base), source);
 
 type DraftPlan = InstagramSource & {
+  // The answer the reading was built from.
+  answer: unknown;
+  today: CalendarMonth;
   reading: CheckedRepostReading;
   withPosterDefaults: RepostInput;
   images: DownloadedImage[];
@@ -335,18 +355,141 @@ type DraftPlan = InstagramSource & {
   possibleDuplicateOfId: string | null;
 };
 
-// What one insert is made from. leftOutCabang names the cabang taken out of it so far.
+// One cabang on its way into the draft, with the ways the post gives to register for it and what
+// staff are told about that.
+type CabangRegistration = {
+  cabang: RepostCabangInput;
+  ways: RegistrationWay[];
+  isDisputed: boolean;
+  notes: string[];
+};
+
+const cabangRegistrationsOf = ({
+  reading,
+  waysOfCabang,
+}: RegisteredRepostReading): CabangRegistration[] =>
+  (reading.proposal.categories ?? []).map((cabang, index) => ({
+    cabang,
+    ways: waysOfCabang[index] ?? [],
+    isDisputed: isLinkDisputed(reading.checks, index),
+    notes: [],
+  }));
+
+const waitsForQrLink = ({ cabang, ways, isDisputed }: CabangRegistration): boolean =>
+  !cabang.registrationUrl && !isDisputed && ways.some((way) => way.kind === "qr_code");
+
+// The addresses in the QR codes of the images that may stand as a sign-up link.
+const qrRegistrationLinksOf = async (
+  postId: string,
+  images: DownloadedImage[],
+): Promise<string[]> => {
+  const imageBytes = images.map((image) => image.bytes);
+  const addresses = await readQrWebAddresses(imageBytes, postId);
+  const accepted = addresses.map(acceptedLinkOf).filter((link) => link !== null);
+  const links = accepted.filter((link) => !isPromoLink(link));
+  return [...new Set(links)];
+};
+
+// One link fills the cabang. Of two or more none is chosen, and staff are told each.
+const withQrLink = (registration: CabangRegistration, links: string[]): CabangRegistration => {
+  if (!waitsForQrLink(registration)) return registration;
+  const [link, ...otherLinks] = links;
+  if (link === undefined) return registration;
+  if (otherLinks.length > 0) return { ...registration, notes: links.map(qrAddressNote) };
+  const cabang = { ...registration.cabang, registrationUrl: link };
+  return { ...registration, cabang, notes: [QR_LINK_NOTE] };
+};
+
+const withQrLinks = async (
+  postId: string,
+  images: DownloadedImage[],
+  registrations: CabangRegistration[],
+): Promise<CabangRegistration[]> => {
+  if (!registrations.some(waitsForQrLink)) return registrations;
+  const links = await qrRegistrationLinksOf(postId, images);
+  return registrations.map((registration) => withQrLink(registration, links));
+};
+
+const DIGIT_SEPARATORS = /(?<=\d)[\s().-]+(?=\d)/g;
+// An @ that follows a letter, a digit or a dot belongs to an email address and names no account.
+const ACCOUNT_MENTION = /(?<![a-z0-9._])@[a-z0-9._]+/gi;
+
+const namesNumber = (text: string, number: string): boolean => {
+  const digits = number.replace(/\D/g, "");
+  return digits !== "" && text.replace(DIGIT_SEPARATORS, "").includes(digits);
+};
+
+const namesAccount = (text: string): boolean => {
+  const mentions = text.match(ACCOUNT_MENTION) ?? [];
+  return mentions.some((mention) => !isPromoName(mention));
+};
+
+// For a cabang that got no link: true when this way has nothing to open and the text tells it.
+const isToldByText = (way: RegistrationWay, text: string): boolean => {
+  if (way.kind === "email" || way.kind === "other") return true;
+  if (way.kind === "whatsapp") return namesNumber(text, way.number);
+  const isAccountWay = way.kind === "organiser_post" || way.kind === "organiser_profile";
+  return isAccountWay && namesAccount(text);
+};
+
+// A cabang with no link keeps its text only when the text tells a way. A text of conditions alone
+// goes to staff, so that it never makes the draft ready.
+const withTextOrNote = (registration: CabangRegistration): CabangRegistration => {
+  const { cabang, ways, notes } = registration;
+  if (cabang.registrationUrl) return registration;
+  const text = cabang.registrationInstructions ?? null;
+  if (text !== null && ways.some((way) => isToldByText(way, text))) return registration;
+  const note = text === null ? NO_REGISTRATION_WAY_NOTE : unclearRegistrationNote(text);
+  return {
+    ...registration,
+    cabang: { ...cabang, registrationInstructions: null },
+    notes: [...notes, note],
+  };
+};
+
+const numberedCabangNameOf = (title: string, number: number): string =>
+  title.trim() === "" ? `Cabang ${number}` : `Cabang "${title}"`;
+
+// The names are given while every cabang is still in, so they stay right when one is left out.
+const namedCabangNotesOf = (registrations: CabangRegistration[]): string[][] =>
+  registrations.map(({ cabang, notes }, index) => {
+    if (registrations.length < 2) return notes;
+    const name = numberedCabangNameOf(cabang.title, index + 1);
+    return notes.map((note) => namedCabangNote(name, note));
+  });
+
+// What one insert is made from. cabangNotes holds the notes of each cabang of the input, in the
+// same order, and leftOutCabang names the cabang taken out of it so far.
 type DraftRequest = {
   input: RepostInput;
   checks: ReadingCheck[];
+  cabangNotes: string[][];
   leftOutCabang: string[];
 };
 
-const draftRequestOf = (plan: DraftPlan, base: RepostInput): DraftRequest => ({
-  input: workerDraftInputOf(base, plan),
-  checks: plan.reading.checks,
-  leftOutCabang: [],
-});
+// The answer and the reading pair their cabang by order, so the ways are read while the reading
+// still holds every cabang of the answer.
+const draftRequestOf = async (
+  run: PostRun,
+  plan: DraftPlan,
+  base: RepostInput,
+): Promise<DraftRequest> => {
+  const filtered = workerDraftInputOf(base, plan);
+  const reading = { ...plan.reading, proposal: filtered };
+  const sources = { sourcePostUrl: plan.sourcePostLink, today: plan.today };
+  const registered = withRegistrationWays(reading, plan.answer, sources);
+  const ofWays = cabangRegistrationsOf(registered);
+  const ofCodes = await withQrLinks(run.post.id, plan.images, ofWays);
+  const settled = ofCodes.map(withTextOrNote);
+  const categories = settled.map((registration) => registration.cabang);
+  const { proposal, checks } = registered.reading;
+  return {
+    input: categories.length > 0 ? { ...proposal, categories } : proposal,
+    checks: withoutSettledQrChecks(checks, categories),
+    cabangNotes: namedCabangNotesOf(settled),
+    leftOutCabang: [],
+  };
+};
 
 const workerColumnsOf = (plan: DraftPlan, request: DraftRequest): WorkerDraftColumns => ({
   repostOrigin: "instagram_worker",
@@ -356,6 +499,7 @@ const workerColumnsOf = (plan: DraftPlan, request: DraftRequest): WorkerDraftCol
     request.checks,
     plan.leftOutImageCount,
     request.leftOutCabang,
+    request.cabangNotes.flat(),
   ),
   organizerInstagramHandle: plan.organiserHandle,
 });
@@ -408,9 +552,6 @@ const checksWithoutCabangAt = (checks: ReadingCheck[], position: number): Readin
     return [{ ...check, cabangIndex: cabangIndex - 1 }];
   });
 
-const leftOutNameOf = (title: string, number: number): string =>
-  title.trim() === "" ? `Cabang ${number}` : `Cabang "${title}"`;
-
 const withoutCabangAt = (request: DraftRequest, position: number): DraftRequest => {
   const cabang = request.input.categories ?? [];
   const title = cabang[position]?.title ?? "";
@@ -420,7 +561,8 @@ const withoutCabangAt = (request: DraftRequest, position: number): DraftRequest 
   return {
     input: { ...request.input, categories },
     checks: checksWithoutCabangAt(request.checks, position),
-    leftOutCabang: [...request.leftOutCabang, leftOutNameOf(title, numberInFullList)],
+    cabangNotes: request.cabangNotes.filter((_, index) => index !== position),
+    leftOutCabang: [...request.leftOutCabang, numberedCabangNameOf(title, numberInFullList)],
   };
 };
 
@@ -446,11 +588,11 @@ const isInvalidValueFromPosterDefaults = (error: unknown, plan: DraftPlan): bool
 // A poster value that makes the draft invalid, such as a date before the start, is dropped and the
 // draft is made from the reading's own proposal.
 const createWorkerDraft = async (run: PostRun, plan: DraftPlan): Promise<DraftTry> => {
-  const withDefaults = draftRequestOf(plan, plan.withPosterDefaults);
+  const withDefaults = await draftRequestOf(run, plan, plan.withPosterDefaults);
   const first = await tryInsertWithoutRemovedCabang(run, plan, withDefaults);
   if (first.kind === "made") return first;
   if (!isInvalidValueFromPosterDefaults(first.error, plan)) return first;
-  const ofReading = draftRequestOf(plan, plan.reading.proposal);
+  const ofReading = await draftRequestOf(run, plan, plan.reading.proposal);
   return tryInsertWithoutRemovedCabang(run, plan, ofReading);
 };
 
@@ -652,6 +794,8 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
   const possibleDuplicateOfId = duplicate === null ? null : duplicate.targetId;
   const images = read.sentImages.filter((_, position) => !markedPositions.has(position));
   const plan = {
+    answer: openCabang.answer,
+    today: calendarMonthInWib(now),
     reading,
     withPosterDefaults,
     organiserHandle: organiserHandleOf(read.answer),

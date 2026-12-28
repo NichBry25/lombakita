@@ -92,7 +92,7 @@ const instructionsOf = (value: unknown): string | null => {
 const isAboutCabang = (check: ReadingCheck, index: number): boolean =>
   check.cabangIndex === null || check.cabangIndex === index;
 
-const isLinkDisputed = (checks: ReadingCheck[], index: number): boolean =>
+export const isLinkDisputed = (checks: ReadingCheck[], index: number): boolean =>
   checks.some(
     (check) =>
       check.field === "registration_link" &&
@@ -100,8 +100,23 @@ const isLinkDisputed = (checks: ReadingCheck[], index: number): boolean =>
       isAboutCabang(check, index),
   );
 
+/** The checks without a qr_only check on a link once every cabang it speaks of holds one. */
+export const withoutSettledQrChecks = (
+  checks: ReadingCheck[],
+  categories: readonly { registrationUrl?: string | null }[],
+): ReadingCheck[] => {
+  const isSettledQrCheck = (check: ReadingCheck): boolean => {
+    if (check.field !== "registration_link" || check.reason !== "qr_only") return false;
+    const concerned = categories.filter((_, index) => isAboutCabang(check, index));
+    return concerned.length > 0 && concerned.every((cabang) => cabang.registrationUrl);
+  };
+  return checks.filter((check) => !isSettledQrCheck(check));
+};
+
 export type RegisteredRepostReading = {
   reading: CheckedRepostReading;
+  // The ways of each cabang of the reading's proposal, in the order of the cabang.
+  waysOfCabang: RegistrationWay[][];
   // True when a cabang is registered for on the read post and the request gave no address of it.
   sourcePostNeeded: boolean;
 };
@@ -138,11 +153,6 @@ export const withRegistrationWays = (
     return { ...category, registrationInstructions, registrationUrl };
   });
 
-  const isSettledQrCheck = (check: ReadingCheck): boolean => {
-    if (check.field !== "registration_link" || check.reason !== "qr_only") return false;
-    const concerned = registered.filter((_, index) => isAboutCabang(check, index));
-    return concerned.length > 0 && concerned.every((cabang) => cabang.registrationUrl);
-  };
   const sourcePostNeeded =
     sourcePostUrl === null &&
     registered.some(
@@ -152,8 +162,8 @@ export const withRegistrationWays = (
         (waysOfCabang[index] ?? []).some((way) => way.kind === "this_post"),
     );
 
-  const checks = reading.checks.filter((check) => !isSettledQrCheck(check));
+  const checks = withoutSettledQrChecks(reading.checks, registered);
   const proposal =
     registered.length > 0 ? { ...reading.proposal, categories: registered } : reading.proposal;
-  return { reading: { ...reading, proposal, checks }, sourcePostNeeded };
+  return { reading: { ...reading, proposal, checks }, waysOfCabang, sourcePostNeeded };
 };
