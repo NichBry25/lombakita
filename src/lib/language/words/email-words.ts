@@ -1,6 +1,7 @@
 import type { WordsByLanguage } from "../words";
 
-// The lines that several emails share. An inbox notice that writes group links reads their lead here.
+// The lines that several emails share. Inbox notices read the group link lead and the reason line
+// here too.
 type EmailWords = {
   greeting: (recipientName: string | null) => string;
   groupLinksLead: string;
