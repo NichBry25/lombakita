@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { PUBLIC_PAGES_WITHOUT_ENGLISH } from "@/lib/language/english-address";
 import {
   VALUE_MARK,
   indonesianPairFinder,
@@ -16,7 +15,6 @@ import { pairsOfExports } from "./print-language-pairs";
 type Printed = {
   pairs: LanguagePair[];
   placesWithoutText: string[];
-  pagesWithoutEnglish: string[];
 };
 
 // The script as the walk runs it, once for the tests below.
@@ -43,10 +41,6 @@ describe("the printed pairs", () => {
       id: "Tambahkan lomba yang Anda kelola atau temukan",
       en: "Add a competition you run or have found",
     });
-  });
-
-  it("name the pages that have no English", () => {
-    expect(printed.pagesWithoutEnglish).toEqual(PUBLIC_PAGES_WITHOUT_ENGLISH);
   });
 
   it("tell an Indonesian text of a page from its English one", () => {

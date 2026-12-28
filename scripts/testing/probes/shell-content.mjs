@@ -118,8 +118,8 @@ const measureMutatedBuild = async () => {
  * prints one `ok` line per named route, one per English address of a named route and one per
  * sitemap family.
  */
-const ENGLISH_ROUTES = INDEXABLE_SHELL_ROUTES.filter((route) => route.english.needle);
-const NAMED_ADDRESSES = INDEXABLE_SHELL_ROUTES.length + ENGLISH_ROUTES.length;
+// Each named route is measured at its plain address and at its English one.
+const NAMED_ADDRESSES = INDEXABLE_SHELL_ROUTES.length * 2;
 const SITEMAP_FAMILIES = SITEMAP_URL_FAMILIES.length;
 
 const onlyTheMutatedSubjectFailed = (result, verdict, expected) => {
@@ -229,9 +229,9 @@ async function StreamedCompetitionDetail({
         'import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";\n',
         "",
       );
-      substituteOnce(TERMS_PAGE, "  robots: INDEXABLE_ROBOTS,\n", "");
+      substituteOnce(TERMS_PAGE, "    robots: INDEXABLE_ROBOTS,\n", "");
     },
-    appliedMarkers: ["  description: DESCRIPTION,\n  alternates:"],
+    appliedMarkers: ["    description,\n    alternates,"],
     detect: async () => {
       const result = await measureMutatedBuild();
 
@@ -246,8 +246,8 @@ async function StreamedCompetitionDetail({
 
       if (!verdict.refused) return verdict;
 
-      // The mutated page has no English address, so one line fails.
-      return onlyTheMutatedSubjectFailed(result, verdict, NAMED_ADDRESSES - 1 + SITEMAP_FAMILIES);
+      // One metadata function serves both addresses of the page, so both fail.
+      return onlyTheMutatedSubjectFailed(result, verdict, NAMED_ADDRESSES - 2 + SITEMAP_FAMILIES);
     },
   },
 

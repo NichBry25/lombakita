@@ -135,7 +135,7 @@ export function GuideInEnglish() {
             </li>
             <li>
               Read the full payment terms in the{" "}
-              <Link href="/syarat-ketentuan#biaya-pendaftaran">
+              <Link href={addressInLanguage("en", "/syarat-ketentuan#biaya-pendaftaran")}>
                 Terms &amp; Conditions, sections 5 to 7
               </Link>
               .
@@ -431,8 +431,12 @@ export function GuideInEnglish() {
               <Link href={addressInLanguage("en", "/kontak")}>Contact</Link> page.
             </li>
             <li>
-              The full rules are in the <Link href="/syarat-ketentuan">Terms &amp; Conditions</Link>{" "}
-              and the <Link href="/kebijakan-privasi">Privacy Policy</Link>.
+              The full rules are in the{" "}
+              <Link href={addressInLanguage("en", "/syarat-ketentuan")}>
+                Terms &amp; Conditions
+              </Link>{" "}
+              and the{" "}
+              <Link href={addressInLanguage("en", "/kebijakan-privasi")}>Privacy Policy</Link>.
             </li>
           </ul>
         </section>

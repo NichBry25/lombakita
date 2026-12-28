@@ -1,0 +1,205 @@
+// @vitest-environment node
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+
+// Render a real <a> so renderToStaticMarkup can assert href attributes without a router context.
+vi.mock("next/link", () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const React = require("react");
+  return {
+    default: ({ children, href, ...rest }: { children: unknown; href: string }) =>
+      React.createElement("a", { href, ...rest }, children),
+    useLinkStatus: () => ({ pending: false }),
+  };
+});
+
+import PrivacyPage, { generateMetadata } from "@/app/kebijakan-privasi/page";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { toPlainAddress } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { DELETED_ACCOUNT_WORDS } from "@/lib/language/words/deleted-account-words";
+import {
+  PAYMENT_PROOF_PURGE_START,
+  UNSENT_PAYMENT_PROOF_PURGE_AGE_MS,
+} from "@/server/finance/payment-proof-age";
+import { readRequestLanguage } from "@/server/language/request-language";
+import {
+  CLAIM_DOCUMENT_PURGE_START,
+  UNATTACHED_CLAIM_DOCUMENT_PURGE_AGE_MS,
+} from "@/server/reposts/claim-document-age";
+
+const renderIn = async (language: AppLanguage): Promise<string> => {
+  vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+  return renderToStaticMarkup(await PrivacyPage());
+};
+
+const anchorsOf = (markup: string): string[] =>
+  [...markup.matchAll(/ id="([^"]+)"/g)].map(([, id]) => id ?? "");
+
+const hrefsOf = (markup: string): string[] =>
+  [...markup.matchAll(/<a [^>]*?href="([^"]*)"/g)].map(([, href]) => href ?? "");
+
+const countOf = (markup: string, pattern: RegExp): number => (markup.match(pattern) ?? []).length;
+
+// The hero, the contents and then each numbered section.
+const partsOf = (markup: string): string[] => markup.split(/(?=<section |<nav )/).slice(1);
+
+const shapeOf = (part: string) => ({
+  paragraphs: countOf(part, /<p[ >]/g),
+  listItems: countOf(part, /<li[ >]/g),
+  linkTargets: hrefsOf(part).map(toPlainAddress),
+});
+
+const numbersOf = (part: string): string[] => {
+  // A character reference such as &#x27; holds digits that the reader does not see.
+  const text = part.replace(/<[^>]+>|&#?\w+;/g, " ");
+  return (text.match(/\d+(?:[.,]\d+)*/g) ?? []).sort();
+};
+
+const headingsOf = (markup: string): string[] =>
+  [...markup.matchAll(/class="section-title">([^<]*)<\/h2>/g)]
+    .map(([, heading]) => heading ?? "")
+    .slice(1)
+    .map((heading) => heading.replace(/^\d+\. /, ""));
+
+const contentsOf = (markup: string): string[] =>
+  [...markup.matchAll(/<a href="#[^"]+">([^<]*)<\/a>/g)].map(([, entry]) => entry ?? "");
+
+const indonesian = await renderIn("id");
+const english = await renderIn("en");
+
+describe("the privacy policy in both languages", () => {
+  it("has the same anchors in the same order", () => {
+    expect(anchorsOf(english)).toEqual(anchorsOf(indonesian));
+    expect(anchorsOf(english)).toHaveLength(16);
+  });
+
+  it("has the same sections, each with the same paragraphs, list items and links", () => {
+    expect(partsOf(english).map(shapeOf)).toEqual(partsOf(indonesian).map(shapeOf));
+    expect(partsOf(english)).toHaveLength(17);
+  });
+
+  it("states the same numbers in the same section", () => {
+    expect(partsOf(english).map(numbersOf)).toEqual(partsOf(indonesian).map(numbersOf));
+  });
+
+  it.each([
+    ["id", indonesian],
+    ["en", english],
+  ])("copies each heading into the contents in %s", (_, markup) => {
+    expect(contentsOf(markup)).toEqual(headingsOf(markup));
+  });
+
+  it.each([
+    ["id", indonesian, ["/syarat-ketentuan", "/kontak"]],
+    ["en", english, ["/en/syarat-ketentuan", "/en/kontak"]],
+  ])("links the other pages in %s", (_, markup, pageAddresses) => {
+    const linkedPages = hrefsOf(markup).filter((href) => href.startsWith("/"));
+
+    expect(linkedPages).toEqual(pageAddresses);
+  });
+});
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const startDayOf = (start: Date): string =>
+  new Intl.DateTimeFormat("en-GB", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(start);
+
+const automaticallyDeleted = (): string[] => {
+  const leadAt = english.indexOf("<strong>Deleted automatically.</strong>");
+  expect(leadAt).toBeGreaterThanOrEqual(0);
+
+  const listStart = english.indexOf('<ul class="document-list bullet-list">', leadAt);
+  const listEnd = english.indexOf("</ul>", listStart);
+  const list = english.slice(listStart, listEnd);
+
+  return [...list.matchAll(/<li>([\s\S]*?)<\/li>/g)].map((match) => match[1] ?? "");
+};
+
+describe("the privacy policy in English", () => {
+  it("states the version and both dates", () => {
+    expect(english).toContain("<span>Version 2.6</span>");
+    expect(english).toContain("<span>In effect since 16 December 2026</span>");
+    expect(english).toContain("<span>Updated 28 December 2026</span>");
+  });
+
+  it("names the day the daily deletion of claim documents starts from", () => {
+    const sentence = `Those uploaded before ${startDayOf(CLAIM_DOCUMENT_PURGE_START)} are kept until the account of the uploader is deleted.`;
+
+    expect(automaticallyDeleted().filter((item) => item.endsWith(sentence))).toHaveLength(1);
+    expect(english).toContain(sentence);
+  });
+
+  it("names the day the daily deletion of unsent transfer proofs starts from", () => {
+    const sentence = `Those uploaded before ${startDayOf(PAYMENT_PROOF_PURGE_START)} are kept,`;
+
+    expect(automaticallyDeleted().filter((item) => item.endsWith(sentence))).toHaveLength(1);
+  });
+
+  it("names the age at which an unsent transfer proof is deleted", () => {
+    const days = UNSENT_PAYMENT_PROOF_PURGE_AGE_MS / DAY_MS;
+    const sentence = `proofs of transfer that were uploaded but not sent, ${days} days after the upload.`;
+
+    expect(automaticallyDeleted().filter((item) => item.startsWith(sentence))).toHaveLength(1);
+  });
+
+  it("names the age at which an unattached claim document is deleted", () => {
+    const days = UNATTACHED_CLAIM_DOCUMENT_PURGE_AGE_MS / DAY_MS;
+    const sentence = `documents for the claim of a listing that were uploaded but not attached, ${days} days after the upload.`;
+
+    expect(automaticallyDeleted().filter((item) => item.startsWith(sentence))).toHaveLength(1);
+  });
+
+  it("names the text that replaces a deleted reporter's note as an English page shows it", () => {
+    const { text } = wordsIn(DELETED_ACCOUNT_WORDS, "en");
+
+    expect(english).toContain(`the note they wrote is replaced with ${text}, and the report`);
+  });
+});
+
+describe("the privacy policy's addresses for search engines", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  const metadataIn = async (language: AppLanguage, appEnv: string) => {
+    vi.stubEnv("APP_ENV", appEnv);
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    return generateMetadata();
+  };
+
+  const languages = {
+    id: "/kebijakan-privasi",
+    en: "/en/kebijakan-privasi",
+    "x-default": "/kebijakan-privasi",
+  };
+
+  it.each([
+    [
+      "id",
+      "/kebijakan-privasi",
+      "Kebijakan Privasi · Lombakita",
+      "Data apa yang Lombakita simpan, berapa lama disimpan, pihak mana yang menerimanya, dan bagaimana cara meminta penghapusan.",
+    ],
+    [
+      "en",
+      "/en/kebijakan-privasi",
+      "Privacy Policy · Lombakita",
+      "What data Lombakita keeps, how long it is kept, who receives it and how to ask for deletion.",
+    ],
+  ] as const)("names the page in %s", async (language, canonical, title, description) => {
+    const metadata = await metadataIn(language, "preview");
+
+    expect(metadata.title).toBe(title);
+    expect(metadata.description).toBe(description);
+    expect(metadata.robots).toMatchObject({ index: true, follow: true });
+    expect(metadata.alternates).toStrictEqual({ canonical, languages });
+    expect(metadata.openGraph).toMatchObject({ title, description, url: canonical });
+  });
+
+  it("names its plain address alone with English closed", async () => {
+    const metadata = await metadataIn("id", "production");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/kebijakan-privasi" });
+    expect(metadata.openGraph?.url).toBe("/kebijakan-privasi");
+  });
+});

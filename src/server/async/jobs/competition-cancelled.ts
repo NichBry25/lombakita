@@ -9,6 +9,7 @@ import { competitions, competitionRegistrations, institutions, users } from "@/s
 import { loadCompetitionPaymentGroupUserIds } from "@/server/finance/paid-registration";
 import { logger } from "@/lib/logger";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
 import { EMAIL_WORDS } from "@/lib/language/words/email-words";
@@ -29,7 +30,6 @@ export type CompetitionCancelledJob = Job<
   typeof ASYNC_JOB_NAMES.competitionCancelled
 >;
 
-// The terms have no English address, so the link reads the same in both languages.
 const CANCELLATION_TERMS_PATH = "/syarat-ketentuan#pembatalan-kompetisi";
 
 export const wordCancelledNoticeBody = (
@@ -45,9 +45,8 @@ export const wordCancelledNoticeBody = (
         wordsIn(EMAIL_WORDS, language).reasonLine(cancellationReason),
       )
     : words.inboxByOrganizer(competitionTitle);
-  return isPayer
-    ? `${opening} ${words.payerOfOrganizerCancel} ${CANCELLATION_TERMS_PATH}`
-    : opening;
+  const termsAddress = addressInLanguage(language, CANCELLATION_TERMS_PATH);
+  return isPayer ? `${opening} ${words.payerOfOrganizerCancel} ${termsAddress}` : opening;
 };
 
 export const wordFraudCancelledNoticeBody = (

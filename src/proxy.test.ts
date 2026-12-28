@@ -71,10 +71,10 @@ describe("the rules of the proxy", () => {
   });
 
   it("rule 3: an English address of a page without English redirects to the plain one", () => {
-    const response = proxy(requestTo("/en/syarat-ketentuan?dari=daftar", { cookie: "en" }));
+    const response = proxy(requestTo("/en/saved?dari=daftar", { cookie: "en" }));
 
     expect(response.status).toBe(307);
-    expect(getRedirectUrl(response)).toBe(`${ORIGIN}/syarat-ketentuan?dari=daftar`);
+    expect(getRedirectUrl(response)).toBe(`${ORIGIN}/saved?dari=daftar`);
   });
 
   it("rule 4: a reader who chose Indonesian is sent from the English address to the plain one", () => {
@@ -164,7 +164,7 @@ describe("no request is redirected twice", () => {
         "/": "/en",
         "/competitions": "/en/competitions",
         "/en/admin": "/admin",
-        "/en/syarat-ketentuan": "/syarat-ketentuan",
+        "/syarat-ketentuan": "/en/syarat-ketentuan",
       },
     },
     {

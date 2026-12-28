@@ -31,7 +31,7 @@ import {
   type ProcedureStep,
 } from "./run-deletion-procedure";
 
-const POLICY_PAGE = "src/app/kebijakan-privasi/page.tsx";
+const POLICY_PAGE = "src/app/kebijakan-privasi/privacy-in-indonesian.tsx";
 
 /** The doc lane's own root, so the two read failures above can be told apart. */
 const DOC_LANE = "docs";

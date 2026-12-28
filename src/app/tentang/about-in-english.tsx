@@ -82,7 +82,8 @@ export function AboutInEnglish() {
           <p>
             A registration fee that has been paid is not refunded just because the participant asks
             for it. The full terms on the cancellation of a competition by its organizer and on
-            refunds are in the <Link href="/syarat-ketentuan">Terms &amp; Conditions</Link>,
+            refunds are in the{" "}
+            <Link href={addressInLanguage("en", "/syarat-ketentuan")}>Terms &amp; Conditions</Link>,
             sections 5 to 7.
           </p>
         </section>

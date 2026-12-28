@@ -49,6 +49,7 @@ const base = "https://lombakita.local";
 const pageUrl = `${base}/competitions/lk-univ/lomba-uji`;
 const englishPageUrl = `${base}/en/competitions/lk-univ/lomba-uji`;
 const termsUrl = `${base}/syarat-ketentuan#pembatalan-kompetisi`;
+const englishTermsUrl = `${base}/en/syarat-ketentuan#pembatalan-kompetisi`;
 
 const editedCases: EmailCase[] = [
   {
@@ -173,7 +174,7 @@ const canceledCases: EmailCase[] = [
           "Reason: ALASAN",
           "",
           "If you already made a transfer, the money is in the organizer's account. Contact the organizer directly to get it back. The full terms are in the Lombakita Terms and Conditions.",
-          termsUrl,
+          englishTermsUrl,
           "",
           `See the status of the competition at ${englishPageUrl}.`,
         ],

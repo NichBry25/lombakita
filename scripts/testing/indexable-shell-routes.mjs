@@ -23,8 +23,7 @@
  *   with a `<!-- -->` marker, and the brand marker wraps words of the landing hero in a `<span>`,
  *   so neither of those headings matches as a substring however correct the page is.
  *
- * The same discipline holds for the needle of the English address, `english`. A route whose address
- * has no English form says why instead.
+ * The same discipline holds for the needle of the English address, `english`.
  */
 export const INDEXABLE_SHELL_ROUTES = [
   {
@@ -74,13 +73,16 @@ export const INDEXABLE_SHELL_ROUTES = [
     path: "/syarat-ketentuan",
     needle: "1. Tentang layanan ini",
     label: "the terms' first clause",
-    english: { reason: "the terms have no English page" },
+    english: { needle: "1. About this service", label: "the English terms' first clause" },
   },
   {
     path: "/kebijakan-privasi",
     needle: "1. Siapa yang mengelola data Anda",
     label: "the privacy policy's first clause",
-    english: { reason: "the privacy policy has no English page" },
+    english: {
+      needle: "1. Who manages your data",
+      label: "the English privacy policy's first clause",
+    },
   },
   {
     path: "/tentang",

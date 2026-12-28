@@ -25,8 +25,8 @@
  * enough: a page can stream 60% of itself and still carry its heading, and a page can score a high
  * ratio while the part a reader came for is the part that streamed.
  *
- * THE ENGLISH ADDRESS of a route that has one is measured in the same way, and its document must
- * also say lang="en".
+ * THE ENGLISH ADDRESS of each route is measured in the same way, and its document must also say
+ * lang="en".
  *
  * AND THE THIRD SIGNAL, which is about a different failure: a page that serves its content
  * perfectly and then tells the crawler not to index it. Indexing is opt-in — the root layout
@@ -167,11 +167,8 @@ const checkAddress = async (path, { needle, label }, { english = false } = {}) =
   );
 };
 
-let englishAddresses = 0;
 for (const route of INDEXABLE_SHELL_ROUTES) {
   await checkAddress(route.path, route);
-  if (!route.english.needle) continue;
-  englishAddresses += 1;
   await checkAddress(englishAddressOf(route.path), route.english, { english: true });
 }
 
@@ -260,5 +257,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `\n${INDEXABLE_SHELL_ROUTES.length}/${INDEXABLE_SHELL_ROUTES.length} indexable routes and ${englishAddresses}/${englishAddresses} of their English addresses serve their content in the initial shell, and every sampled sitemap URL declares itself indexable.`,
+  `\n${INDEXABLE_SHELL_ROUTES.length}/${INDEXABLE_SHELL_ROUTES.length} indexable routes and their English addresses serve their content in the initial shell, and every sampled sitemap URL declares itself indexable.`,
 );

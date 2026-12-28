@@ -136,21 +136,17 @@ describe("the shell-content check covers the whole indexable set", () => {
     }
   });
 
-  it("names an English needle exactly where the address has an English form", () => {
+  it("measures only pages whose address has an English form", () => {
     for (const route of INDEXABLE_SHELL_ROUTES) {
-      expect("needle" in route.english, route.path).toBe(isPublicFamilyAddress(route.path));
+      expect(isPublicFamilyAddress(route.path), route.path).toBe(true);
     }
   });
 
-  it("gives every measured route a needle and a label, or says why it has no English one", () => {
+  it("gives every measured route a needle and a label in both languages", () => {
     for (const route of INDEXABLE_SHELL_ROUTES) {
-      const sides = "needle" in route.english ? [route, route.english] : [route];
-      for (const side of sides) {
+      for (const side of [route, route.english]) {
         expect(side.needle?.length, `${route.path} has no needle`).toBeGreaterThan(0);
         expect(side.label?.length, `${route.path} has no label`).toBeGreaterThan(0);
-      }
-      if ("reason" in route.english) {
-        expect(route.english.reason.length, `${route.path} gives no reason`).toBeGreaterThan(0);
       }
     }
   });
@@ -167,8 +163,7 @@ describe("the shell-content check covers the whole indexable set", () => {
         expect(route.needle, `${route.path}'s needle is chrome, not body`).not.toBe(chrome);
       }
       for (const chrome of ENGLISH_CHROME_TEXT) {
-        const englishNeedle = "needle" in route.english ? route.english.needle : null;
-        expect(englishNeedle, `${route.path}'s English needle is chrome, not body`).not.toBe(
+        expect(route.english.needle, `${route.path}'s English needle is chrome, not body`).not.toBe(
           chrome,
         );
       }

@@ -146,7 +146,8 @@ describe("the proof queue in English", () => {
     expect(textOf(dialog.querySelector("p"))).toBe(
       "You confirm that you have received Rp 150,000 from Bela Rahma. Make sure the money shows on your institution's account statement before you verify. After that, only Lombakita staff can make a correction.",
     );
-    expect(within(dialog).getByRole("link", { name: "Read the payment rules" })).toBeTruthy();
+    const rulesLink = within(dialog).getByRole("link", { name: "Read the payment rules" });
+    expect(rulesLink.getAttribute("href")).toBe("/en/syarat-ketentuan#biaya-pendaftaran");
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeTruthy();
   });
 

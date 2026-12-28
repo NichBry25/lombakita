@@ -238,10 +238,17 @@ describe("the about page in English", () => {
     expect(englishHtml).toContain('<a href="/en/panduan">Guide</a>');
   });
 
-  it("has the elements, classes, ids and link targets of the Indonesian page", () => {
-    const withEnglishGuide = html.replace('href="/panduan"', 'href="/en/panduan"');
+  it("links the terms at their English address", () => {
+    expect(englishHtml).toContain('<a href="/en/syarat-ketentuan">Terms &amp; Conditions</a>');
+  });
 
-    expect(openingTagsOf(englishHtml)).toEqual(openingTagsOf(withEnglishGuide));
+  it("has the elements, classes, ids and link targets of the Indonesian page", () => {
+    const withEnglishPages = html.replace(
+      /href="(\/(?:panduan|syarat-ketentuan)[^"]*)"/g,
+      'href="/en$1"',
+    );
+
+    expect(openingTagsOf(englishHtml)).toEqual(openingTagsOf(withEnglishPages));
   });
 });
 

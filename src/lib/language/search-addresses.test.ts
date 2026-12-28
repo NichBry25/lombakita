@@ -51,6 +51,18 @@ describe("the alternates of a public page with English open", () => {
       canonical: "/en/institution/acme",
       english: "/en/institution/acme",
     },
+    {
+      language: "id",
+      plainPath: "/syarat-ketentuan",
+      canonical: "/syarat-ketentuan",
+      english: "/en/syarat-ketentuan",
+    },
+    {
+      language: "en",
+      plainPath: "/kebijakan-privasi",
+      canonical: "/en/kebijakan-privasi",
+      english: "/en/kebijakan-privasi",
+    },
   ])(
     "names both addresses of $plainPath for a page drawn in $language",
     ({ language, plainPath, canonical, english }) => {
@@ -62,15 +74,4 @@ describe("the alternates of a public page with English open", () => {
       });
     },
   );
-});
-
-describe("the alternates of a public page without English", () => {
-  it.each<{ language: AppLanguage; plainPath: string }>([
-    { language: "id", plainPath: "/syarat-ketentuan" },
-    { language: "en", plainPath: "/kebijakan-privasi" },
-  ])("names the plain address alone for $plainPath", ({ language, plainPath }) => {
-    openEnglish();
-
-    expect(searchAlternatesOf(plainPath, language)).toStrictEqual({ canonical: plainPath });
-  });
 });

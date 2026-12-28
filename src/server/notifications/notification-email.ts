@@ -350,7 +350,7 @@ const wordOrganizerCancelledEmailText = (options: {
       ? [
           "",
           words.payerOfOrganizerCancel,
-          `${resolveBaseUrl()}/syarat-ketentuan#pembatalan-kompetisi`,
+          resolvePageUrl(options.language, "/syarat-ketentuan#pembatalan-kompetisi"),
         ]
       : []),
     "",

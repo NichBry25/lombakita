@@ -271,17 +271,14 @@ describe("sitemap.xml with English open", () => {
     }));
   };
 
-  it("lists a static page at both addresses, each naming both", async () => {
-    const entries = await entriesOf(["/tentang", "/en/tentang"]);
+  it.each(["/tentang", "/syarat-ketentuan", "/kebijakan-privasi"])(
+    "lists the static page %s at both addresses, each naming both",
+    async (plain) => {
+      const entries = await entriesOf([plain, `/en${plain}`]);
 
-    expect(entries).toStrictEqual(bothEntriesOf("/tentang", "/en/tentang"));
-  });
-
-  it("lists a legal page once, without alternates", async () => {
-    const entries = await entriesOf(["/syarat-ketentuan", "/en/syarat-ketentuan"]);
-
-    expect(entries).toStrictEqual([{ url: absoluteSiteUrl("/syarat-ketentuan") }]);
-  });
+      expect(entries).toStrictEqual(bothEntriesOf(plain, `/en${plain}`));
+    },
+  );
 
   it.each(["/competitions/seed-academy/seed-open", "/institution/seed-academy"])(
     "lists %s at both addresses, each with the row's last-modified date",

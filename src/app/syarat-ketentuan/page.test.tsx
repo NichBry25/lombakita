@@ -16,9 +16,11 @@ vi.mock("next/link", () => {
 import TermsPage from "@/app/syarat-ketentuan/page";
 import { COMPANY, LEGAL_DOCUMENT } from "@/config/company";
 
+const pageMarkup = renderToStaticMarkup(await TermsPage());
+
 describe("TermsPage", () => {
   it("says the team operates the service and names the support email, with no company name", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Layanan ini dioperasikan oleh tim Lombakita, yang dapat dihubungi melalui",
@@ -27,7 +29,7 @@ describe("TermsPage", () => {
   });
 
   it("renders the support email and document version this page reads", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(COMPANY.supportEmail);
     expect(html).toContain(`mailto:${COMPANY.supportEmail}`);
@@ -36,7 +38,7 @@ describe("TermsPage", () => {
   });
 
   it("sets every ordered list in the prose-list class so its numerals show", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
     const openingTags = html.match(/<ol[^>]*>/g) ?? [];
 
     expect(openingTags.length).toBeGreaterThan(0);
@@ -46,7 +48,7 @@ describe("TermsPage", () => {
   });
 
   it("never renders an NPWP, by name or by shape", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).not.toMatch(/npwp/i);
     expect(html).not.toMatch(/\d{2}\.\d{3}\.\d{3}\.\d-\d{3}\.\d{3}/);
@@ -61,7 +63,7 @@ describe("TermsPage", () => {
   // both are pinned here so neither can be silently reverted.
   describe("refund bounds (DEC-0131 vs DEC-0132)", () => {
     it("bounds clause 6's heading to the candidate's own initiative", () => {
-      const html = renderToStaticMarkup(TermsPage());
+      const html = pageMarkup;
 
       expect(html).toContain("Pembayaran tidak dapat ditarik kembali atas permintaan Anda");
       // The unqualified form is the defect. It must not appear as a heading anywhere on the page —
@@ -70,7 +72,7 @@ describe("TermsPage", () => {
     });
 
     it("carries clause 7's carve-out: clause 6 does not govern an organizer pulling the competition", () => {
-      const html = renderToStaticMarkup(TermsPage());
+      const html = pageMarkup;
 
       expect(html).toContain("Keadaan ini berbeda dari bagian 6 dan tidak diatur olehnya");
       expect(html).toContain("bagian 6 tidak dapat dipakai untuk");
@@ -78,7 +80,7 @@ describe("TermsPage", () => {
   });
 
   it("states that the contact persons a host lists are public and agreed to, and go on a removal request", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Saat menerbitkan lomba, penyelenggara mencantumkan satu sampai sepuluh kontak " +
@@ -95,14 +97,14 @@ describe("TermsPage", () => {
   });
 
   it("states version 2.6 and the effective date as published", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain("<span>Versi 2.6</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
   });
 
   it("§4 says a host can mark winners who are named publicly after the results are announced", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
     const sentence =
       "Penyelenggara dapat menandai pemenang yang namanya tampil untuk umum di halaman " +
       "lomba setelah hasil diumumkan.";
@@ -115,7 +117,7 @@ describe("TermsPage", () => {
   });
 
   it("§4 lets a host remove a participant or a team until the start, with a reason, an undo and a staff log", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Penyelenggara dapat menghapus seorang peserta atau seluruh tim dari lombanya sampai " +
@@ -128,7 +130,7 @@ describe("TermsPage", () => {
   });
 
   it("§5 says a team pays once, any member sends the proof and the record keeps the sender", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Untuk pendaftaran tim, biaya dibayar satu kali untuk seluruh tim. Anggota tim mana pun " +
@@ -138,7 +140,7 @@ describe("TermsPage", () => {
   });
 
   it("§6 says the money stays with the host after a host removal and promises no refund", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Jika penyelenggara menghapus Anda dari lomba setelah Anda membayar, uangnya tetap " +
@@ -148,7 +150,7 @@ describe("TermsPage", () => {
   });
 
   it("§7 says the minimum is confirmed at the close and the host cannot pull the competition after it", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan " +
@@ -159,7 +161,7 @@ describe("TermsPage", () => {
   });
 
   it("§8 says the host can set a document list, any team member acts on a team document, and uploads close at the start", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Penyelenggara dapat menetapkan daftar dokumen yang diminta saat Anda mendaftar. Pada " +
@@ -170,7 +172,7 @@ describe("TermsPage", () => {
   });
 
   it("§10 says the work present at the deadline is the judged work, locked and kept, and that uploads notify", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Karya yang ada saat batas pengumpulan berakhir adalah karya yang dinilai. Karya itu " +
@@ -180,7 +182,7 @@ describe("TermsPage", () => {
   });
 
   it("§12 and §13 name social media as a trusted-status and tick path across seven networks", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain("institusinya mendapat centang lewat media sosial atau dokumen.");
     expect(html).toContain(
@@ -193,7 +195,7 @@ describe("TermsPage", () => {
   });
 
   it("opens the host role to every account through the host step", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Setiap akun dapat menjadi penyelenggara lewat langkah Mulai menyelenggarakan lomba, " +
@@ -203,7 +205,7 @@ describe("TermsPage", () => {
   });
 
   it("forbids a new account to dodge the staff check and gives the appeal address", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Jika status tepercaya Anda dicabut, jangan membuat akun baru untuk menghindari " +
@@ -214,7 +216,7 @@ describe("TermsPage", () => {
   });
 
   it("requires the guideline list of the guide page and links to it", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       'wajib memenuhi <a href="/panduan#pedoman">Pedoman lomba</a> yang tercantum di ' +
@@ -223,7 +225,7 @@ describe("TermsPage", () => {
   });
 
   it("says where a payer's money is after a fraud cancellation and that section 6 does not apply", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(
       "Uang pendaftaran yang sudah ditransfer ada pada penyelenggara, bukan pada Lombakita. " +
@@ -234,7 +236,7 @@ describe("TermsPage", () => {
   });
 
   it("numbers the closing clause 16 and points to it", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(">16. Perubahan ketentuan");
     expect(html).not.toContain(">15. Perubahan ketentuan");
@@ -242,7 +244,7 @@ describe("TermsPage", () => {
   });
 
   it("states what Lombakita does with competition info from other organisers", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain(">15. Info lomba dari pihak lain<");
     expect(html).toContain(
@@ -258,7 +260,7 @@ describe("TermsPage", () => {
   });
 
   it("lists every section in the contents, in order, linked to its id", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
     const contents = html.match(/<nav[\s\S]*?<\/nav>/)?.[0] ?? "";
     const contentsHrefs = [...contents.matchAll(/<a href="#([^"]+)"/g)].map((match) => match[1]);
     const sectionIds = [...html.matchAll(/<h2 id="([^"]+)" class="section-title">/g)]
@@ -271,7 +273,7 @@ describe("TermsPage", () => {
   });
 
   it("shows bullets on every unordered list and numbers on every ordered list", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
     const unorderedTags = html.match(/<ul[^>]*>/g) ?? [];
     const orderedTags = html.match(/<ol[^>]*>/g) ?? [];
 
@@ -285,7 +287,7 @@ describe("TermsPage", () => {
   });
 
   it("keeps the anchors other pages link to", () => {
-    const html = renderToStaticMarkup(TermsPage());
+    const html = pageMarkup;
 
     expect(html).toContain('id="biaya-pendaftaran"');
     expect(html).toContain('id="pembatalan-kompetisi"');

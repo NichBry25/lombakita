@@ -7,8 +7,8 @@
  *   overflow, wide, target — the phone faults of lib-phone-layout, because an English text can be
  *                     longer than the Indonesian one
  *
- * A page that has no English is left out. A page that could not be measured fails the run, and so
- * does a page that the reader does not get, as lib-page-answer judges it.
+ * A page that could not be measured fails the run, and so does a page that the reader does not get,
+ * as lib-page-answer judges it.
  *
  * Dialogs, closed menus and messages that appear after a press are not read.
  *
@@ -161,7 +161,7 @@ const REDIRECTS_ON_PURPOSE = [
 ];
 
 const filter = process.argv[2] ? new RegExp(process.argv[2]) : null;
-const selected = PAGES.filter((p) => !filter || filter.test(p.id));
+const targets = PAGES.filter((p) => !filter || filter.test(p.id));
 
 const readLanguagePairs = () => {
   const printed = execFileSync(
@@ -172,11 +172,8 @@ const readLanguagePairs = () => {
   return JSON.parse(printed);
 };
 
-const { pairs, placesWithoutText, pagesWithoutEnglish } = readLanguagePairs();
+const { pairs, placesWithoutText } = readLanguagePairs();
 
-const firstAddressPartOf = (path) => path.split("?")[0].split("/")[1];
-const targets = selected.filter((p) => !pagesWithoutEnglish.includes(firstAddressPartOf(p.path)));
-console.log(`${selected.length - targets.length} page(s) without English left out.`);
 console.log(
   `${placesWithoutText.length} word function(s) gave no text, so their words are not compared.`,
 );

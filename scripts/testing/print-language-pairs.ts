@@ -1,6 +1,6 @@
 /*
- * Prints one JSON object: every pair of an Indonesian and an English text of the word files, the
- * places whose word function gave no text, and the pages that have no English.
+ * Prints one JSON object: every pair of an Indonesian and an English text of the word files, and the
+ * places whose word function gave no text.
  *
  * The walk of the English pages runs this as a process of its own, because a file that runs through
  * tsx carries extra names into the functions it hands to the browser.
@@ -10,7 +10,6 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { PUBLIC_PAGES_WITHOUT_ENGLISH } from "../../src/lib/language/english-address";
 import { VALUE_MARK, type LanguagePair } from "./lib-language-leftovers.mjs";
 
 export type CollectedPairs = { pairs: LanguagePair[]; placesWithoutText: string[] };
@@ -118,8 +117,7 @@ export const pairsOfFolder = async (folder: string): Promise<CollectedPairs> => 
 
 async function printLanguagePairs(): Promise<void> {
   const collected = await pairsOfFolder(join(process.cwd(), WORDS_FOLDER));
-  const printed = { ...collected, pagesWithoutEnglish: PUBLIC_PAGES_WITHOUT_ENGLISH };
-  process.stdout.write(JSON.stringify(printed));
+  process.stdout.write(JSON.stringify(collected));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) void printLanguagePairs();

@@ -12,6 +12,8 @@ export const PUBLIC_FAMILY_FIRST_PARTS: readonly string[] = [
   "tentang",
   "kontak",
   "tambah-lomba",
+  "syarat-ketentuan",
+  "kebijakan-privasi",
 ];
 
 export const NON_PUBLIC_FIRST_PARTS: readonly string[] = [
@@ -29,11 +31,6 @@ export const NON_PUBLIC_FIRST_PARTS: readonly string[] = [
   "repost",
   "saved",
   "suspended",
-];
-
-export const PUBLIC_PAGES_WITHOUT_ENGLISH: readonly string[] = [
-  "kebijakan-privasi",
-  "syarat-ketentuan",
 ];
 
 export function isEnglishAddress(path: string): boolean {
@@ -68,11 +65,7 @@ function isOrganizerShape(restParts: string[]): boolean {
 }
 
 function isNamedFirstPart(part: string): boolean {
-  return (
-    PUBLIC_FAMILY_FIRST_PARTS.includes(part) ||
-    NON_PUBLIC_FIRST_PARTS.includes(part) ||
-    PUBLIC_PAGES_WITHOUT_ENGLISH.includes(part)
-  );
+  return PUBLIC_FAMILY_FIRST_PARTS.includes(part) || NON_PUBLIC_FIRST_PARTS.includes(part);
 }
 
 export function isPublicFamilyAddress(plainPath: string): boolean {

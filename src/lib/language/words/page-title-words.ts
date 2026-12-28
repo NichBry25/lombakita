@@ -10,6 +10,8 @@ type PageTitleWords = {
   guide: PageWithDescription;
   about: PageWithDescription;
   contact: PageWithDescription;
+  terms: PageWithDescription;
+  privacy: PageWithDescription;
   staffQueue: PageWithDescription;
   addCompetitionTitle: string;
   reviewsTitle: string;
@@ -48,6 +50,16 @@ export const PAGE_TITLE_WORDS: WordsByLanguage<PageTitleWords> = {
       description:
         "Cara menghubungi tim Lombakita melalui email dukungan untuk pertanyaan, keluhan, atau sengketa terkait layanan.",
     },
+    terms: {
+      title: "Syarat & Ketentuan · Lombakita",
+      description:
+        "Ketentuan penggunaan Lombakita: siapa yang dapat mendaftar, bagaimana biaya pendaftaran bekerja, dan apa yang menjadi tanggung jawab penyelenggara lomba.",
+    },
+    privacy: {
+      title: "Kebijakan Privasi · Lombakita",
+      description:
+        "Data apa yang Lombakita simpan, berapa lama disimpan, pihak mana yang menerimanya, dan bagaimana cara meminta penghapusan.",
+    },
     addCompetitionTitle: "Tambah lomba · Lombakita",
     reviewsTitle: "Ulasan · Lombakita",
     notFoundTitle: "Halaman tidak ditemukan · Lombakita",
@@ -83,6 +95,16 @@ export const PAGE_TITLE_WORDS: WordsByLanguage<PageTitleWords> = {
       title: "Contact · Lombakita",
       description:
         "How to reach the Lombakita team by support email for questions, complaints or disputes about the service.",
+    },
+    terms: {
+      title: "Terms & Conditions · Lombakita",
+      description:
+        "The terms for using Lombakita: who can sign up, how registration fees work and what competition organizers are responsible for.",
+    },
+    privacy: {
+      title: "Privacy Policy · Lombakita",
+      description:
+        "What data Lombakita keeps, how long it is kept, who receives it and how to ask for deletion.",
     },
     addCompetitionTitle: "Add a competition · Lombakita",
     reviewsTitle: "Reviews · Lombakita",
