@@ -44,6 +44,7 @@ import { buildWorkerReviewNotes } from "@/server/instagram-worker/instagram-revi
 import {
   claimInstagramPost,
   finishInstagramPost,
+  instagramPostLinkOf,
   markInstagramPostReadingFailed,
   releaseInstagramPostClaim,
   type SeenPostFinish,
@@ -290,23 +291,28 @@ const withoutPromoDetails = (base: RepostInput): RepostInput => {
   return input;
 };
 
-// Only the organiser the post prints names the source. The reading's own source account is the
-// promo account, and the worker never sets a post link, so neither reaches the draft.
-const withInstagramSource = (base: RepostInput, organiserHandle: string | null): RepostInput => {
+type InstagramSource = {
+  organiserHandle: string | null;
+  sourcePostLink: string | null;
+};
+
+// Only the organiser the post prints names the source account, because the reading's own is the
+// promo account. The source post link is the address of the post that was read and nothing else.
+const withInstagramSource = (base: RepostInput, source: InstagramSource): RepostInput => {
   const input: RepostInput = { ...base, sourcePlatform: "instagram" };
   delete input.sourceAccount;
   delete input.originalPostUrl;
-  if (organiserHandle !== null) input.sourceAccount = `@${organiserHandle}`;
+  if (source.organiserHandle !== null) input.sourceAccount = `@${source.organiserHandle}`;
+  if (source.sourcePostLink !== null) input.originalPostUrl = source.sourcePostLink;
   return input;
 };
 
-const workerDraftInputOf = (base: RepostInput, organiserHandle: string | null): RepostInput =>
-  withInstagramSource(withoutPromoDetails(base), organiserHandle);
+const workerDraftInputOf = (base: RepostInput, source: InstagramSource): RepostInput =>
+  withInstagramSource(withoutPromoDetails(base), source);
 
-type DraftPlan = {
+type DraftPlan = InstagramSource & {
   reading: CheckedRepostReading;
   withPosterDefaults: RepostInput;
-  organiserHandle: string | null;
   images: DownloadedImage[];
   leftOutImageCount: number;
   possibleDuplicateOfId: string | null;
@@ -320,7 +326,7 @@ type DraftRequest = {
 };
 
 const draftRequestOf = (plan: DraftPlan, base: RepostInput): DraftRequest => ({
-  input: workerDraftInputOf(base, plan.organiserHandle),
+  input: workerDraftInputOf(base, plan),
   checks: plan.reading.checks,
   leftOutCabang: [],
 });
@@ -629,6 +635,7 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
     reading,
     withPosterDefaults,
     organiserHandle: organiserHandleOf(read.answer),
+    sourcePostLink: instagramPostLinkOf(run.post.permalink),
     images,
     leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,

@@ -255,6 +255,46 @@ describe("the staff page of a repost the Instagram worker made", () => {
     expect(mockReadSourcePostLink).not.toHaveBeenCalled();
   });
 
+  const STORED_LINK = "https://www.instagram.com/p/TERSIMPAN1/";
+
+  const workerDraftHolding = (originalPostUrl: string | null) => ({
+    ...detailOf({ status: "draft", originalPostUrl }),
+    workerReview: REVIEW_OF_DRAFT,
+  });
+
+  const fieldValueOfLastForm = (): string | undefined =>
+    (lastFormProps().initialValues as { originalPostUrl?: string }).originalPostUrl;
+
+  it("gives the card and the field the stored source post link and does not read the store", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(workerDraftHolding(STORED_LINK));
+    mockReadSourcePostLink.mockResolvedValue(SOURCE_LINK);
+
+    await renderPage();
+
+    expect(reviewMarkupOfLastForm()).toContain(`href="${STORED_LINK}"`);
+    expect(fieldValueOfLastForm()).toBe(STORED_LINK);
+    expect(mockReadSourcePostLink).not.toHaveBeenCalled();
+  });
+
+  it("gives the card and the field the store's link when the stored one is empty", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(workerDraftHolding(null));
+    mockReadSourcePostLink.mockResolvedValue(SOURCE_LINK);
+
+    await renderPage();
+
+    expect(reviewMarkupOfLastForm()).toContain(`href="${SOURCE_LINK}"`);
+    expect(fieldValueOfLastForm()).toBe(SOURCE_LINK);
+  });
+
+  it("leaves the card and the field without a link when the store holds none either", async () => {
+    mockGetStaffRepostDetail.mockResolvedValue(workerDraftHolding(null));
+
+    await renderPage();
+
+    expect(reviewMarkupOfLastForm()).not.toContain("Buka postingan sumber");
+    expect(fieldValueOfLastForm()).toBeUndefined();
+  });
+
   it("reads no source link when the staff gate refuses", async () => {
     mockGetStaffRepostDetail.mockResolvedValue(workerDetailOf("draft"));
     mockRequireRolePage.mockRejectedValue(new Error("gate refused"));

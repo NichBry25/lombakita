@@ -190,7 +190,7 @@ export function FeeWaveList({
   return (
     <div className="stack-md" aria-invalid={errors[wavesKey] ? true : undefined}>
       <div className="fee-wave-head">
-        <FormLabelText id={`${fieldIdOf(wavesKey)}-label`} required>
+        <FormLabelText id={`${fieldIdOf(wavesKey)}-label`} className="fee-wave-title" required>
           {fieldLabels.feeWaves}
         </FormLabelText>
         {category.feeWaves.length < MAX_REPOST_FEE_WAVES ? (

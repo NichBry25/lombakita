@@ -301,23 +301,25 @@ function RepostCabangFields({
         </CabangRow>
         <RegistrationLinkRow {...fieldProps} checkNote={notes.registrationUrl} />
         <CabangRow label={branchWords.guidebookRow}>
-          <RepostTextField
-            errorKey={keyOf(position, "guidebookUrl")}
-            errors={errors}
-            label={fieldLabels.guidebookUrl}
-            value={category.guidebookUrl}
-            onChange={(guidebookUrl) => onChange({ guidebookUrl })}
-            type="url"
-            inputMode="url"
-            checkNote={category.guidebookUrl === "" ? notes.guidebookUrl : undefined}
-          />
-          <RepostGuidebookFile
-            position={position}
-            file={category.guidebookFile}
-            errors={errors}
-            uploadRoute={guidebookUploadRoute}
-            onChange={onGuidebookFileChange}
-          />
+          <div className="guidebook-parts">
+            <RepostTextField
+              errorKey={keyOf(position, "guidebookUrl")}
+              errors={errors}
+              label={fieldLabels.guidebookUrl}
+              value={category.guidebookUrl}
+              onChange={(guidebookUrl) => onChange({ guidebookUrl })}
+              type="url"
+              inputMode="url"
+              checkNote={category.guidebookUrl === "" ? notes.guidebookUrl : undefined}
+            />
+            <RepostGuidebookFile
+              position={position}
+              file={category.guidebookFile}
+              errors={errors}
+              uploadRoute={guidebookUploadRoute}
+              onChange={onGuidebookFileChange}
+            />
+          </div>
         </CabangRow>
         <CabangRow label={showsName ? words.scheduleRow : branchWords.onlyScheduleRow}>
           <RepostScheduleFields {...fieldProps} notes={notes} />

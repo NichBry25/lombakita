@@ -75,7 +75,7 @@ describe("the Indonesian side", () => {
     [
       "the guidebook file rules",
       words.branches.guidebookFile.rules,
-      "Berkas opsional. PDF atau DOCX, maksimal 10 MB.",
+      "PDF atau DOCX, maksimal 10 MB.",
     ],
     ["the guidebook view name", words.branches.guidebookFile.viewName, "Lihat berkas buku panduan"],
     [

@@ -224,7 +224,6 @@ const REPOST: PublicRepostDetail = {
   sourcePlatformOther: null,
   sourceAccount: "@himpunanuji",
   sourceTakenOn: "2026-12-01",
-  originalPostUrl: "https://instagram.com/p/uji",
   claimedAt: null,
   images: [{ id: "image-1", position: 0, previewUrl: "https://files.test/poster.png" }],
   contacts: [{ id: "contact-1", name: "Sari Panitia", phone: "081234567890", roleLabel: "Humas" }],
@@ -528,7 +527,6 @@ describe("a repost page for a visitor who is not signed in", () => {
   const PLACEHOLDER_LABELS = [
     "Situs penyelenggara",
     "Sumber info",
-    "Tautan unggahan asli",
     "Buku panduan",
     "Kontak",
     "Batas pengumpulan karya",
@@ -1381,7 +1379,6 @@ describe("the hosted layout of a repost page for a signed-in viewer", () => {
       "<dt>Peserta</dt>",
       "<dt>Situs penyelenggara</dt>",
       "<dt>Sumber info</dt>",
-      "<dt>Tautan unggahan asli</dt>",
       "<dt>Buku panduan</dt>",
       "<dt>Kontak</dt>",
     ]);
@@ -1391,11 +1388,7 @@ describe("the hosted layout of a repost page for a signed-in viewer", () => {
     expect(html).toContain(
       `<dt>Sumber info</dt><dd>Info dari ${instagram?.label} @himpunanuji, diambil ${formatCalendarDate("2026-12-01", "id")}</dd>`,
     );
-    const originalPostTags = anchorTagsNamed(html, "Buka unggahan asli");
-    expect(originalPostTags).toHaveLength(1);
-    expect(originalPostTags[0]).toContain('href="https://instagram.com/p/uji"');
-    expect(originalPostTags[0]).toContain('target="_blank"');
-    expect(originalPostTags[0]).toContain('rel="noopener noreferrer"');
+    expect(html).not.toContain("Tautan unggahan asli");
     const contactsCell = ddAfterLabel(html, "Kontak");
     expect(contactsCell).toContain("Sari Panitia");
     expect(contactsCell).toContain("Humas");
@@ -1735,17 +1728,17 @@ describe("the hosted layout of a repost page for a visitor who is not signed in"
       "Batas pengumpulan karya",
       "Situs penyelenggara",
       "Sumber info",
-      "Tautan unggahan asli",
       "Buku panduan",
       "Kontak",
     ];
     for (const label of rowLabels) {
       expect(html).toContain(`<dt>${label}</dt><dd><span class="sign-in-placeholder">`);
     }
+    expect(html).not.toContain("Tautan unggahan asli");
     expect(html).toContain('<p class="detail-hero-description"><span class="sign-in-placeholder">');
-    expect(countOf(html, 'class="sign-in-placeholder"')).toBe(7);
-    expect(countOf(html, `aria-hidden="true">${SIGN_IN_PLACEHOLDER_FILLER}<`)).toBe(7);
-    expect(countOf(html, SIGN_IN_PLACEHOLDER_FILLER)).toBe(7);
+    expect(countOf(html, 'class="sign-in-placeholder"')).toBe(6);
+    expect(countOf(html, `aria-hidden="true">${SIGN_IN_PLACEHOLDER_FILLER}<`)).toBe(6);
+    expect(countOf(html, SIGN_IN_PLACEHOLDER_FILLER)).toBe(6);
     const promptTags = anchorTagsNamed(html, "Masuk untuk melihat");
     expect(promptTags).toHaveLength(1);
     expect(promptTags[0]).toContain(`href="${SIGN_IN_PATH}"`);

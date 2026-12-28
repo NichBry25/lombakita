@@ -244,8 +244,8 @@ svg {
 }
 
 .page-heading h1 {
-  max-width: var(--content-prose);
   font-size: var(--text-page-title);
+  text-wrap: pretty;
 }
 
 /* The mark stays with the title's last word, so a wrapped title never strands it on its own line. */
@@ -7246,6 +7246,18 @@ input.form-input[type="file"]::file-selector-button {
   flex: none;
 }
 
+/* Gelombang biaya heads its entries, so its label outranks the labels of the fields under it. */
+.fee-wave-title {
+  color: var(--color-ink);
+  font-size: var(--text-body);
+  font-weight: 700;
+}
+
+.fee-wave-row .form-label {
+  font-size: var(--text-meta);
+  font-weight: 500;
+}
+
 /* The last wave has no end date field: its price holds until registration closes. The line sits
    at the height of the fields beside it. */
 .fee-wave-until-close {
@@ -11656,6 +11668,13 @@ form.competition-edit-form {
   display: grid;
   min-width: 0;
   gap: var(--space-2);
+}
+
+/* The guidebook link and the guidebook file stand apart, so they read as two things. */
+.guidebook-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
 }
 
 .cabang-schedule {

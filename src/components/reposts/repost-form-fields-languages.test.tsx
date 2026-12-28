@@ -58,7 +58,7 @@ describe("the fields of a repost in English", () => {
     }
     for (const label of [
       /^Organizer account/,
-      /^Original post link/,
+      /^Source post link/,
       /^Date the post was taken/,
       /^Title/,
       /^Organizer name/,

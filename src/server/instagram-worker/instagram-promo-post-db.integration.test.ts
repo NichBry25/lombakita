@@ -560,7 +560,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(row.organizerInstagramHandle).toBe("himpunanuji");
       expect(row.sourcePlatform).toBe("instagram");
       expect(row.sourceAccount).toBe("@himpunanuji");
-      expect(row.originalPostUrl).toBeNull();
+      expect(row.originalPostUrl).toBe(post.permalink);
       expect(row.workerMissingFields).toBeNull();
       expect(row.registrationEndAt?.toISOString()).toBe("2026-12-20T16:59:00.000Z");
       expect(row.workerReviewNotes).toEqual({ checks: [], notes: [SOURCE_POST_NOTE] });
@@ -1328,7 +1328,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
         const row = await competitionOf(tx, draftId);
         expect(row.sourcePlatform).toBe("instagram");
         expect(row.sourceAccount).toBeNull();
-        expect(row.originalPostUrl).toBeNull();
+        expect(row.originalPostUrl).toBe(post.permalink);
         expect(row.organizerInstagramHandle).toBeNull();
         expect(notesOf(row).notes).toEqual([SOURCE_POST_NOTE]);
         expect(state.fetchRecentMedia).not.toHaveBeenCalled();
@@ -1348,11 +1348,10 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const row = await competitionOf(tx, recordedDraftIdOf(await runPost(tx, post)));
 
       expect(row.sourceAccount).toBe("@himatif_ui");
-      expect(row.originalPostUrl).toBeNull();
+      expect(row.originalPostUrl).toBe(post.permalink);
       expect(row.organizerInstagramHandle).toBe("himatif_ui");
       const everything = JSON.stringify(row).toLowerCase();
       expect(everything).not.toContain("infolomba");
-      expect(everything).not.toContain(String(post.permalink).toLowerCase());
       const auditRows = await operatorAuditRowsOf(tx, row.id);
       const auditText = JSON.stringify(auditRows).toLowerCase();
       expect(auditRows.length).toBeGreaterThanOrEqual(1);
@@ -2397,7 +2396,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(row.workerMissingFields).toEqual(["images"]);
       expect(notesOf(row).notes).toEqual([SOURCE_POST_NOTE]);
       expect(row.sourceAccount).toBe("@himpunanuji");
-      expect(row.originalPostUrl).toBeNull();
+      expect(row.originalPostUrl).toBe(post.permalink);
       const audit = await operatorAuditRowsOf(tx, draftId);
       expect(audit.some((entry) => entry.eventType === REPOST_AUDIT_EVENTS.imageAttached)).toBe(
         false,
@@ -2649,6 +2648,30 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
   });
 
   // ── The link of the post ─────────────────────────────────────────────────────────────────────
+
+  it("stores the address of the read post as the source post link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const post = promoPostOf(suffix);
+
+      const draftId = recordedDraftIdOf(await runPost(tx, post));
+
+      expect((await competitionOf(tx, draftId)).originalPostUrl).toBe(post.permalink);
+    });
+  });
+
+  it("leaves the source post link empty when the post has no address", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const post = promoPostOf(suffix, { permalink: null });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, post));
+
+      expect((await competitionOf(tx, draftId)).originalPostUrl).toBeNull();
+    });
+  });
 
   it("stores the post's link on its seen row only when it is an https link of instagram.com", async () => {
     const cases = [

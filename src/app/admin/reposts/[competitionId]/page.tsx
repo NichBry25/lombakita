@@ -5,6 +5,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { FromInstagramBadge, WorkerReviewCard } from "@/components/reposts/instagram-worker-review";
 import { RepostForm } from "@/components/reposts/repost-form";
 import { toRepostFormValues } from "@/components/reposts/repost-edit-form-values";
+import type { RepostFormValues } from "@/components/reposts/repost-form-values";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -52,6 +53,19 @@ const takedownRowsOf = async (
   ];
 };
 
+// A draft whose field is empty takes the address from the reader's own record of the post.
+const readWorkerDraftPostLink = async (
+  repost: RepostEditDetail["repost"],
+): Promise<string | null> => repost.originalPostUrl ?? (await readSourcePostLinkOfDraft(repost.id));
+
+const formValuesWithSourcePostLink = (
+  detail: StaffRepostDetail,
+  sourcePostLink: string | null,
+): RepostFormValues => {
+  const values = toRepostFormValues(detail);
+  return sourcePostLink === null ? values : { ...values, originalPostUrl: sourcePostLink };
+};
+
 const loadDetailOrNotFound = async (competitionId: string): Promise<StaffRepostDetail> => {
   if (!isRepostIdShaped(competitionId)) notFound();
   try {
@@ -76,14 +90,12 @@ export default async function EditRepostPage({
   const formWords = wordsIn(REPOST_FORM_WORDS, language).page;
   const workerMark =
     detail.workerReview === null ? undefined : <FromInstagramBadge language={language} />;
+  const draftReview = repost.status === "draft" ? detail.workerReview : null;
+  const sourcePostLink = draftReview === null ? null : await readWorkerDraftPostLink(repost);
   const workerReviewPart =
-    detail.workerReview !== null && repost.status === "draft" ? (
-      <WorkerReviewCard
-        review={detail.workerReview}
-        language={language}
-        sourcePostLink={await readSourcePostLinkOfDraft(repost.id)}
-      />
-    ) : undefined;
+    draftReview === null ? undefined : (
+      <WorkerReviewCard review={draftReview} language={language} sourcePostLink={sourcePostLink} />
+    );
   const lockedMessage =
     repost.claimedAt !== null
       ? formWords.claimedNotice
@@ -118,7 +130,7 @@ export default async function EditRepostPage({
           heading={repost.title}
           competitionId={repost.id}
           status={repost.status === "draft" ? "draft" : "published"}
-          initialValues={toRepostFormValues(detail)}
+          initialValues={formValuesWithSourcePostLink(detail, sourcePostLink)}
           initialImages={detail.images}
           apiBasePath={REPOST_API_PATH}
           listHref={LIST_HREF}

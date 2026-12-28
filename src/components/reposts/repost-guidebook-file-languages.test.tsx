@@ -124,9 +124,7 @@ describe("the guidebook file of a cabang in both languages", () => {
 
     const upload = screen.getByRole("button", { name: UPLOAD_NAME.en });
     expect(upload.textContent).toBe("Choose file");
-    expect(
-      screen.getByText("Optional file in one of these formats: PDF or DOCX. Max. 10 MB."),
-    ).toBeTruthy();
+    expect(screen.getByText("PDF or DOCX. Max. 10 MB.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "View guidebook file" }).textContent).toBe("View");
     expect(screen.getByRole("button", { name: "Delete guidebook file" })).toBeTruthy();
     const row = document.querySelector(".file-row")!;
