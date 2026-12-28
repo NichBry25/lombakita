@@ -137,6 +137,7 @@ import {
 } from "@/server/search/competition-index-documents";
 import { purgeUnusedGuidebookFiles } from "@/server/reposts/repost-guidebook-purge";
 import { getPublicRepostDetail, getPublicRepostTeaser } from "@/server/reposts/repost-public-read";
+import { getManualRepostDetail } from "@/server/reposts/repost-manual-service";
 import { getStaffRepostDetail } from "@/server/reposts/repost-staff-service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -670,6 +671,40 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
       await expectSaved(staffLane, competitionId, { guidebooks: [] });
       expect(await editListOf(tx, competitionId)).toEqual([]);
       expect(await listRowsOf(tx, competitionId)).toEqual([]);
+    });
+  });
+
+  it("an entry that came from an old column and is removed stays gone", async () => {
+    await inRollback(async (tx) => {
+      const publishedWithOldLink = async (lane: Lane, url: string): Promise<string> => {
+        const competitionId = await createPublished(lane);
+        await plantCabangGuidebook(tx, competitionId, 0, { guidebookUrl: url });
+        return competitionId;
+      };
+
+      const poster = { userId: await seedPoster(tx), role: "candidate" as const };
+      const posterListOf = async (competitionId: string) =>
+        (await getManualRepostDetail(poster, competitionId, tx)).guidebooks;
+      const posterUrl = freshLink("panduan-lama");
+      const posted = await publishedWithOldLink(manualLane, posterUrl);
+      expect((await posterListOf(posted)).map((entry) => entry.url)).toEqual([posterUrl]);
+      await expectSaved(manualLane, posted, { guidebooks: [] });
+      expect(await posterListOf(posted)).toEqual([]);
+
+      await seedStaff(tx);
+      const url = freshLink("panduan-lama");
+      const corrected = await publishedWithOldLink(staffLane, url);
+      expect((await editListOf(tx, corrected)).map((entry) => entry.url)).toEqual([url]);
+      const requestId = await requestContactRemoval(tx, corrected);
+      await seedStaff(tx);
+      const removed = await decideTakedown(requestId, {
+        action: "remove_contact",
+        note: null,
+        guidebooks: [{ url, remove: true }],
+      });
+
+      expect(removed.status).toBe(200);
+      expect(await editListOf(tx, corrected)).toEqual([]);
     });
   });
 
