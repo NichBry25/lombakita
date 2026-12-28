@@ -332,16 +332,22 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
 
   const drawWithHeader = () => drawSetupPage(language, <ApplicationHeader showsLanguageSwitch />);
 
-  function expectMenuStillOpenOnTheOption({ sheet, pressedOption }: MenuState) {
+  // A closed pop-up hands the focus and the scroll back in an effect cleanup, which can run after the
+  // pop-up has left the page.
+  async function expectMenuStillOpenOnTheOption({ sheet, pressedOption }: MenuState) {
+    await waitFor(() => {
+      expect(document.activeElement).toBe(pressedOption);
+      expect(document.body.style.overflow).toBe("hidden");
+    });
     expect(sheet.dataset.open).toBe("true");
-    expect(document.activeElement).toBe(pressedOption);
-    expect(document.body.style.overflow).toBe("hidden");
   }
 
-  function expectMenuClosedWithThePageFree({ sheet }: MenuState) {
+  async function expectMenuClosedWithThePageFree({ sheet }: MenuState) {
+    await waitFor(() => {
+      expect(document.activeElement).toBe(document.getElementById(MAIN_CONTENT_ID));
+      expect(document.body.style.overflow).toBe("");
+    });
     expect(sheet.dataset.open).toBe("false");
-    expect(document.activeElement).toBe(document.getElementById(MAIN_CONTENT_ID));
-    expect(document.body.style.overflow).toBe("");
   }
 
   it.each([
@@ -356,7 +362,7 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
     leave();
 
     await popUpIsGone();
-    expectMenuStillOpenOnTheOption(menu);
+    await expectMenuStillOpenOnTheOption(menu);
     expectNothingChanged();
   });
 
@@ -372,7 +378,7 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
     fireEvent.click(popUpButton(words.gotIt));
 
     await popUpIsGone();
-    expectMenuClosedWithThePageFree(menu);
+    await expectMenuClosedWithThePageFree(menu);
     expectNothingChanged();
   });
 
@@ -387,7 +393,7 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
     fireEvent.click(popUpButton(words.gotIt));
 
     await popUpIsGone();
-    expectMenuStillOpenOnTheOption(menu);
+    await expectMenuStillOpenOnTheOption(menu);
     expectNothingChanged();
   });
 
@@ -409,7 +415,7 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
     pressEscape();
 
     await popUpIsGone();
-    expectMenuClosedWithThePageFree(menu);
+    await expectMenuClosedWithThePageFree(menu);
     expectNothingChanged();
   });
 
@@ -425,7 +431,7 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
 
     await popUpIsGone();
     expect(codesOnScreen()).toEqual(RECOVERY_CODES);
-    expectMenuStillOpenOnTheOption(menu);
+    await expectMenuStillOpenOnTheOption(menu);
     expectNothingChanged();
   });
 
@@ -438,7 +444,7 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
 
     await popUpIsGone();
     expect(codesOnScreen()).toEqual(RECOVERY_CODES);
-    expectMenuClosedWithThePageFree(menu);
+    await expectMenuClosedWithThePageFree(menu);
     expectNothingChanged();
   });
 });

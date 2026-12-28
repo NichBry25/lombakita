@@ -25,7 +25,7 @@ import {
   type RecruiterVerificationRejectedJob,
 } from "./recruiter-verification-rejected";
 
-const USER_ROW = { email: "host@seed.lombakita.local" };
+const USER_ROW = { email: "host@seed.lombakita.local", language: "id" };
 
 const TURN_DOWN_TITLE = "Lomba Anda belum dapat tayang";
 const KONTAK_TEXT = "Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta.";
@@ -67,6 +67,7 @@ describe("processRecruiterVerificationRejectedJob", () => {
       rejectionReason: NOTE,
       resubmissionAllowed: false,
       hostCheckTurnDown: { title: TURN_DOWN_TITLE, body: TURN_DOWN_BODY },
+      language: "id",
     });
   });
 
@@ -124,6 +125,7 @@ describe("processRecruiterVerificationRejectedJob", () => {
       recipientId: "u_1",
       rejectionReason: "Dokumen tidak jelas",
       resubmissionAllowed: true,
+      language: "id",
     });
   });
 

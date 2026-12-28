@@ -142,8 +142,8 @@ describe("the bukti transfer submission notice", () => {
     mockListInstitutionAdminUserIds.mockResolvedValue(["u_owner", "u_staff"]);
     const db = makeDb([
       [
-        { id: "u_owner", email: "owner@test.com" },
-        { id: "u_staff", email: "staff@test.com" },
+        { id: "u_owner", email: "owner@test.com", language: "id" },
+        { id: "u_staff", email: "staff@test.com", language: "id" },
       ],
     ]);
     mockGetDb.mockReturnValue(db);
@@ -159,7 +159,9 @@ describe("the bukti transfer submission notice", () => {
 
   it("says who paid, how much, and what to do, in Indonesian", async () => {
     mockListInstitutionAdminUserIds.mockResolvedValue(["u_owner"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_owner", email: "owner@test.com" }]]));
+    mockGetDb.mockReturnValue(
+      makeDb([[{ id: "u_owner", email: "owner@test.com", language: "id" }]]),
+    );
 
     await processPaymentProofSubmittedJob(submittedJob());
 
@@ -172,7 +174,9 @@ describe("the bukti transfer submission notice", () => {
 
   it("a proof job queued with payerDisplayName keeps the sender's name", async () => {
     mockListInstitutionAdminUserIds.mockResolvedValue(["u_owner"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_owner", email: "owner@test.com" }]]));
+    mockGetDb.mockReturnValue(
+      makeDb([[{ id: "u_owner", email: "owner@test.com", language: "id" }]]),
+    );
     const legacyData: Record<string, unknown> = {
       ...submittedJob().data,
       payerDisplayName: "Bela Rahma",
@@ -202,7 +206,9 @@ describe("the bukti transfer submission notice", () => {
 
   it("still emails when the inbox write fails", async () => {
     mockListInstitutionAdminUserIds.mockResolvedValue(["u_owner"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_owner", email: "owner@test.com" }]]));
+    mockGetDb.mockReturnValue(
+      makeDb([[{ id: "u_owner", email: "owner@test.com", language: "id" }]]),
+    );
     mockWriteNotification.mockRejectedValueOnce(new Error("db down"));
 
     await expect(processPaymentProofSubmittedJob(submittedJob())).resolves.toBeUndefined();
@@ -212,7 +218,9 @@ describe("the bukti transfer submission notice", () => {
 
   it("rethrows an email failure so BullMQ retries it", async () => {
     mockListInstitutionAdminUserIds.mockResolvedValue(["u_owner"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_owner", email: "owner@test.com" }]]));
+    mockGetDb.mockReturnValue(
+      makeDb([[{ id: "u_owner", email: "owner@test.com", language: "id" }]]),
+    );
     mockSendPaymentProofSubmittedEmail.mockRejectedValueOnce(new Error("resend down"));
 
     await expect(processPaymentProofSubmittedJob(submittedJob())).rejects.toThrow("resend down");
@@ -221,10 +229,10 @@ describe("the bukti transfer submission notice", () => {
 
 describe("the payment verdict notice", () => {
   const fourMembers = [
-    { id: "u_captain", email: "captain@test.com" },
-    { id: "u_2", email: "m2@test.com" },
-    { id: "u_3", email: "m3@test.com" },
-    { id: "u_4", email: "m4@test.com" },
+    { id: "u_captain", email: "captain@test.com", language: "id" },
+    { id: "u_2", email: "m2@test.com", language: "id" },
+    { id: "u_3", email: "m3@test.com", language: "id" },
+    { id: "u_4", email: "m4@test.com", language: "id" },
   ];
 
   it("reaches every member of the team, not the captain who paid alone (R13)", async () => {
@@ -256,7 +264,7 @@ describe("the payment verdict notice", () => {
 
   it("tells a verified payer their registration is active, with nothing left to do", async () => {
     mockResolvePaymentGroupMemberUserIds.mockResolvedValue(["u_1"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }]]));
 
     await processPaymentOutcomeJob(outcomeJob({ outcome: "verified" }));
 
@@ -268,7 +276,7 @@ describe("the payment verdict notice", () => {
 
   it("gives a rejected payer the reason and tells them to send a new proof", async () => {
     mockResolvePaymentGroupMemberUserIds.mockResolvedValue(["u_1"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }]]));
 
     await processPaymentOutcomeJob(
       outcomeJob({
@@ -288,7 +296,7 @@ describe("the payment verdict notice", () => {
     // The bar is enforced in the reopen CAS. A notice that says "try again" over a path that
     // refuses is how a payer spends their remaining days on an action that cannot work.
     mockResolvePaymentGroupMemberUserIds.mockResolvedValue(["u_1"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }]]));
 
     await processPaymentOutcomeJob(
       outcomeJob({
@@ -306,7 +314,7 @@ describe("the payment verdict notice", () => {
 
   it("attributes an expiry to the deadline and to nobody else", async () => {
     mockResolveMemberUserIdsCancelledByExpiry.mockResolvedValue(["u_1"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }]]));
 
     await processPaymentOutcomeJob(outcomeJob({ outcome: "expired" }));
 
@@ -325,7 +333,7 @@ describe("the payment verdict notice", () => {
   ])("an expiry notice %s", async (_case, mayRegisterAgain) => {
     mockMayExpiredTeamRegisterAgain.mockResolvedValue(mayRegisterAgain);
     mockResolveMemberUserIdsCancelledByExpiry.mockResolvedValue(["u_1"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }]]));
 
     await processPaymentOutcomeJob(outcomeJob({ outcome: "expired" }));
 
@@ -341,7 +349,7 @@ describe("the payment verdict notice", () => {
 
   it("asks about registering again for an expiry alone", async () => {
     mockResolvePaymentGroupMemberUserIds.mockResolvedValue(["u_1"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }], []]));
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }], []]));
 
     await processPaymentOutcomeJob(outcomeJob({ outcome: "verified" }));
 
@@ -353,8 +361,8 @@ describe("the payment verdict notice", () => {
     mockResolveMemberUserIdsCancelledByExpiry.mockResolvedValue(["u_captain", "u_2"]);
     const db = makeDb([
       [
-        { id: "u_captain", email: "captain@example.test" },
-        { id: "u_2", email: "m2@example.test" },
+        { id: "u_captain", email: "captain@example.test", language: "id" },
+        { id: "u_2", email: "m2@example.test", language: "id" },
       ],
     ]);
     mockGetDb.mockReturnValue(db);
@@ -378,7 +386,7 @@ describe("the payment verdict notice", () => {
 
   it("names Lombakita as the actor on a void, and never the organiser", async () => {
     mockResolvePaymentGroupMemberUserIds.mockResolvedValue(["u_1"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }]]));
 
     await processPaymentOutcomeJob(
       outcomeJob({ outcome: "voided", rejectionReason: "Bukti milik peserta lain" }),
@@ -397,7 +405,7 @@ describe("the payment verdict notice", () => {
     // R9/R20 in copy. The voided arm of the reopen CAS ignores the organiser's bar, so a hedged
     // sentence here would print a restriction the write path does not apply.
     mockResolvePaymentGroupMemberUserIds.mockResolvedValue(["u_1"]);
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }]]));
 
     await processPaymentOutcomeJob(
       outcomeJob({ outcome: "voided", rejectionReason: null, resubmissionAllowed: false }),
@@ -434,7 +442,9 @@ describe("the amount a notice names", () => {
       id: "job_sub",
       data: { ...submittedJob().data, owedAmount: 75_000 },
     };
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_owner", email: "owner@test.com" }]]));
+    mockGetDb.mockReturnValue(
+      makeDb([[{ id: "u_owner", email: "owner@test.com", language: "id" }]]),
+    );
     await processPaymentProofSubmittedJob(submittedWithOwed as unknown as PaymentProofSubmittedJob);
     expect(mockWriteNotification.mock.calls[0]![4]).toContain(formatRupiah(75_000, "IDR"));
 
@@ -443,14 +453,16 @@ describe("the amount a notice names", () => {
       id: "job_sub",
       data: { ...queuedBeforeOwedAmount(submittedJob().data), grossAmount: 50_000 },
     };
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_owner", email: "owner@test.com" }]]));
+    mockGetDb.mockReturnValue(
+      makeDb([[{ id: "u_owner", email: "owner@test.com", language: "id" }]]),
+    );
     await processPaymentProofSubmittedJob(
       submittedQueuedEarlier as unknown as PaymentProofSubmittedJob,
     );
     expect(mockWriteNotification.mock.calls[0]![4]).toContain(formatRupiah(50_000, "IDR"));
 
     mockWriteNotification.mockClear();
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }]]));
     await processPaymentOutcomeJob(outcomeJob({ outcome: "verified", owedAmount: 75_000 }));
     expect(mockWriteNotification.mock.calls[0]![4]).toContain(formatRupiah(75_000, "IDR"));
 
@@ -459,7 +471,7 @@ describe("the amount a notice names", () => {
       id: "job_out",
       data: { ...queuedBeforeOwedAmount(outcomeJob().data), grossAmount: 50_000 },
     };
-    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }]]));
     await processPaymentOutcomeJob(outcomeQueuedEarlier as unknown as PaymentOutcomeJob);
     expect(mockWriteNotification.mock.calls[0]![4]).toContain(formatRupiah(50_000, "IDR"));
   });

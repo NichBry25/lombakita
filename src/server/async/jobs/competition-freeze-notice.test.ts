@@ -19,7 +19,7 @@ vi.mock("@/server/notifications/notification-email", () => ({
   sendCompetitionFreezeNoticeEmail: mockSendCompetitionFreezeNoticeEmail,
 }));
 
-import { competitionGuidelineTextOf } from "@/lib/competitions/competition-guidelines";
+import { COMPETITION_GUIDELINE_WORDS } from "@/lib/language/words/competition-guideline-words";
 import { formatWib } from "@/lib/dates/date-format";
 import {
   processCompetitionFreezeNoticeJob,
@@ -29,7 +29,7 @@ import {
 const TITLE = "Lomba Esai Nasional 2027";
 const EPOCH = new Date("2027-01-05T03:00:00Z").getTime();
 const FREEZE_NOTE = "Diminta transfer di luar rekening yang tertulis.";
-const GUIDELINE_TEXT = competitionGuidelineTextOf("tanpa-kata-sandi");
+const GUIDELINE_TEXT = COMPETITION_GUIDELINE_WORDS.id.texts["tanpa-kata-sandi"];
 
 const COMPETITION_ROW = {
   title: TITLE,
@@ -39,8 +39,8 @@ const COMPETITION_ROW = {
 };
 
 const RECIPIENTS = [
-  { userId: "u_1", email: "satu@seed.lombakita.local" },
-  { userId: "u_2", email: "dua@seed.lombakita.local" },
+  { userId: "u_1", email: "satu@seed.lombakita.local", language: "id" },
+  { userId: "u_2", email: "dua@seed.lombakita.local", language: "id" },
 ];
 
 // A select that serves one result per call, in call order. The job awaits the competition read at
@@ -165,6 +165,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
           audience: testCase.audience,
           institutionSlug: "komunitas-pena",
           competitionSlug: "lomba-esai",
+          language: "id",
         });
       }
     }
@@ -202,6 +203,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
         audience: "organizer",
         institutionSlug: "komunitas-pena",
         competitionSlug: "lomba-esai",
+        language: "id",
       });
     }
   });

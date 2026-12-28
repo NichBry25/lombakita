@@ -225,7 +225,13 @@ describe("what comes before and after the question", () => {
     fireEvent.click(radio("Bahasa Indonesia"));
 
     expect(popUp()).toBeNull();
-    expectNothingChanged("Bahasa Indonesia");
+    expect(writtenCookie.mock.calls).toEqual([
+      ["lombakita-language=id; path=/; max-age=31536000; SameSite=Lax"],
+    ]);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0]![1].body).toBe('{"language":"id"}');
+    expect(router.refresh).not.toHaveBeenCalled();
+    expect(isMarked("Bahasa Indonesia")).toBe(true);
   });
 
   it("does not load a public page before the answer", async () => {

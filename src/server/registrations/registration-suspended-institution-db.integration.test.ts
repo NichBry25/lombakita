@@ -48,7 +48,11 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   isR2Available: () => true,
   listObjects: async () => [],
   deleteObject: async () => undefined,
-  headObject: async () => ({ sizeBytes: 2048, contentType: "image/jpeg" }),
+  headObject: async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  }),
 }));
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;

@@ -7,6 +7,8 @@ import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { wordsIn } from "@/lib/language/words";
+import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import {
   ASYNC_JOB_NAMES,
   type RegistrationDocumentReviewedPayload,
@@ -32,7 +34,7 @@ export const processRegistrationDocumentReviewedJob = async (
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -48,19 +50,17 @@ export const processRegistrationDocumentReviewedJob = async (
     return;
   }
 
-  const inboxTitle =
-    outcome === "accepted"
-      ? `Dokumen diterima untuk ${competitionTitle}`
-      : outcome === "revision_requested"
-        ? `Dokumen perlu diunggah ulang untuk ${competitionTitle}`
-        : `Dokumen ditolak untuk ${competitionTitle}`;
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, user.language).inbox.documentVerdict;
+  const inboxTitle = words.titles[outcome](competitionTitle);
 
   const inboxBody =
     outcome === "accepted"
-      ? `Dokumen "${title}" Anda telah diterima.`
-      : `Dokumen "${title}" belum diterima.${reviewNote ? ` Alasan: ${reviewNote}` : ""}${
-          outcome === "revision_requested" ? " Anda dapat mengunggah ulang." : ""
-        }`;
+      ? words.acceptedBody(title)
+      : words.notAcceptedBody({
+          documentTitle: title,
+          reviewNote,
+          mayUploadAgain: outcome === "revision_requested",
+        });
 
   await writeRegistrationLinkedInboxNotificationSafely(
     db,
@@ -83,6 +83,7 @@ export const processRegistrationDocumentReviewedJob = async (
       outcome,
       reviewNote,
       dueAtIso,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

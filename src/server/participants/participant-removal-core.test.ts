@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   MAX_REMOVAL_REASON_LENGTH,
   PARTICIPANT_REMOVAL_MESSAGES,
-  PAYER_REFUND_SENTENCE,
   ParticipantRemovalError,
   buildParticipantRemovalUndoneNotice,
   buildParticipantRemovedNotice,
@@ -128,6 +127,7 @@ describe("the notices", () => {
         competitionTitle: "Lomba Desain",
         reason: "Karya bukan buatan sendiri",
         includePaymentSentence: false,
+        language: "id",
       }),
     ).toEqual({
       inboxTitle: "Anda dihapus dari lomba",
@@ -140,12 +140,17 @@ describe("the notices", () => {
         competitionTitle: "Lomba Desain",
         reason: "Karya bukan buatan sendiri",
         includePaymentSentence: true,
+        language: "id",
       }).body,
-    ).toContain(PAYER_REFUND_SENTENCE);
+    ).toContain(
+      "Pembayaran Anda ada pada penyelenggara, bukan pada Lombakita. Hubungi penyelenggara untuk pengembalian dana.",
+    );
   });
 
   it("tells the participant a removal was undone", () => {
-    expect(buildParticipantRemovalUndoneNotice({ competitionTitle: "Lomba Desain" })).toEqual({
+    expect(
+      buildParticipantRemovalUndoneNotice({ competitionTitle: "Lomba Desain", language: "id" }),
+    ).toEqual({
       inboxTitle: "Penghapusan dibatalkan",
       emailSubject: "Penghapusan Anda dari Lomba Desain dibatalkan",
       body: "Penghapusan Anda dari Lomba Desain dibatalkan oleh penyelenggara.",
@@ -158,6 +163,7 @@ describe("the notices", () => {
       competitionTitle: "Uji Tim Berbayar Lokal",
       newCaptainName: "Citra Dewi",
       recipientIsNewCaptain: false,
+      language: "id",
     });
 
     expect(notice.emailSubject).toBe("Kapten Tim Uji Lokal berganti");
@@ -168,6 +174,7 @@ describe("the notices", () => {
       teamName: "Tim Biru",
       competitionTitle: "Lomba Desain",
       newCaptainName: "Sari",
+      language: "id" as const,
     };
     expect(buildTeamCaptainChangedNotice({ ...input, recipientIsNewCaptain: true })).toEqual({
       inboxTitle: "Kapten tim berganti",

@@ -27,13 +27,13 @@ const clearSignInLockForThisDevice = async (request: Request, email: string): Pr
 export async function POST(request: Request): Promise<Response> {
   try {
     const payload = await request.json();
-    const { userId, email, name } = await confirmPasswordReset(payload);
+    const { userId, email, name, language } = await confirmPasswordReset(payload);
 
     await clearSignInLockForThisDevice(request, email);
 
     after(() =>
       dispatchPasswordEmail({ userId, kind: "password_changed" }, () =>
-        sendPasswordChangedEmail({ email, name }),
+        sendPasswordChangedEmail({ email, name, language }),
       ),
     );
 

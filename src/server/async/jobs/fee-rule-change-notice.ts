@@ -6,6 +6,10 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { describeFeeTerms } from "@/lib/finance/fee-display";
 import { formatFeeRuleStart } from "@/lib/finance/fee-rule-start";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { PAYMENT_NOTICE_WORDS } from "@/lib/language/words/payment-notice-words";
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type FeeRuleChangeNoticePayload } from "@/server/async/contracts";
 import { MEMBER_ROLES } from "@/server/competitions/competition-access";
@@ -41,12 +45,26 @@ type SkipReason =
   | "already_told"
   | "no_active_owner_or_staff";
 
-type Recipient = { userId: string; email: string };
+type Recipient = { userId: string; email: string; language: AppLanguage };
 type Institution = { displayName: string; slug: string };
 type NoticeWords = { title: string; body: string; linkLine: string };
+// Words the notice in the language of one recipient, from facts that are read once.
+type NoticeWriter = (language: AppLanguage) => NoticeWords;
 type Prepared =
   | { skip: SkipReason }
-  | { skip?: undefined; words: NoticeWords; recipients: Recipient[] };
+  | { skip?: undefined; writeNotice: NoticeWriter; recipients: Recipient[] };
+type ScheduledNoticeFacts = {
+  rule: FinanceFeeRuleRecord;
+  previousRule: FinanceFeeRuleRecord | null;
+  institution: Institution;
+  lombaTitles: string[];
+  firstLomba: { title: string; slug: string };
+};
+type CancelledNoticeFacts = {
+  rule: FinanceFeeRuleRecord;
+  currentRule: FinanceFeeRuleRecord | null;
+  institution: Institution;
+};
 
 const EVENT = "fee.rule.change.notice";
 
@@ -82,9 +100,9 @@ const hasCancellationRow = async (feeRuleId: string): Promise<boolean> => {
   return cancellation !== undefined;
 };
 
-const readOrganizerRecipients = async (institutionId: string): Promise<Recipient[]> =>
-  getDb()
-    .select({ userId: users.id, email: users.email })
+const readOrganizerRecipients = async (institutionId: string): Promise<Recipient[]> => {
+  return getDb()
+    .select({ userId: users.id, email: users.email, language: users.language })
     .from(institutionMemberships)
     .innerJoin(users, eq(users.id, institutionMemberships.userId))
     .where(
@@ -95,52 +113,78 @@ const readOrganizerRecipients = async (institutionId: string): Promise<Recipient
       ),
     )
     .orderBy(asc(institutionMemberships.createdAt));
+};
 
 const instantBefore = (instant: Date): Date => new Date(instant.getTime() - 1);
 
-const wordScheduledNotice = async (
-  rule: FinanceFeeRuleRecord,
-  institutionId: string,
-  institution: Institution,
-): Promise<NoticeWords | null> => {
-  const start = formatFeeRuleStart(rule.effectiveFrom, "id");
-  const previous = await resolveFeeRule(institutionId, instantBefore(rule.effectiveFrom));
-  const lombas = await listOpenPaidLombas(institutionId, rule.effectiveFrom);
-  const firstLomba = lombas[0];
-  if (firstLomba === undefined) return null;
+export const wordScheduledNotice = (
+  facts: ScheduledNoticeFacts,
+  language: AppLanguage,
+): NoticeWords => {
+  const { rule, previousRule, institution, lombaTitles, firstLomba } = facts;
+  const words = wordsIn(PAYMENT_NOTICE_WORDS, language).feeChange;
+  const start = formatFeeRuleStart(rule.effectiveFrom, language);
 
-  const titles = lombas.map((lomba) => lomba.title).join(", ");
   const sentences = [
-    ...(previous === null ? [] : [`Biaya saat ini ${describeFeeTerms(previous, "id")}.`]),
-    `Biaya baru ${describeFeeTerms(rule, "id")}.`,
-    `Setujui sebelum ${start} agar pendaftaran berbayar tetap dibuka.`,
-    `Persetujuan berlaku untuk semua lomba ${institution.displayName}.`,
-    `Lomba yang terdampak: ${titles}.`,
+    ...(previousRule === null
+      ? []
+      : [words.currentTerms(describeFeeTerms(previousRule, language))]),
+    words.newTerms(describeFeeTerms(rule, language)),
+    words.approveBefore(start),
+    words.approvalScope(institution.displayName),
+    words.affectedCompetitions(lombaTitles),
   ];
 
   const lombaUrl = `${resolveBaseUrl()}/institution/${institution.slug}/competitions/${firstLomba.slug}`;
 
   return {
-    title: `Biaya layanan Lombakita berubah mulai ${start}`,
+    title: words.scheduledTitle(start),
     body: sentences.join(" "),
-    linkLine: `Buka lomba ${firstLomba.title} untuk menyetujui: ${lombaUrl}`,
+    linkLine: words.approveLinkLine(firstLomba.title, lombaUrl),
   };
 };
 
-const wordCancelledNotice = async (
+export const wordCanceledFeeChangeNotice = (
+  facts: CancelledNoticeFacts,
+  language: AppLanguage,
+): NoticeWords => {
+  const { rule, currentRule, institution } = facts;
+  const words = wordsIn(PAYMENT_NOTICE_WORDS, language).feeChange;
+  const start = formatFeeRuleStart(rule.effectiveFrom, language);
+  const stays =
+    currentRule === null ? "" : ` ${words.feeStays(describeFeeTerms(currentRule, language))}`;
+  const institutionPath = addressInLanguage(language, `/institution/${institution.slug}`);
+
+  return {
+    title: words.canceledTitle,
+    body: `${words.canceledBody(start)}${stays}`,
+    linkLine: words.institutionPageLine(`${resolveBaseUrl()}${institutionPath}`),
+  };
+};
+
+const readScheduledNoticeWriter = async (
   rule: FinanceFeeRuleRecord,
   institutionId: string,
   institution: Institution,
-): Promise<NoticeWords> => {
-  const start = formatFeeRuleStart(rule.effectiveFrom, "id");
-  const current = await resolveFeeRule(institutionId, rule.effectiveFrom);
-  const stays = current === null ? "" : ` Biaya tetap ${describeFeeTerms(current, "id")}.`;
+): Promise<NoticeWriter | null> => {
+  const previousRule = await resolveFeeRule(institutionId, instantBefore(rule.effectiveFrom));
+  const lombas = await listOpenPaidLombas(institutionId, rule.effectiveFrom);
+  const firstLomba = lombas[0];
+  if (firstLomba === undefined) return null;
 
-  return {
-    title: "Perubahan biaya layanan Lombakita dibatalkan",
-    body: `Biaya baru yang dijadwalkan mulai ${start} tidak jadi berlaku.${stays}`,
-    linkLine: `Buka halaman lembaga di ${resolveBaseUrl()}/institution/${institution.slug}.`,
-  };
+  const lombaTitles = lombas.map((lomba) => lomba.title);
+  const facts = { rule, previousRule, institution, lombaTitles, firstLomba };
+  return (language) => wordScheduledNotice(facts, language);
+};
+
+const readCancelledNoticeWriter = async (
+  rule: FinanceFeeRuleRecord,
+  institutionId: string,
+  institution: Institution,
+): Promise<NoticeWriter> => {
+  const currentRule = await resolveFeeRule(institutionId, rule.effectiveFrom);
+  const facts = { rule, currentRule, institution };
+  return (language) => wordCanceledFeeChangeNotice(facts, language);
 };
 
 const prepareScheduledNotice = async (data: FeeRuleChangeNoticePayload): Promise<Prepared> => {
@@ -160,10 +204,10 @@ const prepareScheduledNotice = async (data: FeeRuleChangeNoticePayload): Promise
   const recipients = await readOrganizerRecipients(data.institutionId);
   if (recipients.length === 0) return { skip: "no_active_owner_or_staff" };
 
-  const words = await wordScheduledNotice(rule, data.institutionId, institution);
-  if (words === null) return { skip: "not_asked" };
+  const writeNotice = await readScheduledNoticeWriter(rule, data.institutionId, institution);
+  if (writeNotice === null) return { skip: "not_asked" };
 
-  return { words, recipients };
+  return { writeNotice, recipients };
 };
 
 const prepareCancelledNotice = async (data: FeeRuleChangeNoticePayload): Promise<Prepared> => {
@@ -178,8 +222,8 @@ const prepareCancelledNotice = async (data: FeeRuleChangeNoticePayload): Promise
   const recipients = await readOrganizerRecipients(data.institutionId);
   if (recipients.length === 0) return { skip: "no_active_owner_or_staff" };
 
-  const words = await wordCancelledNotice(rule, data.institutionId, institution);
-  return { words, recipients };
+  const writeNotice = await readCancelledNoticeWriter(rule, data.institutionId, institution);
+  return { writeNotice, recipients };
 };
 
 const prepareNotice = (data: FeeRuleChangeNoticePayload): Promise<Prepared> =>
@@ -188,9 +232,10 @@ const prepareNotice = (data: FeeRuleChangeNoticePayload): Promise<Prepared> =>
 const sendEmails = async (
   job: FeeRuleChangeNoticeJob,
   recipients: Recipient[],
-  words: NoticeWords,
+  writeNotice: NoticeWriter,
 ): Promise<void> => {
   for (const recipient of recipients) {
+    const words = writeNotice(recipient.language);
     try {
       await sendFeeRuleChangeEmail({
         toEmail: recipient.email,
@@ -221,7 +266,7 @@ const sendEmails = async (
 const writeNoticeRowWithInboxRows = async (
   data: FeeRuleChangeNoticePayload,
   recipients: Recipient[],
-  words: NoticeWords,
+  writeNotice: NoticeWriter,
 ): Promise<boolean> =>
   getDb().transaction(async (tx) => {
     const inserted = await tx
@@ -232,6 +277,7 @@ const writeNoticeRowWithInboxRows = async (
     if (inserted.length === 0) return false;
 
     for (const recipient of recipients) {
+      const words = writeNotice(recipient.language);
       await writeNotification(
         tx,
         recipient.userId,
@@ -257,7 +303,11 @@ export const processFeeRuleChangeNoticeJob = async (job: FeeRuleChangeNoticeJob)
   }
 
   if (job.data.inboxWritten !== true) {
-    const wrote = await writeNoticeRowWithInboxRows(job.data, prepared.recipients, prepared.words);
+    const wrote = await writeNoticeRowWithInboxRows(
+      job.data,
+      prepared.recipients,
+      prepared.writeNotice,
+    );
     if (!wrote) {
       logSkipped(job, "already_told");
       return;
@@ -265,5 +315,5 @@ export const processFeeRuleChangeNoticeJob = async (job: FeeRuleChangeNoticeJob)
     await job.updateData({ ...job.data, inboxWritten: true });
   }
 
-  await sendEmails(job, prepared.recipients, prepared.words);
+  await sendEmails(job, prepared.recipients, prepared.writeNotice);
 };

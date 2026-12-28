@@ -7,6 +7,9 @@ import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { competitions, users } from "@/server/db/schema";
 import { asSentence } from "@/lib/finance/payment-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { INSTITUTION_NOTICE_WORDS } from "@/lib/language/words/institution-notice-words";
 import { logger } from "@/lib/logger";
 import {
   ASYNC_JOB_NAMES,
@@ -27,61 +30,80 @@ type NoticeFacts = {
 
 type NoticeWording = {
   audience: "poster" | "claimant";
-  title: string;
-  bodyOf: (facts: NoticeFacts) => string;
+  titleIn: (language: AppLanguage) => string;
+  bodyIn: (facts: NoticeFacts, language: AppLanguage) => string;
 };
 
-const TAKEN_DOWN_TITLE = "Repost Anda sudah diturunkan";
-const CLAIM_APPROVED_TITLE = "Klaim lomba Anda disetujui";
+const repostWordsIn = (language: AppLanguage) => wordsIn(INSTITUTION_NOTICE_WORDS, language).repost;
 
 const WORDING_BY_KIND: Record<RepostNoticeKind, NoticeWording> = {
   poster_taken_down: {
     audience: "poster",
-    title: TAKEN_DOWN_TITLE,
-    bodyOf: ({ competitionTitle, takenDownReason }) =>
-      `${competitionTitle} tidak lagi tampil di Lombakita. Alasan: ${asSentence(takenDownReason ?? "")}`,
+    titleIn: (language) => repostWordsIn(language).takenDown.title,
+    bodyIn: ({ competitionTitle, takenDownReason }, language) =>
+      repostWordsIn(language).takenDown.body(competitionTitle, asSentence(takenDownReason ?? "")),
   },
   poster_takedown_final: {
     audience: "poster",
-    title: "Penurunan repost Anda sekarang final",
-    bodyOf: ({ competitionTitle, takenDownReason }) =>
-      `${competitionTitle} sudah diturunkan sebelumnya. Penyelenggaranya meminta info ini diturunkan, jadi repost ini tidak bisa dipulihkan. Alasan: ${asSentence(takenDownReason ?? "")}`,
+    titleIn: (language) => repostWordsIn(language).takedownFinal.title,
+    bodyIn: ({ competitionTitle, takenDownReason }, language) =>
+      repostWordsIn(language).takedownFinal.body(
+        competitionTitle,
+        asSentence(takenDownReason ?? ""),
+      ),
   },
   poster_claimed: {
     audience: "poster",
-    title: "Repost Anda sudah diambil alih penyelenggara",
-    bodyOf: ({ competitionTitle }) =>
-      `${competitionTitle} sekarang dikelola penyelenggaranya. Anda tidak bisa mengubahnya lagi.`,
+    titleIn: (language) => repostWordsIn(language).takenOver.title,
+    bodyIn: ({ competitionTitle }, language) =>
+      repostWordsIn(language).takenOver.body(competitionTitle),
   },
   claimant_approved_move: {
     audience: "claimant",
-    title: CLAIM_APPROVED_TITLE,
-    bodyOf: ({ competitionTitle }) => `${competitionTitle} sekarang ada di institusi Anda.`,
+    titleIn: (language) => repostWordsIn(language).claimApprovedTitle,
+    bodyIn: ({ competitionTitle }, language) =>
+      repostWordsIn(language).claimApprovedMoved(competitionTitle),
   },
   claimant_approved_take_down: {
     audience: "claimant",
-    title: CLAIM_APPROVED_TITLE,
-    bodyOf: ({ competitionTitle }) => `${competitionTitle} sudah diturunkan dari Lombakita.`,
+    titleIn: (language) => repostWordsIn(language).claimApprovedTitle,
+    bodyIn: ({ competitionTitle }, language) =>
+      repostWordsIn(language).claimApprovedTakenDown(competitionTitle),
   },
   claimant_refused: {
     audience: "claimant",
-    title: "Klaim lomba Anda ditolak",
-    bodyOf: ({ competitionTitle, note }) => {
-      const refusal = `Staf menolak klaim atas ${competitionTitle}.`;
-      return note === undefined ? refusal : `${refusal} Catatan staf: ${asSentence(note)}`;
+    titleIn: (language) => repostWordsIn(language).claimRefused.title,
+    bodyIn: ({ competitionTitle, note }, language) => {
+      const words = repostWordsIn(language).claimRefused;
+      const refusal = words.body(competitionTitle);
+      return note === undefined ? refusal : `${refusal} ${words.noteSentence(asSentence(note))}`;
     },
   },
   claimant_disputed: {
     audience: "claimant",
-    title: "Klaim lomba Anda sedang diperiksa",
-    bodyOf: ({ competitionTitle }) =>
-      `${competitionTitle} juga diklaim pihak lain. Staf akan memeriksa klaim Anda.`,
+    titleIn: (language) => repostWordsIn(language).claimDisputed.title,
+    bodyIn: ({ competitionTitle }, language) =>
+      repostWordsIn(language).claimDisputed.body(competitionTitle),
   },
   claimant_overturned: {
     audience: "claimant",
-    title: "Klaim lomba Anda dibatalkan",
-    bodyOf: ({ competitionTitle }) => `Staf memutuskan ${competitionTitle} milik pihak lain.`,
+    titleIn: (language) => repostWordsIn(language).claimOverturned.title,
+    bodyIn: ({ competitionTitle }, language) =>
+      repostWordsIn(language).claimOverturned.body(competitionTitle),
   },
+};
+
+export const wordRepostNotice = (
+  kind: RepostNoticeKind,
+  facts: NoticeFacts,
+  language: AppLanguage,
+) => {
+  const wording = WORDING_BY_KIND[kind];
+  return {
+    audience: wording.audience,
+    title: wording.titleIn(language),
+    body: wording.bodyIn(facts, language),
+  };
 };
 
 const logNoticeNotSent = (job: RepostNoticeJob, reason: string): void => {
@@ -103,7 +125,7 @@ export const processRepostNoticeJob = async (job: RepostNoticeJob): Promise<void
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, recipientUserId))
     .limit(1);
@@ -132,12 +154,12 @@ export const processRepostNoticeJob = async (job: RepostNoticeJob): Promise<void
     return;
   }
 
-  const wording = WORDING_BY_KIND[kind];
-  const body = wording.bodyOf({
+  const facts = {
     competitionTitle: competition.title,
     takenDownReason: competition.takenDownReason,
     note,
-  });
+  };
+  const { audience, title, body } = wordRepostNotice(kind, facts, user.language);
 
   // Dual-channel (DEC-0076): in-app row written FIRST, isolated and swallowed. The email block keeps
   // its rethrow-for-retry semantics so the row lands regardless of email outcome.
@@ -146,7 +168,7 @@ export const processRepostNoticeJob = async (job: RepostNoticeJob): Promise<void
     {
       userId: recipientUserId,
       type: NOTIFICATION_TYPES.repostNotice,
-      title: wording.title,
+      title,
       body,
     },
     { event: "repost.notice", jobId: job.id ?? undefined },
@@ -156,9 +178,10 @@ export const processRepostNoticeJob = async (job: RepostNoticeJob): Promise<void
     await sendRepostNoticeEmail({
       toEmail: user.email,
       recipientId: recipientUserId,
-      title: wording.title,
+      title,
       body,
-      audience: wording.audience,
+      audience,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

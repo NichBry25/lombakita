@@ -46,7 +46,7 @@ import {
 
 afterEach(() => vi.clearAllMocks());
 
-const USER_ROW = { email: "delivered@resend.dev" };
+const USER_ROW = { email: "delivered@resend.dev", language: "id" };
 const REPOST_LISTING_ROW = {
   title: "Lomba Esai",
   slug: "lomba-esai",

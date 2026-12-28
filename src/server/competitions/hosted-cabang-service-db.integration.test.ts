@@ -101,7 +101,11 @@ vi.mock("@/server/competitions/cabang-edit-notice-batch", () => batchSpies);
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   readObjectHead: async () => new Uint8Array([0xff, 0xd8, 0xff]),
-  headObject: vi.fn(async () => ({ sizeBytes: 2048, contentType: "image/jpeg" })),
+  headObject: vi.fn(async () => ({
+    sizeBytes: 2048,
+    contentType: "image/jpeg",
+    lastModified: new Date(),
+  })),
   deleteObject: vi.fn(async () => undefined),
 }));
 
@@ -2127,7 +2131,7 @@ describe.skipIf(skipWithoutDatabase)("the cabang save against rows the routes wr
         {
           paymentId: payment!.id,
           submittedByUserId: candidate.id,
-          r2Key: `payment-proofs/${fixture.competitionId}/${payment!.id}/bukti.jpg`,
+          r2Key: `payment-proofs/${fixture.competitionId}/${payment!.id}/${randomUUID()}`,
           originalFileName: "bukti.jpg",
         },
         tx,

@@ -2,10 +2,19 @@ import { Resend } from "resend";
 import { publicEnv } from "@/config/env";
 import { serverEnv } from "@/config/env.server";
 import { formatWib } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
+import { wordsIn } from "@/lib/language/words";
+import { EMAIL_WORDS } from "@/lib/language/words/email-words";
+import { INVITATION_EMAIL_WORDS } from "@/lib/language/words/invitation-email-words";
 import { logger } from "@/lib/logger";
 import { resolveEmailDelivery } from "@/server/email/delivery";
 import { escapeHtml } from "@/server/email/escape-html";
 import { throwEmailSendFailure } from "@/server/email/send-failure";
+import {
+  wordInvitationEmail,
+  type InvitationEmail,
+} from "@/server/institution-invitations/invitation-email";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/teams/team-email");
@@ -17,18 +26,87 @@ const resolveBaseUrl = (): string => {
 // Mirrors institution-invitations/invitation-email.ts. Acceptance is in-app
 // (session-id matched), so the email links to the inbox (targeted) or to the method-first signup
 // carrying ?invite=<rawToken> (claim). Direct /auth/login link avoids the DEC-0084 param-drop.
-const buildInboxUrl = (): string => new URL("/inbox", resolveBaseUrl()).toString();
+const buildInboxUrl = (language: AppLanguage): string =>
+  new URL(addressInLanguage(language, "/inbox"), resolveBaseUrl()).toString();
 
-const buildClaimSignupUrl = (rawToken: string): string => {
-  const url = new URL("/auth/login", resolveBaseUrl());
+const buildClaimSignupUrl = (rawToken: string, language: AppLanguage): string => {
+  const url = new URL(addressInLanguage(language, "/auth/login"), resolveBaseUrl());
   url.searchParams.set("invite", rawToken);
   return url.toString();
 };
 
 export type TeamInvitationEmailMode = "targeted" | "claim";
 
-const REGISTERED_TEAM_LINE =
-  "Tim ini sudah terdaftar. Jika Anda menerima undangan ini sebelum pendaftaran ditutup, Anda langsung terdaftar bersama tim.";
+const wordTeamInvitationEmail = (options: {
+  teamName: string;
+  competitionTitle: string;
+  inviterDisplayName: string | null;
+  expiresAt: Date;
+  joinsRegisteredTeam: boolean;
+  mode: TeamInvitationEmailMode;
+  actionUrl: string;
+  language: AppLanguage;
+}): InvitationEmail => {
+  const { actionUrl, language } = options;
+  const sharedWords = wordsIn(INVITATION_EMAIL_WORDS, language);
+  const words = sharedWords.team;
+  const otherLinkLead = wordsIn(EMAIL_WORDS, language).otherLinkLead;
+  const registrationClosesAt = formatWib(options.expiresAt, "longDateTime", language);
+  const expiryLine = words.expiryLine(registrationClosesAt);
+  const inviterLabel = options.inviterDisplayName ?? words.unnamedInviter;
+  const inviterLabelHtml = escapeHtml(inviterLabel);
+  const teamNameHtml = escapeHtml(options.teamName);
+  const competitionTitleHtml = escapeHtml(options.competitionTitle);
+  const isClaim = options.mode === "claim";
+  const ctaLabel = isClaim ? sharedWords.claimButton : sharedWords.inboxButton;
+  const leadLine = isClaim ? words.claimLead : words.inboxLead;
+  const invitedSentenceHtml = words.htmlInvitedSentence(
+    `<strong>${inviterLabelHtml}</strong>`,
+    `<strong>${competitionTitleHtml}</strong>`,
+  );
+  const teamLineHtml = words.teamLine(`<strong style="color: #5a6a1f;">${teamNameHtml}</strong>`);
+  const registeredTeamParagraph = `<p style="margin: 0 0 12px;">${words.registeredTeamLine}</p>`;
+
+  return {
+    subject: words.subject(options.teamName, options.competitionTitle),
+    text: [
+      ...words.textInvitedLines(inviterLabel, options.competitionTitle),
+      "",
+      words.teamLine(options.teamName),
+      ...(options.joinsRegisteredTeam ? ["", words.registeredTeamLine] : []),
+      "",
+      leadLine,
+      actionUrl,
+      "",
+      expiryLine,
+      "",
+      sharedWords.notExpectedLine,
+    ].join("\n"),
+    html: `
+      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #14453d;">
+        <h2 style="margin-bottom: 12px;">${words.heading}</h2>
+        <p style="margin: 0 0 12px;">
+          ${invitedSentenceHtml}
+        </p>
+        <p style="margin: 0 0 12px;">
+          ${teamLineHtml}
+        </p>
+        ${options.joinsRegisteredTeam ? registeredTeamParagraph : ""}
+        <p style="margin: 0 0 16px;">${leadLine}</p>
+        <p style="margin: 0 0 16px;">
+          <a href="${actionUrl}" style="background: #c6491b; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 8px; display: inline-block;">
+            ${ctaLabel}
+          </a>
+        </p>
+        <p style="margin: 0 0 10px;">${otherLinkLead}</p>
+        <p style="word-break: break-all; margin: 0 0 12px;">
+          <a href="${actionUrl}">${actionUrl}</a>
+        </p>
+        <p style="margin: 0; color: #3d5c56;">${expiryLine}</p>
+      </div>
+    `,
+  };
+};
 
 export const sendTeamInvitationEmail = async (options: {
   toEmail: string;
@@ -41,77 +119,47 @@ export const sendTeamInvitationEmail = async (options: {
   mode: TeamInvitationEmailMode;
   // Required for `claim` mode (the signup link); ignored for `targeted`.
   rawToken?: string;
+  // Null when no account is known for the address.
+  language: AppLanguage | null;
 }): Promise<void> => {
   if (options.mode === "claim" && !options.rawToken) {
     throw new Error("claim-mode team invitation email requires a rawToken");
   }
 
-  const expiryLine = `Undangan ini berlaku hingga pendaftaran ditutup pada ${formatWib(options.expiresAt, "longDateTime")} WIB.`;
-  const inviterLabel = options.inviterDisplayName ?? "Kapten tim";
-  const inviterLabelHtml = escapeHtml(inviterLabel);
-  const teamNameHtml = escapeHtml(options.teamName);
-  const competitionTitleHtml = escapeHtml(options.competitionTitle);
+  const actionUrlIn = (language: AppLanguage): string =>
+    options.mode === "claim"
+      ? buildClaimSignupUrl(options.rawToken as string, language)
+      : buildInboxUrl(language);
 
-  const isClaim = options.mode === "claim";
-  const actionUrl = isClaim ? buildClaimSignupUrl(options.rawToken as string) : buildInboxUrl();
-  const ctaLabel = isClaim ? "Daftar untuk menerima" : "Buka kotak masuk";
-  const leadLine = isClaim
-    ? "Buat akun Lombakita dengan email ini untuk menerima atau menolak undangan."
-    : "Buka kotak masuk Anda di Lombakita untuk menerima atau menolak undangan.";
-
+  // Delivery takes one address: for an email in both languages, that of the Indonesian block.
   const delivery = resolveEmailDelivery({
     kind: "team_invitation",
     to: options.toEmail,
-    actionUrl,
+    actionUrl: actionUrlIn(options.language ?? "id"),
   });
 
   if (!delivery) {
     return;
   }
 
+  const message = wordInvitationEmail(options.language, (language) =>
+    wordTeamInvitationEmail({
+      teamName: options.teamName,
+      competitionTitle: options.competitionTitle,
+      inviterDisplayName: options.inviterDisplayName,
+      expiresAt: options.expiresAt,
+      joinsRegisteredTeam: options.joinsRegisteredTeam,
+      mode: options.mode,
+      actionUrl: actionUrlIn(language),
+      language,
+    }),
+  );
   const resend = new Resend(delivery.apiKey);
 
   const { error } = await resend.emails.send({
     from: delivery.from,
     to: options.toEmail,
-    subject: `Undangan tim: ${options.teamName} untuk ${options.competitionTitle}`,
-    text: [
-      `${inviterLabel} mengundang Anda untuk bergabung dengan sebuah tim`,
-      `pada lomba ${options.competitionTitle} di Lombakita.`,
-      "",
-      `tim: ${options.teamName}`,
-      ...(options.joinsRegisteredTeam ? ["", REGISTERED_TEAM_LINE] : []),
-      "",
-      leadLine,
-      actionUrl,
-      "",
-      expiryLine,
-      "",
-      "Jika Anda tidak merasa diundang, abaikan email ini.",
-    ].join("\n"),
-    html: `
-      <div style="font-family: Arial, sans-serif; max-width: 560px; margin: 0 auto; color: #14453d;">
-        <h2 style="margin-bottom: 12px;">Undangan tim Lombakita</h2>
-        <p style="margin: 0 0 12px;">
-          <strong>${inviterLabelHtml}</strong> mengundang Anda untuk bergabung dengan sebuah tim pada lomba <strong>${competitionTitleHtml}</strong>.
-        </p>
-        <p style="margin: 0 0 12px;">
-          tim: <strong style="color: #5a6a1f;">${teamNameHtml}</strong>
-        </p>
-        ${options.joinsRegisteredTeam ? `<p style="margin: 0 0 12px;">${REGISTERED_TEAM_LINE}</p>` : ""}
-        <p style="margin: 0 0 16px;">${leadLine}</p>
-        <p style="margin: 0 0 16px;">
-          <a href="${actionUrl}" style="background: #c6491b; color: #ffffff; text-decoration: none; padding: 10px 16px; border-radius: 8px; display: inline-block;">
-            ${ctaLabel}
-          </a>
-        </p>
-        <p style="margin: 0 0 10px;">Atau gunakan tautan ini:</p>
-        <p style="word-break: break-all; margin: 0 0 12px;">
-          <a href="${actionUrl}">${actionUrl}</a>
-        </p>
-        <p style="margin: 0; color: #3d5c56;">${expiryLine}</p>
-      </div>
-    `,
+    ...message,
   });
 
   if (error) {

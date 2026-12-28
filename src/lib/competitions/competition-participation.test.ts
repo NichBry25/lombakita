@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_NOTICE_WORDS } from "@/lib/language/words/competition-notice-words";
 import {
   canCancelCompetitionForInsufficientParticipation,
   canConfirmCompetitionWillProceed,
   deriveCompetitionParticipationState,
-  FRAUD_CANCELLATION_MONEY_NOTICE,
-  fraudCancellationNoticeOpening,
   getCompetitionCancellationReasonLabel,
   getCompetitionParticipationStateLabel,
   isParticipantCancellationClosedByRegistrationClose,
@@ -169,10 +169,11 @@ it("names Lombakita on a fraud cancellation", () => {
   expect(getCompetitionCancellationReasonLabel("fraud")).toBe(
     "Dibatalkan oleh Lombakita karena melanggar pedoman lomba.",
   );
-  expect(fraudCancellationNoticeOpening("Lomba Esai Nasional 2027")).toBe(
+  const notice = wordsIn(COMPETITION_NOTICE_WORDS, "id").canceled;
+  expect(notice.byLombakita("Lomba Esai Nasional 2027")).toBe(
     '"Lomba Esai Nasional 2027" dibatalkan oleh Lombakita karena melanggar pedoman lomba.',
   );
-  expect(FRAUD_CANCELLATION_MONEY_NOTICE).toBe(
+  expect(notice.payerOfFraudCancel).toBe(
     "Uang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.",
   );
 });

@@ -72,7 +72,7 @@ function makeDb(queue: unknown[][]) {
   };
 }
 
-const USER_ROW = { email: "user@test.com", displayName: "Andi" };
+const USER_ROW = { email: "user@test.com", language: "id", displayName: "Andi" };
 const COMP_ROW = { title: "Hackathon 2026" };
 const CANCELLED_COMP_ROW = {
   ...COMP_ROW,
@@ -155,8 +155,8 @@ describe("competition-edited fan-out", () => {
 
   it("writes one notification per confirmed recipient", async () => {
     const recipients = [
-      { userId: "u_1", email: "a@test.com" },
-      { userId: "u_2", email: "b@test.com" },
+      { userId: "u_1", email: "a@test.com", language: "id" },
+      { userId: "u_2", email: "b@test.com", language: "id" },
     ];
     mockGetDb.mockReturnValue(makeDb([[COMP_ROW], recipients]));
     mockSendCompetitionEditedEmail.mockResolvedValue(undefined);
@@ -182,7 +182,9 @@ describe("competition-edited fan-out", () => {
   });
 
   it("summarizes the changed fields into a broad category in the notification body", async () => {
-    mockGetDb.mockReturnValue(makeDb([[COMP_ROW], [{ userId: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(
+      makeDb([[COMP_ROW], [{ userId: "u_1", email: "a@test.com", language: "id" }]]),
+    );
     mockSendCompetitionEditedEmail.mockResolvedValue(undefined);
     mockWriteNotification.mockResolvedValue(undefined);
 
@@ -197,12 +199,14 @@ describe("competition-edited fan-out", () => {
       expect.stringContaining("jadwal"),
     );
     expect(mockSendCompetitionEditedEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ changeCategories: ["jadwal"] }),
+      expect.objectContaining({ changeCategories: ["jadwal"], language: "id" }),
     );
   });
 
   it("does not rethrow when the notification write fails but the email succeeds", async () => {
-    mockGetDb.mockReturnValue(makeDb([[COMP_ROW], [{ userId: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(
+      makeDb([[COMP_ROW], [{ userId: "u_1", email: "a@test.com", language: "id" }]]),
+    );
     mockWriteNotification.mockRejectedValue(new Error("notifications table gone"));
     mockSendCompetitionEditedEmail.mockResolvedValue(undefined);
 
@@ -231,8 +235,8 @@ describe("competition-cancelled fan-out", () => {
 
   it("writes one notification per institution-cancelled recipient", async () => {
     const recipients = [
-      { userId: "u_1", registrationId: "reg_c1", email: "a@test.com" },
-      { userId: "u_2", registrationId: "reg_c2", email: "b@test.com" },
+      { userId: "u_1", registrationId: "reg_c1", email: "a@test.com", language: "id" },
+      { userId: "u_2", registrationId: "reg_c2", email: "b@test.com", language: "id" },
     ];
     mockGetDb.mockReturnValue(makeDb([[COMP_ROW], recipients]));
     mockSendCompetitionCancelledEmail.mockResolvedValue(undefined);
@@ -252,7 +256,9 @@ describe("competition-cancelled fan-out", () => {
   });
 
   it("does not rethrow when the notification write fails but the email succeeds", async () => {
-    mockGetDb.mockReturnValue(makeDb([[COMP_ROW], [{ userId: "u_1", email: "a@test.com" }]]));
+    mockGetDb.mockReturnValue(
+      makeDb([[COMP_ROW], [{ userId: "u_1", email: "a@test.com", language: "id" }]]),
+    );
     mockWriteNotification.mockRejectedValue(new Error("notifications table gone"));
     mockSendCompetitionCancelledEmail.mockResolvedValue(undefined);
 
@@ -264,7 +270,7 @@ describe("competition-cancelled fan-out", () => {
     mockGetDb.mockReturnValue(
       makeDb([
         [CANCELLED_COMP_ROW],
-        [{ userId: "u_1", registrationId: "reg_c1", email: "a@test.com" }],
+        [{ userId: "u_1", registrationId: "reg_c1", email: "a@test.com", language: "id" }],
       ]),
     );
     mockSendCompetitionCancelledEmail.mockResolvedValue(undefined);
@@ -283,6 +289,7 @@ describe("competition-cancelled fan-out", () => {
     expect(mockSendCompetitionCancelledEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         cancellationReason: "Minimum peserta tidak tercapai.",
+        language: "id",
         publicCompetition: {
           institutionSlug: "kampus",
           competitionSlug: "hackathon-2026",
@@ -300,8 +307,8 @@ describe("result-published dual-write isolation", () => {
 
   const RESULT_ROW = { id: "res_1" };
   const recipients = [
-    { userId: "u_1", email: "a@test.com", displayName: "A" },
-    { userId: "u_2", email: "b@test.com", displayName: "B" },
+    { userId: "u_1", email: "a@test.com", language: "id", displayName: "A" },
+    { userId: "u_2", email: "b@test.com", language: "id", displayName: "B" },
   ];
 
   it("writes one notification per recipient and does NOT rethrow when the notification write fails but emails succeed", async () => {

@@ -49,7 +49,7 @@ export const processTeamCaptainOfferAnsweredJob = async (
   }
 
   const [captain] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, offer.fromUserId))
     .limit(1);
@@ -75,6 +75,7 @@ export const processTeamCaptainOfferAnsweredJob = async (
     answer: job.data.answer,
     memberName: member.name,
     teamName: offer.teamName,
+    language: captain.language,
   });
 
   await writeInboxNotificationSafely(
@@ -94,6 +95,7 @@ export const processTeamCaptainOfferAnsweredJob = async (
       toEmail: captain.email,
       recipientId: offer.fromUserId,
       notice,
+      language: captain.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

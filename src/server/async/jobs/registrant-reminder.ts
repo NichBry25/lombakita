@@ -13,6 +13,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
+import { APP_LANGUAGES, type AppLanguage } from "@/lib/language/app-languages";
 import { ASYNC_JOB_NAMES, type RegistrantReminderPayload } from "@/server/async/contracts";
 import { hasInboxNoticeSince } from "@/server/notifications/inbox-duplicate-check";
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
@@ -46,6 +47,7 @@ export const processRegistrantReminderJob = async (job: RegistrantReminderJob): 
   const [recipient] = await db
     .select({
       email: users.email,
+      language: users.language,
       competitionTitle: competitions.title,
       competitionSlug: competitions.slug,
       institutionSlug: institutions.slug,
@@ -81,21 +83,25 @@ export const processRegistrantReminderJob = async (job: RegistrantReminderJob): 
     return;
   }
 
-  const title = registrantReminderTitle(reminderKind);
-  const body = registrantReminderBody({
-    competitionTitle: recipient.competitionTitle,
-    cabangTitle: recipient.cabangCount >= 2 ? recipient.cabangTitle : null,
-    dueFor,
-    hasTime: reminderKind === "event_start_one_day" ? true : recipient.hasTime === true,
+  const wordNotice = (language: AppLanguage) => ({
+    title: registrantReminderTitle(reminderKind, language),
+    body: registrantReminderBody({
+      competitionTitle: recipient.competitionTitle,
+      cabangTitle: recipient.cabangCount >= 2 ? recipient.cabangTitle : null,
+      dueFor,
+      hasTime: reminderKind === "event_start_one_day" ? true : recipient.hasTime === true,
+      language,
+    }),
   });
 
   const alreadyNotified = await hasInboxNoticeSince(db, {
     userId,
     type: NOTIFICATION_TYPES.registrantReminder,
-    title,
-    body,
+    texts: APP_LANGUAGES.map(wordNotice),
     since,
   });
+
+  const { title, body } = wordNotice(recipient.language);
 
   if (!alreadyNotified) {
     await writeInboxNotificationSafely(
@@ -109,10 +115,15 @@ export const processRegistrantReminderJob = async (job: RegistrantReminderJob): 
     await sendRegistrantReminderEmail({
       toEmail: recipient.email,
       recipientId: userId,
-      subject: registrantReminderSubject(reminderKind, recipient.competitionTitle),
+      subject: registrantReminderSubject(
+        reminderKind,
+        recipient.competitionTitle,
+        recipient.language,
+      ),
       body,
       institutionSlug: recipient.institutionSlug,
       competitionSlug: recipient.competitionSlug,
+      language: recipient.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

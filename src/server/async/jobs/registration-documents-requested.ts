@@ -8,6 +8,8 @@ import { getDb } from "@/server/db/client";
 import { users } from "@/server/db/schema";
 import { formatWib } from "@/lib/dates/date-format";
 import { logger } from "@/lib/logger";
+import { wordsIn } from "@/lib/language/words";
+import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import {
   ASYNC_JOB_NAMES,
   type RegistrationDocumentsRequestedPayload,
@@ -33,7 +35,7 @@ export const processRegistrationDocumentsRequestedJob = async (
   const db = getDb();
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, userId))
     .limit(1);
@@ -49,7 +51,8 @@ export const processRegistrationDocumentsRequestedJob = async (
     return;
   }
 
-  const dueLabel = formatWib(dueAtIso, "longDateTime");
+  const words = wordsIn(REGISTRATION_NOTICE_WORDS, user.language).inbox.documentRequest;
+  const dueLabel = formatWib(dueAtIso, "longDateTime", user.language);
   const titleList = titles.map((title) => `"${title}"`).join(", ");
 
   await writeRegistrationLinkedInboxNotificationSafely(
@@ -57,8 +60,13 @@ export const processRegistrationDocumentsRequestedJob = async (
     {
       userId,
       type: NOTIFICATION_TYPES.registrationDocumentsRequested,
-      title: `Dokumen diminta untuk ${competitionTitle}`,
-      body: `${institutionName} meminta dokumen berikut: ${titleList}. Batas unggah: ${dueLabel}.`,
+      title: words.title(competitionTitle, titles.length),
+      body: words.listBody({
+        institutionName,
+        titleList,
+        documentCount: titles.length,
+        due: dueLabel,
+      }),
       registrationLink: { kind: "same_cabang_as_registration", registrationId },
     },
     { event: "registration.documents_requested", jobId: job.id ?? undefined },
@@ -72,6 +80,7 @@ export const processRegistrationDocumentsRequestedJob = async (
       institutionName,
       titles,
       dueAtIso,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

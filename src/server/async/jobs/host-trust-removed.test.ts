@@ -20,7 +20,7 @@ vi.mock("@/server/notifications/notification-email", () => ({
 import { makeSequencedSelect } from "@/server/testing/operator-writer-stubs";
 import { processHostTrustRemovedJob, type HostTrustRemovedJob } from "./host-trust-removed";
 
-const USER_ROW = { email: "host@seed.lombakita.local" };
+const USER_ROW = { email: "host@seed.lombakita.local", language: "id" };
 
 const REASON = "Kontak palsu di beberapa lomba.";
 const REMOVED_TITLE = "Status tepercaya Anda dicabut";
@@ -51,6 +51,7 @@ describe("processHostTrustRemovedJob", () => {
       recipientId: "u_1",
       title: REMOVED_TITLE,
       body: REMOVED_BODY,
+      language: "id",
     });
   });
 

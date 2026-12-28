@@ -1,22 +1,22 @@
-// Wording of the organizer's activity notice (Bahasa Indonesia). Pure module — no DB or
-// server-only imports — so the worker and unit tests can import it directly.
+// Wording of the organizer's activity notice. Pure module (no DB or server-only imports), so the
+// worker and unit tests can import it directly.
 
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { wordsIn } from "@/lib/language/words";
+import { INSTITUTION_NOTICE_WORDS } from "@/lib/language/words/institution-notice-words";
 import type { OrganizerActivityKind } from "@/server/async/contracts";
-
-const NOUN_BY_ACTIVITY_KIND: Record<OrganizerActivityKind, string> = {
-  registration: "pendaftar baru",
-  document: "dokumen baru",
-  submission: "karya baru",
-};
 
 export const organizerActivityTitle = (
   label: string,
   activityKind: OrganizerActivityKind,
   count: number,
+  language: AppLanguage,
 ): string => {
-  return `${label}: ${count} ${NOUN_BY_ACTIVITY_KIND[activityKind]}`;
+  const words = wordsIn(INSTITUTION_NOTICE_WORDS, language).organizerActivity;
+  const countedItems = words.newItems[activityKind](count);
+  return `${label}: ${countedItems}`;
 };
 
-export const organizerActivityBody = (competitionTitle: string): string => {
-  return `"${competitionTitle}". Buka halaman peserta untuk melihatnya.`;
+export const organizerActivityBody = (competitionTitle: string, language: AppLanguage): string => {
+  return wordsIn(INSTITUTION_NOTICE_WORDS, language).organizerActivity.body(competitionTitle);
 };
