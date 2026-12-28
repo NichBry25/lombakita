@@ -40,8 +40,7 @@ const cabangFixture = (
   title: "Cabang Esai",
   description: null,
   registrationUrl: null,
-  guidebookUrl: null,
-  guidebookFile: null,
+  registrationInstructions: null,
   prizes: [],
   ...overrides,
 });
@@ -65,6 +64,7 @@ const contactRequest = (overrides: Partial<TakedownQueueRequest> = {}): Takedown
         }),
         cabangFixture({ id: "category_2", title: "Cabang Poster" }),
       ],
+      guidebooks: [{ name: "Panduan esai", url: "https://lomba.test/panduan", file: null }],
     },
     ...overrides,
   });
@@ -178,7 +178,7 @@ const CONTROLS: Record<
     primary: { en: "Delete contact", id: "Hapus kontak" },
     title: "Delete this contact?",
     sentence:
-      "Only the requested contact is deleted. You can correct the images, descriptions, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, guidebooks or prizes.",
+      "Only the requested contact is deleted. You can correct the images, descriptions, how to register, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, how to register, guidebooks or prizes.",
     done: "Contact deleted.",
     fallback: {
       en: "Could not delete the contact. Try again.",
@@ -407,7 +407,7 @@ describe("the actions of the takedown queue on an English page", () => {
 
     expect(within(dialog).getByRole("img", { name: "Image 1" })).toBeTruthy();
     expect(within(dialog).getByRole("checkbox", { name: "Delete image 1" })).toBeTruthy();
-    expect(within(dialog).getByLabelText("Guidebook link: Cabang Esai")).toBeTruthy();
+    expect(within(dialog).getByRole("checkbox", { name: "Delete link Panduan esai" })).toBeTruthy();
     expect(within(dialog).queryByLabelText("Registration link: Cabang Esai")).toBeNull();
     expect(within(dialog).getByLabelText("Prize name 1: Cabang Esai")).toBeTruthy();
     expect(within(dialog).getByLabelText("Branch description: Cabang Poster")).toBeTruthy();
@@ -423,6 +423,7 @@ describe("the actions of the takedown queue on an English page", () => {
           repostContent: {
             images: [],
             categories: [cabangFixture()],
+            guidebooks: [],
           },
         }),
       ],

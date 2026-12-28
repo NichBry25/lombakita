@@ -26,7 +26,7 @@ export type OldGuidebookHolder = {
 };
 
 const SENTENCES = REPOST_VALUE_WORDS.id;
-const UNNAMED_GUIDEBOOK = "Buku panduan";
+export const UNNAMED_GUIDEBOOK = "Buku panduan";
 const MAX_FILE_ID_LENGTH = 200;
 
 const guidebookRef = (
@@ -40,8 +40,11 @@ const guidebookRef = (
 const targetFieldOf = ({ url }: Pick<RepostGuidebookInput, "url">): "url" | "fileId" =>
   url === null ? "fileId" : "url";
 
-// Two links with the same key are the same guidebook.
-const identityOf = ({ url, fileId }: Pick<RepostGuidebookInput, "url" | "fileId">): string =>
+/** The value two entries share when they are the same guidebook: the same file, or the same link key. */
+export const guidebookIdentityOf = ({
+  url,
+  fileId,
+}: Pick<RepostGuidebookInput, "url" | "fileId">): string =>
   url === null ? `file:${fileId}` : `link:${repostLinkKey(url) ?? url}`;
 
 const readGuidebook = (raw: unknown, position: number): RepostGuidebookInput => {
@@ -62,7 +65,7 @@ const readGuidebook = (raw: unknown, position: number): RepostGuidebookInput => 
 const assertNoRepeatedGuidebook = (guidebooks: readonly RepostGuidebookInput[]): void => {
   const seen = new Set<string>();
   guidebooks.forEach((guidebook, position) => {
-    const identity = identityOf(guidebook);
+    const identity = guidebookIdentityOf(guidebook);
     if (seen.has(identity)) {
       const field = guidebookFieldKey(position, targetFieldOf(guidebook));
       throw invalidRepostValue(field, SENTENCES.fixed.guidebook_repeated, {
@@ -131,7 +134,7 @@ const oldGuidebooksOfCabang = (
     const link = guidebookUrl === null ? [] : [{ url: guidebookUrl, fileId: null }];
     const file = guidebookFileId === null ? [] : [{ url: null, fileId: guidebookFileId }];
     for (const value of [...link, ...file]) {
-      const identity = identityOf(value);
+      const identity = guidebookIdentityOf(value);
       const found = byIdentity.get(identity);
       if (found) found.holders.push(position);
       else byIdentity.set(identity, { ...value, holders: [position] });
@@ -149,7 +152,7 @@ export const withOldGuidebooks = (
   cabang: readonly OldGuidebookHolder[],
   rowUrl: string | null,
 ): RepostGuidebookInput[] => {
-  const listedIdentities = new Set(listed.map(identityOf));
+  const listedIdentities = new Set(listed.map(guidebookIdentityOf));
   const unlisted = [...oldGuidebooksOfCabang(cabang)]
     .filter(([identity]) => !listedIdentities.has(identity))
     .map(([, { url, fileId, holders }]) => ({
@@ -158,7 +161,8 @@ export const withOldGuidebooks = (
       fileId,
     }));
   const rowGuidebook = { name: UNNAMED_GUIDEBOOK, url: rowUrl, fileId: null };
-  const addsRowGuidebook = rowUrl !== null && !listedIdentities.has(identityOf(rowGuidebook));
+  const addsRowGuidebook =
+    rowUrl !== null && !listedIdentities.has(guidebookIdentityOf(rowGuidebook));
   return [...listed, ...unlisted, ...(addsRowGuidebook ? [rowGuidebook] : [])];
 };
 

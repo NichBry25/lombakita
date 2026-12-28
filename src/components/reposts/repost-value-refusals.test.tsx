@@ -532,6 +532,12 @@ const ROWS: Row[] = [
     english: "The same guidebook cannot be listed twice.",
   },
   {
+    reason: "guidebook_entry_not_found",
+    field: "guidebooks",
+    indonesian: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
+    english: "The guidebook was not found on this repost. Reload the page, then try again.",
+  },
+  {
     reason: "too_many_guidebooks",
     field: "guidebooks",
     limit: 10,

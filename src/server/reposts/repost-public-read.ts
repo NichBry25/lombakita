@@ -156,8 +156,8 @@ export type RepostTakedownContactView = Pick<RepostContactView, "id" | "name" | 
 /**
  * What the page of a published repost shows a visitor who is not signed in. It holds no link that
  * leaves for the organiser, no phone number, no description, no text on how to register, no
- * guidebook and no poster address, so a page built from it cannot show one. It does hold the Hadiah rows, in which the repost save refuses a link or
- * a phone number.
+ * guidebook and no poster address, so a page built from it cannot show one. It does hold the
+ * Hadiah rows, in which the repost save refuses a link or a phone number.
  */
 export type PublicRepostTeaser = {
   organizerLine: string;

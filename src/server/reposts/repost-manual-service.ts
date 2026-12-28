@@ -21,7 +21,11 @@ import {
 import { isPublishTrustSatisfied } from "@/server/host-trust/publish-trust";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
-import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
+import {
+  loadRepostCategories,
+  removeRegistrationContacts,
+} from "@/server/reposts/repost-category-store";
 import { RepostError, invalidRepostValue, withRefusalReason } from "@/server/reposts/repost-error";
 import { buildRepostPatch, type RepostInput, type RepostRow } from "@/server/reposts/repost-fields";
 import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
@@ -30,6 +34,8 @@ import {
   listGuidebookFilesOfRepost,
   removeEveryGuidebookFile,
 } from "@/server/reposts/repost-guidebook-store";
+import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import { isPersonLink } from "@/server/reposts/repost-person-link";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   areSourceFieldsLockedByClaim,
@@ -59,6 +65,7 @@ import {
   isSlugCollision,
   loadRepostContacts,
   publishRepostDraft,
+  withStoredInstructionsKept,
   writeRepostInput,
   type RepostEditDetail,
 } from "@/server/reposts/repost-write-steps";
@@ -248,27 +255,69 @@ const sameJson = (left: unknown, right: unknown): boolean =>
 const CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL = [
   { value: "description", lockedName: "categoryDescriptions" },
   { value: "prizes", lockedName: "categoryPrizes" },
-  { value: "guidebookUrl", lockedName: "categoryGuidebookUrls" },
-  { value: "guidebookFileId", lockedName: "categoryGuidebookFiles" },
+  { value: "registrationInstructions", lockedName: "categoryRegistrationInstructions" },
 ] as const;
 
-const findCabangValuesChangedBySave = async (
+type CabangAroundSave = { before: RepostCabangInput[]; after: RepostCabangInput[] };
+
+// The cabang as stored and as the save would leave them, each with every value of its own. A save
+// that sends no cabang changes none, so it reads as two empty lists.
+const viewCabangAroundSave = async (
   tx: TransactionClient,
   repost: RepostRow,
   input: RepostInput,
-): Promise<string[]> => {
-  if (input.categories === undefined) return [];
+): Promise<CabangAroundSave> => {
+  if (input.categories === undefined) return { before: [], after: [] };
   const stored = await loadRepostCategories(tx, repost.id);
   const before = viewRepostCabang(repost, stored);
+  const sent = withStoredInstructionsKept(input, stored).categories ?? [];
   // The save leaves the values on the cabang it sends, so those are read as sent.
   const rowLeftBySave = { ...repost, cabangFieldsMovedAt: new Date() };
-  const after = viewRepostCabang(rowLeftBySave, input.categories);
-  const changed = CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL.filter(({ value }) => {
-    const valuesBefore = before.map((cabang) => cabang[value] ?? null);
-    const valuesAfter = after.map((cabang) => cabang[value] ?? null);
-    return !sameJson(valuesBefore, valuesAfter);
+  const after = viewRepostCabang(rowLeftBySave, sent);
+  return { before, after };
+};
+
+const isCabangValueChanged = (
+  { before, after }: CabangAroundSave,
+  value: keyof RepostCabangInput,
+): boolean => {
+  const valuesBefore = before.map((cabang) => cabang[value] ?? null);
+  const valuesAfter = after.map((cabang) => cabang[value] ?? null);
+  return !sameJson(valuesBefore, valuesAfter);
+};
+
+// The poster keeps a chat or profile link a cabang already holds and adds no other.
+const addsPersonLink = ({ before, after }: CabangAroundSave): boolean => {
+  const heldKeys = new Set(before.map((cabang) => repostLinkKey(cabang.registrationUrl ?? "")));
+  return after.some(({ registrationUrl }) => {
+    if (!registrationUrl || !isPersonLink(registrationUrl)) return false;
+    return !heldKeys.has(repostLinkKey(registrationUrl));
   });
-  return changed.map(({ lockedName }) => lockedName);
+};
+
+const findCabangValuesChangedBySave = (cabang: CabangAroundSave): string[] => {
+  const changed = CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL.filter(({ value }) =>
+    isCabangValueChanged(cabang, value),
+  );
+  const lockedNames: string[] = changed.map(({ lockedName }) => lockedName);
+  if (addsPersonLink(cabang)) lockedNames.push("categoryRegistrationUrls");
+  return lockedNames;
+};
+
+const isGuidebookChangedBySave = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  input: RepostInput,
+  cabang: CabangAroundSave,
+): Promise<boolean> => {
+  if (input.guidebooks !== undefined) {
+    const stored = await loadRepostGuidebooks(tx, repost.id);
+    return !sameJson(stored, input.guidebooks);
+  }
+  // A save without the list still writes the guidebook values its cabang send.
+  return (
+    isCabangValueChanged(cabang, "guidebookUrl") || isCabangValueChanged(cabang, "guidebookFileId")
+  );
 };
 
 // The fields of a save that differ from what is stored among those staff alone may change once they
@@ -283,8 +332,11 @@ const findFieldsChangedAgainstContactRemoval = async (
     const storedContacts = await loadRepostContacts(tx, repost.id);
     if (!sameJson(storedContacts, input.contacts)) changed.push("contacts");
   }
-  const changedCabangValues = await findCabangValuesChangedBySave(tx, repost, input);
-  return [...changed, ...changedCabangValues];
+  const cabang = await viewCabangAroundSave(tx, repost, input);
+  const changedCabangValues = findCabangValuesChangedBySave(cabang);
+  const changesGuidebooks = await isGuidebookChangedBySave(tx, repost, input, cabang);
+  const changedGuidebooks = changesGuidebooks ? ["guidebooks"] : [];
+  return [...changed, ...changedCabangValues, ...changedGuidebooks];
 };
 
 const assertSaveKeepsWhatStaffRemoved = async (
@@ -469,8 +521,9 @@ const closeEveryOpenRequestAnsweredByTakedown = async (
 };
 
 /**
- * Takes a published, unclaimed repost down as its poster and deletes the contacts it listed and its
- * guidebook files. The caller asks for the search update after this returns.
+ * Takes a published, unclaimed repost down as its poster and deletes the contacts it listed, its
+ * guidebook files, texts on how to register and person links. The caller asks for the search update
+ * after this returns.
  */
 export const takedownManualRepost = async (
   poster: RepostEditor,
@@ -516,6 +569,7 @@ export const takedownManualRepost = async (
 
       await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
       const removedFiles = await removeEveryGuidebookFile(tx, [repost.id]);
+      await removeRegistrationContacts(tx, [repost.id]);
       await closeEveryOpenRequestAnsweredByTakedown(tx, repost.id, poster.userId, now);
       await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.takenDown, { kind });
       return { taken, removedFiles };
@@ -526,7 +580,10 @@ export const takedownManualRepost = async (
   return outcome.taken;
 };
 
-/** Deletes a draft and its guidebook files. A published repost is taken down and never deleted. */
+/**
+ * Deletes a draft, its guidebook files, texts on how to register and person links. A published
+ * repost is taken down and never deleted.
+ */
 export const deleteManualRepostDraft = async (
   poster: RepostEditor,
   competitionId: string,
@@ -549,6 +606,7 @@ export const deleteManualRepostDraft = async (
         .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")));
       await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
       const removed = await removeEveryGuidebookFile(tx, [repost.id]);
+      await removeRegistrationContacts(tx, [repost.id]);
       await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.draftDeleted);
       return removed;
     },

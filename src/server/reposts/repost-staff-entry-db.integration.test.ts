@@ -663,6 +663,36 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
     });
   });
 
+  it("empties how to register and the chat link of an unnamed draft it deletes", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      // The route is called as it is, because postDraft gives every draft a Judul.
+      const cabangWithContacts = completeCabang({
+        registrationUrl: "https://wa.me/6281200000006",
+        registrationInstructions: "Kirim email ke panitia.",
+      });
+      const unnamed = await reply(
+        await createRoute(jsonRequest("POST", { categories: [cabangWithContacts] })),
+      );
+      const competitionId = unnamed.body.repost.id as string;
+      // Planted directly: no route sets when a row last changed.
+      await tx
+        .update(schema.competitions)
+        .set({ updatedAt: new Date(Date.now() - 2 * DAY_MS) })
+        .where(eq(schema.competitions.id, competitionId));
+
+      await purgeAbandonedUnnamedRepostDrafts(tx, new Date());
+
+      expect((await rowOf(tx, competitionId)).deletedAt).not.toBeNull();
+      const [cabang] = await categoryRowsOf(tx, competitionId);
+      expect(cabang).toMatchObject({
+        registrationUrl: null,
+        registrationUrlKey: null,
+        registrationInstructions: null,
+      });
+    });
+  });
+
   it("saves a draft with only a Judul, in the house workspace, as the staff member", async () => {
     await inRollback(async (tx) => {
       const staffId = await stageStaff(tx);
@@ -1275,7 +1305,7 @@ describe.skipIf(skipWithoutDatabase)("publishing a staff repost (real database)"
 // ── Duplicate links ──────────────────────────────────────────────────────────────────────────
 
 describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)", () => {
-  it("refuses a draft save of a post link another live repost holds, without the address of that listing", async () => {
+  it("refuses a draft save of a post link another live repost holds, with the address of that listing", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const suffix = freshPart();
@@ -1292,7 +1322,9 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_link_exists");
       expect(refused.body.error.message).toBe("Lomba ini sudah ada di Lombakita.");
-      expect(refused.body.error.details.listingPath).toBeUndefined();
+      expect(refused.body.error.details.listingPath).toBe(
+        `/competitions/info-lomba/${(await rowOf(tx, firstId)).slug}`,
+      );
       expect((await rowOf(tx, secondId)).originalPostUrl).toBeNull();
     });
   });
@@ -1301,7 +1333,7 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
     ["a reader listing", "instagram_worker"],
     ["a listing a person made", null],
   ] as const)(
-    "the refusal names no listing when only the post address of %s matched",
+    "the refusal names the listing to staff when only the post address of %s matched",
     async (_listing, plantedOrigin) => {
       await inRollback(async (tx) => {
         await stageStaff(tx);
@@ -1333,9 +1365,9 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
         expect(byPostAddress.status).toBe(409);
         expect(byPostAddress.body.error.code).toBe("repost_link_exists");
         expect(byPostAddress.body.error.message).toBe("Lomba ini sudah ada di Lombakita.");
-        expect(byPostAddress.body.error.details.listingPath).toBeUndefined();
         const listing = await rowOf(tx, listingId);
         const listingPath = `/competitions/info-lomba/${listing.slug}`;
+        expect(byPostAddress.body.error.details.listingPath).toBe(listingPath);
         expect(bySignUpLink.body.error.details.listingPath).toBe(listingPath);
         expect(byBoth.body.error.details.listingPath).toBe(listingPath);
       });
@@ -1424,7 +1456,7 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
       await stageStaff(tx);
       const suffix = freshPart();
       const heldKey = `lomba.example/daftar/${suffix}`;
-      await plantPublishedRepost(tx, {
+      const listingId = await plantPublishedRepost(tx, {
         originalKey: heldKey,
         registrationKey: `lomba.example/lain/${suffix}`,
       });
@@ -1441,7 +1473,9 @@ describe.skipIf(skipWithoutDatabase)("one live repost per link (real database)",
 
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_link_exists");
-      expect(refused.body.error.details.listingPath).toBeUndefined();
+      expect(refused.body.error.details.listingPath).toBe(
+        `/competitions/info-lomba/${(await rowOf(tx, listingId)).slug}`,
+      );
       expect((await rowOf(tx, draftId)).status).toBe("draft");
     });
   });
@@ -1825,6 +1859,31 @@ describe.skipIf(skipWithoutDatabase)(
         expect(refused.body.error.code).toBe("repost_not_draft");
         expect((await rowOf(tx, publishedId)).deletedAt).toBeNull();
         expect(again.status).toBe(404);
+      });
+    });
+
+    it("a staff draft delete empties the text and the chat link of the draft", async () => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const formLink = `https://lomba.example/daftar/${freshPart()}`;
+        const draftId = await createCompleteDraft(tx, {
+          categories: [
+            completeCabang({
+              registrationUrl: "https://wa.me/6281200000003",
+              registrationInstructions: "Kirim email ke panitia.",
+            }),
+            completeCabang({ registrationUrl: formLink }),
+          ],
+        });
+
+        const deleted = await deleteRepost(draftId);
+
+        expect(deleted.status).toBe(200);
+        const cabang = await categoryRowsOf(tx, draftId);
+        expect(cabang.map((row) => [row.registrationUrl, row.registrationInstructions])).toEqual([
+          [null, null],
+          [formLink, null],
+        ]);
       });
     });
   },

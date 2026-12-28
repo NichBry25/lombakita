@@ -48,7 +48,7 @@ const disputedClaim: ClaimQueueItem = {
   sourceChangedAfterPublishAt: null,
   staffCheck: null,
   approvedClaim: { id: "claim_first", claimantName: "Budi Pertama", claimAction: "move" },
-  overturnContent: { images: [], categories: [] },
+  overturnContent: { images: [], categories: [], guidebooks: [] },
 };
 
 const json = (body: unknown, status = 200): Response =>

@@ -110,13 +110,7 @@ const DISPUTED_CLAIM: ClaimQueueItem = {
         title: "Cabang Esai",
         description: "Deskripsi esai lama.",
         registrationUrl: "https://lomba.test/daftar",
-        guidebookUrl: null,
-        guidebookFile: {
-          id: "file_1",
-          fileName: "panduan-esai.pdf",
-          uploadedAt: "2027-01-02T03:00:00.000Z",
-          openPath: "/api/v1/competitions/comp_disputed/guidebook/file_1",
-        },
+        registrationInstructions: null,
         prizes: [
           { title: "Juara 1", description: "Piala dan sertifikat" },
           { title: "Juara 2", description: "Sertifikat" },
@@ -127,10 +121,22 @@ const DISPUTED_CLAIM: ClaimQueueItem = {
         title: "Cabang Poster",
         description: null,
         registrationUrl: "https://lomba.test/poster",
-        guidebookUrl: null,
-        guidebookFile: null,
+        registrationInstructions: null,
         prizes: [],
       },
+    ],
+    guidebooks: [
+      {
+        name: "Panduan esai",
+        url: null,
+        file: {
+          id: "file_1",
+          fileName: "panduan-esai.pdf",
+          uploadedAt: "2027-01-02T03:00:00.000Z",
+          openPath: "/api/v1/competitions/comp_disputed/guidebook/file_1",
+        },
+      },
+      { name: "Panduan poster", url: "https://lomba.test/panduan-poster", file: null },
     ],
   },
 };
@@ -347,11 +353,9 @@ describe("what each action posts", () => {
 
     fireEvent.change(registrationUrl, { target: { value: "https://lomba.test/daftar-baru" } });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus gambar 2" }));
-    fireEvent.change(within(dialog).getByLabelText("Tautan buku panduan: Cabang Poster"), {
-      target: { value: "https://lomba.test/panduan-poster" },
-    });
+    fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus tautan Panduan poster" }));
     fireEvent.click(
-      within(dialog).getByRole("checkbox", { name: "Hapus berkas buku panduan: Cabang Esai" }),
+      within(dialog).getByRole("checkbox", { name: "Hapus berkas buku panduan: Panduan esai" }),
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Hapus hadiah 2: Cabang Esai" }));
     fireEvent.change(within(dialog).getByLabelText("Deskripsi cabang: Cabang Poster"), {
@@ -371,14 +375,16 @@ describe("what each action posts", () => {
           categories: {
             category_1: {
               registrationUrl: "https://lomba.test/daftar-baru",
-              removeGuidebookFile: true,
               prizes: [{ title: "Juara 1", description: "Piala dan sertifikat" }],
             },
             category_2: {
-              guidebookUrl: "https://lomba.test/panduan-poster",
               description: "Deskripsi poster baru.",
             },
           },
+          guidebooks: [
+            { fileId: "file_1", remove: true },
+            { url: "https://lomba.test/panduan-poster", remove: true },
+          ],
           removeImageIds: ["image_2"],
         },
       },

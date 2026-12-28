@@ -30,9 +30,13 @@ import { LocalDate } from "@/components/ui/local-date";
 import {
   cabangCorrectionBodyOf,
   CabangCorrectionFields,
+  guidebookCorrectionBodyOf,
+  GuidebookCorrectionFields,
   hasCabangCorrectionErrors,
   type CabangCorrectionBody,
   type CabangCorrectionContent,
+  type GuidebookCorrectionBody,
+  type GuidebookCorrectionContent,
 } from "@/components/admin/repost-cabang-corrections";
 import {
   OptionalNoteForm,
@@ -81,6 +85,7 @@ export type ClaimQueueItem = {
   overturnContent: {
     images: { id: string; position: number; previewUrl: string | null }[];
     categories: CabangCorrectionContent[];
+    guidebooks: GuidebookCorrectionContent[];
   } | null;
 };
 
@@ -105,6 +110,7 @@ type DecisionRequest = {
 
 type OverturnCorrectionsBody = {
   categories?: Record<string, CabangCorrectionBody>;
+  guidebooks?: GuidebookCorrectionBody[];
   removeImageIds?: string[];
 };
 
@@ -165,6 +171,7 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const [editedCabang, setEditedCabang] = useState<Record<string, CabangCorrectionBody>>({});
   const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
+  const [removedGuidebooks, setRemovedGuidebooks] = useState<number[]>([]);
   const { formRef, requestErrorFocus } = useFocusOnRefusedSubmit();
   const trimmedNote = note.trim();
   const showsNoteError = hasTriedToSubmit && trimmedNote.length === 0;
@@ -178,6 +185,8 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
     const corrections: OverturnCorrectionsBody = {};
     const categories = cabangCorrectionBodyOf(content.categories, editedCabang);
     if (Object.keys(categories).length > 0) corrections.categories = categories;
+    const guidebooks = guidebookCorrectionBodyOf(content.guidebooks, removedGuidebooks);
+    if (guidebooks.length > 0) corrections.guidebooks = guidebooks;
     if (removedImageIds.length > 0) corrections.removeImageIds = removedImageIds;
     return corrections;
   };
@@ -218,6 +227,11 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
           ))}
         </ul>
       )}
+      <GuidebookCorrectionFields
+        guidebooks={content.guidebooks}
+        removedPositions={removedGuidebooks}
+        onChange={setRemovedGuidebooks}
+      />
       <CabangCorrectionFields
         categories={content.categories}
         edited={editedCabang}

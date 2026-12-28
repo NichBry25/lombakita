@@ -324,7 +324,7 @@ type ReplyBody = {
   outcome: string;
   repost: { id: string; slug: string; status: string };
   request: { id: string; status: string };
-  error: { code: string; message: string; details: { fields: string[] } };
+  error: { code: string; message: string; details: { fields: string[]; listingPath?: string } };
   fileKey: string;
   image: { id: string; position: number };
   queue: {
@@ -1151,6 +1151,38 @@ describeDb("the staff decision on a takedown request (real database)", () => {
     });
   });
 
+  it("take down on a request empties how to register and the chat link of every cabang", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const fields = lombaFields({
+        categories: [
+          {
+            ...cabangOne(),
+            registrationUrl: "https://wa.me/6281200000004",
+            registrationInstructions: "Kirim email ke panitia.",
+          },
+          cabangThree(),
+        ],
+      });
+      const formLink = String((fields.categories as Body[])[1]?.registrationUrl);
+      const { competitionId } = await createPublishedBase(staffLane, fields);
+      const request = await requestTakedown(competitionId);
+
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      const cabang = await categoryRowsOf(tx, competitionId);
+      expect(cabang.map((row) => [row.registrationUrl, row.registrationInstructions])).toEqual([
+        [null, null],
+        [formLink, null],
+      ]);
+    });
+  });
+
   it("take down keeps the link blocked until release", async () => {
     await inRollback(async (tx) => {
       const staff = await seedStaff(tx);
@@ -1938,6 +1970,33 @@ describeDb("the staff take down for reports, the release and the restore (real d
 
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_link_removed");
+      expect((await rowOf(tx, firstId)).takenDownAt).not.toBeNull();
+    });
+  });
+
+  it("a restore refused over the source post link names the listing", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const house = await houseWorkspaceOf(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId: firstId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ originalPostUrl: sharedLink }),
+      );
+      expect((await takeDownForReports(firstId)).status).toBe(200);
+      const { competitionId: secondId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ originalPostUrl: sharedLink }),
+      );
+      const holderSlug = (await rowOf(tx, secondId)).slug;
+
+      const refused = await reply(await restoreRoute(jsonRequest("POST"), paramsOf(firstId)));
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_link_exists");
+      expect(refused.body.error.details.listingPath).toBe(
+        `/competitions/${house.slug}/${holderSlug}`,
+      );
       expect((await rowOf(tx, firstId)).takenDownAt).not.toBeNull();
     });
   });

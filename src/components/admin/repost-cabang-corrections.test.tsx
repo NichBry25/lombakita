@@ -9,8 +9,11 @@ import { LanguageProvider } from "@/components/language/language-context";
 import {
   cabangCorrectionBodyOf,
   CabangCorrectionFields,
+  guidebookCorrectionBodyOf,
+  GuidebookCorrectionFields,
   type CabangCorrectionBody,
   type CabangCorrectionContent,
+  type GuidebookCorrectionContent,
 } from "./repost-cabang-corrections";
 
 const FILE_OPEN_PATH = "/api/v1/competitions/comp_one/guidebook/file_1";
@@ -23,13 +26,7 @@ const ESSAY: CabangCorrectionContent = {
   title: "Cabang Esai",
   description: "Deskripsi esai.",
   registrationUrl: "https://lomba.test/esai",
-  guidebookUrl: null,
-  guidebookFile: {
-    id: "file_1",
-    fileName: "panduan-esai.pdf",
-    uploadedAt: "2027-01-02T03:00:00.000Z",
-    openPath: FILE_OPEN_PATH,
-  },
+  registrationInstructions: null,
   prizes: [
     { title: "Juara 1", description: "Piala emas" },
     { title: "Juara 2", description: "Piala perak" },
@@ -42,18 +39,40 @@ const POSTER: CabangCorrectionContent = {
   title: "",
   description: null,
   registrationUrl: null,
-  guidebookUrl: "https://lomba.test/panduan",
-  guidebookFile: null,
+  registrationInstructions: null,
   prizes: [],
+};
+
+const FILE_GUIDEBOOK: GuidebookCorrectionContent = {
+  name: "Panduan esai",
+  url: null,
+  file: {
+    id: "file_1",
+    fileName: "panduan-esai.pdf",
+    uploadedAt: "2027-01-02T03:00:00.000Z",
+    openPath: FILE_OPEN_PATH,
+  },
+};
+
+const LINK_GUIDEBOOK: GuidebookCorrectionContent = {
+  name: "Panduan umum",
+  url: "https://lomba.test/panduan",
+  file: null,
 };
 
 type FormProps = {
   categories: CabangCorrectionContent[];
+  guidebooks?: GuidebookCorrectionContent[];
   withRegistrationUrl?: boolean;
 };
 
-function CorrectionForm({ categories, withRegistrationUrl = false }: FormProps) {
+function CorrectionForm({
+  categories,
+  guidebooks = [FILE_GUIDEBOOK],
+  withRegistrationUrl = false,
+}: FormProps) {
   const [edited, setEdited] = useState<Record<string, CabangCorrectionBody>>({});
+  const [removed, setRemoved] = useState<number[]>([]);
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -61,6 +80,11 @@ function CorrectionForm({ categories, withRegistrationUrl = false }: FormProps) 
   };
   return (
     <form noValidate onSubmit={submit}>
+      <GuidebookCorrectionFields
+        guidebooks={guidebooks}
+        removedPositions={removed}
+        onChange={setRemoved}
+      />
       <CabangCorrectionFields
         categories={categories}
         edited={edited}
@@ -83,31 +107,35 @@ afterEach(cleanup);
 
 describe("the correction fields of a cabang", () => {
   it("names each field after its cabang when there are two and alone when there is one", () => {
-    render(<CorrectionForm categories={[ESSAY, POSTER]} withRegistrationUrl />);
+    const guidebooks = [FILE_GUIDEBOOK, LINK_GUIDEBOOK];
+    render(
+      <CorrectionForm categories={[ESSAY, POSTER]} guidebooks={guidebooks} withRegistrationUrl />,
+    );
 
     for (const label of [
       "Tautan pendaftaran: Cabang Esai",
-      "Tautan buku panduan: Cabang Esai",
-      "Hapus berkas buku panduan: Cabang Esai",
+      "Cara mendaftar: Cabang Esai",
+      "Hapus berkas buku panduan: Panduan esai",
+      "Hapus tautan Panduan umum",
       "Nama hadiah 1: Cabang Esai",
       "Hadiah 1: Cabang Esai",
       "Deskripsi cabang: Cabang Esai",
       "Tautan pendaftaran: Cabang 2",
-      "Tautan buku panduan: Cabang 2",
+      "Cara mendaftar: Cabang 2",
       "Deskripsi cabang: Cabang 2",
     ]) {
       expect(fieldOf(label), label).toBeTruthy();
     }
     expect(screen.getByRole("button", { name: "Hapus hadiah 1: Cabang Esai" })).toBeTruthy();
     expect(
-      screen.getByRole("link", { name: "Lihat berkas buku panduan: Cabang Esai" }),
+      screen.getByRole("link", { name: "Lihat berkas buku panduan: Panduan esai" }),
     ).toBeTruthy();
     cleanup();
 
     render(<CorrectionForm categories={[ESSAY]} />);
 
     for (const label of [
-      "Tautan buku panduan",
+      "Cara mendaftar",
       "Hapus berkas buku panduan",
       "Nama hadiah 1",
       "Hadiah 1",
@@ -127,23 +155,25 @@ describe("the correction fields of a cabang", () => {
     expect(
       cabangCorrectionBodyOf(categories, {
         category_1: { description: ESSAY.description!, prizes: [...ESSAY.prizes] },
-        category_2: { description: "", guidebookUrl: POSTER.guidebookUrl! },
+        category_2: { description: "", registrationInstructions: "" },
       }),
     ).toEqual({});
     expect(
       cabangCorrectionBodyOf(categories, { category_2: { description: "Deskripsi baru." } }),
     ).toEqual({ category_2: { description: "Deskripsi baru." } });
-    expect(
-      cabangCorrectionBodyOf(categories, { category_1: { removeGuidebookFile: true } }),
-    ).toEqual({ category_1: { removeGuidebookFile: true } });
+    expect(guidebookCorrectionBodyOf([FILE_GUIDEBOOK, LINK_GUIDEBOOK], [])).toEqual([]);
+    expect(guidebookCorrectionBodyOf([FILE_GUIDEBOOK, LINK_GUIDEBOOK], [1, 0])).toEqual([
+      { fileId: "file_1", remove: true },
+      { url: "https://lomba.test/panduan", remove: true },
+    ]);
     expect(
       cabangCorrectionBodyOf(categories, {
         category_1: { prizes: ESSAY.prizes.slice(1) },
-        category_2: { guidebookUrl: "" },
+        category_2: { registrationInstructions: "Kirim email ke panitia." },
       }),
     ).toEqual({
       category_1: { prizes: ESSAY.prizes.slice(1) },
-      category_2: { guidebookUrl: "" },
+      category_2: { registrationInstructions: "Kirim email ke panitia." },
     });
   });
 
@@ -211,8 +241,8 @@ describe("the correction fields of a cabang", () => {
     expect(link.textContent).toBe("Lihat");
     cleanup();
 
-    const hidden = { ...ESSAY, guidebookFile: { ...ESSAY.guidebookFile!, openPath: null } };
-    render(<CorrectionForm categories={[hidden]} />);
+    const hidden = { ...FILE_GUIDEBOOK, file: { ...FILE_GUIDEBOOK.file!, openPath: null } };
+    render(<CorrectionForm categories={[ESSAY]} guidebooks={[hidden]} />);
 
     expect(screen.queryByRole("link")).toBeNull();
     const fileLine = screen.getByText(/panduan-esai\.pdf/);
@@ -237,7 +267,7 @@ describe("the correction fields of a cabang", () => {
 
     for (const label of [
       "Registration link",
-      "Guidebook link",
+      "How to register",
       "Delete guidebook file",
       "Prize 1",
       "Short description",

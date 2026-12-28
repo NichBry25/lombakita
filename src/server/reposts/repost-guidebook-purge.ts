@@ -2,10 +2,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-guidebook-purge");
 
-import { and, eq, lt, lte } from "drizzle-orm";
+import { and, eq, inArray, lt, lte } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import type { Database } from "@/server/db/client";
 import { competitions, repostGuidebookFiles } from "@/server/db/schema";
+import {
+  listRepostsWithRegistrationContacts,
+  removeRegistrationContacts,
+} from "@/server/reposts/repost-category-store";
 import { CLAIM_TAKEDOWN_UNDO_WINDOW_MS } from "@/server/reposts/repost-claim-undo";
 import {
   deleteGuidebookObjectsAfterCommit,
@@ -29,34 +33,46 @@ const GUIDEBOOKS_ROOT = R2_PREFIX_REPOST_GUIDEBOOKS.slice(
 );
 
 export type GuidebookFilePurgeOutcome = {
+  finalTakedownRepostsEmptied: number;
   filesOfFinalTakedownsRemoved: number;
   fileRowsRemoved: number;
   filesDeleted: number;
   filesUnknown: number;
 };
 
-// The reposts that hold a file and were taken down for the organiser at or before the cutoff.
+// The reposts that were taken down for the organiser at or before the cutoff and still hold a file,
+// a text on how to register or a person link.
 const listFinalTakedownRepostIds = async (db: Database, cutoff: Date): Promise<string[]> => {
-  const rows = await db
-    .selectDistinct({ competitionId: repostGuidebookFiles.competitionId })
-    .from(repostGuidebookFiles)
-    .innerJoin(competitions, eq(competitions.id, repostGuidebookFiles.competitionId))
+  const takenDown = await db
+    .select({ id: competitions.id })
+    .from(competitions)
     .where(
       and(
         eq(competitions.takenDownKind, "organizer_request"),
         lte(competitions.takenDownAt, cutoff),
       ),
     );
-  return rows.map(({ competitionId }) => competitionId);
+  const takenDownIds = takenDown.map(({ id }) => id);
+  const fileRows = await db
+    .selectDistinct({ competitionId: repostGuidebookFiles.competitionId })
+    .from(repostGuidebookFiles)
+    .where(inArray(repostGuidebookFiles.competitionId, takenDownIds));
+  const idsWithFiles = fileRows.map(({ competitionId }) => competitionId);
+  const idsWithContacts = await listRepostsWithRegistrationContacts(db, takenDownIds);
+  return [...new Set([...idsWithFiles, ...idsWithContacts])];
 };
 
-// Both columns are read again under the lock, so a restore that committed since the list keeps the
-// files.
-const removeFilesIfTakedownStillFinal = (
+type EmptiedRepost = { removedFiles: StoredGuidebookObject[]; removedSomething: boolean };
+
+const NOTHING_REMOVED: EmptiedRepost = { removedFiles: [], removedSomething: false };
+
+// Both columns are read again under the lock, so a restore that committed since the list keeps what
+// the repost holds.
+const emptyRepostIfTakedownStillFinal = (
   db: Database,
   competitionId: string,
   cutoff: Date,
-): Promise<StoredGuidebookObject[]> =>
+): Promise<EmptiedRepost> =>
   db.transaction(async (tx) => {
     const [repost] = await tx
       .select({
@@ -66,22 +82,35 @@ const removeFilesIfTakedownStillFinal = (
       .from(competitions)
       .where(eq(competitions.id, competitionId))
       .for("update");
-    if (repost?.takenDownKind !== "organizer_request") return [];
-    if (repost.takenDownAt === null || repost.takenDownAt > cutoff) return [];
-    return removeEveryGuidebookFile(tx, [competitionId]);
+    if (repost?.takenDownKind !== "organizer_request") return NOTHING_REMOVED;
+    if (repost.takenDownAt === null || repost.takenDownAt > cutoff) return NOTHING_REMOVED;
+    const removedFiles = await removeEveryGuidebookFile(tx, [competitionId]);
+    const emptiedIds = await removeRegistrationContacts(tx, [competitionId]);
+    const removedSomething = removedFiles.length > 0 || emptiedIds.length > 0;
+    return { removedFiles, removedSomething };
   });
 
+type FinalTakedownCounts = Pick<
+  GuidebookFilePurgeOutcome,
+  "finalTakedownRepostsEmptied" | "filesOfFinalTakedownsRemoved"
+>;
+
 // An organiser's takedown past the time a claim takedown can be undone has no restore left that could
-// want the files back.
-const removeFilesOfFinalTakedowns = async (db: Database, now: Date): Promise<number> => {
+// want any of it back.
+const emptyRepostsOfFinalTakedowns = async (
+  db: Database,
+  now: Date,
+): Promise<FinalTakedownCounts> => {
   const cutoff = new Date(now.getTime() - CLAIM_TAKEDOWN_UNDO_WINDOW_MS);
   const competitionIds = await listFinalTakedownRepostIds(db, cutoff);
+  let repostsEmptied = 0;
   let filesRemoved = 0;
   for (const competitionId of competitionIds) {
     try {
-      const removed = await removeFilesIfTakedownStillFinal(db, competitionId, cutoff);
-      await deleteGuidebookObjectsAfterCommit(removed);
-      filesRemoved += removed.length;
+      const emptied = await emptyRepostIfTakedownStillFinal(db, competitionId, cutoff);
+      await deleteGuidebookObjectsAfterCommit(emptied.removedFiles);
+      repostsEmptied += emptied.removedSomething ? 1 : 0;
+      filesRemoved += emptied.removedFiles.length;
     } catch (error) {
       logger.error("repost.guidebook.takedown-purge-failed", {
         competitionId,
@@ -89,7 +118,10 @@ const removeFilesOfFinalTakedowns = async (db: Database, now: Date): Promise<num
       });
     }
   }
-  return filesRemoved;
+  return {
+    finalTakedownRepostsEmptied: repostsEmptied,
+    filesOfFinalTakedownsRemoved: filesRemoved,
+  };
 };
 
 // The ids of the old file rows nothing names, by the repost that holds them.
@@ -186,18 +218,18 @@ const deleteUnreferencedGuidebookObjects = async (
 };
 
 /**
- * Deletes every guidebook file of a repost whose takedown for the organiser can no longer be undone,
- * then the guidebook file rows older than a day that nothing names, with their objects, and then
- * every stored guidebook file older than a day that no row names. A failed delete is logged and
- * skipped, and the next run tries it again.
+ * Deletes every guidebook file, text on how to register and person link of a repost whose takedown
+ * for the organiser can no longer be undone, then the guidebook file rows older than a day that
+ * nothing names, with their objects, and then every stored guidebook file older than a day that no
+ * row names. A failed delete is logged and skipped, and the next run tries it again.
  */
 export const purgeUnusedGuidebookFiles = async (
   db: Database,
   now: Date,
 ): Promise<GuidebookFilePurgeOutcome> => {
-  const filesOfFinalTakedownsRemoved = await removeFilesOfFinalTakedowns(db, now);
+  const finalTakedowns = await emptyRepostsOfFinalTakedowns(db, now);
   const cutoff = new Date(now.getTime() - UNUSED_GUIDEBOOK_MIN_AGE_MS);
   const fileRowsRemoved = await removeUnusedFileRows(db, cutoff);
   const files = await deleteUnreferencedGuidebookObjects(db, cutoff);
-  return { filesOfFinalTakedownsRemoved, fileRowsRemoved, ...files };
+  return { ...finalTakedowns, fileRowsRemoved, ...files };
 };

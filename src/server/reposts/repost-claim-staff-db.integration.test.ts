@@ -54,6 +54,7 @@ vi.mock("@/server/storage/r2.client", () => ({
   deleteObject: async (fileKey: string) => {
     routeState.deletedKeys.push(fileKey);
   },
+  listObjects: async () => [],
 }));
 
 vi.mock("@/server/db/client", async (importOriginal) => {
@@ -114,6 +115,8 @@ import {
   listClaimQueue,
   listClaimQueueSection,
 } from "@/server/reposts/repost-claim-staff-service";
+import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
+import { purgeUnusedGuidebookFiles } from "@/server/reposts/repost-guidebook-purge";
 import { findRedirectTarget } from "@/server/reposts/repost-public-read";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -1171,12 +1174,12 @@ describeDb("the decision of a dispute (real database)", () => {
       expect((await rowOf(tx, dispute.competitionId)).cabangFieldsMovedAt).not.toBeNull();
       await plantNamedGuidebookFile(tx, dispute.competitionId);
       actAs(await seedStaff(tx), "platform_ops");
-      const cabangId = await cabangIdAt(tx, dispute.competitionId, 0);
+      const [fileId] = (await guidebookHoldingsOf(tx, dispute.competitionId)).fileIds;
 
       const overturned = await decideClaim(dispute.secondClaimId, {
         action: "overturn",
         note: STAFF_NOTE,
-        corrections: { categories: { [cabangId]: { removeGuidebookFile: true } } },
+        corrections: { guidebooks: [{ fileId, remove: true }] },
       });
 
       expect(overturned.status).toBe(200);
@@ -1187,6 +1190,34 @@ describeDb("the decision of a dispute (real database)", () => {
       expect(routeState.deletedKeys).toContain(
         `repost-guidebooks/${dispute.competitionId}/panduan.pdf`,
       );
+    });
+  });
+
+  it("an overturn that corrects only the list stores it", async () => {
+    await inRollback(async (tx) => {
+      const url = `https://lomba.example/panduan/${freshPart()}`;
+      const fields = lombaFields({
+        categories: [oneCabang("Cabang Olimpiade", { guidebookUrl: url })],
+      });
+      const dispute = await buildMovedThenDisputed(tx, fields);
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const overturned = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { guidebooks: [{ url, name: "Panduan resmi" }] },
+      });
+
+      expect(overturned.status).toBe(200);
+      expect(await loadRepostGuidebooks(tx, dispute.competitionId)).toEqual([
+        { name: "Panduan resmi", url, fileId: null },
+      ]);
+      const audit = await auditRowsOf(
+        tx,
+        CLAIM_STAFF_AUDIT_EVENTS.overturned,
+        dispute.competitionId,
+      );
+      expect(audit[0]?.metadata).toMatchObject({ cabangFields: ["guidebooks"] });
     });
   });
 
@@ -1631,6 +1662,41 @@ describeDb("the decision of a dispute (real database)", () => {
     });
   });
 
+  it("a takedown for the organiser that a claim made keeps them while it can be undone", async () => {
+    await inRollback(async (tx) => {
+      const chatLink = "https://wa.me/6281200000000";
+      const howToRegister = "Kirim email ke panitia.";
+      const fields = lombaFields({
+        categories: [
+          oneCabang("Cabang Olimpiade", {
+            registrationUrl: chatLink,
+            registrationInstructions: howToRegister,
+          }),
+        ],
+      });
+      const competitionId = await createStaffRepost(tx, fields);
+      const claimant = await seedClaimant(tx, "pertama");
+      actAs(claimant.user);
+      const takenDown = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+      expect(takenDown.body.outcome).toBe("taken_down");
+      const contactsOf = async () =>
+        (await categoryRowsOf(tx, competitionId)).map((row) => [
+          row.registrationUrl,
+          row.registrationInstructions,
+        ]);
+      await ageClaimTakedown(tx, competitionId, 29);
+
+      await purgeUnusedGuidebookFiles(tx, new Date());
+
+      expect(await contactsOf()).toEqual([[chatLink, howToRegister]]);
+
+      await ageClaimTakedown(tx, competitionId, 30);
+      await purgeUnusedGuidebookFiles(tx, new Date());
+
+      expect(await contactsOf()).toEqual([[null, null]]);
+    });
+  });
+
   it("a restored take down claim leaves the repost unclaimed, so its poster can edit it again", async () => {
     await inRollback(async (tx) => {
       const fields = lombaFields();
@@ -1897,6 +1963,21 @@ describeDb("the documents of a claim (real database)", () => {
       const claim = queue.find((item) => item.id === claimId);
       expect(claim?.staffCheck).toBe(
         "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing atau di dokumen klaim.",
+      );
+    });
+  });
+
+  it("a claim by the Instagram bio gets the bio check line", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const { claimId } = await fileWaitingMove(tx, competitionId, "pemohon", "instagram_bio");
+      const staff = await seedStaff(tx);
+
+      const queue = await listClaimQueue(staff.id, tx);
+
+      const claim = queue.find((item) => item.id === claimId);
+      expect(claim?.staffCheck).toBe(
+        "Pastikan sendiri lewat pencarian bahwa akun sumber milik penyelenggara, lalu buka bio akun itu.",
       );
     });
   });

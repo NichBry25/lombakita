@@ -8,6 +8,7 @@ import { COMPETITION_FIELD_WORDS } from "./competition-field-words";
 import { COMPETITION_REQUEST_WORDS } from "./competition-request-words";
 import { COMPETITION_SECTION_WORDS } from "./competition-section-words";
 import { HOST_CHECK_QUEUE_WORDS } from "./host-check-queue-words";
+import { PROFILE_COLLECTION_WORDS } from "./profile-collection-words";
 import { REPOST_FORM_WORDS } from "./repost-form-words";
 import { REPOST_REFUSAL_WORDS } from "./repost-refusal-words";
 import { STAFF_FRAME_WORDS } from "./staff-frame-words";
@@ -71,6 +72,7 @@ type TakedownQueueWords = {
     viewFile: string;
     viewFileName: string;
     removeFile: string;
+    removeLink: (guidebookName: string) => string;
     uploadedLead: string;
   };
   requestFacts: {
@@ -162,6 +164,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
       viewFile: "Lihat",
       viewFileName: REPOST_FORM_WORDS.id.branches.guidebookFile.viewName,
       removeFile: REPOST_FORM_WORDS.id.branches.guidebookFile.deleteName,
+      removeLink: PROFILE_COLLECTION_WORDS.id.socialLink.deleteName,
       uploadedLead: REPOST_FORM_WORDS.id.branches.guidebookFile.uploadedLead,
     },
     requestFacts: {
@@ -190,7 +193,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Hapus kontak ini?",
       sentence:
-        "Hanya kontak yang diminta yang dihapus. Gambar, deskripsi, buku panduan, dan hadiah bisa dikoreksi di sini dan menjadi tugas staf dari sekarang, pengunggah tidak bisa mengubahnya lagi.",
+        "Hanya kontak yang diminta yang dihapus. Gambar, deskripsi, cara mendaftar, buku panduan, dan hadiah bisa dikoreksi di sini dan menjadi tugas staf dari sekarang, pengunggah tidak bisa mengubahnya lagi.",
     },
     dismiss: {
       title: "Tolak permintaan ini?",
@@ -291,6 +294,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
       viewFile: "View",
       viewFileName: REPOST_FORM_WORDS.en.branches.guidebookFile.viewName,
       removeFile: REPOST_FORM_WORDS.en.branches.guidebookFile.deleteName,
+      removeLink: PROFILE_COLLECTION_WORDS.en.socialLink.deleteName,
       uploadedLead: REPOST_FORM_WORDS.en.branches.guidebookFile.uploadedLead,
     },
     requestFacts: {
@@ -315,7 +319,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Delete this contact?",
       sentence:
-        "Only the requested contact is deleted. You can correct the images, descriptions, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, guidebooks or prizes.",
+        "Only the requested contact is deleted. You can correct the images, descriptions, how to register, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, how to register, guidebooks or prizes.",
     },
     dismiss: {
       title: "Reject this request?",

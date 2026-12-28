@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-category-store");
 
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import type { Database } from "@/server/db/client";
 import {
@@ -24,6 +24,7 @@ import {
 } from "@/server/reposts/repost-category-fields";
 import type { DateAndTime } from "@/server/reposts/repost-body-readers";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import { isPersonLink } from "@/server/reposts/repost-person-link";
 import { wibClockTimeOf } from "@/server/reposts/repost-wib";
 
 type CategoryDb = Pick<Database, "select" | "insert" | "delete">;
@@ -235,6 +236,98 @@ export const insertCategoryChildren = async (
       })),
     );
   }
+};
+
+type RegistrationContactHolders = {
+  textCabangIds: string[];
+  linkCabangIds: string[];
+  linkRepostIds: string[];
+  // Every repost that appears in one of the lists above, each once.
+  repostIds: string[];
+};
+
+// Where the given reposts hold a text on how to register or a person link, either of which can hold
+// a phone number or a name.
+const findRegistrationContactHolders = async (
+  db: Pick<Database, "select">,
+  competitionIds: readonly string[],
+): Promise<RegistrationContactHolders> => {
+  const isGivenRepost = and(
+    inArray(competitions.id, [...competitionIds]),
+    ne(competitions.channel, "hosted"),
+  );
+  const cabang = await db
+    .select({
+      id: competitionCategories.id,
+      competitionId: competitionCategories.competitionId,
+      registrationUrl: competitionCategories.registrationUrl,
+      registrationInstructions: competitionCategories.registrationInstructions,
+    })
+    .from(competitionCategories)
+    .innerJoin(competitions, eq(competitions.id, competitionCategories.competitionId))
+    .where(isGivenRepost);
+  const reposts = await db
+    .select({ id: competitions.id, registrationUrl: competitions.registrationUrl })
+    .from(competitions)
+    .where(isGivenRepost);
+
+  const textCabang = cabang.filter((row) => row.registrationInstructions !== null);
+  const linkCabang = cabang.filter(
+    (row) => row.registrationUrl !== null && isPersonLink(row.registrationUrl),
+  );
+  const linkReposts = reposts.filter(
+    (row) => row.registrationUrl !== null && isPersonLink(row.registrationUrl),
+  );
+  const repostIds = [
+    ...textCabang.map((row) => row.competitionId),
+    ...linkCabang.map((row) => row.competitionId),
+    ...linkReposts.map((row) => row.id),
+  ];
+  return {
+    textCabangIds: textCabang.map((row) => row.id),
+    linkCabangIds: linkCabang.map((row) => row.id),
+    linkRepostIds: linkReposts.map((row) => row.id),
+    repostIds: [...new Set(repostIds)],
+  };
+};
+
+/** The ids among the given reposts that still hold a text on how to register or a person link. */
+export const listRepostsWithRegistrationContacts = async (
+  db: Pick<Database, "select">,
+  competitionIds: readonly string[],
+): Promise<string[]> => {
+  const { repostIds } = await findRegistrationContactHolders(db, competitionIds);
+  return repostIds;
+};
+
+/**
+ * Empties the text on how to register of every cabang of the given reposts, and every registration
+ * link with its key that is a person link, on a cabang or on the repost row. Returns the ids of the
+ * reposts it emptied something of. The caller holds the row locks.
+ */
+export const removeRegistrationContacts = async (
+  tx: Pick<Database, "select" | "update">,
+  competitionIds: readonly string[],
+): Promise<string[]> => {
+  const { textCabangIds, linkCabangIds, linkRepostIds, repostIds } =
+    await findRegistrationContactHolders(tx, competitionIds);
+  const emptiedLink = { registrationUrl: null, registrationUrlKey: null };
+  if (textCabangIds.length > 0) {
+    await tx
+      .update(competitionCategories)
+      .set({ registrationInstructions: null })
+      .where(inArray(competitionCategories.id, textCabangIds));
+  }
+  if (linkCabangIds.length > 0) {
+    await tx
+      .update(competitionCategories)
+      .set(emptiedLink)
+      .where(inArray(competitionCategories.id, linkCabangIds));
+  }
+  if (linkRepostIds.length > 0) {
+    await tx.update(competitions).set(emptiedLink).where(inArray(competitions.id, linkRepostIds));
+  }
+  return repostIds;
 };
 
 /**

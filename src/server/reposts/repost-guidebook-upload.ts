@@ -111,7 +111,7 @@ const assertGuidebookNotLockedByContactRemoval = async (
   competitionId: string,
 ): Promise<void> => {
   if (!(await isLockedByContactRemoval(db, competitionId))) return;
-  const refusal = fieldLockedError(["guidebookFileId"]);
+  const refusal = fieldLockedError(["guidebooks"]);
   throw withRefusalReason(refusal, { reason: "field_staff_only" });
 };
 

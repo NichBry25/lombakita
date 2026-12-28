@@ -8,6 +8,7 @@ import { and, asc, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { competitionContacts, competitions, instagramSeenPosts } from "@/server/db/schema";
 import { competitionImageKeyPrefix } from "@/server/competitions/competition-image-service";
+import { removeRegistrationContacts } from "@/server/reposts/repost-category-store";
 import {
   deleteGuidebookObjectsAfterCommit,
   guidebookKeyPrefix,
@@ -22,8 +23,8 @@ export const SEEN_POST_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 /**
  * Deletes the Instagram worker's drafts that staff never published, once their last close has
  * passed or, with no close, 30 days after they were made, as a staff delete does, their guidebook
- * files included, and returns how many it deleted. It never touches a listing without the worker's
- * mark or one that is not a draft.
+ * files, texts on how to register and person links included, and returns how many it deleted. It
+ * never touches a listing without the worker's mark or one that is not a draft.
  */
 export const expireUnreviewedInstagramWorkerDrafts = async (
   db: Database,
@@ -52,6 +53,7 @@ export const expireUnreviewedInstagramWorkerDrafts = async (
       await tx.delete(competitionContacts).where(inArray(competitionContacts.competitionId, ids));
     }
     const removedFiles = await removeEveryGuidebookFile(tx, ids);
+    await removeRegistrationContacts(tx, ids);
     return { draftsDeleted: ids.length, removedFiles };
   });
   await deleteGuidebookObjectsAfterCommit(outcome.removedFiles);

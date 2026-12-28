@@ -35,6 +35,7 @@ type FixedReason =
   | "guidebook_upload_expired"
   | "guidebook_already_attached"
   | "guidebook_not_found"
+  | "guidebook_entry_not_found"
   | "guidebook_link_or_file"
   | "guidebook_repeated"
   | "title_missing"
@@ -108,6 +109,8 @@ type UnlabelledField =
   | "requesterEmail"
   | "note"
   | "categoryDescriptions"
+  | "categoryRegistrationInstructions"
+  | "categoryRegistrationUrls"
   | "guidebooks";
 
 type RepostValueWords = {
@@ -162,6 +165,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       guidebook_upload_expired: "Berkas ini sudah terlalu lama diunggah. Unggah berkasnya lagi.",
       guidebook_already_attached: "Berkas ini sudah dilampirkan.",
       guidebook_not_found: "Berkas buku panduan tidak ditemukan pada repost ini.",
+      guidebook_entry_not_found:
+        "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
       guidebook_link_or_file: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
       guidebook_repeated: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
       title_missing: REPOST_FORM_WORDS.id.form.titleNeeded,
@@ -230,6 +235,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       requesterEmail: "Email",
       note: "Catatan",
       categoryDescriptions: "Deskripsi",
+      categoryRegistrationInstructions: "Cara mendaftar",
+      categoryRegistrationUrls: "Tautan pendaftaran",
       guidebooks: "Buku panduan",
     },
     groupLinkNames: REPOST_GROUP_LINK_FIELD_LABELS,
@@ -261,6 +268,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       guidebook_upload_expired: "This file was uploaded too long ago. Upload the file again.",
       guidebook_already_attached: "This file is already attached.",
       guidebook_not_found: "The guidebook file was not found on this repost.",
+      guidebook_entry_not_found:
+        "The guidebook was not found on this repost. Reload the page, then try again.",
       guidebook_link_or_file: "Give each guidebook either a link or a file.",
       guidebook_repeated: "The same guidebook cannot be listed twice.",
       title_missing: REPOST_FORM_WORDS.en.form.titleNeeded,
@@ -336,7 +345,9 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       requesterEmail: "Email",
       note: "Note",
       categoryDescriptions: "Branch description",
-      guidebooks: "Guidebooks",
+      categoryRegistrationInstructions: "How to register",
+      categoryRegistrationUrls: "Registration link",
+      guidebooks: "Guidebook",
     },
     groupLinkNames: { url: "Group link", description: "Group link description" },
     prizeRowNames: { title: "Prize name", description: "Prize" },

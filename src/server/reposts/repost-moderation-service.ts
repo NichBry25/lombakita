@@ -25,16 +25,20 @@ import {
 import {
   loadViewedRepostCabang,
   parseCabangCorrections,
+  parseGuidebookCorrections,
   storeCabangCorrections,
   type CabangCorrections,
+  type GuidebookCorrection,
 } from "@/server/reposts/repost-cabang-corrections";
 import type { RepostPrizeRow } from "@/server/reposts/repost-category-fields";
+import { removeRegistrationContacts } from "@/server/reposts/repost-category-store";
 import { readRepostRow } from "@/server/reposts/repost-claim-approval";
 import { canStillUndoClaimTakedown, isTakenDownByClaim } from "@/server/reposts/repost-claim-undo";
 import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
+import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import {
   deleteGuidebookObjectsAfterCommit,
   removeEveryGuidebookFile,
@@ -88,6 +92,7 @@ export type TakedownDecision =
       contactId: string | null;
       removeImageIds: string[];
       categories: CabangCorrections;
+      guidebooks: GuidebookCorrection[];
     }
   | { action: "dismiss"; note: string | null };
 
@@ -106,14 +111,21 @@ export type TakedownQueueCabang = {
   title: string;
   description: string | null;
   registrationUrl: string | null;
-  guidebookUrl: string | null;
-  guidebookFile: TakedownQueueGuidebookFile | null;
+  registrationInstructions: string | null;
   prizes: RepostPrizeRow[];
+};
+
+/** One entry of the guidebook list, a link or a file. */
+export type TakedownQueueGuidebook = {
+  name: string;
+  url: string | null;
+  file: TakedownQueueGuidebookFile | null;
 };
 
 export type TakedownQueueRepostContent = {
   images: CompetitionImageView[];
   categories: TakedownQueueCabang[];
+  guidebooks: TakedownQueueGuidebook[];
 };
 
 export type TakedownQueueRequest = {
@@ -205,6 +217,7 @@ const parseTakedownDecision = (input: unknown): TakedownDecision => {
       contactId: readChosenContactId(input),
       removeImageIds: readImageIds(input),
       categories: parseCabangCorrections(input, { withRegistrationUrl: false }),
+      guidebooks: parseGuidebookCorrections(input),
     };
   }
   if (input.action === "dismiss") return { action: "dismiss", note: readOptionalNote(input) };
@@ -450,8 +463,9 @@ const decideTakeDown = async (
       now,
     });
   }
-  // A takedown on the organiser's request is final, so no restore can want the files back.
+  // A takedown on the organiser's request is final, so no restore can want any of this back.
   const removedGuidebookFiles = await removeEveryGuidebookFile(context.tx, [context.repost.id]);
+  await removeRegistrationContacts(context.tx, [context.repost.id]);
   await closeEveryOpenRequestOfRepost(context, now);
   const conversion = isConversion
     ? { convertedFromKind: "staff", previousReason: context.repost.takenDownReason }
@@ -492,7 +506,12 @@ const decideRemoveContact = async (
   const contactId = await deleteNamedContact(context, request, decision.contactId);
   const images = await removeImagesAndCloseGap(context, decision.removeImageIds);
   // Runs with no corrections too, because this call is what moves an old listing onto its cabang.
-  const corrected = await storeCabangCorrections(context.tx, context.repost, decision.categories);
+  const corrected = await storeCabangCorrections(
+    context.tx,
+    context.repost,
+    decision.categories,
+    decision.guidebooks,
+  );
   // After the save, which writes the first cabang's guidebook link into the row.
   await clearGeneralValuesOfRow(context, now);
   await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided, {
@@ -695,7 +714,7 @@ export const restoreRepost = async (
       throw new RepostError("repost_not_restorable", 409, "Repost ini tidak bisa dipulihkan.");
     }
     await assertRepostWorkspaceNotSuspended(tx, repost);
-    await assertStoredRepostLinksFree(tx, repost);
+    await assertStoredRepostLinksFree(tx, repost, { isStaffWrite: true });
     const claimColumnsToClear = isTakenDownByClaim(repost)
       ? { claimedAt: null, claimedByUserId: null }
       : {};
@@ -781,25 +800,36 @@ const loadGuidebookFiles = async (
   );
 };
 
-/** What staff may correct on a repost: its images and what each cabang holds. */
+const loadQueueGuidebooks = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+): Promise<TakedownQueueGuidebook[]> => {
+  const guidebooks = await loadRepostGuidebooks(tx, repost.id);
+  const filesById = await loadGuidebookFiles(tx, repost);
+  return guidebooks.map(({ name, url, fileId }) => {
+    const file = filesById.get(fileId ?? "") ?? null;
+    return { name, url, file };
+  });
+};
+
+/** What staff may correct on a repost: its images, what each cabang holds and its guidebooks. */
 export const loadRepostContent = async (
   tx: TransactionClient,
   competitionId: string,
 ): Promise<TakedownQueueRepostContent> => {
   const repost = await readRepostRow(tx, competitionId);
   const { categoryIds, cabang } = await loadViewedRepostCabang(tx, repost);
-  const filesById = await loadGuidebookFiles(tx, repost);
   const categories = cabang.map((values, position) => ({
     id: categoryIds[position]!,
     title: values.title,
     description: values.description,
     registrationUrl: values.registrationUrl ?? null,
-    guidebookUrl: values.guidebookUrl ?? null,
-    guidebookFile: filesById.get(values.guidebookFileId ?? "") ?? null,
+    registrationInstructions: values.registrationInstructions ?? null,
     prizes: values.prizes ?? [],
   }));
+  const guidebooks = await loadQueueGuidebooks(tx, repost);
   const images = await listCompetitionImages(competitionId, tx);
-  return { images, categories };
+  return { images, categories, guidebooks };
 };
 
 const contactOf = (row: OpenRequestRow): TakedownQueueContact | null => {

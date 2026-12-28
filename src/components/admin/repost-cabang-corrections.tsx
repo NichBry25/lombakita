@@ -19,6 +19,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { TAKEDOWN_QUEUE_WORDS } from "@/lib/language/words/takedown-queue-words";
 import {
+  MAX_REGISTRATION_INSTRUCTIONS_LENGTH,
   MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
@@ -32,24 +33,34 @@ export type CabangCorrectionContent = {
   title: string;
   description: string | null;
   registrationUrl: string | null;
-  guidebookUrl: string | null;
-  guidebookFile: {
-    id: string;
-    fileName: string;
-    uploadedAt: string;
-    openPath: string | null;
-  } | null;
+  registrationInstructions: string | null;
   prizes: PrizeRow[];
+};
+
+type GuidebookFile = {
+  id: string;
+  fileName: string;
+  uploadedAt: string;
+  openPath: string | null;
+};
+
+// One entry of the guidebook list as the queue routes answer it, a link or a file.
+export type GuidebookCorrectionContent = {
+  name: string;
+  url: string | null;
+  file: GuidebookFile | null;
 };
 
 // One cabang of the categories of a decision. A key that is absent leaves that value as it is.
 export type CabangCorrectionBody = {
   description?: string;
   registrationUrl?: string;
-  guidebookUrl?: string;
-  removeGuidebookFile?: true;
+  registrationInstructions?: string;
   prizes?: PrizeRow[];
 };
+
+// One guidebook a decision takes out of the list.
+export type GuidebookCorrectionBody = { remove: true } & ({ url: string } | { fileId: string });
 
 type EditedCabang = Record<string, CabangCorrectionBody>;
 
@@ -58,7 +69,7 @@ const URL_MAX_LENGTH = 2048;
 // The key of the sentence shown under a refused prize text.
 type PrizeTextError = "prizeNameMissing" | "prizeTextMissing" | "prizeWithContact";
 
-const TEXT_KEYS = ["registrationUrl", "guidebookUrl", "description"] as const;
+const TEXT_KEYS = ["registrationUrl", "registrationInstructions", "description"] as const;
 
 const correctionOfCabang = (
   category: CabangCorrectionContent,
@@ -69,7 +80,6 @@ const correctionOfCabang = (
     const value = edited[key];
     if (value !== undefined && value !== (category[key] ?? "")) body[key] = value;
   }
-  if (edited.removeGuidebookFile) body.removeGuidebookFile = true;
   const { prizes } = edited;
   if (prizes !== undefined && JSON.stringify(prizes) !== JSON.stringify(category.prizes)) {
     body.prizes = prizes;
@@ -87,6 +97,17 @@ export const cabangCorrectionBodyOf = (
       .map((category) => [category.id, correctionOfCabang(category, edited[category.id])] as const)
       .filter(([, body]) => Object.keys(body).length > 0),
   );
+
+/** The entries staff ticked, by position, each named by its link or its file as the request is. */
+export const guidebookCorrectionBodyOf = (
+  guidebooks: readonly GuidebookCorrectionContent[],
+  removedPositions: readonly number[],
+): GuidebookCorrectionBody[] =>
+  guidebooks.flatMap(({ url, file }, position): GuidebookCorrectionBody[] => {
+    if (!removedPositions.includes(position)) return [];
+    if (url !== null) return [{ url, remove: true }];
+    return file === null ? [] : [{ fileId: file.id, remove: true }];
+  });
 
 const prizeTextErrorOf = (
   text: string,
@@ -184,7 +205,7 @@ function PrizeRowFields({
 }
 
 type GuidebookFileFieldProps = {
-  file: NonNullable<CabangCorrectionContent["guidebookFile"]>;
+  file: GuidebookFile;
   isRemoved: boolean;
   labelOf: (label: string) => string;
   onToggle: (isRemoved: boolean) => void;
@@ -222,6 +243,58 @@ function GuidebookFileField({ file, isRemoved, labelOf, onToggle }: GuidebookFil
   );
 }
 
+type GuidebookCorrectionFieldsProps = {
+  guidebooks: readonly GuidebookCorrectionContent[];
+  removedPositions: readonly number[];
+  onChange: (removedPositions: number[]) => void;
+};
+
+export function GuidebookCorrectionFields({
+  guidebooks,
+  removedPositions,
+  onChange,
+}: GuidebookCorrectionFieldsProps) {
+  const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
+
+  const toggle = (position: number, isRemoved: boolean) => {
+    const others = removedPositions.filter((removed) => removed !== position);
+    onChange(isRemoved ? [...others, position] : others);
+  };
+
+  return (
+    <>
+      {guidebooks.map(({ name, url, file }, position) => {
+        const isRemoved = removedPositions.includes(position);
+        if (url !== null) {
+          return (
+            <FormField key={position}>
+              <CheckboxField
+                checked={isRemoved}
+                onChange={(event) => toggle(position, event.target.checked)}
+              >
+                {words.removeLink(name)}
+              </CheckboxField>
+              <p className="repost-reading-file">{url}</p>
+            </FormField>
+          );
+        }
+        if (file === null) return null;
+        const labelOf = (label: string): string =>
+          guidebooks.length > 1 ? `${label}: ${name}` : label;
+        return (
+          <GuidebookFileField
+            key={position}
+            file={file}
+            isRemoved={isRemoved}
+            labelOf={labelOf}
+            onToggle={(removes) => toggle(position, removes)}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 type OneCabangFieldsProps = {
   category: CabangCorrectionContent;
   position: number;
@@ -249,7 +322,7 @@ function OneCabangFields({
     category.title.trim() === "" ? words.unnamedBranch(position + 1) : category.title;
   const labelOf = (label: string): string => (hasSiblings ? `${label}: ${cabangName}` : label);
   const registrationUrlId = `${idPrefix}-registration-url`;
-  const guidebookUrlId = `${idPrefix}-guidebook-url`;
+  const instructionsId = `${idPrefix}-registration-instructions`;
   const descriptionId = `${idPrefix}-description`;
   const removeButtonIdOf = (row: number): string => `${idPrefix}-prize-${row}-remove`;
   const prizes = edited.prizes ?? category.prizes;
@@ -286,24 +359,6 @@ function OneCabangFields({
           />
         </FormField>
       ) : null}
-      <FormField>
-        <FormLabel htmlFor={guidebookUrlId}>{labelOf(fieldLabels.guidebookUrl)}</FormLabel>
-        <FormInput
-          id={guidebookUrlId}
-          type="url"
-          value={edited.guidebookUrl ?? category.guidebookUrl ?? ""}
-          maxLength={URL_MAX_LENGTH}
-          onChange={(event) => onChange({ guidebookUrl: event.target.value })}
-        />
-      </FormField>
-      {category.guidebookFile === null ? null : (
-        <GuidebookFileField
-          file={category.guidebookFile}
-          isRemoved={edited.removeGuidebookFile === true}
-          labelOf={labelOf}
-          onToggle={(isRemoved) => onChange({ removeGuidebookFile: isRemoved ? true : undefined })}
-        />
-      )}
       {prizes.map((row, index) => (
         <PrizeRowFields
           key={index}
@@ -327,6 +382,18 @@ function OneCabangFields({
           maxLength={MAX_REPOST_CABANG_DESCRIPTION_LENGTH}
           rows={4}
           onChange={(event) => onChange({ description: event.target.value })}
+        />
+      </FormField>
+      <FormField>
+        <FormLabel htmlFor={instructionsId}>
+          {labelOf(fieldLabels.registrationInstructions)}
+        </FormLabel>
+        <FormTextareaWithLimit
+          id={instructionsId}
+          value={edited.registrationInstructions ?? category.registrationInstructions ?? ""}
+          maxLength={MAX_REGISTRATION_INSTRUCTIONS_LENGTH}
+          rows={4}
+          onChange={(event) => onChange({ registrationInstructions: event.target.value })}
         />
       </FormField>
     </>

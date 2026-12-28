@@ -123,6 +123,17 @@ import { POST as decideTakedownRoute } from "@/app/api/platform-ops/reposts/take
 import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
 import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { GET as guidebookRoute } from "@/app/api/v1/competitions/[competitionId]/guidebook/[fileId]/route";
+import {
+  getPublicCompetitionDetail,
+  listPublicCompetitions,
+} from "@/server/competitions/competition-public-service";
+import { readCompetitionTool } from "@/server/mcp/read-competition-tool";
+import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
+import { readOpenCompetition, searchOpenCompetitions } from "@/server/open-api/open-competitions";
+import {
+  COMPETITION_INDEX_COLUMNS,
+  toCompetitionIndexDocument,
+} from "@/server/search/competition-index-documents";
 import { purgeUnusedGuidebookFiles } from "@/server/reposts/repost-guidebook-purge";
 import { getPublicRepostDetail, getPublicRepostTeaser } from "@/server/reposts/repost-public-read";
 import { getStaffRepostDetail } from "@/server/reposts/repost-staff-service";
@@ -742,7 +753,10 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
 
       const [corrected] = await cabangRowsOf(tx, competitionId);
       expect(corrected?.description).toBe("Deskripsi yang benar.");
-      expect(corrected?.guidebookUrl).toBe(guidebookUrl);
+      expect(corrected?.guidebookUrl).toBeNull();
+      expect(await listRowsOf(tx, competitionId)).toEqual([
+        { name: "Buku panduan", url: guidebookUrl, fileId: null },
+      ]);
       expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
 
       await takeDownForReports(competitionId);
@@ -954,6 +968,56 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
       expect(teaserText).not.toContain(listed.url);
       expect(signedIn?.categories[0]?.registrationInstructions).toBe(INSTRUCTIONS);
       expect(signedIn?.guidebooks).toEqual([{ name: listed.name, url: listed.url, file: null }]);
+    });
+  });
+
+  it("no tool, open API answer, public list or search document holds the text or the list", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const competitionId = await createPublished(
+        staffLane,
+        lombaFields([
+          cabangBody("Cabang Satu", {
+            registrationUrl: null,
+            registrationInstructions: INSTRUCTIONS,
+          }),
+        ]),
+      );
+      const listed = { name: "Panduan rahasia", url: freshLink("panduan"), fileId: null };
+      await expectSaved(staffLane, competitionId, { guidebooks: [listed] });
+      const { title, slug, institutionId } = await rowOf(tx, competitionId);
+      const [institution] = await tx
+        .select({ slug: schema.institutions.slug })
+        .from(schema.institutions)
+        .where(eq(schema.institutions.id, institutionId));
+      const institutionSlug = institution!.slug;
+      const [indexRow] = await tx
+        .select(COMPETITION_INDEX_COLUMNS)
+        .from(schema.competitions)
+        .innerJoin(
+          schema.institutions,
+          eq(schema.institutions.id, schema.competitions.institutionId),
+        )
+        .where(eq(schema.competitions.id, competitionId));
+      const searchInput = searchCompetitionsTool.inputSchema.parse({ q: title });
+
+      const answers = {
+        searchTool: await searchCompetitionsTool.run(searchInput),
+        readTool: await readCompetitionTool.run({ institutionSlug, slug }),
+        openSearch: await searchOpenCompetitions({ q: title }),
+        openRead: await readOpenCompetition(institutionSlug, slug),
+        publicList: await listPublicCompetitions({ q: title }),
+        publicDetail: await getPublicCompetitionDetail(institutionSlug, slug),
+        searchDocument: toCompetitionIndexDocument(indexRow!),
+      };
+
+      for (const [name, answer] of Object.entries(answers)) {
+        const text = JSON.stringify(answer);
+        expect(text, name).toContain(slug);
+        expect(text, name).not.toContain("Kirim pesan DAFTAR");
+        expect(text, name).not.toContain(listed.name);
+        expect(text, name).not.toContain(listed.url);
+      }
     });
   });
 });

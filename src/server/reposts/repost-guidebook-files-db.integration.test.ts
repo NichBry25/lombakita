@@ -784,12 +784,12 @@ describe.skipIf(skipWithoutDatabase)("guidebook files of a repost, real database
 
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_field_locked");
-      expect(refused.body.error.details.fields).toEqual(["guidebookFileId"]);
+      expect(refused.body.error.details.fields).toEqual(["guidebooks"]);
       expect(await fileRowsOf(tx, competitionId)).toEqual([]);
       expect(grantAskedAfter.status).toBe(409);
       expect(grantAskedAfter.body.error.code).toBe("repost_field_locked");
       expect(grantAskedAfter.body.error.details).toEqual({
-        fields: ["guidebookFileId"],
+        fields: ["guidebooks"],
         reason: "field_staff_only",
       });
       expect(generatePresignedPutUrl).not.toHaveBeenCalled();

@@ -120,6 +120,7 @@ import { GET as queueRoute } from "@/app/api/platform-ops/reposts/takedown-reque
 import { POST as decideRoute } from "@/app/api/platform-ops/reposts/takedown-requests/[requestId]/route";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import { REPOST_MODERATION_AUDIT_EVENTS } from "@/server/reposts/repost-moderation-service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -271,10 +272,11 @@ const decisionAuditRowsOf = (tx: Database, competitionId: string) =>
 type QueueCabang = {
   description: string | null;
   registrationUrl: string | null;
-  guidebookUrl: string | null;
-  guidebookFile: unknown;
+  registrationInstructions: string | null;
   prizes: unknown[];
 };
+
+type QueueContent = { categories: QueueCabang[]; guidebooks: unknown[] };
 
 type ReplyBody = {
   id: string;
@@ -282,7 +284,7 @@ type ReplyBody = {
   error: { code: string; message: string; details: { fields: string[] } };
   fileKey: string;
   file: { id: string };
-  queue: { requests: { id: string; repostContent: { categories: QueueCabang[] } | null }[] };
+  queue: { requests: { id: string; repostContent: QueueContent | null }[] };
 };
 
 type Reply = { status: number; body: ReplyBody };
@@ -524,7 +526,7 @@ const refusalOf = ({ status, body }: Reply) => ({
   fields: body.error?.details.fields,
 });
 
-const listedCabang = async (requestId: string): Promise<QueueCabang[]> => {
+const listedContent = async (requestId: string): Promise<QueueContent> => {
   const queue = await reply(
     await queueRoute(
       new Request("https://lombakita.test/api/platform-ops/reposts/takedown-requests"),
@@ -534,7 +536,7 @@ const listedCabang = async (requestId: string): Promise<QueueCabang[]> => {
   expect(JSON.stringify(queue.body)).not.toContain("repost-guidebooks/");
   const listed = queue.body.queue.requests.find((request) => request.id === requestId);
   if (!listed?.repostContent) throw new Error("The request is not listed");
-  return listed.repostContent.categories;
+  return listed.repostContent;
 };
 
 describe.skipIf(skipWithoutDatabase)(
@@ -547,30 +549,32 @@ describe.skipIf(skipWithoutDatabase)(
         const [, secondId] = await cabangIdsOf(tx, request.competitionId);
         const correction = {
           description: "Deskripsi yang sudah dikoreksi.",
-          guidebookUrl: "https://lomba.example/panduan/koreksi",
           prizes: [{ title: "Peserta", description: "Kaus panitia" }],
         };
+        const removedLink = "https://lomba.example/panduan/dua";
 
-        const decided = await removeContact(request.requestId, { [secondId!]: correction });
+        const decided = await decide(request.requestId, {
+          action: "remove_contact",
+          categories: { [secondId!]: correction },
+          guidebooks: [{ url: removedLink, remove: true }],
+        });
 
         expect(decided.status).toBe(200);
         const after = await viewOf(tx, request.competitionId);
-        expect(after[0]).toEqual(before[0]);
-        expect(after[1]).toEqual({ ...before[1], ...correction });
+        expect(after[0]).toEqual({ ...before[0], guidebookUrl: null });
+        expect(after[1]).toEqual({ ...before[1], ...correction, guidebookUrl: null });
+        expect(await loadRepostGuidebooks(tx, request.competitionId)).toEqual([
+          { name: "Cabang Satu", url: "https://lomba.example/panduan/satu", fileId: null },
+        ]);
         const contacts = await contactRowsOf(tx, request.competitionId);
         expect(contacts.map((contact) => contact.id)).not.toContain(request.contactId);
         expect(contacts).toHaveLength(1);
         const [audit] = await decisionAuditRowsOf(tx, request.competitionId);
         expect(audit?.metadata).toMatchObject({
-          cabangFields: ["description", "guidebookUrl", "prizes"],
+          cabangFields: ["description", "prizes", "guidebooks"],
         });
         const metadataText = JSON.stringify(audit?.metadata);
-        for (const typed of [
-          correction.description,
-          correction.guidebookUrl,
-          "Peserta",
-          "Kaus panitia",
-        ]) {
+        for (const typed of [correction.description, removedLink, "Peserta", "Kaus panitia"]) {
           expect(metadataText).not.toContain(typed);
         }
       });
@@ -607,10 +611,9 @@ describe.skipIf(skipWithoutDatabase)(
           "Deskripsi cabang dua.",
           GENERAL_DESCRIPTION,
         ]);
-        expect(cabang.map((entry) => entry.guidebookUrl)).toEqual([
-          guidebookUrl,
-          guidebookUrl,
-          guidebookUrl,
+        expect(cabang.map((entry) => entry.guidebookUrl)).toEqual([null, null, null]);
+        expect(await loadRepostGuidebooks(tx, request.competitionId)).toEqual([
+          { name: "Buku panduan", url: guidebookUrl, fileId: null },
         ]);
         await tx.execute(sql`set constraints all immediate`);
       });
@@ -627,12 +630,15 @@ describe.skipIf(skipWithoutDatabase)(
             description: "Hubungi panitia di 081234567890.",
           },
         );
-        const emptied = { description: "", guidebookUrl: "" };
         const corrections = Object.fromEntries(
-          (await cabangIdsOf(tx, request.competitionId)).map((id) => [id, emptied]),
+          (await cabangIdsOf(tx, request.competitionId)).map((id) => [id, { description: "" }]),
         );
 
-        const decided = await removeContact(request.requestId, corrections);
+        const decided = await decide(request.requestId, {
+          action: "remove_contact",
+          categories: corrections,
+          guidebooks: [{ url: "https://example.test/panduan-081234567890", remove: true }],
+        });
 
         expect(decided.status).toBe(200);
         // Planted directly: an old version of the site writes the sign-up link and its key on the row.
@@ -645,6 +651,7 @@ describe.skipIf(skipWithoutDatabase)(
         const shown = await viewOf(tx, request.competitionId);
         expect(shown).toHaveLength(2);
         expect(JSON.stringify(shown)).not.toContain("081234567890");
+        expect(await loadRepostGuidebooks(tx, request.competitionId)).toEqual([]);
       });
     });
 
@@ -661,15 +668,17 @@ describe.skipIf(skipWithoutDatabase)(
         expect(named.status).toBe(200);
         await publish(staffLane, competitionId);
         const request = await requestContactRemoval(tx, competitionId);
-        const [, secondId] = await cabangIdsOf(tx, competitionId);
 
-        const decided = await removeContact(request.requestId, {
-          [secondId!]: { removeGuidebookFile: true },
+        const decided = await decide(request.requestId, {
+          action: "remove_contact",
+          guidebooks: [{ fileId: removed.id, remove: true }],
         });
 
         expect(decided.status).toBe(200);
-        const cabang = await cabangRowsOf(tx, competitionId);
-        expect(cabang.map((entry) => entry.guidebookFileId)).toEqual([kept.id, null]);
+        const listed = await loadRepostGuidebooks(tx, competitionId);
+        expect(listed.flatMap(({ fileId }) => (fileId === null ? [] : [fileId]))).toEqual([
+          kept.id,
+        ]);
         expect((await fileRowsOf(tx, competitionId)).map((file) => file.id)).toEqual([kept.id]);
         expect(routeState.objects.has(removed.fileKey)).toBe(false);
         expect(routeState.objects.has(kept.fileKey)).toBe(true);
@@ -696,8 +705,11 @@ describe.skipIf(skipWithoutDatabase)(
         const request = await requestContactRemoval(tx, competitionId);
         const [, secondId] = await cabangIdsOf(tx, competitionId);
 
-        const refused = await removeContact(request.requestId, {
-          [secondId!]: { removeGuidebookFile: true, registrationInstructions: null },
+        const removedFile = [{ fileId: file.id, remove: true }];
+        const refused = await decide(request.requestId, {
+          action: "remove_contact",
+          categories: { [secondId!]: { registrationInstructions: null } },
+          guidebooks: removedFile,
         });
 
         expect(refused.body.error.code).toBe("repost_cabang_link_required");
@@ -712,11 +724,12 @@ describe.skipIf(skipWithoutDatabase)(
         expect(routeState.objects.has(file.fileKey)).toBe(true);
         expect(await requestStatusOf(tx, request.requestId)).toBe("open");
 
-        const accepted = await removeContact(request.requestId, {
-          [secondId!]: {
-            removeGuidebookFile: true,
-            registrationInstructions: "Daftar lewat panitia sekolah.",
+        const accepted = await decide(request.requestId, {
+          action: "remove_contact",
+          categories: {
+            [secondId!]: { registrationInstructions: "Daftar lewat panitia sekolah." },
           },
+          guidebooks: removedFile,
         });
 
         expect(accepted.status).toBe(200);
@@ -757,7 +770,6 @@ describe.skipIf(skipWithoutDatabase)(
           { [firstId!]: "Deskripsi baru" },
           { [firstId!]: { title: "Judul baru" } },
           { [firstId!]: { registrationUrl: freshSignUpUrl() } },
-          { [firstId!]: { removeGuidebookFile: false } },
         ];
 
         for (const categories of wrongShapes) {
@@ -782,10 +794,13 @@ describe.skipIf(skipWithoutDatabase)(
     it("the keys of the old page are refused", async () => {
       await inRollback(async (tx) => {
         const request = await publishedRequest(tx, movedFields());
+        const [firstId] = await cabangIdsOf(tx, request.competitionId);
         const oldKeys: Body[] = [
           { description: "Deskripsi lama." },
           { categoryDescriptions: {} },
           { registrationUrl: freshSignUpUrl() },
+          { categories: { [firstId!]: { guidebookUrl: "https://lomba.example/panduan/baru" } } },
+          { categories: { [firstId!]: { removeGuidebookFile: true } } },
         ];
 
         for (const oldKey of oldKeys) {
@@ -860,8 +875,8 @@ describe.skipIf(skipWithoutDatabase)(
         const changes: [Body, string][] = [
           [{ description: "Deskripsi diubah pengunggah." }, "categoryDescriptions"],
           [{ prizes: [{ title: "Juara 1", description: "Diubah" }] }, "categoryPrizes"],
-          [{ guidebookUrl: "https://lomba.example/panduan/baru" }, "categoryGuidebookUrls"],
-          [{ guidebookFileId: null }, "categoryGuidebookFiles"],
+          [{ guidebookUrl: "https://lomba.example/panduan/baru" }, "guidebooks"],
+          [{ guidebookFileId: file.id }, "guidebooks"],
         ];
 
         for (const [change, lockedName] of changes) {
@@ -902,8 +917,9 @@ describe.skipIf(skipWithoutDatabase)(
         const [fileRow] = await fileRowsOf(tx, movedId);
         const stored = await viewOf(tx, movedId);
 
-        const oldListed = await listedCabang(oldRequest.requestId);
-        const movedListed = await listedCabang(movedRequest.requestId);
+        const oldListed = (await listedContent(oldRequest.requestId)).categories;
+        const movedContent = await listedContent(movedRequest.requestId);
+        const movedListed = movedContent.categories;
 
         expect(oldListed.map((cabang) => cabang.description)).toEqual([
           "Deskripsi cabang satu.",
@@ -921,16 +937,72 @@ describe.skipIf(skipWithoutDatabase)(
           title: "Cabang Satu",
           description: stored[0]?.description,
           registrationUrl: stored[0]?.registrationUrl,
-          guidebookUrl: stored[0]?.guidebookUrl,
+          registrationInstructions: null,
           prizes: stored[0]?.prizes,
-          guidebookFile: {
-            id: file.id,
-            fileName: "panduan.pdf",
-            uploadedAt: fileRow?.uploadedAt.toISOString(),
-            openPath: `/api/v1/competitions/${movedId}/guidebook/${file.id}`,
-          },
         });
-        expect(movedListed[1]?.guidebookFile).toBeNull();
+        expect(movedContent.guidebooks).toEqual([
+          { name: "Cabang Satu", url: "https://lomba.example/panduan/satu", file: null },
+          {
+            name: "Cabang Satu",
+            url: null,
+            file: {
+              id: file.id,
+              fileName: "panduan.pdf",
+              uploadedAt: fileRow?.uploadedAt.toISOString(),
+              openPath: `/api/v1/competitions/${movedId}/guidebook/${file.id}`,
+            },
+          },
+          { name: "Cabang Dua", url: "https://lomba.example/panduan/dua", file: null },
+        ]);
+      });
+    });
+
+    it("staff take out a guidebook of the list and rename one", async () => {
+      await inRollback(async (tx) => {
+        const request = await publishedRequest(tx, movedFields());
+        const oldValueOfSecond = "https://lomba.example/panduan/dua";
+
+        const decided = await decide(request.requestId, {
+          action: "remove_contact",
+          guidebooks: [
+            { url: oldValueOfSecond, remove: true },
+            { url: "https://lomba.example/panduan/satu", name: "Panduan resmi" },
+          ],
+        });
+
+        expect(decided.status).toBe(200);
+        expect(await loadRepostGuidebooks(tx, request.competitionId)).toEqual([
+          { name: "Panduan resmi", url: "https://lomba.example/panduan/satu", fileId: null },
+        ]);
+        const cabang = await cabangRowsOf(tx, request.competitionId);
+        expect(cabang.map((entry) => entry.guidebookUrl)).toEqual([null, null]);
+        const [audit] = await decisionAuditRowsOf(tx, request.competitionId);
+        expect(audit?.metadata).toMatchObject({ cabangFields: ["guidebooks"] });
+        expect(JSON.stringify(audit?.metadata)).not.toContain("Panduan resmi");
+      });
+    });
+
+    it("an empty guidebook name is stored as the unnamed one, and an unknown entry is refused", async () => {
+      await inRollback(async (tx) => {
+        const request = await publishedRequest(tx, movedFields());
+        const unknown = await decide(request.requestId, {
+          action: "remove_contact",
+          guidebooks: [{ url: "https://lomba.example/panduan/lain", remove: true }],
+        });
+
+        const renamed = await decide(request.requestId, {
+          action: "remove_contact",
+          guidebooks: [{ url: "https://lomba.example/panduan/satu", name: "" }],
+        });
+
+        expect(refusalOf(unknown)).toEqual({
+          status: 400,
+          message: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
+          fields: ["guidebooks"],
+        });
+        expect(renamed.status).toBe(200);
+        const [first] = await loadRepostGuidebooks(tx, request.competitionId);
+        expect(first?.name).toBe("Buku panduan");
       });
     });
   },

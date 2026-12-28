@@ -12,6 +12,7 @@ import {
   reorderCompetitionImages,
 } from "@/server/competitions/competition-image-service";
 import type { Database } from "@/server/db/client";
+import { storeCabangCorrections } from "@/server/reposts/repost-cabang-corrections";
 import { readCategory } from "@/server/reposts/repost-category-fields";
 import { targetSlugUnavailableError } from "@/server/reposts/repost-claim-approval";
 import {
@@ -596,9 +597,22 @@ const CASES: Case[] = [
     limit: 10,
   },
   {
+    reason: "guidebook_entry_not_found",
+    provoke: () => {
+      const unknown = {
+        url: "https://panduan.example.org/lain",
+        fileId: null,
+        change: { remove: true as const },
+      };
+      return storeCabangCorrections(databaseAnswering() as never, storedRepost(), {}, [unknown]);
+    },
+    field: "guidebooks",
+    message: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
+  },
+  {
     reason: "field_staff_only",
     provoke: guidebookAttach(storedFile("application/pdf"), { actor: AS_POSTER }),
-    field: "guidebookFileId",
+    field: "guidebooks",
     message: "Kolom ini hanya bisa diubah oleh tim Lombakita.",
     code: "repost_field_locked",
   },
