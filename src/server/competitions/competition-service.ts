@@ -25,6 +25,7 @@ import {
   enqueueCompetitionSearchSync,
   enqueueFeeRuleNoticeAfterLombaChange,
 } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { listScheduledRulesAwaitingConsent } from "@/server/finance/organiser-fee-consent";
 import { recordCompetitionWideEditNotices } from "@/server/competitions/cabang-edit-notice-batch";
 import {
@@ -1147,15 +1148,17 @@ const updatePublishedCompetition = async (
   }
 
   if (movedEventStart !== null) {
-    enqueueCompetitionEventStartMoved({
-      competitionId: competition.id,
-      newEventStartAtIso: movedEventStart.toISOString(),
-    }).catch((error) => {
-      logger.warn("competition.event_start_moved.enqueue-failed", {
+    finishAfterResponse(
+      enqueueCompetitionEventStartMoved({
         competitionId: competition.id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    });
+        newEventStartAtIso: movedEventStart.toISOString(),
+      }).catch((error) => {
+        logger.warn("competition.event_start_moved.enqueue-failed", {
+          competitionId: competition.id,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }),
+    );
   }
 
   return updated;
@@ -1709,13 +1712,15 @@ export const transitionCompetitionStatus = async (
   // The enqueue is fire-and-forget: a failure to enqueue (e.g. Redis unavailable) must not
   // fail the transition itself. The sync job handles its own retry via BullMQ backoff.
   const syncAction = targetStatus === "published" ? "upsert" : "remove";
-  enqueueCompetitionSearchSync({ competitionId, action: syncAction }).catch((err) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action: syncAction,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  });
+  finishAfterResponse(
+    enqueueCompetitionSearchSync({ competitionId, action: syncAction }).catch((err) => {
+      logger.error("competition.search-sync.enqueue-failed", {
+        competitionId,
+        action: syncAction,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }),
+  );
 
   return { competition: withoutPosterIdOfRepost(row) };
 };
@@ -1886,20 +1891,24 @@ export const unpublishCompetition = async (
   });
 
   // Fire-and-forget post-commit dispatch — neither enqueue failure may fail the unpublish.
-  enqueueCompetitionSearchSync({ competitionId, action: "remove" }).catch((err) => {
-    logger.error("competition.search-sync.enqueue-failed", {
-      competitionId,
-      action: "remove",
-      error: err instanceof Error ? err.message : String(err),
-    });
-  });
-  enqueueCompetitionCancelled({ competitionId, epoch: result.cancellationAt.getTime() }).catch(
-    (err) => {
-      logger.warn("competition.cancelled.enqueue-failed", {
+  finishAfterResponse(
+    enqueueCompetitionSearchSync({ competitionId, action: "remove" }).catch((err) => {
+      logger.error("competition.search-sync.enqueue-failed", {
         competitionId,
+        action: "remove",
         error: err instanceof Error ? err.message : String(err),
       });
-    },
+    }),
+  );
+  finishAfterResponse(
+    enqueueCompetitionCancelled({ competitionId, epoch: result.cancellationAt.getTime() }).catch(
+      (err) => {
+        logger.warn("competition.cancelled.enqueue-failed", {
+          competitionId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      },
+    ),
   );
 
   return {

@@ -11,6 +11,7 @@ import {
 import { getDb, type Database } from "@/server/db/client";
 import { pgErrorCode } from "@/server/db/pg-error-code";
 import { enqueueRegistrationConfirmed, enqueueRegistrationCancelled } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import {
   competitionRegistrations,
@@ -676,17 +677,19 @@ export const submitTeamRegistration = async (
   await notifyRegistrantsOfRequiredDocuments(competitionId, submitted.askedDocuments, db);
 
   for (const reg of submitResult.registrations) {
-    enqueueRegistrationConfirmed({
-      registrationId: reg.id,
-      studentId: reg.studentId,
-      competitionId,
-      registrationType: "team",
-    }).catch((err: unknown) => {
-      logger.warn("registration.confirmed.enqueue_failed", {
+    finishAfterResponse(
+      enqueueRegistrationConfirmed({
         registrationId: reg.id,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+        studentId: reg.studentId,
+        competitionId,
+        registrationType: "team",
+      }).catch((err: unknown) => {
+        logger.warn("registration.confirmed.enqueue_failed", {
+          registrationId: reg.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }),
+    );
   }
 
   const [firstRegistration] = submitResult.registrations;
@@ -885,17 +888,19 @@ export const cancelTeamRegistration = async (
   });
 
   for (const reg of cancelResult.registrations) {
-    enqueueRegistrationCancelled({
-      registrationId: reg.id,
-      studentId: reg.studentId,
-      competitionId,
-      registrationType: "team",
-    }).catch((err: unknown) => {
-      logger.warn("registration.cancelled.enqueue_failed", {
+    finishAfterResponse(
+      enqueueRegistrationCancelled({
         registrationId: reg.id,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+        studentId: reg.studentId,
+        competitionId,
+        registrationType: "team",
+      }).catch((err: unknown) => {
+        logger.warn("registration.cancelled.enqueue_failed", {
+          registrationId: reg.id,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }),
+    );
   }
 
   return cancelResult;

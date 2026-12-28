@@ -52,6 +52,7 @@ import {
 import { logger } from "@/lib/logger";
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { enqueueSubmissionReceived } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 
 // ── Access resolution ───────────────────────────────────────────────────────
@@ -618,12 +619,14 @@ export const createOrReplaceSubmission = async (
 
   await recordOrganizerActivityQuietly(db, { registrationId, activityKind: "submission" });
 
-  enqueueSubmissionReceivedNotices(registration, row, db).catch((err: unknown) => {
-    logger.warn("submission.received.enqueue_failed", {
-      registrationId,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  });
+  finishAfterResponse(
+    enqueueSubmissionReceivedNotices(registration, row, db).catch((err: unknown) => {
+      logger.warn("submission.received.enqueue_failed", {
+        registrationId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }),
+  );
 
   return row;
 };

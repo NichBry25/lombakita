@@ -9,6 +9,7 @@ import {
   publishCabangResults,
 } from "@/server/participants/result-service";
 import { enqueueResultPublished } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { logger } from "@/lib/logger";
 
 type RouteContext = {
@@ -56,19 +57,21 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
     );
 
     for (const entry of entries) {
-      enqueueResultPublished({
-        registrationId: entry.registrationId,
-        competitionId,
-        teamId: entry.teamId ?? undefined,
-        publishedAt,
-      }).catch((err: unknown) => {
-        logger.error("result.published.enqueue_failed", {
+      finishAfterResponse(
+        enqueueResultPublished({
           registrationId: entry.registrationId,
           competitionId,
-          teamId: entry.teamId,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
+          teamId: entry.teamId ?? undefined,
+          publishedAt,
+        }).catch((err: unknown) => {
+          logger.error("result.published.enqueue_failed", {
+            registrationId: entry.registrationId,
+            competitionId,
+            teamId: entry.teamId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+        }),
+      );
     }
 
     return NextResponse.json({ publishedCount: entries.length, skippedWithoutLabelCount });
