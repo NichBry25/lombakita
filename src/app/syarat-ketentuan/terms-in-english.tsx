@@ -256,10 +256,10 @@ export function TermsInEnglish() {
             fee in this situation.
           </p>
           <p>
-            The registration money is with the organizer, not with Lombakita, so the matter is
-            resolved together with the organizer through our operations team. We say this plainly:
-            there is no automatic refund process in the app at present, so each matter is resolved
-            case by case. Contact us in the way described in section 16.
+            The registration money is with the organizer, not with Lombakita, so the resolution of
+            this matter is handled together with the organizer through our operations team. We say
+            this plainly: there is no automatic refund process in the app at present, so resolution
+            is done case by case. Contact us in the way described in section 16.
           </p>
           <p>
             If the organizer sets a minimum number of participants, the competition is only certain
