@@ -65,8 +65,8 @@ const startMovedJob = (): CompetitionEventStartMovedJob =>
 
 const COMPETITION_ROW = { title: "Lomba Uji" };
 const NOT_CANCELLED_RECIPIENTS = [
-  { userId: "u_1", registrationId: "reg_1", email: "a@seed.lombakita.local" },
-  { userId: "u_2", registrationId: "reg_2", email: "b@seed.lombakita.local" },
+  { userId: "u_1", registrationId: "reg_1", email: "a@seed.lombakita.local", language: "id" },
+  { userId: "u_2", registrationId: "reg_2", email: "b@seed.lombakita.local", language: "id" },
 ];
 
 describe("competition event start moved fan-out", () => {
@@ -101,6 +101,7 @@ describe("competition event start moved fan-out", () => {
         toEmail: "a@seed.lombakita.local",
         competitionTitle: "Lomba Uji",
         newEventStartAtIso: NEW_START_ISO,
+        language: "id",
       }),
     );
     expect(mockSendCompetitionEventStartMovedEmail).toHaveBeenCalledWith(
@@ -108,6 +109,7 @@ describe("competition event start moved fan-out", () => {
         toEmail: "b@seed.lombakita.local",
         competitionTitle: "Lomba Uji",
         newEventStartAtIso: NEW_START_ISO,
+        language: "id",
       }),
     );
 

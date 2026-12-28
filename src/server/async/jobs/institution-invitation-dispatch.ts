@@ -5,7 +5,7 @@ assertServerOnly("server/async/jobs/institution-invitation-dispatch");
 import { eq } from "drizzle-orm";
 import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
-import { institutionInvitations, institutions } from "@/server/db/schema";
+import { institutionInvitations, institutions, users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
 import {
   ASYNC_JOB_NAMES,
@@ -41,9 +41,12 @@ export const processInstitutionInvitationDispatchJob = async (
       status: institutionInvitations.status,
       expiresAt: institutionInvitations.expiresAt,
       institutionDisplayName: institutions.displayName,
+      // Null when the invitation names no account.
+      recipientLanguage: users.language,
     })
     .from(institutionInvitations)
     .innerJoin(institutions, eq(institutions.id, institutionInvitations.institutionId))
+    .leftJoin(users, eq(users.id, institutionInvitations.targetUserId))
     .where(eq(institutionInvitations.id, invitationId))
     .limit(1);
 
@@ -75,5 +78,6 @@ export const processInstitutionInvitationDispatchJob = async (
     expiresAt: invitation.expiresAt,
     mode,
     rawToken: mode === "claim" ? rawToken : undefined,
+    language: invitation.recipientLanguage,
   });
 };

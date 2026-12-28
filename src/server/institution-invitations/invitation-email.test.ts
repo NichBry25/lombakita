@@ -40,6 +40,7 @@ describe("the institution invitation email", () => {
       invitedRole: "institution_staff",
       expiresAt: new Date("2026-12-31T16:59:00.000Z"),
       mode: "targeted",
+      language: "id",
     });
 
     const { subject, text, html } = sentMessage();

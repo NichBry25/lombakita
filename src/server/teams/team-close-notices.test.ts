@@ -39,6 +39,7 @@ const shortTeamWithTwoPendingInvitesNotice = () =>
     closesAt,
     pendingInvitees: ["sari@example.test", "dewi@example.test"],
     shortfall: { missingMemberCount: 2, minTeamSize: 4 },
+    language: "id",
   });
 
 const fullTeamWithPendingInviteNotice = () =>
@@ -47,6 +48,7 @@ const fullTeamWithPendingInviteNotice = () =>
     closesAt,
     pendingInvitees: ["sari@example.test"],
     shortfall: null,
+    language: "id",
   });
 
 const shortTeamWithNoInviteNotice = () =>
@@ -55,6 +57,7 @@ const shortTeamWithNoInviteNotice = () =>
     closesAt,
     pendingInvitees: [],
     shortfall: { missingMemberCount: 1, minTeamSize: 3 },
+    language: "id",
   });
 
 const cancelledBelowMinimumNotice = () =>
@@ -62,6 +65,7 @@ const cancelledBelowMinimumNotice = () =>
     competitionTitle: "Lomba Uji",
     memberCount: 2,
     minTeamSize: 3,
+    language: "id",
   });
 
 beforeEach(() => {
@@ -157,6 +161,7 @@ describe("sendTeamCloseNoticeEmail", () => {
       recipientId: "user-1",
       notice: shortTeamWithTwoPendingInvitesNotice(),
       teamPagePath: "/competitions/inst-uji/lomba-uji/registration",
+      language: "id",
     });
 
   it("sends a notice with its title as the subject and a link to the team page", async () => {

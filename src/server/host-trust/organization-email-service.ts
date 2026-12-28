@@ -166,7 +166,7 @@ export const issueOrganizationEmailCode = async (
   const code = issueRegistrationCode();
   const challengeId = randomUUID();
 
-  const expiresAt = await db.transaction(async (tx) => {
+  const { expiresAt, language } = await db.transaction(async (tx) => {
     await purgeOrganizationEmailChallengesOlderThanADay(tx);
     await acquireOrganizationEmailSendLocks(tx, userId, email);
     await refuseWhenSendLimitReached(tx, userId, email);
@@ -181,10 +181,18 @@ export const issueOrganizationEmailCode = async (
         expiresAt: new Date(Date.now() + REGISTRATION_CODE_TTL_MS),
       })
       .returning({ expiresAt: organizationEmailChallenges.expiresAt });
-    return challenge!.expiresAt;
+
+    // The challenge row just written references the account, so the account exists.
+    const [requester] = await tx
+      .select({ language: users.language })
+      .from(users)
+      .where(eq(users.id, userId))
+      .limit(1);
+
+    return { expiresAt: challenge!.expiresAt, language: requester!.language };
   });
 
-  await sendOrganizationEmailCode({ userId, email, domain, code });
+  await sendOrganizationEmailCode({ userId, email, domain, code, language });
   return { email, expiresAt };
 };
 

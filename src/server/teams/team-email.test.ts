@@ -35,6 +35,7 @@ const sendInvitation = (joinsRegisteredTeam: boolean) =>
     expiresAt: EXPIRES_AT,
     mode: "targeted",
     joinsRegisteredTeam,
+    language: "id",
   });
 
 const sentMessage = () =>
@@ -85,6 +86,7 @@ describe("the team invitation email", () => {
       expiresAt: EXPIRES_AT,
       mode: "targeted",
       joinsRegisteredTeam: false,
+      language: "id",
     });
 
     const { html } = sentMessage();

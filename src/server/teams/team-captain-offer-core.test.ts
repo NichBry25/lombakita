@@ -131,7 +131,12 @@ describe("the refusals a member and a captain read", () => {
 });
 
 describe("the notices", () => {
-  const input = { captainName: "Andi", teamName: "Tim Elang", competitionTitle: "Lomba Robot" };
+  const input = {
+    captainName: "Andi",
+    teamName: "Tim Elang",
+    competitionTitle: "Lomba Robot",
+    language: "id" as const,
+  };
 
   it("tells the member about the offer and where to answer it", () => {
     expect(buildCaptainOfferReceivedNotice(input)).toEqual({
@@ -167,7 +172,7 @@ describe("the notices", () => {
   });
 
   it("tells the captain what became of the offer", () => {
-    const base = { memberName: "Sari", teamName: "Tim Elang" };
+    const base = { memberName: "Sari", teamName: "Tim Elang", language: "id" as const };
     expect(buildCaptainOfferAnsweredNotice({ ...base, answer: "accepted" })).toEqual({
       inboxTitle: "Tawaran diterima",
       emailSubject: "Sari menerima peran kapten Tim Elang",

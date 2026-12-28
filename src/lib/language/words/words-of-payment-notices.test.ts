@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { PAYMENT_NOTICE_WORDS } from "./payment-notice-words";
+
+const { proofSubmitted, outcomeTitles, verified, rejected, voided, expired, feeChange } =
+  PAYMENT_NOTICE_WORDS.id;
+
+describe("the Indonesian side", () => {
+  it.each([
+    ["the title of a new proof", proofSubmitted.title("Robot"), "Bukti transfer baru untuk Robot"],
+    ["the line to the review", proofSubmitted.emailReviewLine("URL"), "Tinjau di URL."],
+    [
+      "the sentence on the account statement",
+      proofSubmitted.emailCompareStatement,
+      "Cocokkan dengan mutasi rekening lembaga Anda sebelum memberi keputusan. Dana peserta masuk langsung ke rekening Anda, bukan ke Lombakita.",
+    ],
+    [
+      "the title of a verification",
+      outcomeTitles.verified("Robot"),
+      "Pembayaran diverifikasi untuk Robot",
+    ],
+    [
+      "the title of a rejection",
+      outcomeTitles.rejected("Robot"),
+      "Bukti transfer ditolak untuk Robot",
+    ],
+    ["the title of a void", outcomeTitles.voided("Robot"), "Bukti transfer dibatalkan untuk Robot"],
+    [
+      "the title of an expiry",
+      outcomeTitles.expired("Robot"),
+      "Pendaftaran dibatalkan otomatis untuk Robot",
+    ],
+    [
+      "the sentence of no other action",
+      verified.emailNothingToDo,
+      "Pendaftaran Anda aktif. Tidak ada tindakan lain yang diperlukan.",
+    ],
+    [
+      "the opening of a rejection",
+      rejected.inboxOpening,
+      "Penyelenggara menolak bukti transfer Anda.",
+    ],
+    [
+      "the sentence of a new proof",
+      rejected.uploadNewProof,
+      "Unggah bukti transfer yang baru sebelum batas waktu pembayaran.",
+    ],
+    [
+      "the sentence of no new proof",
+      rejected.inboxNoNewProof,
+      "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu.",
+    ],
+    [
+      "the opening of a void",
+      voided.inboxOpening,
+      "Tim Lombakita membatalkan bukti transfer Anda, bukan penyelenggara.",
+    ],
+    [
+      "the sentence after a void",
+      voided.sendNewProof,
+      "Anda dapat mengirim bukti transfer baru sebelum batas waktu pembayaran.",
+    ],
+    [
+      "the sentence of nobody deciding",
+      expired.emailNobodyDecided,
+      "Pembatalan ini tidak dilakukan oleh penyelenggara dan bukan atas permintaan Anda. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
+    ],
+    [
+      "the title of a fee change",
+      feeChange.scheduledTitle("BESOK"),
+      "Biaya layanan Lombakita berubah mulai BESOK",
+    ],
+    [
+      "the affected competitions",
+      feeChange.affectedCompetitions(["A", "B"]),
+      "Lomba yang terdampak: A, B.",
+    ],
+    [
+      "the line to approve",
+      feeChange.approveLinkLine("Robot", "URL"),
+      "Buka lomba Robot untuk menyetujui: URL",
+    ],
+    [
+      "the title of a canceled change",
+      feeChange.canceledTitle,
+      "Perubahan biaya layanan Lombakita dibatalkan",
+    ],
+    ["the line of the fee that stays", feeChange.feeStays("2%"), "Biaya tetap 2%."],
+    [
+      "the line to the institution",
+      feeChange.institutionPageLine("URL"),
+      "Buka halaman lembaga di URL.",
+    ],
+  ])("keeps %s", (_name, actualText, expectedText) => {
+    expect(actualText).toBe(expectedText);
+  });
+});

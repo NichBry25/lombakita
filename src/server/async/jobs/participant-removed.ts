@@ -50,7 +50,7 @@ export const processParticipantRemovedJob = async (job: ParticipantRemovedJob): 
   }
 
   const [user] = await db
-    .select({ email: users.email })
+    .select({ email: users.email, language: users.language })
     .from(users)
     .where(eq(users.id, removal.userId))
     .limit(1);
@@ -69,6 +69,7 @@ export const processParticipantRemovedJob = async (job: ParticipantRemovedJob): 
     competitionTitle: removal.competitionTitle,
     reason: removal.reason,
     includePaymentSentence,
+    language: user.language,
   });
 
   await writeRegistrationLinkedInboxNotificationSafely(
@@ -89,6 +90,7 @@ export const processParticipantRemovedJob = async (job: ParticipantRemovedJob): 
       toEmail: user.email,
       recipientId: removal.userId,
       notice,
+      language: user.language,
     });
   } catch (error) {
     logger.error("notification.failed", {

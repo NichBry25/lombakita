@@ -807,6 +807,7 @@ describe.skipIf(skipWithoutDatabase)("the staff removal of a host's trust (rolle
         recipientId: host,
         title: REMOVED_TITLE,
         body: REMOVED_BODY,
+        language: "id",
       });
     });
   });
