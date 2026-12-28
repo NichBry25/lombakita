@@ -7,6 +7,7 @@ import { logger } from "@/lib/logger";
 import { isR2Available } from "@/server/storage/r2.client";
 import { ASYNC_JOB_NAMES, type RetentionPurgePayload } from "@/server/async/contracts";
 import { getDb } from "@/server/db/client";
+import { purgeExpiredConnectedAppRecords } from "@/server/connected-apps/connected-app-purge";
 import { alertIfInstagramWorkerStale } from "@/server/instagram-worker/instagram-worker-alert";
 import {
   expireUnreviewedInstagramWorkerDrafts,
@@ -14,6 +15,7 @@ import {
   purgeDeletedInstagramWorkerDraft,
   purgeOldInstagramSeenPosts,
 } from "@/server/instagram-worker/instagram-worker-draft-retention";
+import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
 import { captureInstagramWorkerProblem } from "@/server/observability/worker-sentry";
 import { purgeOrganizationEmailChallengesOlderThanADay } from "@/server/host-trust/organization-email-challenge-purge";
 import { purgeExpiredHostTrustRemovals } from "@/server/host-trust/removed-host-identity";
@@ -136,6 +138,19 @@ const purgeUnnamedRepostDrafts = async (): Promise<void> => {
   } catch (error: unknown) {
     logger.error("retention.purge.unnamed_repost_drafts_failed", {
       error: error instanceof Error ? error.message : String(error),
+    });
+  }
+};
+
+// The records of connected apps live in the database alone, so they are purged whether or not storage
+// is available. A failure is logged and never stops the other purges.
+const purgeExpiredConnectedApps = async (): Promise<void> => {
+  try {
+    const outcome = await purgeExpiredConnectedAppRecords(getDb(), new Date());
+    logger.info("retention.purge.connected_apps_completed", outcome);
+  } catch (error: unknown) {
+    logger.error("retention.purge.connected_apps_failed", {
+      error: describeFailureWithoutAddress(error),
     });
   }
 };
@@ -271,10 +286,11 @@ const purgeDeletedInstagramWorkerDraftsWithPosters = async (): Promise<void> => 
  * evidence is a liability. Competition submissions are never reclaimed: an entry is kept forever.
  *
  * It is a no-op when nothing is due, so the daily run is cheap on an idle platform. Before the
- * sweep, and before the storage check, it runs five database-only purges: the trust removal records
+ * sweep, and before the storage check, it runs six database-only purges: the trust removal records
  * older than 2 years, the organisation email code records older than 24 hours, the email of
  * takedown requests decided more than 30 days ago, the registrant reminders due more than 7 days
- * ago and the unnamed repost drafts left for more than a day. It then sends the Instagram worker's
+ * ago, the unnamed repost drafts left for more than a day and the records of connected apps that
+ * are past their keeping time. It then sends the Instagram worker's
  * stale alert when the newest run started more than 17 hours ago. It then deletes the Instagram
  * worker's drafts still unpublished once every close has passed, or 30 days after they were made
  * when they state no close, and the worker's record of posts it saw more than 30 days ago. Once
@@ -296,6 +312,7 @@ export const processRetentionPurgeJob = async (job: RetentionPurgeJob): Promise<
   await eraseDecidedTakedownRequestEmails();
   await purgeStaleRegistrantReminders();
   await purgeUnnamedRepostDrafts();
+  await purgeExpiredConnectedApps();
   await alertStaleInstagramWorker();
   await expireInstagramWorkerDrafts();
   await purgeInstagramSeenPosts();

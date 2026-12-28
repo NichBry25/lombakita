@@ -95,7 +95,7 @@ const screenToolCall = async (request: Request, parsedBody: unknown): Promise<Sc
 };
 
 // One array could start a hundred reads at once, and a cancel inside it can leave the answer open.
-const screenRequestBody = async (request: Request): Promise<ScreenedRequest> => {
+export const screenRequestBody = async (request: Request): Promise<ScreenedRequest> => {
   const body = await readRequestBody(request, MAX_REQUEST_BODY_BYTES);
   if (body.tooLarge) return refuseBody(413, -32000, "Request body is too large.");
 
@@ -108,11 +108,4 @@ const screenRequestBody = async (request: Request): Promise<ScreenedRequest> => 
 
   if (Array.isArray(parsedBody)) return refuseBody(400, -32600, "Send one message per request.");
   return screenToolCall(request, parsedBody);
-};
-
-/** The origin is judged before any of the body is read. */
-export const screenPostRequest = async (request: Request): Promise<ScreenedRequest> => {
-  const originRefusal = refuseForeignOrigin(request);
-  if (originRefusal) return { refusal: originRefusal };
-  return screenRequestBody(request);
 };
