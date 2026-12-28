@@ -28,14 +28,14 @@ describe("sameSitePathOr", () => {
     });
   }
 
-  it("keeps a path of exactly 512 characters", () => {
-    const path = "/" + "a".repeat(511);
+  it("keeps a path of exactly 2,048 characters", () => {
+    const path = "/" + "a".repeat(2047);
 
     expect(sameSitePathOr(path, FALLBACK)).toBe(path);
   });
 
-  it("drops a path longer than 512 characters", () => {
-    expect(sameSitePathOr("/" + "a".repeat(512), FALLBACK)).toBe(FALLBACK);
+  it("drops a path longer than 2,048 characters", () => {
+    expect(sameSitePathOr("/" + "a".repeat(2048), FALLBACK)).toBe(FALLBACK);
   });
 });
 
@@ -78,8 +78,8 @@ describe("sameSiteReturnPathOr", () => {
     );
   });
 
-  it("drops an absolute address whose path is longer than 512 characters", () => {
-    const address = "https://lombakita.local/" + "a".repeat(512);
+  it("drops an absolute address whose path is longer than 2,048 characters", () => {
+    const address = "https://lombakita.local/" + "a".repeat(2048);
 
     expect(sameSiteReturnPathOr(address, SITE, FALLBACK)).toBe(FALLBACK);
   });
