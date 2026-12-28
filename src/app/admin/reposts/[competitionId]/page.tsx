@@ -52,6 +52,11 @@ const takedownRowsOf = async (
   ];
 };
 
+// The review card of a draft whose field is empty links to the reader's own record of the post.
+const readWorkerDraftPostLink = async (
+  repost: RepostEditDetail["repost"],
+): Promise<string | null> => repost.originalPostUrl ?? (await readSourcePostLinkOfDraft(repost.id));
+
 const loadDetailOrNotFound = async (competitionId: string): Promise<StaffRepostDetail> => {
   if (!isRepostIdShaped(competitionId)) notFound();
   try {
@@ -76,14 +81,12 @@ export default async function EditRepostPage({
   const formWords = wordsIn(REPOST_FORM_WORDS, language).page;
   const workerMark =
     detail.workerReview === null ? undefined : <FromInstagramBadge language={language} />;
+  const draftReview = repost.status === "draft" ? detail.workerReview : null;
+  const sourcePostLink = draftReview === null ? null : await readWorkerDraftPostLink(repost);
   const workerReviewPart =
-    detail.workerReview !== null && repost.status === "draft" ? (
-      <WorkerReviewCard
-        review={detail.workerReview}
-        language={language}
-        sourcePostLink={await readSourcePostLinkOfDraft(repost.id)}
-      />
-    ) : undefined;
+    draftReview === null ? undefined : (
+      <WorkerReviewCard review={draftReview} language={language} sourcePostLink={sourcePostLink} />
+    );
   const lockedMessage =
     repost.claimedAt !== null
       ? formWords.claimedNotice

@@ -15,10 +15,10 @@ const NOTE_TRIMMED = "Pemohon terbukti memegang akun sumber.";
 const MANUAL_MARK = "Sumber dan situs ditulis pengunggah";
 const OVERTURN_NOTICE_LINE = "Pemegang baru perlu memeriksa setiap isian.";
 const INSTAGRAM_CHECK =
-  "Pastikan sendiri lewat pencarian bahwa akun sumber milik penyelenggara, lalu buka unggahan asli dan bio akun itu.";
+  "Pastikan sendiri lewat pencarian bahwa akun sumber milik penyelenggara, lalu buka bio akun itu.";
 const MANUAL_STAFF_CHECK =
-  "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing.";
-const STAFF_STAFF_CHECK = "Hubungi penyelenggara lewat kanal yang ditunjukkan unggahan asli.";
+  "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing atau di dokumen klaim.";
+const STAFF_STAFF_CHECK = MANUAL_STAFF_CHECK;
 
 const baseCompetition: ClaimQueueItem["competition"] = {
   id: "comp_base",

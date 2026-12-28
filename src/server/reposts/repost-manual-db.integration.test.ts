@@ -1504,10 +1504,11 @@ describeDb("duplicate links and a close that has passed (real database)", () => 
         expect(refused.status).toBe(409);
         expect(refused.body.error.code).toBe("repost_link_exists");
         expect(refused.body.error.message).toBe("Lomba ini sudah ada di Lombakita.");
-        expect(refused.body.error.details.listingPath).toBe(
-          `/competitions/info-lomba/${first.slug}`,
-        );
       }
+      expect(sameRegistrationLink.body.error.details.listingPath).toBe(
+        `/competitions/info-lomba/${first.slug}`,
+      );
+      expect(sameOriginalLink.body.error.details.listingPath).toBeUndefined();
       expect(pastClose.status).toBe(400);
       expect(pastClose.body.error.code).toBe("repost_registration_closed");
       expect(pastClose.body.error.message).toBe("Pendaftaran lomba ini sudah ditutup.");

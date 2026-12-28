@@ -46,7 +46,7 @@ export const REPOST_CLAIM_WORDS: WordsByLanguage<RepostClaimWords> = {
     methods: {
       organization_email: ORGANIZATION_EMAIL_WORDS.id.fieldLabel,
       instagram_bio: "Bio Instagram",
-      staff_check: "Pemeriksaan tim Lombakita",
+      staff_check: "Pemeriksaan tim Lombakita dengan dokumen",
     },
     missing: {
       action: "Pilih apa yang ingin Anda lakukan.",
@@ -90,7 +90,7 @@ export const REPOST_CLAIM_WORDS: WordsByLanguage<RepostClaimWords> = {
     methods: {
       organization_email: ORGANIZATION_EMAIL_WORDS.en.fieldLabel,
       instagram_bio: "Instagram bio",
-      staff_check: "Check by Lombakita staff",
+      staff_check: "Check by Lombakita staff, with documents",
     },
     missing: {
       action: "Choose what you would like to do.",

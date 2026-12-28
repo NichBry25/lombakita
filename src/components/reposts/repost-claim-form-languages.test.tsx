@@ -98,12 +98,12 @@ const press = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 const sendTakeDown = (language: AppLanguage) => {
   if (language === "en") {
     chooseRadio("Take it down");
-    chooseRadio("Check by Lombakita staff");
+    chooseRadio("Check by Lombakita staff, with documents");
     press("Send claim");
     return;
   }
   chooseRadio("Turunkan sekarang");
-  chooseRadio("Pemeriksaan tim Lombakita");
+  chooseRadio("Pemeriksaan tim Lombakita dengan dokumen");
   press("Kirim klaim");
 };
 
@@ -138,7 +138,9 @@ describe("what the form offers in English", () => {
     expect(screen.getByText("Type of proof")).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Organization email" })).toBeTruthy();
     expect(screen.getByRole("radio", { name: "Instagram bio" })).toBeTruthy();
-    expect(screen.getByRole("radio", { name: "Check by Lombakita staff" })).toBeTruthy();
+    expect(
+      screen.getByRole("radio", { name: "Check by Lombakita staff, with documents" }),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Send claim" })).toBeTruthy();
   });
 
