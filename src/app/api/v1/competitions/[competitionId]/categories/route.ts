@@ -12,6 +12,8 @@ import {
   getHostedCategoriesForEditor,
   setHostedCategoriesForEditor,
 } from "@/server/competitions/hosted-cabang-service";
+import { readPartEditedAt } from "@/server/competitions/competition-part-edits";
+import { getDb } from "@/server/db/client";
 import { PAYMENT_INSTRUCTIONS_MISSING_TEXT } from "@/lib/errors/error-copy";
 import { FeeRuleError } from "@/server/finance/fee-rule-service";
 import { PaymentInstructionsError } from "@/server/institutions/payment-instructions-service";
@@ -62,11 +64,16 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
+    const editedAt = await readPartEditedAt(getDb(), {
+      competitionId,
+      part: "cabang",
+      scopeId: competitionId,
+    });
     const { categories, locked, minimumLowerableCategoryIds } = await getHostedCategoriesForEditor(
       session.user.id,
       competitionId,
     );
-    return NextResponse.json({ categories, locked, minimumLowerableCategoryIds });
+    return NextResponse.json({ categories, locked, minimumLowerableCategoryIds, editedAt });
   } catch (error) {
     return refuse(error);
   }

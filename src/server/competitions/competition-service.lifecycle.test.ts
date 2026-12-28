@@ -70,6 +70,16 @@ vi.mock("@/server/competitions/competition-participation-lock", () => ({
 // The guard reads the host check rows, which these stand-in transactions do not hold. Its own tests
 // drive it against a real database.
 vi.mock("@/server/host-trust/host-check-drafts", () => ({ assertNoPendingHostCheck: vi.fn() }));
+// The question about a colleague's edit reads rows these stand-in transactions do not hold. Its own
+// tests drive it against a real database.
+vi.mock("@/server/competitions/competition-part-edits", () => ({
+  readSeenEditedAt: () => undefined,
+  assertColleagueEditSeen: vi.fn(),
+  saveUnlessColleagueChangedPart: async (...args: unknown[]) => {
+    const writePart = args[2] as () => Promise<{ result: unknown }>;
+    return (await writePart()).result;
+  },
+}));
 const { disbandEveryTeamOfCompetition, markCompetitionRegistrationsPublicationClosed } = vi.hoisted(
   () => ({
     disbandEveryTeamOfCompetition: vi.fn().mockResolvedValue(undefined),

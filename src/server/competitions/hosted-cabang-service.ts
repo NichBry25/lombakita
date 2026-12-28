@@ -40,6 +40,11 @@ import {
 import { requireInstitutionCanCharge } from "@/server/competitions/competition-fee-service";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
+  readSeenEditedAt,
+  saveUnlessColleagueChangedPart,
+  type CompetitionPartSave,
+} from "@/server/competitions/competition-part-edits";
+import {
   loadCompetitionPricing,
   loadEditClassificationSnapshot,
   queueFeeRuleNoticesAfterLombaChange,
@@ -874,20 +879,35 @@ export const setHostedCategoriesForEditor = async (
     );
   }
 
+  const partSave: CompetitionPartSave = {
+    competitionId: competition.id,
+    part: "cabang",
+    scopeId: competition.id,
+    actorUserId,
+    seenEditedAt: readSeenEditedAt(payload),
+  };
+
   const saved = await db.transaction(async (tx) => {
     await acquireCompetitionParticipationLock(tx, competition.id);
-    await assertNoPendingHostCheck(tx, competition.id);
-    await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
-    await assertPublishedHostedHasContact(tx, competition);
-    const heldCompetition = await holdCompetitionRow(tx, competition.id, competition.status);
-    const context: SaveContext = {
-      tx,
-      actorUserId,
-      competition: heldCompetition,
-      now,
-    };
-    const plan = await saveInTransaction(context, requested);
-    return { status: heldCompetition.status, movedAClose: movesACabangClose(plan) };
+    return saveUnlessColleagueChangedPart(tx, partSave, async () => {
+      await assertNoPendingHostCheck(tx, competition.id);
+      await assertCompetitionNotFrozen(tx, competition.id, competitionFrozenError);
+      await assertPublishedHostedHasContact(tx, competition);
+      const heldCompetition = await holdCompetitionRow(tx, competition.id, competition.status);
+      const context: SaveContext = {
+        tx,
+        actorUserId,
+        competition: heldCompetition,
+        now,
+      };
+      const categoriesBefore = await loadHostedCategories(tx, competition.id);
+      const plan = await saveInTransaction(context, requested);
+      const categoriesAfter = await loadHostedCategories(tx, competition.id);
+      return {
+        result: { status: heldCompetition.status, movedAClose: movesACabangClose(plan) },
+        changedThePart: JSON.stringify(categoriesBefore) !== JSON.stringify(categoriesAfter),
+      };
+    });
   });
 
   if (saved.status === "published") requestSearchSyncOfEditedCabang(competition.id);

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useLanguageChangeQuestion } from "@/components/language/language-change-question";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
@@ -57,6 +58,7 @@ import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
+import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { REPOST_REFUSAL_WORDS } from "@/lib/language/words/repost-refusal-words";
 
@@ -268,6 +270,7 @@ export function RepostForm({
   const { requestNotSent } = useWords(COMPETITION_REFUSAL_WORDS);
   const posterWords = useWords(COMPETITION_EDITOR_WORDS).poster;
   const { publicNotice } = useWords(COMPETITION_REPOST_WORDS);
+  const { pageQuestionTitle } = useWords(LANGUAGE_SWITCH_WORDS);
   const { formRef, requestErrorFocus } = useFocusOnRefusedSubmit();
   const expectedUserId = poster?.expectedUserId ?? null;
   const [startValues] = useState(() =>
@@ -280,6 +283,15 @@ export function RepostForm({
   const repostIdRef = useRef(competitionId);
   const draftCreationRef = useRef<Promise<string | null> | null>(null);
   const [repostStatus, setRepostStatus] = useState(status);
+  // A change of the language rebuilds the page at its present address. A form opened without a
+  // competition that has made its draft has the draft's address, whose page starts the form
+  // again. It asks even when all is saved, because it does not know what the AI Fill panel holds.
+  const hasMadeItsOwnDraft = competitionId === null && repostId !== null;
+  useLanguageChangeQuestion(
+    hasMadeItsOwnDraft
+      ? { title: pageQuestionTitle, body: words.form.languageChangeBody, allowsChange: true }
+      : null,
+  );
   // The browser's Back can bring a new form back under the address its draft was given. That form
   // holds none of the draft, so the draft's own page is loaded in its place.
   useEffect(() => {

@@ -516,6 +516,7 @@ const mountPanel = (language: AppLanguage) =>
             eventStartAt: "",
             eventEndAt: "",
           }}
+          mainEditedAt={null}
           onSaved={() => {}}
         />
       </UIPrimitivesProvider>

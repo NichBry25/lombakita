@@ -3,6 +3,7 @@
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import {
@@ -72,17 +73,19 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const renderForm = (values: Partial<RepostFormValues> = {}) =>
   render(
     <UIPrimitivesProvider>
-      <PageTransitionProvider>
-        <RepostForm
-          heading="Repost baru"
-          competitionId={null}
-          status="new"
-          initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
-          apiBasePath={API_PATH}
-          listHref="/admin/reposts"
-          editHrefBase="/admin/reposts"
-        />
-      </PageTransitionProvider>
+      <LanguageChangeQuestionProvider>
+        <PageTransitionProvider>
+          <RepostForm
+            heading="Repost baru"
+            competitionId={null}
+            status="new"
+            initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
+            apiBasePath={API_PATH}
+            listHref="/admin/reposts"
+            editHrefBase="/admin/reposts"
+          />
+        </PageTransitionProvider>
+      </LanguageChangeQuestionProvider>
     </UIPrimitivesProvider>,
   );
 
@@ -546,19 +549,21 @@ const renderPosterForm = (options: {
   } = options;
   return render(
     <UIPrimitivesProvider>
-      <PageTransitionProvider>
-        <RepostForm
-          heading={status === "new" ? "Repost baru" : "Lomba Desain Poster"}
-          competitionId={status === "new" ? null : "repost-1"}
-          status={status}
-          initialValues={{ ...EMPTY_REPOST_FORM_VALUES, title: "Lomba Desain Poster", ...values }}
-          apiBasePath="/api/v1/reposts"
-          listHref="/repost"
-          editHrefBase="/repost"
-          poster={poster}
-          areSourceFieldsLocked={areSourceFieldsLocked}
-        />
-      </PageTransitionProvider>
+      <LanguageChangeQuestionProvider>
+        <PageTransitionProvider>
+          <RepostForm
+            heading={status === "new" ? "Repost baru" : "Lomba Desain Poster"}
+            competitionId={status === "new" ? null : "repost-1"}
+            status={status}
+            initialValues={{ ...EMPTY_REPOST_FORM_VALUES, title: "Lomba Desain Poster", ...values }}
+            apiBasePath="/api/v1/reposts"
+            listHref="/repost"
+            editHrefBase="/repost"
+            poster={poster}
+            areSourceFieldsLocked={areSourceFieldsLocked}
+          />
+        </PageTransitionProvider>
+      </LanguageChangeQuestionProvider>
     </UIPrimitivesProvider>,
   );
 };
@@ -874,17 +879,19 @@ const requestedUrls = (): string[] => fetchMock.mock.calls.map((call) => String(
 const renderSavedStaffForm = (values: Partial<RepostFormValues> = {}) =>
   render(
     <UIPrimitivesProvider>
-      <PageTransitionProvider>
-        <RepostForm
-          heading="Repost tersimpan"
-          competitionId="repost-1"
-          status="draft"
-          initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
-          apiBasePath={API_PATH}
-          listHref="/admin/reposts"
-          editHrefBase="/admin/reposts"
-        />
-      </PageTransitionProvider>
+      <LanguageChangeQuestionProvider>
+        <PageTransitionProvider>
+          <RepostForm
+            heading="Repost tersimpan"
+            competitionId="repost-1"
+            status="draft"
+            initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...values }}
+            apiBasePath={API_PATH}
+            listHref="/admin/reposts"
+            editHrefBase="/admin/reposts"
+          />
+        </PageTransitionProvider>
+      </LanguageChangeQuestionProvider>
     </UIPrimitivesProvider>,
   );
 
@@ -1935,18 +1942,20 @@ const renderStaffForm = (options: {
 }) =>
   render(
     <UIPrimitivesProvider>
-      <PageTransitionProvider>
-        <RepostForm
-          heading={options.status === "new" ? "Repost baru" : "Lomba Esai"}
-          competitionId={options.status === "new" ? null : CREATED_ID}
-          status={options.status}
-          initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...options.values }}
-          apiBasePath={API_PATH}
-          listHref="/admin/reposts"
-          editHrefBase="/admin/reposts"
-          back={options.back}
-        />
-      </PageTransitionProvider>
+      <LanguageChangeQuestionProvider>
+        <PageTransitionProvider>
+          <RepostForm
+            heading={options.status === "new" ? "Repost baru" : "Lomba Esai"}
+            competitionId={options.status === "new" ? null : CREATED_ID}
+            status={options.status}
+            initialValues={{ ...EMPTY_REPOST_FORM_VALUES, ...options.values }}
+            apiBasePath={API_PATH}
+            listHref="/admin/reposts"
+            editHrefBase="/admin/reposts"
+            back={options.back}
+          />
+        </PageTransitionProvider>
+      </LanguageChangeQuestionProvider>
     </UIPrimitivesProvider>,
   );
 
@@ -2857,18 +2866,20 @@ describe("the marks of a worker draft", () => {
   }) =>
     render(
       <UIPrimitivesProvider>
-        <PageTransitionProvider>
-          <RepostForm
-            heading="Repost tersimpan"
-            competitionId="repost-1"
-            status="draft"
-            initialValues={EMPTY_REPOST_FORM_VALUES}
-            apiBasePath={API_PATH}
-            listHref="/admin/reposts"
-            editHrefBase="/admin/reposts"
-            {...marks}
-          />
-        </PageTransitionProvider>
+        <LanguageChangeQuestionProvider>
+          <PageTransitionProvider>
+            <RepostForm
+              heading="Repost tersimpan"
+              competitionId="repost-1"
+              status="draft"
+              initialValues={EMPTY_REPOST_FORM_VALUES}
+              apiBasePath={API_PATH}
+              listHref="/admin/reposts"
+              editHrefBase="/admin/reposts"
+              {...marks}
+            />
+          </PageTransitionProvider>
+        </LanguageChangeQuestionProvider>
       </UIPrimitivesProvider>,
     );
 

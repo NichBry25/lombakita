@@ -13,6 +13,7 @@ import { SIGN_IN_CHOSEN_PARAM } from "@/lib/auth/signInLinkOf";
 import { isInAppBrowserUserAgent } from "@/lib/auth/in-app-browser";
 import { serverEnv } from "@/config/env.server";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { toPlainAddress } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { AUTH_PAGE_TITLE_WORDS } from "@/lib/language/words/auth-page-title-words";
 import { SIGN_IN_WORDS } from "@/lib/language/words/sign-in-words";
@@ -133,7 +134,8 @@ export default async function LoginPage(props: {
   const callbackUrl = checkedReturn || (searchParams?.invite ? "/inbox" : undefined);
   // A sign-in link a person presses (signInLinkOf) carries the marker: that visitor chose to sign in, no page sent them.
   const choseToSignIn = searchParams?.[SIGN_IN_CHOSEN_PARAM] !== undefined;
-  const sentHereFromAnotherPage = checkedReturn !== "" && checkedReturn !== "/" && !choseToSignIn;
+  const sentHereFromAnotherPage =
+    checkedReturn !== "" && toPlainAddress(checkedReturn) !== "/" && !choseToSignIn;
   const reasonLine = sentHereFromAnotherPage ? words.reasonLine : undefined;
 
   const requestHeaders = await headers();

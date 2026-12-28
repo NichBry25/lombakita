@@ -12,6 +12,8 @@ import {
   getCompetitionContactsForEditor,
   replaceCompetitionContactsForEditor,
 } from "@/server/competitions/competition-contacts-service";
+import { readPartEditedAt } from "@/server/competitions/competition-part-edits";
+import { getDb } from "@/server/db/client";
 
 export async function GET(
   _request: Request,
@@ -20,8 +22,13 @@ export async function GET(
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
+    const editedAt = await readPartEditedAt(getDb(), {
+      competitionId,
+      part: "contacts",
+      scopeId: competitionId,
+    });
     const contactsForEditor = await getCompetitionContactsForEditor(session.user.id, competitionId);
-    return NextResponse.json(contactsForEditor);
+    return NextResponse.json({ ...contactsForEditor, editedAt });
   } catch (error) {
     if (error instanceof CompetitionError) return toCompetitionErrorResponse(error);
     return toAccessDeniedResponse(error);

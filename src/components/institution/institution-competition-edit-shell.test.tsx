@@ -251,6 +251,10 @@ const openStage = async (title: string) => {
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${title}`) }));
 };
 
+const editDescription = (value: string) => {
+  fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value } });
+};
+
 // The Linimasa shows the fields of one date at a time, so a date is opened before its field is read.
 const openDateField = async (label: string): Promise<HTMLInputElement> => {
   fireEvent.click(await screen.findByRole("button", { name: new RegExp(`^${label}`) }));
@@ -302,11 +306,11 @@ describe("InstitutionCompetitionEditShell save body", () => {
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3));
     const patchCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PATCH");
     const body = JSON.parse(patchCall![1]!.body as string);
-    expect(body).toEqual({ cancellationCutoffDays: null });
+    expect(body).toEqual({ allowCancellation: false, cancellationCutoffDays: null });
   });
 
   it.each(["published", "draft"])(
-    "sends only changed fields for published saves and every field for drafts (%s)",
+    "sends only the changed fields of a %s competition",
     async (status) => {
       const competition = { ...COMPETITION, status, ...closedRegistrationWindow() };
       stubFetchSequence([
@@ -323,32 +327,11 @@ describe("InstitutionCompetitionEditShell save body", () => {
       await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(expectedRequests));
       const patchCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PATCH");
       const body = JSON.parse(patchCall![1]!.body as string);
-      if (status === "published") {
-        expect(body).toEqual({ description: "Deskripsi baru" });
-        return;
-      }
-      const minuteDate = (iso: string) => {
-        const date = new Date(iso);
-        date.setSeconds(0, 0);
-        return date.toISOString();
-      };
-      expect(body).toEqual({
-        title: competition.title,
-        slug: competition.slug,
-        description: "Deskripsi baru",
-        location: competition.location,
-        locationCity: null,
-        guidebookUrl: "",
-        registrationStartAt: minuteDate(competition.registrationStartAt),
-        eventStartAt: minuteDate(competition.eventStartAt),
-        eventEndAt: minuteDate(competition.eventEndAt),
-        allowCancellation: false,
-        cancellationCutoffDays: null,
-      });
+      expect(body).toEqual({ description: "Deskripsi baru" });
     },
   );
 
-  it("sends the stored city of an offline draft", async () => {
+  it("sends the location together with a changed city of an offline draft", async () => {
     const competition = {
       ...COMPETITION,
       location: "offline",
@@ -362,13 +345,12 @@ describe("InstitutionCompetitionEditShell save body", () => {
     ]);
     mount();
     await screen.findByRole("button", { name: "Simpan" });
-    fireEvent.change(screen.getByLabelText(/Deskripsi/), { target: { value: "Deskripsi baru" } });
+    fireEvent.change(screen.getByDisplayValue("Bandung"), { target: { value: "Bogor" } });
     fireEvent.click(saveButton());
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(5));
     const patchCall = vi.mocked(fetch).mock.calls.find(([, init]) => init?.method === "PATCH");
     const body = JSON.parse(patchCall![1]!.body as string);
-    expect(body.location).toBe("offline");
-    expect(body.locationCity).toBe("Bandung");
+    expect(body).toEqual({ location: "offline", locationCity: "Bogor" });
   });
 
   it("sends no unchanged date key on a published save with stored seconds", async () => {
@@ -546,7 +528,7 @@ describe("InstitutionCompetitionEditShell after publish", () => {
       fireEvent.click(saveButton());
       await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledTimes(3));
 
-      expect(patchBody()).toEqual({ location: "hybrid" });
+      expect(patchBody()).toEqual({ location: "hybrid", locationCity: null });
     });
 
     it("keeps the control of a published competition with no location enabled", async () => {
@@ -870,6 +852,7 @@ describe("InstitutionCompetitionEditShell publish readiness", () => {
     // 2. UNKNOWN. A save succeeds, the refetch behind it fails. The readiness that provoked this
     // must go with it: the client's own checks pass, so Terbitkan is offered and no reason is shown.
     // The error toast is what tells the user the read failed.
+    editDescription("Deskripsi pertama");
     fireEvent.click(saveButton());
 
     await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
@@ -879,6 +862,7 @@ describe("InstitutionCompetitionEditShell publish readiness", () => {
 
     // 3. KNOWN-BLOCKED AGAIN. A second save whose refetch succeeds restores the refusal, which is
     // what proves the unknown state is not sticky.
+    editDescription("Deskripsi kedua");
     fireEvent.click(saveButton());
 
     // Waits on the reason, not on `disabled`: Terbitkan is also disabled while the save is in
@@ -979,12 +963,14 @@ describe("InstitutionCompetitionEditShell publish readiness", () => {
     await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(true));
 
     // 2. UNKNOWN — a failed refetch disables nothing.
+    editDescription("Deskripsi pertama");
     fireEvent.click(saveButton());
     await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
 
     // 3. KNOWN AGAIN — the read succeeded, so the shell stops treating its answer as unknown. Under
     // the latch this step left the control enabled forever: only a response carrying the optional
     // key could clear the flag, so a key-less success was indistinguishable from a failure.
+    editDescription("Deskripsi kedua");
     fireEvent.click(saveButton());
     // Waits on the reason, not on `disabled`: Terbitkan is also disabled while the save is in
     // flight, before the refetch that restores the refusal has landed.
@@ -1636,9 +1622,15 @@ describe("InstitutionCompetitionEditShell steps", () => {
       try {
         stubFetchSequence([() => loadOk(READY), failingRequest]);
 
-        render(shellAt(2));
+        render(shellAt(3));
 
-        fireEvent.click(await screen.findByRole("button", { name: action }));
+        await screen.findByRole("button", { name: action });
+        const later = new Date(COMPETITION.eventEndAt);
+        later.setDate(later.getDate() + 3);
+        fireEvent.change(await openDateField("Acara berakhir"), {
+          target: { value: toLocalInput(later) },
+        });
+        fireEvent.click(screen.getByRole("button", { name: action }));
 
         expect(await screen.findByText(NETWORK_ERROR_MESSAGE)).toBeTruthy();
         await waitFor(() => expect(document.querySelector(".page-transition")).toBeNull());
@@ -1712,18 +1704,12 @@ describe("InstitutionCompetitionEditShell steps", () => {
     view.rerender(shellAt(2));
     fireEvent.click(await screen.findByRole("button", { name: "Lanjut" }));
 
-    await waitFor(() => expect(patchBodies()).toHaveLength(1));
-    expect(patchBodies()[0]?.eventEndAt).toBe(minuteDate(COMPETITION.eventEndAt));
+    await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=3`));
+    expect(patchBodies()).toEqual([]);
   });
 
   it("keeps a value saved on one step when the reload after it is refused", async () => {
-    stubFetchSequence([
-      () => loadOk(READY),
-      () => patchOk,
-      () => loadFailed,
-      () => patchOk,
-      () => loadOk(READY),
-    ]);
+    stubFetchSequence([() => loadOk(READY), () => patchOk, () => loadFailed]);
 
     const view = render(shellAt(1));
 
@@ -1734,11 +1720,12 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(await screen.findByText(LOAD_FAILED_MESSAGE)).toBeTruthy();
 
     view.rerender(shellAt(2));
-    fireEvent.click(await screen.findByRole("button", { name: "Lanjut" }));
+    view.rerender(shellAt(1));
 
-    await waitFor(() => expect(patchBodies()).toHaveLength(2));
-    expect(patchBodies()[0]?.description).toBe("Deskripsi baru");
-    expect(patchBodies()[1]?.description).toBe("Deskripsi baru");
+    expect((screen.getByLabelText(/Deskripsi/) as HTMLTextAreaElement).value).toBe(
+      "Deskripsi baru",
+    );
+    expect(patchBodies()).toEqual([{ description: "Deskripsi baru" }]);
   });
 
   it("does not open step 5 with the unsaved changes of step 4", async () => {
@@ -2068,6 +2055,9 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(4));
 
     await screen.findByRole("button", { name: "Lanjut" });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Izinkan peserta membatalkan pendaftaran sendiri" }),
+    );
     fireEvent.submit(document.querySelector("form")!);
 
     await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=5`));
@@ -2112,24 +2102,15 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await screen.findByRole("button", { name: "Lanjut" });
     expect(labelsOf(["Pendaftaran berakhir", "Pengumuman hasil"])).toEqual([null, null]);
     expect(screen.getByRole("heading", { level: 2, name: "Linimasa" })).toBeTruthy();
+    const later = new Date(COMPETITION.eventEndAt);
+    later.setDate(later.getDate() + 3);
+    fireEvent.change(await openDateField("Acara berakhir"), {
+      target: { value: toLocalInput(later) },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
     await waitFor(() => expect(patchBodies()).toHaveLength(1));
-    expect(Object.keys(patchBodies()[0] ?? {}).sort()).toEqual(
-      [
-        "title",
-        "slug",
-        "description",
-        "location",
-        "locationCity",
-        "guidebookUrl",
-        "registrationStartAt",
-        "eventStartAt",
-        "eventEndAt",
-        "allowCancellation",
-        "cancellationCutoffDays",
-      ].sort(),
-    );
+    expect(Object.keys(patchBodies()[0] ?? {})).toEqual(["eventEndAt"]);
   });
 
   it("publishes a free draft with the consent flag false", async () => {
@@ -2306,6 +2287,12 @@ describe("InstitutionCompetitionEditShell steps", () => {
       (screen.getByLabelText((content) => withoutMarker(content) === label) as HTMLInputElement)
         .value;
 
+    const allowCancellation = () => {
+      fireEvent.click(
+        screen.getByRole("checkbox", { name: "Izinkan peserta membatalkan pendaftaran sendiri" }),
+      );
+    };
+
     const addPrizeTitled = async (title: string) => {
       fireEvent.click(await screen.findByRole("button", { name: "Tambah hadiah" }));
       fireEvent.change(screen.getByLabelText(/^Nama hadiah(?: \* \(wajib\)| \(opsional\))?$/), {
@@ -2348,6 +2335,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       render(shellWithPartsAt(4));
 
       await screen.findByRole("button", { name: "Lanjut" });
+      allowCancellation();
       await addPrizeTitled("Medali");
       await changeFeeWindow();
       fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
@@ -2395,6 +2383,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
         render(shellWithPartsAt(4));
 
         await screen.findByRole("button", { name: action });
+        allowCancellation();
         await addPrizeTitled("Medali");
         await changeFeeWindow();
         fireEvent.click(screen.getByRole("button", { name: action }));
@@ -2431,6 +2420,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       render(shellWithPartsAt(4));
 
       await screen.findByRole("button", { name: "Lanjut" });
+      allowCancellation();
       await addPrizeTitled("Medali");
       await changeFeeWindow();
       fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
@@ -3147,12 +3137,13 @@ describe("InstitutionCompetitionEditShell steps", () => {
       expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=3`);
 
       view.rerender(shellWithPartsAt(3));
+      view.rerender(shellWithPartsAt(4));
 
-      await waitFor(() => expect(document.querySelector(".page-transition")).toBeNull());
-      fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
-
-      await waitFor(() => expect(patchWrites()).toHaveLength(2));
-      expect(patchWrites()[1]?.body).toMatchObject({ allowCancellation: true });
+      const cancellation = screen.getByRole("checkbox", {
+        name: "Izinkan peserta membatalkan pendaftaran sendiri",
+      }) as HTMLInputElement;
+      expect(cancellation.checked).toBe(true);
+      expect(patchWrites()).toHaveLength(1);
     });
 
     it("clears a dropped blank round when the reload after its save fails", async () => {
@@ -3675,6 +3666,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       await screen.findByRole("button", { name: "Terbitkan" });
       expect(publishButton().hasAttribute("disabled")).toBe(true);
       expect(screen.getByText(UNVERIFIED_REASON)).toBeTruthy();
+      editDescription("Deskripsi baru");
       fireEvent.click(saveButton());
 
       await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
@@ -3801,7 +3793,6 @@ describe("InstitutionCompetitionEditShell steps", () => {
           await screen.findByText("Hadiah belum tersimpan. Periksa data hadiah lalu coba lagi."),
         ).toBeTruthy();
         expect(writeKeys(calls)).toEqual([
-          `PATCH ${COMPETITION_URL}`,
           `PUT ${COMPETITION_URL}/categories`,
           `PUT ${COMPETITION_URL}/prizes`,
         ]);

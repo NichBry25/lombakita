@@ -17,6 +17,9 @@ type RepostClaimWords = {
   networkError: string;
   outcomes: { moved: string; taken_down: string; pending: string; disputed: string };
   openCompetition: string;
+  languageChangeBody: string;
+  sendingLanguageTitle: string;
+  sendingLanguageBody: string;
   documents: {
     heading: string;
     count: (count: number, maxDocuments: number) => string;
@@ -60,6 +63,10 @@ export const REPOST_CLAIM_WORDS: WordsByLanguage<RepostClaimWords> = {
       disputed: "Repost ini sudah diklaim. Tim Lombakita akan memeriksa klaim Anda.",
     },
     openCompetition: "Buka lomba",
+    languageChangeBody:
+      "Setelah bahasa diganti, konfirmasi ini tidak dapat dibuka lagi. Klaim Anda sudah tersimpan.",
+    sendingLanguageTitle: "Klaim Anda sedang dikirim",
+    sendingLanguageBody: "Tunggu sampai klaim terkirim, lalu ganti bahasa.",
     documents: {
       heading: "Dokumen",
       count: (count, maxDocuments) => `${count} dari ${maxDocuments} dokumen`,
@@ -100,6 +107,10 @@ export const REPOST_CLAIM_WORDS: WordsByLanguage<RepostClaimWords> = {
       disputed: "This repost has already been claimed. Lombakita staff will check your claim.",
     },
     openCompetition: "Open competition",
+    languageChangeBody:
+      "After the change, this confirmation cannot be opened again. Your claim is already saved.",
+    sendingLanguageTitle: "Your claim is being sent",
+    sendingLanguageBody: "Wait until the claim has been sent, then change the language.",
     documents: {
       heading: "Documents",
       count: (count, maxDocuments) =>

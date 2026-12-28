@@ -149,6 +149,7 @@ describe("the derived Postgres population", () => {
       "competition_document_request_files.uploaded_by_user_id",
       "competition_document_requests.requested_by_user_id",
       "competition_document_requests.reviewed_by_user_id",
+      "competition_part_edits.editor_user_id",
       "competition_participant_removals.team_id",
       "competition_participant_removals.registration_id",
       "competition_participant_removals.removed_user_id",
@@ -341,6 +342,7 @@ describe("the rulings cover the derived population", () => {
       // amounts, dates and positions and no text.
       "competition_category_fee_waves",
       "competition_category_topics",
+      "competition_part_edits",
       "competition_topics",
       "finance_fee_rules",
       "finance_fee_rule_notices",
@@ -477,6 +479,7 @@ describe("the rendered enumeration", () => {
       expect(clean.sort()).toEqual([
         "competition_category_fee_waves",
         "competition_category_topics",
+        "competition_part_edits",
         "competition_review_upvotes",
         "competition_saves",
         "competition_topics",

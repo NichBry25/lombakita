@@ -615,11 +615,17 @@ describe.skipIf(skipWithoutDatabase)("the contacts a draft editor starts from", 
 
       expect(draftAnswer.status).toBe(200);
       expect(draftAnswer.body).toEqual({
+        editedAt: null,
         contacts: [],
         isDraft: true,
         suggestion: { mobileNumber: "0811-0000-0002" },
       });
-      expect(liveAnswer.body).toEqual({ contacts: [], isDraft: false, suggestion: null });
+      expect(liveAnswer.body).toEqual({
+        editedAt: null,
+        contacts: [],
+        isDraft: false,
+        suggestion: null,
+      });
       expect(withContactAnswer.body).toMatchObject({
         contacts: [{ ...PANITIA_ONE, id: expect.any(String) }],
         isDraft: true,
@@ -643,6 +649,7 @@ describe.skipIf(skipWithoutDatabase)("the contacts a draft editor starts from", 
 
       expect(answer.status).toBe(200);
       expect(answer.body).toEqual({
+        editedAt: null,
         contacts: [],
         isDraft: true,
         suggestion: { mobileNumber: null },

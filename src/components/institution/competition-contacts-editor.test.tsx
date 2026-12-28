@@ -716,6 +716,7 @@ describe("the contact persons part in the edit shell", () => {
 
     fireEvent.change(screen.getByLabelText(NAME_LABEL), { target: { value: "Budi Santoso" } });
     fireEvent.change(screen.getByLabelText(ROLE_LABEL), { target: { value: "Ketua panitia" } });
+    fireEvent.change(screen.getByLabelText(/^Deskripsi/), { target: { value: "Deskripsi baru" } });
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
     // Lanjut saves the step's own fields, then the contact card.
@@ -736,14 +737,11 @@ describe("the contact persons part in the edit shell", () => {
     const held = heldAnswer();
     const storedContacts = () =>
       okShellJson({ contacts: [STORED_BUDI], isDraft: true, suggestion: null });
-    const savedCompetition = () => okShellJson({ competition: COMPETITION });
-    // The shell's own save sends the step's fields before the contacts.
+    // No field of the step's own changes, so each save sends the contacts alone.
     const calls = stubFetchSequence([
       () => loadOk(READY),
       storedContacts,
-      savedCompetition,
       () => held.answer,
-      savedCompetition,
       SAVED_CONTACTS,
     ]);
 
@@ -792,6 +790,7 @@ describe("the contact persons part in the edit shell", () => {
     await screen.findByLabelText(PHONE_LABEL);
     fireEvent.change(screen.getByLabelText(NAME_LABEL), { target: { value: "Budi Santoso" } });
     fireEvent.change(screen.getByLabelText(ROLE_LABEL), { target: { value: "Ketua panitia" } });
+    fireEvent.change(screen.getByLabelText(/^Deskripsi/), { target: { value: "Deskripsi baru" } });
     fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
 
     expect(

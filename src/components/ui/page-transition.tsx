@@ -14,6 +14,7 @@ import {
 import { createPortal } from "react-dom";
 import { useWords } from "@/components/language/use-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
+import { lockPageScroll } from "./primitives/page-scroll-lock";
 import { Spinner } from "./spinner";
 
 /**
@@ -122,7 +123,6 @@ function PageTransitionOverlay({ message }: { message: string }) {
   // keyboard and stop scrolling — being visually hidden is not the same as being gone.
   useEffect(() => {
     const overlay = panelRef.current?.parentElement ?? null;
-    const previousOverflow = document.body.style.overflow;
     const inertedSiblings: HTMLElement[] = [];
 
     for (const child of Array.from(document.body.children)) {
@@ -134,11 +134,11 @@ function PageTransitionOverlay({ message }: { message: string }) {
       inertedSiblings.push(child);
     }
 
-    document.body.style.overflow = "hidden";
+    const releasePageScroll = lockPageScroll();
     panelRef.current?.focus();
 
     return () => {
-      document.body.style.overflow = previousOverflow;
+      releasePageScroll();
 
       for (const sibling of inertedSiblings) {
         sibling.removeAttribute("inert");

@@ -2,6 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { RepostForm, type RepostPoster } from "@/components/reposts/repost-form";
@@ -45,18 +46,20 @@ const TITLE = "Lomba Desain Poster";
 const renderForm = (values: Partial<RepostFormValues> = {}, poster: RepostPoster | null = null) =>
   render(
     <UIPrimitivesProvider>
-      <PageTransitionProvider>
-        <RepostForm
-          heading="Repost tersimpan"
-          competitionId="repost-1"
-          status="draft"
-          initialValues={{ ...EMPTY_REPOST_FORM_VALUES, title: TITLE, ...values }}
-          apiBasePath={API_PATH}
-          listHref="/admin/reposts"
-          editHrefBase="/admin/reposts"
-          poster={poster}
-        />
-      </PageTransitionProvider>
+      <LanguageChangeQuestionProvider>
+        <PageTransitionProvider>
+          <RepostForm
+            heading="Repost tersimpan"
+            competitionId="repost-1"
+            status="draft"
+            initialValues={{ ...EMPTY_REPOST_FORM_VALUES, title: TITLE, ...values }}
+            apiBasePath={API_PATH}
+            listHref="/admin/reposts"
+            editHrefBase="/admin/reposts"
+            poster={poster}
+          />
+        </PageTransitionProvider>
+      </LanguageChangeQuestionProvider>
     </UIPrimitivesProvider>,
   );
 
