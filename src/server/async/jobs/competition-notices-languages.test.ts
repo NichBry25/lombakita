@@ -200,7 +200,7 @@ const withoutReason = {
   id: '"Robot" yang Anda daftarkan telah dibatalkan oleh penyelenggara.',
   en: '"Robot", which you registered for, was canceled by the organizer.',
 };
-const byLombakita = {
+const staffActorSentence = {
   id: '"Robot" dibatalkan oleh Lombakita karena melanggar pedoman lomba.',
   en: '"Robot" was canceled by Lombakita for breaking the competition guidelines.',
 };
@@ -245,14 +245,14 @@ const canceledCases: WordedCase[] = [
   canceledCase(
     "a fraud cancellation to a payer",
     wordFraudCanceled(true),
-    `${byLombakita.id} ${fraudMoneySentence.id}`,
-    `${byLombakita.en} ${fraudMoneySentence.en}`,
+    `${staffActorSentence.id} ${fraudMoneySentence.id}`,
+    `${staffActorSentence.en} ${fraudMoneySentence.en}`,
   ),
   canceledCase(
     "a fraud cancellation to another participant",
     wordFraudCanceled(false),
-    byLombakita.id,
-    byLombakita.en,
+    staffActorSentence.id,
+    staffActorSentence.en,
   ),
 ];
 
