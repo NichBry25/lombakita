@@ -85,6 +85,8 @@ describe("the text beside a withheld number", () => {
     [`Hubungi ${inKeycaps("081234567890")} ya.`, "Hubungi ya."],
     // The other forms see this number only once the address inside it is gone.
     ["Hubungi 0812 panitia@contoh.id 3456|7890 ya.", "Hubungi ya."],
+    // Taking out the number written over two lines joins what stands around it into another one.
+    ["Hubungi 0812 +65 9123\n4567 , 3456|7890 ya.", "Hubungi ya."],
   ])("stays when the number goes: %j", (description, expected) => {
     expect(withoutContactsKeepingLines(description)).toBe(expected);
   });
