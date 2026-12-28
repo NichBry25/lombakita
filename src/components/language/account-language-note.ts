@@ -6,11 +6,19 @@ import { sessionFetch } from "@/lib/session/session-fetch";
 
 const UNSENT_LANGUAGE_KEY = "lombakita-unsent-language";
 
+// A save without an answer would hold back every later one of the page.
+const SAVE_TIME_LIMIT_MS = 10_000;
+
+type SaveResult = "saved" | "refused-for-another-person" | "not-saved";
+
 // Holds the note while the browser refuses local storage.
 let noteInPageMemory: AppLanguage | null = null;
 
 // One for the whole page, because the header and the phone menu each hold a switch.
 let isSending = false;
+
+// The person of the last call, whom the next request of a running send is for.
+let lastNamedUserId = "";
 
 export function writeUnsentLanguage(language: AppLanguage) {
   try {
@@ -47,35 +55,42 @@ function removeNoteUnlessItNamesTheCookieLanguage() {
 }
 
 // keepalive lets the request outlive a page that is loaded again at once.
-async function saveLanguageOnAccount(userId: string, language: AppLanguage): Promise<boolean> {
+async function saveLanguageOnAccount(userId: string, language: AppLanguage): Promise<SaveResult> {
   try {
     const response = await sessionFetch(userId, "/api/v1/users/me/language", {
       method: "PUT",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ language }),
       keepalive: true,
+      signal: AbortSignal.timeout(SAVE_TIME_LIMIT_MS),
     });
-    return response.ok;
+    if (response.ok) return "saved";
+    // The route answers 409 only when the session names another person than the request does.
+    return response.status === 409 ? "refused-for-another-person" : "not-saved";
   } catch {
-    return false;
+    return "not-saved";
   }
 }
 
 export async function sendUnsentLanguage(userId: string) {
-  // The running send reads the note again after its answer, so it covers this call too.
+  lastNamedUserId = userId;
+  // A running send reads the person and the note again after its answer.
   if (isSending) return;
   isSending = true;
 
+  let sentUserId: string | null = null;
   let sentLanguage: AppLanguage | null = null;
   for (;;) {
     removeNoteUnlessItNamesTheCookieLanguage();
     const notedLanguage = readUnsentLanguage();
-    // A refused or lost save is not repeated in this page, so its note ends the send.
-    if (notedLanguage === null || notedLanguage === sentLanguage) break;
+    if (notedLanguage === null) break;
+    // A send does not repeat a save for the same person, so a note that was not saved ends it.
+    if (lastNamedUserId === sentUserId && notedLanguage === sentLanguage) break;
 
-    const isSaved = await saveLanguageOnAccount(userId, notedLanguage);
-    if (isSaved && readUnsentLanguage() === notedLanguage) removeUnsentLanguage();
+    sentUserId = lastNamedUserId;
     sentLanguage = notedLanguage;
+    const result = await saveLanguageOnAccount(sentUserId, sentLanguage);
+    if (result !== "not-saved" && readUnsentLanguage() === sentLanguage) removeUnsentLanguage();
   }
 
   isSending = false;

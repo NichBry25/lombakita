@@ -38,20 +38,31 @@ const REFUSING: LanguageChangeQuestion = {
   allowsChange: false,
 };
 
+const ALLOWING: LanguageChangeQuestion = {
+  title: "A title that allows",
+  body: "A body that allows.",
+  allowsChange: true,
+};
+
 function Asker({ question }: { question: LanguageChangeQuestion | null }) {
   useLanguageChangeQuestion(question);
   return null;
 }
 
-type PageSettings = { language?: AppLanguage; question?: LanguageChangeQuestion | null };
+type PageSettings = {
+  language?: AppLanguage;
+  question?: LanguageChangeQuestion | null;
+  hasSecondSwitch?: boolean;
+};
 
-const page = ({ language = "id", question = null }: PageSettings = {}) => (
+const page = ({ language = "id", question = null, hasSecondSwitch = false }: PageSettings = {}) => (
   <LanguageProvider language={language}>
     <UIPrimitivesProvider>
       <LanguageChangeQuestionProvider>
         <AccountLanguageSender />
         <Asker question={question} />
         <LanguageSwitch />
+        {hasSecondSwitch ? <LanguageSwitch /> : null}
       </LanguageChangeQuestionProvider>
     </UIPrimitivesProvider>
   </LanguageProvider>
@@ -194,7 +205,7 @@ describe("a press while the session is read again", () => {
 
 describe("a save that does not arrive", () => {
   it.each([
-    ["refused", () => answerSave(409)],
+    ["refused", () => answerSave(500)],
     ["lost", loseSave],
   ])("leaves the note when %s, and a page drawn again sends it once", async (_way, fail) => {
     const view = render(page());
@@ -259,9 +270,128 @@ describe("presses while a save runs", () => {
     await answerSave(409);
 
     expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_1", "id")]);
-    await answerSave(409);
+    await answerSave(500);
     expect(send).toHaveBeenCalledTimes(2);
     expect(noteInStorage()).toBe("id");
+  });
+});
+
+describe("a save refused because another person is signed in", () => {
+  it("leaves nothing to send on the next person's page", async () => {
+    const view = render(page());
+    press("en");
+
+    await answerSave(409);
+    view.unmount();
+    send.mockClear();
+    signIn("user_2");
+    render(page({ language: "en" }));
+
+    expect(send).not.toHaveBeenCalled();
+    expect(noteInStorage()).toBeNull();
+  });
+
+  it("keeps a newer choice, which is sent once", async () => {
+    render(page());
+    press("en");
+    press("id");
+
+    await answerSave(409);
+
+    expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_1", "id")]);
+    expect(noteInStorage()).toBe("id");
+    await answerSave();
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(noteInStorage()).toBeNull();
+  });
+});
+
+describe("a save refused for another reason", () => {
+  it.each([403, 500])("leaves the note after a %d", async (status) => {
+    render(page());
+    press("en");
+
+    await answerSave(status);
+
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(noteInStorage()).toBe("en");
+  });
+});
+
+describe("a person who changes while a save runs", () => {
+  it.each(["id", "en"] as const)(
+    "is named by the last request after a press on %s",
+    async (choice) => {
+      const view = render(page());
+      press("en");
+      signIn("user_2");
+      view.rerender(page());
+
+      press(choice);
+      await answerSave(500);
+
+      expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_2", choice)]);
+    },
+  );
+});
+
+describe("a press confirmed after the session has arrived", () => {
+  it.each([
+    ["a session", () => signIn("user_1"), [requestOf("user_1", "en")], "en"],
+    ["no session", signOut, [], null],
+  ])("goes by the moment of the confirmation, with %s", async (_case, arrive, requests, note) => {
+    loadTheSession();
+    const view = render(page({ question: ALLOWING }));
+    press("en");
+    arrive();
+    view.rerender(page({ question: ALLOWING }));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Ganti bahasa" }));
+    });
+
+    expect(sentRequests()).toEqual(requests);
+    expect(noteInStorage()).toBe(note);
+  });
+});
+
+describe("a save that never answers", () => {
+  it("ends after 10 seconds, and the newer choice is sent", async () => {
+    const limit = new AbortController();
+    const startLimit = vi.spyOn(AbortSignal, "timeout").mockReturnValueOnce(limit.signal);
+    send.mockImplementationOnce(
+      (_address, init: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          heldAnswers.push({ resolve, reject });
+          init.signal?.addEventListener("abort", () =>
+            heldAnswers.shift()!.reject(new DOMException("Timed out.", "TimeoutError")),
+          );
+        }),
+    );
+    render(page());
+    press("en");
+    press("id");
+
+    await act(async () => limit.abort());
+
+    expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_1", "id")]);
+    expect(startLimit).toHaveBeenNthCalledWith(1, 10_000);
+  });
+});
+
+describe("two switches in one page", () => {
+  const pressOnSwitch = (index: number, language: AppLanguage) =>
+    fireEvent.click(screen.getAllByRole("radio", { name: OPTION_NAMES[language] })[index]!);
+
+  it("send one request at a time", async () => {
+    render(page({ hasSecondSwitch: true }));
+
+    pressOnSwitch(0, "en");
+    pressOnSwitch(1, "id");
+
+    expect(sentRequests()).toEqual([requestOf("user_1", "en")]);
+    await answerSave();
+    expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_1", "id")]);
   });
 });
 
@@ -296,7 +426,7 @@ describe("a note that waits when a page loads", () => {
     window.localStorage.setItem(NOTE_KEY, "en");
     chooseInCookie("en");
     const view = render(page({ language: "en" }));
-    await answerSave(409);
+    await answerSave(500);
 
     view.rerender(page({ language: "en" }));
 

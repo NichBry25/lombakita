@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useRef, useState, useTransition } from "react";
 import { Icon, Spinner } from "@/components/ui";
 import { useModal, type ModalAction } from "@/components/ui/primitives";
 import { APP_LANGUAGES, type AppLanguage } from "@/lib/language/app-languages";
@@ -71,9 +71,19 @@ function useReloadOrEndTheWaitOnRestore(
   }, [pageLanguage, setLoadingLanguage]);
 }
 
+// The pop-up keeps the functions of the drawing that opened it, so a choice reads the session here.
+function useSessionRef() {
+  const session = useSession();
+  const sessionRef = useRef(session);
+  useEffect(() => {
+    sessionRef.current = session;
+  });
+  return sessionRef;
+}
+
 export function LanguageSwitch() {
   const router = useRouter();
-  const { data: session, status: sessionStatus } = useSession();
+  const sessionRef = useSessionRef();
   const pageLanguage = useLanguage();
   const words = useWords(LANGUAGE_SWITCH_WORDS);
   const [isRebuildingPage, startRebuildingPage] = useTransition();
@@ -95,6 +105,7 @@ export function LanguageSwitch() {
   // Nothing waits for the account: the browser notes the choice until the account has it.
   function saveLanguageChoice(choice: AppLanguage) {
     saveLanguageCookie(choice);
+    const { data: session, status: sessionStatus } = sessionRef.current;
     if (sessionStatus === "unauthenticated") return;
     writeUnsentLanguage(choice);
     // A session that is being read again reads as loading and still names its person.
