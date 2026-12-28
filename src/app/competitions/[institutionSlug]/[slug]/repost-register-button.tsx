@@ -14,6 +14,9 @@ const LOOKS = {
   cabang: { variant: "outline", size: "md", fullWidth: false },
 } as const;
 
+// Lets the words take two lines where one does not fit.
+const BUTTON_CLASS = "repost-register-button";
+
 type RepostWords = (typeof COMPETITION_REPOST_WORDS)["id"];
 
 const isInstagramPostLink = (link: string): boolean => {
@@ -65,7 +68,13 @@ export function RepostRegisterButton({
       });
     };
     return (
-      <Button variant={variant} size={size} fullWidth={fullWidth} onClick={openHowToRegister}>
+      <Button
+        variant={variant}
+        size={size}
+        fullWidth={fullWidth}
+        className={BUTTON_CLASS}
+        onClick={openHowToRegister}
+      >
         {words.registerWithOrganizer}
       </Button>
     );
@@ -79,6 +88,7 @@ export function RepostRegisterButton({
       variant={variant}
       size={size}
       fullWidth={fullWidth}
+      className={BUTTON_CLASS}
     >
       {words.registerWithOrganizer}
       <Icon name="arrow-right" size="sm" />

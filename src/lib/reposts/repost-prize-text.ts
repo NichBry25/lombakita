@@ -60,6 +60,13 @@ const CONTACT_SOURCE = [
   UNDERSCORED_ACCOUNT_NAME,
 ].join("|");
 
+// DOTTED_NAME_WITH_PATH asks for a path, so a known host that ends in its slash is read here.
+const HOST_AND_SLASH = String.raw`(?<![a-z0-9.-])(?:[a-z0-9-]+\.)+(?:${LINK_ENDINGS})\/`;
+const WEB_ADDRESS_PATTERN = new RegExp(
+  [WEB_ADDRESS, DOTTED_NAME_WITH_PATH, HOST_AND_SLASH].join("|"),
+  "i",
+);
+
 const CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "i");
 const EVERY_CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "gi");
 // Characters nobody sees, which would otherwise split a number or a link apart.
@@ -80,6 +87,15 @@ const tidiedText = (text: string): string =>
 export const holdsLinkOrPhoneNumber = (text: string): boolean => {
   const visibleText = withoutInvisibleCharacters(text);
   return CONTACT_PATTERN.test(judgedFormOf(visibleText));
+};
+
+/**
+ * True when the text holds a web address: one that starts with http://, https:// or www., or a host
+ * followed by a slash. A host alone is none.
+ */
+export const holdsWebAddress = (text: string): boolean => {
+  const visibleText = withoutInvisibleCharacters(text);
+  return WEB_ADDRESS_PATTERN.test(judgedFormOf(visibleText));
 };
 
 // A removal can join the parts left around it into another contact, so it repeats until none is left.

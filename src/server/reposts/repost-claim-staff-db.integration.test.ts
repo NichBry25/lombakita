@@ -1193,13 +1193,36 @@ describeDb("the decision of a dispute (real database)", () => {
     });
   });
 
+  it("an overturn empties the notes of the reader", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx, lombaFields());
+      // Planted directly: only the reader writes its notes.
+      await tx
+        .update(schema.competitions)
+        .set({ workerReviewNotes: { checks: [], notes: ["Nomor di postingan: 081234567890"] } })
+        .where(eq(schema.competitions.id, dispute.competitionId));
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const overturned = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+      });
+
+      expect(overturned.status).toBe(200);
+      expect((await rowOf(tx, dispute.competitionId)).workerReviewNotes).toBeNull();
+    });
+  });
+
   it("an overturn that corrects only the list stores it", async () => {
     await inRollback(async (tx) => {
       const url = `https://lomba.example/panduan/${freshPart()}`;
-      const fields = lombaFields({
-        categories: [oneCabang("Cabang Olimpiade", { guidebookUrl: url })],
-      });
+      const fields = lombaFields({ categories: [oneCabang("Cabang Olimpiade")] });
       const dispute = await buildMovedThenDisputed(tx, fields);
+      // Planted directly: an old listing holds its guidebook on the cabang, which no save writes.
+      await tx
+        .update(schema.competitionCategories)
+        .set({ guidebookUrl: url })
+        .where(eq(schema.competitionCategories.competitionId, dispute.competitionId));
       actAs(await seedStaff(tx), "platform_ops");
 
       const overturned = await decideClaim(dispute.secondClaimId, {
@@ -1217,7 +1240,7 @@ describeDb("the decision of a dispute (real database)", () => {
         CLAIM_STAFF_AUDIT_EVENTS.overturned,
         dispute.competitionId,
       );
-      expect(audit[0]?.metadata).toMatchObject({ cabangFields: ["guidebooks"] });
+      expect(audit[0]?.metadata).toMatchObject({ cabangFields: [], guidebookListChanged: true });
     });
   });
 

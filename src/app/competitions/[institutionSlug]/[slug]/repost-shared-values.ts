@@ -12,10 +12,10 @@ type SharedValue<Value> = { kind: "same"; value: Value | null } | { kind: "diffe
 
 type CabangPlace = Pick<RepostCabangView, "location" | "locationCity">;
 
-type RegistrationWay = Pick<RepostCabangView, "registrationUrl" | "registrationInstructions">;
+type SharedRegistrationWay = Pick<RepostCabangView, "registrationUrl" | "registrationInstructions">;
 
-type SharedRegistrationWay =
-  | ({ kind: "same" } & RegistrationWay)
+type RegistrationSharing =
+  | ({ kind: "same" } & SharedRegistrationWay)
   | { kind: "none" }
   | { kind: "different" };
 
@@ -24,8 +24,8 @@ type SharedRegistrationWay =
  * of them, or ways that differ.
  */
 export const sharedRegistrationWayOf = (
-  cabang: readonly RegistrationWay[],
-): SharedRegistrationWay => {
+  cabang: readonly SharedRegistrationWay[],
+): RegistrationSharing => {
   const [first] = cabang;
   if (!first || !cabang.some(holdsSignUpPath)) return { kind: "none" };
   const isSame = cabang.every(

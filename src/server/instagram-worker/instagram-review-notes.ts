@@ -17,6 +17,7 @@ export const removedLinkCabangNote = (name: string): string =>
   `${name} tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan`;
 
 export const QR_LINK_NOTE = "Tautan dari kode QR, periksa dulu.";
+export const NUMBER_LINK_NOTE = "Tautan WhatsApp dibuat dari nomor di postingan, periksa dulu.";
 export const NO_REGISTRATION_WAY_NOTE =
   "Tidak ada cara mendaftar yang ditemukan. Periksa postingannya.";
 

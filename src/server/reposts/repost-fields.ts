@@ -157,10 +157,8 @@ const assertNoOldPageKeys = (body: Body): void => {
   if (sendsOldLombaKey || sendsOldCabangKey) throw outdatedPageError();
 };
 
-// A list and an old guidebook of a cabang in one request disagree, because writing the list empties
-// the old values. Only an outdated page sends both.
-const assertNoOldGuidebookBesideList = (input: RepostInput): void => {
-  if (input.guidebooks === undefined) return;
+// The guidebooks of a repost stand in one list, so only an outdated page sends one on a cabang.
+const assertNoOldGuidebookOnCabang = (input: RepostInput): void => {
   const sendsOldGuidebook = input.categories?.some(
     (cabang) => cabang.guidebookUrl || cabang.guidebookFileId,
   );
@@ -174,7 +172,7 @@ export const parseRepostInput = (value: unknown): RepostInput => {
   for (const field of Object.keys(FIELD_READERS) as (keyof RepostInput)[]) {
     if (field in value) input[field] = FIELD_READERS[field](value);
   }
-  assertNoOldGuidebookBesideList(input as RepostInput);
+  assertNoOldGuidebookOnCabang(input as RepostInput);
   return input as RepostInput;
 };
 

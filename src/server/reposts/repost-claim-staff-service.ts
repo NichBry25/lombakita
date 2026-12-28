@@ -41,7 +41,7 @@ import {
   type CabangCorrections,
   type GuidebookCorrection,
 } from "@/server/reposts/repost-cabang-corrections";
-import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { loadRepostCategories, removeReaderNotes } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
@@ -191,7 +191,7 @@ const parseOverturnCorrections = (input: unknown): OverturnCorrections => {
   if (input === undefined || input === null) return NO_CORRECTIONS;
   if (!isBody(input)) throw invalidRepostValue("corrections", "Koreksi tidak valid.");
   return {
-    categories: parseCabangCorrections(input, { withRegistrationUrl: true }),
+    categories: parseCabangCorrections(input),
     guidebooks: parseGuidebookCorrections(input),
     removeImageIds: readImageIds(input),
   };
@@ -578,6 +578,7 @@ const applyOverturnCorrections = async (
   removedImageKeys: string[];
   removedGuidebookFiles: StoredGuidebookObject[];
   cabangFields: string[];
+  isGuidebookListChanged: boolean;
 }> => {
   const { tx, repost } = context;
   const current = await readRepostRow(tx, repost.id);
@@ -586,7 +587,7 @@ const applyOverturnCorrections = async (
     Object.keys(corrections.categories).length > 0 || corrections.guidebooks.length > 0;
   const corrected = correctsValues
     ? await storeCabangCorrections(tx, current, corrections.categories, corrections.guidebooks)
-    : { cabangFields: [], removedGuidebookFiles: [] };
+    : { cabangFields: [], isGuidebookListChanged: false, removedGuidebookFiles: [] };
   const images = await removeImagesAndCloseGap(currentContext, corrections.removeImageIds);
   const afterCorrections = await readRepostRow(tx, repost.id);
   if (afterCorrections.cabangFieldsMovedAt !== null) {
@@ -629,6 +630,7 @@ export const overturnFirstClaim = (
     await context.tx
       .delete(competitionContacts)
       .where(eq(competitionContacts.competitionId, context.repost.id));
+    await removeReaderNotes(context.tx, [context.repost.id]);
     const corrected = await applyOverturnCorrections(context, corrections, now);
 
     await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.overturned, {
@@ -638,6 +640,7 @@ export const overturnFirstClaim = (
         overturnedClaimId: approvedClaim.id,
         previousInstitutionId,
         cabangFields: corrected.cabangFields,
+        ...(corrected.isGuidebookListChanged ? { guidebookListChanged: true } : {}),
       },
     });
     return {

@@ -21,6 +21,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const found = (addresses: string[]) => ({ addresses, isTimeOver: false });
+
 const qrPngOf = (text: string): Promise<Buffer> => QRCode.toBuffer(text, { width: 400, margin: 4 });
 
 const blankPng = (): Promise<Buffer> =>
@@ -38,19 +40,19 @@ describe("readQrWebAddresses", () => {
   it.each(FORMATS)("gives the address of a code in a %s", async (_, asFormat) => {
     const image = await asFormat(await qrPngOf(ADDRESS));
 
-    expect(await readQrWebAddresses([image], POST_ID)).toEqual([ADDRESS]);
+    expect(await readQrWebAddresses([image], POST_ID)).toEqual(found([ADDRESS]));
     expect(warn).not.toHaveBeenCalled();
   });
 
   it("gives no address for an image without a code", async () => {
-    expect(await readQrWebAddresses([await blankPng()], POST_ID)).toEqual([]);
+    expect(await readQrWebAddresses([await blankPng()], POST_ID)).toEqual(found([]));
     expect(warn).not.toHaveBeenCalled();
   });
 
   it("logs broken bytes with the post id and reads the next image", async () => {
     const images = [new Uint8Array([1, 2, 3]), await qrPngOf(ADDRESS)];
 
-    expect(await readQrWebAddresses(images, POST_ID)).toEqual([ADDRESS]);
+    expect(await readQrWebAddresses(images, POST_ID)).toEqual(found([ADDRESS]));
     expect(warn.mock.calls).toEqual([
       ["instagram.worker.qr-read-failed", { postId: POST_ID, error: "Error" }],
     ]);
@@ -59,13 +61,26 @@ describe("readQrWebAddresses", () => {
   it("gives no address for a code whose text is no web address", async () => {
     const images = [await qrPngOf("Daftar di meja panitia"), await qrPngOf("mailto:a@b.test")];
 
-    expect(await readQrWebAddresses(images, POST_ID)).toEqual([]);
+    expect(await readQrWebAddresses(images, POST_ID)).toEqual(found([]));
   });
 
   it("gives an address that two images hold once", async () => {
     const image = await qrPngOf(ADDRESS);
 
-    expect(await readQrWebAddresses([image, image], POST_ID)).toEqual([ADDRESS]);
+    expect(await readQrWebAddresses([image, image], POST_ID)).toEqual(found([ADDRESS]));
+  });
+
+  it("stops at the time limit of one post, keeps what it found and logs the post id", async () => {
+    const images = [await qrPngOf(ADDRESS), await qrPngOf("https://lomba.example/terlambat")];
+    // The first answer sets the deadline, the second is asked before the first image.
+    const now = vi.spyOn(performance, "now");
+    now.mockReturnValueOnce(0).mockReturnValueOnce(14_999).mockReturnValue(15_000);
+
+    const result = await readQrWebAddresses(images, POST_ID);
+    now.mockRestore();
+
+    expect(result).toEqual({ addresses: [ADDRESS], isTimeOver: true });
+    expect(warn.mock.calls).toEqual([["instagram.worker.qr-read-timed-out", { postId: POST_ID }]]);
   });
 
   it("fetches nothing to load the library", async () => {
@@ -73,7 +88,7 @@ describe("readQrWebAddresses", () => {
     vi.stubGlobal("fetch", fetchSpy);
     purgeZXingModule();
 
-    expect(await readQrWebAddresses([await qrPngOf(ADDRESS)], POST_ID)).toEqual([ADDRESS]);
+    expect(await readQrWebAddresses([await qrPngOf(ADDRESS)], POST_ID)).toEqual(found([ADDRESS]));
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

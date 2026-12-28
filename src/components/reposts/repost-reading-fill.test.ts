@@ -207,13 +207,23 @@ const textsOf = (cabang: RepostCabangValues[]) =>
 describe("withRegistrationInstructionsKept", () => {
   const form = [cabangOf("Debat", "Cara debat."), cabangOf("Esai", "Cara esai.")];
 
-  it("keeps the text of the form at the same place, whatever the proposed cabang is named", () => {
-    const proposed = [cabangOf("Puisi"), cabangOf("Cerpen"), cabangOf("Poster")];
+  it("Pakai keeps a text on the cabang of the same name only", () => {
+    const proposed = [cabangOf(" esai "), cabangOf("Puisi"), cabangOf("")];
+    const unnamedForm = [...form, cabangOf("", "Cara tanpa nama.")];
 
-    expect(textsOf(withRegistrationInstructionsKept(proposed, form))).toEqual([
+    expect(textsOf(withRegistrationInstructionsKept(proposed, unnamedForm))).toEqual([
+      [" esai ", "Cara esai."],
+      ["Puisi", ""],
+      ["", ""],
+    ]);
+  });
+
+  it("keeps the text when the form and the proposal hold one cabang each", () => {
+    const proposed = [cabangOf("Puisi")];
+    const oneCabangForm = [cabangOf("Debat", "Cara debat.")];
+
+    expect(textsOf(withRegistrationInstructionsKept(proposed, oneCabangForm))).toEqual([
       ["Puisi", "Cara debat."],
-      ["Cerpen", "Cara esai."],
-      ["Poster", ""],
     ]);
   });
 

@@ -395,6 +395,37 @@ describe.skipIf(skipWithoutDatabase)("the daily purge of guidebook files, real d
     });
   });
 
+  it("deletes the notes of the reader of a takedown that holds nothing else, and finds nothing the next time", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const draft = await makeStaffDraft(tx, staffId);
+      await plantStatusPublished(tx, draft.id);
+      // Planted directly: only the reader writes its notes, and the takedown is old.
+      await tx
+        .update(schema.competitions)
+        .set({
+          workerReviewNotes: { checks: [], notes: ["Nomor di postingan: 081200000000"] },
+          takenDownAt: new Date(Date.now() - 30 * DAY_MS),
+          takenDownKind: "organizer_request",
+        })
+        .where(eq(schema.competitions.id, draft.id));
+
+      await processRetentionPurgeJob(job);
+
+      const [row] = await tx
+        .select()
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, draft.id));
+      expect(row?.workerReviewNotes).toBeNull();
+      expect(guidebookPurgeOutcome()).toMatchObject({ finalTakedownRepostsEmptied: 1 });
+
+      loggerSpies.info.mockClear();
+      await processRetentionPurgeJob(job);
+
+      expect(guidebookPurgeOutcome()).toMatchObject({ finalTakedownRepostsEmptied: 0 });
+    });
+  });
+
   it("keeps a row and an object younger than a day", async () => {
     await inRollback(async (tx) => {
       const staffId = await seedStaff(tx);

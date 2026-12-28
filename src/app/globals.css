@@ -6622,6 +6622,19 @@ input.form-input[type="file"]::file-selector-button {
   overflow-wrap: anywhere;
 }
 
+/* The words of the register button of a repost are wider than the button on a narrow screen. */
+.ui-button.repost-register-button {
+  padding-block: var(--space-2);
+  line-height: var(--leading-heading);
+  text-align: center;
+}
+
+.ui-button.repost-register-button,
+.ui-button.repost-register-button > span {
+  white-space: normal;
+  text-wrap: balance;
+}
+
 .detail-review-more {
   display: inline-block;
   margin-block-start: var(--space-4);

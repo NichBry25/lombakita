@@ -2348,7 +2348,10 @@ describeDb("how a read cabang is registered for (real database)", () => {
       expect(category.registrationUrl).toBe(SOURCE_POST);
       expect(category.registrationInstructions).toBe(CONDITIONS);
       expect(answer.body.sourcePostNeeded).toBe(false);
-      expect(answer.body.checks).toEqual([]);
+      // A link of a lower way leaves the line on the QR code.
+      expect(answer.body.checks).toEqual([
+        expect.objectContaining({ field: "registration_link", reason: "qr_only" }),
+      ]);
       expect(JSON.stringify(sentRequestOf(0))).not.toContain(SOURCE_POST);
     });
   });

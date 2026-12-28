@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
-import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
+import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import { parsePublicWebAddress, RefusedWebAddressError } from "@/server/net/public-web-page-fetch";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
@@ -77,7 +77,8 @@ const readGuidebookFile = (entry: unknown): ReadingGuidebookFile => {
 
 const readGuidebookFiles = (value: unknown): ReadingGuidebookFile[] => {
   if (value === undefined || value === null) return [];
-  if (!Array.isArray(value) || value.length > MAX_REPOST_GUIDEBOOKS) throw invalidGuidebookFiles();
+  // A stored guidebook list can be longer than the number a form lets a person add.
+  if (!Array.isArray(value) || value.length > MAX_REPOST_CATEGORIES) throw invalidGuidebookFiles();
   const guidebookFiles = value.map(readGuidebookFile);
   const distinctFileIds = new Set(guidebookFiles.map((file) => file.fileId));
   if (distinctFileIds.size !== guidebookFiles.length) throw invalidGuidebookFiles();
@@ -288,8 +289,10 @@ const workerReadingInstruction = (): string => {
     "line is the number of that label.";
   const promoAccounts =
     `The post may be published by one of the Instagram accounts ${promoHandlesText()}, ` +
-    "which only spread news of competitions: leave their names, handles and links out of every " +
-    "description, and write nothing about leaving them out.";
+    "which only spread news of competitions: leave their names, handles, links and phone numbers " +
+    "out of every description and every registration_instructions, and write nothing about " +
+    "leaving them out. Where the post makes a follow of such an account a condition, its name may " +
+    "stand.";
   const watermarkRule =
     "A watermark line of reading_checks is required for every image that shows one of these " +
     "accounts or that shows a poster placed inside another design.";

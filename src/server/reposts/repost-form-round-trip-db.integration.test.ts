@@ -270,16 +270,16 @@ const createDraft = async (body: Body): Promise<string> => {
   return created.body.repost.id;
 };
 
-// A moved draft of two cabang, the first of which names a guidebook file.
+// A moved draft of two cabang whose guidebook list names one file.
 const createDraftWithFile = async (
   tx: Database,
 ): Promise<{ competitionId: string; fileId: string }> => {
   const cabang = [newShapeCabang(), newShapeCabang({ title: "Cabang Debat" })];
   const competitionId = await createDraft(lombaFields(cabang));
   const fileId = await plantGuidebookFile(tx, competitionId);
-  const [first, second] = cabang;
   const named = await patchRepost(competitionId, {
-    categories: [{ ...first, guidebookFileId: fileId }, second],
+    categories: cabang,
+    guidebooks: [{ name: "Panduan", fileId }],
   });
   expect(named.status).toBe(200);
   return { competitionId, fileId };
@@ -417,7 +417,10 @@ describe.skipIf(skipWithoutDatabase)("a repost through the form and back, real d
       const fileId = await plantGuidebookFile(tx, competitionId);
       const named = await reply(
         await manualPatchRoute(
-          jsonRequest("PATCH", { categories: [{ ...cabang, guidebookFileId: fileId }] }),
+          jsonRequest("PATCH", {
+            categories: [cabang],
+            guidebooks: [{ name: "Panduan", fileId }],
+          }),
           paramsOf(competitionId),
         ),
       );

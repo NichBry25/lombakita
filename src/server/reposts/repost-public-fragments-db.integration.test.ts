@@ -235,7 +235,6 @@ const unmovedValues = (): UnmovedRepostValues => ({
 
 const ownValues = (overrides: Body): Body => ({
   registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  guidebookUrl: `https://panduan.example/${freshPart()}`,
   location: "offline",
   ...overrides,
 });

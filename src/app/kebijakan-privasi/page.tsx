@@ -510,10 +510,11 @@ export default function PrivacyPage() {
               Anda sendiri yang menurunkan info lomba itu, berkas langsung dihapus. Jika info lomba
               itu diturunkan atas permintaan penyelenggara, berkas langsung disembunyikan dan
               dihapus paling lambat 31 hari kemudian. Cara mendaftar dan tautan yang menuju orang,
-              misalnya chat WhatsApp, ikut dihapus pada saat yang sama. Jika tim Lombakita yang
-              menurunkannya karena alasan lain, berkas disembunyikan tetapi tetap disimpan. Berkas
-              yang diunggah tetapi tidak disimpan pada info lomba dihapus paling lambat 3 hari
-              setelah diunggah.
+              misalnya chat WhatsApp, ikut dihapus pada saat yang sama, juga saat Anda sendiri yang
+              menurunkannya atau saat drafnya dihapus. Jika tim Lombakita yang menurunkannya karena
+              alasan lain, berkas, cara mendaftar, dan tautan itu disembunyikan tetapi tetap
+              disimpan. Berkas yang diunggah tetapi tidak disimpan pada info lomba dihapus paling
+              lambat 3 hari setelah diunggah.
             </li>
           </ul>
         </section>

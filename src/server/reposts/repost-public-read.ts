@@ -89,12 +89,10 @@ export type RepostCategoryView = {
   prizes: PublicPrizeView[];
 };
 
-/** A cabang of a repost with the link, guidebook, dates and place that hold for it. */
+/** A cabang of a repost with the link, dates and place that hold for it. */
 export type RepostCabangView = RepostCategoryView & {
   registrationUrl: string | null;
   registrationInstructions: string | null;
-  guidebookUrl: string | null;
-  guidebookFile: { id: string; uploadedAt: Date } | null;
   registrationStartAt: Date | null;
   eventStartAt: Date | null;
   eventEndAt: Date | null;
@@ -327,15 +325,12 @@ const toTextPrizeView = (prize: { title: string; description: string }): PublicP
 const toRepostCabangView = (
   category: RepostCategoryView,
   viewed: RepostCabangInput,
-  guidebookFile: RepostCabangView["guidebookFile"],
 ): RepostCabangView => ({
   ...category,
   ...cabangDateColumns(viewed),
   description: viewed.description,
   registrationUrl: viewed.registrationUrl ?? null,
   registrationInstructions: viewed.registrationInstructions ?? null,
-  guidebookUrl: viewed.guidebookUrl ?? null,
-  guidebookFile,
   location: viewed.location ?? null,
   locationCity: viewed.locationCity ?? null,
   prizes: (viewed.prizes ?? []).map(toTextPrizeView),
@@ -352,19 +347,16 @@ const loadPublicRepostCabang = async (
   const [repost] = await db.select().from(competitions).where(eq(competitions.id, competitionId));
   if (!repost) return [];
 
-  const [categories, storedCabang, guidebookFiles] = await Promise.all([
+  const [categories, storedCabang] = await Promise.all([
     loadPublicCategoryViews(db, competitionId),
     loadRepostCategories(db, competitionId),
-    selectGuidebookFiles(db, competitionId),
   ]);
   const viewedCabang = viewRepostCabang(repost, storedCabang);
 
   // Both lists are in position order, so an index names the same cabang in each.
   return categories.flatMap((category, position) => {
     const viewed = viewedCabang[position];
-    if (!viewed) return [];
-    const guidebookFile = guidebookFiles.find((file) => file.id === viewed.guidebookFileId) ?? null;
-    return [toRepostCabangView(category, viewed, guidebookFile)];
+    return viewed ? [toRepostCabangView(category, viewed)] : [];
   });
 };
 

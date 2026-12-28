@@ -514,12 +514,12 @@ describe("the fields of one cabang of a repost", () => {
     expect(description.value).toBe("Deskripsi baru.");
   });
 
-  it("a Pakai keeps the text on how to register of the cabang at the same place", async () => {
+  it("a Pakai keeps the text on how to register on the cabang of the same name", async () => {
     answerReadingAndSaves(["Esai", "Video", "Poster"]);
     renderForm({
       categories: [
-        cabangWith({ title: "Satu", titleEdited: true, registrationInstructions: "Cara satu." }),
-        cabangWith({ title: "Dua", titleEdited: true, registrationInstructions: "Cara dua." }),
+        cabangWith({ title: "Video", titleEdited: true, registrationInstructions: "Cara dua." }),
+        cabangWith({ title: "esai", titleEdited: true, registrationInstructions: "Cara satu." }),
       ],
     });
     const panel = await readAndOpenPanel();

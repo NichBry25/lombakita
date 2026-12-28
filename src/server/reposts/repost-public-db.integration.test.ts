@@ -310,8 +310,10 @@ const lombaFields = (overrides: Body = {}): Body => {
     description,
     ...lomba
   } = overrides;
-  const shared = { registrationUrl, guidebookUrl, location, description };
+  const shared = { registrationUrl, location, description };
+  const guidebooks = guidebookUrl ? [{ name: "Panduan", url: guidebookUrl }] : [];
   return {
+    guidebooks,
     title: "Lomba Uji Cabang",
     organizerDisplayName: "Himpunan Uji",
     sourcePlatform: "instagram",

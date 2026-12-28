@@ -38,6 +38,7 @@ type FixedReason =
   | "guidebook_entry_not_found"
   | "guidebook_link_or_file"
   | "guidebook_repeated"
+  | "guidebook_name_link"
   | "title_missing"
   | "title_address_taken"
   | "website_social_media"
@@ -169,6 +170,7 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
         "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
       guidebook_link_or_file: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
       guidebook_repeated: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
+      guidebook_name_link: "Nama buku panduan tidak boleh berisi tautan.",
       title_missing: REPOST_FORM_WORDS.id.form.titleNeeded,
       title_address_taken: "Judul ini sudah dipakai. Ubah judul lalu coba lagi.",
       website_social_media:
@@ -272,6 +274,7 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
         "The guidebook was not found on this repost. Reload the page, then try again.",
       guidebook_link_or_file: "Give each guidebook either a link or a file.",
       guidebook_repeated: "The same guidebook cannot be listed twice.",
+      guidebook_name_link: "A guidebook name cannot hold a link.",
       title_missing: REPOST_FORM_WORDS.en.form.titleNeeded,
       title_address_taken: "This title is already in use. Change the title, then try again.",
       website_social_media:

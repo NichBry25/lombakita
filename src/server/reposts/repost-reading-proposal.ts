@@ -7,6 +7,7 @@ import {
   MAX_REPOST_PRIZE_ROWS,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
+import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import {
   holdsLinkOrPhoneNumber,
   withoutLinksAndPhoneNumbers,
@@ -24,6 +25,7 @@ import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fiel
 import {
   cutToNameLength,
   guidebookIdentityOf,
+  isRefusedGuidebookName,
   readRepostGuidebooks,
   type RepostGuidebookInput,
 } from "@/server/reposts/repost-guidebook-list";
@@ -426,7 +428,9 @@ const FILE_OF_REQUEST = /^file\s*(\d+)$/i;
 const guidebookOfLine = (line: string, fileIds: readonly string[]): JsonObject | null => {
   const separator = line.lastIndexOf("|");
   if (separator === -1) return null;
-  const name = cutToNameLength(line.slice(0, separator).trim());
+  const writtenName = cutToNameLength(line.slice(0, separator).trim());
+  // A name the save would refuse gives way to the plain one, so the guidebook is not lost.
+  const name = isRefusedGuidebookName(writtenName) ? UNNAMED_GUIDEBOOK : writtenName;
   const target = line.slice(separator + 1).trim();
   const fileNumber = FILE_OF_REQUEST.exec(target)?.[1];
   if (fileNumber === undefined) return { name, url: withWebScheme(target) };

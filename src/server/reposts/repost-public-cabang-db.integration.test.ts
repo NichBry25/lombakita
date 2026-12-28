@@ -301,9 +301,13 @@ const unmovedValues = () => ({
   locationCity: "Bandung",
 });
 
+const listedGuidebook = () => ({
+  name: "Panduan",
+  url: `https://panduan.example/${freshPart()}`,
+});
+
 const ownValues = (overrides: Body): Body => ({
   registrationUrl: `https://lomba.example/daftar/${freshPart()}`,
-  guidebookUrl: `https://panduan.example/${freshPart()}`,
   location: "offline",
   ...overrides,
 });
@@ -599,7 +603,6 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       expect(movedCabang).toHaveLength(2);
       expect(movedCabang[0]).toMatchObject({
         registrationUrl: first.registrationUrl,
-        guidebookUrl: first.guidebookUrl,
         registrationStartAt: wibMidnight(futureDate(-1)),
         eventStartAt: wibMidnight(futureDate(30)),
         eventEndAt: wibLastMinute(futureDate(31)),
@@ -612,7 +615,6 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       });
       expect(movedCabang[1]).toMatchObject({
         registrationUrl: second.registrationUrl,
-        guidebookUrl: second.guidebookUrl,
         registrationStartAt: wibMidnight(futureDate(-3)),
         eventStartAt: wibMidnight(futureDate(28)),
         eventEndAt: wibLastMinute(futureDate(33)),
@@ -628,7 +630,6 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       for (const view of oldCabangViews) {
         expect(view).toMatchObject({
           registrationUrl: values.registrationUrl,
-          guidebookUrl: values.guidebookUrl,
           registrationStartAt: wibMidnight(futureDate(-2)),
           eventStartAt: wibMidnight(futureDate(30)),
           eventEndAt: wibLastMinute(futureDate(32)),
@@ -646,20 +647,19 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
     });
   });
 
-  it("the full read names the uploaded guidebook file of its cabang", async () => {
+  it("the full read names the uploaded guidebook file of its list", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);
       const competitionId = await publishLomba(movedRepostBody([posterCabang(), debateCabang()]));
       const file = await plantGuidebookFile(tx, competitionId);
-      await saveCabang(competitionId, [posterCabang({ guidebookFileId: file.id }), debateCabang()]);
+      const guidebooks = [{ name: "Panduan", fileId: file.id }];
+      expect((await patchRepost(competitionId, { guidebooks })).status).toBe(200);
 
       const detail = await getPublicRepostDetail(competitionId, tx);
 
-      expect(detail?.categories[0]?.guidebookFile).toEqual({
-        id: file.id,
-        uploadedAt: file.uploadedAt,
-      });
-      expect(detail?.categories[1]?.guidebookFile).toBeNull();
+      expect(detail?.guidebooks).toEqual([
+        { name: "Panduan", url: null, file: { id: file.id, uploadedAt: file.uploadedAt } },
+      ]);
       expect(JSON.stringify(detail)).not.toContain("repost-guidebooks/");
     });
   });
@@ -680,14 +680,16 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       };
       const moved = await publishLomba(movedRepostBody([first, second], movedShared));
       const file = await plantGuidebookFile(tx, moved);
-      await saveCabang(moved, [{ ...first, guidebookFileId: file.id }, second]);
+      const link = listedGuidebook();
+      const guidebooks = [{ name: "Berkas", fileId: file.id }, link];
+      const listed = await patchRepost(moved, { categories: [first, second], guidebooks });
+      expect(listed.status).toBe(200);
       const { competitionId: old, values } = await publishUnmovedLomba(tx, shared);
 
       const hidden = [
         first.registrationUrl,
-        first.guidebookUrl,
         second.registrationUrl,
-        second.guidebookUrl,
+        link.url,
         values.registrationUrl,
         values.guidebookUrl,
         file.id,
@@ -868,19 +870,15 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       const debateDeadline = futureDate(27);
       const first = posterCabang({ submissionDeadline: { date: posterDeadline, time: null } });
       const second = debateCabang({ submissionDeadline: { date: debateDeadline, time: null } });
-      const moved = await publishLomba(movedRepostBody([first, second]));
+      const link = listedGuidebook();
+      const moved = await publishLomba(movedRepostBody([first, second], { guidebooks: [link] }));
 
       const html = await pageHtmlOf(tx, moved);
 
       expect(html).toContain("Pelaksanaan");
       expect(html).toContain("Bandung dan Surabaya");
       for (const row of FOUR_PRIZE_ROWS) expect(html).toContain(row.description);
-      const links = [
-        first.registrationUrl,
-        first.guidebookUrl,
-        second.registrationUrl,
-        second.guidebookUrl,
-      ] as string[];
+      const links = [first.registrationUrl, second.registrationUrl, link.url] as string[];
       for (const link of links) expect(html).not.toContain(link);
       // A card of another lomba in the rail may carry its own dates.
       const withoutRail = html.replace(/<article data-card-props=[\s\S]*?<\/article>/g, "");

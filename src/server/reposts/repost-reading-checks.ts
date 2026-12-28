@@ -408,7 +408,10 @@ const repostHoldsValue =
     const categories = proposal.categories ?? [];
     const concerned =
       cabangIndex === null ? categories : categories.slice(cabangIndex, cabangIndex + 1);
-    if (field === "registration_link") return concerned.some((one) => one.registrationUrl);
+    // A line on a link that holds for several cabang stays while one of them has no printed link.
+    if (field === "registration_link") {
+      return concerned.length > 0 && concerned.every((one) => one.registrationUrl);
+    }
     if (field === "guidebook_link") {
       return (proposal.guidebooks ?? []).some((guidebook) => guidebook.url !== null);
     }
@@ -451,7 +454,9 @@ const leftOutOfCategory = (
 ): RepostCabangInput =>
   checks.reduce((current, check) => {
     const leftOut = REPOST_CABANG_LEFT_OUT[check.field];
-    if (leftOut === undefined || check.reason === "not_stated") return current;
+    // A qr_only line disputes no value, so a link another cabang prints stays.
+    const takesNothingOut = check.reason === "not_stated" || check.reason === "qr_only";
+    if (leftOut === undefined || takesNothingOut) return current;
     if (check.cabangIndex !== null && check.cabangIndex !== index) return current;
     return { ...current, ...leftOut };
   }, category);

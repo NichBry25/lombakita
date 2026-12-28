@@ -1183,6 +1183,28 @@ describeDb("the staff decision on a takedown request (real database)", () => {
     });
   });
 
+  it("a final takedown empties the notes of the reader", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane, lombaFields());
+      // Planted directly: only the reader writes its notes.
+      await tx
+        .update(schema.competitions)
+        .set({ workerReviewNotes: { checks: [], notes: ["Nomor di postingan: 081234567890"] } })
+        .where(eq(schema.competitions.id, competitionId));
+      const request = await requestTakedown(competitionId);
+
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).workerReviewNotes).toBeNull();
+    });
+  });
+
   it("take down keeps the link blocked until release", async () => {
     await inRollback(async (tx) => {
       const staff = await seedStaff(tx);

@@ -532,6 +532,12 @@ const ROWS: Row[] = [
     english: "The same guidebook cannot be listed twice.",
   },
   {
+    reason: "guidebook_name_link",
+    field: "guidebooks.0.name",
+    indonesian: "Nama buku panduan tidak boleh berisi tautan.",
+    english: "A guidebook name cannot hold a link.",
+  },
+  {
     reason: "guidebook_entry_not_found",
     field: "guidebooks",
     indonesian: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",

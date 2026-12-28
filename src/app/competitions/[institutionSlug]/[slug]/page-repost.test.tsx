@@ -224,8 +224,6 @@ const CATEGORY: RepostCabangView = {
   prizes: [],
   registrationUrl: REGISTRATION_URL,
   registrationInstructions: null,
-  guidebookUrl: null,
-  guidebookFile: null,
   registrationStartAt: null,
   eventStartAt: null,
   eventEndAt: null,
@@ -1116,7 +1114,6 @@ describe("the values each cabang of a repost shows", () => {
     ...SECOND_CABANG,
     location: "offline",
     locationCity: "Bandung",
-    guidebookUrl: GUIDEBOOK_URL,
   };
 
   it("shows the rows of a cabang in order with its own values", async () => {
@@ -1261,15 +1258,21 @@ describe("the values each cabang of a repost shows", () => {
     const widened = [FIRST_CABANG, SECOND_CABANG].map((cabang, position) => ({
       ...teaserCategoryOf(cabang),
       registrationUrl: `https://lomba.example/daftar/rahasia-${position}`,
-      guidebookUrl: `https://panduan.example/rahasia-${position}.pdf`,
-      guidebookFile: { id: `berkas-rahasia-${position}`, uploadedAt: UPLOADED_FILE.uploadedAt },
       description: `Cerita rahasia ${position}`,
       submissionDeadlineAt,
       resultAnnouncementAt,
     }));
+    const guidebooks = [
+      {
+        name: "Panduan rahasia",
+        url: "https://panduan.example/rahasia.pdf",
+        file: { id: "berkas-rahasia", uploadedAt: UPLOADED_FILE.uploadedAt },
+      },
+    ];
     mocks.repostTeaser.mockResolvedValue({
       ...TEASER,
       categories: widened,
+      guidebooks,
     } as unknown as PublicRepostTeaser);
 
     const html = await renderPage(null);
@@ -1809,7 +1812,8 @@ describe("the hosted layout of a repost page for a visitor who is not signed in"
     mocks.repostDetail.mockResolvedValue({
       ...REPOST,
       organizerWebsiteUrl: "https://situs-repost.example",
-      categories: [{ ...CATEGORY, guidebookUrl: "https://panduan-repost.example" }],
+      categories: [CATEGORY],
+      guidebooks: [{ name: "Panduan", url: "https://panduan-repost.example", file: null }],
     });
 
     const html = await renderPage(null);

@@ -663,6 +663,8 @@ describe("the guidebook row of the reading panel", () => {
     ]);
     const { onUse } = renderPanel({ proposal, current: currentValuesOf({ guidebooks: held }) });
 
+    expect(rowCheckbox("Buku panduan (1)")).toBeTruthy();
+    expect(screen.queryByText(/lomba\.example\/dua/)).toBeNull();
     pressPakai();
 
     expect(guidebooksHandedTo(onUse).map((entry) => entry.name)).toEqual([

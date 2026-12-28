@@ -26,6 +26,7 @@ import {
 } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
+  assertGuidebookNameHoldsNoLink,
   guidebookIdentityOf,
   loadRepostGuidebooks,
   type RepostGuidebookInput,
@@ -77,22 +78,18 @@ const UNKNOWN_CABANG_MESSAGE =
 const invalidCorrection = (message: string = INVALID_CORRECTION_MESSAGE): RepostError =>
   invalidRepostValue("categories", message);
 
-const readCabangCorrection = (raw: unknown, withRegistrationUrl: boolean): CabangCorrection => {
+const readCabangCorrection = (raw: unknown): CabangCorrection => {
   if (!isBody(raw)) throw invalidCorrection();
   const keys = Object.keys(raw);
   if (keys.some((key) => OUTDATED_CABANG_KEYS.includes(key))) {
     throw invalidCorrection(OUTDATED_PAGE_MESSAGE);
   }
   if (!keys.every((key) => CORRECTION_KEYS.includes(key))) throw invalidCorrection();
-  if (keys.includes("registrationUrl") && !withRegistrationUrl) throw invalidCorrection();
   return raw as CabangCorrection;
 };
 
 /** Checks the shape of the categories of a decision. The values are read when they are stored. */
-export const parseCabangCorrections = (
-  body: Body,
-  options: { withRegistrationUrl: boolean },
-): CabangCorrections => {
+export const parseCabangCorrections = (body: Body): CabangCorrections => {
   if (KEYS_OUTSIDE_CATEGORIES.some((key) => key in body)) {
     throw invalidCorrection(OUTDATED_PAGE_MESSAGE);
   }
@@ -100,10 +97,7 @@ export const parseCabangCorrections = (
   if (categories === undefined) return {};
   if (!isBody(categories)) throw invalidCorrection();
   return Object.fromEntries(
-    Object.entries(categories).map(([categoryId, raw]) => [
-      categoryId,
-      readCabangCorrection(raw, options.withRegistrationUrl),
-    ]),
+    Object.entries(categories).map(([categoryId, raw]) => [categoryId, readCabangCorrection(raw)]),
   );
 };
 
@@ -113,6 +107,7 @@ const invalidGuidebookCorrection = (): RepostError =>
 const readGuidebookName = (raw: Body): string => {
   const ref = { key: "guidebooks", label: REPOST_GUIDEBOOK_FIELD_LABELS.name };
   const name = readText(raw, "name", ref, MAX_REPOST_GUIDEBOOK_NAME_LENGTH);
+  if (name !== null) assertGuidebookNameHoldsNoLink(name, ref.key);
   return name ?? UNNAMED_GUIDEBOOK;
 };
 
@@ -203,15 +198,17 @@ const correctedCabang = (
   return { ...current, ...changed };
 };
 
-// A cabang that had no sign-up link and no text before the correction is left as it is. Both lists
+// A cabang that had no sign-up link and no text before the correction is left as it is, unless the
+// correction takes out the last guidebook: the database then has nothing to accept it by. Both lists
 // name the same cabang at the same position.
 const assertEveryCabangKeepsASource = (
   before: readonly RepostCabangInput[],
   after: readonly RepostCabangInput[],
+  { takesOutLastGuidebook }: { takesOutLastGuidebook: boolean },
 ): void => {
   const position = after.findIndex((cabang, index) => {
-    const held = holdsSignUpPath(before[index] ?? {});
-    return held && !holdsSignUpPath(cabang);
+    if (holdsSignUpPath(cabang)) return false;
+    return takesOutLastGuidebook || holdsSignUpPath(before[index] ?? {});
   });
   if (position === -1) return;
   const title = after[position]?.title.trim() ?? "";
@@ -235,7 +232,11 @@ export const storeCabangCorrections = async (
   repost: RepostRow,
   corrections: CabangCorrections,
   guidebookCorrections: readonly GuidebookCorrection[],
-): Promise<{ cabangFields: string[]; removedGuidebookFiles: StoredGuidebookObject[] }> => {
+): Promise<{
+  cabangFields: string[];
+  isGuidebookListChanged: boolean;
+  removedGuidebookFiles: StoredGuidebookObject[];
+}> => {
   const { categoryIds, cabang: current } = await loadViewedRepostCabang(tx, repost);
   const correctionByPosition = new Map(
     Object.entries(corrections).map(([categoryId, correction]) => {
@@ -248,10 +249,12 @@ export const storeCabangCorrections = async (
     const correction = correctionByPosition.get(position);
     return correction ? correctedCabang(cabang, correction, position) : cabang;
   });
-  if (repost.takenDownAt === null) assertEveryCabangKeepsASource(current, merged);
-
   const storedGuidebooks = await loadRepostGuidebooks(tx, repost.id);
   const guidebooks = correctedGuidebooks(storedGuidebooks, guidebookCorrections);
+  if (repost.takenDownAt === null) {
+    const takesOutLastGuidebook = storedGuidebooks.length > 0 && guidebooks.length === 0;
+    assertEveryCabangKeepsASource(current, merged, { takesOutLastGuidebook });
+  }
 
   // One write for every cabang, because a save gives each cabang a new id.
   const saved = await writeRepostInput(
@@ -260,9 +263,12 @@ export const storeCabangCorrections = async (
     { categories: merged, guidebooks },
     { signUpPathRule: "do_not_ask", isStaffWrite: true },
   );
-  const correctedCabangFields = (saved.auditMetadata.cabangFields as string[] | undefined) ?? [];
+  const cabangFields = (saved.auditMetadata.cabangFields as string[] | undefined) ?? [];
   const writtenFields = saved.auditMetadata.fields as string[];
-  const correctedListFields = writtenFields.filter((field) => field === "guidebooks");
-  const cabangFields = [...correctedCabangFields, ...correctedListFields];
-  return { cabangFields, removedGuidebookFiles: saved.removedGuidebookFiles };
+  const isGuidebookListChanged = writtenFields.includes("guidebooks");
+  return {
+    cabangFields,
+    isGuidebookListChanged,
+    removedGuidebookFiles: saved.removedGuidebookFiles,
+  };
 };

@@ -11,6 +11,7 @@ import { HOST_CHECK_QUEUE_WORDS } from "./host-check-queue-words";
 import { PROFILE_COLLECTION_WORDS } from "./profile-collection-words";
 import { REPOST_FORM_WORDS } from "./repost-form-words";
 import { REPOST_REFUSAL_WORDS } from "./repost-refusal-words";
+import { REPOST_VALUE_WORDS } from "./repost-value-words";
 import { STAFF_FRAME_WORDS } from "./staff-frame-words";
 
 // The refusals of the decision routes in the operator's words. The operator actor's codes are listed
@@ -71,6 +72,7 @@ type TakedownQueueWords = {
     prizeWithContact: string;
     guidebooksHeading: string;
     guidebookName: (number: number) => string;
+    guidebookNameWithLink: string;
     viewFile: string;
     viewFileName: string;
     removeFile: string;
@@ -166,6 +168,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
       viewFile: "Lihat",
       guidebooksHeading: REPOST_FORM_WORDS.id.guidebooks.heading,
       guidebookName: (number) => `Nama buku panduan ${number}`,
+      guidebookNameWithLink: REPOST_VALUE_WORDS.id.fixed.guidebook_name_link,
       viewFileName: REPOST_FORM_WORDS.id.guidebooks.viewName,
       removeFile: REPOST_FORM_WORDS.id.guidebooks.deleteName,
       removeLink: PROFILE_COLLECTION_WORDS.id.socialLink.deleteName,
@@ -298,6 +301,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
       viewFile: "View",
       guidebooksHeading: REPOST_FORM_WORDS.en.guidebooks.heading,
       guidebookName: (number) => `Guidebook name ${number}`,
+      guidebookNameWithLink: REPOST_VALUE_WORDS.en.fixed.guidebook_name_link,
       viewFileName: REPOST_FORM_WORDS.en.guidebooks.viewName,
       removeFile: REPOST_FORM_WORDS.en.guidebooks.deleteName,
       removeLink: PROFILE_COLLECTION_WORDS.en.socialLink.deleteName,

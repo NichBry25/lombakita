@@ -10,6 +10,7 @@ import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { MAX_STORED_IMAGE_INPUT_PIXELS } from "@/server/reposts/repost-stored-image";
 
 const MAX_QR_IMAGE_SIDE_PX = 2048;
+const QR_TIME_LIMIT_PER_POST_MS = 15_000;
 
 type QrReader = typeof import("zxing-wasm/reader");
 
@@ -61,33 +62,43 @@ const qrTextsOfImage = async (
   }
 };
 
-const qrTextsOfImages = async (
-  images: readonly Uint8Array[],
-  postId: string,
-): Promise<string[]> => {
+type QrTexts = { texts: string[]; isTimeOver: boolean };
+
+// The time is asked before each image, so an image already started is read to its end.
+const qrTextsOfImages = async (images: readonly Uint8Array[], postId: string): Promise<QrTexts> => {
+  const texts: string[] = [];
   try {
     const reader = await loadQrReader();
-    const texts: string[] = [];
+    const deadline = performance.now() + QR_TIME_LIMIT_PER_POST_MS;
     for (const bytes of images) {
+      if (performance.now() >= deadline) {
+        logger.warn("instagram.worker.qr-read-timed-out", { postId });
+        return { texts, isTimeOver: true };
+      }
       texts.push(...(await qrTextsOfImage(reader, bytes, postId)));
     }
-    return texts;
   } catch (error) {
     logUnreadQrCode(postId, error);
-    return [];
   }
+  return { texts, isTimeOver: false };
+};
+
+export type QrWebAddresses = {
+  addresses: string[];
+  // True when the time for the post ran out before every image was read.
+  isTimeOver: boolean;
 };
 
 /**
- * The distinct http and https addresses of the QR codes in the images, as the codes say them. An
- * image or a library that fails counts as no code and is logged with the post id. No address is
- * opened.
+ * The distinct http and https addresses of the QR codes in the images of one post, as the codes say
+ * them. An image or a library that fails counts as no code, and it and the end of the time limit are
+ * logged with the post id. No address is opened.
  */
 export const readQrWebAddresses = async (
   images: readonly Uint8Array[],
   postId: string,
-): Promise<string[]> => {
-  const texts = await qrTextsOfImages(images, postId);
+): Promise<QrWebAddresses> => {
+  const { texts, isTimeOver } = await qrTextsOfImages(images, postId);
   const addresses = texts.filter((text) => repostLinkKey(text) !== null);
-  return [...new Set(addresses)];
+  return { addresses: [...new Set(addresses)], isTimeOver };
 };

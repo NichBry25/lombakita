@@ -565,11 +565,19 @@ const CASES: Case[] = [
   {
     reason: "guidebook_not_found",
     provoke: () => {
-      const value = parseRepostInput({ categories: [{ guidebookFileId: ID }] });
+      const value = parseRepostInput({ guidebooks: [{ fileId: ID }] });
       return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
     },
-    field: "categories.0.guidebookFileId",
+    field: "guidebooks.0.fileId",
     message: "Berkas buku panduan tidak ditemukan pada repost ini.",
+  },
+  {
+    reason: "guidebook_name_link",
+    provoke: input({
+      guidebooks: [{ name: "kampus.ac.id/panduan", url: "https://lomba.example/p" }],
+    }),
+    field: "guidebooks.0.name",
+    message: "Nama buku panduan tidak boleh berisi tautan.",
   },
   {
     reason: "guidebook_link_or_file",

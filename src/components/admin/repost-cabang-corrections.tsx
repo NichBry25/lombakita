@@ -25,7 +25,7 @@ import {
   MAX_REPOST_GUIDEBOOK_NAME_LENGTH,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
-import { holdsLinkOrPhoneNumber } from "@/lib/reposts/repost-prize-text";
+import { holdsLinkOrPhoneNumber, holdsWebAddress } from "@/lib/reposts/repost-prize-text";
 
 type PrizeRow = { title: string; description: string };
 
@@ -158,6 +158,22 @@ export const hasCabangCorrectionErrors = (
     }),
   );
 
+// A name staff did not change is not checked.
+const holdsNewNameWithLink = (
+  guidebook: GuidebookCorrectionContent,
+  editedName: string | undefined,
+): boolean =>
+  editedName !== undefined && editedName !== guidebook.name && holdsWebAddress(editedName);
+
+export const hasGuidebookCorrectionErrors = (
+  guidebooks: readonly GuidebookCorrectionContent[],
+  { removedPositions, names }: GuidebookEdits,
+): boolean =>
+  guidebooks.some(
+    (guidebook, position) =>
+      !removedPositions.includes(position) && holdsNewNameWithLink(guidebook, names[position]),
+  );
+
 type PrizeRowFieldsProps = {
   number: number;
   row: PrizeRow;
@@ -264,6 +280,7 @@ type GuidebookCorrectionRowProps = {
   isOneOfSeveral: boolean;
   editedName: string | undefined;
   isRemoved: boolean;
+  showsErrors: boolean;
   onNameChange: (name: string) => void;
   onToggle: (isRemoved: boolean) => void;
 };
@@ -274,11 +291,14 @@ function GuidebookCorrectionRow({
   isOneOfSeveral,
   editedName,
   isRemoved,
+  showsErrors,
   onNameChange,
   onToggle,
 }: GuidebookCorrectionRowProps) {
   const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
   const nameId = useId();
+  const nameErrorId = `${nameId}-error`;
+  const showsNameError = showsErrors && !isRemoved && holdsNewNameWithLink(guidebook, editedName);
   const { name, url, file } = guidebook;
   const labelOf = (label: string): string => (isOneOfSeveral ? `${label}: ${name}` : label);
   const removeLabel = url === null ? labelOf(words.removeFile) : words.removeLink(name);
@@ -291,9 +311,14 @@ function GuidebookCorrectionRow({
           value={editedName ?? name}
           maxLength={MAX_REPOST_GUIDEBOOK_NAME_LENGTH}
           disabled={isRemoved}
+          aria-invalid={showsNameError ? true : undefined}
+          aria-describedby={showsNameError ? nameErrorId : undefined}
           onChange={(event) => onNameChange(event.target.value)}
         />
       </FormField>
+      {showsNameError ? (
+        <FormError id={nameErrorId}>{words.guidebookNameWithLink}</FormError>
+      ) : null}
       {url === null ? null : <p className="repost-reading-file">{url}</p>}
       {file === null ? null : (
         <GuidebookFileLine file={file} viewName={labelOf(words.viewFileName)} />
@@ -309,12 +334,14 @@ type GuidebookCorrectionFieldsProps = {
   guidebooks: readonly GuidebookCorrectionContent[];
   edits: GuidebookEdits;
   onChange: (edits: GuidebookEdits) => void;
+  showsErrors: boolean;
 };
 
 export function GuidebookCorrectionFields({
   guidebooks,
   edits,
   onChange,
+  showsErrors,
 }: GuidebookCorrectionFieldsProps) {
   const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
   const headingId = useId();
@@ -340,6 +367,7 @@ export function GuidebookCorrectionFields({
           isOneOfSeveral={guidebooks.length > 1}
           editedName={edits.names[position]}
           isRemoved={edits.removedPositions.includes(position)}
+          showsErrors={showsErrors}
           onNameChange={(name) => rename(position, name)}
           onToggle={(isRemoved) => toggle(position, isRemoved)}
         />
@@ -354,7 +382,6 @@ type OneCabangFieldsProps = {
   hasSiblings: boolean;
   edited: CabangCorrectionBody;
   onChange: (change: CabangCorrectionBody) => void;
-  withRegistrationUrl: boolean;
   showsErrors: boolean;
   idPrefix: string;
 };
@@ -365,7 +392,6 @@ function OneCabangFields({
   hasSiblings,
   edited,
   onChange,
-  withRegistrationUrl,
   showsErrors,
   idPrefix,
 }: OneCabangFieldsProps) {
@@ -400,18 +426,16 @@ function OneCabangFields({
 
   return (
     <>
-      {withRegistrationUrl ? (
-        <FormField>
-          <FormLabel htmlFor={registrationUrlId}>{labelOf(fieldLabels.registrationUrl)}</FormLabel>
-          <FormInput
-            id={registrationUrlId}
-            type="url"
-            value={edited.registrationUrl ?? category.registrationUrl ?? ""}
-            maxLength={URL_MAX_LENGTH}
-            onChange={(event) => onChange({ registrationUrl: event.target.value })}
-          />
-        </FormField>
-      ) : null}
+      <FormField>
+        <FormLabel htmlFor={registrationUrlId}>{labelOf(fieldLabels.registrationUrl)}</FormLabel>
+        <FormInput
+          id={registrationUrlId}
+          type="url"
+          value={edited.registrationUrl ?? category.registrationUrl ?? ""}
+          maxLength={URL_MAX_LENGTH}
+          onChange={(event) => onChange({ registrationUrl: event.target.value })}
+        />
+      </FormField>
       <FormField>
         <FormLabel htmlFor={instructionsId}>
           {labelOf(fieldLabels.registrationInstructions)}
@@ -457,8 +481,6 @@ type CabangCorrectionFieldsProps = {
   categories: readonly CabangCorrectionContent[];
   edited: EditedCabang;
   onChange: (edited: EditedCabang) => void;
-  // Only the overturn of a claim corrects the sign-up link.
-  withRegistrationUrl: boolean;
   showsErrors: boolean;
   idPrefix: string;
 };
@@ -467,7 +489,6 @@ export function CabangCorrectionFields({
   categories,
   edited,
   onChange,
-  withRegistrationUrl,
   showsErrors,
   idPrefix,
 }: CabangCorrectionFieldsProps) {
@@ -483,7 +504,6 @@ export function CabangCorrectionFields({
           onChange={(change) =>
             onChange({ ...edited, [category.id]: { ...edited[category.id], ...change } })
           }
-          withRegistrationUrl={withRegistrationUrl}
           showsErrors={showsErrors}
           idPrefix={`${idPrefix}-${category.id}`}
         />

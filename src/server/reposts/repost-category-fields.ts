@@ -466,6 +466,10 @@ const readPrizeRows = (source: Body, position: number): RepostPrizeRow[] => {
 type ReadCabangOwnValues = Omit<RepostCabangOwnFields, "registrationInstructions"> &
   Partial<Pick<RepostCabangOwnFields, "registrationInstructions">>;
 
+// A repost text is stored without spaces and line breaks at its end. The hosted reader shares
+// readParagraph and stores a text as typed, so the end is cut here and not there.
+const withoutTextEnd = (text: string | null): string | null => text?.trimEnd() ?? null;
+
 const readSentInstructions = (
   source: Body,
   position: number,
@@ -477,7 +481,7 @@ const readSentInstructions = (
     "registrationInstructions",
     MAX_REGISTRATION_INSTRUCTIONS_LENGTH,
   );
-  return { registrationInstructions };
+  return { registrationInstructions: withoutTextEnd(registrationInstructions) };
 };
 
 const readCabangOwnValues = (source: Body, position: number): ReadCabangOwnValues => {
@@ -530,6 +534,7 @@ export const readRepostCategory = (raw: unknown, position: number): RepostCabang
   }
   return {
     ...category,
+    description: withoutTextEnd(category.description),
     audienceNotStated,
     topicsNotStated: false,
     ...readCabangOwnValues(source, position),

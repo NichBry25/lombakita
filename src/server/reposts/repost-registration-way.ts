@@ -69,18 +69,38 @@ const linkOfWay = (way: RegistrationWay, sources: RegistrationLinkSources): stri
   return organiserHandle === null ? null : `https://www.instagram.com/${organiserHandle}`;
 };
 
+// printed_number is a chat address built here from a printed number.
+export type RegistrationLinkOrigin = "printed" | "printed_number" | "other_way";
+
+type FoundLink = { link: string; origin: RegistrationLinkOrigin };
+
+const foundLinkOf = (
+  ways: readonly RegistrationWay[],
+  sources: RegistrationLinkSources,
+): FoundLink | null => {
+  if (sources.printedLink !== null) return { link: sources.printedLink, origin: "printed" };
+  for (const way of ways) {
+    const link = linkOfWay(way, sources);
+    const accepted = link === null ? null : acceptedLinkOf(link);
+    if (accepted === null) continue;
+    return { link: accepted, origin: way.kind === "whatsapp" ? "printed_number" : "other_way" };
+  }
+  return null;
+};
+
 /** The printed link when there is one, else the link of the first way that has one. */
 export const registrationLinkOf = (
   ways: readonly RegistrationWay[],
   sources: RegistrationLinkSources,
-): string | null => {
-  if (sources.printedLink !== null) return sources.printedLink;
-  for (const way of ways) {
-    const link = linkOfWay(way, sources);
-    const accepted = link === null ? null : acceptedLinkOf(link);
-    if (accepted !== null) return accepted;
-  }
-  return null;
+): string | null => foundLinkOf(ways, sources)?.link ?? null;
+
+// True when a way names a QR code and neither a printed link nor a way above it gives a link.
+const isQrCodeFirst = (
+  ways: readonly RegistrationWay[],
+  sources: RegistrationLinkSources,
+): boolean => {
+  const codeAt = ways.findIndex((way) => way.kind === "qr_code");
+  return codeAt !== -1 && foundLinkOf(ways.slice(0, codeAt), sources) === null;
 };
 
 const instructionsOf = (value: unknown): string | null => {
@@ -92,7 +112,7 @@ const instructionsOf = (value: unknown): string | null => {
 const isAboutCabang = (check: ReadingCheck, index: number): boolean =>
   check.cabangIndex === null || check.cabangIndex === index;
 
-export const isLinkDisputed = (checks: ReadingCheck[], index: number): boolean =>
+const isLinkDisputed = (checks: ReadingCheck[], index: number): boolean =>
   checks.some(
     (check) =>
       check.field === "registration_link" &&
@@ -100,23 +120,37 @@ export const isLinkDisputed = (checks: ReadingCheck[], index: number): boolean =
       isAboutCabang(check, index),
   );
 
-/** The checks without a qr_only check on a link once every cabang it speaks of holds one. */
+/**
+ * The checks without a qr_only check on a link once every cabang it speaks of is filled, which only
+ * a printed link or a code does: the link of another way leaves the line, so that a person sees the
+ * code. isFilledCabang follows the order of the cabang.
+ */
 export const withoutSettledQrChecks = (
   checks: ReadingCheck[],
-  categories: readonly { registrationUrl?: string | null }[],
+  isFilledCabang: readonly boolean[],
 ): ReadingCheck[] => {
   const isSettledQrCheck = (check: ReadingCheck): boolean => {
     if (check.field !== "registration_link" || check.reason !== "qr_only") return false;
-    const concerned = categories.filter((_, index) => isAboutCabang(check, index));
-    return concerned.length > 0 && concerned.every((cabang) => cabang.registrationUrl);
+    const concerned = isFilledCabang.filter((_, index) => isAboutCabang(check, index));
+    return concerned.length > 0 && concerned.every(Boolean);
   };
   return checks.filter((check) => !isSettledQrCheck(check));
+};
+
+// Where the link of one cabang comes from.
+export type CabangLinkSource = {
+  // Null when the cabang has no link.
+  origin: RegistrationLinkOrigin | null;
+  // True when a link read from a code takes the place of what the cabang holds.
+  isQrCodeFirst: boolean;
 };
 
 export type RegisteredRepostReading = {
   reading: CheckedRepostReading;
   // The ways of each cabang of the reading's proposal, in the order of the cabang.
   waysOfCabang: RegistrationWay[][];
+  // In the same order.
+  linkSourceOfCabang: CabangLinkSource[];
   // True when a cabang is registered for on the read post and the request gave no address of it.
   sourcePostNeeded: boolean;
 };
@@ -124,8 +158,8 @@ export type RegisteredRepostReading = {
 /**
  * The checked reading with the text on how to register on each cabang, and a link on each cabang
  * whose ways give one and whose sources do not differ on it. A qr_only check on a link goes once
- * every cabang it speaks of holds one. The answer must be the one the reading was built from, and
- * neither is changed.
+ * every cabang it speaks of holds a printed one. The answer must be the one the reading was built
+ * from, and neither is changed.
  */
 export const withRegistrationWays = (
   reading: CheckedRepostReading,
@@ -140,18 +174,25 @@ export const withRegistrationWays = (
     readRegistrationWays(entry.answerCabang.registration_ways),
   );
 
-  const registered = categories.map((category, index) => {
+  const registeredWithSource = categories.map((category, index) => {
     const registrationInstructions = instructionsOf(
       proposed[index]?.answerCabang.registration_instructions,
     );
-    if (isLinkDisputed(reading.checks, index)) return { ...category, registrationInstructions };
-    const registrationUrl = registrationLinkOf(waysOfCabang[index] ?? [], {
-      printedLink: category.registrationUrl ?? null,
-      sourcePostUrl,
-      organiserHandle,
-    });
-    return { ...category, registrationInstructions, registrationUrl };
+    const printedLink = category.registrationUrl ?? null;
+    if (isLinkDisputed(reading.checks, index)) {
+      const origin = printedLink === null ? null : ("printed" as const);
+      const cabang = { ...category, registrationInstructions };
+      return { cabang, linkSource: { origin, isQrCodeFirst: false } };
+    }
+    const ways = waysOfCabang[index] ?? [];
+    const sources = { printedLink, sourcePostUrl, organiserHandle };
+    const found = foundLinkOf(ways, sources);
+    const cabang = { ...category, registrationInstructions, registrationUrl: found?.link ?? null };
+    const origin = found?.origin ?? null;
+    return { cabang, linkSource: { origin, isQrCodeFirst: isQrCodeFirst(ways, sources) } };
   });
+  const registered = registeredWithSource.map((entry) => entry.cabang);
+  const linkSourceOfCabang = registeredWithSource.map((entry) => entry.linkSource);
 
   const sourcePostNeeded =
     sourcePostUrl === null &&
@@ -162,8 +203,14 @@ export const withRegistrationWays = (
         (waysOfCabang[index] ?? []).some((way) => way.kind === "this_post"),
     );
 
-  const checks = withoutSettledQrChecks(reading.checks, registered);
+  const holdsPrintedLink = linkSourceOfCabang.map(({ origin }) => origin === "printed");
+  const checks = withoutSettledQrChecks(reading.checks, holdsPrintedLink);
   const proposal =
     registered.length > 0 ? { ...reading.proposal, categories: registered } : reading.proposal;
-  return { reading: { ...reading, proposal, checks }, waysOfCabang, sourcePostNeeded };
+  return {
+    reading: { ...reading, proposal, checks },
+    waysOfCabang,
+    linkSourceOfCabang,
+    sourcePostNeeded,
+  };
 };

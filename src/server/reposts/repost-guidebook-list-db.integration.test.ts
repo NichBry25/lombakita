@@ -556,16 +556,28 @@ const cabangIdAt = async (tx: Database, competitionId: string, position: number)
   return cabang.id;
 };
 
+// Planted directly: an old listing holds its guidebook on the cabang, which no save writes.
+const plantCabangGuidebook = async (
+  tx: Database,
+  competitionId: string,
+  position: number,
+  old: { guidebookUrl?: string; guidebookFileId?: string },
+): Promise<void> => {
+  const cabangId = await cabangIdAt(tx, competitionId, position);
+  await tx
+    .update(schema.competitionCategories)
+    .set(old)
+    .where(eq(schema.competitionCategories.id, cabangId));
+};
+
 // A live repost whose cabang holds a guidebook link and no way to register. No service makes one, so
 // the sign-up link is taken off by a direct write, the last step of building it.
 const createLiveWithGuidebookAlone = async (
   tx: Database,
   guidebookUrl: string,
 ): Promise<string> => {
-  const competitionId = await createPublished(
-    staffLane,
-    lombaFields([cabangBody("Cabang Satu", { guidebookUrl })]),
-  );
+  const competitionId = await createPublished(staffLane);
+  await plantCabangGuidebook(tx, competitionId, 0, { guidebookUrl });
   const emptied = { registrationUrl: null, registrationUrlKey: null };
   await tx
     .update(schema.competitionCategories)
@@ -589,10 +601,8 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
     await inRollback(async (tx) => {
       await seedStaff(tx);
       const oldLink = freshLink("panduan-lama");
-      const competitionId = await createDraft(
-        staffLane,
-        lombaFields([cabangBody("Cabang Satu", { guidebookUrl: oldLink })]),
-      );
+      const competitionId = await createDraft(staffLane);
+      await plantCabangGuidebook(tx, competitionId, 0, { guidebookUrl: oldLink });
       const file = await uploadGuidebook(staffLane, competitionId);
       const secondLink = freshLink("panduan-kedua");
       const guidebooks = [
@@ -627,11 +637,14 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
       const competitionId = await createDraft(
         staffLane,
         lombaFields([
-          cabangBody("Cabang Satu", { guidebookUrl: shared }),
-          cabangBody("Cabang Dua", { guidebookUrl: shared }),
-          cabangBody("Cabang Tiga", { guidebookUrl: own }),
+          cabangBody("Cabang Satu"),
+          cabangBody("Cabang Dua"),
+          cabangBody("Cabang Tiga"),
         ]),
       );
+      await plantCabangGuidebook(tx, competitionId, 0, { guidebookUrl: shared });
+      await plantCabangGuidebook(tx, competitionId, 1, { guidebookUrl: shared });
+      await plantCabangGuidebook(tx, competitionId, 2, { guidebookUrl: own });
 
       expect(await editListOf(tx, competitionId)).toEqual([
         { name: "Cabang Satu, Cabang Dua", url: shared, fileId: null },
@@ -645,10 +658,8 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
     await inRollback(async (tx) => {
       await seedStaff(tx);
       const oldLink = freshLink("panduan-lama");
-      const competitionId = await createPublished(
-        staffLane,
-        lombaFields([cabangBody("Cabang Satu", { guidebookUrl: oldLink })]),
-      );
+      const competitionId = await createPublished(staffLane);
+      await plantCabangGuidebook(tx, competitionId, 0, { guidebookUrl: oldLink });
       const listed = { name: "Panduan baru", url: freshLink("panduan-baru"), fileId: null };
       const [old] = await editListOf(tx, competitionId);
       expect(old?.url).toBe(oldLink);
@@ -665,24 +676,16 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
   it("a repost cannot go live with a guidebook alone", async () => {
     await inRollback(async (tx) => {
       await seedStaff(tx);
-      const alone = cabangBody("Cabang Satu", {
-        registrationUrl: null,
-        guidebookUrl: freshLink("panduan"),
-      });
+      const alone = cabangBody("Cabang Satu", { registrationUrl: null });
+      const listedLink = { name: "Panduan", url: freshLink("panduan"), fileId: null };
 
       const withOldLink = await createDraft(staffLane, lombaFields([alone]));
+      await plantCabangGuidebook(tx, withOldLink, 0, { guidebookUrl: freshLink("panduan") });
       expectMissingSignUp(await tryPublish(staffLane, withOldLink));
 
-      const withOldFile = await createDraft(
-        staffLane,
-        lombaFields([cabangBody("Cabang Satu", { registrationUrl: null })]),
-      );
+      const withOldFile = await createDraft(staffLane, lombaFields([alone]));
       const file = await uploadGuidebook(staffLane, withOldFile);
-      await expectSaved(staffLane, withOldFile, {
-        categories: [
-          cabangBody("Cabang Satu", { registrationUrl: null, guidebookFileId: file.id }),
-        ],
-      });
+      await plantCabangGuidebook(tx, withOldFile, 0, { guidebookFileId: file.id });
       expectMissingSignUp(await tryPublish(staffLane, withOldFile));
 
       await expectSaved(staffLane, withOldFile, {
@@ -691,13 +694,14 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
       expectMissingSignUp(await tryPublish(staffLane, withOldFile));
 
       const live = await createPublished(staffLane);
-      expectMissingSignUp(await save(staffLane, live, { categories: [alone] }));
+      expectMissingSignUp(
+        await save(staffLane, live, { categories: [alone], guidebooks: [listedLink] }),
+      );
       const liveFile = await uploadGuidebook(staffLane, live);
       expectMissingSignUp(
         await save(staffLane, live, {
-          categories: [
-            cabangBody("Cabang Satu", { registrationUrl: null, guidebookFileId: liveFile.id }),
-          ],
+          categories: [alone],
+          guidebooks: [{ name: "Panduan", url: null, fileId: liveFile.id }],
         }),
       );
 

@@ -212,6 +212,25 @@ describe("applyRepostReadingChecks", () => {
     }
   });
 
+  it("keeps a QR-only link line while one cabang has no printed link, and takes no link out", () => {
+    const printed = "https://lomba.example/daftar";
+    const answer = answerWithFeeLine(
+      [
+        { ...posterCabangWithFee, registration_link: printed },
+        { ...posterCabangWithFee, competition_title: "Cabang Esai" },
+      ],
+      "qr_only | registration_link | |",
+    );
+    const proposal = buildProposal(answer, TODAY);
+
+    const checked = applyRepostReadingChecks(answer, proposal, ["poster"], TODAY);
+
+    expect(checked.checks).toEqual([
+      expect.objectContaining({ field: "registration_link", reason: "qr_only" }),
+    ]);
+    expect(checked.proposal.categories?.[0]?.registrationUrl).toBe(printed);
+  });
+
   it("leaves out a fee whose sources name different bases for one amount", () => {
     const answer = answerWithFeeLine(
       [posterCabangWithFee],

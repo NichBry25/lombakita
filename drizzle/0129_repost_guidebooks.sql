@@ -16,9 +16,10 @@ CREATE TABLE "repost_guidebooks" (
 	CONSTRAINT "repost_guidebooks_url_not_blank_chk" CHECK ("repost_guidebooks"."url" IS NULL OR "repost_guidebooks"."url" ~ '[^[:space:]]')
 );
 --> statement-breakpoint
-ALTER TABLE "competition_categories" ADD COLUMN "registration_instructions" text;--> statement-breakpoint
+-- The foreign keys come before the new column, so competitions is locked before competition_categories, the order every save takes.
 ALTER TABLE "repost_guidebooks" ADD CONSTRAINT "repost_guidebooks_competition_id_competitions_id_fk" FOREIGN KEY ("competition_id") REFERENCES "public"."competitions"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "repost_guidebooks" ADD CONSTRAINT "repost_guidebooks_file_fk" FOREIGN KEY ("competition_id","file_id") REFERENCES "public"."repost_guidebook_files"("competition_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "competition_categories" ADD COLUMN "registration_instructions" text;--> statement-breakpoint
 CREATE UNIQUE INDEX "repost_guidebooks_competition_id_position_idx" ON "repost_guidebooks" USING btree ("competition_id","position");--> statement-breakpoint
 CREATE UNIQUE INDEX "repost_guidebooks_file_id_unique_idx" ON "repost_guidebooks" USING btree ("file_id");--> statement-breakpoint
 ALTER TABLE "competition_categories" ADD CONSTRAINT "competition_categories_registration_instructions_chk" CHECK ("competition_categories"."registration_instructions" IS NULL OR ("competition_categories"."registration_instructions" ~ '[^[:space:]]' AND char_length("competition_categories"."registration_instructions") <= 1000));

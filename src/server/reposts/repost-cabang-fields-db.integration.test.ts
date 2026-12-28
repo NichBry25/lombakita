@@ -452,8 +452,6 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       await stageStaff(tx);
       const first = {
         registrationUrl: freshSignUpUrl(),
-        guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
-        guidebookFileId: null,
         registrationStartDate: futureDate(1),
         eventStartDate: futureDate(30),
         eventEndDate: futureDate(31),
@@ -467,8 +465,6 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       };
       const second = {
         registrationUrl: freshSignUpUrl(),
-        guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
-        guidebookFileId: null,
         registrationStartDate: futureDate(2),
         eventStartDate: futureDate(32),
         eventEndDate: futureDate(33),
@@ -491,7 +487,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
         expect(cabang[position]).toMatchObject({
           registrationUrl: sent.registrationUrl,
           registrationUrlKey: keyOfUrl(sent.registrationUrl),
-          guidebookUrl: sent.guidebookUrl,
+          guidebookUrl: null,
           guidebookFileId: null,
           registrationStartAt: wibMidnight(sent.registrationStartDate),
           eventStartAt: wibMidnight(sent.eventStartDate),
@@ -518,7 +514,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       expect(row).toMatchObject({
         registrationUrl: first.registrationUrl,
         registrationUrlKey: null,
-        guidebookUrl: first.guidebookUrl,
+        guidebookUrl: null,
         registrationStartAt: wibMidnight(first.registrationStartDate),
         eventStartAt: wibMidnight(first.eventStartDate),
         eventEndAt: wibLastMinute(first.eventEndDate),
@@ -659,7 +655,11 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       expect(await viewedOf()).toEqual(viewedBefore);
 
       const moved = await patchRepost(competitionId, {
-        categories: viewedBefore.map(requestCabangOf),
+        // As the page sends them: the guidebooks stand in the list and none on a cabang.
+        categories: viewedBefore.map((cabang) => ({
+          ...requestCabangOf(cabang),
+          guidebookUrl: null,
+        })),
       });
 
       expect(moved.status).toBe(200);
@@ -667,7 +667,9 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       expect(row.cabangFieldsMovedAt).toBeInstanceOf(Date);
       expect(row).toMatchObject({ registrationUrlKey: null, awardingAt: null });
       const stored = await loadRepostCategories(tx, competitionId);
-      expect(stored.map(ownValuesOf)).toEqual(viewedBefore.map(ownValuesOf));
+      expect(stored.map(ownValuesOf)).toEqual(
+        viewedBefore.map((cabang) => ownValuesOf({ ...cabang, guidebookUrl: null })),
+      );
       expect(stored.map((cabang) => [cabang.prizeTotalAmount, cabang.prizeFirstAmount])).toEqual([
         [null, null],
         [null, null],
@@ -683,16 +685,14 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       );
       const guidebookFileId = await plantGuidebookFile(tx, fileDraftId);
       const named = await patchRepost(fileDraftId, {
-        categories: [newShapeCabang({ registrationUrl: null, guidebookFileId })],
+        categories: [newShapeCabang({ registrationUrl: null })],
+        guidebooks: [{ name: "Panduan", fileId: guidebookFileId }],
       });
       expect(named.status).toBe(200);
       const linkDraftId = await createDraft(
-        lombaFields([
-          newShapeCabang({
-            registrationUrl: null,
-            guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
-          }),
-        ]),
+        lombaFields([newShapeCabang({ registrationUrl: null })], {
+          guidebooks: [{ name: "Panduan", url: `https://lomba.example/panduan/${freshPart()}` }],
+        }),
       );
       const bareDraftId = await createDraft(
         lombaFields([newShapeCabang(), newShapeCabang({ registrationUrl: null })]),
@@ -793,7 +793,6 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       const competitionId = await createDraft(lombaFields([newShapeCabang()]));
       await plantUnmovedRepost(tx, competitionId, {
         registrationUrl: freshSignUpUrl(),
-        guidebookUrl: `https://lomba.example/panduan/${freshPart()}`,
         registrationStartDate: futureDate(1),
         eventStartDate: futureDate(30),
         location: "offline",
@@ -830,13 +829,14 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       const before = await cabangRowsOf(tx, competitionId);
 
       const refused = await patchRepost(competitionId, {
-        categories: [newShapeCabang({ title: "Diubah", guidebookFileId: foreignFileId })],
+        categories: [newShapeCabang({ title: "Diubah" })],
+        guidebooks: [{ name: "Panduan", fileId: foreignFileId }],
       });
 
       expect(refused.status).toBe(400);
       expect(refused.body.error.code).toBe("repost_invalid_value");
       expect(refused.body.error.message).toBe(FOREIGN_FILE_MESSAGE);
-      expect(refused.body.error.details.fields).toEqual(["categories.0.guidebookFileId"]);
+      expect(refused.body.error.details.fields).toEqual(["guidebooks.0.fileId"]);
       expect(await cabangRowsOf(tx, competitionId)).toEqual(before);
     });
   });

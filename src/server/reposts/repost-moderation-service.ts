@@ -31,7 +31,10 @@ import {
   type GuidebookCorrection,
 } from "@/server/reposts/repost-cabang-corrections";
 import type { RepostPrizeRow } from "@/server/reposts/repost-category-fields";
-import { removeRegistrationContacts } from "@/server/reposts/repost-category-store";
+import {
+  removeReaderNotes,
+  removeRegistrationContacts,
+} from "@/server/reposts/repost-category-store";
 import { readRepostRow } from "@/server/reposts/repost-claim-approval";
 import { canStillUndoClaimTakedown, isTakenDownByClaim } from "@/server/reposts/repost-claim-undo";
 import { isBody, readText, type Body } from "@/server/reposts/repost-body-readers";
@@ -216,7 +219,7 @@ const parseTakedownDecision = (input: unknown): TakedownDecision => {
       note: readOptionalNote(input),
       contactId: readChosenContactId(input),
       removeImageIds: readImageIds(input),
-      categories: parseCabangCorrections(input, { withRegistrationUrl: false }),
+      categories: parseCabangCorrections(input),
       guidebooks: parseGuidebookCorrections(input),
     };
   }
@@ -303,8 +306,8 @@ type TakedownWrite = {
   now: Date;
 };
 
-// Every takedown deletes the contacts in the same transaction, so a removed repost never keeps a
-// name or a number.
+// Every takedown deletes the contact rows in the same transaction. The text and the links, which can
+// name a person too, stay hidden from the public while the takedown can be undone.
 const writeTakedown = async (
   { tx, actor, repost }: ModerationContext,
   write: TakedownWrite,
@@ -514,6 +517,7 @@ const decideRemoveContact = async (
   );
   // After the save, which writes the first cabang's guidebook link into the row.
   await clearGeneralValuesOfRow(context, now);
+  await removeReaderNotes(context.tx, [context.repost.id]);
   await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.takedownRequestDecided, {
     reason: decision.note ?? undefined,
     metadata: {
@@ -522,6 +526,7 @@ const decideRemoveContact = async (
       imageIds: images.removedIds,
       decision: "remove_contact",
       cabangFields: corrected.cabangFields,
+      ...(corrected.isGuidebookListChanged ? { guidebookListChanged: true } : {}),
     },
   });
   const isLive = context.repost.takenDownAt === null;

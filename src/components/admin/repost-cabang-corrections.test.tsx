@@ -65,14 +65,9 @@ const LINK_GUIDEBOOK: GuidebookCorrectionContent = {
 type FormProps = {
   categories: CabangCorrectionContent[];
   guidebooks?: GuidebookCorrectionContent[];
-  withRegistrationUrl?: boolean;
 };
 
-function CorrectionForm({
-  categories,
-  guidebooks = [FILE_GUIDEBOOK],
-  withRegistrationUrl = false,
-}: FormProps) {
+function CorrectionForm({ categories, guidebooks = [FILE_GUIDEBOOK] }: FormProps) {
   const [edited, setEdited] = useState<Record<string, CabangCorrectionBody>>({});
   const [guidebookEdits, setGuidebookEdits] = useState<GuidebookEdits>(NO_GUIDEBOOK_EDITS);
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
@@ -86,12 +81,12 @@ function CorrectionForm({
         guidebooks={guidebooks}
         edits={guidebookEdits}
         onChange={setGuidebookEdits}
+        showsErrors={hasTriedToSubmit}
       />
       <CabangCorrectionFields
         categories={categories}
         edited={edited}
         onChange={setEdited}
-        withRegistrationUrl={withRegistrationUrl}
         showsErrors={hasTriedToSubmit}
         idPrefix="test"
       />
@@ -110,9 +105,7 @@ afterEach(cleanup);
 describe("the correction fields of a cabang", () => {
   it("names each field after its cabang when there are two and alone when there is one", () => {
     const guidebooks = [FILE_GUIDEBOOK, LINK_GUIDEBOOK];
-    render(
-      <CorrectionForm categories={[ESSAY, POSTER]} guidebooks={guidebooks} withRegistrationUrl />,
-    );
+    render(<CorrectionForm categories={[ESSAY, POSTER]} guidebooks={guidebooks} />);
 
     for (const label of [
       "Tautan pendaftaran: Cabang Esai",
@@ -137,6 +130,7 @@ describe("the correction fields of a cabang", () => {
     render(<CorrectionForm categories={[ESSAY]} />);
 
     for (const label of [
+      "Tautan pendaftaran",
       "Cara mendaftar",
       "Hapus berkas buku panduan",
       "Nama hadiah 1",
@@ -146,7 +140,6 @@ describe("the correction fields of a cabang", () => {
       expect(fieldOf(label), label).toBeTruthy();
     }
     expect(screen.getByRole("button", { name: "Hapus hadiah 1" })).toBeTruthy();
-    expect(screen.queryByLabelText(/Tautan pendaftaran/)).toBeNull();
     expect(screen.queryByLabelText(/Cabang/)).toBeNull();
   });
 
@@ -211,6 +204,17 @@ describe("the correction fields of a cabang", () => {
     fireEvent.click(fieldOf("Hapus tautan Panduan umum"));
     expect(fieldOf("Nama buku panduan 2").disabled).toBe(false);
     expect(fieldOf("Nama buku panduan 2").value).toBe("Panduan lomba");
+  });
+
+  it("shows the error at a new guidebook name that holds a link", () => {
+    render(<CorrectionForm categories={[ESSAY]} />);
+    typeInto("Nama buku panduan 1", "kampus.ac.id/panduan");
+
+    expect(screen.queryByText("Nama buku panduan tidak boleh berisi tautan.")).toBeNull();
+    clickButton("Kirim");
+
+    expect(screen.getByText("Nama buku panduan tidak boleh berisi tautan.")).toBeTruthy();
+    expect(fieldOf("Nama buku panduan 1").getAttribute("aria-invalid")).toBe("true");
   });
 
   it("removing a row numbers the rest again and moves focus", async () => {
@@ -297,7 +301,7 @@ describe("the correction fields of a cabang", () => {
   it("names the fields and the errors in English on an English page", () => {
     render(
       <LanguageProvider language="en">
-        <CorrectionForm categories={[ESSAY]} withRegistrationUrl />
+        <CorrectionForm categories={[ESSAY]} />
       </LanguageProvider>,
     );
 

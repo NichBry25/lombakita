@@ -277,12 +277,28 @@ const viewCabangAroundSave = async (
   return { before, after };
 };
 
+const TEXTS_OF_SEVERAL_LINES: readonly (keyof RepostCabangInput)[] = [
+  "description",
+  "registrationInstructions",
+];
+
+// A stored text may end in spaces or line breaks that the reader of a save cuts off, so the end of a
+// text of several lines is no change.
+const comparableCabangValue = (
+  cabang: RepostCabangInput,
+  value: keyof RepostCabangInput,
+): unknown => {
+  const held = cabang[value] ?? null;
+  if (!TEXTS_OF_SEVERAL_LINES.includes(value) || typeof held !== "string") return held;
+  return held.trimEnd();
+};
+
 const isCabangValueChanged = (
   { before, after }: CabangAroundSave,
   value: keyof RepostCabangInput,
 ): boolean => {
-  const valuesBefore = before.map((cabang) => cabang[value] ?? null);
-  const valuesAfter = after.map((cabang) => cabang[value] ?? null);
+  const valuesBefore = before.map((cabang) => comparableCabangValue(cabang, value));
+  const valuesAfter = after.map((cabang) => comparableCabangValue(cabang, value));
   return !sameJson(valuesBefore, valuesAfter);
 };
 

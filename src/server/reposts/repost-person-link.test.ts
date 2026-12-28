@@ -67,4 +67,40 @@ describe("isPersonLink", () => {
 
     expect(texts.map(isPersonLink)).toEqual(texts.map(() => false));
   });
+
+  it("a person link in every spelling", () => {
+    const spellings: [address: string, isPerson: boolean][] = [
+      ["https://wa.me/qr/ABCDEF123", true],
+      ["https://wa.me/%2B6281234567890", true],
+      ["https://wa.me/+62%20812%203456%207890", true],
+      ["https://wa.me/62.812.3456.7890", true],
+      ["https://wa.me/62-812-3456-7890", true],
+      ["https://wa.me/(62)812-3456", true],
+      ["https://wa.me/[62]812%203456", true],
+      ["https://wa.me/panitia?phone=6281234567890", true],
+      ["https://api.whatsapp.com/message?phone=6281234567890", true],
+      ["https://web.whatsapp.com/?phone=6281234567890", true],
+      ["https://whatsapp.com/send?phone=6281234567890", true],
+      ["https://www.whatsapp.com/?phone=6281234567890", true],
+      ["https://api.whatsapp.com/SEND", true],
+      ["https://web.whatsapp.com/Send?text=Halo", true],
+      ["https://chat.whatsapp.com/AbCdEf123", false],
+      ["https://whatsapp.com/channel/0029VaAbCdEf", false],
+      ["https://www.whatsapp.com/channel/0029VaAbCdEf/100", false],
+      ["https://wa.me/qr", false],
+      ["https://instagram.com/panitia_lomba.2026", true],
+      ["https://instagram.com/panitia%2Flomba", false],
+      ["https://instagram.com/panitia%20lomba", false],
+      ["https://instagram.com/panitia-lomba", false],
+      ["https://instagram.com/@panitialomba", false],
+    ];
+
+    const read = spellings.map(([address]) => [
+      address,
+      isPersonLink(address),
+      isPersonLink(repostLinkKey(address)!),
+    ]);
+
+    expect(read).toEqual(spellings.map(([address, isPerson]) => [address, isPerson, isPerson]));
+  });
 });

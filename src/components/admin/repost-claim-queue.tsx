@@ -33,6 +33,7 @@ import {
   guidebookCorrectionBodyOf,
   GuidebookCorrectionFields,
   hasCabangCorrectionErrors,
+  hasGuidebookCorrectionErrors,
   NO_GUIDEBOOK_EDITS,
   type CabangCorrectionBody,
   type CabangCorrectionContent,
@@ -197,7 +198,10 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
     event.preventDefault();
     setHasTriedToSubmit(true);
     const isNoteMissing = trimmedNote.length === 0;
-    if (isNoteMissing || hasCabangCorrectionErrors(content.categories, editedCabang)) {
+    const hasCorrectionErrors =
+      hasCabangCorrectionErrors(content.categories, editedCabang) ||
+      hasGuidebookCorrectionErrors(content.guidebooks, guidebookEdits);
+    if (isNoteMissing || hasCorrectionErrors) {
       requestErrorFocus();
       return;
     }
@@ -233,12 +237,12 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
         guidebooks={content.guidebooks}
         edits={guidebookEdits}
         onChange={setGuidebookEdits}
+        showsErrors={hasTriedToSubmit}
       />
       <CabangCorrectionFields
         categories={content.categories}
         edited={editedCabang}
         onChange={setEditedCabang}
-        withRegistrationUrl
         showsErrors={hasTriedToSubmit}
         idPrefix="repost-claim-cabang"
       />

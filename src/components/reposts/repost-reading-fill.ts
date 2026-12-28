@@ -104,7 +104,15 @@ const missingLinksOf = (
   );
 };
 
-/** The entries that get a proposed name, as they would read, then the links the list lacks. */
+const addedLinksOf = (
+  current: RepostGuidebookValues[],
+  proposed: RepostGuidebookValues[],
+): RepostGuidebookValues[] => {
+  const room = Math.max(MAX_REPOST_GUIDEBOOKS - current.length, 0);
+  return missingLinksOf(current, proposed).slice(0, room);
+};
+
+/** The entries that get a proposed name, as they would read, then the links Pakai would add. */
 export const guidebookChangesOf = (
   current: RepostGuidebookValues[],
   proposed: RepostGuidebookValues[],
@@ -112,7 +120,7 @@ export const guidebookChangesOf = (
   const renamed = current
     .map((entry) => withProposedName(entry, proposed))
     .filter((entry, position) => entry.name !== current[position]?.name);
-  return [...renamed, ...missingLinksOf(current, proposed)];
+  return [...renamed, ...addedLinksOf(current, proposed)];
 };
 
 /**
@@ -124,18 +132,33 @@ export const withProposedGuidebooks = (
   proposed: RepostGuidebookValues[],
 ): RepostGuidebookValues[] => {
   const named = current.map((entry) => withProposedName(entry, proposed));
-  const room = Math.max(MAX_REPOST_GUIDEBOOKS - current.length, 0);
-  const added = missingLinksOf(current, proposed).slice(0, room);
-  return [...named, ...added];
+  return [...named, ...addedLinksOf(current, proposed)];
 };
 
-/** A proposed cabang with no text on how to register keeps the one the form holds at its place. */
+const comparableNameOf = ({ title }: RepostCabangValues): string => title.trim().toLowerCase();
+
+// A cabang without a name has the same name as no other.
+const cabangOfSameName = (
+  cabang: RepostCabangValues,
+  others: RepostCabangValues[],
+): RepostCabangValues | undefined => {
+  const name = comparableNameOf(cabang);
+  if (name === "") return undefined;
+  return others.find((other) => comparableNameOf(other) === name);
+};
+
+/**
+ * A proposed cabang with no text on how to register keeps the one of the form's cabang with the same
+ * name. When the form and the proposal hold one cabang each, their names do not matter.
+ */
 export const withRegistrationInstructionsKept = (
   proposed: RepostCabangValues[],
   current: RepostCabangValues[],
-): RepostCabangValues[] =>
-  proposed.map((cabang, position) => {
+): RepostCabangValues[] => {
+  const holdsOneEach = proposed.length === 1 && current.length === 1;
+  return proposed.map((cabang) => {
     if (cabang.registrationInstructions !== "") return cabang;
-    const registrationInstructions = current[position]?.registrationInstructions ?? "";
-    return { ...cabang, registrationInstructions };
+    const source = holdsOneEach ? current[0] : cabangOfSameName(cabang, current);
+    return { ...cabang, registrationInstructions: source?.registrationInstructions ?? "" };
   });
+};
