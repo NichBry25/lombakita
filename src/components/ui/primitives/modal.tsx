@@ -181,9 +181,10 @@ export function Modal() {
   };
 
   // Mirrored by an effect because refs must not be written while rendering, and the keydown
-  // listener below is bound once per open.
+  // listener below is bound once per open. Both are layout effects so that no key press can arrive
+  // between the pop-up entering the page and the listener holding its safe choice.
   const doSafeChoiceRef = useRef(doSafeChoice);
-  useEffect(() => {
+  useLayoutEffect(() => {
     doSafeChoiceRef.current = doSafeChoice;
   });
 
@@ -197,7 +198,7 @@ export function Modal() {
   useReturnFocusAfterClose(isOpen);
 
   // Trap Tab within the dialog and do the safe choice on Escape while open.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!isOpen) return;
 
     const onKeyDown = (event: KeyboardEvent) => {
