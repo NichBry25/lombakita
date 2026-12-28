@@ -246,7 +246,7 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
         city: "city",
         resultDate: "result date",
         groupLinks: "group links",
-        other: "other",
+        other: "other details",
       },
       listOfChanges: (names) => {
         if (names.length < 2) return names.join("");

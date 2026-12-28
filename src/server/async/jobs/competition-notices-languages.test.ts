@@ -143,7 +143,7 @@ const editCases: WordedCase[] = [
   editCase("a changed city", ["locationCity"], "kota", "city"),
   editCase("a changed result date", ["resultAnnouncementAt"], "tanggal hasil", "result date"),
   editCase("changed group links", ["groupLinks"], "tautan grup", "group links"),
-  editCase("a change of an unknown field", ["notAField"], "lainnya", "other"),
+  editCase("a change of an unknown field", ["notAField"], "lainnya", "other details"),
   editCase("two changes", ["eventEndAt", "feeAmount"], "jadwal, biaya", "schedule and fee"),
   editCase(
     "three changes, one of them twice",

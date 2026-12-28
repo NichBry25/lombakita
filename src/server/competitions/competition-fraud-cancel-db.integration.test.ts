@@ -1554,6 +1554,7 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
           competitionTitle: "Lomba Bayar",
           transferRefundNotice: true,
           cancelledForFraud: true,
+          language: "id",
         },
         {
           toEmail: await emailOfUser(tx, freeRegistrant.candidateId),
@@ -1561,6 +1562,7 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
           competitionTitle: (await competitionRowOf(tx, free.competitionId)).title,
           transferRefundNotice: false,
           cancelledForFraud: true,
+          language: "id",
         },
         {
           toEmail: await emailOfUser(tx, minimumPayer.candidateId),
@@ -1573,6 +1575,7 @@ describe.skipIf(skipWithoutDatabase)("fraud cancellation (real database)", () =>
             competitionSlug: minimumRow.slug,
           },
           cancelledForFraud: false,
+          language: "id",
         },
       ]);
     });
