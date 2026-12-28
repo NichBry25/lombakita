@@ -1434,3 +1434,29 @@ describe("what a deletion wrote, on the moderation page", () => {
     },
   );
 });
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+const openTrustRemoval = async (language: AppLanguage): Promise<HTMLElement> => {
+  await showAccount(language, { recruiterVerificationTier: "elevated" });
+  press(MODERATION_WORDS[language].trustRemoval.buttonName);
+  return screen.getByRole("alertdialog");
+};
+
+describe("the note on which language to write in, on the moderation console", () => {
+  it("describes the reason of removing the trusted status, beside its help", async () => {
+    const dialog = await openTrustRemoval("en");
+
+    const help = MODERATION_WORDS.en.trustRemoval.reasonHelp;
+    const description = `${help} ${LANGUAGE_NOTE} 0 / 1000`;
+    expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("leaves that reason with its help alone on an Indonesian page", async () => {
+    const dialog = await openTrustRemoval("id");
+
+    const description = `${MODERATION_WORDS.id.trustRemoval.reasonHelp} 0 / 1000`;
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+  });
+});

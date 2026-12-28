@@ -44,6 +44,8 @@ import { TICK_QUEUE_WORDS } from "@/lib/language/words/tick-queue-words";
 import { formatDisplayToken } from "@/lib/text/capitalize";
 import type { InstitutionType, InstitutionVerificationStatus } from "@/server/db/schema";
 import { QueueCard } from "./queue-card";
+import { StaffTextLanguageNote, useStaffTextLanguageNoteId } from "./staff-text-language-note";
+import { joinIds } from "@/components/reposts/repost-field-controls";
 import { verificationRefusalIn } from "./verification-refusal-in-language";
 import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { WaitingBadge } from "./waiting-badge";
@@ -240,6 +242,7 @@ function ReviewPanelBody({
   onReviewed: () => void;
 }) {
   const [notes, setNotes] = useState("");
+  const languageNoteId = useStaffTextLanguageNoteId();
   // Which decision is in flight, so the spinner lands on the button the reviewer pressed.
   const [pendingDecision, setPendingDecision] = useState<"approved" | "rejected" | null>(null);
   const { addToast } = useToast();
@@ -320,7 +323,9 @@ function ReviewPanelBody({
           onChange={(e) => setNotes(e.target.value)}
           rows={3}
           placeholder={words.review.notesPlaceholder}
+          aria-describedby={languageNoteId}
         />
+        <StaffTextLanguageNote id={languageNoteId} />
       </div>
 
       <div className="modal-actions">
@@ -354,17 +359,21 @@ function ReasonForm({
   sentence,
   isReasonRequired,
   hasLimit,
+  isReadOutsideStaff,
   onSubmit,
 }: {
   formId: string;
   sentence: string;
   isReasonRequired: boolean;
   hasLimit: boolean;
+  isReadOutsideStaff: boolean;
   onSubmit: (reason: string) => Promise<ModalOutcome>;
 }) {
   const runModalTask = useModalTask();
   const words = useWords(TICK_QUEUE_WORDS);
   const reasonRequiredMessage = words.verificationRefusals.verification_reason_required;
+  const languageNoteId = useStaffTextLanguageNoteId();
+  const noteId = isReadOutsideStaff ? languageNoteId : undefined;
   const [reason, setReason] = useState("");
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
@@ -405,6 +414,7 @@ function ReasonForm({
             maxLength={REASON_MAX_LENGTH}
             rows={4}
             error={showsReasonError ? reasonRequiredMessage : undefined}
+            aria-describedby={noteId}
             onChange={(event) => setReason(event.target.value)}
           />
         ) : (
@@ -414,7 +424,7 @@ function ReasonForm({
               value={reason}
               rows={4}
               aria-invalid={showsReasonError ? true : undefined}
-              aria-describedby={showsReasonError ? REASON_ERROR_ID : undefined}
+              aria-describedby={joinIds(noteId, showsReasonError ? REASON_ERROR_ID : undefined)}
               onChange={(event) => setReason(event.target.value)}
             />
             {showsReasonError ? (
@@ -422,6 +432,7 @@ function ReasonForm({
             ) : null}
           </>
         )}
+        <StaffTextLanguageNote id={noteId} />
       </FormField>
     </form>
   );
@@ -948,6 +959,7 @@ export function TickQueue({
           sentence={words.nameOk.sentence}
           isReasonRequired={isProofRunning}
           hasLimit
+          isReadOutsideStaff={false}
           onSubmit={sendNameOk}
         />
       ),
@@ -977,6 +989,7 @@ export function TickQueue({
           sentence={words.requireProof.sentence}
           isReasonRequired
           hasLimit
+          isReadOutsideStaff
           onSubmit={sendRequireProof}
         />
       ),
@@ -1012,6 +1025,7 @@ export function TickQueue({
           sentence={words.revoke.sentence}
           isReasonRequired
           hasLimit={false}
+          isReadOutsideStaff
           onSubmit={sendRevoke}
         />
       ),

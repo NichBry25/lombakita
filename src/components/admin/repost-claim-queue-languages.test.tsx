@@ -766,3 +766,39 @@ describe("a deleted account that made the first claim", () => {
     expect(valueOf(cardOf("Lomba Sengketa"), label)).toMatch(firstClaimLine);
   });
 });
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+const openNoteOf = async (language: AppLanguage, name: ControlName): Promise<HTMLElement> => {
+  await showQueue(language, CONTROLS[name].items());
+  return openControl(language, name);
+};
+
+describe("the note on which language to write in, on the claim queue", () => {
+  it.each(["refuse", "keep"] as const)(
+    "describes the note of the %s pop-up on an English page",
+    async (name) => {
+      const dialog = await openNoteOf("en", name);
+
+      const description = `${LANGUAGE_NOTE} 0 / 1000`;
+      expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+    },
+  );
+
+  it.each(["refuse", "keep"] as const)(
+    "leaves the note of the %s pop-up without it on an Indonesian page",
+    async (name) => {
+      const dialog = await openNoteOf("id", name);
+
+      expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+      expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+    },
+  );
+
+  it("is not on the pop-up that approves a claim", async () => {
+    const dialog = await openNoteOf("en", "approve");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+  });
+});

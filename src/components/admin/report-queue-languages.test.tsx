@@ -839,3 +839,53 @@ describe("what a deletion wrote, on the report queue", () => {
     expect(within(cardOf(title)).getByText(shownText)).toBeTruthy();
   });
 });
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+const openNoteOf = async (language: AppLanguage, name: ControlName): Promise<HTMLElement> => {
+  await showQueue(language, CONTROLS[name].items());
+  return openControl(language, name);
+};
+
+describe("the note on which language to write in, on the report queue", () => {
+  it.each(["freeze", "lift", "fraud"] as const)(
+    "describes the note of the %s pop-up, which the organizer reads",
+    async (name) => {
+      const dialog = await openNoteOf("en", name);
+
+      const description = `${LANGUAGE_NOTE} 0 / 1000`;
+      expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+    },
+  );
+
+  it.each(["freeze", "lift", "fraud"] as const)(
+    "leaves the note of the %s pop-up without it on an Indonesian page",
+    async (name) => {
+      const dialog = await openNoteOf("id", name);
+
+      expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+      expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+    },
+  );
+
+  it("is not on the pop-up that closes reports", async () => {
+    const dialog = await openNoteOf("en", "close");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+  });
+
+  it("describes the note of a repost takedown on an English page", async () => {
+    const dialog = await openNoteOf("en", "takedown");
+
+    const description = `${LANGUAGE_NOTE} 0 / 1000`;
+    expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("leaves the note of a repost takedown without it on an Indonesian page", async () => {
+    const dialog = await openNoteOf("id", "takedown");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+  });
+});

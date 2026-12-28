@@ -44,6 +44,7 @@ import { EmptyValue } from "./empty-value";
 import { QueueCard } from "./queue-card";
 import { deadlineLabelOf, waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { RepostTakedownNoteForm } from "./repost-takedown-queue";
+import { StaffTextLanguageNote, useStaffTextLanguageNoteId } from "./staff-text-language-note";
 import { WaitingBadge } from "./waiting-badge";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
 import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
@@ -193,6 +194,8 @@ function DecisionForm({
   const trimmedNote = note.trim();
   const showsGuidelineError = hasTriedToSubmit && needsGuideline && guidelineItem === "";
   const showsNoteError = hasTriedToSubmit && trimmedNote.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
+  const noteId = showsOrganizerHelp ? languageNoteId : undefined;
   // A refused submit moves focus to the first field it marks, after the render that marks it.
   const formRef = useRef<HTMLFormElement>(null);
   const [errorFocusRequest, setErrorFocusRequest] = useState(0);
@@ -249,7 +252,9 @@ function DecisionForm({
           rows={4}
           error={showsNoteError ? words.noteMissing : undefined}
           onChange={(event) => setNote(event.target.value)}
+          aria-describedby={noteId}
         />
+        <StaffTextLanguageNote id={noteId} />
       </FormField>
     </form>
   );

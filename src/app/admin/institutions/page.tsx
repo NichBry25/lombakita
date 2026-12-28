@@ -31,7 +31,12 @@ import {
   type TableRowData,
 } from "@/components/ui";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import {
+  StaffTextLanguageNote,
+  useStaffTextLanguageNoteId,
+} from "@/components/admin/staff-text-language-note";
 import { verificationRefusalIn } from "@/components/admin/verification-refusal-in-language";
+import { joinIds } from "@/components/reposts/repost-field-controls";
 import { ROWS_KEY } from "@/lib/pagination/page-size";
 import { QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
@@ -279,6 +284,8 @@ function TickDecisionForm({
   const copy = words.tickDecisions[decision];
   const trimmedReason = reason.trim();
   const showsReasonError = hasTriedToSubmit && trimmedReason.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
+  const noteId = decision === "remove" ? languageNoteId : undefined;
 
   const sendDecision = async (): Promise<ModalOutcome> => {
     try {
@@ -328,11 +335,15 @@ function TickDecisionForm({
           onChange={(e) => setReason(e.target.value)}
           rows={3}
           aria-invalid={showsReasonError ? true : undefined}
-          aria-describedby={showsReasonError ? "tick-decision-reason-error" : undefined}
+          aria-describedby={joinIds(
+            noteId,
+            showsReasonError ? "tick-decision-reason-error" : undefined,
+          )}
         />
         {showsReasonError ? (
           <FormError id="tick-decision-reason-error">{copy.reasonMissing}</FormError>
         ) : null}
+        <StaffTextLanguageNote id={noteId} />
       </div>
     </form>
   );
@@ -363,6 +374,7 @@ function RenameInstitutionForm({
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
   const showsReasonError = hasTriedToSubmit && trimmedReason.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
   // A refused submit moves focus to the field it marks, after the render that marks it.
   const formRef = useRef<HTMLFormElement>(null);
   const [errorFocusRequest, setErrorFocusRequest] = useState(0);
@@ -451,7 +463,9 @@ function RenameInstitutionForm({
             showsReasonError ? words.rename.refusals.institution_rename_reason_required : undefined
           }
           onChange={(event) => setReason(event.target.value)}
+          aria-describedby={languageNoteId}
         />
+        <StaffTextLanguageNote id={languageNoteId} />
       </FormField>
     </form>
   );

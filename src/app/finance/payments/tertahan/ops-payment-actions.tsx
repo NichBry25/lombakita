@@ -26,6 +26,11 @@ import { PAYMENT_HOLD_WORDS } from "@/lib/language/words/payment-hold-words";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { QueueCard } from "@/components/admin/queue-card";
+import {
+  StaffTextLanguageNote,
+  useStaffTextLanguageNoteId,
+} from "@/components/admin/staff-text-language-note";
+import { joinIds } from "@/components/reposts/repost-field-controls";
 
 const OPS_REASON_FORM_ID = "ops-reason-form";
 
@@ -417,6 +422,7 @@ function ReasonForm({
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
   const showsReasonError = hasTriedToSubmit && trimmedReason.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -441,11 +447,15 @@ function ReasonForm({
           onChange={(event) => setReason(event.target.value)}
           placeholder={placeholder}
           aria-invalid={showsReasonError ? true : undefined}
-          aria-describedby={showsReasonError ? "ops-reason-error" : undefined}
+          aria-describedby={joinIds(
+            languageNoteId,
+            showsReasonError ? "ops-reason-error" : undefined,
+          )}
         />
         {showsReasonError ? (
           <FormError id="ops-reason-error">{words.refusals.ops_reason_required}</FormError>
         ) : null}
+        <StaffTextLanguageNote id={languageNoteId} />
       </FormField>
     </form>
   );

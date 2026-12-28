@@ -1005,3 +1005,80 @@ describe("what a deletion wrote, on the queue of checkmarks", () => {
     },
   );
 });
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+describe("the note on which language to write in, on the queue of checkmarks", () => {
+  it("describes the reviewer notes on an English page", async () => {
+    await showQueue("en", { requests: [requestFixture()] });
+
+    const dialog = await openReview("en");
+
+    expect(within(dialog).getByRole("textbox", { description: LANGUAGE_NOTE })).toBeTruthy();
+  });
+
+  it("leaves the reviewer notes without it on an Indonesian page", async () => {
+    await showQueue("id", { requests: [requestFixture()] });
+
+    const dialog = await openReview("id");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("describes the reason of a removal, beside its error", async () => {
+    await showQueue("en", { nameChecks: [nameCheckFixture()] });
+    const dialog = openFrom("Komunitas A", BUTTONS.revoke.en);
+    expect(within(dialog).getByRole("textbox", { description: LANGUAGE_NOTE })).toBeTruthy();
+
+    pressIn(dialog, BUTTONS.revoke.en);
+
+    const description = `${LANGUAGE_NOTE} A reason is required.`;
+    expect(await within(dialog).findByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("describes the reason of a name proof request, beside its error and count", async () => {
+    await showQueue("en", { nameChecks: [nameCheckFixture()] });
+    const dialog = openFrom("Komunitas A", BUTTONS.requireProof.en);
+    const counted = `${LANGUAGE_NOTE} 0 / 1000`;
+    expect(within(dialog).getByRole("textbox", { description: counted })).toBeTruthy();
+
+    pressIn(dialog, BUTTONS.requireProof.en);
+
+    const description = `${LANGUAGE_NOTE} A reason is required. 0 / 1000`;
+    expect(await within(dialog).findByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("leaves the reason of a removal without it on an Indonesian page", async () => {
+    await showQueue("id", { nameChecks: [nameCheckFixture()] });
+
+    const dialog = openFrom("Komunitas A", BUTTONS.revoke.id);
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("leaves the reason of a name proof request without it on an Indonesian page", async () => {
+    await showQueue("id", { nameChecks: [nameCheckFixture()] });
+
+    const dialog = openFrom("Komunitas A", BUTTONS.requireProof.id);
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+  });
+
+  it.each([
+    ["a name check", "Komunitas A"],
+    ["a running proof", "Komunitas B"],
+  ])("is not on the pop-up that says the name of %s is correct", async (_name, card) => {
+    await showQueue("en", {
+      nameChecks: [nameCheckFixture()],
+      runningProofs: [proofFixture()],
+    });
+
+    const dialog = openFrom(card, BUTTONS.nameOk.en);
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+  });
+});

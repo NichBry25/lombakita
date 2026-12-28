@@ -694,3 +694,33 @@ describe("a refusal that any route can send, on a decision", () => {
     );
   });
 });
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+const openNoteOf = async (language: AppLanguage, name: ControlName): Promise<HTMLElement> => {
+  await showQueue(language, CONTROLS[name].items());
+  return openControl(language, name);
+};
+
+describe("the note on which language to write in, on the takedown queue", () => {
+  it("describes the note of a takedown on an English page", async () => {
+    const dialog = await openNoteOf("en", "takeDown");
+
+    const description = `${LANGUAGE_NOTE} 0 / 1000`;
+    expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("leaves the note of a takedown without it on an Indonesian page", async () => {
+    const dialog = await openNoteOf("id", "takeDown");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+  });
+
+  it("is not on the pop-up that rejects a request", async () => {
+    const dialog = await openNoteOf("en", "dismiss");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+  });
+});

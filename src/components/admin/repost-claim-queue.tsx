@@ -625,6 +625,7 @@ export function RepostClaimQueue({ section }: { section?: RepostClaimQueueSectio
         <OptionalNoteForm
           formId={config.formId}
           sentence={config.sentence}
+          isReadOutsideStaff={config.action !== "approve"}
           onSubmit={(note) =>
             sendDecision({
               claimId: claim.id,

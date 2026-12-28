@@ -875,3 +875,58 @@ describe("a deleted institution and account on the list of institutions", () => 
     expect(option.textContent).toContain(shownName);
   });
 });
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+describe("the note on which language to write in, on the list of institutions", () => {
+  it("describes the reason of removing the checkmark, beside its error", async () => {
+    await showRows("en", [rowFixture()]);
+    const dialog = await openTickDialog("en", "Remove checkmark");
+    expect(within(dialog).getByRole("textbox", { description: LANGUAGE_NOTE })).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove checkmark" }));
+
+    const description = `${LANGUAGE_NOTE} A reason for removal is required.`;
+    expect(await within(dialog).findByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("leaves the reason of removing the checkmark without it in Indonesian", async () => {
+    await showRows("id", [rowFixture()]);
+
+    const dialog = await openTickDialog("id", "Cabut centang");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("is not on the reason of giving the checkmark", async () => {
+    await showRows("en", [rowFixture({ verificationStatus: "pending_verification" })]);
+
+    const dialog = await openTickDialog("en", "Give checkmark");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("describes the reason of a rename, and neither the name nor the address", async () => {
+    await showRows("en", [rowFixture()]);
+
+    const dialog = await openRenameDialog("en");
+
+    const [name, address, reason] = within(dialog).getAllByRole("textbox");
+    const description = `${LANGUAGE_NOTE} 0 / 1000`;
+    expect(within(dialog).getByRole("textbox", { description })).toBe(reason);
+    expect(within(dialog).getAllByText(LANGUAGE_NOTE)).toHaveLength(1);
+    expect(name!.getAttribute("aria-describedby")).toBeNull();
+    expect(address!.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("leaves the reason of a rename without it on an Indonesian page", async () => {
+    await showRows("id", [rowFixture()]);
+
+    const dialog = await openRenameDialog("id");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+  });
+});

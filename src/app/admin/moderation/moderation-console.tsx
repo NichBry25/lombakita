@@ -37,6 +37,11 @@ import {
 import { LocalDate } from "@/components/ui/local-date";
 import { CompetitionRemovalLog } from "@/components/admin/competition-removal-log";
 import { QueueCard } from "@/components/admin/queue-card";
+import {
+  StaffTextLanguageNote,
+  useStaffTextLanguageNoteId,
+} from "@/components/admin/staff-text-language-note";
+import { joinIds } from "@/components/reposts/repost-field-controls";
 import { getAppRoleLabel } from "@/lib/access/role-labels";
 import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { errorMessageFor } from "@/lib/errors/error-copy";
@@ -303,6 +308,7 @@ function HostTrustRemovalForm({
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
   const showsReasonError = hasTriedToSubmit && trimmedReason.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -323,13 +329,14 @@ function HostTrustRemovalForm({
           value={reason}
           maxLength={HOST_TRUST_REASON_MAX_LENGTH}
           rows={3}
-          aria-describedby="host-trust-removal-reason-help"
+          aria-describedby={joinIds("host-trust-removal-reason-help", languageNoteId)}
           error={showsReasonError ? refusals.reason_required : undefined}
           onChange={(event) => setReason(event.target.value)}
         />
         <p className="form-help" id="host-trust-removal-reason-help">
           {words.reasonHelp}
         </p>
+        <StaffTextLanguageNote id={languageNoteId} />
       </FormField>
     </form>
   );
