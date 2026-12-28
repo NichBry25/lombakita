@@ -13,3 +13,15 @@ export const shownStoredText = (storedText: string, language: AppLanguage): stri
   if (key === undefined) return storedText;
   return wordsIn(DELETED_ACCOUNT_WORDS, language)[key];
 };
+
+/**
+ * The one of `storedTexts` that a page in this language shows as `shownText`. Text that none of them
+ * is shown as comes back unchanged.
+ */
+export const storedTextShownAs = (
+  shownText: string,
+  storedTexts: readonly string[],
+  language: AppLanguage,
+): string =>
+  storedTexts.find((storedText) => shownStoredText(storedText, language) === shownText) ??
+  shownText;

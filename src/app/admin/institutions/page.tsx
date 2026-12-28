@@ -41,12 +41,13 @@ import { ROWS_KEY } from "@/lib/pagination/page-size";
 import { QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
-import { shownStoredText } from "@/lib/accounts/shown-stored-text";
+import { shownStoredText, storedTextShownAs } from "@/lib/accounts/shown-stored-text";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { resolveVerificationRefusalMessage } from "@/lib/institutions/verification-refusal-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
+import { DELETED_ACCOUNT_WORDS } from "@/lib/language/words/deleted-account-words";
 import { storedVerificationReasonIn } from "@/lib/language/stored-verification-reason";
 import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
@@ -56,11 +57,14 @@ type VerificationStatus = "pending_verification" | "under_review" | "verified" |
 type TickPath = "domain" | "instagram" | "documents" | "staff";
 
 // What the list is narrowed to: every institution, the ones whose name or slug holds the typed
-// words, or the one institution picked from the suggestions.
+// words, or the one institution picked from the suggestions. The server searches the stored names,
+// so a text search asks for `storedQuery` while the page shows `query`.
 type InstitutionSearch =
   | { kind: "all" }
-  | { kind: "text"; query: string }
+  | { kind: "text"; query: string; storedQuery: string }
   | { kind: "institution"; slug: string; name: string };
+
+const DELETED_INSTITUTION_STORED_NAMES = [DELETED_ACCOUNT_WORDS.id.institutionName];
 
 type ListWords = (typeof STAFF_INSTITUTION_WORDS)["id"]["list"];
 
@@ -82,7 +86,7 @@ const listParamsOf = (
   const params = new URLSearchParams({ page: String(page), sort });
   if (pageSize !== QUEUE_PAGE_SIZE) params.set(ROWS_KEY, String(pageSize));
   if (statusFilter) params.set("status", statusFilter);
-  if (search.kind === "text") params.set("q", search.query);
+  if (search.kind === "text") params.set("q", search.storedQuery);
   if (search.kind === "institution") params.set("slug", search.slug);
   return params;
 };
@@ -498,7 +502,7 @@ export default function AdminInstitutionsPage() {
   const { suggestions, isLoading: suggestionsLoading } = useFetchedSuggestions(
     typed,
     (query) =>
-      `/api/admin/institutions?${listParamsOf(1, QUEUE_PAGE_SIZE, statusFilter, "name", { kind: "text", query })}`,
+      `/api/admin/institutions?${listParamsOf(1, QUEUE_PAGE_SIZE, statusFilter, "name", { kind: "text", query, storedQuery: query })}`,
     institutionSuggestionsOf,
   );
   const suggestionsInLanguage = suggestions.map((suggestion) => ({
@@ -744,7 +748,12 @@ export default function AdminInstitutionsPage() {
           suggestions={suggestionsInLanguage}
           suggestionsLoading={suggestionsLoading}
           onSearch={(query) => {
-            setSearch(query === "" ? { kind: "all" } : { kind: "text", query });
+            const storedQuery = storedTextShownAs(
+              query,
+              DELETED_INSTITUTION_STORED_NAMES,
+              language,
+            );
+            setSearch(query === "" ? { kind: "all" } : { kind: "text", query, storedQuery });
             setPage(1);
           }}
           onPick={(suggestion) => {

@@ -874,6 +874,65 @@ describe("a deleted institution and account on the list of institutions", () => 
     const option = await screen.findByRole("option", { name: new RegExp(shownName) });
     expect(option.textContent).toContain(shownName);
   });
+
+  const addressesAsked = (): string[] => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+
+  it.each([
+    [
+      "id",
+      "Cari institusi",
+      "Cari",
+      "Institusi dihapus",
+      "1 institusi untuk “Institusi dihapus”Tampilkan semua",
+    ],
+    [
+      "en",
+      "Search institutions",
+      "Search",
+      "Deleted institution",
+      "1 institution for “Deleted institution”Show all",
+    ],
+  ] as const)(
+    "searches a picked suggestion by the stored name in %s",
+    async (language, searchName, buttonName, shownName, countLine) => {
+      await showRows(language, [deletedRow()]);
+      const search = screen.getByRole("combobox", { name: searchName }) as HTMLInputElement;
+      fireEvent.change(search, { target: { value: "dele" } });
+      fireEvent.click(await screen.findByRole("option", { name: new RegExp(shownName) }));
+      vi.mocked(fetch).mockClear();
+
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+
+      await waitFor(() =>
+        expect(addressesAsked()).toContain(
+          "/api/admin/institutions?page=1&sort=newest&q=Institusi+dihapus",
+        ),
+      );
+      expect(search.value).toBe(shownName);
+      await waitFor(() => expect(screen.getByRole("status").textContent).toBe(countLine));
+    },
+  );
+
+  it.each([
+    ["id", "Cari institusi", "Cari"],
+    ["en", "Search institutions", "Search"],
+  ] as const)(
+    "searches any other text as typed in %s",
+    async (language, searchName, buttonName) => {
+      await showRows(language, [deletedRow()]);
+      const search = screen.getByRole("combobox", { name: searchName });
+      fireEvent.change(search, { target: { value: "Komunitas Lama" } });
+      vi.mocked(fetch).mockClear();
+
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+
+      await waitFor(() =>
+        expect(addressesAsked()).toContain(
+          "/api/admin/institutions?page=1&sort=newest&q=Komunitas+Lama",
+        ),
+      );
+    },
+  );
 });
 
 const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";

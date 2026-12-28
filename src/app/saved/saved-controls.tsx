@@ -11,7 +11,7 @@ import {
   SelectField,
   type SearchSuggestion,
 } from "@/components/ui";
-import { shownStoredText } from "@/lib/accounts/shown-stored-text";
+import { shownStoredText, storedTextShownAs } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
@@ -71,10 +71,8 @@ export function SavedControls({
     startLoading(() => router.push(savedHref({ ...filters, ...change })));
 
   // The server searches the stored names, so a shown organizer name goes back as it is stored.
-  const searchFor = (query: string) => {
-    const organizer = names.organizers.find((name) => shownStoredText(name, language) === query);
-    apply({ q: organizer ?? query });
-  };
+  const searchFor = (query: string) =>
+    apply({ q: storedTextShownAs(query, names.organizers, language) });
 
   return (
     <div className="stack-md">

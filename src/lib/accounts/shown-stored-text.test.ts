@@ -8,7 +8,7 @@ import {
   DEIDENTIFIED_SUSPENSION_REASON,
   DEIDENTIFIED_TEXT,
 } from "@/server/accounts/deidentified-identity";
-import { shownStoredText } from "./shown-stored-text";
+import { shownStoredText, storedTextShownAs } from "./shown-stored-text";
 
 const STORED_TEXTS = [
   [DEIDENTIFIED_DISPLAY_NAME, "Akun dihapus", "Deleted account"],
@@ -37,5 +37,17 @@ describe("the shown form of a stored text", () => {
     expect(shownStoredText("Rina Wulandari", language)).toBe("Rina Wulandari");
     expect(shownStoredText("Akun dihapus kemarin", language)).toBe("Akun dihapus kemarin");
     expect(shownStoredText("", language)).toBe("");
+  });
+});
+
+describe("the stored text behind a shown one", () => {
+  it.each(STORED_TEXTS)("finds %s by its shown form in both languages", (stored, _, english) => {
+    expect(storedTextShownAs(stored, [stored], "id")).toBe(stored);
+    expect(storedTextShownAs(english, [stored], "en")).toBe(stored);
+  });
+
+  it.each(["id", "en"] as const)("keeps text that none is shown as in %s", (language) => {
+    expect(storedTextShownAs("Rina Wulandari", ["Akun dihapus"], language)).toBe("Rina Wulandari");
+    expect(storedTextShownAs("Akun dihapus", [], language)).toBe("Akun dihapus");
   });
 });

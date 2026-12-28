@@ -400,4 +400,24 @@ describe("a deleted institution among the organizers of the saved list", () => {
       expect(mockRouterPush).toHaveBeenCalledWith("/saved?q=Institusi+dihapus");
     },
   );
+
+  it.each(["id", "en"] as const)(
+    "searches the filled field by the stored name in %s",
+    async (language) => {
+      await showSearchField(language);
+
+      fireEvent.submit(screen.getByRole("search"));
+
+      expect(mockRouterPush).toHaveBeenCalledWith("/saved?q=Institusi+dihapus");
+    },
+  );
+
+  it.each(["id", "en"] as const)("searches any other text as typed in %s", async (language) => {
+    const field = await showSearchField(language);
+    fireEvent.change(field, { target: { value: "Lembaga Uji" } });
+
+    fireEvent.submit(screen.getByRole("search"));
+
+    expect(mockRouterPush).toHaveBeenCalledWith("/saved?q=Lembaga+Uji");
+  });
 });
