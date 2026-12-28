@@ -1,6 +1,7 @@
 /*
  * Rule 36 probes for the two refusals the browser audits gained: they must decline to report a
- * measurement they could not honestly take.
+ * measurement they could not honestly take. The probes of the English page walk also show that it
+ * reports what it exists to find.
  *
  * Every probe here drives a browser, which is what puts them in this file rather than beside the
  * config gates: only the job that installs Chromium can run them. Most also need an app to point
@@ -29,6 +30,7 @@ import {
 import { fails, refusedWhen } from "./detectors.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const FINDINGS_EXIT = 1;
 const STALE_STYLESHEET_EXIT = 3;
 const UNMEASURABLE_EXIT = 4;
 
@@ -105,6 +107,12 @@ const REACHES_NOWHERE =
 const REACHES_THE_APP =
   '      await page.goto(`${BASE}${spec.path}`, { waitUntil: "domcontentloaded", timeout: 45000 });';
 
+const ENGLISH_REACHES_NOWHERE =
+  '    await page.goto("http://127.0.0.1:9/probe-unmeasurable", { waitUntil: "domcontentloaded", timeout: 45000 });';
+const ENGLISH_REACHES_THE_APP =
+  '    await page.goto(`${BASE}${spec.path}`, { waitUntil: "domcontentloaded", timeout: 45000 });';
+
+const HOME_WORDS = "src/lib/language/words/home-words.ts";
 const TOKENS = "src/styles/brand-tokens.css";
 const editToken = () =>
   substituteOnce(TOKENS, "  --color-info-surface: #e4ede4;", "  --color-info-surface: #e4ede5;");
@@ -282,6 +290,74 @@ export const probes = [
     },
     detect: async () =>
       exitedWith(runAudit("mobile-audit.mjs", "^01-home"), UNMEASURABLE_EXIT, "viewport mismatch"),
+  },
+  {
+    name: "the English walk fails a page that answers in Indonesian",
+    klass: "D",
+    harmfulMove:
+      "opening the pages without the language cookie, so Indonesian pages are read as the English " +
+      "ones and pass",
+    // The stylesheets are listed for the backdate, which gets the walk past the preflight.
+    files: ["scripts/testing/lib-browser.mjs", TOKENS, GLOBALS],
+    appliedMarkers: ["// probe: no language cookie"],
+    mutate: () => {
+      backdateStylesheetsToBuild();
+      substituteOnce(
+        "scripts/testing/lib-browser.mjs",
+        '    await context.addCookies([localCookie("lombakita-language", "en")]);',
+        "    // probe: no language cookie",
+      );
+    },
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", "^01-home"), {
+        status: FINDINGS_EXIT,
+        reached: /NEW {2}01-home\|360\|wrong-language/,
+        label: "language of the document",
+      }),
+  },
+  {
+    name: "the English walk fails a page that shows an Indonesian text of the word files",
+    klass: "D",
+    harmfulMove:
+      "an English page showing a text that the word files hold as Indonesian, under a green run",
+    files: [HOME_WORDS, TOKENS, GLOBALS],
+    appliedMarkers: ['addCompetitionHeading: "A heading that no page shows",'],
+    // The served page keeps its English text, and the walk reads the pairs from the source, so the
+    // two sides trade places without a new build.
+    mutate: () => {
+      backdateStylesheetsToBuild();
+      substituteOnce(
+        HOME_WORDS,
+        '    addCompetitionHeading: "Add a competition you run or have found",',
+        '    addCompetitionHeading: "A heading that no page shows",',
+      );
+      substituteOnce(
+        HOME_WORDS,
+        '    addCompetitionHeading: "Tambahkan lomba yang Anda kelola atau temukan",',
+        '    addCompetitionHeading: "Add a competition you run or have found",',
+      );
+    },
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", "^01-home"), {
+        status: FINDINGS_EXIT,
+        reached: /NEW {2}01-home\|360\|leftover\|home-words:HOME_WORDS\.addCompetitionHeading/,
+        label: "leftover text",
+      }),
+  },
+  {
+    name: "an English page that could not be measured fails the run",
+    klass: "D",
+    harmfulMove: "resolving an unreached page into the summary count, where it reads as clean",
+    files: ["scripts/testing/language-audit.mjs"],
+    appliedMarkers: [NOWHERE],
+    mutate: () =>
+      substituteOnce(
+        "scripts/testing/language-audit.mjs",
+        ENGLISH_REACHES_THE_APP,
+        ENGLISH_REACHES_NOWHERE,
+      ),
+    detect: async () =>
+      exitedWith(runAudit("language-audit.mjs", "^01-home"), UNMEASURABLE_EXIT, "unmeasurable"),
   },
   {
     name: "the disabled exemption reaches a label wrapping its control — REMOVED",

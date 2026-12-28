@@ -309,7 +309,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
       takedownFinal: {
         title: "The takedown of your repost is now final",
         body: (competitionTitle, reason) =>
-          `${competitionTitle} was taken down earlier. Its organizer has now asked for it to be taken down too, so this repost cannot be restored. ${EMAIL_WORDS.en.reasonLine(reason)}`,
+          `Lombakita staff took down ${competitionTitle} earlier. Its organizer has now also asked for the takedown, so this repost cannot be restored. ${EMAIL_WORDS.en.reasonLine(reason)}`,
       },
       takenOver: {
         title: "The organizer has taken over your repost",

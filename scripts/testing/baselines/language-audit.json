@@ -1,0 +1,13 @@
+{
+  "audit": "language-audit",
+  "takenAt": "2026-12-28T05:03:16.799Z",
+  "note": "360px viewport in English, 130 pages",
+  "findings": [
+    {
+      "key": "37-inbox|360|leftover|competition-notice-words:COMPETITION_NOTICE_WORDS.registrantReminder.titles.submission_one_day",
+      "class": "leftover",
+      "magnitude": 1,
+      "occurrences": 1
+    }
+  ]
+}

@@ -34,11 +34,12 @@ node scripts/testing/r2-flows.mjs               # 22 real-byte upload/validation
 node scripts/testing/flows.mjs                  # UI flows + a screenshot of every reaction
 node scripts/testing/gallery.mjs                # every page × light/dark × desktop/mobile
 node scripts/testing/mobile-audit.mjs           # every page at 360/375/390px: overflow, edge, targets
+node scripts/testing/language-audit.mjs         # every page in English at 360px: Indonesian left over, phone faults
 node scripts/testing/contrast-audit.mjs         # every page x light/dark: WCAG AA text contrast
 node scripts/testing/ui-states.mjs              # what each surface must SAY and must NOT OFFER
 ```
 
-All three now run in CI on every PR (`.github/workflows/ci.yml`, job `browser audits`), against a
+The last four run in CI on every PR (`.github/workflows/ci.yml`, job `browser audits`), against a
 production build of the branch and a freshly seeded matrix. Running them locally is still the way to
 see a failure quickly; it is no longer the only way they run.
 
@@ -57,15 +58,15 @@ The declaration is not the setting. `src/config/ci-gates.test.ts` proves the dec
 jobs that exist; only `npm run verify:branch-protection` can tell you whether GitHub agrees, and it
 needs an admin-scoped token no workflow here carries.
 
-## Exit codes, shared by `contrast-audit` and `mobile-audit`
+## Exit codes, shared by `contrast-audit`, `mobile-audit` and `language-audit`
 
-| Code | Meaning |
-|---|---|
-| 0 | measured; nothing outside the baseline |
-| 1 | measured; findings this baseline does not carry |
-| 3 | REFUSED to measure — the stylesheet preflight |
-| 4 | at least one page could not be measured |
-| 5 | a finding — emitted, carried forward, or already in the baseline — that nothing can compare |
+| Code | Meaning                                                                                     |
+| ---- | ------------------------------------------------------------------------------------------- |
+| 0    | measured; nothing outside the baseline                                                      |
+| 1    | measured; findings this baseline does not carry                                             |
+| 3    | REFUSED to measure — the stylesheet preflight                                               |
+| 4    | at least one page could not be measured                                                     |
+| 5    | a finding — emitted, carried forward, or already in the baseline — that nothing can compare |
 
 **3, 4 and 5 are refusals, not findings.** Exit 3 means the browser was not loading the stylesheet on
 disk, so nothing measured would have been about the working tree: the audit prints why and produces
@@ -88,12 +89,13 @@ regeneration would carry it forward, and when the run would otherwise print its 
 ## Finding classes
 
 `finding-classes.mjs` is the declaration of what these audits can find. Every class names the audit
-that emits it, what it describes, the unit it is measured in, and a `magnitudeOf` that turns a
-measurement into a single number where **higher is always worse**. Two of the five measure something
-where lower is worse in the real world — a contrast ratio, a tone separation — so they store the
-DEFICIT against their threshold, which restores the direction.
+that emits it (the phone classes have two, `mobile-audit` and `language-audit`), what it describes,
+the unit it is measured in, and a `magnitudeOf` that turns a measurement into a single number where
+**higher is always worse**. Two of them measure something where lower is worse in the real world — a
+contrast ratio, a tone separation — so they store the DEFICIT against their threshold, which restores
+the direction.
 
-`finding-classes.test.ts` scans both audit files for `finding("<class>", …)` and asserts the declared
+`finding-classes.test.ts` scans the audit files for `finding("<class>", …)` and asserts the declared
 set equals the emitted set in both directions. Adding a finding class to an audit without declaring
 it here is a failing test, and, if it somehow ships, a runtime exit 5.
 
@@ -113,6 +115,7 @@ Re-take a baseline deliberately, never as a reaction to a red run:
 ```bash
 UPDATE_BASELINE=1 node scripts/testing/contrast-audit.mjs
 UPDATE_BASELINE=1 node scripts/testing/mobile-audit.mjs
+UPDATE_BASELINE=1 node scripts/testing/language-audit.mjs
 ```
 
 ### `UPDATE_BASELINE=1` cannot silently drop what your machine cannot see
@@ -185,7 +188,7 @@ mid-layout reports phantom undersized inputs, and a cold dev compile can time a 
 every 12 pages, and retries a page once before recording a capture error. `FORCE=1` recaptures
 everything; a first argument is a regex over page ids (`node gallery.mjs "^5"`).
 
-**Run it in chunks.** Recycling the browser is not enough on this machine: the *node* process
+**Run it in chunks.** Recycling the browser is not enough on this machine: the _node_ process
 itself dies around the 40-page mark, silently, mid-run. Because the script is resumable, driving
 it as a series of fresh processes is the fix, and the whole loop is safe to repeat:
 
@@ -294,11 +297,11 @@ Not measured:
 - the scroll position inside a scrolling box
 - any text inside a form control, its placeholder included, beyond the place of its content box
 
-| Code | Meaning |
-|---|---|
-| 0 | compared; no finding |
-| 1 | compared; at least one finding (capture: at least one entry could not be captured) |
-| 2 | REFUSED: the captures hold different entries or sizes, one is empty, an entry holds an error, no outcome at a size or a tree with no element below `body`, the allowances file is not valid, or the command line is wrong |
+| Code | Meaning                                                                                                                                                                                                                   |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0    | compared; no finding                                                                                                                                                                                                      |
+| 1    | compared; at least one finding (capture: at least one entry could not be captured)                                                                                                                                        |
+| 2    | REFUSED: the captures hold different entries or sizes, one is empty, an entry holds an error, no outcome at a size or a tree with no element below `body`, the allowances file is not valid, or the command line is wrong |
 
 The allowances file is a JSON array. Each entry has exactly these keys:
 
@@ -338,7 +341,7 @@ depends on the seed reset to undo it:
 Nothing else should fail on a second run. `INV-02/03/04` used to, and that was a real defect rather
 than a harness limitation: `removeMember` soft-sets `status='revoked'`, and the acceptance guard
 matched membership rows without filtering on status, so a removed member could be re-invited (the
-creation guard *does* filter on `active`) and could then never accept. Fixed 2026-08-01 — acceptance
+creation guard _does_ filter on `active`) and could then never accept. Fixed 2026-08-01 — acceptance
 now reactivates the retained row. If that block starts failing on a rerun again, suspect a
 regression there before suspecting the harness.
 
@@ -348,32 +351,32 @@ upward by one per run.
 
 ## Files
 
-| File | Role |
-|---|---|
-| `seeds.mjs` | Ids, slugs, and emails of every seeded fixture — the single place to update if the seed changes |
-| `lib-auth.mjs` | Mints real NextAuth credential sessions over HTTP; thin fetch wrapper |
-| `lib-browser.mjs` | Playwright launch, session-carrying contexts, theme switching, screenshots, and `MOBILE_VIEWPORTS` — the widths the mobile audit measures |
-| `pages.mjs` | The gallery's page inventory, `PAGES` (`as` selects the session) |
-| `state-pages.mjs` | The gallery's states on top of `PAGES`, captured only by the four-width run |
-| `api-matrix.mjs` | Auth branches, ownership/IDOR, publish gates, ops guards, rate limiting |
-| `r2-flows.mjs` | Presign → real PUT → record → read back, plus the negative cases |
-| `flows.mjs` | Clicks and typing, capturing how each state looks |
-| `gallery.mjs` | The design gallery |
-| `lib-gallery-run.mjs` | The run loop the gallery and the layout measurement share: sessions per role, page opening, visit outcome, resumable state, browser recycling and one retry |
-| `layout-measure.mjs` | `capture` records the box of every visible element of every gallery entry, `compare` reports where a layout change starts |
-| `lib-layout-tree.mjs` | `readTreeInPage`, the function that reads the layout tree of the page it runs in |
-| `layout-diff.mjs` | The pure comparison of two element trees behind `compare`, with its types in `layout-diff.d.mts` and its tests in `layout-diff.test.ts` and `layout-measure.test.ts` |
-| `finding-classes.mjs` | What the audits can find, and how bad each finding is — pinned to the audits by test |
-| `lib-audit-baseline.mjs` | Baseline read/compare/write, the worsening check, and the exit-code contract |
-| `lib-assertions.mjs` | The response-assertion vocabulary both API harnesses share |
-| `assertion-harnesses.ts` | Which files the assertion-strength gate reads — pinned to disk by test |
-| `assertion-strength.ts` | Rejects an assertion that cannot fail, resolving helpers through the TypeChecker |
-| `guard-probe.mjs` | The Rule 36 probe runner: compile, apply, assert, restore from git |
-| `mobile-viewports.test.ts` | The declared mobile widths, pinned against the widths the baseline was taken at |
-| `declared-assertions.mjs` | What `r2-flows` says it asserts, and the denominator its summary divides by — pinned to the harness by test |
-| `assertion-resolution.test.ts` | The strength gate's resolution, across every spelling an import takes |
-| `fixtures/` | Helper modules in each import spelling, for the resolution test |
-| `probes/detectors.mjs` | Shared refusal detectors — a probe is red only for the reason it names |
+| File                           | Role                                                                                                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `seeds.mjs`                    | Ids, slugs, and emails of every seeded fixture — the single place to update if the seed changes                                                                      |
+| `lib-auth.mjs`                 | Mints real NextAuth credential sessions over HTTP; thin fetch wrapper                                                                                                |
+| `lib-browser.mjs`              | Playwright launch, session-carrying contexts, theme switching, screenshots, and `MOBILE_VIEWPORTS` — the widths the mobile audit measures                            |
+| `pages.mjs`                    | The gallery's page inventory, `PAGES` (`as` selects the session)                                                                                                     |
+| `state-pages.mjs`              | The gallery's states on top of `PAGES`, captured only by the four-width run                                                                                          |
+| `api-matrix.mjs`               | Auth branches, ownership/IDOR, publish gates, ops guards, rate limiting                                                                                              |
+| `r2-flows.mjs`                 | Presign → real PUT → record → read back, plus the negative cases                                                                                                     |
+| `flows.mjs`                    | Clicks and typing, capturing how each state looks                                                                                                                    |
+| `gallery.mjs`                  | The design gallery                                                                                                                                                   |
+| `lib-gallery-run.mjs`          | The run loop the gallery and the layout measurement share: sessions per role, page opening, visit outcome, resumable state, browser recycling and one retry          |
+| `layout-measure.mjs`           | `capture` records the box of every visible element of every gallery entry, `compare` reports where a layout change starts                                            |
+| `lib-layout-tree.mjs`          | `readTreeInPage`, the function that reads the layout tree of the page it runs in                                                                                     |
+| `layout-diff.mjs`              | The pure comparison of two element trees behind `compare`, with its types in `layout-diff.d.mts` and its tests in `layout-diff.test.ts` and `layout-measure.test.ts` |
+| `finding-classes.mjs`          | What the audits can find, and how bad each finding is — pinned to the audits by test                                                                                 |
+| `lib-audit-baseline.mjs`       | Baseline read/compare/write, the worsening check, and the exit-code contract                                                                                         |
+| `lib-assertions.mjs`           | The response-assertion vocabulary both API harnesses share                                                                                                           |
+| `assertion-harnesses.ts`       | Which files the assertion-strength gate reads — pinned to disk by test                                                                                               |
+| `assertion-strength.ts`        | Rejects an assertion that cannot fail, resolving helpers through the TypeChecker                                                                                     |
+| `guard-probe.mjs`              | The Rule 36 probe runner: compile, apply, assert, restore from git                                                                                                   |
+| `mobile-viewports.test.ts`     | The declared mobile widths, pinned against the widths the baseline was taken at                                                                                      |
+| `declared-assertions.mjs`      | What `r2-flows` says it asserts, and the denominator its summary divides by — pinned to the harness by test                                                          |
+| `assertion-resolution.test.ts` | The strength gate's resolution, across every spelling an import takes                                                                                                |
+| `fixtures/`                    | Helper modules in each import spelling, for the resolution test                                                                                                      |
+| `probes/detectors.mjs`         | Shared refusal detectors — a probe is red only for the reason it names                                                                                               |
 
 All seeded accounts use the password `UjiCoba123!` and `@seed.lombakita.local` addresses, which
 deliberately do not resolve — no seeded flow can send mail to a real person.

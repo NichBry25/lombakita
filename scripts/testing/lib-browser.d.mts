@@ -11,8 +11,12 @@ export declare const MOBILE: { width: number; height: number };
 
 export declare function launch(): Promise<Browser>;
 
-/** Browser context carrying a real session for `email` (null = signed out). */
-export declare function contextFor(browser: Browser, email: string | null): Promise<BrowserContext>;
+/** Browser context in `language`, carrying a real session for `email` (null = signed out). */
+export declare function contextFor(
+  browser: Browser,
+  email: string | null,
+  language?: "id" | "en",
+): Promise<BrowserContext>;
 
 export declare function setTheme(page: Page, theme: "light" | "dark"): Promise<void>;
 

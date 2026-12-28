@@ -145,7 +145,7 @@ const closeCases: CloseCase[] = [
       },
       en: {
         title: reminderTitles.en,
-        body: `${closeSentences.en} Invitations not accepted yet: Sari, Dewi. Your team still needs 2 more members to reach the minimum of 4 members. If the team still has too few members by then, the team registration is canceled automatically. You can still cancel invitations and invite other people before registration closes.`,
+        body: `${closeSentences.en} Still waiting for an answer from: Sari, Dewi. Your team still needs 2 more members to reach the minimum of 4 members. If the team still has too few members by then, the team registration is canceled automatically. You can still cancel invitations and invite other people before registration closes.`,
       },
     },
   },
@@ -160,7 +160,7 @@ const closeCases: CloseCase[] = [
       },
       en: {
         title: reminderTitles.en,
-        body: `${closeSentences.en} Invitations not accepted yet: Sari. Invitations not accepted by then can no longer be accepted. You can still cancel invitations and invite other people before registration closes.`,
+        body: `${closeSentences.en} Still waiting for an answer from: Sari. Invitations not accepted by then can no longer be accepted. You can still cancel invitations and invite other people before registration closes.`,
       },
     },
   },

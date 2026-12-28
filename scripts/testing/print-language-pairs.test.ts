@@ -1,0 +1,91 @@
+// @vitest-environment node
+
+import { describe, expect, it } from "vitest";
+import { execFileSync } from "node:child_process";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import { PUBLIC_PAGES_WITHOUT_ENGLISH } from "@/lib/language/english-address";
+import { VALUE_MARK, indonesianPairFinder, type LanguagePair } from "./lib-language-leftovers.mjs";
+import { pairsOfExports } from "./print-language-pairs";
+
+type Printed = {
+  pairs: LanguagePair[];
+  placesWithoutText: string[];
+  pagesWithoutEnglish: string[];
+};
+
+// The script as the walk runs it, once for the tests below.
+const printed = JSON.parse(
+  execFileSync("node", ["--import", "tsx", "scripts/testing/print-language-pairs.ts"], {
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  }),
+) as Printed;
+
+describe("the printed pairs", () => {
+  it("cover every word file of the folder", () => {
+    const wordFiles = readdirSync(join(process.cwd(), "src/lib/language/words"))
+      .filter((name) => name.endsWith("-words.ts"))
+      .map((name) => name.replace(/\.ts$/, ""));
+    const coveredFiles = new Set(printed.pairs.map((pair) => pair.place.split(":")[0]));
+
+    expect([...coveredFiles].sort()).toEqual(wordFiles.sort());
+  });
+
+  it("carry the place and both sides of a text", () => {
+    expect(printed.pairs).toContainEqual({
+      place: "home-words:HOME_WORDS.addCompetitionHeading",
+      id: "Tambahkan lomba yang Anda kelola atau temukan",
+      en: "Add a competition you run or have found",
+    });
+  });
+
+  it("name the pages that have no English", () => {
+    expect(printed.pagesWithoutEnglish).toEqual(PUBLIC_PAGES_WITHOUT_ENGLISH);
+  });
+
+  it("tell an Indonesian text of a page from its English one", () => {
+    const findPair = indonesianPairFinder(printed.pairs);
+
+    expect(findPair("Tambahkan lomba yang Anda kelola atau temukan")?.place).toBe(
+      "home-words:HOME_WORDS.addCompetitionHeading",
+    );
+    expect(findPair("Add a competition you run or have found")).toBeNull();
+  });
+});
+
+describe("a word function", () => {
+  const sideOf = (language: string) => ({
+    plain: (name: string) => `${language} name ${name}`,
+    list: (names: readonly string[]) => `${language} list ${names.join(", ")}`,
+    number: (count: number) => `${language} number ${count.toFixed(0)}`,
+    object: ({ name, date }: { name: string; date: string }) => `${language} ${name} on ${date}`,
+    none: (kind: string) => `${language} kind ${{ solo: "one" }[kind]}`,
+  });
+  const collected = pairsOfExports("sample-words.ts", {
+    SAMPLE_WORDS: { id: sideOf("id"), en: sideOf("en") },
+  });
+  const indonesianTextOf = (name: string) =>
+    collected.pairs.find((pair) => pair.place === `sample-words:SAMPLE_WORDS.${name}`)?.id;
+
+  it.each([
+    ["plain", `id name ${VALUE_MARK}`],
+    ["list", `id list ${VALUE_MARK}`],
+    ["number", `id number ${VALUE_MARK}`],
+    ["object", `id ${VALUE_MARK} on ${VALUE_MARK}`],
+  ])("of a %s value gives its text with marks", (name, text) => {
+    expect(indonesianTextOf(name)).toBe(text);
+  });
+
+  it("that gives no text is named among the places without one", () => {
+    expect(collected.placesWithoutText).toEqual(["sample-words:SAMPLE_WORDS.none"]);
+  });
+});
+
+describe("a word file without a pair", () => {
+  it("is an error", () => {
+    expect(() => pairsOfExports("empty-words.ts", { helper: () => "x" })).toThrow(
+      "empty-words.ts gives no pair of texts",
+    );
+  });
+});
