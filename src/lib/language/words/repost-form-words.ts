@@ -65,6 +65,9 @@ type RepostFormWords = {
     aboutHeading: string;
     sourceAccountHelp: string;
     noPublicLinkHelp: string;
+    sourcePostPrivateHelp: string;
+    organizerHeading: string;
+    sourcePostHeading: string;
     captionLabel: string;
     captionHint: string;
     postAsLabel: string;
@@ -90,6 +93,7 @@ type RepostFormWords = {
     linkOrGuidebookHint: string;
     guidebookRow: string;
     guidebookFile: {
+      fileLabel: string;
       uploadName: string;
       rules: string;
       viewName: string;
@@ -175,6 +179,9 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       aboutHeading: "Tentang lomba",
       sourceAccountHelp: "Untuk WhatsApp, isi nama grup atau saluran, bukan nomor pribadi.",
       noPublicLinkHelp: "Siaran WhatsApp tidak punya tautan publik.",
+      sourcePostPrivateHelp: "Tidak ditampilkan di halaman lomba.",
+      organizerHeading: "Penyelenggara",
+      sourcePostHeading: "Postingan sumber",
       captionLabel: "Keterangan postingan",
       captionHint: "Tempel keterangan dari postingan di sini. Teks ini tidak disimpan di listing.",
       postAsLabel: "Posting sebagai",
@@ -208,8 +215,9 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         "Setiap cabang perlu tautan pendaftaran atau buku panduan sebelum tayang.",
       guidebookRow: "Buku panduan",
       guidebookFile: {
+        fileLabel: "Berkas buku panduan",
         uploadName: "Unggah berkas buku panduan",
-        rules: "Berkas opsional. PDF atau DOCX, maksimal 10 MB.",
+        rules: "PDF atau DOCX, maksimal 10 MB.",
         viewName: "Lihat berkas buku panduan",
         deleteName: "Hapus berkas buku panduan",
         uploadedLead: "Diunggah",
@@ -295,6 +303,9 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       sourceAccountHelp:
         "For WhatsApp, enter the name of the group or channel, not a personal number.",
       noPublicLinkHelp: "A WhatsApp broadcast has no public link.",
+      sourcePostPrivateHelp: "Not shown on the competition page.",
+      organizerHeading: "Organizer",
+      sourcePostHeading: "Source post",
       captionLabel: "Post caption",
       captionHint: "Paste the caption of the post here. This text is not saved in the listing.",
       postAsLabel: "Post as",
@@ -333,8 +344,9 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         "Each branch needs a registration link or a guidebook before it goes live.",
       guidebookRow: "Guidebook",
       guidebookFile: {
+        fileLabel: "Guidebook file",
         uploadName: "Choose file to upload a guidebook",
-        rules: "Optional file in one of these formats: PDF or DOCX. Max. 10 MB.",
+        rules: "PDF or DOCX. Max. 10 MB.",
         viewName: "View guidebook file",
         deleteName: "Delete guidebook file",
         uploadedLead: "Uploaded",

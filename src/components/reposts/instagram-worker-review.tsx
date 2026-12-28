@@ -96,7 +96,7 @@ export function WorkerReviewCard({
         <div className="cluster">
           <ButtonLink
             href={sourcePostLink}
-            variant="outline"
+            variant="link"
             target="_blank"
             rel="noopener noreferrer"
             aria-label={words.openSourcePostName}

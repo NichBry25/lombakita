@@ -166,7 +166,7 @@ describe("the Isian AI dialog", () => {
     renderForm();
     const heading = screen.getByRole("heading", { name: "Tentang lomba" });
     expect(heading.closest(".section-heading")?.contains(openButton())).toBe(true);
-    expect(openButton().getAttribute("data-variant")).toBe("outline");
+    expect(openButton().getAttribute("data-variant")).toBe("primary");
 
     openDialog();
 

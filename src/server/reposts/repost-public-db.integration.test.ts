@@ -751,6 +751,21 @@ describeDb("what the public reads return for a published repost", () => {
     });
   });
 
+  it("never hands the source post link to a public read", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const sourcePostLink = `https://instagram.com/p/SUMBER${freshPart()}`;
+      const competitionId = await publishLomba({ originalPostUrl: sourcePostLink });
+      expect((await rowOf(tx, competitionId)).originalPostUrl).toBe(sourcePostLink);
+
+      const signedInAnswer = await getPublicRepostDetail(competitionId, tx);
+      const signedOutAnswer = await getPublicRepostTeaser(competitionId, tx);
+
+      expect(JSON.stringify(signedInAnswer)).not.toContain(sourcePostLink);
+      expect(JSON.stringify(signedOutAnswer)).not.toContain(sourcePostLink);
+    });
+  });
+
   it("page of a repost, read with no session, sends none of what waits behind sign in: not its own and not that of a repost in its rail", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);

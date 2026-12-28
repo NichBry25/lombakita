@@ -122,7 +122,7 @@ describe("the required and optional markers", () => {
     expect(screen.getByLabelText(labelWithMarker("Judul", "wajib"))).toBeTruthy();
     expect(screen.getByLabelText(labelWithMarker("Akun penyelenggara", "opsional"))).toBeTruthy();
     expect(
-      screen.getByLabelText(labelWithMarker("Tautan postingan asli", "opsional")),
+      screen.getByLabelText(labelWithMarker("Tautan postingan sumber", "opsional")),
     ).toBeTruthy();
     // A link or a guidebook will do, so the sign-up link of a cabang carries no marker.
     expect(screen.getByLabelText("Tautan pendaftaran")).toBeTruthy();
@@ -344,14 +344,14 @@ describe("a WhatsApp source", () => {
   it("makes the original post link optional", () => {
     renderForm({ sourcePlatform: "instagram" });
     expect(
-      screen.getByLabelText(labelWithMarker("Tautan postingan asli", "opsional")),
+      screen.getByLabelText(labelWithMarker("Tautan postingan sumber", "opsional")),
     ).toBeTruthy();
     expect(screen.queryByText("Siaran WhatsApp tidak punya tautan publik.")).toBeNull();
 
     chooseOption(/^Platform/, /WhatsApp/);
 
     expect(
-      screen.getByLabelText(labelWithMarker("Tautan postingan asli", "opsional")),
+      screen.getByLabelText(labelWithMarker("Tautan postingan sumber", "opsional")),
     ).toBeTruthy();
     expect(screen.getByText("Siaran WhatsApp tidak punya tautan publik.")).toBeTruthy();
   });
@@ -943,7 +943,7 @@ const LOCKED_SOURCE_VALUES = {
 
 const EXPECTED_LOCKED_SOURCE_DISPLAY = {
   "Situs penyelenggara": "https://himpunan.example",
-  "Tautan postingan asli": "https://instagram.com/p/abc",
+  "Tautan postingan sumber": "https://instagram.com/p/abc",
   Platform: "Instagram",
   "Akun penyelenggara": "@himpunanuji",
 };
@@ -952,7 +952,7 @@ const EXPECTED_LOCKED_SOURCE_DISPLAY = {
 const sourceFieldValues = (): Record<string, string> => {
   const labelOf: [string, RegExp][] = [
     ["Situs penyelenggara", labelWithMarker("Situs penyelenggara", "opsional")],
-    ["Tautan postingan asli", labelWithMarker("Tautan postingan asli", "opsional")],
+    ["Tautan postingan sumber", labelWithMarker("Tautan postingan sumber", "opsional")],
     ["Platform", labelWithMarker("Platform", "opsional")],
     ["Akun penyelenggara", labelWithMarker("Akun penyelenggara", "opsional")],
   ];
@@ -964,7 +964,60 @@ const sourceFieldValues = (): Record<string, string> => {
   );
 };
 
+describe("the groups of the form", () => {
+  it("heads the organiser's fields and the source post's fields apart", () => {
+    renderForm({ sourcePlatform: "other" });
+
+    const organizer = within(screen.getByRole("region", { name: "Penyelenggara" }));
+    const sourcePost = within(screen.getByRole("region", { name: "Postingan sumber" }));
+
+    expect(organizer.getByRole("heading", { level: 3, name: "Penyelenggara" })).toBeTruthy();
+    expect(
+      organizer.getByLabelText(labelWithMarker("Nama penyelenggara", "opsional")),
+    ).toBeTruthy();
+    expect(organizer.getByRole("combobox", { name: "Platform: Lainnya (opsional)" })).toBeTruthy();
+    expect(organizer.getByLabelText(labelWithMarker("Nama platform", "wajib"))).toBeTruthy();
+    expect(
+      organizer.getByLabelText(labelWithMarker("Akun penyelenggara", "opsional")),
+    ).toBeTruthy();
+    expect(
+      organizer.getByLabelText(labelWithMarker("Situs penyelenggara", "opsional")),
+    ).toBeTruthy();
+    expect(sourcePost.getByRole("heading", { level: 3, name: "Postingan sumber" })).toBeTruthy();
+    expect(
+      sourcePost.getByLabelText(labelWithMarker("Tautan postingan sumber", "opsional")),
+    ).toBeTruthy();
+    expect(sourcePost.getByLabelText(/^Tanggal postingan diambil/)).toBeTruthy();
+    expect(sourcePost.getByText("Tidak ditampilkan di halaman lomba.")).toBeTruthy();
+  });
+
+  it("names the guidebook file part apart from the guidebook link", () => {
+    renderForm();
+
+    const filePart = screen.getByRole("group", {
+      name: labelWithMarker("Berkas buku panduan", "opsional"),
+    });
+
+    expect(
+      within(filePart).getByRole("button", { name: "Unggah berkas buku panduan" }),
+    ).toBeTruthy();
+    expect(within(filePart).queryByLabelText(/^Tautan buku panduan/)).toBeNull();
+  });
+});
+
 describe("the Isian AI control", () => {
+  it("is the filled button, with what is read in the info beside it", () => {
+    renderForm();
+
+    expect(readButton().getAttribute("data-variant")).toBe("primary");
+    const buttonRow = readButton().closest("span")!;
+    expect(
+      within(buttonRow).getByText(
+        "Membaca poster, keterangan postingan, buku panduan, dan situs penyelenggara, lalu mengusulkan isian.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("is offered on a new form, with no line about saving a draft first", () => {
     renderForm();
 
@@ -1411,7 +1464,7 @@ describe("using what the reading found", () => {
 
     for (const name of [
       "Situs penyelenggara",
-      "Tautan postingan asli",
+      "Tautan postingan sumber",
       "Platform",
       "Akun penyelenggara",
     ]) {
@@ -1781,7 +1834,7 @@ describe("a publish the server refuses as incomplete", () => {
 
     expect(
       await screen.findByText(
-        "Lengkapi isian yang wajib diisi: Akun penyelenggara dan Tautan postingan asli.",
+        "Lengkapi isian yang wajib diisi: Akun penyelenggara dan Tautan postingan sumber.",
       ),
     ).toBeTruthy();
     await waitFor(() =>
@@ -2755,7 +2808,7 @@ describe("Perlu dicek from a reading", () => {
     const note = screen.getByText(SOURCES_DIFFER_NOTE);
     expect(note.className).toBe("form-help");
     expect(note.getAttribute("data-tone")).toBe("attention");
-    const ordinaryHelp = screen.getByText("Berkas opsional. PDF atau DOCX, maksimal 10 MB.");
+    const ordinaryHelp = screen.getByText("PDF atau DOCX, maksimal 10 MB.");
     expect(ordinaryHelp.className).toBe("form-help");
     expect(ordinaryHelp.hasAttribute("data-tone")).toBe(false);
   });

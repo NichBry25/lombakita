@@ -6,6 +6,7 @@ import { useWords } from "@/components/language/use-words";
 import {
   Button,
   FormError,
+  FormLabelText,
   Icon,
   IconButton,
   SideScrollRow,
@@ -115,6 +116,7 @@ export function RepostGuidebookFile({
   const [failure, setFailure] = useState<string | null>(null);
   const errorKey = categoryFieldKey(position, "guidebookFileId");
   const buttonId = fieldIdOf(errorKey);
+  const labelId = `${buttonId}-label`;
   const rulesId = `${buttonId}-rules`;
   const failureId = `${buttonId}-upload-error`;
 
@@ -156,7 +158,10 @@ export function RepostGuidebookFile({
   };
 
   return (
-    <div className="stack-sm">
+    <div className="stack-sm" role="group" aria-labelledby={labelId}>
+      <FormLabelText id={labelId} optional>
+        {words.fileLabel}
+      </FormLabelText>
       <input
         id={`${buttonId}-input`}
         ref={inputRef}

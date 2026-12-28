@@ -1886,6 +1886,21 @@ describeDb("the documents of a claim (real database)", () => {
     });
   });
 
+  it("a claim on a repost that staff made gets the staff check line", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(tx);
+      const { claimId } = await fileWaitingMove(tx, competitionId, "penyelenggara");
+      const staff = await seedStaff(tx);
+
+      const queue = await listClaimQueue(staff.id, tx);
+
+      const claim = queue.find((item) => item.id === claimId);
+      expect(claim?.staffCheck).toBe(
+        "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing atau di dokumen klaim.",
+      );
+    });
+  });
+
   it("the claim queue returns the last source field change after publish", async () => {
     await inRollback(async (tx) => {
       const { competitionId: editedId, poster: editor } = await createManualRepost(tx);
