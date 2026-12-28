@@ -11,8 +11,11 @@ const SAVE_TIME_LIMIT_MS = 10_000;
 
 type SaveResult = "saved" | "refused-for-another-person" | "not-saved";
 
+// `userId` is null when the session had not yet named anybody at the press.
+type UnsentLanguage = { language: AppLanguage; userId: string | null };
+
 // Holds the note while the browser refuses local storage.
-let noteInPageMemory: AppLanguage | null = null;
+let noteInPageMemory: UnsentLanguage | null = null;
 
 // One for the whole page, because the header and the phone menu each hold a switch.
 let isSending = false;
@@ -20,20 +23,33 @@ let isSending = false;
 // The person of the last call, whom the next request of a running send is for.
 let lastNamedUserId = "";
 
-export function writeUnsentLanguage(language: AppLanguage) {
+export function writeUnsentLanguage(language: AppLanguage, userId: string | null) {
+  const note: UnsentLanguage = { language, userId };
   try {
-    window.localStorage.setItem(UNSENT_LANGUAGE_KEY, language);
+    window.localStorage.setItem(UNSENT_LANGUAGE_KEY, JSON.stringify(note));
     noteInPageMemory = null;
   } catch {
-    noteInPageMemory = language;
+    noteInPageMemory = note;
   }
 }
 
-export function readUnsentLanguage(): AppLanguage | null {
+// Null when the stored text is JSON of another shape. Throws when it is no JSON.
+function unsentLanguageOf(storedText: string): UnsentLanguage | null {
+  const storedValue: unknown = JSON.parse(storedText);
+  if (typeof storedValue !== "object" || storedValue === null) return null;
+
+  const { language, userId } = storedValue as Record<string, unknown>;
+  const knownLanguage = typeof language === "string" ? knownAppLanguageOf(language) : undefined;
+  if (knownLanguage === undefined) return null;
+  if (typeof userId !== "string" && userId !== null) return null;
+  return { language: knownLanguage, userId };
+}
+
+export function readUnsentLanguage(): UnsentLanguage | null {
   if (noteInPageMemory !== null) return noteInPageMemory;
   try {
-    const storedValue = window.localStorage.getItem(UNSENT_LANGUAGE_KEY);
-    return knownAppLanguageOf(storedValue) ?? null;
+    const storedText = window.localStorage.getItem(UNSENT_LANGUAGE_KEY);
+    return storedText === null ? null : unsentLanguageOf(storedText);
   } catch {
     return null;
   }
@@ -49,9 +65,20 @@ export function removeUnsentLanguage() {
 }
 
 // A sign-in gives the cookie the language of its account, so a note of another language must not
-// reach the account that is signed in now.
-function removeNoteUnlessItNamesTheCookieLanguage() {
-  if (readUnsentLanguage() !== languageNamedInCookies(document.cookie)) removeUnsentLanguage();
+// reach the account that is signed in now, and neither must the choice of another person. A stored
+// text that is no note is removed as well.
+function removeNoteThatMustNotBeSentFor(userId: string) {
+  const note = readUnsentLanguage();
+  const maySend =
+    note !== null &&
+    note.language === languageNamedInCookies(document.cookie) &&
+    (note.userId === null || note.userId === userId);
+  if (!maySend) removeUnsentLanguage();
+}
+
+function isSameNote(note: UnsentLanguage | null, otherNote: UnsentLanguage | null): boolean {
+  if (note === null || otherNote === null) return false;
+  return note.language === otherNote.language && note.userId === otherNote.userId;
 }
 
 // keepalive lets the request outlive a page that is loaded again at once.
@@ -78,19 +105,20 @@ export async function sendUnsentLanguage(userId: string) {
   if (isSending) return;
   isSending = true;
 
-  let sentUserId: string | null = null;
-  let sentLanguage: AppLanguage | null = null;
+  let sentNote: UnsentLanguage | null = null;
   for (;;) {
-    removeNoteUnlessItNamesTheCookieLanguage();
-    const notedLanguage = readUnsentLanguage();
-    if (notedLanguage === null) break;
-    // A send does not repeat a save for the same person, so a note that was not saved ends it.
-    if (lastNamedUserId === sentUserId && notedLanguage === sentLanguage) break;
+    const userId = lastNamedUserId;
+    removeNoteThatMustNotBeSentFor(userId);
+    const note = readUnsentLanguage();
+    // A send does not repeat a save, so a note that was not saved ends it.
+    if (note === null || isSameNote(note, sentNote)) break;
 
-    sentUserId = lastNamedUserId;
-    sentLanguage = notedLanguage;
-    const result = await saveLanguageOnAccount(sentUserId, sentLanguage);
-    if (result !== "not-saved" && readUnsentLanguage() === sentLanguage) removeUnsentLanguage();
+    sentNote = { language: note.language, userId };
+    // A note without a person belongs from here on to the person it is sent for.
+    writeUnsentLanguage(note.language, userId);
+    const result = await saveLanguageOnAccount(userId, note.language);
+    const isAnswered = result !== "not-saved";
+    if (isAnswered && isSameNote(readUnsentLanguage(), sentNote)) removeUnsentLanguage();
   }
 
   isSending = false;

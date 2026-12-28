@@ -35,10 +35,10 @@ afterEach(() => {
 
 describe("the note of an unsent language", () => {
   it("is written under its key, read and removed", () => {
-    writeUnsentLanguage("en");
+    writeUnsentLanguage("en", "user_1");
 
-    expect(window.localStorage.getItem(NOTE_KEY)).toBe("en");
-    expect(readUnsentLanguage()).toBe("en");
+    expect(window.localStorage.getItem(NOTE_KEY)).toBe('{"language":"en","userId":"user_1"}');
+    expect(readUnsentLanguage()).toEqual({ language: "en", userId: "user_1" });
 
     removeUnsentLanguage();
 
@@ -47,7 +47,7 @@ describe("the note of an unsent language", () => {
   });
 
   it("counts a value that names no language as none", () => {
-    window.localStorage.setItem(NOTE_KEY, "fr");
+    window.localStorage.setItem(NOTE_KEY, '{"language":"fr","userId":"user_1"}');
 
     expect(readUnsentLanguage()).toBeNull();
   });
@@ -55,9 +55,9 @@ describe("the note of an unsent language", () => {
   it("is held in the page when the browser refuses local storage", () => {
     refuseLocalStorage();
 
-    writeUnsentLanguage("en");
+    writeUnsentLanguage("en", "user_1");
 
-    expect(readUnsentLanguage()).toBe("en");
+    expect(readUnsentLanguage()).toEqual({ language: "en", userId: "user_1" });
 
     removeUnsentLanguage();
 
@@ -65,14 +65,14 @@ describe("the note of an unsent language", () => {
   });
 
   it("is the newer choice when local storage holds an older one and refuses the write", () => {
-    writeUnsentLanguage("id");
+    writeUnsentLanguage("id", "user_1");
     vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new DOMException("The quota has been exceeded.", "QuotaExceededError");
     });
 
-    writeUnsentLanguage("en");
+    writeUnsentLanguage("en", "user_1");
 
-    expect(readUnsentLanguage()).toBe("en");
+    expect(readUnsentLanguage()).toEqual({ language: "en", userId: "user_1" });
   });
 });
 
@@ -85,7 +85,7 @@ describe("sending the noted language", () => {
           answerSave = resolve;
         }),
     );
-    writeUnsentLanguage("en");
+    writeUnsentLanguage("en", "user_1");
 
     const sending = sendUnsentLanguage("user_1");
     const noteWhileSaving = readUnsentLanguage();
@@ -93,13 +93,13 @@ describe("sending the noted language", () => {
     answerSave(new Response(null, { status: 200 }));
     await sending;
 
-    expect(noteWhileSaving).toBe("en");
+    expect(noteWhileSaving).toEqual({ language: "en", userId: "user_1" });
     expect(readUnsentLanguage()).toBeNull();
   });
 
   it("works from the note held in the page when local storage is refused", async () => {
     refuseLocalStorage();
-    writeUnsentLanguage("en");
+    writeUnsentLanguage("en", "user_1");
 
     await sendUnsentLanguage("user_1");
 

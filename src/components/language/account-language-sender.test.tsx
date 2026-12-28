@@ -96,6 +96,9 @@ const cookieTextOf = (language: AppLanguage) =>
 
 const noteInStorage = () => window.localStorage.getItem(NOTE_KEY);
 
+const noteTextOf = (language: string, userId: string | null) =>
+  JSON.stringify({ language, userId });
+
 const OPTION_NAMES = { id: "Bahasa Indonesia", en: "English" } as const;
 
 // The names of an Indonesian page, which is the language a drawn page has unless a test says so.
@@ -156,7 +159,7 @@ describe("a press while the session loads", () => {
     press("en");
 
     expect(send).not.toHaveBeenCalled();
-    expect(noteInStorage()).toBe("en");
+    expect(noteInStorage()).toBe(noteTextOf("en", null));
 
     signIn("user_1");
     view.rerender(page());
@@ -213,7 +216,7 @@ describe("a save that does not arrive", () => {
 
     await fail();
 
-    expect(noteInStorage()).toBe("en");
+    expect(noteInStorage()).toBe(noteTextOf("en", "user_1"));
     expect(send).toHaveBeenCalledTimes(1);
 
     view.unmount();
@@ -235,12 +238,12 @@ describe("presses while a save runs", () => {
     press("id");
 
     expect(sentRequests()).toEqual([requestOf("user_1", "en")]);
-    expect(noteInStorage()).toBe("id");
+    expect(noteInStorage()).toBe(noteTextOf("id", "user_1"));
 
     await answerSave();
 
     expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_1", "id")]);
-    expect(noteInStorage()).toBe("id");
+    expect(noteInStorage()).toBe(noteTextOf("id", "user_1"));
     await answerSave();
     expect(noteInStorage()).toBeNull();
   });
@@ -272,7 +275,7 @@ describe("presses while a save runs", () => {
     expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_1", "id")]);
     await answerSave(500);
     expect(send).toHaveBeenCalledTimes(2);
-    expect(noteInStorage()).toBe("id");
+    expect(noteInStorage()).toBe(noteTextOf("id", "user_1"));
   });
 });
 
@@ -299,7 +302,7 @@ describe("a save refused because another person is signed in", () => {
     await answerSave(409);
 
     expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_1", "id")]);
-    expect(noteInStorage()).toBe("id");
+    expect(noteInStorage()).toBe(noteTextOf("id", "user_1"));
     await answerSave();
     expect(send).toHaveBeenCalledTimes(2);
     expect(noteInStorage()).toBeNull();
@@ -314,7 +317,7 @@ describe("a save refused for another reason", () => {
     await answerSave(status);
 
     expect(send).toHaveBeenCalledTimes(1);
-    expect(noteInStorage()).toBe("en");
+    expect(noteInStorage()).toBe(noteTextOf("en", "user_1"));
   });
 });
 
@@ -335,9 +338,132 @@ describe("a person who changes while a save runs", () => {
   );
 });
 
+const FAILED_ANSWERS = [
+  ["a lost answer", loseSave],
+  ["a 500", () => answerSave(500)],
+  ["a 503", () => answerSave(503)],
+] as const;
+
+function drawPageAgainFor(userId: string, view: ReturnType<typeof render>) {
+  view.unmount();
+  signIn(userId);
+  return render(page({ language: "en" }));
+}
+
+describe("the choice of one person when another is signed in", () => {
+  it.each(FAILED_ANSWERS)("is not sent from the next page after %s", async (_answer, fail) => {
+    const view = render(page());
+    press("en");
+    await fail();
+
+    drawPageAgainFor("user_2", view);
+
+    expect(sentRequests()).toEqual([requestOf("user_1", "en")]);
+    expect(noteInStorage()).toBeNull();
+  });
+
+  it("is not sent from the next page while its save is still open", async () => {
+    const view = render(page());
+    press("en");
+
+    drawPageAgainFor("user_2", view);
+    await loseSave();
+
+    expect(sentRequests()).toEqual([requestOf("user_1", "en")]);
+    expect(noteInStorage()).toBeNull();
+  });
+
+  it.each(FAILED_ANSWERS)(
+    "is not sent when the session changes before %s",
+    async (_answer, fail) => {
+      const view = render(page());
+      press("en");
+      signIn("user_2");
+      view.rerender(page());
+
+      await fail();
+
+      expect(sentRequests()).toEqual([requestOf("user_1", "en")]);
+      expect(noteInStorage()).toBeNull();
+    },
+  );
+
+  it.each([
+    ["a saved answer", () => answerSave(200)],
+    ["a 409", () => answerSave(409)],
+    ...FAILED_ANSWERS,
+  ] as const)(
+    "gives way to the other person's choice of the same language after %s",
+    async (_answer, answer) => {
+      const view = render(page());
+      press("en");
+      signIn("user_2");
+      view.rerender(page());
+      press("en");
+
+      await answer();
+
+      expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_2", "en")]);
+      expect(noteInStorage()).toBe(noteTextOf("en", "user_2"));
+      await answerSave();
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(noteInStorage()).toBeNull();
+    },
+  );
+});
+
+describe("a choice made while the session loads", () => {
+  it("belongs to the person whose session arrives, and to no later one", async () => {
+    loadTheSession();
+    const view = render(page());
+    press("en");
+    signIn("user_2");
+    view.rerender(page());
+
+    expect(sentRequests()).toEqual([requestOf("user_2", "en")]);
+    await loseSave();
+    expect(noteInStorage()).toBe(noteTextOf("en", "user_2"));
+
+    drawPageAgainFor("user_3", view);
+
+    expect(sentRequests()).toEqual([requestOf("user_2", "en")]);
+    expect(noteInStorage()).toBeNull();
+  });
+});
+
+describe("the next page of the same person", () => {
+  it("sends a choice whose save was lost", async () => {
+    const view = render(page());
+    press("en");
+    await loseSave();
+
+    drawPageAgainFor("user_1", view);
+
+    expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_1", "en")]);
+  });
+});
+
+describe("a stored entry that is no note", () => {
+  it.each([
+    ["a bare language", "en"],
+    ["no JSON", "{language"],
+    ["a JSON list", '["en","user_1"]'],
+    ["a note of an unknown language", noteTextOf("fr", "user_1")],
+    ["a note with a number as the person", '{"language":"en","userId":1}'],
+  ])("is removed unsent when it is %s", (_case, entry) => {
+    window.localStorage.setItem(NOTE_KEY, entry);
+    chooseInCookie("en");
+
+    render(page({ language: "en" }));
+
+    expect(send).not.toHaveBeenCalled();
+    expect(noteInStorage()).toBeNull();
+  });
+});
+
 describe("a press confirmed after the session has arrived", () => {
   it.each([
-    ["a session", () => signIn("user_1"), [requestOf("user_1", "en")], "en"],
+    ["a session", () => signIn("user_1"), [requestOf("user_1", "en")], noteTextOf("en", "user_1")],
     ["no session", signOut, [], null],
   ])("goes by the moment of the confirmation, with %s", async (_case, arrive, requests, note) => {
     loadTheSession();
@@ -402,7 +528,7 @@ describe("a note that waits when a page loads", () => {
     ["a language while there is no cookie", "en", null],
     ["no language while there is no cookie", "fr", null],
   ] as const)("is removed unsent when it names %s", (_case, note, cookie) => {
-    window.localStorage.setItem(NOTE_KEY, note);
+    window.localStorage.setItem(NOTE_KEY, noteTextOf(note, "user_1"));
     if (cookie !== null) chooseInCookie(cookie);
 
     render(page());
@@ -412,7 +538,7 @@ describe("a note that waits when a page loads", () => {
   });
 
   it("is sent when it names the language of the cookie", async () => {
-    window.localStorage.setItem(NOTE_KEY, "en");
+    window.localStorage.setItem(NOTE_KEY, noteTextOf("en", "user_1"));
     chooseInCookie("en");
 
     render(page({ language: "en" }));
@@ -422,8 +548,8 @@ describe("a note that waits when a page loads", () => {
     expect(noteInStorage()).toBeNull();
   });
 
-  it("is sent once for a person, not for each session object, and again for another", async () => {
-    window.localStorage.setItem(NOTE_KEY, "en");
+  it("is sent once for a person, not for each session object, and never for another", async () => {
+    window.localStorage.setItem(NOTE_KEY, noteTextOf("en", "user_1"));
     chooseInCookie("en");
     const view = render(page({ language: "en" }));
     await answerSave(500);
@@ -435,7 +561,8 @@ describe("a note that waits when a page loads", () => {
     signIn("user_2");
     view.rerender(page({ language: "en" }));
 
-    expect(sentRequests()).toEqual([requestOf("user_1", "en"), requestOf("user_2", "en")]);
+    expect(sentRequests()).toEqual([requestOf("user_1", "en")]);
+    expect(noteInStorage()).toBeNull();
   });
 });
 

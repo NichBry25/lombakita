@@ -107,7 +107,7 @@ export function LanguageSwitch() {
     saveLanguageCookie(choice);
     const { data: session, status: sessionStatus } = sessionRef.current;
     if (sessionStatus === "unauthenticated") return;
-    writeUnsentLanguage(choice);
+    writeUnsentLanguage(choice, session?.user.id ?? null);
     // A session that is being read again reads as loading and still names its person.
     if (session) void sendUnsentLanguage(session.user.id);
   }
