@@ -9,6 +9,7 @@ import {
   publishResult,
 } from "@/server/participants/result-service";
 import { enqueueResultPublished } from "@/server/async/enqueue";
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { logger } from "@/lib/logger";
 
 type RouteContext = {
@@ -39,19 +40,21 @@ export async function POST(_request: Request, context: RouteContext): Promise<Re
     );
 
     // Fire-and-forget notification trigger. Failure must not block the publish response.
-    enqueueResultPublished({
-      registrationId,
-      competitionId,
-      teamId: teamId ?? undefined,
-      publishedAt,
-    }).catch((err: unknown) => {
-      logger.error("result.published.enqueue_failed", {
+    finishAfterResponse(
+      enqueueResultPublished({
         registrationId,
         competitionId,
-        teamId,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+        teamId: teamId ?? undefined,
+        publishedAt,
+      }).catch((err: unknown) => {
+        logger.error("result.published.enqueue_failed", {
+          registrationId,
+          competitionId,
+          teamId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }),
+    );
 
     return NextResponse.json({ result });
   } catch (error) {

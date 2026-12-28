@@ -48,7 +48,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
-  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedPutUrl: vi.fn(async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`),
   generatePresignedGetUrl: async (fileKey: string) => `https://r2.test/get/${fileKey}?signed=1`,
   headObject: async (fileKey: string) => routeState.storedObjects.get(fileKey) ?? null,
   deleteObject: async (fileKey: string) => {
@@ -127,6 +127,7 @@ import {
   takedownRepostForReports,
 } from "@/server/reposts/repost-moderation-service";
 import { loadRepostContacts } from "@/server/reposts/repost-write-steps";
+import { generatePresignedPutUrl } from "@/server/storage/r2.client";
 import {
   COMPETITION_INDEX_COLUMNS,
   publishedCompetitionsFilter,
@@ -495,23 +496,34 @@ const manualLane: Lane = {
   attachImage: manualAttachImageRoute,
 };
 
-// Grants and stores one image through the routes, the way the form does, and returns the attach
-// answer so a caller can read a refusal.
-const uploadAndTryToAttachImage = async (lane: Lane, competitionId: string): Promise<Reply> => {
-  const grant = await reply(
+const requestImageGrant = async (lane: Lane, competitionId: string): Promise<Reply> =>
+  reply(
     await lane.imageUpload(
       jsonRequest("POST", { mimeType: "image/png", sizeBytes: 2000 }),
       paramsOf(competitionId),
     ),
   );
+
+// Asks for an address and puts an object under the key, as a browser upload does.
+const grantAndStoreImage = async (lane: Lane, competitionId: string): Promise<string> => {
+  const grant = await requestImageGrant(lane, competitionId);
   expect(grant.status).toBe(201);
   routeState.storedObjects.set(grant.body.fileKey, { sizeBytes: 2000, contentType: "image/png" });
-  return reply(
-    await lane.attachImage(
-      jsonRequest("POST", { fileKey: grant.body.fileKey }),
-      paramsOf(competitionId),
-    ),
-  );
+  return grant.body.fileKey;
+};
+
+const attachStoredImage = async (
+  lane: Lane,
+  competitionId: string,
+  fileKey: string,
+): Promise<Reply> =>
+  reply(await lane.attachImage(jsonRequest("POST", { fileKey }), paramsOf(competitionId)));
+
+// Grants and stores one image through the routes, the way the form does, and returns the attach
+// answer so a caller can read a refusal.
+const uploadAndTryToAttachImage = async (lane: Lane, competitionId: string): Promise<Reply> => {
+  const fileKey = await grantAndStoreImage(lane, competitionId);
+  return attachStoredImage(lane, competitionId, fileKey);
 };
 
 const attachImage = async (lane: Lane, competitionId: string): Promise<string> => {
@@ -1303,6 +1315,7 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       const { competitionId } = await createPublishedBase(manualLane);
       const [firstContact] = await contactRowsOf(tx, competitionId);
       if (!firstContact) throw new Error("No contact row");
+      const keyGrantedBeforeRemoval = await grantAndStoreImage(manualLane, competitionId);
       routeState.actorUserId = null;
       const request = await requestTakedown(competitionId, {
         scope: "own_contact_only",
@@ -1318,7 +1331,13 @@ describeDb("the staff decision on a takedown request (real database)", () => {
         reply(await manualLane.patch(jsonRequest("PATCH", body), paramsOf(competitionId)));
 
       const addedContact = await save({ contacts: [...storedContacts, { name: "Kontak Baru" }] });
-      const addedImage = await uploadAndTryToAttachImage(manualLane, competitionId);
+      const addedImage = await attachStoredImage(
+        manualLane,
+        competitionId,
+        keyGrantedBeforeRemoval,
+      );
+      vi.mocked(generatePresignedPutUrl).mockClear();
+      const grantAskedAfter = await requestImageGrant(manualLane, competitionId);
       const sentBack = storedCategories.map(requestCabangOf);
       const changedCabang = await save({
         categories: sentBack.map((category, position) =>
@@ -1339,6 +1358,13 @@ describeDb("the staff decision on a takedown request (real database)", () => {
       expect(addedImage.status).toBe(409);
       expect(addedImage.body.error.code).toBe("repost_field_locked");
       expect(addedImage.body.error.details.fields).toEqual(["images"]);
+      expect(grantAskedAfter.status).toBe(409);
+      expect(grantAskedAfter.body.error.code).toBe("repost_field_locked");
+      expect(grantAskedAfter.body.error.details).toEqual({
+        fields: ["images"],
+        reason: "field_staff_only",
+      });
+      expect(generatePresignedPutUrl).not.toHaveBeenCalled();
       expect(changedCabang.status).toBe(409);
       expect(changedCabang.body.error.code).toBe("repost_field_locked");
       expect(changedCabang.body.error.details.fields).toEqual(["categoryDescriptions"]);

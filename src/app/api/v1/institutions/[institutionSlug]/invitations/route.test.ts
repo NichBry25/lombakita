@@ -1,21 +1,42 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 import { InstitutionInvitationError } from "@/server/institution-invitations/invitation-core";
 
-const { requireAuthenticatedSession, createInstitutionInvitation, listPendingInvitations } =
-  vi.hoisted(() => ({
-    requireAuthenticatedSession: vi.fn(),
-    createInstitutionInvitation: vi.fn(),
-    listPendingInvitations: vi.fn(),
-  }));
+const {
+  requireAuthenticatedSession,
+  createInstitutionInvitation,
+  listPendingInvitations,
+  checkFixedWindowLimit,
+} = vi.hoisted(() => ({
+  requireAuthenticatedSession: vi.fn(),
+  createInstitutionInvitation: vi.fn(),
+  listPendingInvitations: vi.fn(),
+  checkFixedWindowLimit: vi.fn(),
+}));
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
 vi.mock("@/server/institution-invitations/invitation-service", () => ({
   createInstitutionInvitation,
   listPendingInvitations,
 }));
+// A counter in memory that answers as the Redis window does: allowed up to the limit of its key.
+vi.mock("@/server/redis/rate-limit", () => ({ checkFixedWindowLimit }));
+
+const countInMemory = () => {
+  const counts = new Map<string, number>();
+  return async ({ key, limit }: { key: string; limit: number }) => {
+    const count = (counts.get(key) ?? 0) + 1;
+    counts.set(key, count);
+    if (count <= limit) return { allowed: true, retryAfterSeconds: 0 };
+    return { allowed: false, retryAfterSeconds: 120 };
+  };
+};
+
+beforeEach(() => {
+  checkFixedWindowLimit.mockImplementation(countInMemory());
+});
 
 import { GET, POST } from "@/app/api/v1/institutions/[institutionSlug]/invitations/route";
 
@@ -246,5 +267,57 @@ describe("GET /api/v1/institutions/[institutionSlug]/invitations", () => {
 
     expect(response.status).toBe(200);
     expect(body.invitations).toHaveLength(1);
+  });
+});
+
+describe("the budget of POST /api/v1/institutions/[institutionSlug]/invitations", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const inviteAs = async (accountId: string): Promise<Response> => {
+    requireAuthenticatedSession.mockResolvedValue({
+      ...adminSession,
+      user: { ...adminSession.user, id: accountId },
+    });
+    const request = new Request("http://localhost", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        invitedIdentifier: "staff@example.com",
+        invitedRole: "institution_staff",
+      }),
+    });
+    return POST(request, { params: Promise.resolve({ institutionSlug: "universitas-nusantara" }) });
+  };
+
+  it("refuses the 31st try of one account, calls no service and leaves another account alone", async () => {
+    createInstitutionInvitation.mockResolvedValue(invitationFixture);
+    for (let tried = 0; tried < 30; tried += 1) {
+      expect((await inviteAs("admin_1")).status).toBe(201);
+    }
+    createInstitutionInvitation.mockClear();
+
+    const refused = await inviteAs("admin_1");
+
+    expect(createInstitutionInvitation).not.toHaveBeenCalled();
+    expect(refused.status).toBe(429);
+    expect(refused.headers.get("Retry-After")).toBe("120");
+    expect(await refused.json()).toEqual({
+      error: {
+        code: "rate_limited",
+        message: "Terlalu banyak permintaan. Coba lagi dalam beberapa menit.",
+      },
+    });
+    expect((await inviteAs("admin_2")).status).toBe(201);
+    expect(createInstitutionInvitation).toHaveBeenCalledOnce();
+  });
+
+  it("counts 30 requests in 10 minutes per account, in a budget of its own", async () => {
+    createInstitutionInvitation.mockResolvedValue(invitationFixture);
+
+    await inviteAs("admin_1");
+
+    expect(checkFixedWindowLimit.mock.calls).toEqual([
+      [{ key: "rl:institution-invitation:admin_1", limit: 30, windowSeconds: 600 }],
+    ]);
   });
 });

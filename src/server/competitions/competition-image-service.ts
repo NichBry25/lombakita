@@ -19,14 +19,16 @@ import type { RepostEditor } from "@/server/reposts/repost-access";
 import { invalidRepostValue, RepostError, withRefusalReason } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
-  assertAccountMayActOnReposts,
   fieldLockedError,
   isLockedByContactRemoval,
   MANUAL_REPOST_AUDIT_ACTIONS,
   runManualRepostMutation,
   writeManualAuditRow,
 } from "@/server/reposts/repost-manual-mutation";
-import { editorOfReadingActor } from "@/server/reposts/repost-reading-access";
+import {
+  assertActorFamilyMayReadRepost,
+  editorOfReadingActor,
+} from "@/server/reposts/repost-reading-access";
 import {
   assertRepostNotTakenDown,
   REPOST_AUDIT_EVENTS,
@@ -181,6 +183,14 @@ const assertHostMayChangeImages = async (
   await assertRemovedHostLeavesPublishedPostersAlone(db, userId, competition);
 };
 
+const assertImagesNotLockedByContactRemoval = async (
+  db: Pick<Database, "select">,
+  competitionId: string,
+): Promise<void> => {
+  if (!(await isLockedByContactRemoval(db, competitionId))) return;
+  throw withRefusalReason(fieldLockedError(["images"]), { reason: "field_staff_only" });
+};
+
 const assertMayUploadTo = async (
   actor: CompetitionImageActor,
   competitionId: string,
@@ -192,8 +202,10 @@ const assertMayUploadTo = async (
   }
   const repost = await loadRepost(db, competitionId);
   if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
+  // Before the edit check, so another channel reads as not found whatever the account's edit right.
+  await assertActorFamilyMayReadRepost(actor, repost, db);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
-  if (actor.kind === "poster") await assertAccountMayActOnReposts(actor.editor.userId, db);
+  if (actor.kind === "poster") await assertImagesNotLockedByContactRemoval(db, competitionId);
   assertRepostNotTakenDown(repost);
 };
 
@@ -338,9 +350,7 @@ const runImageMutation = <T>(
     );
   }
   return runManualRepostMutation(actor.editor, competitionId, db, async (mutation) => {
-    if (await isLockedByContactRemoval(mutation.tx, mutation.repost.id)) {
-      throw withRefusalReason(fieldLockedError(["images"]), { reason: "field_staff_only" });
-    }
+    await assertImagesNotLockedByContactRemoval(mutation.tx, mutation.repost.id);
     return mutate(mutation, (event, metadata) =>
       writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS[event], metadata),
     );

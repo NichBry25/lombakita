@@ -47,7 +47,7 @@
 import { readFile, requireGreenBeforeProbing, runProbes, substituteOnce } from "../guard-probe.mjs";
 import { fails } from "./detectors.mjs";
 
-const AUTH_CONFIG = "src/server/auth/auth.config.ts";
+const LIVE_ACCOUNT_STATE = "src/server/auth/live-account-state.ts";
 const AUTH_TEST = "src/server/auth/auth-config-suspension.test.ts";
 const MODERATION_SERVICE = "src/server/moderation/moderation-service.ts";
 const MODERATION_TEST = "src/server/moderation/moderation-service.test.ts";
@@ -170,7 +170,7 @@ export const probes = [
       "live one at the only place its sessions are decided: `suspended_at` is NULL on the tombstone, " +
       "so the suspension gate never fires, the role is surfaced from the live row, and the cookie the " +
       "person already holds keeps authenticating against an account whose data has been deleted",
-    files: [AUTH_CONFIG],
+    files: [LIVE_ACCOUNT_STATE],
     // One condition now: `!row || row.status === "deactivated"`. The mutation narrows it to `!row`,
     // so a de-identified account falls through to the found return. The marker is the narrowed
     // condition directly against that return, an adjacency the unmutated file does not hold: there
@@ -180,7 +180,7 @@ export const probes = [
     ],
     mutate: () =>
       substituteOnce(
-        AUTH_CONFIG,
+        LIVE_ACCOUNT_STATE,
         '  if (!row || row.status === "deactivated") {\n    return { status: "missing" };\n  }\n',
         '  if (!row) {\n    return { status: "missing" };\n  }\n',
       ),

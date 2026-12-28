@@ -106,6 +106,15 @@ const assertGuidebookFileAllowed = (file: {
   return { contentType, sizeBytes };
 };
 
+const assertGuidebookNotLockedByContactRemoval = async (
+  db: Pick<Database, "select">,
+  competitionId: string,
+): Promise<void> => {
+  if (!(await isLockedByContactRemoval(db, competitionId))) return;
+  const refusal = fieldLockedError(["guidebookFileId"]);
+  throw withRefusalReason(refusal, { reason: "field_staff_only" });
+};
+
 /**
  * Presigns a direct-to-storage PUT for one guidebook file. It writes nothing: the key reaches the
  * repost only when the editor attaches it. The declared size is signed into the address, so storage
@@ -120,8 +129,10 @@ export const createGuidebookUploadGrant = async (
 ): Promise<GuidebookUploadGrant> => {
   const repost = await loadRepost(db, competitionId);
   if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
-  await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
+  // Before the edit check, so another channel reads as not found whatever the account's edit right.
   await assertActorFamilyMayReadRepost(actor, repost, db);
+  await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
+  if (actor.kind === "poster") await assertGuidebookNotLockedByContactRemoval(db, competitionId);
   assertRepostNotTakenDown(repost);
   const { contentType, sizeBytes } = assertGuidebookFileAllowed(file);
   if (!isR2Available()) throw storageUnavailableError();
@@ -237,10 +248,7 @@ const runGuidebookMutation = <T>(
     );
   }
   return runManualRepostMutation(actor.editor, competitionId, db, async (mutation) => {
-    if (await isLockedByContactRemoval(mutation.tx, mutation.repost.id)) {
-      const refusal = fieldLockedError(["guidebookFileId"]);
-      throw withRefusalReason(refusal, { reason: "field_staff_only" });
-    }
+    await assertGuidebookNotLockedByContactRemoval(mutation.tx, mutation.repost.id);
     return mutate(mutation, (metadata) =>
       writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.guidebookAttached, metadata),
     );

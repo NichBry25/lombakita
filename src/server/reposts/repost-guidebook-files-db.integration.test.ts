@@ -53,7 +53,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
 
 vi.mock("@/server/storage/r2.client", () => ({
   isR2Available: () => true,
-  generatePresignedPutUrl: async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`,
+  generatePresignedPutUrl: vi.fn(async (fileKey: string) => `https://r2.test/${fileKey}?signed=1`),
   generatePresignedGetUrl: routeState.presignGet,
   headObject: async (fileKey: string) => routeState.objects.get(fileKey) ?? null,
   readObjectHead: async (fileKey: string) =>
@@ -127,6 +127,7 @@ import { GET as guidebookRoute } from "@/app/api/v1/competitions/[competitionId]
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { REPOST_AUDIT_EVENTS } from "@/server/reposts/repost-staff-mutation";
 import { purgeAbandonedUnnamedRepostDrafts } from "@/server/reposts/repost-unnamed-draft-purge";
+import { generatePresignedPutUrl } from "@/server/storage/r2.client";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_BYTES = 10_485_760;
@@ -765,6 +766,7 @@ describe.skipIf(skipWithoutDatabase)("guidebook files of a repost, real database
       await publish(manualLane, competitionId);
       const [contact] = await contactRowsOf(tx, competitionId);
       if (!contact) throw new Error("No contact row");
+      const fileKey = await grantAndStore(manualLane, competitionId);
       const requestId = await requestTakedown(competitionId, {
         scope: "own_contact_only",
         contactId: contact.id,
@@ -772,17 +774,25 @@ describe.skipIf(skipWithoutDatabase)("guidebook files of a repost, real database
       await seedStaff(tx);
       await decide(requestId, { action: "remove_contact", note: null });
       actAs(posterId, "candidate");
-      const fileKey = await grantAndStore(manualLane, competitionId);
+      vi.mocked(generatePresignedPutUrl).mockClear();
 
       const refused = await attach(manualLane, competitionId, {
         fileKey,
         fileName: "panduan.pdf",
       });
+      const grantAskedAfter = await requestGrant(manualLane, competitionId);
 
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_field_locked");
       expect(refused.body.error.details.fields).toEqual(["guidebookFileId"]);
       expect(await fileRowsOf(tx, competitionId)).toEqual([]);
+      expect(grantAskedAfter.status).toBe(409);
+      expect(grantAskedAfter.body.error.code).toBe("repost_field_locked");
+      expect(grantAskedAfter.body.error.details).toEqual({
+        fields: ["guidebookFileId"],
+        reason: "field_staff_only",
+      });
+      expect(generatePresignedPutUrl).not.toHaveBeenCalled();
     });
   });
 
