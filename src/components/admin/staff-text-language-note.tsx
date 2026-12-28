@@ -7,7 +7,7 @@ import { FormHelp } from "@/components/ui";
 // The sentence has no Indonesian side, so it stays out of the word files, which hold only pairs.
 const NOTE_SENTENCE = "Write in Indonesian. The reader gets this text as you type it.";
 
-// The id of the note under a field. It is undefined where the page draws no note, so a field never
+// The id of the note a field names. It is undefined where the page draws no note, so a field never
 // names an element that is missing.
 export function useStaffTextLanguageNoteId(): string | undefined {
   const noteId = useId();

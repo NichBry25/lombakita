@@ -169,6 +169,8 @@ const decisionRefusalOf = (
 type TakedownNoteFormProps = {
   formId: string;
   sentence: string;
+  // Only the poster of a manual repost is sent the note of its takedown.
+  isReadOutsideStaff: boolean;
   onSubmit: (note: string, releaseLinks: boolean) => Promise<ModalOutcome>;
   // When set, the form has no "Bebaskan tautan" box and shows this line in its place.
   fixedLinksHelp?: string;
@@ -179,6 +181,7 @@ type TakedownNoteFormProps = {
 export function RepostTakedownNoteForm({
   formId,
   sentence,
+  isReadOutsideStaff,
   onSubmit,
   fixedLinksHelp,
 }: TakedownNoteFormProps) {
@@ -191,6 +194,7 @@ export function RepostTakedownNoteForm({
   const trimmedNote = note.trim();
   const showsNoteError = hasTriedToSubmit && trimmedNote.length === 0;
   const languageNoteId = useStaffTextLanguageNoteId();
+  const noteId = isReadOutsideStaff ? languageNoteId : undefined;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -216,9 +220,9 @@ export function RepostTakedownNoteForm({
           rows={4}
           error={showsNoteError ? words.noteMissing : undefined}
           onChange={(event) => setNote(event.target.value)}
-          aria-describedby={languageNoteId}
+          aria-describedby={noteId}
         />
-        <StaffTextLanguageNote id={languageNoteId} />
+        <StaffTextLanguageNote id={noteId} />
       </FormField>
       {fixedLinksHelp === undefined ? (
         <FormField>
@@ -662,6 +666,7 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
         <RepostTakedownNoteForm
           formId={TAKEDOWN_FORM_ID}
           sentence={words.takeDown.sentence}
+          isReadOutsideStaff={request.channel === "manual_repost"}
           onSubmit={(note, releaseLinks) =>
             sendDecision({
               url: requestUrlOf(request.id),

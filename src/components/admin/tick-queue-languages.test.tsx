@@ -1008,6 +1008,12 @@ describe("what a deletion wrote, on the queue of checkmarks", () => {
 
 const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
 
+// The ids a field is described by that no element of the page has.
+const missingDescriptionsOf = (field: HTMLElement): string[] =>
+  (field.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((id) => id !== "" && document.getElementById(id) === null);
+
 describe("the note on which language to write in, on the queue of checkmarks", () => {
   it("describes the reviewer notes on an English page", async () => {
     await showQueue("en", { requests: [requestFixture()] });
@@ -1024,6 +1030,7 @@ describe("the note on which language to write in, on the queue of checkmarks", (
 
     expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
     expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
   });
 
   it("describes the reason of a removal, beside its error", async () => {
@@ -1056,6 +1063,7 @@ describe("the note on which language to write in, on the queue of checkmarks", (
 
     expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
     expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
   });
 
   it("leaves the reason of a name proof request without it on an Indonesian page", async () => {
@@ -1065,6 +1073,7 @@ describe("the note on which language to write in, on the queue of checkmarks", (
 
     expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
     expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
   });
 
   it.each([
@@ -1080,5 +1089,6 @@ describe("the note on which language to write in, on the queue of checkmarks", (
 
     expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
     expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
   });
 });

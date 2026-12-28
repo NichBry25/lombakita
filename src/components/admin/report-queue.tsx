@@ -875,6 +875,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
         <RepostTakedownNoteForm
           formId={REPOST_TAKEDOWN_FORM_ID}
           sentence={words.repostTakedown.sentence}
+          isReadOutsideStaff={group.channel === "manual_repost"}
           fixedLinksHelp={words.repostTakedown.linksHelp}
           onSubmit={(note) =>
             sendDecision({
