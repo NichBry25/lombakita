@@ -290,8 +290,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               Anthropic, jika Anda menghubungkan Claude ke akun Anda. Yang dibaca Claude dengan izin
-              Anda, yaitu keterangan, cara mendaftar, dan link pendaftaran info lomba, dikirim ke
-              Anthropic.
+              Anda, yaitu keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info
+              lomba, dikirim ke Anthropic.
             </li>
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
@@ -501,8 +501,9 @@ export default function PrivacyPage() {
           <ul className="document-list bullet-list">
             <li>
               Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat
-              ditampilkan ulang. Narahubung dapat meminta kontaknya dihapus lewat formulir
-              penurunan.
+              ditampilkan ulang. Claude yang dihubungkan pengguna ke akunnya dapat membaca kontak
+              itu, dan isinya dikirim ke Anthropic. Narahubung dapat meminta kontaknya dihapus lewat
+              formulir penurunan.
             </li>
             <li>
               Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan
