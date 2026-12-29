@@ -309,17 +309,22 @@ it("reads an address without the characters nobody sees", () => {
   expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(["kampusjaya.com"]);
 });
 
-it.each(["ig quartal.id ", "follow dan ", "akun kami ", "ig di ", "ig & ", "ig dan like "])(
-  "reads a caption of 8,800 characters in under 100 ms: %s",
-  (words) => {
-    const caption = `${words.repeat(Math.ceil(8_800 / words.length))}quartal.id`;
-    const startedAt = performance.now();
+it.each([
+  "ig quartal.id ",
+  "follow dan ",
+  "akun kami ",
+  "ig di ",
+  "ig & ",
+  "ig dan like ",
+  "ig / quartal.id ",
+])("reads a caption of 8,800 characters in under 100 ms: %s", (words) => {
+  const caption = `${words.repeat(Math.ceil(8_800 / words.length))}quartal.id`;
+  const startedAt = performance.now();
 
-    captionPartsNotInDraft(caption, inputOf(), []);
+  captionPartsNotInDraft(caption, inputOf(), []);
 
-    expect(performance.now() - startedAt).toBeLessThan(100);
-  },
-);
+  expect(performance.now() - startedAt).toBeLessThan(100);
+});
 
 it.each([
   "https://www.instagram.com/infolomba",
