@@ -17,7 +17,6 @@ type RouteContext = { params: Promise<{ teamId: string }> };
 const isFilledText = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
 
-// For one release the body may name the account (toUserId) in place of the membership.
 const parseOfferTarget = async (request: Request): Promise<CaptainOfferTarget> => {
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) {
@@ -31,15 +30,8 @@ const parseOfferTarget = async (request: Request): Promise<CaptainOfferTarget> =
     throw new TeamError("team_invalid_payload", "Request body must be valid JSON");
   }
 
-  const { membershipId, toUserId } = (payload ?? {}) as {
-    membershipId?: unknown;
-    toUserId?: unknown;
-  };
-  if (membershipId !== undefined && toUserId !== undefined) {
-    throw new TeamError("team_invalid_payload", "Send membershipId or toUserId, not both");
-  }
+  const { membershipId } = (payload ?? {}) as { membershipId?: unknown };
   if (isFilledText(membershipId)) return { membershipId };
-  if (isFilledText(toUserId)) return { userId: toUserId };
   throw new TeamError("team_invalid_payload", "membershipId is required");
 };
 

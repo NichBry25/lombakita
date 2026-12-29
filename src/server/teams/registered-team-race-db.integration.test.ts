@@ -48,7 +48,7 @@ import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { hashToken } from "@/server/teams/team-core";
 import {
   acceptTeamInvitationForUser,
-  cancelTeamInvitationByToken,
+  cancelTeamInvitation,
   createTeam,
   declineTeamInvitationForUser,
   inviteTeamMember,
@@ -485,8 +485,7 @@ const seedOpenInvitation = async (
   teamId: string,
   captainId: string,
   invitee: SeededUser,
-): Promise<{ id: string; tokenHash: string }> => {
-  const tokenHash = hashToken(randomUUID());
+): Promise<{ id: string }> => {
   const [row] = await control.db
     .insert(teamInvitations)
     .values({
@@ -494,12 +493,12 @@ const seedOpenInvitation = async (
       invitedByUserId: captainId,
       invitedEmail: invitee.email,
       targetUserId: invitee.id,
-      tokenHash,
+      tokenHash: hashToken(randomUUID()),
       status: "pending",
       expiresAt: new Date(Date.now() + 7 * DAY_MS),
     })
     .returning({ id: teamInvitations.id });
-  return { id: row!.id, tokenHash };
+  return { id: row!.id };
 };
 
 const pendingInvitationCount = async (teamId: string): Promise<number> => {
@@ -858,12 +857,7 @@ describe.skipIf(skipWithoutDatabase)("a registered free team under real contenti
       await awaitBlockedBy(acceptPid, barrierPid, "the accept");
 
       // The forming cancel takes no lock, so it resolves while the accept is still parked.
-      await cancelTeamInvitationByToken(
-        captain.id,
-        teamId,
-        sariInvite.tokenHash,
-        racerTwo.db as never,
-      );
+      await cancelTeamInvitation(captain.id, teamId, sariInvite.id, racerTwo.db as never);
 
       return [acceptRun] as const;
     }).then(async ([acceptRun]) => [await acceptRun] as const);
@@ -888,7 +882,7 @@ describe.skipIf(skipWithoutDatabase)("a registered free team under real contenti
     const [cancelled] = await withInvitationAcceptedOnRelease(sariInvite.id, async (track) => {
       // The cancel has read the invite as pending, and its update waits on the row.
       const cancelRun = track(
-        cancelTeamInvitationByToken(captain.id, teamId, sariInvite.tokenHash, racerOne.db as never),
+        cancelTeamInvitation(captain.id, teamId, sariInvite.id, racerOne.db as never),
       );
       await awaitBlockedBy(cancelPid, barrierPid, "the cancel");
 

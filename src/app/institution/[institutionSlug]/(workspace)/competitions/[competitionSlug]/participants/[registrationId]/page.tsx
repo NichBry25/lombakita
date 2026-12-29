@@ -99,7 +99,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
 
   // Cross-institution competition/registration collapses to null → 404 (no info leak).
   const [review, resultCtx, documentRequests, submission] = await Promise.all([
-    getRegistrationReview(institutionId, competitionId, registrationId, db),
+    getRegistrationReview(institutionId, session.user.id, competitionId, registrationId, db),
     getResultForInstitution(institutionId, session.user.id, competitionId, registrationId, db),
     listDocumentRequestsForCompetition(
       institutionId,
@@ -108,14 +108,20 @@ export default async function RegistrationReviewPage({ params }: Props) {
       { registrationId },
       db,
     ),
-    getSubmissionForInstitution(institutionId, competitionId, registrationId, db),
+    getSubmissionForInstitution(institutionId, session.user.id, competitionId, registrationId, db),
   ]);
   if (!review) {
     notFound();
   }
 
   const removal = await getParticipantRemovalPanelData(
-    { institutionId, competitionId, registrationId, now: new Date() },
+    {
+      institutionId,
+      actorUserId: session.user.id,
+      competitionId,
+      registrationId,
+      now: new Date(),
+    },
     db,
   );
   const removalPanelState: ParticipantRemovalPanelState | null =

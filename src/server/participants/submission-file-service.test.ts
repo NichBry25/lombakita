@@ -37,6 +37,10 @@ const submissionRow = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+// The answer of the read that finds the competition under the institution, ahead of the read of a
+// submission.
+const OWNED_COMPETITION = [{ id: "comp_1" }];
+
 // The answer of the read that finds the registration, ahead of the read of its submission.
 const FOUND_REGISTRATION = [{ id: "reg_a" }];
 
@@ -94,9 +98,9 @@ const firstSignedUrlOptions = () => {
 
 describe("getSubmissionForInstitution", () => {
   it("returns the submission metadata for a competition the institution owns", async () => {
-    const { db } = createDbMock([[submissionRow()]]);
+    const { db } = createDbMock([OWNED_COMPETITION, [submissionRow()]]);
 
-    const result = await getSubmissionForInstitution("inst_1", "comp_1", "reg_a", db);
+    const result = await getSubmissionForInstitution("inst_1", "actor_1", "comp_1", "reg_a", db);
 
     expect(result).toEqual({
       fileName: "karya final.pdf",
@@ -111,13 +115,18 @@ describe("getSubmissionForInstitution", () => {
 
   it("returns null when the ownership join matches nothing", async () => {
     const { db } = createDbMock([[]]);
-    expect(await getSubmissionForInstitution("inst_other", "comp_1", "reg_a", db)).toBeNull();
+    expect(
+      await getSubmissionForInstitution("inst_other", "actor_1", "comp_1", "reg_a", db),
+    ).toBeNull();
   });
 
   it("reports a non-renderable type so the UI offers download only", async () => {
-    const { db } = createDbMock([[submissionRow({ fileMimeType: "application/zip" })]]);
+    const { db } = createDbMock([
+      OWNED_COMPETITION,
+      [submissionRow({ fileMimeType: "application/zip" })],
+    ]);
 
-    const result = await getSubmissionForInstitution("inst_1", "comp_1", "reg_a", db);
+    const result = await getSubmissionForInstitution("inst_1", "actor_1", "comp_1", "reg_a", db);
 
     expect(result?.canRenderInline).toBe(false);
   });
