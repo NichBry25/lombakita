@@ -2,8 +2,8 @@
 
 // The writes a poster makes on a repost that stands under a suspended institution, through the
 // exported services against real rows. Every test runs in a transaction that is rolled back. A row is
-// written directly only for the seeds of accounts and institutions and for two facts no service here
-// reaches: a claim and a suspension.
+// written directly only for the seeds of accounts and institutions and for a claim, which no service
+// here reaches. A suspension is written as suspendInstitution writes it.
 
 import { randomUUID } from "node:crypto";
 import { strToU8, zipSync } from "fflate";
@@ -64,6 +64,7 @@ import {
   removeCompetitionImage,
   reorderCompetitionImages,
 } from "@/server/competitions/competition-image-service";
+import { markInstitutionSuspended } from "@/server/moderation/moderation-service";
 import type { RepostEditor } from "@/server/reposts/repost-access";
 import { RepostError } from "@/server/reposts/repost-error";
 import { parseRepostInput } from "@/server/reposts/repost-fields";
@@ -264,10 +265,25 @@ const seedInstitutionReposts = async (tx: Database) => {
 };
 
 const suspend = async (tx: Database, institutionId: string): Promise<void> => {
-  await tx
-    .update(schema.institutions)
-    .set({ suspendedAt: new Date() })
-    .where(eq(schema.institutions.id, institutionId));
+  await markInstitutionSuspended(tx as Tx, institutionId, "Laporan penipuan.", new Date());
+};
+
+// An owner of an institution whose own draft stands in the house workspace.
+const seedOwnerWithHouseDraft = async (tx: Database) => {
+  const ownerId = await seedUser(tx, "pemilik", "candidate");
+  const poster: RepostEditor = { userId: ownerId, role: "candidate" };
+  const institutionId = await seedOwnedInstitution(tx, ownerId);
+  const input = parseRepostInput(completeFields());
+  const draft = await createManualRepostDraft(poster, input, null, tx);
+  return { poster, institutionId, draftId: draft.id };
+};
+
+const competitionIdsOfPoster = async (tx: Database, posterUserId: string): Promise<string[]> => {
+  const rows = await tx
+    .select({ id: schema.competitions.id })
+    .from(schema.competitions)
+    .where(eq(schema.competitions.createdByUserId, posterUserId));
+  return rows.map((row) => row.id);
 };
 
 // ── What is read back ────────────────────────────────────────────────────────────────────────
@@ -302,6 +318,11 @@ const failureOf = (action: Promise<unknown>): Promise<unknown> =>
 const expectRepostNotFound = (failure: unknown): void => {
   expect(failure).toBeInstanceOf(RepostError);
   expect(failure).toMatchObject({ code: "repost_not_found", httpStatus: 404 });
+};
+
+const expectPostAsRefused = (failure: unknown): void => {
+  expect(failure).toBeInstanceOf(RepostError);
+  expect(failure).toMatchObject({ code: "repost_post_as_refused", httpStatus: 403 });
 };
 
 const describeDb = describe.skipIf(skipWithoutDatabase);
@@ -464,6 +485,37 @@ describeDb("a repost under a suspended institution (real database)", () => {
         expectRepostNotFound(failure);
         expect(state.deleteObject).toHaveBeenCalledWith(documentKey);
       }
+    });
+  });
+
+  it("refuses a draft posted as a suspended institution", async () => {
+    await inRollback(async (tx) => {
+      const seeded = await seedOwnerWithHouseDraft(tx);
+      await suspend(tx, seeded.institutionId);
+      const input = parseRepostInput(completeFields());
+
+      const failure = await failureOf(
+        createManualRepostDraft(seeded.poster, input, seeded.institutionId, tx),
+      );
+
+      expectPostAsRefused(failure);
+      expect(await competitionIdsOfPoster(tx, seeded.poster.userId)).toEqual([seeded.draftId]);
+    });
+  });
+
+  it("refuses moving a draft to a suspended institution", async () => {
+    await inRollback(async (tx) => {
+      const seeded = await seedOwnerWithHouseDraft(tx);
+      await suspend(tx, seeded.institutionId);
+      const input = parseRepostInput({ title: "Judul Baru" });
+      const before = await rowsOf(tx, seeded.draftId);
+
+      const failure = await failureOf(
+        updateManualRepost(seeded.poster, seeded.draftId, input, tx, seeded.institutionId),
+      );
+
+      expectPostAsRefused(failure);
+      expect(await rowsOf(tx, seeded.draftId)).toEqual(before);
     });
   });
 

@@ -99,6 +99,7 @@ import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
 } from "@/server/competitions/competition-public-service";
+import { cancelCabangForInsufficientParticipation } from "@/server/competitions/competition-participation-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import {
@@ -549,6 +550,71 @@ describe.skipIf(skipWithoutDatabase)("the public reads of a hosted competition w
       expect(paid).toContain(pair.competitionId);
       expect(olympiad).toContain(pair.competitionId);
       expect(smaSmk).toContain(pair.competitionId);
+    });
+  });
+
+  it("takes the price of a competition from the cabang that are not cancelled", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const firstId = await firstCabangIdOf(tx, competitionId);
+      const saved = await saveCabang(tx, host, competitionId, [
+        {
+          id: firstId,
+          ...newCabang("Gratis", {
+            registrationEnd: { date: dateAfter(10), time: null },
+            minimumParticipantEntries: 3,
+          }),
+        },
+        newCabang("Berbayar", {
+          feeState: "stated",
+          feeWaves: [{ amount: 100_000, endsOn: null }],
+        }),
+      ]);
+      await publishOk(tx, host, competitionId);
+      const freeCabangId = saved.find((cabang) => cabang.title === "Gratis")!.id;
+      const listedItem = async () => {
+        const result = await listPublicCompetitions(
+          { institutionSlug: host.institutionSlug, limit: 50 },
+          tx,
+        );
+        return result.data.find((item) => item.id === competitionId);
+      };
+      const listedIdsFor = async (filters: PublicListingFilters) => {
+        const result = await listPublicCompetitions(
+          { ...filters, institutionSlug: host.institutionSlug, limit: 50 },
+          tx,
+        );
+        return result.data.map((item) => item.id);
+      };
+
+      expect(await listedItem()).toMatchObject({ repostLowestPriceToday: 0 });
+
+      await cancelCabangForInsufficientParticipation(
+        host.ownerId,
+        competitionId,
+        freeCabangId,
+        tx,
+        wibInstantOf(11, "10:00"),
+      );
+
+      expect(await listedItem()).toMatchObject({
+        repostLowestPriceToday: 100000,
+        repostEveryCabangStatesPrice: true,
+        repostStatedPricesAllEqual: true,
+      });
+      expect(await listedIdsFor({ feeMax: "0" })).not.toContain(competitionId);
+      expect(await listedIdsFor({ feeMin: "100000", feeMax: "100000" })).toContain(competitionId);
+      const detail = await getPublicCompetitionDetail(
+        host.institutionSlug,
+        await slugOf(tx, competitionId),
+        tx,
+      );
+      expect(detail!.cabangFeeFacts).toEqual({
+        lowestPriceToday: 100000,
+        everyCabangStatesPrice: true,
+        statedPricesAllEqual: true,
+      });
     });
   });
 

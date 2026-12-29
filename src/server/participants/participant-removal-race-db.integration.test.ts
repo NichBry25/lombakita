@@ -189,9 +189,17 @@ const seedSoloPayer = async (database: Database): Promise<Entry> => {
   return { competition, registrationId: registration.id, accountId: person.id };
 };
 
+type OfferedTeam = {
+  competition: SeededTeamCompetition;
+  teamId: string;
+  captainRegistrationId: string;
+  memberId: string;
+  memberRegistrationId: string;
+};
+
 // A registered team of three whose second member holds an open offer of the captain role, which both
 // the removal and the deletion close.
-const seedOfferedTeamMember = async (database: Database): Promise<Entry> => {
+const seedOfferedTeam = async (database: Database): Promise<OfferedTeam> => {
   const competition = await seedTeamCompetition(database, MARKER, {
     minTeamSize: 2,
     maxTeamSize: 4,
@@ -209,8 +217,24 @@ const seedOfferedTeamMember = async (database: Database): Promise<Entry> => {
   const membershipId = await membershipIdOf(database, teamId, member.id);
   const offered = await offerCaptainRole(captain.id, teamId, { membershipId }, database);
   if (!offered.ok) throw new Error(`the offer was refused with ${offered.code}`);
-  const registrationId = submitted.registrations.find((row) => row.studentId === member.id)!.id;
-  return { competition, registrationId, accountId: member.id };
+  const registrationIdOf = (userId: string): string =>
+    submitted.registrations.find((row) => row.studentId === userId)!.id;
+  return {
+    competition,
+    teamId,
+    captainRegistrationId: registrationIdOf(captain.id),
+    memberId: member.id,
+    memberRegistrationId: registrationIdOf(member.id),
+  };
+};
+
+const seedOfferedTeamMember = async (database: Database): Promise<Entry> => {
+  const team = await seedOfferedTeam(database);
+  return {
+    competition: team.competition,
+    registrationId: team.memberRegistrationId,
+    accountId: team.memberId,
+  };
 };
 
 const removalRequestOf = ({ competition, registrationId }: Entry) => ({
@@ -396,6 +420,57 @@ describe.skipIf(skipWithoutDatabase)("a removal during the deletion of the same 
     },
     60_000,
   );
+
+  const teamStateOf = async (teamId: string) => {
+    const registrations = await control.sql<{ status: string }[]>`
+      select status from competition_registrations where team_id = ${teamId}`;
+    const [open] = await control.sql<{ count: string }[]>`
+      select count(*) as count from competition_participant_removals
+      where team_id = ${teamId} and undone_at is null`;
+    const [team] = await control.sql<{ status: string }[]>`
+      select status from teams where id = ${teamId}`;
+    return {
+      registrations: registrations.map((registration) => registration.status),
+      openRemovals: Number(open!.count),
+      team: team!.status,
+    };
+  };
+
+  const WHOLE_TEAM_REMOVED_AFTER_THE_DELETION = {
+    write: "committed",
+    registrations: ["cancelled", "cancelled", "cancelled"],
+    openRemovals: 3,
+    team: "cancelled",
+    account: "deactivated",
+  };
+
+  const WHOLE_TEAM_REMOVAL_REFUSED = {
+    write: "refused",
+    registrations: ["confirmed", "confirmed", "confirmed"],
+    openRemovals: 0,
+    team: "submitted",
+    account: "deactivated",
+  };
+
+  it("a whole-team removal and the deletion of a teammate's account both finish", async () => {
+    const team = await seedOfferedTeam(control.db as unknown as Database);
+    const captainEntry = {
+      competition: team.competition,
+      registrationId: team.captainRegistrationId,
+      accountId: team.memberId,
+    };
+    const request = { ...removalRequestOf(captainEntry), confirmWholeTeam: true };
+
+    const race = await raceAgainstDeletion(captainEntry, (database) =>
+      removeParticipant(request, database),
+    );
+    const teamState = await teamStateOf(team.teamId);
+    const end = { write: race.end.write, account: race.end.account, ...teamState };
+
+    expect(race.deadlocked).toEqual([]);
+    expect(race.deletion).toBe("committed");
+    expect([WHOLE_TEAM_REMOVED_AFTER_THE_DELETION, WHOLE_TEAM_REMOVAL_REFUSED]).toContainEqual(end);
+  }, 60_000);
 
   it("an undo waits for the deletion and then refuses to restore the deleted account", async () => {
     const database = control.db as unknown as Database;
