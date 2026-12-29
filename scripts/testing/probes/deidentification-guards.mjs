@@ -399,14 +399,14 @@ export const probes = [
       ),
   },
   {
-    name: "an object a surviving ledger row still names is kept",
+    name: "a QRIS image a ledger row names without a complete bank account is kept",
     klass: "B",
     harmfulMove:
       "deleting every object under the payment-instructions prefix of an institution the account " +
       "owned alone, including " +
-      "the QRIS image a finance snapshot quotes. That snapshot is what an institution's payment " +
-      "instructions SAID when a payment was reviewed, and it outlives the account — so the row is " +
-      "left citing an image that is gone, on a ledger DEC-0133 forbids removing to tidy it up",
+      "the QRIS image of a finance snapshot that holds no complete bank account. That snapshot " +
+      "is what the payer was told, and it outlives the account, so the image can be the only " +
+      "record of where the money was to go, on a ledger DEC-0133 forbids removing to tidy it up",
     files: [SERVICE],
     // The subtraction removed rather than its condition inverted: the skip goes whole, so what
     // remains is the delete the skip exists to prevent. The marker is the loop with the guard no
@@ -419,9 +419,8 @@ export const probes = [
         SERVICE,
         [
           "      for (const object of objects) {",
-          "        // A key a surviving row still points at is not this action's to delete. The ledger is",
-          "        // append-only (DEC-0133), so the row outlives the account and would be left quoting an",
-          "        // image that is gone.",
+          "        // A retained image can be the only record of where a payer was told to pay. The ledger row",
+          "        // that names it is append-only (DEC-0133), so it outlives the account.",
           "        if (retainedKeys.has(object.key)) {",
           "          continue;",
           "        }",

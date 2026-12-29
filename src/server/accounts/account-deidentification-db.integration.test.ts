@@ -3635,25 +3635,37 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
   });
 
   describe("a payment instruction a finance snapshot still quotes", () => {
-    it("keeps the QRIS object the snapshot names, and removes the one it does not", async () => {
-      await inRollback(async (tx) => {
-        const f = await buildFixture(tx);
-        const referencedKey = `payment-instructions/${f.institution}/qris.png`;
-        const orphanKey = `payment-instructions/${f.institution}/old-qris.png`;
+    type SnapshotInstructions = Omit<
+      typeof financePaymentInstructionSnapshots.$inferInsert,
+      "id" | "paymentId" | "capturedAt"
+    >;
 
-        r2.objects.push(orphanKey);
+    const COMPLETE_BANK_ACCOUNT = {
+      bankName: "Bank Contoh",
+      accountNumber: "1234567890",
+      accountHolderName: "Rina Fixture",
+    };
 
-        const [rule] = await tx
-          .insert(financeFeeRules)
-          .values({
-            institutionId: f.institution,
-            currency: "IDR",
-            basisPoints: 0,
-            flatAmount: 0,
-            effectiveFrom: new Date("2020-01-01T00:00:00Z"),
-          })
-          .returning({ id: financeFeeRules.id });
+    const fixtureQrisKey = (f: Fixture): string => `payment-instructions/${f.institution}/qris.png`;
 
+    // One payment to the fixture's institution for each entry, each with its own snapshot.
+    const plantSnapshottedPayments = async (
+      tx: Tx,
+      f: Fixture,
+      snapshots: SnapshotInstructions[],
+    ): Promise<void> => {
+      const [rule] = await tx
+        .insert(financeFeeRules)
+        .values({
+          institutionId: f.institution,
+          currency: "IDR",
+          basisPoints: 0,
+          flatAmount: 0,
+          effectiveFrom: new Date("2020-01-01T00:00:00Z"),
+        })
+        .returning({ id: financeFeeRules.id });
+
+      for (const snapshot of snapshots) {
         const [payment] = await tx
           .insert(financePayments)
           .values({
@@ -3672,17 +3684,48 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           })
           .returning({ id: financePayments.id });
 
-        // The snapshot names the SAME key the fixture already put in the bucket, so the object is
-        // both inside the prefix this run lists and quoted by a row that outlives the account.
-        await tx.insert(financePaymentInstructionSnapshots).values({
-          paymentId: payment!.id,
-          qrisR2Key: referencedKey,
-        });
+        await tx
+          .insert(financePaymentInstructionSnapshots)
+          .values({ paymentId: payment!.id, ...snapshot });
+      }
+    };
 
-        const result = await run(tx, f.operator, f.target, {
-          confirmUsername: f.targetUsername,
-          reason: "permintaan pemilik",
-        });
+    const deleteFixtureTarget = (tx: Tx, f: Fixture) =>
+      run(tx, f.operator, f.target, {
+        confirmUsername: f.targetUsername,
+        reason: "permintaan pemilik",
+      });
+
+    const readSnapshotsNaming = (tx: Tx, qrisKey: string) =>
+      tx
+        .select()
+        .from(financePaymentInstructionSnapshots)
+        .where(eq(financePaymentInstructionSnapshots.qrisR2Key, qrisKey));
+
+    const expectQrisObjectKept = (f: Fixture, objectsBefore: string[]): void => {
+      const qrisKey = fixtureQrisKey(f);
+      const deleted = expectedDeletedKeys(f).filter((key) => key !== qrisKey);
+      const left = objectsBefore.filter((key) => !deleted.includes(key));
+
+      expect([...r2.deleted].sort()).toEqual([...deleted].sort());
+      expect([...r2.objects].sort()).toEqual([...left].sort());
+      expect(r2.objects).toContain(qrisKey);
+    };
+
+    it("keeps the QRIS object the snapshot names, and removes the one it does not", async () => {
+      await inRollback(async (tx) => {
+        const f = await buildFixture(tx);
+        const referencedKey = fixtureQrisKey(f);
+        const orphanKey = `payment-instructions/${f.institution}/old-qris.png`;
+
+        r2.objects.push(orphanKey);
+
+        // The snapshot names the SAME key the fixture already put in the bucket, so the object is
+        // both inside the prefix this run lists and quoted by a row that outlives the account. The
+        // row holds no bank account.
+        await plantSnapshottedPayments(tx, f, [{ qrisR2Key: referencedKey }]);
+
+        const result = await deleteFixtureTarget(tx, f);
 
         expect(r2.deleted).not.toContain(referencedKey);
         expect(r2.objects).toContain(referencedKey);
@@ -3696,6 +3739,62 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
 
         expect([...r2.deleted].sort()).toEqual([...expected].sort());
         expect(result.objectsDeleted).toBe(expected.length);
+      });
+    });
+
+    it("removes the QRIS object when the snapshot also holds a complete bank account", async () => {
+      await inRollback(async (tx) => {
+        const f = await buildFixture(tx);
+        const qrisKey = fixtureQrisKey(f);
+        await plantSnapshottedPayments(tx, f, [{ qrisR2Key: qrisKey, ...COMPLETE_BANK_ACCOUNT }]);
+        const snapshotsBefore = await readSnapshotsNaming(tx, qrisKey);
+        const objectsBefore = [...r2.objects];
+
+        await deleteFixtureTarget(tx, f);
+
+        const deleted = expectedDeletedKeys(f);
+        const left = objectsBefore.filter((key) => !deleted.includes(key));
+        expect([...r2.deleted].sort()).toEqual([...deleted].sort());
+        expect([...r2.objects].sort()).toEqual([...left].sort());
+        expect(r2.objects).not.toContain(qrisKey);
+        expect(snapshotsBefore).toEqual([
+          expect.objectContaining({ qrisR2Key: qrisKey, ...COMPLETE_BANK_ACCOUNT }),
+        ]);
+        expect(await readSnapshotsNaming(tx, qrisKey)).toEqual(snapshotsBefore);
+      });
+    });
+
+    it.each([
+      ["bank name", { bankName: null }],
+      ["account number", { accountNumber: null }],
+      ["account holder", { accountHolderName: null }],
+    ])("keeps the QRIS object when the snapshot lacks the %s", async (_, missingValue) => {
+      await inRollback(async (tx) => {
+        const f = await buildFixture(tx);
+        await plantSnapshottedPayments(tx, f, [
+          { qrisR2Key: fixtureQrisKey(f), ...COMPLETE_BANK_ACCOUNT, ...missingValue },
+        ]);
+        const objectsBefore = [...r2.objects];
+
+        await deleteFixtureTarget(tx, f);
+
+        expectQrisObjectKept(f, objectsBefore);
+      });
+    });
+
+    it("keeps the QRIS object when one of two snapshots holds no bank account", async () => {
+      await inRollback(async (tx) => {
+        const f = await buildFixture(tx);
+        const qrisKey = fixtureQrisKey(f);
+        await plantSnapshottedPayments(tx, f, [
+          { qrisR2Key: qrisKey, ...COMPLETE_BANK_ACCOUNT },
+          { qrisR2Key: qrisKey },
+        ]);
+        const objectsBefore = [...r2.objects];
+
+        await deleteFixtureTarget(tx, f);
+
+        expectQrisObjectKept(f, objectsBefore);
       });
     });
   });

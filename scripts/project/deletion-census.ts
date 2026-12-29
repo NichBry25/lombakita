@@ -2152,8 +2152,9 @@ export const R2_PREFIXES: readonly R2Prefix[] = Object.freeze([
       "the by-hand deletion never reaches it, because it refuses a last owner at its " +
       "preflight-owners step; the in-app account deletion removes it for a workspace the account " +
       "owns alone (account-deidentification-service.ts, the loop over soleOwnedInstitutionIds), " +
-      "except the QRIS keys a finance payment instruction snapshot quotes " +
-      "(findReferencedPaymentInstructionKeys), which are kept",
+      "except the QRIS keys named by a finance payment instruction snapshot that lacks the bank " +
+      "name, the account number or the account holder name " +
+      "(findQrisKeysOfSnapshotsWithoutCompleteBankAccount), which are kept",
     reason:
       "QRIS images; institution-scoped, so the by-hand deletion, which refuses a last owner, " +
       "never reaches them",
