@@ -2,54 +2,20 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/instagram-worker/instagram-organiser-website");
 
-import { registrableDomainOf } from "@/server/host-trust/email-domain";
-import { isPromoLink, isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
+import {
+  isFreeOrThrowawayEmailDomain,
+  registrableDomainOf,
+} from "@/server/host-trust/email-domain";
+import { hostOfLink, isPromoSite } from "@/server/instagram-worker/instagram-promo-site";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
-import { endingOfNameAlone, printedLinksOf } from "@/server/reposts/repost-printed-links";
-import { withWebScheme } from "@/server/reposts/repost-reading-proposal";
+import { mayBeAccountName, printedLinksOf } from "@/server/reposts/repost-printed-links";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
 export type OrganiserWebsite = { website: string | null; note: string | null };
 
 const severalWebsitesNote = (hosts: readonly string[]): string =>
   `Ada lebih dari satu situs di postingan, tidak ada yang diisi: ${hosts.join(", ")}`;
-
-// The host in lower case without a leading www, or null when the link is no web address.
-const hostOfLink = (link: string): string | null => {
-  try {
-    const { hostname } = new URL(withWebScheme(link));
-    return hostname.replace(/^www\./, "").replace(/\.$/, "");
-  } catch {
-    return null;
-  }
-};
-
-// A link of a promo account, or on a host that carries the name of one in any label.
-const isPromoSite = (link: string): boolean => {
-  if (isPromoLink(link)) return true;
-  const host = hostOfLink(link);
-  return host !== null && host.split(".").some(isPromoName);
-};
-
-// Account names on Instagram often end like a domain, as in "quartal.id".
-const SITE_ENDINGS_OF_A_NAME_ALONE = new Set([
-  "com",
-  "org",
-  "net",
-  "ac.id",
-  "sch.id",
-  "or.id",
-  "co.id",
-  "go.id",
-  "web.id",
-  "my.id",
-]);
-
-const mayBeAccountName = (printedLink: string): boolean => {
-  const ending = endingOfNameAlone(printedLink);
-  return ending !== null && !SITE_ENDINGS_OF_A_NAME_ALONE.has(ending);
-};
 
 const linksOfPost = (input: RepostInput, caption: string): string[] => {
   const captionLinks = printedLinksOf(caption).filter((link) => !mayBeAccountName(link));
@@ -69,7 +35,7 @@ const linksOfPost = (input: RepostInput, caption: string): string[] => {
 // The host of a link that may be the organiser's own site, or null.
 const candidateHostOf = (link: string): string | null => {
   const host = hostOfLink(link);
-  if (host === null || isSharedHost(host)) return null;
+  if (host === null || isSharedHost(host) || isFreeOrThrowawayEmailDomain(host)) return null;
   if (isPersonLink(link) || isPromoSite(link)) return null;
   return host;
 };

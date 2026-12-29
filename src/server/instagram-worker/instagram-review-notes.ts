@@ -100,8 +100,11 @@ export const contradictionNotesOf = (cabang: RepostCabangInput): string[] => {
   return notes;
 };
 
+// A character of the class Cf is not seen and can turn the reading order of a link around.
+const withoutInvisibleCharacters = (note: string): string => note.replace(/\p{Cf}/gu, "");
+
 export const captionNotInDraftNote = (parts: readonly string[]): string =>
-  `Ada di caption, tidak ada di draf: ${parts.join(", ")}`;
+  withoutInvisibleCharacters(`Ada di caption, tidak ada di draf: ${parts.join(", ")}`);
 
 export const namedCabangNote = (name: string, note: string): string => `${name}: ${note}`;
 
@@ -131,5 +134,5 @@ export const buildWorkerReviewNotes = (
   }
   notes.push(...leftOutCabang.map(removedLinkCabangNote));
   notes.push(...readerNotes);
-  return { checks, notes };
+  return { checks, notes: notes.map(withoutInvisibleCharacters) };
 };

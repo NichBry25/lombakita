@@ -159,6 +159,19 @@ describe("contradictionNotesOf", () => {
   });
 });
 
+describe("invisible formatting characters", () => {
+  it("are taken out of the notes", () => {
+    const link = "https://lomba.example/\u202Egnp.exe";
+
+    const built = buildWorkerReviewNotes({ categories: [cabang()] }, [], 0, [], [link]);
+
+    expect(built.notes).toEqual(["https://lomba.example/gnp.exe"]);
+    expect(captionNotInDraftNote([link])).toBe(
+      "Ada di caption, tidak ada di draf: https://lomba.example/gnp.exe",
+    );
+  });
+});
+
 describe("captionNotInDraftNote", () => {
   it("lists the parts of the caption", () => {
     expect(captionNotInDraftNote(["bit.ly/abc", "25K"])).toBe(

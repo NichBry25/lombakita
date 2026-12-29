@@ -103,6 +103,44 @@ it("reads each value of a list that has commas and no spaces", () => {
   expect(read("HTM 1,500,000")).toEqual([]);
 });
 
+it.each(["https://wa.me/6281234567890", "https://api.whatsapp.com/send?phone=6281234567890"])(
+  "a WhatsApp address and the number in it are one value: %s",
+  (chat) => {
+    const contact = { name: "Panitia Uji", phone: "6281234567890", roleLabel: null };
+    const holdsNumber = { ...inputOf(), contacts: [contact] };
+    const holdsChat = inputOf({ registrationUrl: chat });
+
+    expect(captionPartsNotInDraft(chat, holdsNumber, [])).toEqual([]);
+    expect(captionPartsNotInDraft("WA 0812-3456-7890", holdsChat, [])).toEqual([]);
+    expect(captionPartsNotInDraft(chat, inputOf(), [])).toEqual([chat]);
+  },
+);
+
+it("a name alone that ends like an account name is not named", () => {
+  const caption = "Instagram: quartal.id, situs: ou-festival.com";
+
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(["ou-festival.com"]);
+});
+
+it.each(["Rp50-75k", "Rp 50 - 75 ribu"])(
+  "the first half of a range is read with the scale behind the second: %s",
+  (caption) => {
+    const feeWaves = [
+      { amount: 50_000, endsOn: null },
+      { amount: 75_000, endsOn: null },
+    ];
+    const input = inputOf({ feeState: "stated", feeWaves });
+
+    expect(captionPartsNotInDraft(caption, input, [])).toEqual([]);
+  },
+);
+
+it("a whole amount before a smaller number keeps its value", () => {
+  const caption = "Rp 100.000 - 150 ribu";
+
+  expect(captionPartsNotInDraft(caption, priced(100_000), [])).toEqual(["150 ribu"]);
+});
+
 it("names the parts in the order of the caption, each once", () => {
   const caption =
     "Rp 1,5 juta\nWA 081234567890 @panitia #lomba2026\nbit.ly/abc dan 081234567890, 20.12.2026";

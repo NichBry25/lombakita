@@ -155,6 +155,6 @@ export const withQrGuidebook = async (
   const { links, isTimeOver } = await readQrLinks();
   if (links.length > 1 || isTimeOver) return { ...unchanged, notes: links.map(qrAddressNote) };
   const [link] = links;
-  if (link === undefined || guidebookChecks.length > 1 || isPersonLink(link)) return unchanged;
+  if (link === undefined || isPersonLink(link)) return unchanged;
   return withCodeLinkListed(unchanged, link);
 };

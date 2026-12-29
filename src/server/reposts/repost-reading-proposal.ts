@@ -14,7 +14,11 @@ import {
   withoutLinksAndPhoneNumbers,
 } from "@/lib/reposts/repost-prize-text";
 import { CompetitionError } from "@/server/competitions/competition-core";
-import { registrableDomainOf } from "@/server/host-trust/email-domain";
+import {
+  isFreeOrThrowawayEmailDomain,
+  registrableDomainOf,
+} from "@/server/host-trust/email-domain";
+import { isPromoSite } from "@/server/instagram-worker/instagram-promo-site";
 import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
   readCategories,
@@ -124,13 +128,29 @@ export const completeDate = (parts: unknown, yearReference: CalendarMonth): stri
   return isCalendarDate(date) ? date : null;
 };
 
-// An opening date without a printed year that falls after the close belongs to the year before.
-const registrationStartOf = (cabang: JsonObject, yearReference: CalendarMonth): string | null => {
-  const openingDate = completeDate(cabang.registration_open, yearReference);
-  const closeDate = completeDate(cabang.registration_close, yearReference);
-  if (openingDate === null || closeDate === null || openingDate <= closeDate) return openingDate;
-  if (printedYearOf(cabang.registration_open) !== null) return openingDate;
+/**
+ * An opening date without a printed year that falls after the close belongs to the year before. A
+ * date with a printed year, and any date without a close, stays.
+ */
+export const openingDateForClose = (
+  openingDate: string,
+  openingParts: unknown,
+  closeDate: string | null,
+): string => {
+  if (closeDate === null || openingDate <= closeDate) return openingDate;
+  if (printedYearOf(openingParts) !== null) return openingDate;
   return sameDayYearsLater(openingDate, -1) ?? openingDate;
+};
+
+/** The completed opening date of a cabang of the answer, judged against its own close. */
+export const registrationStartOf = (
+  cabang: JsonObject,
+  yearReference: CalendarMonth,
+): string | null => {
+  const openingDate = completeDate(cabang.registration_open, yearReference);
+  if (openingDate === null) return null;
+  const closeDate = completeDate(cabang.registration_close, yearReference);
+  return openingDateForClose(openingDate, cabang.registration_open, closeDate);
 };
 
 const feeWaveBody = (raw: JsonObject, yearReference: CalendarMonth): JsonObject | null => {
@@ -376,23 +396,32 @@ const keepAcceptedLombaFields = (body: JsonObject): RepostInput => {
   return accepted;
 };
 
-/** False for an accepted link whose host is no domain somebody can register, as in "https://TBA". */
-export const hasRegistrableDomain = (address: string): boolean => {
-  const { hostname } = new URL(address);
-  return registrableDomainOf(hostname) !== null;
-};
-
-// A shared host does not tell whose the address is, and a person's link names a person, so neither
-// is proposed as the organiser's website. Takes an address the link parse accepted.
+// A shared or public mail host does not tell whose the address is, a person's link names a person
+// and a promo account is no organiser, so none of them is proposed as the organiser's website. A
+// host that is no domain somebody can register, as in "https://TBA", is no website. Takes an
+// address the link parse accepted.
 const isProposableWebsite = (address: string): boolean => {
-  if (!hasRegistrableDomain(address)) return false;
-  const { hostname } = new URL(address);
-  return !isSharedHost(hostname) && !isPersonLink(address);
+  const hostname = new URL(address).hostname.replace(/\.$/, "");
+  if (registrableDomainOf(hostname) === null) return false;
+  if (isSharedHost(hostname) || isFreeOrThrowawayEmailDomain(hostname)) return false;
+  return !isPersonLink(address) && !isPromoSite(address);
 };
 
-const removeUnproposableWebsite = (proposal: RepostProposal): void => {
+const SCHEME_AND_HOST = /^([a-z][a-z0-9+.-]*:\/\/)([^/\\?#]*)/i;
+const PLAIN_HOST_AND_PORT = /^[a-z0-9.-]*(?::\d*)?$/i;
+
+// A host with other letters can look like another one, so it is stored as the URL parser writes it.
+const withPlainHost = (address: string): string => {
+  const [start = "", scheme = "", writtenHost = ""] = SCHEME_AND_HOST.exec(address) ?? [];
+  if (PLAIN_HOST_AND_PORT.test(writtenHost)) return address;
+  return `${scheme}${new URL(address).host}${address.slice(start.length)}`;
+};
+
+const settleProposedWebsite = (proposal: RepostProposal): void => {
   const website = proposal.organizerWebsiteUrl;
-  if (website && !isProposableWebsite(website)) delete proposal.organizerWebsiteUrl;
+  if (!website) return;
+  if (isProposableWebsite(website)) proposal.organizerWebsiteUrl = withPlainHost(website);
+  else delete proposal.organizerWebsiteUrl;
 };
 
 // Every field counts, so two levels or priced categories under one label stay two cabang.
@@ -566,7 +595,7 @@ export const buildProposal = (
   const cabangs = objectsOf(answer.cabang);
 
   const proposal: RepostProposal = keepAcceptedLombaFields(lombaBody(answer));
-  removeUnproposableWebsite(proposal);
+  settleProposedWebsite(proposal);
   const awardingDate = completeDate(answer.awarding_date, yearReference);
   if (awardingDate !== null && isCalendarDate(awardingDate)) proposal.awardingDate = awardingDate;
   const contacts = keepAcceptedContacts(collectContacts(cabangs));

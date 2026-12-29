@@ -101,6 +101,7 @@ import { POST as manualPublishRoute } from "@/app/api/v1/reposts/[competitionId]
 import { POST as manualImageUploadRoute } from "@/app/api/v1/reposts/[competitionId]/image-upload-url/route";
 import { POST as manualAttachImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/route";
 import { POST as staffCreateRoute } from "@/app/api/platform-ops/reposts/route";
+import { PATCH as staffPatchRoute } from "@/app/api/platform-ops/reposts/[competitionId]/route";
 import { POST as staffPublishRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
 import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { POST as staffAttachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
@@ -2302,6 +2303,35 @@ describeDb("one page of one list of the claim queue (real database)", () => {
 
       const planted = [olderWithout, oldWithout, newerMatch];
       expect(idsAmong(page.claims, planted)).toEqual([newerMatch, olderWithout, oldWithout]);
+    });
+  });
+
+  it("a match with a website the repost no longer has stands by age", async () => {
+    await inRollback(async (tx) => {
+      const olderWithout = await fileWaitingClaimSentOnDay(tx, "satu", "staff_check", 1);
+      const competitionId = await createReaderRepost(tx);
+      const stale = await fileWaitingMove(tx, competitionId, "dua", "organization_email");
+      await setClaimSentOnDay(tx, stale.claimId, 2);
+      const editor = await seedStaff(tx, "penyunting");
+      actAs(editor, "platform_ops");
+      const websiteEdit = await reply(
+        await staffPatchRoute(
+          jsonRequest("PATCH", { organizerWebsiteUrl: "https://situs.example/baru" }),
+          paramsOf(competitionId),
+        ),
+      );
+      expect(websiteEdit.status).toBe(200);
+      const newerMatch = await fileWaitingClaimSentOnDay(tx, "tiga", "organization_email", 3);
+      const staff = await seedStaff(tx);
+
+      const page = await listClaimQueueSection(staff.id, "pending", 1, tx, 100);
+
+      const planted = [olderWithout, stale.claimId, newerMatch];
+      expect(idsAmong(page.claims, planted)).toEqual([newerMatch, olderWithout, stale.claimId]);
+      const staleClaim = page.claims.find((claim) => claim.id === stale.claimId);
+      expect(staleClaim?.staffCheck).toBe(
+        "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing atau di dokumen klaim.",
+      );
     });
   });
 

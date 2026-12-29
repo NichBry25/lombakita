@@ -250,7 +250,9 @@ it("a website the save refuses is named, and one that is only not proposed is no
   expect(textsOfKind(refused, "refused_lomba_field")).toEqual([
     "Situs penyelenggara: bukan tautan",
   ]);
-  expect(textsOfKind(notProposed, "refused_lomba_field")).toEqual([]);
+  expect(textsOfKind(notProposed, "refused_lomba_field")).toEqual([
+    "Situs penyelenggara: linktr.ee/himadkv",
+  ]);
 });
 
 it("a website that is no web address is told", () => {
@@ -280,4 +282,106 @@ it("a refused name, a lost contact and a refused guidebook are named", () => {
     { kind: "contact_left_out", text: "Panitia Uji 12345", cabangPosition: null },
     { kind: "guidebook_left_out", text: "Panduan | file 1", cabangPosition: null },
   ]);
+});
+
+describe("a website the reader leaves out", () => {
+  const websiteNotesOf = (organizerWebsite: string, overrides: Overrides = {}): string[] => {
+    const entries = leftOutOf([cabang(overrides)], { organizer_website: organizerWebsite });
+    return textsOfKind(entries, "refused_lomba_field");
+  };
+
+  it.each(["himadkv.blogspot.com", "linktr.ee/himadkv", "https://wa.me/6281234567890"])(
+    "is told: %s",
+    (website) => {
+      expect(websiteNotesOf(website)).toEqual([`Situs penyelenggara: ${website}`]);
+    },
+  );
+
+  it("is not told when the registration link holds the same address", () => {
+    const registered = { registration_link: "https://linktr.ee/himadkv/" };
+
+    expect(websiteNotesOf("linktr.ee/himadkv", registered)).toEqual([]);
+  });
+
+  it.each(["infolomba", "linktr.ee/infolomba", "https://daftar.infolomba.com"])(
+    "is not told for a promo account: %s",
+    (website) => {
+      expect(websiteNotesOf(website)).toEqual([]);
+    },
+  );
+});
+
+it("a merged cabang names its opening date, moved before its close", () => {
+  const close = parts(2, 1, 0);
+
+  const entries = leftOutOf([
+    cabang({ registration_open: parts(1, 12, 0), registration_close: close }),
+    cabang({ registration_open: parts(2, 11, 0), registration_close: close }),
+  ]);
+
+  expect(textsOfKind(entries, "merged_cabang")).toEqual([
+    "Poster (Pendaftaran dibuka: 2 November 2026)",
+  ]);
+});
+
+it("a merged cabang names its text, its ways and its smallest team size", () => {
+  // Individu/Tim holds 1 as its smallest size, so two printed sizes give one key.
+  const either = { mode: "both", team_max: 5 };
+
+  const entries = leftOutOf([
+    cabang({
+      ...either,
+      team_min: 2,
+      registration_instructions: "Isi formulir.",
+      registration_ways: "printed_link",
+    }),
+    cabang({
+      ...either,
+      team_min: 3,
+      registration_instructions: "Kirim pesan.",
+      registration_ways: "whatsapp 081234567890",
+    }),
+  ]);
+
+  expect(textsOfKind(entries, "merged_cabang")).toEqual([
+    "Poster (Cara/ketentuan mendaftar: Kirim pesan.; Cara/ketentuan mendaftar: whatsapp 081234567890; Anggota tim minimum: 3)",
+  ]);
+});
+
+it("team sizes above 1 of an Individu cabang are told", () => {
+  const sized = leftOutOf([cabang({ mode: "individual", team_min: 3, team_max: 5 })]);
+  const alone = leftOutOf([cabang({ mode: "individual", team_min: 1, team_max: 1 })]);
+
+  expect(textsOfKind(sized, "refused_field")).toEqual([
+    "Anggota tim minimum: 3",
+    "Anggota tim maksimum: 5",
+  ]);
+  expect(alone).toEqual([]);
+});
+
+it("an awarding date that is no calendar date is named", () => {
+  const entries = leftOutOf([cabang()], { awarding_date: parts(31, 11, 0) });
+
+  expect(entries).toEqual([
+    { kind: "no_real_date", text: "Penganugerahan: 31/11", cabangPosition: null },
+  ]);
+});
+
+it.each([
+  ["per_person", "per orang"],
+  ["per_team", "per tim"],
+])("prices that are left out name the basis %s", (basis, words) => {
+  const entries = leftOutOf([cabang({ ...feeOf(69_000, 79_000), fee_basis: basis })]);
+
+  expect(textsOfKind(entries, "refused_field")).toContain(
+    `Gelombang biaya: Rp 69.000, Rp 79.000 ${words}`,
+  );
+});
+
+it("a cabang title the save refuses is named", () => {
+  const title = "J".repeat(201);
+
+  const entries = leftOutOf([cabang({ competition_title: title })]);
+
+  expect(textsOfKind(entries, "refused_field")).toEqual([`Nama cabang: ${title}`]);
 });

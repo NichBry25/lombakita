@@ -29,6 +29,7 @@ import {
   type ApprovalChecks,
   type ClaimApprovalOutcome,
 } from "@/server/reposts/repost-claim-approval";
+import { organizationEmailMatch } from "@/server/reposts/repost-claim-proof";
 import { canStillUndoClaimTakedown } from "@/server/reposts/repost-claim-undo";
 import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
@@ -158,8 +159,8 @@ export type ClaimQueueItem = {
   manualRepostMark: string | null;
   // When one of the source facts of the repost last changed after its first publish, or null.
   sourceChangedAfterPublishAt: Date | null;
-  // What staff confirm for this method. Null for organization_email on a repost the reader did not
-  // make, which shows the matched domain.
+  // What staff confirm for this method. Null for organization_email whose domain matches the website
+  // of a repost the reader did not make, which shows the matched domain.
   staffCheck: string | null;
   // Only for a disputed claim: the claim that was approved first.
   approvedClaim: {
@@ -851,15 +852,18 @@ const readSourceChangeTimesAfterPublish = async (
   return new Map(rows.map((row) => [row.competitionId, row.changedAt]));
 };
 
-const staffCheckLineOf = (
-  method: ClaimMethod,
-  repostOrigin: RepostRow["repostOrigin"],
-): string | null => {
-  if (method === "instagram_bio") return STAFF_CHECK_LINES.instagramBio;
-  if (method === "organization_email") {
-    return repostOrigin === "instagram_worker" ? STAFF_CHECK_LINES.websiteFromReader : null;
-  }
-  return STAFF_CHECK_LINES.contactThroughOwnChannel;
+// True while the domain a claim by organisation email was filed with still matches the website the
+// repost holds.
+const holdsMatchingEmail = ({ method, proofValue, organizerWebsiteUrl }: OpenClaimRow): boolean => {
+  if (method !== "organization_email") return false;
+  if (proofValue === null || organizerWebsiteUrl === null) return false;
+  return organizationEmailMatch(proofValue, organizerWebsiteUrl) !== null;
+};
+
+const staffCheckLineOf = (row: OpenClaimRow): string | null => {
+  if (row.method === "instagram_bio") return STAFF_CHECK_LINES.instagramBio;
+  if (!holdsMatchingEmail(row)) return STAFF_CHECK_LINES.contactThroughOwnChannel;
+  return row.repostOrigin === "instagram_worker" ? STAFF_CHECK_LINES.websiteFromReader : null;
 };
 
 const toClaimQueueItem = async (
@@ -896,7 +900,7 @@ const toClaimQueueItem = async (
     },
     manualRepostMark: row.channel === "manual_repost" ? MANUAL_REPOST_MARK : null,
     sourceChangedAfterPublishAt: sourceChangeTimes.get(row.competitionId) ?? null,
-    staffCheck: staffCheckLineOf(row.method, row.repostOrigin),
+    staffCheck: staffCheckLineOf(row),
     approvedClaim: isDisputed ? (approvedClaims.get(row.competitionId) ?? null) : null,
     overturnContent: isDisputed ? await loadRepostContent(tx, row.competitionId) : null,
   };
@@ -907,11 +911,10 @@ export type ClaimQueueSection = "pending" | "disputed";
 export const isClaimQueueSection = (value: unknown): value is ClaimQueueSection =>
   value === "pending" || value === "disputed";
 
-// A claim by organisation email is stored only when the email matched the website of the repost.
 // Each group keeps the order it came in.
 const withMatchedEmailClaimsFirst = (rows: readonly OpenClaimRow[]): OpenClaimRow[] => {
-  const matched = rows.filter((row) => row.method === "organization_email");
-  const others = rows.filter((row) => row.method !== "organization_email");
+  const matched = rows.filter(holdsMatchingEmail);
+  const others = rows.filter((row) => !holdsMatchingEmail(row));
   return [...matched, ...others];
 };
 

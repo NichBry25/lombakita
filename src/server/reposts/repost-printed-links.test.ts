@@ -42,6 +42,12 @@ describe("printedLinksOf", () => {
     expect(printedLinksOf("info@himadkv.ac.id @lombakita.app #lomba.id")).toEqual([]);
   });
 
+  it("takes no address with a user name part before its host", () => {
+    const text = "https://instagram.com@evil.com/p/x dan https://google.com@evil.com/x";
+
+    expect(printedLinksOf(text)).toEqual([]);
+  });
+
   it("gives each address once, in the order of the text", () => {
     const text = "(https://lomba.example/a?b=1) www.contoh.id, lalu https://lomba.example/a?b=1";
 

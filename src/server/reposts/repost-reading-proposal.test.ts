@@ -751,6 +751,42 @@ describe("the own values of a cabang", () => {
     expect(descriptions[1]).toBe("b".repeat(300));
   });
 
+  const websiteOf = (organizerWebsite: string): string | null | undefined =>
+    buildProposal(answer({ organizer_website: organizerWebsite }), TODAY).organizerWebsiteUrl;
+
+  it.each(["infolomba.com", "www.infolomba.id", "https://daftar.infolomba.com"])(
+    "takes no site of a promo account as the website: %s",
+    (website) => {
+      expect(websiteOf(website)).toBeUndefined();
+    },
+  );
+
+  it("takes a site whose name only starts like a promo account", () => {
+    expect(websiteOf("infolombaku.com")).toBe("https://infolombaku.com");
+  });
+
+  it.each([
+    "heyzine.com/flip-book/abc.html",
+    "kampus-my.sharepoint.com/panduan",
+    "forms.cloud.microsoft/r/abc",
+    "gmail.com",
+    "panitia (at) gmail.com",
+    "panitia @ gmail.com",
+    "https://google.com@evil.com/x",
+  ])("takes no shared, mail or misleading address as the website: %s", (website) => {
+    expect(websiteOf(website)).toBeUndefined();
+  });
+
+  it("stores a host with other letters as the URL parser writes it", () => {
+    // The fourth letter of the host is the Cyrillic small a.
+    const written = "https://himp\u0430ss.com/Lomba";
+
+    const stored = websiteOf(written);
+
+    expect(stored).toBe(`https://${new URL(written).host}/Lomba`);
+    expect(stored).toMatch(/^https:\/\/xn--/);
+  });
+
   it("a cabang whose event ends before it starts loses the end and keeps the rest", () => {
     const proposal = buildProposal(
       answer({}, [

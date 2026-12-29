@@ -13,6 +13,7 @@ const ADDRESS_PATTERN = new RegExp(
   "giu",
 );
 const STARTS_AS_AN_ADDRESS = /^(?:https?:\/\/|www\.)/i;
+const HAS_SCHEME = /^https?:\/\//i;
 const END_MARKS = /[.,;:!?…]+$/u;
 const PATH_WITH_A_PART = /^\/./;
 // Without a path, a shorter name is read as part of an academic title, as in "M.Si".
@@ -42,14 +43,48 @@ const isBareAddress = (address: string): boolean => {
   return hasPath || nameLength >= MIN_NAME_LENGTH_WITHOUT_A_PATH;
 };
 
-/**
- * The public ending of an address printed as a name alone, without http, https, www or a path.
- * Null for any other address.
- */
-export const endingOfNameAlone = (address: string): string | null => {
+// The public ending of an address printed as a name alone, without http, https, www or a path.
+// Null for any other address.
+const endingOfNameAlone = (address: string): string | null => {
   if (STARTS_AS_AN_ADDRESS.test(address)) return null;
   const { host, hasPath } = hostAndPathOf(address);
   return hasPath ? null : parse(host).publicSuffix;
+};
+
+// Account names on Instagram often end like a domain, as in "quartal.id".
+const SITE_ENDINGS_OF_A_NAME_ALONE = new Set([
+  "com",
+  "org",
+  "net",
+  "ac.id",
+  "sch.id",
+  "or.id",
+  "co.id",
+  "go.id",
+  "web.id",
+  "my.id",
+]);
+
+/** True for an address printed as a name alone whose ending is that of many account names. */
+export const mayBeAccountName = (address: string): boolean => {
+  const ending = endingOfNameAlone(address);
+  return ending !== null && !SITE_ENDINGS_OF_A_NAME_ALONE.has(ending);
+};
+
+// What stands before an @ in the host part names a user, and a reader takes it for the site.
+const holdsUserNamePart = (address: string): boolean => {
+  const withScheme = HAS_SCHEME.test(address) ? address : `https://${address}`;
+  try {
+    const { username, password } = new URL(withScheme);
+    return username !== "" || password !== "";
+  } catch {
+    return false;
+  }
+};
+
+const isPrintedAddress = (link: string): boolean => {
+  if (holdsUserNamePart(link)) return false;
+  return STARTS_AS_AN_ADDRESS.test(link) || isBareAddress(link);
 };
 
 /** Each web address a text prints, in order, with where it starts. */
@@ -57,7 +92,7 @@ export const printedLinkMatchesOf = (text: string): PrintedLink[] =>
   Array.from(text.matchAll(ADDRESS_PATTERN), (match) => ({
     at: match.index,
     link: match[0].replace(END_MARKS, ""),
-  })).filter(({ link }) => STARTS_AS_AN_ADDRESS.test(link) || isBareAddress(link));
+  })).filter(({ link }) => isPrintedAddress(link));
 
 /** The web addresses a text prints, in order, each once. */
 export const printedLinksOf = (text: string): string[] => [

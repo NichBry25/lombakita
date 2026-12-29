@@ -16,20 +16,21 @@ import {
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { withoutLinksAndPhoneNumbers } from "@/lib/reposts/repost-prize-text";
 import { isPromoLink, isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
-import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
+import { isPromoSite } from "@/server/instagram-worker/instagram-promo-site";
+import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { guidebookIdentityOf } from "@/server/reposts/repost-guidebook-list";
-import { isPersonLink } from "@/server/reposts/repost-person-link";
+import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import {
   buildProposal,
   completeDate,
   cutPrizeText,
-  hasRegistrableDomain,
   objectsOf,
   positiveIntegerOf,
   printedYearOf,
   proposedCabangOf,
+  registrationStartOf,
   repostCabangKeyOf,
   textOf,
   textsOf,
@@ -39,7 +40,6 @@ import {
   type ProposedCabang,
 } from "@/server/reposts/repost-reading-proposal";
 import { cutInstructionsOf } from "@/server/reposts/repost-registration-way";
-import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 import { START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 export type LeftOutKind =
@@ -91,6 +91,11 @@ const FEE_STATE_WORDS: Record<string, string> = {
   stated: REPOST_FORM_WORDS.id.optionLabels.paid,
 };
 
+const FEE_BASIS_TEXTS: Record<string, string> = {
+  per_person: "per orang",
+  per_team: "per tim",
+};
+
 const labelled = (label: string, value: string): string => `${label}: ${value}`;
 
 const longDateOf = (date: string): string =>
@@ -110,9 +115,22 @@ const printedNumbersOf = (parts: unknown): string | null => {
 const isNoRealDate = (parts: unknown, yearReference: CalendarMonth): boolean =>
   printedNumbersOf(parts) !== null && completeDate(parts, yearReference) === null;
 
-const dateTextOf = (parts: unknown, yearReference: CalendarMonth): string | null => {
-  const date = completeDate(parts, yearReference);
-  return date === null ? printedNumbersOf(parts) : longDateOf(date);
+const cabangDateOf = (
+  cabang: JsonObject,
+  { answerKey, field }: CabangDate,
+  yearReference: CalendarMonth,
+): string | null => {
+  if (field === "registrationStartDate") return registrationStartOf(cabang, yearReference);
+  return completeDate(cabang[answerKey], yearReference);
+};
+
+const dateTextOf = (
+  cabang: JsonObject,
+  cabangDate: CabangDate,
+  yearReference: CalendarMonth,
+): string | null => {
+  const date = cabangDateOf(cabang, cabangDate, yearReference);
+  return date === null ? printedNumbersOf(cabang[cabangDate.answerKey]) : longDateOf(date);
 };
 
 const closeTimeTextOf = (cabang: JsonObject): string | null => {
@@ -135,15 +153,16 @@ const isRepeatOfOpeningDay = (
   date === completeDate(cabang.registration_open, yearReference);
 
 const dateEntriesOf = (
-  { answerKey, field }: CabangDate,
+  cabangDate: CabangDate,
   cabang: JsonObject,
   kept: RepostCabangInput,
   yearReference: CalendarMonth,
 ): CabangEntry[] => {
+  const { answerKey, field } = cabangDate;
   if (kept[field]) return [];
   const label = REPOST_CATEGORY_FIELD_LABELS[field];
   const parts = cabang[answerKey];
-  const date = completeDate(parts, yearReference);
+  const date = cabangDateOf(cabang, cabangDate, yearReference);
   const time = field === "registrationEnd" ? closeTimeTextOf(cabang) : null;
   const entries: CabangEntry[] = [];
   if (isNoRealDate(parts, yearReference)) {
@@ -198,14 +217,22 @@ const priceEntriesOf = (
       text: labelled(REPOST_FEE_WAVE_FIELD_LABELS.endsOn, printedNumbersOf(row.until) ?? ""),
     }));
   if (kept.feeWaves.length > 0) return badDates;
-  const value = rows.map((row) => priceRowTextOf(row, yearReference)).join(", ");
+  const prices = rows.map((row) => priceRowTextOf(row, yearReference)).join(", ");
+  const basis = FEE_BASIS_TEXTS[textOf(cabang.fee_basis)] ?? null;
+  const value = joinedOrNull([prices, basis], " ") ?? prices;
   const text = labelled(REPOST_CATEGORY_FIELD_LABELS.feeWaves, value);
   return [...badDates, { kind: "refused_field", text }];
 };
 
-const teamSizeTextOf = (printed: unknown, held: number | null): string | null => {
+// One person is the size an individual cabang has anyway.
+const teamSizeTextOf = (
+  printed: unknown,
+  held: number | null,
+  isIndividual: boolean,
+): string | null => {
   const size = positiveIntegerOf(printed);
-  return size === null || held !== null ? null : String(size);
+  if (size === null || held !== null) return null;
+  return isIndividual && size === 1 ? null : String(size);
 };
 
 const feeStateTextOf = (cabang: JsonObject, kept: RepostCabangInput): string | null => {
@@ -233,13 +260,14 @@ const otherFieldEntriesOf = (cabang: JsonObject, kept: RepostCabangInput): Caban
   );
   const audience = missingOf(cabang.audience, kept.audience).map(audienceLabelOf);
   const values = [
+    { field: "title", value: kept.title ? null : textOf(cabang.competition_title) },
     {
       field: "minTeamSize",
-      value: isIndividual ? null : teamSizeTextOf(cabang.team_min, kept.minTeamSize),
+      value: teamSizeTextOf(cabang.team_min, kept.minTeamSize, isIndividual),
     },
     {
       field: "maxTeamSize",
-      value: isIndividual ? null : teamSizeTextOf(cabang.team_max, kept.maxTeamSize),
+      value: teamSizeTextOf(cabang.team_max, kept.maxTeamSize, isIndividual),
     },
     { field: "feeState", value: feeStateTextOf(cabang, kept) },
     { field: "location", value: kept.location ? null : placeLabelOf(place) },
@@ -332,12 +360,15 @@ type ComparedValue = { label: string; value: string | null };
 // What a cabang of the answer prints in the fields that do not tell two cabang apart.
 const comparedValuesOf = (cabang: JsonObject, yearReference: CalendarMonth): ComparedValue[] => {
   const labels = REPOST_CATEGORY_FIELD_LABELS;
-  const dates = CABANG_DATES.map(({ answerKey, field }) => {
-    const date = dateTextOf(cabang[answerKey], yearReference);
-    const time = field === "registrationEnd" ? closeTimeTextOf(cabang) : null;
-    return { label: labels[field], value: joinedOrNull([date, time], " ") };
+  const dates = CABANG_DATES.map((cabangDate) => {
+    const date = dateTextOf(cabang, cabangDate, yearReference);
+    const time = cabangDate.field === "registrationEnd" ? closeTimeTextOf(cabang) : null;
+    return { label: labels[cabangDate.field], value: joinedOrNull([date, time], " ") };
   });
   const place = textOf(cabang.location_type);
+  const instructions = textOf(cabang.registration_instructions);
+  const ways = textOf(cabang.registration_ways);
+  const smallestTeam = positiveIntegerOf(cabang.team_min);
   const topics = textsOf(cabang.topics).map((topic) => getCompetitionTopicLabel(topic));
   const description = [textOf(cabang.description), textOf(cabang.description_rest)];
   return [
@@ -350,6 +381,10 @@ const comparedValuesOf = (cabang: JsonObject, yearReference: CalendarMonth): Com
     },
     { label: labels.topics, value: joinedOrNull(topics, ", ") },
     { label: labels.description, value: joinedOrNull(description, " ") },
+    { label: labels.registrationInstructions, value: instructions },
+    // The form has no field for the ways, which belong to how a candidate registers.
+    { label: labels.registrationInstructions, value: ways },
+    { label: labels.minTeamSize, value: smallestTeam === null ? null : String(smallestTeam) },
   ];
 };
 
@@ -364,7 +399,7 @@ const mergedTextOf = (
 ): string => {
   const keptValues = comparedValuesOf(kept, yearReference);
   const differing = comparedValuesOf(merged, yearReference).flatMap(({ label, value }, index) => {
-    if (value === null || value === keptValues[index]?.value) return [];
+    if (value === null || value === "" || value === keptValues[index]?.value) return [];
     return [labelled(label, value)];
   });
   return differing.length === 0 ? name : `${name} (${differing.join("; ")})`;
@@ -408,22 +443,39 @@ const lombaEntriesOf = (answer: JsonObject, proposal: RepostInput): LeftOutEntry
     return [{ kind: "refused_lomba_field", text, cabangPosition: null }];
   });
 
-// A shared host and a person's link are addresses, also where they have no registrable domain.
-const isNoWebAddress = (link: string): boolean => {
-  if (hasRegistrableDomain(link)) return false;
-  const { hostname } = new URL(link);
-  return !isSharedHost(hostname) && !isPersonLink(link);
+// True when the address is the registration link or a guidebook link of the proposal.
+const isLinkOfAnotherField = (address: string, proposal: RepostInput): boolean => {
+  const key = repostLinkKey(address);
+  if (key === null) return false;
+  const cabangLinks = (proposal.categories ?? []).flatMap((cabang) => [
+    cabang.registrationUrl,
+    cabang.guidebookUrl,
+  ]);
+  const guidebookLinks = (proposal.guidebooks ?? []).map((guidebook) => guidebook.url);
+  return [...cabangLinks, ...guidebookLinks].some(
+    (link) => typeof link === "string" && repostLinkKey(link) === key,
+  );
 };
 
-// Only a website the save refuses and an answer that is no web address are told here. One the
-// proposal leaves out for its shared host or as a person's link is no refusal.
-const refusedWebsiteEntriesOf = (answer: JsonObject): LeftOutEntry[] => {
+// A website of a promo account is not worth telling, and one another field holds is not lost.
+const leftOutWebsiteEntriesOf = (answer: JsonObject, proposal: RepostInput): LeftOutEntry[] => {
   const value = textOf(answer.organizer_website);
-  if (value === "" || isPromoName(value)) return [];
-  const link = acceptedLinkOf(withWebScheme(value));
-  if (link !== null && !isNoWebAddress(link)) return [];
+  if (value === "" || isPromoName(value) || isPromoSite(value)) return [];
+  if (proposal.organizerWebsiteUrl !== undefined) return [];
+  const address = withWebScheme(value);
+  if (isLinkOfAnotherField(address, proposal)) return [];
   const text = labelled(REPOST_FIELD_LABELS.organizerWebsiteUrl, value);
   return [{ kind: "refused_lomba_field", text, cabangPosition: null }];
+};
+
+const awardingDateEntriesOf = (
+  answer: JsonObject,
+  yearReference: CalendarMonth,
+): LeftOutEntry[] => {
+  const parts = answer.awarding_date;
+  if (!isNoRealDate(parts, yearReference)) return [];
+  const text = labelled(REPOST_FIELD_LABELS.awardingDate, printedNumbersOf(parts) ?? "");
+  return [{ kind: "no_real_date", text, cabangPosition: null }];
 };
 
 // A contact is held by its number, and by its name when the post prints none.
@@ -482,7 +534,8 @@ export const readingLeftOutOf = (answer: unknown, yearReference: CalendarMonth):
   const kept = proposedCabangOf(answerCabang, yearReference);
   return [
     ...lombaEntriesOf(answer, proposal),
-    ...refusedWebsiteEntriesOf(answer),
+    ...leftOutWebsiteEntriesOf(answer, proposal),
+    ...awardingDateEntriesOf(answer, yearReference),
     ...kept.flatMap((cabang, position) => keptCabangEntriesOf(cabang, position, yearReference)),
     ...droppedCabangEntriesOf(answerCabang, kept, yearReference),
     ...contactEntriesOf(answerCabang, proposal),

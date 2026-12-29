@@ -1940,6 +1940,43 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("opens a draft in the year before its close when the sources differ on a date without a year", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            registration_open: DATE_NOT_PRINTED,
+            registration_close: closeOn(2, 1, 0),
+          }),
+        ],
+        readingChecks: ["differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03"],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const [cabang] = await categoryRowsOf(tx, draftId);
+      expect(cabang?.registrationStartAt).toEqual(new Date("2026-11-02T00:00:00+07:00"));
+      expect(cabang?.registrationEndAt?.toISOString()).toBe("2027-01-02T16:59:00.000Z");
+    });
+  });
+
+  it("leaves a shared website out of the draft and names it in the notes", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, "linktr.ee/himadkv");
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(row).notes).toContain(
+        "Tidak masuk ke draf: Situs penyelenggara: linktr.ee/himadkv",
+      );
+    });
+  });
+
   it("puts a poster date on the cabang its line names", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {

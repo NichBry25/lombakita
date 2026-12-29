@@ -7,7 +7,7 @@ import { isPromoLink, isPromoName } from "@/server/instagram-worker/instagram-pr
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
-import { printedLinkMatchesOf } from "@/server/reposts/repost-printed-links";
+import { mayBeAccountName, printedLinkMatchesOf } from "@/server/reposts/repost-printed-links";
 import { withWebScheme } from "@/server/reposts/repost-reading-proposal";
 
 // A link, phone number or amount of a text. Two printings of one value share their identity.
@@ -37,9 +37,17 @@ const TRAILING_SHORT_GROUP = /\D+\d{1,2}$/;
 const DOT_GROUPED = String.raw`\d{1,3}(?:\.\d{3})+(?!\d)(?:,\d{1,2}(?!\d))?`;
 const COMMA_GROUPED = String.raw`\d{1,3}(?:,\d{3})+(?!\d)(?:\.\d{1,2}(?!\d))?`;
 const PLAIN_NUMBER = String.raw`\d+(?:[.,]\d{1,2}(?!\d))?`;
+const CURRENCY = String.raw`(?:rp|idr)\s?[.:]?\s?`;
+const NUMBER = String.raw`(?<number>${DOT_GROUPED}|${COMMA_GROUPED}|${PLAIN_NUMBER})`;
+const SCALE = String.raw`(?<scale>k|rb|ribu|jt|juta)(?![\p{L}\p{N}])`;
 const AMOUNT = new RegExp(
-  String.raw`(?<![\p{L}\p{N}])(?<!\d[.,])(?<currency>(?:rp|idr)\s?[.:]?\s?)?(?<number>${DOT_GROUPED}|${COMMA_GROUPED}|${PLAIN_NUMBER})(?:\s?(?<scale>k|rb|ribu|jt|juta)(?![\p{L}\p{N}]))?`,
+  String.raw`(?<![\p{L}\p{N}])(?<!\d[.,])(?<currency>${CURRENCY})?${NUMBER}(?:\s?${SCALE})?`,
   "giu",
+);
+// What follows the first half of a range whose scale stands behind the second, as in "50-75k".
+const RANGE_END = new RegExp(
+  String.raw`^\s?[-\u2010-\u2015]\s?(?:${CURRENCY})?${NUMBER}\s?${SCALE}`,
+  "iu",
 );
 const WHOLE_DOT_GROUPED = new RegExp(`^${DOT_GROUPED}$`);
 const WHOLE_COMMA_GROUPED = new RegExp(`^${COMMA_GROUPED}$`);
@@ -61,8 +69,30 @@ const blankedAt = (text: string, at: number, length: number): string =>
 const blankedEvery = (text: string, pattern: RegExp): string =>
   text.replace(pattern, (match) => "|".repeat(match.length));
 
-const linkIdentityOf = (link: string): string =>
-  `link:${repostLinkKey(withWebScheme(link)) ?? link}`;
+const phoneIdentityOf = (number: string): string => `phone:${toDialDigits(number)}`;
+
+const writtenWhatsappNumberOf = ({ hostname, pathname, searchParams }: URL): string => {
+  const host = hostname.replace(/^www\./, "");
+  if (host === "wa.me") return pathname.split("/")[1] ?? "";
+  if (host === "api.whatsapp.com") return searchParams.get("phone") ?? "";
+  return "";
+};
+
+// The number a WhatsApp chat address opens, or null for any other address.
+const whatsappNumberOf = (address: string): string | null => {
+  if (repostLinkKey(address) === null) return null;
+  const url = new URL(address);
+  const number = writtenWhatsappNumberOf(url).trim();
+  const digitCount = number.replace(/^\+/, "").length;
+  return /^\+?\d+$/.test(number) && digitCount >= MIN_PHONE_DIGITS ? number : null;
+};
+
+const linkIdentityOf = (link: string): string => {
+  const address = withWebScheme(link);
+  const number = whatsappNumberOf(address);
+  if (number !== null) return phoneIdentityOf(number);
+  return `link:${repostLinkKey(address) ?? link}`;
+};
 
 const amountIdentityOf = (rupiah: number): string => `amount:${rupiah}`;
 
@@ -83,7 +113,7 @@ const withoutTrailingShortGroups = (run: string): string => {
 const phoneNumbersIn = (text: string): PrintedValue[] =>
   Array.from(text.matchAll(PHONE_NUMBER), (match) => {
     const printed = withoutTrailingShortGroups(match[0]);
-    return { at: match.index, printed, identity: `phone:${toDialDigits(printed)}` };
+    return { at: match.index, printed, identity: phoneIdentityOf(printed) };
   });
 
 const numberOf = (printed: string): number => {
@@ -96,10 +126,19 @@ const numberOf = (printed: string): number => {
   return Number(printed.replace(",", "."));
 };
 
+// The scale of the second half of a range, or undefined when the text that follows a number is no
+// end of one. A second half below the first is no range with a shared scale.
+const rangeScaleOf = (number: string, following: string): string | undefined => {
+  const { number: end = "", scale } = RANGE_END.exec(following)?.groups ?? {};
+  return scale !== undefined && numberOf(number) <= numberOf(end) ? scale : undefined;
+};
+
 // A bare number is an amount only with its currency, its short form or dots between thousands.
 const amountsIn = (text: string): PrintedValue[] =>
   Array.from(text.matchAll(AMOUNT)).flatMap((match) => {
-    const { currency, number = "", scale } = match.groups ?? {};
+    const { currency, number = "", scale: ownScale } = match.groups ?? {};
+    const following = text.slice(match.index + match[0].length);
+    const scale = ownScale ?? rangeScaleOf(number, following);
     if (!currency && !scale && !WHOLE_DOT_GROUPED.test(number)) return [];
     const multiplier = SCALE_VALUES[scale?.toLowerCase() ?? ""] ?? 1;
     const rupiah = Math.round(numberOf(number) * multiplier);
@@ -147,8 +186,8 @@ const withoutPromoLines = (caption: string): string =>
     .filter((line) => !isPromoLine(line))
     .join("\n");
 
-const isPromoLinkValue = ({ identity, printed }: PrintedValue): boolean =>
-  identity.startsWith("link:") && isPromoLink(printed);
+const isUnlistedLink = ({ identity, printed }: PrintedValue): boolean =>
+  identity.startsWith("link:") && (isPromoLink(printed) || mayBeAccountName(printed));
 
 /**
  * The links, phone numbers and rupiah amounts of the caption that neither the draft nor a note
@@ -166,7 +205,7 @@ export const captionPartsNotInDraft = (
     (left, right) => left.at - right.at,
   );
   return inCaptionOrder.flatMap((value) => {
-    if (seen.has(value.identity) || isPromoLinkValue(value)) return [];
+    if (seen.has(value.identity) || isUnlistedLink(value)) return [];
     seen.add(value.identity);
     return [value.printed];
   });

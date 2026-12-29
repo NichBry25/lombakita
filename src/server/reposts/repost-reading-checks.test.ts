@@ -749,3 +749,70 @@ describe("withAwardingDateInOrder", () => {
     expect(reading).toEqual(before);
   });
 });
+
+describe("the year of an opening date in a check line", () => {
+  const closing = (title: string, day: number, month: number, year: number) => ({
+    ...posterCabangWithFee,
+    competition_title: title,
+    registration_close: { day, month, year },
+  });
+
+  const openingCandidatesOf = (cabang: unknown[], lines: string[]): (string | undefined)[] => {
+    const answer = { competition_name: "Lomba Contoh", cabang, reading_checks: lines };
+    const { checks } = checkedReadingOfAnswer(answer, ["poster", "caption"], TODAY);
+    const opening = checks.find((check) => check.field === "registration_open");
+    return (opening?.candidates ?? []).map((candidate) => candidate.value);
+  };
+
+  it("an opening date the sources differ on is not after the close", () => {
+    const candidates = openingCandidatesOf(
+      [closing("Cabang A", 2, 1, 0)],
+      ["differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03"],
+    );
+
+    expect(candidates).toEqual(["2026-11-02", "2026-11-03"]);
+  });
+
+  it("keeps a printed year of an opening date", () => {
+    const candidates = openingCandidatesOf(
+      [closing("Cabang A", 2, 1, 0)],
+      ["differ | registration_open | | poster: 2027-11-02 ; caption: 0000-11-03"],
+    );
+
+    expect(candidates).toEqual(["2027-11-02", "2026-11-03"]);
+  });
+
+  it("judges a line of the whole post against the earliest close, and a named one against its own", () => {
+    const cabang = [closing("Cabang A", 2, 1, 2027), closing("Cabang B", 30, 11, 2027)];
+    const values = "poster: 0000-11-02 ; caption: 0000-11-03";
+
+    expect(openingCandidatesOf(cabang, [`differ | registration_open | | ${values}`])).toEqual([
+      "2026-11-02",
+      "2026-11-03",
+    ]);
+    expect(
+      openingCandidatesOf(cabang, [`differ | registration_open | Cabang B | ${values}`]),
+    ).toEqual(["2027-11-02", "2027-11-03"]);
+  });
+
+  it("takes the latest close the sources give where they differ on the close", () => {
+    const candidates = openingCandidatesOf(
+      [closing("Cabang A", 2, 1, 2027)],
+      [
+        "differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03",
+        "differ | registration_close | | poster: 2027-01-02 ; caption: 2027-11-30",
+      ],
+    );
+
+    expect(candidates).toEqual(["2027-11-02", "2027-11-03"]);
+  });
+
+  it("moves nothing without a close", () => {
+    const candidates = openingCandidatesOf(
+      [{ ...posterCabangWithFee, registration_close: NOT_PRINTED }],
+      ["differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03"],
+    );
+
+    expect(candidates).toEqual(["2027-11-02", "2027-11-03"]);
+  });
+});

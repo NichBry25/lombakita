@@ -83,6 +83,27 @@ describe("organiserWebsiteOf", () => {
     for (const link of links) expect(organiserWebsiteOf({}, link)).toEqual(NOTHING);
   });
 
+  it("takes no public mail host and no address with a user name part", () => {
+    const captions = [
+      "panitia (at) gmail.com",
+      "panitia @ gmail.com",
+      "https://google.com@evil.com/x",
+    ];
+
+    for (const caption of captions) {
+      expect.soft(organiserWebsiteOf({}, caption), caption).toEqual(NOTHING);
+    }
+  });
+
+  it("gives a host with other letters as the URL parser writes it", () => {
+    // The fourth letter of the host is the Cyrillic small a.
+    const link = "https://himp\u0430ss.com";
+
+    expect(websiteOfCaption("", { categories: [cabangWith({ registrationUrl: link })] })).toBe(
+      `https://${new URL(link).host}`,
+    );
+  });
+
   it("a bare name that ends like an account name is no website", () => {
     const captions = ["Follow quartal.id", "Instagram: efortion.ibm", "Klik: osirisofficial.id"];
 

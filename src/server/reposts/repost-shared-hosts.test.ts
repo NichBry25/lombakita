@@ -19,6 +19,12 @@ describe("isSharedHost", () => {
     expect(isSharedHost("himadkv.blogspot.com")).toBe(true);
   });
 
+  it("is true for a flipbook, a file store and a form host", () => {
+    expect(isSharedHost("heyzine.com")).toBe(true);
+    expect(isSharedHost("kampus-my.sharepoint.com")).toBe(true);
+    expect(isSharedHost("forms.cloud.microsoft")).toBe(true);
+  });
+
   it("is false for a host that only looks like a listed one", () => {
     expect(isSharedHost("mybit.ly.example.com")).toBe(false);
     expect(isSharedHost("habit.ly")).toBe(false);
