@@ -518,6 +518,33 @@ describeDb("the MCP tools against the database", () => {
     });
   });
 
+  it("a hosted competition with an address that cannot be read is still found and read", async () => {
+    await inRollback(async (tx) => {
+      const part = freshLetters();
+      const host = await seedHost(tx);
+      const title = `Olimpiade Alamat ${part}`;
+      const competitionId = await createHostedDraft(tx, host, undefined, null, title);
+      const place = { description: "Website: https://www./ WA 0812-3456-7890" };
+      await updateCompetitionDraft(host.ownerId, competitionId, place, tx);
+      await publishHosted(tx, host, competitionId, [hostedCabang("Esai")]);
+
+      const read = await readToolOf(tx, competitionId);
+      const search = await searchToolFor(tx, competitionId);
+
+      expect(read.isError, read.content[0].text).toBe(false);
+      expect(search.isError, search.content[0].text).toBe(false);
+      const readDescription = read.structuredContent.description.listingText;
+      const searchDescription = search.structuredContent.results[0].description.listingText;
+      for (const description of [readDescription, searchDescription]) {
+        expect(description).toContain("https://www./");
+        expect(description).toContain("[number on the page at url]");
+      }
+      for (const answer of [read, search]) {
+        expect(JSON.stringify(answer)).not.toContain("3456-7890");
+      }
+    });
+  });
+
   it("a draft, a deleted, a taken-down one and one of a suspended institution cannot be read or found", async () => {
     await inRollback(async (tx) => {
       const draftHost = await seedHost(tx);

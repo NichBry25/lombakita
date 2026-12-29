@@ -90,6 +90,13 @@ describe("isPersonLink", () => {
     expect(texts.map(isPersonLink)).toEqual(texts.map(() => false));
   });
 
+  it("an address without a site is neither a person link nor a chat", () => {
+    const addresses = ["https://www./", "www./", "www.//", "https://www.#"];
+
+    expect(addresses.map(isPersonLink)).toEqual(addresses.map(() => false));
+    expect(addresses.map(isWhatsAppChatLink)).toEqual(addresses.map(() => false));
+  });
+
   it("an address of a lomba is no person link", () => {
     const addresses = [
       "https://forms.gle/AbC123",

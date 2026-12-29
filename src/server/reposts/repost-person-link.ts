@@ -30,7 +30,14 @@ const LINK_WRAPPER_HOSTS = new Set(["l.instagram.com", "l.wl.co"]);
 // A stored link key has no scheme, so it is read with one added.
 const parseAddressOrKey = (link: string): URL | null => {
   const key = repostLinkKey(link) ?? repostLinkKey(`https://${link}`);
-  return key === null ? null : new URL(`https://${key}`);
+  if (key === null) return null;
+
+  // The key of "https://www./" names no site, so it cannot be read as an address again.
+  try {
+    return new URL(`https://${key}`);
+  } catch {
+    return null;
+  }
 };
 
 // A part with a broken escape is read as it stands.
