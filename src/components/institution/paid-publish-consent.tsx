@@ -117,7 +117,7 @@ const paidCabangKeyOf = (paidCabang: readonly PaidCabang[]): string =>
     })
     .join("|");
 
-const waveEndText = (wave: PaidCabangWave, language: AppLanguage): string => {
+export const waveEndText = (wave: PaidCabangWave, language: AppLanguage): string => {
   const words = wordsIn(SERVICE_FEE_WORDS, language).publish;
   if (wave.endDate === null) return words.untilRegistrationCloses;
   // A wave ends on a calendar date of Jakarta.

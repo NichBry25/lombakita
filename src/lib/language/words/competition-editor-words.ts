@@ -122,6 +122,8 @@ type CompetitionEditorWords = {
     showMore: string;
     notFilledIn: string;
     editStepName: (stepTitle: string) => string;
+    otherPartsHeading: string;
+    otherPartsLead: string;
   };
   requiredLeftAfterCount: (count: number) => string;
   cannotPublishYet: string;
@@ -291,6 +293,8 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
       showMore: "Lihat selengkapnya",
       notFilledIn: "Belum diisi",
       editStepName: (stepTitle) => `Edit ${stepTitle.toLowerCase()}`,
+      otherPartsHeading: "Bagian lain yang ikut tayang",
+      otherPartsLead: "Buka setiap bagian untuk memeriksa isinya sebelum menerbitkan.",
     },
     requiredLeftAfterCount: () => " isian wajib belum diisi",
     cannotPublishYet: "Belum bisa diterbitkan",
@@ -464,6 +468,8 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
       showMore: "Show more",
       notFilledIn: "Not filled in",
       editStepName: (stepTitle) => `Edit ${stepTitle.toLowerCase()}`,
+      otherPartsHeading: "Other parts that go live too",
+      otherPartsLead: "Open each part to check it before you publish.",
     },
     requiredLeftAfterCount: (count) =>
       count === 1 ? " required field is not filled in" : " required fields are not filled in",

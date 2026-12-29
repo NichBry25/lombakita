@@ -423,7 +423,7 @@ function MainPointPanel({
   );
 }
 
-const cabangDateText = (date: ScheduleCabangDate, language: AppLanguage): string => {
+export const cabangDateText = (date: ScheduleCabangDate, language: AppLanguage): string => {
   const { wibDateTime } = TIMELINE_DATE_FORMATS[language];
   const text = wibDateTime.format(new Date(momentOfCabangDate(date)));
   return spellShortMonth(text, language);

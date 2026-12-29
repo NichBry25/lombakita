@@ -4,7 +4,6 @@ import {
   Fragment,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -43,6 +42,8 @@ import {
   CompetitionImageSection,
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
+import { CabangSummary, SummaryRowList } from "@/components/institution/cabang-summary";
+import type { SummaryRow } from "@/components/institution/cabang-summary-rows";
 import { CompetitionGuidelinesCard } from "@/components/institution/competition-guidelines-card";
 import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
@@ -203,13 +204,8 @@ type FormSnapshot = {
 };
 
 // The cabang of a draft as stored, read for the step 5 summary and the fee consent.
-type StoredCabang = {
-  id: string;
-  title: string;
-  position: number;
+export type StoredCabang = Omit<HostedCategoryResponse, "feeWaves"> & {
   feeWaves: PaidCabangWave[];
-  registrationEnd: HostedCategoryResponse["registrationEnd"];
-  resultAnnouncement: HostedCategoryResponse["resultAnnouncement"];
 };
 
 // The stored cabang as read, with the time the list was last edited.
@@ -512,16 +508,12 @@ const readStoredCabang = async (competitionId: string): Promise<StoredCabangRead
       categories: HostedCategoryResponse[];
     };
     const cabangList = answer.categories.map((cabang) => ({
-      id: cabang.id,
-      title: cabang.title,
-      position: cabang.position,
+      ...cabang,
       feeWaves: cabang.feeWaves.map((wave, position) => ({
         position,
         amount: wave.amount,
         endDate: wave.endsOn,
       })),
-      registrationEnd: cabang.registrationEnd,
-      resultAnnouncement: cabang.resultAnnouncement,
     }));
     return { editedAt: answer.editedAt, cabang: cabangList };
   } catch {
@@ -534,8 +526,6 @@ const COMPETITION_IMAGE_API_BASE_PATH = "/api/v1/competitions";
 
 const SECTION_STEPS = [1, 2, 3, 4] as const;
 type SectionStep = (typeof SECTION_STEPS)[number];
-
-type SummaryRow = { term: string; value: string; isLongText?: boolean };
 
 const CONTACT_MISSING_BLOCKER = "competition_organizer_contact_missing";
 const contactSummaryOf = (contact: CompetitionContactView): string =>
@@ -652,70 +642,21 @@ const SUMMARY_ROWS_BY_STEP: Record<
   4: (values, _cabangTitles, language) => getCancellationRows(values, language),
 };
 
-const ClampedSummaryText = ({ text }: { text: string }) => {
-  const textId = useId();
-  const textRef = useRef<HTMLDivElement>(null);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [isOverflowing, setIsOverflowing] = useState(false);
-  const { summary } = useWords(COMPETITION_EDITOR_WORDS);
-
-  useLayoutEffect(() => {
-    const element = textRef.current;
-    if (!element || isExpanded) return;
-    const measureOverflow = () => setIsOverflowing(element.scrollHeight > element.clientHeight);
-    measureOverflow();
-    window.addEventListener("resize", measureOverflow);
-    return () => window.removeEventListener("resize", measureOverflow);
-  }, [text, isExpanded]);
-
-  return (
-    <dd className="data-text summary-long-value">
-      <div
-        ref={textRef}
-        id={textId}
-        className="summary-long-text"
-        data-expanded={isExpanded ? "true" : "false"}
-      >
-        {text}
-      </div>
-      {isOverflowing ? (
-        <Button
-          variant="link"
-          size="sm"
-          className="fold-toggle"
-          aria-expanded={isExpanded}
-          aria-controls={textId}
-          onClick={() => setIsExpanded((expanded) => !expanded)}
-        >
-          {isExpanded ? summary.showLess : summary.showMore}
-          <Icon name="chevron-down" size="sm" aria-hidden="true" />
-        </Button>
-      ) : null}
-    </dd>
-  );
-};
-
-function SummaryMissing({ term }: { term: string }) {
-  const language = useLanguage();
-  const { summary } = useWords(COMPETITION_EDITOR_WORDS);
-  const isRequired = requiredSummaryTermsIn(language).has(term);
-  return (
-    <span className="summary-missing" data-required={isRequired || undefined}>
-      {summary.notFilledIn}
-    </span>
-  );
-}
-
 const StepSummarySection = ({
   step,
   rows,
   editHref,
+  children,
 }: {
   step: SectionStep;
   rows: SummaryRow[];
   editHref: string;
+  children?: ReactNode;
 }) => {
+  const language = useLanguage();
   const { stepTitles, summary } = useWords(COMPETITION_EDITOR_WORDS);
+  const requiredTerms = requiredSummaryTermsIn(language);
+  const markedRows = rows.map((row) => ({ ...row, isRequired: requiredTerms.has(row.term) }));
   return (
     <section className="content-section" aria-labelledby={`summary-heading-${step}`}>
       <div className="section-heading">
@@ -727,22 +668,46 @@ const StepSummarySection = ({
           variant="outline"
         />
       </div>
-      <dl className="edit-summary-rows">
-        {rows.map((row) => (
-          <div key={row.term}>
-            <dt>{row.term}</dt>
-            {row.value === "" ? (
-              <dd>
-                <SummaryMissing term={row.term} />
-              </dd>
-            ) : row.isLongText ? (
-              <ClampedSummaryText text={row.value} />
-            ) : (
-              <dd className="data-text">{row.value}</dd>
-            )}
-          </div>
+      <SummaryRowList rows={markedRows} />
+      {children}
+    </section>
+  );
+};
+
+// What becomes public and is not shown on the last step, each with a link to where it is edited.
+const OtherPublishedParts = ({
+  institutionSlug,
+  competitionSlug,
+}: {
+  institutionSlug: string;
+  competitionSlug: string;
+}) => {
+  const { partLabels, sections, summary } = useWords(COMPETITION_EDITOR_WORDS);
+  const parts: Array<{ label: string; step: SectionStep; sectionId: string }> = [
+    { label: partLabels.prizes, step: 2, sectionId: "cabang-lomba" },
+    { label: sections.eligibility, step: 2, sectionId: "kelayakan" },
+    { label: sections.participantDocuments, step: 2, sectionId: "dokumen-peserta" },
+    { label: sections.timeline, step: 3, sectionId: "tahapan" },
+    { label: sections.fee, step: 4, sectionId: "biaya-pendaftaran" },
+  ];
+  return (
+    <section className="content-section" aria-labelledby="summary-heading-other-parts">
+      <div className="stack-xs">
+        <h2 id="summary-heading-other-parts">{summary.otherPartsHeading}</h2>
+        <p className="muted-copy">{summary.otherPartsLead}</p>
+      </div>
+      <ul className="other-parts-links">
+        {parts.map(({ label, step, sectionId }) => (
+          <li key={sectionId + label}>
+            <ButtonLink
+              variant="link"
+              href={`${getCompetitionStepHref(institutionSlug, competitionSlug, step)}#${sectionId}`}
+            >
+              {label}
+            </ButtonLink>
+          </li>
         ))}
-      </dl>
+      </ul>
     </section>
   );
 };
@@ -2076,6 +2041,7 @@ export const InstitutionCompetitionEditShell = ({
   const cabangTitles = [...storedCabang]
     .sort((first, second) => first.position - second.position)
     .map((cabang) => cabang.title);
+  const cabangInOrder = [...storedCabang].sort((first, second) => first.position - second.position);
   const contactSummaryRows = getContactSummaryRows(savedContacts, contactIsMissing, language);
   const summaryRowsOf = (summaryStep: SectionStep): SummaryRow[] => {
     const rows = SUMMARY_ROWS_BY_STEP[summaryStep](formValues, cabangTitles, language);
@@ -2087,7 +2053,9 @@ export const InstitutionCompetitionEditShell = ({
       step={summaryStep}
       rows={summaryRowsOf(summaryStep)}
       editHref={getCompetitionStepHref(institutionSlug, savedCompetitionSlug, summaryStep)}
-    />
+    >
+      {summaryStep === 2 ? <CabangSummary cabang={cabangInOrder} /> : null}
+    </StepSummarySection>
   ));
 
   const isDraftStep = activeStep !== null && isDraft;
@@ -2325,7 +2293,6 @@ export const InstitutionCompetitionEditShell = ({
       lockId: isPublished ? "event-end-lock" : null,
     },
   ];
-  const cabangInOrder = [...storedCabang].sort((first, second) => first.position - second.position);
   const cabangDatesOf = (pick: (cabang: StoredCabang) => StoredCabang["registrationEnd"]) =>
     cabangInOrder.flatMap((cabang) => {
       const dateAndTime = pick(cabang);
@@ -2665,6 +2632,10 @@ export const InstitutionCompetitionEditShell = ({
           {activeStep === 5 ? (
             <div id="ringkasan" className="competition-edit-cards">
               {stepSummarySections}
+              <OtherPublishedParts
+                institutionSlug={institutionSlug}
+                competitionSlug={savedCompetitionSlug}
+              />
             </div>
           ) : null}
 

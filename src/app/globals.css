@@ -12863,6 +12863,37 @@ form.competition-edit-form {
   overflow-wrap: anywhere;
 }
 
+/* Each cabang of the last step stands under its own heading, below the rows of its step. */
+.cabang-summary {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+  padding-block-start: var(--space-5);
+  border-block-start: var(--border-thin) solid var(--color-line);
+}
+
+.cabang-summary h3 {
+  overflow-wrap: anywhere;
+}
+
+.summary-lines {
+  white-space: pre-line;
+}
+
+.other-parts-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  margin: var(--space-0);
+  padding: var(--space-0);
+  list-style: none;
+}
+
+/* The links have no visible fill, so they drop their padding to line up with the text above. */
+.other-parts-links .ui-button {
+  padding-inline: 0;
+}
+
 .summary-missing {
   display: inline-flex;
   align-items: center;

@@ -353,6 +353,70 @@ describe("the page that edits a draft in English", () => {
     expect(button("Publish")).toBeTruthy();
   });
 
+  it("shows every value of the cabang on step 5 in English, in the order of their positions", async () => {
+    const teamCabang: HostedCategoryResponse = {
+      ...PAID_CABANG,
+      title: "Biology",
+      mode: "team",
+      minTeamSize: 2,
+      maxTeamSize: 5,
+      description: "About the branch",
+      groupLinks: [{ url: "https://t.me/B", description: null }],
+    };
+    const secondCabang: HostedCategoryResponse = {
+      ...CABANG,
+      id: "cat_2",
+      position: 1,
+      title: "",
+    };
+    await open({ step: 5 }, { cabang: [secondCabang, teamCabang] });
+
+    const blocks = () => [...document.querySelectorAll(".cabang-summary")];
+    await waitFor(() => expect(blocks()).toHaveLength(2));
+    expect(blocks().map((block) => textOf(block.querySelector("h3")))).toEqual([
+      "Biology",
+      "Branch 2",
+    ]);
+    const rows = [...(blocks()[0]?.querySelectorAll("dt") ?? [])].map((term) => [
+      textOf(term),
+      textOf(term.nextElementSibling),
+    ]);
+    expect(rows).toEqual([
+      ["Description", "About the branch"],
+      ["Registration closes", "10 Mar 2027, 23:59"],
+      ["Submission deadline", "24 Mar 2027, 23:59"],
+      ["Results announcement", "27 Mar 2027, 23:59"],
+      ["Individual or team", "Team"],
+      ["Minimum team members", "2"],
+      ["Maximum team members", "5"],
+      ["Audience", "Everyone"],
+      ["Topics", "Hackathon"],
+      ["Minimum participants", "No minimum"],
+      ["Registration fee", "Rp 50,000 until registration closes"],
+      ["Group links", "https://t.me/B"],
+    ]);
+  });
+
+  it("links the parts step 5 does not show in English", async () => {
+    await open({ step: 5 });
+
+    const heading = screen.getByRole("heading", { level: 2, name: "Other parts that go live too" });
+    const section = heading.closest("section") as HTMLElement;
+    expect(textOf(section.querySelector("p"))).toBe(
+      "Open each part to check it before you publish.",
+    );
+    const links = within(section)
+      .getAllByRole("link")
+      .map((partLink) => [textOf(partLink), partLink.getAttribute("href")]);
+    expect(links).toEqual([
+      ["Prizes", `${EDIT_URL}?langkah=2#cabang-lomba`],
+      ["Eligibility", `${EDIT_URL}?langkah=2#kelayakan`],
+      ["Participant documents", `${EDIT_URL}?langkah=2#dokumen-peserta`],
+      ["Timeline", `${EDIT_URL}?langkah=3#tahapan`],
+      ["Registration fee", `${EDIT_URL}?langkah=4#biaya-pendaftaran`],
+    ]);
+  });
+
   it("marks the empty rows a draft needs in English", async () => {
     const competition = { ...DRAFT, location: "offline" };
     await open({ step: 5 }, { competition });

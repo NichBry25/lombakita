@@ -1078,10 +1078,12 @@ describe("InstitutionCompetitionEditShell steps", () => {
   const sectionNav = () => screen.getByRole("navigation", { name: "Bagian lomba" });
   const summaryTerms = () =>
     [...document.querySelectorAll(".edit-summary-rows dt")].map((term) => term.textContent);
-  const summaryValue = (term: string) => {
-    const terms = [...document.querySelectorAll(".edit-summary-rows dt")].filter(
-      (element) => element.textContent === term,
+  const stepSummaryTerms = () =>
+    [...document.querySelectorAll(".edit-summary-rows dt")].filter(
+      (element) => element.closest(".cabang-summary") === null,
     );
+  const summaryValue = (term: string) => {
+    const terms = stepSummaryTerms().filter((element) => element.textContent === term);
     expect(terms, term).toHaveLength(1);
     return terms[0]?.nextElementSibling?.textContent;
   };
@@ -1393,6 +1395,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       STEP_TITLES[2],
       STEP_TITLES[3],
       STEP_TITLES[4],
+      "Bagian lain yang ikut tayang",
       "Pedoman lomba",
     ]);
     expect(fieldLabels()).toEqual([]);
@@ -1802,6 +1805,16 @@ describe("InstitutionCompetitionEditShell steps", () => {
       "Buku panduan",
       "Kontak panitia",
       "Lokasi",
+      "Deskripsi",
+      "Pendaftaran ditutup",
+      "Batas pengumpulan karya",
+      "Pengumuman hasil",
+      "Individu atau tim",
+      "Audiens",
+      "Topik",
+      "Minimum peserta",
+      "Biaya pendaftaran",
+      "Tautan grup",
       "Pendaftaran mulai",
       "Acara mulai",
       "Acara berakhir",
@@ -1882,9 +1895,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     await screen.findByRole("link", { name: "Keluar" });
     expect(summaryValue("Deskripsi")).toBe("Belum diisi");
-    const descriptionValue = screen
-      .getByText("Deskripsi", { selector: "dt" })
-      .nextElementSibling?.querySelector(".summary-missing");
+    const [descriptionTerm] = stepSummaryTerms().filter((term) => term.textContent === "Deskripsi");
+    const descriptionValue = descriptionTerm?.nextElementSibling?.querySelector(".summary-missing");
     expect(descriptionValue?.hasAttribute("data-required")).toBe(false);
     expect(screen.queryByRole("button", { name: "Lihat selengkapnya" })).toBeNull();
   });
@@ -2155,6 +2167,103 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await waitFor(() => expect(summaryValue("Cabang lomba")).toBe("Biologi, Fisika"));
     expect(summaryTerms()).not.toContain("Mode");
     expect(summaryTerms()).not.toContain("Minimum pendaftaran");
+  });
+
+  const cabangBlocks = () => [...document.querySelectorAll<HTMLElement>(".cabang-summary")];
+  const cabangRows = (block: HTMLElement | undefined) =>
+    [...(block?.querySelectorAll("dt") ?? [])].map((term) => [
+      term.textContent,
+      term.nextElementSibling?.textContent?.replace(/\u00a0/g, " "),
+    ]);
+
+  it("shows every value of the only cabang on step 5", async () => {
+    const [firstCabang] = CATEGORIES_FREE.categories;
+    stubFetchSequence([() => loadOk(READY)], {
+      categories: [
+        {
+          ...firstCabang,
+          title: "Biologi",
+          mode: "team",
+          minTeamSize: 2,
+          maxTeamSize: 5,
+          audience: ["mahasiswa"],
+          feeState: "stated",
+          feeWaves: [
+            { amount: 50000, endsOn: "2027-02-01" },
+            { amount: 75000, endsOn: null },
+          ],
+          description: "Uraian cabang",
+          minimumParticipantEntries: 12,
+          groupLinks: [{ url: "https://chat.whatsapp.com/A", description: "Grup WhatsApp" }],
+        },
+      ],
+      locked: false,
+    });
+
+    render(shellAt(5));
+
+    await waitFor(() => expect(cabangBlocks()).toHaveLength(1));
+    const [block] = cabangBlocks();
+    expect(block?.querySelector("h3")?.textContent).toBe("Biologi");
+    expect(cabangRows(block)).toEqual([
+      ["Deskripsi", "Uraian cabang"],
+      ["Pendaftaran ditutup", "10 Mar 2027, 23.59"],
+      ["Batas pengumpulan karya", "24 Mar 2027, 23.59"],
+      ["Pengumuman hasil", "27 Mar 2027, 23.59"],
+      ["Individu atau tim", "Tim"],
+      ["Anggota tim minimum", "2"],
+      ["Anggota tim maksimum", "5"],
+      ["Audiens", "Mahasiswa"],
+      ["Topik", "Hackathon"],
+      ["Minimum peserta", "12"],
+      [
+        "Biaya pendaftaran",
+        "Rp 50.000 sampai 1 Februari 2027\nRp 75.000 sampai pendaftaran ditutup",
+      ],
+      ["Tautan grup", "Grup WhatsApp: https://chat.whatsapp.com/A"],
+    ]);
+  });
+
+  it("shows two cabang on step 5 in the order of their positions", async () => {
+    const [firstCabang] = CATEGORIES_FREE.categories;
+    stubFetchSequence([() => loadOk(READY)], {
+      categories: [
+        { ...firstCabang, id: "cat_2", position: 1, title: "" },
+        { ...firstCabang, id: "cat_1", position: 0, title: "Biologi" },
+      ],
+      locked: false,
+    });
+
+    render(shellAt(5));
+
+    await waitFor(() => expect(cabangBlocks()).toHaveLength(2));
+    const headings = cabangBlocks().map((block) => block.querySelector("h3")?.textContent);
+    expect(headings).toEqual(["Biologi", "Cabang 2"]);
+  });
+
+  it("links the parts step 5 does not show to where they are edited", async () => {
+    stubFetchSequence([() => loadOk(READY)]);
+
+    render(shellAt(5));
+
+    const heading = await screen.findByRole("heading", {
+      level: 2,
+      name: "Bagian lain yang ikut tayang",
+    });
+    const section = heading.closest("section") as HTMLElement;
+    expect(
+      within(section).getByText("Buka setiap bagian untuk memeriksa isinya sebelum menerbitkan."),
+    ).toBeTruthy();
+    const links = within(section)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]);
+    expect(links).toEqual([
+      ["Hadiah", `${EDIT_URL}?langkah=2#cabang-lomba`],
+      ["Kelayakan", `${EDIT_URL}?langkah=2#kelayakan`],
+      ["Dokumen peserta", `${EDIT_URL}?langkah=2#dokumen-peserta`],
+      ["Linimasa", `${EDIT_URL}?langkah=3#tahapan`],
+      ["Biaya pendaftaran", `${EDIT_URL}?langkah=4#biaya-pendaftaran`],
+    ]);
   });
 
   describe("with the real parts", () => {
