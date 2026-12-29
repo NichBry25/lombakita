@@ -50,6 +50,7 @@ import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import {
   CABANG_LINK_FIELDS,
   promoGuidebookNotesOf,
+  promoWebsiteNotesOf,
   withPromoLinkNotes,
   withVisibleLinks,
 } from "@/server/instagram-worker/instagram-promo-link-notes";
@@ -605,7 +606,8 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
     fill.guidebooks.length > 0 ? { ...withCabang, guidebooks: fill.guidebooks } : withCabang;
   const { website, note, heldWebsiteNote } = organiserWebsiteOf(withLinks, plan.caption);
   const websiteNotes = [heldWebsiteNote, note].filter((text): text is string => Boolean(text));
-  const linkNotes = promoGuidebookNotesOf(visible, filtered, fill.guidebooks);
+  const guidebookLinkNotes = promoGuidebookNotesOf(visible, filtered, fill.guidebooks);
+  const linkNotes = [...guidebookLinkNotes, ...promoWebsiteNotesOf(plan.answer)];
   const draftNotes = [...fill.notes, ...leftOutNotesAt(leftOut, null), ...linkNotes];
   // Rewritten after the website is chosen, so that a link not written plainly still gives none.
   return {

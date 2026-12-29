@@ -64,7 +64,9 @@ const MIN_RANGE_START_BEHIND_ANGKATAN = 100;
 // A number behind one of these words is a class, a batch, a rank, a wave or a cohort. A colon, "ke-"
 // or an earlier number with a hyphen may stand between the two.
 const NUMBERING_WORD_IN_FRONT =
-  /(?<![\p{L}\p{N}_])(kelas|batch|juara|gelombang|angkatan)[ \t\u00a0]*(?::[ \t\u00a0]*)?(?:ke-[ \t\u00a0]*)?(?:(\d+)[ \t\u00a0]*[-\u2010-\u2015][ \t\u00a0]*)?$/iu;
+  /(?<![\p{L}\p{N}_])(kelas|batch|juara|gelombang|angkatan)[ \t\u00a0]*((?::[ \t\u00a0]*)?(?:ke-[ \t\u00a0]*)?(?:(\d+)[ \t\u00a0]*[-\u2010-\u2015][ \t\u00a0]*)?)$/iu;
+// A hyphen directly behind a number with no space behind it either, as in "15-20k".
+const TIGHT_HYPHEN_BEHIND_A_NUMBER = /^[-\u2010-\u2015](?!\s)/;
 const WHOLE_DOT_GROUPED = new RegExp(`^${DOT_GROUPED}$`);
 const WHOLE_COMMA_GROUPED = new RegExp(`^${COMMA_GROUPED}$`);
 
@@ -161,13 +163,20 @@ const rangeScaleOf = (
   return hasCurrency || isBareRange ? scale : undefined;
 };
 
-// True when the number behind this text is one that a numbering word counts.
-const isCountedByANumberingWord = (textInFront: string, number: number): boolean => {
+// True when the number behind this text is one that a numbering word counts. A tight range, as in
+// "15-20k", is a price behind angkatan, and behind any numbering word that something separates from
+// its number.
+const isCountedByANumberingWord = (
+  textInFront: string,
+  number: number,
+  isRangeTight: boolean,
+): boolean => {
   const match = NUMBERING_WORD_IN_FRONT.exec(textInFront);
   if (match === null) return false;
-  const [, word = "", earlierNumber] = match;
-  if (earlierNumber !== undefined && Number(earlierNumber) >= number) return false;
+  const [, word = "", between = "", earlierNumber] = match;
   const isCohort = word.toLowerCase() === "angkatan";
+  if (isRangeTight && (isCohort || between !== "")) return false;
+  if (earlierNumber !== undefined && Number(earlierNumber) >= number) return false;
   const limit = isCohort
     ? MIN_RANGE_START_BEHIND_ANGKATAN
     : MIN_RANGE_START_BEHIND_A_NUMBERING_WORD;
@@ -185,7 +194,9 @@ const scaleFromRangeEndOf = (text: string, match: RegExpMatchArray): string | un
   // With a currency the match starts at the currency, so no word stands directly before the number.
   if (rangeScale === undefined || hasCurrency) return rangeScale;
   const textInFront = text.slice(0, at);
-  return isCountedByANumberingWord(textInFront, numberOf(number)) ? undefined : rangeScale;
+  const isRangeTight = TIGHT_HYPHEN_BEHIND_A_NUMBER.test(following);
+  const isCounted = isCountedByANumberingWord(textInFront, numberOf(number), isRangeTight);
+  return isCounted ? undefined : rangeScale;
 };
 
 // A bare number is an amount only with its currency, its short form, dots between thousands or a
@@ -255,7 +266,7 @@ const AT_SIGN_IN_FRONT = /@[ \t]*$/;
 const WORD_OF_AN_OWN_ACCOUNT = /kami|panitia|resmi/i;
 const MARK_THAT_MAY_LEAD_TO_A_SITE = /[/(]/;
 const WORD_OF_A_WAY_TO_REGISTER =
-  /(?<![\p{L}\p{N}_])(?:daftar|pendaftaran|registrasi|info|link|tautan|bio)(?![\p{L}\p{N}_])/iu;
+  /(?<![\p{L}\p{N}_])(?:daftar|daftarkan|mendaftar|pendaftaran|pendaftarannya|registrasi|info|informasi|link|tautan|bio)(?![\p{L}\p{N}_])/iu;
 
 const isBehindAccountWord = (lineInFront: string): boolean => {
   const match = ACCOUNT_WORD_IN_FRONT.exec(lineInFront);

@@ -8,9 +8,13 @@ import sharp from "sharp";
 import { logger } from "@/lib/logger";
 import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
-import { PROMO_LINK_REMOVED_NOTE } from "@/server/instagram-worker/instagram-promo-link-notes";
-import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
-import { qrAddressNote, QR_LINK_NOTE } from "@/server/instagram-worker/instagram-review-notes";
+import { isPromoWebsite, namesPromoAccount } from "@/server/instagram-worker/instagram-promo-site";
+import {
+  PROMO_LINK_REMOVED_NOTE,
+  PROMO_NAME_IN_LINK_NOTE,
+  qrAddressNote,
+  QR_LINK_NOTE,
+} from "@/server/instagram-worker/instagram-review-notes";
 import { acceptedLinkOf } from "@/server/reposts/repost-body-readers";
 import {
   guidebookIdentityOf,
@@ -135,13 +139,14 @@ export const qrLinksOfImages = async (
 };
 
 /**
- * What staff are told of codes that fill nothing: each address that may stand as a link, and that a
- * promo account's code was not used, without its address.
+ * What staff are told of codes that fill nothing: each address that may stand as a link, that one of
+ * them names a promo account, and that a promo account's code was not used, without its address.
  */
 export const unfilledQrNotesOf = ({ links, isPromoCodeLeftOut }: QrLinks): string[] => {
   const addressNotes = links.map(qrAddressNote);
-  const promoNotes = isPromoCodeLeftOut ? [PROMO_LINK_REMOVED_NOTE] : [];
-  return [...addressNotes, ...promoNotes];
+  const namedNotes = links.some(namesPromoAccount) ? [PROMO_NAME_IN_LINK_NOTE] : [];
+  const removedNotes = isPromoCodeLeftOut ? [PROMO_LINK_REMOVED_NOTE] : [];
+  return [...addressNotes, ...namedNotes, ...removedNotes];
 };
 
 export type QrGuidebookFill = {

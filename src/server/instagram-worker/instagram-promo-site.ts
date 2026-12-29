@@ -62,21 +62,26 @@ const decodedPart = (part: string): string => {
 const comparableFormOf = (text: string): string =>
   withoutInvisibleCharacters(text).normalize("NFKC");
 
-// A decoded part can itself hold an address or a query, so it is split at the marks of one.
-const PIECE_BREAK = /[/?&;,#=]/;
+// A decoded part can itself hold an address or a query, and a name can stand beside a mark such as
+// "|" or "*", so a part is split at these.
+const PIECE_BREAK = /[/?&;,#=|:*~()+]/;
 const PAGE_FILE_ENDING = /\.(?:html?|php)$/i;
 
 const piecesOf = (part: string): string[] =>
   comparableFormOf(part)
     .split(PIECE_BREAK)
-    .map((piece) => piece.replace(PAGE_FILE_ENDING, ""));
+    .map((piece) => piece.trim().replace(PAGE_FILE_ENDING, ""));
 
-// An account name holds no space, so words such as "info lomba" in a message name none.
-const isPromoPiece = (piece: string): boolean => !/\s/.test(piece) && isPromoName(piece);
+const holdsPromoHostLabel = (host: string): boolean => host.split(".").some(isPromoName);
+
+// An account name holds no space, so words such as "info lomba" in a message name none. A piece with
+// a dot can be a host, so its labels count too.
+const isPromoPiece = (piece: string): boolean =>
+  !/\s/.test(piece) && (isPromoName(piece) || holdsPromoHostLabel(piece));
 
 /**
- * True when isPromoLink is, or when a piece of any decoded part of the path, of any value of the
- * query or of the fragment is a promo account.
+ * True when isPromoLink is, or when a piece of any decoded part of the path, of any name or value of
+ * the query or of the fragment is a promo account or has one among its dot-separated labels.
  */
 export const holdsPromoName = (link: string): boolean => {
   const comparableLink = comparableFormOf(link).trim();
@@ -85,8 +90,8 @@ export const holdsPromoName = (link: string): boolean => {
   if (url === null) return false;
   const writtenParts = [...url.pathname.split("/"), url.hash.slice(1)];
   const decodedParts = writtenParts.map(decodedPart);
-  const queryValues = [...url.searchParams.values()];
-  return [...decodedParts, ...queryValues].flatMap(piecesOf).some(isPromoPiece);
+  const queryNamesAndValues = [...url.searchParams].flat();
+  return [...decodedParts, ...queryNamesAndValues].flatMap(piecesOf).some(isPromoPiece);
 };
 
 /** The host in lower case without a leading www, or null when the link is no web address. */
@@ -95,8 +100,6 @@ export const hostOfLink = (link: string): string | null => {
   if (url === null) return null;
   return url.hostname.replace(/^www\./, "").replace(/\.$/, "");
 };
-
-const holdsPromoHostLabel = (host: string): boolean => host.split(".").some(isPromoName);
 
 /**
  * True for a website that is the site of a promo account. The labels of its host decide, and the

@@ -6,8 +6,12 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/instagram-worker/instagram-promo-link-notes");
 
 import { splitLinks } from "@/lib/text/split-links";
-import { namesPromoAccount } from "@/server/instagram-worker/instagram-promo-site";
-import { PROMO_NAME_IN_LINK_NOTE } from "@/server/instagram-worker/instagram-review-notes";
+import { isPromoWebsite, namesPromoAccount } from "@/server/instagram-worker/instagram-promo-site";
+import {
+  PROMO_LINK_REMOVED_NOTE,
+  PROMO_NAME_IN_LINK_NOTE,
+} from "@/server/instagram-worker/instagram-review-notes";
+import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import {
@@ -18,8 +22,7 @@ import {
   printedLinkMatchesOf,
   withoutInvisibleCharacters,
 } from "@/server/reposts/repost-printed-links";
-
-export const PROMO_LINK_REMOVED_NOTE = "Tautan akun promosi tidak dipakai. Periksa postingannya.";
+import { textOf, websiteAddressOf } from "@/server/reposts/repost-reading-proposal";
 
 export const CABANG_LINK_FIELDS = ["registrationUrl", "guidebookUrl"] as const;
 
@@ -112,6 +115,16 @@ export const withPromoLinkNotes = <Noted extends NotedCabang>(
     );
     return { ...noted, notes: [...noted.notes, ...addedNotes] };
   });
+
+/**
+ * The note on the website of the answer when it is a promo account's own link, which the reading of
+ * the answer proposes to no draft.
+ */
+export const promoWebsiteNotesOf = (answer: unknown): string[] => {
+  if (!isBody(answer)) return [];
+  const address = websiteAddressOf(textOf(answer.organizer_website));
+  return isPromoWebsite(address) ? [PROMO_LINK_REMOVED_NOTE] : [];
+};
 
 /**
  * The notes on promo links of the guidebook list: one when the removal of promo links took a

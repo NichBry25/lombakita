@@ -259,6 +259,10 @@ it.each([
   ["Info: IG kami / himadkv.id", "himadkv.id"],
   ["Registrasi via Instagram / himadkv.id", "himadkv.id"],
   ["Pendaftaran lewat Instagram / himadkv.id", "himadkv.id"],
+  ["Informasi: IG kami / himadkv.id", "himadkv.id"],
+  ["Cara mendaftar: IG kami / himadkv.id", "himadkv.id"],
+  ["Daftarkan lewat IG kami / himadkv.id", "himadkv.id"],
+  ["Pendaftarannya lewat Instagram / himadkv.id", "himadkv.id"],
 ])("names a name that may be a site: %s", (caption, name) => {
   expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([name]);
 });
@@ -291,17 +295,38 @@ it.each([
   expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(parts);
 });
 
-it.each(["Angkatan: 1-2 - 50k ", "1-2k ", "kelas 10-12 - 50k "])(
-  "reads 8,800 characters of counted numbers in under 100 ms: %s",
-  (words) => {
-    const caption = words.repeat(Math.ceil(8_800 / words.length));
-    const startedAt = performance.now();
+it.each([
+  ["Gelombang 1 - 15-20k", ["15", "20k"]],
+  ["Batch 2 - 15-25k", ["15", "25k"]],
+  ["Gelombang: 15-20k", ["15", "20k"]],
+  ["Biaya per kelas: 15-25k", ["15", "25k"]],
+  ["Batch ke-15-20k", ["15", "20k"]],
+  ["Harga angkatan 50-75k", ["50", "75k"]],
+  ["Angkatan 1 - 50-75k", ["50", "75k"]],
+])("reads both prices of a tight range behind a numbering word: %s", (caption, parts) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(parts);
+});
 
-    captionPartsNotInDraft(caption, inputOf(), []);
+it("counts the number of a tight range that stands directly behind kelas", () => {
+  expect(captionPartsNotInDraft("Kelas 12-50k", inputOf(), [])).toEqual(["50k"]);
+});
 
-    expect(performance.now() - startedAt).toBeLessThan(100);
-  },
-);
+it.each([
+  "Angkatan: 1-2 - 50k ",
+  "1-2k ",
+  "kelas 10-12 - 50k ",
+  "ke-",
+  "ke-1-2k ",
+  "angkatan 1 - 15-20k ",
+  "informasi ig / ",
+])("reads 8,800 characters of counted numbers in under 100 ms: %s", (words) => {
+  const caption = words.repeat(Math.ceil(8_800 / words.length));
+  const startedAt = performance.now();
+
+  captionPartsNotInDraft(caption, inputOf(), []);
+
+  expect(performance.now() - startedAt).toBeLessThan(100);
+});
 
 it("reads an address without the characters nobody sees", () => {
   const caption = "Info: kampus\u200Bjaya.com";

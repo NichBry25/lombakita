@@ -30,6 +30,18 @@ it.each([
   "https://halamanlink.id/\uFF49nfolomba",
   "https://halamanlink.id/info\u200Blomba",
   "https://halamanlink.id/info%E2%80%8Blomba",
+  "https://l.instagram.com/?u=https%3A%2F%2Finfolomba.id%2Fdaftar",
+  "https://www.google.com/url?q=https://infolomba.id/daftar",
+  "https://halamanlink.id/?infolomba",
+  "https://halamanlink.id/?infolomba=1",
+  "https://halamanlink.id/infolomba|x",
+  "https://halamanlink.id/infolomba:1",
+  "https://halamanlink.id/infolomba*",
+  "https://halamanlink.id/infolomba~a",
+  "https://halamanlink.id/infolomba+a",
+  "https://halamanlink.id/infolomba%20",
+  "https://linktr.ee/infolomba:daftar",
+  "linktr.ee/infolomba(IG)",
 ])("holds a promo name: %s", (link) => {
   expect(holdsPromoName(link)).toBe(true);
 });
@@ -43,11 +55,13 @@ it.each(["https://halamanlink.id/infolomba", "https://infolomba.com/a", "linktr.
 
 it.each([
   "https://himadkv.ac.id/lomba/infolomba-2026",
-  "https://halamanlink.id/?infolomba=1",
   "https://halamanlink.id/%E0%A4%A",
   "bukan tautan",
   "wa.me/6281234567890?text=info%20lomba",
   "wa.me/6281234567890?text=info+lomba",
+  "https://wa.me/6281234567890?text=info%20lomba",
+  "https://himadkv.ac.id/info.lomba-esai",
+  "https://lombaesai.com/info-lomba",
 ])("holds no promo name: %s", (link) => {
   expect(holdsPromoName(link)).toBe(false);
 });
@@ -60,6 +74,19 @@ it("reads a link of 8,800 characters of marks and file endings in under 100 ms",
 
   expect(performance.now() - startedAt).toBeLessThan(100);
 });
+
+it.each(["ke-", "ke-|", "a.b:", "a(*~+)", "a&"])(
+  "reads 8,800 characters of a path and of a query in under 100 ms: %s",
+  (unit) => {
+    const words = unit.repeat(Math.ceil(8_800 / unit.length));
+    const startedAt = performance.now();
+
+    holdsPromoName(`https://halamanlink.id/${words}`);
+    holdsPromoName(`https://halamanlink.id/?${words}`);
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
+  },
+);
 
 it("reads a link of 8,800 characters for a promo name in under 100 ms", () => {
   const link = `https://halamanlink.id/${"a%6C/".repeat(880)}?${"u=b&".repeat(1100)}`;

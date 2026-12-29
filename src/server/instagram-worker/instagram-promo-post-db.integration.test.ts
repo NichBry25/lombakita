@@ -3532,6 +3532,24 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("tells that a listed address of a QR code names a promo account", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      const [named, other] = ["https://halamanlink.id/infolomba", "https://forms.gle/abc"];
+      stageSlides([await qrImageOf(named), await qrImageOf(other)]);
+
+      const { row, cabang } = await runToDraft(tx, carouselOf(suffix, 2));
+
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(notesOf(row).notes).toEqual([
+        `Kode QR di gambar: ${named}`,
+        `Kode QR di gambar: ${other}`,
+        PROMO_NAME_NOTE_TEXT,
+      ]);
+    });
+  });
+
   it.each([
     "https://www.instagram.com/infolomba/",
     "https://linktr.ee/infolomba",
@@ -4224,6 +4242,50 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
 
       expect(row.organizerWebsiteUrl).toBe("https://lombaesai.com");
+    });
+  });
+
+  it.each(["https://linktr.ee/infolomba", "infolomba.id/daftar"])(
+    "tells that a promo account's website was not used: %s",
+    async (answered) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageWebsite(suffix, answered);
+
+        const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+        expect(row.organizerWebsiteUrl).toBeNull();
+        expect(notesOf(row).notes).toContain(REMOVED_PROMO_NOTE_TEXT);
+      });
+    },
+  );
+
+  it("gives no note for an empty website", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, "");
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(notesOf(row).notes).not.toContain(REMOVED_PROMO_NOTE_TEXT);
+    });
+  });
+
+  it("tells once that a promo account's website and guidebook link were not used", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, { registration_link: "https://forms.gle/abc" });
+      const lomba = {
+        organizer_website: "https://linktr.ee/infolomba",
+        guidebooks: ["Panduan | https://linktr.ee/infolomba"],
+      };
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang], lomba });
+
+      const removedNotes = notesOf(made.row).notes.filter(
+        (note) => note === REMOVED_PROMO_NOTE_TEXT,
+      );
+      expect(removedNotes).toHaveLength(1);
     });
   });
 
