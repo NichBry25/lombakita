@@ -340,6 +340,7 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of transfer proofs never
       expect(storedKeys()).toEqual([sent]);
       expect(purgeOutcome()).toEqual({
         filesDeleted: 1,
+        filesNotDeleted: 0,
         filesUnknown: 0,
         filesKeptFromBeforeStart: 0,
       });
@@ -398,6 +399,7 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of transfer proofs never
       expect(state.objects.has(atStart)).toBe(false);
       expect(purgeOutcome()).toEqual({
         filesDeleted: 1,
+        filesNotDeleted: 0,
         filesUnknown: 0,
         filesKeptFromBeforeStart: 1,
       });
@@ -533,6 +535,19 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of transfer proofs never
       expect(loggedBeforeTheDeleteReturned).toContainEqual(intent);
       expect(loggedBeforeTheDeleteReturned).not.toContainEqual(finished);
       expect(loggerSpies.info.mock.calls).toContainEqual(finished);
+    });
+  });
+
+  it("counts a file it could not delete and goes on", async () => {
+    await inRollback(async (tx) => {
+      const payment = await seedPayment(tx);
+      const stuck = age(await uploadProof(tx, payment));
+      age(await uploadProof(tx, payment));
+      state.failingKeys.add(stuck);
+
+      await processRetentionPurgeJob(job);
+
+      expect(purgeOutcome()).toMatchObject({ filesNotDeleted: 1, filesDeleted: 1 });
     });
   });
 

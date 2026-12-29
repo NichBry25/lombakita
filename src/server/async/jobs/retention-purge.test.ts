@@ -24,6 +24,7 @@ const {
   mockPurgeOldSeenPosts,
   mockCaptureWorkerProblem,
   mockPurgeConnectedApps,
+  mockReportStepFailure,
 } = vi.hoisted(() => ({
   mockIsR2Available: vi.fn(),
   mockListDocumentsDue: vi.fn(),
@@ -46,6 +47,7 @@ const {
   mockPurgeOldSeenPosts: vi.fn(),
   mockCaptureWorkerProblem: vi.fn(),
   mockPurgeConnectedApps: vi.fn(),
+  mockReportStepFailure: vi.fn(),
 }));
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
@@ -102,6 +104,7 @@ vi.mock("@/server/instagram-worker/instagram-worker-draft-retention", () => ({
 }));
 vi.mock("@/server/observability/worker-sentry", () => ({
   captureInstagramWorkerProblem: mockCaptureWorkerProblem,
+  reportRetentionPurgeStepFailure: mockReportStepFailure,
 }));
 
 import { logger } from "@/lib/logger";
@@ -119,7 +122,7 @@ beforeEach(() => {
   mockPurgeChallenges.mockResolvedValue(0);
   mockPurgeRegistrantReminders.mockResolvedValue(0);
   mockEraseRequesterEmails.mockResolvedValue(0);
-  mockPurgeReadingDocuments.mockResolvedValue(0);
+  mockPurgeReadingDocuments.mockResolvedValue({ filesDeleted: 0, filesNotDeleted: 0 });
   mockPurgePosterImages.mockResolvedValue({
     imageRowsRemoved: 0,
     filesDeleted: 0,
@@ -495,7 +498,7 @@ describe("processRetentionPurgeJob", () => {
   });
 
   it("deletes the stale reading documents with the current time after the storage check, and logs the count", async () => {
-    mockPurgeReadingDocuments.mockResolvedValue(2);
+    mockPurgeReadingDocuments.mockResolvedValue({ filesDeleted: 2, filesNotDeleted: 0 });
 
     await processRetentionPurgeJob(job);
 
@@ -610,6 +613,98 @@ describe("processRetentionPurgeJob", () => {
       runId: null,
     });
     expect(mockListDocumentsDue).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["host_trust_removals", mockPurgeRecords],
+    ["organization_email_challenges", mockPurgeChallenges],
+    ["takedown_requester_emails", mockEraseRequesterEmails],
+    ["registrant_reminders", mockPurgeRegistrantReminders],
+    ["unnamed_repost_drafts", mockPurgeUnnamedDrafts],
+    ["connected_apps", mockPurgeConnectedApps],
+    ["instagram_worker_stale_check", mockAlertInstagramWorkerStale],
+    ["reading_documents", mockPurgeReadingDocuments],
+    ["poster_images", mockPurgePosterImages],
+    ["guidebook_files", mockPurgeGuidebookFiles],
+    ["claim_documents", mockPurgeClaimDocuments],
+    ["payment_proofs", mockPurgeUnsentProofs],
+    ["registration_documents", mockListDocumentsDue],
+  ])("reports each step that throws, once: %s", async (step, failingStep) => {
+    failingStep.mockRejectedValue(new Error("connect ECONNREFUSED storage.internal.invalid:443"));
+
+    // A document sweep that cannot list what is due also fails the job.
+    await processRetentionPurgeJob(job).catch(() => undefined);
+
+    expect(mockReportStepFailure).toHaveBeenCalledExactlyOnceWith({ step, failure: "Error" });
+  });
+
+  it("still fails the job when the document sweep cannot list what is due", async () => {
+    mockListDocumentsDue.mockRejectedValue(new Error("list_down"));
+
+    await expect(processRetentionPurgeJob(job)).rejects.toThrow("list_down");
+  });
+
+  it.each([
+    ["reading_documents", mockPurgeReadingDocuments],
+    ["poster_images", mockPurgePosterImages],
+    ["guidebook_files", mockPurgeGuidebookFiles],
+    ["claim_documents", mockPurgeClaimDocuments],
+    ["payment_proofs", mockPurgeUnsentProofs],
+  ])(
+    "reports files that could not be deleted, once, with their number: %s",
+    async (step, purge) => {
+      purge.mockResolvedValue({ filesDeleted: 1, filesNotDeleted: 3 });
+
+      await processRetentionPurgeJob(job);
+
+      expect(mockReportStepFailure).toHaveBeenCalledExactlyOnceWith({ step, failedCount: 3 });
+    },
+  );
+
+  it("reports a document sweep in which competitions failed once, not once per competition", async () => {
+    mockListDocumentsDue.mockResolvedValue(["comp_1", "comp_2"]);
+    mockPurgeDocuments.mockRejectedValue(new Error("r2_timeout"));
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockReportStepFailure).toHaveBeenCalledExactlyOnceWith({
+      step: "registration_documents",
+      failedCount: 2,
+    });
+  });
+
+  it("reports unavailable storage once", async () => {
+    mockIsR2Available.mockReturnValue(false);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockReportStepFailure).toHaveBeenCalledExactlyOnceWith({
+      step: "storage_check",
+      failure: "storage_unavailable",
+    });
+  });
+
+  it("reports nothing when every step works", async () => {
+    mockListDocumentsDue.mockResolvedValue(["comp_1"]);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockReportStepFailure).not.toHaveBeenCalled();
+    expect(mockCaptureWorkerProblem).not.toHaveBeenCalled();
+  });
+
+  it("a failed Instagram draft sweep reports once and only through its own report", async () => {
+    mockListDeletedWorkerDraftsDue.mockResolvedValue(["d1", "d2"]);
+    mockPurgeDeletedWorkerDraft.mockRejectedValue(new Error("r2_timeout"));
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockCaptureWorkerProblem).toHaveBeenCalledExactlyOnceWith({
+      kind: "draft_purge_failed",
+      level: "error",
+      runId: null,
+    });
+    expect(mockReportStepFailure).not.toHaveBeenCalled();
   });
 
   it("logs and reports each failed worker purge and still runs the other steps", async () => {
