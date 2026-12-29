@@ -51,6 +51,7 @@ export const toManagedListItem = (competition: ManagedCompetitionRow) => {
     institutionName: toListingText(competition.institutionName),
     status: competition.status,
     isCancelled: competition.cancelledAt !== null,
+    isSuspended: competition.institutionSuspendedAt !== null,
     registrationEndAt: competition.registrationEndAt,
     eventStartAt: competition.eventStartAt,
     eventEndAt: competition.eventEndAt,

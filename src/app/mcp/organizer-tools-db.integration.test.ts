@@ -358,6 +358,7 @@ describeDb("the list of the competitions a person manages", () => {
         institutionName: { listingText: expect.stringContaining("Penyelenggara ") },
         status: "draft",
         isCancelled: false,
+        isSuspended: false,
         registrationEndAt: row.registrationEndAt!.toISOString(),
         eventStartAt: row.eventStartAt!.toISOString(),
         eventEndAt: row.eventEndAt!.toISOString(),
@@ -655,6 +656,11 @@ describeDb("the read of one competition a person manages", () => {
   it("still answers for a suspended institution, and says so", async () => {
     await inRollback(async (tx) => {
       const { host, competitionId } = await hostWithDraft(tx);
+      const second = await seedHost(tx);
+      await addMember(tx, second.institutionId, host.ownerId, "institution_staff");
+      const [elsewhere] = await plantCompetitions(tx, second, [
+        { createdAt: new Date("2020-01-01T00:00:00Z") },
+      ]);
       const person = await connect(host.ownerId);
       // Planted directly: the suspension has its own tests.
       await tx
@@ -667,7 +673,11 @@ describeDb("the read of one competition a person manages", () => {
 
       expect(read.structuredContent.isSuspended).toBe(true);
       expect(read.structuredContent.publishing.blockers).toContain("institution_suspended");
-      expect(listedIds(list)).toEqual([competitionId]);
+      expect(listedIds(list)).toEqual([competitionId, elsewhere]);
+      expect(list.structuredContent.competitions).toEqual([
+        expect.objectContaining({ competitionId, isSuspended: true }),
+        expect.objectContaining({ competitionId: elsewhere, isSuspended: false }),
+      ]);
     });
   });
 

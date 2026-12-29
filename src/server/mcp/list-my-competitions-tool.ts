@@ -24,6 +24,7 @@ const itemSchema = z.strictObject({
   institutionName: listingTextSchema,
   status: z.enum(competitionStatusEnum.enumValues),
   isCancelled: z.boolean(),
+  isSuspended: z.boolean(),
   registrationEndAt: dateSchema,
   eventStartAt: dateSchema,
   eventEndAt: dateSchema,

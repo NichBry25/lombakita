@@ -24,6 +24,7 @@ export type ManagedCompetitionRow = {
   eventEndAt: Date | null;
   institutionSlug: string;
   institutionName: string;
+  institutionSuspendedAt: Date | null;
 };
 
 export type ManagedCompetitionPage = { competitions: ManagedCompetitionRow[]; total: number };
@@ -68,6 +69,7 @@ export const listManagedCompetitions = async (
       eventEndAt: competitions.eventEndAt,
       institutionSlug: institutions.slug,
       institutionName: institutions.displayName,
+      institutionSuspendedAt: institutions.suspendedAt,
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
