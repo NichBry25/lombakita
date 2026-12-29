@@ -19,11 +19,15 @@ Closes **OBS-D1** and **OBS-D3**, and the probe half of **INCIDENT-2026-07-16**.
 Each catches something the others structurally cannot. That separation is the whole design — do
 not collapse them.
 
-| Layer | Command | Runs | Catches |
-|---|---|---|---|
-| 1. Shape | `npm run verify:deploy-env` | runner, after `vercel pull`, before `vercel build` | present-but-wrong values. No network. |
-| 2. Live connectors | `npm run connectors:status:live` | same spot, same pulled env | credentials that do not reach the service |
-| 3. Smoke | `node scripts/deploy/smoke.mjs <url>` | after deploy | anything only the deployed runtime shows |
+| Layer              | Command                               | Runs                                               | Catches                                   |
+| ------------------ | ------------------------------------- | -------------------------------------------------- | ----------------------------------------- |
+| 1. Shape           | `npm run verify:deploy-env`           | runner, after `vercel pull`, before `vercel build` | present-but-wrong values. No network.     |
+| 2. Live connectors | `npm run connectors:status:live`      | same spot, same pulled env                         | credentials that do not reach the service |
+| 3. Smoke           | `node scripts/deploy/smoke.mjs <url>` | after deploy                                       | anything only the deployed runtime shows  |
+
+The smoke makes three checks: `/api/health` with each connector it reports, the home page, and the
+English home page. The third one opens `/en` without a cookie and must end at `/en` on a page whose
+`<html>` tag says `lang="en"`, so a deployment that leads `/en` back to Indonesian is red.
 
 Layers 1 and 2 **prevent** a bad config — they run before anything is built, so production keeps
 serving the previous deployment. Layer 3 **detects** a bad deploy: nothing can test a deployment
@@ -142,7 +146,7 @@ because it reports success.
   would satisfy its https rule.
 - **`connectors-status.ts` imports `@/server/connectors/status` dynamically.** `serverEnv` snapshots
   `process.env` at module load (`env.server.ts:153`), so a static import would bind the environment
-  as it stood *before* the pulled file was read, and every probe would run against the wrong values.
+  as it stood _before_ the pulled file was read, and every probe would run against the wrong values.
 
 ## Deliberately not in the gate
 

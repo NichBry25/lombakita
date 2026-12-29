@@ -15,6 +15,8 @@
  */
 
 const HEALTH_PATH = "/api/health";
+const ENGLISH_HOME_PATH = "/en";
+const ENGLISH_HTML_TAG = /<html\b[^>]*\slang="en"/;
 const RETRY_DELAYS_MS = [3_000, 5_000, 8_000, 13_000];
 
 const baseUrl = process.argv[2]?.replace(/\/+$/, "");
@@ -155,33 +157,80 @@ const checkHealth = async () => {
   }
 };
 
-const checkHomepage = async () => {
+// Undefined when the request brought no page to read, which is already reported under `label`.
+const fetchPage = async (label, url) => {
   try {
-    const response = await fetch(baseUrl, { headers: requestHeaders });
+    const response = await fetch(url, { headers: requestHeaders });
 
     if (isProtectionBlocked(response)) {
-      fail("homepage renders", describeProtectionBlock());
-      return;
+      fail(label, describeProtectionBlock());
+      return undefined;
     }
 
     if (!response.ok) {
-      fail("homepage renders", `HTTP ${response.status}`);
-      return;
+      fail(label, `HTTP ${response.status}`);
+      return undefined;
     }
 
     const body = await response.text();
-
-    if (body.toLowerCase().includes(APP_MARKER)) {
-      pass("homepage renders", `HTTP ${response.status}, served by the app`);
-    } else {
-      fail(
-        "homepage renders",
-        `HTTP ${response.status} but the body carries no "${APP_MARKER}" marker — something other than the app answered`,
-      );
-    }
+    return { response, body };
   } catch (error) {
-    fail("homepage renders", describeError(error));
+    fail(label, describeError(error));
+    return undefined;
   }
+};
+
+const carriesAppMarker = (body) => body.toLowerCase().includes(APP_MARKER);
+
+const describeMissingMarker = (status) =>
+  `HTTP ${status} but the body carries no "${APP_MARKER}" marker — something other than the app answered`;
+
+const checkHomepage = async () => {
+  const label = "homepage renders";
+  const page = await fetchPage(label, baseUrl);
+
+  if (!page) {
+    return;
+  }
+
+  const { response, body } = page;
+
+  if (carriesAppMarker(body)) {
+    pass(label, `HTTP ${response.status}, served by the app`);
+  } else {
+    fail(label, describeMissingMarker(response.status));
+  }
+};
+
+// A site without English can send /en back to the Indonesian home page, which answers 200 and
+// carries the marker. The final path and the language of the page are what tell the two apart.
+const checkEnglishHomepage = async () => {
+  const label = "english homepage";
+  const page = await fetchPage(label, `${baseUrl}${ENGLISH_HOME_PATH}`);
+
+  if (!page) {
+    return;
+  }
+
+  const { response, body } = page;
+  const finalPath = new URL(response.url).pathname;
+
+  if (finalPath !== ENGLISH_HOME_PATH) {
+    fail(label, `HTTP ${response.status} but the request ended at ${finalPath}`);
+    return;
+  }
+
+  if (!ENGLISH_HTML_TAG.test(body)) {
+    fail(label, `HTTP ${response.status} but the html tag does not say lang="en"`);
+    return;
+  }
+
+  if (!carriesAppMarker(body)) {
+    fail(label, describeMissingMarker(response.status));
+    return;
+  }
+
+  pass(label, `HTTP ${response.status}, served in English`);
 };
 
 console.log(`smoke target: ${baseUrl}`);
@@ -189,6 +238,7 @@ console.log(bypassSecret ? "protection bypass: configured\n" : "protection bypas
 
 await checkHealth();
 await checkHomepage();
+await checkEnglishHomepage();
 
 console.log(
   failures === 0
