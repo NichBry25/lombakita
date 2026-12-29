@@ -84,7 +84,7 @@ describe("the list of payment disputes on an English page", () => {
     expect(markup).toContain(">2 proofs of transfer</span>");
     expect(markup).toContain('data-status="closing">Needs review</span>');
     expect(markup).toContain('data-status="cancelled">Rejected</span>');
-    expect(markup).toContain("Rp\u00a0150,000");
+    expect(markup).toContain("IDR\u00a0150,000");
     expect(markup).toContain("10 Dec 2026, 10:30");
     expect(markup).toContain('aria-label="Proofs of transfer"');
   });
