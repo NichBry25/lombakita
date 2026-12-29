@@ -158,7 +158,7 @@ export const SERVICE_FEE_WORDS: WordsByLanguage<ServiceFeeWords> = {
       untilColumn: "Berlaku",
       paidColumn: "Dibayar peserta",
       feeColumn: "Biaya layanan Lombakita",
-      receivedColumn: "Diterima lembaga Anda",
+      receivedColumn: "Sisa setelah biaya layanan",
       periodName: (periodNumber) => `Gelombang ${periodNumber}`,
       untilRegistrationCloses: "sampai pendaftaran ditutup",
       until: (endDate) => `sampai ${endDate}`,

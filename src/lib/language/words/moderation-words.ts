@@ -369,7 +369,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       button: "Hapus",
       title: (accountName) => `${ACCOUNT_DATA_DELETE_ID} ${accountName}?`,
       warning: (username) =>
-        `Akun @${username} akan dihapus. Nama, email, profil, dan berkas akun ini akan dihapus permanen, dan akun tidak dapat masuk lagi. Catatan pendaftaran, hasil lomba, keuangan, dan audit tetap disimpan tanpa data pribadi. Tindakan ini tidak dapat dibatalkan.`,
+        `Akun @${username} akan dihapus. Nama, email, profil, dan berkas pribadi akun ini dihapus permanen, dan akun tidak dapat masuk lagi. Catatan pendaftaran, hasil lomba, keuangan, dan audit tetap disimpan. Bukti transfer dan rekening tujuan pada catatan pembayaran tetap disimpan apa adanya dan dapat memuat data pribadi. Institusi yang hanya dikelola akun ini dianonimkan dan ditangguhkan. Gambar QRIS institusi itu dihapus, kecuali jika ada catatan pembayaran yang memakainya tanpa rekening bank lengkap. Jika status tepercaya akun ini dicabut staf dan belum dipulihkan, catatan berkode dari email dan nomor ponselnya serta domain organisasinya disimpan selama 2 tahun sejak pencabutan. Tindakan ini tidak dapat dibatalkan.`,
       confirmUsernameLabel: "Ketik nama pengguna akun untuk konfirmasi:",
       reasonLabel: "Alasan",
       reasonPlaceholder: "contoh: permintaan melalui email tanggal 28 September 2026",
@@ -589,7 +589,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       button: "Delete",
       title: (accountName) => `Delete the account data of ${accountName}?`,
       warning: (username) =>
-        `The account @${username} will be deleted. Its name, email, profile and personal files are deleted permanently, and the account can no longer sign in. Records of registrations, competition results, finance and audit are kept. Proofs of transfer stay with them and can still show personal data. If staff removed the trusted status of this account, a coded record of its email and mobile number is kept for 2 years from that removal. This cannot be undone.`,
+        `The account @${username} will be deleted. Its name, email, profile and personal files are deleted permanently, and the account can no longer sign in. Records of registrations, competition results, finance and audit are kept. Proofs of transfer and the receiving bank account in payment records are kept unchanged and can contain personal data. An institution that only this account manages is anonymized and suspended. The QRIS image of that institution is deleted, unless a payment record uses it without complete bank account details. If staff removed the trusted status of this account and it has not been restored, a coded record of its email and mobile number and the domain of its organization are kept for 2 years from that removal. This cannot be undone.`,
       confirmUsernameLabel: "Type the username of the account to confirm:",
       reasonLabel: "Reason",
       reasonPlaceholder: "for example: request by email on 28 September 2026",

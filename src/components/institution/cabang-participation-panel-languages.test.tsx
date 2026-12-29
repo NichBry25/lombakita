@@ -242,7 +242,7 @@ const BRANCH_DECISION_WORDING = [
     cancelOfOne: "Batalkan",
     cancelOfTwo: "Batalkan",
     cancelBranchBody:
-      "Minimum peserta cabang Biologi belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tetap berjalan. Tindakan ini tidak dapat dibatalkan.",
+      "Minimum peserta cabang Biologi belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tidak terpengaruh. Jika tidak ada cabang lain yang tersisa, seluruh lomba dibatalkan. Tindakan ini tidak dapat dibatalkan.",
   },
   {
     language: "en",

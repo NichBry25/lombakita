@@ -360,7 +360,7 @@ export const CASES = [
     present: [
       "Dibayar peserta",
       "Biaya layanan Lombakita",
-      "Diterima lembaga Anda",
+      "Sisa setelah biaya layanan",
       // The FIGURES, not just the labels. 250 bps on Rp 200.000 is Rp 5.000, leaving Rp 195.000,
       // asserting the arithmetic reached the screen, since a disclosure showing the wrong number
       // is worse than one showing none.
