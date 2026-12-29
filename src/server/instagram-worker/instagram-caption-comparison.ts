@@ -5,7 +5,6 @@ assertServerOnly("server/instagram-worker/instagram-caption-comparison");
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import { isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
 import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
-import { withoutInvisibleCharacters } from "@/server/instagram-worker/instagram-review-notes";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
@@ -13,6 +12,7 @@ import {
   holdsLabelBeforeName,
   mayBeAccountName,
   printedLinkMatchesOf,
+  withoutInvisibleCharacters,
 } from "@/server/reposts/repost-printed-links";
 import { withWebScheme } from "@/server/reposts/repost-reading-proposal";
 
@@ -57,11 +57,14 @@ const RANGE_END = new RegExp(
 );
 // Without a currency on either half, a smaller first number reads as a rank or a wave.
 const MIN_BARE_RANGE_START = 10;
-// Behind a numbering word, a smaller first number reads as the number the word counts.
+// Behind a numbering word, a smaller first number reads as the number the word counts. Cohorts are
+// numbered higher than the rest.
 const MIN_RANGE_START_BEHIND_A_NUMBERING_WORD = 20;
-// A number directly behind one of these words is a class, a batch, a rank, a wave or a cohort.
+const MIN_RANGE_START_BEHIND_ANGKATAN = 100;
+// A number behind one of these words is a class, a batch, a rank, a wave or a cohort. A colon, "ke-"
+// or an earlier number with a hyphen may stand between the two.
 const NUMBERING_WORD_IN_FRONT =
-  /(?<![\p{L}\p{N}_])(?:kelas|batch|juara|gelombang|angkatan)[ \t\u00a0]*$/iu;
+  /(?<![\p{L}\p{N}_])(kelas|batch|juara|gelombang|angkatan)[ \t\u00a0]*(?::[ \t\u00a0]*)?(?:ke-[ \t\u00a0]*)?(?:(\d+)[ \t\u00a0]*[-\u2010-\u2015][ \t\u00a0]*)?$/iu;
 const WHOLE_DOT_GROUPED = new RegExp(`^${DOT_GROUPED}$`);
 const WHOLE_COMMA_GROUPED = new RegExp(`^${COMMA_GROUPED}$`);
 
@@ -158,19 +161,31 @@ const rangeScaleOf = (
   return hasCurrency || isBareRange ? scale : undefined;
 };
 
-// The scale a match takes from the range it starts. A small number behind a numbering word starts
+// True when the number behind this text is one that a numbering word counts.
+const isCountedByANumberingWord = (textInFront: string, number: number): boolean => {
+  const match = NUMBERING_WORD_IN_FRONT.exec(textInFront);
+  if (match === null) return false;
+  const [, word = "", earlierNumber] = match;
+  if (earlierNumber !== undefined && Number(earlierNumber) >= number) return false;
+  const isCohort = word.toLowerCase() === "angkatan";
+  const limit = isCohort
+    ? MIN_RANGE_START_BEHIND_ANGKATAN
+    : MIN_RANGE_START_BEHIND_A_NUMBERING_WORD;
+  return number < limit;
+};
+
+// The scale a match takes from the range it starts. A number that a numbering word counts starts
 // none.
 const scaleFromRangeEndOf = (text: string, match: RegExpMatchArray): string | undefined => {
   const { currency, number = "" } = match.groups ?? {};
   const at = match.index ?? 0;
   const hasCurrency = currency !== undefined;
-  // With a currency the match starts at the currency, so no word stands directly before the number.
-  const isSmallNumber = numberOf(number) < MIN_RANGE_START_BEHIND_A_NUMBERING_WORD;
-  const isCounted =
-    !hasCurrency && isSmallNumber && NUMBERING_WORD_IN_FRONT.test(text.slice(0, at));
-  if (isCounted) return undefined;
   const following = text.slice(at + match[0].length);
-  return rangeScaleOf(number, hasCurrency, following);
+  const rangeScale = rangeScaleOf(number, hasCurrency, following);
+  // With a currency the match starts at the currency, so no word stands directly before the number.
+  if (rangeScale === undefined || hasCurrency) return rangeScale;
+  const textInFront = text.slice(0, at);
+  return isCountedByANumberingWord(textInFront, numberOf(number)) ? undefined : rangeScale;
 };
 
 // A bare number is an amount only with its currency, its short form, dots between thousands or a
@@ -226,15 +241,21 @@ const withoutPromoLines = (caption: string): string =>
     .filter((line) => !isPromoLine(line))
     .join("\n");
 
+// The words "dan", "di" and "&" join two accounts only when another account word follows them.
+const JOINER_BEFORE_AN_ACCOUNT_WORD = String.raw`(?:(?<![\p{L}\p{N}_])(?:dan|di)(?![\p{L}\p{N}_])|&)(?=[ \t\u00a0:@(\-/*]*(?:like|ig|instagram|tiktok|twitter|x|youtube|facebook)(?![\p{L}\p{N}_]))`;
+const WORD_OF_AN_ACCOUNT = String.raw`(?<![\p{L}\p{N}_])(?:kami|panitia|resmi|juga|like|tiktok|twitter|x|youtube|facebook)(?![\p{L}\p{N}_])`;
 // A word that says the name behind it is an account. It stands in front of the name on its line, with
 // nothing between them but marks and the words that go with an account.
-const ACCOUNT_WORD_IN_FRONT =
-  /(?<![\p{L}\p{N}_])(ig|instagram|akun|follow|ikuti)((?:[ \t\u00a0:@(\-/*&]|(?<![\p{L}\p{N}_])(?:kami|panitia|resmi|juga|dan|like|di|tiktok|twitter|x|youtube|facebook)(?![\p{L}\p{N}_]))*)$/iu;
+const ACCOUNT_WORD_IN_FRONT = new RegExp(
+  String.raw`(?<![\p{L}\p{N}_])(ig|instagram|akun|follow|ikuti)((?:[ \t\u00a0:@(\-/*]|${WORD_OF_AN_ACCOUNT}|${JOINER_BEFORE_AN_ACCOUNT_WORD})*)$`,
+  "iu",
+);
 const AT_SIGN_IN_FRONT = /@[ \t]*$/;
 // "akun" also stands for an account a person makes, so it needs one of these words.
 const WORD_OF_AN_OWN_ACCOUNT = /kami|panitia|resmi/i;
 const MARK_THAT_MAY_LEAD_TO_A_SITE = /[/(]/;
-const WORD_OF_A_WAY_TO_REGISTER = /(?<![\p{L}\p{N}_])(?:daftar|link|tautan|bio)(?![\p{L}\p{N}_])/iu;
+const WORD_OF_A_WAY_TO_REGISTER =
+  /(?<![\p{L}\p{N}_])(?:daftar|pendaftaran|registrasi|info|link|tautan|bio)(?![\p{L}\p{N}_])/iu;
 
 const isBehindAccountWord = (lineInFront: string): boolean => {
   const match = ACCOUNT_WORD_IN_FRONT.exec(lineInFront);

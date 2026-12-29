@@ -66,6 +66,15 @@ describe("printedLinksOf", () => {
     expect(performance.now() - startedAt).toBeLessThan(100);
   });
 
+  it("reads a long run of names in front of an @ in under 100 ms", () => {
+    const text = `${"a-a.bb.".repeat(Math.ceil(8_800 / 7))}@`;
+    const startedAt = performance.now();
+
+    printedLinksOf(text);
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
+  });
+
   it("takes no address with a user name part before its host", () => {
     const text = "https://instagram.com@evil.com/p/x dan https://google.com@evil.com/x";
 

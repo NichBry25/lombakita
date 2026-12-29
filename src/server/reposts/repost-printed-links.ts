@@ -5,8 +5,9 @@ import { parse } from "tldts";
 // What an address never runs into: a space, a closing bracket, a quote and an emoji.
 const ADDRESS_STOP = String.raw`\s)\]}>）】」』<"'“”‘’\p{Extended_Pictographic}\p{Regional_Indicator}`;
 const ADDRESS_WITH_A_START = String.raw`(?:https?:\/\/|www\.)[^${ADDRESS_STOP}]+`;
-// A name that an @ follows belongs to an email address.
-const HOST = String.raw`(?:[a-z0-9-]+\.)+[a-z]{2,}(?![a-z0-9_-])(?![a-z0-9_.+-]*@)`;
+// A name that an @ follows belongs to an email address. The bound keeps a long text from being
+// searched for its @ once per name.
+const HOST = String.raw`(?:[a-z0-9-]+\.)+[a-z]{2,}(?![a-z0-9_-])(?![a-z0-9_.+-]{0,64}@)`;
 const PATH = String.raw`(?:[\/?#][^${ADDRESS_STOP}]*)?`;
 const ADDRESS_PATTERN = new RegExp(
   // U+2044 and U+FF0F look like a slash, so what stands behind one reads as the path of an address.
@@ -36,6 +37,9 @@ const SITE_ENDINGS_OF_A_NAME_ALONE = new Set([
 ]);
 
 export type PrintedLink = { at: number; link: string };
+
+// A character of the class Cf is not seen and can turn the reading order of a link around.
+export const withoutInvisibleCharacters = (text: string): string => text.replace(/\p{Cf}/gu, "");
 
 // A missing space after a full stop gives an ending with a capital, as in "daftar.Info".
 const hasAddressCase = (host: string, publicSuffix: string): boolean => {

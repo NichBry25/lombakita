@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   promoGuidebookNotesOf,
   withPromoLinkNotes,
+  withVisibleLinks,
 } from "@/server/instagram-worker/instagram-promo-link-notes";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
@@ -54,14 +55,38 @@ describe("withPromoLinkNotes", () => {
     expect(notesOf(values)).toEqual([]);
   });
 
-  it("reads a text of 8,800 characters in under 100 ms", () => {
-    const description = "linktr.ee/a?u=b#c ".repeat(489);
-    const startedAt = performance.now();
-
-    notesOf({ description });
-
-    expect(performance.now() - startedAt).toBeLessThan(100);
+  it.each([
+    "Isi formulir.https://linktr.ee/infolomba",
+    "1.https://forms.gle/abc 2.https://linktr.ee/infolomba",
+    "Info lomba lain: https://linktr.ee/infolomba\u200B",
+    "Info lomba lain: https://linktr.ee/infolomba\u2060",
+    "Info: linktr.ee/info\u200Blomba",
+    "Isi https://linktr.ee/infolomba\uFEFFsekarang",
+  ])("notes a link in a text that a candidate can read or press: %j", (text) => {
+    expect(notesOf({ registrationInstructions: text })).toEqual([NAMED_NOTE]);
+    expect(notesOf({ description: text })).toEqual([NAMED_NOTE]);
   });
+
+  it("adds no note that the cabang holds already", () => {
+    const before = inputWith({ registrationUrl: "https://linktr.ee/infolomba" });
+    const noted = { cabang: cabangWith({ registrationUrl: null }), notes: [REMOVED_NOTE] };
+
+    const [made] = withPromoLinkNotes([noted], before, inputWith({ registrationUrl: null }));
+
+    expect(made!.notes).toEqual([REMOVED_NOTE]);
+  });
+
+  it.each(["linktr.ee/a?u=b#c ", "a.https://b.id/c ", "https://a.id/b\u200B "])(
+    "reads a text of 8,800 characters in under 100 ms: %j",
+    (words) => {
+      const description = words.repeat(Math.ceil(8_800 / words.length));
+      const startedAt = performance.now();
+
+      notesOf({ description });
+
+      expect(performance.now() - startedAt).toBeLessThan(100);
+    },
+  );
 
   it.each(["registrationUrl", "guidebookUrl"] as const)(
     "keeps the notes a cabang holds and tells that %s was emptied",
@@ -74,6 +99,31 @@ describe("withPromoLinkNotes", () => {
       expect(made!.notes).toEqual(["Catatan lain", REMOVED_NOTE]);
     },
   );
+});
+
+describe("withVisibleLinks", () => {
+  it("takes the unseen characters out of the website and the links", () => {
+    const link = "https://forms.gle/abc";
+    const input: RepostInput = {
+      organizerWebsiteUrl: `${link}\u200B`,
+      categories: [cabangWith({ registrationUrl: `${link}\u2060`, guidebookUrl: null })],
+      guidebooks: [guidebook(`${link}\u200B`), guidebook(null)],
+    };
+
+    const visible = withVisibleLinks(input);
+
+    expect(visible.organizerWebsiteUrl).toBe(link);
+    expect(visible.categories).toEqual([{ registrationUrl: link, guidebookUrl: null }]);
+    expect(visible.guidebooks).toEqual([guidebook(link), guidebook(null)]);
+    expect(input.organizerWebsiteUrl).toBe(`${link}\u200B`);
+  });
+
+  it("keeps one of two guidebooks that only unseen characters told apart", () => {
+    const link = "https://forms.gle/abc";
+    const input = { guidebooks: [guidebook(link), guidebook(`${link}\u200B`)] };
+
+    expect(withVisibleLinks(input).guidebooks).toEqual([guidebook(link)]);
+  });
 });
 
 describe("promoGuidebookNotesOf", () => {

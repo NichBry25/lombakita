@@ -1,6 +1,7 @@
 // The promo accounts, and which names, links and sites are theirs. No server-only guard: the reading
 // proposal imports this file, and tests that render components build a proposal.
 
+import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
 export const PROMO_INSTAGRAM_ACCOUNTS = [
@@ -57,18 +58,35 @@ const decodedPart = (part: string): string => {
   }
 };
 
+// The form a name is compared in: without unseen characters, and full-width letters as plain ones.
+const comparableFormOf = (text: string): string =>
+  withoutInvisibleCharacters(text).normalize("NFKC");
+
+// A decoded part can itself hold an address or a query, so it is split at the marks of one.
+const PIECE_BREAK = /[/?&;,#=]/;
+const PAGE_FILE_ENDING = /\.(?:html?|php)$/i;
+
+const piecesOf = (part: string): string[] =>
+  comparableFormOf(part)
+    .split(PIECE_BREAK)
+    .map((piece) => piece.replace(PAGE_FILE_ENDING, ""));
+
+// An account name holds no space, so words such as "info lomba" in a message name none.
+const isPromoPiece = (piece: string): boolean => !/\s/.test(piece) && isPromoName(piece);
+
 /**
- * True when isPromoLink is, or when any decoded part of the path, any value of the query or the
- * fragment is a promo account.
+ * True when isPromoLink is, or when a piece of any decoded part of the path, of any value of the
+ * query or of the fragment is a promo account.
  */
 export const holdsPromoName = (link: string): boolean => {
-  if (isPromoLink(link)) return true;
-  const url = parsedLinkOf(link.trim());
+  const comparableLink = comparableFormOf(link).trim();
+  if (isPromoLink(comparableLink)) return true;
+  const url = parsedLinkOf(comparableLink);
   if (url === null) return false;
   const writtenParts = [...url.pathname.split("/"), url.hash.slice(1)];
   const decodedParts = writtenParts.map(decodedPart);
   const queryValues = [...url.searchParams.values()];
-  return [...decodedParts, ...queryValues].some(isPromoName);
+  return [...decodedParts, ...queryValues].flatMap(piecesOf).some(isPromoPiece);
 };
 
 /** The host in lower case without a leading www, or null when the link is no web address. */
@@ -89,3 +107,7 @@ export const isPromoWebsite = (website: string): boolean => {
   if (host === null) return false;
   return holdsPromoHostLabel(host) || (isSharedHost(host) && isPromoLink(website));
 };
+
+/** True when a promo account is named anywhere in the link, or the link is the account's site. */
+export const namesPromoAccount = (link: string): boolean =>
+  holdsPromoName(link) || isPromoWebsite(link);

@@ -8,7 +8,10 @@ import sharp from "sharp";
 import { logger } from "@/lib/logger";
 import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
+import { PROMO_LINK_REMOVED_NOTE } from "@/server/instagram-worker/instagram-promo-link-notes";
+import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import { qrAddressNote, QR_LINK_NOTE } from "@/server/instagram-worker/instagram-review-notes";
+import { acceptedLinkOf } from "@/server/reposts/repost-body-readers";
 import {
   guidebookIdentityOf,
   readRepostGuidebooks,
@@ -16,6 +19,7 @@ import {
 } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
+import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import { MAX_STORED_IMAGE_INPUT_PIXELS } from "@/server/reposts/repost-stored-image";
 
@@ -113,8 +117,32 @@ export const readQrWebAddresses = async (
   return { addresses: [...new Set(addresses)], isTimeOver };
 };
 
-// The addresses of the codes that may stand as a link of a listing.
-export type QrLinks = { links: string[]; isTimeOver: boolean };
+// The addresses of the codes that may stand as a link of a listing. isPromoCodeLeftOut is true when
+// a code that leads to a promo account is not among them.
+export type QrLinks = { links: string[]; isTimeOver: boolean; isPromoCodeLeftOut: boolean };
+
+/** The addresses in the QR codes of the images of one post that may stand as a link of a listing. */
+export const qrLinksOfImages = async (
+  images: readonly Uint8Array[],
+  postId: string,
+): Promise<QrLinks> => {
+  const { addresses, isTimeOver } = await readQrWebAddresses(images, postId);
+  const visibleAddresses = addresses.map(withoutInvisibleCharacters);
+  const accepted = visibleAddresses.map(acceptedLinkOf).filter((link) => link !== null);
+  const links = accepted.filter((link) => !isPromoWebsite(link));
+  const isPromoCodeLeftOut = links.length < accepted.length;
+  return { links: [...new Set(links)], isTimeOver, isPromoCodeLeftOut };
+};
+
+/**
+ * What staff are told of codes that fill nothing: each address that may stand as a link, and that a
+ * promo account's code was not used, without its address.
+ */
+export const unfilledQrNotesOf = ({ links, isPromoCodeLeftOut }: QrLinks): string[] => {
+  const addressNotes = links.map(qrAddressNote);
+  const promoNotes = isPromoCodeLeftOut ? [PROMO_LINK_REMOVED_NOTE] : [];
+  return [...addressNotes, ...promoNotes];
+};
 
 export type QrGuidebookFill = {
   guidebooks: RepostGuidebookInput[];
@@ -140,9 +168,9 @@ const withCodeLinkListed = (fill: QrGuidebookFill, link: string): QrGuidebookFil
 
 /**
  * The guidebook list, checks and notes of a draft whose post shows a guidebook only as a QR code.
- * The one link the codes give joins the list, unless it leads to a person. Of two or more, or when
- * the time for the codes ran out, none is chosen and each is told. The codes are read only for such
- * a draft, and nothing given is changed.
+ * The one link the codes give joins the list, unless it leads to a person. Of two or more, when the
+ * time for the codes ran out, or beside a promo account's code, none is chosen and each is told. The
+ * codes are read only for such a draft, and nothing given is changed.
  */
 export const withQrGuidebook = async (
   guidebooks: RepostGuidebookInput[],
@@ -152,8 +180,11 @@ export const withQrGuidebook = async (
   const unchanged: QrGuidebookFill = { guidebooks, checks, notes: [] };
   const guidebookChecks = checks.filter(isQrOnlyGuidebookCheck);
   if (guidebookChecks.length === 0) return unchanged;
-  const { links, isTimeOver } = await readQrLinks();
-  if (links.length > 1 || isTimeOver) return { ...unchanged, notes: links.map(qrAddressNote) };
+  const qrLinks = await readQrLinks();
+  const { links, isTimeOver, isPromoCodeLeftOut } = qrLinks;
+  if (links.length > 1 || isTimeOver || isPromoCodeLeftOut) {
+    return { ...unchanged, notes: unfilledQrNotesOf(qrLinks) };
+  }
   const [link] = links;
   if (link === undefined || isPersonLink(link)) return unchanged;
   return withCodeLinkListed(unchanged, link);

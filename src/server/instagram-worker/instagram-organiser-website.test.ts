@@ -16,6 +16,9 @@ const websiteOfCaption = (caption: string, input: RepostInput = {}) =>
 
 const NOTHING = { website: null, note: null };
 
+const unusedWebsiteNote = (address: string): string =>
+  `Situs penyelenggara tidak diisi dari alamat ini karena memuat nama akun promosi: ${address}`;
+
 describe("organiserWebsiteOf", () => {
   it("keeps the website the input holds, whatever the caption names", () => {
     const input = { organizerWebsiteUrl: "https://batiknawilis.com/lomba" };
@@ -39,13 +42,13 @@ describe("organiserWebsiteOf", () => {
     expect(organiserWebsiteOf(input, "")).toEqual({
       website: null,
       note: null,
-      heldWebsiteNote: "Alamat Situs penyelenggara memuat nama akun promosi. Periksa dulu.",
+      heldWebsiteNote: unusedWebsiteNote("https://himadkv.ac.id/infolomba"),
     });
   });
 
   it("reads the other links when the held website holds a promo name", () => {
     const input = { organizerWebsiteUrl: "https://halamanlink.id/infolomba" };
-    const heldWebsiteNote = "Alamat Situs penyelenggara memuat nama akun promosi. Periksa dulu.";
+    const heldWebsiteNote = unusedWebsiteNote("https://halamanlink.id/infolomba");
 
     expect(organiserWebsiteOf(input, "ajanglomba.com")).toEqual({
       website: "https://ajanglomba.com",

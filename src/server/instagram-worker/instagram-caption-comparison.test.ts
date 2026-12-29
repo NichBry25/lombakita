@@ -233,8 +233,9 @@ it("names a name that stands directly behind Akun", () => {
 it.each([
   "IG/TikTok: quartal.id",
   "Follow dan like quartal.id",
-  "Cek IG kami di quartal.id",
   "Akun resmi: quartal.id",
+  "IG dan TikTok quartal.id",
+  "Follow kami di IG quartal.id",
   "IG & TikTok quartal.id",
   "Follow twitter x youtube facebook quartal.id",
   "Akun panitia (quartal.id)",
@@ -249,6 +250,15 @@ it.each([
   ["Daftar: link di bio IG (himadkv.id)", "himadkv.id"],
   ["Daftar via Instagram / himadkv.id", "himadkv.id"],
   ["Tautan di IG / himadkv.id", "himadkv.id"],
+  ["Cek IG kami di quartal.id", "quartal.id"],
+  ["Daftar di IG dan di simlomba.id", "simlomba.id"],
+  ["Daftar via IG & simlomba.id", "simlomba.id"],
+  ["Info lengkap di IG dan simlomba.id", "simlomba.id"],
+  ["Pendaftaran: ikuti di simlomba.id", "simlomba.id"],
+  ["Buat akun resmi di simlomba.id", "simlomba.id"],
+  ["Info: IG kami / himadkv.id", "himadkv.id"],
+  ["Registrasi via Instagram / himadkv.id", "himadkv.id"],
+  ["Pendaftaran lewat Instagram / himadkv.id", "himadkv.id"],
 ])("names a name that may be a site: %s", (caption, name) => {
   expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([name]);
 });
@@ -257,11 +267,41 @@ it.each([
   ["Gelombang 35-50k", ["35", "50k"]],
   ["Harga per kelas 50-75k", ["50", "75k"]],
   ["Biaya pendaftaran gelombang 50-75rb", ["50", "75rb"]],
-  ["Angkatan 20 - 50k", ["20", "50k"]],
+  ["Angkatan 20 - 50k", ["50k"]],
   ["Angkatan 19 - 50k", ["50k"]],
 ])("reads a range behind a numbering word from 20: %s", (caption, parts) => {
   expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(parts);
 });
+
+it.each([
+  "Batch ke-10 - 50k",
+  "Batch: 10 - 50k",
+  "Kelas: 12 - 50k",
+  "Kelas 10-12 - 50k",
+  "Angkatan 23 - 50k",
+  "Angkatan 99 - 50k",
+])("lists the price alone behind a number that is counted: %s", (caption) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(["50k"]);
+});
+
+it.each([
+  ["Angkatan 100 - 150k", ["100", "150k"]],
+  ["Kelas 12-10 - 50k", ["10", "50k"]],
+])("reads a range behind a number that is not counted: %s", (caption, parts) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(parts);
+});
+
+it.each(["Angkatan: 1-2 - 50k ", "1-2k ", "kelas 10-12 - 50k "])(
+  "reads 8,800 characters of counted numbers in under 100 ms: %s",
+  (words) => {
+    const caption = words.repeat(Math.ceil(8_800 / words.length));
+    const startedAt = performance.now();
+
+    captionPartsNotInDraft(caption, inputOf(), []);
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
+  },
+);
 
 it("reads an address without the characters nobody sees", () => {
   const caption = "Info: kampus\u200Bjaya.com";
@@ -269,7 +309,7 @@ it("reads an address without the characters nobody sees", () => {
   expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(["kampusjaya.com"]);
 });
 
-it.each(["ig quartal.id ", "follow dan ", "akun kami ", "ig di "])(
+it.each(["ig quartal.id ", "follow dan ", "akun kami ", "ig di ", "ig & ", "ig dan like "])(
   "reads a caption of 8,800 characters in under 100 ms: %s",
   (words) => {
     const caption = `${words.repeat(Math.ceil(8_800 / words.length))}quartal.id`;

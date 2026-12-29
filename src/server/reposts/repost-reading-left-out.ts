@@ -26,6 +26,7 @@ import type { RepostCabangInput } from "@/server/reposts/repost-category-fields"
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { guidebookIdentityOf } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import {
   buildProposal,
   completeDate,
@@ -335,14 +336,14 @@ const textRestEntriesOf = (cabang: JsonObject): CabangEntry[] => {
 };
 
 // Spaces, characters nobody sees, empty brackets and end marks say nothing of a prize.
-const tidiedPrizeText = (text: string): string =>
-  text
-    .normalize("NFKC")
-    .replace(/\p{Cf}/gu, "")
+const tidiedPrizeText = (text: string): string => {
+  const plainText = text.normalize("NFKC");
+  return withoutInvisibleCharacters(plainText)
     .replace(/\(\s*\)|\[\s*\]/g, " ")
     .replace(/\s+/g, " ")
     .replace(/[\s.:;,-]+$/, "")
     .trim();
+};
 
 const prizeRowTextOf = (row: JsonObject): string =>
   joinedOrNull([textOf(row.title), textOf(row.text)], ": ") ?? "";

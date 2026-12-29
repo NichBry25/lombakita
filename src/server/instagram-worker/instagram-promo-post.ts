@@ -51,9 +51,11 @@ import {
   CABANG_LINK_FIELDS,
   promoGuidebookNotesOf,
   withPromoLinkNotes,
+  withVisibleLinks,
 } from "@/server/instagram-worker/instagram-promo-link-notes";
 import {
-  readQrWebAddresses,
+  qrLinksOfImages,
+  unfilledQrNotesOf,
   withQrGuidebook,
   type QrLinks,
 } from "@/server/instagram-worker/instagram-qr-links";
@@ -66,7 +68,6 @@ import {
   namedCabangNote,
   NO_REGISTRATION_WAY_NOTE,
   NUMBER_LINK_NOTE,
-  qrAddressNote,
   QR_LINK_NOTE,
   QR_UNREAD_NOTE,
   SEVERAL_REGISTRATION_WAYS_NOTE,
@@ -87,7 +88,6 @@ import {
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
 import { reserveWorkerModelCall } from "@/server/instagram-worker/instagram-worker-call-cap";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
-import { acceptedLinkOf } from "@/server/reposts/repost-body-readers";
 import {
   assertCabangDatesInOrder,
   type RepostCabangInput,
@@ -426,37 +426,27 @@ const cabangRegistrationsOf = ({
     return { cabang, answerCabang, ways, ...linkSource, notes };
   });
 
-// The addresses in the QR codes of the images that may stand as a link of the listing.
-const qrLinksOf = async (postId: string, images: DownloadedImage[]): Promise<QrLinks> => {
-  const imageBytes = images.map((image) => image.bytes);
-  const { addresses, isTimeOver } = await readQrWebAddresses(imageBytes, postId);
-  const accepted = addresses.map(acceptedLinkOf).filter((link) => link !== null);
-  const links = accepted.filter((link) => !isPromoWebsite(link));
-  return { links: [...new Set(links)], isTimeOver };
-};
-
 // The first call reads, and every later call answers what that one read.
 const readOnce = <T>(read: () => Promise<T>): (() => Promise<T>) => {
   let reading: Promise<T> | null = null;
   return () => (reading ??= read());
 };
 
-// One link fills the cabang. Of two or more, or when the time for the codes ran out, none is chosen,
-// staff are told each, and the cabang keeps the link it holds. With fewer than two addresses to
-// tell, staff are also told that the code could not be read.
-const withQrLink = (
-  registration: CabangRegistration,
-  { links, isTimeOver }: QrLinks,
-): CabangRegistration => {
+// One link fills the cabang. Of two or more, when the time for the codes ran out, or beside a promo
+// account's code, none is chosen, staff are told each, and the cabang keeps the link it holds. Staff
+// are also told that a code could not be read, unless two or more addresses, or a promo account's
+// code within the time, say what the codes hold.
+const withQrLink = (registration: CabangRegistration, qrLinks: QrLinks): CabangRegistration => {
   if (!registration.isQrCodeFirst) return registration;
+  const { links, isTimeOver, isPromoCodeLeftOut } = qrLinks;
   const [link, ...otherLinks] = links;
-  if (link !== undefined && otherLinks.length === 0 && !isTimeOver) {
+  if (link !== undefined && otherLinks.length === 0 && !isTimeOver && !isPromoCodeLeftOut) {
     const cabang = { ...registration.cabang, registrationUrl: link };
     return { ...registration, cabang, linkOrigin: "qr_code", notes: [QR_LINK_NOTE] };
   }
-  const addressNotes = links.map(qrAddressNote);
-  const unreadNotes = links.length < 2 ? [QR_UNREAD_NOTE] : [];
-  return { ...registration, notes: [...addressNotes, ...unreadNotes] };
+  const isToldWithoutIt = links.length > 1 || (isPromoCodeLeftOut && !isTimeOver);
+  const unreadNotes = isToldWithoutIt ? [] : [QR_UNREAD_NOTE];
+  return { ...registration, notes: [...unfilledQrNotesOf(qrLinks), ...unreadNotes] };
 };
 
 const withQrLinks = async (
@@ -585,7 +575,8 @@ const withOrganiserWebsite = (input: RepostInput, website: string | null): Repos
 // The answer and the reading pair their cabang by order, so the ways are read while the reading
 // still holds every cabang of the answer.
 const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<DraftRequest> => {
-  const filtered = workerDraftInputOf(base, plan);
+  const visible = withVisibleLinks(base);
+  const filtered = workerDraftInputOf(visible, plan);
   const reading = { ...plan.reading, proposal: filtered };
   const sources = { sourcePostUrl: plan.sourcePostLink, yearReference: plan.yearReference };
   const registered = withRegistrationWays(reading, plan.answer, sources);
@@ -594,7 +585,7 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
   const readCabang = plan.reading.proposal.categories ?? [];
   const leftOut = leftOutUnlessPosterFilled(plan.leftOut, filtered.categories ?? [], readCabang);
   // The promo notes are read before a cabang can lose its text on how to register.
-  const settled = withPromoLinkNotes(ofCodes, base, filtered)
+  const settled = withPromoLinkNotes(ofCodes, visible, filtered)
     .map(withTextOrNote)
     .map(withNumberLinkNote)
     .map(withSeveralWaysNote)
@@ -614,13 +605,15 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
     fill.guidebooks.length > 0 ? { ...withCabang, guidebooks: fill.guidebooks } : withCabang;
   const { website, note, heldWebsiteNote } = organiserWebsiteOf(withLinks, plan.caption);
   const websiteNotes = [heldWebsiteNote, note].filter((text): text is string => Boolean(text));
-  const linkNotes = promoGuidebookNotesOf(base, filtered, fill.guidebooks);
+  const linkNotes = promoGuidebookNotesOf(visible, filtered, fill.guidebooks);
+  const draftNotes = [...fill.notes, ...leftOutNotesAt(leftOut, null), ...linkNotes];
   // Rewritten after the website is chosen, so that a link not written plainly still gives none.
   return {
     input: withPlainLinkHosts(withOrganiserWebsite(withLinks, website)),
     checks: fill.checks,
     cabangNotes: namedCabangNotesOf(settled),
-    draftNotes: [...fill.notes, ...leftOutNotesAt(leftOut, null), ...linkNotes, ...websiteNotes],
+    // A code and the answer can both give the same promo link, which is told once.
+    draftNotes: [...new Set([...draftNotes, ...websiteNotes])],
     leftOutCabang: [],
   };
 };
@@ -949,6 +942,7 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
 
   const possibleDuplicateOfId = duplicate === null ? null : duplicate.targetId;
   const images = read.sentImages.filter((_, position) => !markedPositions.has(position));
+  const imageBytes = images.map((image) => image.bytes);
   const plan = {
     answer: openCabang.answer,
     yearReference: read.yearReference,
@@ -957,7 +951,7 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
     organiserHandle: organiserHandleOf(read.answer),
     sourcePostLink: instagramPostLinkOf(run.post.permalink),
     images,
-    readQrLinks: readOnce(() => qrLinksOf(run.post.id, images)),
+    readQrLinks: readOnce(() => qrLinksOfImages(imageBytes, run.post.id)),
     leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,
     leftOut: readingLeftOutOf(openCabang.answer, read.yearReference),

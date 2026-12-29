@@ -4,11 +4,13 @@ assertServerOnly("server/instagram-worker/instagram-review-notes");
 
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
+import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import type { LeftOutEntry, LeftOutKind } from "@/server/reposts/repost-reading-left-out";
 import {
   positiveIntegerOf,
   statesOnlyZeroFee,
+  withPlainLinkHost,
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
 
@@ -32,7 +34,8 @@ export const NO_REGISTRATION_WAY_NOTE =
 export const SEVERAL_REGISTRATION_WAYS_NOTE =
   "Postingan menyebut lebih dari satu cara mendaftar. Periksa postingannya.";
 
-export const qrAddressNote = (address: string): string => `Kode QR di gambar: ${address}`;
+export const qrAddressNote = (address: string): string =>
+  `Kode QR di gambar: ${withPlainLinkHost(address)}`;
 
 export const unclearRegistrationNote = (text: string): string =>
   `Cara mendaftar belum jelas. Kata AI: ${text}`;
@@ -100,9 +103,6 @@ export const contradictionNotesOf = (cabang: RepostCabangInput): string[] => {
   }
   return notes;
 };
-
-// A character of the class Cf is not seen and can turn the reading order of a link around.
-export const withoutInvisibleCharacters = (text: string): string => text.replace(/\p{Cf}/gu, "");
 
 export const captionNotInDraftNote = (parts: readonly string[]): string =>
   withoutInvisibleCharacters(`Ada di caption, tidak ada di draf: ${parts.join(", ")}`);

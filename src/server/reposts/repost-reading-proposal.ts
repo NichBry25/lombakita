@@ -37,6 +37,7 @@ import {
 } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
+import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { readingFailedError } from "@/server/reposts/repost-reading-error";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 import { isCalendarDate, sameDayYearsLater } from "@/server/reposts/repost-wib";
@@ -70,7 +71,7 @@ const LEADING_SLASHES = /^[/\\]+/;
  * slashes after http or https and with https:// in front when it has no scheme.
  */
 export const websiteAddressOf = (written: string): string => {
-  const visible = written.replace(/\p{Cf}/gu, "");
+  const visible = withoutInvisibleCharacters(written);
   const withTwoSlashes = visible.replace(WEB_SCHEME_AND_SLASHES, "$1//");
   const withoutLeadingSlashes = withTwoSlashes.replace(LEADING_SLASHES, "");
   return withWebScheme(withoutLeadingSlashes);
@@ -433,7 +434,7 @@ const withPlainHost = (address: string): string => {
 };
 
 // A link the link parse refuses is left as it is, so that the parse still refuses it.
-const withPlainLinkHost = (link: string): string => {
+export const withPlainLinkHost = (link: string): string => {
   if (holdsPlainWrittenHost(link)) return link;
   const address = websiteAddressOf(link);
   return acceptedLinkOf(address) === null ? link : withPlainHost(address);

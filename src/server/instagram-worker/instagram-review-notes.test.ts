@@ -6,6 +6,7 @@ import {
   captionNotInDraftNote,
   contradictionNotesOf,
   leftOutNotesAt,
+  qrAddressNote,
 } from "@/server/instagram-worker/instagram-review-notes";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
@@ -169,6 +170,22 @@ describe("invisible formatting characters", () => {
     expect(captionNotInDraftNote([link])).toBe(
       "Ada di caption, tidak ada di draf: https://lomba.example/gnp.exe",
     );
+  });
+});
+
+describe("qrAddressNote", () => {
+  it("prints the host the browser opens", () => {
+    const disguised = "https://instagram.com\u2044p\u2044x.evil.com/a";
+
+    const note = qrAddressNote(disguised);
+
+    expect(note).toBe(`Kode QR di gambar: https://${new URL(disguised).host}/a`);
+  });
+
+  it("prints an address with a plain host as the code says it", () => {
+    const address = "https://LombaEsai.com/Daftar?a=1";
+
+    expect(qrAddressNote(address)).toBe(`Kode QR di gambar: ${address}`);
   });
 });
 
