@@ -1055,7 +1055,9 @@ describe("every refusal in both languages", () => {
     ],
   ];
 
+  // A lomba that cannot be read says why in a toast. Any other first failure is on the page itself.
   it.each(LOAD)("reads the load refusal %s", async (code, id, en) => {
+    const selector = code === "no_such_code" ? `#competition-load-failure` : ".toast-message";
     for (const [language, sentence] of [
       ["id", id],
       ["en", en],
@@ -1063,7 +1065,7 @@ describe("every refusal in both languages", () => {
       stubServer({ load: () => refusal(code) });
       render(pageOf({ language }));
 
-      expect(await screen.findByText(sentence, { selector: ".toast-message" })).toBeTruthy();
+      expect(await screen.findByText(sentence, { selector })).toBeTruthy();
       cleanup();
     }
   });

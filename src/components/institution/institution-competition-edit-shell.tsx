@@ -866,6 +866,10 @@ export const InstitutionCompetitionEditShell = ({
   const [isLoading, setIsLoading] = useState(true);
   // True when the server answered the last load that this account has no such competition to read.
   const [competitionIsRefused, setCompetitionIsRefused] = useState(false);
+  // Set by the press on the page of a failed first load, which stays on screen while that load runs.
+  const [hasPressedTryAgain, setHasPressedTryAgain] = useState(false);
+  // What the server answered a failed first load with, which that page puts into words.
+  const [firstLoadFailureCode, setFirstLoadFailureCode] = useState<string>();
   const hasShownAddressedCard = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Publish shares the submit lock with Save but needs its own flag so the spinner lands on the
@@ -1187,7 +1191,10 @@ export const InstitutionCompetitionEditShell = ({
   }, []);
 
   const load = useCallback(
-    async (waitBeforeRead?: () => Promise<void>) => {
+    async ({
+      waitBeforeRead,
+      isFirstLoad = false,
+    }: { waitBeforeRead?: () => Promise<void>; isFirstLoad?: boolean } = {}) => {
       loadNumberRef.current += 1;
       const loadNumber = loadNumberRef.current;
       const isOlder = () => loadNumber !== loadNumberRef.current;
@@ -1211,20 +1218,25 @@ export const InstitutionCompetitionEditShell = ({
         if (!response.ok) {
           const { code } = await extractError(response);
           if (isOlder()) return;
-          const words = wordsIn(COMPETITION_EDITOR_WORDS, languageRef.current);
-          addToast({
-            type: "error",
-            message: errorMessageFor(
-              code,
-              words.loadRefusals,
-              words.loadFailed,
-              languageRef.current,
-            ),
-          });
+          const isRefused = code === "competition_not_found" || code === "forbidden";
+          // The page says a failed first load itself.
+          if (isRefused || !isFirstLoad) {
+            const words = wordsIn(COMPETITION_EDITOR_WORDS, languageRef.current);
+            addToast({
+              type: "error",
+              message: errorMessageFor(
+                code,
+                words.loadRefusals,
+                words.loadFailed,
+                languageRef.current,
+              ),
+            });
+          }
           // The read failed, so the readiness on screen is no longer an answer to anything.
           setReadinessIsKnown(false);
           setLoadHasFailed(true);
-          setCompetitionIsRefused(code === "competition_not_found" || code === "forbidden");
+          setCompetitionIsRefused(isRefused);
+          if (isFirstLoad) setFirstLoadFailureCode(code);
           setIsLoading(false);
           return;
         }
@@ -1276,19 +1288,30 @@ export const InstitutionCompetitionEditShell = ({
     };
   }, [readsStoredCabang, competitionId, competitionReadCount, addToast]);
 
+  const endThrownLoadWithoutToast = useCallback(() => {
+    setReadinessIsKnown(false);
+    setIsLoading(false);
+  }, []);
+
   const endThrownReload = useCallback(() => {
     const { loadFailed } = wordsIn(COMPETITION_EDITOR_WORDS, languageRef.current);
     addToast({ type: "error", message: loadFailed });
-    setReadinessIsKnown(false);
-    setIsLoading(false);
-  }, [addToast]);
+    endThrownLoadWithoutToast();
+  }, [addToast, endThrownLoadWithoutToast]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
-      void load().catch(endThrownReload);
+      void load({ isFirstLoad: true }).catch(endThrownLoadWithoutToast);
     }, 0);
     return () => window.clearTimeout(id);
-  }, [load, endThrownReload]);
+  }, [load, endThrownLoadWithoutToast]);
+
+  // The button keeps the focus while the load runs, so it also takes presses then.
+  const tryFirstLoadAgain = () => {
+    if (isLoading) return;
+    setHasPressedTryAgain(true);
+    void load().catch(endThrownReload);
+  };
 
   // A contact waiting on step 5 does not count as unsaved here, because Terbitkan saves it.
   useEffect(() => {
@@ -1743,7 +1766,7 @@ export const InstitutionCompetitionEditShell = ({
   const { waitForSave } = autosave;
   useEffect(() => {
     if (summaryArrivals === 0) return;
-    void load(waitForSave).catch(endThrownReload);
+    void load({ waitBeforeRead: waitForSave }).catch(endThrownReload);
   }, [summaryArrivals, load, waitForSave, endThrownReload]);
 
   // Read after a request answers, to tell a field typed since the send from one left as sent.
@@ -1954,27 +1977,24 @@ export const InstitutionCompetitionEditShell = ({
   // The cards exist only after the competition is read, which is after the browser looked for the
   // card its address names. That card is brought on screen once, when the form first shows.
   const isShowingSkeleton = isLoading || isAwaitingResumeStep || isAwaitingFirstSection;
+  const isShowingForm = !isShowingSkeleton && competition !== null;
   useEffect(() => {
-    if (isShowingSkeleton || hasShownAddressedCard.current) return;
+    if (!isShowingForm || hasShownAddressedCard.current) return;
     hasShownAddressedCard.current = true;
     const addressedCardId = window.location.hash.slice(1);
     if (addressedCardId === "") return;
     document.getElementById(addressedCardId)?.scrollIntoView({ block: "start" });
-  }, [isShowingSkeleton]);
+  }, [isShowingForm]);
 
-  if (isShowingSkeleton) {
-    return (
-      <main className="page-shell app-page competition-form-page">
-        <div className="stack-md" aria-label={words.loadingName}>
-          <Skeleton variant="title" />
-          <Skeleton variant="media" />
-          <Skeleton variant="media" />
-        </div>
-      </main>
+  const showsLoadFailurePage =
+    !competition && !competitionIsRefused && (!isLoading || hasPressedTryAgain);
+  if (showsLoadFailurePage) {
+    const failureText = errorMessageFor(
+      firstLoadFailureCode,
+      words.loadRefusals,
+      words.loadFailed,
+      language,
     );
-  }
-
-  if (!competition && !competitionIsRefused) {
     return (
       <main className="page-shell app-page competition-form-page">
         <div className="stack-md">
@@ -1986,14 +2006,28 @@ export const InstitutionCompetitionEditShell = ({
                 type="button"
                 variant="outline"
                 aria-describedby={LOAD_FAILURE_ID}
-                onClick={() => void load().catch(endThrownReload)}
+                loading={isLoading}
+                keepFocusWhileLoading
+                onClick={tryFirstLoadAgain}
               >
                 {retryButton}
               </Button>
             }
           >
-            <p id={LOAD_FAILURE_ID}>{words.loadFailed}</p>
+            <p id={LOAD_FAILURE_ID}>{failureText}</p>
           </Feedback>
+        </div>
+      </main>
+    );
+  }
+
+  if (isShowingSkeleton) {
+    return (
+      <main className="page-shell app-page competition-form-page">
+        <div className="stack-md" aria-label={words.loadingName}>
+          <Skeleton variant="title" />
+          <Skeleton variant="media" />
+          <Skeleton variant="media" />
         </div>
       </main>
     );

@@ -2,6 +2,7 @@
 //
 // The last step publishes only content it has just loaded, and the press says which.
 
+import type { ReactNode } from "react";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
@@ -173,9 +174,9 @@ const fakeServer = () => {
       return jsonResponse(200, { competition: stored.competition });
     }
     const planned = route === COMPETITION_GET ? loadAnswers.shift() : undefined;
-    const response = planned?.() ?? answerOf(route);
+    const storedAnswer = answerOf(route);
     await held;
-    return response;
+    return planned ? planned() : storedAnswer;
   };
 
   vi.stubGlobal("fetch", vi.fn(answer));
@@ -183,7 +184,7 @@ const fakeServer = () => {
   return { stored, requests, publishBodies, ...answers, failing, change, hold };
 };
 
-const pageOf = (step: CompetitionStep, language: AppLanguage) => (
+const pageOf = (step: CompetitionStep, language: AppLanguage, contactEditor?: ReactNode) => (
   <LanguageProvider language={language}>
     <UIPrimitivesProvider>
       <PageTransitionProvider>
@@ -193,6 +194,7 @@ const pageOf = (step: CompetitionStep, language: AppLanguage) => (
           expectedUserId="org_1"
           initialPublishReadiness={{ canPublish: true, blockers: [] }}
           step={step}
+          contactEditor={contactEditor}
         />
       </PageTransitionProvider>
     </UIPrimitivesProvider>
@@ -320,7 +322,7 @@ describe("the time a press sends", () => {
     });
   });
 
-  it("sends the time of the load and not of the read after a save", async () => {
+  it("sends the time of the last load of step 5", async () => {
     const server = fakeServer();
     server.change({});
     server.patchAnswers.push(() =>
@@ -554,14 +556,28 @@ describe("the load of step 5", () => {
   );
 });
 
+const LOAD_FAILED = "Data lomba gagal dimuat. Muat ulang halaman lalu coba lagi.";
+
+const cutOff = (): Response => {
+  throw new TypeError("Failed to fetch");
+};
+
+const FAILED_LOADS = [
+  { how: "answers 500", failedLoad: () => jsonResponse(500, {}) },
+  { how: "is cut off", failedLoad: cutOff },
+];
+
+const errorToasts = () =>
+  [...document.querySelectorAll('.toast-item[data-toast-type="error"] .toast-message')].map(
+    (toast) => toast.textContent,
+  );
+
 describe("a first load of step 5 that fails", () => {
   const expectRetryPageThatLoadsAgain = async (mend: () => void) => {
     const again = await screen.findByRole("button", { name: "Coba lagi" });
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Terjadi kesalahan");
     const sentence = document.getElementById(again.getAttribute("aria-describedby") ?? "");
-    expect(sentence?.textContent).toBe(
-      "Data lomba gagal dimuat. Muat ulang halaman lalu coba lagi.",
-    );
+    expect(sentence?.textContent).toBe(LOAD_FAILED);
     expect(sentence?.closest(".feedback")?.getAttribute("data-tone")).toBe("error");
     expect(screen.queryByText("Lomba tidak ditemukan")).toBeNull();
 
@@ -599,5 +615,107 @@ describe("a first load of step 5 that fails", () => {
       await screen.findByRole("heading", { level: 1, name: "Lomba tidak ditemukan" }),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+  });
+
+  it("a lomba this account may not read is not found", async () => {
+    const server = fakeServer();
+    server.loadAnswers.push(() => jsonResponse(403, { error: { code: "forbidden" } }));
+    render(pageOf(5, "id"));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Lomba tidak ditemukan" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+  });
+
+  it("a retry keeps the page and the focus", async () => {
+    const server = fakeServer();
+    server.loadAnswers.push(() => jsonResponse(500, {}));
+    render(pageOf(5, "id"));
+    const again = await screen.findByRole("button", { name: "Coba lagi" });
+    again.focus();
+    const releaseSecondLoad = server.hold(COMPETITION_GET);
+
+    fireEvent.click(again);
+    await waitFor(() => expect(countOf(server.requests, COMPETITION_GET)).toBe(2));
+
+    expect(again.isConnected).toBe(true);
+    expect(document.activeElement).toBe(again);
+    expect(again.getAttribute("aria-busy")).toBe("true");
+    fireEvent.click(again);
+    await act(async () => {});
+    expect(countOf(server.requests, COMPETITION_GET)).toBe(2);
+
+    await releaseSecondLoad();
+
+    await whenOpen();
+  });
+
+  it.each(FAILED_LOADS)("a first load that fails is said once", async ({ failedLoad }) => {
+    const server = fakeServer();
+    server.loadAnswers.push(failedLoad);
+    render(pageOf(5, "id"));
+
+    await screen.findByRole("button", { name: "Coba lagi" });
+
+    expect(screen.getAllByText(LOAD_FAILED)).toHaveLength(1);
+    expect(errorToasts()).toEqual([]);
+  });
+
+  it.each(FAILED_LOADS)("a retry that fails is said by a toast", async ({ failedLoad }) => {
+    const server = fakeServer();
+    server.loadAnswers.push(failedLoad, failedLoad);
+    render(pageOf(5, "id"));
+    const again = await screen.findByRole("button", { name: "Coba lagi" });
+
+    fireEvent.click(again);
+
+    await waitFor(() => expect(errorToasts()).toEqual([LOAD_FAILED]));
+    expect(screen.getByRole("button", { name: "Coba lagi" })).toBe(again);
+    expect(again.getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("a retry shows the card named in the address", async () => {
+    const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
+    window.location.hash = "#kontak-peserta";
+    const server = fakeServer();
+    server.loadAnswers.push(() => jsonResponse(500, {}));
+    render(pageOf(1, "id", <p>Kontak panitia uji</p>));
+    const again = await screen.findByRole("button", { name: "Coba lagi" });
+
+    fireEvent.click(again);
+
+    const contactCard = (await screen.findByText("Kontak panitia uji")).parentElement;
+    await waitFor(() => expect(scrollIntoView).toHaveBeenCalledTimes(1));
+    expect(scrollIntoView.mock.contexts[0]).toBe(contactCard);
+    window.location.hash = "";
+    scrollIntoView.mockRestore();
+  });
+
+  it.each([
+    { how: "answers 500", lateAnswer: () => jsonResponse(500, {}) },
+    { how: "rejects", lateAnswer: cutOff },
+  ])("an old load that fails changes nothing", async ({ lateAnswer }) => {
+    const server = fakeServer();
+    const goTo = await open(4);
+    const releaseFirstLoad = server.hold(COMPETITION_GET);
+    const answerFirstLoad = vi.fn(lateAnswer);
+    server.loadAnswers.push(answerFirstLoad);
+    goTo(5);
+    await waitFor(() => expect(countOf(server.requests, COMPETITION_GET)).toBe(2));
+
+    // Only the first load stays held: the second is answered at once.
+    const releaseLater = server.hold(COMPETITION_GET);
+    await releaseLater();
+    goTo(4);
+    goTo(5);
+    await whenOpen();
+    await releaseFirstLoad();
+    await act(async () => {});
+
+    expect(answerFirstLoad).toHaveBeenCalledTimes(1);
+    expect(isShut(publishButton())).toBe(false);
+    expect(screen.queryByText(READS_FAILED)).toBeNull();
+    expect(errorToasts()).toEqual([]);
   });
 });
