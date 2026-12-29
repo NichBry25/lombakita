@@ -158,7 +158,7 @@ describe("one tool call", () => {
 
     expectHiddenFailure(result, "KATARAHASIA");
     expect(reportUnexpectedErrorWithoutText.mock.calls).toEqual([
-      ["mcp.tool", error, "A tool call failed: Error"],
+      ["mcp.tool", error, "A tool call failed: search_competitions: Error"],
     ]);
   });
 
@@ -177,9 +177,32 @@ describe("one tool call", () => {
     expect(reportUnexpectedErrorWithoutText).toHaveBeenCalledWith(
       "mcp.tool",
       expect.any(Error),
-      "A tool call failed: ZodError",
+      "A tool call failed: search_competitions: ZodError unrecognized_keys at results.0",
     );
     expect(redisState.texts.size).toBe(0);
+  });
+
+  it("names the field of a failed output check and not its value", async () => {
+    const { toSearchItemAnswer: buildItem } = await vi.importActual<
+      typeof import("@/server/mcp/competition-answers")
+    >("@/server/mcp/competition-answers");
+    const value = "Zaki 081234567804";
+    // The value of an unknown key stands in the message of the check, a wrong value does not.
+    toSearchItemAnswer.mockImplementationOnce((found: OpenSearchItem) => ({
+      ...buildItem(found),
+      phase: value,
+      [value]: true,
+    }));
+
+    const result = await search({});
+
+    expectHiddenFailure(result, "Zaki");
+    expect(reportUnexpectedErrorWithoutText).toHaveBeenCalledWith(
+      "mcp.tool",
+      expect.any(Error),
+      "A tool call failed: search_competitions: ZodError " +
+        "invalid_value at results.0.phase, unrecognized_keys at results.0",
+    );
   });
 
   it("a switched-off tool answers tool_disabled and reads nothing, with a copy waiting too", async () => {

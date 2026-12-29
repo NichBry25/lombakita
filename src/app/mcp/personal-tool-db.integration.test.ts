@@ -1111,6 +1111,9 @@ describeDb("what is written down of a contact", () => {
       const rows = await wholeCallRowsOf(tx, person.userId);
       expect(rows.map((row) => row.outcome)).toEqual(["failed"]);
       expect(sentryCapture).toHaveBeenCalledTimes(1);
+      const reported = sentryCapture.mock.calls[0]![0] as Error;
+      expect(reported.message).toContain("read_repost_details");
+      expect(reported.message).toContain("contacts");
       await expectNoContactWritten(tx, person.userId, name);
     });
   });
