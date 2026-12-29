@@ -515,14 +515,14 @@ describe("the load of step 5", () => {
       publish: "Terbitkan",
       title: "Judul",
       sentence:
-        "Data lomba, Cabang lomba, dan Hadiah berubah setelah Anda membuka halaman ini. Lomba masih berupa draf. Periksa isi terbaru di halaman ini, lalu tekan tombolnya lagi.",
+        "Data lomba, Cabang lomba, dan Hadiah berubah setelah Anda membuka halaman ini. Lomba masih berupa draf. Periksa isi terbaru di halaman ini dan di “Bagian lain yang ikut tayang”, lalu tekan tombolnya lagi.",
     },
     {
       language: "en",
       publish: "Publish",
       title: "Title",
       sentence:
-        "Main competition data, Competition branches and Prizes changed after you opened this page. The competition is still a draft. Check the latest content on this page, then press the button again.",
+        "Main competition data, Competition branches and Prizes changed after you opened this page. The competition is still a draft. Check the latest content on this page and under “Other parts that go live too”, then press the button again.",
     },
   ] as const)(
     "shows the new content and names the changed parts after a refusal in $language",

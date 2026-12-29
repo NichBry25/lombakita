@@ -27,6 +27,10 @@ type ShowAgainRefusalCode =
   | "competition_dates_still_passed"
   | "competition_not_waiting_for_date_check";
 
+// Where the parts that changed are read from the last step: on the page itself, behind its links,
+// or both.
+export type ChangedPartsPlace = "this_page" | "linked_parts" | "both";
+
 type PublishWords = {
   reasons: Record<CompetitionPublishBlockerCode, string>;
   reasonLinks: { contacts: string; audience: string; verification: string };
@@ -44,7 +48,7 @@ type PublishWords = {
   hostCheckSentWithoutConsent: string;
   feeTermsChanged: string;
   // The names are absent when the server named no changed part.
-  changedSinceSeen: (partNames: string | null) => string;
+  changedSinceSeen: (partNames: string | null, whereToRead: ChangedPartsPlace) => string;
   validationFailed: string;
   competitionNotFound: string;
   statusChanged: string;
@@ -85,6 +89,19 @@ const SEND_FOR_CHECK_ID = "Kirim untuk diperiksa";
 const SEND_FOR_CHECK_EN = "Send for a check";
 
 const SHOW_AGAIN_EN = "Show again";
+
+const AFTER_CHANGE_ID: Record<ChangedPartsPlace, string> = {
+  this_page: "Periksa isi terbaru di halaman ini, lalu tekan tombolnya lagi.",
+  linked_parts:
+    "Buka bagian itu di “Bagian lain yang ikut tayang”, lalu kembali ke halaman ini untuk menerbitkan.",
+  both: "Periksa isi terbaru di halaman ini dan di “Bagian lain yang ikut tayang”, lalu tekan tombolnya lagi.",
+};
+const AFTER_CHANGE_EN: Record<ChangedPartsPlace, string> = {
+  this_page: "Check the latest content on this page, then press the button again.",
+  linked_parts:
+    "Open that part under “Other parts that go live too”, then come back to this page to publish.",
+  both: "Check the latest content on this page and under “Other parts that go live too”, then press the button again.",
+};
 
 export const PUBLISH_WORDS: WordsByLanguage<PublishWords> = {
   id: {
@@ -128,8 +145,8 @@ export const PUBLISH_WORDS: WordsByLanguage<PublishWords> = {
       "Biaya pendaftaran atau tarif layanan berubah. Muat ulang halaman, periksa rinciannya, lalu setujui lagi.",
     validationFailed: "Data lomba belum lengkap",
     competitionNotFound: COMPETITION_ACTION_WORDS.id.save.competitionNotFound,
-    changedSinceSeen: (partNames) =>
-      `${partNames === null ? "Isi lomba" : partNames} berubah setelah Anda membuka halaman ini. Lomba masih berupa draf. Periksa isi terbaru di halaman ini, lalu tekan tombolnya lagi.`,
+    changedSinceSeen: (partNames, whereToRead) =>
+      `${partNames === null ? "Isi lomba" : partNames} berubah setelah Anda membuka halaman ini. Lomba masih berupa draf. ${AFTER_CHANGE_ID[whereToRead]}`,
     statusChanged: "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.",
     contactMissing: "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.",
     published: "Lomba diterbitkan.",
@@ -225,8 +242,8 @@ export const PUBLISH_WORDS: WordsByLanguage<PublishWords> = {
       "The registration fee or the service fee rate has changed. Reload the page, check the details, then approve again.",
     validationFailed: "The competition details are incomplete",
     competitionNotFound: COMPETITION_ACTION_WORDS.en.save.competitionNotFound,
-    changedSinceSeen: (partNames) =>
-      `${partNames === null ? "The competition details" : partNames} changed after you opened this page. The competition is still a draft. Check the latest content on this page, then press the button again.`,
+    changedSinceSeen: (partNames, whereToRead) =>
+      `${partNames === null ? "The competition details" : partNames} changed after you opened this page. The competition is still a draft. ${AFTER_CHANGE_EN[whereToRead]}`,
     statusChanged: "The competition status has changed. Reload the page, then try again.",
     contactMissing:
       "Add your name and mobile number to your profile before you send the competition.",

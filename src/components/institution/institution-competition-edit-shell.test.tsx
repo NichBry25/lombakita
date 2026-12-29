@@ -1806,7 +1806,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(summaryValue("Deskripsi")).toBe("a".repeat(250));
     expect(summaryValue("Slug")).toBe(COMPETITION.slug);
     await waitFor(() => expect(summaryTerms()).not.toContain("Cabang lomba"));
-    expect(summaryValue("Pendaftaran mulai")).toBe("2026-12-01 09:00");
+    expect(summaryValue("Pendaftaran mulai")).toBe("1 Des 2026, 09.00");
     expect(summaryValue("Pembatalan oleh peserta")).toBe("Diizinkan");
     expect(summaryValue("Batas pembatalan")).toBe("3 hari sebelum acara mulai");
     expect(summaryTerms()).toEqual([
@@ -2269,6 +2269,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       .getAllByRole("link")
       .map((link) => [link.textContent, link.getAttribute("href")]);
     expect(links).toEqual([
+      ["Poster lomba", `${EDIT_URL}?langkah=1#dokumen-kompetisi`],
       ["Hadiah", `${EDIT_URL}?langkah=2#cabang-lomba`],
       ["Kelayakan", `${EDIT_URL}?langkah=2#kelayakan`],
       ["Dokumen peserta", `${EDIT_URL}?langkah=2#dokumen-peserta`],

@@ -271,8 +271,20 @@ describe("the refusal of a publish over content saved after the page was read, i
       "en",
       changedParts,
     );
+  const sentenceWith = (names: string, nextStep: string) =>
+    `${names} changed after you opened this page. The competition is still a draft. ${nextStep}`;
   const sentenceAbout = (names: string) =>
-    `${names} changed after you opened this page. The competition is still a draft. Check the latest content on this page, then press the button again.`;
+    sentenceWith(names, "Check the latest content on this page, then press the button again.");
+  const linkedPartSentence = (names: string) =>
+    sentenceWith(
+      names,
+      "Open that part under “Other parts that go live too”, then come back to this page to publish.",
+    );
+  const bothPlacesSentence = (names: string) =>
+    sentenceWith(
+      names,
+      "Check the latest content on this page and under “Other parts that go live too”, then press the button again.",
+    );
 
   it("names no part when the server names none", () => {
     expect(toastFor([])).toBe(sentenceAbout("The competition details"));
@@ -281,9 +293,21 @@ describe("the refusal of a publish over content saved after the page was read, i
   it.each<[CompetitionPart[], string]>([
     [["main_fields"], "Main competition data"],
     [["main_fields", "contacts"], "Main competition data and Committee contacts"],
-    [["eligibility", "stages", "payment_window"], "Eligibility, Timeline and Registration fee"],
-  ])("joins the names of %j", (changedParts, names) => {
+  ])("joins the names of the shown parts %j", (changedParts, names) => {
     expect(toastFor(changedParts)).toBe(sentenceAbout(names));
+  });
+
+  it("sends the reader to the links for parts that are only linked", () => {
+    expect(toastFor(["eligibility", "stages", "payment_window"])).toBe(
+      linkedPartSentence("Eligibility, Timeline and Registration fee"),
+    );
+    expect(toastFor(["prizes"])).toBe(linkedPartSentence("Prizes"));
+  });
+
+  it("names both places for a shown part and a linked part together", () => {
+    expect(toastFor(["main_fields", "prizes"])).toBe(
+      bothPlacesSentence("Main competition data and Prizes"),
+    );
   });
 
   it("calls the branch part by the name the editor of one cabang or of several gives it", () => {
@@ -294,17 +318,15 @@ describe("the refusal of a publish over content saved after the page was read, i
   it("has a name for every part", () => {
     const names = competitionPartEnum.enumValues.map((part) => toastFor([part]));
 
-    expect(names).toEqual(
-      [
-        "Main competition data",
-        "Eligibility",
-        "Registration fee",
-        "Competition branches",
-        "Committee contacts",
-        "Prizes",
-        "Timeline",
-        "Participant documents",
-      ].map(sentenceAbout),
-    );
+    expect(names).toEqual([
+      sentenceAbout("Main competition data"),
+      linkedPartSentence("Eligibility"),
+      linkedPartSentence("Registration fee"),
+      sentenceAbout("Competition branches"),
+      sentenceAbout("Committee contacts"),
+      linkedPartSentence("Prizes"),
+      linkedPartSentence("Timeline"),
+      linkedPartSentence("Participant documents"),
+    ]);
   });
 });

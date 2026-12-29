@@ -44,6 +44,7 @@ import {
 } from "@/components/competitions/competition-image-section";
 import { CabangSummary, SummaryRowList } from "@/components/institution/cabang-summary";
 import type { SummaryRow } from "@/components/institution/cabang-summary-rows";
+import { cabangDateText } from "@/components/institution/competition-linimasa-editor";
 import { CompetitionGuidelinesCard } from "@/components/institution/competition-guidelines-card";
 import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
@@ -642,9 +643,14 @@ const requiredSummaryTermsIn = (language: AppLanguage): ReadonlySet<string> => {
   ]);
 };
 
-// The detail page's date format prints UTC, which is off by hours in WIB, so step 5 shows the
-// form's own value in the browser's time zone instead.
-const formatDateTimeInputValue = (value: string): string => value.replace("T", " ");
+// Step 5 reads a date of the form like the cabang dates above it, with the clock time the form
+// shows. The form value is in the browser's time zone, and the helper reads and prints one zone, so
+// the clock time is not converted.
+const formDateText = (value: string, language: AppLanguage): string => {
+  if (value === "") return "";
+  const [date = "", time = null] = value.split("T");
+  return cabangDateText({ cabangTitle: "", date, time }, language);
+};
 
 const getBasicInfoRows = (values: FormSnapshot, language: AppLanguage): SummaryRow[] => {
   const fields = wordsIn(COMPETITION_FIELD_WORDS, language).competition;
@@ -679,9 +685,9 @@ const getParticipantRows = (
 const getScheduleRows = (values: FormSnapshot, language: AppLanguage): SummaryRow[] => {
   const fields = wordsIn(COMPETITION_FIELD_WORDS, language).competition;
   return [
-    { term: fields.registrationStartAt, value: formatDateTimeInputValue(values.regStart) },
-    { term: fields.eventStartAt, value: formatDateTimeInputValue(values.evtStart) },
-    { term: fields.eventEndAt, value: formatDateTimeInputValue(values.evtEnd) },
+    { term: fields.registrationStartAt, value: formDateText(values.regStart, language) },
+    { term: fields.eventStartAt, value: formDateText(values.evtStart, language) },
+    { term: fields.eventEndAt, value: formDateText(values.evtEnd, language) },
   ];
 };
 
@@ -748,8 +754,9 @@ const OtherPublishedParts = ({
   institutionSlug: string;
   competitionSlug: string;
 }) => {
-  const { partLabels, sections, summary } = useWords(COMPETITION_EDITOR_WORDS);
+  const { partLabels, poster, sections, summary } = useWords(COMPETITION_EDITOR_WORDS);
   const parts: Array<{ label: string; step: SectionStep; sectionId: string }> = [
+    { label: poster.heading, step: 1, sectionId: "dokumen-kompetisi" },
     { label: partLabels.prizes, step: 2, sectionId: "cabang-lomba" },
     { label: sections.eligibility, step: 2, sectionId: "kelayakan" },
     { label: sections.participantDocuments, step: 2, sectionId: "dokumen-peserta" },

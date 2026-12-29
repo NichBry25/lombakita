@@ -8,7 +8,7 @@ import { wordsIn } from "@/lib/language/words";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
-import { PUBLISH_WORDS } from "@/lib/language/words/publish-words";
+import { PUBLISH_WORDS, type ChangedPartsPlace } from "@/lib/language/words/publish-words";
 import { separatorBefore } from "@/lib/text/indonesian-list";
 import type { CompetitionPart } from "@/server/db/schema";
 import type { HostCheckReadout } from "@/server/host-trust/host-check-service";
@@ -247,6 +247,25 @@ const changedPartNamesOf = (
   return namedParts.join("");
 };
 
+// Whether the last step shows a part itself or only links to it.
+const PART_PLACE_ON_LAST_STEP: Record<CompetitionPart, "shown" | "linked"> = {
+  main_fields: "shown",
+  cabang: "shown",
+  contacts: "shown",
+  prizes: "linked",
+  stages: "linked",
+  required_documents: "linked",
+  eligibility: "linked",
+  payment_window: "linked",
+};
+
+// No part named reads as a change on the page itself.
+const placeOfChangedParts = (parts: readonly CompetitionPart[]): ChangedPartsPlace => {
+  const places = new Set(parts.map((part) => PART_PLACE_ON_LAST_STEP[part]));
+  if (!places.has("linked")) return "this_page";
+  return places.has("shown") ? "both" : "linked_parts";
+};
+
 export const resolvePublishRefusalToastText = (
   code: string | null | undefined,
   failures: ReadonlyArray<{ field: string }> | undefined,
@@ -273,8 +292,9 @@ export const resolvePublishRefusalToastText = (
   if (code === "competition_invalid_transition") return words.statusChanged;
   if (code === "competition_changed_during_edit") return words.feeTermsChanged;
   if (code === "competition_changed_since_seen") {
-    const partNames = changedPartNamesOf(changedParts ?? [], cabangCount, language);
-    return words.changedSinceSeen(partNames);
+    const parts = changedParts ?? [];
+    const partNames = changedPartNamesOf(parts, cabangCount, language);
+    return words.changedSinceSeen(partNames, placeOfChangedParts(parts));
   }
   if (code === "host_check_pending_other_draft") {
     return words.otherDraftPending(pendingCompetitionTitle);

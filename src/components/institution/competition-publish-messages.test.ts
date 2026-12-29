@@ -492,8 +492,20 @@ describe("a publish refused because content was saved after the page was read", 
       "id",
       changedParts,
     );
+  const sentenceWith = (names: string, nextStep: string) =>
+    `${names} berubah setelah Anda membuka halaman ini. Lomba masih berupa draf. ${nextStep}`;
   const sentenceAbout = (names: string) =>
-    `${names} berubah setelah Anda membuka halaman ini. Lomba masih berupa draf. Periksa isi terbaru di halaman ini, lalu tekan tombolnya lagi.`;
+    sentenceWith(names, "Periksa isi terbaru di halaman ini, lalu tekan tombolnya lagi.");
+  const linkedPartSentence = (names: string) =>
+    sentenceWith(
+      names,
+      "Buka bagian itu di “Bagian lain yang ikut tayang”, lalu kembali ke halaman ini untuk menerbitkan.",
+    );
+  const bothPlacesSentence = (names: string) =>
+    sentenceWith(
+      names,
+      "Periksa isi terbaru di halaman ini dan di “Bagian lain yang ikut tayang”, lalu tekan tombolnya lagi.",
+    );
 
   it.each([[[]], [undefined]])("names no part when the server names %j", (changedParts) => {
     expect(toastFor(changedParts)).toBe(sentenceAbout("Isi lomba"));
@@ -502,9 +514,19 @@ describe("a publish refused because content was saved after the page was read", 
   it.each<[CompetitionPart[], string]>([
     [["main_fields"], "Data lomba"],
     [["main_fields", "contacts"], "Data lomba dan Kontak panitia"],
-    [["eligibility", "stages", "payment_window"], "Kelayakan, Linimasa, dan Biaya pendaftaran"],
-  ])("joins the names of %j", (changedParts, names) => {
+  ])("joins the names of the shown parts %j", (changedParts, names) => {
     expect(toastFor(changedParts)).toBe(sentenceAbout(names));
+  });
+
+  it("sends the reader to the links for parts that are only linked", () => {
+    expect(toastFor(["eligibility", "stages", "payment_window"])).toBe(
+      linkedPartSentence("Kelayakan, Linimasa, dan Biaya pendaftaran"),
+    );
+    expect(toastFor(["prizes"])).toBe(linkedPartSentence("Hadiah"));
+  });
+
+  it("names both places for a shown part and a linked part together", () => {
+    expect(toastFor(["main_fields", "prizes"])).toBe(bothPlacesSentence("Data lomba dan Hadiah"));
   });
 
   it("calls the branch part by the name the editor of one cabang or of several gives it", () => {
@@ -515,17 +537,15 @@ describe("a publish refused because content was saved after the page was read", 
   it("has a name for every part", () => {
     const names = competitionPartEnum.enumValues.map((part) => toastFor([part]));
 
-    expect(names).toEqual(
-      [
-        "Data lomba",
-        "Kelayakan",
-        "Biaya pendaftaran",
-        "Cabang lomba",
-        "Kontak panitia",
-        "Hadiah",
-        "Linimasa",
-        "Dokumen peserta",
-      ].map(sentenceAbout),
-    );
+    expect(names).toEqual([
+      sentenceAbout("Data lomba"),
+      linkedPartSentence("Kelayakan"),
+      linkedPartSentence("Biaya pendaftaran"),
+      sentenceAbout("Cabang lomba"),
+      sentenceAbout("Kontak panitia"),
+      linkedPartSentence("Hadiah"),
+      linkedPartSentence("Linimasa"),
+      linkedPartSentence("Dokumen peserta"),
+    ]);
   });
 });

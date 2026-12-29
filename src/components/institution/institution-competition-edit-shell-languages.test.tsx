@@ -402,6 +402,37 @@ describe("the page that edits a draft in English", () => {
     ]);
   });
 
+  it.each([
+    {
+      language: "id",
+      terms: ["Pendaftaran mulai", "Acara mulai", "Acara berakhir"],
+      dates: ["10 Mar 2027, 17.00", "1 Apr 2027, 09.30", "2 Apr 2027, 00.05"],
+    },
+    {
+      language: "en",
+      terms: ["Registration opens", "Event start", "Event end"],
+      dates: ["10 Mar 2027, 17:00", "1 Apr 2027, 09:30", "2 Apr 2027, 00:05"],
+    },
+  ] as const)(
+    "reads the dates of the schedule on step 5 like the cabang dates in $language",
+    async ({ language, terms, dates }) => {
+      // Built from local clock times, which are what the form shows in any time zone.
+      const competition = {
+        ...DRAFT,
+        registrationStartAt: new Date(2027, 2, 10, 17, 0).toISOString(),
+        eventStartAt: new Date(2027, 3, 1, 9, 30).toISOString(),
+        eventEndAt: new Date(2027, 3, 2, 0, 5).toISOString(),
+      };
+      await open({ step: 5, language }, { competition });
+
+      const valueOf = (term: string) =>
+        [...document.querySelectorAll(".edit-summary-rows dt")].find(
+          (element) => textOf(element) === term,
+        )?.nextElementSibling?.textContent;
+      expect(terms.map(valueOf)).toEqual(dates);
+    },
+  );
+
   it("links the parts step 5 does not show in English", async () => {
     await open({ step: 5 });
 
@@ -414,6 +445,7 @@ describe("the page that edits a draft in English", () => {
       .getAllByRole("link")
       .map((partLink) => [textOf(partLink), partLink.getAttribute("href")]);
     expect(links).toEqual([
+      ["Competition posters", `${EDIT_URL}?langkah=1#dokumen-kompetisi`],
       ["Prizes", `${EDIT_URL}?langkah=2#cabang-lomba`],
       ["Eligibility", `${EDIT_URL}?langkah=2#kelayakan`],
       ["Participant documents", `${EDIT_URL}?langkah=2#dokumen-peserta`],
