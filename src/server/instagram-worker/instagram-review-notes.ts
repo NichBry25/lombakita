@@ -5,6 +5,7 @@ assertServerOnly("server/instagram-worker/instagram-review-notes");
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
+import type { LeftOutEntry, LeftOutKind } from "@/server/reposts/repost-reading-left-out";
 import {
   positiveIntegerOf,
   statesOnlyZeroFee,
@@ -54,6 +55,53 @@ export const decidedValueNotesOf = (
   }
   return notes;
 };
+
+const LEFT_OUT_LEAD = "Tidak masuk ke draf: ";
+const CUT_TEXT_LEAD = "Teks terlalu panjang, sisanya: ";
+
+const LEFT_OUT_NOTE_LEADS: Record<LeftOutKind, string> = {
+  refused_field: LEFT_OUT_LEAD,
+  refused_lomba_field: LEFT_OUT_LEAD,
+  no_real_date: LEFT_OUT_LEAD,
+  refused_cabang: "Cabang tidak masuk ke draf: ",
+  cabang_over_limit: "Cabang melebihi batas dan tidak masuk ke draf: ",
+  merged_cabang: "Dua cabang yang sama digabung: ",
+  text_rest: CUT_TEXT_LEAD,
+  prize_rest: CUT_TEXT_LEAD,
+  prize_changed: "Teks hadiah diubah karena mirip tautan, akun, atau nomor. Aslinya: ",
+  prize_left_out: "Hadiah tidak masuk ke draf: ",
+  contact_left_out: "Kontak tidak masuk ke draf: ",
+  guidebook_left_out: "Buku panduan tidak masuk ke draf: ",
+};
+
+/** The notes of the entries of one cabang position, or of the whole lomba for null. */
+export const leftOutNotesAt = (
+  entries: readonly LeftOutEntry[],
+  cabangPosition: number | null,
+): string[] =>
+  entries
+    .filter((entry) => entry.cabangPosition === cabangPosition)
+    .map(({ kind, text }) => `${LEFT_OUT_NOTE_LEADS[kind]}${text}`);
+
+export const INDIVIDUAL_FEE_PER_TEAM_NOTE =
+  "Jenis Individu dengan biaya per tim. Periksa postingannya.";
+export const OPENS_AFTER_CLOSE_NOTE = "Pendaftaran dibuka sesudah ditutup. Periksa tahunnya.";
+
+/** What staff are told of values of one cabang that disagree. Neither value is changed. */
+export const contradictionNotesOf = (cabang: RepostCabangInput): string[] => {
+  const notes: string[] = [];
+  if (cabang.mode === "individual" && cabang.feeBasis === "per_team") {
+    notes.push(INDIVIDUAL_FEE_PER_TEAM_NOTE);
+  }
+  const { registrationStartDate, registrationEnd } = cabang;
+  if (registrationStartDate && registrationEnd && registrationStartDate > registrationEnd.date) {
+    notes.push(OPENS_AFTER_CLOSE_NOTE);
+  }
+  return notes;
+};
+
+export const captionNotInDraftNote = (parts: readonly string[]): string =>
+  `Ada di caption, tidak ada di draf: ${parts.join(", ")}`;
 
 export const namedCabangNote = (name: string, note: string): string => `${name}: ${note}`;
 

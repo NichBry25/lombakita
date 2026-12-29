@@ -3606,6 +3606,92 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("a value the draft does not hold stands in a note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        event_end: closeOn(20, 1, 2027),
+        result_date: closeOn(10, 1, 2027),
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.resultAnnouncementAt).toBeNull();
+      const note = notesOf(made.row).notes.find((text) => text.startsWith("Tidak masuk ke draf: "));
+      expect(note?.endsWith("10 Januari 2027")).toBe(true);
+    });
+  });
+
+  it("a value the poster filled after the reading stands in no note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        event_end: closeOn(20, 1, 2027),
+        result_date: closeOn(10, 1, 2027),
+      });
+      const readingChecks = ["differ | result_date | | poster: 2027-01-25 ; caption: 2027-01-10"];
+      const answer = answerOf(suffix, { cabang: [cabang], readingChecks });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.resultAnnouncementAt).not.toBeNull();
+      expect(notesOf(made.row).notes).toEqual([]);
+    });
+  });
+
+  it("Individu with a price per team gets a note and keeps both", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        fee_state: "stated",
+        fee_basis: "per_team",
+        fee_waves: [{ amount_idr: 50_000, until: DATE_NOT_PRINTED }],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(notesOf(made.row).notes).toEqual([
+        "Jenis Individu dengan biaya per tim. Periksa postingannya.",
+      ]);
+      expect(made.cabang?.mode).toBe("individual");
+      expect(made.cabang?.feeBasis).toBe("per_team");
+    });
+  });
+
+  it("a draft with nothing left out has no such note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(notesOf(row).notes).toEqual([]);
+    });
+  });
+
+  it("a link of the caption that the draft lacks stands in the last note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, { audience: [] });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+      const caption = `Info lomba ${suffix} Twibbon: bit.ly/TWIBBONYAPRESINDO`;
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(notesOf(row).notes).toEqual([
+        "Perlu dicek: audiens tidak disebut",
+        "Ada di caption, tidak ada di draf: bit.ly/TWIBBONYAPRESINDO",
+      ]);
+    });
+  });
+
   it("posting a reader draft empties its notes", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {

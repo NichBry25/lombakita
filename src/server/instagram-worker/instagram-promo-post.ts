@@ -25,6 +25,7 @@ import {
   loadDuplicateTargets,
   type DuplicateSubject,
 } from "@/server/instagram-worker/instagram-duplicate-check";
+import { captionPartsNotInDraft } from "@/server/instagram-worker/instagram-caption-comparison";
 import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
 import {
   logClosedByCompletedYear,
@@ -52,7 +53,10 @@ import {
 } from "@/server/instagram-worker/instagram-qr-links";
 import {
   buildWorkerReviewNotes,
+  captionNotInDraftNote,
+  contradictionNotesOf,
   decidedValueNotesOf,
+  leftOutNotesAt,
   namedCabangNote,
   NO_REGISTRATION_WAY_NOTE,
   NUMBER_LINK_NOTE,
@@ -62,6 +66,7 @@ import {
   SEVERAL_REGISTRATION_WAYS_NOTE,
   unclearRegistrationNote,
   withDraftNotes,
+  type WorkerReviewNotes,
 } from "@/server/instagram-worker/instagram-review-notes";
 import {
   claimInstagramPost,
@@ -92,6 +97,11 @@ import type {
   ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
 import { ReadingServiceFailure } from "@/server/reposts/repost-reading-error";
+import {
+  leftOutUnlessPosterFilled,
+  readingLeftOutOf,
+  type LeftOutEntry,
+} from "@/server/reposts/repost-reading-left-out";
 import {
   yearReferenceOfPost,
   type CalendarMonth,
@@ -375,6 +385,8 @@ type DraftPlan = InstagramSource & {
   readQrLinks: () => Promise<QrLinks>;
   leftOutImageCount: number;
   possibleDuplicateOfId: string | null;
+  // What the answer holds that the reading of it does not.
+  leftOut: LeftOutEntry[];
 };
 
 // One cabang on its way into the draft, with the ways the post gives to register for it, where its
@@ -520,6 +532,20 @@ const withDecidedValueNotes = (registration: CabangRegistration): CabangRegistra
   return { ...registration, notes: [...notes, ...decidedValueNotesOf(answerCabang, cabang)] };
 };
 
+const withContradictionNotes = (registration: CabangRegistration): CabangRegistration => {
+  const { cabang, notes } = registration;
+  return { ...registration, notes: [...notes, ...contradictionNotesOf(cabang)] };
+};
+
+const withLeftOutNotes = (
+  registration: CabangRegistration,
+  leftOut: LeftOutEntry[],
+  position: number,
+): CabangRegistration => ({
+  ...registration,
+  notes: [...registration.notes, ...leftOutNotesAt(leftOut, position)],
+});
+
 const numberedCabangNameOf = (title: string, number: number): string =>
   title.trim() === "" ? `Cabang ${number}` : `Cabang "${title}"`;
 
@@ -551,11 +577,15 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
   const registered = withRegistrationWays(reading, plan.answer, sources);
   const ofWays = cabangRegistrationsOf(registered);
   const ofCodes = await withQrLinks(ofWays, plan.readQrLinks);
+  const readCabang = plan.reading.proposal.categories ?? [];
+  const leftOut = leftOutUnlessPosterFilled(plan.leftOut, filtered.categories ?? [], readCabang);
   const settled = ofCodes
     .map(withTextOrNote)
     .map(withNumberLinkNote)
     .map(withSeveralWaysNote)
-    .map(withDecidedValueNotes);
+    .map(withDecidedValueNotes)
+    .map(withContradictionNotes)
+    .map((registration, position) => withLeftOutNotes(registration, leftOut, position));
   const categories = settled.map((registration) => registration.cabang);
   const isFilledCabang = settled.map(
     ({ linkOrigin }) => linkOrigin === "printed" || linkOrigin === "qr_code",
@@ -569,21 +599,37 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
     input: fill.guidebooks.length > 0 ? { ...withCabang, guidebooks: fill.guidebooks } : withCabang,
     checks: fill.checks,
     cabangNotes: namedCabangNotesOf(settled),
-    draftNotes: fill.notes,
+    draftNotes: [...fill.notes, ...leftOutNotesAt(leftOut, null)],
     leftOutCabang: [],
   };
 };
 
-const workerColumnsOf = (plan: DraftPlan, request: DraftRequest): WorkerDraftColumns => ({
-  repostOrigin: "instagram_worker",
-  possibleDuplicateOfId: plan.possibleDuplicateOfId,
-  workerReviewNotes: buildWorkerReviewNotes(
+// The note on the caption is worked out from every other note, so it stands last.
+const reviewNotesOf = (
+  plan: DraftPlan,
+  request: DraftRequest,
+  caption: string,
+): WorkerReviewNotes => {
+  const { checks, notes } = buildWorkerReviewNotes(
     request.input,
     request.checks,
     plan.leftOutImageCount,
     request.leftOutCabang,
     withDraftNotes(request.cabangNotes.flat(), request.draftNotes),
-  ),
+  );
+  const parts = captionPartsNotInDraft(caption, request.input, notes);
+  if (parts.length === 0) return { checks, notes };
+  return { checks, notes: [...notes, captionNotInDraftNote(parts)] };
+};
+
+const workerColumnsOf = (
+  plan: DraftPlan,
+  request: DraftRequest,
+  caption: string,
+): WorkerDraftColumns => ({
+  repostOrigin: "instagram_worker",
+  possibleDuplicateOfId: plan.possibleDuplicateOfId,
+  workerReviewNotes: reviewNotesOf(plan, request, caption),
   organizerInstagramHandle: plan.organiserHandle,
 });
 
@@ -598,7 +644,7 @@ const tryInsertDraft = async (
 ): Promise<DraftTry> => {
   const { db, now } = run.context;
   const { input } = request;
-  const workerColumns = workerColumnsOf(plan, request);
+  const workerColumns = workerColumnsOf(plan, request, run.post.caption);
   try {
     // A poster value has not passed the request reader, and the save does not check this order.
     for (const [position, cabang] of (input.categories ?? []).entries()) {
@@ -893,6 +939,7 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
     readQrLinks: readOnce(() => qrLinksOf(run.post.id, images)),
     leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,
+    leftOut: readingLeftOutOf(openCabang.answer, read.yearReference),
   };
   return makeDraftAndFinish(run, keys, plan);
 };

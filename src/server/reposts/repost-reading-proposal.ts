@@ -64,7 +64,7 @@ export const positiveIntegerOf = (value: unknown): number | null => {
 export const objectsOf = (value: unknown): JsonObject[] =>
   Array.isArray(value) ? value.filter(isBody) : [];
 
-const textsOf = (value: unknown): string[] =>
+export const textsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
 const isPresent = (value: unknown): boolean => {
@@ -185,7 +185,7 @@ export const cabangBody = (cabang: JsonObject, yearReference: CalendarMonth): Js
 
 // The text up to its last space inside the limit, or its first characters up to the limit when
 // there is no space.
-const cutPrizeText = (text: string): string => {
+export const cutPrizeText = (text: string): string => {
   if (text.length <= MAX_REPOST_PRIZE_TEXT_LENGTH) return text;
   const head = text.slice(0, MAX_REPOST_PRIZE_TEXT_LENGTH);
   const lastSpace = head.lastIndexOf(" ");

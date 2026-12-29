@@ -117,7 +117,8 @@ const isQrCodeFirst = (
   { printedLink }: RegistrationLinkSources,
 ): boolean => printedLink === null && ways.some((way) => way.kind === "qr_code");
 
-const instructionsOf = (value: unknown): string | null => {
+/** The answer's text on how to register, cut to its limit. Null when there is none. */
+export const cutInstructionsOf = (value: unknown): string | null => {
   const cut = cutAtSentenceEnd(textOf(value), MAX_REGISTRATION_INSTRUCTIONS_LENGTH);
   const text = cutToWholeCharacters(cut, MAX_REGISTRATION_INSTRUCTIONS_LENGTH);
   return text === "" ? null : text;
@@ -199,7 +200,7 @@ export const withRegistrationWays = (
   );
 
   const registeredWithSource = categories.map((category, index) => {
-    const registrationInstructions = instructionsOf(
+    const registrationInstructions = cutInstructionsOf(
       proposed[index]?.answerCabang.registration_instructions,
     );
     const printedLink = category.registrationUrl ?? null;
