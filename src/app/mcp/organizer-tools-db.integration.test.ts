@@ -314,6 +314,21 @@ const hostWithDraft = async (tx: Database) => {
   return { host, competitionId };
 };
 
+// Planted directly: an owner with no trust, so that the staff check of a draft is read.
+const seedUntrustedHost = async (tx: Database, part: string): Promise<Host> => {
+  const ownerId = await seedUser(tx, `pemilik${part}`, "candidate");
+  const [institution] = await tx
+    .insert(schema.institutions)
+    .values({ slug: `ruang-${part}`, institutionType: "company", displayName: "Himpunan Uji" })
+    .returning({ id: schema.institutions.id });
+  await tx.insert(schema.institutionMemberships).values({
+    institutionId: institution!.id,
+    userId: ownerId,
+    membershipRole: "institution_owner",
+  });
+  return { ownerId, institutionId: institution!.id, institutionSlug: `ruang-${part}` };
+};
+
 const describeDb = describe.skipIf(skipWithoutDatabase);
 
 describeDb("the list of the competitions a person manages", () => {
@@ -679,34 +694,41 @@ describeDb("the read of one competition a person manages", () => {
     });
   });
 
+  it("names the state of another draft under check, and never that draft", async () => {
+    await inRollback(async (tx) => {
+      const part = freshLetters();
+      const host = await seedUntrustedHost(tx, part);
+      const competitionId = await createHostedDraft(tx, host);
+      const otherId = await createHostedDraft(tx, host, undefined, null, `Draf Lain ${part}`);
+      // Planted directly: the request for the staff check has its own tests.
+      await tx.insert(schema.recruiterVerificationSubmissions).values({
+        userId: host.ownerId,
+        competitionId: otherId,
+        fullName: "Panitia Uji",
+        mobileNumber: "081234567877",
+        status: "pending_review",
+      });
+      const person = await connect(host.ownerId, "candidate");
+
+      const read = await readOf(person, competitionId);
+
+      expect(read.structuredContent.publishing.staffCheckState).toBe("pending_other_draft");
+      expect(JSON.stringify(read)).not.toContain(`Draf Lain ${part}`);
+      expect(JSON.stringify(read)).not.toContain(otherId);
+    });
+  });
+
   it("gives no hidden value of the competition, its people or its staff check", async () => {
     await inRollback(async (tx) => {
       const part = freshLetters();
-      const ownerId = await seedUser(tx, `pemilik${part}`, "candidate");
-      const [institution] = await tx
-        .insert(schema.institutions)
-        .values({
-          slug: `ruang-${part}`,
-          institutionType: "company",
-          displayName: "Himpunan Uji",
-        })
-        .returning({ id: schema.institutions.id });
-      await tx.insert(schema.institutionMemberships).values({
-        institutionId: institution!.id,
-        userId: ownerId,
-        membershipRole: "institution_owner",
-      });
-      const host = {
-        ownerId,
-        institutionId: institution!.id,
-        institutionSlug: `ruang-${part}`,
-      };
+      const host = await seedUntrustedHost(tx, part);
+      const { ownerId, institutionId } = host;
       const competitionId = await createHostedDraft(tx, host, {
         name: `Kontak ${part}`,
         phone: "081234567899",
       });
       const staffId = await seedUser(tx, `staf${part}`, "candidate");
-      await addMember(tx, institution!.id, staffId, "institution_staff");
+      await addMember(tx, institutionId, staffId, "institution_staff");
       await tx
         .insert(schema.userProfiles)
         .values({ userId: staffId, displayName: `Anggota ${part}` });
@@ -732,6 +754,14 @@ describeDb("the read of one competition a person manages", () => {
         resubmissionAllowed: false,
         reviewedAt: new Date(),
       });
+      // The number the contact form of the site suggests to this owner.
+      await tx.insert(schema.candidateProfiles).values({
+        userId: ownerId,
+        fullName: `Profil ${part}`,
+        phoneNumber: "081234567855",
+        occupation: "college_student",
+        dateOfBirth: "2000-01-01",
+      });
       const person = await connect(ownerId, "candidate");
 
       const read = await readOf(person, competitionId);
@@ -745,6 +775,8 @@ describeDb("the read of one competition a person manages", () => {
         `Kontak ${part}`,
         "81234567899",
         "81234567877",
+        "81234567855",
+        `Profil ${part}`,
         `Anggota ${part}`,
         `Lengkap ${part}`,
         `Catatan staf ${part}`,
@@ -756,7 +788,7 @@ describeDb("the read of one competition a person manages", () => {
         owner[0]!.username!,
         ownerId,
         staffId,
-        institution!.id,
+        institutionId,
       ];
       for (const value of hidden) expect(everything).not.toContain(value);
     });

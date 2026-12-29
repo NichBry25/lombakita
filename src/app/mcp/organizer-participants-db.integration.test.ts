@@ -119,6 +119,7 @@ import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
+import { listParticipantsTool } from "@/server/mcp/list-participants-tool";
 import { listCompetitionParticipants } from "@/server/participants/participant-service";
 import { removeParticipant } from "@/server/participants/participant-removal-service";
 import { updateRegistrationReview } from "@/server/participants/review-service";
@@ -626,6 +627,42 @@ describeDb("the participant list", () => {
         .from(schema.teams)
         .where(eq(schema.teams.captainId, captain.id));
       await inviteTeamMember(captain.id, team!.id, { invitedIdentifier: invitee.username }, tx);
+      // Planted directly: the uploaded work and file of the team, which follow a real upload.
+      await tx.insert(schema.competitionSubmissions).values({
+        registrationId: captainRegistrationId,
+        submittedById: member.id,
+        fileKey: `submissions/uji/${captainRegistrationId}.pdf`,
+        fileName: `karya-${part}.pdf`,
+        fileSizeBytes: 100,
+        fileMimeType: "application/pdf",
+      });
+      await askDocument(tx, world, captainRegistrationId, "Surat tugas");
+      const [asked] = await tx
+        .select({ id: schema.competitionDocumentRequests.id })
+        .from(schema.competitionDocumentRequests)
+        .where(eq(schema.competitionDocumentRequests.registrationId, captainRegistrationId));
+      await tx.insert(schema.competitionDocumentRequestFiles).values({
+        requestId: asked!.id,
+        r2Key: `registration-documents/uji/${asked!.id}.pdf`,
+        originalFileName: `berkas-${part}.pdf`,
+        fileSizeBytes: 100,
+        contentType: "application/pdf",
+        uploadedByUserId: member.id,
+      });
+      // Planted directly: the contact person and the group link of the competition.
+      await tx.insert(schema.competitionContacts).values({
+        competitionId,
+        name: `Kontak ${part}`,
+        phone: "081234567844",
+        roleLabel: "Panitia",
+      });
+      const [cabang] = await categoryRowsOf(tx, competitionId);
+      await tx.insert(schema.competitionCategoryGroupLinks).values({
+        categoryId: cabang!.id,
+        position: 0,
+        url: `https://grup.example/${part}`,
+        description: `Grup ${part}`,
+      });
       // Planted directly: a phone number, and the note of a turned down file.
       await tx.insert(schema.candidateProfiles).values({
         userId: captain.id,
@@ -651,6 +688,12 @@ describeDb("the participant list", () => {
         `Tolakan ${part}`,
         `Nama Lengkap ${part}`,
         "81234567866",
+        `karya-${part}`,
+        `berkas-${part}`,
+        `Kontak ${part}`,
+        "81234567844",
+        "grup.example",
+        `Grup ${part}`,
         "under_review",
         "shortlisted",
         "Catatan internal rival",
@@ -667,6 +710,8 @@ describeDb("the participant list", () => {
         world.ownerId,
         world.institutionId,
         team!.id,
+        asked!.id,
+        cabang!.id,
       ];
       for (const value of hidden) expect(JSON.stringify(answer)).not.toContain(value);
     });
@@ -711,13 +756,33 @@ describeDb("who may read the participants", () => {
         userId: world.ownerId,
         membershipRole: "institution_staff",
       });
+      const lostRole = await seedEntrantWorld(tx);
+      await tx.insert(schema.institutionMemberships).values({
+        institutionId: lostRole.institutionId,
+        userId: world.ownerId,
+        membershipRole: "institution_staff",
+      });
       const person = await connect(world.ownerId);
+      expect((await participantsOf(person, lostRole.competition.id)).isError).toBe(false);
+      // Planted directly: the role is taken after the consent.
+      await tx
+        .update(schema.institutionMemberships)
+        .set({ membershipRole: "institution_member" })
+        .where(
+          and(
+            eq(schema.institutionMemberships.institutionId, lostRole.institutionId),
+            eq(schema.institutionMemberships.userId, world.ownerId),
+          ),
+        );
+      vi.mocked(listCompetitionParticipants).mockClear();
+      vi.mocked(listDocumentRequestsForCompetition).mockClear();
 
       const unknown = await participantsOf(person, UNKNOWN_ID);
       const refused = [
         other.competition.id,
         asMember.competition.id,
         asRemoved.competition.id,
+        lostRole.competition.id,
         deleted.id,
         repostId,
       ];
@@ -822,12 +887,14 @@ describeDb("who may read the participants", () => {
       const soloId = await seedUser(tx, "solo", "candidate");
       const solo = await connect(soloId, "candidate", ["repost_details"]);
       const input = { competitionId: world.competition.id };
+      const run = vi.spyOn(listParticipantsTool, "run");
 
       const refused = await postCall("list_participants", input, owner.accessToken);
       const answer = await participantsOf(solo, world.competition.id);
 
       expect(refused.status).toBe(403);
       expect(errorOf(answer)?.code).toBe("no_institution");
+      expect(run).not.toHaveBeenCalled();
       expectNoParticipantRead();
     });
   });
