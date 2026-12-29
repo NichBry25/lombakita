@@ -107,7 +107,14 @@ const SAME_IN_BOTH_LANGUAGES = {
     "whatsapp",
     "x",
   ],
-  textsOfMarksSignsOrNothing: ["", ".", "?", VALUE_MARK, `${VALUE_MARK} (${VALUE_MARK})`],
+  textsOfMarksSignsOrNothing: [
+    "",
+    ".",
+    "?",
+    VALUE_MARK,
+    `${VALUE_MARK} (${VALUE_MARK})`,
+    `${VALUE_MARK}: ${VALUE_MARK}`,
+  ],
 };
 
 describe("a text that is the same on both sides", () => {
