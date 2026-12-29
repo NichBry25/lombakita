@@ -233,6 +233,7 @@ const passesAtOnce = (claimantUserId: string, repost: RepostRow, proof: ClaimPro
   if (proof.emailDomain === null) return false;
   const matchedDomain = organizationEmailPassesAtOnce({
     channel: repost.channel,
+    repostOrigin: repost.repostOrigin,
     websiteUrl: repost.organizerWebsiteUrl,
     claimantUserId,
     createdByUserId: repost.createdByUserId,
@@ -371,9 +372,9 @@ const fileWithSlugRetry = async (
 
 /**
  * Files a claim of a repost as its organiser, to move it into a workspace the claimant runs or to
- * take it down. An organisation email on the repost's own website passes at once. Every other claim
- * waits for staff, and a claim on a repost already claimed is stored as disputed. The caller asks
- * for the search update of the outcome after this returns.
+ * take it down. An organisation email on the repost's own website passes at once, except on a repost
+ * the reader made. Every other claim waits for staff, and a claim on a repost already claimed is
+ * stored as disputed. The caller asks for the search update of the outcome after this returns.
  */
 export const fileRepostClaim = async (
   claimant: RepostClaimant,

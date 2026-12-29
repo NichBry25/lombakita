@@ -26,6 +26,7 @@ const renderSection = (categories: RepostCabangValues[], isPublished = false) =>
           errors={{}}
           checkNotes={{}}
           today="2027-01-01"
+          lombaTitle=""
           isPublished={isPublished}
           onStructureChange={vi.fn()}
           onCategoryChange={vi.fn()}
@@ -89,9 +90,8 @@ describe("the branches of a repost in English", () => {
       title.textContent?.replace(/ \*.*$/, ""),
     );
     expect(rowTitles).toEqual([
-      "Branch name",
       "Registration link",
-      "How to register",
+      "Registration steps and terms",
       "Schedule",
       "Place",
       "Participants",
@@ -144,7 +144,7 @@ describe("the branches of a repost in English", () => {
 
     expect(
       screen.getByText(
-        "Before it goes live, each branch needs a registration link or how to register.",
+        "Before it goes live, each branch needs a registration link or registration steps and terms.",
       ),
     ).toBeTruthy();
     expect(
@@ -155,7 +155,7 @@ describe("the branches of a repost in English", () => {
         'Write the conditions before registering and any other way to register. Example: follow the organizer\'s account, then comment "Ikut" on this post.',
       ),
     ).toBeTruthy();
-    const instructions = screen.getByLabelText("How to register");
+    const instructions = screen.getByLabelText("Registration steps and terms");
     expect(instructions.getAttribute("maxlength")).toBe("1000");
   });
 

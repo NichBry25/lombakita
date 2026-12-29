@@ -78,6 +78,16 @@ describe("isPromoLink", () => {
     expect(isPromoLink("https://forms.gle/abc")).toBe(false);
     expect(isPromoLink("https://himatif.ui.ac.id")).toBe(false);
   });
+
+  it("reads the account behind s, c or m on Telegram, YouTube and ig.me", () => {
+    const promoLinks = [
+      "https://t.me/s/infolomba",
+      "https://www.youtube.com/c/infolomba",
+      "https://ig.me/m/infolomba",
+    ];
+    for (const link of promoLinks) expect(isPromoLink(link)).toBe(true);
+    expect(isPromoLink("https://himatif.ui.ac.id/s/infolomba")).toBe(false);
+  });
 });
 
 describe("organiserHandleOf", () => {

@@ -5,6 +5,10 @@ import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import {
   buildProposal,
   completeDate,
+  objectsOf,
+  openingDateForClose,
+  printedYearOf,
+  proposedCabangOf,
   textOf,
   tidyText,
   withGivenSiteAsRegistrationLink,
@@ -12,7 +16,7 @@ import {
   type CalendarMonth,
   type RepostProposal,
 } from "@/server/reposts/repost-reading-proposal";
-import { isCalendarDate } from "@/server/reposts/repost-wib";
+import { isCalendarDate, sameDayYearsLater } from "@/server/reposts/repost-wib";
 
 export type ReadingSource = "poster" | "caption" | "document" | "website";
 export type ReadingCheckReason =
@@ -168,34 +172,44 @@ const isSentSource = (source: string, sentSources: readonly ReadingSource[]): bo
 
 const PRINTED_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-const dateValueOf = (value: string, today: CalendarMonth): string => {
+// closeDate is given for an opening date only, and null leaves every date in its completed year.
+const dateValueOf = (
+  value: string,
+  yearReference: CalendarMonth,
+  closeDate: string | null,
+): string => {
   const match = PRINTED_DATE.exec(value);
   if (match === null) return value;
   const parts = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
-  return completeDate(parts, today) ?? value;
+  const date = completeDate(parts, yearReference);
+  return date === null ? value : openingDateForClose(date, parts, closeDate);
 };
 
 const candidatesOfLine = (
   parsed: ParsedReadingCheckLine,
   field: ReadingCheckField,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
+  closeDate: string | null,
 ): ReadingCheckCandidate[] =>
   parsed.values
     .filter((pair) => isSentSource(pair.source, sentSources))
     .map((pair) => ({
       source: pair.source as ReadingSource,
-      value: DATE_FIELDS.includes(field) ? dateValueOf(pair.value, today) : pair.value,
+      value: DATE_FIELDS.includes(field)
+        ? dateValueOf(pair.value, yearReference, closeDate)
+        : pair.value,
     }));
 
 const lineOf = (
   parsed: ParsedReadingCheckLine,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
+  closeDate: string | null = null,
 ): ReadingLine | null => {
   if (parsed.kind === "cut_off") return null;
   const field = lineFieldOf(parsed.field);
-  const candidates = candidatesOfLine(parsed, field, sentSources, today);
+  const candidates = candidatesOfLine(parsed, field, sentSources, yearReference, closeDate);
   const { kind, cabang } = parsed;
   if (kind === "differ") {
     if (candidates.length < 2) return null;
@@ -214,24 +228,94 @@ const checkLinesOf = (answer: unknown): string[] => {
   return answer.reading_checks.filter((item): item is string => typeof item === "string");
 };
 
+/** The title and close date of each cabang, both lists in the same order. */
+export type CabangCloses = {
+  titles: readonly string[];
+  closeDates: readonly (string | null)[];
+};
+
+const NO_CABANG_CLOSES: CabangCloses = { titles: [], closeDates: [] };
+
+// keepOneCheckPerTarget keeps the first of two lines on one cabang, so a draft takes no later one.
+const firstLineOfEachCabang = (
+  titles: readonly string[],
+  lines: readonly ReadingLine[],
+): ReadingLine[] => {
+  const targets = lines.map((line) => cabangIndexOf(titles, line.cabang));
+  return lines.filter((_, at) => targets.indexOf(targets[at]!) === at);
+};
+
+// The date a draft takes from one line, as withPosterValuesAsDefault reads it, or null.
+const posterDateOf = (line: ReadingLine): string | null => {
+  const ofPoster = line.candidates.find((candidate) => candidate.source === "poster");
+  return ofPoster && isCalendarDate(ofPoster.value) ? ofPoster.value : null;
+};
+
+// The close a draft takes for one cabang where the sources differ on it: the poster's date of the
+// last line that gives one, because each line writes over the one before, else the latest any source
+// gives. Null when no line concerns the cabang.
+const disputedCloseOf = (
+  titles: readonly string[],
+  position: number,
+  closeLines: readonly ReadingLine[],
+): string | null => {
+  const concerningLines = closeLines.filter((line) => {
+    const index = cabangIndexOf(titles, line.cabang);
+    return index === null || index === position;
+  });
+  const posterDates = concerningLines.map(posterDateOf).filter((date) => date !== null);
+  const lastPosterDate = posterDates.at(-1);
+  if (lastPosterDate !== undefined) return lastPosterDate;
+  const dates = concerningLines
+    .flatMap((line) => line.candidates)
+    .map((candidate) => candidate.value)
+    .filter(isCalendarDate);
+  return dates.sort().at(-1) ?? null;
+};
+
+// The close an opening date is judged against: that of the cabang its line names, or the earliest of
+// all cabang for a line of the whole post.
+const closeDateForOpeningLine = (
+  cabang: string,
+  { titles, closeDates }: CabangCloses,
+  closeLines: readonly ReadingLine[],
+): string | null => {
+  const takenLines = firstLineOfEachCabang(titles, closeLines);
+  const closes = closeDates.map(
+    (closeDate, position) => disputedCloseOf(titles, position, takenLines) ?? closeDate,
+  );
+  const index = cabangIndexOf(titles, cabang);
+  const concerned = index === null ? closes : [closes[index]];
+  return concerned.filter((close) => typeof close === "string").sort()[0] ?? null;
+};
+
 /**
  * The lines the model wrote in reading_checks that are worth a check, in the model's order. A value
- * stated by a source that was not sent is dropped before a line is judged.
+ * stated by a source that was not sent is dropped before a line is judged. An opening date is judged
+ * against the close of cabangCloses, and keeps its completed year without one.
  */
 export const readCheckLines = (
   answer: unknown,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
+  cabangCloses: CabangCloses = NO_CABANG_CLOSES,
 ): { lines: ReadingLine[]; imageCutOff: boolean } => {
-  const lines: ReadingLine[] = [];
-  let imageCutOff = false;
-  for (const text of checkLinesOf(answer)) {
-    const parsed = parseReadingCheckLine(text);
-    if (parsed === null) continue;
-    if (parsed.kind === "cut_off" && sentSources.includes("poster")) imageCutOff = true;
-    const line = lineOf(parsed, sentSources, today);
-    if (line !== null) lines.push(line);
-  }
+  const parsedLines = checkLinesOf(answer)
+    .map(parseReadingCheckLine)
+    .filter((parsed) => parsed !== null);
+  const closeLines = parsedLines
+    .filter((parsed) => parsed.field === "registration_close")
+    .map((parsed) => lineOf(parsed, sentSources, yearReference))
+    .filter((line) => line !== null);
+  const lines = parsedLines.flatMap((parsed) => {
+    const closeDate =
+      parsed.field === "registration_open"
+        ? closeDateForOpeningLine(parsed.cabang, cabangCloses, closeLines)
+        : null;
+    return lineOf(parsed, sentSources, yearReference, closeDate) ?? [];
+  });
+  const imageCutOff =
+    sentSources.includes("poster") && parsedLines.some((parsed) => parsed.kind === "cut_off");
   return { lines, imageCutOff };
 };
 
@@ -272,12 +356,7 @@ export const keepOneCheckPerTarget = (checks: ReadingCheck[]): ReadingCheck[] =>
 };
 
 /** The same day and month one year later as YYYY-MM-DD, or null when that is not a real date. */
-export const nextYearOf = (date: string): string | null => {
-  const match = PRINTED_DATE.exec(date);
-  if (match === null) return null;
-  const nextYear = `${String(Number(match[1]) + 1).padStart(4, "0")}-${match[2]}-${match[3]}`;
-  return isCalendarDate(nextYear) ? nextYear : null;
-};
+export const nextYearOf = (date: string): string | null => sameDayYearsLater(date, 1);
 
 export const resultDateBeforeCloseCheck = (
   resultDate: string,
@@ -297,6 +376,8 @@ export type ReadingForm = {
   lombaFields: readonly ReadingCheckField[];
   cabangFields: readonly ReadingCheckField[];
   cabangTitles: readonly string[];
+  // In the order of cabangTitles. A form that gives none keeps each opening date as completed.
+  cabangCloseDates?: readonly (string | null)[];
   holdsLocation: boolean;
   // False for a reading that found nothing: it then gets no location check, so the form can say that nothing was found.
   holdsAnyValue: boolean;
@@ -360,11 +441,12 @@ const checkOfLine = (line: ReadingLine, form: ReadingForm): ReadingCheck | null 
 export const collectReadingChecks = (
   answer: unknown,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
   form: ReadingForm,
   resultDateChecks: ReadingCheck[],
 ): { checks: ReadingCheck[]; imageCutOff: boolean } => {
-  const { lines, imageCutOff } = readCheckLines(answer, sentSources, today);
+  const cabangCloses = { titles: form.cabangTitles, closeDates: form.cabangCloseDates ?? [] };
+  const { lines, imageCutOff } = readCheckLines(answer, sentSources, yearReference, cabangCloses);
   const lineChecks = lines.map((line) => checkOfLine(line, form)).filter((check) => check !== null);
   const codeChecks = [...codeChecksOf(answer, form), ...resultDateChecks];
   return { checks: keepOneCheckPerTarget([...codeChecks, ...lineChecks]), imageCutOff };
@@ -513,6 +595,9 @@ export type CheckedRepostReading = {
   proposal: RepostProposal;
   checks: ReadingCheck[];
   imageCutOff: boolean;
+  // In the order of the proposal's cabang: the opening date as completed, before any close moved it,
+  // of each cabang that keeps an opening the answer printed no year for, and null for every other.
+  yearlessOpenings?: readonly (string | null)[];
 };
 
 /**
@@ -523,12 +608,15 @@ export const applyRepostReadingChecks = (
   answer: unknown,
   proposal: RepostProposal,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
 ): CheckedRepostReading => {
   const form: ReadingForm = {
     lombaFields: REPOST_LOMBA_FIELDS,
     cabangFields: REPOST_CABANG_FIELDS,
     cabangTitles: (proposal.categories ?? []).map((category) => category.title),
+    cabangCloseDates: (proposal.categories ?? []).map(
+      (category) => category.registrationEnd?.date ?? null,
+    ),
     holdsLocation: (proposal.categories ?? []).some((category) => category.location),
     holdsAnyValue: Object.keys(proposal).length > 0,
     holdsValue: repostHoldsValue(proposal),
@@ -536,11 +624,11 @@ export const applyRepostReadingChecks = (
   const collected = collectReadingChecks(
     answer,
     sentSources,
-    today,
+    yearReference,
     form,
     repostResultDateChecks(proposal),
   );
-  const { lines } = readCheckLines(answer, sentSources, today);
+  const { lines } = readCheckLines(answer, sentSources, yearReference);
   const disputed = disputedGuidebookValuesOf(lines);
   const checks = withEveryDisputedGuidebookValue(collected.checks, disputed);
   const withoutCheckedValues = withCheckedValuesLeftOut(proposal, checks);
@@ -601,6 +689,15 @@ export const withAwardingDateAsResult = (reading: CheckedRepostReading): Checked
   return { ...reading, proposal: { ...proposal, categories: withResults } };
 };
 
+const yearlessOpeningsOf = (answer: unknown, yearReference: CalendarMonth): (string | null)[] => {
+  const answerCabang = objectsOf(isBody(answer) ? answer.cabang : undefined);
+  return proposedCabangOf(answerCabang, yearReference).map(({ category, answerCabang: cabang }) => {
+    const parts = cabang.registration_open;
+    if (!category.registrationStartDate || printedYearOf(parts) !== null) return null;
+    return completeDate(parts, yearReference);
+  });
+};
+
 /**
  * The checked reading of one answer of the model: its proposal, with the given organiser site in
  * place of its bare address, the checks on it, and the awards date put in order and given to each
@@ -609,13 +706,14 @@ export const withAwardingDateAsResult = (reading: CheckedRepostReading): Checked
 export const checkedReadingOfAnswer = (
   answer: unknown,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
   websiteUrl: string | null = null,
   guidebookFileIds: readonly string[] = [],
 ): CheckedRepostReading => {
-  const built = buildProposal(answer, today, guidebookFileIds);
+  const built = buildProposal(answer, yearReference, guidebookFileIds);
   const withSite = withGivenSiteAsRegistrationLink(built, websiteUrl);
-  const checked = applyRepostReadingChecks(answer, withSite, sentSources, today);
+  const checked = applyRepostReadingChecks(answer, withSite, sentSources, yearReference);
   const ordered = withAwardingDateInOrder(checked);
-  return withAwardingDateAsResult(ordered);
+  const dated = withAwardingDateAsResult(ordered);
+  return { ...dated, yearlessOpenings: yearlessOpeningsOf(answer, yearReference) };
 };

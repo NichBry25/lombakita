@@ -25,6 +25,8 @@ type RepostChannel = "hosted" | "staff_repost" | "manual_repost";
 
 export type OrganizationEmailPassInput = {
   channel: RepostChannel;
+  // Null for a repost the reader did not make.
+  repostOrigin: "instagram_worker" | null;
   websiteUrl: string | null;
   claimantUserId: string;
   createdByUserId: string | null;
@@ -59,17 +61,21 @@ export const organizationEmailMatch = (emailDomain: string, websiteUrl: string):
 
 /**
  * The matched domain when an organisation email proves the claim without staff: the repost is one
- * staff posted, the claimant is not its poster, the website is the organisation's own address with
- * no path, and the domain is not under a shared suffix. Anything else returns null.
+ * staff posted and the reader did not make, the claimant is not its poster, the website is the
+ * organisation's own address with no path, and the domain is not under a shared suffix. Anything
+ * else returns null.
  */
 export const organizationEmailPassesAtOnce = ({
   channel,
+  repostOrigin,
   websiteUrl,
   claimantUserId,
   createdByUserId,
   emailDomain,
 }: OrganizationEmailPassInput): string | null => {
   if (channel !== "staff_repost") return null;
+  // The website of such a repost may be one the reader took from the post.
+  if (repostOrigin === "instagram_worker") return null;
   if (websiteUrl === null) return null;
   if (claimantUserId === createdByUserId) return null;
 

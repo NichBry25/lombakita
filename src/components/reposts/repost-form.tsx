@@ -94,6 +94,8 @@ type RepostFormProps = {
   titleMark?: ReactNode;
   // Shown above the form's first section, such as the worker's notes on its draft.
   reviewPart?: ReactNode;
+  // Marks the fields that a person must compare with the post.
+  marksOwnCheckFields?: boolean;
 };
 
 export type RepostFormBack = { href: string; label: string };
@@ -260,6 +262,7 @@ export function RepostForm({
   areSourceFieldsLocked = false,
   titleMark,
   reviewPart,
+  marksOwnCheckFields = false,
 }: RepostFormProps) {
   const router = useRouter();
   const { openModal } = useModal();
@@ -714,7 +717,7 @@ export function RepostForm({
         ref={formRef}
         noValidate
         onSubmit={submit}
-        className="competition-edit-form"
+        className="competition-edit-form repost-form"
       >
         <div className="competition-edit-content">
           {formRefusal ? (
@@ -778,6 +781,7 @@ export function RepostForm({
             postAs={postAsControl}
             isOrganizerNameLocked={isOrganizerNameLocked}
             areSourceFieldsLocked={areSourceFieldsLocked}
+            marksOwnCheckFields={marksOwnCheckFields}
           />
           <RepostCategoriesSection
             categories={values.categories}
@@ -787,9 +791,11 @@ export function RepostForm({
             onStructureChange={changeCategoryStructure}
             onCategoryChange={changeCategory}
             isPublished={isPublished}
+            lombaTitle={values.title}
+            marksOwnCheckFields={marksOwnCheckFields}
           />
         </div>
-        {poster !== null ? <Feedback tone="info">{publicNotice}</Feedback> : null}
+        <Feedback tone="info">{publicNotice}</Feedback>
         {repostStatus === "draft" ? (
           <DeleteDraftButton
             className="repost-delete-draft-phone"
