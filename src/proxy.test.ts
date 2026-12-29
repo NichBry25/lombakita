@@ -13,12 +13,13 @@ import { config, proxy } from "./proxy";
 const ORIGIN = "http://localhost:3000";
 const MARK = "x-lombakita-language";
 
-type RequestOptions = { cookie?: string; mark?: string; method?: string };
+type RequestOptions = { cookie?: string; mark?: string; method?: string; fetchDest?: string };
 
-function requestTo(path: string, { cookie, mark, method = "GET" }: RequestOptions = {}) {
+function requestTo(path: string, { cookie, mark, method = "GET", fetchDest }: RequestOptions = {}) {
   const headers = new Headers({ host: "localhost:3000" });
   if (cookie) headers.set("cookie", `lombakita-language=${cookie}`);
   if (mark) headers.set(MARK, mark);
+  if (fetchDest) headers.set("sec-fetch-dest", fetchDest);
   return new NextRequest(`${ORIGIN}${path}`, { method, headers });
 }
 
@@ -302,6 +303,61 @@ describe("the language cookie of an English page", () => {
     const response = proxy(requestTo("/en/competitions", { cookie: "en" }));
 
     expect(response.headers.get("set-cookie")).toBeNull();
+  });
+});
+
+const languageCookieOf = (language: string) =>
+  `lombakita-language=${language}; path=/; max-age=31536000; SameSite=Lax`;
+
+describe("the renewal of the language cookie", () => {
+  it.each([
+    { answer: "a plain address", path: "/competitions", cookie: "id", redirect: null },
+    { answer: "an English address", path: "/en/competitions", cookie: "en", redirect: null },
+    {
+      answer: "an address outside the public family",
+      path: "/admin",
+      cookie: "en",
+      redirect: null,
+    },
+    {
+      answer: "a redirect",
+      path: "/competitions",
+      cookie: "en",
+      redirect: `${ORIGIN}/en/competitions`,
+    },
+  ])("writes the cookie $cookie once on $answer", ({ path, cookie, redirect }) => {
+    const response = proxy(requestTo(path, { cookie, fetchDest: "document" }));
+
+    expect(getRedirectUrl(response)).toBe(redirect);
+    expect(response.headers.get("set-cookie")).toBe(languageCookieOf(cookie));
+  });
+
+  it.each([
+    { request: "a background request", fetchDest: "empty" },
+    { request: "a request that does not say what it is for", fetchDest: undefined },
+  ])("leaves the cookie alone on $request", ({ fetchDest }) => {
+    const response = proxy(requestTo("/competitions", { cookie: "id", fetchDest }));
+
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("leaves the cookie alone on a HEAD request", () => {
+    const options = { cookie: "id", method: "HEAD", fetchDest: "document" };
+
+    const response = proxy(requestTo("/competitions", options));
+
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it.each([
+    { brought: "no cookie", cookie: undefined },
+    { brought: "an unknown value", cookie: "fr" },
+  ])("sends nothing back for $brought", ({ cookie }) => {
+    const plainAnswer = proxy(requestTo("/competitions", { cookie, fetchDest: "document" }));
+    const englishAnswer = proxy(requestTo("/en/competitions", { cookie, fetchDest: "document" }));
+
+    expect(plainAnswer.headers.get("set-cookie")).toBeNull();
+    expect(englishAnswer.headers.get("set-cookie")).toBe(languageCookieOf("en"));
   });
 });
 
