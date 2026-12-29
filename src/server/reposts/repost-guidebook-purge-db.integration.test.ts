@@ -134,7 +134,11 @@ const seedStaff = async (tx: Database): Promise<string> => {
   return row.id;
 };
 
-const makeStaffDraft = (tx: Database, staffId: string) =>
+const makeStaffDraft = (
+  tx: Database,
+  staffId: string,
+  cabang: { registrationUrl?: string; registrationInstructions?: string } = {},
+) =>
   createStaffRepostDraft(
     staffId,
     {
@@ -157,6 +161,7 @@ const makeStaffDraft = (tx: Database, staffId: string) =>
           description: null,
           audienceNotStated: false,
           topicsNotStated: false,
+          ...cabang,
         },
       ],
     },
@@ -342,6 +347,82 @@ describe.skipIf(skipWithoutDatabase)("the daily purge of guidebook files, real d
 
       expect(await fileIdsOf(tx, competitionId)).toEqual([file.id]);
       expect(state.objects.has(file.fileKey)).toBe(true);
+    });
+  });
+
+  it("deletes the text and the chat links of a takedown for the organiser that holds no file, and finds nothing the next time", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const chatLink = "https://wa.me/6281200000000";
+      const draft = await makeStaffDraft(tx, staffId, {
+        registrationUrl: chatLink,
+        registrationInstructions: "Kirim email ke panitia.",
+      });
+      await plantStatusPublished(tx, draft.id);
+      // Planted directly: an older repost also holds its link on the row, and the takedown is old.
+      await tx
+        .update(schema.competitions)
+        .set({
+          registrationUrl: chatLink,
+          registrationUrlKey: "wa.me/6281200000000",
+          takenDownAt: new Date(Date.now() - 30 * DAY_MS),
+          takenDownKind: "organizer_request",
+        })
+        .where(eq(schema.competitions.id, draft.id));
+
+      await processRetentionPurgeJob(job);
+
+      const [cabang] = await tx
+        .select()
+        .from(schema.competitionCategories)
+        .where(eq(schema.competitionCategories.competitionId, draft.id));
+      expect(cabang).toMatchObject({
+        registrationUrl: null,
+        registrationUrlKey: null,
+        registrationInstructions: null,
+      });
+      const [row] = await tx
+        .select()
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, draft.id));
+      expect(row).toMatchObject({ registrationUrl: null, registrationUrlKey: null });
+      expect(guidebookPurgeOutcome()).toMatchObject({ finalTakedownRepostsEmptied: 1 });
+
+      loggerSpies.info.mockClear();
+      await processRetentionPurgeJob(job);
+
+      expect(guidebookPurgeOutcome()).toMatchObject({ finalTakedownRepostsEmptied: 0 });
+    });
+  });
+
+  it("deletes the notes of the reader of a takedown that holds nothing else, and finds nothing the next time", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const draft = await makeStaffDraft(tx, staffId);
+      await plantStatusPublished(tx, draft.id);
+      // Planted directly: only the reader writes its notes, and the takedown is old.
+      await tx
+        .update(schema.competitions)
+        .set({
+          workerReviewNotes: { checks: [], notes: ["Nomor di postingan: 081200000000"] },
+          takenDownAt: new Date(Date.now() - 30 * DAY_MS),
+          takenDownKind: "organizer_request",
+        })
+        .where(eq(schema.competitions.id, draft.id));
+
+      await processRetentionPurgeJob(job);
+
+      const [row] = await tx
+        .select()
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, draft.id));
+      expect(row?.workerReviewNotes).toBeNull();
+      expect(guidebookPurgeOutcome()).toMatchObject({ finalTakedownRepostsEmptied: 1 });
+
+      loggerSpies.info.mockClear();
+      await processRetentionPurgeJob(job);
+
+      expect(guidebookPurgeOutcome()).toMatchObject({ finalTakedownRepostsEmptied: 0 });
     });
   });
 

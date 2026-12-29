@@ -491,19 +491,23 @@ export function PrivacyInEnglish() {
             </li>
             <li>
               When you use the AI Fill button in the repost form, the caption, the poster images,
-              the text of the guidebook files together with the names of the competition branches
-              and the text of the website pages you link are sent to Anthropic to be read. Lombakita
-              keeps neither the caption nor the text of those websites.
+              the text of the guidebook files together with the names of the guidebooks and the text
+              of the website pages you link are sent to Anthropic to be read. Lombakita keeps
+              neither the caption nor the text of those websites.
             </li>
             <li>
               A guidebook file you upload is kept with that competition information. While that
               information is live, every user who is signed in can open the file. The file is
               deleted when you delete or replace it and then save, or when the draft is deleted. If
-              you take that information down yourself, the file is deleted right away. If it is
-              taken down at the request of the organizer, the file is hidden right away and deleted
-              at the latest 31 days later. If the Lombakita team takes it down for another reason,
-              the file is hidden but kept. A file that is uploaded but not saved with the
-              competition information is deleted at the latest 3 days after it is uploaded.
+              you take that information down yourself, the file is deleted right away. If that
+              information is taken down at the request of the organizer, the file is hidden right
+              away and deleted at the latest 31 days later. Links that lead to a person, for example
+              a WhatsApp chat, and the text on how to register are deleted at the same time, and
+              also when you take the information down yourself or when the draft is deleted. If the
+              Lombakita team takes the information down for another reason, the file, the text on
+              how to register and those links are hidden but kept. A file that is uploaded but not
+              saved with the competition information is deleted at the latest 3 days after it is
+              uploaded.
             </li>
           </ul>
         </section>

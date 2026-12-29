@@ -262,15 +262,15 @@ describe("saving and publishing in English", () => {
     );
     renderForm();
     const organizerNeed = "Fill in the organizer name or account.";
-    const signUpNeed = "Fill in a registration link or a guidebook.";
+    const signUpNeed = "Fill in a registration link or how to register.";
 
     press("Publish");
 
     expect(await screen.findByText(signUpNeed)).toBeTruthy();
     expect(screen.getByText(organizerNeed)).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText(/^Guidebook link/), {
-      target: { value: "https://contoh.id/panduan" },
+    fireEvent.change(screen.getByLabelText("How to register"), {
+      target: { value: "Follow the organizer's account." },
     });
 
     expect(screen.queryByText(signUpNeed)).toBeNull();

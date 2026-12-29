@@ -4,6 +4,7 @@
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { isPhysicalLocation } from "@/server/competitions/edit-classification";
+import { holdsSignUpPath } from "@/server/reposts/repost-category-fields";
 import type { RepostCabangView } from "@/server/reposts/repost-public-read";
 import { tidyText } from "@/server/reposts/repost-reading-proposal";
 
@@ -11,27 +12,30 @@ type SharedValue<Value> = { kind: "same"; value: Value | null } | { kind: "diffe
 
 type CabangPlace = Pick<RepostCabangView, "location" | "locationCity">;
 
-/** The sign-up link of every cabang, or null when one has none or the links differ. */
-export const sharedRegistrationUrlOf = (
-  cabang: readonly Pick<RepostCabangView, "registrationUrl">[],
-): string | null => {
-  const [first] = cabang;
-  if (!first) return null;
-  const isSame = cabang.every((entry) => entry.registrationUrl === first.registrationUrl);
-  return isSame ? first.registrationUrl : null;
-};
+type SharedRegistrationWay = Pick<RepostCabangView, "registrationUrl" | "registrationInstructions">;
 
-/** True when every cabang has the same guidebook link and the same uploaded file, or none has one. */
-export const isGuidebookShared = (
-  cabang: readonly Pick<RepostCabangView, "guidebookUrl" | "guidebookFile">[],
-): boolean => {
+type RegistrationSharing =
+  | ({ kind: "same" } & SharedRegistrationWay)
+  | { kind: "none" }
+  | { kind: "different" };
+
+/**
+ * How the cabang are registered for: one link and text for every cabang, no link and no text in any
+ * of them, or ways that differ.
+ */
+export const sharedRegistrationWayOf = (
+  cabang: readonly SharedRegistrationWay[],
+): RegistrationSharing => {
   const [first] = cabang;
-  if (!first) return true;
-  return cabang.every(
+  if (!first || !cabang.some(holdsSignUpPath)) return { kind: "none" };
+  const isSame = cabang.every(
     (entry) =>
-      entry.guidebookUrl === first.guidebookUrl &&
-      entry.guidebookFile?.id === first.guidebookFile?.id,
+      entry.registrationUrl === first.registrationUrl &&
+      entry.registrationInstructions === first.registrationInstructions,
   );
+  if (!isSame) return { kind: "different" };
+  const { registrationUrl, registrationInstructions } = first;
+  return { kind: "same", registrationUrl, registrationInstructions };
 };
 
 const sharedValueOf = <Value>(values: readonly (Value | null)[]): SharedValue<Value> => {

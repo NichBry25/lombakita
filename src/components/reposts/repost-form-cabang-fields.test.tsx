@@ -11,7 +11,6 @@ import {
   emptyRepostCabang,
   type RepostCabangValues,
   type RepostFormValues,
-  type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
 import {
   applyRepostReadingChecks,
@@ -111,13 +110,6 @@ const typeInto = (field: HTMLElement, value: string) =>
 
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
-const guidebookFileOf = (id: string): RepostGuidebookFileValues => ({
-  id,
-  fileName: "panduan.pdf",
-  uploadedAt: "2027-01-01T00:00:00.000Z",
-  openPath: null,
-});
-
 const cabangWith = (patch: Partial<RepostCabangValues>): RepostCabangValues => ({
   ...emptyRepostCabang(),
   ...patch,
@@ -195,8 +187,8 @@ const readAndOpenPanel = async () => {
   return screen.findByRole("region", { name: "Hasil baca postingan" });
 };
 
-const namesAndFilesOf = (body: SentBody) =>
-  body.categories.map((cabang) => [cabang.title, cabang.guidebookFileId]);
+const namesAndInstructionsOf = (body: SentBody) =>
+  body.categories.map((cabang) => [cabang.title, cabang.registrationInstructions]);
 
 describe("the fields of one cabang of a repost", () => {
   it("shows the rows of a cabang in order", () => {
@@ -210,7 +202,7 @@ describe("the fields of one cabang of a repost", () => {
     expect(rowTitles).toEqual([
       "Nama cabang",
       "Tautan pendaftaran",
-      "Buku panduan",
+      "Cara mendaftar",
       "Jadwal",
       "Tempat",
       "Peserta",
@@ -228,10 +220,7 @@ describe("the fields of one cabang of a repost", () => {
     const card = firstCard();
 
     typeInto(card.getByLabelText("Tautan pendaftaran"), "https://contoh.id/daftar");
-    typeInto(
-      card.getByLabelText(labelWithMarker("Tautan buku panduan", "opsional")),
-      "https://contoh.id/panduan",
-    );
+    typeInto(card.getByLabelText("Cara mendaftar"), "Kirim email ke panitia.");
     typeInto(card.getByLabelText("Pendaftaran dibuka"), "2027-08-01");
     typeInto(card.getByLabelText("Pelaksanaan mulai"), "2027-12-10");
     typeInto(card.getByLabelText("Pelaksanaan selesai"), "2027-12-12");
@@ -247,8 +236,7 @@ describe("the fields of one cabang of a repost", () => {
 
     expect(cabang).toMatchObject({
       registrationUrl: "https://contoh.id/daftar",
-      guidebookUrl: "https://contoh.id/panduan",
-      guidebookFileId: null,
+      registrationInstructions: "Kirim email ke panitia.",
       registrationStartDate: "2027-08-01",
       eventStartDate: "2027-12-10",
       eventEndDate: "2027-12-12",
@@ -271,7 +259,13 @@ describe("the fields of one cabang of a repost", () => {
     ]) {
       expect(body).not.toHaveProperty(oldKey);
     }
-    for (const oldKey of ["prizeTotalAmount", "prizeFirstAmount", "topicsNotStated"]) {
+    for (const oldKey of [
+      "prizeTotalAmount",
+      "prizeFirstAmount",
+      "topicsNotStated",
+      "guidebookUrl",
+      "guidebookFileId",
+    ]) {
       expect(cabang).not.toHaveProperty(oldKey);
     }
   });
@@ -401,7 +395,7 @@ describe("the fields of one cabang of a repost", () => {
     await waitFor(() => expect(document.activeElement).toBe(prizeText));
   });
 
-  it("a new cabang starts with the links, dates and place of the first", async () => {
+  it("a new cabang starts with the link, how to register, dates and place of the first", async () => {
     answerEverySaveWithOk();
     renderForm({
       categories: [
@@ -414,7 +408,7 @@ describe("the fields of one cabang of a repost", () => {
           prizes: [textOfRow("Juara 1", "Trofi")],
           description: "Deskripsi poster.",
           registrationUrl: "https://contoh.id/daftar",
-          guidebookUrl: "https://contoh.id/panduan",
+          registrationInstructions: "Kirim email ke panitia.",
           registrationStartDate: "2027-08-01",
           registrationEndDate: "2027-09-01",
           registrationEndTime: "17:00",
@@ -425,7 +419,6 @@ describe("the fields of one cabang of a repost", () => {
           resultAnnouncementDate: "2027-12-20",
           location: "offline",
           locationCity: "Bandung",
-          guidebookFile: guidebookFileOf("file-1"),
         }),
       ],
     });
@@ -435,7 +428,7 @@ describe("the fields of one cabang of a repost", () => {
     const [first, second] = (await sentBody()).categories;
     for (const key of [
       "registrationUrl",
-      "guidebookUrl",
+      "registrationInstructions",
       "registrationStartDate",
       "registrationEnd",
       "submissionDeadline",
@@ -456,14 +449,11 @@ describe("the fields of one cabang of a repost", () => {
       topics: [],
       prizes: [],
       description: null,
-      guidebookFileId: null,
     });
-    expect(first?.guidebookFileId).toBe("file-1");
   });
 
-  it("says that a cabang needs a link or a guidebook, and clears it when a guidebook link is typed", async () => {
-    const guidebookField = () =>
-      firstCard().getByLabelText(labelWithMarker("Tautan buku panduan", "opsional"));
+  it("says that a cabang needs a link or how to register, and clears it when the text is typed", async () => {
+    const instructionsField = () => firstCard().getByLabelText("Cara mendaftar");
     const organizerError = () => document.getElementById("repost-organizerDisplayName-error");
     const signUpError = () => document.getElementById("repost-categories-0-registrationUrl-error");
     fetchMock.mockImplementation(async (url: string) =>
@@ -479,11 +469,11 @@ describe("the fields of one cabang of a repost", () => {
     press("Tayangkan");
 
     await waitFor(() =>
-      expect(signUpError()?.textContent).toBe("Isi tautan pendaftaran atau buku panduan."),
+      expect(signUpError()?.textContent).toBe("Isi tautan pendaftaran atau cara mendaftar."),
     );
     expect(organizerError()?.textContent).toBe("Isi nama atau akun penyelenggara.");
 
-    typeInto(guidebookField(), "https://contoh.id/panduan");
+    typeInto(instructionsField(), "Kirim email ke panitia.");
 
     expect(signUpError()).toBeNull();
     expect(organizerError()).not.toBeNull();
@@ -501,7 +491,7 @@ describe("the fields of one cabang of a repost", () => {
     pressSimpan();
     await waitFor(() => expect(signUpError()?.textContent).toBe(invalid));
 
-    typeInto(guidebookField(), "https://contoh.id/panduan");
+    typeInto(instructionsField(), "Kirim email ke panitia.");
 
     expect(signUpError()?.textContent).toBe(invalid);
   });
@@ -524,16 +514,12 @@ describe("the fields of one cabang of a repost", () => {
     expect(description.value).toBe("Deskripsi baru.");
   });
 
-  it("a Pakai keeps the guidebook file of each cabang", async () => {
+  it("a Pakai keeps the text on how to register on the cabang of the same name", async () => {
     answerReadingAndSaves(["Esai", "Video", "Poster"]);
     renderForm({
       categories: [
-        cabangWith({
-          title: "Poster",
-          titleEdited: true,
-          guidebookFile: guidebookFileOf("file-1"),
-        }),
-        cabangWith({ title: "Esai", titleEdited: true, guidebookFile: guidebookFileOf("file-2") }),
+        cabangWith({ title: "Video", titleEdited: true, registrationInstructions: "Cara dua." }),
+        cabangWith({ title: "esai", titleEdited: true, registrationInstructions: "Cara satu." }),
       ],
     });
     const panel = await readAndOpenPanel();
@@ -541,34 +527,21 @@ describe("the fields of one cabang of a repost", () => {
     fireEvent.click(within(panel).getByRole("checkbox", { name: "Cabang lomba (3)" }));
     fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
 
-    expect(namesAndFilesOf(await sentBody())).toEqual([
-      ["Esai", "file-2"],
-      ["Video", null],
-      ["Poster", "file-1"],
-    ]);
-
-    cleanup();
-    fetchMock.mockReset();
-    answerReadingAndSaves(["Esai", "Video"]);
-    renderForm({ categories: [cabangWith({ guidebookFile: guidebookFileOf("file-1") })] });
-    const secondPanel = await readAndOpenPanel();
-
-    fireEvent.click(within(secondPanel).getByRole("button", { name: "Pakai" }));
-
-    expect(namesAndFilesOf(await sentBody())).toEqual([
-      ["Esai", "file-1"],
-      ["Video", null],
+    expect(namesAndInstructionsOf(await sentBody())).toEqual([
+      ["Esai", "Cara satu."],
+      ["Video", "Cara dua."],
+      ["Poster", null],
     ]);
   });
 
-  it("a cabang that holds only a file starts ticked in the panel", async () => {
+  it("a cabang that holds a text on how to register starts unticked in the panel", async () => {
     answerReadingAndSaves(["Esai", "Video"]);
-    renderForm({ categories: [cabangWith({ guidebookFile: guidebookFileOf("file-1") })] });
+    renderForm({ categories: [cabangWith({ registrationInstructions: "Cara daftar." })] });
 
     const panel = await readAndOpenPanel();
 
     const row = within(panel).getByRole("checkbox", { name: "Cabang lomba (2)" });
-    expect((row as HTMLInputElement).checked).toBe(true);
+    expect((row as HTMLInputElement).checked).toBe(false);
   });
 
   it("a description holds 2000 characters", () => {

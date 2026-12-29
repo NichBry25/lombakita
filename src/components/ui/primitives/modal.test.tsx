@@ -277,6 +277,31 @@ describe("Modal — footer, focus and waiting", () => {
     ).toBe("row");
   });
 
+  it("draws a link action as an anchor that takes the focus and closes the pop-up", () => {
+    const { openModal } = renderModal();
+    act(() =>
+      openModal({
+        title: "Cara mendaftar",
+        body: "Body",
+        actions: [
+          { label: "Batal" },
+          { label: "Buka postingan", variant: "primary", href: "https://lomba.example/daftar" },
+        ],
+      }),
+    );
+
+    const link = screen.getByRole("link", { name: "Buka postingan" });
+    expect(link.getAttribute("href")).toBe("https://lomba.example/daftar");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(link.getAttribute("data-variant")).toBe("primary");
+    expect(document.activeElement).toBe(link);
+
+    act(() => link.click());
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("stacks a main action and two safe choices with the main action first", () => {
     const { openModal } = renderModal();
     act(() =>

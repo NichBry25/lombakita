@@ -132,6 +132,8 @@ import { DELETE as removeImageRoute } from "@/app/api/v1/reposts/[competitionId]
 import { POST as createStaffRoute } from "@/app/api/platform-ops/reposts/route";
 import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { GET as posterRoute } from "@/app/api/v1/competitions/[competitionId]/poster/[imageId]/route";
+import { POST as requestTakedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown-requests/route";
+import { POST as decideTakedownRoute } from "@/app/api/platform-ops/reposts/takedown-requests/[requestId]/route";
 import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
@@ -314,6 +316,7 @@ const imageRowsOf = (tx: Database, competitionId: string) =>
 
 type ReplyBody = {
   claimId: string;
+  id: string;
   outcome: string;
   repost: { id: string; slug: string; status: string; publishedAt: string; takenDownAt: string };
   error: {
@@ -1513,6 +1516,131 @@ describeDb("duplicate links and a close that has passed (real database)", () => 
       expect(pastClose.body.error.code).toBe("repost_registration_closed");
       expect(pastClose.body.error.message).toBe("Pendaftaran lomba ini sudah ditutup.");
       expect((await rowOf(tx, pastCloseId)).status).toBe("draft");
+      const savedOriginalLink = await patchRepost(pastCloseId, {
+        originalPostUrl: fields.originalPostUrl,
+      });
+      expect(savedOriginalLink.body.error.code).toBe("repost_link_exists");
+      expect(savedOriginalLink.body.error.details.listingPath).toBeUndefined();
+    });
+  });
+});
+
+// ── How to register and chat links ───────────────────────────────────────────────────────────
+
+const CHAT_LINK = "https://wa.me/6281200000001";
+const OTHER_CHAT_LINK = "https://wa.me/6281200000002";
+const HOW_TO_REGISTER = "Kirim email ke panitia.";
+
+// One cabang that registers through a chat and a text, and one that registers through a form.
+const chatAndFormCabang = (): Body[] => [
+  { ...cabangA(), registrationUrl: CHAT_LINK, registrationInstructions: HOW_TO_REGISTER },
+  cabangC(),
+];
+
+// Staff remove the contact of a published repost on a request for it.
+const removeContactAsStaff = async (tx: Database, competitionId: string): Promise<void> => {
+  const [contact] = await tx
+    .select({ id: schema.competitionContacts.id })
+    .from(schema.competitionContacts)
+    .where(eq(schema.competitionContacts.competitionId, competitionId));
+  const requested = await reply(
+    await requestTakedownRoute(
+      jsonRequest("POST", {
+        requesterEmail: "panitia@contoh.test",
+        reason: "Nomor saya tidak boleh tampil.",
+        scope: "own_contact_only",
+        contactId: contact!.id,
+      }),
+      paramsOf(competitionId),
+    ),
+  );
+  expect(requested.status).toBe(201);
+  const staff = await seedUser(tx, "staf", { role: "platform_ops" });
+  actAs(staff, "platform_ops");
+  const decided = await decideTakedownRoute(jsonRequest("POST", { action: "remove_contact" }), {
+    params: Promise.resolve({ requestId: requested.body.id }),
+  });
+  expect(decided.status).toBe(200);
+};
+
+const registrationContactsOf = async (tx: Database, competitionId: string) => {
+  const cabang = await categoryRowsOf(tx, competitionId);
+  return cabang.map((row) => [row.registrationUrl, row.registrationInstructions]);
+};
+
+describeDb("how to register and chat links of a poster's repost (real database)", () => {
+  it("the poster cannot change how to register after staff removed a contact, and can still set a form link", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const fields = lombaFields({ categories: chatAndFormCabang() });
+      const { competitionId } = await createPublishedBase(fields);
+      await removeContactAsStaff(tx, competitionId);
+      actAs(poster);
+      const [chatCabang, formCabang] = fields.categories as Body[];
+
+      const changedText = await patchRepost(competitionId, {
+        categories: [{ ...chatCabang, registrationInstructions: "Hubungi 0812." }, formCabang],
+      });
+      const newFormLink = await patchRepost(competitionId, {
+        categories: [
+          chatCabang,
+          { ...formCabang, registrationUrl: "https://forms.gle/formulirbaru" },
+        ],
+      });
+
+      expect(changedText.status).toBe(409);
+      expect(changedText.body.error.code).toBe("repost_field_locked");
+      expect(changedText.body.error.details.fields).toEqual(["categoryRegistrationInstructions"]);
+      expect(newFormLink.status).toBe(200);
+    });
+  });
+
+  it("the poster keeps a chat link the repost already holds and cannot add another", async () => {
+    await inRollback(async (tx) => {
+      const poster = await stagePoster(tx);
+      const fields = lombaFields({ categories: chatAndFormCabang() });
+      const { competitionId } = await createPublishedBase(fields);
+      await removeContactAsStaff(tx, competitionId);
+      actAs(poster);
+      const [chatCabang, formCabang] = fields.categories as Body[];
+
+      const kept = await patchRepost(competitionId, { categories: [chatCabang, formCabang] });
+      const added = await patchRepost(competitionId, {
+        categories: [chatCabang, { ...formCabang, registrationUrl: OTHER_CHAT_LINK }],
+      });
+
+      expect(kept.status).toBe(200);
+      expect(added.status).toBe(409);
+      expect(added.body.error.code).toBe("repost_field_locked");
+      expect(added.body.error.details.fields).toEqual(["categoryRegistrationUrls"]);
+    });
+  });
+
+  it("the text and the chat link are gone after a takedown by the poster and after a draft delete", async () => {
+    await inRollback(async (tx) => {
+      await stagePoster(tx);
+      const { competitionId: publishedId } = await createPublishedBase(
+        lombaFields({ categories: chatAndFormCabang() }),
+      );
+      const draftId = await createBaseDraft(lombaFields({ categories: chatAndFormCabang() }));
+      const formLinkOf = async (competitionId: string) =>
+        (await categoryRowsOf(tx, competitionId))[1]?.registrationUrl;
+      const publishedFormLink = await formLinkOf(publishedId);
+      const draftFormLink = await formLinkOf(draftId);
+
+      const takenDown = await takedownRepost(publishedId);
+      const deleted = await deleteRepost(draftId);
+
+      expect(takenDown.status).toBe(200);
+      expect(deleted.status).toBe(200);
+      expect(await registrationContactsOf(tx, publishedId)).toEqual([
+        [null, null],
+        [publishedFormLink, null],
+      ]);
+      expect(await registrationContactsOf(tx, draftId)).toEqual([
+        [null, null],
+        [draftFormLink, null],
+      ]);
     });
   });
 });

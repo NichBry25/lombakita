@@ -193,10 +193,11 @@ const namedFileIdsOf = async (tx: Database, competitionId: string): Promise<(str
 const openedValues = async (tx: Database, competitionId: string): Promise<RepostFormValues> =>
   toRepostFormValues(await getStaffRepostDetail(competitionId, tx));
 
-// The key of a cabang card is new at every opening.
+// The key of a cabang card and of a guidebook row is new at every opening.
 const withoutCardKeys = (values: RepostFormValues): RepostFormValues => ({
   ...values,
   categories: values.categories.map((cabang) => ({ ...cabang, key: "" })),
+  guidebooks: values.guidebooks.map((guidebook) => ({ ...guidebook, key: "" })),
 });
 
 // ── Calls through the real handlers ──────────────────────────────────────────────────────────
@@ -269,16 +270,16 @@ const createDraft = async (body: Body): Promise<string> => {
   return created.body.repost.id;
 };
 
-// A moved draft of two cabang, the first of which names a guidebook file.
+// A moved draft of two cabang whose guidebook list names one file.
 const createDraftWithFile = async (
   tx: Database,
 ): Promise<{ competitionId: string; fileId: string }> => {
   const cabang = [newShapeCabang(), newShapeCabang({ title: "Cabang Debat" })];
   const competitionId = await createDraft(lombaFields(cabang));
   const fileId = await plantGuidebookFile(tx, competitionId);
-  const [first, second] = cabang;
   const named = await patchRepost(competitionId, {
-    categories: [{ ...first, guidebookFileId: fileId }, second],
+    categories: cabang,
+    guidebooks: [{ name: "Panduan", fileId }],
   });
   expect(named.status).toBe(200);
   return { competitionId, fileId };
@@ -318,7 +319,9 @@ describe.skipIf(skipWithoutDatabase)("a repost through the form and back, real d
 
       const opened = await openedValues(tx, competitionId);
 
-      const expected = { ...lombaValues, resultAnnouncementDate: awardingDate };
+      const { guidebookUrl, ...valuesOfEachCabang } = lombaValues;
+      const expected = { ...valuesOfEachCabang, resultAnnouncementDate: awardingDate };
+      expect(opened.guidebooks.map(({ url }) => url)).toEqual([guidebookUrl]);
       expect(opened.categories).toHaveLength(2);
       expect(opened.categories[0]).toMatchObject(expected);
       expect(opened.categories[1]).toMatchObject(expected);
@@ -347,13 +350,14 @@ describe.skipIf(skipWithoutDatabase)("a repost through the form and back, real d
 
       const opened = await openedValues(tx, competitionId);
 
-      expect(opened.categories[0]?.guidebookFile).toEqual({
-        id: fileId,
-        fileName: "panduan.pdf",
-        uploadedAt: stored?.uploadedAt.toISOString(),
-        openPath: `/api/v1/competitions/${competitionId}/guidebook/${fileId}`,
-      });
-      expect(opened.categories[1]?.guidebookFile).toBeNull();
+      expect(opened.guidebooks.map(({ file }) => file)).toEqual([
+        {
+          id: fileId,
+          fileName: "panduan.pdf",
+          uploadedAt: stored?.uploadedAt.toISOString(),
+          openPath: `/api/v1/competitions/${competitionId}/guidebook/${fileId}`,
+        },
+      ]);
 
       const saved = await patchRepost(
         competitionId,
@@ -362,7 +366,9 @@ describe.skipIf(skipWithoutDatabase)("a repost through the form and back, real d
 
       expect(saved.status).toBe(200);
       expect((await fileRowsOf(tx, competitionId)).map((row) => row.id)).toEqual([fileId]);
-      expect(await namedFileIdsOf(tx, competitionId)).toEqual([fileId, null]);
+      const reopened = await openedValues(tx, competitionId);
+      expect(reopened.guidebooks.map(({ file }) => file?.id)).toEqual([fileId]);
+      expect(await namedFileIdsOf(tx, competitionId)).toEqual([null, null]);
     });
   });
 
@@ -377,11 +383,11 @@ describe.skipIf(skipWithoutDatabase)("a repost through the form and back, real d
       const openedDraft = await openedValues(tx, draft.competitionId);
       const openedTakenDown = await openedValues(tx, takenDown.competitionId);
 
-      expect(openedDraft.categories[0]?.guidebookFile).toMatchObject({
+      expect(openedDraft.guidebooks[0]?.file).toMatchObject({
         id: draft.fileId,
         openPath: null,
       });
-      expect(openedTakenDown.categories[0]?.guidebookFile).toMatchObject({
+      expect(openedTakenDown.guidebooks[0]?.file).toMatchObject({
         id: takenDown.fileId,
         openPath: null,
       });
@@ -411,7 +417,10 @@ describe.skipIf(skipWithoutDatabase)("a repost through the form and back, real d
       const fileId = await plantGuidebookFile(tx, competitionId);
       const named = await reply(
         await manualPatchRoute(
-          jsonRequest("PATCH", { categories: [{ ...cabang, guidebookFileId: fileId }] }),
+          jsonRequest("PATCH", {
+            categories: [cabang],
+            guidebooks: [{ name: "Panduan", fileId }],
+          }),
           paramsOf(competitionId),
         ),
       );

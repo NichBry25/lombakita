@@ -51,8 +51,7 @@ const cabangFixture = (
   title: "Cabang Esai",
   description: null,
   registrationUrl: null,
-  guidebookUrl: null,
-  guidebookFile: null,
+  registrationInstructions: null,
   prizes: [],
   ...overrides,
 });
@@ -75,6 +74,7 @@ const disputedClaim = (overrides: Partial<ClaimQueueItem> = {}): ClaimQueueItem 
         }),
         cabangFixture({ id: "category_2", title: "Cabang Poster" }),
       ],
+      guidebooks: [],
     },
     ...overrides,
   });

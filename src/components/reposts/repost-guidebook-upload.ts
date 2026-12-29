@@ -17,7 +17,7 @@ export const uploadGuidebookFile = async (
   progress: UploadProgress,
   language: AppLanguage,
 ): Promise<GuidebookUploadOutcome> => {
-  const { uploadFailed } = wordsIn(REPOST_FORM_WORDS, language).branches.guidebookFile;
+  const { uploadFailed } = wordsIn(REPOST_FORM_WORDS, language).guidebooks;
   const repostPath = `${route.apiBasePath}/${route.competitionId}`;
   const refusedWith = async (response: Response): Promise<GuidebookUploadOutcome> => {
     const refusal = await toRefusal(response, uploadFailed, language);

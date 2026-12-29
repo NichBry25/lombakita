@@ -46,10 +46,12 @@ const VALUES: RepostFormValues = {
 const VALUES_WITH_A_GUIDEBOOK_AND_A_WEBSITE: RepostFormValues = {
   ...VALUES,
   organizerWebsiteUrl: "https://lomba.example.org/",
-  categories: [
+  guidebooks: [
     {
-      ...emptyRepostCabang(),
-      guidebookFile: {
+      key: "guidebook-fixture",
+      name: "",
+      url: "",
+      file: {
         id: "file-1",
         fileName: "panduan.pdf",
         uploadedAt: "2026-12-27T03:00:00.000Z",

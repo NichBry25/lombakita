@@ -370,6 +370,9 @@ export const collectReadingChecks = (
   return { checks: keepOneCheckPerTarget([...codeChecks, ...lineChecks]), imageCutOff };
 };
 
+// A repost holds one guidebook list for the whole lomba.
+const REPOST_LOMBA_FIELDS: readonly ReadingCheckField[] = ["guidebook_link"];
+
 const REPOST_CABANG_FIELDS: readonly ReadingCheckField[] = [
   "competition_title",
   "registration_open",
@@ -383,7 +386,6 @@ const REPOST_CABANG_FIELDS: readonly ReadingCheckField[] = [
   "prize_total",
   "prize_first",
   "registration_link",
-  "guidebook_link",
 ];
 
 // A line on a prize names an amount and not a row, so it stays a check and the prize rows stay.
@@ -398,17 +400,19 @@ const REPOST_CABANG_LEFT_OUT: Partial<Record<ReadingCheckField, Partial<RepostCa
   location: { location: null, locationCity: null },
   fee: { feeState: null, feeBasis: null, feeWaves: [] },
   registration_link: { registrationUrl: null },
-  guidebook_link: { guidebookUrl: null },
 };
 
+// A qr_only line on the sign-up link is not judged here: withoutSettledQrChecks settles it once it
+// is known which link each cabang keeps.
 const repostHoldsValue =
   (proposal: RepostProposal) =>
   (field: ReadingCheckField, cabangIndex: number | null): boolean => {
     const categories = proposal.categories ?? [];
     const concerned =
       cabangIndex === null ? categories : categories.slice(cabangIndex, cabangIndex + 1);
-    if (field === "registration_link") return concerned.some((one) => one.registrationUrl);
-    if (field === "guidebook_link") return concerned.some((one) => one.guidebookUrl);
+    if (field === "guidebook_link") {
+      return (proposal.guidebooks ?? []).some((guidebook) => guidebook.url !== null);
+    }
     if (PRIZE_FIELDS.includes(field)) {
       return concerned.some((one) => (one.prizes ?? []).length > 0);
     }
@@ -448,7 +452,9 @@ const leftOutOfCategory = (
 ): RepostCabangInput =>
   checks.reduce((current, check) => {
     const leftOut = REPOST_CABANG_LEFT_OUT[check.field];
-    if (leftOut === undefined || check.reason === "not_stated") return current;
+    // A qr_only line disputes no value, so a link another cabang prints stays.
+    const takesNothingOut = check.reason === "not_stated" || check.reason === "qr_only";
+    if (leftOut === undefined || takesNothingOut) return current;
     if (check.cabangIndex !== null && check.cabangIndex !== index) return current;
     return { ...current, ...leftOut };
   }, category);
@@ -462,6 +468,44 @@ const withCheckedValuesLeftOut = (
     leftOutOfCategory(category, index, checks),
   );
   return { ...proposal, categories };
+};
+
+// Every value of every differ line on a guidebook link. A post can print more than one guidebook,
+// so more than one line can stand for the same field.
+const disputedGuidebookValuesOf = (lines: ReadingLine[]): ReadingCheckCandidate[] => {
+  const candidates = lines
+    .filter((line) => line.kind === "differ" && line.field === "guidebook_link")
+    .flatMap((line) => line.candidates);
+  const bySourceAndValue = new Map(
+    candidates.map((candidate) => [`${candidate.source}:${candidate.value}`, candidate]),
+  );
+  return [...bySourceAndValue.values()];
+};
+
+const withEveryDisputedGuidebookValue = (
+  checks: ReadingCheck[],
+  disputed: ReadingCheckCandidate[],
+): ReadingCheck[] =>
+  checks.map((check) =>
+    check.field === "guidebook_link" && check.reason === "sources_differ"
+      ? { ...check, candidates: disputed }
+      : check,
+  );
+
+const withoutDisputedGuidebooks = (
+  proposal: RepostProposal,
+  disputed: ReadingCheckCandidate[],
+): RepostProposal => {
+  if (proposal.guidebooks === undefined) return proposal;
+  const keyOf = (link: string): string => tidiedValueOf("guidebook_link", link);
+  const disputedKeys = new Set(disputed.map((candidate) => keyOf(candidate.value)));
+  const guidebooks = proposal.guidebooks.filter(
+    (guidebook) => guidebook.url === null || !disputedKeys.has(keyOf(guidebook.url)),
+  );
+  if (guidebooks.length > 0) return { ...proposal, guidebooks };
+  const withoutList = { ...proposal };
+  delete withoutList.guidebooks;
+  return withoutList;
 };
 
 /** A repost reading after its checks: the proposal with every checked value left out. */
@@ -482,22 +526,26 @@ export const applyRepostReadingChecks = (
   today: CalendarMonth,
 ): CheckedRepostReading => {
   const form: ReadingForm = {
-    lombaFields: [],
+    lombaFields: REPOST_LOMBA_FIELDS,
     cabangFields: REPOST_CABANG_FIELDS,
     cabangTitles: (proposal.categories ?? []).map((category) => category.title),
     holdsLocation: (proposal.categories ?? []).some((category) => category.location),
     holdsAnyValue: Object.keys(proposal).length > 0,
     holdsValue: repostHoldsValue(proposal),
   };
-  const { checks, imageCutOff } = collectReadingChecks(
+  const collected = collectReadingChecks(
     answer,
     sentSources,
     today,
     form,
     repostResultDateChecks(proposal),
   );
-  const kept = withCheckedValuesLeftOut(proposal, checks);
-  return { proposal: kept, checks, imageCutOff };
+  const { lines } = readCheckLines(answer, sentSources, today);
+  const disputed = disputedGuidebookValuesOf(lines);
+  const checks = withEveryDisputedGuidebookValue(collected.checks, disputed);
+  const withoutCheckedValues = withCheckedValuesLeftOut(proposal, checks);
+  const kept = withoutDisputedGuidebooks(withoutCheckedValues, disputed);
+  return { proposal: kept, checks, imageCutOff: collected.imageCutOff };
 };
 
 const awardingOutOfOrderCheck = (awardingDate: string): ReadingCheck => ({
@@ -563,8 +611,9 @@ export const checkedReadingOfAnswer = (
   sentSources: readonly ReadingSource[],
   today: CalendarMonth,
   websiteUrl: string | null = null,
+  guidebookFileIds: readonly string[] = [],
 ): CheckedRepostReading => {
-  const built = buildProposal(answer, today);
+  const built = buildProposal(answer, today, guidebookFileIds);
   const withSite = withGivenSiteAsRegistrationLink(built, websiteUrl);
   const checked = applyRepostReadingChecks(answer, withSite, sentSources, today);
   const ordered = withAwardingDateInOrder(checked);

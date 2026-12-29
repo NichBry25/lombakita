@@ -19,9 +19,9 @@ export const maxDuration = 180;
 // POST: the poster gets a proposal for the form, read from the caption, the stored poster images,
 // an optional document and an optional organiser website page by the outside reader. Any signed-in
 // account may call it and the service refuses everyone who may not edit the repost. Body:
-// { caption?, documentKey?, guidebookFiles?: { fileId, cabangTitle }[], websiteUrl? }. Writes
-// nothing to the repost and keeps neither the caption, the document nor the page. The Rule 16
-// session match applies.
+// { caption?, documentKey?, guidebookFiles?: { fileId, name }[], websiteUrl?, sourcePostUrl? }.
+// Writes nothing to the repost and keeps neither the caption, the document nor the page. The
+// Rule 16 session match applies.
 export async function POST(request: Request, { params }: RouteParams): Promise<Response> {
   try {
     const session = await requireSessionRole(APP_ROLES);

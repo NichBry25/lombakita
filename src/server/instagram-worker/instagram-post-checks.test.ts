@@ -193,7 +193,6 @@ describe("withPosterValuesAsDefault", () => {
       differing("event_end", "2027-01-10", "2027-01-11", 1),
       differing("result_date", "2027-02-01", "2027-02-02", 1),
       differing("registration_link", "https://lomba.example/poster", "https://lain.example", 1),
-      differing("guidebook_link", "https://lomba.example/panduan", "https://lain.example", 1),
     ]);
     const posterValues = {
       registrationStartDate: "2026-12-01",
@@ -201,7 +200,6 @@ describe("withPosterValuesAsDefault", () => {
       eventEndDate: "2027-01-10",
       resultAnnouncementDate: "2027-02-01",
       registrationUrl: "https://lomba.example/poster",
-      guidebookUrl: "https://lomba.example/panduan",
     };
 
     const result = withPosterValuesAsDefault(reading);

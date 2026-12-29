@@ -9,8 +9,8 @@ import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-wo
 import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repost-words";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type {
+  PublicGuidebookView,
   PublicPrizeView,
-  RepostCabangView,
   RepostCategoryView,
 } from "@/server/reposts/repost-public-read";
 import { DetailPrizeCards } from "./detail-prize-cards";
@@ -58,68 +58,66 @@ export function ExternalLink({
   );
 }
 
-// A plain anchor, never a Next link: the address answers with a signed download, which a prefetch
-// would ask for before anyone clicks.
-function GuidebookCopy({
+// The file anchor is a plain one, never a Next link: the address answers with a signed download,
+// which a prefetch would ask for before anyone clicks.
+function GuidebookLine({
   competitionId,
-  guidebookFile,
+  guidebook,
   language,
 }: {
   competitionId: string;
-  guidebookFile: NonNullable<RepostCabangView["guidebookFile"]>;
+  guidebook: PublicGuidebookView;
   language: AppLanguage;
 }) {
+  const { name, url, file } = guidebook;
+  if (file === null) {
+    return (
+      <ExternalLink href={url} language={language}>
+        {name}
+      </ExternalLink>
+    );
+  }
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
-  const uploadDay = formatWibDateStamp(guidebookFile.uploadedAt);
+  const uploadDay = formatWibDateStamp(file.uploadedAt);
   const uploadDayText = formatCalendarDate(uploadDay, language);
   return (
     <>
       <a
-        href={`/api/v1/competitions/${competitionId}/guidebook/${guidebookFile.id}`}
+        href={`/api/v1/competitions/${competitionId}/guidebook/${file.id}`}
         target="_blank"
         rel="noopener noreferrer"
       >
-        {words.guidebookCopy}
+        {name}
       </a>
       {` · ${words.uploadedOn(uploadDayText)}`}
     </>
   );
 }
 
-/** The guidebook of a cabang: the organiser's link first, then the uploaded copy. */
+/** The guidebooks of a repost, one line each in the order of the list. */
 export function GuidebookValue({
   competitionId,
-  guidebookUrl,
-  guidebookFile,
+  guidebooks,
   language,
 }: {
   competitionId: string;
-  guidebookUrl: string | null;
-  guidebookFile: RepostCabangView["guidebookFile"];
+  guidebooks: PublicGuidebookView[];
   language: AppLanguage;
 }) {
-  const words = wordsIn(COMPETITION_PAGE_WORDS, language);
-  const link = guidebookUrl ? (
-    <ExternalLink href={guidebookUrl} language={language}>
-      {words.openGuidebook}
-    </ExternalLink>
-  ) : null;
-  const copy = guidebookFile ? (
-    <GuidebookCopy
-      competitionId={competitionId}
-      guidebookFile={guidebookFile}
-      language={language}
-    />
-  ) : null;
-  if (link && copy) {
-    return (
-      <ul className="stack-sm">
-        <li>{link}</li>
-        <li>{copy}</li>
-      </ul>
-    );
+  const [first] = guidebooks;
+  if (!first) return <>{wordsIn(COMPETITION_PAGE_WORDS, language).notStated}</>;
+  if (guidebooks.length === 1) {
+    return <GuidebookLine competitionId={competitionId} guidebook={first} language={language} />;
   }
-  return link ?? copy ?? <>{words.notStated}</>;
+  return (
+    <ul className="stack-xs">
+      {guidebooks.map((guidebook, index) => (
+        <li key={index}>
+          <GuidebookLine competitionId={competitionId} guidebook={guidebook} language={language} />
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 /** One cabang tab of a repost: its rows, its Hadiah, then what the reader can do in it. */
@@ -159,7 +157,7 @@ export const lombaCloseHasTime = (closeAt: Date, categories: readonly CabangClos
 
 /**
  * What stands where a repost's register button would be when there is no button: "Pendaftaran
- * ditutup" once the close has passed, else a line that the organiser gave no register link.
+ * ditutup" once the close has passed, else a line that no register link is available.
  */
 export function RegistrationUnavailable({
   isLombaClosed,

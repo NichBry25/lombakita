@@ -1,6 +1,10 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { readingParamsFrom, type ReadingInputs } from "@/server/reposts/repost-reading-request";
-import { INTEGER_OR_ZERO, readingSchemaWith } from "@/server/reposts/repost-reading-schema";
+import {
+  GUIDEBOOK_LINK_IN_EACH_CABANG,
+  INTEGER_OR_ZERO,
+  readingSchemaWith,
+} from "@/server/reposts/repost-reading-schema";
 
 // The text and the schema of a hosted reading stand apart from those of a repost, so that a change
 // for reposts never reaches a hosted reading.
@@ -75,6 +79,7 @@ export const HOSTED_READING_INSTRUCTION =
 export const HOSTED_READING_SCHEMA = readingSchemaWith(
   { prize_total_idr: INTEGER_OR_ZERO, prize_first_idr: INTEGER_OR_ZERO },
   HOSTED_READING_CHECKS_DESCRIPTION,
+  GUIDEBOOK_LINK_IN_EACH_CABANG,
 );
 
 export const buildHostedReadingParams = (

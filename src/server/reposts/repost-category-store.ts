@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-category-store");
 
-import { asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, ne } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import type { Database } from "@/server/db/client";
 import {
@@ -11,6 +11,7 @@ import {
   competitionCategoryTopics,
   competitionPrizes,
   competitions,
+  repostGuidebooks,
 } from "@/server/db/schema";
 import {
   cabangDateColumns,
@@ -24,6 +25,7 @@ import {
 } from "@/server/reposts/repost-category-fields";
 import type { DateAndTime } from "@/server/reposts/repost-body-readers";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import { isPersonLink } from "@/server/reposts/repost-person-link";
 import { wibClockTimeOf } from "@/server/reposts/repost-wib";
 
 type CategoryDb = Pick<Database, "select" | "insert" | "delete">;
@@ -59,6 +61,7 @@ export const toCategoryInput = (
 
 const ownValuesOfRow = (row: CategoryRow, prizes: RepostPrizeRow[]): RepostCabangOwnFields => ({
   registrationUrl: row.registrationUrl,
+  registrationInstructions: row.registrationInstructions,
   guidebookUrl: row.guidebookUrl,
   guidebookFileId: row.guidebookFileId,
   registrationStartDate: wibStampOrNull(row.registrationStartAt),
@@ -173,6 +176,7 @@ const ownColumnsOf = (category: RepostCabangInput) => {
   return {
     registrationUrl,
     registrationUrlKey: registrationUrl === null ? null : repostLinkKey(registrationUrl),
+    registrationInstructions: category.registrationInstructions ?? null,
     guidebookUrl: category.guidebookUrl ?? null,
     guidebookFileId: category.guidebookFileId ?? null,
     ...cabangDateColumns(category),
@@ -233,6 +237,166 @@ export const insertCategoryChildren = async (
       })),
     );
   }
+};
+
+type RegistrationContactHolders = {
+  textCabangIds: string[];
+  linkCabangIds: string[];
+  linkRepostIds: string[];
+  linkGuidebookIds: string[];
+  guidebookUrlCabangIds: string[];
+  guidebookUrlRepostIds: string[];
+  noteRepostIds: string[];
+  // Every repost that appears in one of the lists above, each once.
+  repostIds: string[];
+};
+
+// Where the given reposts hold a text on how to register, a person link or notes of the Instagram
+// reader, any of which can hold a phone number, an email address or a name. A person link can stand
+// as a registration link or as a guidebook link.
+const findRegistrationContactHolders = async (
+  db: Pick<Database, "select">,
+  competitionIds: readonly string[],
+): Promise<RegistrationContactHolders> => {
+  const isGivenRepost = and(
+    inArray(competitions.id, [...competitionIds]),
+    ne(competitions.channel, "hosted"),
+  );
+  const cabang = await db
+    .select({
+      id: competitionCategories.id,
+      competitionId: competitionCategories.competitionId,
+      registrationUrl: competitionCategories.registrationUrl,
+      registrationInstructions: competitionCategories.registrationInstructions,
+      guidebookUrl: competitionCategories.guidebookUrl,
+    })
+    .from(competitionCategories)
+    .innerJoin(competitions, eq(competitions.id, competitionCategories.competitionId))
+    .where(isGivenRepost);
+  const reposts = await db
+    .select({
+      id: competitions.id,
+      registrationUrl: competitions.registrationUrl,
+      guidebookUrl: competitions.guidebookUrl,
+      workerReviewNotes: competitions.workerReviewNotes,
+    })
+    .from(competitions)
+    .where(isGivenRepost);
+  const guidebooks = await db
+    .select({
+      id: repostGuidebooks.id,
+      competitionId: repostGuidebooks.competitionId,
+      url: repostGuidebooks.url,
+    })
+    .from(repostGuidebooks)
+    .innerJoin(competitions, eq(competitions.id, repostGuidebooks.competitionId))
+    .where(isGivenRepost);
+
+  const textCabang = cabang.filter((row) => row.registrationInstructions !== null);
+  const linkCabang = cabang.filter(
+    (row) => row.registrationUrl !== null && isPersonLink(row.registrationUrl),
+  );
+  const linkReposts = reposts.filter(
+    (row) => row.registrationUrl !== null && isPersonLink(row.registrationUrl),
+  );
+  const linkGuidebooks = guidebooks.filter((row) => row.url !== null && isPersonLink(row.url));
+  const guidebookUrlCabang = cabang.filter(
+    (row) => row.guidebookUrl !== null && isPersonLink(row.guidebookUrl),
+  );
+  const guidebookUrlReposts = reposts.filter(
+    (row) => row.guidebookUrl !== null && isPersonLink(row.guidebookUrl),
+  );
+  const noteReposts = reposts.filter((row) => row.workerReviewNotes !== null);
+  const repostIds = [
+    ...textCabang.map((row) => row.competitionId),
+    ...linkCabang.map((row) => row.competitionId),
+    ...linkReposts.map((row) => row.id),
+    ...linkGuidebooks.map((row) => row.competitionId),
+    ...guidebookUrlCabang.map((row) => row.competitionId),
+    ...guidebookUrlReposts.map((row) => row.id),
+    ...noteReposts.map((row) => row.id),
+  ];
+  return {
+    textCabangIds: textCabang.map((row) => row.id),
+    linkCabangIds: linkCabang.map((row) => row.id),
+    linkRepostIds: linkReposts.map((row) => row.id),
+    linkGuidebookIds: linkGuidebooks.map((row) => row.id),
+    guidebookUrlCabangIds: guidebookUrlCabang.map((row) => row.id),
+    guidebookUrlRepostIds: guidebookUrlReposts.map((row) => row.id),
+    noteRepostIds: noteReposts.map((row) => row.id),
+    repostIds: [...new Set(repostIds)],
+  };
+};
+
+/** Empties the notes of the Instagram reader on the given reposts. */
+export const removeReaderNotes = async (
+  tx: Pick<Database, "update">,
+  competitionIds: readonly string[],
+): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({ workerReviewNotes: null })
+    .where(inArray(competitions.id, [...competitionIds]));
+};
+
+/**
+ * The ids among the given reposts that still hold a text on how to register, a person link or notes
+ * of the Instagram reader.
+ */
+export const listRepostsWithRegistrationContacts = async (
+  db: Pick<Database, "select">,
+  competitionIds: readonly string[],
+): Promise<string[]> => {
+  const { repostIds } = await findRegistrationContactHolders(db, competitionIds);
+  return repostIds;
+};
+
+/**
+ * Empties the text on how to register of every cabang of the given reposts, every registration link
+ * with its key and every guidebook link that is a person link, on a cabang or on the repost row, and
+ * the notes of the Instagram reader, and deletes every guidebook of the list whose link is a person
+ * link. Returns the ids of the reposts it removed something of. The caller holds the row locks.
+ */
+export const removeRegistrationContacts = async (
+  tx: Pick<Database, "select" | "update" | "delete">,
+  competitionIds: readonly string[],
+): Promise<string[]> => {
+  const holders = await findRegistrationContactHolders(tx, competitionIds);
+  const { textCabangIds, linkCabangIds, linkRepostIds, linkGuidebookIds } = holders;
+  const { guidebookUrlCabangIds, guidebookUrlRepostIds, noteRepostIds, repostIds } = holders;
+  const emptiedLink = { registrationUrl: null, registrationUrlKey: null };
+  if (textCabangIds.length > 0) {
+    await tx
+      .update(competitionCategories)
+      .set({ registrationInstructions: null })
+      .where(inArray(competitionCategories.id, textCabangIds));
+  }
+  if (linkCabangIds.length > 0) {
+    await tx
+      .update(competitionCategories)
+      .set(emptiedLink)
+      .where(inArray(competitionCategories.id, linkCabangIds));
+  }
+  if (linkRepostIds.length > 0) {
+    await tx.update(competitions).set(emptiedLink).where(inArray(competitions.id, linkRepostIds));
+  }
+  if (linkGuidebookIds.length > 0) {
+    await tx.delete(repostGuidebooks).where(inArray(repostGuidebooks.id, linkGuidebookIds));
+  }
+  if (guidebookUrlCabangIds.length > 0) {
+    await tx
+      .update(competitionCategories)
+      .set({ guidebookUrl: null })
+      .where(inArray(competitionCategories.id, guidebookUrlCabangIds));
+  }
+  if (guidebookUrlRepostIds.length > 0) {
+    await tx
+      .update(competitions)
+      .set({ guidebookUrl: null })
+      .where(inArray(competitions.id, guidebookUrlRepostIds));
+  }
+  if (noteRepostIds.length > 0) await removeReaderNotes(tx, noteRepostIds);
+  return repostIds;
 };
 
 /**

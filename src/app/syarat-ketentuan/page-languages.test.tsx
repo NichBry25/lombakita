@@ -91,7 +91,7 @@ describe("the terms in both languages", () => {
   });
 
   it("state the version and the effective date in English", () => {
-    expect(english).toContain("<span>Version 2.6</span>");
+    expect(english).toContain("<span>Version 2.7</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
   });
 });

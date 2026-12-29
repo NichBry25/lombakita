@@ -296,6 +296,36 @@ describe.skipIf(skipWithoutDatabase)("the expiry of the Instagram worker's draft
     });
   });
 
+  it("empties how to register and the chat link of a worker draft that expires", async () => {
+    await inRollback(async (tx) => {
+      const closed = await createStaffRepostDraft(
+        WORKER,
+        {
+          title: freshTitle(),
+          categories: [
+            {
+              ...CABANG("2026-12-20"),
+              registrationUrl: "https://wa.me/6281200000005",
+              registrationInstructions: "Kirim email ke panitia.",
+            },
+          ],
+        },
+        tx,
+        NOW,
+        COLUMNS(NO_NOTES, null),
+      );
+
+      await expireUnreviewedInstagramWorkerDrafts(tx, NOW);
+
+      const [cabang] = await categoryRowsOf(tx, closed.id);
+      expect(cabang).toMatchObject({
+        registrationUrl: null,
+        registrationUrlKey: null,
+        registrationInstructions: null,
+      });
+    });
+  });
+
   it("deletes a worker draft once its last close has passed and keeps one still open, with no audit row", async () => {
     await inRollback(async (tx) => {
       const closed = await makeWorkerDraft(tx, "2026-12-20");

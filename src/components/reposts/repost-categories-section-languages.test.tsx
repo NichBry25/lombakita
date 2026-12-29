@@ -29,12 +29,6 @@ const renderSection = (categories: RepostCabangValues[], isPublished = false) =>
           isPublished={isPublished}
           onStructureChange={vi.fn()}
           onCategoryChange={vi.fn()}
-          guidebookUploadRoute={{
-            apiBasePath: "/api/v1/reposts",
-            expectedUserId: null,
-            resolveCompetitionId: async () => null,
-          }}
-          onGuidebookFileChange={vi.fn()}
         />
       </UIPrimitivesProvider>
     </LanguageProvider>,
@@ -97,7 +91,7 @@ describe("the branches of a repost in English", () => {
     expect(rowTitles).toEqual([
       "Branch name",
       "Registration link",
-      "Guidebook",
+      "How to register",
       "Schedule",
       "Place",
       "Participants",
@@ -149,12 +143,20 @@ describe("the branches of a repost in English", () => {
     renderSection([emptyRepostCabang()]);
 
     expect(
-      screen.getByText("Each branch needs a registration link or a guidebook before it goes live."),
+      screen.getByText(
+        "Before it goes live, each branch needs a registration link or how to register.",
+      ),
     ).toBeTruthy();
     expect(
       screen.getByText("Topics are still empty and will be saved as Not stated."),
     ).toBeTruthy();
-    expect(screen.getByLabelText(/^Guidebook link/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Write the conditions before registering and any other way to register. Example: follow the organizer\'s account, then comment "Ikut" on this post.',
+      ),
+    ).toBeTruthy();
+    const instructions = screen.getByLabelText("How to register");
+    expect(instructions.getAttribute("maxlength")).toBe("1000");
   });
 
   it("names the prize rows and their limit", () => {

@@ -12,6 +12,7 @@ import {
   reorderCompetitionImages,
 } from "@/server/competitions/competition-image-service";
 import type { Database } from "@/server/db/client";
+import { storeCabangCorrections } from "@/server/reposts/repost-cabang-corrections";
 import { readCategory } from "@/server/reposts/repost-category-fields";
 import { targetSlugUnavailableError } from "@/server/reposts/repost-claim-approval";
 import {
@@ -564,16 +565,64 @@ const CASES: Case[] = [
   {
     reason: "guidebook_not_found",
     provoke: () => {
-      const value = parseRepostInput({ categories: [{ guidebookFileId: ID }] });
+      const value = parseRepostInput({ guidebooks: [{ fileId: ID }] });
       return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
     },
-    field: "categories.0.guidebookFileId",
+    field: "guidebooks.0.fileId",
     message: "Berkas buku panduan tidak ditemukan pada repost ini.",
+  },
+  {
+    reason: "guidebook_name_link",
+    provoke: () => {
+      const guidebooks = [{ name: "kampus.ac.id/panduan", url: "https://lomba.example/p" }];
+      const value = parseRepostInput({ guidebooks });
+      return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
+    },
+    field: "guidebooks.0.name",
+    message: "Nama buku panduan tidak boleh berisi tautan.",
+  },
+  {
+    reason: "guidebook_link_or_file",
+    provoke: input({ guidebooks: [{ name: "Panduan" }] }),
+    field: "guidebooks.0.url",
+    message: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
+  },
+  {
+    reason: "guidebook_repeated",
+    provoke: input({ guidebooks: [{ fileId: ID }, { fileId: ID }] }),
+    field: "guidebooks.1.fileId",
+    message: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
+  },
+  {
+    reason: "too_many_guidebooks",
+    provoke: () => {
+      const guidebooks = Array.from({ length: 11 }, (_unused, position) => ({
+        url: `https://panduan.example.org/${position}`,
+      }));
+      const value = parseRepostInput({ guidebooks });
+      return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
+    },
+    field: "guidebooks",
+    message: "Maksimal 10 buku panduan.",
+    limit: 10,
+  },
+  {
+    reason: "guidebook_entry_not_found",
+    provoke: () => {
+      const unknown = {
+        url: "https://panduan.example.org/lain",
+        fileId: null,
+        change: { remove: true as const },
+      };
+      return storeCabangCorrections(databaseAnswering() as never, storedRepost(), {}, [unknown]);
+    },
+    field: "guidebooks",
+    message: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
   },
   {
     reason: "field_staff_only",
     provoke: guidebookAttach(storedFile("application/pdf"), { actor: AS_POSTER }),
-    field: "guidebookFileId",
+    field: "guidebooks",
     message: "Kolom ini hanya bisa diubah oleh tim Lombakita.",
     code: "repost_field_locked",
   },
@@ -901,7 +950,8 @@ describe("the reason of a removed sign-up link of one branch", () => {
     ...values,
   });
 
-  // The rows of the holder of the link, then the open whole-listing requests of that holder.
+  // The stored cabang of the repost, which are none, then the rows of the holder of the link, then
+  // the open whole-listing requests of that holder.
   it.each<[string, unknown[][], string]>([
     [
       "organizer_request",
@@ -927,7 +977,7 @@ describe("the reason of a removed sign-up link of one branch", () => {
     const value = parseRepostInput({
       categories: [{ registrationUrl: "https://daftar.example.org/esai" }],
     });
-    const database = databaseAnswering(...answers) as never;
+    const database = databaseAnswering([], ...answers) as never;
 
     await expect(
       refusalOf(() => writeRepostInput(database, storedRepost(), value)),

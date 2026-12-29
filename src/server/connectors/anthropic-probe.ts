@@ -15,12 +15,6 @@ const FORMAT_CHECK_INPUTS: ReadingInputs = {
   imageBlocks: [],
 };
 
-// A request with a guidebook is sent with its own answer format.
-const FORMAT_CHECK_GUIDEBOOK_INPUTS: ReadingInputs = {
-  ...FORMAT_CHECK_INPUTS,
-  documents: [{ text: "Buku panduan uji format jawaban.", cabangTitle: "Cabang uji" }],
-};
-
 // The service compiles the answer format before it writes a token, so one token is enough to see
 // a format it refuses, such as one whose compiled grammar is too large.
 const FORMAT_CHECK_MAX_TOKENS = 1;
@@ -59,11 +53,10 @@ const sendFormatCheck = async (
 };
 
 /**
- * Lists one model with the configured key, then sends the reading request of a person, of a person
- * with a guidebook, of the worker and of a hosted lomba with a one-token answer cap and a fixed
- * test caption. A revoked or mistyped key fails the list. An answer format the service refuses
- * fails a request, before any deployment is built. The four requests bill a few thousand input
- * tokens.
+ * Lists one model with the configured key, then sends the reading request of a person, of the
+ * worker and of a hosted lomba with a one-token answer cap and a fixed test caption. A revoked or
+ * mistyped key fails the list. An answer format the service refuses fails a request, before any
+ * deployment is built. The three requests bill a few thousand input tokens.
  */
 export const probeAnthropic = async (): Promise<void> => {
   const apiKey = serverEnv.anthropicApiKey;
@@ -72,7 +65,6 @@ export const probeAnthropic = async (): Promise<void> => {
   const client = buildAnthropicClient(apiKey);
   await listOneModel(client);
   await sendFormatCheck(client, buildReadingParams(FORMAT_CHECK_INPUTS));
-  await sendFormatCheck(client, buildReadingParams(FORMAT_CHECK_GUIDEBOOK_INPUTS));
   await sendFormatCheck(client, buildWorkerReadingParams(FORMAT_CHECK_INPUTS));
   await sendFormatCheck(client, buildHostedReadingParams(FORMAT_CHECK_INPUTS));
 };

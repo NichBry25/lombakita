@@ -36,7 +36,6 @@ const essayCabang = cabangOf({
     { amount: "75000", endsOn: "", untilClose: true },
   ],
   registrationUrl: "https://contoh.id/daftar",
-  guidebookUrl: "bukan tautan",
   registrationStartDate: "2027-08-01",
   eventStartDate: "2027-12-10",
   eventEndDate: "2027-12-12",
@@ -91,6 +90,7 @@ const renderEnglishPanel = (parts: PanelParts = {}) => {
           websiteSkipReason={parts.websiteSkipReason ?? null}
           checks={parts.checks ?? []}
           imageCutOff={parts.imageCutOff ?? false}
+          sourcePostNeeded={false}
           onUse={onUse}
           onDismiss={() => {}}
         />
@@ -133,7 +133,6 @@ describe("the panel of a repost reading on an English page", () => {
         "Registration opens 1 August 2027 · Event start 10 December 2027 · Event end 12 December 2027 · Results announcement 20 December 2027",
         "Offline · Bandung",
         "Registration link (domain contoh.id): https://contoh.id/daftar",
-        "Guidebook link: bukan tautan",
         "Prize: Juara 1 · Rp 1.000.000 dan trofi",
         "Cabang Poster · Closes 5 October 2027 · Free",
       ],
