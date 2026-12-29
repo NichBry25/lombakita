@@ -262,6 +262,14 @@ const openDateField = async (label: string): Promise<HTMLInputElement> => {
 };
 
 const publishButton = () => screen.getByRole("button", { name: "Terbitkan" });
+const READS_RUNNING = "Isi lomba sedang dimuat. Anda dapat menerbitkannya setelah semuanya tampil.";
+// Call these once the loaded page is on screen: the skeleton has no reading line either.
+const summaryReadsAreShown = () =>
+  waitFor(() => expect(screen.queryByText(READS_RUNNING)).toBeNull());
+const openedPublishButton = async (): Promise<HTMLElement> => {
+  await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+  return publishButton();
+};
 const saveButton = () => screen.getByRole("button", { name: "Simpan" });
 
 describe("InstitutionCompetitionEditShell save body", () => {
@@ -1389,6 +1397,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(5));
 
     const publish = await screen.findByRole("button", { name: "Terbitkan" });
+    await summaryReadsAreShown();
     expect(indicatorLine()).toBe("Langkah 5 dari 5 · Tinjau dan terbitkan");
     expect(sectionHeadings()).toEqual([
       STEP_TITLES[1],
@@ -1516,6 +1525,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       render(shellAt(5));
 
       await screen.findByText("Draf belum bisa diterbitkan.");
+      await summaryReadsAreShown();
       expect(barNote()).toBe("1 isian wajib belum diisi");
       expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
       expect(reasonLines()).toEqual(["Lengkapi Lokasi."]);
@@ -1540,6 +1550,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       render(shellAt(5));
 
       await screen.findByText("Draf belum bisa diterbitkan.");
+      await summaryReadsAreShown();
       expect(barNote()).toBe("Belum bisa diterbitkan");
       expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
       expect(reasonLines()).toEqual([`${UNVERIFIED_REASON} Ajukan verifikasi`, "Lengkapi Lokasi."]);
@@ -2081,7 +2092,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     render(shellAt(5));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
+    fireEvent.click(await openedPublishButton());
 
     expect(await screen.findByText("Lomba diterbitkan.")).toBeTruthy();
     await waitFor(() =>
@@ -2130,7 +2141,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     render(shellAt(5));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
+    fireEvent.click(await openedPublishButton());
 
     await waitFor(() => expect(mockPush).toHaveBeenCalled());
     const publishes = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST");
@@ -2147,7 +2158,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       url: "/api/v1/institutions/institusi-contoh/competitions/comp_1/publish",
       expectedUser: "org_1",
       contentType: "application/json",
-      body: '{"feeDisclosureAcknowledged":false}',
+      body: '{"feeDisclosureAcknowledged":false,"seenLastEditedAt":null}',
     });
   });
 
@@ -2793,7 +2804,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
         render(shellAt(5));
 
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
+        fireEvent.click(await openedPublishButton());
 
         expect(await screen.findByText(NETWORK_ERROR_MESSAGE)).toBeTruthy();
         await waitFor(() => expect(document.querySelector(".page-transition")).toBeNull());
@@ -3807,6 +3818,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           () => okJson({ competition: COMPETITION, publishReadiness: readiness }),
         ],
         [`GET ${COMPETITION_URL}/categories`]: [() => okJson(FISIKA_CABANG)],
+        [`GET ${COMPETITION_URL}/contacts`]: [() => okJson(SAVED_CONTACTS_ANSWER)],
         [PUBLISH_KEY]: [() => okJson({})],
       });
       const publishCalls = (calls: RecordedCall[]) =>
@@ -3840,16 +3852,18 @@ describe("InstitutionCompetitionEditShell steps", () => {
         render(shellWithPartsAt(5));
 
         expect(await screen.findByText(CONSENT_REQUIRED_REASON)).toBeTruthy();
+        await summaryReadsAreShown();
         expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(
           true,
         );
         expect(publishCalls(calls)).toEqual([]);
 
         fireEvent.click(await screen.findByRole("checkbox", { name: CONSENT_LABEL }));
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
+        fireEvent.click(await openedPublishButton());
 
         await waitFor(() => expect(publishCalls(calls)).toHaveLength(1));
         expect(publishCalls(calls)[0]?.body).toEqual({
+          seenLastEditedAt: null,
           feeDisclosureAcknowledged: true,
           feeRuleId: "rule_1",
           shownWaves: [{ categoryId: "cat_2", wavePosition: 0, amount: 50_000, endsOn: null }],

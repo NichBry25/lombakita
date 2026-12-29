@@ -213,6 +213,11 @@ const summaryTerms = () => [...document.querySelectorAll(".edit-summary-rows dt"
 const reasonItems = () => [...document.querySelectorAll(".publish-reasons-list li")].map(textOf);
 const button = (name: string) => screen.getByRole("button", { name });
 const press = (name: string) => fireEvent.click(button(name));
+// Step 5 opens the publish button only once the reads that follow the load have answered.
+const pressOnceOpen = async (name: string) => {
+  await waitFor(() => expect(button(name).hasAttribute("disabled")).toBe(false));
+  press(name);
+};
 
 // A save sends the main fields only when one of them changed.
 const editDescription = () => {
@@ -851,7 +856,7 @@ describe("the messages of the page in English", () => {
   it("says that the competition is being published", async () => {
     await open({ step: 5 }, { publish: () => new Promise<Response>(() => {}) });
 
-    press("Publish");
+    await pressOnceOpen("Publish");
 
     expect(await screen.findByText("Publishing the competition…")).toBeTruthy();
   });
@@ -914,7 +919,7 @@ describe("the messages of the page in English", () => {
     fireEvent.click(
       await screen.findByRole("checkbox", { name: "I approve the service fee details above." }),
     );
-    press("Send for a check");
+    await pressOnceOpen("Send for a check");
 
     expect(
       await screen.findByText(

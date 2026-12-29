@@ -1,11 +1,16 @@
+import { changedPartNameOf } from "@/components/institution/competition-colleague-change";
 import { competitionFieldLabelIn } from "@/lib/competitions/fields";
 import type { CompetitionPublishBlockerCode } from "@/server/competitions/competition-publish-readiness";
 import { competitionGuidelineTextIn } from "@/lib/competitions/competition-guidelines";
 import { asSentence } from "@/lib/finance/payment-display";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
+import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { PUBLISH_WORDS } from "@/lib/language/words/publish-words";
+import { separatorBefore } from "@/lib/text/indonesian-list";
+import type { CompetitionPart } from "@/server/db/schema";
 import type { HostCheckReadout } from "@/server/host-trust/host-check-service";
 
 // Everything the publish control says, in one place, because two shells say it.
@@ -219,12 +224,36 @@ const labelOfFailedField = (
   return words.ofBranch(Number(match[1]) + 1, words.branch[key]);
 };
 
+// The parts a refused publish names, joined as one list, or null when it names none. A competition
+// with one cabang calls that part by the name its editor gives it.
+const changedPartNamesOf = (
+  parts: readonly CompetitionPart[],
+  cabangCount: number | undefined,
+  language: AppLanguage,
+): string | null => {
+  if (parts.length === 0) return null;
+  const { partLabels } = wordsIn(COMPETITION_EDITOR_WORDS, language);
+  const { only } = wordsIn(BRANCH_EDITOR_WORDS, language);
+  const cabangLabel = cabangCount === 1 ? only.partLabel : partLabels.cabang;
+  const reportedLabels: Partial<Record<CompetitionPart, string>> = {
+    cabang: cabangLabel,
+    prizes: partLabels.prizes,
+  };
+  const namedParts = parts.map((part, index) => {
+    const separator = separatorBefore(index, parts.length, language);
+    const name = changedPartNameOf(part, reportedLabels[part] ?? "", language);
+    return `${separator}${name}`;
+  });
+  return namedParts.join("");
+};
+
 export const resolvePublishRefusalToastText = (
   code: string | null | undefined,
   failures: ReadonlyArray<{ field: string }> | undefined,
   pendingCompetitionTitle: string | undefined,
   cabangCount: number | undefined,
   language: AppLanguage,
+  changedParts?: readonly CompetitionPart[],
 ): string => {
   const words = wordsIn(PUBLISH_WORDS, language);
   if (code === "competition_publish_validation_failed") {
@@ -243,6 +272,10 @@ export const resolvePublishRefusalToastText = (
   if (code === "competition_not_found") return words.competitionNotFound;
   if (code === "competition_invalid_transition") return words.statusChanged;
   if (code === "competition_changed_during_edit") return words.feeTermsChanged;
+  if (code === "competition_changed_since_seen") {
+    const partNames = changedPartNamesOf(changedParts ?? [], cabangCount, language);
+    return words.changedSinceSeen(partNames);
+  }
   if (code === "host_check_pending_other_draft") {
     return words.otherDraftPending(pendingCompetitionTitle);
   }

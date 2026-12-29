@@ -14,6 +14,7 @@
 import { describe, expect, it } from "vitest";
 import { getCompetitionFieldLabel } from "@/lib/competitions/fields";
 import type { CompetitionPublishBlockerCode } from "@/server/competitions/competition-publish-readiness";
+import { competitionPartEnum, type CompetitionPart } from "@/server/db/schema";
 import {
   HOST_CHECK_SENT_TOAST_TEXT,
   HOST_CHECK_WITHDRAWN_TOAST_TEXT,
@@ -478,5 +479,53 @@ describe("the publish control for a host check", () => {
 
   it("says a withdrawn host check frees the draft for editing", () => {
     expect(HOST_CHECK_WITHDRAWN_TOAST_TEXT).toBe("Permintaan ditarik. Draf bisa diubah lagi.");
+  });
+});
+
+describe("a publish refused because content was saved after the page was read", () => {
+  const toastFor = (changedParts: CompetitionPart[] | undefined, cabangCount = 2) =>
+    resolvePublishRefusalToastText(
+      "competition_changed_since_seen",
+      undefined,
+      undefined,
+      cabangCount,
+      "id",
+      changedParts,
+    );
+  const sentenceAbout = (names: string) =>
+    `${names} berubah setelah Anda membuka halaman ini. Lomba masih berupa draf. Periksa isi terbaru di halaman ini, lalu tekan tombolnya lagi.`;
+
+  it.each([[[]], [undefined]])("names no part when the server names %j", (changedParts) => {
+    expect(toastFor(changedParts)).toBe(sentenceAbout("Isi lomba"));
+  });
+
+  it.each<[CompetitionPart[], string]>([
+    [["main_fields"], "Data lomba"],
+    [["main_fields", "contacts"], "Data lomba dan Kontak panitia"],
+    [["eligibility", "stages", "payment_window"], "Kelayakan, Linimasa, dan Biaya pendaftaran"],
+  ])("joins the names of %j", (changedParts, names) => {
+    expect(toastFor(changedParts)).toBe(sentenceAbout(names));
+  });
+
+  it("calls the branch part by the name the editor of one cabang or of several gives it", () => {
+    expect(toastFor(["cabang"], 1)).toBe(sentenceAbout("Detail lomba"));
+    expect(toastFor(["cabang"], 2)).toBe(sentenceAbout("Cabang lomba"));
+  });
+
+  it("has a name for every part", () => {
+    const names = competitionPartEnum.enumValues.map((part) => toastFor([part]));
+
+    expect(names).toEqual(
+      [
+        "Data lomba",
+        "Kelayakan",
+        "Biaya pendaftaran",
+        "Cabang lomba",
+        "Kontak panitia",
+        "Hadiah",
+        "Linimasa",
+        "Dokumen peserta",
+      ].map(sentenceAbout),
+    );
   });
 });

@@ -43,6 +43,8 @@ type PublishWords = {
   hostCheckSent: string;
   hostCheckSentWithoutConsent: string;
   feeTermsChanged: string;
+  // The names are absent when the server named no changed part.
+  changedSinceSeen: (partNames: string | null) => string;
   validationFailed: string;
   competitionNotFound: string;
   statusChanged: string;
@@ -126,6 +128,8 @@ export const PUBLISH_WORDS: WordsByLanguage<PublishWords> = {
       "Biaya pendaftaran atau tarif layanan berubah. Muat ulang halaman, periksa rinciannya, lalu setujui lagi.",
     validationFailed: "Data lomba belum lengkap",
     competitionNotFound: COMPETITION_ACTION_WORDS.id.save.competitionNotFound,
+    changedSinceSeen: (partNames) =>
+      `${partNames === null ? "Isi lomba" : partNames} berubah setelah Anda membuka halaman ini. Lomba masih berupa draf. Periksa isi terbaru di halaman ini, lalu tekan tombolnya lagi.`,
     statusChanged: "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.",
     contactMissing: "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.",
     published: "Lomba diterbitkan.",
@@ -221,6 +225,8 @@ export const PUBLISH_WORDS: WordsByLanguage<PublishWords> = {
       "The registration fee or the service fee rate has changed. Reload the page, check the details, then approve again.",
     validationFailed: "The competition details are incomplete",
     competitionNotFound: COMPETITION_ACTION_WORDS.en.save.competitionNotFound,
+    changedSinceSeen: (partNames) =>
+      `${partNames === null ? "The competition details" : partNames} changed after you opened this page. The competition is still a draft. Check the latest content on this page, then press the button again.`,
     statusChanged: "The competition status has changed. Reload the page, then try again.",
     contactMissing:
       "Add your name and mobile number to your profile before you send the competition.",
