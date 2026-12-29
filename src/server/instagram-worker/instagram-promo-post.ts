@@ -26,7 +26,10 @@ import {
   type DuplicateSubject,
 } from "@/server/instagram-worker/instagram-duplicate-check";
 import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
-import { readingOfOpenCabang } from "@/server/instagram-worker/instagram-open-cabang";
+import {
+  logClosedByCompletedYear,
+  readingOfOpenCabang,
+} from "@/server/instagram-worker/instagram-open-cabang";
 import {
   latestCloseOf,
   notLombaLineOf,
@@ -42,9 +45,14 @@ import {
   organiserHandleOf,
   type PromoInstagramAccount,
 } from "@/server/instagram-worker/instagram-promo-accounts";
-import { readQrWebAddresses } from "@/server/instagram-worker/instagram-qr-links";
+import {
+  readQrWebAddresses,
+  withQrGuidebook,
+  type QrLinks,
+} from "@/server/instagram-worker/instagram-qr-links";
 import {
   buildWorkerReviewNotes,
+  decidedValueNotesOf,
   namedCabangNote,
   NO_REGISTRATION_WAY_NOTE,
   NUMBER_LINK_NOTE,
@@ -53,6 +61,7 @@ import {
   QR_UNREAD_NOTE,
   SEVERAL_REGISTRATION_WAYS_NOTE,
   unclearRegistrationNote,
+  withDraftNotes,
 } from "@/server/instagram-worker/instagram-review-notes";
 import {
   claimInstagramPost,
@@ -83,7 +92,11 @@ import type {
   ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
 import { ReadingServiceFailure } from "@/server/reposts/repost-reading-error";
-import { calendarMonthInWib, type CalendarMonth } from "@/server/reposts/repost-reading-proposal";
+import {
+  yearReferenceOfPost,
+  type CalendarMonth,
+  type JsonObject,
+} from "@/server/reposts/repost-reading-proposal";
 import { ReadingCapReached, readPromoPostInMemory } from "@/server/reposts/repost-reading-service";
 import {
   withoutSettledQrChecks,
@@ -136,6 +149,8 @@ type PostRun = {
   post: InstagramMedia;
   account: PromoInstagramAccount;
   context: PromoPostContext;
+  // The month a date of the post without a year is completed from.
+  yearReference: CalendarMonth;
   // Requests the post has sent. One the service refused by status, or that was never made, is not counted.
   modelCallsSent: number;
 };
@@ -146,6 +161,7 @@ type PostReading = {
   sentSources: ReadingSource[];
   // The downloaded images whose blocks the reading saw, in slide order.
   sentImages: DownloadedImage[];
+  yearReference: CalendarMonth;
 };
 
 type ReadStep = { kind: "read"; value: PostReading } | { kind: "ended"; result: PromoPostResult };
@@ -235,7 +251,7 @@ const endAtCeiling = async (run: PostRun): Promise<ReadStep> => {
 // Counts the one request just before it is sent. At the day's ceiling the reading throws
 // ReadingCapReached and the claim is given back, so the post is read again on a later day.
 const askReader = async (run: PostRun, images: DownloadedImage[]): Promise<ReadStep> => {
-  const { post, account, context } = run;
+  const { post, account, context, yearReference } = run;
   const { db, now } = context;
   const input = {
     postId: post.id,
@@ -245,11 +261,12 @@ const askReader = async (run: PostRun, images: DownloadedImage[]): Promise<ReadS
     reserveCall: () => reserveWorkerModelCall(db, now),
   };
   try {
-    const read = await readPromoPostInMemory(input, now);
+    const read = await readPromoPostInMemory(input, yearReference);
     run.modelCallsSent += 1;
     const sentImages = read.sentImageIndexes.flatMap((index) => images[index] ?? []);
     const { answer, reading, sentSources } = read;
-    return { kind: "read", value: { answer, reading, sentSources, sentImages } };
+    const value = { answer, reading, sentSources, sentImages, yearReference };
+    return { kind: "read", value };
   } catch (error) {
     if (error instanceof ReadingCapReached) return endAtCeiling(run);
     if (!(error instanceof RepostError)) throw error;
@@ -350,7 +367,7 @@ const workerDraftInputOf = (base: RepostInput, source: InstagramSource): RepostI
 type DraftPlan = InstagramSource & {
   // The answer the reading was built from.
   answer: unknown;
-  today: CalendarMonth;
+  yearReference: CalendarMonth;
   reading: CheckedRepostReading;
   withPosterDefaults: RepostInput;
   images: DownloadedImage[];
@@ -361,9 +378,11 @@ type DraftPlan = InstagramSource & {
 };
 
 // One cabang on its way into the draft, with the ways the post gives to register for it, where its
-// link comes from and what staff are told about that.
+// link comes from and what staff are told about the cabang.
 type CabangRegistration = {
   cabang: RepostCabangInput;
+  // The cabang of the answer it was read from.
+  answerCabang: JsonObject;
   ways: RegistrationWay[];
   linkOrigin: RegistrationLinkOrigin | "qr_code" | null;
   isQrCodeFirst: boolean;
@@ -373,6 +392,7 @@ type CabangRegistration = {
 
 const cabangRegistrationsOf = ({
   reading,
+  answerCabangOfCabang,
   waysOfCabang,
   linkSourceOfCabang,
   isAnotherWayFirstOfCabang,
@@ -382,16 +402,13 @@ const cabangRegistrationsOf = ({
     const ways = waysOfCabang[index] ?? [];
     const isAnotherWayFirst = isAnotherWayFirstOfCabang[index] ?? false;
     const notes = isQrCodeSkipped ? [QR_UNREAD_NOTE] : [];
-    return { cabang, ways, linkOrigin: origin, isQrCodeFirst, isAnotherWayFirst, notes };
+    const answerCabang = answerCabangOfCabang[index] ?? {};
+    const linkSource = { linkOrigin: origin, isQrCodeFirst, isAnotherWayFirst };
+    return { cabang, answerCabang, ways, ...linkSource, notes };
   });
 
-type QrLinks = { links: string[]; isTimeOver: boolean };
-
-// The addresses in the QR codes of the images that may stand as a sign-up link.
-const qrRegistrationLinksOf = async (
-  postId: string,
-  images: DownloadedImage[],
-): Promise<QrLinks> => {
+// The addresses in the QR codes of the images that may stand as a link of the listing.
+const qrLinksOf = async (postId: string, images: DownloadedImage[]): Promise<QrLinks> => {
   const imageBytes = images.map((image) => image.bytes);
   const { addresses, isTimeOver } = await readQrWebAddresses(imageBytes, postId);
   const accepted = addresses.map(acceptedLinkOf).filter((link) => link !== null);
@@ -498,6 +515,11 @@ const withSeveralWaysNote = (registration: CabangRegistration): CabangRegistrati
   return { ...registration, notes: [...registration.notes, SEVERAL_REGISTRATION_WAYS_NOTE] };
 };
 
+const withDecidedValueNotes = (registration: CabangRegistration): CabangRegistration => {
+  const { answerCabang, cabang, notes } = registration;
+  return { ...registration, notes: [...notes, ...decidedValueNotesOf(answerCabang, cabang)] };
+};
+
 const numberedCabangNameOf = (title: string, number: number): string =>
   title.trim() === "" ? `Cabang ${number}` : `Cabang "${title}"`;
 
@@ -510,11 +532,13 @@ const namedCabangNotesOf = (registrations: CabangRegistration[]): string[][] =>
   });
 
 // What one insert is made from. cabangNotes holds the notes of each cabang of the input, in the
-// same order, and leftOutCabang names the cabang taken out of it so far.
+// same order, draftNotes those of the whole lomba, and leftOutCabang names the cabang taken out of
+// the input so far.
 type DraftRequest = {
   input: RepostInput;
   checks: ReadingCheck[];
   cabangNotes: string[][];
+  draftNotes: string[];
   leftOutCabang: string[];
 };
 
@@ -523,20 +547,29 @@ type DraftRequest = {
 const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<DraftRequest> => {
   const filtered = workerDraftInputOf(base, plan);
   const reading = { ...plan.reading, proposal: filtered };
-  const sources = { sourcePostUrl: plan.sourcePostLink, today: plan.today };
+  const sources = { sourcePostUrl: plan.sourcePostLink, yearReference: plan.yearReference };
   const registered = withRegistrationWays(reading, plan.answer, sources);
   const ofWays = cabangRegistrationsOf(registered);
   const ofCodes = await withQrLinks(ofWays, plan.readQrLinks);
-  const settled = ofCodes.map(withTextOrNote).map(withNumberLinkNote).map(withSeveralWaysNote);
+  const settled = ofCodes
+    .map(withTextOrNote)
+    .map(withNumberLinkNote)
+    .map(withSeveralWaysNote)
+    .map(withDecidedValueNotes);
   const categories = settled.map((registration) => registration.cabang);
   const isFilledCabang = settled.map(
     ({ linkOrigin }) => linkOrigin === "printed" || linkOrigin === "qr_code",
   );
   const { proposal, checks } = registered.reading;
+  const uncheckedOfCabang = withoutSettledQrChecks(checks, isFilledCabang);
+  const listed = proposal.guidebooks ?? [];
+  const fill = await withQrGuidebook(listed, uncheckedOfCabang, plan.readQrLinks);
+  const withCabang = categories.length > 0 ? { ...proposal, categories } : proposal;
   return {
-    input: categories.length > 0 ? { ...proposal, categories } : proposal,
-    checks: withoutSettledQrChecks(checks, isFilledCabang),
+    input: fill.guidebooks.length > 0 ? { ...withCabang, guidebooks: fill.guidebooks } : withCabang,
+    checks: fill.checks,
     cabangNotes: namedCabangNotesOf(settled),
+    draftNotes: fill.notes,
     leftOutCabang: [],
   };
 };
@@ -549,7 +582,7 @@ const workerColumnsOf = (plan: DraftPlan, request: DraftRequest): WorkerDraftCol
     request.checks,
     plan.leftOutImageCount,
     request.leftOutCabang,
-    request.cabangNotes.flat(),
+    withDraftNotes(request.cabangNotes.flat(), request.draftNotes),
   ),
   organizerInstagramHandle: plan.organiserHandle,
 });
@@ -612,6 +645,7 @@ const withoutCabangAt = (request: DraftRequest, position: number): DraftRequest 
     input: { ...request.input, categories },
     checks: checksWithoutCabangAt(request.checks, position),
     cabangNotes: request.cabangNotes.filter((_, index) => index !== position),
+    draftNotes: request.draftNotes,
     leftOutCabang: [...request.leftOutCabang, numberedCabangNameOf(title, numberInFullList)],
   };
 };
@@ -835,6 +869,11 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
   );
   const withPosterDefaults = withPosterValuesAsDefault(reading);
   const skipReason = skipReasonOf(withPosterDefaults, now);
+  if (skipReason === "closed") {
+    const { yearReference } = read;
+    const closed = { postId: run.post.id, answer: openCabang.answer, yearReference };
+    logClosedByCompletedYear({ ...closed, proposal: withPosterDefaults });
+  }
   if (skipReason !== null) return finishSkipped(run, skipReason);
 
   const keys = keysOf(withPosterDefaults);
@@ -845,13 +884,13 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
   const images = read.sentImages.filter((_, position) => !markedPositions.has(position));
   const plan = {
     answer: openCabang.answer,
-    today: calendarMonthInWib(now),
+    yearReference: read.yearReference,
     reading,
     withPosterDefaults,
     organiserHandle: organiserHandleOf(read.answer),
     sourcePostLink: instagramPostLinkOf(run.post.permalink),
     images,
-    readQrLinks: readOnce(() => qrRegistrationLinksOf(run.post.id, images)),
+    readQrLinks: readOnce(() => qrLinksOf(run.post.id, images)),
     leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,
   };
@@ -886,7 +925,8 @@ export const readAndRecordPromoPost = async (
   const claimed = await claimInstagramPost(db, claim, now);
   if (!claimed) return { kind: "already_claimed" };
 
-  const run: PostRun = { post, account, context, modelCallsSent: 0 };
+  const yearReference = yearReferenceOfPost(post.timestamp, now);
+  const run: PostRun = { post, account, context, yearReference, modelCallsSent: 0 };
   try {
     return await endClaimedPost(run);
   } catch (error) {

@@ -6,7 +6,17 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import sharp from "sharp";
 import { logger } from "@/lib/logger";
+import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
+import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
+import { qrAddressNote, QR_LINK_NOTE } from "@/server/instagram-worker/instagram-review-notes";
+import {
+  guidebookIdentityOf,
+  readRepostGuidebooks,
+  type RepostGuidebookInput,
+} from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import { isPersonLink } from "@/server/reposts/repost-person-link";
+import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import { MAX_STORED_IMAGE_INPUT_PIXELS } from "@/server/reposts/repost-stored-image";
 
 const MAX_QR_IMAGE_SIDE_PX = 2048;
@@ -101,4 +111,50 @@ export const readQrWebAddresses = async (
   const { texts, isTimeOver } = await qrTextsOfImages(images, postId);
   const addresses = texts.filter((text) => repostLinkKey(text) !== null);
   return { addresses: [...new Set(addresses)], isTimeOver };
+};
+
+// The addresses of the codes that may stand as a link of a listing.
+export type QrLinks = { links: string[]; isTimeOver: boolean };
+
+export type QrGuidebookFill = {
+  guidebooks: RepostGuidebookInput[];
+  checks: ReadingCheck[];
+  // The notes of the whole draft.
+  notes: string[];
+};
+
+const isQrOnlyGuidebookCheck = (check: ReadingCheck): boolean =>
+  check.field === "guidebook_link" && check.reason === "qr_only";
+
+// A full list keeps its check, so that staff still see that the post shows a guidebook as a code.
+const withCodeLinkListed = (fill: QrGuidebookFill, link: string): QrGuidebookFill => {
+  const { guidebooks, checks } = fill;
+  const identity = guidebookIdentityOf({ url: link, fileId: null });
+  const isListed = guidebooks.some((one) => guidebookIdentityOf(one) === identity);
+  const settledChecks = checks.filter((check) => !isQrOnlyGuidebookCheck(check));
+  if (isListed) return { ...fill, checks: settledChecks };
+  if (guidebooks.length >= MAX_REPOST_GUIDEBOOKS) return fill;
+  const added = readRepostGuidebooks([{ name: UNNAMED_GUIDEBOOK, url: link }]);
+  return { guidebooks: [...guidebooks, ...added], checks: settledChecks, notes: [QR_LINK_NOTE] };
+};
+
+/**
+ * The guidebook list, checks and notes of a draft whose post shows a guidebook only as a QR code.
+ * The one link the codes give joins the list, unless it leads to a person. Of two or more, or when
+ * the time for the codes ran out, none is chosen and each is told. The codes are read only for such
+ * a draft, and nothing given is changed.
+ */
+export const withQrGuidebook = async (
+  guidebooks: RepostGuidebookInput[],
+  checks: ReadingCheck[],
+  readQrLinks: () => Promise<QrLinks>,
+): Promise<QrGuidebookFill> => {
+  const unchanged: QrGuidebookFill = { guidebooks, checks, notes: [] };
+  const guidebookChecks = checks.filter(isQrOnlyGuidebookCheck);
+  if (guidebookChecks.length === 0) return unchanged;
+  const { links, isTimeOver } = await readQrLinks();
+  if (links.length > 1 || isTimeOver) return { ...unchanged, notes: links.map(qrAddressNote) };
+  const [link] = links;
+  if (link === undefined || guidebookChecks.length > 1 || isPersonLink(link)) return unchanged;
+  return withCodeLinkListed(unchanged, link);
 };

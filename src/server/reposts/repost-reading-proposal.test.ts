@@ -114,6 +114,87 @@ describe("completing a date", () => {
   });
 });
 
+describe("an opening date and its close", () => {
+  const cabangDated = (registrationOpen: unknown, registrationClose: unknown) => {
+    const dated = cabang({
+      registration_open: registrationOpen,
+      registration_close: registrationClose,
+    });
+    return buildProposal(answer({}, [dated]), TODAY).categories?.[0];
+  };
+
+  it("an opening date without a year is not after the close", () => {
+    const first = cabangDated(parts(2, 11, null), parts(2, 1, null));
+
+    expect(first?.registrationStartDate).toBe("2026-11-02");
+    expect(first?.registrationEnd?.date).toBe("2027-01-02");
+  });
+
+  it("an opening date in the same turn of the year stays", () => {
+    const first = cabangDated(parts(18, 12, null), parts(5, 1, null));
+
+    expect(first?.registrationStartDate).toBe("2026-12-18");
+    expect(first?.registrationEnd?.date).toBe("2027-01-05");
+  });
+
+  it("a printed year on the opening date is kept", () => {
+    const first = cabangDated(parts(2, 11, 2027), parts(2, 1, 2027));
+
+    expect(first?.registrationStartDate).toBe("2027-11-02");
+    expect(first?.registrationEnd?.date).toBe("2027-01-02");
+  });
+
+  it("an opening date with no close keeps the plain rule", () => {
+    const first = cabangDated(parts(1, 11, null), NO_DATE);
+
+    expect(first?.registrationStartDate).toBe("2027-11-01");
+  });
+
+  it("a year is counted from the given month", () => {
+    const closing = cabang({ registration_close: parts(30, 11, null) });
+
+    const proposal = buildProposal(answer({}, [closing]), { year: 2026, month: 11 });
+
+    expect(proposal.categories?.[0]?.registrationEnd?.date).toBe("2026-11-30");
+  });
+});
+
+describe("a stated fee of 0", () => {
+  const cabangCharging = (feeState: string, feeWaves: unknown[]) => {
+    const charging = cabang({
+      registration_close: parts(30, 12, 2026),
+      fee_state: feeState,
+      fee_basis: "per_person",
+      fee_waves: feeWaves,
+    });
+    return buildProposal(answer({}, [charging]), TODAY).categories?.[0];
+  };
+
+  it("a fee of 0 is free", () => {
+    const zero = cabangCharging("stated", [{ amount_idr: 0, until: NO_DATE }]);
+    const free = cabangCharging("free", []);
+
+    expect(zero?.feeState).toBe(free?.feeState);
+    expect(zero?.feeState).toBe("free");
+    expect(zero?.feeWaves).toEqual([]);
+    expect(zero?.feeBasis).toBeNull();
+  });
+
+  it("a fee of 0 beside a real price stays paid", () => {
+    const paid = cabangCharging("stated", [
+      { amount_idr: 0, until: parts(10, 12, 2026) },
+      { amount_idr: 50000, until: NO_DATE },
+    ]);
+
+    expect(paid?.feeState).toBe("stated");
+    expect(paid?.feeBasis).toBe("per_person");
+    expect(paid?.feeWaves).toEqual([
+      { amount: 0, endsOn: "2026-12-10" },
+      { amount: 50000, endsOn: null },
+    ]);
+  });
+});
+
 describe("the contacts of a proposal", () => {
   it("normalises the phone numbers of a proposal and drops one that does not normalise", () => {
     const proposal = buildProposal(

@@ -131,6 +131,7 @@ import {
   deleteStaffRepostDraft,
   publishStaffRepost,
   takedownRepostAsStaff,
+  updateRepost,
 } from "@/server/reposts/repost-staff-service";
 import { loadHouseWorkspaceId } from "@/server/reposts/repost-store";
 
@@ -3443,6 +3444,185 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(later.result).toMatchObject({ outcome: "draft_created" });
       expect(earlier.cabang?.registrationUrl).toBe(PROFILE_LINK);
       expect(later.cabang?.registrationUrl).toBe(PROFILE_LINK);
+    });
+  });
+
+  // A post of November read in December, with a close that prints no year.
+  const NOVEMBER_POST = { timestamp: new Date("2026-11-20T03:00:00Z") };
+  const closeWithoutYear = (day: number, month: number) => ({
+    registration_open: DATE_NOT_PRINTED,
+    registration_close: closeOn(day, month, 0),
+  });
+
+  it("a post from last month that closed last month makes no draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = [cabangOf(suffix, closeWithoutYear(30, 11))];
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang })));
+      const post = promoPostOf(suffix, NOVEMBER_POST);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "closed", draftId: null });
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+      expect((await seenRowOf(tx, post.id))?.outcome).toBe("closed");
+      expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.closed_by_completed_year", {
+        postId: post.id,
+        closeDates: ["2026-11-30"],
+      });
+    });
+  });
+
+  it("a post read in the next month keeps each cabang with its own link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const closed = cabangOf(suffix, {
+        competition_title: "Cabang Esai",
+        registration_link: linkOf(`satu-${suffix}`),
+        ...closeWithoutYear(30, 11),
+      });
+      const open = cabangOf(suffix, {
+        competition_title: "Cabang Debat",
+        registration_link: linkOf(`dua-${suffix}`),
+        ...closeWithoutYear(20, 12),
+      });
+      const answer = answerOf(suffix, { cabang: [closed, open] });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix, NOVEMBER_POST)));
+
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((row) => [row.title, row.registrationUrl])).toEqual([
+        ["Cabang Debat", linkOf(`dua-${suffix}`)],
+      ]);
+    });
+  });
+
+  it("a fee of 0 is free and staff are told", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        fee_state: "stated",
+        fee_basis: "per_person",
+        fee_waves: [{ amount_idr: 0, until: DATE_NOT_PRINTED }],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.feeState).toBe("free");
+      expect(notesOf(made.row).notes).toEqual([
+        "AI membaca biaya Rp 0, jadi draf menulis Gratis. Bandingkan dengan postingannya.",
+      ]);
+    });
+  });
+
+  it("a printed team of three to five becomes one to five and staff are told", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, { mode: "both", team_min: 3, team_max: 5 });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect([made.cabang?.minTeamSize, made.cabang?.maxTeamSize]).toEqual([1, 5]);
+      expect(notesOf(made.row).notes).toEqual([
+        "Postingan menyebut tim minimal 3 orang. Draf menulis 1, karena boleh individu.",
+      ]);
+    });
+  });
+
+  const GUIDEBOOK_CODE_LINE = "qr_only | guidebook_link | |";
+  const GUIDEBOOK_CHECK = expect.objectContaining({ field: "guidebook_link", reason: "qr_only" });
+
+  // The answer of a post whose guidebook is a QR code.
+  const stageGuidebookCode = (suffix: string, overrides: Record<string, unknown> = {}): void => {
+    const cabang = [cabangOf(suffix, overrides)];
+    const answer = answerOf(suffix, { cabang, readingChecks: [GUIDEBOOK_CODE_LINE] });
+    state.create.mockResolvedValue(replyWithAnswer(answer));
+  };
+
+  it("one code fills the guidebook link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageGuidebookCode(suffix);
+      state.downloadImage.mockResolvedValue(await qrImageOf("https://s.id/gbpc2"));
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([
+        { name: "Buku panduan", url: "https://s.id/gbpc2" },
+      ]);
+      expect(notesOf(row)).toEqual({ checks: [], notes: [QR_LINK_NOTE_TEXT] });
+    });
+  });
+
+  it("one code fills the registration link and the guidebook link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const link = linkOf(`qr-${suffix}`);
+      stageGuidebookCode(suffix, { registration_link: "", registration_ways: "qr_code" });
+      state.downloadImage.mockResolvedValue(await qrImageOf(link));
+
+      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(cabang?.registrationUrl).toBe(link);
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([{ name: "Buku panduan", url: link }]);
+      expect(notesOf(row)).toEqual({ checks: [], notes: [QR_LINK_NOTE_TEXT] });
+    });
+  });
+
+  it("two codes fill no guidebook link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const [first, second] = [linkOf(`satu-${suffix}`), linkOf(`dua-${suffix}`)];
+      stageGuidebookCode(suffix);
+      stageSlides([await qrImageOf(first), await qrImageOf(second)]);
+
+      const { row } = await runToDraft(tx, carouselOf(suffix, 2));
+
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([]);
+      expect(notesOf(row)).toEqual({
+        checks: [GUIDEBOOK_CHECK],
+        notes: [`Kode QR di gambar: ${first}`, `Kode QR di gambar: ${second}`],
+      });
+    });
+  });
+
+  it("a chat link in a code is no guidebook", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageGuidebookCode(suffix);
+      state.downloadImage.mockResolvedValue(await qrImageOf("https://wa.me/6281234567890"));
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([]);
+      expect(notesOf(row).checks).toEqual([GUIDEBOOK_CHECK]);
+    });
+  });
+
+  it("posting a reader draft empties its notes", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "not_stated");
+      const { row: draft } = await runToDraft(tx, promoPostOf(suffix));
+      const staffId = await seedStaff(tx);
+      await updateRepost(staffId, draft.id, completeInputOf(listingFieldsOf(suffix)), tx);
+      const beforePosting = await competitionOf(tx, draft.id);
+
+      await publishStaffRepost(staffId, draft.id, tx, NOW);
+
+      const posted = await competitionOf(tx, draft.id);
+      expect(posted.status).toBe("published");
+      expect(beforePosting.workerReviewNotes).not.toBeNull();
+      expect(posted.workerReviewNotes).toBeNull();
+      expect(posted.repostOrigin).toBe(beforePosting.repostOrigin);
+      expect(posted.repostOrigin).toBe("instagram_worker");
     });
   });
 

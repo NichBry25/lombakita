@@ -12,7 +12,7 @@ import {
   type CalendarMonth,
   type RepostProposal,
 } from "@/server/reposts/repost-reading-proposal";
-import { isCalendarDate } from "@/server/reposts/repost-wib";
+import { sameDayYearsLater } from "@/server/reposts/repost-wib";
 
 export type ReadingSource = "poster" | "caption" | "document" | "website";
 export type ReadingCheckReason =
@@ -168,34 +168,34 @@ const isSentSource = (source: string, sentSources: readonly ReadingSource[]): bo
 
 const PRINTED_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-const dateValueOf = (value: string, today: CalendarMonth): string => {
+const dateValueOf = (value: string, yearReference: CalendarMonth): string => {
   const match = PRINTED_DATE.exec(value);
   if (match === null) return value;
   const parts = { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
-  return completeDate(parts, today) ?? value;
+  return completeDate(parts, yearReference) ?? value;
 };
 
 const candidatesOfLine = (
   parsed: ParsedReadingCheckLine,
   field: ReadingCheckField,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
 ): ReadingCheckCandidate[] =>
   parsed.values
     .filter((pair) => isSentSource(pair.source, sentSources))
     .map((pair) => ({
       source: pair.source as ReadingSource,
-      value: DATE_FIELDS.includes(field) ? dateValueOf(pair.value, today) : pair.value,
+      value: DATE_FIELDS.includes(field) ? dateValueOf(pair.value, yearReference) : pair.value,
     }));
 
 const lineOf = (
   parsed: ParsedReadingCheckLine,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
 ): ReadingLine | null => {
   if (parsed.kind === "cut_off") return null;
   const field = lineFieldOf(parsed.field);
-  const candidates = candidatesOfLine(parsed, field, sentSources, today);
+  const candidates = candidatesOfLine(parsed, field, sentSources, yearReference);
   const { kind, cabang } = parsed;
   if (kind === "differ") {
     if (candidates.length < 2) return null;
@@ -221,7 +221,7 @@ const checkLinesOf = (answer: unknown): string[] => {
 export const readCheckLines = (
   answer: unknown,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
 ): { lines: ReadingLine[]; imageCutOff: boolean } => {
   const lines: ReadingLine[] = [];
   let imageCutOff = false;
@@ -229,7 +229,7 @@ export const readCheckLines = (
     const parsed = parseReadingCheckLine(text);
     if (parsed === null) continue;
     if (parsed.kind === "cut_off" && sentSources.includes("poster")) imageCutOff = true;
-    const line = lineOf(parsed, sentSources, today);
+    const line = lineOf(parsed, sentSources, yearReference);
     if (line !== null) lines.push(line);
   }
   return { lines, imageCutOff };
@@ -272,12 +272,7 @@ export const keepOneCheckPerTarget = (checks: ReadingCheck[]): ReadingCheck[] =>
 };
 
 /** The same day and month one year later as YYYY-MM-DD, or null when that is not a real date. */
-export const nextYearOf = (date: string): string | null => {
-  const match = PRINTED_DATE.exec(date);
-  if (match === null) return null;
-  const nextYear = `${String(Number(match[1]) + 1).padStart(4, "0")}-${match[2]}-${match[3]}`;
-  return isCalendarDate(nextYear) ? nextYear : null;
-};
+export const nextYearOf = (date: string): string | null => sameDayYearsLater(date, 1);
 
 export const resultDateBeforeCloseCheck = (
   resultDate: string,
@@ -360,11 +355,11 @@ const checkOfLine = (line: ReadingLine, form: ReadingForm): ReadingCheck | null 
 export const collectReadingChecks = (
   answer: unknown,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
   form: ReadingForm,
   resultDateChecks: ReadingCheck[],
 ): { checks: ReadingCheck[]; imageCutOff: boolean } => {
-  const { lines, imageCutOff } = readCheckLines(answer, sentSources, today);
+  const { lines, imageCutOff } = readCheckLines(answer, sentSources, yearReference);
   const lineChecks = lines.map((line) => checkOfLine(line, form)).filter((check) => check !== null);
   const codeChecks = [...codeChecksOf(answer, form), ...resultDateChecks];
   return { checks: keepOneCheckPerTarget([...codeChecks, ...lineChecks]), imageCutOff };
@@ -523,7 +518,7 @@ export const applyRepostReadingChecks = (
   answer: unknown,
   proposal: RepostProposal,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
 ): CheckedRepostReading => {
   const form: ReadingForm = {
     lombaFields: REPOST_LOMBA_FIELDS,
@@ -536,11 +531,11 @@ export const applyRepostReadingChecks = (
   const collected = collectReadingChecks(
     answer,
     sentSources,
-    today,
+    yearReference,
     form,
     repostResultDateChecks(proposal),
   );
-  const { lines } = readCheckLines(answer, sentSources, today);
+  const { lines } = readCheckLines(answer, sentSources, yearReference);
   const disputed = disputedGuidebookValuesOf(lines);
   const checks = withEveryDisputedGuidebookValue(collected.checks, disputed);
   const withoutCheckedValues = withCheckedValuesLeftOut(proposal, checks);
@@ -609,13 +604,13 @@ export const withAwardingDateAsResult = (reading: CheckedRepostReading): Checked
 export const checkedReadingOfAnswer = (
   answer: unknown,
   sentSources: readonly ReadingSource[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
   websiteUrl: string | null = null,
   guidebookFileIds: readonly string[] = [],
 ): CheckedRepostReading => {
-  const built = buildProposal(answer, today, guidebookFileIds);
+  const built = buildProposal(answer, yearReference, guidebookFileIds);
   const withSite = withGivenSiteAsRegistrationLink(built, websiteUrl);
-  const checked = applyRepostReadingChecks(answer, withSite, sentSources, today);
+  const checked = applyRepostReadingChecks(answer, withSite, sentSources, yearReference);
   const ordered = withAwardingDateInOrder(checked);
   return withAwardingDateAsResult(ordered);
 };
