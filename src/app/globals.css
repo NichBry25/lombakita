@@ -1696,6 +1696,22 @@ a.ui-card:active {
   text-underline-offset: 4px;
 }
 
+/* An outline button inside a notice takes the notice ink too, for its label, its edge and its pressed wash. */
+.feedback .ui-button[data-variant="outline"] {
+  border-color: currentcolor;
+  color: inherit;
+}
+
+.feedback .ui-button[data-variant="outline"]:active:not(:disabled):not([aria-disabled="true"]) {
+  background: color-mix(in srgb, currentcolor 8%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .feedback .ui-button[data-variant="outline"]:hover:not(:disabled):not([aria-disabled="true"]) {
+    background: color-mix(in srgb, currentcolor 8%, transparent);
+  }
+}
+
 /* Pills. A pill is a label and never presses: a pressable one is a chip, a button or a link. The one
    exception is a pill rendered as a link (a.status-badge), which presses and carries a 44 px hit area. */
 .status-badge {
@@ -17565,7 +17581,9 @@ time {
     flex: 0 0 100%;
   }
 
-  .page-card-head:not(.payment-proof-head) > .page-card-head-action:has(> :nth-child(3)) {
+  /* A labelled link with a second action is as wide as three actions, so it takes the same row. */
+  .page-card-head:not(.payment-proof-head) > .page-card-head-action:has(> :nth-child(3)),
+  .lifecycle-card .page-card-head > .page-card-head-action:has(> a.ui-button + *) {
     grid-column: 1 / -1;
     grid-row: 2;
     margin-block: var(--space-0);
