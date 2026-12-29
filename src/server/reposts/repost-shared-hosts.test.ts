@@ -36,6 +36,34 @@ describe("isSharedHost", () => {
     expect(isSharedHost("forms.visme.co")).toBe(true);
   });
 
+  it.each([
+    "sociabuzz.com",
+    "pin.it",
+    "ko-fi.com",
+    "patreon.com",
+    "reddit.com",
+    "tumblr.com",
+    "telegra.ph",
+    "lit.link",
+    "contactin.bio",
+    "tap.bio",
+    "stan.store",
+    "lnkd.in",
+    "v.gd",
+    "short.gy",
+    "blogspot.co.id",
+    "github.com",
+    "quora.com",
+    "kitabisa.com",
+    "tix.id",
+    "wix.com",
+    "site123.me",
+    "jimdosite.com",
+    "s.lazada.co.id",
+  ])("is true for a page service that many bodies share: %s", (host) => {
+    expect(isSharedHost(host)).toBe(true);
+  });
+
   it("is false for a host that only looks like a listed one", () => {
     expect(isSharedHost("mybit.ly.example.com")).toBe(false);
     expect(isSharedHost("habit.ly")).toBe(false);

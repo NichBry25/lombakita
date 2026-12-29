@@ -226,9 +226,60 @@ it.each(["IG quartal.id", "IG: quartal.id", "Follow IG quartal.id", "Ikuti quart
   },
 );
 
-it("reads Akun as an account word", () => {
-  expect(captionPartsNotInDraft("Akun quartal.id", inputOf(), [])).toEqual([]);
+it("names a name that stands directly behind Akun", () => {
+  expect(captionPartsNotInDraft("Akun quartal.id", inputOf(), [])).toEqual(["quartal.id"]);
 });
+
+it.each([
+  "IG/TikTok: quartal.id",
+  "Follow dan like quartal.id",
+  "Cek IG kami di quartal.id",
+  "Akun resmi: quartal.id",
+  "IG & TikTok quartal.id",
+  "Follow twitter x youtube facebook quartal.id",
+  "Akun panitia (quartal.id)",
+  "Link: IG quartal.id",
+])("does not name an account name behind the words of an account: %s", (caption) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([]);
+});
+
+it.each([
+  ["Buat akun: simlomba.id", "simlomba.id"],
+  ["Buat akun (simlomba.id)", "simlomba.id"],
+  ["Daftar: link di bio IG (himadkv.id)", "himadkv.id"],
+  ["Daftar via Instagram / himadkv.id", "himadkv.id"],
+  ["Tautan di IG / himadkv.id", "himadkv.id"],
+])("names a name that may be a site: %s", (caption, name) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([name]);
+});
+
+it.each([
+  ["Gelombang 35-50k", ["35", "50k"]],
+  ["Harga per kelas 50-75k", ["50", "75k"]],
+  ["Biaya pendaftaran gelombang 50-75rb", ["50", "75rb"]],
+  ["Angkatan 20 - 50k", ["20", "50k"]],
+  ["Angkatan 19 - 50k", ["50k"]],
+])("reads a range behind a numbering word from 20: %s", (caption, parts) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(parts);
+});
+
+it("reads an address without the characters nobody sees", () => {
+  const caption = "Info: kampus\u200Bjaya.com";
+
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(["kampusjaya.com"]);
+});
+
+it.each(["ig quartal.id ", "follow dan ", "akun kami ", "ig di "])(
+  "reads a caption of 8,800 characters in under 100 ms: %s",
+  (words) => {
+    const caption = `${words.repeat(Math.ceil(8_800 / words.length))}quartal.id`;
+    const startedAt = performance.now();
+
+    captionPartsNotInDraft(caption, inputOf(), []);
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
+  },
+);
 
 it.each([
   "https://www.instagram.com/infolomba",

@@ -46,7 +46,12 @@ import {
   organiserHandleOf,
   type PromoInstagramAccount,
 } from "@/server/instagram-worker/instagram-promo-accounts";
-import { isPromoLink, isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
+import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
+import {
+  CABANG_LINK_FIELDS,
+  promoGuidebookNotesOf,
+  withPromoLinkNotes,
+} from "@/server/instagram-worker/instagram-promo-link-notes";
 import {
   readQrWebAddresses,
   withQrGuidebook,
@@ -61,7 +66,6 @@ import {
   namedCabangNote,
   NO_REGISTRATION_WAY_NOTE,
   NUMBER_LINK_NOTE,
-  PROMO_NAME_IN_LINK_NOTE,
   qrAddressNote,
   QR_LINK_NOTE,
   QR_UNREAD_NOTE,
@@ -105,6 +109,7 @@ import {
   type LeftOutEntry,
 } from "@/server/reposts/repost-reading-left-out";
 import {
+  withPlainLinkHosts,
   yearReferenceOfPost,
   type CalendarMonth,
   type JsonObject,
@@ -316,8 +321,6 @@ const keysOf = (proposal: RepostInput): PostKeys => ({
   latestCloseAt: latestCloseOf(proposal),
 });
 
-const CABANG_LINK_FIELDS = ["registrationUrl", "guidebookUrl"] as const;
-
 const withoutCabangPromoLinks = (category: RepostCabangInput): RepostCabangInput => {
   const cabang = { ...category };
   for (const field of CABANG_LINK_FIELDS) {
@@ -355,19 +358,6 @@ const withoutPromoDetails = (base: RepostInput): RepostInput => {
     input.contacts = input.contacts.filter((contact) => !isPromoName(contact.name));
   }
   return input;
-};
-
-// A sign-up or guidebook link that stays although it names a promo account is for staff to judge.
-const promoNamedLinkNotesOf = (input: RepostInput): string[] => {
-  const cabang = input.categories ?? [];
-  const cabangLinks = cabang.flatMap((category) =>
-    CABANG_LINK_FIELDS.map((field) => category[field]),
-  );
-  const guidebookLinks = (input.guidebooks ?? []).map((guidebook) => guidebook.url);
-  const holdsPromoNamedLink = [...cabangLinks, ...guidebookLinks].some(
-    (link) => link && isPromoLink(link) && !isPromoWebsite(link),
-  );
-  return holdsPromoNamedLink ? [PROMO_NAME_IN_LINK_NOTE] : [];
 };
 
 type InstagramSource = {
@@ -603,7 +593,8 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
   const ofCodes = await withQrLinks(ofWays, plan.readQrLinks);
   const readCabang = plan.reading.proposal.categories ?? [];
   const leftOut = leftOutUnlessPosterFilled(plan.leftOut, filtered.categories ?? [], readCabang);
-  const settled = ofCodes
+  // The promo notes are read before a cabang can lose its text on how to register.
+  const settled = withPromoLinkNotes(ofCodes, base, filtered)
     .map(withTextOrNote)
     .map(withNumberLinkNote)
     .map(withSeveralWaysNote)
@@ -621,13 +612,15 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
   const withCabang = categories.length > 0 ? { ...proposal, categories } : proposal;
   const withLinks =
     fill.guidebooks.length > 0 ? { ...withCabang, guidebooks: fill.guidebooks } : withCabang;
-  const { website, note: websiteNote } = organiserWebsiteOf(withLinks, plan.caption);
-  const websiteNotes = websiteNote === null ? [] : [websiteNote];
+  const { website, note, heldWebsiteNote } = organiserWebsiteOf(withLinks, plan.caption);
+  const websiteNotes = [heldWebsiteNote, note].filter((text): text is string => Boolean(text));
+  const linkNotes = promoGuidebookNotesOf(base, filtered, fill.guidebooks);
+  // Rewritten after the website is chosen, so that a link not written plainly still gives none.
   return {
-    input: withOrganiserWebsite(withLinks, website),
+    input: withPlainLinkHosts(withOrganiserWebsite(withLinks, website)),
     checks: fill.checks,
     cabangNotes: namedCabangNotesOf(settled),
-    draftNotes: [...fill.notes, ...leftOutNotesAt(leftOut, null), ...websiteNotes],
+    draftNotes: [...fill.notes, ...leftOutNotesAt(leftOut, null), ...linkNotes, ...websiteNotes],
     leftOutCabang: [],
   };
 };
@@ -638,13 +631,12 @@ const reviewNotesOf = (
   request: DraftRequest,
   caption: string,
 ): WorkerReviewNotes => {
-  const draftNotes = [...request.draftNotes, ...promoNamedLinkNotesOf(request.input)];
   const { checks, notes } = buildWorkerReviewNotes(
     request.input,
     request.checks,
     plan.leftOutImageCount,
     request.leftOutCabang,
-    withDraftNotes(request.cabangNotes.flat(), draftNotes),
+    withDraftNotes(request.cabangNotes.flat(), request.draftNotes),
   );
   const parts = captionPartsNotInDraft(caption, request.input, notes);
   if (parts.length === 0) return { checks, notes };

@@ -48,6 +48,29 @@ export const isPromoLink = (link: string): boolean => {
   return isBehindPrefix && isPromoName(secondSegment);
 };
 
+// A part with a broken escape is read as it stands.
+const decodedPart = (part: string): string => {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
+  }
+};
+
+/**
+ * True when isPromoLink is, or when any decoded part of the path, any value of the query or the
+ * fragment is a promo account.
+ */
+export const holdsPromoName = (link: string): boolean => {
+  if (isPromoLink(link)) return true;
+  const url = parsedLinkOf(link.trim());
+  if (url === null) return false;
+  const writtenParts = [...url.pathname.split("/"), url.hash.slice(1)];
+  const decodedParts = writtenParts.map(decodedPart);
+  const queryValues = [...url.searchParams.values()];
+  return [...decodedParts, ...queryValues].some(isPromoName);
+};
+
 /** The host in lower case without a leading www, or null when the link is no web address. */
 export const hostOfLink = (link: string): string | null => {
   const url = parsedLinkOf(link);

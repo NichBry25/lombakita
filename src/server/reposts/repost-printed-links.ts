@@ -9,7 +9,8 @@ const ADDRESS_WITH_A_START = String.raw`(?:https?:\/\/|www\.)[^${ADDRESS_STOP}]+
 const HOST = String.raw`(?:[a-z0-9-]+\.)+[a-z]{2,}(?![a-z0-9_-])(?![a-z0-9_.+-]*@)`;
 const PATH = String.raw`(?:[\/?#][^${ADDRESS_STOP}]*)?`;
 const ADDRESS_PATTERN = new RegExp(
-  String.raw`(?<![\p{L}\p{N}_.@#\/])(?:${ADDRESS_WITH_A_START}|${HOST}${PATH})`,
+  // U+2044 and U+FF0F look like a slash, so what stands behind one reads as the path of an address.
+  String.raw`(?<![\p{L}\p{N}_.@#\/\u2044\uFF0F])(?:${ADDRESS_WITH_A_START}|${HOST}${PATH})`,
   "giu",
 );
 const STARTS_AS_AN_ADDRESS = /^(?:https?:\/\/|www\.)/i;

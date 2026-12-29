@@ -5,6 +5,7 @@ import {
   buildProposal,
   calendarMonthInWib,
   completeDate,
+  withPlainLinkHosts,
 } from "@/server/reposts/repost-reading-proposal";
 
 // 2026-12-03 in WIB.
@@ -549,6 +550,36 @@ describe("the cabang of a proposal", () => {
       expect(proposal.categories?.[0]?.[key]).toEqual(kept);
     },
   );
+});
+
+describe("withPlainLinkHosts", () => {
+  const disguised = "https://instagram.com\u2044p\u2044x.evil.com/a";
+  const opened = `https://${new URL(disguised).host}/a`;
+
+  const inputWith = (link: string) => {
+    const proposal = buildProposal(
+      answer({ guidebooks: [`Panduan | ${link}`] }, [cabang({ registration_link: link })]),
+      TODAY,
+    );
+    return withPlainLinkHosts(proposal);
+  };
+
+  it("writes the host the browser opens into a sign-up link and a guidebook link", () => {
+    const input = inputWith(disguised);
+
+    expect(opened).toContain(".evil.com/a");
+    expect(input.categories?.[0]?.registrationUrl).toBe(opened);
+    expect(input.guidebooks?.[0]?.url).toBe(opened);
+  });
+
+  it("leaves a link with a plain host as it is written", () => {
+    const link = "https://LombaEsai.com/Daftar?a=1";
+
+    const input = inputWith(link);
+
+    expect(input.categories?.[0]?.registrationUrl).toBe(link);
+    expect(input.guidebooks?.[0]?.url).toBe(link);
+  });
 });
 
 describe("the own values of a cabang", () => {

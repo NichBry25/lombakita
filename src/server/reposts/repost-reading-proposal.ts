@@ -432,6 +432,38 @@ const withPlainHost = (address: string): string => {
   return `${scheme}${new URL(address).host}${address.slice(start.length)}`;
 };
 
+// A link the link parse refuses is left as it is, so that the parse still refuses it.
+const withPlainLinkHost = (link: string): string => {
+  if (holdsPlainWrittenHost(link)) return link;
+  const address = websiteAddressOf(link);
+  return acceptedLinkOf(address) === null ? link : withPlainHost(address);
+};
+
+const withPlainCabangHosts = (cabang: RepostCabangInput): RepostCabangInput => {
+  const written = { ...cabang };
+  const { registrationUrl, guidebookUrl } = cabang;
+  if (registrationUrl) written.registrationUrl = withPlainLinkHost(registrationUrl);
+  if (guidebookUrl) written.guidebookUrl = withPlainLinkHost(guidebookUrl);
+  return written;
+};
+
+const withPlainGuidebookHost = (guidebook: RepostGuidebookInput): RepostGuidebookInput => {
+  const { url } = guidebook;
+  return url === null ? guidebook : { ...guidebook, url: withPlainLinkHost(url) };
+};
+
+/** The input with the host of each sign-up and guidebook link written as the browser opens it. */
+export const withPlainLinkHosts = (input: RepostInput): RepostInput => {
+  const written: RepostInput = { ...input };
+  if (input.categories !== undefined) {
+    written.categories = input.categories.map(withPlainCabangHosts);
+  }
+  if (input.guidebooks !== undefined) {
+    written.guidebooks = input.guidebooks.map(withPlainGuidebookHost);
+  }
+  return written;
+};
+
 const settleProposedWebsite = (proposal: RepostProposal): void => {
   const website = proposal.organizerWebsiteUrl;
   if (!website) return;

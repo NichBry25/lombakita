@@ -102,7 +102,7 @@ export const contradictionNotesOf = (cabang: RepostCabangInput): string[] => {
 };
 
 // A character of the class Cf is not seen and can turn the reading order of a link around.
-const withoutInvisibleCharacters = (note: string): string => note.replace(/\p{Cf}/gu, "");
+export const withoutInvisibleCharacters = (text: string): string => text.replace(/\p{Cf}/gu, "");
 
 export const captionNotInDraftNote = (parts: readonly string[]): string =>
   withoutInvisibleCharacters(`Ada di caption, tidak ada di draf: ${parts.join(", ")}`);

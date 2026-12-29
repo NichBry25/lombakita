@@ -33,13 +33,45 @@ describe("organiserWebsiteOf", () => {
     expect(websiteOfCaption("ajanglomba.com", input)).toBe("https://ajanglomba.com");
   });
 
-  it("keeps a held website whose path alone names a promo account", () => {
+  it("takes no held website whose path alone names a promo account", () => {
     const input = { organizerWebsiteUrl: "https://himadkv.ac.id/infolomba" };
 
     expect(organiserWebsiteOf(input, "")).toEqual({
-      website: "https://himadkv.ac.id/infolomba",
-      note: "Alamat Situs penyelenggara memuat nama akun promosi. Periksa dulu.",
+      website: null,
+      note: null,
+      heldWebsiteNote: "Alamat Situs penyelenggara memuat nama akun promosi. Periksa dulu.",
     });
+  });
+
+  it("reads the other links when the held website holds a promo name", () => {
+    const input = { organizerWebsiteUrl: "https://halamanlink.id/infolomba" };
+    const heldWebsiteNote = "Alamat Situs penyelenggara memuat nama akun promosi. Periksa dulu.";
+
+    expect(organiserWebsiteOf(input, "ajanglomba.com")).toEqual({
+      website: "https://ajanglomba.com",
+      note: null,
+      heldWebsiteNote,
+    });
+    expect(organiserWebsiteOf(input, "batiknawilis.com, ajanglomba.com")).toEqual({
+      website: null,
+      note: "Ada lebih dari satu situs di postingan, tidak ada yang diisi: batiknawilis.com, ajanglomba.com",
+      heldWebsiteNote,
+    });
+  });
+
+  it.each([
+    "https://www.reddit.com/r/infolomba",
+    "https://halamanlink.id/u/infolomba",
+    "https://halamanlink.id/?u=infolomba",
+    "https://halamanlink.id/#infolomba",
+    "https://halamanlink.id/info%6Comba",
+    "https://facebook.com/groups/infolomba",
+  ])("reads no site from a link that holds a promo name: %s", (link) => {
+    expect(websiteOfCaption(link)).toBeNull();
+  });
+
+  it("reads the caption without the characters nobody sees", () => {
+    expect(websiteOfCaption("Info: kampus\u200Bjaya.com")).toBe("https://kampusjaya.com");
   });
 
   it("reads no site from a link whose path names a promo account", () => {

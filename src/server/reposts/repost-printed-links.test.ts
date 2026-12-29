@@ -48,7 +48,22 @@ describe("printedLinksOf", () => {
   });
 
   it("takes no email address, account name or hashtag for an address", () => {
-    expect(printedLinksOf("info@himadkv.ac.id @lombakita.app #lomba.id")).toEqual([]);
+    expect(printedLinksOf("info@example.com @lombakita.app #lomba.id")).toEqual([]);
+  });
+
+  it.each(["\u2044", "\uFF0F"])("starts no address behind a slash look-alike: %s", (mark) => {
+    const text = `instagram.com${mark}p${mark}x.evil.com`;
+
+    expect(printedLinksOf(text)).toEqual(["instagram.com"]);
+  });
+
+  it("reads slash look-alikes in a text of 8,800 characters in under 100 ms", () => {
+    const text = "a.id\u2044x.evil.com\uFF0F".repeat(550);
+    const startedAt = performance.now();
+
+    printedLinksOf(text);
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
   });
 
   it("takes no address with a user name part before its host", () => {

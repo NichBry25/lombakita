@@ -5,6 +5,7 @@ assertServerOnly("server/instagram-worker/instagram-caption-comparison");
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import { isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
 import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
+import { withoutInvisibleCharacters } from "@/server/instagram-worker/instagram-review-notes";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
@@ -56,6 +57,8 @@ const RANGE_END = new RegExp(
 );
 // Without a currency on either half, a smaller first number reads as a rank or a wave.
 const MIN_BARE_RANGE_START = 10;
+// Behind a numbering word, a smaller first number reads as the number the word counts.
+const MIN_RANGE_START_BEHIND_A_NUMBERING_WORD = 20;
 // A number directly behind one of these words is a class, a batch, a rank, a wave or a cohort.
 const NUMBERING_WORD_IN_FRONT =
   /(?<![\p{L}\p{N}_])(?:kelas|batch|juara|gelombang|angkatan)[ \t\u00a0]*$/iu;
@@ -155,13 +158,17 @@ const rangeScaleOf = (
   return hasCurrency || isBareRange ? scale : undefined;
 };
 
-// The scale a match takes from the range it starts. A number behind a numbering word starts none.
+// The scale a match takes from the range it starts. A small number behind a numbering word starts
+// none.
 const scaleFromRangeEndOf = (text: string, match: RegExpMatchArray): string | undefined => {
   const { currency, number = "" } = match.groups ?? {};
   const at = match.index ?? 0;
   const hasCurrency = currency !== undefined;
   // With a currency the match starts at the currency, so no word stands directly before the number.
-  if (!hasCurrency && NUMBERING_WORD_IN_FRONT.test(text.slice(0, at))) return undefined;
+  const isSmallNumber = numberOf(number) < MIN_RANGE_START_BEHIND_A_NUMBERING_WORD;
+  const isCounted =
+    !hasCurrency && isSmallNumber && NUMBERING_WORD_IN_FRONT.test(text.slice(0, at));
+  if (isCounted) return undefined;
   const following = text.slice(at + match[0].length);
   return rangeScaleOf(number, hasCurrency, following);
 };
@@ -222,14 +229,28 @@ const withoutPromoLines = (caption: string): string =>
 // A word that says the name behind it is an account. It stands in front of the name on its line, with
 // nothing between them but marks and the words that go with an account.
 const ACCOUNT_WORD_IN_FRONT =
-  /(?<![\p{L}\p{N}_])(?:ig|instagram|akun|follow|ikuti)(?:[ \t\u00a0:@(\-/*]|(?:kami|panitia|resmi|juga)(?![\p{L}\p{N}_]))*$/iu;
+  /(?<![\p{L}\p{N}_])(ig|instagram|akun|follow|ikuti)((?:[ \t\u00a0:@(\-/*&]|(?<![\p{L}\p{N}_])(?:kami|panitia|resmi|juga|dan|like|di|tiktok|twitter|x|youtube|facebook)(?![\p{L}\p{N}_]))*)$/iu;
 const AT_SIGN_IN_FRONT = /@[ \t]*$/;
+// "akun" also stands for an account a person makes, so it needs one of these words.
+const WORD_OF_AN_OWN_ACCOUNT = /kami|panitia|resmi/i;
+const MARK_THAT_MAY_LEAD_TO_A_SITE = /[/(]/;
+const WORD_OF_A_WAY_TO_REGISTER = /(?<![\p{L}\p{N}_])(?:daftar|link|tautan|bio)(?![\p{L}\p{N}_])/iu;
+
+const isBehindAccountWord = (lineInFront: string): boolean => {
+  const match = ACCOUNT_WORD_IN_FRONT.exec(lineInFront);
+  if (match === null) return false;
+  const [, word = "", between = ""] = match;
+  if (word.toLowerCase() === "akun" && !WORD_OF_AN_OWN_ACCOUNT.test(between)) return false;
+  if (!MARK_THAT_MAY_LEAD_TO_A_SITE.test(between)) return true;
+  return !WORD_OF_A_WAY_TO_REGISTER.test(lineInFront);
+};
 
 // True for a name alone that may be an account name, where the caption shows that it is one.
 const isShownAsAccount = ({ at, printed }: PrintedValue, caption: string): boolean => {
   if (!mayBeAccountName(printed) || holdsLabelBeforeName(printed)) return false;
   const textInFront = caption.slice(0, at);
-  return AT_SIGN_IN_FRONT.test(textInFront) || ACCOUNT_WORD_IN_FRONT.test(textInFront);
+  const lineInFront = textInFront.slice(textInFront.lastIndexOf("\n") + 1);
+  return AT_SIGN_IN_FRONT.test(textInFront) || isBehindAccountWord(lineInFront);
 };
 
 const isUnlistedLink = (value: PrintedValue, caption: string): boolean => {
@@ -250,7 +271,7 @@ export const captionPartsNotInDraft = (
 ): string[] => {
   const draftValues = [...textsAndNumbersIn(input), ...notes];
   const seen = new Set(draftValues.flatMap(identitiesOfDraftValue));
-  const comparedCaption = withoutPromoLines(caption);
+  const comparedCaption = withoutPromoLines(withoutInvisibleCharacters(caption));
   const inCaptionOrder = printedValuesIn(comparedCaption).sort((left, right) => left.at - right.at);
   return inCaptionOrder.flatMap((value) => {
     const isUnlisted = isUnlistedLink(value, comparedCaption);
