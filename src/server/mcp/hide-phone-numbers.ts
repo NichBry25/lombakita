@@ -43,24 +43,30 @@ const toReadableText = (original: string): ReadableText => {
 
 const anyOf = (parts: readonly string[]): string => `(?:${parts.join("|")})`;
 
-// Up to three marks between two digits, as in "0812 - 3456", and never a line break.
-const MARK = String.raw`(?:[^\S\r\n]|[().\/_\-\u2010-\u2015\u2212\u00B7\u2022])`;
-const GAP = `${MARK}{0,3}`;
+// Up to three marks between two digits, as in "0812 - 3456", or one slash. Never a line break.
+const MARK = String.raw`(?:[^\S\r\n]|[).\/_\-\u2010-\u2015\u2212\u00B7\u2022])`;
+const GAP = String.raw`(?:\/|(?:[^\S\r\n]|[).\-_\u2010-\u2015\u2212\u00B7\u2022]){0,3})`;
+// The bracket of an area code, as in "+62 (0)812" and "+1 (555)".
+const GAP_TO_AREA_CODE = String.raw`(?:${GAP}\(?)`;
 
 const DASH = String.raw`[^\S\r\n]?[\-\u2010-\u2015\u2212][^\S\r\n]?`;
 const DAY = String.raw`(?:0?[1-9]|[12]\d|3[01])`;
 const MONTH = String.raw`(?:0?[1-9]|1[0-2])`;
 const FULL_YEAR = String.raw`(?:19|20)\d\d`;
-const MONTH_NAME = String.raw`(?:jan|feb|mar|apr|mei|may|jun|jul|agu|aug|ags|sep|okt|oct|nov|des|dec)[a-z]*`;
+const MONTH_NAME = String.raw`(?:jan(?:uari|uary)?|feb(?:ruari|ruary)?|mar(?:et|ch)?|apr(?:il)?|mei|may|jun[ei]?|jul[iy]?|agu(?:stus)?|ags|aug(?:ust)?|sep(?:t|tember)?|okt(?:ober)?|oct(?:ober)?|nov(?:ember)?|des(?:ember)?|dec(?:ember)?)(?![a-z])`;
 const TIME = String.raw`(?:[01]?\d|2[0-4])[.:][0-5]\d(?![.:]?\d)`;
 
-// The same mark on both sides of the month. A year of two digits needs one without spaces.
+// The same mark on both sides of the month, and no digit behind it that could belong to a number.
+// A year of two digits needs a mark without spaces.
+const datesWithMark = (mark: string): string[] => {
+  const dayFirst = `${DAY}${mark}${MONTH}${mark}(?:${FULL_YEAR}|\\d\\d)(?!\\d)`;
+  const yearFirst = `${FULL_YEAR}${mark}${MONTH}${mark}${DAY}(?!\\d)`;
+  const noDigitBehind = `(?!${mark}\\d)|(?=${mark}(?:${dayFirst}|${yearFirst}))`;
+  return [`${dayFirst}(?:${noDigitBehind})`, `${yearFirst}(?:${noDigitBehind})`];
+};
 const DATE_IN_DIGITS = anyOf([
-  ...[String.raw`\/`, String.raw`\.`, "-"].flatMap((mark) => [
-    `${FULL_YEAR}${mark}${MONTH}${mark}${DAY}(?!\\d|${mark}\\d)`,
-    `${DAY}${mark}${MONTH}${mark}(?:${FULL_YEAR}|\\d\\d)(?!\\d|${mark}\\d)`,
-  ]),
-  `${DAY}${DASH}${MONTH}${DASH}${FULL_YEAR}(?!\\d|${GAP}\\d{3})`,
+  ...[String.raw`\/`, String.raw`\.`, "-"].flatMap(datesWithMark),
+  `${DAY}${DASH}${MONTH}${DASH}${FULL_YEAR}(?!\\d)`,
   String.raw`${DAY} ${MONTH} ${FULL_YEAR}(?!\d|${GAP}\d{3})`,
 ]);
 const START_OF_A_RANGE = String.raw`${DAY}(?:[\/.]${MONTH})?${DASH}`;
@@ -68,29 +74,40 @@ const START_OF_A_RANGE = String.raw`${DAY}(?:[\/.]${MONTH})?${DASH}`;
 // What is read as a whole before a phone number is looked for, because it can look like one.
 const EVERY_AMOUNT_TIME_AND_DATE = [
   // Rp62.850.000 and IDR 62850000, then a round amount without its currency.
-  String.raw`(?<![a-z])(?:rp|idr)\.?\s?\d[\d.,]*`,
-  String.raw`(?<![\d.])\d{1,3}(?:\.\d{3}){0,3}\.000(?![.\d])`,
+  String.raw`(?<![a-z])(?:rp|idr)\.?\s?(?:\d{1,3}(?:[.,]\d{3})+|\d+)(?!\d)`,
+  String.raw`(?<![\d.]|\+62[ (0)\-]{0,4})\d{1,3}(?:\.\d{3}){0,3}\.000(?![.\d])`,
   // 08.30-12.00, and 08.30 alone when no digits follow that could belong to it.
   String.raw`(?<!\d[.:]?)${TIME}(?:${GAP}${TIME})+`,
   String.raw`(?<!\d[.:]?)${TIME}(?!${GAP}\d)`,
   String.raw`(?<!\d)(?:${DAY}${DASH})?${DAY}[^\S\r\n]?${MONTH_NAME}`,
-  String.raw`(?<![a-z])${MONTH_NAME}[^\S\r\n]${DAY}(?!\d)(?:,?[^\S\r\n]${FULL_YEAR}(?!\d))?`,
+  // Mei and Juni are names too, as in "Mei 08 12 3456 7890".
+  String.raw`(?<![a-z])${MONTH_NAME}[^\S\r\n]${DAY}(?:,?[^\S\r\n]${FULL_YEAR}(?!\d)|(?!\d|${GAP}\d))`,
   String.raw`(?<!\d|\d[.\/\-])(?:${START_OF_A_RANGE})?${DATE_IN_DIGITS}`,
 ].map((source) => new RegExp(source, "gi"));
 
 // The 10 in "0812 3456 7890 10 peserta" is no part of the number.
 const NOT_BEHIND_A_SHORT_GROUP = String.raw`(?<!\d{3}${MARK}{1,3}\d{1,2})`;
-// Takes a short last group only when the number has too few digits without it.
+const COUNTRY_CODE = String.raw`(?:00)?62${GAP_TO_AREA_CODE}(?:0${GAP})?`;
+const MOBILE_START = String.raw`(?:0${GAP}|${COUNTRY_CODE})8${GAP}[1-9]`;
+// In "+62 21 7654321 - 0812 3456 7890" the second number is one of its own.
+const NOT_AT_THE_NEXT_NUMBER = String.raw`(?!(?<=${MARK})${MOBILE_START}(?:${GAP}\d){7})`;
+// Takes a short last group, or the start of what looks like the next number, only when the number has
+// too few digits without it.
 const moreDigits = (fewest: number, most: number): string => {
-  const digits = String.raw`(?:${GAP}\d){${fewest},${most}}(?!\d)`;
-  return `(?:${digits}${NOT_BEHIND_A_SHORT_GROUP}|${digits})`;
+  const ofOneNumber = String.raw`(?:${GAP}${NOT_AT_THE_NEXT_NUMBER}\d){${fewest},${most}}(?!\d)`;
+  const ofAnyNumber = String.raw`(?:${GAP}\d){${fewest},${most}}(?!\d)`;
+  const bestFirst = [ofOneNumber, ofAnyNumber].flatMap((digits) => [
+    `${digits}${NOT_BEHIND_A_SHORT_GROUP}`,
+    digits,
+  ]);
+  return anyOf(bestFirst);
 };
-const COUNTRY_CODE = String.raw`(?:00)?62${GAP}(?:0${GAP})?`;
 const EVERY_PHONE_NUMBER = new RegExp(
   anyOf([
     String.raw`(?<![\w\-])(?:tel|sms):[+(]{0,2}\d${moreDigits(4, 14)}`,
-    String.raw`(?<!\d)\+(?:[ (]?62${GAP}|\(?[1-9])${moreDigits(6, 14)}`,
-    String.raw`(?<!\d)(?:0${GAP}|${COUNTRY_CODE})8${GAP}[1-9]${moreDigits(7, 11)}`,
+    // An Indonesian mobile number has 13 digits at most with its first zero.
+    String.raw`(?:(?<!\d)\+[ (]?|(?<!\d))${MOBILE_START}${moreDigits(7, 10)}`,
+    String.raw`(?<!\d)\+(?:\(?| (?=62))[1-9]\d{0,2}${GAP_TO_AREA_CODE}${moreDigits(5, 14)}`,
   ]),
   "gi",
 );

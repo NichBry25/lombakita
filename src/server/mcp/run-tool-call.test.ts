@@ -61,6 +61,7 @@ vi.mock("@/server/observability/report-unexpected-error", async (importOriginal)
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
 import { runToolCall } from "@/server/mcp/run-tool-call";
+import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import type { OpenRepostCompetition, OpenSearchItem } from "@/server/open-api/open-competitions";
 
 const ADDRESS = "203.0.113.30";
@@ -202,6 +203,45 @@ describe("one tool call", () => {
       expect.any(Error),
       "A tool call failed: search_competitions: ZodError " +
         "invalid_value at results.0.phase, unrecognized_keys at results.0",
+    );
+  });
+
+  it("names at most five fields of a failed output check", async () => {
+    const { toSearchItemAnswer: buildItem } = await vi.importActual<
+      typeof import("@/server/mcp/competition-answers")
+    >("@/server/mcp/competition-answers");
+    toSearchItemAnswer.mockImplementationOnce((found: OpenSearchItem) => ({
+      ...buildItem(found),
+      url: null,
+      institutionSlug: null,
+      slug: null,
+      title: null,
+      organizerName: null,
+      cabangCount: null,
+      descriptionNeedsSignIn: null,
+    }));
+
+    await search({});
+
+    expect(reportUnexpectedErrorWithoutText).toHaveBeenCalledWith(
+      "mcp.tool",
+      expect.any(Error),
+      "A tool call failed: search_competitions: ZodError " +
+        "invalid_type at results.0.url, invalid_type at results.0.institutionSlug, " +
+        "invalid_type at results.0.slug, invalid_type at results.0.title, " +
+        "invalid_type at results.0.organizerName",
+    );
+  });
+
+  it("calls an issue without a path the answer", async () => {
+    vi.spyOn(searchCompetitionsTool, "run").mockResolvedValueOnce({ answer: null });
+
+    await search({});
+
+    expect(reportUnexpectedErrorWithoutText).toHaveBeenCalledWith(
+      "mcp.tool",
+      expect.any(Error),
+      "A tool call failed: search_competitions: ZodError invalid_type at the answer",
     );
   });
 
