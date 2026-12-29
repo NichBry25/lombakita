@@ -119,7 +119,7 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.9</span>");
+    expect(english).toContain("<span>Version 2.10</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
     expect(english).toContain("<span>Updated 29 December 2026</span>");
   });
@@ -137,9 +137,17 @@ describe("the privacy policy in English", () => {
     );
     expect(sectionOf("penerima-data")).toContain(
       "when you use the AI Fill button,</li><li>Anthropic, if you connect Claude to your " +
-        "account. What Claude reads with your permission, which is the description, how to " +
-        "register, the registration link and the committee contacts of competition information, " +
-        "is sent to Anthropic,</li>",
+        "account. What Claude reads with your permission is sent to Anthropic. This is the " +
+        "description, how to register, the registration link and the committee contacts of " +
+        "competition information, and, if you are an organizer, the competitions you manage " +
+        "and the names, registration status and file status of the people and teams in " +
+        "them,</li>",
+    );
+    expect(sectionOf("penerima-data")).toContain(
+      "<p>If the organizer of a competition you joined connects Claude, Claude can read your " +
+        "name, or the name of your team and its number of members, the time and status of your " +
+        "registration, and the status of your submission and files in that competition, and " +
+        "they are sent to Anthropic.</p>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>The apps you connect use a permission of their own, not your browser session. That " +

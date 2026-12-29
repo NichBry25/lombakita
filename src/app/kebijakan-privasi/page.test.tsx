@@ -78,7 +78,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.9</span>");
+    expect(html).toContain("<span>Versi 2.10</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 29 Desember 2026</span>");
   });
@@ -112,8 +112,15 @@ describe("PrivacyPage", () => {
     );
     expect(sectionOf("penerima-data")).toContain(
       "ketika Anda memakai tombol Isian AI;</li><li>Anthropic, jika Anda menghubungkan Claude " +
-        "ke akun Anda. Yang dibaca Claude dengan izin Anda, yaitu keterangan, cara " +
-        "mendaftar, link pendaftaran, dan kontak panitia info lomba, dikirim ke Anthropic.</li>",
+        "ke akun Anda. Yang dibaca Claude dengan izin Anda dikirim ke Anthropic, yaitu " +
+        "keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info lomba, serta, " +
+        "jika Anda penyelenggara, lomba yang Anda kelola dan nama, status pendaftaran, dan " +
+        "status berkas peserta dan tim di lomba itu.</li>",
+    );
+    expect(sectionOf("penerima-data")).toContain(
+      "<p>Jika penyelenggara lomba yang Anda ikuti menghubungkan Claude, nama Anda atau nama " +
+        "dan jumlah anggota tim Anda, waktu dan status pendaftaran, serta status karya dan " +
+        "berkas Anda pada lomba itu dapat dibaca Claude dan dikirim ke Anthropic.</p>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin " +
