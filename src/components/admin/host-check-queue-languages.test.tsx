@@ -541,3 +541,39 @@ describe("every refusal in both languages", () => {
     },
   );
 });
+
+describe("a deleted institution on the organizer check queue", () => {
+  it.each([
+    ["id", /^Institusi dihapus · /],
+    ["en", /^Deleted institution · /],
+  ] as const)("is named under the title in %s", async (language, metaLine) => {
+    const base = itemFixture();
+    const draft = { ...base.draft, institutionName: "Institusi dihapus" };
+
+    await showQueue(language, [itemFixture({ draft })]);
+
+    expect(screen.getByText(metaLine)).toBeTruthy();
+  });
+});
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+describe("the note on which language to write in, on an organizer check", () => {
+  it("describes the note of a turn-down on an English page", async () => {
+    await showQueue("en", [itemFixture()]);
+
+    const dialog = openTurnDown("en");
+
+    const description = `${LANGUAGE_NOTE} 0 / 1000`;
+    expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("leaves the note of a turn-down without it on an Indonesian page", async () => {
+    await showQueue("id", [itemFixture()]);
+
+    const dialog = openTurnDown("id");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+  });
+});

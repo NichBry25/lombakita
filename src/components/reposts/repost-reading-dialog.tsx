@@ -7,6 +7,7 @@ import { FormField, FormLabel, FormTextarea, Spinner } from "@/components/ui";
 import { useModalTask, type ModalOutcome } from "@/components/ui/primitives";
 import { fieldIdOf, helpIdOf } from "@/components/reposts/repost-field-controls";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
@@ -106,7 +107,11 @@ export function RepostReadingDialogForm({
       <p className="form-help repost-reading-file">{alsoReadLineOf(sources, language)}</p>
       <p className="form-help">
         {words.privacyNote}{" "}
-        <a href={PRIVACY_PAGE_SECTION} target="_blank" rel="noopener noreferrer">
+        <a
+          href={addressInLanguage(language, PRIVACY_PAGE_SECTION)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
           {words.privacyLink}
         </a>
       </p>

@@ -29,6 +29,7 @@ import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { HOST_CHECK_QUEUE_WORDS } from "@/lib/language/words/host-check-queue-words";
@@ -39,6 +40,7 @@ import type { DocumentScope } from "@/lib/competitions/document-scope-labels";
 import { EmptyValue } from "./empty-value";
 import { QueueCard } from "./queue-card";
 import { ScheduleTimeline } from "./schedule-timeline";
+import { StaffTextLanguageNote, useStaffTextLanguageNoteId } from "./staff-text-language-note";
 import { waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { WaitingBadge } from "./waiting-badge";
 
@@ -217,8 +219,11 @@ const cabangPartsOf = (draft: HostCheckDraft, language: AppLanguage): string[] =
   return singleCabangPartsOf(draft, language);
 };
 
+const shownInstitutionNameOf = (draft: HostCheckDraft, language: AppLanguage): string =>
+  draft.institutionName === null ? EMPTY_TEXT : shownStoredText(draft.institutionName, language);
+
 const metaLineOf = (draft: HostCheckDraft, language: AppLanguage): string =>
-  [draft.institutionName ?? EMPTY_TEXT, ...cabangPartsOf(draft, language)].join(" · ");
+  [shownInstitutionNameOf(draft, language), ...cabangPartsOf(draft, language)].join(" · ");
 
 function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   const language = useLanguage();
@@ -556,6 +561,7 @@ function TurnDownForm({
   const trimmedNote = note.trim();
   const showsGuidelineError = hasTriedToSubmit && guidelineItem === "";
   const showsNoteError = hasTriedToSubmit && trimmedNote.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
   // A refused submit moves focus to the first field it marks, after the render that marks it.
   const formRef = useRef<HTMLFormElement>(null);
   const [errorFocusRequest, setErrorFocusRequest] = useState(0);
@@ -606,7 +612,9 @@ function TurnDownForm({
           rows={4}
           error={showsNoteError ? words.noteMissing : undefined}
           onChange={(event) => setNote(event.target.value)}
+          aria-describedby={languageNoteId}
         />
+        <StaffTextLanguageNote id={languageNoteId} />
       </FormField>
     </form>
   );

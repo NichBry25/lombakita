@@ -44,6 +44,7 @@ vi.mock("@/components/reposts/repost-edit-form-values", () => ({
 }));
 
 import EditRepostPage from "./page";
+import { readRequestLanguage } from "@/server/language/request-language";
 
 const LOCKED_SENTENCE = "Repost ini sudah diturunkan dan tidak bisa diubah.";
 
@@ -341,5 +342,20 @@ describe("the reads of a source post link", () => {
       "src/server/instagram-worker/instagram-seen-post-store.ts",
       "src/server/instagram-worker/instagram-worker-draft-retention.ts",
     ]);
+  });
+});
+
+describe("a deleted staff account that took a repost down", () => {
+  it.each([
+    ["id", "Oleh", "Akun dihapus"],
+    ["en", "By", "Deleted account"],
+  ] as const)("is named in the take-down details in %s", async (language, label, name) => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    mockGetStaffRepostDetail.mockResolvedValue(detailOf(TAKEN_DOWN));
+    mockGetTakedownActorName.mockResolvedValue("Akun dihapus");
+
+    const rows = detailRowsOf(await renderPage());
+
+    expect(rows[label]).toBe(name);
   });
 });

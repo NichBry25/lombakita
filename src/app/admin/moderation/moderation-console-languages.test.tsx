@@ -1344,3 +1344,119 @@ describe("a refusal that any route can send, on the moderation page", () => {
     await waitFor(() => expect(dialog.textContent).toContain(ENDED));
   });
 });
+
+describe("what a deletion wrote, on the moderation page", () => {
+  const SUSPENDED_AT = "2027-01-02T00:00:00.000Z";
+
+  const showDeletedAccount = (language: AppLanguage) =>
+    showAccount(language, {
+      name: "Akun dihapus",
+      suspendedAt: SUSPENDED_AT,
+      suspensionReason: "Akun dihapus atas permintaan pemilik",
+    });
+
+  const answerDeletedInstitution = () => {
+    const institution = institutionFixture({
+      name: "Institusi dihapus",
+      suspendedAt: SUSPENDED_AT,
+      suspensionReason: "Pemilik akun meminta penghapusan data",
+    });
+    answers.institutionLookup = () => json({ institution });
+  };
+
+  it.each([
+    ["id", "Akun dihapus"],
+    ["en", "Deleted account"],
+  ] as const)("heads a deleted account in %s", async (language, name) => {
+    await showDeletedAccount(language);
+
+    expect(screen.getByRole("heading", { level: 2, name })).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Alasan penangguhan: Akun dihapus atas permintaan pemilik"],
+    ["en", "Reason for the suspension: Account deleted at the request of its owner"],
+  ] as const)("gives the reason of a deleted account in %s", async (language, reasonLine) => {
+    await showDeletedAccount(language);
+
+    expect(screen.getByText(reasonLine)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "— Akun dihapus ·"],
+    ["en", "— Deleted account ·"],
+  ] as const)("signs a note of a deleted account in %s", async (language, authorLead) => {
+    answers.notesRead = () => json({ notes: [{ ...noteFixture, createdByName: "Akun dihapus" }] });
+
+    await showAccount(language);
+
+    const note = await noteList();
+    expect(note.textContent).toContain(authorLead);
+  });
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("heads a deleted institution in %s", async (language, name) => {
+    answerDeletedInstitution();
+
+    showConsole(language, institutionProps);
+
+    expect(await screen.findByRole("heading", { level: 2, name })).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Alasan penangguhan: Pemilik akun meminta penghapusan data"],
+    ["en", "Reason for the suspension: The account owner asked for the data to be deleted"],
+  ] as const)("gives the reason of a deleted institution in %s", async (language, reasonLine) => {
+    answerDeletedInstitution();
+
+    showConsole(language, institutionProps);
+
+    expect(await screen.findByText(reasonLine)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)(
+    "names the deleted institution of a competition in %s",
+    async (language, institutionName) => {
+      answers.competitionLookup = () =>
+        json({ competition: { ...competitionFixture, institutionName: "Institusi dihapus" } });
+      showConsole(language);
+
+      fillCompetitionSearch(language);
+
+      const title = await screen.findByRole("heading", { level: 2, name: "Seed Design Sprint" });
+      const card = title.closest("section") as HTMLElement;
+      expect(within(card).getByText(institutionName)).toBeTruthy();
+    },
+  );
+});
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+const openTrustRemoval = async (language: AppLanguage): Promise<HTMLElement> => {
+  await showAccount(language, { recruiterVerificationTier: "elevated" });
+  press(MODERATION_WORDS[language].trustRemoval.buttonName);
+  return screen.getByRole("alertdialog");
+};
+
+describe("the note on which language to write in, on the moderation console", () => {
+  it("describes the reason of removing the trusted status, beside its help", async () => {
+    const dialog = await openTrustRemoval("en");
+
+    const help = MODERATION_WORDS.en.trustRemoval.reasonHelp;
+    const description = `${help} ${LANGUAGE_NOTE} 0 / 1000`;
+    expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("leaves that reason with its help alone on an Indonesian page", async () => {
+    const dialog = await openTrustRemoval("id");
+
+    const description = `${MODERATION_WORDS.id.trustRemoval.reasonHelp} 0 / 1000`;
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+  });
+});

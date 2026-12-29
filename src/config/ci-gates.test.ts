@@ -50,6 +50,7 @@ describe("ci.yml", () => {
     ["the server-rendered listing check", "node scripts/testing/server-render.mjs"],
     ["ui state assertions", "node scripts/testing/ui-states.mjs"],
     ["the mobile layout audit", "node scripts/testing/mobile-audit.mjs"],
+    ["the English page audit", "node scripts/testing/language-audit.mjs"],
     ["the contrast and tone-separation audit", "node scripts/testing/contrast-audit.mjs"],
     // Both halves of the probe suite. Every gate in this repository is a claim that something goes
     // red when a guard is removed, and the probes are the only thing that has ever checked those

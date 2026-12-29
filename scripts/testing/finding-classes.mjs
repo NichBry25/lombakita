@@ -5,7 +5,7 @@
  * fails, so a new kind of finding cannot be added without saying here how its severity is measured
  * — which is the defect this closes. A key of the form `<page>|overflow` reported that a page had a
  * fault of some kind and nothing about the size of it, so a page allowlisted at 400px stayed
- * allowlisted at 900px under a green run. Four of the five classes below had that shape.
+ * allowlisted at 900px under a green run.
  *
  * EVERY MAGNITUDE IS HIGHER-IS-WORSE. Two of the underlying metrics are not — a contrast ratio and
  * a tone separation both get worse as they fall — so those classes store the DEFICIT against their
@@ -24,7 +24,7 @@ const round2 = (value) => Math.round(value * 100) / 100;
 
 export const FINDING_CLASSES = {
   overflow: {
-    audit: "mobile-audit",
+    audits: ["mobile-audit", "language-audit"],
     describes: "the document scrolls sideways",
     unit: "px of document width",
     metric: "raw",
@@ -33,7 +33,7 @@ export const FINDING_CLASSES = {
   },
 
   wide: {
-    audit: "mobile-audit",
+    audits: ["mobile-audit", "language-audit"],
     describes: "an element sits past the viewport edge",
     unit: "px past the edge, in whichever direction it goes",
     metric: "raw",
@@ -44,7 +44,7 @@ export const FINDING_CLASSES = {
   },
 
   target: {
-    audit: "mobile-audit",
+    audits: ["mobile-audit", "language-audit"],
     describes: "an interactive control is under the 44x44px minimum",
     unit: "px short of 44 on its smaller side",
     metric: "deficit",
@@ -53,7 +53,7 @@ export const FINDING_CLASSES = {
   },
 
   contrast: {
-    audit: "contrast-audit",
+    audits: ["contrast-audit"],
     describes: "a text pairing is under its WCAG AA threshold",
     unit: "ratio points short of the threshold",
     metric: "deficit",
@@ -62,12 +62,30 @@ export const FINDING_CLASSES = {
   },
 
   tone: {
-    audit: "contrast-audit",
+    audits: ["contrast-audit"],
     describes: "two semantic tones are too close to tell apart",
     unit: "ΔE2000 short of the separation threshold",
     metric: "deficit",
     magnitudeOf: ({ need, separation }) => round2(need - separation),
     example: { measurement: { need: 10, separation: 9.92 }, magnitude: 0.08 },
+  },
+
+  leftover: {
+    audits: ["language-audit"],
+    describes: "an Indonesian text of the word files stands on an English page",
+    unit: "places of the page that show the text",
+    metric: "raw",
+    magnitudeOf: ({ places }) => places,
+    example: { measurement: { places: 2 }, magnitude: 2 },
+  },
+
+  "wrong-language": {
+    audits: ["language-audit"],
+    describes: "a page asked for in English answers in another language",
+    unit: "documents in another language",
+    metric: "raw",
+    magnitudeOf: ({ documents }) => documents,
+    example: { measurement: { documents: 1 }, magnitude: 1 },
   },
 };
 

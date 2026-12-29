@@ -140,8 +140,18 @@ describe("the payment details in English", () => {
     expect(screen.getByRole("button", { name: "Choose file" })).toBeTruthy();
     expect(screen.getByText("No QRIS yet.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Read the payment rules" }).getAttribute("href")).toBe(
-      "/syarat-ketentuan#biaya-pendaftaran",
+      "/en/syarat-ketentuan#biaya-pendaftaran",
     );
+  });
+
+  it("links the payment rules at the plain address in Indonesian", async () => {
+    stubRoutes({});
+
+    drawSection("id");
+    await waitForForm();
+
+    const link = document.querySelector('a[href*="syarat-ketentuan"]');
+    expect(link?.getAttribute("href")).toBe("/syarat-ketentuan#biaya-pendaftaran");
   });
 
   it("reads a saved form and its QRIS", async () => {

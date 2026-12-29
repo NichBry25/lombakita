@@ -1,6 +1,7 @@
 /*
  * Rule 36 probes for the two refusals the browser audits gained: they must decline to report a
- * measurement they could not honestly take.
+ * measurement they could not honestly take. The probes of the English page walk also show that it
+ * reports what it exists to find.
  *
  * Every probe here drives a browser, which is what puts them in this file rather than beside the
  * config gates: only the job that installs Chromium can run them. Most also need an app to point
@@ -29,6 +30,7 @@ import {
 import { fails, refusedWhen } from "./detectors.mjs";
 
 const BASE = process.env.BASE_URL ?? "http://localhost:3000";
+const FINDINGS_EXIT = 1;
 const STALE_STYLESHEET_EXIT = 3;
 const UNMEASURABLE_EXIT = 4;
 
@@ -105,6 +107,24 @@ const REACHES_NOWHERE =
 const REACHES_THE_APP =
   '      await page.goto(`${BASE}${spec.path}`, { waitUntil: "domcontentloaded", timeout: 45000 });';
 
+const ENGLISH_ADDRESS = "    const address = `${BASE}${spec.path}`;";
+const ENGLISH_ADDRESS_NOWHERE = `    const address = "${NOWHERE}";`;
+// More address parts than any route has, so the served site answers that there is no such page.
+const ENGLISH_ADDRESS_OF_NO_PAGE = "    const address = `${BASE}/probe-no-page/a/b/c/d/e/f`;";
+// A registration that no seed writes, on a route with a loading screen, so the answer is sent before
+// the page finds nothing.
+const ENGLISH_ADDRESS_OF_NO_RECORD =
+  "    const address = `${BASE}/candidate-dashboard/registrations/probe-no-record`;";
+
+// A signed-in page, because signing in sets the language cookie to the language of the account.
+const SIGNED_IN_PAGE = "^96-auth-change-password";
+const SIGNED_IN_PAGE_IN_INDONESIAN = /NEW {2}96-auth-change-password\|360\|wrong-language/;
+const ENGLISH_COOKIE_LINE =
+  '    await context.addCookies([localCookie("lombakita-language", "en")]);';
+const SESSION_COOKIES_START = "  if (email) {\n    const s = await mintSession(email);";
+const SESSION_COOKIES_LINE = "    await context.addCookies(cookies);";
+
+const HOME_WORDS = "src/lib/language/words/home-words.ts";
 const TOKENS = "src/styles/brand-tokens.css";
 const editToken = () =>
   substituteOnce(TOKENS, "  --color-info-surface: #e4ede4;", "  --color-info-surface: #e4ede5;");
@@ -282,6 +302,168 @@ export const probes = [
     },
     detect: async () =>
       exitedWith(runAudit("mobile-audit.mjs", "^01-home"), UNMEASURABLE_EXIT, "viewport mismatch"),
+  },
+  {
+    name: "the English walk fails a page that answers in Indonesian",
+    klass: "D",
+    harmfulMove:
+      "opening the pages without the language cookie, so Indonesian pages are read as the English " +
+      "ones and pass",
+    // The stylesheets are listed for the backdate, which gets the walk past the preflight.
+    files: ["scripts/testing/lib-browser.mjs", TOKENS, GLOBALS],
+    appliedMarkers: ["// probe: no language cookie"],
+    mutate: () => {
+      backdateStylesheetsToBuild();
+      substituteOnce(
+        "scripts/testing/lib-browser.mjs",
+        ENGLISH_COOKIE_LINE,
+        "    // probe: no language cookie",
+      );
+    },
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", SIGNED_IN_PAGE), {
+        status: FINDINGS_EXIT,
+        reached: SIGNED_IN_PAGE_IN_INDONESIAN,
+        label: "language of the document",
+      }),
+  },
+  {
+    name: "the English walk fails a signed-in page when the sign-in wins over its cookie — MOVED",
+    klass: "D",
+    harmfulMove:
+      "adding the language cookie before the session cookies, so every signed-in page is read in " +
+      "the language of the account",
+    files: ["scripts/testing/lib-browser.mjs", TOKENS, GLOBALS],
+    appliedMarkers: ["// probe: language cookie moved above the session"],
+    mutate: () => {
+      backdateStylesheetsToBuild();
+      substituteOnce(
+        "scripts/testing/lib-browser.mjs",
+        ENGLISH_COOKIE_LINE,
+        "    // probe: language cookie moved above the session",
+      );
+      substituteOnce(
+        "scripts/testing/lib-browser.mjs",
+        SESSION_COOKIES_START,
+        `  if (language === "en") {\n${ENGLISH_COOKIE_LINE}\n  }\n${SESSION_COOKIES_START}`,
+      );
+    },
+    compiles: () => execFileSync("node", ["--check", "scripts/testing/lib-browser.mjs"]),
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", SIGNED_IN_PAGE), {
+        status: FINDINGS_EXIT,
+        reached: SIGNED_IN_PAGE_IN_INDONESIAN,
+        label: "language of the document",
+      }),
+  },
+  {
+    name: "the English walk fails a page that shows an Indonesian text of the word files",
+    klass: "D",
+    harmfulMove:
+      "an English page showing a text that the word files hold as Indonesian, under a green run",
+    files: [HOME_WORDS, TOKENS, GLOBALS],
+    appliedMarkers: ['addCompetitionHeading: "A heading that no page shows",'],
+    // The served page keeps its English text, and the walk reads the pairs from the source, so the
+    // two sides trade places without a new build.
+    mutate: () => {
+      backdateStylesheetsToBuild();
+      substituteOnce(
+        HOME_WORDS,
+        '    addCompetitionHeading: "Add a competition you run or have found",',
+        '    addCompetitionHeading: "A heading that no page shows",',
+      );
+      substituteOnce(
+        HOME_WORDS,
+        '    addCompetitionHeading: "Tambahkan lomba yang Anda kelola atau temukan",',
+        '    addCompetitionHeading: "Add a competition you run or have found",',
+      );
+    },
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", "^01-home"), {
+        status: FINDINGS_EXIT,
+        reached: /NEW {2}01-home\|360\|leftover\|home-words:HOME_WORDS\.addCompetitionHeading/,
+        label: "leftover text",
+      }),
+  },
+  {
+    name: "an English page that could not be measured fails the run",
+    klass: "D",
+    harmfulMove: "resolving an unreached page into the summary count, where it reads as clean",
+    files: ["scripts/testing/language-audit.mjs"],
+    appliedMarkers: [NOWHERE],
+    mutate: () =>
+      substituteOnce(
+        "scripts/testing/language-audit.mjs",
+        ENGLISH_ADDRESS,
+        ENGLISH_ADDRESS_NOWHERE,
+      ),
+    detect: async () =>
+      exitedWith(runAudit("language-audit.mjs", "^01-home"), UNMEASURABLE_EXIT, "unmeasurable"),
+  },
+  {
+    name: "an English page that answers with an error fails the run",
+    klass: "D",
+    harmfulMove: "reading the error page in the place of the page, where it passes as clean",
+    files: ["scripts/testing/language-audit.mjs"],
+    appliedMarkers: ["/probe-no-page/"],
+    mutate: () =>
+      substituteOnce(
+        "scripts/testing/language-audit.mjs",
+        ENGLISH_ADDRESS,
+        ENGLISH_ADDRESS_OF_NO_PAGE,
+      ),
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", "^01-home"), {
+        status: UNMEASURABLE_EXIT,
+        reached: /01-home .*the page answered with status 404/,
+        forbidden: REPORT_LINE,
+        label: "error answer",
+      }),
+  },
+  {
+    name: "an English page that shows the not-found page under status 200 fails the run",
+    klass: "D",
+    harmfulMove: "reading the not-found page in the place of the page, where it passes as clean",
+    files: ["scripts/testing/language-audit.mjs", TOKENS, GLOBALS],
+    appliedMarkers: ["/registrations/probe-no-record"],
+    mutate: () => {
+      backdateStylesheetsToBuild();
+      substituteOnce(
+        "scripts/testing/language-audit.mjs",
+        ENGLISH_ADDRESS,
+        ENGLISH_ADDRESS_OF_NO_RECORD,
+      );
+    },
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", "^32-registration-detail-docreq"), {
+        status: UNMEASURABLE_EXIT,
+        reached: /32-registration-detail-docreq .*status 200 and shows the error page/,
+        forbidden: REPORT_LINE,
+        label: "not-found page",
+      }),
+  },
+  {
+    name: "a signed-in English page that is opened without its session fails the run",
+    klass: "D",
+    harmfulMove: "reading the sign-in page in the place of the page, where it passes as clean",
+    files: ["scripts/testing/lib-browser.mjs", TOKENS, GLOBALS],
+    appliedMarkers: ["// probe: no session cookies"],
+    mutate: () => {
+      backdateStylesheetsToBuild();
+      substituteOnce(
+        "scripts/testing/lib-browser.mjs",
+        SESSION_COOKIES_LINE,
+        "    // probe: no session cookies",
+      );
+    },
+    compiles: () => execFileSync("node", ["--check", "scripts/testing/lib-browser.mjs"]),
+    detect: async () =>
+      refusedWhen(runAudit("language-audit.mjs", SIGNED_IN_PAGE), {
+        status: UNMEASURABLE_EXIT,
+        reached: /96-auth-change-password .*the reader ended at \/auth\/login/,
+        forbidden: REPORT_LINE,
+        label: "sign-in path",
+      }),
   },
   {
     name: "the disabled exemption reaches a label wrapping its control — REMOVED",

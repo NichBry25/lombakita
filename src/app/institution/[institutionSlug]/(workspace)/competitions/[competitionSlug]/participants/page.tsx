@@ -48,6 +48,7 @@ import {
   documentRequestTone,
 } from "@/lib/registration-documents/request-status";
 import { readRequestLanguage } from "@/server/language/request-language";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
@@ -337,11 +338,10 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     if (participant.registrationType === "team" && participant.team) {
       return participant.team.teamName;
     }
-    return (
-      participant.candidate?.displayName ??
-      participant.candidate?.username ??
-      words.unnamedParticipant
-    );
+    const storedName = participant.candidate?.displayName ?? participant.candidate?.username;
+    return storedName === undefined
+      ? words.unnamedParticipant
+      : shownStoredText(storedName, language);
   };
 
   const buildParticipantRow = (participant: ListedParticipant): TableRowData => {

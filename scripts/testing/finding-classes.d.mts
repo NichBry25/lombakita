@@ -4,7 +4,7 @@
  */
 
 export interface FindingClass {
-  audit: "mobile-audit" | "contrast-audit";
+  audits: ("mobile-audit" | "contrast-audit" | "language-audit")[];
   describes: string;
   unit: string;
   /** "raw" when the measurement is already higher-is-worse; "deficit" when the shortfall is stored. */

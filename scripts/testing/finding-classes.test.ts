@@ -15,7 +15,12 @@ import { join } from "node:path";
 import ts from "typescript";
 import { FINDING_CLASSES } from "./finding-classes.mjs";
 
-const AUDITS = ["scripts/testing/mobile-audit.mjs", "scripts/testing/contrast-audit.mjs"];
+const AUDITS = [
+  "scripts/testing/mobile-audit.mjs",
+  "scripts/testing/contrast-audit.mjs",
+  "scripts/testing/language-audit.mjs",
+  "scripts/testing/lib-phone-layout.mjs",
+];
 
 /** Every class name passed as the first argument of a `finding(...)` call in `path`. */
 const classesEmittedBy = (path: string): string[] => {
@@ -62,20 +67,25 @@ describe("FINDING_CLASSES declares exactly what the audits emit", () => {
   });
 
   // Named individually so a deletion reads as a deletion in the diff rather than as a count change.
-  it("covers the five classes this step is accountable for", () => {
+  it("covers the seven classes the audits are accountable for", () => {
     expect(Object.keys(FINDING_CLASSES).sort()).toEqual([
       "contrast",
+      "leftover",
       "overflow",
       "target",
       "tone",
       "wide",
+      "wrong-language",
     ]);
   });
 });
 
 describe("every declared class measures how bad its finding is", () => {
   it.each(Object.entries(FINDING_CLASSES))("%s carries a complete declaration", (_name, entry) => {
-    expect(entry.audit).toMatch(/^(mobile-audit|contrast-audit)$/);
+    expect(entry.audits.length).toBeGreaterThan(0);
+    for (const audit of entry.audits) {
+      expect(audit).toMatch(/^(mobile-audit|contrast-audit|language-audit)$/);
+    }
     expect(entry.describes.length).toBeGreaterThan(0);
     expect(entry.unit.length).toBeGreaterThan(0);
     expect(entry.metric).toMatch(/^(raw|deficit)$/);
@@ -109,6 +119,8 @@ describe("higher is worse, for every class", () => {
       { need: 10, separation: 9.92 },
       { need: 10, separation: 0.5 },
     ],
+    leftover: [{ places: 1 }, { places: 3 }],
+    "wrong-language": [{ documents: 1 }, { documents: 2 }],
   } satisfies Record<string, [Record<string, number>, Record<string, number>]>;
 
   it("has a worsening pair for every declared class", () => {

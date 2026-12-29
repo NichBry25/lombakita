@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ProfileHero } from "@/components/profile/profile-hero";
 import { ProfileDetailSections } from "@/components/profile/profile-detail-sections";
 import { getCurrentSession } from "@/server/auth/session";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { wordsIn } from "@/lib/language/words";
 import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
 import { readRequestLanguage } from "@/server/language/request-language";
@@ -21,7 +22,7 @@ export async function generateMetadata({
   if (!profile) {
     return { title: titleWords.notFoundTitle };
   }
-  const name = profile.displayName ?? `@${profile.username}`;
+  const name = shownStoredText(profile.displayName ?? `@${profile.username}`, language);
   return {
     title: `${name} · Lombakita`,
     description: profile.bio ?? titleWords.profileDescription(name),
@@ -48,9 +49,9 @@ export default async function PublicProfilePage({
   const profile = await getPublicProfile(username);
   if (!profile) notFound();
 
-  const displayName = profile.displayName ?? `@${profile.username}`;
   const { affiliation, websiteUrl } = deriveProfileHeader(profile.collections);
   const language = await readRequestLanguage();
+  const displayName = shownStoredText(profile.displayName ?? `@${profile.username}`, language);
 
   return (
     <main className="page-shell app-page pf-page">

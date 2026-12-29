@@ -6,6 +6,7 @@ import { useToast } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
 import { formatFileSize } from "@/lib/text/format-file-size";
 import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
@@ -42,6 +43,7 @@ export function OrganiserSubmissionPanel({
   const language = useLanguage();
   const words = useWords(RESULT_FORM_WORDS).submission;
   const [pending, setPending] = useState<"inline" | "attachment" | null>(null);
+  const fileName = submission === null ? "" : shownStoredText(submission.fileName, language);
 
   const openFile = async (disposition: "inline" | "attachment") => {
     setPending(disposition);
@@ -88,7 +90,7 @@ export function OrganiserSubmissionPanel({
           </span>
           <div className="file-row-text">
             <SideScrollRow as="p" className="file-row-name">
-              {submission.fileName}
+              {fileName}
             </SideScrollRow>
             <div className="file-row-actions">
               {submission.canRenderInline ? (
@@ -97,7 +99,7 @@ export function OrganiserSubmissionPanel({
                   variant="link"
                   size="sm"
                   loading={pending === "inline"}
-                  aria-label={words.viewFileName(submission.fileName)}
+                  aria-label={words.viewFileName(fileName)}
                   leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
                   onClick={() => void openFile("inline")}
                 >
@@ -107,7 +109,7 @@ export function OrganiserSubmissionPanel({
               <IconButton
                 icon="download"
                 variant="outline"
-                label={words.downloadFileName(submission.fileName)}
+                label={words.downloadFileName(fileName)}
                 tooltip={words.downloadButton}
                 loading={pending === "attachment"}
                 onClick={() => void openFile("attachment")}

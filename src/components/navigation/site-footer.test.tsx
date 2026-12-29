@@ -79,12 +79,12 @@ describe("the footer in English", () => {
     expect(linkTextOf("/en/tentang")).toBe("About");
     expect(linkTextOf("/en/panduan")).toBe("Guide");
     expect(linkTextOf("/en/kontak")).toBe("Contact");
-    expect(linkTextOf("/syarat-ketentuan")).toBe("Terms &amp; Conditions");
-    expect(linkTextOf("/kebijakan-privasi")).toBe("Privacy Policy");
+    expect(linkTextOf("/en/syarat-ketentuan")).toBe("Terms &amp; Conditions");
+    expect(linkTextOf("/en/kebijakan-privasi")).toBe("Privacy Policy");
     expect(finePrint).toMatch(/^Best viewed in Chrome.*only some visual details differ\.$/);
   });
 
-  it("links the pages that have English at their English addresses and the legal pages at their plain ones", () => {
+  it("links every page at its English address", () => {
     const html = renderToStaticMarkup(<SiteFooter language="en" />);
 
     const pagePaths = [...html.matchAll(/<a href="(\/[^"]*)"/g)].map(([, path]) => path);
@@ -93,8 +93,8 @@ describe("the footer in English", () => {
       "/en/tentang",
       "/en/panduan",
       "/en/kontak",
-      "/syarat-ketentuan",
-      "/kebijakan-privasi",
+      "/en/syarat-ketentuan",
+      "/en/kebijakan-privasi",
     ]);
   });
 });

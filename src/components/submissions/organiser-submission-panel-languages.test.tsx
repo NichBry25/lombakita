@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { OrganiserSubmissionPanel } from "./organiser-submission-panel";
@@ -76,5 +76,31 @@ describe("a submission in English", () => {
     fireEvent.click(screen.getByRole("button", { name: "Download file karya.pdf" }));
 
     expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
+describe("a submission whose file name a deletion replaced", () => {
+  it.each([
+    ["id", "[dihapus]", "Lihat berkas [dihapus]", "Unduh berkas [dihapus]"],
+    ["en", "[deleted]", "View file [deleted]", "Download file [deleted]"],
+  ] as const)("names the file and its controls in %s", (language, shownName, view, download) => {
+    cleanup();
+
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <OrganiserSubmissionPanel
+            institutionSlug="acme"
+            competitionId="comp_1"
+            registrationId="reg_1"
+            submission={{ ...SUBMISSION, fileName: "[dihapus]" }}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByText(shownName)).toBeTruthy();
+    expect(screen.getByRole("button", { name: view })).toBeTruthy();
+    expect(screen.getByRole("button", { name: download })).toBeTruthy();
   });
 });

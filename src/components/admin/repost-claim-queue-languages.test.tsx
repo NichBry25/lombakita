@@ -749,3 +749,113 @@ describe("a change of the language on the claim queue", () => {
     );
   });
 });
+
+describe("a deleted account that made the first claim", () => {
+  it.each([
+    ["id", "Klaim pertama", /^Akun dihapus, /],
+    ["en", "First claim", /^Deleted account, /],
+  ] as const)("is named on the disputed claim in %s", async (language, label, firstClaimLine) => {
+    const approvedClaim = {
+      id: "claim_first",
+      claimantName: "Akun dihapus",
+      claimAction: "move" as const,
+    };
+
+    await showQueue(language, [disputedClaim({ approvedClaim })]);
+
+    expect(valueOf(cardOf("Lomba Sengketa"), label)).toMatch(firstClaimLine);
+  });
+});
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+// The ids a field is described by that no element of the page has.
+const missingDescriptionsOf = (field: HTMLElement): string[] =>
+  (field.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((id) => id !== "" && document.getElementById(id) === null);
+
+const openNoteOf = async (language: AppLanguage, name: ControlName): Promise<HTMLElement> => {
+  await showQueue(language, CONTROLS[name].items());
+  return openControl(language, name);
+};
+
+describe("the note on which language to write in, on the claim queue", () => {
+  it.each(["refuse", "keep"] as const)(
+    "describes the note of the %s pop-up on an English page",
+    async (name) => {
+      const dialog = await openNoteOf("en", name);
+
+      const description = `${LANGUAGE_NOTE} 0 / 1000`;
+      expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+    },
+  );
+
+  it.each(["refuse", "keep"] as const)(
+    "leaves the note of the %s pop-up without it on an Indonesian page",
+    async (name) => {
+      const dialog = await openNoteOf("id", name);
+
+      expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+      expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+      expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
+    },
+  );
+
+  it("is not on the pop-up that approves a claim", async () => {
+    const dialog = await openNoteOf("en", "approve");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
+  });
+});
+
+// Two cabang with one prize each, so the second cabang is checked as the first is.
+const openOverturnOfTwoBranches = async (language: AppLanguage): Promise<HTMLElement> => {
+  const overturnContent = disputedClaim().overturnContent!;
+  const categories = overturnContent.categories.map((category) => ({
+    ...category,
+    prizes: [{ title: "Juara 1", description: "Piala" }],
+  }));
+  await showQueue(language, [
+    disputedClaim({ overturnContent: { ...overturnContent, categories } }),
+  ]);
+  return openControl(language, "overturn");
+};
+
+describe("the note on which language to write in, on the corrections of an overturn", () => {
+  it("stands once and describes every prize and description field on an English page", async () => {
+    const dialog = await openOverturnOfTwoBranches("en");
+
+    const note = within(dialog).getByText(LANGUAGE_NOTE);
+    for (const label of [
+      "Prize name 1: Cabang Esai",
+      "Prize 1: Cabang Esai",
+      "Branch description: Cabang Esai",
+      "Prize name 1: Cabang Poster",
+      "Prize 1: Cabang Poster",
+      "Branch description: Cabang Poster",
+    ]) {
+      const field = within(dialog).getByLabelText(label);
+      expect(field.getAttribute("aria-describedby")?.split(" "), label).toContain(note.id);
+      expect(missingDescriptionsOf(field), label).toEqual([]);
+    }
+    const address = within(dialog).getByLabelText("Registration link: Cabang Esai");
+    expect(address.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("leaves the corrections without it on an Indonesian page", async () => {
+    const dialog = await openOverturnOfTwoBranches("id");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    for (const label of [
+      "Nama hadiah 1: Cabang Esai",
+      "Hadiah 1: Cabang Esai",
+      "Deskripsi cabang: Cabang Poster",
+    ]) {
+      const field = within(dialog).getByLabelText(label);
+      expect(missingDescriptionsOf(field), label).toEqual([]);
+    }
+  });
+});

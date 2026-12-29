@@ -19,6 +19,7 @@ import { useToast } from "@/components/ui/primitives";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { PAYMENT_DETAILS_WORDS } from "@/lib/language/words/payment-details-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 import { QRIS_MAX_BYTES, qrisMimeTypeForFileName } from "@/lib/finance/qris-file";
@@ -289,7 +290,11 @@ export function PaymentInstructionsSection({
       <Feedback tone="warning" lead={words.checkNumberLead}>
         {words.moneyGoesStraight}
         <div>
-          <ButtonLink variant="link" size="sm" href="/syarat-ketentuan#biaya-pendaftaran">
+          <ButtonLink
+            variant="link"
+            size="sm"
+            href={addressInLanguage(language, "/syarat-ketentuan#biaya-pendaftaran")}
+          >
             {words.paymentRulesLink}
           </ButtonLink>
         </div>

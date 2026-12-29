@@ -27,8 +27,8 @@
  * has nothing to do with the guard. Measured, not assumed.
  *
  * Class D — the instrument is read-only, so the detector is the content of its result: a specific
- * exit code, the failing route named, and the other six routes still passing (a check that failed
- * for everything would satisfy an exit-code assertion while measuring nothing).
+ * exit code, the failing route named, and the addresses the mutation does not reach still passing (a
+ * check that failed for everything would satisfy an exit-code assertion while measuring nothing).
  *
  * Runs only over committed work — the harness refuses if the listed file differs from HEAD.
  * Rebuilds and restarts nothing on port 3000: it serves the mutated build on its own port, and
@@ -115,9 +115,11 @@ const measureMutatedBuild = async () => {
  *
  * `expected` is passed rather than derived, because what SHOULD survive differs per mutation and a
  * single constant silently stopped matching the moment the check grew its sampling pass. The check
- * prints one `ok` line per named route and one per sitemap family.
+ * prints one `ok` line per named route, one per English address of a named route and one per
+ * sitemap family.
  */
-const NAMED_ROUTES = INDEXABLE_SHELL_ROUTES.length;
+// Each named route is measured at its plain address and at its English one.
+const NAMED_ADDRESSES = INDEXABLE_SHELL_ROUTES.length * 2;
 const SITEMAP_FAMILIES = SITEMAP_URL_FAMILIES.length;
 
 const onlyTheMutatedSubjectFailed = (result, verdict, expected) => {
@@ -192,8 +194,8 @@ async function StreamedCompetitionDetail({
 
       if (!verdict.refused) return verdict;
 
-      // One named route fails; the other six and both sitemap families survive.
-      return onlyTheMutatedSubjectFailed(result, verdict, NAMED_ROUTES - 1 + SITEMAP_FAMILIES);
+      // One page serves both its addresses, so both fail. The rest and both sitemap families survive.
+      return onlyTheMutatedSubjectFailed(result, verdict, NAMED_ADDRESSES - 2 + SITEMAP_FAMILIES);
     },
   },
 
@@ -212,7 +214,7 @@ async function StreamedCompetitionDetail({
    * added file has nothing to restore to — the end state is identical either way.
    *
    * Class D — read-only instrument, so the detector is the content of its result: the exit code,
-   * the route named as a ROBOTS failure specifically, and the other six routes still passing.
+   * the route named as a ROBOTS failure specifically, and the other addresses still passing.
    */
   {
     name: "shell-content refuses an indexable route that serves a withholding robots directive",
@@ -227,9 +229,9 @@ async function StreamedCompetitionDetail({
         'import { INDEXABLE_ROBOTS } from "@/config/indexable-routes";\n',
         "",
       );
-      substituteOnce(TERMS_PAGE, "  robots: INDEXABLE_ROBOTS,\n", "");
+      substituteOnce(TERMS_PAGE, "    robots: INDEXABLE_ROBOTS,\n", "");
     },
-    appliedMarkers: ["  description: DESCRIPTION,\n  alternates:"],
+    appliedMarkers: ["    description,\n    alternates,"],
     detect: async () => {
       const result = await measureMutatedBuild();
 
@@ -244,8 +246,8 @@ async function StreamedCompetitionDetail({
 
       if (!verdict.refused) return verdict;
 
-      // Same shape as above: one named route fails, both sitemap families survive.
-      return onlyTheMutatedSubjectFailed(result, verdict, NAMED_ROUTES - 1 + SITEMAP_FAMILIES);
+      // One metadata function serves both addresses of the page, so both fail.
+      return onlyTheMutatedSubjectFailed(result, verdict, NAMED_ADDRESSES - 2 + SITEMAP_FAMILIES);
     },
   },
 
@@ -261,8 +263,8 @@ async function StreamedCompetitionDetail({
    * `listSitemapCompetitions` goes on advertising all of them.
    *
    * Class D — read-only instrument, so the detector is its result's content: exit 1, a sampled URL
-   * named as a ROBOTS failure, and the seven named routes still passing (the fixture is spared by
-   * the mutation, so a check that had gone red for everything would be measuring something else).
+   * named as a ROBOTS failure, and every named address still passing (the fixture is spared by the
+   * mutation, so a check that had gone red for everything would be measuring something else).
    */
   {
     name: "shell-content refuses a sitemap row that withholds indexing, not only a named fixture",
@@ -308,9 +310,9 @@ async function StreamedCompetitionDetail({
 
       if (!verdict.refused) return verdict;
 
-      // Every named route survives — the mutation spares the fixture on purpose — and so does
+      // Every named address survives — the mutation spares the fixture on purpose — and so does
       // the organizer family. Only the competition family may fail.
-      return onlyTheMutatedSubjectFailed(result, verdict, NAMED_ROUTES + SITEMAP_FAMILIES - 1);
+      return onlyTheMutatedSubjectFailed(result, verdict, NAMED_ADDRESSES + SITEMAP_FAMILIES - 1);
     },
   },
 ];

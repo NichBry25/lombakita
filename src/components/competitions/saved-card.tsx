@@ -12,6 +12,7 @@ import {
   getCompetitionPhaseLabel,
 } from "@/lib/competitions/competition-phase";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { CANDIDATE_DASHBOARD_WORDS } from "@/lib/language/words/candidate-dashboard-words";
@@ -74,7 +75,7 @@ export function SavedCard({
       <InstitutionLogoTile logoUrl={logoUrl} />
       <span className="saved-card-text">
         <span className="saved-card-title">{item.title}</span>
-        <span className="record-meta">{item.institutionName}</span>
+        <span className="record-meta">{shownStoredText(item.institutionName, language)}</span>
         {item.savedStatus === "available" ? (
           <CloseLine closesAt={item.registrationEndAt} now={now} language={language} />
         ) : (

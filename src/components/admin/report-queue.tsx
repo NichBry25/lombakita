@@ -29,6 +29,7 @@ import {
 } from "@/components/ui";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { competitionReportReasonLabelsOf } from "@/lib/competitions/competition-freeze-copy";
 import { formatContactPhone } from "@/lib/competitions/competition-contacts";
 import { competitionGuidelinesIn } from "@/lib/competitions/competition-guidelines";
@@ -43,6 +44,7 @@ import { EmptyValue } from "./empty-value";
 import { QueueCard } from "./queue-card";
 import { deadlineLabelOf, waitingDaysOf, waitingLabelOf } from "./queue-waiting";
 import { RepostTakedownNoteForm } from "./repost-takedown-queue";
+import { StaffTextLanguageNote, useStaffTextLanguageNoteId } from "./staff-text-language-note";
 import { WaitingBadge } from "./waiting-badge";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
 import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
@@ -192,6 +194,8 @@ function DecisionForm({
   const trimmedNote = note.trim();
   const showsGuidelineError = hasTriedToSubmit && needsGuideline && guidelineItem === "";
   const showsNoteError = hasTriedToSubmit && trimmedNote.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
+  const noteId = showsOrganizerHelp ? languageNoteId : undefined;
   // A refused submit moves focus to the first field it marks, after the render that marks it.
   const formRef = useRef<HTMLFormElement>(null);
   const [errorFocusRequest, setErrorFocusRequest] = useState(0);
@@ -248,7 +252,9 @@ function DecisionForm({
           rows={4}
           error={showsNoteError ? words.noteMissing : undefined}
           onChange={(event) => setNote(event.target.value)}
+          aria-describedby={noteId}
         />
+        <StaffTextLanguageNote id={noteId} />
       </FormField>
     </form>
   );
@@ -263,7 +269,9 @@ const reportPairRowsOf = (report: ReportQueueReport, language: AppLanguage) => {
     ...(report.reporterEmail === null
       ? []
       : [{ label: labels.reporter, value: report.reporterEmail }]),
-    ...(report.note === null ? [] : [{ label: labels.note, value: report.note }]),
+    ...(report.note === null
+      ? []
+      : [{ label: labels.note, value: shownStoredText(report.note, language) }]),
   ];
 };
 
@@ -285,7 +293,8 @@ function ReportPairRows({ reports }: { reports: ReportQueueReport[] }) {
 
 const newReportMetaOf = (group: ReportQueueGroup, language: AppLanguage): string => {
   const reportCount = reportWordsIn(language).reportCount(group.reports.length);
-  return `${group.institutionDisplayName} \u00B7 ${reportCount}`;
+  const institutionName = shownStoredText(group.institutionDisplayName, language);
+  return `${institutionName} \u00B7 ${reportCount}`;
 };
 
 function ReportList({ reports }: { reports: ReportQueueReport[] }) {
@@ -307,7 +316,7 @@ function ReportList({ reports }: { reports: ReportQueueReport[] }) {
             {report.reporterEmail === null ? null : (
               <p className="muted-copy">{words.reporterLine(report.reporterEmail)}</p>
             )}
-            {report.note === null ? null : <p>{report.note}</p>}
+            {report.note === null ? null : <p>{shownStoredText(report.note, language)}</p>}
           </li>
         ))}
       </ul>
@@ -541,7 +550,9 @@ function ReportGroupCard({
       title={group.title}
       titleHref={titleHrefOf(group, language)}
       meta={
-        group.reports.length === 0 ? group.institutionDisplayName : newReportMetaOf(group, language)
+        group.reports.length === 0
+          ? shownStoredText(group.institutionDisplayName, language)
+          : newReportMetaOf(group, language)
       }
       headerAside={group.reports.length === 0 ? null : <ReportPairRows reports={group.reports} />}
       main={hasReportGroupMain(group) ? <ReportGroupMain group={group} /> : null}
@@ -606,8 +617,9 @@ function FrozenCompetitionActions({
 }
 
 const frozenMetaOf = (item: ReportQueueFrozen, language: AppLanguage): string => {
-  if (item.frozenWithFraudOf === null) return item.institutionDisplayName;
-  return `${item.institutionDisplayName} · ${reportWordsIn(language).frozenAutomatically}`;
+  const institutionName = shownStoredText(item.institutionDisplayName, language);
+  if (item.frozenWithFraudOf === null) return institutionName;
+  return `${institutionName} · ${reportWordsIn(language).frozenAutomatically}`;
 };
 
 function FrozenCompetitionCard({
@@ -863,6 +875,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
         <RepostTakedownNoteForm
           formId={REPOST_TAKEDOWN_FORM_ID}
           sentence={words.repostTakedown.sentence}
+          isReadOutsideStaff={group.channel === "manual_repost"}
           fixedLinksHelp={words.repostTakedown.linksHelp}
           onSubmit={(note) =>
             sendDecision({

@@ -508,3 +508,61 @@ describe("a refusal that any route can send, on a voided proof", () => {
     expect(await within(openDialog()).findByText(sentence)).toBeTruthy();
   });
 });
+
+describe("a deleted institution on the payments on hold", () => {
+  const institutionName = "Institusi dihapus";
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("is named over its group in %s", (language, shownName) => {
+    render(actionsIn(language, { competitions: [competitionOf({ institutionName })] }));
+
+    expect(screen.getByText(shownName)).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("is named on a barred proof in %s", (language, shownName) => {
+    render(actionsIn(language, { barredProofs: [barredOf({ institutionName })] }));
+
+    expect(screen.getByText(new RegExp(`^${shownName} \\(universitas-contoh\\) · `))).toBeTruthy();
+  });
+});
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+describe("the note on which language to write in, on the voiding of a proof", () => {
+  it.each([
+    ["a waiting proof", openPendingVoid],
+    ["a barred proof", openBarredVoid],
+  ])("describes the reason of voiding %s on an English page", (_name, openVoid) => {
+    openVoid("en");
+
+    const dialog = openDialog();
+
+    expect(within(dialog).getByRole("textbox", { description: LANGUAGE_NOTE })).toBeTruthy();
+  });
+
+  it.each([
+    ["a waiting proof", openPendingVoid],
+    ["a barred proof", openBarredVoid],
+  ])("leaves the reason of voiding %s without it in Indonesian", (_name, openVoid) => {
+    openVoid("id");
+
+    const dialog = openDialog();
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("keeps the note beside the error of a missing reason", () => {
+    openPendingVoid("en");
+
+    submitVoid("en", "   ");
+
+    const description = `${LANGUAGE_NOTE} A reason is required.`;
+    expect(screen.getByRole("textbox", { description })).toBeTruthy();
+  });
+});

@@ -11,6 +11,7 @@ import {
   SelectField,
   type SearchSuggestion,
 } from "@/components/ui";
+import { shownStoredText, storedTextShownAs } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_LIST_WORDS } from "@/lib/language/words/competition-list-words";
@@ -40,11 +41,13 @@ const suggestionsFor = (
     ...names.titles
       .filter(matches)
       .map((title) => ({ id: `title:${title}`, label: title, kind: words.competitionKind })),
-    ...names.organizers.filter(matches).map((organizer) => ({
-      id: `organizer:${organizer}`,
-      label: organizer,
-      kind: words.organizerKind,
-    })),
+    ...names.organizers
+      .map((organizer) => ({
+        id: `organizer:${organizer}`,
+        label: shownStoredText(organizer, language),
+        kind: words.organizerKind,
+      }))
+      .filter((suggestion) => matches(suggestion.label)),
   ];
 };
 
@@ -62,10 +65,14 @@ export function SavedControls({
   const language = useLanguage();
   const words = useWords(SAVED_WORDS).list;
   const [isLoading, startLoading] = useTransition();
-  const [typed, setTyped] = useState(filters.q);
+  const [typed, setTyped] = useState(() => shownStoredText(filters.q, language));
 
   const apply = (change: Partial<SavedFilters>) =>
     startLoading(() => router.push(savedHref({ ...filters, ...change })));
+
+  // The server searches the stored names, so a shown organizer name goes back as it is stored.
+  const searchFor = (query: string) =>
+    apply({ q: storedTextShownAs(query, names.organizers, language) });
 
   return (
     <div className="stack-md">
@@ -76,10 +83,10 @@ export function SavedControls({
           value={typed}
           onValueChange={setTyped}
           suggestions={suggestionsFor(typed, names, language)}
-          onSearch={(query) => apply({ q: query })}
+          onSearch={searchFor}
           onPick={(suggestion) => {
             setTyped(suggestion.label);
-            apply({ q: suggestion.label });
+            searchFor(suggestion.label);
           }}
           onClear={() => {
             setTyped("");

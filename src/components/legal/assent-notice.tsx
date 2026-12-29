@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { ASSENT_WORDS } from "@/lib/language/words/assent-words";
 import { FOOTER_WORDS } from "@/lib/language/words/footer-words";
 
@@ -17,6 +19,7 @@ import { FOOTER_WORDS } from "@/lib/language/words/footer-words";
  * has no self-service cancellation and no refund on their own initiative.
  */
 export function AssentNotice({ withPaymentTerms = false }: { withPaymentTerms?: boolean }) {
+  const language = useLanguage();
   const words = useWords(ASSENT_WORDS);
   const { linkNames } = useWords(FOOTER_WORDS);
 
@@ -24,9 +27,9 @@ export function AssentNotice({ withPaymentTerms = false }: { withPaymentTerms?: 
     <div className="assent-notice stack-xs">
       <p>
         {words.beforeTermsLink}
-        <Link href="/syarat-ketentuan">{linkNames.terms}</Link>
+        <Link href={addressInLanguage(language, "/syarat-ketentuan")}>{linkNames.terms}</Link>
         {words.betweenDocumentLinks}
-        <Link href="/kebijakan-privasi">{linkNames.privacy}</Link>.
+        <Link href={addressInLanguage(language, "/kebijakan-privasi")}>{linkNames.privacy}</Link>.
       </p>
       {withPaymentTerms ? <p>{words.refundTerms}</p> : null}
     </div>

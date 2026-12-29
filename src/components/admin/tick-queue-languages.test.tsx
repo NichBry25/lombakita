@@ -902,3 +902,193 @@ describe("every refusal in both languages", () => {
     },
   );
 });
+
+describe("what a deletion wrote, on the queue of checkmarks", () => {
+  const showDeletedCards = (language: AppLanguage) =>
+    showQueue(language, {
+      requests: [
+        requestFixture({
+          institutionDisplayName: "Institusi dihapus",
+          instagramUrl: "[dihapus]",
+        }),
+      ],
+      nameChecks: [nameCheckFixture({ institutionDisplayName: "Institusi dihapus" })],
+      runningProofs: [proofFixture({ institutionDisplayName: "Institusi dihapus" })],
+    });
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("heads the three cards by the shown name in %s", async (language, name) => {
+    await showDeletedCards(language);
+
+    expect(screen.getAllByRole("heading", { level: 2, name })).toHaveLength(3);
+  });
+
+  it.each([
+    ["id", "[dihapus]"],
+    ["en", "[deleted]"],
+  ] as const)("shows the replaced Instagram address in %s", async (language, replacedText) => {
+    await showDeletedCards(language);
+
+    expect(screen.getByText(replacedText).getAttribute("title")).toBe(replacedText);
+  });
+
+  it.each([
+    ["id", "Buka profil Instagram Institusi dihapus", "Salin tautan halaman Institusi dihapus"],
+    [
+      "en",
+      "Open the Instagram profile of Deleted institution",
+      "Copy the page link of Deleted institution",
+    ],
+  ] as const)(
+    "names the institution on the Instagram controls in %s",
+    async (language, openName, copyName) => {
+      await showDeletedCards(language);
+
+      expect(screen.getByRole("link", { name: openName }).getAttribute("href")).toBe("[dihapus]");
+      expect(screen.getByRole("button", { name: copyName })).toBeTruthy();
+    },
+  );
+
+  const openDeletedReview = async (language: AppLanguage) => {
+    const replacedDocument = {
+      id: "doc_1",
+      documentType: "[dihapus]",
+      r2Key: "doc_1",
+      originalFileName: "[dihapus]",
+      fileSizeBytes: 10,
+      contentType: "[dihapus]",
+    };
+    const detail = {
+      ...detailOf("campus_organization", []),
+      institutionDisplayName: "Institusi dihapus",
+      documents: [replacedDocument],
+    };
+    detailAnswer = () => json({ submission: detail });
+    await showQueue(language, { requests: [requestFixture()] });
+    return openReview(language);
+  };
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("names the institution in the review in %s", async (language, name) => {
+    const dialog = await openDeletedReview(language);
+
+    expect(dialog.querySelector(".muted-copy strong")?.textContent).toBe(name);
+  });
+
+  it.each([
+    ["id", "[dihapus]"],
+    ["en", "[deleted]"],
+  ] as const)("reads the replaced document in the review in %s", async (language, replacedText) => {
+    const dialog = await openDeletedReview(language);
+
+    expect(textsOf("tbody td", dialog)).toEqual([replacedText, replacedText, replacedText]);
+  });
+
+  it.each([
+    ["id", "Cabut centang", "Cabut centang Institusi dihapus?"],
+    ["en", "Remove checkmark", "Remove the checkmark from Deleted institution?"],
+  ] as const)(
+    "names the deleted institution before the checkmark is removed in %s",
+    async (language, buttonName, title) => {
+      const institutionDisplayName = "Institusi dihapus";
+      await showQueue(language, {
+        nameChecks: [nameCheckFixture({ institutionDisplayName })],
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+
+      expect(screen.getByRole("dialog", { name: title })).toBeTruthy();
+    },
+  );
+});
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+// The ids a field is described by that no element of the page has.
+const missingDescriptionsOf = (field: HTMLElement): string[] =>
+  (field.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((id) => id !== "" && document.getElementById(id) === null);
+
+describe("the note on which language to write in, on the queue of checkmarks", () => {
+  it("describes the reviewer notes on an English page", async () => {
+    await showQueue("en", { requests: [requestFixture()] });
+
+    const dialog = await openReview("en");
+
+    expect(within(dialog).getByRole("textbox", { description: LANGUAGE_NOTE })).toBeTruthy();
+  });
+
+  it("leaves the reviewer notes without it on an Indonesian page", async () => {
+    await showQueue("id", { requests: [requestFixture()] });
+
+    const dialog = await openReview("id");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
+  });
+
+  it("describes the reason of a removal, beside its error", async () => {
+    await showQueue("en", { nameChecks: [nameCheckFixture()] });
+    const dialog = openFrom("Komunitas A", BUTTONS.revoke.en);
+    expect(within(dialog).getByRole("textbox", { description: LANGUAGE_NOTE })).toBeTruthy();
+
+    pressIn(dialog, BUTTONS.revoke.en);
+
+    const description = `${LANGUAGE_NOTE} A reason is required.`;
+    expect(await within(dialog).findByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("describes the reason of a name proof request, beside its error and count", async () => {
+    await showQueue("en", { nameChecks: [nameCheckFixture()] });
+    const dialog = openFrom("Komunitas A", BUTTONS.requireProof.en);
+    const counted = `${LANGUAGE_NOTE} 0 / 1000`;
+    expect(within(dialog).getByRole("textbox", { description: counted })).toBeTruthy();
+
+    pressIn(dialog, BUTTONS.requireProof.en);
+
+    const description = `${LANGUAGE_NOTE} A reason is required. 0 / 1000`;
+    expect(await within(dialog).findByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("leaves the reason of a removal without it on an Indonesian page", async () => {
+    await showQueue("id", { nameChecks: [nameCheckFixture()] });
+
+    const dialog = openFrom("Komunitas A", BUTTONS.revoke.id);
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
+  });
+
+  it("leaves the reason of a name proof request without it on an Indonesian page", async () => {
+    await showQueue("id", { nameChecks: [nameCheckFixture()] });
+
+    const dialog = openFrom("Komunitas A", BUTTONS.requireProof.id);
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
+  });
+
+  it.each([
+    ["a name check", "Komunitas A"],
+    ["a running proof", "Komunitas B"],
+  ])("is not on the pop-up that says the name of %s is correct", async (_name, card) => {
+    await showQueue("en", {
+      nameChecks: [nameCheckFixture()],
+      runningProofs: [proofFixture()],
+    });
+
+    const dialog = openFrom(card, BUTTONS.nameOk.en);
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
+  });
+});

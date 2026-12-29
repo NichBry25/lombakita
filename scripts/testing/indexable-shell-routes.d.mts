@@ -4,11 +4,13 @@
  * VALUES; this only describes their shape.
  */
 
-/** One route the shell-content check fetches, and the body text it must find painted there. */
-export type IndexableShellRoute = {
+/** A body text the shell-content check must find painted, and what it is. */
+export type ShellNeedle = { needle: string; label: string };
+
+/** One route the shell-content check fetches, with its English side. */
+export type IndexableShellRoute = ShellNeedle & {
   path: string;
-  needle: string;
-  label: string;
+  english: ShellNeedle;
 };
 
 export declare const INDEXABLE_SHELL_ROUTES: readonly IndexableShellRoute[];

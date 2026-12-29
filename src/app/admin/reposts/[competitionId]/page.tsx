@@ -6,6 +6,7 @@ import { FromInstagramBadge, WorkerReviewCard } from "@/components/reposts/insta
 import { RepostForm } from "@/components/reposts/repost-form";
 import { toRepostFormValues } from "@/components/reposts/repost-edit-form-values";
 import { RepostLockedNotice } from "@/components/reposts/repost-locked-notice";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
@@ -48,7 +49,10 @@ const takedownRowsOf = async (
     },
     { label: words.reason, value: reason },
     { label: words.date, value: <LocalDate value={repost.takenDownAt} format="shortDateTime" /> },
-    { label: words.actor, value: actorName ?? words.notRecorded },
+    {
+      label: words.actor,
+      value: actorName === null ? words.notRecorded : shownStoredText(actorName, language),
+    },
   ];
 };
 

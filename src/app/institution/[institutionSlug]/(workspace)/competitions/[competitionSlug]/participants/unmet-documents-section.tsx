@@ -4,6 +4,7 @@ import {
   documentRequestStatusLabelsOf,
   documentRequestTone,
 } from "@/lib/registration-documents/request-status";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
@@ -45,7 +46,7 @@ export function UnmetDocumentsSection({
                 <li className="unmet-row" key={member.registrationId}>
                   <p className="unmet-row-name">
                     <TableNameLink href={`${participantsPath}/${member.registrationId}`}>
-                      {member.name}
+                      {shownStoredText(member.name, language)}
                     </TableNameLink>
                   </p>
                   <ul className="unmet-row-documents">

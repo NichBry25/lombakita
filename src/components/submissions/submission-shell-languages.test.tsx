@@ -18,6 +18,7 @@ type ShellOverrides = {
   registrationCancelled?: boolean;
   uploadsPaused?: boolean;
   hasEntry?: boolean;
+  fileName?: string;
   description?: string | null;
 };
 
@@ -29,6 +30,7 @@ const renderShell = (
     registrationCancelled = false,
     uploadsPaused = false,
     hasEntry = true,
+    fileName = ENTRY.fileName,
     description = null,
   }: ShellOverrides = {},
 ) =>
@@ -44,7 +46,7 @@ const renderShell = (
           windowClosedMessage={windowClosedMessage}
           registrationCancelled={registrationCancelled}
           uploadsPaused={uploadsPaused}
-          initialSubmission={hasEntry ? { ...ENTRY, description } : null}
+          initialSubmission={hasEntry ? { ...ENTRY, fileName, description } : null}
         />
       </UIPrimitivesProvider>
     </LanguageProvider>,
@@ -350,6 +352,18 @@ describe("the submission card in English", () => {
     chooseFile(file);
 
     expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
+describe("a submission whose file name a deletion replaced", () => {
+  it.each([
+    ["id", "[dihapus]", "Lihat berkas [dihapus]"],
+    ["en", "[deleted]", "View file [deleted]"],
+  ] as const)("names the file and its control in %s", (language, shownName, view) => {
+    renderShell(language, { fileName: "[dihapus]" });
+
+    expect(screen.getByText(shownName)).toBeTruthy();
+    expect(screen.getByRole("button", { name: view })).toBeTruthy();
   });
 });
 

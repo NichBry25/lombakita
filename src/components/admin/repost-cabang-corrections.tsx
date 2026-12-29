@@ -3,7 +3,12 @@
 // The fields of the staff dialogs that correct a repost: its guidebook list and what each cabang holds.
 
 import { useEffect, useId, useRef } from "react";
+import {
+  StaffTextLanguageNote,
+  useStaffTextLanguageNoteId,
+} from "@/components/admin/staff-text-language-note";
 import { useWords } from "@/components/language/use-words";
+import { joinIds } from "@/components/reposts/repost-field-controls";
 import {
   CheckboxField,
   FormError,
@@ -183,6 +188,7 @@ type PrizeRowFieldsProps = {
   labelOf: (label: string) => string;
   idPrefix: string;
   removeButtonId: string;
+  languageNoteId: string | undefined;
   onChange: (patch: Partial<PrizeRow>) => void;
   onRemove: () => void;
 };
@@ -194,6 +200,7 @@ function PrizeRowFields({
   labelOf,
   idPrefix,
   removeButtonId,
+  languageNoteId,
   onChange,
   onRemove,
 }: PrizeRowFieldsProps) {
@@ -211,7 +218,7 @@ function PrizeRowFields({
             value={row.title}
             maxLength={MAX_REPOST_PRIZE_TEXT_LENGTH}
             aria-invalid={errors?.title ? true : undefined}
-            aria-describedby={errors?.title ? titleErrorId : undefined}
+            aria-describedby={joinIds(languageNoteId, errors?.title ? titleErrorId : undefined)}
             onChange={(event) => onChange({ title: event.target.value })}
           />
         </FormField>
@@ -231,6 +238,7 @@ function PrizeRowFields({
           value={row.description}
           maxLength={MAX_REPOST_PRIZE_TEXT_LENGTH}
           rows={2}
+          aria-describedby={languageNoteId}
           error={errors?.description ? words[errors.description] : undefined}
           onChange={(event) => onChange({ description: event.target.value })}
         />
@@ -386,6 +394,7 @@ type OneCabangFieldsProps = {
   onChange: (change: CabangCorrectionBody) => void;
   showsErrors: boolean;
   idPrefix: string;
+  languageNoteId: string | undefined;
 };
 
 function OneCabangFields({
@@ -396,6 +405,7 @@ function OneCabangFields({
   onChange,
   showsErrors,
   idPrefix,
+  languageNoteId,
 }: OneCabangFieldsProps) {
   const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
@@ -447,6 +457,7 @@ function OneCabangFields({
           value={edited.registrationInstructions ?? category.registrationInstructions ?? ""}
           maxLength={MAX_REGISTRATION_INSTRUCTIONS_LENGTH}
           rows={4}
+          aria-describedby={languageNoteId}
           onChange={(event) => onChange({ registrationInstructions: event.target.value })}
         />
       </FormField>
@@ -459,6 +470,7 @@ function OneCabangFields({
           labelOf={labelOf}
           idPrefix={`${idPrefix}-prize-${index}`}
           removeButtonId={removeButtonIdOf(index)}
+          languageNoteId={languageNoteId}
           onChange={(patch) => changePrize(index, patch)}
           onRemove={() => removePrize(index)}
         />
@@ -472,6 +484,7 @@ function OneCabangFields({
           value={edited.description ?? category.description ?? ""}
           maxLength={MAX_REPOST_CABANG_DESCRIPTION_LENGTH}
           rows={4}
+          aria-describedby={languageNoteId}
           onChange={(event) => onChange({ description: event.target.value })}
         />
       </FormField>
@@ -494,8 +507,10 @@ export function CabangCorrectionFields({
   showsErrors,
   idPrefix,
 }: CabangCorrectionFieldsProps) {
+  const languageNoteId = useStaffTextLanguageNoteId();
   return (
     <>
+      <StaffTextLanguageNote id={languageNoteId} />
       {categories.map((category, position) => (
         <OneCabangFields
           key={category.id}
@@ -508,6 +523,7 @@ export function CabangCorrectionFields({
           }
           showsErrors={showsErrors}
           idPrefix={`${idPrefix}-${category.id}`}
+          languageNoteId={languageNoteId}
         />
       ))}
     </>

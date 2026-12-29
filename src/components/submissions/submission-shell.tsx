@@ -15,6 +15,7 @@ import {
 import { useToast } from "@/components/ui/primitives";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import {
   CANDIDATE_PAYMENT_WORDS,
@@ -135,6 +136,7 @@ export const SubmissionShell = ({
   const refusalSources = { words, documentWords, sendingWords, registrationWords };
   const [uploading, setUploading] = useState(false);
   const uploadProgress = useUploadProgress();
+  const fileName = submission === null ? "" : shownStoredText(submission.fileName, language);
 
   useEffect(() => {
     if (registrationCancelled) {
@@ -352,7 +354,7 @@ export const SubmissionShell = ({
               </span>
               <div className="file-row-text">
                 <SideScrollRow as="p" className="file-row-name">
-                  {submission.fileName}
+                  {fileName}
                 </SideScrollRow>
                 <div className="file-row-actions">
                   <Button
@@ -360,7 +362,7 @@ export const SubmissionShell = ({
                     variant="link"
                     size="sm"
                     loading={openingFile}
-                    aria-label={words.viewFileName(submission.fileName)}
+                    aria-label={words.viewFileName(fileName)}
                     leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
                     onClick={() => void openOwnFile()}
                   >

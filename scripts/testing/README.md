@@ -34,11 +34,12 @@ node scripts/testing/r2-flows.mjs               # 22 real-byte upload/validation
 node scripts/testing/flows.mjs                  # UI flows + a screenshot of every reaction
 node scripts/testing/gallery.mjs                # every page × light/dark × desktop/mobile
 node scripts/testing/mobile-audit.mjs           # every page at 360/375/390px: overflow, edge, targets
+node scripts/testing/language-audit.mjs         # every page in English at 360px: Indonesian left over, phone faults
 node scripts/testing/contrast-audit.mjs         # every page x light/dark: WCAG AA text contrast
 node scripts/testing/ui-states.mjs              # what each surface must SAY and must NOT OFFER
 ```
 
-All three now run in CI on every PR (`.github/workflows/ci.yml`, job `browser audits`), against a
+The last four run in CI on every PR (`.github/workflows/ci.yml`, job `browser audits`), against a
 production build of the branch and a freshly seeded matrix. Running them locally is still the way to
 see a failure quickly; it is no longer the only way they run.
 
@@ -57,7 +58,7 @@ The declaration is not the setting. `src/config/ci-gates.test.ts` proves the dec
 jobs that exist; only `npm run verify:branch-protection` can tell you whether GitHub agrees, and it
 needs an admin-scoped token no workflow here carries.
 
-## Exit codes, shared by `contrast-audit` and `mobile-audit`
+## Exit codes, shared by `contrast-audit`, `mobile-audit` and `language-audit`
 
 | Code | Meaning |
 |---|---|
@@ -88,12 +89,13 @@ regeneration would carry it forward, and when the run would otherwise print its 
 ## Finding classes
 
 `finding-classes.mjs` is the declaration of what these audits can find. Every class names the audit
-that emits it, what it describes, the unit it is measured in, and a `magnitudeOf` that turns a
-measurement into a single number where **higher is always worse**. Two of the five measure something
-where lower is worse in the real world — a contrast ratio, a tone separation — so they store the
-DEFICIT against their threshold, which restores the direction.
+that emits it (the phone classes have two, `mobile-audit` and `language-audit`), what it describes,
+the unit it is measured in, and a `magnitudeOf` that turns a measurement into a single number where
+**higher is always worse**. Two of them measure something where lower is worse in the real world — a
+contrast ratio, a tone separation — so they store the DEFICIT against their threshold, which restores
+the direction.
 
-`finding-classes.test.ts` scans both audit files for `finding("<class>", …)` and asserts the declared
+`finding-classes.test.ts` scans the audit files for `finding("<class>", …)` and asserts the declared
 set equals the emitted set in both directions. Adding a finding class to an audit without declaring
 it here is a failing test, and, if it somehow ships, a runtime exit 5.
 
@@ -113,6 +115,7 @@ Re-take a baseline deliberately, never as a reaction to a red run:
 ```bash
 UPDATE_BASELINE=1 node scripts/testing/contrast-audit.mjs
 UPDATE_BASELINE=1 node scripts/testing/mobile-audit.mjs
+UPDATE_BASELINE=1 node scripts/testing/language-audit.mjs
 ```
 
 ### `UPDATE_BASELINE=1` cannot silently drop what your machine cannot see

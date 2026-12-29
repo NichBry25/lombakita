@@ -19,6 +19,7 @@ import { TablePaging, usePagedRows } from "@/components/dashboard/table-parts";
 import { useToast } from "@/components/ui/primitives";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { ORGANIZER_DOCUMENT_WORDS } from "@/lib/language/words/organizer-document-words";
 import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents/document-request-error-copy";
 import type { DocumentScope } from "@/lib/competitions/document-scope-labels";
@@ -104,7 +105,11 @@ export function BatchDocumentRequestForm({
   const [documentFilter, setDocumentFilter] = useState<DocumentFilter>("all");
 
   const hasTeamTargets = targets.some((target) => target.isTeam);
-  const shownTargets = targets.filter(
+  const namedTargets = targets.map((target) => ({
+    ...target,
+    label: shownStoredText(target.label, language),
+  }));
+  const shownTargets = namedTargets.filter(
     (target) =>
       matchesSearch(target, appliedSearch) && matchesDocumentFilter(target, documentFilter),
   );

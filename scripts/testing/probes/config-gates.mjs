@@ -469,13 +469,13 @@ export const probes = [
     klass: "D",
     harmfulMove:
       "emitting a class absent from the table, so nothing knows how bad that finding is or when it worsens",
-    files: ["scripts/testing/mobile-audit.mjs"],
+    files: ["scripts/testing/lib-phone-layout.mjs"],
     appliedMarkers: ['"wide-by-probe"'],
     mutate: () =>
       substituteOnce(
-        "scripts/testing/mobile-audit.mjs",
-        '        finding(\n          "wide",\n          `${page.id}|${page.width}|wide|${w.descriptor}`,',
-        '        finding(\n          "wide-by-probe",\n          `${page.id}|${page.width}|wide|${w.descriptor}`,',
+        "scripts/testing/lib-phone-layout.mjs",
+        '      finding(\n        "wide",\n        `${page.id}|${page.width}|wide|${w.descriptor}`,',
+        '      finding(\n        "wide-by-probe",\n        `${page.id}|${page.width}|wide|${w.descriptor}`,',
       ),
     detect: async () => vitest("scripts/testing/finding-classes.test.ts"),
   },
