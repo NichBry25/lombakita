@@ -8,6 +8,7 @@ import { assertAuthenticatedSession } from "@/server/auth/access-core";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import {
+  type ConnectedApp,
   listConnectedApps,
   readConnectionEndedByReuse,
 } from "@/server/connected-apps/connected-app-list-service";
@@ -22,10 +23,13 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const CONNECTED_APPS_PATH = "/connected-apps";
 
-// The apps whose connection we ended, each with the time we ended it.
-const readEndedByReuse = async (userId: string) => {
+// The apps whose connection we ended, each with the time we ended it. An app that the list shows
+// still has access through another connection, so it is left out.
+const readEndedByReuse = async (userId: string, listedApps: ConnectedApp[]) => {
+  const listedKeys = new Set(listedApps.map(({ key }) => key));
+  const unlistedClients = CONNECTED_APP_CLIENTS.filter(({ key }) => !listedKeys.has(key));
   const readings = await Promise.all(
-    CONNECTED_APP_CLIENTS.map(async ({ key, clientId }) => {
+    unlistedClients.map(async ({ key, clientId }) => {
       const endedAt = await readConnectionEndedByReuse(userId, clientId);
       return { key, endedAt };
     }),
@@ -43,9 +47,8 @@ export default async function ConnectedAppsPage() {
 
   const language = await readRequestLanguage();
   const words = wordsIn(CONNECTED_APP_WORDS, language);
-  const isConnectable = isConnectableRole(role);
-  const apps = isConnectable ? await listConnectedApps(userId) : null;
-  const endedByReuse = isConnectable ? await readEndedByReuse(userId) : [];
+  const apps = isConnectableRole(role) ? await listConnectedApps(userId) : null;
+  const endedByReuse = apps === null ? [] : await readEndedByReuse(userId, apps);
 
   return (
     <main className="page-shell app-page">

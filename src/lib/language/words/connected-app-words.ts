@@ -78,7 +78,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       endedByReuse: {
         beforeDate: "Kami memutuskan hubungan Claude pada ",
         afterDate:
-          " karena kunci akses yang lama dipakai lagi, jadi tekan Izinkan jika Anda ingin menghubungkannya lagi.",
+          " karena kunci akses yang sama dipakai dua kali, jadi tekan Izinkan jika Anda ingin menghubungkannya lagi.",
       },
     },
     permissions: {
@@ -110,7 +110,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       endedByReuse: {
         beforeDate: "Kami memutuskan hubungan Claude pada ",
         afterDate:
-          " karena kunci akses yang lama dipakai lagi, jadi hubungkan lagi dari Claude jika Anda masih ingin memakainya.",
+          " karena kunci akses yang sama dipakai dua kali, jadi hubungkan lagi dari Claude jika Anda masih ingin memakainya.",
       },
     },
   },
@@ -141,7 +141,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       endedByReuse: {
         beforeDate: "We ended Claude's connection on ",
         afterDate:
-          " because an old access key was used again, so press Allow if you want to connect it again.",
+          " because the same access key was used twice, so press Allow if you want to connect it again.",
       },
     },
     permissions: {
@@ -172,7 +172,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       endedByReuse: {
         beforeDate: "We ended Claude's connection on ",
         afterDate:
-          " because an old access key was used again, so connect it again from Claude if you still want to use it.",
+          " because the same access key was used twice, so connect it again from Claude if you still want to use it.",
       },
     },
   },

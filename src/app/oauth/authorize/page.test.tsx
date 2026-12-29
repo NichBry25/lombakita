@@ -387,13 +387,13 @@ describe("a connection that we ended", () => {
   it.each([
     [
       "id" as const,
-      "Kami memutuskan hubungan Claude pada 20 Nov 2026 karena kunci akses yang lama dipakai " +
-        "lagi, jadi tekan Izinkan jika Anda ingin menghubungkannya lagi.",
+      "Kami memutuskan hubungan Claude pada 20 Nov 2026 karena kunci akses yang sama dipakai " +
+        "dua kali, jadi tekan Izinkan jika Anda ingin menghubungkannya lagi.",
     ],
     [
       "en" as const,
-      "We ended Claude's connection on 20 Nov 2026 because an old access key was used again, so " +
-        "press Allow if you want to connect it again.",
+      "We ended Claude's connection on 20 Nov 2026 because the same access key was used twice, " +
+        "so press Allow if you want to connect it again.",
     ],
   ])("says in %s that we ended the connection", async (language, sentence) => {
     readConnectionEndedByReuse.mockResolvedValue(new Date("2026-11-20T05:00:00.000Z"));
