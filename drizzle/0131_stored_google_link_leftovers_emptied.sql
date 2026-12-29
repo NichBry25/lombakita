@@ -1,0 +1,1 @@
+UPDATE "accounts" SET "expires_at" = NULL, "token_type" = NULL, "scope" = NULL, "session_state" = NULL WHERE "expires_at" IS NOT NULL OR "token_type" IS NOT NULL OR "scope" IS NOT NULL OR "session_state" IS NOT NULL;
