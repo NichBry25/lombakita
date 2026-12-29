@@ -91,8 +91,15 @@ describe("the terms in both languages", () => {
   });
 
   it("state the version and the effective date in English", () => {
-    expect(english).toContain("<span>Version 2.11</span>");
+    expect(english).toContain("<span>Version 2.13</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
+  });
+
+  it("say in English that both texts are equally binding", () => {
+    expect(english).toContain(
+      "The version and the date they took effect are at the top of this page. This document is " +
+        "available in Indonesian and in English. Both texts are equally binding.</p>",
+    );
   });
 });
 

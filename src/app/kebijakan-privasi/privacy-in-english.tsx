@@ -335,7 +335,10 @@ export function PrivacyInEnglish() {
             None. Lombakita does not load analytics scripts or trackers from third parties on its
             public pages, and it does not set cookies for advertising or behavioral profiles.
             Besides the session cookie described in section 7, we use cookies that secure the
-            sign-in process and a cookie that remembers your language choice for one year.
+            sign-in process and a cookie that remembers your language choice for one year after your
+            last visit. If you choose a language while you are signed in, your browser also keeps
+            that choice together with the code of your account until the choice is saved on the
+            account.
           </p>
         </section>
 
@@ -597,7 +600,8 @@ export function PrivacyInEnglish() {
           </h2>
           <p>
             This policy can change as the product changes. The version and the date it took effect
-            are at the top of this page. The terms for using the service are on the{" "}
+            are at the top of this page. This document is available in Indonesian and in English.
+            Both texts are equally binding. The terms for using the service are on the{" "}
             <Link href={addressInLanguage("en", "/syarat-ketentuan")}>Terms &amp; Conditions</Link>{" "}
             page, and the email of the Lombakita team is on the{" "}
             <Link href={addressInLanguage("en", "/kontak")}>Contact</Link> page.

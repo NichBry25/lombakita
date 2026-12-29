@@ -119,9 +119,24 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.11</span>");
+    expect(english).toContain("<span>Version 2.13</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
-    expect(english).toContain("<span>Updated 29 December 2026</span>");
+    expect(english).toContain("<span>Updated 30 December 2026</span>");
+  });
+
+  it("says that the Indonesian and the English text are equally binding", () => {
+    expect(english).toContain(
+      "The version and the date it took effect are at the top of this page. This document is " +
+        "available in Indonesian and in English. Both texts are equally binding.",
+    );
+  });
+
+  it("says how long the browser keeps the chosen language and what else it keeps", () => {
+    expect(english).toContain(
+      "a cookie that remembers your language choice for one year after your last visit. If you " +
+        "choose a language while you are signed in, your browser also keeps that choice together " +
+        "with the code of your account until the choice is saved on the account.</p>",
+    );
   });
 
   it("says in its own section what a connected app stores, sends, keeps apart and ends", () => {

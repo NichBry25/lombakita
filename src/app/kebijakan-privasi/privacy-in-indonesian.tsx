@@ -329,7 +329,9 @@ export function PrivacyInIndonesian() {
             Tidak ada. Lombakita tidak memuat skrip analitik atau pelacak pihak ketiga di halaman
             publiknya, dan tidak memasang cookie untuk keperluan iklan atau profil perilaku. Selain
             cookie sesi yang dijelaskan pada bagian 7, kami memakai cookie yang mengamankan proses
-            masuk dan cookie yang mengingat pilihan bahasa Anda selama satu tahun.
+            masuk dan cookie yang mengingat pilihan bahasa Anda selama satu tahun sejak kunjungan
+            terakhir Anda. Bila Anda memilih bahasa saat sudah masuk, peramban juga menyimpan
+            pilihan itu bersama kode akun Anda sampai pilihan tersebut tercatat di akun.
           </p>
         </section>
 
@@ -579,9 +581,10 @@ export function PrivacyInIndonesian() {
           </h2>
           <p>
             Kebijakan ini dapat berubah seiring perubahan produk. Versi dan tanggal berlaku
-            tercantum di bagian atas halaman ini. Ketentuan penggunaan layanan ada pada halaman{" "}
-            <Link href="/syarat-ketentuan">Syarat & Ketentuan</Link>, dan email tim Lombakita ada
-            pada halaman <Link href="/kontak">Kontak</Link>.
+            tercantum di bagian atas halaman ini. Dokumen ini tersedia dalam bahasa Indonesia dan
+            bahasa Inggris. Kedua teks sama-sama mengikat. Ketentuan penggunaan layanan ada pada
+            halaman <Link href="/syarat-ketentuan">Syarat & Ketentuan</Link>, dan email tim
+            Lombakita ada pada halaman <Link href="/kontak">Kontak</Link>.
           </p>
         </section>
       </div>

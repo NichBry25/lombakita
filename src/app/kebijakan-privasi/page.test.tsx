@@ -78,9 +78,28 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.11</span>");
+    expect(html).toContain("<span>Versi 2.13</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 29 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 30 Desember 2026</span>");
+  });
+
+  it("says that the Indonesian and the English text are equally binding", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "Versi dan tanggal berlaku tercantum di bagian atas halaman ini. Dokumen ini tersedia " +
+        "dalam bahasa Indonesia dan bahasa Inggris. Kedua teks sama-sama mengikat.",
+    );
+  });
+
+  it("says how long the browser keeps the chosen language and what else it keeps", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "cookie yang mengingat pilihan bahasa Anda selama satu tahun sejak kunjungan terakhir " +
+        "Anda. Bila Anda memilih bahasa saat sudah masuk, peramban juga menyimpan pilihan itu " +
+        "bersama kode akun Anda sampai pilihan tersebut tercatat di akun.</p>",
+    );
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
@@ -522,7 +541,8 @@ describe("PrivacyPage", () => {
     it("names the session cookie, the sign-in cookies and the language cookie", () => {
       expect(renderPage()).toContain(
         "Selain cookie sesi yang dijelaskan pada bagian 7, kami memakai cookie yang mengamankan " +
-          "proses masuk dan cookie yang mengingat pilihan bahasa Anda selama satu tahun.",
+          "proses masuk dan cookie yang mengingat pilihan bahasa Anda selama satu tahun sejak " +
+          "kunjungan terakhir Anda.",
       );
     });
 
