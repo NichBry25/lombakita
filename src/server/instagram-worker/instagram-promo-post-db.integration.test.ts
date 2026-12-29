@@ -3804,7 +3804,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
         const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
 
-        expect(row.organizerWebsiteUrl, caption).toBeNull();
+        expect.soft(row.organizerWebsiteUrl, caption).toBeNull();
       });
     }
   });
