@@ -46,8 +46,8 @@ export const passPersonalToolGate = async (
 ): Promise<GatedMessage> => {
   const scope = scopeAskedBy(message);
   if (scope === null) return {};
-  if (!grant) return { refusal: refuseWithoutSignIn(scope) };
-  if (!grant.scopes.includes(scope)) return { refusal: refuseMissingScope(scope) };
+  if (!grant) return { refusal: refuseWithoutSignIn() };
+  if (!grant.scopes.includes(scope)) return { refusal: refuseMissingScope(grant.scopes, scope) };
 
   // A disconnect can arrive while the body is still on its way.
   const endedRefusal = await refuseEndedGrant(grant.id);

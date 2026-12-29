@@ -60,6 +60,21 @@ describe("a connected app in the list", () => {
   it.each([
     [
       "id" as const,
+      "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, status pendaftaran, dan status berkasnya",
+    ],
+    [
+      "en" as const,
+      "see the competitions you manage, drafts included, and the names of participants and teams, their registration status and the status of their files",
+    ],
+  ])("lists the organizer permission in the words of the consent, in %s", (language, words) => {
+    renderList([{ ...APP, scopes: ["competitions_view"] }], language);
+
+    expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toContain(words);
+  });
+
+  it.each([
+    [
+      "id" as const,
       ["Claude", "claude.ai", "Terhubung sejak 20 Nov 2026", "Terakhir dipakai 1 Des 2026"],
       "Claude dapat:",
       "membaca keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info lomba",

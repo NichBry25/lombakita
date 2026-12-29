@@ -3,7 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/connected-apps/connected-app-grant-service");
 
 import { createHash, timingSafeEqual } from "node:crypto";
-import { and, eq, gt, isNull, lt, ne, or, sql } from "drizzle-orm";
+import { and, arrayContained, eq, gt, isNull, lt, ne, not, or, sql } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { hashVerificationToken, issueVerificationToken } from "@/server/auth/password";
 import type { ConnectedAppClient } from "@/server/connected-apps/connected-app-clients";
@@ -161,6 +161,25 @@ const endGrant = async (
   return ended.length === 1;
 };
 
+// A permission that the person unticked must not live on in an older connection of the same app.
+const endOlderWiderGrants = async (
+  tx: Transaction,
+  grant: { userId: string; clientId: string; scopes: ConnectedAppScope[]; createdAt: Date },
+): Promise<void> => {
+  await tx
+    .update(connectedAppGrants)
+    .set({ endedAt: new Date(), endedReason: "disconnected" })
+    .where(
+      and(
+        eq(connectedAppGrants.userId, grant.userId),
+        eq(connectedAppGrants.clientId, grant.clientId),
+        isNull(connectedAppGrants.endedAt),
+        lt(connectedAppGrants.createdAt, grant.createdAt),
+        not(arrayContained(connectedAppGrants.scopes, grant.scopes)),
+      ),
+    );
+};
+
 const logGrantEnded = (grantId: string, reason: ReuseEndReason): void => {
   logger.warn("connected_apps.grant_ended", { grantId, reason });
 };
@@ -243,6 +262,7 @@ export const exchangeConnectedAppCode = async (
     const isClaimed = await claimCode(tx, code.id);
     if (!isClaimed) return REFUSED;
 
+    await endOlderWiderGrants(tx, grant);
     const { accessToken, refreshToken } = await insertTokenPair(tx, grant.id, null);
     return { status: "issued", tokens: { accessToken, refreshToken, scopes: grant.scopes } };
   });

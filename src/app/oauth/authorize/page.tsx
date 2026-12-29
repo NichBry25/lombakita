@@ -2,23 +2,26 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
-import { Icon } from "@/components/ui";
+import { ButtonLink, Icon } from "@/components/ui";
 import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { CONNECTED_APP_WORDS } from "@/lib/language/words/connected-app-words";
+import { ORGANIZER_DASHBOARD_WORDS } from "@/lib/language/words/organizer-dashboard-words";
 import { assertAuthenticatedSession } from "@/server/auth/access-core";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import {
   type AuthorizeRequest,
+  type ConnectedAppScope,
   buildReturnAddress,
   logRefusedAuthorizeAddress,
   readAuthorizeRequest,
   searchParamsOf,
 } from "@/server/connected-apps/connected-app-authorize-request";
 import { isConnectableRole } from "@/server/connected-apps/connected-app-live-check";
+import { listShowableScopes } from "@/server/connected-apps/connected-app-scope-choice";
 import { readRequestLanguage } from "@/server/language/request-language";
-import { ConsentForm, SwitchAccountButton } from "./consent-form";
+import { ConsentForm, SwitchAccountButton, SwitchAccountLine } from "./consent-form";
 
 type AuthorizePageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -74,14 +77,66 @@ function StaffAccountNotice(props: { language: AppLanguage; consentPath: string 
   );
 }
 
+type ConsentLimitsProps = { language: AppLanguage; scopes: readonly ConnectedAppScope[] };
+
+function ConsentLimits({ language, scopes }: ConsentLimitsProps) {
+  const words = wordsIn(CONNECTED_APP_WORDS, language).consent;
+  const offersCompetitions = scopes.includes("competitions_view");
+  const limits = offersCompetitions
+    ? [...words.cannotDo, words.cannotChangeCompetitions]
+    : words.cannotDo;
+
+  return (
+    <>
+      <section className="stack-xs">
+        <h2 className="consent-list-heading">{words.cannotHeading}</h2>
+        <ul className="consent-list">
+          {limits.map((limit) => (
+            <li key={limit}>{limit}</li>
+          ))}
+        </ul>
+      </section>
+      <p className="consent-note">
+        {words.processedLine}{" "}
+        <Link href="/kebijakan-privasi" className="consent-link">
+          {words.privacyLink}
+        </Link>
+      </p>
+    </>
+  );
+}
+
+// An app that asks only for what an account without an institution cannot give.
+function NoInstitutionAnswer(props: {
+  language: AppLanguage;
+  consentPath: string;
+  declineAddress: string;
+}) {
+  const words = wordsIn(CONNECTED_APP_WORDS, props.language).consent;
+  const organizerWords = wordsIn(ORGANIZER_DASHBOARD_WORDS, props.language);
+
+  return (
+    <div className="stack-sm">
+      <p className="consent-note">{organizerWords.institutions.none}</p>
+      <div className="auth-form-actions" data-layout="together">
+        <ButtonLink href={props.declineAddress} variant="outline">
+          {words.declineButton}
+        </ButtonLink>
+      </div>
+      <SwitchAccountLine consentPath={props.consentPath} />
+    </div>
+  );
+}
+
 type ConsentScreenProps = {
   language: AppLanguage;
   request: AuthorizeRequest;
+  scopes: readonly ConnectedAppScope[];
   email: string;
   userId: string;
 };
 
-function ConsentScreen({ language, request, email, userId }: ConsentScreenProps) {
+function ConsentScreen({ language, request, scopes, email, userId }: ConsentScreenProps) {
   const words = wordsIn(CONNECTED_APP_WORDS, language);
   const declineAddress = buildReturnAddress(
     request.client,
@@ -101,36 +156,23 @@ function ConsentScreen({ language, request, email, userId }: ConsentScreenProps)
           </p>
         </header>
 
-        <section className="stack-xs">
-          <h2 className="consent-list-heading">{words.consent.canHeading}</h2>
-          <ul className="consent-list">
-            {request.scopes.map((scope) => (
-              <li key={scope}>{words.permissions[scope]}</li>
-            ))}
-          </ul>
-        </section>
-        <section className="stack-xs">
-          <h2 className="consent-list-heading">{words.consent.cannotHeading}</h2>
-          <ul className="consent-list">
-            {words.consent.cannotDo.map((limit) => (
-              <li key={limit}>{limit}</li>
-            ))}
-          </ul>
-        </section>
-
-        <p className="consent-note">
-          {words.consent.processedLine}{" "}
-          <Link href="/kebijakan-privasi" className="consent-link">
-            {words.consent.privacyLink}
-          </Link>
-        </p>
-
-        <ConsentForm
-          query={request.query}
-          consentPath={request.path}
-          declineAddress={declineAddress}
-          expectedUserId={userId}
-        />
+        {scopes.length === 0 ? (
+          <NoInstitutionAnswer
+            language={language}
+            consentPath={request.path}
+            declineAddress={declineAddress}
+          />
+        ) : (
+          <ConsentForm
+            query={request.query}
+            consentPath={request.path}
+            declineAddress={declineAddress}
+            expectedUserId={userId}
+            scopes={scopes}
+          >
+            <ConsentLimits language={language} scopes={scopes} />
+          </ConsentForm>
+        )}
       </div>
     </AuthPageFrame>
   );
@@ -160,7 +202,14 @@ export default async function AuthorizePage({ searchParams }: AuthorizePageProps
     return <StaffAccountNotice language={language} consentPath={request.path} />;
   }
 
+  const scopes = await listShowableScopes(userId, request.scopes);
   return (
-    <ConsentScreen language={language} request={request} email={email ?? ""} userId={userId} />
+    <ConsentScreen
+      language={language}
+      request={request}
+      scopes={scopes}
+      email={email ?? ""}
+      userId={userId}
+    />
   );
 }

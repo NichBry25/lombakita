@@ -183,7 +183,7 @@ const allowRequest = (userId: string): Request => {
   return new Request("http://localhost/api/v1/me/connected-apps", {
     method: "POST",
     headers: { "content-type": "application/json", "x-expected-user-id": userId },
-    body: JSON.stringify({ query: query.toString() }),
+    body: JSON.stringify({ query: query.toString(), scopes: ["repost_details"] }),
   });
 };
 
@@ -448,7 +448,7 @@ describeDb("who may call the tool that needs a person", () => {
 
       expect(response.status).toBe(401);
       expect(response.headers.get("www-authenticate")).toBe(
-        `Bearer scope="repost_details", resource_metadata="${metadataUrl()}"`,
+        `Bearer scope="repost_details competitions_view", resource_metadata="${metadataUrl()}"`,
       );
       expect(await response.text()).toBe("");
       expect(await tx.select().from(schema.connectedAppCalls)).toEqual(rowsBefore);
@@ -484,7 +484,7 @@ describeDb("who may call the tool that needs a person", () => {
       expect(disconnected).toBe(204);
       expect(response.status).toBe(401);
       expect(response.headers.get("www-authenticate")).toBe(
-        `Bearer error="invalid_token", scope="repost_details", ` +
+        `Bearer error="invalid_token", scope="repost_details competitions_view", ` +
           `resource_metadata="${metadataUrl()}"`,
       );
       expect(await response.text()).toBe("");
