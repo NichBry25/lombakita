@@ -1819,9 +1819,16 @@ const nextRaceSeedId = (): string => `${Date.now().toString(36)}${raceSeedCounte
 // Deletes every row any run of this file committed, matched by marker, so it also removes what a
 // crashed run left behind. Drafts and memberships go with their workspace, and host checks and
 // participant details with their account, by the foreign keys. The platform ops audit rows of a
-// staff decision go first, because that table restricts the deletion of an account it names.
+// staff decision go first, because that table restricts the deletion of an account it names, and
+// so do the fee consents and the fee rules of a paid draft for their accounts and workspaces.
 const sweepRaceRows = async (): Promise<void> => {
   if (!raceClient) return;
+  await raceClient`
+    delete from host_check_fee_consents
+    where consented_by_user_id in (select id from users where username like ${`${RACE_MARKER}_%`})`;
+  await raceClient`
+    delete from finance_fee_rules
+    where institution_id in (select id from institutions where slug like ${`${RACE_MARKER}-%`})`;
   await raceClient`
     delete from platform_ops_audit_logs
     where actor_user_id in (select id from users where username like ${`${RACE_MARKER}_%`})
@@ -1847,6 +1854,7 @@ const settle = <T>(work: Promise<T>): Promise<Settled<T>> =>
 const seedRaceDraft = async (): Promise<{
   hostId: string;
   institutionId: string;
+  institutionSlug: string;
   competitionId: string;
 }> => {
   const raceDb = raceDatabase();
@@ -1870,10 +1878,11 @@ const seedRaceDraft = async (): Promise<{
     occupation: "college_student",
     dateOfBirth: "2000-01-15",
   });
+  const institutionSlug = `${RACE_MARKER}-${id}`;
   const [institution] = await raceDb
     .insert(schema.institutions)
     .values({
-      slug: `${RACE_MARKER}-${id}`,
+      slug: institutionSlug,
       institutionType: "company",
       displayName: "Race Fixture",
       status: NEW_INSTITUTION_DEFAULT_STATUS,
@@ -1934,7 +1943,37 @@ const seedRaceDraft = async (): Promise<{
     },
     0,
   );
-  return { hostId: host!.id, institutionId: institution!.id, competitionId: competition!.id };
+  return {
+    hostId: host!.id,
+    institutionId: institution!.id,
+    institutionSlug,
+    competitionId: competition!.id,
+  };
+};
+
+// Runs a real title save to the end of its writes and holds its transaction open, with its row
+// lock on the competition, until commit is called.
+const holdTitleSaveOpen = async (authorId: string, competitionId: string, title: string) => {
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let markWritten!: (holderPid: number) => void;
+  const written = new Promise<number>((resolve) => (markWritten = resolve));
+  const saved = raceDatabase().transaction(async (tx) => {
+    const [holder] = await tx.execute(sql`select pg_backend_pid() as pid`);
+    await updateCompetitionDraft(authorId, competitionId, { title }, tx as unknown as Database);
+    markWritten(Number(holder!.pid));
+    await released;
+  });
+  const endedEarly = saved.then((): never => {
+    throw new Error("the title save ended before it was held");
+  });
+  const holderPid = await Promise.race([written, endedEarly]);
+  endedEarly.catch(() => undefined);
+  const commit = async (): Promise<void> => {
+    release();
+    await saved;
+  };
+  return { holderPid, commit };
 };
 
 // Planted directly and committed: a second untrusted staff member of the workspace, with
@@ -2128,6 +2167,52 @@ describe.skipIf(skipWithoutDatabase)(
       expect(hostCheckIds[1]).toBe(hostCheckIds[0]);
       expect(await countOpenHostChecksOf(hostId)).toBe(1);
     }, 60_000);
+
+    it("a save that holds the competition while a press for a check waits is seen", async () => {
+      await sweepRaceRows();
+      try {
+        const { hostId, institutionId, institutionSlug, competitionId } = await seedRaceDraft();
+        const raceDb = raceDatabase();
+        const feeRuleId = await plantPaidPublishGates(raceDb, institutionId);
+        const waves = await savePaidCabangWaves(raceDb, hostId, competitionId);
+        const seenLastEditedAt = await readCompetitionLastEditedAt(raceDb, competitionId);
+
+        const save = await holdTitleSaveOpen(hostId, competitionId, SECOND_TITLE);
+        const press = settle(
+          pressPublishThroughRoute(raceDb, hostId, institutionSlug, competitionId, {
+            ...paidPressBody(feeRuleId, waves),
+            seenLastEditedAt,
+          }),
+        );
+        try {
+          await waitUntilBlockedBy(save.holderPid, "the press for a check");
+        } finally {
+          await save.commit();
+          await press;
+        }
+        const pressed = await press;
+        if (!pressed.ok) throw pressed.error;
+
+        expect({
+          status: pressed.value.status,
+          code: pressed.value.body.error?.code,
+          openChecks: await openHostChecksOf(raceDb, hostId),
+          consentRows: await raceDb
+            .select()
+            .from(schema.hostCheckFeeConsents)
+            .where(eq(schema.hostCheckFeeConsents.competitionId, competitionId)),
+          competitionStatus: await competitionStatusOf(raceDb, competitionId),
+        }).toEqual({
+          status: 409,
+          code: "competition_changed_since_seen",
+          openChecks: [],
+          consentRows: [],
+          competitionStatus: "draft",
+        });
+      } finally {
+        await sweepRaceRows();
+      }
+    }, 30_000);
 
     it(`gives two members pressing at once on one draft one pending check and no failed press, ${PRESS_REPEATS} times`, async () => {
       for (let repeat = 0; repeat < PRESS_REPEATS; repeat++) {
