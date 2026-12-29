@@ -675,6 +675,42 @@ describe("a first load of step 5 that fails", () => {
     expect(again.getAttribute("aria-busy")).toBeNull();
   });
 
+  const SESSION_ENDED = "Sesi Anda sudah berakhir. Masuk kembali lalu coba lagi.";
+  const sessionEnded = () => jsonResponse(401, { error: { code: "unauthenticated" } });
+  const serverError = () => jsonResponse(500, {});
+
+  it.each([
+    {
+      order: "401, 500, cut off",
+      failures: [
+        { answer: sessionEnded, sentence: SESSION_ENDED },
+        { answer: serverError, sentence: LOAD_FAILED },
+        { answer: cutOff, sentence: LOAD_FAILED },
+      ],
+    },
+    {
+      order: "500, 401",
+      failures: [
+        { answer: serverError, sentence: LOAD_FAILED },
+        { answer: sessionEnded, sentence: SESSION_ENDED },
+      ],
+    },
+  ])("the page gives the reason of the newest failure", async ({ failures }) => {
+    const server = fakeServer();
+    server.loadAnswers.push(...failures.map((failure) => failure.answer));
+    render(pageOf(5, "id"));
+    const again = await screen.findByRole("button", { name: "Coba lagi" });
+    const shownReason = () =>
+      document.getElementById(again.getAttribute("aria-describedby") ?? "")?.textContent;
+
+    for (const [index, { sentence }] of failures.entries()) {
+      if (index > 0) fireEvent.click(again);
+      await waitFor(() => expect(countOf(server.requests, COMPETITION_GET)).toBe(index + 1));
+      await waitFor(() => expect(again.getAttribute("aria-busy")).toBeNull());
+      expect(shownReason()).toBe(sentence);
+    }
+  });
+
   it("a retry shows the card named in the address", async () => {
     const scrollIntoView = vi.spyOn(Element.prototype, "scrollIntoView");
     window.location.hash = "#kontak-peserta";

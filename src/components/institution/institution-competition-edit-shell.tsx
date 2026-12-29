@@ -868,8 +868,9 @@ export const InstitutionCompetitionEditShell = ({
   const [competitionIsRefused, setCompetitionIsRefused] = useState(false);
   // Set by the press on the page of a failed first load, which stays on screen while that load runs.
   const [hasPressedTryAgain, setHasPressedTryAgain] = useState(false);
-  // What the server answered a failed first load with, which that page puts into words.
-  const [firstLoadFailureCode, setFirstLoadFailureCode] = useState<string>();
+  // What the server answered the newest failed load with, which the page of a failed first load puts
+  // into words. None after a load that threw.
+  const [loadFailureCode, setLoadFailureCode] = useState<string>();
   const hasShownAddressedCard = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Publish shares the submit lock with Save but needs its own flag so the spinner lands on the
@@ -1236,7 +1237,7 @@ export const InstitutionCompetitionEditShell = ({
           setReadinessIsKnown(false);
           setLoadHasFailed(true);
           setCompetitionIsRefused(isRefused);
-          if (isFirstLoad) setFirstLoadFailureCode(code);
+          setLoadFailureCode(code);
           setIsLoading(false);
           return;
         }
@@ -1254,6 +1255,7 @@ export const InstitutionCompetitionEditShell = ({
       } catch (error) {
         if (isOlder()) return;
         setLoadHasFailed(true);
+        setLoadFailureCode(undefined);
         throw error;
       }
     },
@@ -1990,7 +1992,7 @@ export const InstitutionCompetitionEditShell = ({
     !competition && !competitionIsRefused && (!isLoading || hasPressedTryAgain);
   if (showsLoadFailurePage) {
     const failureText = errorMessageFor(
-      firstLoadFailureCode,
+      loadFailureCode,
       words.loadRefusals,
       words.loadFailed,
       language,
