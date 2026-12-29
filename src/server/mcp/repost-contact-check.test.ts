@@ -33,6 +33,8 @@ describe("a number in a form the shared filter lets through", () => {
     "＋65 9123 4567",
     `${inKeycaps("1")}081234567890`,
     `${inKeycaps("1")}0812-3456-7890`,
+    `${inKeycaps("1")}+65 9123 4567`,
+    `${inKeycaps("1")}＋65 9123 4567`,
   ])("is taken out of a description: %j", (number) => {
     const cleaned = withoutContactsKeepingLines(`Hubungi ${number} ya.`);
 
@@ -102,6 +104,12 @@ describe("the text beside a withheld number", () => {
     ["Telp 0062 21 5555 1234", "Telp"],
     ["Telp +62 21 5555 1234 (08.00-17.00 WIB)", "Telp (08.00-17.00 WIB)"],
     ["WA: +65 9123 4567", "WA"],
+    ["Telp +62 21 5555 1234, 5 Januari 2027", "Telp , 5 Januari 2027"],
+    ["Telp 0062 21 5555 1234, 5 Januari 2027", "Telp , 5 Januari 2027"],
+    ["Telp +62 274 512345 - 25.000 per tim", "Telp - 25.000 per tim"],
+    ["Telp +62 274 512345 (08.00-17.00 WIB)", "Telp (08.00-17.00 WIB)"],
+    ["Telp +62 21 555 1234 (08.00-17.00 WIB)", "Telp (08.00-17.00 WIB)"],
+    ["CP1+65 9123 4567", "CP1"],
   ])("stays when the number goes: %j", (description, expected) => {
     expect(withoutContactsKeepingLines(description)).toBe(expected);
   });
@@ -126,6 +134,8 @@ describe("the text beside a withheld number", () => {
     "Peserta 100+ (08.00-12.00 WIB)",
     "Usia 17+ 12/01/2027",
     "GMT (+7), 12/01/2027",
+    "Kode CP1+6591234 berlaku",
+    "Kelas X1+ 12/01/2027",
   ])("stays as it is when it holds no number: %j", (description) => {
     expect(withoutContactsKeepingLines(description)).toBe(description);
   });
