@@ -291,8 +291,8 @@ export function PrivacyInIndonesian() {
           </p>
           <p>
             Jika penyelenggara lomba yang Anda ikuti menghubungkan Claude, nama Anda atau nama dan
-            jumlah anggota tim Anda, waktu dan status pendaftaran, serta status karya dan berkas Anda
-            pada lomba itu dapat dibaca Claude dan dikirim ke Anthropic.
+            jumlah anggota tim Anda, waktu dan status pendaftaran, serta status karya dan berkas
+            Anda pada lomba itu dapat dibaca Claude dan dikirim ke Anthropic.
           </p>
         </section>
 
