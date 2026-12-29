@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/competition-part-edits");
 
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import {
   assertCompetitionAccess,
   assertCompetitionNotFrozenForOrganizer,
@@ -69,6 +69,23 @@ export const readPartEditedAt = async (
 ): Promise<string | null> => {
   const edit = await readPartEdit(db, key);
   return edit?.editedAt.toISOString() ?? null;
+};
+
+/**
+ * The latest edit of any part of a competition, null when no part has one. Read it before the
+ * content, never after it.
+ */
+export const readCompetitionLastEditedAt = async (
+  db: Database,
+  competitionId: string,
+): Promise<string | null> => {
+  const [latest] = await db
+    .select({ editedAt: competitionPartEdits.editedAt })
+    .from(competitionPartEdits)
+    .where(eq(competitionPartEdits.competitionId, competitionId))
+    .orderBy(desc(competitionPartEdits.editedAt))
+    .limit(1);
+  return latest?.editedAt.toISOString() ?? null;
 };
 
 // Undefined for an account that is deactivated or missing.

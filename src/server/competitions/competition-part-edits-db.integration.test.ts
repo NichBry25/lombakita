@@ -873,6 +873,70 @@ describe.skipIf(skipWithoutDatabase).each(PART_CASES)("the $part part", (partCas
   });
 });
 
+// ── The whole competition ────────────────────────────────────────────────────────────────────
+
+const lastEditedAtOf = (answer: Answer): string | null => answer.body.lastEditedAt as string | null;
+
+const readLastEditedAt = async (tx: Database, fixture: Fixture): Promise<string | null> => {
+  const answer = await readThrough(getMain, "")(tx, fixture.me, fixture);
+  return lastEditedAtOf(answer);
+};
+
+const partEditTimeOf = async (
+  tx: Database,
+  fixture: Fixture,
+  part: CompetitionPart,
+): Promise<string> => {
+  const [row] = await tx
+    .select({ editedAt: competitionPartEdits.editedAt })
+    .from(competitionPartEdits)
+    .where(
+      and(
+        eq(competitionPartEdits.competitionId, fixture.competitionId),
+        eq(competitionPartEdits.part, part),
+      ),
+    );
+  return row!.editedAt.toISOString();
+};
+
+const partCaseOf = (part: CompetitionPart): PartCase =>
+  PART_CASES.find((partCase) => partCase.part === part)!;
+
+describe.skipIf(skipWithoutDatabase)("the last change of the whole competition", () => {
+  it("is null for a competition nobody has edited", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedDraft(tx);
+
+      expect(await readLastEditedAt(tx, fixture)).toBeNull();
+    });
+  });
+
+  it("is the latest of its parts, the prizes of a cabang included", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedDraft(tx);
+      for (const part of ["main_fields", "contacts", "prizes"] as const) {
+        const saved = await partCaseOf(part).save(tx, fixture.me, fixture, "B", null);
+        expect(saved.status).toBe(200);
+
+        expect(await readLastEditedAt(tx, fixture)).toBe(await partEditTimeOf(tx, fixture, part));
+      }
+    });
+  });
+
+  it("takes nothing from another competition", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedDraft(tx);
+      const other = await seedDraft(tx);
+      await saveTitle(tx, fixture.me, fixture, "B", null);
+      const own = await readLastEditedAt(tx, fixture);
+      await saveTitle(tx, other.me, other, "B", null);
+
+      expect(await readLastEditedAt(tx, fixture)).toBe(own);
+      expect(await readLastEditedAt(tx, other)).not.toBe(own);
+    });
+  });
+});
+
 // ── The name ─────────────────────────────────────────────────────────────────────────────────
 
 describe.skipIf(skipWithoutDatabase)("the name in the question", () => {
