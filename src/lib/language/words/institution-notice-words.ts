@@ -155,7 +155,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
     hostCheckTurnedDown: {
       title: "Lomba Anda belum dapat tayang",
       body: ({ guidelineText, staffNote }) =>
-        `${PUBLISH_WORDS.id.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.id.staffNoteLead} ${staffNote} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
+        `${PUBLISH_WORDS.id.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.id.staffNoteLead} ${staffNote} Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.`,
     },
     requestRejected: {
       title: "Permohonan penyelenggara terverifikasi ditolak",
@@ -284,7 +284,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
     hostCheckTurnedDown: {
       title: "Your competition cannot go live yet",
       body: ({ guidelineText, staffNote }) =>
-        `${PUBLISH_WORDS.en.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.en.staffNoteLead} ${staffNote} Fix the draft, then press “Send for a check” again.`,
+        `${PUBLISH_WORDS.en.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.en.staffNoteLead} ${staffNote} Fix the draft, then send it again in the step “Review and publish”.`,
     },
     requestRejected: {
       title: "Verified organizer request rejected",

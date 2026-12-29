@@ -1005,7 +1005,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
       expect(await inboxOf(tx, host)).toEqual([
         {
           title: "Lomba Anda belum dapat tayang",
-          body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
+          body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.`,
         },
       ]);
       expect(mocks.sendRejectedEmail).toHaveBeenCalledWith({
@@ -1015,7 +1015,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         resubmissionAllowed: false,
         hostCheckTurnDown: {
           title: "Lomba Anda belum dapat tayang",
-          body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
+          body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.`,
         },
         language: "id",
       });
