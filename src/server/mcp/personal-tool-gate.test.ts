@@ -1,7 +1,7 @@
 // @vitest-environment node
 //
 // The gate of a tool that needs a person. The token read, the grant read and the live check are
-// replaced, because the database cannot hold a grant that lacks the only scope there is.
+// replaced, so that a test states only what a grant holds.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -108,6 +108,29 @@ describe("a call of a tool that needs a person", () => {
     expect(handled).not.toHaveBeenCalled();
     expect(recordConnectedAppUse).not.toHaveBeenCalled();
     expect(recordConnectedAppCall).not.toHaveBeenCalled();
+  });
+
+  it("names in the 403 what the grant holds and then what it lacks", async () => {
+    grantState.scopes = ["competitions_view"];
+
+    const response = await postCall(TOOL, ACCESS_TOKEN);
+
+    const metadata = absoluteSiteUrl("/.well-known/oauth-protected-resource/mcp");
+    expect(response.status).toBe(403);
+    expect(response.headers.get("www-authenticate")).toBe(
+      `Bearer error="insufficient_scope", scope="competitions_view repost_details", ` +
+        `resource_metadata="${metadata}"`,
+    );
+  });
+
+  it("asks a call with no token for every permission", async () => {
+    const response = await postCall(TOOL, null);
+
+    const metadata = absoluteSiteUrl("/.well-known/oauth-protected-resource/mcp");
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toBe(
+      `Bearer scope="repost_details competitions_view", resource_metadata="${metadata}"`,
+    );
   });
 
   it("hands the library the grant and the user, and never the access token", async () => {

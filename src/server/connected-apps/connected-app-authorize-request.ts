@@ -104,7 +104,8 @@ const hasRepeatedName = (params: URLSearchParams): boolean => {
 // Null for a scope that this site does not give.
 const readScopes = (scope: string | null): ConnectedAppScope[] | null => {
   const asked = new Set((scope ?? "").split(" ").filter(Boolean));
-  if (asked.size === 0) return ["repost_details"];
+  // Every permission, so that one consent can cover them all.
+  if (asked.size === 0) return [...connectedAppScopeEnum.enumValues];
   const known = connectedAppScopeEnum.enumValues.filter((value) => asked.has(value));
   return known.length === asked.size ? known : null;
 };

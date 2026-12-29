@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CompetitionPublishFormValues } from "@/lib/competitions/competition-publish-required-fields";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
-import { getCompetitionResumeStep } from "./competition-steps";
+import { getCompetitionPageHref, getCompetitionResumeStep } from "./competition-steps";
 
 const completeForm = (): CompetitionPublishFormValues => ({
   title: "Lomba Inovasi",
@@ -50,5 +50,19 @@ describe("getCompetitionResumeStep", () => {
   it("opens step 3 when only the end of the event is empty", () => {
     const values = { ...completeForm(), eventEndAt: "" };
     expect(getCompetitionResumeStep(values)).toBe(3);
+  });
+});
+
+describe("getCompetitionPageHref", () => {
+  it.each([
+    ["manage", undefined, "/institution/ruang%20a/competitions/lomba%3Fb"],
+    ["participants", undefined, "/institution/ruang%20a/competitions/lomba%3Fb/participants"],
+    [
+      "participants",
+      "c&d",
+      "/institution/ruang%20a/competitions/lomba%3Fb/participants?cabang=c%26d",
+    ],
+  ] as const)("gives the %s page with the cabang %s", (page, cabangId, address) => {
+    expect(getCompetitionPageHref("ruang a", "lomba?b", page, cabangId)).toBe(address);
   });
 });

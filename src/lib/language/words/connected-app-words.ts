@@ -10,12 +10,19 @@ type ConnectedAppWords = {
     canHeading: string;
     cannotHeading: string;
     cannotDo: readonly string[];
+    // Said only when the permission to see one's own competitions is shown.
+    cannotChangeCompetitions: string;
+    chooseOne: string;
     processedLine: string;
     privacyLink: string;
     confirmLine: string;
     refusedPress: string;
     allowButton: string;
     declineButton: string;
+    // Said in place of the decline button when there is no permission to give.
+    backToClaudeButton: string;
+    // Said in place of the form when this account can be offered none of the asked permissions.
+    noPermissionForAccount: string;
     notYourAccount: string;
     switchAccount: string;
   };
@@ -50,6 +57,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       canHeading: "Claude dapat:",
       cannotHeading: "Claude tidak dapat:",
       cannotDo: ["melihat password Anda", "mendaftar lomba atau membayar atas nama Anda"],
+      cannotChangeCompetitions: "menerbitkan, mengubah, atau membatalkan lomba Anda",
+      chooseOne: "Pilih paling sedikit satu izin.",
       processedLine:
         "Yang dibaca Claude diproses oleh Anthropic. Anda dapat memutuskan hubungan kapan saja di menu akun, Aplikasi terhubung.",
       privacyLink: "Kebijakan privasi",
@@ -57,12 +66,17 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       refusedPress: "Izin belum diberikan. Buka Claude dan tekan Connect lagi.",
       allowButton: "Izinkan",
       declineButton: "Tolak",
+      backToClaudeButton: "Kembali ke Claude",
+      noPermissionForAccount:
+        "Hanya pemilik atau staf aktif sebuah institusi yang dapat memberi izin ini.",
       notYourAccount: "Bukan akun Anda?",
       switchAccount: "Ganti akun",
     },
     permissions: {
       repost_details:
         "membaca keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info lomba",
+      competitions_view:
+        "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
     },
     refusedAddress: {
       heading: "Aplikasi ini tidak dapat dihubungkan",
@@ -96,6 +110,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       canHeading: "Claude can:",
       cannotHeading: "Claude cannot:",
       cannotDo: ["see your password", "register for a competition or pay for you"],
+      cannotChangeCompetitions: "publish, change or cancel your competitions",
+      chooseOne: "Choose at least one permission.",
       processedLine:
         "What Claude reads is processed by Anthropic. You can disconnect at any time in the account menu, under Connected apps.",
       privacyLink: "Privacy policy",
@@ -103,12 +119,17 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       refusedPress: "Access was not given. Open Claude and press Connect again.",
       allowButton: "Allow",
       declineButton: "Decline",
+      backToClaudeButton: "Back to Claude",
+      noPermissionForAccount:
+        "Only an active owner or staff member of an institution can give this permission.",
       notYourAccount: "Not your account?",
       switchAccount: "Switch account",
     },
     permissions: {
       repost_details:
         "read the description, how to register, the registration link and the organizer's contacts of reposted competitions",
+      competitions_view:
+        "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
     },
     refusedAddress: {
       heading: "This app cannot be connected",

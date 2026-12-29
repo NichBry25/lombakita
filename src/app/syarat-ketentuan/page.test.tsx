@@ -96,10 +96,10 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 2.10 and the effective date as published", () => {
+  it("states version 2.11 and the effective date as published", () => {
     const html = pageMarkup;
 
-    expect(html).toContain("<span>Versi 2.10</span>");
+    expect(html).toContain("<span>Versi 2.11</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
   });
 

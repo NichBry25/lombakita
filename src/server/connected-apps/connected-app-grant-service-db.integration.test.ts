@@ -218,7 +218,7 @@ const callSearch = (accessToken: string): Promise<Response> =>
   mcpPOST(searchCallRequest(`Bearer ${accessToken}`));
 
 const invalidTokenChallenge = (): string =>
-  'Bearer error="invalid_token", scope="repost_details", ' +
+  'Bearer error="invalid_token", scope="repost_details competitions_view", ' +
   `resource_metadata="${resolveSiteOrigin()}/.well-known/oauth-protected-resource/mcp"`;
 
 const expectInvalidToken = async (response: Response): Promise<void> => {
@@ -1154,6 +1154,89 @@ describe.skipIf(skipWithoutDatabase)("the limits of the token endpoint", () => {
       expect(checkFixedWindowLimit).not.toHaveBeenCalled();
       expect(redisCounts.size).toBe(0);
       expect(await grantOf(tx, userId)).toEqual(grantBefore);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("older grants at the exchange of a new one", () => {
+  const BOTH = ["repost_details", "competitions_view"] as const;
+  const OTHER_APP = { ...CLIENT, clientId: "https://other.example/client" };
+
+  // Every row of one rolled-back test is made at the same instant, so an age is written by hand.
+  const grantMadeAt = async (
+    tx: Database,
+    userId: string,
+    createdAt: Date,
+    overrides: Partial<AllowConnectedAppInput> = {},
+  ): Promise<string> => {
+    const code = await allowFor(userId, overrides);
+    const { grantId } = await codeRowOf(tx, code);
+    await tx
+      .update(schema.connectedAppGrants)
+      .set({ createdAt })
+      .where(eq(schema.connectedAppGrants.id, grantId));
+    return grantId;
+  };
+
+  const endedReasonsOf = async (tx: Database, grantIds: string[]) => {
+    const rows = await tx.select().from(schema.connectedAppGrants);
+    return grantIds.map((grantId) => rows.find((row) => row.id === grantId)!.endedReason);
+  };
+
+  it("ends only the older grants of the same person and app that hold more", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "older", "candidate");
+      const otherUserId = await seedUser(tx, "older_other", "candidate");
+      const before = ago(HOUR_MS);
+      const wider = await grantMadeAt(tx, userId, before, { scopes: BOTH });
+      const onlyOrganizer = await grantMadeAt(tx, userId, before, {
+        scopes: ["competitions_view"],
+      });
+      const equal = await grantMadeAt(tx, userId, before);
+      const otherApp = await grantMadeAt(tx, userId, before, { scopes: BOTH, client: OTHER_APP });
+      const otherPerson = await grantMadeAt(tx, otherUserId, before, { scopes: BOTH });
+      const newer = await grantMadeAt(tx, userId, new Date(Date.now() + HOUR_MS), {
+        scopes: BOTH,
+      });
+      const grantIds = [wider, onlyOrganizer, equal, otherApp, otherPerson, newer];
+      const code = await allowFor(userId);
+
+      expect(await endedReasonsOf(tx, grantIds)).toEqual([null, null, null, null, null, null]);
+      expect((await exchange(code)).status).toBe(200);
+
+      expect(await endedReasonsOf(tx, grantIds)).toEqual([
+        "disconnected",
+        "disconnected",
+        null,
+        null,
+        null,
+        null,
+      ]);
+    });
+  });
+
+  it("ends no older grant when the new one lacks none of its permissions", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "older_kept", "candidate");
+      const narrower = await grantMadeAt(tx, userId, ago(HOUR_MS));
+      const equal = await grantMadeAt(tx, userId, ago(HOUR_MS), { scopes: BOTH });
+      const code = await allowFor(userId, { scopes: BOTH });
+
+      expect((await exchange(code)).status).toBe(200);
+
+      expect(await endedReasonsOf(tx, [narrower, equal])).toEqual([null, null]);
+    });
+  });
+
+  it("ends no older grant for an exchange that is refused", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "older_refused", "candidate");
+      const wider = await grantMadeAt(tx, userId, ago(HOUR_MS), { scopes: BOTH });
+      const code = await allowFor(userId);
+
+      expectRefused(await exchange(code, { code_verifier: OTHER_VERIFIER }));
+
+      expect(await endedReasonsOf(tx, [wider])).toEqual([null]);
     });
   });
 });

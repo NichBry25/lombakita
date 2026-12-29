@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { LEGAL_DOCUMENT } from "@/config/company";
 import { legalVersionCoversPublicWinners, publicWinnerNameFor } from "./public-winner-rules";
 
 describe("legalVersionCoversPublicWinners", () => {
@@ -14,6 +15,13 @@ describe("legalVersionCoversPublicWinners", () => {
     for (const version of notCovered) {
       expect(legalVersionCoversPublicWinners(version), String(version)).toBe(false);
     }
+  });
+});
+
+describe("the version the legal pages carry", () => {
+  it("is 2.11, whose minor counts as a number, and it covers public winner names", () => {
+    expect(LEGAL_DOCUMENT.version).toBe("2.11");
+    expect(legalVersionCoversPublicWinners(LEGAL_DOCUMENT.version)).toBe(true);
   });
 });
 

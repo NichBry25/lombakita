@@ -26,7 +26,10 @@ import { CompetitionTopicTile } from "@/components/institution/competition-topic
 import { CompetitionImageSection } from "@/components/competitions/competition-image-section";
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { hasUnsavedFields } from "@/lib/ui/unsaved-fields";
-import { getCompetitionStepHref } from "@/components/institution/competition-steps";
+import {
+  CONTACT_SECTION_ID,
+  getCompetitionStepHref,
+} from "@/components/institution/competition-steps";
 import {
   colleagueNameOf,
   readColleagueChange,
@@ -102,14 +105,12 @@ type CreateDestination = "next-step" | "documents" | "contacts";
 
 const BASICS_SECTION_ID = "informasi-utama";
 const DOCUMENTS_SECTION_ID = "dokumen-kompetisi";
-const CONTACTS_SECTION_ID = "kontak-peserta";
-
 type CreateWords = (typeof ORGANIZER_COMPETITIONS_WORDS)["id"]["create"];
 
 const stepOneSectionsOf = (words: CreateWords, documentsHeading: string): EditSectionLink[] => [
   { id: BASICS_SECTION_ID, label: words.basicsHeading, isMissing: false },
   { id: DOCUMENTS_SECTION_ID, label: documentsHeading, isMissing: false },
-  { id: CONTACTS_SECTION_ID, label: words.contactsHeading, isMissing: false },
+  { id: CONTACT_SECTION_ID, label: words.contactsHeading, isMissing: false },
 ];
 
 const hrefOfDestination = (
@@ -123,7 +124,7 @@ const hrefOfDestination = (
   const stepOneHref = getCompetitionStepHref(institutionSlug, competitionSlug, 1);
   return destination === "documents"
     ? `${stepOneHref}&baca=1#${DOCUMENTS_SECTION_ID}`
-    : `${stepOneHref}#${CONTACTS_SECTION_ID}`;
+    : `${stepOneHref}#${CONTACT_SECTION_ID}`;
 };
 
 const COMPETITION_API_BASE_PATH = "/api/v1/competitions";
@@ -471,7 +472,7 @@ export const InstitutionCompetitionCreateShell = ({
 
           <section
             className="ui-page-section"
-            id={CONTACTS_SECTION_ID}
+            id={CONTACT_SECTION_ID}
             aria-labelledby="create-contacts-heading"
           >
             <div className="ui-page-section-heading">
