@@ -100,7 +100,9 @@ vi.mock("@/server/competitions/competition-publish-readiness", async (importOrig
     await importOriginal<typeof import("@/server/competitions/competition-publish-readiness")>();
   return {
     ...actual,
-    resolveCompetitionPublishReadiness: vi.fn(actual.resolveCompetitionPublishReadiness),
+    resolveCompetitionPublishReadinessWithFailures: vi.fn(
+      actual.resolveCompetitionPublishReadinessWithFailures,
+    ),
   };
 });
 
@@ -110,7 +112,7 @@ import { POST as mcpPOST } from "@/app/mcp/route";
 import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
-import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
+import { resolveCompetitionPublishReadinessWithFailures } from "@/server/competitions/competition-publish-readiness";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { listMyCompetitionsTool } from "@/server/mcp/list-my-competitions-tool";
 import { PUBLISH_NOTES } from "@/server/mcp/my-competition-answer";
@@ -823,10 +825,12 @@ describeDb("a competition that changes during its read", () => {
     const actual = await vi.importActual<
       typeof import("@/server/competitions/competition-publish-readiness")
     >("@/server/competitions/competition-publish-readiness");
-    vi.mocked(resolveCompetitionPublishReadiness).mockImplementationOnce(async (...args) => {
-      await change();
-      return actual.resolveCompetitionPublishReadiness(...args);
-    });
+    vi.mocked(resolveCompetitionPublishReadinessWithFailures).mockImplementationOnce(
+      async (...args) => {
+        await change();
+        return actual.resolveCompetitionPublishReadinessWithFailures(...args);
+      },
+    );
   };
 
   // Planted directly: the change has to fall between two reads of one call.
@@ -846,7 +850,7 @@ describeDb("a competition that changes during its read", () => {
 
       expect(answer.isError, answer.content[0].text).toBe(false);
       expect(answer.structuredContent.publishing).toBeNull();
-      expect(vi.mocked(resolveCompetitionPublishReadiness).mock.calls.length).toBe(1);
+      expect(vi.mocked(resolveCompetitionPublishReadinessWithFailures).mock.calls.length).toBe(1);
     });
   });
 
@@ -861,7 +865,7 @@ describeDb("a competition that changes during its read", () => {
 
       expect(errorOf(unknown)?.code).toBe("competition_not_found");
       expect(answer).toEqual(unknown);
-      expect(vi.mocked(resolveCompetitionPublishReadiness).mock.calls.length).toBe(1);
+      expect(vi.mocked(resolveCompetitionPublishReadinessWithFailures).mock.calls.length).toBe(1);
     });
   });
 });

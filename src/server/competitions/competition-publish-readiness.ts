@@ -76,8 +76,12 @@ export type CompetitionPublishReadiness = {
   // Present for a draft the caller may publish. Absent when the answer is forbidden or the
   // competition is not a draft.
   hostCheck?: HostCheckReadout;
-  // What competition_publish_validation_failed stands for. Present only with that blocker.
-  checklistFailures?: ChecklistFailure[];
+};
+
+export type CompetitionPublishReadinessWithFailures = {
+  readiness: CompetitionPublishReadiness;
+  // What competition_publish_validation_failed stands for. Empty without that blocker.
+  checklistFailures: ChecklistFailure[];
 };
 
 // The checklist names a cabang by its position in the list it was given.
@@ -120,17 +124,17 @@ const collectGate = async (
  * propagates as the 404 it is, because "you cannot publish this" is the wrong thing to say about a
  * row that is not there.
  */
-export const resolveCompetitionPublishReadiness = async (
+export const resolveCompetitionPublishReadinessWithFailures = async (
   actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
-): Promise<CompetitionPublishReadiness> => {
+): Promise<CompetitionPublishReadinessWithFailures> => {
   let access: CompetitionAccessResult;
   try {
     access = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   } catch (error) {
     if (error instanceof AccessError && error.code === "forbidden") {
-      return { canPublish: false, blockers: ["forbidden"] };
+      return { readiness: { canPublish: false, blockers: ["forbidden"] }, checklistFailures: [] };
     }
     throw error;
   }
@@ -140,7 +144,7 @@ export const resolveCompetitionPublishReadiness = async (
   // A published competition has no publish control, so there is no refusal to explain. The publish
   // endpoint still refuses it with `competition_invalid_transition`; only this read stays silent.
   if (competition.status !== "draft") {
-    return { canPublish: false, blockers: [] };
+    return { readiness: { canPublish: false, blockers: [] }, checklistFailures: [] };
   }
 
   const blockers: CompetitionPublishBlockerCode[] = [];
@@ -187,7 +191,21 @@ export const resolveCompetitionPublishReadiness = async (
 
   const hostCheck = await readHostCheckStateForActor(actorUserId, competition, db);
   const readiness = { canPublish: blockers.length === 0, blockers, hostCheck };
-  if (checklist.passed) return readiness;
-  const checklistFailures = checklist.failures.map((failure) => withCabangId(failure, categories));
-  return { ...readiness, checklistFailures };
+  const failures = checklist.passed ? [] : checklist.failures;
+  const checklistFailures = failures.map((failure) => withCabangId(failure, categories));
+  return { readiness, checklistFailures };
+};
+
+/** The readiness answer of the pages, without what the checklist found. */
+export const resolveCompetitionPublishReadiness = async (
+  actorUserId: string,
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<CompetitionPublishReadiness> => {
+  const { readiness } = await resolveCompetitionPublishReadinessWithFailures(
+    actorUserId,
+    competitionId,
+    db,
+  );
+  return readiness;
 };

@@ -10,7 +10,7 @@ import {
 import { absoluteSiteUrl } from "@/config/site-url";
 import type { CabangDashboardCard } from "@/server/competitions/cabang-dashboard-service";
 import type { CompetitionRow } from "@/server/competitions/competition-access";
-import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
+import type { CompetitionPublishReadinessWithFailures } from "@/server/competitions/competition-publish-readiness";
 import type { StoredHostedCategory } from "@/server/competitions/hosted-cabang-store";
 import type { ManagedCompetitionRow } from "@/server/competitions/managed-competition-list";
 import type { CompetitionTopic } from "@/server/db/schema";
@@ -68,12 +68,15 @@ const publishNoteOf = (state: HostCheckStateName, blockerCount: number): string 
 };
 
 /** The publishing answer of a draft. Of the staff check only the state is taken. */
-export const toPublishingAnswer = (readiness: CompetitionPublishReadiness) => {
+export const toPublishingAnswer = ({
+  readiness,
+  checklistFailures,
+}: CompetitionPublishReadinessWithFailures) => {
   const staffCheckState = readiness.hostCheck!.state;
   return {
     canPublish: readiness.canPublish,
     blockers: readiness.blockers,
-    missing: readiness.checklistFailures ?? [],
+    missing: checklistFailures,
     staffCheckState,
     publishNote: publishNoteOf(staffCheckState, readiness.blockers.length),
   };
@@ -140,11 +143,11 @@ export type ManagedCompetitionReading = {
   categories: StoredHostedCategory[];
   cards: CabangDashboardCard[];
   // Null for a competition that is not a draft.
-  readiness: CompetitionPublishReadiness | null;
+  publishRead: CompetitionPublishReadinessWithFailures | null;
 };
 
 export const toManagedCompetitionAnswer = (reading: ManagedCompetitionReading) => {
-  const { competition, categories, cards, readiness } = reading;
+  const { competition, categories, cards, publishRead } = reading;
   const cardById = new Map(cards.map((card) => [card.id, card]));
   const cabangIds = categories.map((cabang) => cabang.id);
 
@@ -165,7 +168,7 @@ export const toManagedCompetitionAnswer = (reading: ManagedCompetitionReading) =
     resultAnnouncementAt: competition.resultAnnouncementAt,
     cabang: categories.map((cabang) => toCabangAnswer(cabang, cardById.get(cabang.id)!)),
     // Readiness has no staff check when the competition stopped being a draft before it was read.
-    publishing: readiness?.hostCheck ? toPublishingAnswer(readiness) : null,
+    publishing: publishRead?.readiness.hostCheck ? toPublishingAnswer(publishRead) : null,
     links: toLinks(reading.institutionSlug, competition, cabangIds),
   };
 };

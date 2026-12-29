@@ -1,14 +1,20 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
+import type {
+  CompetitionPublishReadiness,
+  CompetitionPublishReadinessWithFailures,
+} from "@/server/competitions/competition-publish-readiness";
 import type { HostCheckReadout } from "@/server/host-trust/host-check-service";
 import { toPublishingAnswer } from "@/server/mcp/my-competition-answer";
 
 const readinessOf = (
   hostCheck: HostCheckReadout,
   blockers: CompetitionPublishReadiness["blockers"] = [],
-): CompetitionPublishReadiness => ({ canPublish: blockers.length === 0, blockers, hostCheck });
+): CompetitionPublishReadinessWithFailures => ({
+  readiness: { canPublish: blockers.length === 0, blockers, hostCheck },
+  checklistFailures: [],
+});
 
 const PENDING = "Lombakita staff are checking this competition.";
 const BLOCKED = "Publishing is refused until blockers is empty.";

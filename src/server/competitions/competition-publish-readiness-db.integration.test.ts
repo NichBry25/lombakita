@@ -38,6 +38,7 @@ import { NEW_INSTITUTION_DEFAULT_STATUS } from "@/server/institution-workspace/i
 import {
   COMPETITION_PUBLISH_BLOCKER_CODES,
   resolveCompetitionPublishReadiness,
+  resolveCompetitionPublishReadinessWithFailures,
   type CompetitionPublishBlockerCode,
 } from "@/server/competitions/competition-publish-readiness";
 
@@ -490,6 +491,13 @@ const seedFixture = async (tx: Tx, options: SeedOptions = {}): Promise<Fixture> 
 const readinessFor = (actorUserId: string, competitionId: string, tx: Tx) =>
   resolveCompetitionPublishReadiness(actorUserId, competitionId, tx as unknown as Database);
 
+const readWithFailures = (actorUserId: string, competitionId: string, tx: Tx) =>
+  resolveCompetitionPublishReadinessWithFailures(
+    actorUserId,
+    competitionId,
+    tx as unknown as Database,
+  );
+
 type PublishResponseBody = {
   error?: { code?: string; details?: { failures?: { field: string; message: string }[] } };
   competition?: { status?: string };
@@ -653,6 +661,20 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
     });
   });
 
+  it("gives the pages the same keys whether the checklist passes or not", async () => {
+    await inRollback(async (tx) => {
+      const complete = await seedFixture(tx);
+      const fixture = await seedFixture(tx, { validChecklist: false });
+
+      const readiness = await readinessFor(fixture.actorUserId, fixture.competitionId, tx);
+      const passed = await readinessFor(complete.actorUserId, complete.competitionId, tx);
+
+      expect(readiness.blockers).toContain("competition_publish_validation_failed");
+      expect(Object.keys(readiness).sort()).toEqual(["blockers", "canPublish", "hostCheck"]);
+      expect(Object.keys(passed).sort()).toEqual(["blockers", "canPublish", "hostCheck"]);
+    });
+  });
+
   it("gives the failures of the checklist, each cabang one with the id of its cabang", async () => {
     await inRollback(async (tx) => {
       const complete = await seedFixture(tx);
@@ -662,17 +684,20 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
         .from(schema.competitionCategories)
         .where(eq(schema.competitionCategories.competitionId, fixture.competitionId));
 
-      const readiness = await readinessFor(fixture.actorUserId, fixture.competitionId, tx);
-      const passed = await readinessFor(complete.actorUserId, complete.competitionId, tx);
+      const read = await readWithFailures(fixture.actorUserId, fixture.competitionId, tx);
+      const passed = await readWithFailures(complete.actorUserId, complete.competitionId, tx);
 
-      expect(passed).not.toHaveProperty("checklistFailures");
-      expect(readiness.checklistFailures).toContainEqual({
+      expect(passed.checklistFailures).toEqual([]);
+      expect(read.readiness).toEqual(
+        await readinessFor(fixture.actorUserId, fixture.competitionId, tx),
+      );
+      expect(read.checklistFailures).toContainEqual({
         field: "categories.0.topics",
         code: "missing",
         message: "categories.0.topics is required to publish",
         cabangId: cabang!.id,
       });
-      expect(readiness.checklistFailures).toContainEqual({
+      expect(read.checklistFailures).toContainEqual({
         field: "registrationEndAt",
         code: "missing",
         message: "registrationEndAt is required to publish",

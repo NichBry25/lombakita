@@ -6,8 +6,8 @@ import { z } from "zod";
 import { listCabangDashboardCards } from "@/server/competitions/cabang-dashboard-service";
 import {
   COMPETITION_PUBLISH_BLOCKER_CODES,
-  type CompetitionPublishReadiness,
-  resolveCompetitionPublishReadiness,
+  type CompetitionPublishReadinessWithFailures,
+  resolveCompetitionPublishReadinessWithFailures,
 } from "@/server/competitions/competition-publish-readiness";
 import { selectTopicsByCompetition } from "@/server/competitions/competition-topics-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
@@ -116,7 +116,7 @@ const outputSchema = z.strictObject({
 
 type ReadInput = z.infer<typeof inputSchema>;
 
-type DraftReadiness = { error: ToolError } | { readiness: CompetitionPublishReadiness };
+type DraftReadiness = { error: ToolError } | { read: CompetitionPublishReadinessWithFailures };
 
 // The competition can be deleted, or the role lost, after the access check of the run.
 const readDraftReadiness = async (
@@ -124,11 +124,11 @@ const readDraftReadiness = async (
   competitionId: string,
 ): Promise<DraftReadiness> => {
   try {
-    const readiness = await resolveCompetitionPublishReadiness(userId, competitionId);
-    if (readiness.blockers.includes("forbidden")) {
+    const read = await resolveCompetitionPublishReadinessWithFailures(userId, competitionId);
+    if (read.readiness.blockers.includes("forbidden")) {
       return { error: managedCompetitionNotFoundError() };
     }
-    return { readiness };
+    return { read };
   } catch (error) {
     if (isNoAccessRefusal(error)) return { error: managedCompetitionNotFoundError() };
     throw error;
@@ -169,7 +169,7 @@ export const readMyCompetitionTool: McpTool<ReadInput> = {
       topics,
       categories,
       cards,
-      readiness: draft?.readiness ?? null,
+      publishRead: draft?.read ?? null,
     });
     return { answer };
   },
