@@ -546,6 +546,7 @@ const summaryReadsOf = (
   return readsOfThisLoad.length === followingReads.length ? "shown" : "running";
 };
 
+const LOAD_FAILURE_ID = "competition-load-failure";
 const READ_FAILURE_ID = "publish-reads-failure";
 
 // What stands above the summary of step 5 while nothing can be published from it.
@@ -834,7 +835,7 @@ export const InstitutionCompetitionEditShell = ({
   const publishWords = useWords(PUBLISH_WORDS);
   const consentRequiredReason = useWords(SERVICE_FEE_WORDS).publish.consentRequired;
   const uiWords = useWords(UI_WORDS);
-  const { retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
+  const { heading: unexpectedHeading, retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
   const sectionLoadingLine = useWords(COMPETITION_SECTION_WORDS).loading;
   // The reads of the competition take their sentences from here and not from their dependencies,
   // so a change of language reads nothing again and keeps what is typed.
@@ -854,6 +855,8 @@ export const InstitutionCompetitionEditShell = ({
   // Holding the last known value would disable the control on a reason nobody was shown.
   const [readinessIsKnown, setReadinessIsKnown] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
+  // True when the server answered the last load that this account has no such competition to read.
+  const [competitionIsRefused, setCompetitionIsRefused] = useState(false);
   const hasShownAddressedCard = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Publish shares the submit lock with Save but needs its own flag so the spinner lands on the
@@ -1182,6 +1185,7 @@ export const InstitutionCompetitionEditShell = ({
       setIsLoading(true);
       setShownLoad(null);
       setLoadHasFailed(false);
+      setCompetitionIsRefused(false);
       // A read in place that this load drops would otherwise stay "reading".
       setMainRead("idle");
       if (waitBeforeRead) {
@@ -1211,6 +1215,7 @@ export const InstitutionCompetitionEditShell = ({
           // The read failed, so the readiness on screen is no longer an answer to anything.
           setReadinessIsKnown(false);
           setLoadHasFailed(true);
+          setCompetitionIsRefused(code === "competition_not_found" || code === "forbidden");
           setIsLoading(false);
           return;
         }
@@ -1271,10 +1276,10 @@ export const InstitutionCompetitionEditShell = ({
 
   useEffect(() => {
     const id = window.setTimeout(() => {
-      void load();
+      void load().catch(endThrownReload);
     }, 0);
     return () => window.clearTimeout(id);
-  }, [load]);
+  }, [load, endThrownReload]);
 
   // A contact waiting on step 5 does not count as unsaved here, because Terbitkan saves it.
   useEffect(() => {
@@ -1615,7 +1620,7 @@ export const InstitutionCompetitionEditShell = ({
   const showReaderSave = () => {
     if (!questions.hasRestingPart) {
       setReaderSaveCount((count) => count + 1);
-      void load();
+      void load().catch(endThrownReload);
       return;
     }
     if (!questions.isResting("contact")) setReaderSaveCount((count) => count + 1);
@@ -1872,7 +1877,7 @@ export const InstitutionCompetitionEditShell = ({
 
   const onPublish = async () => {
     const pressed = await publishCompetition();
-    if (pressed) void load();
+    if (pressed) void load().catch(endThrownReload);
   };
 
   // No reload after a press that goes through: the user is leaving the editor. A refused publish
@@ -1955,6 +1960,31 @@ export const InstitutionCompetitionEditShell = ({
           <Skeleton variant="title" />
           <Skeleton variant="media" />
           <Skeleton variant="media" />
+        </div>
+      </main>
+    );
+  }
+
+  if (!competition && !competitionIsRefused) {
+    return (
+      <main className="page-shell app-page competition-form-page">
+        <div className="stack-md">
+          <h1>{unexpectedHeading}</h1>
+          <Feedback
+            tone="error"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                aria-describedby={LOAD_FAILURE_ID}
+                onClick={() => void load().catch(endThrownReload)}
+              >
+                {retryButton}
+              </Button>
+            }
+          >
+            <p id={LOAD_FAILURE_ID}>{words.loadFailed}</p>
+          </Feedback>
         </div>
       </main>
     );

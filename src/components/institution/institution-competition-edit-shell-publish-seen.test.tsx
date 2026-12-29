@@ -105,6 +105,7 @@ const fakeServer = () => {
   const publishBodies: unknown[] = [];
   const publishAnswers: Array<() => Response> = [];
   const patchAnswers: Array<() => Response> = [];
+  const loadAnswers: Array<() => Response> = [];
   const failing = new Set<Route>();
   const holds = new Map<Route, Promise<void>>();
   let changeCount = 0;
@@ -171,16 +172,18 @@ const fakeServer = () => {
       change(JSON.parse(String(init?.body)) as Record<string, unknown>);
       return jsonResponse(200, { competition: stored.competition });
     }
-    const response = answerOf(route);
+    const planned = route === COMPETITION_GET ? loadAnswers.shift() : undefined;
+    const response = planned?.() ?? answerOf(route);
     await held;
     return response;
   };
 
   vi.stubGlobal("fetch", vi.fn(answer));
-  return { stored, requests, publishBodies, publishAnswers, patchAnswers, failing, change, hold };
+  const answers = { publishAnswers, patchAnswers, loadAnswers };
+  return { stored, requests, publishBodies, ...answers, failing, change, hold };
 };
 
-const pageOf = (step: CompetitionStep | undefined, language: AppLanguage) => (
+const pageOf = (step: CompetitionStep, language: AppLanguage) => (
   <LanguageProvider language={language}>
     <UIPrimitivesProvider>
       <PageTransitionProvider>
@@ -197,7 +200,7 @@ const pageOf = (step: CompetitionStep | undefined, language: AppLanguage) => (
 );
 
 // The router is a mock, so a step change is the page drawn again with the next step.
-const open = async (step: CompetitionStep | undefined, language: AppLanguage = "id") => {
+const open = async (step: CompetitionStep, language: AppLanguage = "id") => {
   const view = render(pageOf(step, language));
   await waitFor(() => expect(document.querySelector("h1")).not.toBeNull());
   return (nextStep: CompetitionStep) => view.rerender(pageOf(nextStep, language));
@@ -317,8 +320,6 @@ describe("the time a press sends", () => {
     });
   });
 
-  // The page without a step is the one that reads the main fields again in place and still
-  // publishes without a load.
   it("sends the time of the load and not of the read after a save", async () => {
     const server = fakeServer();
     server.change({});
@@ -330,20 +331,23 @@ describe("the time a press sends", () => {
         },
       }),
     );
-    await open(undefined);
+    const goTo = await open(1);
 
-    typeTitle("Lomba Contoh Baru");
-    fireEvent.click(button("Simpan"));
+    fireEvent.blur(typeTitle("Lomba Contoh Baru"));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Simpan versi saya" }));
     await waitFor(() => expect(countOf(server.requests, COMPETITION_GET)).toBe(2));
     expect(server.stored.lastEditedAt).toBe(editedAt(2));
+    // Saved by someone else after the read that followed the save.
+    server.change({ title: "Judul terbaru" });
+    goTo(5);
     await press();
 
+    expect(summaryValue("Judul")).toBe("Judul terbaru");
     await waitFor(() => expect(server.publishBodies).toHaveLength(1));
     expect(server.publishBodies[0]).toEqual({
       feeDisclosureAcknowledged: false,
-      seenLastEditedAt: editedAt(1),
+      seenLastEditedAt: editedAt(3),
     });
   });
 });
@@ -480,6 +484,31 @@ describe("the load of step 5", () => {
     });
   });
 
+  it("keeps the newer of two loads", async () => {
+    const server = fakeServer();
+    const goTo = await open(4);
+    const releaseFirstLoad = server.hold(COMPETITION_GET);
+    goTo(5);
+    await waitFor(() => expect(countOf(server.requests, COMPETITION_GET)).toBe(2));
+
+    // Only the first load stays held: the second is answered with what is stored now.
+    server.change({ title: "Judul terbaru" });
+    const releaseLater = server.hold(COMPETITION_GET);
+    await releaseLater();
+    goTo(4);
+    goTo(5);
+    await whenOpen();
+    await releaseFirstLoad();
+    await press();
+
+    expect(summaryValue("Judul")).toBe("Judul terbaru");
+    await waitFor(() => expect(server.publishBodies).toHaveLength(1));
+    expect(server.publishBodies[0]).toEqual({
+      feeDisclosureAcknowledged: false,
+      seenLastEditedAt: editedAt(1),
+    });
+  });
+
   it.each([
     {
       language: "id",
@@ -523,4 +552,52 @@ describe("the load of step 5", () => {
       });
     },
   );
+});
+
+describe("a first load of step 5 that fails", () => {
+  const expectRetryPageThatLoadsAgain = async (mend: () => void) => {
+    const again = await screen.findByRole("button", { name: "Coba lagi" });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Terjadi kesalahan");
+    const sentence = document.getElementById(again.getAttribute("aria-describedby") ?? "");
+    expect(sentence?.textContent).toBe(
+      "Data lomba gagal dimuat. Muat ulang halaman lalu coba lagi.",
+    );
+    expect(sentence?.closest(".feedback")?.getAttribute("data-tone")).toBe("error");
+    expect(screen.queryByText("Lomba tidak ditemukan")).toBeNull();
+
+    mend();
+    fireEvent.click(again);
+
+    await whenOpen();
+    expect(summaryValue("Judul")).toBe("Lomba Contoh 2026");
+  };
+
+  it("a first load that is cut off can be tried again", async () => {
+    const server = fakeServer();
+    server.loadAnswers.push(() => {
+      throw new TypeError("Failed to fetch");
+    });
+    render(pageOf(5, "id"));
+
+    await expectRetryPageThatLoadsAgain(() => undefined);
+  });
+
+  it("a first load that answers 500 can be tried again", async () => {
+    const server = fakeServer();
+    server.failing.add(COMPETITION_GET);
+    render(pageOf(5, "id"));
+
+    await expectRetryPageThatLoadsAgain(() => server.failing.clear());
+  });
+
+  it("a lomba that does not exist stays not found", async () => {
+    const server = fakeServer();
+    server.loadAnswers.push(() => jsonResponse(404, { error: { code: "competition_not_found" } }));
+    render(pageOf(5, "id"));
+
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Lomba tidak ditemukan" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+  });
 });

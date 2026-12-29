@@ -458,6 +458,19 @@ describe("the page that edits a draft in English", () => {
     expect(screen.getByRole("link", { name: "Back to the list" })).toBeTruthy();
   });
 
+  it("offers to load a competition again after a load that failed", async () => {
+    stubServer({ load: () => jsonResponse(500, {}) });
+    render(pageOf({ step: 5 }));
+
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Something went wrong");
+    const sentence = document.getElementById(again.getAttribute("aria-describedby") ?? "");
+    expect(sentence?.textContent).toBe(
+      "Could not load the competition details. Reload the page, then try again.",
+    );
+    expect(screen.queryByText("Competition not found")).toBeNull();
+  });
+
   it("says on the whole page that everything is saved and ready", async () => {
     await open();
 
@@ -1001,7 +1014,7 @@ describe("every refusal in both languages", () => {
       stubServer({ load: () => refusal(code) });
       render(pageOf({ language }));
 
-      expect(await screen.findByText(sentence)).toBeTruthy();
+      expect(await screen.findByText(sentence, { selector: ".toast-message" })).toBeTruthy();
       cleanup();
     }
   });
