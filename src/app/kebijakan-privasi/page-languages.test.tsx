@@ -131,13 +131,14 @@ describe("the privacy policy in English", () => {
     );
   });
 
-  it("says how long the browser keeps the chosen language and what else it keeps", () => {
+  it("says how long the language cookie stays, when it is set and what else the browser keeps", () => {
     expect(english).toContain(
       "Besides the session cookie described in section 7, we use cookies that secure the " +
-        "sign-in process and a cookie that remembers your language choice for one year after " +
-        "your last visit. If you " +
-        "choose a language while you are signed in, your browser also keeps that choice together " +
-        "with the code of your account until the choice is saved on the account.</p>",
+        "sign-in process and a cookie that remembers your language for up to one year after " +
+        "your last visit. The language cookie is set when you choose a language, when you " +
+        "sign in or when you first open an English page. If you choose a language while you " +
+        "are signed in, your browser also keeps that choice together with your account " +
+        "identifier until the choice is saved on the account or you sign out.</p>",
     );
   });
 

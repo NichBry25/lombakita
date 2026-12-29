@@ -92,13 +92,17 @@ describe("PrivacyPage", () => {
     );
   });
 
-  it("says how long the browser keeps the chosen language and what else it keeps", () => {
+  it("says how long the language cookie stays, when it is set and what else the browser keeps", () => {
     const html = renderPage();
 
     expect(html).toContain(
-      "cookie yang mengingat pilihan bahasa Anda selama satu tahun sejak kunjungan terakhir " +
-        "Anda. Bila Anda memilih bahasa saat sudah masuk, peramban juga menyimpan pilihan itu " +
-        "bersama kode akun Anda sampai pilihan tersebut tercatat di akun.</p>",
+      "Selain cookie sesi yang dijelaskan pada bagian 7, kami memakai cookie yang mengamankan " +
+        "proses masuk dan cookie yang mengingat bahasa Anda paling lama satu tahun sejak " +
+        "kunjungan terakhir Anda. Cookie bahasa itu dipasang saat Anda memilih bahasa, saat " +
+        "Anda masuk atau saat Anda pertama kali membuka halaman berbahasa Inggris. Bila Anda " +
+        "memilih bahasa saat sudah masuk, peramban Anda juga menyimpan pilihan itu bersama " +
+        "pengenal akun Anda sampai pilihan tersebut tercatat di akun atau Anda keluar dari " +
+        "akun.</p>",
     );
   });
 
@@ -541,7 +545,7 @@ describe("PrivacyPage", () => {
     it("names the session cookie, the sign-in cookies and the language cookie", () => {
       expect(renderPage()).toContain(
         "Selain cookie sesi yang dijelaskan pada bagian 7, kami memakai cookie yang mengamankan " +
-          "proses masuk dan cookie yang mengingat pilihan bahasa Anda selama satu tahun sejak " +
+          "proses masuk dan cookie yang mengingat bahasa Anda paling lama satu tahun sejak " +
           "kunjungan terakhir Anda.",
       );
     });

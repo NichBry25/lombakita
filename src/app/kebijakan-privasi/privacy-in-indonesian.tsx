@@ -329,9 +329,11 @@ export function PrivacyInIndonesian() {
             Tidak ada. Lombakita tidak memuat skrip analitik atau pelacak pihak ketiga di halaman
             publiknya, dan tidak memasang cookie untuk keperluan iklan atau profil perilaku. Selain
             cookie sesi yang dijelaskan pada bagian 7, kami memakai cookie yang mengamankan proses
-            masuk dan cookie yang mengingat pilihan bahasa Anda selama satu tahun sejak kunjungan
-            terakhir Anda. Bila Anda memilih bahasa saat sudah masuk, peramban juga menyimpan
-            pilihan itu bersama kode akun Anda sampai pilihan tersebut tercatat di akun.
+            masuk dan cookie yang mengingat bahasa Anda paling lama satu tahun sejak kunjungan
+            terakhir Anda. Cookie bahasa itu dipasang saat Anda memilih bahasa, saat Anda masuk atau
+            saat Anda pertama kali membuka halaman berbahasa Inggris. Bila Anda memilih bahasa saat
+            sudah masuk, peramban Anda juga menyimpan pilihan itu bersama pengenal akun Anda sampai
+            pilihan tersebut tercatat di akun atau Anda keluar dari akun.
           </p>
         </section>
 
