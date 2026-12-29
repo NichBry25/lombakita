@@ -322,6 +322,14 @@ describe("the guide in English", () => {
     expect(englishHtml).toContain('<a href="/en/kontak">Contact</a>');
   });
 
+  it("links the terms and the privacy policy at their English addresses", () => {
+    expect(englishHtml).toContain(
+      '<a href="/en/syarat-ketentuan#biaya-pendaftaran">Terms &amp; Conditions, sections 5 to 7</a>',
+    );
+    expect(englishHtml).toContain('<a href="/en/syarat-ketentuan">Terms &amp; Conditions</a>');
+    expect(englishHtml).toContain('<a href="/en/kebijakan-privasi">Privacy Policy</a>');
+  });
+
   it("links the support email as often as the Indonesian page does", () => {
     const mailtoLink = `<a href="mailto:${COMPANY.supportEmail}">${COMPANY.supportEmail}</a>`;
 
@@ -329,9 +337,12 @@ describe("the guide in English", () => {
   });
 
   it("has the elements, classes, ids and link targets of the Indonesian page", () => {
-    const withEnglishContact = html.replace('href="/kontak"', 'href="/en/kontak"');
+    const withEnglishPages = html.replace(
+      /href="(\/(?:kontak|syarat-ketentuan|kebijakan-privasi)[^"]*)"/g,
+      'href="/en$1"',
+    );
 
-    expect(openingTagsOf(englishHtml)).toEqual(openingTagsOf(withEnglishContact));
+    expect(openingTagsOf(englishHtml)).toEqual(openingTagsOf(withEnglishPages));
   });
 });
 

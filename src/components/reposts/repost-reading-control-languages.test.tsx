@@ -115,7 +115,7 @@ describe("AI Fill of a repost on an English page", () => {
     expect(dialog.getByRole("button", { name: "Cancel" })).toBeTruthy();
     expect(dialog.getByRole("button", { name: "Read post" })).toBeTruthy();
     const privacyLink = dialog.getByRole("link", { name: "Read the privacy policy" });
-    expect(privacyLink.getAttribute("href")).toBe("/kebijakan-privasi#info-lomba-pihak-lain");
+    expect(privacyLink.getAttribute("href")).toBe("/en/kebijakan-privasi#info-lomba-pihak-lain");
     expect(privacyLink.closest("p")?.textContent).toBe(
       "The caption, poster images, guidebook and website text are sent to Anthropic to be read. The caption and website text are not stored. Read the privacy policy",
     );

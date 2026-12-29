@@ -5,6 +5,7 @@ import { ShortDateWithTime } from "@/components/ui/local-date";
 import { loadDisputeLedgerState, loadDisputePaymentDetail } from "@/server/finance/dispute-view";
 import { formatCurrencyCode } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { wordsIn } from "@/lib/language/words";
 import { PAYMENT_DISPUTE_WORDS } from "@/lib/language/words/payment-dispute-words";
 import { formatFileSize } from "@/lib/text/format-file-size";
@@ -95,7 +96,7 @@ export default async function FinanceDisputePaymentDetailPage({ params }: Props)
           <div>
             <dt>{words.institutionLabel}</dt>
             <dd>
-              {detail.institutionName}
+              {shownStoredText(detail.institutionName, language)}
               <p className="record-meta">{detail.institutionSlug}</p>
             </dd>
           </div>

@@ -121,7 +121,7 @@ export const TEAM_NOTICE_WORDS: WordsByLanguage<TeamNoticeWords> = {
         `Registration for ${competitionTitle} closes within ${hoursLeft === 1 ? "1 hour" : `${hoursLeft} hours`}`,
       closeSentence: (closesAt) => `Registration closes on ${closesAt} WIB.`,
       pendingSentence: (inviteeNames) =>
-        `Invitations not accepted yet: ${inviteeNames.join(", ")}.`,
+        `Still waiting for an answer from: ${inviteeNames.join(", ")}.`,
       invitationsExpire: "Invitations not accepted by then can no longer be accepted.",
       membersStillNeeded: (missingMemberCount, minTeamSize) =>
         `Your team still needs ${missingMemberCount} more ${missingMemberCount === 1 ? "member" : "members"} to reach the minimum of ${englishMembers(minTeamSize)}.`,

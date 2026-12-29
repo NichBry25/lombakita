@@ -1,7 +1,8 @@
-// @vitest-environment node
+// @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { formatWib } from "@/lib/dates/date-format";
 
 const {
@@ -9,12 +10,14 @@ const {
   mockListSavedCompetitions,
   mockListSavedCompetitionNames,
   mockRedirect,
+  mockRouterPush,
   mockResolveInstitutionMediaUrl,
 } = vi.hoisted(() => ({
   mockRequireSelfServicePage: vi.fn(),
   mockListSavedCompetitions: vi.fn(),
   mockListSavedCompetitionNames: vi.fn(),
   mockRedirect: vi.fn(),
+  mockRouterPush: vi.fn(),
   mockResolveInstitutionMediaUrl: vi.fn(),
 }));
 
@@ -29,7 +32,7 @@ vi.mock("next/link", () => {
   };
 });
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: vi.fn() }),
+  useRouter: () => ({ push: mockRouterPush }),
   redirect: mockRedirect,
 }));
 vi.mock("@/server/auth/page-guard", () => ({
@@ -347,5 +350,74 @@ describe("the status choices of the saved list in each language", () => {
     );
 
     expect(html).toContain(`>${label}<`);
+  });
+});
+
+describe("a deleted institution among the organizers of the saved list", () => {
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  const showSearchField = async (language: "id" | "en"): Promise<HTMLInputElement> => {
+    const { SavedControls } =
+      await vi.importActual<typeof import("./saved-controls")>("./saved-controls");
+    render(
+      <LanguageProvider language={language}>
+        <SavedControls
+          filters={{ q: "Institusi dihapus", status: "", pageSize: 20, defaultPageSize: 20 }}
+          names={{ titles: [], organizers: ["Institusi dihapus"] }}
+          matchCount={1}
+        />
+      </LanguageProvider>,
+    );
+    const searchForm = screen.getByRole("search");
+    return within(searchForm).getByRole("combobox") as HTMLInputElement;
+  };
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("fills the search field by the shown name in %s", async (language, shownName) => {
+    const field = await showSearchField(language);
+
+    expect(field.value).toBe(shownName);
+  });
+
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)(
+    "is suggested by the shown name and searched by the stored one in %s",
+    async (language, shownName) => {
+      const field = await showSearchField(language);
+
+      fireEvent.change(field, { target: { value: shownName.slice(0, 6) } });
+      const option = screen.getByRole("option", { name: new RegExp(shownName) });
+      expect(option.querySelector(".search-suggest-label")?.textContent).toBe(shownName);
+      fireEvent.click(option);
+
+      expect(mockRouterPush).toHaveBeenCalledWith("/saved?q=Institusi+dihapus");
+    },
+  );
+
+  it.each(["id", "en"] as const)(
+    "searches the filled field by the stored name in %s",
+    async (language) => {
+      await showSearchField(language);
+
+      fireEvent.submit(screen.getByRole("search"));
+
+      expect(mockRouterPush).toHaveBeenCalledWith("/saved?q=Institusi+dihapus");
+    },
+  );
+
+  it.each(["id", "en"] as const)("searches any other text as typed in %s", async (language) => {
+    const field = await showSearchField(language);
+    fireEvent.change(field, { target: { value: "Lembaga Uji" } });
+
+    fireEvent.submit(screen.getByRole("search"));
+
+    expect(mockRouterPush).toHaveBeenCalledWith("/saved?q=Lembaga+Uji");
   });
 });

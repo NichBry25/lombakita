@@ -37,7 +37,13 @@ import {
 import { LocalDate } from "@/components/ui/local-date";
 import { CompetitionRemovalLog } from "@/components/admin/competition-removal-log";
 import { QueueCard } from "@/components/admin/queue-card";
+import {
+  StaffTextLanguageNote,
+  useStaffTextLanguageNoteId,
+} from "@/components/admin/staff-text-language-note";
+import { joinIds } from "@/components/reposts/repost-field-controls";
 import { getAppRoleLabel } from "@/lib/access/role-labels";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -113,6 +119,7 @@ async function readError(res: Response, fallback: string, language: AppLanguage)
 function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
   const { addToast } = useToast();
   const words = useWords(MODERATION_WORDS).notes;
+  const language = useLanguage();
   const languageRef = useLanguageRef();
   const [editing, setEditing] = useState(false);
   const [editText, setEditText] = useState(note.note);
@@ -168,7 +175,7 @@ function NoteRow({ note, onSaved }: { note: NoteItem; onSaved: () => void }) {
         <div className="moderation-note-content">
           <span>{note.note}</span>
           <span className="record-meta data-text">
-            — {note.createdByName ?? note.createdById} ·{" "}
+            — {shownStoredText(note.createdByName ?? note.createdById, language)} ·{" "}
             <LocalDate value={note.createdAt} format="numericDateTime" />
           </span>
           <IconButton
@@ -301,6 +308,7 @@ function HostTrustRemovalForm({
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
   const showsReasonError = hasTriedToSubmit && trimmedReason.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -321,13 +329,14 @@ function HostTrustRemovalForm({
           value={reason}
           maxLength={HOST_TRUST_REASON_MAX_LENGTH}
           rows={3}
-          aria-describedby="host-trust-removal-reason-help"
+          aria-describedby={joinIds("host-trust-removal-reason-help", languageNoteId)}
           error={showsReasonError ? refusals.reason_required : undefined}
           onChange={(event) => setReason(event.target.value)}
         />
         <p className="form-help" id="host-trust-removal-reason-help">
           {words.reasonHelp}
         </p>
+        <StaffTextLanguageNote id={languageNoteId} />
       </FormField>
     </form>
   );
@@ -678,8 +687,10 @@ function SuspensionReasonLine({
   reason: string | null;
 }) {
   const words = useWords(MODERATION_WORDS).suspension;
+  const language = useLanguage();
   if (!suspendedAt) return null;
-  return <p className="record-meta">{words.reasonLine(reason ?? words.noReason)}</p>;
+  const shownReason = reason === null ? words.noReason : shownStoredText(reason, language);
+  return <p className="record-meta">{words.reasonLine(shownReason)}</p>;
 }
 
 const isOpsAccount = (account: UserResult): boolean =>
@@ -1067,6 +1078,7 @@ function UserResultCard({
 }) {
   const { addToast } = useToast();
   const words = useWords(MODERATION_WORDS);
+  const language = useLanguage();
   const languageRef = useLanguageRef();
 
   const runAction = async (action: "suspend" | "unsuspend", reason: string) => {
@@ -1096,7 +1108,9 @@ function UserResultCard({
   return (
     <QueueCard
       as="section"
-      title={account.name ?? words.userSearch.noName}
+      title={
+        account.name === null ? words.userSearch.noName : shownStoredText(account.name, language)
+      }
       meta={<UserMeta account={account} />}
       headerAside={<SuspensionStatusPill suspendedAt={account.suspendedAt} place="header-aside" />}
       main={
@@ -1138,7 +1152,8 @@ function InstitutionResultCard({
 }) {
   const { addToast } = useToast();
   const words = useWords(MODERATION_WORDS);
-  const verificationLabel = verificationLabelOf(institution, useLanguage());
+  const language = useLanguage();
+  const verificationLabel = verificationLabelOf(institution, language);
   const languageRef = useLanguageRef();
 
   const runAction = async (action: "suspend" | "reinstate", reason: string) => {
@@ -1167,7 +1182,7 @@ function InstitutionResultCard({
   return (
     <QueueCard
       as="section"
-      title={institution.name}
+      title={shownStoredText(institution.name, language)}
       meta={
         <span className="moderation-meta">
           <span>{institution.slug}</span>
@@ -1215,11 +1230,12 @@ function InstitutionResultCard({
 
 function CompetitionResultCard({ competition }: { competition: CompetitionResult }) {
   const words = useWords(MODERATION_WORDS).competitionSearch;
+  const language = useLanguage();
   return (
     <QueueCard
       as="section"
       title={competition.title}
-      meta={competition.institutionName}
+      meta={shownStoredText(competition.institutionName, language)}
       main={
         <section className="moderation-column" aria-labelledby="competition-removal-heading">
           <h3 id="competition-removal-heading" className="moderation-column-heading">

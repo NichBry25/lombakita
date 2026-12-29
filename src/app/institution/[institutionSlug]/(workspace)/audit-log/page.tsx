@@ -23,6 +23,7 @@ import {
 } from "@/components/ui";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { LocalDate } from "@/components/ui/local-date";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
@@ -120,7 +121,10 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
   const eventOptions = choices.eventTypes
     .map((action) => ({ value: action, label: auditEventName(action, language) }))
     .sort((a, b) => a.label.localeCompare(b.label, language));
-  const actorOptions = choices.actors.map((row) => ({ value: row.id, label: row.name ?? row.id }));
+  const actorOptions = choices.actors.map((row) => ({
+    value: row.id,
+    label: shownStoredText(row.name ?? row.id, language),
+  }));
   const isFiltered = hasAuditLogFilters(filters);
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -129,7 +133,7 @@ export default async function AuditLogPage({ params, searchParams }: Props) {
     key: event.id,
     cells: {
       event: auditEventName(event.eventType, language),
-      actor: event.actorName,
+      actor: event.actorName === null ? null : shownStoredText(event.actorName, language),
       summary: event.isHiddenFromEntrant
         ? words.hiddenFromEntrant
         : auditEventSummary(event.eventType, event.metadata, event.participantRemoval, language),

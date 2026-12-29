@@ -166,3 +166,49 @@ describe("the public profile's tab and description in English", () => {
     expect(metadata).toStrictEqual({ title: "Page not found · Lombakita" });
   });
 });
+
+describe("the public profile of a deleted account", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const deletedProfile = () =>
+    buildPublicProfileResponse(
+      {
+        ...baseRow,
+        displayName: "Akun dihapus",
+        candidateVerifiedAt: null,
+        recruiterVerifiedAt: null,
+      },
+      emptyProfileCollections(),
+    );
+
+  const serveDeletedProfile = (language: "id" | "en") => {
+    vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
+    mockGetCurrentSession.mockResolvedValue(null);
+    mockIsUsernameOwnedBy.mockResolvedValue(false);
+    mockGetPublicProfile.mockResolvedValue(deletedProfile());
+  };
+
+  it.each([
+    ["id", "Akun dihapus · Lombakita"],
+    ["en", "Deleted account · Lombakita"],
+  ] as const)("is named in the tab in %s", async (language, title) => {
+    serveDeletedProfile(language);
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ username: "john_abc1" }),
+    });
+
+    expect(metadata.title).toBe(title);
+  });
+
+  it.each([
+    ["id", "Akun dihapus"],
+    ["en", "Deleted account"],
+  ] as const)("is named on the page in %s", async (language, shownName) => {
+    serveDeletedProfile(language);
+
+    const html = await renderPublicProfile();
+
+    expect(html).toContain(`>${shownName}</h1>`);
+  });
+});

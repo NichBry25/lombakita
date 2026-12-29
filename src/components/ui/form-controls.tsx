@@ -477,8 +477,12 @@ export function FormSelect({
   );
 }
 
-export function FormHelp({ children }: { children: ReactNode }) {
-  return <p className="form-help">{children}</p>;
+export function FormHelp({ id, children }: { id?: string; children: ReactNode }) {
+  return (
+    <p className="form-help" id={id}>
+      {children}
+    </p>
+  );
 }
 
 type FormErrorProps = {

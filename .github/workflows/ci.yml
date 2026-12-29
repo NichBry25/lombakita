@@ -17,9 +17,9 @@ jobs:
   checks:
     name: lint, typecheck, test
     runs-on: ubuntu-26.04
-    # The full test suite and the guard probes, which invoke vitest once per probe, together run
-    # close to 40 minutes on the runner.
-    timeout-minutes: 60
+    # The full test suite and the guard probes, which invoke vitest once per probe, together take
+    # 40 to 57 minutes on the runner.
+    timeout-minutes: 90
 
     # DEC-0142. Every database-backed suite in this repo is written so that deleting
     # its guard makes it FAIL — which was worth nothing, because none of them ever RAN here:
@@ -406,11 +406,15 @@ jobs:
       - name: UI state assertions
         run: node scripts/testing/ui-states.mjs
 
-      # `always()` on the two measuring audits, so ONE run reports everything it found rather than
+      # `always()` on the measuring audits, so ONE run reports everything it found rather than
       # stopping at the first failure and leaving the next question unanswered until the fix lands.
       - name: Mobile layout audit
         if: always()
         run: node scripts/testing/mobile-audit.mjs
+
+      - name: English page audit
+        if: always()
+        run: node scripts/testing/language-audit.mjs
 
       - name: Text contrast and tone separation audit
         if: always()
@@ -465,6 +469,27 @@ jobs:
         with:
           name: mobile-audit-baseline-from-ci
           path: scripts/testing/baselines/mobile-audit.json
+          retention-days: 7
+
+      # The same for the English pages. It does not hang on the step above, which fails when it has
+      # nothing to hand back.
+      - name: Regenerate the English page baseline from this run
+        id: recurate_english
+        if: failure()
+        run: |
+          UPDATE_BASELINE=1 node scripts/testing/language-audit.mjs
+          if git diff --quiet -- scripts/testing/baselines/language-audit.json; then
+            echo "the regeneration wrote nothing, so this run has no reading to hand back"
+            exit 1
+          fi
+          echo "wrote=1" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the English page baseline this run measured
+        if: always() && steps.recurate_english.outputs.wrote == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: language-audit-baseline-from-ci
+          path: scripts/testing/baselines/language-audit.json
           retention-days: 7
 
       # LAST IN THE JOB, because it is the only step that rebuilds. It serves the mutated build on

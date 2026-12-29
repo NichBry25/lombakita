@@ -27,8 +27,10 @@ import {
 const startDayOf = (start: Date): string =>
   new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(start);
 
+const pageMarkup = renderToStaticMarkup(await PrivacyPage());
+
 function renderPage(): string {
-  return renderToStaticMarkup(PrivacyPage());
+  return pageMarkup;
 }
 
 /**

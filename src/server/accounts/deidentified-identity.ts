@@ -41,7 +41,7 @@ export const deidentifiedUsername = (userId: string): string => `deleted-${userI
 export const DEIDENTIFIED_DISPLAY_NAME = DELETED_ACCOUNT_WORDS.id.name;
 
 /** What the `display_name` of an institution the account owned alone becomes. */
-export const DEIDENTIFIED_INSTITUTION_NAME = "Institusi dihapus";
+export const DEIDENTIFIED_INSTITUTION_NAME = DELETED_ACCOUNT_WORDS.id.institutionName;
 
 /**
  * What a NOT NULL personal text column becomes when the row itself has to survive.
@@ -50,10 +50,11 @@ export const DEIDENTIFIED_INSTITUTION_NAME = "Institusi dihapus";
  * person's own, so it is replaced rather than nulled. A reader who sees it knows the value was
  * removed on request.
  */
-export const DEIDENTIFIED_TEXT = "[dihapus]";
+export const DEIDENTIFIED_TEXT = DELETED_ACCOUNT_WORDS.id.text;
 
 /** What `users.suspension_reason` becomes — the account's own record of why it is gone. */
-export const DEIDENTIFIED_SUSPENSION_REASON = "Akun dihapus atas permintaan pemilik";
+export const DEIDENTIFIED_SUSPENSION_REASON = DELETED_ACCOUNT_WORDS.id.suspensionReason;
 
 /** What the `suspension_reason` of an institution the account owned alone becomes. */
-export const DEIDENTIFIED_INSTITUTION_SUSPENSION_REASON = "Pemilik akun meminta penghapusan data";
+export const DEIDENTIFIED_INSTITUTION_SUSPENSION_REASON =
+  DELETED_ACCOUNT_WORDS.id.institutionSuspensionReason;

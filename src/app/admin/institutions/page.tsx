@@ -31,16 +31,23 @@ import {
   type TableRowData,
 } from "@/components/ui";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
+import {
+  StaffTextLanguageNote,
+  useStaffTextLanguageNoteId,
+} from "@/components/admin/staff-text-language-note";
 import { verificationRefusalIn } from "@/components/admin/verification-refusal-in-language";
+import { joinIds } from "@/components/reposts/repost-field-controls";
 import { ROWS_KEY } from "@/lib/pagination/page-size";
 import { QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 import { useModal, useModalTask, useToast, type ModalOutcome } from "@/components/ui/primitives";
 import { LocalDate } from "@/components/ui/local-date";
+import { shownStoredText, storedTextShownAs } from "@/lib/accounts/shown-stored-text";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { resolveVerificationRefusalMessage } from "@/lib/institutions/verification-refusal-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
+import { DELETED_ACCOUNT_WORDS } from "@/lib/language/words/deleted-account-words";
 import { storedVerificationReasonIn } from "@/lib/language/stored-verification-reason";
 import { STAFF_INSTITUTION_WORDS } from "@/lib/language/words/staff-institution-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
@@ -50,11 +57,14 @@ type VerificationStatus = "pending_verification" | "under_review" | "verified" |
 type TickPath = "domain" | "instagram" | "documents" | "staff";
 
 // What the list is narrowed to: every institution, the ones whose name or slug holds the typed
-// words, or the one institution picked from the suggestions.
+// words, or the one institution picked from the suggestions. The server searches the stored names,
+// so a text search asks for `storedQuery` while the page shows `query`.
 type InstitutionSearch =
   | { kind: "all" }
-  | { kind: "text"; query: string }
+  | { kind: "text"; query: string; storedQuery: string }
   | { kind: "institution"; slug: string; name: string };
+
+const DELETED_INSTITUTION_STORED_NAMES = [DELETED_ACCOUNT_WORDS.id.institutionName];
 
 type ListWords = (typeof STAFF_INSTITUTION_WORDS)["id"]["list"];
 
@@ -76,7 +86,7 @@ const listParamsOf = (
   const params = new URLSearchParams({ page: String(page), sort });
   if (pageSize !== QUEUE_PAGE_SIZE) params.set(ROWS_KEY, String(pageSize));
   if (statusFilter) params.set("status", statusFilter);
-  if (search.kind === "text") params.set("q", search.query);
+  if (search.kind === "text") params.set("q", search.storedQuery);
   if (search.kind === "institution") params.set("slug", search.slug);
   return params;
 };
@@ -169,7 +179,8 @@ const statusBadgesOf = (row: InstitutionRow, language: AppLanguage): StatusBadge
 
 const actorLabelOf = (entry: AuditEntry, language: AppLanguage): string => {
   if (entry.actorUserId === null) return listWordsIn(language).systemActor;
-  return entry.actorName ?? entry.actorUsername ?? entry.actorUserId;
+  const storedName = entry.actorName ?? entry.actorUsername ?? entry.actorUserId;
+  return shownStoredText(storedName, language);
 };
 
 const statusHistoryColumnsOf = ({ history }: ListWords): readonly TableColumn[] => [
@@ -277,6 +288,8 @@ function TickDecisionForm({
   const copy = words.tickDecisions[decision];
   const trimmedReason = reason.trim();
   const showsReasonError = hasTriedToSubmit && trimmedReason.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
+  const noteId = decision === "remove" ? languageNoteId : undefined;
 
   const sendDecision = async (): Promise<ModalOutcome> => {
     try {
@@ -326,11 +339,15 @@ function TickDecisionForm({
           onChange={(e) => setReason(e.target.value)}
           rows={3}
           aria-invalid={showsReasonError ? true : undefined}
-          aria-describedby={showsReasonError ? "tick-decision-reason-error" : undefined}
+          aria-describedby={joinIds(
+            noteId,
+            showsReasonError ? "tick-decision-reason-error" : undefined,
+          )}
         />
         {showsReasonError ? (
           <FormError id="tick-decision-reason-error">{copy.reasonMissing}</FormError>
         ) : null}
+        <StaffTextLanguageNote id={noteId} />
       </div>
     </form>
   );
@@ -361,6 +378,7 @@ function RenameInstitutionForm({
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
   const showsReasonError = hasTriedToSubmit && trimmedReason.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
   // A refused submit moves focus to the field it marks, after the render that marks it.
   const formRef = useRef<HTMLFormElement>(null);
   const [errorFocusRequest, setErrorFocusRequest] = useState(0);
@@ -449,7 +467,9 @@ function RenameInstitutionForm({
             showsReasonError ? words.rename.refusals.institution_rename_reason_required : undefined
           }
           onChange={(event) => setReason(event.target.value)}
+          aria-describedby={languageNoteId}
         />
+        <StaffTextLanguageNote id={languageNoteId} />
       </FormField>
     </form>
   );
@@ -482,11 +502,12 @@ export default function AdminInstitutionsPage() {
   const { suggestions, isLoading: suggestionsLoading } = useFetchedSuggestions(
     typed,
     (query) =>
-      `/api/admin/institutions?${listParamsOf(1, QUEUE_PAGE_SIZE, statusFilter, "name", { kind: "text", query })}`,
+      `/api/admin/institutions?${listParamsOf(1, QUEUE_PAGE_SIZE, statusFilter, "name", { kind: "text", query, storedQuery: query })}`,
     institutionSuggestionsOf,
   );
   const suggestionsInLanguage = suggestions.map((suggestion) => ({
     ...suggestion,
+    label: shownStoredText(suggestion.label, language),
     kind: words.suggestionKind,
   }));
   // Rows each carry their own controls, so the key records which row-action is running.
@@ -542,7 +563,7 @@ export default function AdminInstitutionsPage() {
 
   const openTickDecisionModal = (row: InstitutionRow, decision: TickDecision) => {
     const { title: actionLabel, confirmTitle } = words.tickDecisions[decision];
-    const title = confirmTitle(row.displayName);
+    const title = confirmTitle(shownStoredText(row.displayName, language));
     openModal({
       title,
       wide: true,
@@ -636,6 +657,7 @@ export default function AdminInstitutionsPage() {
   };
 
   const buildInstitutionRow = (row: InstitutionRow): TableRowData => {
+    const institutionName = shownStoredText(row.displayName, language);
     return {
       key: row.id,
       open: row.auditExpanded === true,
@@ -645,9 +667,9 @@ export default function AdminInstitutionsPage() {
           <>
             <TableNameLink
               href={addressInLanguage(language, `/institution/${row.slug}`)}
-              aria-label={words.openName(row.displayName)}
+              aria-label={words.openName(institutionName)}
             >
-              {row.displayName}
+              {institutionName}
             </TableNameLink>
             <span className="ui-table-sub data-text">{row.slug}</span>
           </>
@@ -683,12 +705,12 @@ export default function AdminInstitutionsPage() {
             <IconButton
               icon="edit"
               variant="outline"
-              label={words.renameName(row.displayName)}
+              label={words.renameName(institutionName)}
               onClick={() => openRenameModal(row)}
             />
             <MenuButton
               icon="more"
-              label={words.moreActionsName(row.displayName)}
+              label={words.moreActionsName(institutionName)}
               tooltip={words.moreActions}
               loading={pendingRowAction === `audit:${row.id}`}
               items={moreActionsOf(row)}
@@ -696,7 +718,7 @@ export default function AdminInstitutionsPage() {
           </div>
         ),
       },
-      band: <StatusHistory institutionName={row.displayName} entries={row.auditLog ?? []} />,
+      band: <StatusHistory institutionName={institutionName} entries={row.auditLog ?? []} />,
     };
   };
 
@@ -726,7 +748,12 @@ export default function AdminInstitutionsPage() {
           suggestions={suggestionsInLanguage}
           suggestionsLoading={suggestionsLoading}
           onSearch={(query) => {
-            setSearch(query === "" ? { kind: "all" } : { kind: "text", query });
+            const storedQuery = storedTextShownAs(
+              query,
+              DELETED_INSTITUTION_STORED_NAMES,
+              language,
+            );
+            setSearch(query === "" ? { kind: "all" } : { kind: "text", query, storedQuery });
             setPage(1);
           }}
           onPick={(suggestion) => {

@@ -50,6 +50,10 @@ import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
 import { TAKEDOWN_QUEUE_WORDS } from "@/lib/language/words/takedown-queue-words";
+import {
+  StaffTextLanguageNote,
+  useStaffTextLanguageNoteId,
+} from "@/components/admin/staff-text-language-note";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
 import { queuePageParamsOf, QUEUE_PAGE_SIZE } from "@/lib/pagination/queue-page";
 
@@ -174,6 +178,8 @@ const decisionRefusalOf = (
 type TakedownNoteFormProps = {
   formId: string;
   sentence: string;
+  // Only the poster of a manual repost is sent the note of its takedown.
+  isReadOutsideStaff: boolean;
   onSubmit: (note: string, releaseLinks: boolean) => Promise<ModalOutcome>;
   // When set, the form has no "Bebaskan tautan" box and shows this line in its place.
   fixedLinksHelp?: string;
@@ -184,6 +190,7 @@ type TakedownNoteFormProps = {
 export function RepostTakedownNoteForm({
   formId,
   sentence,
+  isReadOutsideStaff,
   onSubmit,
   fixedLinksHelp,
 }: TakedownNoteFormProps) {
@@ -195,6 +202,8 @@ export function RepostTakedownNoteForm({
   const { formRef, requestErrorFocus } = useFocusOnRefusedSubmit();
   const trimmedNote = note.trim();
   const showsNoteError = hasTriedToSubmit && trimmedNote.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
+  const noteId = isReadOutsideStaff ? languageNoteId : undefined;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -220,7 +229,9 @@ export function RepostTakedownNoteForm({
           rows={4}
           error={showsNoteError ? words.noteMissing : undefined}
           onChange={(event) => setNote(event.target.value)}
+          aria-describedby={noteId}
         />
+        <StaffTextLanguageNote id={noteId} />
       </FormField>
       {fixedLinksHelp === undefined ? (
         <FormField>
@@ -242,13 +253,21 @@ export function RepostTakedownNoteForm({
 type OptionalNoteFormProps = {
   formId: string;
   sentence: string;
+  isReadOutsideStaff: boolean;
   onSubmit: (note: string | null) => Promise<ModalOutcome>;
 };
 
-export function OptionalNoteForm({ formId, sentence, onSubmit }: OptionalNoteFormProps) {
+export function OptionalNoteForm({
+  formId,
+  sentence,
+  isReadOutsideStaff,
+  onSubmit,
+}: OptionalNoteFormProps) {
   const runModalTask = useModalTask();
   const words = useWords(TAKEDOWN_QUEUE_WORDS);
   const [note, setNote] = useState("");
+  const languageNoteId = useStaffTextLanguageNoteId();
+  const noteId = isReadOutsideStaff ? languageNoteId : undefined;
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -267,7 +286,9 @@ export function OptionalNoteForm({ formId, sentence, onSubmit }: OptionalNoteFor
           maxLength={NOTE_MAX_LENGTH}
           rows={4}
           onChange={(event) => setNote(event.target.value)}
+          aria-describedby={noteId}
         />
+        <StaffTextLanguageNote id={noteId} />
       </FormField>
     </form>
   );
@@ -666,6 +687,7 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
         <RepostTakedownNoteForm
           formId={TAKEDOWN_FORM_ID}
           sentence={words.takeDown.sentence}
+          isReadOutsideStaff={request.channel === "manual_repost"}
           onSubmit={(note, releaseLinks) =>
             sendDecision({
               url: requestUrlOf(request.id),
@@ -719,6 +741,7 @@ export function RepostTakedownQueue({ section }: { section?: RepostTakedownQueue
         <OptionalNoteForm
           formId={DISMISS_FORM_ID}
           sentence={words.dismiss.sentence}
+          isReadOutsideStaff={false}
           onSubmit={(note) =>
             sendDecision({
               url: requestUrlOf(request.id),

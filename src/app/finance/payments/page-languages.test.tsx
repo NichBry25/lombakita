@@ -121,3 +121,22 @@ describe("the list of payment disputes on an English page", () => {
     });
   });
 });
+
+describe("a deleted institution on the list of payment disputes", () => {
+  it.each([
+    ["id", "Institusi dihapus"],
+    ["en", "Deleted institution"],
+  ] as const)("is named in its row in %s", async (language, shownName) => {
+    vi.mocked(readRequestLanguage).mockResolvedValue(language);
+    mockLoadDisputePayments.mockResolvedValue([
+      paymentOf({ institutionName: "Institusi dihapus" }),
+    ]);
+    const page = await FinanceDisputePaymentsPage();
+
+    const markup = renderToStaticMarkup(
+      <LanguageProvider language={language}>{page}</LanguageProvider>,
+    );
+
+    expect(markup).toContain(`>${shownName}<span class="ui-table-sub data-text">acme</span>`);
+  });
+});

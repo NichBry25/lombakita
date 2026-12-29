@@ -442,7 +442,7 @@ const repostCases: NoticeCase[] = [
       },
       en: {
         title: "The takedown of your repost is now final",
-        body: "Lomba Esai was taken down earlier. Its organizer has now asked for it to be taken down too, so this repost cannot be restored. Reason: Duplikat.",
+        body: "Lombakita staff took down Lomba Esai earlier. Its organizer has now also asked for the takedown, so this repost cannot be restored. Reason: Duplikat.",
       },
     },
   },

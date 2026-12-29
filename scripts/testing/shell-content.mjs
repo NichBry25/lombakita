@@ -25,6 +25,9 @@
  * enough: a page can stream 60% of itself and still carry its heading, and a page can score a high
  * ratio while the part a reader came for is the part that streamed.
  *
+ * THE ENGLISH ADDRESS of each route is measured in the same way, and its document must also say
+ * lang="en".
+ *
  * AND THE THIRD SIGNAL, which is about a different failure: a page that serves its content
  * perfectly and then tells the crawler not to index it. Indexing is opt-in — the root layout
  * withholds by default and a page opts in by declaring `INDEXABLE_ROBOTS` — so a page can be added
@@ -100,9 +103,14 @@ const robotsProblemFor = (path, directive) => {
   return null;
 };
 
+const englishAddressOf = (path) => (path === "/" ? "/en" : `/en${path}`);
+
+const saysItIsEnglish = (html) => /<html\b[^>]*\slang="en"/.test(html);
+
 const failures = [];
 
-for (const { path, needle, label } of INDEXABLE_SHELL_ROUTES) {
+/** Measures one address and prints its line. `english` also asks the document to say it is. */
+const checkAddress = async (path, { needle, label }, { english = false } = {}) => {
   const { html, markup, paintedBytes, readableBytes, shellRatio } = await measureShell(BASE, path);
   const ratio = shellRatio.toFixed(3);
   // Read before this route's checks run, so the per-route line below reports whether THIS route
@@ -149,10 +157,19 @@ for (const { path, needle, label } of INDEXABLE_SHELL_ROUTES) {
     );
   }
 
+  if (english && !saysItIsEnglish(html)) {
+    failures.push(`${path} is an English address whose <html> element does not carry lang="en".`);
+  }
+
   const passed = failures.length === failuresBefore;
   console.log(
     `  ${passed ? "ok  " : "FAIL"} ${path} — shell ${ratio}, robots ${robotsDirective ?? "(none)"}`,
   );
+};
+
+for (const route of INDEXABLE_SHELL_ROUTES) {
+  await checkAddress(route.path, route);
+  await checkAddress(englishAddressOf(route.path), route.english, { english: true });
 }
 
 /*
@@ -240,5 +257,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  `\n${INDEXABLE_SHELL_ROUTES.length}/${INDEXABLE_SHELL_ROUTES.length} indexable routes serve their content in the initial shell, and every sampled sitemap URL declares itself indexable.`,
+  `\n${INDEXABLE_SHELL_ROUTES.length}/${INDEXABLE_SHELL_ROUTES.length} indexable routes and their English addresses serve their content in the initial shell, and every sampled sitemap URL declares itself indexable.`,
 );

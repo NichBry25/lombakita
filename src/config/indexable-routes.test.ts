@@ -8,6 +8,7 @@ import {
   STATIC_INDEXABLE_PATHS,
   isPathDisallowed,
 } from "@/config/indexable-routes";
+import { isPublicFamilyAddress } from "@/lib/language/english-address";
 import {
   DYNAMIC_FAMILY_FIXTURES,
   INDEXABLE_SHELL_ROUTES,
@@ -135,10 +136,18 @@ describe("the shell-content check covers the whole indexable set", () => {
     }
   });
 
-  it("gives every measured route a needle and a label", () => {
+  it("measures only pages whose address has an English form", () => {
     for (const route of INDEXABLE_SHELL_ROUTES) {
-      expect(route.needle?.length, `${route.path} has no needle`).toBeGreaterThan(0);
-      expect(route.label?.length, `${route.path} has no label`).toBeGreaterThan(0);
+      expect(isPublicFamilyAddress(route.path), route.path).toBe(true);
+    }
+  });
+
+  it("gives every measured route a needle and a label in both languages", () => {
+    for (const route of INDEXABLE_SHELL_ROUTES) {
+      for (const side of [route, route.english]) {
+        expect(side.needle?.length, `${route.path} has no needle`).toBeGreaterThan(0);
+        expect(side.label?.length, `${route.path} has no label`).toBeGreaterThan(0);
+      }
     }
   });
 
@@ -147,10 +156,16 @@ describe("the shell-content check covers the whole indexable set", () => {
     // match on a page serving nothing but chrome — which is the exact page this check exists to
     // catch.
     const CHROME_TEXT = ["Informasi", "Ke konten utama", "Jelajahi"];
+    const ENGLISH_CHROME_TEXT = ["Information", "Skip to main content", "Explore"];
 
     for (const route of INDEXABLE_SHELL_ROUTES) {
       for (const chrome of CHROME_TEXT) {
         expect(route.needle, `${route.path}'s needle is chrome, not body`).not.toBe(chrome);
+      }
+      for (const chrome of ENGLISH_CHROME_TEXT) {
+        expect(route.english.needle, `${route.path}'s English needle is chrome, not body`).not.toBe(
+          chrome,
+        );
       }
     }
   });

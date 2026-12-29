@@ -186,7 +186,7 @@ const minimumReason = {
 };
 const transferSentence = {
   id: "Jika Anda sudah melakukan transfer, dana tersebut ada di rekening penyelenggara. Hubungi penyelenggara secara langsung untuk pengembaliannya. Ketentuan lengkapnya ada di Syarat & Ketentuan Lombakita. /syarat-ketentuan#pembatalan-kompetisi",
-  en: "If you already made a transfer, the money is in the organizer's account. Contact the organizer directly to get it back. The full terms are in the Lombakita Terms and Conditions. /syarat-ketentuan#pembatalan-kompetisi",
+  en: "If you already made a transfer, the money is in the organizer's account. Contact the organizer directly to get it back. The full terms are in the Lombakita Terms and Conditions. /en/syarat-ketentuan#pembatalan-kompetisi",
 };
 const fraudMoneySentence = {
   id: "Uang yang Anda transfer masuk ke dalam rekening penyelenggara, tidak ditangani oleh Lombakita. Simpan bukti transfer dan laporkan transfer ini ke bank Anda. Jika Anda butuh bantuan, hubungi staf Lombakita lewat halaman Kontak.",

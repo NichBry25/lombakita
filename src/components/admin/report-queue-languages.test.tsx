@@ -779,3 +779,134 @@ describe("a refusal that any route can send, on a decision", () => {
     );
   });
 });
+
+describe("what a deletion wrote, on the report queue", () => {
+  const showDeletedReports = (language: AppLanguage) => {
+    const institutionDisplayName = "Institusi dihapus";
+    const replaced = report({ note: "[dihapus]" });
+    return showQueue(language, {
+      groups: [
+        groupFixture({ institutionDisplayName, reports: [replaced] }),
+        groupFixture({
+          competitionId: "comp_c",
+          title: "Lomba Tari",
+          institutionDisplayName,
+          reports: [],
+        }),
+      ],
+      frozen: [
+        frozenFixture({
+          institutionDisplayName,
+          frozenWithFraudOf: { competitionId: "comp_z", title: "Lomba Lama" },
+          reports: [report({ id: "rep_3", note: "[dihapus]" })],
+        }),
+      ],
+    });
+  };
+
+  // As [place, card, Indonesian, English].
+  const PLACES = [
+    [
+      "the line of a reported competition",
+      "Lomba Esai",
+      "Institusi dihapus · 1 laporan",
+      "Deleted institution · 1 report",
+    ],
+    [
+      "the line of a competition without a report",
+      "Lomba Tari",
+      "Institusi dihapus",
+      "Deleted institution",
+    ],
+    [
+      "the line of a frozen competition",
+      "Lomba Puisi",
+      "Institusi dihapus · Dibekukan otomatis",
+      "Deleted institution · Frozen automatically",
+    ],
+    ["the note beside a reported competition", "Lomba Esai", "[dihapus]", "[deleted]"],
+    ["the note on a frozen competition", "Lomba Puisi", "[dihapus]", "[deleted]"],
+  ] as const;
+
+  const CASES = PLACES.flatMap(([place, title, indonesian, english]) => [
+    ["id", place, title, indonesian] as const,
+    ["en", place, title, english] as const,
+  ]);
+
+  it.each(CASES)("reads in %s %s", async (language, _place, title, shownText) => {
+    await showDeletedReports(language);
+
+    expect(within(cardOf(title)).getByText(shownText)).toBeTruthy();
+  });
+});
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+// The ids a field is described by that no element of the page has.
+const missingDescriptionsOf = (field: HTMLElement): string[] =>
+  (field.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((id) => id !== "" && document.getElementById(id) === null);
+
+const openNoteOf = async (language: AppLanguage, name: ControlName): Promise<HTMLElement> => {
+  await showQueue(language, CONTROLS[name].items());
+  return openControl(language, name);
+};
+
+describe("the note on which language to write in, on the report queue", () => {
+  it.each(["freeze", "lift", "fraud"] as const)(
+    "describes the note of the %s pop-up, which the organizer reads",
+    async (name) => {
+      const dialog = await openNoteOf("en", name);
+
+      const description = `${LANGUAGE_NOTE} 0 / 1000`;
+      expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+    },
+  );
+
+  it.each(["freeze", "lift", "fraud"] as const)(
+    "leaves the note of the %s pop-up without it on an Indonesian page",
+    async (name) => {
+      const dialog = await openNoteOf("id", name);
+
+      expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+      expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+      expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
+    },
+  );
+
+  it("is not on the pop-up that closes reports", async () => {
+    const dialog = await openNoteOf("en", "close");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
+  });
+
+  const openTakedownOf = async (
+    language: AppLanguage,
+    channel: "staff_repost" | "manual_repost",
+  ): Promise<HTMLElement> => {
+    await showQueue(language, { groups: [groupFixture({ channel })] });
+    return openControl(language, "takedown");
+  };
+
+  it("describes the note of a manual repost takedown on an English page", async () => {
+    const dialog = await openTakedownOf("en", "manual_repost");
+
+    const description = `${LANGUAGE_NOTE} 0 / 1000`;
+    expect(within(dialog).getByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it.each([
+    ["id", "manual_repost"],
+    ["en", "staff_repost"],
+    ["id", "staff_repost"],
+  ] as const)("has no note on a takedown, %s page, %s", async (language, channel) => {
+    const dialog = await openTakedownOf(language, channel);
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+    expect(missingDescriptionsOf(within(dialog).getByRole("textbox"))).toEqual([]);
+  });
+});

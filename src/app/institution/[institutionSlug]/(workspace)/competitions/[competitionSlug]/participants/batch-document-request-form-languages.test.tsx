@@ -236,3 +236,19 @@ describe("every refusal in both languages", () => {
     expect(await screen.findByText(english)).toBeTruthy();
   });
 });
+
+describe("a deleted account in the list of participants to ask", () => {
+  it.each([
+    ["id", "Akun dihapus"],
+    ["en", "Deleted account"],
+  ] as const)("is named and searched by the shown name in %s", (language, shownName) => {
+    openForm(language, { targets: [targetOf(1), targetOf(2, { label: "Akun dihapus" })] });
+    const search = screen.getByRole("searchbox");
+
+    fireEvent.change(search, { target: { value: shownName } });
+    fireEvent.keyDown(search, { key: "Enter" });
+
+    expect(screen.getByRole("checkbox", { name: shownName })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: "Rina 01" })).toBeNull();
+  });
+});

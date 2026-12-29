@@ -10,7 +10,6 @@ import {
   isPublicFamilyAddress,
   NON_PUBLIC_FIRST_PARTS,
   PUBLIC_FAMILY_FIRST_PARTS,
-  PUBLIC_PAGES_WITHOUT_ENGLISH,
   toEnglishAddress,
   toPlainAddress,
 } from "./english-address";
@@ -74,6 +73,8 @@ describe("isPublicFamilyAddress", () => {
     "/tentang",
     "/kontak",
     "/tambah-lomba",
+    "/syarat-ketentuan",
+    "/kebijakan-privasi",
   ])("is true for %s", (path) => {
     expect(isPublicFamilyAddress(path)).toBe(true);
   });
@@ -88,8 +89,7 @@ describe("isPublicFamilyAddress", () => {
     "/competitions/acme/lomba-1/ulasan/1",
     "/panduan/lain",
     "/budi/lain",
-    "/syarat-ketentuan",
-    "/kebijakan-privasi",
+    "/syarat-ketentuan/lain",
     "/admin",
     "/admin/moderation",
     "/api",
@@ -135,8 +135,8 @@ describe("addressInLanguage", () => {
     ["en", "/budi", "/en/budi"],
     ["en", "/tambah-lomba", "/en/tambah-lomba"],
     ["en", "/competitions/acme/lomba-1/registration", "/competitions/acme/lomba-1/registration"],
-    ["en", "/syarat-ketentuan", "/syarat-ketentuan"],
-    ["en", "/kebijakan-privasi", "/kebijakan-privasi"],
+    ["en", "/syarat-ketentuan#pembatalan-kompetisi", "/en/syarat-ketentuan#pembatalan-kompetisi"],
+    ["en", "/kebijakan-privasi", "/en/kebijakan-privasi"],
     ["en", "/auth/login?callbackUrl=%2Fcompetitions", "/auth/login?callbackUrl=%2Fcompetitions"],
     ["en", "/candidate-dashboard", "/candidate-dashboard"],
     ["en", "/institution/acme/competitions", "/institution/acme/competitions"],
@@ -177,8 +177,7 @@ describe("the top-level folders of src/app", () => {
   const isClassified = (name: string) =>
     name === "[username]" ||
     PUBLIC_FAMILY_FIRST_PARTS.includes(name) ||
-    NON_PUBLIC_FIRST_PARTS.includes(name) ||
-    PUBLIC_PAGES_WITHOUT_ENGLISH.includes(name);
+    NON_PUBLIC_FIRST_PARTS.includes(name);
 
   // A route group adds no part to an address: a page at its own root is the home page, which is of
   // a public family, and each folder inside it is a top-level one.
@@ -189,7 +188,7 @@ describe("the top-level folders of src/app", () => {
       return isClassified(folder.name) ? [] : [folder.name];
     });
 
-  it("are each, when they make an address, a public family, a part that is not public or a page without English", () => {
+  it("are each, when they make an address, a public family or a part that is not public", () => {
     const folders = readFolders(join(process.cwd(), "src/app"));
     const addressFolderNames = folders.filter(makesAddress).map((folder) => folder.name);
 

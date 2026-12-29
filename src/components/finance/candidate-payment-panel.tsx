@@ -17,6 +17,7 @@ import { LocalDate } from "@/components/ui/local-date";
 import { AssentNotice } from "@/components/legal/assent-notice";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -463,7 +464,7 @@ export const refusalMessage = async (
   if (error?.code === "team_payment_proof_already_sent") {
     const words = wordsIn(CANDIDATE_PAYMENT_WORDS, language);
     const senderName = error.details?.senderName;
-    if (senderName) return words.teamProofRefused(senderName);
+    if (senderName) return words.teamProofRefused(shownStoredText(senderName, language));
     return words.teamProofRefusedUnnamed(error.message || fallback);
   }
   return errorMessageFor(error?.code, surfaceCopy, fallback, language);
@@ -694,11 +695,14 @@ function PaymentDeadline({ deadline }: { deadline: PaymentDeadlineState }) {
  */
 function PaymentStateNotice({ payment }: { payment: CandidatePaymentPanelProps["payment"] }) {
   const words = useWords(CANDIDATE_PAYMENT_WORDS);
+  const language = useLanguage();
   const sentByAnother = payment.proofSender !== null && !payment.proofSender.isViewer;
   if (sentByAnother) {
     return (
       <>
-        <Feedback tone="info">{words.teamProofSentBy(payment.proofSender!.name)}</Feedback>
+        <Feedback tone="info">
+          {words.teamProofSentBy(shownStoredText(payment.proofSender!.name, language))}
+        </Feedback>
         <PaymentOutcomeNotice payment={payment} />
       </>
     );

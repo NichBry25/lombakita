@@ -21,6 +21,7 @@ import { useModal, useModalTask, useToast, type ModalOutcome } from "@/component
 import { ShortDateWithTime } from "@/components/ui/local-date";
 import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
+import { addressInLanguage } from "@/lib/language/english-address";
 import { PROOF_CHECK_WORDS } from "@/lib/language/words/proof-check-words";
 import { formatFileSize } from "@/lib/text/format-file-size";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
@@ -151,7 +152,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
           <ButtonLink
             variant="link"
             size="sm"
-            href="/syarat-ketentuan#biaya-pendaftaran"
+            href={addressInLanguage(language, "/syarat-ketentuan#biaya-pendaftaran")}
             target="_blank"
             rel="noopener noreferrer"
           >

@@ -14,6 +14,8 @@ const NOTICES = [
       "Biaya pendaftaran yang sudah dibayarkan tidak dapat dikembalikan atas permintaan Anda sendiri.",
     termsLinkName: "Syarat & Ketentuan",
     privacyLinkName: "Kebijakan Privasi",
+    termsAddress: "/syarat-ketentuan",
+    privacyAddress: "/kebijakan-privasi",
   },
   {
     language: "en" as const,
@@ -21,6 +23,8 @@ const NOTICES = [
     refundSentence: "A registration fee that has been paid cannot be refunded at your own request.",
     termsLinkName: "Terms & Conditions",
     privacyLinkName: "Privacy Policy",
+    termsAddress: "/en/syarat-ketentuan",
+    privacyAddress: "/en/kebijakan-privasi",
   },
 ];
 
@@ -42,15 +46,15 @@ describe.each(NOTICES)("the assent notice in $language", (notice) => {
     const sentences = sentencesShownFor(notice.language, false);
 
     expect(sentences).toEqual([notice.assentSentence]);
-    expect(linkAddress(notice.termsLinkName)).toBe("/syarat-ketentuan");
-    expect(linkAddress(notice.privacyLinkName)).toBe("/kebijakan-privasi");
+    expect(linkAddress(notice.termsLinkName)).toBe(notice.termsAddress);
+    expect(linkAddress(notice.privacyLinkName)).toBe(notice.privacyAddress);
   });
 
   it("adds the refund sentence where money is about to move", () => {
     const sentences = sentencesShownFor(notice.language, true);
 
     expect(sentences).toEqual([notice.assentSentence, notice.refundSentence]);
-    expect(linkAddress(notice.termsLinkName)).toBe("/syarat-ketentuan");
-    expect(linkAddress(notice.privacyLinkName)).toBe("/kebijakan-privasi");
+    expect(linkAddress(notice.termsLinkName)).toBe(notice.termsAddress);
+    expect(linkAddress(notice.privacyLinkName)).toBe(notice.privacyAddress);
   });
 });

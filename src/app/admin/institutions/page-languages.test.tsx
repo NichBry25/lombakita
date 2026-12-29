@@ -770,3 +770,222 @@ describe("a refusal that any route can send, on a rename", () => {
     );
   });
 });
+
+describe("a deleted institution and account on the list of institutions", () => {
+  const deletedRow = () => rowFixture({ displayName: "Institusi dihapus" });
+
+  it.each([
+    ["id", "Institusi dihapus", "Buka institusi", "Ubah nama", "Aksi lainnya untuk"],
+    ["en", "Deleted institution", "Open institution", "Change the name of", "More actions for"],
+  ] as const)(
+    "names the row and its controls in %s",
+    async (language, shownName, openLead, renameLead, moreLead) => {
+      await showRows(language, [deletedRow()]);
+
+      const link = screen.getByRole("link", { name: `${openLead} ${shownName}` });
+      expect(link.textContent).toBe(shownName);
+      expect(screen.getByRole("button", { name: `${renameLead} ${shownName}` })).toBeTruthy();
+      expect(screen.getByRole("button", { name: `${moreLead} ${shownName}` })).toBeTruthy();
+    },
+  );
+
+  it.each([
+    ["id", "Cabut centang", "Cabut centang Institusi dihapus?"],
+    ["en", "Remove checkmark", "Remove the checkmark from Deleted institution?"],
+  ] as const)("names it in the tick pop-up in %s", async (language, buttonName, title) => {
+    await showRows(language, [deletedRow()]);
+
+    fireEvent.click(screen.getByRole("button", { name: buttonName }));
+
+    expect(screen.getByRole("dialog", { name: title })).toBeTruthy();
+  });
+
+  const answerHistoryByDeletedAccount = () => {
+    const entry = {
+      id: "1",
+      fromStatus: "verified",
+      toStatus: "rejected",
+      reason: null,
+      createdAt: "2026-11-02T03:00:00.000Z",
+      actorUserId: "u1",
+      actorName: "Akun dihapus",
+      actorUsername: null,
+    };
+    auditAnswer = () => json({ entries: [entry] });
+  };
+
+  const openHistory = (menuName: string | RegExp, logName: string) => {
+    fireEvent.click(screen.getByRole("button", { name: menuName }));
+    fireEvent.click(screen.getByRole("menuitem", { name: logName }));
+  };
+
+  it.each([
+    ["id", /^Aksi lainnya untuk /, "Lihat log", "Riwayat status Institusi dihapus"],
+    ["en", /^More actions for /, "View log", "Status history of Deleted institution"],
+  ] as const)("names it over its history in %s", async (language, menuName, logName, tableName) => {
+    answerHistoryByDeletedAccount();
+    await showRows(language, [deletedRow()]);
+
+    openHistory(menuName, logName);
+
+    expect(await screen.findByRole("table", { name: tableName })).toBeTruthy();
+  });
+
+  it.each([
+    [
+      "id",
+      "Aksi lainnya untuk Komunitas Lama",
+      "Lihat log",
+      "Riwayat status Komunitas Lama",
+      "Akun dihapus",
+    ],
+    [
+      "en",
+      "More actions for Komunitas Lama",
+      "View log",
+      "Status history of Komunitas Lama",
+      "Deleted account",
+    ],
+  ] as const)(
+    "names a deleted actor in the history in %s",
+    async (language, menuName, logName, tableName, actorName) => {
+      answerHistoryByDeletedAccount();
+      await showRows(language, [rowFixture()]);
+
+      openHistory(menuName, logName);
+
+      const history = await screen.findByRole("table", { name: tableName });
+      const actorCells = Array.from(history.querySelectorAll("tbody td")).map(
+        (cell) => cell.textContent,
+      );
+      expect(actorCells).toContain(actorName);
+    },
+  );
+
+  it.each([
+    ["id", "Cari institusi", "Institusi dihapus"],
+    ["en", "Search institutions", "Deleted institution"],
+  ] as const)("names it in a suggestion in %s", async (language, searchName, shownName) => {
+    await showRows(language, [deletedRow()]);
+
+    const search = screen.getByRole("combobox", { name: searchName });
+    fireEvent.change(search, { target: { value: "dele" } });
+
+    const option = await screen.findByRole("option", { name: new RegExp(shownName) });
+    expect(option.textContent).toContain(shownName);
+  });
+
+  const addressesAsked = (): string[] => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+
+  it.each([
+    [
+      "id",
+      "Cari institusi",
+      "Cari",
+      "Institusi dihapus",
+      "1 institusi untuk “Institusi dihapus”Tampilkan semua",
+    ],
+    [
+      "en",
+      "Search institutions",
+      "Search",
+      "Deleted institution",
+      "1 institution for “Deleted institution”Show all",
+    ],
+  ] as const)(
+    "searches a picked suggestion by the stored name in %s",
+    async (language, searchName, buttonName, shownName, countLine) => {
+      await showRows(language, [deletedRow()]);
+      const search = screen.getByRole("combobox", { name: searchName }) as HTMLInputElement;
+      fireEvent.change(search, { target: { value: "dele" } });
+      fireEvent.click(await screen.findByRole("option", { name: new RegExp(shownName) }));
+      vi.mocked(fetch).mockClear();
+
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+
+      await waitFor(() =>
+        expect(addressesAsked()).toContain(
+          "/api/admin/institutions?page=1&sort=newest&q=Institusi+dihapus",
+        ),
+      );
+      expect(search.value).toBe(shownName);
+      await waitFor(() => expect(screen.getByRole("status").textContent).toBe(countLine));
+    },
+  );
+
+  it.each([
+    ["id", "Cari institusi", "Cari"],
+    ["en", "Search institutions", "Search"],
+  ] as const)(
+    "searches any other text as typed in %s",
+    async (language, searchName, buttonName) => {
+      await showRows(language, [deletedRow()]);
+      const search = screen.getByRole("combobox", { name: searchName });
+      fireEvent.change(search, { target: { value: "Komunitas Lama" } });
+      vi.mocked(fetch).mockClear();
+
+      fireEvent.click(screen.getByRole("button", { name: buttonName }));
+
+      await waitFor(() =>
+        expect(addressesAsked()).toContain(
+          "/api/admin/institutions?page=1&sort=newest&q=Komunitas+Lama",
+        ),
+      );
+    },
+  );
+});
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+describe("the note on which language to write in, on the list of institutions", () => {
+  it("describes the reason of removing the checkmark, beside its error", async () => {
+    await showRows("en", [rowFixture()]);
+    const dialog = await openTickDialog("en", "Remove checkmark");
+    expect(within(dialog).getByRole("textbox", { description: LANGUAGE_NOTE })).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove checkmark" }));
+
+    const description = `${LANGUAGE_NOTE} A reason for removal is required.`;
+    expect(await within(dialog).findByRole("textbox", { description })).toBeTruthy();
+  });
+
+  it("leaves the reason of removing the checkmark without it in Indonesian", async () => {
+    await showRows("id", [rowFixture()]);
+
+    const dialog = await openTickDialog("id", "Cabut centang");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("is not on the reason of giving the checkmark", async () => {
+    await showRows("en", [rowFixture({ verificationStatus: "pending_verification" })]);
+
+    const dialog = await openTickDialog("en", "Give checkmark");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox").getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("describes the reason of a rename, and neither the name nor the address", async () => {
+    await showRows("en", [rowFixture()]);
+
+    const dialog = await openRenameDialog("en");
+
+    const [name, address, reason] = within(dialog).getAllByRole("textbox");
+    const description = `${LANGUAGE_NOTE} 0 / 1000`;
+    expect(within(dialog).getByRole("textbox", { description })).toBe(reason);
+    expect(within(dialog).getAllByText(LANGUAGE_NOTE)).toHaveLength(1);
+    expect(name!.getAttribute("aria-describedby")).toBeNull();
+    expect(address!.getAttribute("aria-describedby")).toBeNull();
+  });
+
+  it("leaves the reason of a rename without it on an Indonesian page", async () => {
+    await showRows("id", [rowFixture()]);
+
+    const dialog = await openRenameDialog("id");
+
+    expect(within(dialog).queryByText(LANGUAGE_NOTE)).toBeNull();
+    expect(within(dialog).getByRole("textbox", { description: "0 / 1000" })).toBeTruthy();
+  });
+});

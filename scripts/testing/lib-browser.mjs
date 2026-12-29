@@ -40,9 +40,25 @@ export async function launch() {
   return chromium.launch({ executablePath: CHROME, args: ["--disable-dev-shm-usage"] });
 }
 
-/** Browser context carrying a real session for `email` (null = signed out). */
-export async function contextFor(browser, email) {
-  const context = await browser.newContext({ viewport: DESKTOP, locale: "id-ID" });
+const BROWSER_LOCALES = { id: "id-ID", en: "en-US" };
+
+/** A cookie for the app as served on this machine. */
+const localCookie = (name, value) => ({
+  name,
+  value,
+  domain: "localhost",
+  path: "/",
+  httpOnly: false,
+  secure: false,
+  sameSite: "Lax",
+});
+
+/** Browser context in `language`, carrying a real session for `email` (null = signed out). */
+export async function contextFor(browser, email, language = "id") {
+  const context = await browser.newContext({
+    viewport: DESKTOP,
+    locale: BROWSER_LOCALES[language],
+  });
   // Turbopack reuses a chunk's FILENAME while changing its contents, so a cached copy of
   // `[root-of-the-server]__<hash>._.css` silently serves pre-edit styles — every screenshot and
   // measurement then describes an app that no longer exists. Force revalidation.
@@ -58,16 +74,12 @@ export async function contextFor(browser, email) {
     if (seededUser?.mfa === "satisfied") {
       await elevateMfaSession(s.jar, seededUser.id);
     }
-    const cookies = [...s.jar.entries()].map(([name, value]) => ({
-      name,
-      value,
-      domain: "localhost",
-      path: "/",
-      httpOnly: false,
-      secure: false,
-      sameSite: "Lax",
-    }));
+    const cookies = [...s.jar.entries()].map(([name, value]) => localCookie(name, value));
     await context.addCookies(cookies);
+  }
+  // Added after the session cookies: signing in sets this cookie to the language of the account.
+  if (language === "en") {
+    await context.addCookies([localCookie("lombakita-language", "en")]);
   }
   // Pin the stored theme so the header's mount effect never fights an explicit override.
   await context.addInitScript(() => {
@@ -138,6 +150,25 @@ export async function visit(page, path, { waitMs = 700 } = {}) {
 export async function shot(page, file) {
   await page.screenshot({ path: file, fullPage: true, animations: "disabled" });
 }
+
+/**
+ * Awaits `work`, and gives up on it after `budgetMs`.
+ *
+ * For teardown only, and it exists because teardown was observed never finishing. With every
+ * navigation on a page failing, `page.close()` returned nothing at all: the run sat with its
+ * browser open and produced no output for sixteen minutes, on roughly half the attempts, and a
+ * measurement that never reports is the same failure as one that reports what it never measured.
+ * Nothing past this point reads the page, so a close that does not come back is not worth waiting
+ * for, and closing the browser takes the renderer down anyway.
+ */
+export const orGiveUp = (work, budgetMs) =>
+  Promise.race([
+    work.catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, budgetMs).unref()),
+  ]);
+
+export const CLOSE_PAGE_BUDGET_MS = 5000;
+export const CLOSE_BROWSER_BUDGET_MS = 15000;
 
 /**
  * Opens every collapsed section on the page so the audits can measure what is inside it.

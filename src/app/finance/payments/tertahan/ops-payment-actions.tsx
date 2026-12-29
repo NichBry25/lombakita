@@ -17,6 +17,7 @@ import { useModal, useModalTask, useToast, type ModalOutcome } from "@/component
 import { LocalDate } from "@/components/ui/local-date";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { asSentence, formatCurrencyCode } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -25,6 +26,11 @@ import { PAYMENT_HOLD_WORDS } from "@/lib/language/words/payment-hold-words";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { QueueCard } from "@/components/admin/queue-card";
+import {
+  StaffTextLanguageNote,
+  useStaffTextLanguageNoteId,
+} from "@/components/admin/staff-text-language-note";
+import { joinIds } from "@/components/reposts/repost-field-controls";
 
 const OPS_REASON_FORM_ID = "ops-reason-form";
 
@@ -240,7 +246,7 @@ export function OpsPaymentActions({
               <QueueCard
                 key={proof.proofId}
                 title={proof.payerDisplayName}
-                meta={`${proof.institutionName} (${proof.institutionSlug}) · ${amountLineOf(proof, language)} · ${proof.competitionTitle}`}
+                meta={`${shownStoredText(proof.institutionName, language)} (${proof.institutionSlug}) · ${amountLineOf(proof, language)} · ${proof.competitionTitle}`}
                 headerAside={<ProofFacts proof={proof} />}
                 main={
                   proof.rejectionReason ? (
@@ -287,7 +293,7 @@ function BlockedCompetitionGroup({
     <li className="ops-payment-group">
       <div className="section-heading ops-payment-group-head">
         <div>
-          <p>{competition.institutionName}</p>
+          <p>{shownStoredText(competition.institutionName, language)}</p>
           <p className="record-meta">{competition.institutionSlug}</p>
           <h3 className="ops-payment-group-title">{competition.title}</h3>
         </div>
@@ -416,6 +422,7 @@ function ReasonForm({
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const trimmedReason = reason.trim();
   const showsReasonError = hasTriedToSubmit && trimmedReason.length === 0;
+  const languageNoteId = useStaffTextLanguageNoteId();
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -440,11 +447,15 @@ function ReasonForm({
           onChange={(event) => setReason(event.target.value)}
           placeholder={placeholder}
           aria-invalid={showsReasonError ? true : undefined}
-          aria-describedby={showsReasonError ? "ops-reason-error" : undefined}
+          aria-describedby={joinIds(
+            languageNoteId,
+            showsReasonError ? "ops-reason-error" : undefined,
+          )}
         />
         {showsReasonError ? (
           <FormError id="ops-reason-error">{words.refusals.ops_reason_required}</FormError>
         ) : null}
+        <StaffTextLanguageNote id={languageNoteId} />
       </FormField>
     </form>
   );
