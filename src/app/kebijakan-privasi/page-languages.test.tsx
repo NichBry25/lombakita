@@ -161,6 +161,26 @@ describe("the privacy policy in English", () => {
     );
   });
 
+  it("says when the bank QRIS image goes with the institution files of a deleted account", () => {
+    expect(english).toContain(
+      "If an institution is managed by one account only and that account is deleted, these " +
+        "files are deleted with the data of that account. In that case, a bank QRIS image is " +
+        "kept only if a payment record refers to it without a complete bank name, account " +
+        "number and account holder name.</p>",
+    );
+  });
+
+  it("says what a payment record keeps after the deletion of an account", () => {
+    expect(english).toContain(
+      "Financial records, including proofs of transfer, are kept unchanged as payment records. " +
+        "A payment record holds the bank name, the account number, the name of the account " +
+        "holder and the note for participants of the receiving institution, as they were shown " +
+        "when the payment was created. If only your account manages the receiving institution, " +
+        "its bank QRIS image is deleted, unless a payment record refers to it without a complete " +
+        "bank name, account number and account holder name.</p>",
+    );
+  });
+
   it("names how long a connected app and the records of its use are kept", () => {
     expect(automaticallyDeleted().at(-1)).toBe(
       "the permission of a connected app, at the latest 121 days after that app was last used, or " +

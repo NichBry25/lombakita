@@ -222,8 +222,9 @@ export function PrivacyInIndonesian() {
             <strong>Berkas institusi.</strong> Logo, sampul, gambar QRIS bank, dan dokumen
             verifikasi sebuah institusi adalah milik institusi itu, bukan milik satu akun. Berkas
             ini tersimpan selama institusinya ada. Jika institusi hanya dikelola satu akun dan akun
-            itu dihapus, berkas ini dihapus bersama data akun tersebut, kecuali gambar QRIS bank
-            yang masih dirujuk catatan pembayaran.
+            itu dihapus, berkas ini dihapus bersama data akun tersebut. Dalam hal itu, gambar QRIS
+            bank tetap disimpan hanya jika ada catatan pembayaran yang merujuknya tanpa nama bank,
+            nomor rekening, dan nama pemilik rekening yang lengkap.
           </p>
           <p>
             Bukti transfer disimpan sebagai catatan keuangan selama masih diperlukan untuk keperluan
@@ -355,8 +356,12 @@ export function PrivacyInIndonesian() {
             mengidentifikasi Anda: pendaftaran dan hasil lomba, keanggotaan tim, karya yang diunggah
             anggota tim lain, info lomba yang Anda bagikan beserta poster dan buku panduannya,
             laporan yang Anda kirim, dan catatan audit keamanan. Catatan keuangan, termasuk bukti
-            transfer dan gambar QRIS bank yang masih dirujuknya, tetap disimpan apa adanya sebagai
-            catatan pembayaran.
+            transfer, tetap disimpan apa adanya sebagai catatan pembayaran. Catatan pembayaran
+            memuat nama bank, nomor rekening, nama pemilik rekening, dan catatan untuk peserta dari
+            institusi penerima, seperti yang ditampilkan saat pembayaran dibuat. Jika institusi
+            penerima hanya dikelola akun Anda, gambar QRIS banknya dihapus, kecuali jika ada catatan
+            pembayaran yang merujuknya tanpa nama bank, nomor rekening, dan nama pemilik rekening
+            yang lengkap.
           </p>
           <p>
             Jika Anda pemilik terakhir sebuah institusi yang masih memiliki anggota lain,

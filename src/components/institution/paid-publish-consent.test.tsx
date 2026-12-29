@@ -108,7 +108,7 @@ describe("the fee consent at publish", () => {
     expect({
       paidByParticipant: rowValue("Dibayar peserta"),
       platformFee: rowValue("Biaya layanan Lombakita"),
-      received: rowValue("Diterima lembaga Anda"),
+      received: rowValue("Sisa setelah biaya layanan"),
       ticked: checkbox.checked,
     }).toEqual({
       paidByParticipant: asText(50000),
@@ -174,7 +174,7 @@ describe("the fee consent at publish", () => {
     expect(screen.getAllByRole("table")).toHaveLength(1);
     expect(columnValues("Dibayar peserta")).toEqual([asText(50000), asText(75000)]);
     expect(columnValues("Biaya layanan Lombakita")).toEqual([asText(1250), asText(1875)]);
-    expect(columnValues("Diterima lembaga Anda")).toEqual([asText(48750), asText(73125)]);
+    expect(columnValues("Sisa setelah biaya layanan")).toEqual([asText(48750), asText(73125)]);
   });
 
   it("builds the publish body from the rule and the waves it showed", () => {

@@ -550,7 +550,7 @@ function PaymentInstructions({
       ) : null}
 
       {instructions.qris.kind === "unavailable" ? (
-        <QrisUnavailableLine hasBankDetails={hasBankDetails} />
+        <QrisUnavailableLine canResubmitProof={canResubmitProof} hasBankDetails={hasBankDetails} />
       ) : null}
 
       {instructions.instructionsNote ? (
@@ -616,7 +616,11 @@ function QrisCode({
     }
   }, []);
 
-  if (imageFailed) return <QrisUnavailableLine hasBankDetails={hasBankDetails} />;
+  if (imageFailed) {
+    return (
+      <QrisUnavailableLine canResubmitProof={canResubmitProof} hasBankDetails={hasBankDetails} />
+    );
+  }
 
   return (
     <>
@@ -635,13 +639,22 @@ function QrisCode({
   );
 }
 
-function QrisUnavailableLine({ hasBankDetails }: { hasBankDetails: boolean }) {
+function QrisUnavailableLine({
+  canResubmitProof,
+  hasBankDetails,
+}: {
+  canResubmitProof: boolean;
+  hasBankDetails: boolean;
+}) {
   const words = useWords(CANDIDATE_PAYMENT_WORDS);
 
   return (
-    <p className="muted-copy">
-      {hasBankDetails ? words.qrisUnavailableUseAccount : words.qrisUnavailableContactOrganizer}
-    </p>
+    <>
+      {canResubmitProof ? <p className="muted-copy">{words.qrisDoNotPayAgain}</p> : null}
+      <p className="muted-copy">
+        {hasBankDetails ? words.qrisUnavailableUseAccount : words.qrisUnavailableContactOrganizer}
+      </p>
+    </>
   );
 }
 

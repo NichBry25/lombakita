@@ -538,7 +538,7 @@ describe("de-identifying an account", () => {
     expect(within(dialog).getByText("Hapus data akun Bela Rahma?")).toBeTruthy();
     expect(
       within(dialog).getByText(
-        "Akun @bela_rahma akan dihapus. Nama, email, profil, dan berkas akun ini akan dihapus permanen, dan akun tidak dapat masuk lagi. Catatan pendaftaran, hasil lomba, keuangan, dan audit tetap disimpan tanpa data pribadi. Tindakan ini tidak dapat dibatalkan.",
+        "Akun @bela_rahma akan dihapus. Nama, email, profil, dan berkas pribadi akun ini dihapus permanen, dan akun tidak dapat masuk lagi. Catatan pendaftaran, hasil lomba, keuangan, dan audit tetap disimpan. Bukti transfer dan rekening tujuan pada catatan pembayaran tetap disimpan apa adanya dan dapat memuat data pribadi. Institusi yang hanya dikelola akun ini dianonimkan dan ditangguhkan. Gambar QRIS institusi itu dihapus, kecuali jika ada catatan pembayaran yang memakainya tanpa rekening bank lengkap. Jika status tepercaya akun ini dicabut staf dan belum dipulihkan, catatan berkode dari email dan nomor ponselnya serta domain organisasinya disimpan selama 2 tahun sejak pencabutan. Tindakan ini tidak dapat dibatalkan.",
       ),
     ).toBeTruthy();
 
