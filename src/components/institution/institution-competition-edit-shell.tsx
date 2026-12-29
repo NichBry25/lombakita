@@ -44,7 +44,7 @@ import {
 } from "@/components/competitions/competition-image-section";
 import { CabangSummary, SummaryRowList } from "@/components/institution/cabang-summary";
 import type { SummaryRow } from "@/components/institution/cabang-summary-rows";
-import { cabangDateText } from "@/components/institution/competition-linimasa-editor";
+import { wibDateTimeText } from "@/components/institution/competition-linimasa-editor";
 import { CompetitionGuidelinesCard } from "@/components/institution/competition-guidelines-card";
 import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
@@ -304,7 +304,8 @@ const toDateTimeInput = (iso: string | null): string => {
   if (Number.isNaN(d.getTime())) return "";
   // datetime-local input expects YYYY-MM-DDTHH:mm without timezone.
   const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const year = d.getFullYear().toString().padStart(4, "0");
+  return `${year}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 const fromDateTimeInput = (value: string): string | null => {
@@ -643,13 +644,14 @@ const requiredSummaryTermsIn = (language: AppLanguage): ReadonlySet<string> => {
   ]);
 };
 
-// Step 5 reads a date of the form like the cabang dates above it, with the clock time the form
-// shows. The form value is in the browser's time zone, and the helper reads and prints one zone, so
-// the clock time is not converted.
+// Step 5 gives a date of the form in WIB, as the public page does, while the form holds a clock time
+// in the browser's zone. A value that names no moment, such as one with a mistyped year, is printed
+// as it stands.
 const formDateText = (value: string, language: AppLanguage): string => {
   if (value === "") return "";
-  const [date = "", time = null] = value.split("T");
-  return cabangDateText({ cabangTitle: "", date, time }, language);
+  const moment = new Date(value).getTime();
+  if (Number.isNaN(moment)) return value.replace("T", " ");
+  return `${wibDateTimeText(moment, language)} WIB`;
 };
 
 const getBasicInfoRows = (values: FormSnapshot, language: AppLanguage): SummaryRow[] => {

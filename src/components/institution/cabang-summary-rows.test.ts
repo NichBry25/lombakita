@@ -38,9 +38,9 @@ describe("the rows of a cabang on the last step", () => {
   it("shows every value of a team cabang in Indonesian", () => {
     expect(shownOf({})).toEqual([
       ["Deskripsi", "Uraian cabang"],
-      ["Pendaftaran ditutup", "10 Mar 2027, 17.00"],
-      ["Batas pengumpulan karya", "24 Mar 2027, 18.30"],
-      ["Pengumuman hasil", "27 Mar 2027, 09.15"],
+      ["Pendaftaran ditutup", "10 Mar 2027, 17.00 WIB"],
+      ["Batas pengumpulan karya", "24 Mar 2027, 18.30 WIB"],
+      ["Pengumuman hasil", "27 Mar 2027, 09.15 WIB"],
       ["Individu atau tim", "Tim"],
       ["Anggota tim minimum", "2"],
       ["Anggota tim maksimum", "5"],
@@ -55,9 +55,9 @@ describe("the rows of a cabang on the last step", () => {
   it("shows every value of a team cabang in English", () => {
     expect(shownOf({}, "en")).toEqual([
       ["Description", "Uraian cabang"],
-      ["Registration closes", "10 Mar 2027, 17:00"],
-      ["Submission deadline", "24 Mar 2027, 18:30"],
-      ["Results announcement", "27 Mar 2027, 09:15"],
+      ["Registration closes", "10 Mar 2027, 17:00 WIB"],
+      ["Submission deadline", "24 Mar 2027, 18:30 WIB"],
+      ["Results announcement", "27 Mar 2027, 09:15 WIB"],
       ["Individual or team", "Team"],
       ["Minimum team members", "2"],
       ["Maximum team members", "5"],
@@ -99,7 +99,7 @@ describe("the rows of a cabang on the last step", () => {
   it("writes a date without a time as the end of that day", () => {
     const registrationEnd = { date: "2027-03-10", time: null };
 
-    expect(valueOf("Pendaftaran ditutup", { registrationEnd })).toBe("10 Mar 2027, 23.59");
+    expect(valueOf("Pendaftaran ditutup", { registrationEnd })).toBe("10 Mar 2027, 23.59 WIB");
   });
 
   it("leaves every value that is not filled in empty and marks the ones a publish needs", () => {

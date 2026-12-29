@@ -28,7 +28,7 @@ const dateValueOf = (
   dateAndTime: StoredCabang["registrationEnd"],
   language: AppLanguage,
 ): string =>
-  dateAndTime === null ? "" : cabangDateText({ cabangTitle, ...dateAndTime }, language);
+  dateAndTime === null ? "" : `${cabangDateText({ cabangTitle, ...dateAndTime }, language)} WIB`;
 
 const priceValueOf = (cabang: StoredCabang, language: AppLanguage): string => {
   if (cabang.feeState === "free") return wordsIn(BRANCH_EDITOR_WORDS, language).freeChoice;

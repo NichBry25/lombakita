@@ -1742,6 +1742,39 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(patchBodies()).toEqual([{ description: "Deskripsi baru" }]);
   });
 
+  it("a year with five digits does not take the page down", async () => {
+    stubFetchSequence([() => loadOk(READY)]);
+    render(shellAt(3));
+    await screen.findByRole("button", { name: "Lanjut" });
+    const eventStart = new Date(COMPETITION.eventStartAt);
+    eventStart.setHours(eventStart.getHours() + 2);
+    fireEvent.change(await openDateField("Acara mulai"), {
+      target: { value: toLocalInput(eventStart) },
+    });
+
+    fireEvent.change(await openDateField("Pendaftaran mulai"), {
+      target: { value: "20266-03-10T17:00" },
+    });
+
+    const mistyped = screen.getByLabelText(/^Pendaftaran mulai/) as HTMLInputElement;
+    expect(mistyped.value).toBe("20266-03-10T17:00");
+    expect((await openDateField("Acara mulai")).value).toBe(toLocalInput(eventStart));
+  });
+
+  it("a stored year with three digits opens and can be repaired", async () => {
+    const competition = { ...COMPETITION, registrationStartAt: "0202-12-01T02:00:00.000Z" };
+    stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
+    render(shellAt(3));
+    await screen.findByRole("button", { name: "Lanjut" });
+
+    const registrationStart = await openDateField("Pendaftaran mulai");
+
+    expect(registrationStart.value).toMatch(/^0202-12-01T\d{2}:\d{2}$/);
+    const repaired = toLocalInput(new Date(COMPETITION.registrationStartAt));
+    fireEvent.change(registrationStart, { target: { value: repaired } });
+    expect(registrationStart.value).toBe(repaired);
+  });
+
   it("does not open step 5 with the unsaved changes of step 4", async () => {
     stubFetchSequence([() => loadOk(READY)]);
 
@@ -1781,7 +1814,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     const competition = {
       ...COMPETITION,
       description: "a".repeat(250),
-      registrationStartAt: new Date(2026, 11, 1, 9, 0).toISOString(),
+      registrationStartAt: "2026-12-01T02:00:00.000Z",
       allowCancellation: true,
       cancellationCutoffDays: 3,
     };
@@ -1806,7 +1839,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(summaryValue("Deskripsi")).toBe("a".repeat(250));
     expect(summaryValue("Slug")).toBe(COMPETITION.slug);
     await waitFor(() => expect(summaryTerms()).not.toContain("Cabang lomba"));
-    expect(summaryValue("Pendaftaran mulai")).toBe("1 Des 2026, 09.00");
+    expect(summaryValue("Pendaftaran mulai")).toBe("1 Des 2026, 09.00 WIB");
     expect(summaryValue("Pembatalan oleh peserta")).toBe("Diizinkan");
     expect(summaryValue("Batas pembatalan")).toBe("3 hari sebelum acara mulai");
     expect(summaryTerms()).toEqual([
@@ -2218,9 +2251,9 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(block?.querySelector("h3")?.textContent).toBe("Biologi");
     expect(cabangRows(block)).toEqual([
       ["Deskripsi", "Uraian cabang"],
-      ["Pendaftaran ditutup", "10 Mar 2027, 23.59"],
-      ["Batas pengumpulan karya", "24 Mar 2027, 23.59"],
-      ["Pengumuman hasil", "27 Mar 2027, 23.59"],
+      ["Pendaftaran ditutup", "10 Mar 2027, 23.59 WIB"],
+      ["Batas pengumpulan karya", "24 Mar 2027, 23.59 WIB"],
+      ["Pengumuman hasil", "27 Mar 2027, 23.59 WIB"],
       ["Individu atau tim", "Tim"],
       ["Anggota tim minimum", "2"],
       ["Anggota tim maksimum", "5"],

@@ -423,11 +423,15 @@ function MainPointPanel({
   );
 }
 
-export const cabangDateText = (date: ScheduleCabangDate, language: AppLanguage): string => {
+/** A moment as its date and clock time in WIB. The text does not name the zone. */
+export const wibDateTimeText = (moment: number, language: AppLanguage): string => {
   const { wibDateTime } = TIMELINE_DATE_FORMATS[language];
-  const text = wibDateTime.format(new Date(momentOfCabangDate(date)));
+  const text = wibDateTime.format(new Date(moment));
   return spellShortMonth(text, language);
 };
+
+export const cabangDateText = (date: ScheduleCabangDate, language: AppLanguage): string =>
+  wibDateTimeText(momentOfCabangDate(date), language);
 
 function CabangPointPanel({
   label,

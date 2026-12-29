@@ -388,9 +388,9 @@ describe("the page that edits a draft in English", () => {
     ]);
     expect(rows).toEqual([
       ["Description", "About the branch"],
-      ["Registration closes", "10 Mar 2027, 23:59"],
-      ["Submission deadline", "24 Mar 2027, 23:59"],
-      ["Results announcement", "27 Mar 2027, 23:59"],
+      ["Registration closes", "10 Mar 2027, 23:59 WIB"],
+      ["Submission deadline", "24 Mar 2027, 23:59 WIB"],
+      ["Results announcement", "27 Mar 2027, 23:59 WIB"],
       ["Individual or team", "Team"],
       ["Minimum team members", "2"],
       ["Maximum team members", "5"],
@@ -406,30 +406,47 @@ describe("the page that edits a draft in English", () => {
     {
       language: "id",
       terms: ["Pendaftaran mulai", "Acara mulai", "Acara berakhir"],
-      dates: ["10 Mar 2027, 17.00", "1 Apr 2027, 09.30", "2 Apr 2027, 00.05"],
+      dates: ["10 Mar 2027, 17.00 WIB", "1 Apr 2027, 09.30 WIB", "2 Apr 2027, 00.05 WIB"],
     },
     {
       language: "en",
       terms: ["Registration opens", "Event start", "Event end"],
-      dates: ["10 Mar 2027, 17:00", "1 Apr 2027, 09:30", "2 Apr 2027, 00:05"],
+      dates: ["10 Mar 2027, 17:00 WIB", "1 Apr 2027, 09:30 WIB", "2 Apr 2027, 00:05 WIB"],
     },
   ] as const)(
-    "reads the dates of the schedule on step 5 like the cabang dates in $language",
+    "gives the dates of the schedule on step 5 in WIB in $language, in any time zone",
     async ({ language, terms, dates }) => {
-      // Built from local clock times, which are what the form shows in any time zone.
       const competition = {
         ...DRAFT,
-        registrationStartAt: new Date(2027, 2, 10, 17, 0).toISOString(),
-        eventStartAt: new Date(2027, 3, 1, 9, 30).toISOString(),
-        eventEndAt: new Date(2027, 3, 2, 0, 5).toISOString(),
+        registrationStartAt: "2027-03-10T10:00:00.000Z",
+        eventStartAt: "2027-04-01T02:30:00.000Z",
+        eventEndAt: "2027-04-01T17:05:00.000Z",
       };
-      await open({ step: 5, language }, { competition });
-
       const valueOf = (term: string) =>
         [...document.querySelectorAll(".edit-summary-rows dt")].find(
           (element) => textOf(element) === term,
         )?.nextElementSibling?.textContent;
-      expect(terms.map(valueOf)).toEqual(dates);
+      const zoneBefore = process.env.TZ;
+
+      try {
+        for (const [zone, minutesBehindUtc] of [
+          ["Asia/Makassar", -480],
+          ["Asia/Jakarta", -420],
+        ] as const) {
+          process.env.TZ = zone;
+          // Without this a zone that did not take effect would let both rounds pass.
+          expect(new Date(competition.registrationStartAt).getTimezoneOffset()).toBe(
+            minutesBehindUtc,
+          );
+          await open({ step: 5, language }, { competition });
+
+          expect(terms.map(valueOf), zone).toEqual(dates);
+          cleanup();
+        }
+      } finally {
+        if (zoneBefore === undefined) delete process.env.TZ;
+        else process.env.TZ = zoneBefore;
+      }
     },
   );
 
