@@ -25,7 +25,8 @@ import {
   type ToolError,
   type ToolErrorCode,
 } from "@/server/mcp/tool-error";
-import { reportUnexpectedError } from "@/server/observability/report-unexpected-error";
+import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
+import { reportUnexpectedErrorWithoutText } from "@/server/observability/report-unexpected-error";
 
 type LoggedCall = {
   tool: string;
@@ -61,8 +62,10 @@ const answered = (answer: Record<string, unknown>, fromCopy: boolean): CallOutco
   fromCopy,
 });
 
+// What a tool reads was written by other people, and an error of its run can quote it.
 const refusedAsUnexpected = (error: unknown): CallOutcome => {
-  reportUnexpectedError("mcp.tool", error);
+  const summary = `A tool call failed: ${describeFailureWithoutAddress(error)}`;
+  reportUnexpectedErrorWithoutText("mcp.tool", error, summary);
   return { ...refused(temporarilyUnavailableError()), isUnexpected: true };
 };
 

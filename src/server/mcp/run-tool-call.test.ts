@@ -9,13 +9,13 @@ const {
   searchOpenCompetitions,
   readOpenCompetition,
   toSearchItemAnswer,
-  reportUnexpectedError,
+  reportUnexpectedErrorWithoutText,
 } = vi.hoisted(() => ({
   redisState: { counts: new Map<string, number>(), texts: new Map<string, string>() },
   searchOpenCompetitions: vi.fn(),
   readOpenCompetition: vi.fn(),
   toSearchItemAnswer: vi.fn(),
-  reportUnexpectedError: vi.fn(),
+  reportUnexpectedErrorWithoutText: vi.fn(),
 }));
 
 vi.mock("@/server/redis/client", () => ({
@@ -55,7 +55,7 @@ vi.mock("@/server/mcp/competition-answers", async (importOriginal) => {
 
 vi.mock("@/server/observability/report-unexpected-error", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/observability/report-unexpected-error")>()),
-  reportUnexpectedError,
+  reportUnexpectedErrorWithoutText,
 }));
 
 import { serverEnv } from "@/config/env.server";
@@ -157,7 +157,9 @@ describe("one tool call", () => {
     const result = await search({});
 
     expectHiddenFailure(result, "KATARAHASIA");
-    expect(reportUnexpectedError.mock.calls).toEqual([["mcp.tool", error]]);
+    expect(reportUnexpectedErrorWithoutText.mock.calls).toEqual([
+      ["mcp.tool", error, "A tool call failed: Error"],
+    ]);
   });
 
   it("an answer with an extra field is not sent", async () => {
@@ -172,7 +174,11 @@ describe("one tool call", () => {
     const result = await search({});
 
     expectHiddenFailure(result, "KATARAHASIA");
-    expect(reportUnexpectedError).toHaveBeenCalledWith("mcp.tool", expect.any(Error));
+    expect(reportUnexpectedErrorWithoutText).toHaveBeenCalledWith(
+      "mcp.tool",
+      expect.any(Error),
+      "A tool call failed: ZodError",
+    );
     expect(redisState.texts.size).toBe(0);
   });
 

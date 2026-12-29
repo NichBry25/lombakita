@@ -27,7 +27,7 @@ vi.mock("@/server/reposts/repost-public-read", () => ({ getPublicRepostDetail })
 vi.mock("@/server/connected-apps/connected-app-call-record", () => ({ recordConnectedAppCall }));
 vi.mock("@/server/observability/report-unexpected-error", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/observability/report-unexpected-error")>()),
-  reportUnexpectedError: vi.fn(),
+  reportUnexpectedErrorWithoutText: vi.fn(),
 }));
 
 import { logger } from "@/lib/logger";
