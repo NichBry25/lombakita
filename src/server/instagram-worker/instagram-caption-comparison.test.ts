@@ -315,10 +315,8 @@ it.each([
   "Angkatan: 1-2 - 50k ",
   "1-2k ",
   "kelas 10-12 - 50k ",
-  "ke-",
   "ke-1-2k ",
   "angkatan 1 - 15-20k ",
-  "informasi ig / ",
 ])("reads 8,800 characters of counted numbers in under 100 ms: %s", (words) => {
   const caption = words.repeat(Math.ceil(8_800 / words.length));
   const startedAt = performance.now();
@@ -342,6 +340,8 @@ it.each([
   "ig & ",
   "ig dan like ",
   "ig / quartal.id ",
+  "informasi ig / ",
+  "ke-",
 ])("reads a caption of 8,800 characters in under 100 ms: %s", (words) => {
   const caption = `${words.repeat(Math.ceil(8_800 / words.length))}quartal.id`;
   const startedAt = performance.now();
