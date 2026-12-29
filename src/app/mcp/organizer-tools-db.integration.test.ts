@@ -915,46 +915,80 @@ describeDb("who may call the tools of an organizer", () => {
     });
   });
 
+  // Calls read_my_competition, and disconnects the app while the body of the call is on its way.
+  const postWhileDisconnecting = async (
+    userId: string,
+    role: Role,
+    person: Person,
+    input: Body,
+  ) => {
+    const text = JSON.stringify(messageOf("read_my_competition", input));
+    let disconnected = 0;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        async pull(controller) {
+          actAs(userId, role);
+          const response = await disconnectDELETE(
+            new Request(`http://localhost/api/v1/me/connected-apps/${CLIENT.key}`, {
+              method: "DELETE",
+              headers: { "x-expected-user-id": userId },
+            }),
+            { params: Promise.resolve({ appKey: CLIENT.key }) },
+          );
+          disconnected = response.status;
+          controller.enqueue(new TextEncoder().encode(text));
+          controller.close();
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const init = {
+      method: "POST",
+      headers: headersOf("read_my_competition", person.accessToken),
+      body,
+      duplex: "half",
+    };
+
+    const response = await mcpPOST(new Request("http://localhost/mcp", init));
+    return { disconnected, response };
+  };
+
   it("a connection that ends while the body is on its way gets 401 and no run", async () => {
     await inRollback(async (tx) => {
       const { host, competitionId } = await hostWithDraft(tx);
       const person = await connect(host.ownerId);
       const runs = spyOnRuns();
-      const input = { competitionId };
-      const text = JSON.stringify(messageOf("read_my_competition", input));
-      let disconnected = 0;
-      const body = new ReadableStream<Uint8Array>(
-        {
-          async pull(controller) {
-            actAs(host.ownerId, "recruiter");
-            const response = await disconnectDELETE(
-              new Request(`http://localhost/api/v1/me/connected-apps/${CLIENT.key}`, {
-                method: "DELETE",
-                headers: { "x-expected-user-id": host.ownerId },
-              }),
-              { params: Promise.resolve({ appKey: CLIENT.key }) },
-            );
-            disconnected = response.status;
-            controller.enqueue(new TextEncoder().encode(text));
-            controller.close();
-          },
-        },
-        { highWaterMark: 0 },
-      );
-      const init = {
-        method: "POST",
-        headers: headersOf("read_my_competition", person.accessToken),
-        body,
-        duplex: "half",
-      };
 
-      const response = await mcpPOST(new Request("http://localhost/mcp", init));
+      const { disconnected, response } = await postWhileDisconnecting(
+        host.ownerId,
+        "recruiter",
+        person,
+        { competitionId },
+      );
 
       expect(disconnected).toBe(204);
       expect(response.status).toBe(401);
       expect(await response.text()).toBe("");
       for (const run of runs) expect(run).not.toHaveBeenCalled();
       expect(await callRowsOf(tx, host.ownerId)).toEqual([]);
+    });
+  });
+
+  it("a disconnect of an account without an institution, mid body, gets 401 and no run", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "solo", "candidate");
+      const person = await connect(userId, "candidate", ["repost_details"]);
+      const runs = spyOnRuns();
+
+      const { disconnected, response } = await postWhileDisconnecting(userId, "candidate", person, {
+        competitionId: UNKNOWN_ID,
+      });
+
+      expect(disconnected).toBe(204);
+      expect(response.status).toBe(401);
+      expect(await response.text()).toBe("");
+      for (const run of runs) expect(run).not.toHaveBeenCalled();
+      expect(await callRowsOf(tx, userId)).toEqual([]);
     });
   });
 
