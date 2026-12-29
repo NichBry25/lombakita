@@ -71,6 +71,7 @@ describe("read_repost_details", () => {
       ["read_repost_details", "repost_details"],
       ["list_my_competitions", "competitions_view"],
       ["read_my_competition", "competitions_view"],
+      ["list_participants", "competitions_view"],
     ]);
   });
 

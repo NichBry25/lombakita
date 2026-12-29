@@ -226,6 +226,7 @@ describe("the MCP address", () => {
         ["read_repost_details", "Baca keterangan info lomba"],
         ["list_my_competitions", "Daftar lomba saya"],
         ["read_my_competition", "Baca lomba saya"],
+        ["list_participants", "Daftar peserta lomba saya"],
       ]);
       for (const tool of tools) {
         expect(tool.annotations).toEqual({
@@ -406,7 +407,7 @@ describe("the MCP address", () => {
     const listed = await readReply(await POST(request));
 
     const tools = listed.body.result.tools;
-    expect(tools).toHaveLength(5);
+    expect(tools).toHaveLength(6);
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
