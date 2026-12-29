@@ -111,7 +111,7 @@ describe("PrivacyPage", () => {
     expect(sectionOf("penerima-data")).toContain(
       "ketika Anda memakai tombol Isian AI;</li><li>Anthropic, jika Anda menghubungkan Claude " +
         "ke akun Anda. Yang dibaca Claude dengan izin Anda, yaitu keterangan, cara " +
-        "mendaftar, dan link pendaftaran info lomba, dikirim ke Anthropic.</li>",
+        "mendaftar, link pendaftaran, dan kontak panitia info lomba, dikirim ke Anthropic.</li>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin " +
@@ -449,7 +449,8 @@ describe("PrivacyPage", () => {
 
       expect(html).toContain(">13. Info lomba dari pihak lain<");
       expect(html).toContain(
-        "Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat ditampilkan ulang.",
+        "Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat ditampilkan ulang. " +
+          "Claude yang dihubungkan pengguna ke akunnya dapat membaca kontak itu, dan isinya dikirim ke Anthropic.",
       );
       expect(html).toContain(
         "Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan tersebut. Email dihapus otomatis setelah lewat 30 hari sejak permintaan diputuskan, sedangkan alasan dan keputusannya tetap disimpan.",

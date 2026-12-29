@@ -301,8 +301,63 @@ const publishedRepost = async (tx: Database, body: Body = plainRepostBody()): Pr
 
 const inputOf = ({ institutionSlug, slug }: Repost): Body => ({ institutionSlug, slug });
 
-const readRepost = async (person: Person, repost: Repost): Promise<ToolReply> =>
-  toolReplyOf(await postCall(TOOL, inputOf(repost), { token: person.accessToken }));
+const readRepost = async (person: Person, repost: Repost, asked: Body = {}): Promise<ToolReply> =>
+  toolReplyOf(
+    await postCall(TOOL, { ...inputOf(repost), ...asked }, { token: person.accessToken }),
+  );
+
+// What the repost's page shows and the tool never gives: as saved, and as searched for.
+const pageOnlyValuesOf = (part: string) => ({
+  fields: {
+    organizerWebsiteUrl: `https://situs.example/${part}`,
+    originalPostUrl: `https://instagram.com/p/${part}`,
+    sourceAccount: `@akun${part}`,
+    guidebooks: [{ name: `Panduan ${part}`, url: `https://panduan.example/${part}`, fileId: null }],
+  },
+  absent: [
+    "situs.example",
+    "instagram.com/p/",
+    `akun${part}`,
+    `Panduan ${part}`,
+    "panduan.example",
+  ],
+});
+
+const expectNoneOf = (answer: unknown, absent: string[]) => {
+  const text = JSON.stringify(answer);
+  for (const value of absent) expect(text).not.toContain(value);
+};
+
+// A contact with a phone number and a role, one without a phone number, and a name alone. Their
+// order is not the order of their names.
+const contactListOf = (part: string) => ({
+  saved: [
+    { name: `Zaki ${part}`, phone: "081234567804", roleLabel: `Ketua ${part}` },
+    { name: `Budi ${part}`, phone: null, roleLabel: `Humas ${part}` },
+    { name: `Sari ${part}`, phone: null, roleLabel: null },
+  ],
+  given: [
+    {
+      name: { listingText: `Zaki ${part}` },
+      phone: { listingText: "6281234567804" },
+      roleLabel: { listingText: `Ketua ${part}` },
+    },
+    {
+      name: { listingText: `Budi ${part}` },
+      phone: null,
+      roleLabel: { listingText: `Humas ${part}` },
+    },
+    { name: { listingText: `Sari ${part}` }, phone: null, roleLabel: null },
+  ],
+  absent: [
+    `Zaki ${part}`,
+    `Budi ${part}`,
+    `Sari ${part}`,
+    `Ketua ${part}`,
+    `Humas ${part}`,
+    "81234567804",
+  ],
+});
 
 const errorCodeOf = (answer: ToolReply): string | undefined =>
   answer.isError ? JSON.parse(answer.content[0].text).error.code : undefined;
@@ -610,6 +665,7 @@ describeDb("what the tool gives", () => {
             registrationNote: null,
           },
         ],
+        contacts: null,
       });
       expect(JSON.parse(answer.content[0].text)).toEqual(answer.structuredContent);
     });
@@ -743,94 +799,27 @@ describeDb("what the tool gives", () => {
     });
   });
 
-  it("a contact planted in the words never reaches the answer, and the rest does", async () => {
+  it("gives the description, the words and the link as stored, with the contacts in them", async () => {
     await inRollback(async (tx) => {
       const part = freshLetters();
-      const phone = "0812-3456-7811";
-      const chatLink = "https://wa.me/6281234567812";
-      const profileLink = `https://instagram.com/panitia.${part}`;
-      const registrationInstructions = [
-        "Isi formulir di meja panitia.",
-        `Hubungi ${phone} untuk tanya.`,
-        `Pesan lewat ${chatLink} sekarang.`,
-        `Ikuti ${profileLink} dulu.`,
-        "Tunggu kabar.",
-      ].join("\n");
-      const cabang = repostCabang("Kata", { registrationUrl: null, registrationInstructions });
-      const repost = await publishedRepost(tx, plainRepostBody({ categories: [cabang] }));
-      const person = await connectPerson(tx);
-
-      const answer = await readRepost(person, repost);
-
-      const text = JSON.stringify(answer);
-      const absent = [phone, "3456-7811", "34567812", "wa.me", "instagram.com", `panitia.${part}`];
-      for (const value of absent) expect(text).not.toContain(value);
-      expect(answer.structuredContent.cabang[0]).toMatchObject({
-        registrationUrl: null,
-        registrationInstructions: {
-          listingText: [
-            "Isi formulir di meja panitia.",
-            "Hubungi untuk tanya.",
-            "Pesan lewat sekarang.",
-            "Ikuti dulu.",
-            "Tunggu kabar.",
-          ].join("\n"),
-        },
-        registrationNote: REGISTRATION_NOTES.wordsLeftOut,
+      const pageOnly = pageOnlyValuesOf(part);
+      const planted = [
+        "Telepon 0812-3456-7801.",
+        "Rekening BCA 1234567890 atas nama panitia.",
+        `Email panitia.${part}@contoh.co.id`,
+        "Chat https://wa.me/6281234567802",
+        `Formulir https://forms.gle/${part}`,
+        `Profil https://instagram.com/panitia.${part}`,
+      ];
+      const description = ["Uraian lomba.", ...planted].join("\r\n");
+      const registrationInstructions = ["Cara mendaftar.", ...planted].join("\n\n");
+      const registrationUrl = "https://wa.me/6281234567803";
+      const cabang = repostCabang("Kontak", {
+        description,
+        registrationInstructions,
+        registrationUrl,
       });
-    });
-  });
-
-  it("a planted contact never reaches the answer", async () => {
-    await inRollback(async (tx) => {
-      const part = freshLetters();
-      const planted = {
-        phone: "0812-3456-7801",
-        email: `panitia.${part}@contoh.co.id`,
-        whatsApp: "https://wa.me/6281234567802",
-        chatHost: `https://chat.whatsapp.com/${part}`,
-        encodedPhone: "https://formulir.example/daftar?nomor=%2B62%20812-3456-7803",
-        contactName: `Kontak ${part}`,
-        contactPhone: "081234567804",
-        organizerSite: `https://situs.example/${part}`,
-        originalPost: `https://instagram.com/p/${part}`,
-        guidebook: `https://panduan.example/${part}`,
-        guidebookName: `Panduan ${part}`,
-        sourceAccount: `@akun${part}`,
-        foreignNumber: "+65 9123 4509",
-        markedNumber: "0812|3456|7805",
-        keycapNumber: "081234567806".replace(/\d/g, "$&\uFE0F\u20E3"),
-        splitNumber: ["0812", "3456", "7807"].join("\u2064"),
-        plusLink: "https://formulir.example/daftar?cp=0812+3456+7808",
-        twiceEncodedLink: "https://formulir.example/daftar?wa=%25308123456810",
-        foreignLink: "https://formulir.example/daftar?cp=%2B6591234511",
-        nestedHostLink: "https://l.instagram.com/?u=https%3A%2F%2Fwa.link%2Fabc123",
-        chatLink: `https://t.me/${part}`,
-        emailLink: "https://formulir.example/daftar?email=panitia%40x.example",
-      };
-      const cabang = (title: string, contact: string, registrationUrl: string) =>
-        repostCabang(title, {
-          description: `Uraian ${title}. Hubungi ${contact} untuk tanya.`,
-          registrationUrl,
-        });
-      const body = repostFields({
-        organizerWebsiteUrl: planted.organizerSite,
-        originalPostUrl: planted.originalPost,
-        sourceAccount: planted.sourceAccount,
-        contacts: [{ name: planted.contactName, phone: planted.contactPhone, roleLabel: "Ketua" }],
-        guidebooks: [{ name: planted.guidebookName, url: planted.guidebook, fileId: null }],
-        categories: [
-          cabang("Satu", planted.phone, planted.whatsApp),
-          cabang("Dua", planted.email, planted.encodedPhone),
-          cabang("Tiga", planted.whatsApp, planted.chatHost),
-          cabang("Empat", planted.foreignNumber, planted.plusLink),
-          cabang("Lima", planted.markedNumber, planted.twiceEncodedLink),
-          cabang("Enam", planted.keycapNumber, planted.foreignLink),
-          cabang("Tujuh", planted.splitNumber, planted.nestedHostLink),
-          cabang("Delapan", planted.foreignNumber, planted.chatLink),
-          cabang("Sembilan", planted.markedNumber, planted.emailLink),
-        ],
-      });
+      const body = plainRepostBody({ ...pageOnly.fields, categories: [cabang] });
       const competitionId = await createStaffRepostDraft(tx, body);
       const posterKey = await attachPoster(competitionId, {
         upload: staffImageUploadRoute,
@@ -844,35 +833,101 @@ describeDb("what the tool gives", () => {
       const answer = await readRepost(person, repost);
 
       expect(answer.isError, answer.content[0].text).toBe(false);
-      const text = JSON.stringify(answer);
-      const absent = [
-        ...Object.values(planted),
-        "3456-7801",
-        "34567802",
-        "3456-7803",
-        "81234567804",
-        "9123 4509",
-        "3456|7805",
-        "081234567806",
-        "081234567807",
-        "3456+7808",
-        "8123456810",
-        "6591234511",
-        "wa.link",
-        "t.me/",
-        "panitia%40",
-        "wa.me",
-        "whatsapp.com",
-        posterKey,
-      ];
-      for (const value of absent) expect(text).not.toContain(value);
-      // A keycap number keeps its digits apart, so no search for the number would find one left in.
-      const keycapCabang = answer.structuredContent.cabang[5];
-      expect(keycapCabang.description.listingText).toBe("Uraian Enam. Hubungi untuk tanya.");
-      for (const cabangAnswer of answer.structuredContent.cabang) {
-        expect(cabangAnswer.registrationUrl).toBeNull();
-        expect(cabangAnswer.registrationNote).toBe(REGISTRATION_NOTES.contactOnly);
-        expect(cabangAnswer.description.listingText).toContain("Uraian");
+      const [category] = await categoryRowsOf(tx, competitionId);
+      expect([category!.description, category!.registrationInstructions]).toEqual([
+        description,
+        registrationInstructions,
+      ]);
+      expect(answer.structuredContent.description).toEqual({ listingText: description });
+      expect(answer.structuredContent.cabang[0]).toMatchObject({
+        description: { listingText: description },
+        registrationInstructions: { listingText: registrationInstructions },
+        registrationUrl: { listingText: registrationUrl },
+        registrationNote: null,
+      });
+      expect(answer.structuredContent.contacts).toBeNull();
+      expectNoneOf(answer, [...pageOnly.absent, posterKey]);
+    });
+  });
+
+  it("gives the contact list only when it is asked for", async () => {
+    await inRollback(async (tx) => {
+      const part = freshLetters();
+      const pageOnly = pageOnlyValuesOf(part);
+      const contacts = contactListOf(part);
+      const body = plainRepostBody({ ...pageOnly.fields, contacts: contacts.saved });
+      const repost = await publishedRepost(tx, body);
+      const person = await connectPerson(tx);
+
+      const leftOut = await readRepost(person, repost);
+      const notAsked = await readRepost(person, repost, { includeContacts: false });
+      const asked = await readRepost(person, repost, { includeContacts: true });
+
+      for (const answer of [leftOut, notAsked]) {
+        expect(answer.isError, answer.content[0].text).toBe(false);
+        expect(answer.structuredContent.contacts).toBeNull();
+        expectNoneOf(answer, [...contacts.absent, ...pageOnly.absent]);
+      }
+      expect(asked.structuredContent.contacts).toEqual(contacts.given);
+      expect(JSON.parse(asked.content[0].text)).toEqual(asked.structuredContent);
+      expectNoneOf(asked, pageOnly.absent);
+    });
+  });
+
+  it("gives the contact list of a repost that has closed", async () => {
+    await inRollback(async (tx) => {
+      const part = freshLetters();
+      const pageOnly = pageOnlyValuesOf(part);
+      const contacts = contactListOf(part);
+      const body = plainRepostBody({ ...pageOnly.fields, contacts: contacts.saved });
+      const repost = await publishedRepost(tx, body);
+      // Planted directly: no route publishes a repost that has already closed.
+      await tx
+        .update(schema.competitions)
+        .set({ registrationEndAt: new Date(Date.now() - DAY_MS) })
+        .where(eq(schema.competitions.id, repost.competitionId));
+      const person = await connectPerson(tx);
+
+      const answer = await readRepost(person, repost, { includeContacts: true });
+
+      expect(answer.structuredContent.cabang[0].registrationState).toBe("closed");
+      expect(answer.structuredContent.contacts).toEqual(contacts.given);
+      expectNoneOf(answer, [...pageOnly.absent, REGISTRATION_URL]);
+    });
+  });
+
+  it("gives an empty list for a repost that names nobody", async () => {
+    await inRollback(async (tx) => {
+      const pageOnly = pageOnlyValuesOf(freshLetters());
+      const repost = await publishedRepost(tx, plainRepostBody(pageOnly.fields));
+      const person = await connectPerson(tx);
+
+      const answer = await readRepost(person, repost, { includeContacts: true });
+
+      expect(answer.structuredContent.contacts).toEqual([]);
+      expectNoneOf(answer, pageOnly.absent);
+    });
+  });
+
+  it("gives no contact to a call without a connection that asks for them", async () => {
+    await inRollback(async (tx) => {
+      const part = freshLetters();
+      const pageOnly = pageOnlyValuesOf(part);
+      const contacts = contactListOf(part);
+      const body = plainRepostBody({ ...pageOnly.fields, contacts: contacts.saved });
+      const repost = await publishedRepost(tx, body);
+      const person = await connectPerson(tx);
+      expect(await disconnect(person.userId)).toBe(204);
+      const input = { ...inputOf(repost), includeContacts: true };
+
+      const withoutToken = await postCall(TOOL, input);
+      const disconnected = await postCall(TOOL, input, { token: person.accessToken });
+
+      for (const response of [withoutToken, disconnected]) {
+        expect(response.status).toBe(401);
+        const text = await response.text();
+        expect(text).toBe("");
+        expectNoneOf(text, [...contacts.absent, ...pageOnly.absent]);
       }
     });
   });
