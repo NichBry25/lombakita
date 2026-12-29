@@ -19,7 +19,7 @@ import {
   phoneIdentityOf,
   whatsappNumberOf,
 } from "@/server/instagram-worker/instagram-caption-comparison";
-import { isPromoLink, isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
+import { isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
 import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
@@ -229,19 +229,10 @@ const priceRowTextOf = (
   return priceTextOf(amount, lastDay === null ? null : longDateOf(lastDay));
 };
 
-// Every row with the date it prints, also a date on the last row and one that is no calendar date.
-const printedPriceRowsTextOf = (
-  cabang: JsonObject,
-  yearReference: CalendarMonth,
-): string | null => {
-  const rows = priceRowsOf(cabang);
-  if (isFreeOfCharge(rows)) return null;
-  const texts = rows.map(({ amount, until }) => {
-    const date = completeDate(until, yearReference);
-    const untilText = date === null ? printedNumbersOf(until) : longDateOf(date);
-    return priceTextOf(amount, untilText);
-  });
-  return texts.join(", ");
+// The date of a price row as printed, also one that is no calendar date.
+const printedUntilTextOf = (until: unknown, yearReference: CalendarMonth): string | null => {
+  const date = completeDate(until, yearReference);
+  return date === null ? printedNumbersOf(until) : longDateOf(date);
 };
 
 const priceEntriesOf = (
@@ -396,13 +387,37 @@ const keptCabangEntriesOf = (
   return entries.map((entry) => ({ ...entry, cabangPosition }));
 };
 
-type ComparedValue = { label: string; value: string | null };
+// comparedAs stands for the value where two printings of one meaning must count as the same.
+type ComparedValue = { label: string; value: string | null; comparedAs?: string };
 
 const wayTextOf = ({ kind, number }: RegistrationWay): string | null =>
   joinedOrNull([REGISTRATION_WAY_WORDS[kind], number], " ");
 
+// Every row with the date it prints. The site puts the close in place of the last row's date, so
+// that date alone is no difference.
+const comparedPriceRowsOf = (cabang: JsonObject, yearReference: CalendarMonth): ComparedValue => {
+  const label = REPOST_CATEGORY_FIELD_LABELS.feeWaves;
+  const rows = priceRowsOf(cabang);
+  if (isFreeOfCharge(rows)) return { label, value: null };
+  const printed = rows.map((row) => {
+    const until = printedUntilTextOf(row.until, yearReference);
+    const text = priceTextOf(row.amount, until);
+    const comparedText = row.isLast ? priceTextOf(row.amount, null) : text;
+    return { text, comparedText };
+  });
+  const value = printed.map(({ text }) => text).join(", ");
+  const comparedAs = printed.map(({ comparedText }) => comparedText).join(", ");
+  return { label, value, comparedAs };
+};
+
+const comparedLinkOf = (link: string): string => repostLinkKey(withWebScheme(link)) ?? link;
+
 // What a cabang of the answer prints in the fields that do not tell two cabang apart.
-const comparedValuesOf = (cabang: JsonObject, yearReference: CalendarMonth): ComparedValue[] => {
+const comparedValuesOf = (
+  cabang: JsonObject,
+  isIndividual: boolean,
+  yearReference: CalendarMonth,
+): ComparedValue[] => {
   const labels = REPOST_CATEGORY_FIELD_LABELS;
   const dates = CABANG_DATES.map((cabangDate) => {
     const date = dateTextOf(cabang, cabangDate, yearReference);
@@ -412,8 +427,11 @@ const comparedValuesOf = (cabang: JsonObject, yearReference: CalendarMonth): Com
   const place = textOf(cabang.location_type);
   const instructions = textOf(cabang.registration_instructions);
   const ways = readRegistrationWays(cabang.registration_ways).map(wayTextOf);
-  const smallestTeam = positiveIntegerOf(cabang.team_min);
-  const largestTeam = positiveIntegerOf(cabang.team_max);
+  const smallestTeam = teamSizeTextOf(cabang.team_min, null, isIndividual);
+  const largestTeam = teamSizeTextOf(cabang.team_max, null, isIndividual);
+  const isFree = isFreeOfCharge(priceRowsOf(cabang));
+  const feeBasis = isFree ? null : (FEE_BASIS_TEXTS[textOf(cabang.fee_basis)] ?? null);
+  const registrationLink = textOf(cabang.registration_link);
   const topics = textsOf(cabang.topics).map((topic) => getCompetitionTopicLabel(topic));
   const description = [textOf(cabang.description), textOf(cabang.description_rest)];
   return [
@@ -429,26 +447,38 @@ const comparedValuesOf = (cabang: JsonObject, yearReference: CalendarMonth): Com
     { label: labels.registrationInstructions, value: instructions },
     // The form has no field for the ways, which belong to how a candidate registers.
     { label: labels.registrationInstructions, value: joinedOrNull(ways, ", ") },
-    { label: labels.minTeamSize, value: smallestTeam === null ? null : String(smallestTeam) },
-    { label: labels.maxTeamSize, value: largestTeam === null ? null : String(largestTeam) },
-    { label: labels.feeWaves, value: printedPriceRowsTextOf(cabang, yearReference) },
-    { label: labels.feeBasis, value: FEE_BASIS_TEXTS[textOf(cabang.fee_basis)] ?? null },
-    { label: labels.registrationUrl, value: textOf(cabang.registration_link) },
+    { label: labels.minTeamSize, value: smallestTeam },
+    { label: labels.maxTeamSize, value: largestTeam },
+    comparedPriceRowsOf(cabang, yearReference),
+    { label: labels.feeBasis, value: feeBasis },
+    {
+      label: labels.registrationUrl,
+      value: registrationLink,
+      comparedAs: comparedLinkOf(registrationLink),
+    },
   ];
 };
 
 const cabangNameOf = (cabang: JsonObject, index: number): string =>
   textOf(cabang.competition_title) || `Cabang ${index + 1}`;
 
+const comparedTextOf = (compared: ComparedValue | undefined): string | null | undefined =>
+  compared?.comparedAs ?? compared?.value;
+
+// Two cabang with one key have one Jenis, so isIndividual holds for both.
 const mergedTextOf = (
   name: string,
   merged: JsonObject,
   kept: JsonObject,
+  isIndividual: boolean,
   yearReference: CalendarMonth,
 ): string => {
-  const keptValues = comparedValuesOf(kept, yearReference);
-  const differing = comparedValuesOf(merged, yearReference).flatMap(({ label, value }, index) => {
-    if (value === null || value === "" || value === keptValues[index]?.value) return [];
+  const keptValues = comparedValuesOf(kept, isIndividual, yearReference);
+  const mergedValues = comparedValuesOf(merged, isIndividual, yearReference);
+  const differing = mergedValues.flatMap((compared, index) => {
+    const { label, value } = compared;
+    if (value === null || value === "") return [];
+    if (comparedTextOf(compared) === comparedTextOf(keptValues[index])) return [];
     return [labelled(label, value)];
   });
   return differing.length === 0 ? name : `${name} (${differing.join("; ")})`;
@@ -470,7 +500,8 @@ const droppedCabangEntryOf = (
   const key = repostCabangKeyOf(alone.category);
   const cabangPosition = kept.findIndex((entry) => repostCabangKeyOf(entry.category) === key);
   const keptAnswer = kept[cabangPosition]?.answerCabang ?? {};
-  const text = mergedTextOf(name, cabang, keptAnswer, yearReference);
+  const isIndividual = alone.category.mode === "individual";
+  const text = mergedTextOf(name, cabang, keptAnswer, isIndividual, yearReference);
   return { kind: "merged_cabang", text, cabangPosition };
 };
 
@@ -572,7 +603,7 @@ const guidebookEntriesOf = (answer: JsonObject, proposal: RepostInput): LeftOutE
       if (line === "") return false;
       const target = guidebookTargetOf(line);
       const identity = guidebookIdentityOf({ url: withWebScheme(target), fileId: null });
-      return !held.has(identity) && !isPromoLink(target);
+      return !held.has(identity) && !isPromoWebsite(target);
     });
   return [...new Set(lines)].map((text) => ({
     kind: "guidebook_left_out",

@@ -236,6 +236,15 @@ export type CabangCloses = {
 
 const NO_CABANG_CLOSES: CabangCloses = { titles: [], closeDates: [] };
 
+// keepOneCheckPerTarget keeps the first of two lines on one cabang, so a draft takes no later one.
+const firstLineOfEachCabang = (
+  titles: readonly string[],
+  lines: readonly ReadingLine[],
+): ReadingLine[] => {
+  const targets = lines.map((line) => cabangIndexOf(titles, line.cabang));
+  return lines.filter((_, at) => targets.indexOf(targets[at]!) === at);
+};
+
 // The close a draft takes for one cabang where the sources differ on it: the poster's when it gives
 // one, else the latest any source gives. Null when no line concerns the cabang.
 const disputedCloseOf = (
@@ -263,8 +272,9 @@ const closeDateForOpeningLine = (
   { titles, closeDates }: CabangCloses,
   closeLines: readonly ReadingLine[],
 ): string | null => {
+  const takenLines = firstLineOfEachCabang(titles, closeLines);
   const closes = closeDates.map(
-    (closeDate, position) => disputedCloseOf(titles, position, closeLines) ?? closeDate,
+    (closeDate, position) => disputedCloseOf(titles, position, takenLines) ?? closeDate,
   );
   const index = cabangIndexOf(titles, cabang);
   const concerned = index === null ? closes : [closes[index]];

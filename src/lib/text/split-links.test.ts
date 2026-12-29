@@ -41,6 +41,19 @@ describe("splitLinks", () => {
     ]);
   });
 
+  it("leaves an unseen character at the end out of an address", () => {
+    expect(splitLinks("https://himadkv.com\u200b")).toEqual([
+      { kind: "link", text: "https://himadkv.com", href: "https://himadkv.com/" },
+      { kind: "text", text: "\u200b" },
+    ]);
+  });
+
+  it("links an address whose host has an underscore", () => {
+    const address = "https://lomba_esai.blogspot.com/2026";
+
+    expect(splitLinks(address)).toEqual([{ kind: "link", text: address, href: address }]);
+  });
+
   it("keeps markup as text", () => {
     expect(splitLinks("<b>tebal</b> <script>x</script>")).toEqual([
       { kind: "text", text: "<b>tebal</b> <script>x</script>" },

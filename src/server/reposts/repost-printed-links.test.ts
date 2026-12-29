@@ -48,6 +48,17 @@ describe("printedLinksOf", () => {
     expect(printedLinksOf(text)).toEqual([]);
   });
 
+  it.each(["PT.ASIA JAYA", "CV.MEDIA", "10.online"])(
+    "takes no company name or number before a long ending for an address: %s",
+    (text) => {
+      expect(printedLinksOf(text)).toEqual([]);
+    },
+  );
+
+  it("takes a name of two letters in lower case before a long ending for an address", () => {
+    expect(printedLinksOf("Info: ou.events")).toEqual(["ou.events"]);
+  });
+
   it("gives each address once, in the order of the text", () => {
     const text = "(https://lomba.example/a?b=1) www.contoh.id, lalu https://lomba.example/a?b=1";
 

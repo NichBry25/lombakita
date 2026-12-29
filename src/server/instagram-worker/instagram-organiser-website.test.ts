@@ -38,8 +38,18 @@ describe("organiserWebsiteOf", () => {
 
     expect(organiserWebsiteOf(input, "")).toEqual({
       website: "https://himadkv.ac.id/infolomba",
-      note: null,
+      note: "Alamat Situs penyelenggara memuat nama akun promosi. Periksa dulu.",
     });
+  });
+
+  it("reads a site whose path alone names a promo account", () => {
+    expect(websiteOfCaption("batiknawilis.com/infolomba")).toBe("https://batiknawilis.com");
+  });
+
+  it("takes no caption link whose written host holds other letters", () => {
+    const caption = "Daftar https://instagram.com\u2044p\u2044x.evil.com/";
+
+    expect(organiserWebsiteOf({}, caption)).toEqual(NOTHING);
   });
 
   it("gives the host of the one site in lower case, without www and without a path", () => {
@@ -85,7 +95,6 @@ describe("organiserWebsiteOf", () => {
       "himadkv.blogspot.com",
       "bit.ly/daftar",
       "wa.link/abc123",
-      "batiknawilis.com/infolomba",
       "daftar.infolomba.com",
     ];
 

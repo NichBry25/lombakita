@@ -31,6 +31,11 @@ describe("isSharedHost", () => {
     expect(isSharedHost("himadkv.webflow.io")).toBe(true);
   });
 
+  it("is true for a link page and a form service", () => {
+    expect(isSharedHost("linkpop.com")).toBe(true);
+    expect(isSharedHost("forms.visme.co")).toBe(true);
+  });
+
   it("is false for a host that only looks like a listed one", () => {
     expect(isSharedHost("mybit.ly.example.com")).toBe(false);
     expect(isSharedHost("habit.ly")).toBe(false);

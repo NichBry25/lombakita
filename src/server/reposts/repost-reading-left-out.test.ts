@@ -397,6 +397,34 @@ describe("a merged cabang names a value the save refuses", () => {
   });
 });
 
+describe("a merged cabang names no value that means the same", () => {
+  const priced = (until: ReturnType<typeof parts>) => ({
+    fee_state: "stated",
+    fee_waves: [{ amount_idr: 50_000, until }],
+  });
+  const zeroPerPerson = {
+    fee_state: "stated",
+    fee_basis: "per_person",
+    fee_waves: [{ amount_idr: 0, until: NO_DATE }],
+  };
+  const sizedAlone = { mode: "individual", team_min: 1, team_max: 1 };
+
+  it.each([
+    [
+      "a link with and without its scheme",
+      { registration_link: "https://bit.ly/ABC" },
+      { registration_link: "bit.ly/ABC" },
+    ],
+    ["free and Rp 0 per orang", { fee_state: "free" }, zeroPerPerson],
+    ["a date on the last price row", priced(NO_DATE), priced(parts(2, 1, 0))],
+    ["a team size of 1 on Individu", { mode: "individual" }, sizedAlone],
+  ])("%s", (_title, kept, merged) => {
+    const entries = leftOutOf([cabang(kept), cabang(merged)]);
+
+    expect(textsOfKind(entries, "merged_cabang")).toEqual(["Poster"]);
+  });
+});
+
 it("team sizes above 1 of an Individu cabang are told", () => {
   const sized = leftOutOf([cabang({ mode: "individual", team_min: 3, team_max: 5 })]);
   const alone = leftOutOf([cabang({ mode: "individual", team_min: 1, team_max: 1 })]);

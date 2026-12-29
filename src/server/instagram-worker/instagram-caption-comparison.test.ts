@@ -175,6 +175,71 @@ it("does not name the organiser's Instagram name", () => {
   expect(captionPartsNotInDraft("Info dari quartal.id", input, [])).toEqual([]);
 });
 
+it.each([
+  ["Yuk ikuti lomba esai nasional! Daftar di lombaesai.id", "lombaesai.id"],
+  ["Ikuti lombanya, daftar di himadkv.id", "himadkv.id"],
+  ["Info: lombaesai.id | IG: @himadkv", "lombaesai.id"],
+  ["Daftar: lombaesai.id, follow @himadkv", "lombaesai.id"],
+  ["Info lengkap di lombaesai.id atau IG @himadkv.uns", "lombaesai.id"],
+  ["Syarat: follow @himadkv.uns, lalu daftar di lombaesai.id", "lombaesai.id"],
+])("names a site on a line that also speaks of an account: %s", (caption, name) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([name]);
+});
+
+it("names the organiser's account name where a site word stands in front of it", () => {
+  const input = { ...inputOf(), sourceAccount: "@himadkv.id" };
+
+  expect(captionPartsNotInDraft("Daftar di himadkv.id", input, [])).toEqual(["himadkv.id"]);
+});
+
+it.each(["IG quartal.id", "IG: quartal.id", "Follow IG quartal.id", "Ikuti quartal.id"])(
+  "does not name a name with an account word in front of it: %s",
+  (caption) => {
+    expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([]);
+  },
+);
+
+it("reads Akun as an account word", () => {
+  expect(captionPartsNotInDraft("Akun quartal.id", inputOf(), [])).toEqual([]);
+});
+
+it.each([
+  "https://www.instagram.com/infolomba",
+  "https://chat.whatsapp.com/infolomba",
+  "https://t.me/infolomba",
+  "https://www.facebook.com/infolomba",
+  "https://www.tiktok.com/@infolomba",
+  "https://www.youtube.com/@infolomba",
+  "https://x.com/infolomba",
+])("never names a link of a promo account on a shared host: %s", (link) => {
+  expect(captionPartsNotInDraft(`Info di ${link}`, inputOf(), [])).toEqual([]);
+});
+
+it("names a page of another site whose path names a promo account", () => {
+  const link = "https://himadkv.ac.id/infolomba";
+
+  expect(captionPartsNotInDraft(`Info di ${link}`, inputOf(), [])).toEqual([link]);
+});
+
+it("reads the phone parameter of a WhatsApp address without its hyphens", () => {
+  const contact = { name: "Panitia Uji", phone: "6281234567890", roleLabel: null };
+  const input = { ...inputOf(), contacts: [contact] };
+  const chat = "https://web.whatsapp.com/send/?phone=62812-3456-7890&text=a";
+
+  expect(captionPartsNotInDraft(chat, input, [])).toEqual([]);
+});
+
+it("reads both halves of a price range without a currency", () => {
+  expect(captionPartsNotInDraft("HTM 50-75k", inputOf(), [])).toEqual(["50", "75k"]);
+});
+
+it.each([
+  ["Juara 1 - Rp 500 ribu", "Rp 500 ribu"],
+  ["Gelombang 1 - 50k", "50k"],
+])("reads no rank or wave number in front of an amount: %s", (caption, amount) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([amount]);
+});
+
 it("tells two WhatsApp numbers of other countries apart", () => {
   const input = inputOf({ registrationUrl: "https://wa.me/60123456789" });
 

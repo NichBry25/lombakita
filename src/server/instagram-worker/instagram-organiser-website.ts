@@ -2,27 +2,40 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/instagram-worker/instagram-organiser-website");
 
+import { holdsPlainWrittenHost, withoutTrailingMarks } from "@/lib/text/split-links";
 import {
   isFreeOrThrowawayEmailDomain,
   registrableDomainOf,
 } from "@/server/host-trust/email-domain";
 import {
   hostOfLink,
-  isPromoSite,
+  isPromoLink,
   isPromoWebsite,
 } from "@/server/instagram-worker/instagram-promo-site";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
 import { mayBeAccountName, printedLinksOf } from "@/server/reposts/repost-printed-links";
+import { withWebScheme } from "@/server/reposts/repost-reading-proposal";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
 export type OrganiserWebsite = { website: string | null; note: string | null };
 
+const PROMO_NAME_IN_WEBSITE_NOTE =
+  "Alamat Situs penyelenggara memuat nama akun promosi. Periksa dulu.";
+
 const severalWebsitesNote = (hosts: readonly string[]): string =>
   `Ada lebih dari satu situs di postingan, tidak ada yang diisi: ${hosts.join(", ")}`;
 
+const isWrittenWithPlainHost = (link: string): boolean => {
+  const address = withoutTrailingMarks(withWebScheme(link));
+  return holdsPlainWrittenHost(address);
+};
+
+const captionWebsiteLinksOf = (caption: string): string[] =>
+  printedLinksOf(caption).filter((link) => !mayBeAccountName(link) && isWrittenWithPlainHost(link));
+
 const linksOfPost = (input: RepostInput, caption: string): string[] => {
-  const captionLinks = printedLinksOf(caption).filter((link) => !mayBeAccountName(link));
+  const captionLinks = captionWebsiteLinksOf(caption);
   const cabang = input.categories ?? [];
   const registrationLinks = cabang.map((category) => category.registrationUrl);
   const cabangGuidebookLinks = cabang.map((category) => category.guidebookUrl);
@@ -40,7 +53,7 @@ const linksOfPost = (input: RepostInput, caption: string): string[] => {
 const candidateHostOf = (link: string): string | null => {
   const host = hostOfLink(link);
   if (host === null || isSharedHost(host) || isFreeOrThrowawayEmailDomain(host)) return null;
-  if (isPersonLink(link) || isPromoSite(link)) return null;
+  if (isPersonLink(link) || isPromoWebsite(link)) return null;
   return host;
 };
 
@@ -57,15 +70,21 @@ const siteHostsOf = (links: readonly string[]): string[] => {
   return [...hostByDomain.values()];
 };
 
+// A website that stays although its path names a promo account is for staff to judge.
+const keptWebsiteOf = (website: string): OrganiserWebsite => ({
+  website,
+  note: isPromoLink(website) ? PROMO_NAME_IN_WEBSITE_NOTE : null,
+});
+
 /**
  * The organiser's website of a draft of the reader. A website the input holds stays unless it is
- * the site of a promo account. Otherwise the caption, the sign-up links and the guidebook links
- * must name exactly one site that can be the organiser's own, and a note names the sites when they
- * name several.
+ * the site of a promo account, with a note when its path names one. Otherwise the caption, the
+ * sign-up links and the guidebook links must name exactly one site that can be the organiser's own,
+ * and a note names the sites when they name several.
  */
 export const organiserWebsiteOf = (input: RepostInput, caption: string): OrganiserWebsite => {
   const held = input.organizerWebsiteUrl;
-  if (held && !isPromoWebsite(held)) return { website: held, note: null };
+  if (held && !isPromoWebsite(held)) return keptWebsiteOf(held);
 
   const [host, ...otherHosts] = siteHostsOf(linksOfPost(input, caption));
   if (host === undefined) return { website: null, note: null };

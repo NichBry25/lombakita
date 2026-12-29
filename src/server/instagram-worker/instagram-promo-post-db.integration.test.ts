@@ -1940,6 +1940,34 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("keeps a sign-up link of another site whose path names a promo account", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            competition_title: "A",
+            registration_link: "https://himadkv.ac.id/infolomba",
+          }),
+          cabangOf(suffix, {
+            competition_title: "B",
+            registration_link: "https://www.instagram.com/infolomba/",
+          }),
+        ],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((entry) => entry.registrationUrl)).toEqual([
+        "https://himadkv.ac.id/infolomba",
+        null,
+      ]);
+    });
+  });
+
   it("opens a draft in the year before its close when the sources differ on a date without a year", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -3825,6 +3853,9 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const { row } = await runToDraft(tx, post);
 
       expect(row.organizerWebsiteUrl).toBe("https://himadkv.ac.id/infolomba");
+      expect(notesOf(row).notes).toContain(
+        "Alamat Situs penyelenggara memuat nama akun promosi. Periksa dulu.",
+      );
     });
   });
 

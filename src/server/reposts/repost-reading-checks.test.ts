@@ -807,6 +807,19 @@ describe("the year of an opening date in a check line", () => {
     expect(candidates).toEqual(["2026-11-02", "2026-11-03"]);
   });
 
+  it("takes the close of the first of two lines on one cabang, as the draft does", () => {
+    const candidates = openingCandidatesOf(
+      [closing("Cabang A", 2, 1, 2027)],
+      [
+        "differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03",
+        "differ | registration_close | | poster: 2027-01-02 ; caption: 2027-01-05",
+        "differ | registration_close | Cabang A | poster: 0000-11-29 ; caption: 0000-11-30",
+      ],
+    );
+
+    expect(candidates).toEqual(["2026-11-02", "2026-11-03"]);
+  });
+
   it("moves nothing without a close", () => {
     const candidates = openingCandidatesOf(
       [{ ...posterCabangWithFee, registration_close: NOT_PRINTED }],

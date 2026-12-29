@@ -41,7 +41,6 @@ import {
   type NotLombaLine,
 } from "@/server/instagram-worker/instagram-post-checks";
 import {
-  isPromoLink,
   isPromoName,
   markedImagePositionsOf,
   organiserHandleOf,
@@ -322,7 +321,7 @@ const withoutCabangPromoLinks = (category: RepostCabangInput): RepostCabangInput
   const cabang = { ...category };
   for (const field of CABANG_LINK_FIELDS) {
     const link = cabang[field];
-    if (link && isPromoLink(link)) cabang[field] = null;
+    if (link && isPromoWebsite(link)) cabang[field] = null;
   }
   return cabang;
 };
@@ -331,7 +330,7 @@ const guidebooksWithoutPromoDetails = (
   guidebooks: RepostGuidebookInput[],
 ): RepostGuidebookInput[] =>
   guidebooks
-    .filter((guidebook) => guidebook.url === null || !isPromoLink(guidebook.url))
+    .filter((guidebook) => guidebook.url === null || !isPromoWebsite(guidebook.url))
     .map((guidebook) =>
       isPromoName(guidebook.name) ? { ...guidebook, name: UNNAMED_GUIDEBOOK } : guidebook,
     );
@@ -428,7 +427,7 @@ const qrLinksOf = async (postId: string, images: DownloadedImage[]): Promise<QrL
   const imageBytes = images.map((image) => image.bytes);
   const { addresses, isTimeOver } = await readQrWebAddresses(imageBytes, postId);
   const accepted = addresses.map(acceptedLinkOf).filter((link) => link !== null);
-  const links = accepted.filter((link) => !isPromoLink(link));
+  const links = accepted.filter((link) => !isPromoWebsite(link));
   return { links: [...new Set(links)], isTimeOver };
 };
 

@@ -51,6 +51,10 @@ const hostAndPathOf = (address: string): { host: string; hasPath: boolean } => {
 const isTwoLetterNameBeforeLongEnding = (name: string, ending: string): boolean =>
   name.length === 2 && ending.length > 2 && !SITE_ENDINGS_OF_A_NAME_ALONE.has(ending);
 
+// A company name as "PT.ASIA" and a number as "10.online" are no site.
+const isLowerCaseWithALetterInTheName = (host: string, name: string): boolean =>
+  host === host.toLowerCase() && /[a-z]/i.test(name);
+
 // An address written without http, https or www.
 const isBareAddress = (address: string): boolean => {
   const { host, hasPath } = hostAndPathOf(address);
@@ -60,7 +64,10 @@ const isBareAddress = (address: string): boolean => {
 
   const name = domainWithoutSuffix ?? "";
   if (hasPath || name.length >= MIN_NAME_LENGTH_WITHOUT_A_PATH) return true;
-  return isTwoLetterNameBeforeLongEnding(name, publicSuffix);
+  return (
+    isTwoLetterNameBeforeLongEnding(name, publicSuffix) &&
+    isLowerCaseWithALetterInTheName(host, name)
+  );
 };
 
 // The public ending of an address printed as a name alone, without http, https, www or a path.

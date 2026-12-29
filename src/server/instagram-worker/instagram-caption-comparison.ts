@@ -3,7 +3,8 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/instagram-worker/instagram-caption-comparison");
 
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
-import { isPromoLink, isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
+import { isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
+import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
@@ -50,9 +51,11 @@ const AMOUNT = new RegExp(
 );
 // What follows the first half of a range whose scale stands behind the second, as in "Rp50-75k".
 const RANGE_END = new RegExp(
-  String.raw`^\s?[-\u2010-\u2015]\s?(?:${CURRENCY})?${NUMBER}\s?${SCALE}`,
+  String.raw`^\s?[-\u2010-\u2015]\s?(?<endCurrency>${CURRENCY})?${NUMBER}\s?${SCALE}`,
   "iu",
 );
+// Without a currency on either half, a smaller first number reads as a rank or a wave.
+const MIN_BARE_RANGE_START = 10;
 const WHOLE_DOT_GROUPED = new RegExp(`^${DOT_GROUPED}$`);
 const WHOLE_COMMA_GROUPED = new RegExp(`^${COMMA_GROUPED}$`);
 
@@ -82,7 +85,9 @@ const WHATSAPP_HOSTS_WITH_A_PHONE_PARAMETER = new Set(["api.whatsapp.com", "web.
 const writtenWhatsappNumberOf = ({ hostname, pathname, searchParams }: URL): string => {
   const host = hostname.replace(/^www\./, "");
   if (host === "wa.me") return (pathname.split("/")[1] ?? "").replace(/-/g, "");
-  if (WHATSAPP_HOSTS_WITH_A_PHONE_PARAMETER.has(host)) return searchParams.get("phone") ?? "";
+  if (WHATSAPP_HOSTS_WITH_A_PHONE_PARAMETER.has(host)) {
+    return (searchParams.get("phone") ?? "").replace(/-/g, "");
+  }
   return "";
 };
 
@@ -134,21 +139,26 @@ const numberOf = (printed: string): number => {
   return Number(printed.replace(",", "."));
 };
 
-// The scale of the second half of a range, or undefined when the text that follows a number is no
-// end of one. A second half below the first is no range with a shared scale.
-const rangeScaleOf = (number: string, following: string): string | undefined => {
-  const { number: end = "", scale } = RANGE_END.exec(following)?.groups ?? {};
-  return scale !== undefined && numberOf(number) <= numberOf(end) ? scale : undefined;
+// The scale a number takes from the second half of its range, or undefined when it takes none. A
+// second half below the first is no range with a shared scale.
+const rangeScaleOf = (
+  number: string,
+  hasCurrency: boolean,
+  following: string,
+): string | undefined => {
+  const { endCurrency, number: end = "", scale } = RANGE_END.exec(following)?.groups ?? {};
+  if (scale === undefined || numberOf(number) > numberOf(end)) return undefined;
+  const isBareRange = endCurrency === undefined && numberOf(number) >= MIN_BARE_RANGE_START;
+  return hasCurrency || isBareRange ? scale : undefined;
 };
 
-// A bare number is an amount only with its currency, its short form or dots between thousands. The
-// first half of a range takes the scale of the second only when it prints a currency of its own, so
-// that a rank number before a prize is no amount.
+// A bare number is an amount only with its currency, its short form, dots between thousands or a
+// scale it shares with the second half of its range.
 const amountsIn = (text: string): PrintedValue[] =>
   Array.from(text.matchAll(AMOUNT)).flatMap((match) => {
     const { currency, number = "", scale: ownScale } = match.groups ?? {};
     const following = text.slice(match.index + match[0].length);
-    const scale = ownScale ?? (currency ? rangeScaleOf(number, following) : undefined);
+    const scale = ownScale ?? rangeScaleOf(number, currency !== undefined, following);
     if (!currency && !scale && !WHOLE_DOT_GROUPED.test(number)) return [];
     const multiplier = SCALE_VALUES[scale?.toLowerCase() ?? ""] ?? 1;
     const rupiah = Math.round(numberOf(number) * multiplier);
@@ -196,29 +206,28 @@ const withoutPromoLines = (caption: string): string =>
     .filter((line) => !isPromoLine(line))
     .join("\n");
 
-const ACCOUNT_WORD = /(?<![\p{L}\p{N}_])(?:ig|instagram|follow|ikuti)(?![\p{L}\p{N}_])/iu;
+// A word that says the name behind it is an account, or a site. Each must stand directly in front of
+// the name, on its line.
+const ACCOUNT_WORD_IN_FRONT =
+  /(?<![\p{L}\p{N}_])(?:ig|instagram|akun|follow|ikuti)[ \t\u00a0:@]*$/iu;
+const SITE_WORD_IN_FRONT =
+  /(?<![\p{L}\p{N}_])(?:daftar|situs|website|web|link|tautan)(?:[ \t\u00a0]*:|[ \t\u00a0]+(?:di|ke)(?![\p{L}\p{N}_]))*[ \t\u00a0]*$/iu;
 const AT_SIGN_IN_FRONT = /@[ \t]*$/;
-
-const lineAround = (text: string, at: number): string => {
-  const before = text.slice(0, at).split("\n").at(-1) ?? "";
-  const [after = ""] = text.slice(at).split("\n");
-  return `${before}${after}`;
-};
 
 const organiserAccountOf = ({ sourceAccount }: RepostInput): string =>
   (sourceAccount ?? "").replace(/^@/, "").toLowerCase();
 
 // True for a name alone that may be an account name, where the caption or the draft shows that it is
-// one.
+// one. The organiser's own account name is also the name of a site where a site word is in front.
 const isShownAsAccount = (
   { at, printed }: PrintedValue,
   caption: string,
   organiserAccount: string,
 ): boolean => {
   if (!mayBeAccountName(printed) || holdsLabelBeforeName(printed)) return false;
-  if (printed.toLowerCase() === organiserAccount) return true;
-  if (AT_SIGN_IN_FRONT.test(caption.slice(0, at))) return true;
-  return ACCOUNT_WORD.test(lineAround(caption, at));
+  const textInFront = caption.slice(0, at);
+  if (printed.toLowerCase() === organiserAccount) return !SITE_WORD_IN_FRONT.test(textInFront);
+  return AT_SIGN_IN_FRONT.test(textInFront) || ACCOUNT_WORD_IN_FRONT.test(textInFront);
 };
 
 const isUnlistedLink = (
@@ -227,7 +236,7 @@ const isUnlistedLink = (
   organiserAccount: string,
 ): boolean => {
   if (!value.identity.startsWith("link:")) return false;
-  return isPromoLink(value.printed) || isShownAsAccount(value, caption, organiserAccount);
+  return isPromoWebsite(value.printed) || isShownAsAccount(value, caption, organiserAccount);
 };
 
 /**
