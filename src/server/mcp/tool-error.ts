@@ -11,6 +11,10 @@ export type ToolErrorCode =
   | "tool_disabled"
   | "invalid_input"
   | "competition_not_found"
+  | "no_institution"
+  | "cabang_required"
+  | "host_holds_entry"
+  | "institution_suspended"
   | "temporarily_unavailable";
 
 export type ToolError = {
@@ -74,6 +78,55 @@ export const competitionNotFoundError = (): ToolError => ({
   message: "No public competition is at this address.",
   retryable: false,
   nextStep: "Search again and use the institutionSlug and slug of a result.",
+});
+
+export const managedCompetitionNotFoundError = (): ToolError => ({
+  code: "competition_not_found",
+  message: "This account manages no competition with this id.",
+  retryable: false,
+  nextStep: "Call list_my_competitions and use a competitionId of its result.",
+});
+
+export const noInstitutionError = (): ToolError => ({
+  code: "no_institution",
+  message: "This account is not an active owner or staff member of any institution.",
+  retryable: false,
+  nextStep:
+    "Only an owner or staff member of an institution can use this tool. The organizer pages are " +
+    `at ${absoluteSiteUrl("/recruiter-dashboard")}.`,
+});
+
+const chooseCabangStep = (cabangIds: readonly string[]): string =>
+  `Send cabangId as one of these: ${cabangIds.join(", ")}. read_my_competition says what each ` +
+  "cabang is.";
+
+export const cabangRequiredError = (cabangIds: readonly string[]): ToolError => ({
+  code: "cabang_required",
+  message: "This competition has more than one cabang.",
+  retryable: false,
+  nextStep: chooseCabangStep(cabangIds),
+});
+
+/** A cabangId that names no cabang of the competition. */
+export const unknownCabangError = (cabangIds: readonly string[]): ToolError => ({
+  code: "invalid_input",
+  message: "The input is not valid.",
+  retryable: false,
+  nextStep: chooseCabangStep(cabangIds),
+});
+
+export const hostHoldsEntryError = (participantsPageUrl: string): ToolError => ({
+  code: "host_holds_entry",
+  message: "The person holds an entry in this competition, so its participants are not given.",
+  retryable: false,
+  nextStep: `The page the person can open is ${participantsPageUrl}.`,
+});
+
+export const institutionSuspendedError = (): ToolError => ({
+  code: "institution_suspended",
+  message: "Lombakita has suspended this institution.",
+  retryable: false,
+  nextStep: "Its participants cannot be read while it is suspended.",
 });
 
 export const temporarilyUnavailableError = (): ToolError => ({

@@ -17,6 +17,7 @@ import { MCP_TOOLS, MCP_TOOL_NAMES, type McpTool } from "@/server/mcp/mcp-tools"
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import {
   invalidInputError,
+  noInstitutionError,
   rateLimitedError,
   temporarilyUnavailableError,
   toolDisabledError,
@@ -65,8 +66,12 @@ const refusedAsUnexpected = (error: unknown): CallOutcome => {
   return { ...refused(temporarilyUnavailableError()), isUnexpected: true };
 };
 
-const runAndCheck = async (tool: McpTool, input: unknown): Promise<CheckedRun> => {
-  const run = await tool.run(input);
+const runAndCheck = async (
+  tool: McpTool,
+  input: unknown,
+  person: ToolPerson | null,
+): Promise<CheckedRun> => {
+  const run = await tool.run(input, person);
   if ("error" in run) return run;
 
   // The check reads what the caller would get, where a date is already text.
@@ -76,18 +81,23 @@ const runAndCheck = async (tool: McpTool, input: unknown): Promise<CheckedRun> =
   return { answer, text };
 };
 
-const answerFromRun = async (tool: McpTool, input: unknown): Promise<CallOutcome> => {
-  const run = await runAndCheck(tool, input);
+const answerFromRun = async (
+  tool: McpTool,
+  input: unknown,
+  person: ToolPerson | null,
+): Promise<CallOutcome> => {
+  const run = await runAndCheck(tool, input, person);
   if ("error" in run) return refused(run.error);
   return answered(run.answer, false);
 };
 
+// A copy is given to anybody who sends the same input, so the run is told of no person.
 const answerFromCopyOrRun = async (tool: McpTool, input: unknown): Promise<CallOutcome> => {
   const copyKey = answerCopyKey(tool.name, input);
   const copy = await readAnswerCopy(copyKey, tool.outputSchema);
   if (copy) return answered(copy, true);
 
-  const run = await runAndCheck(tool, input);
+  const run = await runAndCheck(tool, input, null);
   if ("error" in run) return refused(run.error);
   await storeAnswerCopy(copyKey, run.text);
   return answered(run.answer, false);
@@ -110,9 +120,10 @@ const answerToolCall = async (
   if (tool.requiredScope !== null && person === null) {
     throw new Error("A tool that needs a person was called with nobody signed in");
   }
+  if (person?.managesNoInstitution) return refused(noInstitutionError());
   const input = tool.inputSchema.safeParse(rawArguments ?? {});
   if (!input.success) return refused(invalidInputError(tool.inputJsonSchema, input.error));
-  if (!tool.isAnswerCopied) return answerFromRun(tool, input.data);
+  if (!tool.isAnswerCopied) return answerFromRun(tool, input.data, person);
   return answerFromCopyOrRun(tool, input.data);
 };
 

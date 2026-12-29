@@ -6,6 +6,7 @@ import type { Tool } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
 import { readCompetitionTool } from "@/server/mcp/read-competition-tool";
+import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import type { ToolError } from "@/server/mcp/tool-error";
@@ -24,8 +25,8 @@ export type McpTool<Input = unknown> = {
   isAnswerCopied: boolean;
   // What a connected app must hold to call the tool. Null for a tool that needs no person.
   requiredScope: ConnectedAppScope | null;
-  // `input` has passed inputSchema.
-  run(input: Input): Promise<ToolRunResult>;
+  // `input` has passed inputSchema. `person` is given to a tool that needs one.
+  run(input: Input, person?: ToolPerson | null): Promise<ToolRunResult>;
 };
 
 export const MCP_TOOLS: readonly McpTool[] = [

@@ -70,7 +70,7 @@ const judgeAccessToken = async (accessToken: string): Promise<BearerJudgement> =
   return { grant: token.grant };
 };
 
-const reportAndRefuseUnavailable = (error: unknown): Response => {
+export const reportAndRefuseUnavailable = (error: unknown): Response => {
   reportUnavailableConnectedApps("mcp_bearer", error);
   return refuseWithoutBody(503);
 };

@@ -89,6 +89,16 @@ describe("read_repost_details", () => {
     });
   });
 
+  it("is given the person beside the input, and answers the same for any person", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(null);
+    const run = vi.spyOn(readRepostDetailsTool, "run");
+
+    await runToolCall("read_repost_details", INPUT, "203.0.113.70", PERSON);
+
+    expect(run).toHaveBeenCalledExactlyOnceWith({ ...INPUT, includeContacts: false }, PERSON);
+    run.mockRestore();
+  });
+
   it("is never run when nobody is signed in", async () => {
     expect(await codeOf(runToolCall("read_repost_details", INPUT, "203.0.113.70"))).toBe(
       "temporarily_unavailable",
