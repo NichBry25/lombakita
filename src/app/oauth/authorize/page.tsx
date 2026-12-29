@@ -7,7 +7,6 @@ import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { CONNECTED_APP_WORDS } from "@/lib/language/words/connected-app-words";
-import { ORGANIZER_DASHBOARD_WORDS } from "@/lib/language/words/organizer-dashboard-words";
 import { assertAuthenticatedSession } from "@/server/auth/access-core";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
 import {
@@ -113,11 +112,10 @@ function NoInstitutionAnswer(props: {
   declineAddress: string;
 }) {
   const words = wordsIn(CONNECTED_APP_WORDS, props.language).consent;
-  const organizerWords = wordsIn(ORGANIZER_DASHBOARD_WORDS, props.language);
 
   return (
     <div className="stack-sm">
-      <p className="consent-note">{organizerWords.institutions.none}</p>
+      <p className="consent-note">{words.noPermissionForAccount}</p>
       <div className="auth-form-actions" data-layout="together">
         <ButtonLink href={props.declineAddress} variant="outline">
           {words.backToClaudeButton}

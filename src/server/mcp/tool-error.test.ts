@@ -88,9 +88,9 @@ describe("the errors of the tools of an organizer", () => {
     ],
     [
       "institution_suspended",
-      institutionSuspendedError(),
+      institutionSuspendedError("https://lomba.example/peserta"),
       "Lombakita has suspended this institution.",
-      "Its participants cannot be read while it is suspended.",
+      "Claude cannot read its participants while it is suspended. The page the person can open is https://lomba.example/peserta.",
     ],
     [
       "competition_not_found",

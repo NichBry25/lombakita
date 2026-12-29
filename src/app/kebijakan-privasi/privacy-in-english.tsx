@@ -279,8 +279,9 @@ export function PrivacyInEnglish() {
               Anthropic, if you connect Claude to your account. What Claude reads with your
               permission is sent to Anthropic. This is the description, how to register, the
               registration link and the committee contacts of competition information, and, if you
-              are an organizer, the competitions you manage and the names, registration status and
-              file status of the people and teams in them,
+              are an organizer, the competitions you manage and, for each of them, the names of
+              participants and teams, team sizes, the time and status of registrations, and the
+              status of submissions and files,
             </li>
             <li>
               Google, if you choose to sign in with a Google account. In that case we receive from

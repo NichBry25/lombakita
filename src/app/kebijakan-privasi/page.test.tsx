@@ -114,8 +114,9 @@ describe("PrivacyPage", () => {
       "ketika Anda memakai tombol Isian AI;</li><li>Anthropic, jika Anda menghubungkan Claude " +
         "ke akun Anda. Yang dibaca Claude dengan izin Anda dikirim ke Anthropic, yaitu " +
         "keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info lomba, serta, " +
-        "jika Anda penyelenggara, lomba yang Anda kelola dan nama, status pendaftaran, dan " +
-        "status berkas peserta dan tim di lomba itu.</li>",
+        "jika Anda penyelenggara, lomba yang Anda kelola serta nama peserta dan tim, jumlah " +
+        "anggota tim, waktu dan status pendaftaran, dan status karya dan berkas di lomba " +
+        "itu.</li>",
     );
     expect(sectionOf("penerima-data")).toContain(
       "<p>Jika penyelenggara lomba yang Anda ikuti menghubungkan Claude, nama Anda atau nama " +

@@ -294,12 +294,12 @@ describe("the consent", () => {
   it.each([
     [
       "id" as const,
-      "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, status pendaftaran, dan status berkasnya",
+      "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
       "menerbitkan, mengubah, atau membatalkan lomba Anda",
     ],
     [
       "en" as const,
-      "see the competitions you manage, drafts included, and the names of participants and teams, their registration status and the status of their files",
+      "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
       "publish, change or cancel your competitions",
     ],
   ])(
@@ -323,11 +323,16 @@ describe("the consent", () => {
   it.each([
     [
       "id" as const,
-      "Anda belum tergabung dalam institusi mana pun.",
+      "Hanya pemilik atau staf aktif sebuah institusi yang dapat memberi izin ini.",
       "Kembali ke Claude",
       "Izinkan",
     ],
-    ["en" as const, "You have not joined any institution yet.", "Back to Claude", "Allow"],
+    [
+      "en" as const,
+      "Only an active owner or staff member of an institution can give this permission.",
+      "Back to Claude",
+      "Allow",
+    ],
   ])(
     "shows the way back and no form when nothing can be offered, in %s",
     async (language, text, back, allow) => {

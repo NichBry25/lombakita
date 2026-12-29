@@ -1002,7 +1002,9 @@ describeDb("who may read the participants", () => {
         code: "institution_suspended",
         message: "Lombakita has suspended this institution.",
         retryable: false,
-        nextStep: "Its participants cannot be read while it is suspended.",
+        nextStep:
+          "Claude cannot read its participants while it is suspended. " +
+          `The page the person can open is ${participantsUrlOf(world)}.`,
       });
     });
   });

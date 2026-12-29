@@ -60,11 +60,11 @@ describe("a connected app in the list", () => {
   it.each([
     [
       "id" as const,
-      "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, status pendaftaran, dan status berkasnya",
+      "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
     ],
     [
       "en" as const,
-      "see the competitions you manage, drafts included, and the names of participants and teams, their registration status and the status of their files",
+      "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
     ],
   ])("lists the organizer permission in the words of the consent, in %s", (language, words) => {
     renderList([{ ...APP, scopes: ["competitions_view"] }], language);

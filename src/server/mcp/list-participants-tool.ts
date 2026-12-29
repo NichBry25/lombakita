@@ -131,11 +131,11 @@ export const listParticipantsTool: McpTool<ListInput> = {
     const userId = userIdOf(person);
     const competition = await findManagedCompetition(userId, competitionId);
     if (!competition) return { error: managedCompetitionNotFoundError() };
+    const participantsUrl = await readParticipantsUrl(competition);
     // No participant is read before these two refusals, which the site's export also makes.
     if (await isSuspendedInstitution(competition.institutionId)) {
-      return { error: institutionSuspendedError() };
+      return { error: institutionSuspendedError(participantsUrl) };
     }
-    const participantsUrl = await readParticipantsUrl(competition);
     if (await holdsEntryInCompetition(getDb(), userId, competition.id)) {
       return { error: hostHoldsEntryError(participantsUrl) };
     }

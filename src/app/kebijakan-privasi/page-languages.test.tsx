@@ -140,8 +140,8 @@ describe("the privacy policy in English", () => {
         "account. What Claude reads with your permission is sent to Anthropic. This is the " +
         "description, how to register, the registration link and the committee contacts of " +
         "competition information, and, if you are an organizer, the competitions you manage " +
-        "and the names, registration status and file status of the people and teams in " +
-        "them,</li>",
+        "and, for each of them, the names of participants and teams, team sizes, the time and " +
+        "status of registrations, and the status of submissions and files,</li>",
     );
     expect(sectionOf("penerima-data")).toContain(
       "<p>If the organizer of a competition you joined connects Claude, Claude can read your " +

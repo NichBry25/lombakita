@@ -21,6 +21,8 @@ type ConnectedAppWords = {
     declineButton: string;
     // Said in place of the decline button when there is no permission to give.
     backToClaudeButton: string;
+    // Said in place of the form when this account can be offered none of the asked permissions.
+    noPermissionForAccount: string;
     notYourAccount: string;
     switchAccount: string;
   };
@@ -65,6 +67,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       allowButton: "Izinkan",
       declineButton: "Tolak",
       backToClaudeButton: "Kembali ke Claude",
+      noPermissionForAccount:
+        "Hanya pemilik atau staf aktif sebuah institusi yang dapat memberi izin ini.",
       notYourAccount: "Bukan akun Anda?",
       switchAccount: "Ganti akun",
     },
@@ -72,7 +76,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       repost_details:
         "membaca keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info lomba",
       competitions_view:
-        "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, status pendaftaran, dan status berkasnya",
+        "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
     },
     refusedAddress: {
       heading: "Aplikasi ini tidak dapat dihubungkan",
@@ -116,6 +120,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       allowButton: "Allow",
       declineButton: "Decline",
       backToClaudeButton: "Back to Claude",
+      noPermissionForAccount:
+        "Only an active owner or staff member of an institution can give this permission.",
       notYourAccount: "Not your account?",
       switchAccount: "Switch account",
     },
@@ -123,7 +129,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       repost_details:
         "read the description, how to register, the registration link and the organizer's contacts of reposted competitions",
       competitions_view:
-        "see the competitions you manage, drafts included, and the names of participants and teams, their registration status and the status of their files",
+        "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
     },
     refusedAddress: {
       heading: "This app cannot be connected",

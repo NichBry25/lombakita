@@ -122,11 +122,13 @@ export const hostHoldsEntryError = (participantsPageUrl: string): ToolError => (
   nextStep: `The page the person can open is ${participantsPageUrl}.`,
 });
 
-export const institutionSuspendedError = (): ToolError => ({
+export const institutionSuspendedError = (participantsPageUrl: string): ToolError => ({
   code: "institution_suspended",
   message: "Lombakita has suspended this institution.",
   retryable: false,
-  nextStep: "Its participants cannot be read while it is suspended.",
+  nextStep:
+    "Claude cannot read its participants while it is suspended. " +
+    `The page the person can open is ${participantsPageUrl}.`,
 });
 
 export const temporarilyUnavailableError = (): ToolError => ({
