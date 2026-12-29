@@ -144,8 +144,9 @@ const MAY_CHANGE_REPOST: ManualMutationOptions = { onlyRemovesRepost: false };
 
 // Every poster write runs here: the poster is confirmed as allowed to post, the row is locked, a row
 // of another channel reads as not found, canEditRepost decides who may write and onlyRemovesRepost
-// decides whether removed host trust or a suspended workspace refuses the change. The transaction keeps the default
-// isolation, because the deferred check of the cabang refuses to run under a higher one.
+// decides whether removed host trust or a suspended workspace refuses the change. The transaction
+// keeps the default isolation, because the deferred check of the cabang refuses to run under a higher
+// one.
 export const runManualRepostMutation = <T>(
   poster: RepostEditor,
   competitionId: string,
