@@ -30,7 +30,9 @@ import {
   type RepostGuidebookInput,
 } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import { isPersonLink } from "@/server/reposts/repost-person-link";
 import { readingFailedError } from "@/server/reposts/repost-reading-error";
+import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 import { isCalendarDate, sameDayYearsLater } from "@/server/reposts/repost-wib";
 
 export type JsonObject = Record<string, unknown>;
@@ -356,7 +358,7 @@ const lombaBody = (lomba: JsonObject): JsonObject => {
   const body: JsonObject = {};
   putIfPresent(body, "title", textOf(lomba.competition_name));
   putIfPresent(body, "organizerDisplayName", textOf(lomba.organizer_name));
-  putIfPresent(body, "organizerWebsiteUrl", textOf(lomba.organizer_website));
+  putIfPresent(body, "organizerWebsiteUrl", withWebScheme(textOf(lomba.organizer_website)));
   putIfPresent(body, "sourceAccount", textOf(lomba.source_account));
   return body;
 };
@@ -371,6 +373,18 @@ const keepAcceptedLombaFields = (body: JsonObject): RepostInput => {
     }
   }
   return accepted;
+};
+
+// A shared host does not tell whose the address is, and a person's link names a person, so neither
+// is proposed as the organiser's website. Takes an address the link parse accepted.
+const isProposableWebsite = (address: string): boolean => {
+  const { hostname } = new URL(address);
+  return !isSharedHost(hostname) && !isPersonLink(address);
+};
+
+const removeUnproposableWebsite = (proposal: RepostProposal): void => {
+  const website = proposal.organizerWebsiteUrl;
+  if (website && !isProposableWebsite(website)) delete proposal.organizerWebsiteUrl;
 };
 
 // Every field counts, so two levels or priced categories under one label stay two cabang.
@@ -544,6 +558,7 @@ export const buildProposal = (
   const cabangs = objectsOf(answer.cabang);
 
   const proposal: RepostProposal = keepAcceptedLombaFields(lombaBody(answer));
+  removeUnproposableWebsite(proposal);
   const awardingDate = completeDate(answer.awarding_date, yearReference);
   if (awardingDate !== null && isCalendarDate(awardingDate)) proposal.awardingDate = awardingDate;
   const contacts = keepAcceptedContacts(collectContacts(cabangs));

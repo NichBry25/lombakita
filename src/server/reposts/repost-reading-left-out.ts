@@ -16,7 +16,7 @@ import {
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { withoutLinksAndPhoneNumbers } from "@/lib/reposts/repost-prize-text";
 import { isPromoLink, isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
-import { isBody } from "@/server/reposts/repost-body-readers";
+import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { guidebookIdentityOf } from "@/server/reposts/repost-guidebook-list";
@@ -405,6 +405,16 @@ const lombaEntriesOf = (answer: JsonObject, proposal: RepostInput): LeftOutEntry
     return [{ kind: "refused_lomba_field", text, cabangPosition: null }];
   });
 
+// Only a website the save refuses is told here. One the proposal leaves out for its host or as a
+// person's link is no refusal.
+const refusedWebsiteEntriesOf = (answer: JsonObject): LeftOutEntry[] => {
+  const value = textOf(answer.organizer_website);
+  if (value === "" || isPromoName(value)) return [];
+  if (acceptedLinkOf(withWebScheme(value)) !== null) return [];
+  const text = labelled(REPOST_FIELD_LABELS.organizerWebsiteUrl, value);
+  return [{ kind: "refused_lomba_field", text, cabangPosition: null }];
+};
+
 // A contact is held by its number, and by its name when the post prints none.
 const isHeldContact = (contact: JsonObject, proposal: RepostInput): boolean => {
   const name = textOf(contact.name).toLowerCase();
@@ -461,6 +471,7 @@ export const readingLeftOutOf = (answer: unknown, yearReference: CalendarMonth):
   const kept = proposedCabangOf(answerCabang, yearReference);
   return [
     ...lombaEntriesOf(answer, proposal),
+    ...refusedWebsiteEntriesOf(answer),
     ...kept.flatMap((cabang, position) => keptCabangEntriesOf(cabang, position, yearReference)),
     ...droppedCabangEntriesOf(answerCabang, kept, yearReference),
     ...contactEntriesOf(answerCabang, proposal),

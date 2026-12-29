@@ -243,6 +243,16 @@ it("a cabang beyond the limit is named", () => {
   expect(textsOfKind(leftOutOf(many), "cabang_over_limit")).toEqual(["Cabang lomba 21"]);
 });
 
+it("a website the save refuses is named, and one that is only not proposed is not", () => {
+  const refused = leftOutOf([cabang()], { organizer_website: "bukan tautan" });
+  const notProposed = leftOutOf([cabang()], { organizer_website: "linktr.ee/himadkv" });
+
+  expect(textsOfKind(refused, "refused_lomba_field")).toEqual([
+    "Situs penyelenggara: bukan tautan",
+  ]);
+  expect(textsOfKind(notProposed, "refused_lomba_field")).toEqual([]);
+});
+
 it("a refused name, a lost contact and a refused guidebook are named", () => {
   const organiser = "H".repeat(201);
   const contacts = [

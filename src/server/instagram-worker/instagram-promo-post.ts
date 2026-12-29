@@ -27,6 +27,7 @@ import {
 } from "@/server/instagram-worker/instagram-duplicate-check";
 import { captionPartsNotInDraft } from "@/server/instagram-worker/instagram-caption-comparison";
 import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
+import { organiserWebsiteOf } from "@/server/instagram-worker/instagram-organiser-website";
 import {
   logClosedByCompletedYear,
   readingOfOpenCabang,
@@ -387,6 +388,8 @@ type DraftPlan = InstagramSource & {
   possibleDuplicateOfId: string | null;
   // What the answer holds that the reading of it does not.
   leftOut: LeftOutEntry[];
+  // Held in memory only, for the website the caption prints.
+  caption: string;
 };
 
 // One cabang on its way into the draft, with the ways the post gives to register for it, where its
@@ -568,6 +571,13 @@ type DraftRequest = {
   leftOutCabang: string[];
 };
 
+const withOrganiserWebsite = (input: RepostInput, website: string | null): RepostInput => {
+  const filled = { ...input };
+  delete filled.organizerWebsiteUrl;
+  if (website !== null) filled.organizerWebsiteUrl = website;
+  return filled;
+};
+
 // The answer and the reading pair their cabang by order, so the ways are read while the reading
 // still holds every cabang of the answer.
 const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<DraftRequest> => {
@@ -595,11 +605,15 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
   const listed = proposal.guidebooks ?? [];
   const fill = await withQrGuidebook(listed, uncheckedOfCabang, plan.readQrLinks);
   const withCabang = categories.length > 0 ? { ...proposal, categories } : proposal;
+  const withLinks =
+    fill.guidebooks.length > 0 ? { ...withCabang, guidebooks: fill.guidebooks } : withCabang;
+  const { website, note: websiteNote } = organiserWebsiteOf(withLinks, plan.caption);
+  const websiteNotes = websiteNote === null ? [] : [websiteNote];
   return {
-    input: fill.guidebooks.length > 0 ? { ...withCabang, guidebooks: fill.guidebooks } : withCabang,
+    input: withOrganiserWebsite(withLinks, website),
     checks: fill.checks,
     cabangNotes: namedCabangNotesOf(settled),
-    draftNotes: [...fill.notes, ...leftOutNotesAt(leftOut, null)],
+    draftNotes: [...fill.notes, ...leftOutNotesAt(leftOut, null), ...websiteNotes],
     leftOutCabang: [],
   };
 };
@@ -940,6 +954,7 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
     leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,
     leftOut: readingLeftOutOf(openCabang.answer, read.yearReference),
+    caption: run.post.caption,
   };
   return makeDraftAndFinish(run, keys, plan);
 };

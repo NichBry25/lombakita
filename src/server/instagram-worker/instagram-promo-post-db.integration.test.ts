@@ -119,6 +119,7 @@ import {
   readSourcePostLinkOfDraft,
 } from "@/server/instagram-worker/instagram-seen-post-store";
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
+import { fileRepostClaim } from "@/server/reposts/repost-claim-service";
 import { parseRepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import {
@@ -587,6 +588,58 @@ const stageWays = (
   });
   const answer = answerOf(suffix, { cabang: [cabang], readingChecks });
   state.create.mockResolvedValue(replyWithAnswer(answer));
+};
+
+const ONE_WEBSITE_CAPTION = "Daftar & unduh panduan: lombaesaieropa.com";
+
+// The stock answer whose sign-up link is a form, so that only the caption and the answer's website
+// can name the organiser's site.
+const stageWebsite = (suffix: string, organizerWebsite = ""): void => {
+  state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+  const cabang = cabangOf(suffix, { registration_link: "https://forms.gle/abc" });
+  const answer = answerOf(suffix, {
+    lomba: { organizer_website: organizerWebsite },
+    cabang: [cabang],
+  });
+  state.create.mockResolvedValue(replyWithAnswer(answer));
+};
+
+// Planted directly: an account with a confirmed organisation email on the domain and a workspace it
+// owns, which no route of the reader writes.
+const seedClaimant = async (
+  tx: Database,
+  domain: string,
+): Promise<{ userId: string; workspaceId: string }> => {
+  const suffix = freshPart();
+  const [user] = await tx
+    .insert(schema.users)
+    .values({
+      name: `Pemohon ${suffix}`,
+      email: `pemohon_${suffix}@example.test`,
+      username: `pemohon_${suffix}`,
+      role: "candidate",
+      emailVerified: NOW,
+      candidateVerifiedAt: NOW,
+    })
+    .returning({ id: schema.users.id });
+  if (!user) throw new Error("No claimant row");
+  await tx.insert(schema.hostOrganizationEmails).values({
+    userId: user.id,
+    email: `pengurus_${suffix}@${domain}`,
+    domain,
+    confirmedAt: NOW,
+  });
+  const [workspace] = await tx
+    .insert(schema.institutions)
+    .values({ displayName: `Ruang ${suffix}`, slug: `ruang-${suffix}`, institutionType: "company" })
+    .returning({ id: schema.institutions.id });
+  if (!workspace) throw new Error("No workspace row");
+  await tx.insert(schema.institutionMemberships).values({
+    institutionId: workspace.id,
+    userId: user.id,
+    membershipRole: "institution_owner",
+  });
+  return { userId: user.id, workspaceId: workspace.id };
 };
 
 // An image that is one QR code of the given text.
@@ -1464,7 +1517,8 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       const row = await competitionOf(tx, draftId);
       expect(row.registrationUrl).toBeNull();
-      expect(row.organizerWebsiteUrl).toBeNull();
+      // The promo website is dropped, and the guidebook link names the one site of the post.
+      expect(row.organizerWebsiteUrl).toBe("https://lomba.example");
       expect(row.organizerDisplayName).toBeNull();
       expect(await contactNamesOf(tx, draftId)).toEqual(["Panitia Uji"]);
       expect(await guidebookEntriesOf(tx, draftId)).toEqual([
@@ -3709,6 +3763,94 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(posted.workerReviewNotes).toBeNull();
       expect(posted.repostOrigin).toBe(beforePosting.repostOrigin);
       expect(posted.repostOrigin).toBe("instagram_worker");
+    });
+  });
+
+  it("the one website of a post fills the field", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const post = promoPostOf(suffix, { caption: ONE_WEBSITE_CAPTION });
+
+      const { row } = await runToDraft(tx, post);
+
+      expect(row.organizerWebsiteUrl).toBe("https://lombaesaieropa.com");
+      expect(notesOf(row).notes).toEqual([]);
+    });
+  });
+
+  it("a shared host is never the website of a draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, "https://linktr.ee/himadkv");
+      const post = promoPostOf(suffix, { caption: "Info: linktr.ee/himadkv" });
+
+      const { row } = await runToDraft(tx, post);
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+    });
+  });
+
+  it("a promo link or a person's link is never the website of a draft", async () => {
+    const cases = [
+      { caption: "Daftar: daftar.infolomba.com", website: "" },
+      { caption: "Info lomba", website: "https://wa.me/6281234567890" },
+      { caption: "Chat: wa.link/abc123", website: "" },
+    ];
+    for (const { caption, website } of cases) {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageWebsite(suffix, website);
+
+        const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+        expect(row.organizerWebsiteUrl, caption).toBeNull();
+      });
+    }
+  });
+
+  it("two websites fill none and are named", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const caption = "Info: batiknawilis.com dan ajanglomba.com";
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(row).notes).toEqual([
+        "Ada lebih dari satu situs di postingan, tidak ada yang diisi: batiknawilis.com, ajanglomba.com",
+      ]);
+    });
+  });
+
+  it("a claim on a draft the reader filled waits for staff", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const post = promoPostOf(suffix, { caption: ONE_WEBSITE_CAPTION });
+      const { row: draft } = await runToDraft(tx, post);
+      await publishStaffRepost(await seedStaff(tx), draft.id, tx, NOW);
+      const posted = await competitionOf(tx, draft.id);
+      const claimant = await seedClaimant(tx, "lombaesaieropa.com");
+
+      const filed = await fileRepostClaim(
+        { userId: claimant.userId },
+        draft.id,
+        {
+          method: "organization_email",
+          claimAction: "move",
+          targetInstitutionId: claimant.workspaceId,
+        },
+        tx,
+        NOW,
+      );
+
+      expect(posted.organizerWebsiteUrl).toBe("https://lombaesaieropa.com");
+      expect(filed.outcome).toBe("pending");
+      const after = await competitionOf(tx, draft.id);
+      expect(after.institutionId).toBe(posted.institutionId);
+      expect(after.claimedAt).toBeNull();
     });
   });
 

@@ -20,6 +20,24 @@ describe("printedLinksOf", () => {
     expect(printedLinksOf("S.Kom, dll. No.1")).toEqual([]);
   });
 
+  it("an academic title is no address", () => {
+    expect(printedLinksOf("Rina, M.Si, S.Sn, S.Ag dan M.Sc")).toEqual([]);
+  });
+
+  it("a short link with a path is an address", () => {
+    expect(printedLinksOf("Panduan: s.id/gbpc2")).toEqual(["s.id/gbpc2"]);
+  });
+
+  it("a sentence without a space after its full stop is no address", () => {
+    expect(printedLinksOf("Segera daftar.Info lengkap untuk peserta.Live di kanal kami")).toEqual(
+      [],
+    );
+  });
+
+  it("an address in capitals is one", () => {
+    expect(printedLinksOf("LOMBAESAIEROPA.COM")).toEqual(["LOMBAESAIEROPA.COM"]);
+  });
+
   it("takes no email address, account name or hashtag for an address", () => {
     expect(printedLinksOf("info@himadkv.ac.id @lombakita.app #lomba.id")).toEqual([]);
   });

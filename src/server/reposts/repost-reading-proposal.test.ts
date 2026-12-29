@@ -242,6 +242,38 @@ describe("the form's parse over a proposal", () => {
     expect(proposal.title).toBe("Olimpiade Sains Contoh");
   });
 
+  it("a website printed without a scheme is kept", () => {
+    const bare = buildProposal(answer({ organizer_website: "lombaesaieropa.com" }), TODAY);
+    const withWww = buildProposal(answer({ organizer_website: "www.batiknawilis.com" }), TODAY);
+
+    expect(bare.organizerWebsiteUrl).toBe("https://lombaesaieropa.com");
+    expect(withWww.organizerWebsiteUrl).toBe("https://www.batiknawilis.com");
+  });
+
+  it("a website printed with a scheme is unchanged", () => {
+    const proposal = buildProposal(
+      answer({ organizer_website: "http://batiknawilis.com/lomba" }),
+      TODAY,
+    );
+
+    expect(proposal.organizerWebsiteUrl).toBe("http://batiknawilis.com/lomba");
+  });
+
+  it("a shared host is not proposed as the website", () => {
+    const proposal = buildProposal(answer({ organizer_website: "linktr.ee/himadkv" }), TODAY);
+
+    expect(proposal.organizerWebsiteUrl).toBeUndefined();
+  });
+
+  it("a person's link is not proposed as the website", () => {
+    const proposal = buildProposal(
+      answer({ organizer_website: "https://ig.me/m/himpunanuji" }),
+      TODAY,
+    );
+
+    expect(proposal.organizerWebsiteUrl).toBeUndefined();
+  });
+
   it("leaves out the field of a cabang the parse refuses and keeps the cabang", () => {
     const proposal = buildProposal(
       answer({}, [

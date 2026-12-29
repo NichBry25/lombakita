@@ -1,0 +1,21 @@
+// @vitest-environment node
+
+import { describe, expect, it } from "vitest";
+import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
+
+describe("isSharedHost", () => {
+  it("is true for a listed host", () => {
+    expect(isSharedHost("linktr.ee")).toBe(true);
+    expect(isSharedHost("forms.office.com")).toBe(true);
+    expect(isSharedHost("BIT.LY.")).toBe(true);
+  });
+
+  it("is true for a longer host that ends with a listed one at a dot", () => {
+    expect(isSharedHost("himadkv.blogspot.com")).toBe(true);
+  });
+
+  it("is false for a host that only looks like a listed one", () => {
+    expect(isSharedHost("mybit.ly.example.com")).toBe(false);
+    expect(isSharedHost("habit.ly")).toBe(false);
+  });
+});

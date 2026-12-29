@@ -14,12 +14,28 @@ const ADDRESS_PATTERN = new RegExp(
 );
 const STARTS_AS_AN_ADDRESS = /^(?:https?:\/\/|www\.)/i;
 const END_MARKS = /[.,;:!?…]+$/u;
+const PATH_WITH_A_PART = /^\/./;
+// Without a path, a shorter name is read as part of an academic title, as in "M.Si".
+const MIN_NAME_LENGTH_WITHOUT_A_PATH = 3;
 
 export type PrintedLink = { at: number; link: string };
 
-const hasKnownEnding = (address: string): boolean => {
+// A missing space after a full stop gives an ending with a capital, as in "daftar.Info".
+const hasAddressCase = (host: string, publicSuffix: string): boolean => {
+  const writtenEnding = host.slice(-publicSuffix.length);
+  return writtenEnding === writtenEnding.toLowerCase() || host === host.toUpperCase();
+};
+
+// An address written without http, https or www.
+const isBareAddress = (address: string): boolean => {
   const [host = ""] = address.split(/[/?#]/);
-  return parse(host).isIcann === true;
+  const { isIcann, publicSuffix, domainWithoutSuffix } = parse(host);
+  if (isIcann !== true || publicSuffix === null) return false;
+  if (!hasAddressCase(host, publicSuffix)) return false;
+
+  const hasPath = PATH_WITH_A_PART.test(address.slice(host.length));
+  const nameLength = domainWithoutSuffix?.length ?? 0;
+  return hasPath || nameLength >= MIN_NAME_LENGTH_WITHOUT_A_PATH;
 };
 
 /** Each web address a text prints, in order, with where it starts. */
@@ -27,7 +43,7 @@ export const printedLinkMatchesOf = (text: string): PrintedLink[] =>
   Array.from(text.matchAll(ADDRESS_PATTERN), (match) => ({
     at: match.index,
     link: match[0].replace(END_MARKS, ""),
-  })).filter(({ link }) => STARTS_AS_AN_ADDRESS.test(link) || hasKnownEnding(link));
+  })).filter(({ link }) => STARTS_AS_AN_ADDRESS.test(link) || isBareAddress(link));
 
 /** The web addresses a text prints, in order, each once. */
 export const printedLinksOf = (text: string): string[] => [
