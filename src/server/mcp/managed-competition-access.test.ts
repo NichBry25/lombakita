@@ -1,0 +1,55 @@
+// @vitest-environment node
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { assertCompetitionAccess } = vi.hoisted(() => ({ assertCompetitionAccess: vi.fn() }));
+
+vi.mock("@/server/competitions/competition-access", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/competitions/competition-access")>()),
+  assertCompetitionAccess,
+}));
+
+import { AccessError } from "@/server/auth/access-core";
+import { CompetitionError } from "@/server/competitions/competition-core";
+import { findManagedCompetition, userIdOf } from "@/server/mcp/managed-competition-access";
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("findManagedCompetition", () => {
+  it("asks for the member level and gives a hosted competition", async () => {
+    const competition = { id: "c", channel: "hosted" };
+    assertCompetitionAccess.mockResolvedValue({ competition });
+
+    expect(await findManagedCompetition("user-1", "c")).toBe(competition);
+    expect(assertCompetitionAccess).toHaveBeenCalledExactlyOnceWith("user-1", "c", "member");
+  });
+
+  it.each([
+    ["a repost", () => Promise.resolve({ competition: { id: "c", channel: "staff_repost" } })],
+    ["a refused access", () => Promise.reject(new AccessError("forbidden", 403, "no"))],
+    [
+      "an unknown competition",
+      () => Promise.reject(new CompetitionError("competition_not_found", 404, "no")),
+    ],
+  ])("gives null for %s", async (_case, answer) => {
+    assertCompetitionAccess.mockImplementation(answer);
+
+    expect(await findManagedCompetition("user-1", "c")).toBeNull();
+  });
+
+  it("passes on a failure that is not a refusal of access", async () => {
+    const failure = new Error("The database did not answer");
+    assertCompetitionAccess.mockRejectedValue(failure);
+
+    await expect(findManagedCompetition("user-1", "c")).rejects.toBe(failure);
+  });
+});
+
+describe("userIdOf", () => {
+  it("refuses a run with nobody signed in", () => {
+    expect(() => userIdOf(null)).toThrow("nobody signed in");
+    expect(userIdOf({ grantId: "grant-id", userId: "user-1" })).toBe("user-1");
+  });
+});

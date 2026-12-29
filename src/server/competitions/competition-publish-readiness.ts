@@ -12,7 +12,10 @@ import {
   assertInstitutionVerified,
   type CompetitionAccessResult,
 } from "@/server/competitions/competition-access";
-import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  CompetitionError,
+  type PublishValidationFailure,
+} from "@/server/competitions/competition-core";
 import { validateHostedPublishChecklist } from "@/server/competitions/hosted-cabang-fields";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
@@ -64,12 +67,27 @@ export const isCompetitionPublishBlockerCode = (
   typeof value === "string" &&
   (COMPETITION_PUBLISH_BLOCKER_CODES as readonly string[]).includes(value);
 
+/** A failure of the publish checklist. cabangId is set when its field names a cabang. */
+export type ChecklistFailure = PublishValidationFailure & { cabangId?: string };
+
 export type CompetitionPublishReadiness = {
   canPublish: boolean;
   blockers: CompetitionPublishBlockerCode[];
   // Present for a draft the caller may publish. Absent when the answer is forbidden or the
   // competition is not a draft.
   hostCheck?: HostCheckReadout;
+  // What competition_publish_validation_failed stands for. Present only with that blocker.
+  checklistFailures?: ChecklistFailure[];
+};
+
+// The checklist names a cabang by its position in the list it was given.
+const withCabangId = (
+  failure: PublishValidationFailure,
+  categories: readonly { id: string }[],
+): ChecklistFailure => {
+  const position = /^categories\.(\d+)\./.exec(failure.field)?.[1];
+  if (position === undefined) return failure;
+  return { ...failure, cabangId: categories[Number(position)]!.id };
 };
 
 // Runs one gate and records its refusal code. A gate that throws something outside the blocker set
@@ -168,5 +186,8 @@ export const resolveCompetitionPublishReadiness = async (
   }
 
   const hostCheck = await readHostCheckStateForActor(actorUserId, competition, db);
-  return { canPublish: blockers.length === 0, blockers, hostCheck };
+  const readiness = { canPublish: blockers.length === 0, blockers, hostCheck };
+  if (checklist.passed) return readiness;
+  const checklistFailures = checklist.failures.map((failure) => withCabangId(failure, categories));
+  return { ...readiness, checklistFailures };
 };

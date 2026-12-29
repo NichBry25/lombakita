@@ -1,0 +1,169 @@
+import { assertServerOnly } from "@/server/runtime/assert-server-only";
+
+assertServerOnly("server/mcp/my-competition-answer");
+
+import {
+  getCompetitionPageHref,
+  getCompetitionStepHref,
+  type CompetitionStep,
+} from "@/components/institution/competition-steps";
+import { absoluteSiteUrl } from "@/config/site-url";
+import type { CabangDashboardCard } from "@/server/competitions/cabang-dashboard-service";
+import type { CompetitionRow } from "@/server/competitions/competition-access";
+import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
+import type { StoredHostedCategory } from "@/server/competitions/hosted-cabang-store";
+import type { ManagedCompetitionRow } from "@/server/competitions/managed-competition-list";
+import type { CompetitionTopic } from "@/server/db/schema";
+import type { HostCheckStateName } from "@/server/host-trust/host-check-service";
+import { toListingText } from "@/server/mcp/competition-answers";
+import type { DateAndTime } from "@/server/reposts/repost-body-readers";
+import { closeInstantOf } from "@/server/reposts/repost-category-fields";
+
+// What the tools say to the people who run a competition. Each answer is built field by field, so a
+// contact person, a phone number of a field, a group link, a guidebook address, a note of the staff
+// and a user id never leave.
+
+export const LIST_NOTE = "Reposts are not in this list.";
+
+export const PUBLISH_NOTES = {
+  pending: "Lombakita staff are checking this competition.",
+  blocked: "Publishing is refused until blockers is empty.",
+  not_needed: "Pressing publish makes the competition public at once.",
+  needed:
+    "Pressing publish sends the competition to Lombakita staff. It goes public after they " +
+    "approve it.",
+  pending_other_draft:
+    "Lombakita staff are checking another draft of the person. This one can be sent after their " +
+    "answer.",
+  turned_down:
+    "Lombakita staff turned this draft down. The person corrects it and sends it again on the page.",
+} as const;
+
+// The section of step 1 that holds the contact persons.
+const CONTACT_SECTION_ID = "kontak-peserta";
+
+export const toManagedListItem = (competition: ManagedCompetitionRow) => {
+  const { institutionSlug, slug } = competition;
+  const managePath = getCompetitionPageHref(institutionSlug, slug, "manage");
+  return {
+    competitionId: competition.id,
+    title: toListingText(competition.title),
+    institutionName: toListingText(competition.institutionName),
+    status: competition.status,
+    isCancelled: competition.cancelledAt !== null,
+    registrationEndAt: competition.registrationEndAt,
+    eventStartAt: competition.eventStartAt,
+    eventEndAt: competition.eventEndAt,
+    manageUrl: absoluteSiteUrl(managePath),
+  };
+};
+
+// The first line that fits: a check under way says more than a blocker, and a blocker more than what
+// a press would do.
+const publishNoteOf = (state: HostCheckStateName, blockerCount: number): string => {
+  if (state === "pending") return PUBLISH_NOTES.pending;
+  if (blockerCount > 0) return PUBLISH_NOTES.blocked;
+  return PUBLISH_NOTES[state];
+};
+
+/** The publishing answer of a draft. Of the staff check only the state is taken. */
+export const toPublishingAnswer = (readiness: CompetitionPublishReadiness) => {
+  const staffCheckState = readiness.hostCheck!.state;
+  return {
+    canPublish: readiness.canPublish,
+    blockers: readiness.blockers,
+    missing: readiness.checklistFailures ?? [],
+    staffCheckState,
+    publishNote: publishNoteOf(staffCheckState, readiness.blockers.length),
+  };
+};
+
+const toLinks = (
+  institutionSlug: string,
+  competition: Pick<CompetitionRow, "slug" | "status">,
+  cabangIds: readonly string[],
+) => {
+  const { slug, status } = competition;
+  const stepUrl = (step: CompetitionStep): string =>
+    absoluteSiteUrl(getCompetitionStepHref(institutionSlug, slug, step));
+  const participantsUrl = (cabangId: string): string => {
+    const namedCabangId = cabangIds.length > 1 ? cabangId : undefined;
+    const path = getCompetitionPageHref(institutionSlug, slug, "participants", namedCabangId);
+    return absoluteSiteUrl(path);
+  };
+
+  return {
+    manage: absoluteSiteUrl(getCompetitionPageHref(institutionSlug, slug, "manage")),
+    edit: stepUrl(1),
+    price: stepUrl(4),
+    contactPersons: `${stepUrl(1)}#${CONTACT_SECTION_ID}`,
+    participants: cabangIds.map((cabangId) => ({ cabangId, url: participantsUrl(cabangId) })),
+    publish: status === "draft" ? stepUrl(5) : null,
+  };
+};
+
+const instantOf = (value: DateAndTime | null): Date | null =>
+  value === null ? null : closeInstantOf(value);
+
+const hasTimeOf = (value: DateAndTime | null): boolean | null =>
+  value === null ? null : value.time !== null;
+
+const toCabangAnswer = (cabang: StoredHostedCategory, card: CabangDashboardCard) => ({
+  cabangId: cabang.id,
+  title: toListingText(cabang.title),
+  description: toListingText(cabang.description),
+  audience: cabang.audience,
+  mode: cabang.mode,
+  minTeamSize: cabang.minTeamSize,
+  maxTeamSize: cabang.maxTeamSize,
+  registrationEndAt: instantOf(cabang.registrationEnd),
+  registrationEndHasTime: hasTimeOf(cabang.registrationEnd),
+  submissionDeadlineAt: instantOf(cabang.submissionDeadline),
+  submissionDeadlineHasTime: hasTimeOf(cabang.submissionDeadline),
+  feeState: cabang.feeState,
+  feeWaves: cabang.feeWaves.map((wave) => ({ amount: wave.amount, endsOn: wave.endsOn })),
+  topics: cabang.topics,
+  minimumParticipantEntries: cabang.minimumParticipantEntries,
+  resultAnnouncementAt: instantOf(cabang.resultAnnouncement),
+  hasGroupLink: cabang.groupLinks.length > 0,
+  participationState: card.participationState,
+  entryCount: card.entrantCount,
+  entriesWithMissingDocumentCount: card.missingDocumentCount,
+});
+
+export type ManagedCompetitionReading = {
+  competition: CompetitionRow;
+  institutionSlug: string;
+  isSuspended: boolean;
+  topics: CompetitionTopic[];
+  categories: StoredHostedCategory[];
+  cards: CabangDashboardCard[];
+  // Null for a competition that is not a draft.
+  readiness: CompetitionPublishReadiness | null;
+};
+
+export const toManagedCompetitionAnswer = (reading: ManagedCompetitionReading) => {
+  const { competition, categories, cards, readiness } = reading;
+  const cardById = new Map(cards.map((card) => [card.id, card]));
+  const cabangIds = categories.map((cabang) => cabang.id);
+
+  return {
+    title: toListingText(competition.title),
+    status: competition.status,
+    isCancelled: competition.cancelledAt !== null,
+    isFrozen: competition.frozenAt !== null,
+    isSuspended: reading.isSuspended,
+    description: toListingText(competition.description),
+    topics: reading.topics,
+    location: competition.location,
+    city: toListingText(competition.locationCity),
+    registrationStartAt: competition.registrationStartAt,
+    registrationEndAt: competition.registrationEndAt,
+    eventStartAt: competition.eventStartAt,
+    eventEndAt: competition.eventEndAt,
+    resultAnnouncementAt: competition.resultAnnouncementAt,
+    cabang: categories.map((cabang) => toCabangAnswer(cabang, cardById.get(cabang.id)!)),
+    publishing: readiness === null ? null : toPublishingAnswer(readiness),
+    links: toLinks(reading.institutionSlug, competition, cabangIds),
+  };
+};

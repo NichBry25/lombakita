@@ -15,6 +15,7 @@ import {
   TileHeader,
   usePageTransition,
 } from "@/components/ui";
+import { getCompetitionPageHref } from "@/components/institution/competition-steps";
 import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { DetailLinimasa } from "@/app/competitions/[institutionSlug]/[slug]/detail-linimasa";
 import {
@@ -595,12 +596,11 @@ export const InstitutionCompetitionDetailShell = ({
     `/competitions/${encodeURIComponent(institutionSlug)}/${encodeURIComponent(competition.slug)}`,
   );
   const publicUrl = `${window.location.origin}${publicPath}`;
-  const participantsPath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competition.slug)}/participants`;
   const paymentsPath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competition.slug)}/payments`;
-  const cabangPageHref = (cabangId: string): string =>
-    cabang.length > 1
-      ? `${participantsPath}?cabang=${encodeURIComponent(cabangId)}`
-      : participantsPath;
+  const cabangPageHref = (cabangId: string): string => {
+    const namedCabangId = cabang.length > 1 ? cabangId : undefined;
+    return getCompetitionPageHref(institutionSlug, competition.slug, "participants", namedCabangId);
+  };
   const cabangPaymentsHref = (cabangId: string): string =>
     cabang.length > 1 ? `${paymentsPath}?cabang=${encodeURIComponent(cabangId)}` : paymentsPath;
 

@@ -653,6 +653,33 @@ describe.skipIf(skipWithoutDatabase)("a competition that can publish", () => {
     });
   });
 
+  it("gives the failures of the checklist, each cabang one with the id of its cabang", async () => {
+    await inRollback(async (tx) => {
+      const complete = await seedFixture(tx);
+      const fixture = await seedFixture(tx, { validChecklist: false });
+      const [cabang] = await tx
+        .select({ id: schema.competitionCategories.id })
+        .from(schema.competitionCategories)
+        .where(eq(schema.competitionCategories.competitionId, fixture.competitionId));
+
+      const readiness = await readinessFor(fixture.actorUserId, fixture.competitionId, tx);
+      const passed = await readinessFor(complete.actorUserId, complete.competitionId, tx);
+
+      expect(passed).not.toHaveProperty("checklistFailures");
+      expect(readiness.checklistFailures).toContainEqual({
+        field: "categories.0.topics",
+        code: "missing",
+        message: "categories.0.topics is required to publish",
+        cabangId: cabang!.id,
+      });
+      expect(readiness.checklistFailures).toContainEqual({
+        field: "registrationEndAt",
+        code: "missing",
+        message: "registrationEndAt is required to publish",
+      });
+    });
+  });
+
   it("reports canPublish and then actually publishes", async () => {
     await inRollback(async (tx) => {
       // Free, non-personal, trusted recruiter, owner, valid checklist, not suspended. The
