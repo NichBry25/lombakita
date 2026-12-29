@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
-import { isPersonLink } from "@/server/reposts/repost-person-link";
+import { isPersonLink, isWhatsAppChatLink } from "@/server/reposts/repost-person-link";
 
 const PERSON_ADDRESSES = [
   "https://instagram.com/panitialomba",
@@ -41,6 +41,29 @@ const OTHER_ADDRESSES = [
   "https://forms.gle/AbC123",
 ];
 
+describe("isWhatsAppChatLink", () => {
+  it("isWhatsAppChatLink is true for a chat and false for a group, a channel and a profile", () => {
+    const chats = [
+      "https://wa.me/6281234567890",
+      "wa.me/6281234567890",
+      "https://wa.me/message/ABCDEF123",
+      "https://wa.link/abc123",
+      "https://api.whatsapp.com/send?phone=6281234567890",
+      "https://l.instagram.com/?u=https%3A%2F%2Fwa.me%2F6281234567890",
+    ];
+    const others = [
+      "https://chat.whatsapp.com/AbCdEf123",
+      "https://whatsapp.com/channel/0029VaAbCdEf12345678",
+      "https://instagram.com/panitialomba",
+      "https://t.me/panitialomba",
+      "Kirim email ke panitia",
+    ];
+
+    expect(chats.map(isWhatsAppChatLink)).toEqual(chats.map(() => true));
+    expect(others.map(isWhatsAppChatLink)).toEqual(others.map(() => false));
+  });
+});
+
 describe("isPersonLink", () => {
   it.each(PERSON_ADDRESSES)("is true for %s, as an address and as a key", (address) => {
     const key = repostLinkKey(address)!;
@@ -65,6 +88,13 @@ describe("isPersonLink", () => {
     ];
 
     expect(texts.map(isPersonLink)).toEqual(texts.map(() => false));
+  });
+
+  it("an address without a site is neither a person link nor a chat", () => {
+    const addresses = ["https://www./", "www./", "www.//", "https://www.#"];
+
+    expect(addresses.map(isPersonLink)).toEqual(addresses.map(() => false));
+    expect(addresses.map(isWhatsAppChatLink)).toEqual(addresses.map(() => false));
   });
 
   it("an address of a lomba is no person link", () => {
