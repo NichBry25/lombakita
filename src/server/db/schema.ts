@@ -4299,7 +4299,10 @@ export const mfaRecoveryCodes = pgTable(
 export type MfaFactorRecord = typeof mfaFactors.$inferSelect;
 export type MfaRecoveryCodeRecord = typeof mfaRecoveryCodes.$inferSelect;
 
-export const connectedAppScopeEnum = pgEnum("connected_app_scope", ["repost_details"]);
+export const connectedAppScopeEnum = pgEnum("connected_app_scope", [
+  "repost_details",
+  "competitions_view",
+]);
 
 export const connectedAppEndReasonEnum = pgEnum("connected_app_end_reason", [
   "disconnected",

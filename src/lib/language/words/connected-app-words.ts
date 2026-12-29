@@ -63,6 +63,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
     permissions: {
       repost_details:
         "membaca keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info lomba",
+      competitions_view:
+        "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, status pendaftaran, dan status berkasnya",
     },
     refusedAddress: {
       heading: "Aplikasi ini tidak dapat dihubungkan",
@@ -109,6 +111,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
     permissions: {
       repost_details:
         "read the description, how to register, the registration link and the organizer's contacts of reposted competitions",
+      competitions_view:
+        "see the competitions you manage, drafts included, and the names of participants and teams, their registration status and the status of their files",
     },
     refusedAddress: {
       heading: "This app cannot be connected",
