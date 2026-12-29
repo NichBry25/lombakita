@@ -6,8 +6,8 @@
 // Every repost is built through the staff routes or the manual routes, and every claim through the
 // claim routes. A row is written directly only for the accounts, workspaces and memberships, for the
 // organisation email of a claimant, for a removed host trust, for the removal of a membership and of
-// a user row, for a hosted competition, and for the two address holds of the slug test. Each such
-// place says so.
+// a user row, for a hosted competition, for the origin of a reader repost, and for the two address
+// holds of the slug test. Each such place says so.
 
 import { randomUUID } from "node:crypto";
 import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
@@ -468,6 +468,15 @@ const createStaffRepost = async (
   return { competitionId, staff };
 };
 
+// Planted directly: the origin the Instagram worker writes on its draft. Posting empties the worker's
+// notes, so a published repost of the reader holds the origin alone.
+const markAsReaderRepost = async (tx: Database, competitionId: string): Promise<void> => {
+  await tx
+    .update(schema.competitions)
+    .set({ repostOrigin: "instagram_worker" })
+    .where(eq(schema.competitions.id, competitionId));
+};
+
 const expectNoAtSignInProofs = async (tx: Database, competitionId: string): Promise<void> => {
   const claims = await claimRowsOf(tx, competitionId);
   for (const claim of claims) expect(claim.proofValue ?? "").not.toContain("@");
@@ -701,6 +710,41 @@ describeDb("the proof of a claim (real database)", () => {
       expect((await claimRowOf(tx, filed.body.claimId)).proofValue).toBe(ORGANIZER_DOMAIN);
       expect((await rowOf(tx, competitionId)).institutionId).toBe(before.institutionId);
       await expectNoAtSignInProofs(tx, competitionId);
+    });
+  });
+
+  it("a matching email on a reader repost waits for staff and moves nothing", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId: moveId } = await createStaffRepost(tx);
+      const { competitionId: takeDownId } = await createStaffRepost(tx);
+      await markAsReaderRepost(tx, moveId);
+      await markAsReaderRepost(tx, takeDownId);
+      const before = await rowOf(tx, moveId);
+      const claimant = await seedClaimant(tx, "penyelenggara");
+      actAs(claimant.user);
+
+      const move = await fileClaim(
+        moveId,
+        moveClaimBody("organization_email", claimant.workspaceId),
+      );
+      const takeDown = await fileClaim(takeDownId, takeDownClaimBody("organization_email"));
+
+      for (const filed of [move, takeDown]) {
+        expect(filed.status).toBe(201);
+        expect(filed.body.outcome).toBe("pending");
+        const claim = await claimRowOf(tx, filed.body.claimId);
+        expect(claim.status).toBe("pending");
+        expect(claim.proofValue).toBe(ORGANIZER_DOMAIN);
+      }
+      for (const competitionId of [moveId, takeDownId]) {
+        const after = await rowOf(tx, competitionId);
+        expect(after.institutionId).toBe(before.institutionId);
+        expect(after.claimedByUserId).toBeNull();
+        expect(after.claimedAt).toBeNull();
+      }
+      const stillPublished = await rowOf(tx, takeDownId);
+      expect(stillPublished.status).toBe("published");
+      expect(stillPublished.takenDownAt).toBeNull();
     });
   });
 

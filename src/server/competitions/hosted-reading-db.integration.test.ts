@@ -818,6 +818,21 @@ describeDb("the checks of a hosted reading (real database)", () => {
     });
   });
 
+  it("gives a hosted cabang no fee state for a price row of 0, and does not call it free", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      const cabang = [stockCabang(0, statedFee(0))];
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+
+      const answer = await readHosted(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      const first = answer.body.proposal.cabang[0];
+      expect(first.feeState).toBeNull();
+      expect(first.feeWaves).toEqual([]);
+    });
+  });
+
   it("drops a caption value, because a hosted reading sends no caption", async () => {
     await inRollback(async (tx) => {
       const { competitionId, body } = await draftToRead(tx);

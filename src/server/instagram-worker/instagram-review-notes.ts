@@ -2,8 +2,17 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/instagram-worker/instagram-review-notes");
 
+import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
+import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
+import type { LeftOutEntry, LeftOutKind } from "@/server/reposts/repost-reading-left-out";
+import {
+  positiveIntegerOf,
+  statesOnlyZeroFee,
+  withPlainLinkHost,
+  type JsonObject,
+} from "@/server/reposts/repost-reading-proposal";
 
 export type WorkerReviewNotes = { checks: ReadingCheck[]; notes: string[] };
 
@@ -19,24 +28,100 @@ export const removedLinkCabangNote = (name: string): string =>
 export const QR_LINK_NOTE = "Tautan dari kode QR, periksa dulu.";
 export const QR_UNREAD_NOTE = "Kode QR di postingan tidak terbaca. Periksa postingannya.";
 export const NUMBER_LINK_NOTE = "Tautan WhatsApp dibuat dari nomor di postingan, periksa dulu.";
+export const PROMO_NAME_IN_LINK_NOTE = "Tautan memuat nama akun promosi. Periksa dulu.";
+export const PROMO_LINK_REMOVED_NOTE = "Tautan akun promosi tidak dipakai. Periksa postingannya.";
 export const NO_REGISTRATION_WAY_NOTE =
   "Tidak ada cara mendaftar yang ditemukan. Periksa postingannya.";
 export const SEVERAL_REGISTRATION_WAYS_NOTE =
   "Postingan menyebut lebih dari satu cara mendaftar. Periksa postingannya.";
 
-export const qrAddressNote = (address: string): string => `Kode QR di gambar: ${address}`;
+export const qrAddressNote = (address: string): string =>
+  `Kode QR di gambar: ${withPlainLinkHost(address)}`;
 
 export const unclearRegistrationNote = (text: string): string =>
   `Cara mendaftar belum jelas. Kata AI: ${text}`;
 
+export const ZERO_FEE_NOTE =
+  "AI membaca biaya Rp 0, jadi draf menulis Gratis. Bandingkan dengan postingannya.";
+
+export const printedTeamMinimumNote = (size: number): string =>
+  `Postingan menyebut tim minimal ${size} orang. Draf menulis 1, karena boleh individu.`;
+
+/** What staff are told of the values of one cabang that code set in place of what the answer gives. */
+export const decidedValueNotesOf = (
+  answerCabang: JsonObject,
+  cabang: RepostCabangInput,
+): string[] => {
+  const notes: string[] = [];
+  if (cabang.feeState === "free" && statesOnlyZeroFee(answerCabang)) notes.push(ZERO_FEE_NOTE);
+  const printedMinimum = positiveIntegerOf(answerCabang.team_min) ?? 0;
+  if (cabang.mode === "both" && printedMinimum > 1) {
+    notes.push(printedTeamMinimumNote(printedMinimum));
+  }
+  return notes;
+};
+
+const LEFT_OUT_LEAD = "Tidak masuk ke draf: ";
+const CUT_TEXT_LEAD = "Teks terlalu panjang, sisanya: ";
+
+const LEFT_OUT_NOTE_LEADS: Record<LeftOutKind, string> = {
+  refused_field: LEFT_OUT_LEAD,
+  refused_lomba_field: LEFT_OUT_LEAD,
+  no_real_date: LEFT_OUT_LEAD,
+  refused_cabang: "Cabang tidak masuk ke draf: ",
+  cabang_over_limit: "Cabang melebihi batas dan tidak masuk ke draf: ",
+  merged_cabang: "Dua cabang yang sama digabung: ",
+  text_rest: CUT_TEXT_LEAD,
+  prize_rest: CUT_TEXT_LEAD,
+  prize_changed: "Teks hadiah diubah karena mirip tautan, akun, atau nomor. Aslinya: ",
+  prize_left_out: "Hadiah tidak masuk ke draf: ",
+  contact_left_out: "Kontak tidak masuk ke draf: ",
+  guidebook_left_out: "Buku panduan tidak masuk ke draf: ",
+};
+
+/** The notes of the entries of one cabang position, or of the whole lomba for null. */
+export const leftOutNotesAt = (
+  entries: readonly LeftOutEntry[],
+  cabangPosition: number | null,
+): string[] =>
+  entries
+    .filter((entry) => entry.cabangPosition === cabangPosition)
+    .map(({ kind, text }) => `${LEFT_OUT_NOTE_LEADS[kind]}${text}`);
+
+export const INDIVIDUAL_FEE_PER_TEAM_NOTE =
+  "Jenis Individu dengan biaya per tim. Periksa postingannya.";
+export const OPENS_AFTER_CLOSE_NOTE = "Pendaftaran dibuka sesudah ditutup. Periksa tahunnya.";
+
+/** What staff are told of values of one cabang that disagree. Neither value is changed. */
+export const contradictionNotesOf = (cabang: RepostCabangInput): string[] => {
+  const notes: string[] = [];
+  if (cabang.mode === "individual" && cabang.feeBasis === "per_team") {
+    notes.push(INDIVIDUAL_FEE_PER_TEAM_NOTE);
+  }
+  const { registrationStartDate, registrationEnd } = cabang;
+  if (registrationStartDate && registrationEnd && registrationStartDate > registrationEnd.date) {
+    notes.push(OPENS_AFTER_CLOSE_NOTE);
+  }
+  return notes;
+};
+
+export const captionNotInDraftNote = (parts: readonly string[]): string =>
+  withoutInvisibleCharacters(`Ada di caption, tidak ada di draf: ${parts.join(", ")}`);
+
 export const namedCabangNote = (name: string, note: string): string => `${name}: ${note}`;
+
+/** The notes of the cabang, then each note of the whole draft that does not stand among them. */
+export const withDraftNotes = (
+  cabangNotes: readonly string[],
+  draftNotes: readonly string[],
+): string[] => [...cabangNotes, ...draftNotes.filter((note) => !cabangNotes.includes(note))];
 
 export const buildWorkerReviewNotes = (
   proposal: RepostInput,
   checks: ReadingCheck[],
   leftOutImageCount: number,
   leftOutCabang: readonly string[],
-  registrationNotes: readonly string[] = [],
+  readerNotes: readonly string[] = [],
 ): WorkerReviewNotes => {
   const cabang = proposal.categories ?? [];
   const notes: string[] = [];
@@ -50,6 +135,6 @@ export const buildWorkerReviewNotes = (
     notes.push(imagesLeftOutNote(leftOutImageCount));
   }
   notes.push(...leftOutCabang.map(removedLinkCabangNote));
-  notes.push(...registrationNotes);
-  return { checks, notes };
+  notes.push(...readerNotes);
+  return { checks, notes: notes.map(withoutInvisibleCharacters) };
 };

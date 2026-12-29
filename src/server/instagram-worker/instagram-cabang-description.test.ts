@@ -48,7 +48,10 @@ describe("withCabangDescriptionsCut", () => {
     const answer = { cabang: [{ description: long }, { description: "Lomba esai." }] };
 
     expect(withCabangDescriptionsCut(answer)).toEqual({
-      cabang: [{ description: `${a(1949)}.` }, { description: "Lomba esai." }],
+      cabang: [
+        { description: `${a(1949)}.`, description_rest: b(100) },
+        { description: "Lomba esai." },
+      ],
     });
     expect(answer.cabang[0]?.description).toBe(long);
     expect(withCabangDescriptionsCut(null)).toBeNull();

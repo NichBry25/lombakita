@@ -33,12 +33,15 @@ const withDescriptionCut = (cabang: unknown): unknown => {
   if (!isBody(cabang) || typeof cabang.description !== "string") return cabang;
   const description = cabang.description.trim();
   if (description.length <= MAX_REPOST_CABANG_DESCRIPTION_LENGTH) return cabang;
-  return { ...cabang, description: cutDescription(description) };
+  const kept = cutDescription(description);
+  const rest = description.slice(kept.length).trim();
+  return { ...cabang, description: kept, description_rest: rest };
 };
 
 /**
  * A copy of the model's answer whose cabang descriptions fit the limit, because the reading drops
- * a longer description whole. The given answer is not changed.
+ * a longer description whole. The part cut off stands in the same cabang as description_rest. The
+ * given answer is not changed.
  */
 export const withCabangDescriptionsCut = (answer: unknown): unknown => {
   if (!isBody(answer) || !Array.isArray(answer.cabang)) return answer;

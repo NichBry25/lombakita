@@ -109,6 +109,7 @@ describe("the branch card of a repost in English", () => {
         errors={{}}
         checkNotes={{}}
         today="2027-01-01"
+        lombaTitle=""
         isPublished={false}
         onStructureChange={vi.fn()}
         onCategoryChange={vi.fn()}
