@@ -551,7 +551,8 @@ describeDb("the read of one competition a person manages", () => {
       expect(answer.isError, answer.content[0].text).toBe(false);
       const row = await competitionRowOf(tx, competitionId);
       const [first, second] = await categoryRowsOf(tx, competitionId);
-      const { cabang, links, publishing: _publishing, ...fields } = answer.structuredContent;
+      const { cabang, links, publishing, ...fields } = answer.structuredContent;
+      expect(publishing).toBeNull();
       expect(fields).toEqual({
         title: { listingText: row.title },
         status: "published",
