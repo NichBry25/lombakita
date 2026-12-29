@@ -829,9 +829,9 @@ describeDb("who may call the tools of an organizer", () => {
       const list = await listOf(person);
       const read = await readOf(person, UNKNOWN_ID);
 
+      for (const run of runs) expect(run).not.toHaveBeenCalled();
       expect(errorOf(list)?.code).toBe("no_institution");
       expect(errorOf(read)?.code).toBe("no_institution");
-      for (const run of runs) expect(run).not.toHaveBeenCalled();
       expect(await callRowsOf(tx, userId)).toEqual([
         { tool: "list_my_competitions", outcome: "refused" },
         { tool: "read_my_competition", outcome: "refused" },

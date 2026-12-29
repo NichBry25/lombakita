@@ -290,9 +290,10 @@ const namesOf = (answer: ToolReply): Array<string | null> =>
 const errorOf = (answer: ToolReply): { code: string; nextStep: string } | undefined =>
   answer.isError ? JSON.parse(answer.content[0].text).error : undefined;
 
+// Counted, because a failed toHaveBeenCalled prints the database that stands among the arguments.
 const expectNoParticipantRead = () => {
-  expect(listCompetitionParticipants).not.toHaveBeenCalled();
-  expect(listDocumentRequestsForCompetition).not.toHaveBeenCalled();
+  expect(vi.mocked(listCompetitionParticipants).mock.calls.length).toBe(0);
+  expect(vi.mocked(listDocumentRequestsForCompetition).mock.calls.length).toBe(0);
 };
 
 // Planted directly: an entrant with the profile a test names, and none when it names none.
@@ -789,9 +790,10 @@ describeDb("who may read the participants", () => {
 
       expect(errorOf(unknown)?.code).toBe("competition_not_found");
       for (const competitionId of refused) {
-        expect(await participantsOf(person, competitionId)).toEqual(unknown);
+        const answer = await participantsOf(person, competitionId);
+        expectNoParticipantRead();
+        expect(answer).toEqual(unknown);
       }
-      expectNoParticipantRead();
     });
   });
 
@@ -834,13 +836,13 @@ describeDb("who may read the participants", () => {
       const answer = await participantsOf(person, world.competition.id);
 
       expect(suspended.status).toBe(200);
+      expectNoParticipantRead();
       expect(errorOf(answer)).toEqual({
         code: "institution_suspended",
         message: "Lombakita has suspended this institution.",
         retryable: false,
         nextStep: "Its participants cannot be read while it is suspended.",
       });
-      expectNoParticipantRead();
     });
   });
 
@@ -893,8 +895,8 @@ describeDb("who may read the participants", () => {
       const answer = await participantsOf(solo, world.competition.id);
 
       expect(refused.status).toBe(403);
-      expect(errorOf(answer)?.code).toBe("no_institution");
       expect(run).not.toHaveBeenCalled();
+      expect(errorOf(answer)?.code).toBe("no_institution");
       expectNoParticipantRead();
     });
   });
