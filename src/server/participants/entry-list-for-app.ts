@@ -1,9 +1,12 @@
-import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, not, or, sql, type SQL } from "drizzle-orm";
 import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import type { RegistrationDocumentDisplayStatus } from "@/lib/registration-documents/request-status";
 import { type Database, getDb } from "@/server/db/client";
 import { competitionRegistrations, teams } from "@/server/db/schema";
-import { entryHasRequestedDocumentSql } from "@/server/participants/entry-status-sql";
+import {
+  entryHasRequestedDocumentSql,
+  registrationIsReplacedSql,
+} from "@/server/participants/entry-status-sql";
 import {
   type ListedParticipant,
   listCompetitionParticipants,
@@ -58,6 +61,7 @@ const readEntryCounts = async (
     eq(competitionRegistrations.competitionId, competitionId),
     categoryId ? eq(competitionRegistrations.categoryId, categoryId) : undefined,
     isEntryRow,
+    not(registrationIsReplacedSql()),
   );
   const countWhere = (condition: SQL) => sql<number>`count(*) filter (where ${condition})::int`;
   const isStatus = (value: "confirmed" | "cancelled") =>
@@ -128,7 +132,7 @@ export const listEntriesForApp = async (
     institutionId,
     actorUserId,
     competitionId,
-    { status, categoryId, page, limit: PARTICIPANTS_PAGE_SIZE },
+    { status, categoryId, page, limit: PARTICIPANTS_PAGE_SIZE, leaveOutReplaced: true },
     db,
   );
   const requests = await listDocumentRequestsForCompetition(

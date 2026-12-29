@@ -138,6 +138,7 @@ import {
 import {
   acceptTeamInvitationForUser,
   createTeam,
+  disbandTeam,
   inviteTeamMember,
 } from "@/server/teams/team-service";
 import {
@@ -715,6 +716,166 @@ describeDb("the participant list", () => {
         cabang!.id,
       ];
       for (const value of hidden) expect(JSON.stringify(answer)).not.toContain(value);
+    });
+  });
+});
+
+describeDb("an entry that is cancelled and registered again", () => {
+  const readEveryView = async (person: Person, competitionId: string) => ({
+    all: await participantsOf(person, competitionId),
+    confirmed: await participantsOf(person, competitionId, { status: "confirmed" }),
+    cancelled: await participantsOf(person, competitionId, { status: "cancelled" }),
+    past: await participantsOf(person, competitionId, { page: 9 }),
+  });
+
+  const rowStatusesOnTheSite = async (tx: Database, world: EntrantWorld) => {
+    const { participants, counts } = await listCompetitionParticipants(
+      world.institutionId,
+      world.ownerId,
+      world.competition.id,
+      {},
+      tx,
+    );
+    return { statuses: participants.map((row) => row.status).sort(), counts };
+  };
+
+  it("counts a person once, and still shows both rows on the site", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedEntrantWorld(tx);
+      const competitionId = world.competition.id;
+      const rina = await seedEntrant(tx, "rina", "Rina");
+      const first = await register(tx, rina, competitionId);
+      await cancelRegistration(rina.id, competitionId, first.id, "uji", tx);
+      const again = await register(tx, rina, competitionId);
+      const person = await connect(world.ownerId);
+
+      const views = await readEveryView(person, competitionId);
+      const onTheSite = await rowStatusesOnTheSite(tx, world);
+
+      const counts = { confirmed: 1, cancelled: 0, removed: 0 };
+      expect(views.all.structuredContent).toMatchObject({ total: 1, counts });
+      expect(entriesOf(views.all).map((entry) => entry.manageUrl)).toEqual([
+        `${participantsUrlOf(world)}/${again.id}`,
+      ]);
+      expect(views.confirmed.structuredContent).toMatchObject({ total: 1, counts });
+      expect(views.cancelled.structuredContent).toEqual({
+        entries: [],
+        page: 1,
+        total: 0,
+        counts,
+      });
+      expect(views.past.structuredContent).toEqual({ entries: [], page: 9, total: 1, counts });
+      expect(onTheSite.statuses).toEqual(["cancelled", "confirmed"]);
+      expect(onTheSite.counts).toMatchObject({ confirmed: 1, cancelled: 1 });
+    });
+  });
+
+  it("counts a person who cancels twice as one cancelled entry, the later one", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedEntrantWorld(tx);
+      const competitionId = world.competition.id;
+      const rina = await seedEntrant(tx, "rina", "Rina");
+      const first = await register(tx, rina, competitionId);
+      await cancelRegistration(rina.id, competitionId, first.id, "uji", tx);
+      const again = await register(tx, rina, competitionId);
+      await cancelRegistration(rina.id, competitionId, again.id, "uji", tx);
+      const person = await connect(world.ownerId);
+
+      const views = await readEveryView(person, competitionId);
+
+      const counts = { confirmed: 0, cancelled: 1, removed: 0 };
+      expect(views.all.structuredContent).toMatchObject({ total: 1, counts });
+      expect(entriesOf(views.cancelled).map((entry) => entry.manageUrl)).toEqual([
+        `${participantsUrlOf(world)}/${again.id}`,
+      ]);
+      expect(views.past.structuredContent).toEqual({ entries: [], page: 9, total: 1, counts });
+    });
+  });
+
+  it("counts a team that registers again once", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedEntrantWorld(tx);
+      const competitionId = world.competition.id;
+      const captain = await seedEntrant(tx, "ketua", "Ketua");
+      const member = await seedEntrant(tx, "anggota", "Anggota");
+      const teamId = await registerTeam(tx, competitionId, "Tim Ulang", captain, [member]);
+      await cancelTeamRegistration(captain.id, competitionId, teamId, "uji", tx);
+      await submitTeamRegistration(captain.id, competitionId, teamId, tx);
+      const person = await connect(world.ownerId);
+
+      const views = await readEveryView(person, competitionId);
+      const onTheSite = await rowStatusesOnTheSite(tx, world);
+
+      const counts = { confirmed: 1, cancelled: 0, removed: 0 };
+      expect(views.all.structuredContent).toMatchObject({ total: 1, counts });
+      expect(entriesOf(views.all)).toEqual([
+        expect.objectContaining({ kind: "team", memberCount: 2, status: "confirmed" }),
+      ]);
+      expect(views.cancelled.structuredContent).toEqual({
+        entries: [],
+        page: 1,
+        total: 0,
+        counts,
+      });
+      expect(views.past.structuredContent).toEqual({ entries: [], page: 9, total: 1, counts });
+      expect(onTheSite.statuses).toEqual(["cancelled", "confirmed"]);
+    });
+  });
+
+  it("keeps two entries for a person who registers again as a team, then with another", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedEntrantWorld(tx);
+      const competitionId = world.competition.id;
+      const captain = await seedEntrant(tx, "ketua", "Rina Sendiri");
+      const member = await seedEntrant(tx, "anggota", "Anggota");
+      const alone = await register(tx, captain, competitionId);
+      await cancelRegistration(captain.id, competitionId, alone.id, "uji", tx);
+      const firstTeamId = await registerTeam(tx, competitionId, "Tim Lama", captain, [member]);
+      const person = await connect(world.ownerId);
+
+      const withTheTeam = await participantsOf(person, competitionId);
+      await cancelTeamRegistration(captain.id, competitionId, firstTeamId, "uji", tx);
+      await disbandTeam(captain.id, firstTeamId, tx);
+      await registerTeam(tx, competitionId, "Tim Baru", captain, [member]);
+      const withAnotherTeam = await participantsOf(person, competitionId);
+
+      expect(namesOf(withTheTeam).sort()).toEqual(["Rina Sendiri", "Tim Lama"]);
+      expect(withTheTeam.structuredContent).toMatchObject({
+        total: 2,
+        counts: { confirmed: 1, cancelled: 1, removed: 0 },
+      });
+      expect(namesOf(withAnotherTeam).sort()).toEqual(["Rina Sendiri", "Tim Baru", "Tim Lama"]);
+      expect(withAnotherTeam.structuredContent).toMatchObject({
+        total: 3,
+        counts: { confirmed: 1, cancelled: 2, removed: 0 },
+      });
+    });
+  });
+
+  it("keeps the cancelled entry of one cabang when the person registers in another", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createHostedDraft(tx, host);
+      await publishHosted(tx, host, competitionId, [hostedCabang("Esai"), hostedCabang("Debat")]);
+      const [esai, debat] = await categoryRowsOf(tx, competitionId);
+      const rina = await seedEntrant(tx, "rina", "Rina");
+      const first = await createIndividualRegistration(
+        rina.id,
+        competitionId,
+        tx,
+        undefined,
+        esai!.id,
+      );
+      await cancelRegistration(rina.id, competitionId, first.id, "uji", tx);
+      await createIndividualRegistration(rina.id, competitionId, tx, undefined, debat!.id);
+      const person = await connect(host.ownerId, "recruiter");
+
+      const inEsai = await participantsOf(person, competitionId, { cabangId: esai!.id });
+
+      expect(inEsai.structuredContent).toMatchObject({
+        total: 1,
+        counts: { confirmed: 0, cancelled: 1, removed: 0 },
+      });
     });
   });
 });
