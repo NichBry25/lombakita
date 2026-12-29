@@ -123,7 +123,7 @@ export function ConsentForm({
         <h2 id={CHOICE_HEADING_ID} className="consent-list-heading">
           {words.canHeading}
         </h2>
-        <div>
+        <div className="stack-xs">
           {scopes.map((scope) => (
             <CheckboxField
               key={scope}
