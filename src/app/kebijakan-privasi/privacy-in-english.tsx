@@ -104,9 +104,6 @@ export function PrivacyInEnglish() {
             <li>the photo from your Google account, if you signed up with Google,</li>
             <li>the identifier of the linked Google account, if you sign in with Google,</li>
             <li>
-              the tokens Google gives us, if you link Google to an account that already exists,
-            </li>
-            <li>
               the codes for confirming an email address, setting a new password and accepting an
               invitation, in a scrambled form,
             </li>
@@ -271,8 +268,7 @@ export function PrivacyInEnglish() {
             <li>
               Google, if you choose to sign in with a Google account. In that case we receive from
               Google your name, your email address, whether your email is verified, your photo and
-              the identifier of your account, plus tokens if you link Google to an account that
-              already exists.
+              the identifier of your account, plus tokens, which we do not store.
             </li>
           </ul>
           <p>

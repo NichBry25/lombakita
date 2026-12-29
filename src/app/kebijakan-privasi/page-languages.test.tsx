@@ -119,9 +119,9 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.7</span>");
+    expect(english).toContain("<span>Version 2.8</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
-    expect(english).toContain("<span>Updated 28 December 2026</span>");
+    expect(english).toContain("<span>Updated 29 December 2026</span>");
   });
 
   it("names the day the daily deletion of claim documents starts from", () => {

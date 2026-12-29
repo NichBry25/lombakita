@@ -102,7 +102,6 @@ export function PrivacyInIndonesian() {
             <li>bahasa akun, Indonesia atau Inggris;</li>
             <li>foto dari akun Google, jika Anda mendaftar dengan Google;</li>
             <li>pengenal akun Google yang ditautkan, jika Anda masuk dengan Google;</li>
-            <li>token yang diberikan Google, jika Anda menautkan Google ke akun yang sudah ada;</li>
             <li>
               kode untuk mengonfirmasi alamat email, membuat password baru, dan menerima undangan,
               dalam bentuk teracak;
@@ -265,7 +264,7 @@ export function PrivacyInIndonesian() {
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
               alamat email, status verifikasi email, foto, dan pengenal akun Anda dari Google, serta
-              token jika Anda menautkan Google ke akun yang sudah ada.
+              token, yang tidak kami simpan.
             </li>
           </ul>
           <p>

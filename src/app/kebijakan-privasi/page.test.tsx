@@ -78,9 +78,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.7</span>");
+    expect(html).toContain("<span>Versi 2.8</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 28 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 29 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
@@ -301,21 +301,22 @@ describe("PrivacyPage", () => {
   it("§6 names everything that is received from Google", () => {
     expect(renderPage()).toContain(
       "Dalam hal itu kami menerima nama, alamat email, status verifikasi email, foto, dan " +
-        "pengenal akun Anda dari Google, serta token jika Anda menautkan Google ke akun yang " +
-        "sudah ada.",
+        "pengenal akun Anda dari Google, serta token, yang tidak kami simpan.",
     );
   });
 
-  it("§2 names the stored codes, the Google identifier and tokens, and the second factor of staff", () => {
-    expect(listItemsAfter(renderPage(), "Untuk setiap akun kami menyimpan:")).toEqual(
+  it("§2 names the stored codes, the Google identifier and the second factor of staff, and no token from Google", () => {
+    const items = listItemsAfter(renderPage(), "Untuk setiap akun kami menyimpan:");
+
+    expect(items).toEqual(
       expect.arrayContaining([
         "bahasa akun, Indonesia atau Inggris;",
         "pengenal akun Google yang ditautkan, jika Anda masuk dengan Google;",
-        "token yang diberikan Google, jika Anda menautkan Google ke akun yang sudah ada;",
         "kode untuk mengonfirmasi alamat email, membuat password baru, dan menerima undangan, dalam bentuk teracak;",
         "untuk akun staf, data verifikasi dua faktor dalam bentuk terenkripsi dan kode pemulihan dalam bentuk teracak;",
       ]),
     );
+    expect(items).not.toContainEqual(expect.stringMatching(/token.*google|google.*token/i));
   });
 
   it("§4 names the work of participants among the stored files", () => {
