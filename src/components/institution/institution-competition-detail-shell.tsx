@@ -15,7 +15,11 @@ import {
   TileHeader,
   usePageTransition,
 } from "@/components/ui";
-import { getCompetitionPageHref } from "@/components/institution/competition-steps";
+import {
+  COMPETITION_STEP_COUNT,
+  getCompetitionPageHref,
+  getCompetitionStepHref,
+} from "@/components/institution/competition-steps";
 import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { DetailLinimasa } from "@/app/competitions/[institutionSlug]/[slug]/detail-linimasa";
 import {
@@ -42,17 +46,15 @@ import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
 import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
 import { PUBLISH_WORDS } from "@/lib/language/words/publish-words";
-import { SERVICE_FEE_WORDS } from "@/lib/language/words/service-fee-words";
-import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
+import { sessionFetch } from "@/lib/session/session-fetch";
 import { capitalizeFirst } from "@/lib/text/capitalize";
 import {
   describePublishControl,
   getPublishBlockerReason,
-  readConsentCarried,
   resolvePublishReasonHref,
-  resolvePublishRefusalToastText,
 } from "@/components/institution/competition-publish-messages";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
 import {
@@ -63,12 +65,6 @@ import {
   FeeRuleConsentBanner,
   type FeeConsentBannerView,
 } from "@/components/institution/fee-rule-consent-banner";
-import {
-  feeConsentBodyOf,
-  PaidPublishConsent,
-  type GivenFeeConsent,
-  type PaidCabang,
-} from "@/components/institution/paid-publish-consent";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
   getCompetitionCancellationReasonLabel,
@@ -162,35 +158,24 @@ const refusalFallbackOf = (language: AppLanguage): Record<RefusalAction, string>
 
 const extractError = async (
   response: Response,
-): Promise<{
-  code?: string;
-  failures?: PublishValidationFailure[];
-  pendingCompetitionTitle?: string;
-}> => {
+): Promise<{ code?: string; failures?: PublishValidationFailure[] }> => {
   try {
     const payload = (await response.json()) as {
       error?: {
         code?: string;
-        details?: { failures?: PublishValidationFailure[]; pendingCompetitionTitle?: string };
+        details?: { failures?: PublishValidationFailure[] };
       };
     };
     return {
       code: payload.error?.code,
       failures: payload.error?.details?.failures,
-      pendingCompetitionTitle: payload.error?.details?.pendingCompetitionTitle,
     };
   } catch {
     return {};
   }
 };
 
-type ActionKind = "publish" | "unpublish";
 type ParticipationDecision = "cancel" | "proceed";
-
-const actionToastsOf = (language: AppLanguage): Record<ActionKind, string> => {
-  const publish = wordsIn(PUBLISH_WORDS, language);
-  return { publish: publish.published, unpublish: publish.unpublished };
-};
 
 export const InstitutionCompetitionDetailShell = ({
   institutionSlug,
@@ -222,7 +207,7 @@ export const InstitutionCompetitionDetailShell = ({
   const { begin: beginPageTransition } = usePageTransition();
   const language = useLanguage();
   // The read takes its refusal language from this ref, so that a change of the page's language
-  // does not read again over the fee approval the owner has ticked.
+  // does not read the competition again.
   const languageRef = useRef(language);
   useEffect(() => {
     languageRef.current = language;
@@ -231,12 +216,10 @@ export const InstitutionCompetitionDetailShell = ({
   const words = pageWords.page;
   const { entries, networkFailed } = pageWords;
   const publishWords = useWords(PUBLISH_WORDS);
-  const feeWords = useWords(SERVICE_FEE_WORDS).publish;
+  const { stepTitles } = useWords(COMPETITION_EDITOR_WORDS);
   const [competition, setCompetition] = useState<Competition | null>(null);
   const [cabang, setCabang] = useState<CabangDashboardCardView[]>([]);
   const [withdrawalClosesAt, setWithdrawalClosesAt] = useState<string | null>(null);
-  const [feeConsent, setFeeConsent] = useState<GivenFeeConsent | null>(null);
-  const feeConsentGiven = feeConsent !== null;
   const [hasActiveRegistrations, setHasActiveRegistrations] = useState(false);
   const [participation, setParticipation] = useState<ParticipationSummary | null>(null);
   // Seeded from the page's server answer, then refreshed by every `load()` — the same request that
@@ -244,16 +227,10 @@ export const InstitutionCompetitionDetailShell = ({
   const [publishReadiness, setPublishReadiness] =
     useState<CompetitionPublishReadiness>(initialPublishReadiness);
   // Whether the readiness above came from a live read. A refetch that FAILS leaves the answer
-  // UNKNOWN rather than stale — the same rule the edit shell applies (F5): the server is still the
-  // authority, so the control stays offered and pressing it sends the attempt, whose refusal arrives
-  // in the reader's language through `competition-publish-messages`. Holding the last known value would
-  // disable the control on a reason nobody was shown.
+  // UNKNOWN rather than stale — the same rule the edit shell applies (F5): holding the last known
+  // value would show a reason the server may no longer give.
   const [readinessIsKnown, setReadinessIsKnown] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
-  // Several lifecycle actions live side by side; the key records which one is running so only
-  // that button spins while the rest stay locked.
-  const [pendingAction, setPendingAction] = useState<ActionKind | null>(null);
-  const isSubmitting = pendingAction !== null;
   const [isShowingAgain, setIsShowingAgain] = useState(false);
 
   const load = useCallback(async () => {
@@ -314,51 +291,12 @@ export const InstitutionCompetitionDetailShell = ({
     hasActiveRegistrations,
   });
 
-  // DEC-0337: the account that presses publish agrees to the platform fee, so an owner or staff
-  // member sees the consent on a paid draft.
-  const paidCabang: PaidCabang[] = cabang.flatMap((card) =>
-    card.isPaid && card.feeWaves.length > 0
-      ? [{ id: card.id, title: card.title, waves: card.feeWaves }]
-      : [],
-  );
-  const feeConsentIsRequired = competition?.status === "draft" && paidCabang.length > 0;
-  const feeConsentIsMissing = feeConsentIsRequired && !feeConsentGiven;
-
-  // Reports an outcome instead of toasting the refusal, so a pop-up can show it inside itself and
-  // the page's own button can toast it.
-  const requestAction = async (action: ActionKind): Promise<ModalOutcome> => {
-    const url = `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionId)}/${action}`;
-    const init: RequestInit =
-      action === "publish"
-        ? {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify(
-              feeConsentBodyOf(feeConsentIsRequired ? feeConsent : null, paidCabang),
-            ),
-          }
-        : { method: "POST" };
-    const response = await sessionFetch(expectedUserId, url, init);
+  // Reports an outcome instead of toasting the refusal, so the pop-up can show it inside itself.
+  const requestUnpublish = async (): Promise<ModalOutcome> => {
+    const url = `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionId)}/unpublish`;
+    const response = await sessionFetch(expectedUserId, url, { method: "POST" });
     if (!response.ok) {
-      const { code, failures, pendingCompetitionTitle } = await extractError(response);
-      // A publish refusal is translated from its code, never relayed. The server's message is
-      // written for a log; the person who pressed the button gets the reader's language.
-      if (action === "publish") {
-        return {
-          ok: false,
-          message: resolveSessionMismatchMessage(
-            code,
-            resolvePublishRefusalToastText(
-              code,
-              failures,
-              pendingCompetitionTitle,
-              cabang.length,
-              language,
-            ),
-            language,
-          ),
-        };
-      }
+      const { code, failures } = await extractError(response);
       const message = errorMessageFor(
         code,
         refusalCopyOf(language).unpublish,
@@ -368,24 +306,9 @@ export const InstitutionCompetitionDetailShell = ({
       const failureText = formatFailures(failures, language);
       return { ok: false, message: failureText ? `${message} (${failureText})` : message };
     }
-    // A 202 is the host check the press opened instead of publishing.
-    const opensHostCheck = action === "publish" && response.status === 202;
-    const successMessage = opensHostCheck
-      ? publishWords.hostCheckSent
-      : actionToastsOf(language)[action];
-    addToast({ type: "success", message: successMessage });
-    if (opensHostCheck && paidCabang.length > 0 && !(await readConsentCarried(response))) {
-      addToast({ type: "info", message: publishWords.hostCheckSentWithoutConsent });
-    }
+    addToast({ type: "success", message: publishWords.unpublished });
     void load();
     return { ok: true };
-  };
-
-  const onAction = async (action: ActionKind) => {
-    setPendingAction(action);
-    const outcome = await requestAction(action);
-    setPendingAction(null);
-    if (!outcome.ok) addToast({ type: "error", message: outcome.message });
   };
 
   const requestShowAgain = async () => {
@@ -496,7 +419,7 @@ export const InstitutionCompetitionDetailShell = ({
           label: publishWords.unpublishDialog.confirm,
           variant: "primary",
           tone: "danger",
-          onClick: () => requestAction("unpublish"),
+          onClick: requestUnpublish,
         },
       ],
     });
@@ -570,23 +493,22 @@ export const InstitutionCompetitionDetailShell = ({
   const isWaitingForDateCheck =
     isPublished && !isCancelled && !isFrozen && Boolean(competition.dateCheckRequiredAt);
   // Whether the server is known to refuse. An answer the shell could not REFRESH is not an answer,
-  // so an unknown readiness neither disables the control nor prints a reason against it.
+  // so an unknown readiness prints no reason.
   const publishIsBlockedByServer = readinessIsKnown && !publishReadiness.canPublish;
-  // Every reason the server would refuse a publish, in the publish path's own order. The one
-  // reason only this shell can see, a fee breakdown not yet agreed to, is shown beside the consent.
+  // Every reason the server would refuse a publish, in the publish path's own order.
   const publishBlockers = publishIsBlockedByServer
     ? publishReadiness.blockers.map((code) => getPublishBlockerReason(code, language))
     : [];
-  // The host check of this draft names the button and the sentence under it. A readiness the shell
-  // could not refresh names none, so the control falls back to Terbitkan.
+  // The host check of this draft gives the sentence under the link to the last step, and says
+  // whether the request can be withdrawn.
   const publishControl = describePublishControl(
     readinessIsKnown ? publishReadiness.hostCheck : undefined,
     language,
   );
   const publishHostCheckNoteId =
     publishControl.note === null ? undefined : "publish-host-check-note";
-  const publishDescribedBy = feeConsentIsMissing
-    ? "publish-fee-consent-reason"
+  const lastStepLinkDescribedBy = publishIsBlockedByServer
+    ? "publish-blocked-reason"
     : publishHostCheckNoteId;
   // When no date was entered the public page falls back to one derived from the event end; show
   // the organizer the same value, marked as the estimate it is.
@@ -852,7 +774,7 @@ export const InstitutionCompetitionDetailShell = ({
               {participation.canConfirmProceed ? (
                 <Button
                   variant="primary"
-                  disabled={isSubmitting || isFrozen}
+                  disabled={isFrozen}
                   aria-describedby={isFrozen ? "participation-frozen-reason" : undefined}
                   onClick={confirmProceedDespiteMinimum}
                 >
@@ -863,7 +785,7 @@ export const InstitutionCompetitionDetailShell = ({
                 <Button
                   variant="outline"
                   tone="danger"
-                  disabled={isSubmitting || isFrozen}
+                  disabled={isFrozen}
                   aria-describedby={isFrozen ? "participation-frozen-reason" : undefined}
                   onClick={confirmCancelForMinimum}
                 >
@@ -892,7 +814,7 @@ export const InstitutionCompetitionDetailShell = ({
                 variant="outline"
                 tone="danger"
                 onClick={confirmWithdrawPublication}
-                disabled={isSubmitting || !canWithdraw || isFrozen}
+                disabled={!canWithdraw || isFrozen}
                 aria-describedby={withdrawBlockedReason ? "unpublish-blocked-reason" : undefined}
               >
                 {publishWords.unpublishDialog.confirm}
@@ -901,31 +823,25 @@ export const InstitutionCompetitionDetailShell = ({
           ) : null}
           {isDraft ? (
             <div className="page-card-head-action">
-              {publishIsBlockedByServer ? null : (
-                <Button
-                  onClick={() => onAction("publish")}
-                  loading={pendingAction === "publish"}
-                  disabled={isSubmitting || !publishControl.pressable || feeConsentIsMissing}
-                  aria-describedby={publishDescribedBy}
-                >
-                  {publishControl.label}
-                </Button>
-              )}
+              <ButtonLink
+                href={getCompetitionStepHref(
+                  institutionSlug,
+                  competition.slug,
+                  COMPETITION_STEP_COUNT,
+                )}
+                aria-describedby={lastStepLinkDescribedBy}
+              >
+                {stepTitles[COMPETITION_STEP_COUNT]}
+              </ButtonLink>
               {publishControl.withdrawable ? (
                 <WithdrawHostCheckButton
                   institutionSlug={institutionSlug}
                   competitionId={competitionId}
                   expectedUserId={expectedUserId}
-                  disabled={isSubmitting}
                   onWithdrawn={() => void load()}
                 />
               ) : null}
-              <Button
-                variant="outline"
-                tone="danger"
-                onClick={confirmDelete}
-                disabled={isSubmitting}
-              >
+              <Button variant="outline" tone="danger" onClick={confirmDelete}>
                 {words.deleteButton}
               </Button>
             </div>
@@ -933,27 +849,13 @@ export const InstitutionCompetitionDetailShell = ({
         </div>
         {isDraft ? (
           <div className="stack-sm">
-            {feeConsentIsRequired && !publishIsBlockedByServer ? (
-              <PaidPublishConsent
-                competitionId={competitionId}
-                paidCabang={paidCabang}
-                cabangCount={cabang.length}
-                onConsentChange={setFeeConsent}
-              />
-            ) : null}
-            {!publishIsBlockedByServer && feeConsentIsMissing ? (
-              <p className="form-field-aside" id="publish-fee-consent-reason">
-                {feeWords.consentRequired}
-              </p>
-            ) : null}
             {!publishIsBlockedByServer && publishControl.note !== null ? (
               <p className="form-field-aside" id="publish-host-check-note">
                 {publishControl.note}
               </p>
             ) : null}
-            {/* A disabled control has to say why, and it has to say it in the page rather than only
-                through aria-describedby: the reasons can carry links, and nothing inside a described
-                element is reachable by keyboard. */}
+            {/* The reasons stand in the page and not only in an aria-describedby: they can carry
+                links, and nothing inside a described element is reachable by keyboard. */}
             {publishIsBlockedByServer ? (
               <div className="form-field-aside" id="publish-blocked-reason">
                 <ul className="stack-xs">
