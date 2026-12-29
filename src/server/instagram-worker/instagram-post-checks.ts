@@ -17,9 +17,12 @@ import {
   type ReadingCheck,
 } from "@/server/reposts/repost-reading-checks";
 import {
+  objectsOf,
   openingDateForClose,
+  textOf,
   tidyText,
   withWebScheme,
+  type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
@@ -217,6 +220,15 @@ const PARTICIPANT_ROW_TITLE = "semua peserta";
 /** True for a prize row that names a reward and is not the row of what every participant gets. */
 export const isPrizeForWinners = (title: string, reward: string): boolean =>
   reward !== "" && tidyText(title) !== PARTICIPANT_ROW_TITLE;
+
+/** True for a cabang of the answer that says a price is stated. */
+export const isPriceStated = (cabang: JsonObject): boolean => textOf(cabang.fee_state) === "stated";
+
+/** True for a cabang of the answer that says a price is stated and gives no amount. */
+export const isPriceWithoutAmount = (cabang: JsonObject): boolean => {
+  if (!isPriceStated(cabang)) return false;
+  return !objectsOf(cabang.fee_waves).some((wave) => Number.isInteger(wave.amount_idr));
+};
 
 const isAfterOwnClose = (wibDate: string, category: RepostCabangInput): boolean => {
   if (category.registrationEnd === null) return false;

@@ -26,6 +26,9 @@ export const imagesLeftOutNote = (count: number): string =>
 export const NO_PRIZE_NOTE = "Hadiah tidak ditemukan. Periksa postingannya.";
 export const UNREAD_FEE_AMOUNT_NOTE =
   "Postingan menyebut biaya, tetapi jumlahnya tidak terbaca. Periksa postingannya.";
+export const IGNORED_NOT_LOMBA_NOTE = "Isian AI menilai postingan ini bukan lomba. Periksa dulu.";
+export const UNPROVEN_COLLECTION_NOTE =
+  "Isian AI menilai postingan ini berisi beberapa lomba berbeda. Periksa dulu.";
 
 export const removedLinkCabangNote = (name: string): string =>
   `${name} tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan`;

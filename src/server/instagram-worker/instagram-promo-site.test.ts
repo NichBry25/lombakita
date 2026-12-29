@@ -2,6 +2,7 @@
 
 import { expect, it } from "vitest";
 import {
+  holdsAtSignOutsidePath,
   holdsPromoName,
   hostOfLink,
   isPromoWebsite,
@@ -118,6 +119,22 @@ it.each(["https://biolinky.co/infolomba", "bento.me/infolomba", "t.me/s/infolomb
   "reads a promo account's page on a shared host as its site: %s",
   (website) => {
     expect(isPromoWebsite(website)).toBe(true);
+  },
+);
+
+it.each([
+  "panitia@example.com",
+  "mailto:panitia@example.com",
+  "@himadkv",
+  "https://lombaesai.com/daftar?email=a@example.com",
+])("holds an @ outside its path: %s", (link) => {
+  expect(holdsAtSignOutsidePath(link)).toBe(true);
+});
+
+it.each(["https://lombaesai.com/@himadkv/daftar", "lombaesai.com/daftar", "bukan tautan"])(
+  "holds no @ outside its path: %s",
+  (link) => {
+    expect(holdsAtSignOutsidePath(link)).toBe(false);
   },
 );
 

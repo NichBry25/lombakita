@@ -7,7 +7,7 @@
 // in a transaction that is always rolled back.
 
 import { randomUUID } from "node:crypto";
-import { TransactionRollbackError, eq, sql } from "drizzle-orm";
+import { DrizzleQueryError, TransactionRollbackError, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import QRCode from "qrcode";
@@ -28,6 +28,10 @@ const state = vi.hoisted(() => ({
   refusesStoredObjects: false,
   failsPut: false,
   failsQrReader: false,
+  // Thrown in place of a reservation made after the first request was sent.
+  secondReservationError: null as Error | null,
+  // Thrown in place of the duplicate targets read after the second request was sent.
+  duplicateLoadError: null as Error | null,
   // How far one read of a code moves the clock on.
   msPerQrImage: 0,
   clockOffsetMs: 0,
@@ -47,6 +51,30 @@ vi.mock("zxing-wasm/reader", async (importOriginal) => {
 vi.mock("@/config/env.server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/config/env.server")>();
   return { ...actual, serverEnv: { ...actual.serverEnv } };
+});
+
+// The real counter reserves every request unless a case asks a later one to fail.
+vi.mock("@/server/instagram-worker/instagram-worker-call-cap", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/instagram-worker/instagram-worker-call-cap")>();
+  const reserveWorkerModelCall: typeof actual.reserveWorkerModelCall = async (...args) => {
+    const isSecond = state.create.mock.calls.length > 0;
+    if (isSecond && state.secondReservationError) throw state.secondReservationError;
+    return actual.reserveWorkerModelCall(...args);
+  };
+  return { ...actual, reserveWorkerModelCall };
+});
+
+// The real targets are read unless a case asks a later read to fail.
+vi.mock("@/server/instagram-worker/instagram-duplicate-check", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/instagram-worker/instagram-duplicate-check")>();
+  const loadDuplicateTargets: typeof actual.loadDuplicateTargets = async (...args) => {
+    const isAfterSecond = state.create.mock.calls.length > 1;
+    if (isAfterSecond && state.duplicateLoadError) throw state.duplicateLoadError;
+    return actual.loadDuplicateTargets(...args);
+  };
+  return { ...actual, loadDuplicateTargets };
 });
 
 // The SDK's own classes stay real, so an error built in a test is an error the service recognises.
@@ -156,6 +184,9 @@ const MARK_ON_IMAGE_2 = "watermark | | | image 2: @infolomba";
 const NO_PRIZE_NOTE_TEXT = "Hadiah tidak ditemukan. Periksa postingannya.";
 const UNREAD_FEE_NOTE_TEXT =
   "Postingan menyebut biaya, tetapi jumlahnya tidak terbaca. Periksa postingannya.";
+const IGNORED_NOT_LOMBA_NOTE_TEXT = "Isian AI menilai postingan ini bukan lomba. Periksa dulu.";
+const UNPROVEN_COLLECTION_NOTE_TEXT =
+  "Isian AI menilai postingan ini berisi beberapa lomba berbeda. Periksa dulu.";
 const OPEN_NOW_LINE = "open_now | registration_open | Cabang Olimpiade |";
 const INSTAGRAM_LINK = "https://www.instagram.com/p/UJI1/";
 const FOREIGN_LINK = "https://example.test/p/UJI1/";
@@ -212,6 +243,8 @@ beforeEach(() => {
   state.refusesStoredObjects = false;
   state.failsPut = false;
   state.failsQrReader = false;
+  state.secondReservationError = null;
+  state.duplicateLoadError = null;
   state.msPerQrImage = 0;
   state.clockOffsetMs = 0;
   for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
@@ -2480,7 +2513,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
-  it("reads once more a claim older than 2 hours, and not one of 1 hour", async () => {
+  it("reads once more a claim older than 4 hours, and not one of 3 hours", async () => {
     const suffix = freshPart();
     const claimedHoursBefore = (tx: Database, post: InstagramMedia, hours: number) =>
       claimInstagramPost(
@@ -2491,7 +2524,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     await inRollback(async (tx) => {
       stageStockCase(suffix);
       const post = promoPostOf(suffix);
-      await claimedHoursBefore(tx, post, 3);
+      await claimedHoursBefore(tx, post, 5);
 
       const first = await runPost(tx, post);
       const second = await runPost(tx, post);
@@ -2503,7 +2536,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     await inRollback(async (tx) => {
       stageStockCase(suffix);
       const post = promoPostOf(suffix);
-      await claimedHoursBefore(tx, post, 1);
+      await claimedHoursBefore(tx, post, 3);
 
       const result = await runPost(tx, post);
 
@@ -4553,6 +4586,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       expect(result).toMatchObject({ outcome: "draft_created" });
       const row = await competitionOf(tx, recordedDraftIdOf(result));
       expect(notesOf(row).notes).toContain(NO_PRIZE_NOTE_TEXT);
+      expect(notesOf(row).notes).not.toContain(IGNORED_NOT_LOMBA_NOTE_TEXT);
       expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.not_lomba_ignored", {
         postId: post.id,
         reason: "no_prize",
@@ -4572,6 +4606,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       expect(result).toMatchObject({ outcome: "draft_created" });
       const row = await competitionOf(tx, recordedDraftIdOf(result));
       expect(notesOf(row).notes).not.toContain(NO_PRIZE_NOTE_TEXT);
+      expect(notesOf(row).notes).toContain(IGNORED_NOT_LOMBA_NOTE_TEXT);
       expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.not_lomba_ignored", {
         postId: post.id,
         reason: "no_entry",
@@ -4597,9 +4632,23 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       const result = await runPost(tx, post);
 
       expect(result).toMatchObject({ outcome: "draft_created" });
+      const row = await competitionOf(tx, recordedDraftIdOf(result));
+      expect(notesOf(row).notes).toContain(UNPROVEN_COLLECTION_NOTE_TEXT);
       expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.collection_unproven", {
         postId: post.id,
       });
+    });
+  });
+
+  it("makes a draft for a collection line whose links are on two shared hosts", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const links = [`https://forms.gle/a-${suffix}`, `https://docs.google.com/forms/b-${suffix}`];
+      stageAnswer(suffix, collectionPartsOf(links));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
     });
   });
 
@@ -4664,7 +4713,25 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     first: (suffix: string) => Array<Record<string, unknown>>;
     stageSecond: (suffix: string) => void;
     modelCalls: number;
+    // The log line on the second reading, beside the post id.
+    logged: [string, Record<string, string>];
   };
+
+  const notChosen = (cause: string): SecondReading["logged"] => [
+    "instagram.worker.second_answer_not_chosen",
+    { cause },
+  ];
+  const failed = (error: string): SecondReading["logged"] => [
+    "instagram.worker.second_reading_failed",
+    { error },
+  ];
+  const oneMissingWithPrize = (suffix: string) => [
+    namedCabang(suffix, "A", { ...MISSING_AMOUNT, prizes: WINNER_PRIZES }),
+  ];
+  const bothMissing = (suffix: string) => [
+    namedCabang(suffix, "A", MISSING_AMOUNT),
+    namedCabang(suffix, "B", MISSING_AMOUNT),
+  ];
 
   const oneMissing = (suffix: string) => [namedCabang(suffix, "A", MISSING_AMOUNT)];
   const answersSecond = (suffix: string, ...cabang: Array<Record<string, unknown>>): void => {
@@ -4690,6 +4757,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
             namedCabang(suffix, "B", MISSING_AMOUNT),
           ),
         modelCalls: 2,
+        logged: notChosen("loses_content"),
       },
     ],
     [
@@ -4698,6 +4766,62 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
         first: (suffix) => [...oneMissing(suffix), namedCabang(suffix, "B", {})],
         stageSecond: (suffix) => answersSecond(suffix, namedCabang(suffix, "A", PRINTED_AMOUNT)),
         modelCalls: 2,
+        logged: notChosen("loses_content"),
+      },
+    ],
+    [
+      "says the price is free",
+      {
+        first: oneMissing,
+        stageSecond: (suffix) => answersSecond(suffix, namedCabang(suffix, "A", {})),
+        modelCalls: 2,
+        logged: notChosen("loses_content"),
+      },
+    ],
+    [
+      "says no price is stated",
+      {
+        first: oneMissing,
+        stageSecond: (suffix) =>
+          answersSecond(suffix, namedCabang(suffix, "A", { fee_state: "not_stated" })),
+        modelCalls: 2,
+        logged: notChosen("loses_content"),
+      },
+    ],
+    [
+      "loses the price of one of two cabang",
+      {
+        first: bothMissing,
+        stageSecond: (suffix) =>
+          answersSecond(
+            suffix,
+            namedCabang(suffix, "A", PRINTED_AMOUNT),
+            namedCabang(suffix, "B", { fee_state: "not_stated" }),
+          ),
+        modelCalls: 2,
+        logged: notChosen("loses_content"),
+      },
+    ],
+    [
+      "loses the sign-up link of the first",
+      {
+        first: oneMissing,
+        stageSecond: (suffix) =>
+          answersSecond(
+            suffix,
+            namedCabang(suffix, "A", { ...PRINTED_AMOUNT, registration_link: "" }),
+          ),
+        modelCalls: 2,
+        logged: notChosen("loses_content"),
+      },
+    ],
+    [
+      "loses the prize of the first",
+      {
+        first: oneMissingWithPrize,
+        stageSecond: (suffix) => answersSecond(suffix, namedCabang(suffix, "A", PRINTED_AMOUNT)),
+        modelCalls: 2,
+        logged: notChosen("loses_content"),
       },
     ],
     [
@@ -4707,6 +4831,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
         stageSecond: (suffix) =>
           answersSecond(suffix, namedCabang(suffix, "A", { ...PRINTED_AMOUNT, ...PAST_CLOSE })),
         modelCalls: 2,
+        logged: notChosen("no_draft"),
       },
     ],
     [
@@ -4717,6 +4842,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
           state.create.mockRejectedValueOnce(new Anthropic.APIConnectionTimeoutError());
         },
         modelCalls: 2,
+        logged: failed("repost_reading_timeout"),
       },
     ],
     [
@@ -4727,6 +4853,18 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
           state.create.mockRejectedValueOnce(keyRefusal());
         },
         modelCalls: 1,
+        logged: failed("repost_reading_failed"),
+      },
+    ],
+    [
+      "cannot be built into a reading",
+      {
+        first: oneMissing,
+        stageSecond: () => {
+          state.create.mockResolvedValueOnce({ stop_reason: "end_turn", content: [] });
+        },
+        modelCalls: 2,
+        logged: failed("TypeError"),
       },
     ],
   ])("drafts the first answer with a note when the second one %s", async (_case, reading) => {
@@ -4742,12 +4880,116 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
 
       expect(state.create).toHaveBeenCalledTimes(2);
       const draftId = recordedDraftIdOf(result);
-      expect(await cabangRowsInOrder(tx, draftId)).toHaveLength(first.length);
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows).toHaveLength(first.length);
+      expect(rows[0]?.feeState).not.toBe("free");
       const row = await competitionOf(tx, draftId);
       expect(notesOf(row).notes.join("\n")).toContain(UNREAD_FEE_NOTE_TEXT);
       const seen = await seenRowOf(tx, post.id);
       expect(seen?.attempts).toBe(0);
       expect(seen?.modelCalls).toBe(reading.modelCalls);
+      const [event, details] = reading.logged;
+      const logCalls = [...loggerSpies.info.mock.calls, ...loggerSpies.warn.mock.calls];
+      expect(logCalls).toContainEqual([event, { postId: post.id, ...details }]);
+    });
+  });
+
+  type FailedSecond = { stageFailure: (suffix: string) => void; code: string; modelCalls: number };
+
+  const databaseError = () =>
+    new DrizzleQueryError("insert", [], Object.assign(new Error("down"), { code: "57014" }));
+
+  it.each<[string, FailedSecond]>([
+    [
+      "the reservation of the second request throws a database error",
+      {
+        stageFailure: () => {
+          state.secondReservationError = databaseError();
+        },
+        code: "57014",
+        modelCalls: 1,
+      },
+    ],
+    [
+      "the judging of the second answer throws a database error",
+      {
+        stageFailure: (suffix) => {
+          answersSecond(suffix, namedCabang(suffix, "A", PRINTED_AMOUNT));
+          state.duplicateLoadError = databaseError();
+        },
+        code: "57014",
+        modelCalls: 2,
+      },
+    ],
+  ])("makes the draft of the first answer when %s", async (_case, failure) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      state.create.mockResolvedValueOnce(replyWithCabang(suffix, ...oneMissing(suffix)));
+      failure.stageFailure(suffix);
+      const post = promoPostOf(suffix);
+
+      // A draft without its price is one below the bar.
+      await expect(runPost(tx, post)).resolves.toMatchObject({ outcome: "below_bar_draft" });
+
+      const seen = await seenRowOf(tx, post.id);
+      expect(seen?.attempts).toBe(0);
+      expect(seen?.modelCalls).toBe(failure.modelCalls);
+      expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.second_reading_failed", {
+        postId: post.id,
+        error: failure.code,
+      });
+    });
+  });
+
+  // A post of two slides whose first answer misses the amount and whose second gives it.
+  const draftFromTwoSlideReadings = async (
+    tx: Database,
+    suffix: string,
+    marks: { first: string[]; second: string[] },
+  ) => {
+    const slides = await twoDifferentSlides();
+    stageSlides(slides);
+    const first = { cabang: oneMissing(suffix), readingChecks: marks.first };
+    const cabang = [namedCabang(suffix, "A", PRINTED_AMOUNT)];
+    const second = { cabang, readingChecks: marks.second };
+    state.create
+      .mockResolvedValueOnce(replyWithAnswer(answerOf(suffix, first)))
+      .mockResolvedValueOnce(replyWithAnswer(answerOf(suffix, second)));
+    const result = await runPost(tx, carouselOf(suffix, 2));
+    const draftId = recordedDraftIdOf(result);
+    const images = await imageRowsOf(tx, draftId);
+    const storedSlides = images.map((image) => state.objectBytes.get(image.r2Key));
+    const { notes } = notesOf(await competitionOf(tx, draftId));
+    return { slides, storedSlides, notes };
+  };
+
+  it("leaves out a picture the first answer marked when the second one is drafted", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const marks = { first: [MARK_ON_IMAGE_2], second: [] };
+
+      const { slides, storedSlides, notes } = await draftFromTwoSlideReadings(tx, suffix, marks);
+
+      expect(storedSlides).toEqual([slides[0]?.bytes]);
+      expect(notes).toContain("Perlu dicek: 1 gambar bertanda akun promosi tidak dipakai");
+      expect(notes.join("\n")).not.toContain(UNREAD_FEE_NOTE_TEXT);
+    });
+  });
+
+  it("drafts the first answer when only the two answers together mark every image", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const marks = { first: [MARK_ON_IMAGE_2], second: [MARK_ON_IMAGE_1] };
+
+      const { slides, storedSlides, notes } = await draftFromTwoSlideReadings(tx, suffix, marks);
+
+      expect(storedSlides).toEqual([slides[0]?.bytes]);
+      expect(notes.join("\n")).toContain(UNREAD_FEE_NOTE_TEXT);
+      expect(loggerSpies.info).toHaveBeenCalledWith(
+        "instagram.worker.second_answer_not_chosen",
+        expect.objectContaining({ cause: "every_image_marked" }),
+      );
     });
   });
 

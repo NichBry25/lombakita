@@ -86,6 +86,20 @@ describe("markedImagePositionsOf", () => {
     "www.infolomba.id",
     "(@infolomba).",
     "@INFO LOMBA BEASISWA",
+    "@infolomba!",
+    '"@infolomba"',
+    "\u201C@infolomba\u201D",
+    "IG:@infolomba",
+    "IG.@info_beasiswa",
+    "@infolomba|www.infolomba.id",
+    "@infolomba/@info_beasiswa",
+    "https://www.infolomba.id/daftar",
+    "\u00A9infolomba",
+    "@info.lomba.beasiswa:",
+    "\u2022@infolomba",
+    "@infolomba*",
+    "\uFF20infolomba",
+    "@info\u200Blomba",
   ])("counts a mark for the printed words %s", (words) => {
     const answer = answerWithChecks(markOn("image 1", words));
 
@@ -102,6 +116,9 @@ describe("markedImagePositionsOf", () => {
     "INFO LOMBA",
     "Lomba Mahasiswa 2026",
     "@lomba mahasiswa.id",
+    "info@beasiswa.example.com",
+    "panitia@infolomba.example.com",
+    `${"a ".repeat(150)}@infolomba`,
   ])("counts no mark for the printed words %s", (words) => {
     const answer = answerWithChecks(markOn("image 1", words), markOn("image", words));
 
@@ -114,6 +131,30 @@ describe("markedImagePositionsOf", () => {
 
     expect(markedImagePositionsOf(answer, 1)).toEqual(new Set());
     expect(unprovenWatermarkLineCountOf(answer)).toBe(2);
+  });
+
+  it("reads the words behind the image numbers of a line without a colon", () => {
+    const positionsOf = (line: string) =>
+      markedImagePositionsOf(answerWithChecks(`watermark | | | ${line}`), 4);
+
+    expect(positionsOf("image 1 @infolomba")).toEqual(new Set([0]));
+    expect(positionsOf("image 1 - @infolomba")).toEqual(new Set([0]));
+    expect(positionsOf("image 1, image 3 @infolomba 2")).toEqual(new Set([0, 2]));
+    expect(positionsOf("image 1 and 2 @infolomba")).toEqual(new Set([0, 1]));
+  });
+
+  it.each([
+    ["a run of dots", `watermark | | | image 1: ${".".repeat(8800)}a`],
+    ["a run of dots without a colon", `watermark | | | image 1 ${".".repeat(8800)}a`],
+    ["a run of spaces before the number", `watermark${" ".repeat(8800)}a`],
+    ["a run of numbers", `watermark | | | image ${"1 ".repeat(4400)}a`],
+    ["a run of at signs", `watermark | | | image 1: ${"@".repeat(8800)}a`],
+  ])("reads a line of 8,800 characters with %s in under 100 ms", (_case, line) => {
+    const startedAt = performance.now();
+
+    markedImagePositionsOf(answerWithChecks(line), 2);
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
   });
 });
 

@@ -132,14 +132,14 @@ describe.skipIf(skipWithoutDatabase)("the claim of an Instagram post", () => {
     });
   });
 
-  it("claims a stale in-progress post again after 2 hours, and not before", async () => {
+  it("claims a stale in-progress post again after 4 hours, and not before", async () => {
     await inRollback(async (tx) => {
       const postId = freshPostId();
       await claimInstagramPost(tx, postOf(postId), T);
 
-      expect(await claimInstagramPost(tx, postOf(postId), hoursAfter(T, 1))).toBe(false);
-      expect(await claimInstagramPost(tx, postOf(postId), hoursAfter(T, 3))).toBe(true);
-      expect((await seenRowOf(tx, postId))?.claimedAt).toEqual(hoursAfter(T, 3));
+      expect(await claimInstagramPost(tx, postOf(postId), hoursAfter(T, 3))).toBe(false);
+      expect(await claimInstagramPost(tx, postOf(postId), hoursAfter(T, 5))).toBe(true);
+      expect((await seenRowOf(tx, postId))?.claimedAt).toEqual(hoursAfter(T, 5));
     });
   });
 

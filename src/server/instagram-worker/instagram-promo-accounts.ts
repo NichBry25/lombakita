@@ -4,6 +4,7 @@ assertServerOnly("server/instagram-worker/instagram-promo-accounts");
 
 import {
   cleanAccountText,
+  comparableFormOf,
   isPromoLink,
   isPromoName,
   isPromoWebsite,
@@ -25,8 +26,13 @@ const CLEANED_HOUSE_ACCOUNT = cleanAccountText(HOUSE_INSTAGRAM_ACCOUNT);
 
 const WATERMARK_LINE_KIND = "watermark";
 const WHOLE_NUMBER_PATTERN = /\d+/g;
-const PRINTED_WORD_BREAK = /[\s,;]+/;
-const WORD_EDGE_MARKS = /^[([{<]+|[)\]}>.]+$/g;
+// A handle can touch the sign before it, as in "IG.@name", while an email address has a letter or a
+// digit before its @.
+const PRINTED_WORD_BREAK = /[\s,;:|/]+|(?<=[^\p{L}\p{N}])(?=@)/u;
+const WORD_EDGE_SIGNS = /^[^\p{L}\p{N}@]+|[^\p{L}\p{N}@]+$/gu;
+// Bounds the work on a line, whose edge signs take time with the square of their number.
+const PRINTED_WORDS_LIMIT = 300;
+const HEAD_WITHOUT_COLON_PATTERN = /^\D*\d+(?:(?:[\s,&-]|and|images?)*\d+)*/;
 const LONGEST_PROMO_NAME_LENGTH = Math.max(
   ...PROMO_INSTAGRAM_ACCOUNTS.map((account) => cleanAccountText(account).length),
 );
@@ -34,22 +40,29 @@ const LONGEST_PROMO_NAME_LENGTH = Math.max(
 const watermarkLinesOf = (answer: unknown): string[] => {
   if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return [];
   const lines = answer.reading_checks.filter((line) => typeof line === "string");
-  const loweredLines = lines.map((line: string) => line.trim().toLowerCase());
+  const loweredLines = lines.map((line: string) => comparableFormOf(line).trim().toLowerCase());
   return loweredLines.filter((line) => line.startsWith(WATERMARK_LINE_KIND));
 };
 
-// A line reads "image N: printed words". Every whole number before its first colon is an image
-// number, and a digit of the printed words is none.
+// A line reads "image N: printed words". Without a colon its head ends at the last number of its
+// first run of image numbers.
+const partsOfLine = (line: string): { head: string; printedText: string } => {
+  const colon = line.indexOf(":");
+  if (colon !== -1) return { head: line.slice(0, colon), printedText: line.slice(colon + 1) };
+  const head = HEAD_WITHOUT_COLON_PATTERN.exec(line)?.[0] ?? line;
+  return { head, printedText: line.slice(head.length) };
+};
+
+// Every whole number of the head is an image number, and a digit of the printed words is none.
 const imageNumbersOf = (line: string): number[] => {
-  const [beforeColon = ""] = line.split(":");
-  return Array.from(beforeColon.match(WHOLE_NUMBER_PATTERN) ?? [], Number);
+  const { head } = partsOfLine(line);
+  return Array.from(head.match(WHOLE_NUMBER_PATTERN) ?? [], Number);
 };
 
 const printedWordsOf = (line: string): string[] => {
-  const colon = line.indexOf(":");
-  if (colon === -1) return [];
-  const words = line.slice(colon + 1).split(PRINTED_WORD_BREAK);
-  return words.map((word) => word.replace(WORD_EDGE_MARKS, "")).filter((word) => word !== "");
+  const { printedText } = partsOfLine(line);
+  const words = printedText.slice(0, PRINTED_WORDS_LIMIT).split(PRINTED_WORD_BREAK);
+  return words.map((word) => word.replace(WORD_EDGE_SIGNS, "")).filter((word) => word !== "");
 };
 
 // A word with an @ is a handle or an email address, so it is no site.

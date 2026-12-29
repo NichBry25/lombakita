@@ -58,8 +58,8 @@ const decodedPart = (part: string): string => {
   }
 };
 
-// The form a name is compared in: without unseen characters, and full-width letters as plain ones.
-const comparableFormOf = (text: string): string =>
+/** The form a name is compared in: without unseen characters, and full-width ones as plain ones. */
+export const comparableFormOf = (text: string): string =>
   withoutInvisibleCharacters(text).normalize("NFKC");
 
 // A decoded part can itself hold an address or a query, and a name can stand beside a mark such as
@@ -103,6 +103,15 @@ export const hostOfLink = (link: string): string | null => {
   const url = parsedLinkOf(link);
   if (url === null) return null;
   return url.hostname.replace(/^www\./, "").replace(/\.$/, "");
+};
+
+const atSignCountOf = (text: string): number => text.split("@").length - 1;
+
+/** True when the link holds an @ anywhere but in its path, as an email address does. */
+export const holdsAtSignOutsidePath = (link: string): boolean => {
+  const url = parsedLinkOf(link);
+  if (url === null) return link.includes("@");
+  return atSignCountOf(link) > atSignCountOf(url.pathname);
 };
 
 /**

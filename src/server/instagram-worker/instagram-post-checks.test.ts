@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   latestCloseOf,
   collectionNamesOf,
+  isPriceWithoutAmount,
   isPrizeForWinners,
   notLombaLineOf,
   skipReasonOf,
@@ -399,5 +400,18 @@ describe("isPrizeForWinners", () => {
     expect(isPrizeForWinners("Total hadiah", "Rp 1.000.000")).toBe(true);
     expect(isPrizeForWinners(" Semua  Peserta ", "E-sertifikat")).toBe(false);
     expect(isPrizeForWinners("Juara 1", "")).toBe(false);
+  });
+});
+
+describe("isPriceWithoutAmount", () => {
+  it("is true only for a stated price with no amount in any wave", () => {
+    const stated = (...waves: unknown[]) => ({ fee_state: "stated", fee_waves: waves });
+
+    expect(isPriceWithoutAmount(stated())).toBe(true);
+    expect(isPriceWithoutAmount(stated({ amount_idr: null }, { until: "x" }))).toBe(true);
+    expect(isPriceWithoutAmount(stated({ amount_idr: 0 }))).toBe(false);
+    expect(isPriceWithoutAmount(stated({ amount_idr: null }, { amount_idr: 5000 }))).toBe(false);
+    expect(isPriceWithoutAmount({ fee_state: "not_stated", fee_waves: [] })).toBe(false);
+    expect(isPriceWithoutAmount({ fee_state: "free", fee_waves: [] })).toBe(false);
   });
 });

@@ -23,9 +23,9 @@ import {
 import { captionPartsNotInDraft } from "@/server/instagram-worker/instagram-caption-comparison";
 import { organiserWebsiteOf } from "@/server/instagram-worker/instagram-organiser-website";
 import { logClosedByCompletedYear } from "@/server/instagram-worker/instagram-open-cabang";
+import { isPriceWithoutAmount } from "@/server/instagram-worker/instagram-post-checks";
 import {
   chosenAnswerOf,
-  isPriceWithoutAmount,
   verdictOfReading,
   type DraftReading,
   type PostKeys,
@@ -248,16 +248,23 @@ const endAtCeiling = async (run: PostRun): Promise<ReadStep> => {
   return endedWith({ kind: "cap_reached" });
 };
 
-// Counts the one request just before it is sent, and throws ReadingCapReached at the day's ceiling.
-const sendForReading = async (run: PostRun, images: DownloadedImage[]): Promise<PostReading> => {
-  const { post, account, context, yearReference } = run;
-  const { db, now } = context;
+const reserveCallFor = ({ context }: PostRun): Promise<boolean> =>
+  reserveWorkerModelCall(context.db, context.now);
+
+// reserveCall counts the one request just before it is sent, and ReadingCapReached is thrown when it
+// refuses at the day's ceiling.
+const sendForReading = async (
+  run: PostRun,
+  images: DownloadedImage[],
+  reserveCall: () => Promise<boolean>,
+): Promise<PostReading> => {
+  const { post, account, yearReference } = run;
   const input = {
     postId: post.id,
     account,
     caption: post.caption,
     imageBytes: images.map((image) => image.bytes),
-    reserveCall: () => reserveWorkerModelCall(db, now),
+    reserveCall,
   };
   const read = await readPromoPostInMemory(input, yearReference);
   run.modelCallsSent += 1;
@@ -269,7 +276,8 @@ const sendForReading = async (run: PostRun, images: DownloadedImage[]): Promise<
 // At the day's ceiling the claim is given back, so the post is read again on a later day.
 const askReader = async (run: PostRun, images: DownloadedImage[]): Promise<ReadStep> => {
   try {
-    return { kind: "read", value: await sendForReading(run, images) };
+    const value = await sendForReading(run, images, () => reserveCallFor(run));
+    return { kind: "read", value };
   } catch (error) {
     if (error instanceof ReadingCapReached) return endAtCeiling(run);
     if (!(error instanceof RepostError)) throw error;
@@ -277,19 +285,19 @@ const askReader = async (run: PostRun, images: DownloadedImage[]): Promise<ReadS
   }
 };
 
-// Null when the second request is not made or fails, which spends no try of the post and stops no
-// run.
-const askReaderAgain = async (
-  run: PostRun,
-  images: DownloadedImage[],
-): Promise<PostReading | null> => {
+// Throws when the second request is not made or fails, and counts one that was sent.
+const askReaderAgain = async (run: PostRun, images: DownloadedImage[]): Promise<PostReading> => {
+  let isReserved = false;
+  const reserveCall = async (): Promise<boolean> => {
+    isReserved = await reserveCallFor(run);
+    return isReserved;
+  };
   try {
-    return await sendForReading(run, images);
+    return await sendForReading(run, images, reserveCall);
   } catch (error) {
-    if (error instanceof ReadingCapReached) return null;
-    if (!(error instanceof RepostError)) throw error;
-    if (wasRequestSent(error)) run.modelCallsSent += 1;
-    return null;
+    const isRefusedUnsent = error instanceof RepostError && !wasRequestSent(error);
+    if (isReserved && !isRefusedUnsent) run.modelCallsSent += 1;
+    throw error;
   }
 };
 
@@ -386,6 +394,7 @@ type DraftPlan = InstagramSource & {
   readQrLinks: () => Promise<QrLinks>;
   leftOutImageCount: number;
   possibleDuplicateOfId: string | null;
+  ignoredVerdictNotes: string[];
   // What the answer holds that the reading of it does not.
   leftOut: LeftOutEntry[];
   // Held in memory only, for the website the caption prints.
@@ -609,7 +618,8 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
   const websiteNotes = [heldWebsiteNote, note].filter((text): text is string => Boolean(text));
   const guidebookLinkNotes = promoGuidebookNotesOf(visible, filtered, fill.guidebooks);
   const linkNotes = [...guidebookLinkNotes, ...promoWebsiteNotesOf(plan.answer)];
-  const draftNotes = [...fill.notes, ...leftOutNotesAt(leftOut, null), ...linkNotes];
+  const lombaNotes = [...fill.notes, ...leftOutNotesAt(leftOut, null)];
+  const draftNotes = [...lombaNotes, ...linkNotes, ...plan.ignoredVerdictNotes];
   // Rewritten after the website is chosen, so that a link not written plainly still gives none.
   return {
     input: withPlainLinkHosts(withOrganiserWebsite(withLinks, website)),
@@ -920,6 +930,7 @@ const endWithoutDraft = async (
 
 const draftPlanOf = (run: PostRun, read: PostReading, draft: DraftReading): DraftPlan => {
   const { answer, reading, withPosterDefaults, markedPositions, possibleDuplicateOfId } = draft;
+  const { ignoredVerdictNotes } = draft;
   const images = read.sentImages.filter((_, position) => !markedPositions.has(position));
   const imageBytes = images.map((image) => image.bytes);
   return {
@@ -933,6 +944,7 @@ const draftPlanOf = (run: PostRun, read: PostReading, draft: DraftReading): Draf
     readQrLinks: readOnce(() => qrLinksOfImages(imageBytes, run.post.id)),
     leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,
+    ignoredVerdictNotes,
     leftOut: readingLeftOutOf(answer, read.yearReference),
     caption: run.post.caption,
   };
