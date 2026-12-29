@@ -4820,6 +4820,49 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     });
   });
 
+  // A listing of another Judul, so only the link ties a post to it.
+  const listLink = async (tx: Database, suffix: string, registrationUrl: string) => {
+    const staffId = await seedStaff(tx);
+    const fields = listingFieldsOf(suffix, { title: `Lomba Lain ${suffix}`, registrationUrl });
+    return makePublishedListing(tx, staffId, fields);
+  };
+
+  it("sends no second request for a post whose link another listing holds", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const listing = await listLink(tx, suffix, linkOf(suffix));
+      stageAnswer(suffix, { cabang: [cabangOf(suffix, MISSING_AMOUNT)] });
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      expect(state.create).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBe(listing.id);
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  it("drafts the first answer when the link of the second one is held by another listing", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const heldLink = linkOf(`held-${suffix}`);
+      await listLink(tx, suffix, heldLink);
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const second = cabangOf(suffix, { ...PRINTED_AMOUNT, registration_link: heldLink });
+      state.create
+        .mockResolvedValueOnce(replyWithCabang(suffix, cabangOf(suffix, MISSING_AMOUNT)))
+        .mockResolvedValueOnce(replyWithCabang(suffix, second));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(state.create).toHaveBeenCalledTimes(2);
+      const row = await competitionOf(tx, recordedDraftIdOf(result));
+      expect(notesOf(row).notes).toContain(UNREAD_FEE_NOTE_TEXT);
+      expect(await workerDraftsOf(tx)).toHaveLength(1);
+    });
+  });
+
   it("sends no second request when only a closed cabang misses its amount", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {

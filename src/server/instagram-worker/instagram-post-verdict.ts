@@ -230,22 +230,31 @@ const holdsEveryAmountAndCabang = (second: DraftReading, first: DraftReading): b
 
 export type AnswerSource = { read: PostReading; draft: DraftReading };
 
+export type SecondReadingSteps = {
+  // Null when the second reading was not made or failed.
+  readAgain: () => Promise<PostReading | null>;
+  // True when the save of this answer's draft would end the post for a link another listing holds.
+  endsAsLinkDuplicate: (source: AnswerSource) => Promise<boolean>;
+};
+
 /**
  * The reading the draft is made from. readAgain is called, once, only when an open cabang of the
- * first answer states a price without an amount. Its answer is chosen when it makes a draft too,
- * holds every amount and holds as many open cabang as the first. readAgain answers null when the
- * second reading was not made or failed.
+ * first answer states a price without an amount and that answer is no link duplicate. Its answer is
+ * chosen when it makes a draft too, holds every amount and holds as many open cabang as the first.
  */
 export const chosenAnswerOf = async (
   first: AnswerSource,
-  readAgain: () => Promise<PostReading | null>,
+  { readAgain, endsAsLinkDuplicate }: SecondReadingSteps,
   judging: Judging,
 ): Promise<AnswerSource> => {
   if (!statesPriceWithoutAmount(first.draft.answer)) return first;
+  if (await endsAsLinkDuplicate(first)) return first;
   const secondRead = await readAgain();
   if (secondRead === null) return first;
   const second = await verdictOfReading(secondRead, judging);
   if (second.kind !== "draft") return first;
   if (!holdsEveryAmountAndCabang(second.draft, first.draft)) return first;
-  return { read: secondRead, draft: second.draft };
+  const chosen = { read: secondRead, draft: second.draft };
+  const isSecondDuplicate = await endsAsLinkDuplicate(chosen);
+  return isSecondDuplicate ? first : chosen;
 };

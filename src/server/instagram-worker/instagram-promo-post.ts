@@ -4,7 +4,7 @@ assertServerOnly("server/instagram-worker/instagram-promo-post");
 
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { DrizzleQueryError } from "drizzle-orm";
+import { DrizzleQueryError, TransactionRollbackError } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import { REPOST_IMAGE_EXTENSIONS } from "@/lib/reposts/repost-image-rules";
@@ -25,6 +25,7 @@ import { organiserWebsiteOf } from "@/server/instagram-worker/instagram-organise
 import { logClosedByCompletedYear } from "@/server/instagram-worker/instagram-open-cabang";
 import {
   chosenAnswerOf,
+  type AnswerSource,
   isPriceWithoutAmount,
   verdictOfReading,
   type DraftReading,
@@ -938,6 +939,22 @@ const draftPlanOf = (run: PostRun, read: PostReading, draft: DraftReading): Draf
   };
 };
 
+// A link another listing holds is found only by the save, so the draft is saved on trial and rolled
+// back.
+const wouldBeRefusedForItsLinks = async (run: PostRun, plan: DraftPlan): Promise<boolean> => {
+  let attempt: DraftTry | undefined;
+  const trial = run.context.db.transaction(async (tx) => {
+    const context = { ...run.context, db: tx as unknown as Database };
+    attempt = await createWorkerDraft({ ...run, context }, plan);
+    tx.rollback();
+  });
+  await trial.catch((error: unknown) => {
+    if (!(error instanceof TransactionRollbackError)) throw error;
+  });
+  if (attempt?.kind !== "refused") return false;
+  return attempt.error instanceof RepostError && isLinkRefusal(attempt.error);
+};
+
 const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostResult> => {
   const { db, now } = run.context;
   const judging = { post: run.post, db, now };
@@ -946,7 +963,9 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
 
   const first = { read, draft: verdict.draft };
   const readAgain = () => askReaderAgain(run, read.downloadedImages);
-  const chosen = await chosenAnswerOf(first, readAgain, judging);
+  const endsAsLinkDuplicate = (source: AnswerSource) =>
+    wouldBeRefusedForItsLinks(run, draftPlanOf(run, source.read, source.draft));
+  const chosen = await chosenAnswerOf(first, { readAgain, endsAsLinkDuplicate }, judging);
   const plan = draftPlanOf(run, chosen.read, chosen.draft);
   return makeDraftAndFinish(run, chosen.draft.keys, plan);
 };
