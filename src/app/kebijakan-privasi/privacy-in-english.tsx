@@ -126,6 +126,11 @@ export function PrivacyInEnglish() {
             The password is stored in a scrambled form and cannot be read back by anyone, including
             us.
           </p>
+          <p>
+            If you connect an app, we keep the name of the app, its permission, the time you signed
+            in, the time it was connected and the time it was last used. The codes and tokens of the
+            app are stored as hashes.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
@@ -193,7 +198,12 @@ export function PrivacyInEnglish() {
             <li>
               documents for the claim of a listing that were uploaded but not attached, 7 days after
               the upload. Those uploaded before 4 January 2027 are kept until the account of the
-              uploader is deleted.
+              uploader is deleted,
+            </li>
+            <li>
+              the permission of a connected app, at most 121 days after that app was last used, or
+              after it was connected if it was never used, and the records of its use, 90 days after
+              the use.
             </li>
           </ul>
           <p>
@@ -266,6 +276,11 @@ export function PrivacyInEnglish() {
               pages of competition information when you use the AI Fill button,
             </li>
             <li>
+              Anthropic, if you connect Claude to your account. What Claude reads with your
+              permission, which is the description, how to register, the registration link and the
+              committee contacts of competition information, is sent to Anthropic,
+            </li>
+            <li>
               Google, if you choose to sign in with a Google account. In that case we receive from
               Google your name, your email address, whether your email is verified, your photo and
               the identifier of your account, plus tokens, which we do not store.
@@ -293,6 +308,12 @@ export function PrivacyInEnglish() {
             A session is valid for one year and is renewed at most once a day when it is read. As
             long as you come back within that time, your session stays alive and you do not need to
             sign in again. You can end the session at any time by signing out.
+          </p>
+          <p>
+            The apps you connect use a permission of their own, not your browser session. That
+            permission ends when you disconnect the app, after 30 days without use, or when you
+            change your password. The records of use hold the feature that was used, its result and
+            its time, not the content of your questions.
           </p>
         </section>
 
@@ -467,8 +488,9 @@ export function PrivacyInEnglish() {
           <ul className="document-list bullet-list">
             <li>
               The name and the contact number of a contact person listed in an organizer&apos;s
-              public post can be shown again. The contact person can ask for the contact to be
-              deleted through the takedown form.
+              public post can be shown again. When a user has connected Claude to their account,
+              Claude can read that contact, and its content is sent to Anthropic. The contact person
+              can ask for the contact to be deleted through the takedown form.
             </li>
             <li>
               The email address and the reason in a takedown request are kept to follow up on that

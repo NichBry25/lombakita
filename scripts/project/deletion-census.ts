@@ -2269,7 +2269,8 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:repost-reading-platform-day · rl:repost-takedown-ip: · rl:repost-takedown-competition: · " +
       "rl:public-competition-read: · rl:registration: · rl:team-invitation: · " +
       "rl:institution-invitation: · rl:captain-offer: · rl:mcp-claude: · " +
-      "rl:mcp-claude-half: · rl:mcp-answer-copy: · rl:connected-app-grant:",
+      "rl:mcp-claude-half: · rl:mcp-answer-copy: · rl:connected-app-grant: · " +
+      "rl:connected-app-consent: · rl:connected-app-person:",
     scope: "user",
     reached: false,
     reason:
@@ -2279,7 +2280,8 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "email address (rl:verify-email-addr:, rl:password-reset-addr:), or by user id (rl:mfa:, " +
       "rl:register-code-day:, rl:password-change-fail:, rl:upload-url:, rl:repost-reading-hour:, " +
       "rl:repost-reading-day:, rl:registration:, rl:team-invitation:, " +
-      "rl:institution-invitation:, rl:captain-offer:), or by a code's row id " +
+      "rl:institution-invitation:, rl:captain-offer:, rl:connected-app-consent:, " +
+      "rl:connected-app-person:), or by a code's row id " +
       "(rl:register-code:), or by the row id of a connection to an outside app " +
       "(rl:connected-app-grant:), or " +
       "by competition id and IP (rl:repost-takedown-competition:), or by an email domain " +

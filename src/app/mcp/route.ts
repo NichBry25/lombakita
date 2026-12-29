@@ -4,9 +4,11 @@ import {
   recordUseOrRefuse,
 } from "@/server/connected-apps/connected-app-bearer";
 import { mcpHandler, refuseForeignOrigin, screenRequestBody } from "@/server/mcp/mcp-http";
+import { passPersonalToolGate } from "@/server/mcp/personal-tool-gate";
 
-// The public MCP address. Its tools only read what the public API gives. No session and no cookie
-// is read. A token in the Authorization header must be a live one of a connected app.
+// The public MCP address. Its tools only read. No session and no cookie is read. A token in the
+// Authorization header must be a live one of a connected app, and a tool that needs a person takes
+// the person from that token.
 
 export const maxDuration = 30;
 
@@ -22,10 +24,12 @@ export async function POST(request: Request): Promise<Response> {
   if ("refusal" in judged) return judged.refusal;
   const screened = await screenRequestBody(request);
   if ("refusal" in screened) return screened.refusal;
+  const gated = await passPersonalToolGate(screened.parsedBody, judged.grant);
+  if ("refusal" in gated) return gated.refusal;
   // Only a request the handler gets counts as use of a grant.
-  const useRefusal = judged.grantId === null ? null : await recordUseOrRefuse(judged.grantId);
+  const useRefusal = judged.grant === null ? null : await recordUseOrRefuse(judged.grant.id);
   if (useRefusal) return useRefusal;
-  return mcpHandler.fetch(request, { parsedBody: screened.parsedBody });
+  return mcpHandler.fetch(request, { parsedBody: screened.parsedBody, authInfo: gated.authInfo });
 }
 
 // The handler answers 405 to both.

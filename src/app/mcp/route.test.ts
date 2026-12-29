@@ -188,7 +188,7 @@ beforeEach(() => {
 });
 
 describe("the MCP address", () => {
-  it("both protocol versions list the two tools and call them", async () => {
+  it("both protocol versions list the three tools and call the two open ones", async () => {
     const versions = [
       {
         version: LEGACY_VERSION,
@@ -223,6 +223,7 @@ describe("the MCP address", () => {
       ).toEqual([
         ["search_competitions", "Cari lomba"],
         ["read_competition", "Baca lomba"],
+        ["read_repost_details", "Baca keterangan info lomba"],
       ]);
       for (const tool of tools) {
         expect(tool.annotations).toEqual({
@@ -403,11 +404,11 @@ describe("the MCP address", () => {
     const listed = await readReply(await POST(request));
 
     const tools = listed.body.result.tools;
-    expect(tools).toHaveLength(2);
+    expect(tools).toHaveLength(3);
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
-    expect(text.length).toBeLessThan(20400);
+    expect(text.length).toBeLessThan(25000);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });

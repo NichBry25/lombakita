@@ -1,4 +1,4 @@
-const MAX_RETURN_PATH_LENGTH = 512;
+export const MAX_RETURN_PATH_LENGTH = 2048;
 
 const isControlCharacter = (character: string): boolean => {
   const code = character.charCodeAt(0);

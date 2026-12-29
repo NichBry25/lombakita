@@ -126,6 +126,11 @@ export function PrivacyInIndonesian() {
             Password disimpan dalam bentuk teracak dan tidak dapat dibaca kembali oleh siapa pun,
             termasuk oleh kami.
           </p>
+          <p>
+            Jika Anda menghubungkan sebuah aplikasi, kami menyimpan nama aplikasinya, izinnya, waktu
+            Anda masuk, waktu terhubung, dan waktu terakhir dipakai. Kode dan token aplikasi
+            disimpan dalam bentuk hash.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
@@ -195,6 +200,11 @@ export function PrivacyInIndonesian() {
               dokumen klaim listing yang diunggah tetapi tidak dilampirkan, 7 hari setelah diunggah.
               Yang diunggah sebelum 4 Januari 2027 disimpan sampai akun pengunggah dihapus.
             </li>
+            <li>
+              izin aplikasi terhubung, paling lambat 121 hari setelah aplikasi itu terakhir dipakai,
+              atau setelah terhubung jika belum pernah dipakai, dan catatan pemakaiannya, 90 hari
+              setelah dipakai.
+            </li>
           </ul>
           <p>
             <strong>Tidak dihapus otomatis.</strong> Untuk berkas berikut tidak ada tugas
@@ -262,6 +272,11 @@ export function PrivacyInIndonesian() {
               lomba ketika Anda memakai tombol Isian AI;
             </li>
             <li>
+              Anthropic, jika Anda menghubungkan Claude ke akun Anda. Yang dibaca Claude dengan izin
+              Anda, yaitu keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info
+              lomba, dikirim ke Anthropic.
+            </li>
+            <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
               alamat email, status verifikasi email, foto, dan pengenal akun Anda dari Google, serta
               token, yang tidak kami simpan.
@@ -289,6 +304,12 @@ export function PrivacyInIndonesian() {
             Masa berlaku sesi adalah satu tahun dan diperbarui paling banyak sekali sehari setiap
             kali sesi dibaca. Selama Anda kembali dalam rentang itu, sesi Anda tetap hidup dan Anda
             tidak perlu masuk lagi. Anda dapat mengakhiri sesi kapan saja dengan keluar dari akun.
+          </p>
+          <p>
+            Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin itu
+            berakhir ketika Anda memutuskannya, setelah 30 hari tidak dipakai, atau ketika Anda
+            mengganti password. Catatan pemakaian memuat fitur yang dipakai, hasilnya, dan waktunya,
+            bukan isi pertanyaan Anda.
           </p>
         </section>
 
@@ -463,8 +484,9 @@ export function PrivacyInIndonesian() {
           <ul className="document-list bullet-list">
             <li>
               Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat
-              ditampilkan ulang. Narahubung dapat meminta kontaknya dihapus lewat formulir
-              penurunan.
+              ditampilkan ulang. Claude yang dihubungkan pengguna ke akunnya dapat membaca kontak
+              itu, dan isinya dikirim ke Anthropic. Narahubung dapat meminta kontaknya dihapus lewat
+              formulir penurunan.
             </li>
             <li>
               Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan

@@ -17,10 +17,12 @@ export const PUBLIC_FAMILY_FIRST_PARTS: readonly string[] = [
 ];
 
 export const NON_PUBLIC_FIRST_PARTS: readonly string[] = [
+  ".well-known",
   "admin",
   "api",
   "auth",
   "candidate-dashboard",
+  "connected-apps",
   "dev",
   "finance",
   "inbox",

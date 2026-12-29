@@ -119,13 +119,50 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.8</span>");
+    expect(english).toContain("<span>Version 2.9</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
     expect(english).toContain("<span>Updated 29 December 2026</span>");
   });
 
+  it("says in its own section what a connected app stores, sends, keeps apart and ends", () => {
+    const sectionOf = (id: string): string => {
+      const start = english.indexOf(`id="${id}"`);
+      return english.slice(start, english.indexOf("</section>", start));
+    };
+
+    expect(sectionOf("data-akun")).toContain(
+      "<p>If you connect an app, we keep the name of the app, its permission, the time you " +
+        "signed in, the time it was connected and the time it was last used. The codes and " +
+        "tokens of the app are stored as hashes.</p>",
+    );
+    expect(sectionOf("penerima-data")).toContain(
+      "when you use the AI Fill button,</li><li>Anthropic, if you connect Claude to your " +
+        "account. What Claude reads with your permission, which is the description, how to " +
+        "register, the registration link and the committee contacts of competition information, " +
+        "is sent to Anthropic,</li>",
+    );
+    expect(sectionOf("sesi-masuk")).toContain(
+      "<p>The apps you connect use a permission of their own, not your browser session. That " +
+        "permission ends when you disconnect the app, after 30 days without use, or when you " +
+        "change your password. The records of use hold the feature that was used, its result " +
+        "and its time, not the content of your questions.</p>",
+    );
+    expect(sectionOf("info-lomba-pihak-lain")).toContain(
+      "When a user has connected Claude to their account, Claude can read that contact, and its " +
+        "content is sent to Anthropic.",
+    );
+  });
+
+  it("names how long a connected app and the records of its use are kept", () => {
+    expect(automaticallyDeleted().at(-1)).toBe(
+      "the permission of a connected app, at most 121 days after that app was last used, or " +
+        "after it was connected if it was never used, and the records of its use, 90 days after " +
+        "the use.",
+    );
+  });
+
   it("names the day the daily deletion of claim documents starts from", () => {
-    const sentence = `Those uploaded before ${startDayOf(CLAIM_DOCUMENT_PURGE_START)} are kept until the account of the uploader is deleted.`;
+    const sentence = `Those uploaded before ${startDayOf(CLAIM_DOCUMENT_PURGE_START)} are kept until the account of the uploader is deleted,`;
 
     expect(automaticallyDeleted().filter((item) => item.endsWith(sentence))).toHaveLength(1);
     expect(english).toContain(sentence);

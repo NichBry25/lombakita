@@ -51,6 +51,8 @@ export const DISALLOWED_PATH_PREFIXES = [
   "/profile",
   "/dev/",
   "/suspended",
+  "/connected-apps",
+  "/oauth/",
   // The registration form under a competition. The competition itself stays indexable.
   "/competitions/*/*/registration",
   // Institution management. `/institution/<slug>` is the organizer's public page and stays

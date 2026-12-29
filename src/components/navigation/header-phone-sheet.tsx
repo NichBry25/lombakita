@@ -154,6 +154,14 @@ export function HeaderPhoneSheet({
             >
               {words.changePasswordLink}
             </Link>
+            <Link
+              href="/connected-apps"
+              className="header-sheet-row"
+              aria-current={pathname.startsWith("/connected-apps") ? "page" : undefined}
+              onClick={closeAfterLink}
+            >
+              {words.connectedAppsLink}
+            </Link>
             <button
               type="button"
               className="header-sheet-row"
