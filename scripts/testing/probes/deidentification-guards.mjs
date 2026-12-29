@@ -501,6 +501,7 @@ export const probes = [
           '      "deidentify_team_captain",',
           "      409,",
           "      `Akun ini kapten dari ${formingTeams} tim yang masih dibentuk. Tim itu harus didaftarkan atau dibubarkan dulu.`,",
+          "      { teamCount: formingTeams },",
           "    );",
           "  }",
           "",

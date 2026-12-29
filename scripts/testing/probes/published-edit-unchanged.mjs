@@ -7,15 +7,18 @@ const SERVICE_TEST = "src/server/competitions/competition-service.lifecycle.test
 const SHELL_TEST = "src/components/institution/institution-competition-edit-shell.test.tsx";
 const SERVICE_REACHED =
   /× .*handles a 'unchanged past' registration deadline after registration closes/;
-const SHELL_REACHED =
-  /× .*sends only changed fields for published saves and every field for drafts \(published\)/;
+const SHELL_REACHED = /× .*sends only the changed fields of a published competition/;
 const EMPTY_PATCH_REACHED = /× .*does not send an empty patch when a published form has no changes/;
 
 const DEADLINE_SKIP =
   "  if (immutableCompetitionValuesEqual(registrationEndAt, storedRegistrationEndAt)) return;\n";
 const DEADLINE_CHECK = "  validateRegistrationEndInFuture(registrationEndAt);\n";
-const FIELD_SKIP = "        if (unchanged) delete patch[field];";
-const EMPTY_PATCH_SKIP = '    if (isPublished && !isDirty) return { status: "unchanged" };\n';
+const FIELD_SKIP = "        if (unchanged && !unansweredFields.has(field)) delete patch[field];";
+const EMPTY_PATCH_SKIP =
+  '    if (Object.keys(patch).length === 0) return { status: "saved", sentSnapshot };\n';
+const MAIN_FIELDS_SEND = "    const outcome = await sendMainFields(patch, mainEditedAt);\n";
+const SERIALIZED_FIELDS_SEND =
+  "    const outcome = await sendMainFields(JSON.parse(serializedPatch), mainEditedAt);\n";
 
 export const probes = [
   {
@@ -52,14 +55,16 @@ export const probes = [
     klass: "B",
     harmfulMove: "deleting unchanged keys after the outgoing JSON already contains them",
     files: [SHELL],
-    appliedMarkers: ["body: serializedPatch"],
+    appliedMarkers: [SERIALIZED_FIELDS_SEND],
+    // The request body is built in another function, so the content is serialized ahead of the
+    // skip and handed to that function.
     mutate: () => {
       substituteOnce(
         SHELL,
-        "    if (isPublished && savedSnapshot) {",
-        "    const serializedPatch = JSON.stringify(patch);\n\n    if (isPublished && savedSnapshot) {",
+        "    if (savedSnapshot) {",
+        "    const serializedPatch = JSON.stringify(patch);\n\n    if (savedSnapshot) {",
       );
-      substituteOnce(SHELL, "body: JSON.stringify(patch)", "body: serializedPatch");
+      substituteOnce(SHELL, MAIN_FIELDS_SEND, SERIALIZED_FIELDS_SEND);
     },
     detect: async () => fails("npx", ["vitest", "run", SHELL_TEST], SHELL_REACHED),
   },
@@ -77,11 +82,10 @@ export const probes = [
     klass: "B",
     harmfulMove: "checking for no changes only after the empty PATCH has already been sent",
     files: [SHELL],
-    appliedMarkers: ["    );\n\n" + EMPTY_PATCH_SKIP],
+    appliedMarkers: [MAIN_FIELDS_SEND + EMPTY_PATCH_SKIP],
     mutate: () => {
       substituteOnce(SHELL, EMPTY_PATCH_SKIP, "");
-      const requestTail = "        body: JSON.stringify(patch),\n      },\n    );\n\n";
-      substituteOnce(SHELL, requestTail, requestTail + EMPTY_PATCH_SKIP);
+      substituteOnce(SHELL, MAIN_FIELDS_SEND, MAIN_FIELDS_SEND + EMPTY_PATCH_SKIP);
     },
     detect: async () => fails("npx", ["vitest", "run", SHELL_TEST], EMPTY_PATCH_REACHED),
   },

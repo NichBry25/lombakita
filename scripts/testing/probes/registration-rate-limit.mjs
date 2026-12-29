@@ -59,7 +59,8 @@ const ADDRESS_REFUSAL = `    if (!addressRate.allowed) {
       return rateLimitedResponse(addressRate.retryAfterSeconds);
     }`;
 
-const REGISTER_SERVICE = "    const result = await registerUserWithCredentials(payload);";
+const REGISTER_SERVICE =
+  "    const result = await registerUserWithCredentials(payload, undefined, language);";
 const RESEND_SERVICE = "    const result = await resendRegistrationVerification(payload);";
 
 /**
@@ -99,7 +100,7 @@ export const probes = [
       "creates the account and bills the verification send, and is merely told it did not",
     files: [REGISTER],
     appliedMarkers: [
-      "const result = await registerUserWithCredentials(payload);\n  if (!ipRate.allowed)",
+      "const result = await registerUserWithCredentials(payload, undefined, language);\n  if (!ipRate.allowed)",
     ],
     mutate: () => moveRefusalBelow(REGISTER, IP_REFUSAL, REGISTER_SERVICE),
     detect: async () => fails("npx", ["vitest", "run", TEST], REACHED_REGISTER_IP),
@@ -128,7 +129,7 @@ export const probes = [
       "and the account written before the caller is told the address was over its budget",
     files: [REGISTER],
     appliedMarkers: [
-      "const result = await registerUserWithCredentials(payload);\n    if (!addressRate.allowed)",
+      "const result = await registerUserWithCredentials(payload, undefined, language);\n    if (!addressRate.allowed)",
     ],
     mutate: () => moveRefusalBelow(REGISTER, ADDRESS_REFUSAL, REGISTER_SERVICE),
     detect: async () => fails("npx", ["vitest", "run", TEST], REACHED_REGISTER_ADDRESS),
