@@ -5,6 +5,7 @@ assertServerOnly("server/connected-apps/connected-app-list-service");
 import { and, eq, exists, isNull } from "drizzle-orm";
 import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
+import { lockAccount } from "@/server/connected-apps/connected-app-grant-service";
 import { checkConnectedAppGrantLive } from "@/server/connected-apps/connected-app-live-check";
 import { getDb } from "@/server/db/client";
 import { connectedAppGrants, connectedAppTokens } from "@/server/db/schema";
@@ -75,14 +76,19 @@ export const listConnectedApps = async (userId: string): Promise<ConnectedApp[]>
  * Ends every open grant of this account for one app. A grant that had ended keeps its own reason.
  */
 export const disconnectConnectedApp = async (userId: string, clientId: string): Promise<void> => {
-  await getDb()
-    .update(connectedAppGrants)
-    .set({ endedAt: new Date(), endedReason: "disconnected" })
-    .where(
-      and(
-        eq(connectedAppGrants.userId, userId),
-        eq(connectedAppGrants.clientId, clientId),
-        isNull(connectedAppGrants.endedAt),
-      ),
-    );
+  await getDb().transaction(async (tx) => {
+    const account = await lockAccount(tx, userId);
+    if (!account) return;
+
+    await tx
+      .update(connectedAppGrants)
+      .set({ endedAt: new Date(), endedReason: "disconnected" })
+      .where(
+        and(
+          eq(connectedAppGrants.userId, userId),
+          eq(connectedAppGrants.clientId, clientId),
+          isNull(connectedAppGrants.endedAt),
+        ),
+      );
+  });
 };

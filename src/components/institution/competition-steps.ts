@@ -6,6 +6,9 @@ import {
 
 export type CompetitionStep = 1 | 2 | 3 | 4 | 5;
 
+// The id of the section of step 1 that holds the contact persons, as a link to it names it.
+export const CONTACT_SECTION_ID = "kontak-peserta";
+
 export const COMPETITION_STEP_COUNT = 5;
 
 const STEP_BY_MISSING_FIELD: Record<RequiredPublishField, CompetitionStep> = {
@@ -37,3 +40,18 @@ export const getCompetitionStepHref = (
   step: CompetitionStep,
 ): string =>
   `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionSlug)}/edit?langkah=${step}`;
+
+/**
+ * The page of a competition for its institution, or the page of its participants. A cabang is named
+ * only for a competition that has two or more.
+ */
+export const getCompetitionPageHref = (
+  institutionSlug: string,
+  competitionSlug: string,
+  page: "manage" | "participants",
+  cabangId?: string,
+): string => {
+  const managePath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionSlug)}`;
+  const pagePath = page === "manage" ? managePath : `${managePath}/participants`;
+  return cabangId === undefined ? pagePath : `${pagePath}?cabang=${encodeURIComponent(cabangId)}`;
+};

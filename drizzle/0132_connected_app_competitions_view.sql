@@ -1,0 +1,1 @@
+ALTER TYPE "public"."connected_app_scope" ADD VALUE 'competitions_view';

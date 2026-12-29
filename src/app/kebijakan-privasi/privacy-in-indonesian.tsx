@@ -274,8 +274,10 @@ export function PrivacyInIndonesian() {
             </li>
             <li>
               Anthropic, jika Anda menghubungkan Claude ke akun Anda. Yang dibaca Claude dengan izin
-              Anda, yaitu keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info
-              lomba, dikirim ke Anthropic.
+              Anda dikirim ke Anthropic, yaitu keterangan, cara mendaftar, link pendaftaran, dan
+              kontak panitia info lomba, serta, jika Anda penyelenggara, lomba yang Anda kelola
+              serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan
+              status karya dan berkas di lomba itu.
             </li>
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
@@ -288,6 +290,11 @@ export function PrivacyInIndonesian() {
             anggota tim lainnya dan kepada penyelenggara. Berkas dokumen tim dapat dilihat, diganti,
             dan dihapus oleh setiap anggota tim. Nama anggota yang mengunggah dokumen ditampilkan
             kepada penyelenggara.
+          </p>
+          <p>
+            Jika penyelenggara lomba yang Anda ikuti menghubungkan Claude, nama Anda atau nama dan
+            jumlah anggota tim Anda, waktu dan status pendaftaran, serta status karya dan berkas
+            Anda pada lomba itu dapat dibaca Claude dan dikirim ke Anthropic.
           </p>
         </section>
 

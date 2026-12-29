@@ -14,6 +14,7 @@ import {
   checkConnectedAppGrantLive,
   type ConnectedAppGrantState,
 } from "@/server/connected-apps/connected-app-live-check";
+import { connectedAppScopeEnum } from "@/server/db/schema";
 
 const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource/mcp";
 const BEARER_HEADER = /^Bearer +([A-Za-z0-9\-._~+/]+=*)$/i;
@@ -27,15 +28,23 @@ const refuseWithChallenge = (status: 401 | 403, challengeFields: string): Respon
   return refuseWithoutBody(status, { "WWW-Authenticate": challenge });
 };
 
+// A 401 names every permission, so that one consent can cover them all.
+const everyScopeField = (): string => `scope="${connectedAppScopeEnum.enumValues.join(" ")}"`;
+
 const refuseInvalidToken = (): Response =>
-  refuseWithChallenge(401, `error="invalid_token", scope="repost_details"`);
+  refuseWithChallenge(401, `error="invalid_token", ${everyScopeField()}`);
 
 /** For a request with no token that asks for what needs a person. */
-export const refuseWithoutSignIn = (scope: ConnectedAppScope): Response =>
-  refuseWithChallenge(401, `scope="${scope}"`);
+export const refuseWithoutSignIn = (): Response => refuseWithChallenge(401, everyScopeField());
 
-export const refuseMissingScope = (scope: ConnectedAppScope): Response =>
-  refuseWithChallenge(403, `error="insufficient_scope", scope="${scope}"`);
+// The app asks again for what is named here, so what the grant holds is named too.
+export const refuseMissingScope = (
+  held: readonly ConnectedAppScope[],
+  missing: ConnectedAppScope,
+): Response => {
+  const scope = [...held, missing].join(" ");
+  return refuseWithChallenge(403, `error="insufficient_scope", scope="${scope}"`);
+};
 
 /** The grant of a live access token. */
 export type BearerGrant = { id: string; userId: string; scopes: ConnectedAppScope[] };
@@ -61,7 +70,7 @@ const judgeAccessToken = async (accessToken: string): Promise<BearerJudgement> =
   return { grant: token.grant };
 };
 
-const reportAndRefuseUnavailable = (error: unknown): Response => {
+export const reportAndRefuseUnavailable = (error: unknown): Response => {
   reportUnavailableConnectedApps("mcp_bearer", error);
   return refuseWithoutBody(503);
 };

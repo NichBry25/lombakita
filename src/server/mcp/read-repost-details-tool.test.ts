@@ -69,6 +69,9 @@ describe("read_repost_details", () => {
       ["search_competitions", null],
       ["read_competition", null],
       ["read_repost_details", "repost_details"],
+      ["list_my_competitions", "competitions_view"],
+      ["read_my_competition", "competitions_view"],
+      ["list_participants", "competitions_view"],
     ]);
   });
 
@@ -87,6 +90,16 @@ describe("read_repost_details", () => {
       },
       required: ["institutionSlug", "slug"],
     });
+  });
+
+  it("is given the person beside the input, and answers the same for any person", async () => {
+    getPublicCompetitionDetail.mockResolvedValue(null);
+    const run = vi.spyOn(readRepostDetailsTool, "run");
+
+    await runToolCall("read_repost_details", INPUT, "203.0.113.70", PERSON);
+
+    expect(run).toHaveBeenCalledExactlyOnceWith({ ...INPUT, includeContacts: false }, PERSON);
+    run.mockRestore();
   });
 
   it("is never run when nobody is signed in", async () => {

@@ -6,6 +6,7 @@ import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
 import { ConsentForm } from "./consent-form";
 
 const { signOut, assign, reload } = vi.hoisted(() => ({
@@ -24,7 +25,12 @@ const REDIRECT_TO = "https://claude.ai/api/mcp/auth_callback?code=abc";
 
 const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 
-const renderForm = (language: AppLanguage = "id") =>
+const BOTH: ConnectedAppScope[] = ["repost_details", "competitions_view"];
+
+const renderForm = (
+  language: AppLanguage = "id",
+  scopes: ConnectedAppScope[] = ["repost_details"],
+) =>
   render(
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
@@ -34,7 +40,10 @@ const renderForm = (language: AppLanguage = "id") =>
             consentPath={CONSENT_PATH}
             declineAddress={DECLINE}
             expectedUserId="user-1"
-          />
+            scopes={scopes}
+          >
+            <p>limits</p>
+          </ConsentForm>
         </PageTransitionProvider>
       </UIPrimitivesProvider>
     </LanguageProvider>,
@@ -69,7 +78,7 @@ describe("the two answers of the consent", () => {
     expect(url).toBe("/api/v1/me/connected-apps");
     expect(init.method).toBe("POST");
     expect(new Headers(init.headers).get("x-expected-user-id")).toBe("user-1");
-    expect(JSON.parse(init.body as string)).toEqual({ query: QUERY });
+    expect(JSON.parse(init.body as string)).toEqual({ query: QUERY, scopes: ["repost_details"] });
   });
 
   it("gives access only on a press", () => {
@@ -93,6 +102,55 @@ describe("the two answers of the consent", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ganti akun" }));
 
     expect(signOut).toHaveBeenCalledWith({ callbackUrl: CONSENT_PATH });
+  });
+});
+
+describe("the ticked permissions", () => {
+  const sentScopes = (): unknown => JSON.parse(fetchMock.mock.calls[0]![1].body as string).scopes;
+
+  const untick = (index: number) => {
+    fireEvent.click(screen.getAllByRole("checkbox")[index]!);
+  };
+
+  it("sends only what is still ticked", async () => {
+    fetchMock.mockResolvedValue(Response.json({ redirectTo: REDIRECT_TO }));
+    renderForm("id", BOTH);
+
+    untick(1);
+    pressAllow();
+
+    await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+    expect(sentScopes()).toEqual(["repost_details"]);
+  });
+
+  it.each([
+    ["id" as const, "Izinkan", "Pilih paling sedikit satu izin."],
+    ["en" as const, "Allow", "Choose at least one permission."],
+  ])("says in %s to choose one, and sends nothing", (language, button, message) => {
+    renderForm(language, BOTH);
+
+    untick(0);
+    untick(1);
+    expect(screen.queryByRole("alert")).toBeNull();
+    pressAllow(button);
+
+    expect(screen.getByRole("alert").textContent).toBe(message);
+    for (const box of screen.getAllByRole("checkbox")) {
+      expect(box.getAttribute("aria-invalid")).toBe("true");
+      expect(box.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id || null);
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("takes the message away with the next tick", () => {
+    renderForm("id", BOTH);
+    untick(0);
+    untick(1);
+    pressAllow();
+
+    untick(1);
+
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 

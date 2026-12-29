@@ -384,17 +384,18 @@ const assertDocumentHostHoldsNoEntry = (
   );
 
 // Organizer-side read. Scoped to one competition the institution owns, and optionally narrowed to
-// a single participant for their detail page or to one cabang. Refuses a reader who holds an entry
-// in the competition.
+// a single participant for their detail page, to the listed registrations or to one cabang. Refuses
+// a reader who holds an entry in the competition.
 export const listDocumentRequestsForCompetition = async (
   institutionId: string,
   actorUserId: string,
   competitionId: string,
-  options: { registrationId?: string; categoryId?: string } = {},
+  options: { registrationId?: string; registrationIds?: string[]; categoryId?: string } = {},
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<DocumentRequestView[]> => {
   await assertDocumentHostHoldsNoEntry(db, actorUserId, competitionId);
+  if (options.registrationIds?.length === 0) return [];
   const rows = await db
     .select(REQUEST_COLUMNS)
     .from(competitionDocumentRequests)
@@ -409,6 +410,9 @@ export const listDocumentRequestsForCompetition = async (
         eq(competitions.institutionId, institutionId),
         ...(options.registrationId
           ? [eq(competitionDocumentRequests.registrationId, options.registrationId)]
+          : []),
+        ...(options.registrationIds
+          ? [inArray(competitionDocumentRequests.registrationId, options.registrationIds)]
           : []),
         ...(options.categoryId
           ? [eq(competitionRegistrations.categoryId, options.categoryId)]

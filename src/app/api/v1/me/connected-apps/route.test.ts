@@ -6,12 +6,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 
-const { getServerSession, allowConnectedApp, sentryCapture, counts } = vi.hoisted(() => ({
-  getServerSession: vi.fn(),
-  allowConnectedApp: vi.fn(),
-  sentryCapture: vi.fn(),
-  counts: new Map<string, number>(),
-}));
+const { getServerSession, allowConnectedApp, managesAnInstitution, sentryCapture, counts } =
+  vi.hoisted(() => ({
+    getServerSession: vi.fn(),
+    allowConnectedApp: vi.fn(),
+    managesAnInstitution: vi.fn(),
+    sentryCapture: vi.fn(),
+    counts: new Map<string, number>(),
+  }));
 
 vi.mock("next-auth", () => ({ getServerSession }));
 vi.mock("@/server/auth/auth.config", () => ({ authOptions: {} }));
@@ -22,6 +24,9 @@ vi.mock("@/config/env.server", () => ({
 vi.mock("@/server/connected-apps/connected-app-grant-service", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/connected-apps/connected-app-grant-service")>()),
   allowConnectedApp,
+}));
+vi.mock("@/server/institution-workspace/managed-institution-check", () => ({
+  managesAnInstitution,
 }));
 vi.mock("@/server/redis/rate-limit", () => ({
   checkFixedWindowLimit: async (params: { key: string; limit: number }) => {
@@ -69,8 +74,11 @@ const sessionOf = (user: Record<string, unknown> = {}) => ({
 
 type Sent = { body?: string; headers?: Record<string, string> };
 
+const bodyOf = (query: string, scopes: unknown = ["repost_details"]): string =>
+  JSON.stringify({ query, scopes });
+
 const press = ({
-  body = JSON.stringify({ query: queryOf() }),
+  body = bodyOf(queryOf()),
   headers = { "x-expected-user-id": "user-1" },
 }: Sent = {}): Promise<Response> =>
   POST(
@@ -98,6 +106,7 @@ beforeEach(() => {
     });
   }
   getServerSession.mockResolvedValue(sessionOf());
+  managesAnInstitution.mockResolvedValue(false);
   allowConnectedApp.mockResolvedValue({ status: "allowed", code: CODE });
 });
 
@@ -239,7 +248,7 @@ describe("the checks of the request, repeated on the body", () => {
     ["a state that is too long", queryOf({ state: "s".repeat(1025) })],
     ["a path that is too long", queryOf({ padding: "p".repeat(2048) })],
   ])("refuses %s, writes nothing and answers no address", async (_case, query) => {
-    const response = await press({ body: JSON.stringify({ query }) });
+    const response = await press({ body: bodyOf(query) });
 
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: { code: "invalid_request" } });
@@ -255,6 +264,42 @@ describe("the checks of the request, repeated on the body", () => {
       expect(allowConnectedApp).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("the ticked permissions", () => {
+  const grantedScopes = (): unknown => allowConnectedApp.mock.calls[0]![0].scopes;
+
+  it.each([
+    ["no list", JSON.stringify({ query: queryOf() })],
+    ["a text in place of the list", bodyOf(queryOf(), "repost_details")],
+    ["a list that holds a number", bodyOf(queryOf(), ["repost_details", 5])],
+    ["an empty list", bodyOf(queryOf(), [])],
+    ["only an unknown permission", bodyOf(queryOf(), ["everything"])],
+  ])("refuses %s and writes nothing", async (_case, body) => {
+    const response = await press({ body });
+
+    expect(response.status).toBe(400);
+    expect(await errorCodeOf(response)).toBe("invalid_request");
+    expect(allowConnectedApp).not.toHaveBeenCalled();
+  });
+
+  it("gives both to an account that manages an institution", async () => {
+    managesAnInstitution.mockResolvedValue(true);
+
+    await press({ body: bodyOf(queryOf(), ["competitions_view", "repost_details"]) });
+
+    expect(grantedScopes()).toEqual(["repost_details", "competitions_view"]);
+    expect(managesAnInstitution).toHaveBeenCalledWith("user-1");
+  });
+
+  it("gives no permission that was not asked", async () => {
+    managesAnInstitution.mockResolvedValue(true);
+    const query = queryOf({ scope: "repost_details" });
+
+    await press({ body: bodyOf(query, ["repost_details", "competitions_view"]) });
+
+    expect(grantedScopes()).toEqual(["repost_details"]);
+  });
 });
 
 describe("the limit on presses", () => {
@@ -298,7 +343,7 @@ describe("what a failure writes down", () => {
   it("holds only the host of a refused address", async () => {
     const query = queryOf({ redirect_uri: "https://evil.example/PlantedPath" });
 
-    await press({ body: JSON.stringify({ query }) });
+    await press({ body: bodyOf(query) });
 
     expect(JSON.stringify(written)).toContain("evil.example");
     for (const planted of ["PlantedState", "PlantedChallenge", "PlantedPath"]) {
@@ -307,7 +352,7 @@ describe("what a failure writes down", () => {
   });
 
   it("holds neither the state nor the challenge for a refused body", async () => {
-    await press({ body: JSON.stringify({ query: queryOf({ response_type: "token" }) }) });
+    await press({ body: bodyOf(queryOf({ response_type: "token" })) });
     await press({ body: `{"query":"${queryOf()}` });
 
     for (const planted of ["PlantedState", "PlantedChallenge"]) {

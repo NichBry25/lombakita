@@ -5,7 +5,7 @@
 // code comes from the POST and every token from the token endpoint. Every test runs in a transaction
 // that is rolled back.
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { Session } from "next-auth";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
@@ -174,11 +174,16 @@ const findElement = (node: ReactNode, type: unknown): ReactElement | null => {
   return findElement(node.props.children, type);
 };
 
-type Form = { query: string; expectedUserId: string; declineAddress: string };
+type Form = {
+  query: string;
+  expectedUserId: string;
+  declineAddress: string;
+  scopes: readonly string[];
+};
 
 // What the consent screen hands to its form is what a press sends.
-const formOfConsent = async (): Promise<Form> => {
-  const opened = await openAuthorizePage();
+const formOfConsent = async (query?: Record<string, string>): Promise<Form> => {
+  const opened = await openAuthorizePage(query);
   if (!("element" in opened)) throw new Error(`Redirected to ${opened.redirectedTo}`);
   const screen = opened.element.type as (props: unknown) => ReactNode;
   const form = findElement(screen(opened.element.props), ConsentForm);
@@ -186,7 +191,12 @@ const formOfConsent = async (): Promise<Form> => {
   return form.props as Form;
 };
 
-const press = (form: { query: string; expectedUserId: string }): Promise<Response> =>
+// Without a change by the person, every box of the form is ticked.
+const press = (form: {
+  query: string;
+  expectedUserId: string;
+  scopes: readonly string[];
+}): Promise<Response> =>
   allowPOST(
     new Request("http://localhost/api/v1/me/connected-apps", {
       method: "POST",
@@ -194,7 +204,7 @@ const press = (form: { query: string; expectedUserId: string }): Promise<Respons
         "content-type": "application/json",
         "x-expected-user-id": form.expectedUserId,
       },
-      body: JSON.stringify({ query: form.query }),
+      body: JSON.stringify({ query: form.query, scopes: form.scopes }),
     }),
   );
 
@@ -361,7 +371,7 @@ describe.skipIf(skipWithoutDatabase)("a press that must write nothing", () => {
       await signIn(userId, "candidate");
       const query = new URLSearchParams({ ...AUTHORIZE_QUERY, ...change }).toString();
 
-      const response = await press({ query, expectedUserId: userId });
+      const response = await press({ query, expectedUserId: userId, scopes: ["repost_details"] });
 
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error: { code: "invalid_request" } });
@@ -456,6 +466,188 @@ describe.skipIf(skipWithoutDatabase)("the accounts that cannot connect", () => {
       await changeUser(tx, userId, { suspendedAt: new Date() });
 
       expect(screenNameOf(await openAuthorizePage())).toBe("/suspended");
+    });
+  });
+});
+
+type MembershipInsert = typeof schema.institutionMemberships.$inferInsert;
+
+// Planted directly: what an account may be offered depends on the membership row alone.
+const seedMembership = async (
+  tx: Database,
+  userId: string,
+  membershipRole: MembershipInsert["membershipRole"],
+  status: MembershipInsert["status"] = "active",
+): Promise<void> => {
+  const suffix = randomUUID().slice(0, 8);
+  const [institution] = await tx
+    .insert(schema.institutions)
+    .values({
+      slug: `consent-${suffix}`,
+      displayName: `Institusi ${suffix}`,
+      institutionType: "company",
+    })
+    .returning({ id: schema.institutions.id });
+  await tx
+    .insert(schema.institutionMemberships)
+    .values({ institutionId: institution!.id, userId, membershipRole, status });
+};
+
+const BOTH = ["repost_details", "competitions_view"];
+
+const signedInOwner = async (tx: Database, label: string): Promise<string> => {
+  const userId = await seedUser(tx, label, "recruiter");
+  await seedMembership(tx, userId, "institution_owner");
+  await signIn(userId, "recruiter");
+  return userId;
+};
+
+type Tokens = { access_token: string; scope: string };
+
+const tokensOf = async (response: Response): Promise<Tokens> => {
+  const exchanged = await exchange(await codeOf(response));
+  expect(exchanged.status).toBe(200);
+  return (await exchanged.json()) as Tokens;
+};
+
+const scopesOfGrants = async (tx: Database, userId: string) =>
+  (await grantsOf(tx, userId)).map((grant) => grant.scopes);
+
+describe.skipIf(skipWithoutDatabase)("who is offered the permission to see competitions", () => {
+  it.each(["institution_owner", "institution_staff"] as const)(
+    "offers both to an active %s",
+    async (membershipRole) => {
+      await inRollback(async (tx) => {
+        const userId = await seedUser(tx, "offered", "candidate");
+        await seedMembership(tx, userId, membershipRole);
+        await signIn(userId, "candidate");
+
+        expect((await formOfConsent(AUTHORIZE_QUERY)).scopes).toEqual(BOTH);
+      });
+    },
+  );
+
+  it.each([
+    ["institution_member", "active"],
+    ["institution_owner", "revoked"],
+    ["institution_staff", "inactive"],
+    ["institution_owner", "invited"],
+  ] as const)(
+    "does not offer it to a %s whose membership is %s",
+    async (membershipRole, status) => {
+      await inRollback(async (tx) => {
+        const userId = await seedUser(tx, "not_offered", "candidate");
+        await seedMembership(tx, userId, membershipRole, status);
+        await signIn(userId, "candidate");
+
+        expect((await formOfConsent(AUTHORIZE_QUERY)).scopes).toEqual(["repost_details"]);
+      });
+    },
+  );
+});
+
+describe.skipIf(skipWithoutDatabase)("the permissions a press gives", () => {
+  it.each([
+    ["both", BOTH, BOTH, "repost_details competitions_view"],
+    ["the reposts alone", ["repost_details"], ["repost_details"], "repost_details"],
+    ["the competitions alone", ["competitions_view"], ["competitions_view"], "competitions_view"],
+    [
+      "an unknown one beside one",
+      ["repost_details", "everything"],
+      ["repost_details"],
+      "repost_details",
+    ],
+  ])("gives an owner who ticked %s exactly that", async (_case, ticked, scopes, tokenScope) => {
+    await inRollback(async (tx) => {
+      const userId = await signedInOwner(tx, "ticked");
+      const form = await formOfConsent(AUTHORIZE_QUERY);
+
+      const tokens = await tokensOf(await press({ ...form, scopes: ticked }));
+
+      expect(await scopesOfGrants(tx, userId)).toEqual([scopes]);
+      expect(tokens.scope).toBe(tokenScope);
+    });
+  });
+
+  it("gives no permission that was not asked", async () => {
+    await inRollback(async (tx) => {
+      const userId = await signedInOwner(tx, "not_asked");
+      const form = await formOfConsent({ ...AUTHORIZE_QUERY, scope: "repost_details" });
+
+      await codeOf(await press({ ...form, scopes: BOTH }));
+
+      expect(await scopesOfGrants(tx, userId)).toEqual([["repost_details"]]);
+    });
+  });
+
+  it("writes no grant when nothing is ticked", async () => {
+    await inRollback(async (tx) => {
+      const userId = await signedInOwner(tx, "none");
+      const form = await formOfConsent(AUTHORIZE_QUERY);
+
+      const response = await press({ ...form, scopes: [] });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: { code: "invalid_request" } });
+      expect(await grantsOf(tx, userId)).toEqual([]);
+    });
+  });
+
+  it("takes the organizer permission from an account without an institution", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "no_institution", "candidate");
+      await signIn(userId, "candidate");
+      const form = await formOfConsent(AUTHORIZE_QUERY);
+
+      await codeOf(await press({ ...form, scopes: BOTH }));
+
+      expect(await scopesOfGrants(tx, userId)).toEqual([["repost_details"]]);
+    });
+  });
+
+  it("writes no grant when such an account sends only the organizer permission", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "only_organizer", "candidate");
+      await signIn(userId, "candidate");
+      const form = await formOfConsent(AUTHORIZE_QUERY);
+      const query = new URLSearchParams({ ...AUTHORIZE_QUERY, scope: "competitions_view" });
+
+      const response = await press({
+        ...form,
+        query: query.toString(),
+        scopes: ["competitions_view"],
+      });
+
+      expect(response.status).toBe(400);
+      expect(await grantsOf(tx, userId)).toEqual([]);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a permission that a new consent leaves out", () => {
+  it("leaves the older connection at the press and ends it at the exchange", async () => {
+    await inRollback(async (tx) => {
+      const userId = await signedInOwner(tx, "unticked_later");
+      const older = await tokensOf(await press(await formOfConsent(AUTHORIZE_QUERY)));
+      const [olderGrant] = await grantsOf(tx, userId);
+      // Every row of one rolled-back test is made at the same instant, so its age is written here.
+      await tx
+        .update(schema.connectedAppGrants)
+        .set({ createdAt: new Date(Date.now() - HOUR_MS) })
+        .where(eq(schema.connectedAppGrants.id, olderGrant!.id));
+      const form = await formOfConsent(AUTHORIZE_QUERY);
+
+      const code = await codeOf(await press({ ...form, scopes: ["repost_details"] }));
+
+      expect((await callSearchTool(older.access_token)).status).toBe(200);
+      expect((await listConnectedApps(userId))[0]!.scopes).toEqual(BOTH);
+
+      expect((await exchange(code)).status).toBe(200);
+
+      expect((await callSearchTool(older.access_token)).status).toBe(401);
+      expect((await listConnectedApps(userId))[0]!.scopes).toEqual(["repost_details"]);
+      const ended = (await grantsOf(tx, userId)).find((grant) => grant.id === olderGrant!.id);
+      expect(ended!.endedReason).toBe("disconnected");
     });
   });
 });

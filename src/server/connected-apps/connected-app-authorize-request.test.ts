@@ -124,17 +124,26 @@ describe("the answers of a request that fails a check", () => {
 });
 
 describe("a request that passes", () => {
+  const BOTH = ["repost_details", "competitions_view"];
+  const REPOSTS = ["repost_details"];
+
   it.each([
-    ["no resource", paramsWith()],
-    ["the address of the tools", paramsWith({ resource: "https://lombakita.local/mcp" })],
-    ["no scope", paramsWith({ scope: undefined })],
-    ["an empty scope", paramsWith({ scope: "" })],
-    ["a repeated scope", paramsWith({ scope: "repost_details repost_details" })],
-    ["no state", without("state")],
-  ])("is accepted with %s", (_case, params) => {
+    ["no resource", paramsWith(), BOTH],
+    ["the address of the tools", paramsWith({ resource: "https://lombakita.local/mcp" }), BOTH],
+    ["no scope", paramsWith({ scope: undefined }), BOTH],
+    ["an empty scope", paramsWith({ scope: "" }), BOTH],
+    ["a repeated scope", paramsWith({ scope: "repost_details repost_details" }), REPOSTS],
+    [
+      "the organizer scope alone",
+      paramsWith({ scope: "competitions_view" }),
+      ["competitions_view"],
+    ],
+    ["both scopes", paramsWith({ scope: "competitions_view repost_details" }), BOTH],
+    ["no state", without("state"), BOTH],
+  ])("is accepted with %s", (_case, params, scopes) => {
     const request = accepted(params);
 
-    expect(request.scopes).toEqual(["repost_details"]);
+    expect(request.scopes).toEqual(scopes);
     expect(request.codeChallenge).toBe(CHALLENGE);
     expect(request.client).toEqual(CLIENT);
     expect(request.path).toBe(`/oauth/authorize?${request.query}`);
