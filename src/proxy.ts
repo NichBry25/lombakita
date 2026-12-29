@@ -33,7 +33,8 @@ export function proxy(request: NextRequest): NextResponse {
 
 // Safari drops a cookie written by a script after 7 days, so the server writes the choice again.
 // Only a whole page renews it, because a background request can end after the reader pressed the
-// switch and would put the old choice back.
+// switch and would put the old choice back. A slow whole page in a second tab can do that too, and
+// the site lives with that rare case.
 function appendRenewedLanguageCookie(request: NextRequest, response: NextResponse): void {
   const chosenLanguage = cookieLanguageOf(request);
   if (chosenLanguage === undefined || !isWholePageGet(request)) return;
