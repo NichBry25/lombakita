@@ -32,7 +32,7 @@ vi.mock("@/server/observability/report-unexpected-error", async (importOriginal)
 
 import { logger } from "@/lib/logger";
 import { CONNECTED_APP_PERSON_LIMIT } from "@/server/auth/rate-limit-constants";
-import { MCP_TOOLS } from "@/server/mcp/mcp-tools";
+import { MCP_TOOL_LISTING, MCP_TOOLS } from "@/server/mcp/mcp-tools";
 import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { runToolCall } from "@/server/mcp/run-tool-call";
 
@@ -73,6 +73,20 @@ describe("read_repost_details", () => {
       ["read_my_competition", "competitions_view"],
       ["list_participants", "competitions_view"],
     ]);
+  });
+
+  it("says what null and an empty list of contacts mean", () => {
+    const listed = MCP_TOOL_LISTING.find((tool) => tool.name === "read_repost_details");
+
+    expect(listed?.outputSchema).toMatchObject({
+      properties: {
+        contacts: {
+          description:
+            "null means that the list was not asked for. An empty list means that the repost " +
+            "holds no contact.",
+        },
+      },
+    });
   });
 
   it("takes includeContacts as false when it is left out", () => {

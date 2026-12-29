@@ -44,7 +44,13 @@ const outputSchema = z.strictObject({
   title: listingTextSchema,
   description: listingTextSchema.nullable(),
   cabang: z.array(cabangSchema),
-  contacts: z.array(contactSchema).nullable(),
+  contacts: z
+    .array(contactSchema)
+    .nullable()
+    .describe(
+      "null means that the list was not asked for. An empty list means that the repost holds no " +
+        "contact.",
+    ),
 });
 
 type ReadInput = z.infer<typeof inputSchema>;
