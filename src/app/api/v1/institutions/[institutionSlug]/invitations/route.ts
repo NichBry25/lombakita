@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import {
   InstitutionInvitationError,
@@ -36,6 +39,7 @@ export async function POST(
 ): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const limited = await assertInstitutionInvitationRequestAllowed(session.user.id);
     if (limited) return limited;
     const { institutionSlug } = await context.params;
