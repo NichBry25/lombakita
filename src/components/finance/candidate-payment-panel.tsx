@@ -505,6 +505,13 @@ function PaymentInstructions({
     instructions.accountNumber !== null ||
     instructions.accountHolderName !== null;
 
+  // An organizer can type a dash or a hint such as "lihat QRIS" as the account number, so only a
+  // number with a digit is one a payer can transfer to.
+  const hasCompleteBankAccount =
+    Boolean(instructions.bankName) &&
+    Boolean(instructions.accountHolderName) &&
+    /[0-9]/.test(instructions.accountNumber ?? "");
+
   const showsQris = instructions.qris.kind === "shown" || instructions.qris.kind === "unavailable";
 
   // No heading over nothing: a QRIS-only snapshot that the viewer may not scan has no content here.
@@ -545,12 +552,15 @@ function PaymentInstructions({
           key={instructions.qris.url}
           url={instructions.qris.url}
           canResubmitProof={canResubmitProof}
-          hasBankDetails={hasBankDetails}
+          hasCompleteBankAccount={hasCompleteBankAccount}
         />
       ) : null}
 
       {instructions.qris.kind === "unavailable" ? (
-        <QrisUnavailableLine canResubmitProof={canResubmitProof} hasBankDetails={hasBankDetails} />
+        <QrisUnavailableLine
+          canResubmitProof={canResubmitProof}
+          hasCompleteBankAccount={hasCompleteBankAccount}
+        />
       ) : null}
 
       {instructions.instructionsNote ? (
@@ -599,11 +609,11 @@ function CopyAccountNumberButton({ accountNumber }: { accountNumber: string }) {
 function QrisCode({
   url,
   canResubmitProof,
-  hasBankDetails,
+  hasCompleteBankAccount,
 }: {
   url: string;
   canResubmitProof: boolean;
-  hasBankDetails: boolean;
+  hasCompleteBankAccount: boolean;
 }) {
   const words = useWords(CANDIDATE_PAYMENT_WORDS);
   const [imageFailed, setImageFailed] = useState(false);
@@ -618,7 +628,10 @@ function QrisCode({
 
   if (imageFailed) {
     return (
-      <QrisUnavailableLine canResubmitProof={canResubmitProof} hasBankDetails={hasBankDetails} />
+      <QrisUnavailableLine
+        canResubmitProof={canResubmitProof}
+        hasCompleteBankAccount={hasCompleteBankAccount}
+      />
     );
   }
 
@@ -641,10 +654,10 @@ function QrisCode({
 
 function QrisUnavailableLine({
   canResubmitProof,
-  hasBankDetails,
+  hasCompleteBankAccount,
 }: {
   canResubmitProof: boolean;
-  hasBankDetails: boolean;
+  hasCompleteBankAccount: boolean;
 }) {
   const words = useWords(CANDIDATE_PAYMENT_WORDS);
 
@@ -652,7 +665,9 @@ function QrisUnavailableLine({
     <>
       {canResubmitProof ? <p className="muted-copy">{words.qrisDoNotPayAgain}</p> : null}
       <p className="muted-copy">
-        {hasBankDetails ? words.qrisUnavailableUseAccount : words.qrisUnavailableContactOrganizer}
+        {hasCompleteBankAccount
+          ? words.qrisUnavailableUseAccount
+          : words.qrisUnavailableContactOrganizer}
       </p>
     </>
   );
