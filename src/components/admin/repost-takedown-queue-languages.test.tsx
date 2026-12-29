@@ -178,7 +178,7 @@ const CONTROLS: Record<
     primary: { en: "Delete contact", id: "Hapus kontak" },
     title: "Delete this contact?",
     sentence:
-      "Only the requested contact is deleted. You can correct the images, descriptions, how to register, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, how to register, guidebooks or prizes.",
+      "Only the requested contact is deleted. You can correct the images, descriptions, registration steps and terms, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, registration steps and terms, guidebooks or prizes.",
     done: "Contact deleted.",
     fallback: {
       en: "Could not delete the contact. Try again.",
@@ -496,7 +496,7 @@ describe("the actions of the takedown queue on an English page", () => {
     [
       "repost_cabang_link_required",
       {},
-      "A branch needs a registration link or a text on how to register.",
+      "A branch needs a registration link or registration steps and terms.",
     ],
   ])("words a refused correction of a branch, %s", async (code, details, sentence) => {
     await showQueue("en", CONTROLS.removeContact.items());
@@ -759,11 +759,11 @@ describe("the note on which language to write in, on the takedown queue", () => 
       "Prize name 1: Cabang Esai",
       "Prize 1: Cabang Esai",
       "Branch description: Cabang Esai",
-      "How to register: Cabang Esai",
+      "Registration steps and terms: Cabang Esai",
       "Prize name 1: Cabang Poster",
       "Prize 1: Cabang Poster",
       "Branch description: Cabang Poster",
-      "How to register: Cabang Poster",
+      "Registration steps and terms: Cabang Poster",
     ]) {
       const field = within(dialog).getByLabelText(label);
       expect(field.getAttribute("aria-describedby")?.split(" "), label).toContain(note.id);
@@ -781,7 +781,7 @@ describe("the note on which language to write in, on the takedown queue", () => 
       "Nama hadiah 1: Cabang Esai",
       "Hadiah 1: Cabang Esai",
       "Deskripsi cabang: Cabang Poster",
-      "Cara mendaftar: Cabang Poster",
+      "Cara/ketentuan mendaftar: Cabang Poster",
     ]) {
       const field = within(dialog).getByLabelText(label);
       expect(missingDescriptionsOf(field), label).toEqual([]);

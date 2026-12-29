@@ -216,7 +216,7 @@ const assertEveryCabangKeepsASource = (
   throw new RepostError(
     "repost_cabang_link_required",
     409,
-    `${name} tidak punya tautan pendaftaran atau cara mendaftar lagi. Isi cara mendaftar, atau turunkan repost ini.`,
+    `${name} tidak punya tautan pendaftaran atau cara/ketentuan mendaftar lagi. Isi cara/ketentuan mendaftar, atau turunkan repost ini.`,
     { fields: [categoryFieldKey(position, "registrationInstructions")] },
   );
 };

@@ -38,6 +38,7 @@ import type { RepostCabangInput } from "@/server/reposts/repost-category-fields"
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
 import { SESSION_MISMATCH_MESSAGE } from "@/lib/session/session-fetch";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE } from "@/lib/reposts/repost-source-fields";
 import { answerStorageUploadsWithFetch } from "@/test/fake-storage-upload";
@@ -130,7 +131,7 @@ describe("the required and optional markers", () => {
 
     expect(screen.getByLabelText(labelWithMarker("Nama penyelenggara", "opsional"))).toBeTruthy();
     expect(screen.getByLabelText(labelWithMarker("Situs penyelenggara", "opsional"))).toBeTruthy();
-    expect(screen.getByLabelText("Cara mendaftar")).toBeTruthy();
+    expect(screen.getByLabelText("Cara/ketentuan mendaftar")).toBeTruthy();
     expect(screen.getByRole("combobox", { name: "Lokasi (opsional)" })).toBeTruthy();
   });
 
@@ -739,13 +740,13 @@ describe("the poster takedown", () => {
 });
 
 describe("the notice of the limits of a repost", () => {
-  it("the notice renders only on the poster form", () => {
+  it("the notice renders on the poster form and on a staff draft", () => {
     renderPosterForm({ poster: posterOf() });
     expect(screen.getByText(REPOST_PUBLIC_NOTICE)).toBeTruthy();
     cleanup();
 
-    renderForm();
-    expect(screen.queryByText(REPOST_PUBLIC_NOTICE)).toBeNull();
+    renderSavedStaffForm();
+    expect(screen.getByText(REPOST_PUBLIC_NOTICE)).toBeTruthy();
   });
 
   it("sits right above the action bar", () => {
@@ -999,8 +1000,8 @@ describe("the groups of the form", () => {
     const order = guidebooks.compareDocumentPosition(organizer);
 
     expect(order & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(within(guidebooks).getByRole("button", { name: "Tambah tautan" })).toBeTruthy();
-    expect(within(guidebooks).getByRole("button", { name: "Unggah berkas" })).toBeTruthy();
+    expect(within(guidebooks).getByRole("button", { name: "Tautan" })).toBeTruthy();
+    expect(within(guidebooks).getByRole("button", { name: "Berkas" })).toBeTruthy();
   });
 });
 
@@ -1289,7 +1290,9 @@ describe("using what the reading found", () => {
 
     expect(lombaTitleInput().value).toBe("Lomba Esai Nasional");
     fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Remaja" } });
-    expect(onlyCabangNameField().value).toBe("Lomba Esai Remaja");
+    fireEvent.click(screen.getByRole("button", { name: ADD_CABANG }));
+    const [firstName] = screen.getAllByLabelText(labelWithMarker("Nama cabang", "wajib"));
+    expect((firstName as HTMLInputElement).value).toBe("Lomba Esai Remaja");
   });
 
   it("replaces the cabang with the proposed ones only when that row is checked", async () => {
@@ -1541,16 +1544,62 @@ describe("the repost cabang card next to the hosted one", () => {
 });
 
 describe("a repost with one cabang", () => {
-  it("shows the Nama cabang field for one cabang, filled with the Judul", () => {
+  it("one cabang with the name of the lomba has no name row", () => {
     renderForm({ title: "Lomba Desain Poster" });
 
     const card = within(categoryCards()[0]!);
     expect(categoryCards()[0]!.getAttribute("aria-label")).toBe("Detail lomba");
-    const name = card.getByLabelText(labelWithMarker("Nama cabang", "wajib")) as HTMLInputElement;
-    expect(name.value).toBe("Lomba Desain Poster");
+    expect(queryOnlyCabangNameField()).toBeNull();
     expect(card.getByLabelText(/^Deskripsi cabang/)).toBeTruthy();
     expect(screen.queryByText("Jadwal cabang")).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
+  });
+
+  it("one cabang with another name keeps its row", () => {
+    const typedCabang = { ...emptyRepostCabang("Poster remaja"), titleEdited: true };
+    renderForm({ title: "Lomba Desain Poster", categories: [typedCabang] });
+
+    expect(onlyCabangNameField().value).toBe("Poster remaja");
+    expect(screen.queryByLabelText(labelWithMarker("Nama cabang", "wajib"))).toBeNull();
+  });
+
+  it("a second cabang brings the name rows back", () => {
+    renderForm({ title: "Lomba Desain Poster" });
+
+    fireEvent.click(screen.getByRole("button", { name: ADD_CABANG }));
+
+    const names = screen
+      .getAllByLabelText(labelWithMarker("Nama cabang", "wajib"))
+      .map((input) => (input as HTMLInputElement).value);
+    expect(names).toEqual(["Lomba Desain Poster", ""]);
+  });
+
+  it("Individu/Tim shows 1 as the smallest size and sends 1", async () => {
+    answerEverySaveWithOk();
+    const bothCabang = { ...emptyRepostCabang(), mode: "both", minTeamSize: "3", maxTeamSize: "5" };
+    renderForm({ title: "Lomba Desain Poster", categories: [bothCabang] });
+
+    const smallest = screen.getByLabelText(
+      labelWithMarker("Anggota tim minimum", "opsional"),
+    ) as HTMLInputElement;
+    expect(smallest.value).toBe("1");
+    expect(smallest.readOnly).toBe(true);
+    const reasonId = smallest.getAttribute("aria-describedby") ?? "";
+    expect(document.getElementById(reasonId)?.textContent).toBe(
+      PUBLISH_LOCK_WORDS.id.bothModeMinimumTeamSize,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const [sent] = bodyOf(0).categories as Array<Record<string, unknown>>;
+    expect(sent).toMatchObject({ mode: "both", minTeamSize: 1, maxTeamSize: 5 });
+
+    cleanup();
+    renderForm({ categories: [{ ...bothCabang, mode: "team" }] });
+    const teamSmallest = screen.getByLabelText(
+      labelWithMarker("Anggota tim minimum", "opsional"),
+    ) as HTMLInputElement;
+    expect(teamSmallest.value).toBe("3");
+    expect(teamSmallest.readOnly).toBe(false);
   });
 
   it("keeps the cabang headings once there are two", () => {
@@ -1649,8 +1698,11 @@ const lombaTitleField = () =>
 
 const onlyCabangNameField = () =>
   within(categoryCards()[0]!).getByLabelText(
-    labelWithMarker("Nama cabang", "wajib"),
+    labelWithMarker("Nama lomba", "wajib"),
   ) as HTMLInputElement;
+
+const queryOnlyCabangNameField = () =>
+  within(categoryCards()[0]!).queryByLabelText(/^Nama (lomba|cabang) /);
 
 const answerEverySaveWithOk = () => {
   fetchMock.mockImplementation(async () => okResponse());
@@ -1667,7 +1719,7 @@ describe("the name of the only cabang", () => {
 
     fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai Internasional" } });
 
-    expect(onlyCabangNameField().value).toBe("Lomba Esai Internasional");
+    expect(queryOnlyCabangNameField()).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const followingBody = bodyOf(0).categories as Array<{ title: string }>;
@@ -1692,11 +1744,14 @@ describe("the name of the only cabang", () => {
     renderForm();
 
     fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai Nasional" } });
-    expect(onlyCabangNameField().value).toBe("Lomba Esai Nasional");
-    fireEvent.change(onlyCabangNameField(), { target: { value: "Esai Pelajar" } });
+    fireEvent.click(screen.getByRole("button", { name: ADD_CABANG }));
+    const firstName = () =>
+      screen.getAllByLabelText(labelWithMarker("Nama cabang", "wajib"))[0] as HTMLInputElement;
+    expect(firstName().value).toBe("Lomba Esai Nasional");
+    fireEvent.change(firstName(), { target: { value: "Esai Pelajar" } });
     fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai" } });
 
-    expect(onlyCabangNameField().value).toBe("Esai Pelajar");
+    expect(firstName().value).toBe("Esai Pelajar");
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
     const body = bodyOf(0).categories as Array<{ title: string }>;
@@ -1856,8 +1911,7 @@ describe("a publish the server refuses as incomplete", () => {
 
     fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai Nasional" } });
 
-    expect(onlyCabangNameField().value).toBe("Lomba Esai Nasional");
-    expect(onlyCabangNameField().hasAttribute("aria-invalid")).toBe(false);
+    expect(queryOnlyCabangNameField()).toBeNull();
     expect(document.getElementById("repost-categories-0-title-error")).toBeNull();
 
     cleanup();
@@ -1871,6 +1925,18 @@ describe("a publish the server refuses as incomplete", () => {
     fireEvent.change(lombaTitleField(), { target: { value: "Lomba Esai Nasional" } });
 
     expect(onlyCabangNameField().getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("a refusal on the hidden name shows the row", async () => {
+    refusePublishNaming(["categories.0.title"]);
+    renderPosterForm({ status: "draft" });
+    expect(queryOnlyCabangNameField()).toBeNull();
+
+    pressTayangkan();
+
+    expect(await screen.findByText("Lengkapi isian yang wajib diisi: Nama lomba.")).toBeTruthy();
+    expect(onlyCabangNameField().getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(onlyCabangNameField()));
   });
 
   it("focuses the first Audiens chip and scrolls to the chips when Audiens is missing first", async () => {
@@ -2887,9 +2953,7 @@ describe("Perlu dicek from a reading", () => {
 
     await readAndUse();
 
-    const name = within(categoriesSection()).getByLabelText(
-      labelWithMarker("Nama cabang", "wajib"),
-    );
+    const name = within(categoriesSection()).getByLabelText(labelWithMarker("Nama lomba", "wajib"));
     const noteIds = (name.getAttribute("aria-describedby") ?? "")
       .split(" ")
       .filter((id) => id.endsWith("-check"));
@@ -2915,6 +2979,83 @@ describe("Perlu dicek from a reading", () => {
 
     expect(screen.queryByText(SOURCES_DIFFER_NOTE)).toBeNull();
     expect(registrationStartInput().value).toBe("");
+  });
+});
+
+describe("the fields a person must compare with the post", () => {
+  const MARKED_FIELD_IDS = [
+    "repost-organizerWebsiteUrl",
+    "repost-categories-0-registrationStartDate",
+    "repost-categories-0-registrationEnd",
+    "repost-categories-0-submissionDeadline",
+    "repost-categories-0-eventStartDate",
+    "repost-categories-0-eventEndDate",
+    "repost-categories-0-resultAnnouncementDate",
+  ];
+  const SENTENCE_ID = "repost-own-check-sentence";
+
+  const renderReaderDraft = () =>
+    render(
+      <UIPrimitivesProvider>
+        <LanguageChangeQuestionProvider>
+          <PageTransitionProvider>
+            <RepostForm
+              heading="Repost tersimpan"
+              competitionId="repost-1"
+              status="draft"
+              initialValues={EMPTY_REPOST_FORM_VALUES}
+              apiBasePath={API_PATH}
+              listHref="/admin/reposts"
+              editHrefBase="/admin/reposts"
+              marksOwnCheckFields
+            />
+          </PageTransitionProvider>
+        </LanguageChangeQuestionProvider>
+      </UIPrimitivesProvider>,
+    );
+
+  const describedByIdsOf = (fieldId: string): string[] =>
+    (document.getElementById(fieldId)?.getAttribute("aria-describedby") ?? "").split(" ");
+
+  const marks = () => screen.queryAllByText("Cek sendiri");
+
+  it("a reader draft marks the website and every date", () => {
+    renderReaderDraft();
+
+    expect(marks()).toHaveLength(MARKED_FIELD_IDS.length);
+    for (const fieldId of MARKED_FIELD_IDS) {
+      expect(describedByIdsOf(fieldId)).toContain(SENTENCE_ID);
+    }
+    const sentence = screen.getByText(
+      "Pembaca tidak bisa memastikan isian bertanda Cek sendiri. Bandingkan dengan postingannya.",
+    );
+    expect(sentence.id).toBe(SENTENCE_ID);
+    const website = document.getElementById("repost-organizerWebsiteUrl")!;
+    const followsSentence = sentence.compareDocumentPosition(website);
+    expect(followsSentence & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("a field with a check note has no mark", async () => {
+    answerReadingsWith([readingResultFromAnswer(startDateDiffersAnswer(), ["poster", "caption"])]);
+    renderReaderDraft();
+
+    await readAndUse();
+
+    const startId = "repost-categories-0-registrationStartDate";
+    expect(describedByIdsOf(startId)).toContain(`${startId}-check`);
+    expect(describedByIdsOf(startId)).not.toContain(SENTENCE_ID);
+    expect(marks()).toHaveLength(MARKED_FIELD_IDS.length - 1);
+  });
+
+  it("a typed draft and a posted repost have no mark", () => {
+    renderSavedStaffForm();
+    expect(marks()).toEqual([]);
+    expect(document.getElementById(SENTENCE_ID)).toBeNull();
+    cleanup();
+
+    renderStaffForm({ status: "published" });
+    expect(marks()).toEqual([]);
+    expect(document.getElementById(SENTENCE_ID)).toBeNull();
   });
 });
 
@@ -3074,10 +3215,12 @@ describe("the guidebooks of a repost and the text on how to register", () => {
     const signUpError = () => document.getElementById("repost-categories-0-registrationUrl-error");
     fireEvent.click(screen.getByRole("button", { name: "Tayangkan" }));
     await waitFor(() =>
-      expect(signUpError()?.textContent).toBe("Isi tautan pendaftaran atau cara mendaftar."),
+      expect(signUpError()?.textContent).toBe(
+        "Isi tautan pendaftaran atau cara/ketentuan mendaftar.",
+      ),
     );
 
-    fireEvent.change(screen.getByLabelText("Cara mendaftar"), {
+    fireEvent.change(screen.getByLabelText("Cara/ketentuan mendaftar"), {
       target: { value: "Ikuti akun penyelenggara." },
     });
 

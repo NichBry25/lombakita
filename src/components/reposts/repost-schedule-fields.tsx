@@ -14,6 +14,7 @@ import {
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
 import type { RepostCabangValues } from "@/components/reposts/repost-form-values";
+import { OWN_CHECK_SENTENCE_ID, OwnCheckMark } from "@/components/reposts/repost-own-check-mark";
 import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -69,6 +70,39 @@ const scheduleLinesOf = (category: RepostCabangValues, language: AppLanguage): S
   ];
 };
 
+/** The label of one date, with the mark beside it when a person must compare the date. */
+function ScheduleDateLabel({
+  line,
+  dateId,
+  isMarked,
+}: {
+  line: ScheduleLine;
+  dateId: string;
+  isMarked: boolean;
+}) {
+  const fieldMarker = useWords(UI_WORDS).fieldMarker;
+  const label = (
+    <label className={isMarked ? undefined : "cabang-schedule-label"} htmlFor={dateId}>
+      {line.label}
+      {line.required ? (
+        <>
+          <span className="form-label-marker" aria-hidden="true">
+            {" *"}
+          </span>
+          <span className="sr-only">{fieldMarker.required}</span>
+        </>
+      ) : null}
+    </label>
+  );
+  if (!isMarked) return label;
+  return (
+    <span className="cabang-schedule-label repost-own-check-label">
+      {label}
+      <OwnCheckMark />
+    </span>
+  );
+}
+
 /** The dates of one repost cabang, under the Tanggal and Jam header of the cabang editor. */
 export function RepostScheduleFields({
   category,
@@ -76,6 +110,7 @@ export function RepostScheduleFields({
   errors,
   onChange,
   notes,
+  marksOwnCheckFields,
 }: {
   category: RepostCabangValues;
   position: number;
@@ -83,10 +118,11 @@ export function RepostScheduleFields({
   onChange: (patch: Partial<RepostCabangValues>) => void;
   // A note under a date, shown only while that date is empty.
   notes: RepostCheckNotes[string];
+  // Marks each date, except one that shows a note.
+  marksOwnCheckFields: boolean;
 }) {
   const language = useLanguage();
   const words = useWords(BRANCH_EDITOR_WORDS);
-  const fieldMarker = useWords(UI_WORDS).fieldMarker;
 
   return (
     <div className="cabang-schedule">
@@ -103,19 +139,10 @@ export function RepostScheduleFields({
         const timeKey = `${dateKey}-time`;
         const note = line.date === "" ? notes[line.field] : undefined;
         const time = line.time;
+        const isMarked = marksOwnCheckFields && !note;
         return (
           <div key={line.field} className="cabang-schedule-line">
-            <label className="cabang-schedule-label" htmlFor={fieldIdOf(dateKey)}>
-              {line.label}
-              {line.required ? (
-                <>
-                  <span className="form-label-marker" aria-hidden="true">
-                    {" *"}
-                  </span>
-                  <span className="sr-only">{fieldMarker.required}</span>
-                </>
-              ) : null}
-            </label>
+            <ScheduleDateLabel line={line} dateId={fieldIdOf(dateKey)} isMarked={isMarked} />
             <FormInput
               id={fieldIdOf(dateKey)}
               type="date"
@@ -123,6 +150,7 @@ export function RepostScheduleFields({
               onChange={(event) => onChange(line.patchOf(event.target.value, time?.value ?? ""))}
               aria-invalid={errors[dateKey] ? true : undefined}
               aria-describedby={joinIds(
+                isMarked ? OWN_CHECK_SENTENCE_ID : undefined,
                 describedByOf(dateKey, errors),
                 note ? checkNoteIdOf(dateKey) : undefined,
               )}

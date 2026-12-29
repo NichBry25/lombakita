@@ -200,7 +200,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Hapus kontak ini?",
       sentence:
-        "Hanya kontak yang diminta yang dihapus. Gambar, deskripsi, cara mendaftar, buku panduan, dan hadiah bisa dikoreksi di sini dan menjadi tugas staf dari sekarang, pengunggah tidak bisa mengubahnya lagi.",
+        "Hanya kontak yang diminta yang dihapus. Gambar, deskripsi, cara/ketentuan mendaftar, buku panduan, dan hadiah bisa dikoreksi di sini dan menjadi tugas staf dari sekarang, pengunggah tidak bisa mengubahnya lagi.",
     },
     dismiss: {
       title: "Tolak permintaan ini?",
@@ -329,7 +329,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Delete this contact?",
       sentence:
-        "Only the requested contact is deleted. You can correct the images, descriptions, how to register, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, how to register, guidebooks or prizes.",
+        "Only the requested contact is deleted. You can correct the images, descriptions, registration steps and terms, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, registration steps and terms, guidebooks or prizes.",
     },
     dismiss: {
       title: "Reject this request?",

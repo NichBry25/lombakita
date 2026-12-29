@@ -231,7 +231,7 @@ export function RepostTeaser({
           {hasSeveralCabang ? <CabangTabsSection tabs={cabangTabs} language={language} /> : null}
           <KetentuanSection rows={signedOutKetentuanRowsOf(teaser, language)} language={language} />
           <Feedback tone="info">
-            <p>{repostWords.publicNoticeWithoutLinkReminder}</p>
+            <p>{repostWords.publicNotice}</p>
           </Feedback>
         </article>
 
