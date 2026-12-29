@@ -4,10 +4,17 @@ assertServerOnly("server/mcp/run-tool-call");
 
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { logger } from "@/lib/logger";
+import { CONNECTED_APP_PERSON_LIMIT } from "@/server/auth/rate-limit-constants";
+import { checkOptionalBound } from "@/server/auth/rate-limit-response";
+import {
+  type ConnectedAppCall,
+  recordConnectedAppCall,
+} from "@/server/connected-apps/connected-app-call-record";
 import { answerCopyKey, readAnswerCopy, storeAnswerCopy } from "@/server/mcp/answer-copy";
 import { isToolDisabled } from "@/server/mcp/disabled-tools";
 import { callerGroupOf, checkMcpCallLimit } from "@/server/mcp/mcp-call-limit";
 import { MCP_TOOLS, MCP_TOOL_NAMES, type McpTool } from "@/server/mcp/mcp-tools";
+import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import {
   invalidInputError,
   rateLimitedError,
@@ -29,6 +36,8 @@ type CallOutcome = {
   result: CallToolResult;
   outcome: "ok" | ToolErrorCode;
   fromCopy: boolean;
+  // The call ended in an error of no kind that a tool answers with.
+  isUnexpected?: boolean;
 };
 
 type CheckedRun = { error: ToolError } | { answer: Record<string, unknown>; text: string };
@@ -53,7 +62,7 @@ const answered = (answer: Record<string, unknown>, fromCopy: boolean): CallOutco
 
 const refusedAsUnexpected = (error: unknown): CallOutcome => {
   reportUnexpectedError("mcp.tool", error);
-  return refused(temporarilyUnavailableError());
+  return { ...refused(temporarilyUnavailableError()), isUnexpected: true };
 };
 
 const runAndCheck = async (tool: McpTool, input: unknown): Promise<CheckedRun> => {
@@ -84,21 +93,47 @@ const answerFromCopyOrRun = async (tool: McpTool, input: unknown): Promise<CallO
   return answered(run.answer, false);
 };
 
-// The limit comes first, so that an unknown tool and a bad input count against it too. The off
+// The limits come first, so that an unknown tool and a bad input count against them too. The off
 // switch and the input check stand before the stored copy.
 const answerToolCall = async (
   tool: McpTool | undefined,
   rawArguments: unknown,
   clientIp: string,
+  person: ToolPerson | null,
 ): Promise<CallOutcome> => {
   const rate = await checkMcpCallLimit(clientIp);
   if (!rate.allowed) return refused(rateLimitedError(rate.retryAfterSeconds));
+  const personRate = await checkOptionalBound(person?.userId ?? null, CONNECTED_APP_PERSON_LIMIT);
+  if (!personRate.allowed) return refused(rateLimitedError(personRate.retryAfterSeconds));
   if (!tool) return refused(unknownToolError());
   if (isToolDisabled(tool.name, MCP_TOOL_NAMES)) return refused(toolDisabledError());
+  if (tool.requiredScope !== null && person === null) {
+    throw new Error("A tool that needs a person was called with nobody signed in");
+  }
   const input = tool.inputSchema.safeParse(rawArguments ?? {});
   if (!input.success) return refused(invalidInputError(tool.inputJsonSchema, input.error));
   if (!tool.isAnswerCopied) return answerFromRun(tool, input.data);
   return answerFromCopyOrRun(tool, input.data);
+};
+
+const recordedOutcomeOf = (call: CallOutcome): ConnectedAppCall["outcome"] => {
+  if (call.isUnexpected) return "failed";
+  return call.outcome === "ok" ? "answered" : "refused";
+};
+
+// The row is written before the answer goes out, so no answer made for a person goes unrecorded.
+const recordBeforeAnswering = async (
+  toolName: string,
+  person: ToolPerson,
+  call: CallOutcome,
+): Promise<CallOutcome> => {
+  const outcome = recordedOutcomeOf(call);
+  const isRecorded = await recordConnectedAppCall({
+    grantId: person.grantId,
+    tool: toolName,
+    outcome,
+  });
+  return isRecorded ? call : refused(temporarilyUnavailableError());
 };
 
 const logToolCall = (call: LoggedCall, startedAt: number, clientIp: string): void => {
@@ -111,14 +146,17 @@ const logToolCall = (call: LoggedCall, startedAt: number, clientIp: string): voi
   });
 };
 
+/** `person` is who an app acts for, given only for a call of a tool that needs one. */
 export const runToolCall = async (
   toolName: string,
   rawArguments: unknown,
   clientIp: string,
+  person: ToolPerson | null = null,
 ): Promise<CallToolResult> => {
   const startedAt = Date.now();
   const tool = MCP_TOOLS.find((candidate) => candidate.name === toolName);
-  const call = await answerToolCall(tool, rawArguments, clientIp).catch(refusedAsUnexpected);
+  const ran = await answerToolCall(tool, rawArguments, clientIp, person).catch(refusedAsUnexpected);
+  const call = tool && person ? await recordBeforeAnswering(tool.name, person, ran) : ran;
   const logged = { tool: tool?.name ?? "unknown", outcome: call.outcome, fromCopy: call.fromCopy };
   logToolCall(logged, startedAt, clientIp);
   return call.result;

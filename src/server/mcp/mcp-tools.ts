@@ -4,7 +4,9 @@ assertServerOnly("server/mcp/mcp-tools");
 
 import type { Tool } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
 import { readCompetitionTool } from "@/server/mcp/read-competition-tool";
+import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import type { ToolError } from "@/server/mcp/tool-error";
 
@@ -20,11 +22,17 @@ export type McpTool<Input = unknown> = {
   outputSchema: z.ZodType;
   // Whether an answer is kept for a short time and given again to the same input.
   isAnswerCopied: boolean;
+  // What a connected app must hold to call the tool. Null for a tool that needs no person.
+  requiredScope: ConnectedAppScope | null;
   // `input` has passed inputSchema.
   run(input: Input): Promise<ToolRunResult>;
 };
 
-export const MCP_TOOLS: readonly McpTool[] = [searchCompetitionsTool, readCompetitionTool];
+export const MCP_TOOLS: readonly McpTool[] = [
+  searchCompetitionsTool,
+  readCompetitionTool,
+  readRepostDetailsTool,
+];
 
 export const MCP_TOOL_NAMES = MCP_TOOLS.map((tool) => tool.name);
 

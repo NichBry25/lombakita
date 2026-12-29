@@ -14,6 +14,14 @@ import { skipWithoutDatabase, TEST_DATABASE_URL } from "@/server/testing/databas
 
 const routeDb = vi.hoisted(() => ({ current: null as Database | null }));
 
+// The account signed in to the disconnect route.
+const signedIn = vi.hoisted(() => ({ userId: "" }));
+
+vi.mock("@/server/auth/session", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/auth/session")>()),
+  requireAuthenticatedSession: async () => ({ user: { id: signedIn.userId } }),
+}));
+
 // Set while a de-identification is between its rehearsal and its commit.
 const storage = vi.hoisted(() => ({
   objects: [] as string[],
@@ -48,11 +56,14 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   enqueueCompetitionSearchSync: vi.fn().mockResolvedValue({}),
 }));
 
+import { DELETE as disconnectDELETE } from "@/app/api/v1/me/connected-apps/[appKey]/route";
 import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { logger } from "@/lib/logger";
 import { deidentifyAccount } from "@/server/accounts/account-deidentification-service";
+import { judgeBearer } from "@/server/connected-apps/connected-app-bearer";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { allowConnectedApp } from "@/server/connected-apps/connected-app-grant-service";
+import { checkConnectedAppGrantLive } from "@/server/connected-apps/connected-app-live-check";
 
 const MARKER = "appgrantrace";
 const ROUNDS = 20;
@@ -265,6 +276,55 @@ describe.skipIf(skipWithoutDatabase)("two token requests at the same moment", ()
       expect((await grantOf(user.id)).endedReason, `round ${round}`).toBe("token_reused");
     }
     expect(await grantOf(bystander.id)).toEqual(bystanderGrant);
+  }, 120_000);
+});
+
+describe.skipIf(skipWithoutDatabase)("a disconnect while a refresh runs", () => {
+  const disconnect = async (userId: string): Promise<number> => {
+    const response = await disconnectDELETE(
+      new Request(`http://localhost/api/v1/me/connected-apps/${CLIENT.key}`, {
+        method: "DELETE",
+        headers: { "x-expected-user-id": userId },
+      }),
+      { params: Promise.resolve({ appKey: CLIENT.key }) },
+    );
+    return response.status;
+  };
+
+  // The status that the MCP address gives a request with this access token. Null when it lets it in.
+  const mcpRefusalOf = async (accessToken: unknown): Promise<number | null> => {
+    const headers = { authorization: `Bearer ${String(accessToken)}` };
+    const judged = await judgeBearer(new Request("http://localhost/mcp", { headers }));
+    return "refusal" in judged ? judged.refusal.status : null;
+  };
+
+  it("leaves no token of the account that passes the live check", async () => {
+    for (let round = 1; round <= ROUNDS; round += 1) {
+      const user = await createAccount("candidate");
+      signedIn.userId = user.id;
+      const first = await exchange(await codeFor(user.id));
+      expect(await mcpRefusalOf(first.body.access_token), `round ${round}`).toBeNull();
+
+      const [refreshed, disconnected] = await Promise.all([
+        refresh(first.body.refresh_token),
+        disconnect(user.id),
+      ]);
+
+      expect(disconnected, `round ${round}`).toBe(204);
+      expect([200, 400], `round ${round}`).toContain(refreshed.status);
+      const issued = [first, refreshed].filter((reply) => reply.status === 200);
+      for (const { body } of issued) {
+        expect(await mcpRefusalOf(body.access_token), `round ${round}`).toBe(401);
+        expect((await refresh(body.refresh_token)).status, `round ${round}`).toBe(400);
+      }
+      const grants = await pool.db
+        .select()
+        .from(schema.connectedAppGrants)
+        .where(eq(schema.connectedAppGrants.userId, user.id));
+      for (const grant of grants) {
+        expect(await checkConnectedAppGrantLive(grant), `round ${round}`).toBe("not_live");
+      }
+    }
   }, 120_000);
 });
 

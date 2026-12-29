@@ -764,4 +764,18 @@ export const PAGES = [
     path: "/auth/change-password",
     label: "Change password — signed-in form",
   },
+
+  // ---------------------------------------------------------------- connected apps
+  // A request the page accepts, so that the consent itself renders. Only the shape of
+  // code_challenge is checked there.
+  {
+    id: "97-oauth-authorize",
+    as: "candA",
+    path:
+      "/oauth/authorize?client_id=https%3A%2F%2Fclaude.ai%2Foauth%2Fmcp-oauth-client-metadata" +
+      "&redirect_uri=https%3A%2F%2Fclaude.ai%2Fapi%2Fmcp%2Fauth_callback&response_type=code" +
+      `&code_challenge=${"A".repeat(43)}&code_challenge_method=S256&state=page-audit`,
+    label: "Allow Claude to use the account",
+  },
+  { id: "98-connected-apps", as: "candA", path: "/connected-apps", label: "Connected apps" },
 ];

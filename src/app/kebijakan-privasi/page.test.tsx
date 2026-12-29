@@ -76,7 +76,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.8</span>");
+    expect(html).toContain("<span>Versi 2.9</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 29 Desember 2026</span>");
   });
@@ -93,6 +93,31 @@ describe("PrivacyPage", () => {
         "dari berkas buku panduan beserta nama buku panduannya, dan teks halaman situs yang " +
         "Anda tautkan dikirim ke Anthropic untuk dibaca. Lombakita tidak menyimpan keterangan dan " +
         "teks situs tersebut.</li>",
+    );
+  });
+
+  it("says in its own section what a connected app stores, sends, keeps apart and ends", () => {
+    const html = renderPage();
+    const sectionOf = (id: string): string => {
+      const start = html.indexOf(`id="${id}"`);
+      return html.slice(start, html.indexOf("</section>", start));
+    };
+
+    expect(sectionOf("data-akun")).toContain(
+      "<p>Jika Anda menghubungkan sebuah aplikasi, kami menyimpan nama aplikasinya, izinnya, " +
+        "waktu Anda masuk, waktu terhubung, dan waktu terakhir dipakai. Kode dan token aplikasi " +
+        "disimpan dalam bentuk hash.</p>",
+    );
+    expect(sectionOf("penerima-data")).toContain(
+      "ketika Anda memakai tombol Isian AI;</li><li>Anthropic, jika Anda menghubungkan Claude " +
+        "ke akun Anda. Yang dibaca Claude dengan izin Anda, yaitu keterangan, cara " +
+        "mendaftar, link pendaftaran, dan kontak panitia info lomba, dikirim ke Anthropic.</li>",
+    );
+    expect(sectionOf("sesi-masuk")).toContain(
+      "<p>Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin " +
+        "itu berakhir ketika Anda memutuskannya, setelah 30 hari tidak dipakai, atau ketika Anda " +
+        "mengganti password. Catatan pemakaian memuat fitur yang dipakai, hasilnya, dan " +
+        "waktunya, bukan isi pertanyaan Anda.</p>",
     );
   });
 
@@ -174,6 +199,9 @@ describe("PrivacyPage", () => {
           "diunggah sebelum 18 Januari 2027 tetap disimpan.",
         "dokumen klaim listing yang diunggah tetapi tidak dilampirkan, 7 hari setelah diunggah. " +
           "Yang diunggah sebelum 4 Januari 2027 disimpan sampai akun pengunggah dihapus.",
+        "izin aplikasi terhubung, paling lambat 121 hari setelah aplikasi itu terakhir dipakai, " +
+          "atau setelah terhubung jika belum pernah dipakai, dan catatan pemakaiannya, 90 hari " +
+          "setelah dipakai.",
       ]);
     });
 
@@ -422,7 +450,8 @@ describe("PrivacyPage", () => {
 
       expect(html).toContain(">13. Info lomba dari pihak lain<");
       expect(html).toContain(
-        "Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat ditampilkan ulang.",
+        "Nama dan nomor kontak narahubung yang tercantum di unggahan publik penyelenggara dapat ditampilkan ulang. " +
+          "Claude yang dihubungkan pengguna ke akunnya dapat membaca kontak itu, dan isinya dikirim ke Anthropic.",
       );
       expect(html).toContain(
         "Email dan alasan dalam permintaan penurunan disimpan untuk menindaklanjuti permintaan tersebut. Email dihapus otomatis setelah lewat 30 hari sejak permintaan diputuskan, sedangkan alasan dan keputusannya tetap disimpan.",

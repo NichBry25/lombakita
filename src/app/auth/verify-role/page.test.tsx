@@ -100,7 +100,7 @@ describe("the role page return address", () => {
       "//example.com",
       "/\\example.com",
       "https://example.com/competitions/acme/lomba-1",
-      "/" + "a".repeat(512),
+      "/" + "a".repeat(2048),
     ];
 
     for (const callbackUrl of offSiteAddresses) {

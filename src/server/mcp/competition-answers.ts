@@ -30,7 +30,9 @@ export const toListingText = (text: string | null): ListingText | null =>
 export const REPOST_SIGN_IN_NOTE =
   "A repost's own page shows people who sign in its description, how to register and " +
   "contacts, where it has them. After registration closes it shows no registration link. A " +
-  "Lombakita account is free.";
+  "Lombakita account is free. The tool read_repost_details gives the description, how to " +
+  "register, the registration link and the contacts once the person connects their " +
+  "Lombakita account. A repost may hold no registration link.";
 
 const toSignInUrl = (competitionUrl: string): string => {
   const { origin, pathname } = new URL(competitionUrl);

@@ -20,6 +20,7 @@ type HeaderWords = {
   accountControlName: string;
   profileLink: string;
   changePasswordLink: string;
+  connectedAppsLink: string;
   signOutButton: string;
   dashboardMenuName: string;
   activateMark: string;
@@ -48,6 +49,7 @@ export const HEADER_WORDS: WordsByLanguage<HeaderWords> = {
     accountControlName: "Akun",
     profileLink: "Profil",
     changePasswordLink: "Ubah Password",
+    connectedAppsLink: "Aplikasi terhubung",
     signOutButton: "Keluar",
     dashboardMenuName: "Dasbor",
     activateMark: "Aktifkan",
@@ -74,6 +76,7 @@ export const HEADER_WORDS: WordsByLanguage<HeaderWords> = {
     accountControlName: "Account",
     profileLink: "Profile",
     changePasswordLink: "Change password",
+    connectedAppsLink: "Connected apps",
     signOutButton: "Sign out",
     dashboardMenuName: "Dashboard",
     activateMark: "Activate",

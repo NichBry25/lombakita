@@ -272,7 +272,17 @@ describe("ApplicationHeader signed in", () => {
     expect(screen.getByRole("menuitem", { name: "Ubah Password" }).getAttribute("href")).toBe(
       "/auth/change-password",
     );
+    expect(screen.getByRole("menuitem", { name: "Aplikasi terhubung" }).getAttribute("href")).toBe(
+      "/connected-apps",
+    );
     expect(screen.getByRole("menuitem", { name: "Keluar" })).not.toBeNull();
+
+    const walked: (string | null)[] = [];
+    for (let step = 0; step < 4; step += 1) {
+      walked.push(document.activeElement!.textContent);
+      fireEvent.keyDown(screen.getByRole("menu", { name: "Akun" }), { key: "ArrowDown" });
+    }
+    expect(walked).toEqual(["Profil", "Ubah Password", "Aplikasi terhubung", "Keluar"]);
 
     fireEvent.keyDown(screen.getByRole("menu", { name: "Akun" }), { key: "Escape" });
 
@@ -467,7 +477,7 @@ describe("ApplicationHeader phone sheet", () => {
     expect(groups).toEqual([
       ["Jelajahi"],
       ["Dasbor Kandidat", "Dasbor Penyelenggara", "Repost Saya"],
-      ["Profil", "Ubah Password", "Keluar"],
+      ["Profil", "Ubah Password", "Aplikasi terhubung", "Keluar"],
     ]);
   });
 });
