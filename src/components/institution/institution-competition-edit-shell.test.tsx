@@ -3744,6 +3744,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           feeDisclosureAcknowledged: true,
           feeRuleId: "rule_1",
           shownWaves: [{ categoryId: "cat_2", wavePosition: 0, amount: 50_000, endsOn: null }],
+          shownLanguage: "id",
         });
       });
 

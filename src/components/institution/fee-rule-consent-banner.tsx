@@ -83,7 +83,7 @@ export function FeeRuleConsentBanner({
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ feeRuleId: view.feeRuleId }),
+          body: JSON.stringify({ feeRuleId: view.feeRuleId, shownLanguage: language }),
         },
       );
 

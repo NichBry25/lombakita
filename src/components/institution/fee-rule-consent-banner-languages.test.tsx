@@ -80,6 +80,20 @@ describe("the fee approval banner in English", () => {
     expect(screen.getByText(/^New fee: 2\.5%\./)).toBeTruthy();
   });
 
+  it.each(["en", "id"] as const)("sends %s as the language of the press", (language) => {
+    const fetchMock = vi.fn(async () => new Response("{}", { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+    drawBanner(language);
+
+    pressApprove(language);
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toEqual({
+      feeRuleId: "rule_g",
+      shownLanguage: language,
+    });
+  });
+
   it.each([
     ["en", "New fee approved."],
     ["id", "Biaya baru disetujui."],
