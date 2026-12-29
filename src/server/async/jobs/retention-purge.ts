@@ -151,8 +151,9 @@ const purgeStaleRegistrantReminders = async (): Promise<void> => {
 // available. A failure is logged and reported, and never stops the other purges.
 const purgeUnnamedRepostDrafts = async (): Promise<void> => {
   try {
-    const draftsDeleted = await purgeAbandonedUnnamedRepostDrafts(getDb(), new Date());
-    logger.info("retention.purge.unnamed_repost_drafts_completed", { draftsDeleted });
+    const outcome = await purgeAbandonedUnnamedRepostDrafts(getDb(), new Date());
+    logger.info("retention.purge.unnamed_repost_drafts_completed", outcome);
+    reportCountedFailures("unnamed_repost_drafts", outcome.filesNotDeleted);
   } catch (error: unknown) {
     logger.error("retention.purge.unnamed_repost_drafts_failed", {
       error: error instanceof Error ? error.message : String(error),
@@ -191,8 +192,11 @@ const alertStaleInstagramWorker = async (): Promise<void> => {
 // The Instagram worker's drafts live in the database, so the ones left unpublished are deleted whether or not storage is available. A failure is logged, reported and never stops the other purges.
 const expireInstagramWorkerDrafts = async (): Promise<void> => {
   try {
-    const draftsDeleted = await expireUnreviewedInstagramWorkerDrafts(getDb(), new Date());
-    logger.info("retention.purge.instagram_worker_drafts_expired", { draftsDeleted });
+    const outcome = await expireUnreviewedInstagramWorkerDrafts(getDb(), new Date());
+    logger.info("retention.purge.instagram_worker_drafts_expired", outcome);
+    if (outcome.filesNotDeleted > 0) {
+      captureInstagramWorkerProblem({ kind: "draft_expiry_failed", level: "error", runId: null });
+    }
   } catch (error: unknown) {
     logger.error("retention.purge.instagram_worker_draft_expiry_failed", {
       error: error instanceof Error ? error.message : String(error),

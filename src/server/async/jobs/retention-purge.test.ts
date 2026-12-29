@@ -144,9 +144,9 @@ beforeEach(() => {
     filesUnknown: 0,
     filesKeptFromBeforeStart: 0,
   });
-  mockPurgeUnnamedDrafts.mockResolvedValue(0);
+  mockPurgeUnnamedDrafts.mockResolvedValue({ draftsDeleted: 0, filesNotDeleted: 0 });
   mockAlertInstagramWorkerStale.mockResolvedValue(false);
-  mockExpireWorkerDrafts.mockResolvedValue(0);
+  mockExpireWorkerDrafts.mockResolvedValue({ draftsDeleted: 0, filesNotDeleted: 0 });
   mockListDeletedWorkerDraftsDue.mockResolvedValue([]);
   mockPurgeDeletedWorkerDraft.mockResolvedValue(true);
   mockPurgeOldSeenPosts.mockResolvedValue(0);
@@ -532,7 +532,7 @@ describe("processRetentionPurgeJob", () => {
   });
 
   it("deletes the expired worker drafts and the old seen posts on the job's database after the stale check and before the storage check", async () => {
-    mockExpireWorkerDrafts.mockResolvedValue(2);
+    mockExpireWorkerDrafts.mockResolvedValue({ draftsDeleted: 2, filesNotDeleted: 0 });
     mockPurgeOldSeenPosts.mockResolvedValue(5);
 
     await processRetentionPurgeJob(job);
@@ -548,6 +548,7 @@ describe("processRetentionPurgeJob", () => {
     expect(seenOrder).toBeLessThan(storageCheckOrder);
     expect(logger.info).toHaveBeenCalledWith("retention.purge.instagram_worker_drafts_expired", {
       draftsDeleted: 2,
+      filesNotDeleted: 0,
     });
     expect(logger.info).toHaveBeenCalledWith("retention.purge.instagram_seen_posts_completed", {
       rowsDeleted: 5,
@@ -661,6 +662,40 @@ describe("processRetentionPurgeJob", () => {
     },
   );
 
+  it("reports the unnamed drafts' files that could not be deleted, once, with their number", async () => {
+    const outcome = { draftsDeleted: 2, filesNotDeleted: 3 };
+    mockPurgeUnnamedDrafts.mockResolvedValue(outcome);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockReportStepFailure).toHaveBeenCalledExactlyOnceWith({
+      step: "unnamed_repost_drafts",
+      failedCount: 3,
+    });
+    expect(logger.info).toHaveBeenCalledWith(
+      "retention.purge.unnamed_repost_drafts_completed",
+      outcome,
+    );
+  });
+
+  it("reports the expired worker drafts' files that could not be deleted once, through the worker's report", async () => {
+    const outcome = { draftsDeleted: 2, filesNotDeleted: 3 };
+    mockExpireWorkerDrafts.mockResolvedValue(outcome);
+
+    await processRetentionPurgeJob(job);
+
+    expect(mockCaptureWorkerProblem).toHaveBeenCalledExactlyOnceWith({
+      kind: "draft_expiry_failed",
+      level: "error",
+      runId: null,
+    });
+    expect(mockReportStepFailure).not.toHaveBeenCalled();
+    expect(logger.info).toHaveBeenCalledWith(
+      "retention.purge.instagram_worker_drafts_expired",
+      outcome,
+    );
+  });
+
   it("reports a document sweep in which competitions failed once, not once per competition", async () => {
     mockListDocumentsDue.mockResolvedValue(["comp_1", "comp_2"]);
     mockPurgeDocuments.mockRejectedValue(new Error("r2_timeout"));
@@ -722,7 +757,7 @@ describe("processRetentionPurgeJob", () => {
     });
 
     vi.clearAllMocks();
-    mockExpireWorkerDrafts.mockResolvedValue(0);
+    mockExpireWorkerDrafts.mockResolvedValue({ draftsDeleted: 0, filesNotDeleted: 0 });
     mockPurgeOldSeenPosts.mockRejectedValue(new Error("seen_down"));
     await expect(processRetentionPurgeJob(job)).resolves.toBeUndefined();
     expect(mockListDocumentsDue).toHaveBeenCalledOnce();
