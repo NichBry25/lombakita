@@ -4827,7 +4827,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     return makePublishedListing(tx, staffId, fields);
   };
 
-  it("sends no second request for a post whose link another listing holds", async () => {
+  it("ends a post with a missing price and a link another listing holds as duplicate", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       const listing = await listLink(tx, suffix, linkOf(suffix));
@@ -4836,30 +4836,30 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
 
       const result = await runPost(tx, post);
 
-      expect(state.create).toHaveBeenCalledTimes(1);
       expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
       expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBe(listing.id);
       expect(await workerDraftsOf(tx)).toHaveLength(0);
     });
   });
 
-  it("drafts the first answer when the link of the second one is held by another listing", async () => {
+  it("ends a post as duplicate when the link of the second answer is held by another listing", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       const heldLink = linkOf(`held-${suffix}`);
-      await listLink(tx, suffix, heldLink);
+      const listing = await listLink(tx, suffix, heldLink);
       state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
       const second = cabangOf(suffix, { ...PRINTED_AMOUNT, registration_link: heldLink });
       state.create
         .mockResolvedValueOnce(replyWithCabang(suffix, cabangOf(suffix, MISSING_AMOUNT)))
         .mockResolvedValueOnce(replyWithCabang(suffix, second));
+      const post = promoPostOf(suffix);
 
-      const result = await runPost(tx, promoPostOf(suffix));
+      const result = await runPost(tx, post);
 
       expect(state.create).toHaveBeenCalledTimes(2);
-      const row = await competitionOf(tx, recordedDraftIdOf(result));
-      expect(notesOf(row).notes).toContain(UNREAD_FEE_NOTE_TEXT);
-      expect(await workerDraftsOf(tx)).toHaveLength(1);
+      expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBe(listing.id);
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
     });
   });
 
