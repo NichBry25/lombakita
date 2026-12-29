@@ -6,19 +6,25 @@ import { LanguageProvider } from "@/components/language/language-context";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { readRequestLanguage } from "@/server/language/request-language";
 
-const { getCurrentSession, listConnectedApps, redirect } = vi.hoisted(() => ({
-  getCurrentSession: vi.fn(),
-  listConnectedApps: vi.fn(),
-  redirect: vi.fn((address: string): never => {
-    throw new Error(`redirect ${address}`);
+const { getCurrentSession, listConnectedApps, readConnectionEndedByReuse, redirect } = vi.hoisted(
+  () => ({
+    getCurrentSession: vi.fn(),
+    listConnectedApps: vi.fn(),
+    readConnectionEndedByReuse: vi.fn(),
+    redirect: vi.fn((address: string): never => {
+      throw new Error(`redirect ${address}`);
+    }),
   }),
-}));
+);
 
 vi.mock("next/navigation", () => ({ redirect }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/server/auth/session", () => ({ getCurrentSession }));
 vi.mock("@/server/db/client", () => ({ getDb: () => ({}) }));
-vi.mock("@/server/connected-apps/connected-app-list-service", () => ({ listConnectedApps }));
+vi.mock("@/server/connected-apps/connected-app-list-service", () => ({
+  listConnectedApps,
+  readConnectionEndedByReuse,
+}));
 vi.mock("./connected-apps-list", () => ({
   ConnectedAppsList: (props: { apps: unknown[]; expectedUserId: string }) => (
     <p>{`list of ${props.apps.length} for ${props.expectedUserId}`}</p>
@@ -40,6 +46,7 @@ beforeEach(() => {
   vi.mocked(readRequestLanguage).mockResolvedValue("id");
   getCurrentSession.mockResolvedValue(signedIn("candidate"));
   listConnectedApps.mockResolvedValue([]);
+  readConnectionEndedByReuse.mockResolvedValue(null);
 });
 
 describe("the connected apps page", () => {
@@ -76,6 +83,7 @@ describe("the connected apps page", () => {
       ).toBeTruthy();
       expect(screen.queryByText(/^list of/)).toBeNull();
       expect(listConnectedApps).not.toHaveBeenCalled();
+      expect(readConnectionEndedByReuse).not.toHaveBeenCalled();
     },
   );
 
@@ -99,5 +107,32 @@ describe("the connected apps page", () => {
       "redirect /auth/login?callbackUrl=%2Fconnected-apps",
     );
     expect(listConnectedApps).not.toHaveBeenCalled();
+  });
+});
+
+describe("a connection that we ended", () => {
+  it.each([
+    [
+      "id" as const,
+      "Kami memutuskan hubungan Claude pada 20 Nov 2026 karena kunci akses yang lama dipakai " +
+        "lagi, jadi hubungkan lagi dari Claude jika Anda masih ingin memakainya.",
+    ],
+    [
+      "en" as const,
+      "We ended Claude's connection on 20 Nov 2026 because an old access key was used again, so " +
+        "connect it again from Claude if you still want to use it.",
+    ],
+  ])("says in %s that we ended the connection", async (language, sentence) => {
+    readConnectionEndedByReuse.mockResolvedValue(new Date("2026-11-20T05:00:00.000Z"));
+
+    await renderPage(language);
+
+    expect(screen.getByRole("status").textContent).toBe(sentence);
+  });
+
+  it("says nothing when there is nothing to say", async () => {
+    await renderPage();
+
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

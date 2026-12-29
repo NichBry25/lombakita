@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { PageHeader } from "@/components/ui";
+import { Feedback, PageHeader } from "@/components/ui";
+import { LocalDate } from "@/components/ui/local-date";
 import { wordsIn } from "@/lib/language/words";
 import { CONNECTED_APP_WORDS } from "@/lib/language/words/connected-app-words";
 import { assertAuthenticatedSession } from "@/server/auth/access-core";
 import { requireActiveSessionPage } from "@/server/auth/page-guard";
-import { listConnectedApps } from "@/server/connected-apps/connected-app-list-service";
+import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
+import {
+  listConnectedApps,
+  readConnectionEndedByReuse,
+} from "@/server/connected-apps/connected-app-list-service";
 import { isConnectableRole } from "@/server/connected-apps/connected-app-live-check";
 import { readRequestLanguage } from "@/server/language/request-language";
 import { ConnectedAppsList } from "./connected-apps-list";
@@ -17,6 +22,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const CONNECTED_APPS_PATH = "/connected-apps";
 
+// The apps whose connection we ended, each with the time we ended it.
+const readEndedByReuse = async (userId: string) => {
+  const readings = await Promise.all(
+    CONNECTED_APP_CLIENTS.map(async ({ key, clientId }) => {
+      const endedAt = await readConnectionEndedByReuse(userId, clientId);
+      return { key, endedAt };
+    }),
+  );
+  return readings.flatMap(({ key, endedAt }) => (endedAt === null ? [] : [{ key, endedAt }]));
+};
+
 export default async function ConnectedAppsPage() {
   const session = await requireActiveSessionPage({ callbackPath: CONNECTED_APPS_PATH });
   // Throws, so that the failure page shows. An account that could not be read has no role here, and
@@ -27,11 +43,22 @@ export default async function ConnectedAppsPage() {
 
   const language = await readRequestLanguage();
   const words = wordsIn(CONNECTED_APP_WORDS, language);
-  const apps = isConnectableRole(role) ? await listConnectedApps(userId) : null;
+  const isConnectable = isConnectableRole(role);
+  const apps = isConnectable ? await listConnectedApps(userId) : null;
+  const endedByReuse = isConnectable ? await readEndedByReuse(userId) : [];
 
   return (
     <main className="page-shell app-page">
       <PageHeader title={words.list.title} />
+      {endedByReuse.map(({ key, endedAt }) => (
+        <div key={key} className="connected-apps">
+          <Feedback tone="warning">
+            {words.list.endedByReuse.beforeDate}
+            <LocalDate value={endedAt} format="shortDate" />
+            {words.list.endedByReuse.afterDate}
+          </Feedback>
+        </div>
+      ))}
       {apps === null ? (
         <p>{words.staffText}</p>
       ) : (

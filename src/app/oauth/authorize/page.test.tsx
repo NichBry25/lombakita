@@ -10,21 +10,32 @@ import { logger } from "@/lib/logger";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { readRequestLanguage } from "@/server/language/request-language";
 
-const { getCurrentSession, managesAnInstitution, signIn, signOut, redirect, assign } = vi.hoisted(
-  () => ({
-    getCurrentSession: vi.fn(),
-    managesAnInstitution: vi.fn(),
-    signIn: vi.fn(),
-    signOut: vi.fn(),
-    redirect: vi.fn((address: string): never => {
-      throw Object.assign(new Error("NEXT_REDIRECT"), { address });
-    }),
-    assign: vi.fn(),
+const {
+  getCurrentSession,
+  managesAnInstitution,
+  readConnectionEndedByReuse,
+  signIn,
+  signOut,
+  redirect,
+  assign,
+} = vi.hoisted(() => ({
+  getCurrentSession: vi.fn(),
+  readConnectionEndedByReuse: vi.fn(),
+  managesAnInstitution: vi.fn(),
+  signIn: vi.fn(),
+  signOut: vi.fn(),
+  redirect: vi.fn((address: string): never => {
+    throw Object.assign(new Error("NEXT_REDIRECT"), { address });
   }),
-);
+  assign: vi.fn(),
+}));
 
 vi.mock("@/server/institution-workspace/managed-institution-check", () => ({
   managesAnInstitution,
+}));
+
+vi.mock("@/server/connected-apps/connected-app-list-service", () => ({
+  readConnectionEndedByReuse,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -114,6 +125,7 @@ beforeEach(() => {
   vi.spyOn(logger, "warn").mockImplementation(() => {});
   getCurrentSession.mockResolvedValue(signedIn());
   managesAnInstitution.mockResolvedValue(false);
+  readConnectionEndedByReuse.mockResolvedValue(null);
 });
 
 describe("a refused client or redirect address", () => {
@@ -368,6 +380,43 @@ describe("the consent", () => {
       robots: { index: false, follow: false },
       referrer: "no-referrer",
     });
+  });
+});
+
+describe("a connection that we ended", () => {
+  it.each([
+    [
+      "id" as const,
+      "Kami memutuskan hubungan Claude pada 20 Nov 2026 karena kunci akses yang lama dipakai " +
+        "lagi, jadi tekan Izinkan jika Anda ingin menghubungkannya lagi.",
+    ],
+    [
+      "en" as const,
+      "We ended Claude's connection on 20 Nov 2026 because an old access key was used again, so " +
+        "press Allow if you want to connect it again.",
+    ],
+  ])("says in %s that we ended the connection", async (language, sentence) => {
+    readConnectionEndedByReuse.mockResolvedValue(new Date("2026-11-20T05:00:00.000Z"));
+
+    await renderPage(REQUEST, language);
+
+    expect(screen.getByRole("status").textContent).toBe(sentence);
+    expect(readConnectionEndedByReuse).toHaveBeenCalledWith("user-1", CLIENT.clientId);
+  });
+
+  it("says nothing when there is nothing to say", async () => {
+    await renderPage(REQUEST);
+
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("says nothing when nothing can be offered", async () => {
+    readConnectionEndedByReuse.mockResolvedValue(new Date("2026-11-20T05:00:00.000Z"));
+
+    await renderPage({ ...REQUEST, scope: "competitions_view" });
+
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(readConnectionEndedByReuse).not.toHaveBeenCalled();
   });
 });
 
