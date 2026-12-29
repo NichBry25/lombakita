@@ -20,7 +20,11 @@ import {
   type CompetitionRowForResponse,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
-import { transitionCompetitionStatus } from "@/server/competitions/competition-service";
+import { assertNothingEditedSince } from "@/server/competitions/competition-part-edits";
+import {
+  transitionCompetitionStatus,
+  type PublishOptions,
+} from "@/server/competitions/competition-service";
 import { listPaidHostedWaves } from "@/server/competitions/hosted-cabang-store";
 import {
   assertShownFeeTermsEqualStored,
@@ -346,7 +350,7 @@ const storeFeeConsentWithCheck = async (
 const openHostCheck = async (
   press: HostCheckPress,
   db: Database,
-  options: PaidPublishOptions,
+  options: PublishOptions,
 ): Promise<{ hostCheck: OpenedHostCheck; consentCarried: boolean }> =>
   db.transaction(async (tx) => {
     const { actorUserId, competitionId } = press;
@@ -365,6 +369,8 @@ const openHostCheck = async (
       const kept = await keepOnlyOneCheckOnDraft(tx, competitionId, opened);
       if (kept.id !== opened.id) return { hostCheck: kept, consentCarried: false };
 
+      // Staff read what is stored from here on, so it has to be what the page showed.
+      await assertNothingEditedSince(tx, competitionId, options.seenLastEditedAt);
       const consentCarried = await storeFeeConsentWithCheck(tx, press, opened.id, options);
       return { hostCheck: kept, consentCarried };
     }
@@ -398,7 +404,7 @@ export const publishOrOpenHostCheck = async (
   actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
-  options: PaidPublishOptions = {},
+  options: PublishOptions = {},
 ): Promise<PublishPressResult> => {
   const { competition: accessedCompetition, membershipRole } = await assertCompetitionAccess(
     actorUserId,

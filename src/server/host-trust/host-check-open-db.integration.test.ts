@@ -110,6 +110,7 @@ import {
   unpublishCompetition,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
+import { readCompetitionLastEditedAt } from "@/server/competitions/competition-part-edits";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import {
   setCompetitionFee,
@@ -1707,6 +1708,72 @@ describe.skipIf(skipWithoutDatabase)("the fee consent of a first paid press (rol
       );
       expect(await acknowledgementRowsOf(tx, draft)).toEqual([]);
       expect(await competitionStatusOf(tx, draft)).toBe("draft");
+    });
+  });
+
+  it("a press for a check refuses content saved after the page was read", async () => {
+    await inRollback(async (tx) => {
+      const owner = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, owner);
+      const draft = await createPublishableDraft(tx, owner, workspace.slug, FIRST_TITLE);
+      const feeRuleId = await plantPaidPublishGates(tx, workspace.institutionId);
+      const waves = await savePaidCabangWaves(tx, owner, draft);
+      const seenBefore = await readCompetitionLastEditedAt(tx, draft);
+      await updateCompetitionDraft(owner, draft, { title: SECOND_TITLE }, tx);
+
+      const refused = await pressPublishThroughRoute(tx, owner, workspace.slug, draft, {
+        ...paidPressBody(feeRuleId, waves),
+        seenLastEditedAt: seenBefore,
+      });
+
+      expect({
+        status: refused.status,
+        code: refused.body.error?.code,
+        openChecks: await openHostChecksOf(tx, owner),
+        consentRows: await tx
+          .select()
+          .from(schema.hostCheckFeeConsents)
+          .where(eq(schema.hostCheckFeeConsents.competitionId, draft)),
+        competitionStatus: await competitionStatusOf(tx, draft),
+      }).toEqual({
+        status: 409,
+        code: "competition_changed_since_seen",
+        openChecks: [],
+        consentRows: [],
+        competitionStatus: "draft",
+      });
+
+      const pressed = await pressPublishThroughRoute(tx, owner, workspace.slug, draft, {
+        ...paidPressBody(feeRuleId, waves),
+        seenLastEditedAt: await readCompetitionLastEditedAt(tx, draft),
+      });
+
+      expect(pressed.status).toBe(202);
+      expect(await openHostChecksOf(tx, owner)).toEqual([expectedOpenCheck(draft)]);
+    });
+  });
+
+  it("a press with the current time stores the check and its consent", async () => {
+    await inRollback(async (tx) => {
+      const owner = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, owner);
+      const draft = await createPublishableDraft(tx, owner, workspace.slug, FIRST_TITLE);
+      const feeRuleId = await plantPaidPublishGates(tx, workspace.institutionId);
+      const waves = await savePaidCabangWaves(tx, owner, draft);
+      const seenLastEditedAt = await readCompetitionLastEditedAt(tx, draft);
+
+      const pressed = await pressPublishThroughRoute(tx, owner, workspace.slug, draft, {
+        ...paidPressBody(feeRuleId, waves),
+        seenLastEditedAt,
+      });
+
+      expect(seenLastEditedAt).toEqual(expect.any(String));
+      expect({ status: pressed.status, consentCarried: pressed.body.consentCarried }).toEqual({
+        status: 202,
+        consentCarried: true,
+      });
+      expect(await openHostChecksOf(tx, owner)).toEqual([expectedOpenCheck(draft)]);
+      expect(await feeConsentRowsOf(tx, pressed.body.hostCheck!.id)).toHaveLength(waves.length);
     });
   });
 

@@ -25,6 +25,9 @@ import {
 const CHANGED_BY_OTHER_MESSAGE =
   "Bagian ini diubah orang lain setelah Anda membuka halaman ini. Isian Anda belum disimpan.";
 
+const CHANGED_SINCE_SEEN_MESSAGE =
+  "Isi lomba berubah setelah Anda membuka halaman ini. Lomba masih berupa draf.";
+
 export type CompetitionPartKey = {
   competitionId: string;
   part: CompetitionPart;
@@ -43,6 +46,12 @@ export type CompetitionPartSave = CompetitionPartKey & {
 export const readSeenEditedAt = (body: unknown): string | null | undefined => {
   if (typeof body !== "object" || body === null || !("seenEditedAt" in body)) return undefined;
   return typeof body.seenEditedAt === "string" ? body.seenEditedAt : null;
+};
+
+// Read it from the request body of a publish, as readSeenEditedAt is read for a save.
+export const readSeenLastEditedAt = (body: unknown): string | null | undefined => {
+  if (typeof body !== "object" || body === null || !("seenLastEditedAt" in body)) return undefined;
+  return typeof body.seenLastEditedAt === "string" ? body.seenLastEditedAt : null;
 };
 
 const readPartEdit = async (db: Database, key: CompetitionPartKey) => {
@@ -86,6 +95,43 @@ export const readCompetitionLastEditedAt = async (
     .orderBy(desc(competitionPartEdits.editedAt))
     .limit(1);
   return latest?.editedAt.toISOString() ?? null;
+};
+
+// Every part edited when the seen time is null. A time that is no date names no part.
+const readPartsEditedAfter = async (
+  db: Database,
+  competitionId: string,
+  seenLastEditedAt: string | null,
+): Promise<CompetitionPart[]> => {
+  const edits = await db
+    .select({ part: competitionPartEdits.part, editedAt: competitionPartEdits.editedAt })
+    .from(competitionPartEdits)
+    .where(eq(competitionPartEdits.competitionId, competitionId));
+  // Compared as milliseconds, the precision of the time the page was given.
+  const seenTime = seenLastEditedAt === null ? -Infinity : Date.parse(seenLastEditedAt);
+  const laterEdits = edits.filter((edit) => edit.editedAt.getTime() > seenTime);
+  return [...new Set(laterEdits.map((edit) => edit.part))];
+};
+
+/**
+ * Refuses a publish of content that changed after the caller's page loaded it, whoever saved it. An
+ * undefined time asks nothing. The caller holds the competition row, so the answer holds until its
+ * transaction ends.
+ *
+ * Throws CompetitionError 409 competition_changed_since_seen.
+ */
+export const assertNothingEditedSince = async (
+  tx: Database,
+  competitionId: string,
+  seenLastEditedAt: string | null | undefined,
+): Promise<void> => {
+  if (seenLastEditedAt === undefined) return;
+  const lastEditedAt = await readCompetitionLastEditedAt(tx, competitionId);
+  if (lastEditedAt === seenLastEditedAt) return;
+  const changedParts = await readPartsEditedAfter(tx, competitionId, seenLastEditedAt);
+  throw new CompetitionError("competition_changed_since_seen", 409, CHANGED_SINCE_SEEN_MESSAGE, {
+    changedParts,
+  });
 };
 
 // Undefined for an account that is deactivated or missing.
