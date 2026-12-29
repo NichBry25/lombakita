@@ -9,7 +9,10 @@ import { competitions, competitionContacts, institutions, users } from "@/server
 import type { WorkerReviewNotes } from "@/server/instagram-worker/instagram-review-notes";
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import { closeInstantOf, type RepostCabangInput } from "@/server/reposts/repost-category-fields";
-import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import {
+  loadRepostCategories,
+  removeRegistrationContacts,
+} from "@/server/reposts/repost-category-store";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import {
@@ -17,6 +20,7 @@ import {
   listGuidebookFilesOfRepost,
   removeEveryGuidebookFile,
 } from "@/server/reposts/repost-guidebook-store";
+import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import {
   findMissingPublishFields,
   type RepostInput,
@@ -140,7 +144,7 @@ export const createStaffRepostDraft = async (
           now,
           workerColumns,
         );
-        const { saved } = await writeRepostInput(tx, empty, input);
+        const { saved } = await writeRepostInput(tx, empty, input, { isStaffWrite: true });
         const draft =
           workerColumns === null ? saved : await writeWorkerMissingFields(tx, saved, now);
         await writeAuditRow({ tx, actor, repost: draft }, REPOST_AUDIT_EVENTS.created, {
@@ -195,6 +199,7 @@ export const updateRepost = async (
       context.tx,
       context.repost,
       input,
+      { isStaffWrite: true },
     );
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.updated, { metadata: auditMetadata });
     return { saved, removedGuidebookFiles };
@@ -214,7 +219,9 @@ export const publishStaffRepost = (
   now: Date = new Date(),
 ): Promise<RepostRow> =>
   runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
-    const published = await publishRepostDraft(context.tx, context.repost, now);
+    const published = await publishRepostDraft(context.tx, context.repost, now, {
+      isStaffWrite: true,
+    });
     await writeAuditRow(context, REPOST_AUDIT_EVENTS.published);
     return published;
   });
@@ -302,7 +309,10 @@ export const getTakedownActorName = async (
   return row.name ?? row.username;
 };
 
-/** Deletes a draft and its guidebook files. A published repost is taken down and never deleted. */
+/**
+ * Deletes a draft, its guidebook files, texts on how to register and person links. A published
+ * repost is taken down and never deleted.
+ */
 export const deleteStaffRepostDraft = async (
   actorUserId: string,
   competitionId: string,
@@ -325,6 +335,7 @@ export const deleteStaffRepostDraft = async (
         .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")));
       await tx.delete(competitionContacts).where(eq(competitionContacts.competitionId, repost.id));
       const removed = await removeEveryGuidebookFile(tx, [repost.id]);
+      await removeRegistrationContacts(tx, [repost.id]);
       await writeAuditRow(context, REPOST_AUDIT_EVENTS.draftDeleted);
       return removed;
     },
@@ -513,6 +524,7 @@ export const getStaffRepostDetail = async (
     contacts: await loadRepostContacts(db, competitionId),
     images: await listCompetitionImages(competitionId, db),
     guidebookFiles: await listGuidebookFilesOfRepost(db, competitionId),
+    guidebooks: await loadRepostGuidebooks(db, competitionId),
     workerReview:
       repost.repostOrigin === "instagram_worker" ? await loadWorkerReview(db, repost) : null,
   };

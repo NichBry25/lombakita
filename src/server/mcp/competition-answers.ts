@@ -28,7 +28,7 @@ export const toListingText = (text: string | null): ListingText | null =>
   text === null ? null : { listingText: text };
 
 export const REPOST_SIGN_IN_NOTE =
-  "A repost's own page shows people who sign in its description, registration link and " +
+  "A repost's own page shows people who sign in its description, how to register and " +
   "contacts, where it has them. After registration closes it shows no registration link. A " +
   "Lombakita account is free. The tool read_repost_details gives the description and " +
   "registration link once the person connects their Lombakita account. A repost may hold no " +

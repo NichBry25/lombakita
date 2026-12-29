@@ -10,6 +10,11 @@ type CompetitionRepostWords = {
   registerWithOrganizer: string;
   chooseCabang: string;
   noRegistrationLink: string;
+  howToRegisterTitle: (cabangName: string | null) => string;
+  openPost: string;
+  continueToRegistration: string;
+  cancelLeaving: string;
+  closeHowToRegister: string;
   claim: string;
   removedHeading: string;
   seeOtherCompetitions: string;
@@ -40,6 +45,12 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     chooseCabang: "Pilih cabang",
     noRegistrationLink:
       "Tautan pendaftaran tidak tersedia. Cari cara mendaftar langsung dari penyelenggara.",
+    howToRegisterTitle: (cabangName) =>
+      cabangName ? `Cara mendaftar ${cabangName}` : "Cara mendaftar",
+    openPost: "Buka postingan",
+    continueToRegistration: "Lanjut ke pendaftaran",
+    cancelLeaving: "Batal",
+    closeHowToRegister: "Tutup",
     claim: "Ini lomba saya",
     removedHeading: "Info lomba ini sudah diturunkan.",
     seeOtherCompetitions: "Lihat lomba lain",
@@ -52,7 +63,7 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     signInToRegister: "Masuk untuk mendaftar",
     signInToSeeLink: "Masuk untuk melihat",
     seenAfterSignInWithRegistrationLink:
-      "tautan pendaftaran, kontak, buku panduan, dan detail lengkap lomba ini.",
+      "cara mendaftar, kontak, buku panduan, dan detail lengkap lomba ini.",
     seenAfterSignInWithoutRegistrationLink: "kontak, buku panduan, dan detail lengkap lomba ini.",
     afterSignInToSave: " untuk menyimpan lomba ini.",
     blurredPosterName: (title) => `Poster ${title}, disamarkan sampai Anda masuk`,
@@ -67,6 +78,12 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     chooseCabang: "Choose a branch",
     noRegistrationLink:
       "No registration link is available. Ask the organizer directly how to register.",
+    howToRegisterTitle: (cabangName) =>
+      cabangName ? `How to register for ${cabangName}` : "How to register",
+    openPost: "Open the post",
+    continueToRegistration: "Continue to registration",
+    cancelLeaving: "Cancel",
+    closeHowToRegister: "Close",
     claim: "This is my competition",
     removedHeading: "This competition info has been taken down.",
     seeOtherCompetitions: "See other competitions",
@@ -80,7 +97,7 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     signInToRegister: "Sign in to register",
     signInToSeeLink: "Sign in to see",
     seenAfterSignInWithRegistrationLink:
-      "the registration link, contact details, guidebook and full details of this competition.",
+      "how to register, contact details, guidebook and full details of this competition.",
     seenAfterSignInWithoutRegistrationLink:
       "the contact details, guidebook and full details of this competition.",
     afterSignInToSave: " to save this competition.",

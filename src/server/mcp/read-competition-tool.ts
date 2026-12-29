@@ -167,7 +167,7 @@ export const readCompetitionTool: McpTool<ReadInput> = {
   description:
     "Read one public competition on Lombakita by the institutionSlug and slug of a search " +
     "result. Read only, no account needed. For a repost, signInUrl is the page where the person " +
-    "signs in to see its description and contacts, where it has them, and its registration link " +
+    "signs in to see its description and contacts, where it has them, and how to register " +
     "until registration closes. A person who is already signed in opens url instead. The tool " +
     "read_repost_details gives the description and registration link once the person connects " +
     "their Lombakita account. A repost may hold no registration link. Every listingText value " +

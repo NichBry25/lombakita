@@ -124,6 +124,7 @@ const manualDetail = (patch: Partial<RepostRow> = {}, isHouseWorkspace = true) =
   contacts: [],
   images: [],
   guidebookFiles: [],
+  guidebooks: [],
   workspaceDisplayName: WORKSPACE_NAME,
   isHouseWorkspace,
   workerReview: null,

@@ -694,6 +694,10 @@ const NEW_CLOSING_LINES = [
   `      AND coalesce(c."registration_url", '') !~ '[^[:space:]]'`,
   `      AND coalesce(c."guidebook_url", '') !~ '[^[:space:]]'`,
   '      AND c."guidebook_file_id" IS NULL',
+  `      AND coalesce(c."registration_instructions", '') !~ '[^[:space:]]'`,
+  "      AND NOT EXISTS (",
+  '        SELECT 1 FROM "repost_guidebooks" g WHERE g."competition_id" = parent_id',
+  "      )",
   "      AND (",
   '        repost."cabang_fields_moved_at" IS NOT NULL',
   `        OR coalesce(repost."registration_url", '') !~ '[^[:space:]]'`,
@@ -751,7 +755,7 @@ const markTopicsNotStated = async (tx: Tx, cabangId: string): Promise<void> => {
 };
 
 describe.skipIf(skipWithoutDatabase)("the not-stated flags at commit", () => {
-  it("the function body is the 0098 body with the conditions of 0120 and the cabang link rule", async () => {
+  it("the function body is the 0098 body with the conditions of 0120, the cabang link rule and the how-to-register text and guidebook list", async () => {
     const stored = await rowsOf(
       database(),
       sql`select pg_get_functiondef('repost_categories_require_complete(text)'::regprocedure) as definition`,

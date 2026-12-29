@@ -19,6 +19,10 @@ import {
   type RepostCabangInput,
 } from "@/server/reposts/repost-category-fields";
 import { invalidRepostValue, outdatedPageError } from "@/server/reposts/repost-error";
+import {
+  readRepostGuidebooks,
+  type RepostGuidebookInput,
+} from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 
 export type RepostRow = typeof competitions.$inferSelect;
@@ -45,6 +49,7 @@ export type RepostInput = {
   sourceTakenOn?: string | null;
   contacts?: RepostContactInput[];
   categories?: RepostCabangInput[];
+  guidebooks?: RepostGuidebookInput[];
 };
 
 type LombaField = keyof typeof REPOST_FIELD_LABELS;
@@ -124,6 +129,7 @@ const FIELD_READERS: { [K in keyof RepostInput]-?: FieldReader<K> } = {
   sourceTakenOn: (body) => readDate(body, "sourceTakenOn", refOf("sourceTakenOn")),
   contacts: readContacts,
   categories: (body) => readCategories(body.categories),
+  guidebooks: (body) => readRepostGuidebooks(body.guidebooks),
 };
 
 // A page opened before each cabang held its own values sends these keys. Dropping them in silence
@@ -151,6 +157,14 @@ const assertNoOldPageKeys = (body: Body): void => {
   if (sendsOldLombaKey || sendsOldCabangKey) throw outdatedPageError();
 };
 
+// The guidebooks of a repost stand in one list, so only an outdated page sends one on a cabang.
+const assertNoOldGuidebookOnCabang = (input: RepostInput): void => {
+  const sendsOldGuidebook = input.categories?.some(
+    (cabang) => cabang.guidebookUrl || cabang.guidebookFileId,
+  );
+  if (sendsOldGuidebook) throw outdatedPageError();
+};
+
 export const parseRepostInput = (value: unknown): RepostInput => {
   if (!isBody(value)) throw invalidRepostValue("body", "Isi permintaan harus berupa objek JSON.");
   assertNoOldPageKeys(value);
@@ -158,6 +172,7 @@ export const parseRepostInput = (value: unknown): RepostInput => {
   for (const field of Object.keys(FIELD_READERS) as (keyof RepostInput)[]) {
     if (field in value) input[field] = FIELD_READERS[field](value);
   }
+  assertNoOldGuidebookOnCabang(input as RepostInput);
   return input as RepostInput;
 };
 

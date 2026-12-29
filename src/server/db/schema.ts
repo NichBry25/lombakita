@@ -1826,6 +1826,48 @@ export const repostGuidebookFiles = pgTable(
   ],
 );
 
+// The guidebooks of one repost in display order, each a link or one of its files.
+export const repostGuidebooks = pgTable(
+  "repost_guidebooks",
+  {
+    id: text("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()::text`),
+    competitionId: text("competition_id")
+      .notNull()
+      .references(() => competitions.id, { onDelete: "cascade" }),
+    position: smallint("position").notNull(),
+    name: text("name").notNull(),
+    url: text("url"),
+    fileId: text("file_id"),
+  },
+  (table) => [
+    uniqueIndex("repost_guidebooks_competition_id_position_idx").on(
+      table.competitionId,
+      table.position,
+    ),
+    uniqueIndex("repost_guidebooks_file_id_unique_idx").on(table.fileId),
+    foreignKey({
+      columns: [table.competitionId, table.fileId],
+      foreignColumns: [repostGuidebookFiles.competitionId, repostGuidebookFiles.id],
+      name: "repost_guidebooks_file_fk",
+    }),
+    check("repost_guidebooks_position_chk", sql`${table.position} >= 0`),
+    check(
+      "repost_guidebooks_name_chk",
+      sql`${table.name} ~ '[^[:space:]]' AND char_length(${table.name}) <= 80`,
+    ),
+    check(
+      "repost_guidebooks_link_or_file_chk",
+      sql`(${table.url} IS NULL) <> (${table.fileId} IS NULL)`,
+    ),
+    check(
+      "repost_guidebooks_url_not_blank_chk",
+      sql`${table.url} IS NULL OR ${table.url} ~ '[^[:space:]]'`,
+    ),
+  ],
+);
+
 // One cabang lomba of a competition, 1 to 20 per competition, on a repost or a hosted competition.
 // A draft's cabang may hold any nullable column NULL. What a published repost needs from its cabang
 // is checked at commit by repost_categories_require_complete.
@@ -1889,6 +1931,7 @@ export const competitionCategories = pgTable(
     eventEndAt: timestamp("event_end_at", { mode: "date", withTimezone: true }),
     location: competitionLocationEnum("location"),
     locationCity: text("location_city"),
+    registrationInstructions: text("registration_instructions"),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
@@ -1990,6 +2033,10 @@ export const competitionCategories = pgTable(
     check(
       "competition_categories_city_chk",
       sql`${table.locationCity} IS NULL OR (${table.location} IS NOT NULL AND ${table.location} IN ('offline', 'hybrid'))`,
+    ),
+    check(
+      "competition_categories_registration_instructions_chk",
+      sql`${table.registrationInstructions} IS NULL OR (${table.registrationInstructions} ~ '[^[:space:]]' AND char_length(${table.registrationInstructions}) <= 1000)`,
     ),
   ],
 );

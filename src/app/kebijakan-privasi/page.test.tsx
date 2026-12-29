@@ -90,8 +90,8 @@ describe("PrivacyPage", () => {
     );
     expect(html).toContain(
       "Saat Anda memakai tombol Isian AI di formulir repost, keterangan, gambar poster, teks " +
-        "dari berkas buku panduan beserta nama cabangnya, dan teks halaman situs yang Anda " +
-        "tautkan dikirim ke Anthropic untuk dibaca. Lombakita tidak menyimpan keterangan dan " +
+        "dari berkas buku panduan beserta nama buku panduannya, dan teks halaman situs yang " +
+        "Anda tautkan dikirim ke Anthropic untuk dibaca. Lombakita tidak menyimpan keterangan dan " +
         "teks situs tersebut.</li>",
     );
   });
@@ -133,9 +133,12 @@ describe("PrivacyPage", () => {
         "saat Anda menghapus atau menggantinya lalu menyimpan, atau saat drafnya dihapus. Jika " +
         "Anda sendiri yang menurunkan info lomba itu, berkas langsung dihapus. Jika info lomba " +
         "itu diturunkan atas permintaan penyelenggara, berkas langsung disembunyikan dan " +
-        "dihapus paling lambat 31 hari kemudian. Jika tim Lombakita yang menurunkannya karena " +
-        "alasan lain, berkas disembunyikan tetapi tetap disimpan. Berkas yang diunggah tetapi " +
-        "tidak disimpan pada info lomba dihapus paling lambat 3 hari setelah diunggah.</li>",
+        "dihapus paling lambat 31 hari kemudian. Cara mendaftar dan tautan yang menuju orang, " +
+        "misalnya chat WhatsApp, ikut dihapus pada saat yang sama, juga saat Anda sendiri yang " +
+        "menurunkannya atau saat drafnya dihapus. Jika tim Lombakita yang menurunkannya karena " +
+        "alasan lain, berkas, cara mendaftar, dan tautan itu disembunyikan tetapi tetap " +
+        "disimpan. Berkas yang diunggah tetapi tidak disimpan pada info lomba dihapus paling " +
+        "lambat 3 hari setelah diunggah.</li>",
     );
   });
 

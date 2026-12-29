@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { holdsLinkOrPhoneNumber, withoutLinksAndPhoneNumbers } from "./repost-prize-text";
+import { readRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
+import {
+  holdsLinkOrPhoneNumber,
+  isRefusedGuidebookName,
+  withoutLinksAndPhoneNumbers,
+  withoutUnseenNameCharacters,
+} from "./repost-prize-text";
 
 const EN_DASH = "\u2013";
 const ZERO_WIDTH_SPACE = "\u200B";
@@ -165,5 +171,67 @@ describe("a prize text that holds none", () => {
     const text = "Hadiah\u2026 Rp\uFF15\u00BD juta";
 
     expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+});
+
+describe("a guidebook name", () => {
+  it.each([
+    "Kategori Kat.SD/MI",
+    "Juknis Kel.SMA/SMK",
+    "Juknis.pdf/Panduan",
+    "Juknis 2026/2027",
+    "Panduan S.Pd/M.Pd",
+    "",
+  ])("is allowed as %j, where a dot with a slash is no address", (name) => {
+    expect(isRefusedGuidebookName(name)).toBe(false);
+  });
+
+  it.each([
+    "kampus.ac.id",
+    "Unduh di kampus.ac.id/panduan",
+    "http://lomba",
+    "www.lomba",
+    "Panduan\tresmi",
+  ])("is refused as %j", (name) => {
+    expect(isRefusedGuidebookName(name)).toBe(true);
+  });
+
+  it("a guidebook name loses the characters nobody sees", () => {
+    const unseen = [
+      "\u00AD\u034F\u061C\u115F\u1160\u180E",
+      "\u200B\u200C\u200D\u200E\u200F\u202A\u202E",
+      "\u2060\u2061\u2062\u2063\u2064\u2066\u2069",
+      "\u2800\u3164\uFEFF\uFFA0",
+    ].join("");
+    const joinedEmoji = "Panduan \u{1F469}\u{1F3FD}\u200D\u{1F4BB} \u{1F3F3}\uFE0F\u200D\u{1F308}";
+
+    expect(withoutUnseenNameCharacters(`${unseen}Panduan${unseen} resmi${unseen}`)).toBe(
+      "Panduan resmi",
+    );
+    expect(withoutUnseenNameCharacters(unseen)).toBe("");
+    expect(withoutUnseenNameCharacters(joinedEmoji)).toBe(joinedEmoji);
+    expect(withoutUnseenNameCharacters("\u{1F4BB}\u200D A\u200D\u{1F4BB}")).toBe(
+      "\u{1F4BB} A\u{1F4BB}",
+    );
+    expect(isRefusedGuidebookName(`Panduan${ZERO_WIDTH_SPACE}resmi`)).toBe(false);
+    expect(isRefusedGuidebookName(`kampus${ZERO_WIDTH_SPACE}.ac.id`)).toBe(true);
+    const request = [{ name: unseen, url: "https://lomba.example/panduan" }];
+    expect(readRepostGuidebooks(request)[0]?.name).toBe("Buku panduan");
+    const hidden = [{ name: "Pan\u3164duan", url: "https://lomba.example/panduan" }];
+    expect(readRepostGuidebooks(hidden)[0]?.name).toBe("Panduan");
+  });
+
+  it("a guidebook name with a dot is no address", () => {
+    const names = ["Panduan Kat.AI", "Juknis Kat.Web", "Juknis ASP.NET", "Lihat kampus.ac.id"];
+    const addresses = [
+      "kampus.ac.id",
+      "Lihat kampus.ac.id/panduan",
+      "Lihat kampus.ac.id?hal=1",
+      "Lihat kampus.ac.id#panduan",
+      "Unduh https://kampus",
+    ];
+
+    expect(names.filter(isRefusedGuidebookName)).toEqual([]);
+    expect(addresses.filter(isRefusedGuidebookName)).toEqual(addresses);
   });
 });

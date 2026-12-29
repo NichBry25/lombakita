@@ -5,6 +5,7 @@ assertServerOnly("server/reposts/repost-unnamed-draft-purge");
 import { and, eq, inArray, isNull, lt } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { competitionContacts, competitions } from "@/server/db/schema";
+import { removeRegistrationContacts } from "@/server/reposts/repost-category-store";
 import {
   deleteGuidebookObjectsAfterCommit,
   removeEveryGuidebookFile,
@@ -15,9 +16,10 @@ export const UNNAMED_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Deletes the repost drafts that never got a Judul and were last changed more than a day before
- * `now`, as a poster's own delete does, their guidebook files included, and returns how many it
- * deleted. Such a draft is made only while a new form reads a poster before its Judul (DEC-0351);
- * its form deletes it on leaving, and this reaches the ones whose tab was closed.
+ * `now`, as a poster's own delete does, their guidebook files, texts on how to register and person
+ * links included, and returns how many it deleted. Such a draft is made only while a new form reads
+ * a poster before its Judul (DEC-0351); its form deletes it on leaving, and this reaches the ones
+ * whose tab was closed.
  */
 export const purgeAbandonedUnnamedRepostDrafts = async (
   db: Database,
@@ -43,6 +45,7 @@ export const purgeAbandonedUnnamedRepostDrafts = async (
       await tx.delete(competitionContacts).where(inArray(competitionContacts.competitionId, ids));
     }
     const removedFiles = await removeEveryGuidebookFile(tx, ids);
+    await removeRegistrationContacts(tx, ids);
     return { draftsDeleted: ids.length, removedFiles };
   });
   await deleteGuidebookObjectsAfterCommit(outcome.removedFiles);

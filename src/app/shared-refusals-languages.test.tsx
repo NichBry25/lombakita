@@ -157,6 +157,7 @@ const REPOST = {
   images: [],
   contacts: [],
   categories: [],
+  guidebooks: [],
 };
 
 const PROFILE = {

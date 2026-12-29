@@ -10,6 +10,7 @@ import { randomUUID } from "node:crypto";
 import { TransactionRollbackError, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
+import QRCode from "qrcode";
 import sharp from "sharp";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
@@ -26,7 +27,22 @@ const state = vi.hoisted(() => ({
   deleteObject: vi.fn(),
   refusesStoredObjects: false,
   failsPut: false,
+  failsQrReader: false,
+  // How far one read of a code moves the clock on.
+  msPerQrImage: 0,
+  clockOffsetMs: 0,
 }));
+
+// The real reader reads every code unless a case asks it to fail.
+vi.mock("zxing-wasm/reader", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("zxing-wasm/reader")>();
+  const readBarcodes: typeof actual.readBarcodes = async (...args) => {
+    state.clockOffsetMs += state.msPerQrImage;
+    if (state.failsQrReader) throw new Error("qr_down");
+    return actual.readBarcodes(...args);
+  };
+  return { ...actual, readBarcodes };
+});
 
 vi.mock("@/config/env.server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/config/env.server")>();
@@ -188,6 +204,9 @@ beforeEach(() => {
   });
   state.refusesStoredObjects = false;
   state.failsPut = false;
+  state.failsQrReader = false;
+  state.msPerQrImage = 0;
+  state.clockOffsetMs = 0;
   for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
   (serverEnv as { anthropicApiKey: string | undefined }).anthropicApiKey = FAKE_KEY;
 });
@@ -389,6 +408,13 @@ const contactNamesOf = async (tx: Database, competitionId: string): Promise<stri
   return rows.map((row) => row.name);
 };
 
+const guidebookEntriesOf = (tx: Database, competitionId: string) =>
+  tx
+    .select({ name: schema.repostGuidebooks.name, url: schema.repostGuidebooks.url })
+    .from(schema.repostGuidebooks)
+    .where(eq(schema.repostGuidebooks.competitionId, competitionId))
+    .orderBy(schema.repostGuidebooks.position);
+
 const operatorAuditRowsOf = (tx: Database, competitionId: string) =>
   tx
     .select()
@@ -542,6 +568,48 @@ const makeRemovedListing = async (
   await takedownRepostAsStaff(staffId, listing.id, "Diturunkan staf", tx, NOW);
   return listing.id;
 };
+
+// ── How to register ──────────────────────────────────────────────────────────────────────────
+
+// The stock answer whose one cabang prints no link and says how to register.
+const stageWays = (
+  suffix: string,
+  ways: string,
+  instructions = "",
+  readingChecks: string[] = [],
+): void => {
+  state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+  const cabang = cabangOf(suffix, {
+    registration_link: "",
+    registration_ways: ways,
+    registration_instructions: instructions,
+  });
+  const answer = answerOf(suffix, { cabang: [cabang], readingChecks });
+  state.create.mockResolvedValue(replyWithAnswer(answer));
+};
+
+// An image that is one QR code of the given text.
+const qrImageOf = async (text: string) => ({
+  bytes: new Uint8Array(await QRCode.toBuffer(text, { width: 400, margin: 4 })),
+  contentType: "image/png",
+});
+
+const runToDraft = async (tx: Database, post: InstagramMedia) => {
+  const result = await runPost(tx, post);
+  const draftId = recordedDraftIdOf(result);
+  const row = await competitionOf(tx, draftId);
+  const [cabang] = await categoryRowsOf(tx, draftId);
+  return { result, row, cabang };
+};
+
+const MISSING_LINK = ["categories.0.registrationUrl"];
+const QR_LINK_NOTE_TEXT = "Tautan dari kode QR, periksa dulu.";
+const QR_UNREAD_NOTE_TEXT = "Kode QR di postingan tidak terbaca. Periksa postingannya.";
+const NUMBER_LINK_NOTE_TEXT = "Tautan WhatsApp dibuat dari nomor di postingan, periksa dulu.";
+const NO_WAY_NOTE_TEXT = "Tidak ada cara mendaftar yang ditemukan. Periksa postingannya.";
+const SEVERAL_WAYS_NOTE_TEXT =
+  "Postingan menyebut lebih dari satu cara mendaftar. Periksa postingannya.";
+const PROFILE_LINK = "https://www.instagram.com/himpunanuji";
 
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
 
@@ -956,7 +1024,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
         competition_title: "A",
         registration_close: closeOn(1, 12, 2026),
         registration_link: linkOf(`a-${suffix}`),
-        guidebook_link: `https://lomba.example/panduan/a-${suffix}`,
         contacts: [{ name: "Panitia A", phone: "0811-1111-1111", role: "Ketua" }],
         location_type: "offline",
         city: "Bandung",
@@ -968,7 +1035,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const open = cabangOf(suffix, {
         competition_title: "B",
         registration_link: linkOf(`b-${suffix}`),
-        guidebook_link: `https://lomba.example/panduan/b-${suffix}`,
         contacts: [{ name: "Panitia B", phone: "0822-2222-2222", role: "Ketua" }],
         location_type: "offline",
         city: "Surabaya",
@@ -984,7 +1050,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       const row = await competitionOf(tx, draftId);
       expect(row.registrationUrl).toBe(linkOf(`b-${suffix}`));
-      expect(row.guidebookUrl).toBe(`https://lomba.example/panduan/b-${suffix}`);
       expect(row.location).toBe("offline");
       expect(row.locationCity).toBe("Surabaya");
       expect(row.registrationStartAt).toEqual(new Date("2026-11-02T00:00:00+07:00"));
@@ -1376,11 +1441,14 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
             lomba: {
               organizer_name: "Info Lomba",
               organizer_website: "https://linktr.ee/infolomba",
+              guidebooks: [
+                "Panduan | https://www.infolomba.id/panduan",
+                `Info Lomba | https://lomba.example/panduan/${suffix}`,
+              ],
             },
             cabang: [
               cabangOf(suffix, {
                 registration_link: "https://www.instagram.com/infolomba/",
-                guidebook_link: "https://www.infolomba.id/panduan",
                 contacts: [
                   { name: "Info Lomba", phone: "0812-3456-7890", role: "Admin" },
                   { name: "Panitia Uji", phone: "0812-3456-7891", role: "Ketua" },
@@ -1398,7 +1466,9 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(row.organizerWebsiteUrl).toBeNull();
       expect(row.organizerDisplayName).toBeNull();
       expect(await contactNamesOf(tx, draftId)).toEqual(["Panitia Uji"]);
-      expect(row.guidebookUrl).toBeNull();
+      expect(await guidebookEntriesOf(tx, draftId)).toEqual([
+        { name: "Buku panduan", url: `https://lomba.example/panduan/${suffix}` },
+      ]);
       expect(row.workerMissingFields).toEqual(["categories.0.registrationUrl"]);
     });
   });
@@ -1688,7 +1758,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const first = cabangOf(suffix, {
         competition_title: "A",
         registration_link: linkOf(`a-${suffix}`),
-        guidebook_link: `https://lomba.example/panduan/a-${suffix}`,
         registration_open: closeOn(1, 11, 2026),
         event_start: closeOn(10, 1, 2027),
         event_end: closeOn(11, 1, 2027),
@@ -1698,7 +1767,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const second = cabangOf(suffix, {
         competition_title: "B",
         registration_link: linkOf(`b-${suffix}`),
-        guidebook_link: `https://lomba.example/panduan/b-${suffix}`,
         registration_open: closeOn(2, 11, 2026),
         event_start: closeOn(15, 1, 2027),
         event_end: closeOn(16, 1, 2027),
@@ -1707,14 +1775,23 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
         city: "Bandung",
         prizes: [{ title: "Juara 2", text: "Piagam" }],
       });
-      const answer = answerOf(suffix, { cabang: [first, second] });
+      const lomba = {
+        guidebooks: [
+          `Panduan A | https://lomba.example/panduan/a-${suffix}`,
+          `Panduan B | https://lomba.example/panduan/b-${suffix}`,
+        ],
+      };
+      const answer = answerOf(suffix, { lomba, cabang: [first, second] });
       state.create.mockResolvedValue(replyWithAnswer(answer));
 
       const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
 
+      expect(await guidebookEntriesOf(tx, draftId)).toEqual([
+        { name: "Panduan A", url: `https://lomba.example/panduan/a-${suffix}` },
+        { name: "Panduan B", url: `https://lomba.example/panduan/b-${suffix}` },
+      ]);
       const firstValues = {
         registrationUrl: linkOf(`a-${suffix}`),
-        guidebookUrl: `https://lomba.example/panduan/a-${suffix}`,
         registrationStartAt: new Date("2026-11-01T00:00:00+07:00"),
         eventStartAt: new Date("2027-01-10T00:00:00+07:00"),
         eventEndAt: new Date("2027-01-11T23:59:00+07:00"),
@@ -1726,7 +1803,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(firstRow).toMatchObject({ ...firstValues, guidebookFileId: null });
       expect(secondRow).toMatchObject({
         registrationUrl: linkOf(`b-${suffix}`),
-        guidebookUrl: `https://lomba.example/panduan/b-${suffix}`,
+        guidebookUrl: null,
         guidebookFileId: null,
         registrationStartAt: new Date("2026-11-02T00:00:00+07:00"),
         eventStartAt: new Date("2027-01-15T00:00:00+07:00"),
@@ -2949,6 +3026,446 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(await readSourcePostLinkOfDraft(draftId)).toBeNull();
       await plantPermalink(null);
       expect(await readSourcePostLinkOfDraft(draftId)).toBeNull();
+    });
+  });
+
+  it("a comment on the post gives the address of the post as the link, and the draft is ready", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "this_post", "Komentar di postingan ini.");
+      const post = promoPostOf(suffix);
+
+      const { result, row, cabang } = await runToDraft(tx, post);
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+      expect(cabang?.registrationUrl).toBe(post.permalink);
+      expect(cabang?.registrationInstructions).toBe("Komentar di postingan ini.");
+      expect(row.workerMissingFields).toBeNull();
+      expect(notesOf(row).notes).toEqual([]);
+    });
+  });
+
+  it("conditions alone store no text and leave the draft incomplete, and staff see them in the notes", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "not_stated", "Follow @himpunanuji dan tag 3 teman.");
+
+      const { result, row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ outcome: "below_bar_draft" });
+      expect(cabang?.registrationInstructions).toBeNull();
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(row.workerMissingFields).toEqual(MISSING_LINK);
+      expect(notesOf(row).notes).toEqual([
+        "Cara mendaftar belum jelas. Kata AI: Follow @himpunanuji dan tag 3 teman.",
+      ]);
+    });
+  });
+
+  it("an email way stores the text and the draft is ready", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "email", "Kirim berkas ke panitia@himpunan.test.");
+
+      const { result, row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+      expect(cabang?.registrationInstructions).toBe("Kirim berkas ke panitia@himpunan.test.");
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(row.workerMissingFields).toBeNull();
+      expect(notesOf(row).notes).toEqual([]);
+    });
+  });
+
+  it("one QR code on the poster fills the link and leaves the note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code", "", ["qr_only | registration_link | |"]);
+      state.downloadImage.mockResolvedValue(await qrImageOf(linkOf(`qr-${suffix}`)));
+
+      const { result, row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+      expect(cabang?.registrationUrl).toBe(linkOf(`qr-${suffix}`));
+      expect(row.workerMissingFields).toBeNull();
+      expect(notesOf(row)).toEqual({ checks: [], notes: [QR_LINK_NOTE_TEXT] });
+    });
+  });
+
+  it("a QR code wins over a chat, and the next way gives the link when no code is found", async () => {
+    const [first, second] = [freshPart(), freshPart()];
+    await inRollback(async (tx) => {
+      stageWays(first, "qr_code;whatsapp 0812-3456-7890");
+      state.downloadImage.mockResolvedValue(await qrImageOf(linkOf(`qr-${first}`)));
+      const withCode = await runToDraft(tx, promoPostOf(first));
+      stageWays(second, "qr_code;whatsapp 0812-9999-0000");
+      const withoutCode = await runToDraft(tx, promoPostOf(second));
+
+      expect(withCode.cabang?.registrationUrl).toBe(linkOf(`qr-${first}`));
+      expect(notesOf(withCode.row).notes).toEqual([QR_LINK_NOTE_TEXT]);
+      expect(withoutCode.cabang?.registrationUrl).toBe("https://wa.me/6281299990000");
+      expect(notesOf(withoutCode.row).notes).toEqual([QR_UNREAD_NOTE_TEXT, NUMBER_LINK_NOTE_TEXT]);
+    });
+  });
+
+  it("a QR code nobody could read leaves a note", async () => {
+    const [filled, empty, promo, pair, disputed] = [
+      freshPart(),
+      freshPart(),
+      freshPart(),
+      freshPart(),
+      freshPart(),
+    ];
+    await inRollback(async (tx) => {
+      const runAnswer = (suffix: string, answer: ReturnType<typeof answerOf>) => {
+        state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+        state.create.mockResolvedValue(replyWithAnswer(answer));
+        return runToDraft(tx, promoPostOf(suffix));
+      };
+      const codeOnly = { registration_link: "", registration_ways: "qr_code" };
+
+      stageWays(filled, "qr_code;whatsapp 0812-3456-7890");
+      const withLowerWay = await runToDraft(tx, promoPostOf(filled));
+      stageWays(empty, "qr_code");
+      const withoutLink = await runToDraft(tx, promoPostOf(empty));
+      const besidePromoLink = await runAnswer(
+        promo,
+        answerOf(promo, {
+          cabang: [
+            cabangOf(promo, {
+              ...codeOnly,
+              registration_link: "https://linktr.ee/infolomba",
+            }),
+          ],
+          readingChecks: ["qr_only | registration_link | |"],
+        }),
+      );
+      const besidePrintedLink = await runAnswer(
+        pair,
+        answerOf(pair, {
+          cabang: [cabangOf(pair, codeOnly), cabangOf(pair, { competition_title: "Cabang Debat" })],
+        }),
+      );
+      const withDifferingSources = await runAnswer(
+        disputed,
+        answerOf(disputed, {
+          cabang: [cabangOf(disputed, codeOnly)],
+          readingChecks: [
+            "differ | registration_link | | poster: https://satu.example/a ; caption: https://dua.example/b",
+          ],
+        }),
+      );
+
+      expect(withLowerWay.cabang?.registrationUrl).toBe("https://wa.me/6281234567890");
+      expect(notesOf(withLowerWay.row).notes).toEqual([QR_UNREAD_NOTE_TEXT, NUMBER_LINK_NOTE_TEXT]);
+      expect(withoutLink.cabang?.registrationUrl).toBeNull();
+      expect(notesOf(withoutLink.row).notes).toEqual([QR_UNREAD_NOTE_TEXT]);
+      expect(besidePromoLink.cabang?.registrationUrl).toBeNull();
+      expect(notesOf(besidePromoLink.row)).toEqual({
+        checks: [expect.objectContaining({ field: "registration_link", reason: "qr_only" })],
+        notes: [QR_UNREAD_NOTE_TEXT],
+      });
+      expect(notesOf(besidePrintedLink.row).notes).toEqual([
+        `Cabang "Cabang Olimpiade": ${QR_UNREAD_NOTE_TEXT}`,
+      ]);
+      expect(notesOf(withDifferingSources.row).notes).toEqual([]);
+    });
+  });
+
+  it("a promo link beside a QR code leaves a note when the sources differ", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, {
+        registration_link: "https://linktr.ee/infolomba",
+        registration_ways: "qr_code",
+      });
+      // The poster's link is the one a draft takes, and here it is the promo link.
+      const readingChecks = [
+        "differ | registration_link | | poster: https://linktr.ee/infolomba ; caption: https://dua.example/b",
+      ];
+      state.downloadImage.mockResolvedValue(await qrImageOf(linkOf(`qr-${suffix}`)));
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(suffix, { cabang: [cabang], readingChecks })),
+      );
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.registrationUrl).toBeNull();
+      expect(notesOf(made.row).notes).toEqual([QR_UNREAD_NOTE_TEXT]);
+    });
+  });
+
+  it("another first way than the one of the answer leaves a note", async () => {
+    const [single, pair] = [freshPart(), freshPart()];
+    await inRollback(async (tx) => {
+      stageWays(single, "email;this_post", "Komentar di postingan ini.");
+      const post = promoPostOf(single);
+      const alone = await runToDraft(tx, post);
+      const reordered = cabangOf(pair, {
+        registration_link: "",
+        registration_ways: "whatsapp 0812-3456-7890;this_post",
+      });
+      const ordered = cabangOf(pair, {
+        competition_title: "Cabang Debat",
+        registration_link: "",
+        registration_ways: "this_post;whatsapp 0812-3456-7890",
+      });
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(pair, { cabang: [reordered, ordered] })),
+      );
+      const paired = await runToDraft(tx, promoPostOf(pair));
+
+      expect(alone.cabang?.registrationUrl).toBe(post.permalink);
+      expect(notesOf(alone.row).notes).toEqual([SEVERAL_WAYS_NOTE_TEXT]);
+      expect(notesOf(paired.row).notes).toEqual([
+        `Cabang "Cabang Olimpiade": ${SEVERAL_WAYS_NOTE_TEXT}`,
+      ]);
+    });
+  });
+
+  it("a lower way leaves the QR line for a person", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code;whatsapp 0812-3456-7890", "", ["qr_only | registration_link | |"]);
+
+      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(cabang?.registrationUrl).toBe("https://wa.me/6281234567890");
+      expect(notesOf(row).checks).toEqual([
+        expect.objectContaining({ field: "registration_link", reason: "qr_only" }),
+      ]);
+    });
+  });
+
+  it("stops reading codes when the time of the post is over, and notes what it found", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      const [first, second] = [linkOf(`satu-${suffix}`), linkOf(`dua-${suffix}`)];
+      stageSlides([await qrImageOf(first), await qrImageOf(second)]);
+      state.msPerQrImage = 20_000;
+      const realNow = performance.now.bind(performance);
+      const now = vi.spyOn(performance, "now");
+      now.mockImplementation(() => realNow() + state.clockOffsetMs);
+      const post = carouselOf(suffix, 2);
+
+      const { row, cabang } = await runToDraft(tx, post);
+      now.mockRestore();
+
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(notesOf(row).notes).toEqual([`Kode QR di gambar: ${first}`, QR_UNREAD_NOTE_TEXT]);
+      expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.qr-read-timed-out", {
+        postId: post.id,
+      });
+    });
+  });
+
+  it("reads the images of one post for codes once, also when the draft is tried a second time", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        registration_link: "",
+        registration_ways: "qr_code;this_post",
+        event_start: closeOn(5, 1, 2027),
+        event_end: closeOn(10, 1, 2027),
+      });
+      const readingChecks = ["differ | event_end | | poster: 2026-12-01 ; caption: 2027-01-10"];
+      const answer = answerOf(suffix, { cabang: [cabang], readingChecks });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+      state.failsQrReader = true;
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      const failedReads = loggerSpies.warn.mock.calls.filter(
+        ([event]) => event === "instagram.worker.qr-read-failed",
+      );
+      expect(made.row.eventEndAt).toBeNull();
+      expect(failedReads).toHaveLength(1);
+    });
+  });
+
+  it("stores a text that says to write to an account", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const instructions = "DM @himpunanuji untuk mendaftar.";
+      stageWays(suffix, "organiser_post", instructions);
+      // No organiser handle, so the way has nothing to open and only the text can tell it.
+      const cabang = cabangOf(suffix, {
+        registration_link: "",
+        registration_ways: "organiser_post",
+        registration_instructions: instructions,
+      });
+      const lomba = { organizer_instagram_handle: "" };
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(suffix, { lomba, cabang: [cabang] })),
+      );
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.registrationInstructions).toBe(instructions);
+      expect(notesOf(made.row).notes).toEqual([]);
+    });
+  });
+
+  it("takes a text that only says to send a work as no way to write to an account", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const instructions = "Follow @himpunanuji lalu kirim karyamu.";
+      const cabang = cabangOf(suffix, {
+        registration_link: "",
+        registration_ways: "organiser_post",
+        registration_instructions: instructions,
+      });
+      const lomba = { organizer_instagram_handle: "" };
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      state.create.mockResolvedValue(
+        replyWithAnswer(answerOf(suffix, { lomba, cabang: [cabang] })),
+      );
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.registrationInstructions).toBeNull();
+      expect(notesOf(made.row).notes).toEqual([
+        `Cara mendaftar belum jelas. Kata AI: ${instructions}`,
+      ]);
+    });
+  });
+
+  it("says that no way to register was found when no way is named", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "not_stated");
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(notesOf(row).notes).toEqual([NO_WAY_NOTE_TEXT]);
+    });
+  });
+
+  it("two different QR codes fill nothing and stand in the notes", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      const [first, second] = [linkOf(`satu-${suffix}`), linkOf(`dua-${suffix}`)];
+      stageSlides([await qrImageOf(first), await qrImageOf(second)]);
+
+      const { result, row, cabang } = await runToDraft(tx, carouselOf(suffix, 2));
+
+      expect(result).toMatchObject({ outcome: "below_bar_draft" });
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(notesOf(row).notes).toEqual([
+        `Kode QR di gambar: ${first}`,
+        `Kode QR di gambar: ${second}`,
+      ]);
+    });
+  });
+
+  it("a QR code that leads to a promo account is not filled and its address is not noted", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      state.downloadImage.mockResolvedValue(
+        await qrImageOf("https://www.instagram.com/infolomba/"),
+      );
+
+      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(notesOf(row).notes).toEqual([QR_UNREAD_NOTE_TEXT]);
+    });
+  });
+
+  it("a printed link of a promo account is taken out and the next way gives the link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        registration_link: "https://linktr.ee/infolomba",
+        registration_ways: "printed_link;this_post",
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+      const post = promoPostOf(suffix);
+
+      const made = await runToDraft(tx, post);
+
+      expect(made.result).toMatchObject({ outcome: "draft_created" });
+      expect(made.cabang?.registrationUrl).toBe(post.permalink);
+    });
+  });
+
+  it("a QR library that fails does not end the reading", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      state.downloadImage.mockResolvedValue(await qrImageOf(linkOf(`qr-${suffix}`)));
+      state.failsQrReader = true;
+      const post = promoPostOf(suffix);
+
+      const { result, cabang } = await runToDraft(tx, post);
+
+      expect(result).toMatchObject({ outcome: "below_bar_draft" });
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.qr-read-failed", {
+        postId: post.id,
+        error: "Error",
+      });
+    });
+  });
+
+  it("the same promo post held by a live listing ends as a duplicate", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "this_post", "Komentar di postingan ini.");
+      const post = promoPostOf(suffix);
+      const listingId = await publishManualRepostAtPostLink(tx, suffix, post.permalink!);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBe(listingId);
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  it("two drafts with the same organiser profile are both made", async () => {
+    const [first, second] = [freshPart(), freshPart()];
+    await inRollback(async (tx) => {
+      stageWays(first, "organiser_profile");
+      const earlier = await runToDraft(tx, promoPostOf(first));
+      // Published, so that the first listing holds its links.
+      await publishStaffRepost(await seedStaff(tx), earlier.row.id, tx, NOW);
+      stageWays(second, "organiser_profile");
+
+      const later = await runToDraft(tx, promoPostOf(second));
+
+      expect(earlier.result).toMatchObject({ outcome: "draft_created" });
+      expect(later.result).toMatchObject({ outcome: "draft_created" });
+      expect(earlier.cabang?.registrationUrl).toBe(PROFILE_LINK);
+      expect(later.cabang?.registrationUrl).toBe(PROFILE_LINK);
+    });
+  });
+
+  it("the poster defaults are refused and the second try still holds the link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        registration_link: "",
+        registration_ways: "this_post",
+        event_start: closeOn(5, 1, 2027),
+        event_end: closeOn(10, 1, 2027),
+      });
+      const readingChecks = ["differ | event_end | | poster: 2026-12-01 ; caption: 2027-01-10"];
+      const answer = answerOf(suffix, { cabang: [cabang], readingChecks });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+      const post = promoPostOf(suffix);
+
+      const made = await runToDraft(tx, post);
+
+      expect(made.result).toMatchObject({ outcome: "draft_created" });
+      expect(made.row.eventEndAt).toBeNull();
+      expect(made.cabang?.registrationUrl).toBe(post.permalink);
     });
   });
 });

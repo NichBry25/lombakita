@@ -3,10 +3,16 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/reposts/repost-cabang-corrections");
 
 import { asc, eq } from "drizzle-orm";
-import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
+import {
+  categoryFieldKey,
+  REPOST_GUIDEBOOK_FIELD_LABELS,
+  UNNAMED_GUIDEBOOK,
+} from "@/lib/reposts/repost-field-labels";
 import { competitionCategories } from "@/server/db/schema";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
 import {
+  holdsSignUpPath,
   readRepostCategory,
   type RepostCabangInput,
 } from "@/server/reposts/repost-category-fields";
@@ -18,6 +24,13 @@ import {
   RepostError,
 } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
+import {
+  assertGuidebookNameHoldsNoLink,
+  guidebookIdentityOf,
+  loadRepostGuidebooks,
+  readVisibleGuidebookName,
+  type RepostGuidebookInput,
+} from "@/server/reposts/repost-guidebook-list";
 import type { StoredGuidebookObject } from "@/server/reposts/repost-guidebook-store";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
 import { writeRepostInput } from "@/server/reposts/repost-write-steps";
@@ -25,23 +38,38 @@ import { writeRepostInput } from "@/server/reposts/repost-write-steps";
 /** What staff change on one cabang. A key that is absent leaves that value as it is. */
 export type CabangCorrection = {
   description?: unknown;
-  guidebookUrl?: unknown;
-  removeGuidebookFile?: true;
   prizes?: unknown;
+  registrationInstructions?: unknown;
   registrationUrl?: unknown;
 };
 
 /** The corrections of one decision, by the id of the cabang. */
 export type CabangCorrections = Record<string, CabangCorrection>;
 
+/** What staff change on one entry of the guidebook list, named by its link or its file. */
+export type GuidebookCorrection = {
+  url: string | null;
+  fileId: string | null;
+  change: { remove: true } | { remove: false; name: string };
+};
+
 // The values a correction types in, each read by the reader of the save.
-const TYPED_KEYS = ["description", "guidebookUrl", "prizes", "registrationUrl"] as const;
+const TYPED_KEYS = [
+  "description",
+  "prizes",
+  "registrationInstructions",
+  "registrationUrl",
+] as const;
 
-const CORRECTION_KEYS: readonly string[] = [...TYPED_KEYS, "removeGuidebookFile"];
+const CORRECTION_KEYS: readonly string[] = TYPED_KEYS;
 
-// The keys an older dialog sends beside categories. Refused, so its corrections are never dropped
-// in silence.
+// The keys an older dialog sends beside categories and inside one. Refused, so its corrections are
+// never dropped in silence.
 const KEYS_OUTSIDE_CATEGORIES = ["description", "categoryDescriptions", "registrationUrl"];
+const OUTDATED_CABANG_KEYS = ["guidebookUrl", "removeGuidebookFile"];
+
+const GUIDEBOOK_TARGET_KEYS = ["url", "fileId"];
+const GUIDEBOOK_CHANGE_KEYS = ["remove", "name"];
 
 const INVALID_CORRECTION_MESSAGE = "Koreksi tidak valid.";
 const UNKNOWN_CABANG_MESSAGE =
@@ -50,22 +78,18 @@ const UNKNOWN_CABANG_MESSAGE =
 const invalidCorrection = (message: string = INVALID_CORRECTION_MESSAGE): RepostError =>
   invalidRepostValue("categories", message);
 
-const readCabangCorrection = (raw: unknown, withRegistrationUrl: boolean): CabangCorrection => {
+const readCabangCorrection = (raw: unknown): CabangCorrection => {
   if (!isBody(raw)) throw invalidCorrection();
   const keys = Object.keys(raw);
-  if (!keys.every((key) => CORRECTION_KEYS.includes(key))) throw invalidCorrection();
-  if (keys.includes("registrationUrl") && !withRegistrationUrl) throw invalidCorrection();
-  if (keys.includes("removeGuidebookFile") && raw.removeGuidebookFile !== true) {
-    throw invalidCorrection();
+  if (keys.some((key) => OUTDATED_CABANG_KEYS.includes(key))) {
+    throw invalidCorrection(OUTDATED_PAGE_MESSAGE);
   }
+  if (!keys.every((key) => CORRECTION_KEYS.includes(key))) throw invalidCorrection();
   return raw as CabangCorrection;
 };
 
 /** Checks the shape of the categories of a decision. The values are read when they are stored. */
-export const parseCabangCorrections = (
-  body: Body,
-  options: { withRegistrationUrl: boolean },
-): CabangCorrections => {
+export const parseCabangCorrections = (body: Body): CabangCorrections => {
   if (KEYS_OUTSIDE_CATEGORIES.some((key) => key in body)) {
     throw invalidCorrection(OUTDATED_PAGE_MESSAGE);
   }
@@ -73,11 +97,72 @@ export const parseCabangCorrections = (
   if (categories === undefined) return {};
   if (!isBody(categories)) throw invalidCorrection();
   return Object.fromEntries(
-    Object.entries(categories).map(([categoryId, raw]) => [
-      categoryId,
-      readCabangCorrection(raw, options.withRegistrationUrl),
-    ]),
+    Object.entries(categories).map(([categoryId, raw]) => [categoryId, readCabangCorrection(raw)]),
   );
+};
+
+const invalidGuidebookCorrection = (): RepostError =>
+  invalidRepostValue("guidebooks", INVALID_CORRECTION_MESSAGE);
+
+const readGuidebookName = (raw: Body): string => {
+  const ref = { key: "guidebooks", label: REPOST_GUIDEBOOK_FIELD_LABELS.name };
+  const name = readVisibleGuidebookName(raw, ref);
+  if (name !== null) assertGuidebookNameHoldsNoLink(name, ref.key);
+  return name ?? UNNAMED_GUIDEBOOK;
+};
+
+const holdsOneOf = (keys: readonly string[], choices: readonly string[]): boolean =>
+  keys.filter((key) => choices.includes(key)).length === 1;
+
+const readGuidebookCorrection = (raw: unknown): GuidebookCorrection => {
+  if (!isBody(raw)) throw invalidGuidebookCorrection();
+  const keys = Object.keys(raw);
+  const hasShape =
+    keys.length === 2 &&
+    holdsOneOf(keys, GUIDEBOOK_TARGET_KEYS) &&
+    holdsOneOf(keys, GUIDEBOOK_CHANGE_KEYS);
+  if (!hasShape) throw invalidGuidebookCorrection();
+  const target = "url" in raw ? raw.url : raw.fileId;
+  if (typeof target !== "string" || target === "") throw invalidGuidebookCorrection();
+  if ("remove" in raw && raw.remove !== true) throw invalidGuidebookCorrection();
+
+  const url = "url" in raw ? target : null;
+  const fileId = "fileId" in raw ? target : null;
+  if ("remove" in raw) return { url, fileId, change: { remove: true } };
+  return { url, fileId, change: { remove: false, name: readGuidebookName(raw) } };
+};
+
+/** The guidebook corrections of a decision, none when it sends no list. */
+export const parseGuidebookCorrections = (body: Body): GuidebookCorrection[] => {
+  const { guidebooks } = body;
+  if (guidebooks === undefined) return [];
+  if (!Array.isArray(guidebooks)) throw invalidGuidebookCorrection();
+  return guidebooks.map(readGuidebookCorrection);
+};
+
+const unknownGuidebookError = (): RepostError =>
+  invalidRepostValue("guidebooks", REPOST_VALUE_WORDS.id.fixed.guidebook_entry_not_found, {
+    reason: "guidebook_entry_not_found",
+  });
+
+// An entry no correction names stays as it is.
+const correctedGuidebooks = (
+  stored: readonly RepostGuidebookInput[],
+  corrections: readonly GuidebookCorrection[],
+): RepostGuidebookInput[] => {
+  const storedIdentities = new Set(stored.map(guidebookIdentityOf));
+  const changeByIdentity = new Map(
+    corrections.map((correction) => {
+      const identity = guidebookIdentityOf(correction);
+      if (!storedIdentities.has(identity)) throw unknownGuidebookError();
+      return [identity, correction.change];
+    }),
+  );
+  return stored.flatMap((entry) => {
+    const change = changeByIdentity.get(guidebookIdentityOf(entry));
+    if (change === undefined) return [entry];
+    return change.remove ? [] : [{ ...entry, name: change.name }];
+  });
 };
 
 const listCategoryIds = async (tx: TransactionClient, competitionId: string): Promise<string[]> => {
@@ -110,36 +195,48 @@ const correctedCabang = (
   const typed = Object.fromEntries(typedKeys.map((key) => [key, correction[key]]));
   const read = readRepostCategory(typed, position);
   const changed = Object.fromEntries(typedKeys.map((key) => [key, read[key]]));
-  const fileRemoval = correction.removeGuidebookFile ? { guidebookFileId: null } : {};
-  return { ...current, ...changed, ...fileRemoval };
+  return { ...current, ...changed };
 };
 
-const lacksSignUpSource = (cabang: RepostCabangInput): boolean =>
-  !cabang.registrationUrl && !cabang.guidebookUrl && !cabang.guidebookFileId;
-
-const assertEveryCabangKeepsASource = (cabang: readonly RepostCabangInput[]): void => {
-  const position = cabang.findIndex(lacksSignUpSource);
+// A cabang that had no sign-up link and no text before the correction is left as it is, unless the
+// correction takes out the last guidebook: the database then has nothing to accept it by. Both lists
+// name the same cabang at the same position.
+const assertEveryCabangKeepsASource = (
+  before: readonly RepostCabangInput[],
+  after: readonly RepostCabangInput[],
+  { takesOutLastGuidebook }: { takesOutLastGuidebook: boolean },
+): void => {
+  const position = after.findIndex((cabang, index) => {
+    if (holdsSignUpPath(cabang)) return false;
+    return takesOutLastGuidebook || holdsSignUpPath(before[index] ?? {});
+  });
   if (position === -1) return;
-  const title = cabang[position]?.title.trim() ?? "";
+  const title = after[position]?.title.trim() ?? "";
   const name = title === "" ? `Cabang ${position + 1}` : `Cabang "${title}"`;
   throw new RepostError(
     "repost_cabang_link_required",
     409,
-    `${name} tidak punya tautan pendaftaran atau buku panduan lagi. Isi tautan buku panduan, atau turunkan repost ini.`,
-    { fields: [categoryFieldKey(position, "guidebookUrl")] },
+    `${name} tidak punya tautan pendaftaran atau cara mendaftar lagi. Isi cara mendaftar, atau turunkan repost ini.`,
+    { fields: [categoryFieldKey(position, "registrationInstructions")] },
   );
 };
 
 /**
- * Writes the corrections of a staff decision over what each cabang of the repost holds. The values
- * stand on the cabang afterwards, also with no corrections. The caller holds the row lock, passes
- * the current repost row and deletes the returned objects once it has committed.
+ * Writes the corrections of a staff decision over what each cabang of the repost and its guidebook
+ * list hold. The values stand on the cabang and the guidebooks in the list afterwards, also with no
+ * corrections. The caller holds the row lock, passes the current repost row and deletes the
+ * returned objects once it has committed.
  */
 export const storeCabangCorrections = async (
   tx: TransactionClient,
   repost: RepostRow,
   corrections: CabangCorrections,
-): Promise<{ cabangFields: string[]; removedGuidebookFiles: StoredGuidebookObject[] }> => {
+  guidebookCorrections: readonly GuidebookCorrection[],
+): Promise<{
+  cabangFields: string[];
+  isGuidebookListChanged: boolean;
+  removedGuidebookFiles: StoredGuidebookObject[];
+}> => {
   const { categoryIds, cabang: current } = await loadViewedRepostCabang(tx, repost);
   const correctionByPosition = new Map(
     Object.entries(corrections).map(([categoryId, correction]) => {
@@ -152,10 +249,26 @@ export const storeCabangCorrections = async (
     const correction = correctionByPosition.get(position);
     return correction ? correctedCabang(cabang, correction, position) : cabang;
   });
-  if (repost.takenDownAt === null) assertEveryCabangKeepsASource(merged);
+  const storedGuidebooks = await loadRepostGuidebooks(tx, repost.id);
+  const guidebooks = correctedGuidebooks(storedGuidebooks, guidebookCorrections);
+  if (repost.takenDownAt === null) {
+    const takesOutLastGuidebook = storedGuidebooks.length > 0 && guidebooks.length === 0;
+    assertEveryCabangKeepsASource(current, merged, { takesOutLastGuidebook });
+  }
 
   // One write for every cabang, because a save gives each cabang a new id.
-  const saved = await writeRepostInput(tx, repost, { categories: merged });
+  const saved = await writeRepostInput(
+    tx,
+    repost,
+    { categories: merged, guidebooks },
+    { signUpPathRule: "do_not_ask", isStaffWrite: true },
+  );
   const cabangFields = (saved.auditMetadata.cabangFields as string[] | undefined) ?? [];
-  return { cabangFields, removedGuidebookFiles: saved.removedGuidebookFiles };
+  const writtenFields = saved.auditMetadata.fields as string[];
+  const isGuidebookListChanged = writtenFields.includes("guidebooks");
+  return {
+    cabangFields,
+    isGuidebookListChanged,
+    removedGuidebookFiles: saved.removedGuidebookFiles,
+  };
 };

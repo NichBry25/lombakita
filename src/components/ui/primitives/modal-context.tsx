@@ -21,6 +21,16 @@ type MainModalAction = {
   // "danger" fills the main button in the error colour, for an action that deletes or ends something.
   tone?: ButtonTone;
   onClick?: () => ModalTaskResult | Promise<ModalTaskResult>;
+  href?: never;
+};
+
+// A main action that leaves the site: a link that opens a new tab and closes the pop-up.
+type LinkModalAction = {
+  label: string;
+  variant: "primary";
+  href: string;
+  tone?: never;
+  onClick?: never;
 };
 
 type SafeModalAction = {
@@ -29,7 +39,7 @@ type SafeModalAction = {
   onClick?: () => void;
 };
 
-export type ModalAction = MainModalAction | SafeModalAction;
+export type ModalAction = MainModalAction | LinkModalAction | SafeModalAction;
 
 // The main button of a form pop-up submits the form, so it cannot carry a click handler too.
 type FormSubmitModalAction = {

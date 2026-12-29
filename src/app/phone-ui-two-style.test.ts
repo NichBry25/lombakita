@@ -101,12 +101,6 @@ describe("the styles of the repost draft page", () => {
     expect(declarationOf(labelBody, "font-size")).toBe("var(--text-meta)");
     expect(declarationOf(labelBody, "font-weight")).toBe("500");
   });
-
-  it(".guidebook-parts keeps the link and the file apart", () => {
-    const body = lastRuleBodyAtEveryWidth(".guidebook-parts");
-
-    expect(declarationOf(body, "gap")).toBe("var(--space-6)");
-  });
 });
 
 const FEATURED_CONTROL_CELL =

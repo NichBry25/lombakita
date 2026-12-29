@@ -45,18 +45,44 @@ const PRIZE_ROW = {
   required: ["title", "text"],
 };
 
+/** The guidebook format of a hosted lomba: one link in each cabang. */
+export const GUIDEBOOK_LINK_IN_EACH_CABANG = {
+  inCabang: { guidebook_link: TEXT },
+  inAnswer: {},
+};
+
+const GUIDEBOOK_LINES = {
+  type: "array",
+  description:
+    "One line per guidebook of the post, in the form name | link, or name | file N for a " +
+    "guidebook section of the request, with N its number. name is what the post calls it, or empty.",
+  items: TEXT,
+};
+
+// The format of a repost: how each cabang registers, and one guidebook list for the whole post.
+const REGISTRATION_AND_ONE_GUIDEBOOK_LIST = {
+  inCabang: { registration_ways: TEXT, registration_instructions: TEXT },
+  inAnswer: { guidebooks: GUIDEBOOK_LINES },
+};
+
 /**
- * The answer schema of a reading. The given properties stand in each cabang between fee_basis and
- * topics, and every property of the answer and of a cabang is required.
+ * The answer schema of a reading. The inCabang properties stand in each cabang after
+ * registration_link, the given properties between fee_basis and topics, and the inAnswer
+ * properties before reading_checks. Every property of the answer and of a cabang is required.
  */
-export const readingSchemaWith = <GivenProperties extends Record<string, object>>(
+export const readingSchemaWith = <
+  GivenProperties extends Record<string, object>,
+  CabangLinkProperties extends Record<string, object>,
+  AnswerLinkProperties extends Record<string, object>,
+>(
   givenProperties: GivenProperties,
   checksDescription: string,
+  linkFormat: { inCabang: CabangLinkProperties; inAnswer: AnswerLinkProperties },
 ) => {
   const cabangProperties = {
     competition_title: TEXT,
     registration_link: TEXT,
-    guidebook_link: TEXT,
+    ...linkFormat.inCabang,
     contacts: { type: "array", items: CONTACT },
     location_type: { type: "string", enum: [...COMPETITION_LOCATION_VALUES, ""] },
     city: TEXT,
@@ -92,6 +118,7 @@ export const readingSchemaWith = <GivenProperties extends Record<string, object>
     organizer_website: TEXT,
     cabang: { type: "array", items: cabang },
     awarding_date: DATE_REFERENCE,
+    ...linkFormat.inAnswer,
     reading_checks: { type: "array", description: checksDescription, items: TEXT },
   };
   return {
@@ -126,13 +153,10 @@ export const READING_CHECKS_DESCRIPTION =
 
 const PRIZE_ROWS = { type: "array", items: PRIZE_ROW };
 
-export const READING_SCHEMA = readingSchemaWith({ prizes: PRIZE_ROWS }, READING_CHECKS_DESCRIPTION);
-
-// The schema of a request that holds the guidebook of at least one cabang. guidebook_number is 0 for
-// a cabang that no guidebook of the request belongs to.
-export const GUIDEBOOK_READING_SCHEMA = readingSchemaWith(
-  { prizes: PRIZE_ROWS, guidebook_number: INTEGER_OR_ZERO },
+export const READING_SCHEMA = readingSchemaWith(
+  { prizes: PRIZE_ROWS },
   READING_CHECKS_DESCRIPTION,
+  REGISTRATION_AND_ONE_GUIDEBOOK_LIST,
 );
 
 export const READING_INSTRUCTION =
@@ -156,9 +180,35 @@ export const READING_INSTRUCTION =
   "Copy every phone number digit by digit, with the name or label printed next to it, and give a " +
   "role only when one is printed apart from the name. " +
   "A phone number printed for registration, for example next to Daftar disini, is a contact " +
-  "whose role is that printed label. " +
-  "Copy every link the post prints into registration_link or guidebook_link by the words printed " +
+  "whose role is that printed label. It is also the way whatsapp. " +
+  "Copy every link the post prints into registration_link or guidebooks by the words printed " +
   "next to it, exactly as printed, also a short link or a link without http. " +
+  "Write in registration_link only what a source prints for registering. Never write there an " +
+  "address you build yourself. " +
+  "In registration_ways give every way the sources give to register for this cabang, separated " +
+  "by a semicolon, the first of this order first: printed_link (a source prints the link of the " +
+  "registration), qr_code (only a QR code leads to it), this_post (people register by a comment, " +
+  "a repost, a share or another action on this very post), organiser_post (the same on another " +
+  "post), organiser_profile (through the link in the bio of the organiser, or by a direct " +
+  "message to it), whatsapp <number as printed>, guidebook (the post says that the guidebook " +
+  "explains it), email, other (a way the text explains to the end that has nothing to open, such " +
+  "as at a school or by phone), not_stated. " +
+  "A follow, a like, a tag, a mention, a share to a story and a Twibbon are conditions and no " +
+  'way, when a way of the list stands beside them. For example, "Follow, tag 3 teman, lalu isi ' +
+  'form" has the way printed_link, and the follow and the tag stand in ' +
+  "registration_instructions. They are this_post only when the post says that doing them is the " +
+  "registration. " +
+  "A number or an account is a way only when the post says to register there. A number for " +
+  'questions, such as "CP: 0812...", is a contact and never a way. ' +
+  "In registration_instructions write what a person must do before and while registering, in " +
+  "your own plain sentences, in the language of the post, in the order to do it: the conditions " +
+  "first, then every other way than the first one with all it needs, such as the address of the " +
+  "email and its subject. It may hold an email address, a phone number, an account name and a " +
+  "link that the post states as part of registering. Leave it empty when the first way is a link " +
+  "and the post states no condition. Never write there the price, a date or what the lomba is. " +
+  "Keep it under 1000 characters, with no emoji and no list marks. " +
+  "In guidebooks give every guidebook link the post prints, once for the whole post, with the " +
+  "name the post gives it, and one line for every guidebook section. " +
   "Give each cabang the audience the post states in its own words, for example SMA/SMK, " +
   "mahasiswa or umum, also when the post states it once for the whole competition. " +
   "Give team_min and team_max when the post prints a team size, and 0 for each one it does not " +
@@ -166,9 +216,9 @@ export const READING_INSTRUCTION =
   "Give event_start only when the post states the date the event itself starts, never the date " +
   "registration opens. " +
   "Give each cabang's submission deadline and result date when the source states them. " +
-  "Give each cabang its own registration_link, guidebook_link, location_type, city and dates, " +
-  "also when the post states one of them once for the whole competition: then write the same " +
-  "value in every cabang it holds for. " +
+  "Give each cabang its own registration_link, registration_ways, registration_instructions, " +
+  "location_type, city and dates, also when the post states one of them once for the whole " +
+  "competition: then write the same value in every cabang it holds for. " +
   "Give awarding_date only when the post states the date of an awards ceremony or of an " +
   "exhibition of the winners, apart from the result announcement, and give the first day of a " +
   "range; when the post gives one date for both, give it as result_date and leave awarding_date " +
@@ -185,8 +235,9 @@ export const READING_INSTRUCTION =
   "none. " +
   "Write description in your own plain sentences, in the language of the post: first what the " +
   "lomba is, then the useful information of the post that no other field of this answer holds, " +
-  "such as the conditions for an entry, how an entry is sent, and what winners or every " +
-  "participant receive when no field holds it. Never repeat in description a value that another " +
+  "such as what the work must be, how the work is submitted, and what winners or every " +
+  "participant receive when no field holds it. How to register stands in " +
+  "registration_instructions and not in description. Never repeat in description a value that another " +
   "field of this answer holds, never copy a sentence of the caption, use no emoji and no list " +
   "marks, and keep description under 2000 characters, the most useful first. Quote a theme only " +
   "when the post labels it as the theme. Leave description empty when the post states neither. " +
@@ -196,16 +247,12 @@ export const READING_INSTRUCTION =
   "In reading_checks also list every link the post shows only as a QR code and a poster image " +
   "that is visibly cut off.";
 
-// Follows the instruction of a request that holds the guidebook of at least one cabang.
+// Follows the instruction of a request that holds at least one guidebook.
 export const GUIDEBOOK_SECTIONS_INSTRUCTION =
-  "Each guidebook section names the cabang whose form field holds it. Give the values of a " +
-  "section to that cabang. When a section states a value for another cabang by its name, or for " +
-  "the whole competition, give it there too. When two sources disagree on a cabang, its own " +
+  "Each guidebook section carries the name of that guidebook in the form, which may be the name " +
+  "of a cabang. Give each value of a section to the cabang the text names, and to every cabang " +
+  "when it speaks for the whole competition. When two sources disagree on a cabang, its own " +
   "guidebook wins over the guidebook of another cabang, the caption and the images. Never copy a " +
-  "date, a prize, a fee or a link of one cabang to another one that the section does not name. " +
-  "Keep one cabang for each guidebook section, and use the name in the form as its title when " +
-  "the source prints no other label for it. Give guidebook_number as the number of the guidebook " +
-  "section whose cabang this is, each number in one cabang only, and 0 for a cabang without a " +
-  "guidebook section. A section that says the file could not be read still names its cabang: give " +
-  "that cabang what the other sources state for it. A guidebook section is an attached document, " +
-  "so in reading_checks its source is document.";
+  "value of one cabang to another one. A section that says the file could not be read is no " +
+  "source and no reason for a cabang. A guidebook section is an attached document, so in " +
+  "reading_checks its source is document.";

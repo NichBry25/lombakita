@@ -15,6 +15,7 @@ const cabangWithEveryOwnKey = (cabang: RepostCabangInput): RepostCabangInput => 
   return {
     ...cabang,
     registrationUrl: cabang.registrationUrl ?? null,
+    registrationInstructions: cabang.registrationInstructions ?? null,
     guidebookUrl: cabang.guidebookUrl ?? null,
     guidebookFileId: cabang.guidebookFileId ?? null,
     registrationStartDate: cabang.registrationStartDate ?? null,
@@ -47,6 +48,7 @@ const cabangWithValuesOfRow = (repost: RepostRow, cabang: RepostCabangInput): Re
     ...cabang,
     description: takesRowDescription ? repost.description : cabang.description,
     registrationUrl: repost.registrationUrl,
+    registrationInstructions: null,
     guidebookUrl: repost.guidebookUrl,
     guidebookFileId: null,
     registrationStartDate: wibStampOrNull(repost.registrationStartAt),

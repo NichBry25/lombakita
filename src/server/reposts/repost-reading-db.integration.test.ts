@@ -188,7 +188,6 @@ import {
 } from "@/server/auth/rate-limit-constants";
 import { readingDocumentKeyPrefix } from "@/server/reposts/repost-reading-document";
 import {
-  GUIDEBOOK_READING_SCHEMA,
   READING_CHECKS_DESCRIPTION,
   READING_INSTRUCTION,
   READING_SCHEMA,
@@ -1910,17 +1909,18 @@ describeDb("the checks of a reading (real database)", () => {
   it("completes a printed link that has no http", async () => {
     await inRollback(async (tx) => {
       const { competitionId, body } = await draftToRead(tx);
-      const cabang = [
-        { registration_link: "bit.ly/daftar-contoh", guidebook_link: "www.lomba.example/panduan" },
-      ];
-      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+      const cabang = [{ registration_link: "bit.ly/daftar-contoh" }];
+      const lomba = { guidebooks: ["Panduan | www.lomba.example/panduan"] };
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang, lomba })));
 
       const answer = await readManual(competitionId, body);
 
       expect(answer.status).toBe(200);
       const [category] = answer.body.proposal.categories;
       expect(category.registrationUrl).toBe("https://bit.ly/daftar-contoh");
-      expect(category.guidebookUrl).toBe("https://www.lomba.example/panduan");
+      expect(answer.body.proposal.guidebooks).toEqual([
+        { name: "Panduan", url: "https://www.lomba.example/panduan", fileId: null },
+      ]);
     });
   });
 
@@ -1990,7 +1990,6 @@ describeDb("the checks of a reading (real database)", () => {
         {
           competition_title: "Lomba Poster",
           registration_link: "https://lomba.example/daftar",
-          guidebook_link: "https://lomba.example/panduan",
           registration_open: { day: 1, month: 12, year: 2026 },
           event_start: { day: 8, month: 1, year: 2027 },
           event_end: { day: 9, month: 1, year: 2027 },
@@ -2007,7 +2006,6 @@ describeDb("the checks of a reading (real database)", () => {
       const { proposal } = answer.body;
       expect(proposal.categories[0]).toMatchObject({
         registrationUrl: null,
-        guidebookUrl: null,
         registrationStartDate: "2026-12-05",
         eventStartDate: "2027-01-10",
         eventEndDate: "2027-01-12",
@@ -2018,7 +2016,6 @@ describeDb("the checks of a reading (real database)", () => {
       });
       expect(proposal.categories[1]).toMatchObject({
         registrationUrl: "https://lomba.example/daftar",
-        guidebookUrl: "https://lomba.example/panduan",
         registrationStartDate: "2026-12-01",
         eventStartDate: "2027-01-08",
         eventEndDate: "2027-01-09",
@@ -2299,14 +2296,13 @@ const saveGuidebookWithText = async (
   return { fileId, r2Key: row.r2Key };
 };
 
-const guidebookFilesBody = (...files: Array<[fileId: string, cabangTitle: string]>) => ({
-  guidebookFiles: files.map(([fileId, cabangTitle]) => ({ fileId, cabangTitle })),
+const guidebookFilesBody = (...files: Array<[fileId: string, name: string]>) => ({
+  guidebookFiles: files.map(([fileId, name]) => ({ fileId, name })),
 });
 
 // The text between the markers of each guidebook section of a sent request.
 const sentGuidebookSectionsOf = (callIndex: number): string[] => {
-  const pattern =
-    /\[GUIDEBOOK OF ONE CABANG START ([0-9a-f]{8})\]\n([\s\S]*?)\n\[GUIDEBOOK OF ONE CABANG END \1\]/g;
+  const pattern = /\[GUIDEBOOK START ([0-9a-f]{8})\]\n([\s\S]*?)\n\[GUIDEBOOK END \1\]/g;
   return [...sentTextOf(callIndex).matchAll(pattern)].map((match) => match[2] ?? "");
 };
 
@@ -2315,14 +2311,115 @@ const ESSAY_TEXT = "Buku panduan lomba esai dengan batas pengumpulan naskah bula
 const SCANNED_TEXT = "";
 const UNREAD_TEXT = "(This file could not be read.)";
 
-const sectionTextOf = (number: number, cabangName: string, text: string): string =>
-  `Guidebook number: ${number}\nCabang in the form: ${cabangName}\n\n${text}`;
+const sectionTextOf = (number: number, name: string, text: string): string =>
+  `Guidebook number: ${number}\nName in the form: ${name}\n\n${text}`;
 
-// The guidebook file the proposal names for each of its cabang, in the order of the cabang.
-const namedFileIdsOf = (answer: Reply): Array<string | null> =>
-  (answer.body.proposal.categories as Array<{ guidebookFileId: string | null }>).map(
-    (category) => category.guidebookFileId,
-  );
+const SOURCE_POST = "https://www.instagram.com/p/contoh/";
+const PRINTED_LINK = "https://lomba.example/daftar";
+const CONDITIONS = "Follow akun penyelenggara, lalu tag 3 teman.";
+
+// One cabang registered for in the given ways, with no printed link unless the overrides give one.
+const answerRegisteredBy = (
+  registration_ways: string,
+  overrides: Record<string, unknown> = {},
+  readingChecks: string[] = [],
+) => {
+  const cabang = {
+    registration_link: "",
+    registration_ways,
+    registration_instructions: CONDITIONS,
+    ...overrides,
+  };
+  return replyWithAnswer(answerWith({ cabang: [cabang], readingChecks }));
+};
+
+describeDb("how a read cabang is registered for (real database)", () => {
+  it("a comment on this post gives the address of the source post", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await draftToRead(tx);
+      const checks = ["qr_only | registration_link | |"];
+      state.create.mockResolvedValue(answerRegisteredBy("this_post", {}, checks));
+      const body = { caption: CAPTION, sourcePostUrl: SOURCE_POST };
+
+      const answer = await readManual(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      const [category] = answer.body.proposal.categories;
+      expect(category.registrationUrl).toBe(SOURCE_POST);
+      expect(category.registrationInstructions).toBe(CONDITIONS);
+      expect(answer.body.sourcePostNeeded).toBe(false);
+      // A link of a lower way leaves the line on the QR code.
+      expect(answer.body.checks).toEqual([
+        expect.objectContaining({ field: "registration_link", reason: "qr_only" }),
+      ]);
+      expect(JSON.stringify(sentRequestOf(0))).not.toContain(SOURCE_POST);
+    });
+  });
+
+  it("without that address the panel is told", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, body } = await draftToRead(tx);
+      state.create.mockResolvedValue(answerRegisteredBy("this_post"));
+
+      const answer = await readManual(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.proposal.categories[0].registrationUrl).toBeNull();
+      expect(answer.body.sourcePostNeeded).toBe(true);
+    });
+  });
+
+  it("a condition alone gives a text and no link", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await draftToRead(tx);
+      state.create.mockResolvedValue(answerRegisteredBy("not_stated"));
+      const body = { caption: CAPTION, sourcePostUrl: SOURCE_POST };
+
+      const answer = await readManual(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      const [category] = answer.body.proposal.categories;
+      expect(category.registrationUrl).toBeNull();
+      expect(category.registrationInstructions).toBe(CONDITIONS);
+      expect(answer.body.sourcePostNeeded).toBe(false);
+    });
+  });
+
+  it("a printed link wins over a comment", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await draftToRead(tx);
+      const overrides = { registration_link: PRINTED_LINK };
+      state.create.mockResolvedValue(answerRegisteredBy("this_post;printed_link", overrides));
+      const body = { caption: CAPTION, sourcePostUrl: SOURCE_POST };
+
+      const answer = await readManual(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(answer.body.proposal.categories[0].registrationUrl).toBe(PRINTED_LINK);
+    });
+  });
+
+  it("sources that differ on the link get none", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await draftToRead(tx);
+      stageReadablePage();
+      const checks = [
+        "differ | registration_link | | caption: https://lomba.example/a ; website: https://lomba.example/b",
+      ];
+      const overrides = { registration_link: PRINTED_LINK };
+      state.create.mockResolvedValue(answerRegisteredBy("this_post", overrides, checks));
+      const body = { caption: CAPTION, websiteUrl: WEBSITE_ADDRESS, sourcePostUrl: SOURCE_POST };
+
+      const answer = await readManual(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      const [category] = answer.body.proposal.categories;
+      expect(category.registrationUrl).toBeNull();
+      expect(category.registrationInstructions).toBe(CONDITIONS);
+      expect(answer.body.sourcePostNeeded).toBe(false);
+    });
+  });
+});
 
 describe("the repost reading route limits", () => {
   it("each repost reading route allows 180 seconds", async () => {
@@ -2335,7 +2432,7 @@ describe("the repost reading route limits", () => {
 });
 
 describeDb("the guidebook files of several cabang (real database)", () => {
-  it("sends each cabang's file in its own section with its title, in the order sent", async () => {
+  it("sends each file in its own section with its name, in the order sent", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "pengunggah"));
       const competitionId = await createManualDraft();
@@ -2432,17 +2529,20 @@ describeDb("the guidebook files of several cabang (real database)", () => {
     });
   });
 
-  it("asks for the guidebook number of each cabang and names that file in the proposal", async () => {
+  it("guidebooks come once for the whole post and a file is named by its number", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "pengunggah"));
       const competitionId = await createManualDraft();
       const scanned = await saveGuidebookWithText(tx, competitionId, SCANNED_TEXT);
       const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
-      const cabang = [
-        { competition_title: "Lomba Esai", guidebook_number: 2 },
-        { competition_title: "Lomba Debat", guidebook_number: 1 },
+      const guidebooks = [
+        "Panduan Esai | file 2",
+        "Panduan Debat | file 1",
+        "Panduan Umum | lomba.example/umum",
       ];
-      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+      const cabang = [{ competition_title: "Lomba Esai" }, { competition_title: "Lomba Debat" }];
+      const lomba = { guidebooks };
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang, lomba })));
 
       const answer = await readManual(
         competitionId,
@@ -2454,24 +2554,28 @@ describeDb("the guidebook files of several cabang (real database)", () => {
         sectionTextOf(1, "Debat", UNREAD_TEXT),
         sectionTextOf(2, "Esai", ESSAY_TEXT),
       ]);
-      expect(sentRequestOf(0).output_config.format.schema).toEqual(GUIDEBOOK_READING_SCHEMA);
-      expect(namedFileIdsOf(answer)).toEqual([essay.fileId, scanned.fileId]);
+      expect(sentRequestOf(0).output_config.format.schema).toEqual(READING_SCHEMA);
+      expect(answer.body.proposal.guidebooks).toEqual([
+        { name: "Panduan Esai", url: null, fileId: essay.fileId },
+        { name: "Panduan Debat", url: null, fileId: scanned.fileId },
+        { name: "Panduan Umum", url: "https://lomba.example/umum", fileId: null },
+      ]);
+      for (const category of answer.body.proposal.categories) {
+        expect(category).toMatchObject({ guidebookUrl: null, guidebookFileId: null });
+      }
       expect(answer.body.unreadGuidebooks).toEqual([{ position: 0, title: "Debat" }]);
     });
   });
 
-  it("names no file for a number given twice or one outside the guidebooks", async () => {
+  it("lists no file for a number given twice or one that names no file", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "pengunggah"));
       const competitionId = await createManualDraft();
       const debate = await saveGuidebookWithText(tx, competitionId, DEBATE_TEXT);
       const essay = await saveGuidebookWithText(tx, competitionId, ESSAY_TEXT);
-      const numbers = [1, 1, 0, 7, -1, 1.5, 2];
-      const cabang = numbers.map((guidebook_number, at) => ({
-        competition_title: `Lomba ${at}`,
-        guidebook_number,
-      }));
-      state.create.mockResolvedValue(replyWithAnswer(answerWith({ cabang })));
+      const numbers = ["1", "1", "0", "7", "-1", "1.5", "2"];
+      const guidebooks = numbers.map((number, at) => `Panduan ${at} | file ${number}`);
+      state.create.mockResolvedValue(replyWithAnswer(answerWith({ lomba: { guidebooks } })));
 
       const answer = await readManual(
         competitionId,
@@ -2479,15 +2583,25 @@ describeDb("the guidebook files of several cabang (real database)", () => {
       );
 
       expect(answer.status).toBe(200);
-      expect(namedFileIdsOf(answer)).toEqual([
-        debate.fileId,
-        null,
-        null,
-        null,
-        null,
-        null,
-        essay.fileId,
+      expect(answer.body.proposal.guidebooks).toEqual([
+        { name: "Panduan 0", url: null, fileId: debate.fileId },
+        { name: "Panduan 6", url: null, fileId: essay.fileId },
       ]);
+    });
+  });
+
+  it("an old page that sends cabangTitle is read", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const debate = await saveGuidebookWithText(tx, competitionId, DEBATE_TEXT);
+      state.create.mockResolvedValue(modelReply());
+      const body = { guidebookFiles: [{ fileId: debate.fileId, cabangTitle: "Debat" }] };
+
+      const answer = await readManual(competitionId, body);
+
+      expect(answer.status).toBe(200);
+      expect(sentGuidebookSectionsOf(0)).toEqual([sectionTextOf(1, "Debat", DEBATE_TEXT)]);
     });
   });
 

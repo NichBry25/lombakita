@@ -5,7 +5,6 @@ import {
   buildProposal,
   calendarMonthInWib,
   completeDate,
-  GUIDEBOOK_FILE_ID,
 } from "@/server/reposts/repost-reading-proposal";
 
 // 2026-12-03 in WIB.
@@ -372,7 +371,7 @@ describe("the cabang of a proposal", () => {
     expect(Object.keys(withHandle).filter((key) => /instagram/i.test(key))).toEqual([]);
   });
 
-  type OwnKey = "guidebookUrl" | "locationCity" | "eventStartDate" | "resultAnnouncementDate";
+  type OwnKey = "locationCity" | "eventStartDate" | "resultAnnouncementDate";
   type MergedCase = [
     string,
     CabangOverrides,
@@ -392,13 +391,6 @@ describe("the cabang of a proposal", () => {
       { description: "Esai untuk mahasiswa." },
       "description",
       "Esai untuk siswa SMA.",
-    ],
-    [
-      "guidebook link",
-      { guidebook_link: "https://lomba.example/panduan-1" },
-      { guidebook_link: "https://lomba.example/panduan-2" },
-      "guidebookUrl",
-      "https://lomba.example/panduan-1",
     ],
     ["city", offlineIn("Bandung"), offlineIn("Surabaya"), "locationCity", "Bandung"],
     [
@@ -447,30 +439,50 @@ describe("the own values of a cabang", () => {
     return (proposal.categories?.[0]?.prizes ?? []).map((row) => row.description);
   };
 
-  it("gives a cabang the guidebook file the service found for it", () => {
-    const named = { ...cabang(), [GUIDEBOOK_FILE_ID]: "berkas-1" };
+  it("reads the guidebook lines into one list, each link and each file once", () => {
+    const lines = [
+      "Panduan Esai | lomba.example/esai",
+      "Panduan lain | https://lomba.example/esai",
+      "Berkas Debat | file 2",
+      "Berkas kembar | file 2",
+      "Tanpa berkas | file 9",
+      "Bukan tautan | tanya panitia",
+      ` | https://lomba.example/tanpa-nama`,
+      `${"a".repeat(90)} | https://lomba.example/panjang`,
+    ];
 
-    const proposal = buildProposal(answer({}, [named]), TODAY);
+    const proposal = buildProposal(answer({ guidebooks: lines }), TODAY, ["berkas-1", "berkas-2"]);
 
-    expect(proposal.categories?.[0]?.guidebookFileId).toBe("berkas-1");
+    expect(proposal.guidebooks).toEqual([
+      { name: "Panduan Esai", url: "https://lomba.example/esai", fileId: null },
+      { name: "Berkas Debat", url: null, fileId: "berkas-2" },
+      { name: "Buku panduan", url: "https://lomba.example/tanpa-nama", fileId: null },
+      { name: "a".repeat(80), url: "https://lomba.example/panjang", fileId: null },
+    ]);
   });
 
-  it("takes no guidebook file from anything the model writes", () => {
-    const written = cabang({ guidebookFileId: "berkas-1", guidebook_file_id: "berkas-1" });
+  it("proposes at most ten guidebooks, and none when the answer lists none", () => {
+    const lines = Array.from({ length: 12 }, (_, at) => `P | https://lomba.example/p${at}`);
+
+    expect(buildProposal(answer({ guidebooks: lines }), TODAY).guidebooks).toHaveLength(10);
+    expect(buildProposal(answer({ guidebooks: [] }), TODAY)).not.toHaveProperty("guidebooks");
+  });
+
+  it("takes no guidebook on a cabang from anything the model writes", () => {
+    const written = cabang({ guidebookFileId: "berkas-1", guidebook_link: "lomba.example/a" });
     const parsedAnswer: unknown = JSON.parse(JSON.stringify(answer({}, [written])));
 
     const proposal = buildProposal(parsedAnswer, TODAY);
 
-    expect(proposal.categories?.[0]?.guidebookFileId).toBeNull();
+    expect(proposal.categories?.[0]).toMatchObject({ guidebookUrl: null, guidebookFileId: null });
   });
 
-  it("gives each cabang its own link, guidebook link, dates, place and city", () => {
+  it("gives each cabang its own link, dates, place and city", () => {
     const proposal = buildProposal(
       answer({}, [
         cabang({
           competition_title: "Lomba Esai",
           registration_link: "lomba.example/satu",
-          guidebook_link: "https://lomba.example/panduan-satu",
           registration_open: parts(1, 12, 2026),
           event_start: parts(10, 1, 2027),
           event_end: parts(12, 1, 2027),
@@ -482,7 +494,6 @@ describe("the own values of a cabang", () => {
         cabang({
           competition_title: "Lomba Poster",
           registration_link: "https://lomba.example/dua",
-          guidebook_link: "https://lomba.example/panduan-dua",
           registration_open: parts(5, 12, 2026),
           event_start: parts(15, 1, 2027),
           event_end: parts(16, 1, 2027),
@@ -498,8 +509,6 @@ describe("the own values of a cabang", () => {
     const [first, second] = proposal.categories ?? [];
     expect(first).toMatchObject({
       registrationUrl: "https://lomba.example/satu",
-      guidebookUrl: "https://lomba.example/panduan-satu",
-      guidebookFileId: null,
       registrationStartDate: "2026-12-01",
       eventStartDate: "2027-01-10",
       eventEndDate: "2027-01-12",
@@ -510,8 +519,6 @@ describe("the own values of a cabang", () => {
     });
     expect(second).toMatchObject({
       registrationUrl: "https://lomba.example/dua",
-      guidebookUrl: "https://lomba.example/panduan-dua",
-      guidebookFileId: null,
       registrationStartDate: "2026-12-05",
       eventStartDate: "2027-01-15",
       eventEndDate: "2027-01-16",
@@ -522,7 +529,6 @@ describe("the own values of a cabang", () => {
     });
     for (const key of [
       "registrationUrl",
-      "guidebookUrl",
       "location",
       "locationCity",
       "registrationStartDate",

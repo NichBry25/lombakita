@@ -150,7 +150,6 @@ export type RepostCabangNoteField =
   | "resultAnnouncementDate"
   | "location"
   | "registrationUrl"
-  | "guidebookUrl"
   | "fee"
   | "prizes";
 
@@ -170,7 +169,6 @@ const CABANG_NOTE_FIELD_OF_CHECK: Partial<Record<ReadingCheckField, RepostCabang
   result_date: "resultAnnouncementDate",
   location: "location",
   registration_link: "registrationUrl",
-  guidebook_link: "guidebookUrl",
   fee: "fee",
   prize_total: "prizes",
   prize_first: "prizes",
@@ -187,7 +185,8 @@ const cabangOfCheck = (
 
 /**
  * The notes a reading's checks leave under the form's fields, on the cabang cards the reading is
- * being used for. None when usedCategories is undefined.
+ * being used for. None when usedCategories is undefined. Of two checks under one field the later
+ * one stands, except that a line on sources that differ is never replaced by a qr_only line.
  */
 export const checkNotesOf = (
   checks: ReadingCheck[],
@@ -201,6 +200,8 @@ export const checkNotesOf = (
     const field = CABANG_NOTE_FIELD_OF_CHECK[check.field];
     if (field === undefined) continue;
     for (const category of cabangOfCheck(check, usedCategories)) {
+      const writtenNote = notes[category.key]?.[field];
+      if (check.reason === "qr_only" && writtenNote === checkNotes.sources_differ) continue;
       notes[category.key] = { ...notes[category.key], [field]: checkNotes[check.reason] };
     }
   }

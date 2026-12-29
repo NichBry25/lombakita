@@ -30,9 +30,16 @@ import { LocalDate } from "@/components/ui/local-date";
 import {
   cabangCorrectionBodyOf,
   CabangCorrectionFields,
+  guidebookCorrectionBodyOf,
+  GuidebookCorrectionFields,
   hasCabangCorrectionErrors,
+  hasGuidebookCorrectionErrors,
+  NO_GUIDEBOOK_EDITS,
   type CabangCorrectionBody,
   type CabangCorrectionContent,
+  type GuidebookCorrectionBody,
+  type GuidebookCorrectionContent,
+  type GuidebookEdits,
 } from "@/components/admin/repost-cabang-corrections";
 import {
   OptionalNoteForm,
@@ -81,6 +88,7 @@ export type ClaimQueueItem = {
   overturnContent: {
     images: { id: string; position: number; previewUrl: string | null }[];
     categories: CabangCorrectionContent[];
+    guidebooks: GuidebookCorrectionContent[];
   } | null;
 };
 
@@ -105,6 +113,7 @@ type DecisionRequest = {
 
 type OverturnCorrectionsBody = {
   categories?: Record<string, CabangCorrectionBody>;
+  guidebooks?: GuidebookCorrectionBody[];
   removeImageIds?: string[];
 };
 
@@ -165,6 +174,7 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
   const [hasTriedToSubmit, setHasTriedToSubmit] = useState(false);
   const [editedCabang, setEditedCabang] = useState<Record<string, CabangCorrectionBody>>({});
   const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
+  const [guidebookEdits, setGuidebookEdits] = useState<GuidebookEdits>(NO_GUIDEBOOK_EDITS);
   const { formRef, requestErrorFocus } = useFocusOnRefusedSubmit();
   const trimmedNote = note.trim();
   const showsNoteError = hasTriedToSubmit && trimmedNote.length === 0;
@@ -178,6 +188,8 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
     const corrections: OverturnCorrectionsBody = {};
     const categories = cabangCorrectionBodyOf(content.categories, editedCabang);
     if (Object.keys(categories).length > 0) corrections.categories = categories;
+    const guidebooks = guidebookCorrectionBodyOf(content.guidebooks, guidebookEdits);
+    if (guidebooks.length > 0) corrections.guidebooks = guidebooks;
     if (removedImageIds.length > 0) corrections.removeImageIds = removedImageIds;
     return corrections;
   };
@@ -186,7 +198,10 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
     event.preventDefault();
     setHasTriedToSubmit(true);
     const isNoteMissing = trimmedNote.length === 0;
-    if (isNoteMissing || hasCabangCorrectionErrors(content.categories, editedCabang)) {
+    const hasCorrectionErrors =
+      hasCabangCorrectionErrors(content.categories, editedCabang) ||
+      hasGuidebookCorrectionErrors(content.guidebooks, guidebookEdits);
+    if (isNoteMissing || hasCorrectionErrors) {
       requestErrorFocus();
       return;
     }
@@ -218,11 +233,16 @@ function OverturnForm({ content, onSubmit }: OverturnFormProps) {
           ))}
         </ul>
       )}
+      <GuidebookCorrectionFields
+        guidebooks={content.guidebooks}
+        edits={guidebookEdits}
+        onChange={setGuidebookEdits}
+        showsErrors={hasTriedToSubmit}
+      />
       <CabangCorrectionFields
         categories={content.categories}
         edited={editedCabang}
         onChange={setEditedCabang}
-        withRegistrationUrl
         showsErrors={hasTriedToSubmit}
         idPrefix="repost-claim-cabang"
       />

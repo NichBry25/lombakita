@@ -8,8 +8,10 @@ import { COMPETITION_FIELD_WORDS } from "./competition-field-words";
 import { COMPETITION_REQUEST_WORDS } from "./competition-request-words";
 import { COMPETITION_SECTION_WORDS } from "./competition-section-words";
 import { HOST_CHECK_QUEUE_WORDS } from "./host-check-queue-words";
+import { PROFILE_COLLECTION_WORDS } from "./profile-collection-words";
 import { REPOST_FORM_WORDS } from "./repost-form-words";
 import { REPOST_REFUSAL_WORDS } from "./repost-refusal-words";
+import { REPOST_VALUE_WORDS } from "./repost-value-words";
 import { STAFF_FRAME_WORDS } from "./staff-frame-words";
 
 // The refusals of the decision routes in the operator's words. The operator actor's codes are listed
@@ -68,9 +70,13 @@ type TakedownQueueWords = {
     prizeNameMissing: string;
     prizeTextMissing: string;
     prizeWithContact: string;
+    guidebooksHeading: string;
+    guidebookName: (number: number) => string;
+    guidebookNameWithLink: string;
     viewFile: string;
     viewFileName: string;
     removeFile: string;
+    removeLink: (guidebookName: string) => string;
     uploadedLead: string;
   };
   requestFacts: {
@@ -160,9 +166,13 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
       prizeTextMissing: "Isi keterangan hadiah.",
       prizeWithContact: "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.",
       viewFile: "Lihat",
-      viewFileName: REPOST_FORM_WORDS.id.branches.guidebookFile.viewName,
-      removeFile: REPOST_FORM_WORDS.id.branches.guidebookFile.deleteName,
-      uploadedLead: REPOST_FORM_WORDS.id.branches.guidebookFile.uploadedLead,
+      guidebooksHeading: REPOST_FORM_WORDS.id.guidebooks.heading,
+      guidebookName: (number) => `Nama buku panduan ${number}`,
+      guidebookNameWithLink: REPOST_VALUE_WORDS.id.fixed.guidebook_name_link,
+      viewFileName: REPOST_FORM_WORDS.id.guidebooks.viewName,
+      removeFile: REPOST_FORM_WORDS.id.guidebooks.deleteName,
+      removeLink: PROFILE_COLLECTION_WORDS.id.socialLink.deleteName,
+      uploadedLead: REPOST_FORM_WORDS.id.guidebooks.uploadedLead,
     },
     requestFacts: {
       requested: "Yang diminta",
@@ -190,7 +200,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Hapus kontak ini?",
       sentence:
-        "Hanya kontak yang diminta yang dihapus. Gambar, deskripsi, buku panduan, dan hadiah bisa dikoreksi di sini dan menjadi tugas staf dari sekarang, pengunggah tidak bisa mengubahnya lagi.",
+        "Hanya kontak yang diminta yang dihapus. Gambar, deskripsi, cara mendaftar, buku panduan, dan hadiah bisa dikoreksi di sini dan menjadi tugas staf dari sekarang, pengunggah tidak bisa mengubahnya lagi.",
     },
     dismiss: {
       title: "Tolak permintaan ini?",
@@ -289,9 +299,13 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
       prizeTextMissing: "Enter what the winner gets.",
       prizeWithContact: "A prize row cannot contain a link, an account name or a phone number.",
       viewFile: "View",
-      viewFileName: REPOST_FORM_WORDS.en.branches.guidebookFile.viewName,
-      removeFile: REPOST_FORM_WORDS.en.branches.guidebookFile.deleteName,
-      uploadedLead: REPOST_FORM_WORDS.en.branches.guidebookFile.uploadedLead,
+      guidebooksHeading: REPOST_FORM_WORDS.en.guidebooks.heading,
+      guidebookName: (number) => `Guidebook name ${number}`,
+      guidebookNameWithLink: REPOST_VALUE_WORDS.en.fixed.guidebook_name_link,
+      viewFileName: REPOST_FORM_WORDS.en.guidebooks.viewName,
+      removeFile: REPOST_FORM_WORDS.en.guidebooks.deleteName,
+      removeLink: PROFILE_COLLECTION_WORDS.en.socialLink.deleteName,
+      uploadedLead: REPOST_FORM_WORDS.en.guidebooks.uploadedLead,
     },
     requestFacts: {
       requested: "Requested",
@@ -315,7 +329,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Delete this contact?",
       sentence:
-        "Only the requested contact is deleted. You can correct the images, descriptions, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, guidebooks or prizes.",
+        "Only the requested contact is deleted. You can correct the images, descriptions, how to register, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, how to register, guidebooks or prizes.",
     },
     dismiss: {
       title: "Reject this request?",
