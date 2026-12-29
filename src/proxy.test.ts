@@ -7,7 +7,7 @@ import {
   unstable_doesMiddlewareMatch,
 } from "next/experimental/testing/server";
 import { NextRequest, type NextResponse } from "next/server";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { config, proxy } from "./proxy";
 
 const ORIGIN = "http://localhost:3000";
@@ -37,54 +37,18 @@ function expectPassedOn(response: NextResponse) {
   expect(isRewrite(response)).toBe(false);
 }
 
-function openEnglish() {
-  vi.stubEnv("APP_ENV", "preview");
-}
-
-function closeEnglish() {
+function runAsProduction() {
   vi.stubEnv("APP_ENV", "production");
 }
-
-beforeEach(openEnglish);
 
 afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("the rules of the proxy", () => {
-  it("rule 1: with English closed, an English address redirects to the plain one, query kept", () => {
-    closeEnglish();
+describe("the proxy in production", () => {
+  it("shows the plain page under an English address, marked en, query kept", () => {
+    runAsProduction();
 
-    const response = proxy(requestTo("/en/competitions?page=2", { cookie: "en" }));
-
-    expect(response.status).toBe(307);
-    expect(getRedirectUrl(response)).toBe(`${ORIGIN}/competitions?page=2`);
-  });
-
-  it("rule 2: with English closed, any other request passes on without a mark", () => {
-    closeEnglish();
-
-    const response = proxy(requestTo("/competitions", { cookie: "en", mark: "en" }));
-
-    expectPassedOn(response);
-    expect(markReceivedAfter(response)).toBeNull();
-  });
-
-  it("rule 3: an English address of a page that is not public redirects to the plain one", () => {
-    const response = proxy(requestTo("/en/saved?dari=daftar", { cookie: "en" }));
-
-    expect(response.status).toBe(307);
-    expect(getRedirectUrl(response)).toBe(`${ORIGIN}/saved?dari=daftar`);
-  });
-
-  it("rule 4: a reader who chose Indonesian is sent from the English address to the plain one", () => {
-    const response = proxy(requestTo("/en/competitions?page=2", { cookie: "id" }));
-
-    expect(response.status).toBe(307);
-    expect(getRedirectUrl(response)).toBe(`${ORIGIN}/competitions?page=2`);
-  });
-
-  it("rule 5: otherwise the plain page is shown under the English address, marked en", () => {
     const response = proxy(requestTo("/en/competitions?page=2", { cookie: "en" }));
 
     expect(response.status).toBe(200);
@@ -93,21 +57,55 @@ describe("the rules of the proxy", () => {
     expect(markReceivedAfter(response)).toBe("en");
   });
 
-  it("rule 6: a reader who chose English is sent from the plain address to the English one", () => {
+  it("sends a reader who chose English from the plain address to the English one", () => {
+    runAsProduction();
+
+    const response = proxy(requestTo("/competitions", { cookie: "en", mark: "en" }));
+
+    expect(response.status).toBe(307);
+    expect(getRedirectUrl(response)).toBe(`${ORIGIN}/en/competitions`);
+  });
+});
+
+describe("the rules of the proxy", () => {
+  it("rule 1: an English address of a page that is not public redirects to the plain one", () => {
+    const response = proxy(requestTo("/en/saved?dari=daftar", { cookie: "en" }));
+
+    expect(response.status).toBe(307);
+    expect(getRedirectUrl(response)).toBe(`${ORIGIN}/saved?dari=daftar`);
+  });
+
+  it("rule 2: a reader who chose Indonesian is sent from the English address to the plain one", () => {
+    const response = proxy(requestTo("/en/competitions?page=2", { cookie: "id" }));
+
+    expect(response.status).toBe(307);
+    expect(getRedirectUrl(response)).toBe(`${ORIGIN}/competitions?page=2`);
+  });
+
+  it("rule 3: otherwise the plain page is shown under the English address, marked en", () => {
+    const response = proxy(requestTo("/en/competitions?page=2", { cookie: "en" }));
+
+    expect(response.status).toBe(200);
+    expect(getRedirectUrl(response)).toBeNull();
+    expect(getRewrittenUrl(response)).toBe(`${ORIGIN}/competitions?page=2`);
+    expect(markReceivedAfter(response)).toBe("en");
+  });
+
+  it("rule 4: a reader who chose English is sent from the plain address to the English one", () => {
     const response = proxy(requestTo("/competitions?page=2", { cookie: "en" }));
 
     expect(response.status).toBe(307);
     expect(getRedirectUrl(response)).toBe(`${ORIGIN}/en/competitions?page=2`);
   });
 
-  it("rule 7: otherwise a plain public address passes on marked id", () => {
+  it("rule 5: otherwise a plain public address passes on marked id", () => {
     const response = proxy(requestTo("/competitions", { cookie: "id" }));
 
     expectPassedOn(response);
     expect(markReceivedAfter(response)).toBe("id");
   });
 
-  it("rule 8: any other address passes on without a mark", () => {
+  it("rule 6: any other address passes on without a mark", () => {
     const response = proxy(requestTo("/admin", { cookie: "en" }));
 
     expectPassedOn(response);
@@ -146,19 +144,11 @@ const ADDRESSES = [
   "/en/syarat-ketentuan",
 ];
 
-const CLOSED_REDIRECTS = {
-  "/en": "/",
-  "/en/competitions": "/competitions",
-  "/en/admin": "/admin",
-  "/en/syarat-ketentuan": "/syarat-ketentuan",
-};
-
 const pathOf = (target: string) => target.slice(ORIGIN.length);
 
 describe("no request is redirected twice", () => {
   it.each([
     {
-      gate: "open",
       cookie: "en",
       redirects: {
         "/": "/en",
@@ -168,7 +158,6 @@ describe("no request is redirected twice", () => {
       },
     },
     {
-      gate: "open",
       cookie: "id",
       redirects: {
         "/en": "/",
@@ -177,10 +166,8 @@ describe("no request is redirected twice", () => {
         "/en/syarat-ketentuan": "/syarat-ketentuan",
       },
     },
-    { gate: "closed", cookie: "en", redirects: CLOSED_REDIRECTS },
-    { gate: "closed", cookie: "id", redirects: CLOSED_REDIRECTS },
-  ])("with English $gate and the cookie $cookie", ({ gate, cookie, redirects }) => {
-    if (gate === "closed") closeEnglish();
+  ])("in production with the cookie $cookie", ({ cookie, redirects }) => {
+    runAsProduction();
 
     const redirected: Record<string, string> = {};
     for (const address of ADDRESSES) {
@@ -266,14 +253,13 @@ describe("a method other than GET and HEAD", () => {
 
 describe("an English address whose rest names another host", () => {
   it.each(["/en//evil.com", "/en//evil.com/masuk", "/en/\\evil.com"])(
-    "is not redirected from %s, with English open or closed",
+    "is not redirected from %s in production",
     (address) => {
-      const openAnswer = proxy(requestTo(address));
-      closeEnglish();
-      const closedAnswer = proxy(requestTo(address));
+      runAsProduction();
 
-      expectPassedOn(openAnswer);
-      expectPassedOn(closedAnswer);
+      const response = proxy(requestTo(address));
+
+      expectPassedOn(response);
     },
   );
 
@@ -281,14 +267,12 @@ describe("an English address whose rest names another host", () => {
   it.each(["/en//evil.com/", "/en//2130706433"])(
     "runs for %s and answers it with no redirect",
     (address) => {
+      runAsProduction();
       expect(unstable_doesMiddlewareMatch({ config, url: `${ORIGIN}${address}` })).toBe(true);
 
-      const openAnswer = proxy(requestTo(address));
-      closeEnglish();
-      const closedAnswer = proxy(requestTo(address));
+      const response = proxy(requestTo(address));
 
-      expectPassedOn(openAnswer);
-      expectPassedOn(closedAnswer);
+      expectPassedOn(response);
     },
   );
 });

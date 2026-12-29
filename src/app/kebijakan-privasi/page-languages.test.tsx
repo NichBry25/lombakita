@@ -226,8 +226,7 @@ describe("the privacy policy in English", () => {
 describe("the privacy policy's addresses for search engines", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  const metadataIn = async (language: AppLanguage, appEnv: string) => {
-    vi.stubEnv("APP_ENV", appEnv);
+  const metadataIn = async (language: AppLanguage) => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
     return generateMetadata();
   };
@@ -252,7 +251,7 @@ describe("the privacy policy's addresses for search engines", () => {
       "What data Lombakita keeps, how long it is kept, who receives it and how to ask for deletion.",
     ],
   ] as const)("names the page in %s", async (language, canonical, title, description) => {
-    const metadata = await metadataIn(language, "preview");
+    const metadata = await metadataIn(language);
 
     expect(metadata.title).toBe(title);
     expect(metadata.description).toBe(description);
@@ -261,10 +260,12 @@ describe("the privacy policy's addresses for search engines", () => {
     expect(metadata.openGraph).toMatchObject({ title, description, url: canonical });
   });
 
-  it("names its plain address alone with English closed", async () => {
-    const metadata = await metadataIn("id", "production");
+  it("names both addresses in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
 
-    expect(metadata.alternates).toStrictEqual({ canonical: "/kebijakan-privasi" });
+    const metadata = await metadataIn("id");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/kebijakan-privasi", languages });
     expect(metadata.openGraph?.url).toBe("/kebijakan-privasi");
   });
 });

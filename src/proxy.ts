@@ -8,7 +8,6 @@ import {
   toEnglishAddress,
   toPlainAddress,
 } from "@/lib/language/english-address";
-import { areEnglishAddressesOpen } from "@/lib/language/english-address-gate";
 import {
   knownAppLanguageOf,
   LANGUAGE_COOKIE_NAME,
@@ -25,18 +24,10 @@ export function proxy(request: NextRequest): NextResponse {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete(LANGUAGE_MARK_HEADER);
 
-  if (!areEnglishAddressesOpen()) return answerWhileEnglishIsClosed(request, requestHeaders);
   if (isEnglishAddress(request.nextUrl.pathname)) {
     return answerEnglishAddress(request, requestHeaders);
   }
   return answerPlainAddress(request, requestHeaders);
-}
-
-function answerWhileEnglishIsClosed(request: NextRequest, requestHeaders: Headers): NextResponse {
-  const path = request.nextUrl.pathname;
-  if (!isEnglishAddress(path)) return passOn(requestHeaders);
-
-  return redirectOrNull(request, toPlainAddress(path)) ?? passOn(requestHeaders);
 }
 
 function answerEnglishAddress(request: NextRequest, requestHeaders: Headers): NextResponse {

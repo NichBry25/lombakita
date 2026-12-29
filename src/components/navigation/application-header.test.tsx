@@ -75,6 +75,7 @@ afterEach(() => {
   auth.session = null;
   auth.status = "unauthenticated";
   auth.signOut.mockClear();
+  vi.unstubAllEnvs();
   Reflect.deleteProperty(window, "matchMedia");
 });
 
@@ -89,7 +90,7 @@ describe("ApplicationHeader theme button", () => {
   });
 
   it("keeps the theme button's label and shows dark mode as pressed", async () => {
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     const toggle = await screen.findByRole("button", { name: "Tema gelap" });
     await waitFor(() => expect(toggle.getAttribute("aria-pressed")).toBe("false"));
     expect(toggle.getAttribute("data-tooltip")).toBe("Aktifkan tema gelap");
@@ -107,7 +108,7 @@ describe("ApplicationHeader logo", () => {
   const logoLink = () => screen.getByRole("link", { name: "Lombakita, beranda" });
 
   it("shows the wordmark in the logo's box and no spinner while nothing is loading", () => {
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     const slot = logoLink().querySelector(".brand-wordmark-slot");
     expect(slot?.querySelectorAll(".brand-wordmark")).toHaveLength(2);
@@ -117,7 +118,7 @@ describe("ApplicationHeader logo", () => {
   it("swaps the wordmark for the spinner inside the same box while the home link is pending", () => {
     linkStatus.pending = true;
 
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     const slot = logoLink().querySelector(".brand-wordmark-slot");
     expect(slot).not.toBeNull();
@@ -133,7 +134,7 @@ describe("ApplicationHeader sign-in link", () => {
   it("offers one Masuk on the bar and one in the phone sheet, back to the current page marked as the visitor's own choice, and no Daftar", () => {
     navigation.pathname = "/competitions/acme/lomba-1";
 
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     expect(hrefsOf(screen.getAllByRole("link", { name: "Masuk" }))).toEqual([
       "/auth/login?callbackUrl=%2Fcompetitions%2Facme%2Flomba-1&sendiri=1",
@@ -145,7 +146,7 @@ describe("ApplicationHeader sign-in link", () => {
   it.each(["/auth/login", "/auth/register"])("offers no sign-in link on %s", (pathname) => {
     navigation.pathname = pathname;
 
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     expect(screen.queryAllByRole("link", { name: "Masuk" })).toHaveLength(0);
   });
@@ -153,7 +154,7 @@ describe("ApplicationHeader sign-in link", () => {
   it("keeps sign-in plain on other auth pages", () => {
     navigation.pathname = "/auth/verify-email";
 
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     expect(hrefsOf(screen.getAllByRole("link", { name: "Masuk" }))).toEqual([
       "/auth/login",
@@ -164,7 +165,7 @@ describe("ApplicationHeader sign-in link", () => {
   it("keeps sign-in plain for a path to another site", () => {
     navigation.pathname = "//example.com";
 
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     expect(hrefsOf(screen.getAllByRole("link", { name: "Masuk" }))).toEqual([
       "/auth/login",
@@ -173,7 +174,7 @@ describe("ApplicationHeader sign-in link", () => {
   });
 
   it("draws no inbox for a signed-out visitor", () => {
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     expect(screen.queryByTestId("notification-bell")).toBeNull();
   });
@@ -183,7 +184,7 @@ describe("ApplicationHeader while the session loads", () => {
   it("reserves the identity slot and draws neither Masuk nor Akun", () => {
     auth.status = "loading";
 
-    const { container } = render(<ApplicationHeader />);
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     expect(container.querySelector(".header-identity-reserve")).not.toBeNull();
     expect(screen.queryByRole("link", { name: "Masuk" })).toBeNull();
@@ -194,7 +195,7 @@ describe("ApplicationHeader while the session loads", () => {
   it("draws neither the bookmark nor the bell while the session loads", () => {
     auth.status = "loading";
 
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     expect(screen.queryByRole("link", { name: "Lomba tersimpan" })).toBeNull();
     expect(screen.queryByTestId("notification-bell")).toBeNull();
@@ -203,7 +204,7 @@ describe("ApplicationHeader while the session loads", () => {
   it("holds the width of one icon while the session loads", () => {
     auth.status = "loading";
 
-    const { container } = render(<ApplicationHeader />);
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     expect(container.querySelectorAll(".header-icon-reserve")).toHaveLength(1);
   });
@@ -217,7 +218,7 @@ describe("ApplicationHeader while the session loads", () => {
 
     for (const setUp of readStates) {
       setUp();
-      const { container, unmount } = render(<ApplicationHeader />);
+      const { container, unmount } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
       expect(container.querySelector(".header-icon-reserve")).toBeNull();
       unmount();
@@ -231,7 +232,7 @@ describe("ApplicationHeader signed in", () => {
     (mfaStatus) => {
       signInAs("platform_ops", [], mfaStatus);
 
-      render(<ApplicationHeader />);
+      render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
       expect(screen.queryByTestId("notification-bell")).toBeNull();
     },
@@ -242,7 +243,7 @@ describe("ApplicationHeader signed in", () => {
     (mfaStatus) => {
       signInAs("platform_ops", [], mfaStatus);
 
-      render(<ApplicationHeader />);
+      render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
       expect(screen.getByTestId("notification-bell")).not.toBeNull();
     },
@@ -251,7 +252,7 @@ describe("ApplicationHeader signed in", () => {
   it("draws the inbox and one Akun control, and no sign-out icon or Masuk", () => {
     signInAs("candidate", ["candidate"]);
 
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     expect(screen.getByTestId("notification-bell")).not.toBeNull();
     expect(screen.getByRole("button", { name: "Akun" })).not.toBeNull();
@@ -261,7 +262,7 @@ describe("ApplicationHeader signed in", () => {
 
   it("opens the account menu with Profil, Ubah Password and Keluar, and Escape returns focus to the icon", () => {
     signInAs("candidate", ["candidate"]);
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     const icon = screen.getByRole("button", { name: "Akun" });
     expect(icon.getAttribute("aria-expanded")).toBe("false");
 
@@ -292,7 +293,7 @@ describe("ApplicationHeader signed in", () => {
 
   it("signs out at once and goes to the landing page", () => {
     signInAs("candidate", ["candidate"]);
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     fireEvent.click(screen.getByRole("button", { name: "Akun" }));
 
     fireEvent.click(screen.getByRole("menuitem", { name: "Keluar" }));
@@ -303,12 +304,12 @@ describe("ApplicationHeader signed in", () => {
   it("tells the inbox it is the current page on /inbox only", () => {
     signInAs("candidate", ["candidate"]);
     navigation.pathname = "/inbox";
-    const { unmount } = render(<ApplicationHeader />);
+    const { unmount } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     expect(screen.getByTestId("notification-bell").getAttribute("data-current")).toBe("true");
     unmount();
 
     navigation.pathname = "/saved";
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     expect(screen.getByTestId("notification-bell").getAttribute("data-current")).toBe("false");
   });
 
@@ -316,27 +317,27 @@ describe("ApplicationHeader signed in", () => {
     signInAs("candidate", ["candidate"]);
     navigation.pathname = "/profile";
 
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     expect(screen.getByRole("button", { name: "Akun" }).getAttribute("aria-current")).toBe("page");
   });
 
   it("offers Dasbor to a participant and Platform Operations to platform ops only", () => {
     signInAs("candidate", ["candidate"]);
-    const { unmount } = render(<ApplicationHeader />);
+    const { unmount } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     expect(screen.getByRole("button", { name: "Dasbor" })).not.toBeNull();
     expect(screen.queryAllByRole("link", { name: "Platform Operations" })).toHaveLength(0);
     unmount();
 
     signInAs("platform_ops", []);
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     expect(screen.queryByRole("button", { name: "Dasbor" })).toBeNull();
     expect(screen.getAllByRole("link", { name: "Platform Operations" }).length).toBeGreaterThan(0);
   });
 
   it("tells a candidate without an organiser profile to activate Penyelenggara", () => {
     signInAs("candidate", ["candidate"]);
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     fireEvent.click(screen.getByRole("button", { name: "Dasbor" }));
 
@@ -350,7 +351,7 @@ describe("ApplicationHeader signed in", () => {
 
   it("lists Repost Saya as the third row of Dasbor, open to an account with one profile", () => {
     signInAs("candidate", ["candidate"]);
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     fireEvent.click(screen.getByRole("button", { name: "Dasbor" }));
 
@@ -363,7 +364,7 @@ describe("ApplicationHeader signed in", () => {
   it("marks Jelajahi current under /competitions", () => {
     navigation.pathname = "/competitions/acme/lomba-1";
 
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     const links = screen.getAllByRole("link", { name: "Jelajahi" });
     expect(links.every((link) => link.getAttribute("aria-current") === "page")).toBe(true);
@@ -372,7 +373,7 @@ describe("ApplicationHeader signed in", () => {
   it("marks Jelajahi current under /en/competitions", () => {
     navigation.pathname = "/en/competitions";
 
-    render(<ApplicationHeader />);
+    render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     const links = screen.getAllByRole("link", { name: "Jelajahi" });
     expect(links.map((link) => link.getAttribute("aria-current"))).toEqual(["page", "page"]);
@@ -387,7 +388,7 @@ describe("ApplicationHeader phone sheet", () => {
   }
 
   it("opens over the page with the first row focused", () => {
-    const { container } = render(<ApplicationHeader />);
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     openSheet();
 
@@ -399,7 +400,7 @@ describe("ApplicationHeader phone sheet", () => {
   });
 
   it("closes on Escape with focus back on the toggle and the page scrolling again", () => {
-    const { container } = render(<ApplicationHeader />);
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     const toggle = openSheet();
 
     fireEvent.keyDown(document, { key: "Escape" });
@@ -410,7 +411,7 @@ describe("ApplicationHeader phone sheet", () => {
   });
 
   it("closes on a tap on the scrim", () => {
-    const { container } = render(<ApplicationHeader />);
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     openSheet();
 
     fireEvent.click(container.querySelector(".header-sheet-scrim") as Element);
@@ -419,7 +420,7 @@ describe("ApplicationHeader phone sheet", () => {
   });
 
   it("closes when the toggle is pressed again", () => {
-    const { container } = render(<ApplicationHeader />);
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     const closeToggle = openSheet();
 
     fireEvent.click(closeToggle);
@@ -429,7 +430,7 @@ describe("ApplicationHeader phone sheet", () => {
   });
 
   it("closes when a row is chosen", () => {
-    const { container } = render(<ApplicationHeader />);
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     openSheet();
 
     fireEvent.click(container.querySelector(".header-sheet a") as Element);
@@ -438,7 +439,7 @@ describe("ApplicationHeader phone sheet", () => {
   });
 
   it("closes when the route changes from elsewhere", () => {
-    const { container, rerender } = render(<ApplicationHeader />);
+    const { container, rerender } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     openSheet();
 
     navigation.pathname = "/competitions";
@@ -448,7 +449,7 @@ describe("ApplicationHeader phone sheet", () => {
   });
 
   it("closes when the viewport grows past the phone width", () => {
-    const { container } = render(<ApplicationHeader />);
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
     openSheet();
 
     act(() => {
@@ -459,7 +460,7 @@ describe("ApplicationHeader phone sheet", () => {
   });
 
   it("shows signed-out visitors Jelajahi and a Masuk button", () => {
-    const { container } = render(<ApplicationHeader />);
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     const rows = container.querySelectorAll(".header-sheet a");
 
@@ -468,7 +469,7 @@ describe("ApplicationHeader phone sheet", () => {
 
   it("groups a signed-in candidate's rows as where to go, the dashboards and the account", () => {
     signInAs("candidate", ["candidate", "recruiter"]);
-    const { container } = render(<ApplicationHeader />);
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     const groups = [...container.querySelectorAll(".header-sheet-group")].map((group) =>
       [...group.querySelectorAll("a, button")].map((row) => row.textContent),
@@ -478,6 +479,7 @@ describe("ApplicationHeader phone sheet", () => {
       ["Jelajahi"],
       ["Dasbor Kandidat", "Dasbor Penyelenggara", "Repost Saya"],
       ["Profil", "Ubah Password", "Aplikasi terhubung", "Keluar"],
+      ["ID", "EN"],
     ]);
   });
 });
@@ -488,6 +490,7 @@ describe("the header in English", () => {
       <LanguageProvider language="en">
         <ApplicationHeader />
       </LanguageProvider>,
+      { wrapper: SwitchSurroundings },
     );
 
   it("names the bar of a signed-out reader in English", () => {
@@ -545,19 +548,19 @@ describe("ApplicationHeader language switch", () => {
   const radioGroupsIn = (container: HTMLElement, selector: string) =>
     container.querySelectorAll(`${selector} [role="radiogroup"]`);
 
-  it("draws no switch unless told to", () => {
-    const { container } = render(<ApplicationHeader />);
+  it("draws one on the bar and one in the sheet in production", () => {
+    vi.stubEnv("APP_ENV", "production");
+
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     fireEvent.click(screen.getByRole("button", { name: "Buka menu" }));
 
-    expect(radioGroupsIn(container, ".header-actions")).toHaveLength(0);
-    expect(radioGroupsIn(container, ".header-sheet")).toHaveLength(0);
+    expect(radioGroupsIn(container, ".header-actions")).toHaveLength(1);
+    expect(radioGroupsIn(container, ".header-sheet")).toHaveLength(1);
   });
 
   it("draws one on the bar before the theme button and one in the sheet", () => {
-    const { container } = render(<ApplicationHeader showsLanguageSwitch />, {
-      wrapper: SwitchSurroundings,
-    });
+    const { container } = render(<ApplicationHeader />, { wrapper: SwitchSurroundings });
 
     fireEvent.click(screen.getByRole("button", { name: "Buka menu" }));
 

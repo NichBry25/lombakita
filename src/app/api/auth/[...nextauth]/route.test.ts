@@ -155,7 +155,6 @@ const signIn = async (callbackUrl = "/competitions"): Promise<Response> => {
 };
 
 beforeEach(() => {
-  vi.stubEnv("APP_ENV", "preview");
   vi.stubEnv("NEXTAUTH_URL", APP_ORIGIN);
   vi.spyOn(nextHeadersOfNextAuth, "cookies").mockImplementation(async () => cookieStore);
   vi.spyOn(nextHeadersOfNextAuth, "headers").mockImplementation(async () => new Headers());
@@ -212,7 +211,7 @@ describe("the sign-in route and the saved language", () => {
     ]);
   });
 
-  it("adds no language cookie and reads no account while English is closed", async () => {
+  it("answers with the account's language cookie in production", async () => {
     vi.stubEnv("APP_ENV", "production");
     readAccountLanguageMock.mockImplementation(() => answerAfterTimer(() => "en"));
 
@@ -222,8 +221,9 @@ describe("the sign-in route and the saved language", () => {
     expect(response.headers.getSetCookie()).toEqual([
       callbackCookieOf("%2Fcompetitions"),
       SESSION_COOKIE,
+      languageCookieOf("en"),
     ]);
-    expect(readAccountLanguageMock).not.toHaveBeenCalled();
+    expect(readAccountLanguageMock.mock.calls).toEqual([["user_1"]]);
   });
 
   it("lets the sign-in stand and reports a failed read", async () => {

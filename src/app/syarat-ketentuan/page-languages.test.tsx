@@ -99,8 +99,7 @@ describe("the terms in both languages", () => {
 describe("the terms' addresses for search engines", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  const metadataIn = async (language: AppLanguage, appEnv: string) => {
-    vi.stubEnv("APP_ENV", appEnv);
+  const metadataIn = async (language: AppLanguage) => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
     return generateMetadata();
   };
@@ -125,7 +124,7 @@ describe("the terms' addresses for search engines", () => {
       "The terms for using Lombakita: who can sign up, how registration fees work and what competition organizers are responsible for.",
     ],
   ] as const)("names the page in %s", async (language, canonical, title, description) => {
-    const metadata = await metadataIn(language, "preview");
+    const metadata = await metadataIn(language);
 
     expect(metadata.title).toBe(title);
     expect(metadata.description).toBe(description);
@@ -134,10 +133,12 @@ describe("the terms' addresses for search engines", () => {
     expect(metadata.openGraph).toMatchObject({ title, description, url: canonical });
   });
 
-  it("names its plain address alone with English closed", async () => {
-    const metadata = await metadataIn("id", "production");
+  it("names both addresses in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
 
-    expect(metadata.alternates).toStrictEqual({ canonical: "/syarat-ketentuan" });
+    const metadata = await metadataIn("id");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/syarat-ketentuan", languages });
     expect(metadata.openGraph?.url).toBe("/syarat-ketentuan");
   });
 });
