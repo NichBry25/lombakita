@@ -19,6 +19,8 @@ type ConnectedAppWords = {
     refusedPress: string;
     allowButton: string;
     declineButton: string;
+    // Said in place of the decline button when there is no permission to give.
+    backToClaudeButton: string;
     notYourAccount: string;
     switchAccount: string;
   };
@@ -62,6 +64,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       refusedPress: "Izin belum diberikan. Buka Claude dan tekan Connect lagi.",
       allowButton: "Izinkan",
       declineButton: "Tolak",
+      backToClaudeButton: "Kembali ke Claude",
       notYourAccount: "Bukan akun Anda?",
       switchAccount: "Ganti akun",
     },
@@ -112,6 +115,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       refusedPress: "Access was not given. Open Claude and press Connect again.",
       allowButton: "Allow",
       declineButton: "Decline",
+      backToClaudeButton: "Back to Claude",
       notYourAccount: "Not your account?",
       switchAccount: "Switch account",
     },

@@ -120,7 +120,7 @@ function NoInstitutionAnswer(props: {
       <p className="consent-note">{organizerWords.institutions.none}</p>
       <div className="auth-form-actions" data-layout="together">
         <ButtonLink href={props.declineAddress} variant="outline">
-          {words.declineButton}
+          {words.backToClaudeButton}
         </ButtonLink>
       </div>
       <SwitchAccountLine consentPath={props.consentPath} />

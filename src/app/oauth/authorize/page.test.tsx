@@ -321,8 +321,13 @@ describe("the consent", () => {
   );
 
   it.each([
-    ["id" as const, "Anda belum tergabung dalam institusi mana pun.", "Tolak", "Izinkan"],
-    ["en" as const, "You have not joined any institution yet.", "Decline", "Allow"],
+    [
+      "id" as const,
+      "Anda belum tergabung dalam institusi mana pun.",
+      "Kembali ke Claude",
+      "Izinkan",
+    ],
+    ["en" as const, "You have not joined any institution yet.", "Back to Claude", "Allow"],
   ])(
     "shows the way back and no form when nothing can be offered, in %s",
     async (language, text, back, allow) => {
