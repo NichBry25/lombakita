@@ -65,18 +65,28 @@ export type TokenGrantResult =
 
 const REFUSED = { status: "refused" } as const;
 
+/**
+ * Locks the row of the account, and gives null when there is none. Allow, exchange and disconnect
+ * take this lock before they touch a grant, so that they wait for each other and never deadlock. It
+ * also holds a de-identification of the account back until the write is done.
+ */
+export const lockAccount = async (tx: Transaction, userId: string) => {
+  const [account] = await tx
+    .select({ role: users.role, status: users.status, suspendedAt: users.suspendedAt })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for("update");
+  return account ?? null;
+};
+
 /** Writes the grant and its one code. The code is given back here and stored nowhere. */
 export const allowConnectedApp = async (
   input: AllowConnectedAppInput,
 ): Promise<AllowConnectedAppResult> =>
   getDb().transaction(async (tx) => {
-    // The lock holds a de-identification of this account back until the grant is written, so that it
-    // deletes the grant, or makes this wait and read the deactivated status.
-    const [account] = await tx
-      .select({ role: users.role, status: users.status, suspendedAt: users.suspendedAt })
-      .from(users)
-      .where(eq(users.id, input.userId))
-      .for("update");
+    // A de-identification then deletes the grant written here, or makes this wait and read the
+    // deactivated status.
+    const account = await lockAccount(tx, input.userId);
     if (!account || account.status === "deactivated") return REFUSED;
     if (account.suspendedAt !== null || !isConnectableRole(account.role)) return REFUSED;
 
@@ -241,6 +251,8 @@ export const exchangeConnectedAppCode = async (
 
   let isEndedByReuse = false;
   const result = await getDb().transaction(async (tx): Promise<TokenGrantResult> => {
+    const account = await lockAccount(tx, found.grant.userId);
+    if (!account) return REFUSED;
     const grant = await lockGrant(tx, found.grant.id);
     const [code] = await tx
       .select()

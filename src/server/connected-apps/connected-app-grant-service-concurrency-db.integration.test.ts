@@ -111,17 +111,22 @@ const createAccount = async (role: "candidate" | "platform_ops") => {
   return { id: row!.id, username };
 };
 
-const allowFor = (userId: string) =>
+type Scopes = Parameters<typeof allowConnectedApp>[0]["scopes"];
+
+const NARROW: Scopes = ["repost_details"];
+const WIDE: Scopes = ["repost_details", "competitions_view"];
+
+const allowFor = (userId: string, scopes: Scopes = NARROW) =>
   allowConnectedApp({
     userId,
     client: CLIENT,
-    scopes: ["repost_details"],
+    scopes,
     codeChallenge: createHash("sha256").update(VERIFIER).digest("base64url"),
     sessionSignedInAt: new Date(),
   });
 
-const codeFor = async (userId: string): Promise<string> => {
-  const result = await allowFor(userId);
+const codeFor = async (userId: string, scopes: Scopes = NARROW): Promise<string> => {
+  const result = await allowFor(userId, scopes);
   if (result.status !== "allowed") throw new Error("The account was not allowed");
   return result.code;
 };
@@ -173,6 +178,48 @@ const unusedRefreshTokensOf = async (userId: string) => {
 };
 
 const statusesOf = (replies: Reply[]): number[] => replies.map((reply) => reply.status).sort();
+
+const disconnect = async (userId: string): Promise<number> => {
+  signedIn.userId = userId;
+  const response = await disconnectDELETE(
+    new Request(`http://localhost/api/v1/me/connected-apps/${CLIENT.key}`, {
+      method: "DELETE",
+      headers: { "x-expected-user-id": userId },
+    }),
+    { params: Promise.resolve({ appKey: CLIENT.key }) },
+  );
+  return response.status;
+};
+
+// The status that the MCP address gives a request with this access token. Null when it lets it in.
+const mcpRefusalOf = async (accessToken: unknown): Promise<number | null> => {
+  const headers = { authorization: `Bearer ${String(accessToken)}` };
+  const judged = await judgeBearer(new Request("http://localhost/mcp", { headers }));
+  return "refusal" in judged ? judged.refusal.status : null;
+};
+
+// Every grant of the account in the order they were made, with why it ended.
+const grantEndsOf = async (userId: string) => {
+  const rows = await pool.db
+    .select()
+    .from(schema.connectedAppGrants)
+    .where(eq(schema.connectedAppGrants.userId, userId))
+    .orderBy(schema.connectedAppGrants.createdAt);
+  return rows.map(({ scopes, endedReason }) => ({ scopes, endedReason }));
+};
+
+const sleep = (milliseconds: number) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+const waitForBlockedBy = async (blockerPid: number): Promise<void> => {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    const blocked = await pool.sql`
+      select pid from pg_stat_activity where ${blockerPid} = any(pg_blocking_pids(pid))`;
+    if (blocked.length > 0) return;
+    await sleep(10);
+  }
+  throw new Error("Nothing reached the held row");
+};
 
 beforeAll(async () => {
   if (skipWithoutDatabase) return;
@@ -280,28 +327,9 @@ describe.skipIf(skipWithoutDatabase)("two token requests at the same moment", ()
 });
 
 describe.skipIf(skipWithoutDatabase)("a disconnect while a refresh runs", () => {
-  const disconnect = async (userId: string): Promise<number> => {
-    const response = await disconnectDELETE(
-      new Request(`http://localhost/api/v1/me/connected-apps/${CLIENT.key}`, {
-        method: "DELETE",
-        headers: { "x-expected-user-id": userId },
-      }),
-      { params: Promise.resolve({ appKey: CLIENT.key }) },
-    );
-    return response.status;
-  };
-
-  // The status that the MCP address gives a request with this access token. Null when it lets it in.
-  const mcpRefusalOf = async (accessToken: unknown): Promise<number | null> => {
-    const headers = { authorization: `Bearer ${String(accessToken)}` };
-    const judged = await judgeBearer(new Request("http://localhost/mcp", { headers }));
-    return "refusal" in judged ? judged.refusal.status : null;
-  };
-
   it("leaves no token of the account that passes the live check", async () => {
     for (let round = 1; round <= ROUNDS; round += 1) {
       const user = await createAccount("candidate");
-      signedIn.userId = user.id;
       const first = await exchange(await codeFor(user.id));
       expect(await mcpRefusalOf(first.body.access_token), `round ${round}`).toBeNull();
 
@@ -328,21 +356,122 @@ describe.skipIf(skipWithoutDatabase)("a disconnect while a refresh runs", () => 
   }, 120_000);
 });
 
-describe.skipIf(skipWithoutDatabase)("an app allowed while its account is de-identified", () => {
-  const sleep = (milliseconds: number) =>
-    new Promise((resolve) => setTimeout(resolve, milliseconds));
-
-  const waitForBlockedBy = async (blockerPid: number): Promise<void> => {
-    const deadline = Date.now() + 10_000;
-    while (Date.now() < deadline) {
-      const blocked = await pool.sql`
-        select pid from pg_stat_activity where ${blockerPid} = any(pg_blocking_pids(pid))`;
-      if (blocked.length > 0) return;
-      await sleep(10);
-    }
-    throw new Error("The de-identification never reached the held row");
+describe.skipIf(skipWithoutDatabase)("connecting and disconnecting at the same moment", () => {
+  // Two connections of one account: the older one holds more than the newer one asks for.
+  const connectedWideThenAskingNarrow = async () => {
+    const user = await createAccount("candidate");
+    const wide = await exchange(await codeFor(user.id, WIDE));
+    const narrowCode = await codeFor(user.id, NARROW);
+    return { user, wide, narrowCode };
   };
 
+  it("leaves nothing open when the exchange that ends a grant meets a disconnect", async () => {
+    for (let round = 1; round <= ROUNDS; round += 1) {
+      const { user, wide, narrowCode } = await connectedWideThenAskingNarrow();
+
+      const [narrow, disconnected] = await Promise.all([exchange(narrowCode), disconnect(user.id)]);
+
+      expect(disconnected, `round ${round}`).toBe(204);
+      expect([200, 400], `round ${round}`).toContain(narrow.status);
+      const issued = [wide, narrow].filter((reply) => reply.status === 200);
+      for (const { body } of issued) {
+        expect(await mcpRefusalOf(body.access_token), `round ${round}`).toBe(401);
+      }
+      expect(await grantEndsOf(user.id), `round ${round}`).toEqual([
+        { scopes: WIDE, endedReason: "disconnected" },
+        { scopes: NARROW, endedReason: "disconnected" },
+      ]);
+    }
+  }, 120_000);
+
+  it("leaves only the newer grant when two codes are exchanged at once", async () => {
+    for (let round = 1; round <= ROUNDS; round += 1) {
+      const user = await createAccount("candidate");
+      const wideCode = await codeFor(user.id, WIDE);
+      const narrowCode = await codeFor(user.id, NARROW);
+
+      const [wide, narrow] = await Promise.all([exchange(wideCode), exchange(narrowCode)]);
+
+      expect(narrow.status, `round ${round}`).toBe(200);
+      expect([200, 400], `round ${round}`).toContain(wide.status);
+      expect(await mcpRefusalOf(narrow.body.access_token), `round ${round}`).toBeNull();
+      expect(await grantEndsOf(user.id), `round ${round}`).toEqual([
+        { scopes: WIDE, endedReason: "disconnected" },
+        { scopes: NARROW, endedReason: null },
+      ]);
+    }
+  }, 120_000);
+
+  // Starts the request while a third connection holds the row of the account. Gives whether the
+  // request waited, the open grants it had not locked by then, and its result once the row is free.
+  const startAgainstHeldAccount = async <Result>(userId: string, start: () => Promise<Result>) => {
+    const [holderBackend] = await holder.sql<{ pid: number }[]>`
+      select pg_backend_pid() as pid`;
+    let releaseHeldRow = () => {};
+    const heldRowReleased = new Promise<void>((resolve) => {
+      releaseHeldRow = resolve;
+    });
+    let heldRowTransaction: Promise<unknown> = Promise.resolve();
+    await new Promise<void>((locked) => {
+      heldRowTransaction = holder.sql.begin(async (tx) => {
+        await tx.unsafe(`select id from users where id = $1 for update`, [userId]);
+        locked();
+        await heldRowReleased;
+      });
+    });
+
+    let running: Promise<Result>;
+    let outcome: string;
+    let untouched: number;
+    try {
+      running = start();
+      outcome = await Promise.race([
+        waitForBlockedBy(holderBackend!.pid).then(
+          () => "waited",
+          () => "never waited",
+        ),
+        running.then(() => "finished"),
+      ]);
+      const free = await pool.sql`
+        select id from connected_app_grants
+        where user_id = ${userId} and ended_at is null
+        for update skip locked`;
+      untouched = free.length;
+    } finally {
+      releaseHeldRow();
+    }
+    await heldRowTransaction;
+    return { outcome, untouched, result: await running };
+  };
+
+  it("makes an exchange wait for the account before it touches a grant", async () => {
+    const { user, narrowCode } = await connectedWideThenAskingNarrow();
+
+    const held = await startAgainstHeldAccount(user.id, () => exchange(narrowCode));
+
+    expect(held.outcome).toBe("waited");
+    expect(held.untouched).toBe(2);
+    expect(held.result.status).toBe(200);
+    expect(await grantEndsOf(user.id)).toEqual([
+      { scopes: WIDE, endedReason: "disconnected" },
+      { scopes: NARROW, endedReason: null },
+    ]);
+  }, 30_000);
+
+  it("makes a disconnect wait for the account before it touches a grant", async () => {
+    const user = await createAccount("candidate");
+    await exchange(await codeFor(user.id));
+
+    const held = await startAgainstHeldAccount(user.id, () => disconnect(user.id));
+
+    expect(held.outcome).toBe("waited");
+    expect(held.untouched).toBe(1);
+    expect(held.result).toBe(204);
+    expect(await grantEndsOf(user.id)).toEqual([{ scopes: NARROW, endedReason: "disconnected" }]);
+  }, 30_000);
+});
+
+describe.skipIf(skipWithoutDatabase)("an app allowed while its account is de-identified", () => {
   // The de-identification is stopped in its writing transaction, after it deleted the grants and
   // before it committed, by a lock on a notification it deletes later.
   it("leaves no grant on the account", async () => {
