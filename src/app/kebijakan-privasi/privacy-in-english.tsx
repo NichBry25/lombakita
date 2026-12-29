@@ -570,7 +570,7 @@ export function PrivacyInEnglish() {
             <li>
               the consent to the Lombakita service fee when the registration fee of a competition is
               turned on, which is the account that gave it, its role in the institution, the fee
-              details and the time,
+              details, the language of the page at that moment and the time,
             </li>
             <li>
               the version of the terms that applied when you registered for a competition or joined

@@ -556,7 +556,8 @@ export function PrivacyInIndonesian() {
             <li>alasan keputusan atas bukti transfer;</li>
             <li>
               persetujuan atas biaya layanan Lombakita saat biaya pendaftaran lomba diaktifkan,
-              yaitu akun yang menyetujui, perannya di institusi, rincian biaya, dan waktunya;
+              yaitu akun yang menyetujui, perannya di institusi, rincian biaya, bahasa halaman saat
+              itu, dan waktunya;
             </li>
             <li>
               versi ketentuan yang berlaku saat Anda mendaftar lomba atau bergabung dengan tim;

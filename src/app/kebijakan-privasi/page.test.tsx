@@ -78,9 +78,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.11</span>");
+    expect(html).toContain("<span>Versi 2.12</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 29 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 30 Desember 2026</span>");
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
@@ -373,7 +373,7 @@ describe("PrivacyPage", () => {
       "nama institusi dan kontaknya, yaitu nama, email, dan nomor telepon;",
       "nama bank, nomor rekening, nama pemilik rekening, dan gambar QRIS bank sebuah institusi, juga salinannya pada catatan pembayaran;",
       "alasan keputusan atas bukti transfer;",
-      "persetujuan atas biaya layanan Lombakita saat biaya pendaftaran lomba diaktifkan, yaitu akun yang menyetujui, perannya di institusi, rincian biaya, dan waktunya;",
+      "persetujuan atas biaya layanan Lombakita saat biaya pendaftaran lomba diaktifkan, yaitu akun yang menyetujui, perannya di institusi, rincian biaya, bahasa halaman saat itu, dan waktunya;",
       "versi ketentuan yang berlaku saat Anda mendaftar lomba atau bergabung dengan tim;",
       "alamat email orang yang diundang ke institusi atau tim, termasuk yang belum punya akun;",
       "judul dan isi pemberitahuan di kotak masuk;",
