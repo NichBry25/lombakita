@@ -2,13 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   emptyRepostCabang,
   type RepostCabangValues,
-  type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
 import {
   proposalToFormValues,
-  withGuidebookFilesKept,
+  withRegistrationInstructionsKept,
 } from "@/components/reposts/repost-reading-fill";
-import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostProposal } from "@/server/reposts/repost-reading-proposal";
@@ -120,7 +118,7 @@ describe("proposalToFormValues", () => {
       description: "",
       audienceNotStated: false,
       registrationUrl: "",
-      guidebookUrl: "",
+      registrationInstructions: "",
       registrationStartDate: "",
       eventStartDate: "",
       eventEndDate: "",
@@ -128,7 +126,6 @@ describe("proposalToFormValues", () => {
       location: "",
       locationCity: "",
       prizes: [],
-      guidebookFile: null,
     });
   });
 
@@ -199,103 +196,51 @@ describe("proposalToFormValues", () => {
   });
 });
 
-const guidebookFileNamed = (fileName: string): RepostGuidebookFileValues => ({
-  id: `id-of-${fileName}`,
-  fileName,
-  uploadedAt: "2026-12-27T03:00:00.000Z",
-  openPath: null,
+const cabangOf = (title: string, registrationInstructions = ""): RepostCabangValues => ({
+  ...emptyRepostCabang(title),
+  registrationInstructions,
 });
 
-const DEBATE_FILE = guidebookFileNamed("debat.pdf");
-const ESSAY_FILE = guidebookFileNamed("esai.pdf");
+const textsOf = (cabang: RepostCabangValues[]) =>
+  cabang.map((entry) => [entry.title, entry.registrationInstructions]);
 
-const cabangOf = (
-  title: string,
-  guidebookFile: RepostGuidebookFileValues | null = null,
-): RepostCabangValues => ({ ...emptyRepostCabang(title), guidebookFile });
+describe("withRegistrationInstructionsKept", () => {
+  const form = [cabangOf("Debat", "Cara debat."), cabangOf("Esai", "Cara esai.")];
 
-const titlesAndFilesOf = (cabang: RepostCabangValues[]) =>
-  cabang.map((entry) => [entry.title, entry.guidebookFile?.fileName ?? null]);
+  it("Pakai keeps a text on the cabang of the same name only", () => {
+    const proposed = [cabangOf(" esai "), cabangOf("Puisi"), cabangOf("")];
+    const unnamedForm = [...form, cabangOf("", "Cara tanpa nama.")];
 
-describe("withGuidebookFilesKept", () => {
-  const debate = cabangOf("Debat", DEBATE_FILE);
-  const essay = cabangOf("Esai", ESSAY_FILE);
-  const form = [debate, essay];
-
-  it.each<[string, RepostCabangValues]>([
-    ["another name with the file named", cabangOf("Lomba Esai Nasional", ESSAY_FILE)],
-    ["the same name and no file named", cabangOf("Esai")],
-  ])("keeps a cabang the answer leaves out whole, after one with %s", (_name, proposed) => {
-    const kept = withGuidebookFilesKept([proposed], form);
-
-    expect(kept[0]?.guidebookFile).toEqual(ESSAY_FILE);
-    expect(kept.slice(1)).toEqual([debate]);
-  });
-
-  it("gives each new name the file named for it, in whatever order the answer lists them", () => {
-    const proposed = [cabangOf("Esai Baru", ESSAY_FILE), cabangOf("Debat Baru", DEBATE_FILE)];
-
-    expect(titlesAndFilesOf(withGuidebookFilesKept(proposed, form))).toEqual([
-      ["Esai Baru", "esai.pdf"],
-      ["Debat Baru", "debat.pdf"],
+    expect(textsOf(withRegistrationInstructionsKept(proposed, unnamedForm))).toEqual([
+      [" esai ", "Cara esai."],
+      ["Puisi", ""],
+      ["", ""],
     ]);
   });
 
-  it("keeps each cabang's own file under its own name when the named files are crossed", () => {
-    const proposed = [cabangOf("Debat", ESSAY_FILE), cabangOf("Esai", DEBATE_FILE)];
+  it("keeps the text when the form and the proposal hold one cabang each", () => {
+    const proposed = [cabangOf("Puisi")];
+    const oneCabangForm = [cabangOf("Debat", "Cara debat.")];
 
-    expect(titlesAndFilesOf(withGuidebookFilesKept(proposed, form))).toEqual([
-      ["Debat", "debat.pdf"],
-      ["Esai", "esai.pdf"],
+    expect(textsOf(withRegistrationInstructionsKept(proposed, oneCabangForm))).toEqual([
+      ["Puisi", "Cara debat."],
     ]);
   });
 
-  it("keeps both cabang of the form when two new names come with no file named", () => {
-    const kept = withGuidebookFilesKept([cabangOf("Puisi"), cabangOf("Cerpen")], form);
+  it("takes the proposed text where the proposed cabang has one", () => {
+    const proposed = [cabangOf("Debat", "Cara baru.")];
 
-    expect(titlesAndFilesOf(kept.slice(0, 2))).toEqual([
-      ["Puisi", null],
-      ["Cerpen", null],
-    ]);
-    expect(kept.slice(2)).toEqual(form);
-  });
-
-  it("gives the file of the form's only cabang to the first proposed one", () => {
-    const kept = withGuidebookFilesKept([cabangOf("Puisi"), cabangOf("Cerpen")], [debate]);
-
-    expect(titlesAndFilesOf(kept)).toEqual([
-      ["Puisi", "debat.pdf"],
-      ["Cerpen", null],
-    ]);
-  });
-
-  it("leaves out a named file that the form no longer holds", () => {
-    const kept = withGuidebookFilesKept([cabangOf("Esai Baru", ESSAY_FILE)], [cabangOf("Esai")]);
-
-    expect(titlesAndFilesOf(kept)).toEqual([["Esai Baru", null]]);
-  });
-
-  it("keeps the list at its limit and gives the file to a proposed cabang without one", () => {
-    const proposed = Array.from({ length: MAX_REPOST_CATEGORIES }, (_, at) =>
-      cabangOf(`Baru ${at}`),
-    );
-
-    const kept = withGuidebookFilesKept(proposed, form);
-
-    expect(kept).toHaveLength(MAX_REPOST_CATEGORIES);
-    expect(kept.map((entry) => entry.guidebookFile?.fileName).filter(Boolean)).toEqual([
-      "debat.pdf",
-      "esai.pdf",
+    expect(textsOf(withRegistrationInstructionsKept(proposed, form))).toEqual([
+      ["Debat", "Cara baru."],
     ]);
   });
 
   it("changes neither list it is given", () => {
     const proposed = [cabangOf("Puisi")];
-    const current = [debate, essay];
-    const before = structuredClone({ proposed, current });
+    const before = structuredClone({ proposed, form });
 
-    withGuidebookFilesKept(proposed, current);
+    withRegistrationInstructionsKept(proposed, form);
 
-    expect({ proposed, current }).toEqual(before);
+    expect({ proposed, form }).toEqual(before);
   });
 });

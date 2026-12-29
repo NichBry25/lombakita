@@ -31,9 +31,17 @@ import {
   repostTodayPriceSql,
   repostTodayWavePositionSql,
 } from "@/server/reposts/repost-public-sql";
-import { cabangDateColumns, type RepostCabangInput } from "@/server/reposts/repost-category-fields";
+import {
+  cabangDateColumns,
+  holdsSignUpPath,
+  type RepostCabangInput,
+} from "@/server/reposts/repost-category-fields";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
+import {
+  loadRepostGuidebooks,
+  type RepostGuidebookInput,
+} from "@/server/reposts/repost-guidebook-list";
 
 type FeeState = (typeof competitionCategories.$inferSelect)["feeState"];
 type FeeBasis = (typeof competitionCategories.$inferSelect)["feeBasis"];
@@ -81,11 +89,10 @@ export type RepostCategoryView = {
   prizes: PublicPrizeView[];
 };
 
-/** A cabang of a repost with the link, guidebook, dates and place that hold for it. */
+/** A cabang of a repost with the link, dates and place that hold for it. */
 export type RepostCabangView = RepostCategoryView & {
   registrationUrl: string | null;
-  guidebookUrl: string | null;
-  guidebookFile: { id: string; uploadedAt: Date } | null;
+  registrationInstructions: string | null;
   registrationStartAt: Date | null;
   eventStartAt: Date | null;
   eventEndAt: Date | null;
@@ -113,6 +120,13 @@ export type PublicRepostDetail = {
   images: CompetitionImageView[];
   contacts: RepostContactView[];
   categories: RepostCabangView[];
+  guidebooks: PublicGuidebookView[];
+};
+
+export type PublicGuidebookView = {
+  name: string;
+  url: string | null;
+  file: { id: string; uploadedAt: Date } | null;
 };
 
 export type RepostTeaserCategoryView = Pick<
@@ -139,15 +153,16 @@ export type RepostTakedownContactView = Pick<RepostContactView, "id" | "name" | 
 
 /**
  * What the page of a published repost shows a visitor who is not signed in. It holds no link that
- * leaves for the organiser, no phone number, no description and no poster address, so a page built
- * from it cannot show one. It does hold the Hadiah rows, in which the repost save refuses a link or
- * a phone number.
+ * leaves for the organiser, no phone number, no description, no text on how to register, no
+ * guidebook and no poster address, so a page built from it cannot show one. It does hold the
+ * Hadiah rows, in which the repost save refuses a link or a phone number.
  */
 export type PublicRepostTeaser = {
   organizerLine: string;
   locationCity: string | null;
   claimedAt: Date | null;
-  hasRegistrationLink: boolean;
+  // A cabang has a sign-up link or a text on how to register.
+  hasRegistration: boolean;
   firstPosterId: string | null;
   takedownContacts: RepostTakedownContactView[];
   categories: RepostTeaserCategoryView[];
@@ -310,14 +325,12 @@ const toTextPrizeView = (prize: { title: string; description: string }): PublicP
 const toRepostCabangView = (
   category: RepostCategoryView,
   viewed: RepostCabangInput,
-  guidebookFile: RepostCabangView["guidebookFile"],
 ): RepostCabangView => ({
   ...category,
   ...cabangDateColumns(viewed),
   description: viewed.description,
   registrationUrl: viewed.registrationUrl ?? null,
-  guidebookUrl: viewed.guidebookUrl ?? null,
-  guidebookFile,
+  registrationInstructions: viewed.registrationInstructions ?? null,
   location: viewed.location ?? null,
   locationCity: viewed.locationCity ?? null,
   prizes: (viewed.prizes ?? []).map(toTextPrizeView),
@@ -334,26 +347,39 @@ const loadPublicRepostCabang = async (
   const [repost] = await db.select().from(competitions).where(eq(competitions.id, competitionId));
   if (!repost) return [];
 
-  const [categories, storedCabang, guidebookFiles] = await Promise.all([
+  const [categories, storedCabang] = await Promise.all([
     loadPublicCategoryViews(db, competitionId),
     loadRepostCategories(db, competitionId),
-    selectGuidebookFiles(db, competitionId),
   ]);
   const viewedCabang = viewRepostCabang(repost, storedCabang);
 
   // Both lists are in position order, so an index names the same cabang in each.
   return categories.flatMap((category, position) => {
     const viewed = viewedCabang[position];
-    if (!viewed) return [];
-    const guidebookFile = guidebookFiles.find((file) => file.id === viewed.guidebookFileId) ?? null;
-    return [toRepostCabangView(category, viewed, guidebookFile)];
+    return viewed ? [toRepostCabangView(category, viewed)] : [];
   });
+};
+
+const loadPublicGuidebooks = async (
+  db: Database,
+  competitionId: string,
+): Promise<PublicGuidebookView[]> => {
+  const [guidebooks, files] = await Promise.all([
+    loadRepostGuidebooks(db, competitionId),
+    selectGuidebookFiles(db, competitionId),
+  ]);
+  const toView = ({ name, url, fileId }: RepostGuidebookInput): PublicGuidebookView => ({
+    name,
+    url,
+    file: files.find((file) => file.id === fileId) ?? null,
+  });
+  return guidebooks.map(toView);
 };
 
 /**
  * Everything the page of a published repost shows beyond the competition row: the shared values, the
- * images, the contacts and every cabang. The caller has already shown the repost is public, so this
- * read applies no visibility rule of its own.
+ * images, the contacts, every cabang and the guidebooks. The caller has already shown the repost is
+ * public, so this read applies no visibility rule of its own.
  */
 export const getPublicRepostDetail = async (
   competitionId: string,
@@ -362,12 +388,13 @@ export const getPublicRepostDetail = async (
   const [row] = await selectRepostColumns(db, competitionId);
   if (!row) return null;
 
-  const [images, contacts, categories] = await Promise.all([
+  const [images, contacts, categories, guidebooks] = await Promise.all([
     listCompetitionImages(competitionId, db),
     selectContacts(db, competitionId),
     loadPublicRepostCabang(db, competitionId),
+    loadPublicGuidebooks(db, competitionId),
   ]);
-  return { ...row, images, contacts, categories };
+  return { ...row, images, contacts, categories, guidebooks };
 };
 
 const selectTeaserColumns = (db: Database, competitionId: string) =>
@@ -442,7 +469,7 @@ export const getPublicRepostTeaser = async (
   ]);
   return {
     ...row,
-    hasRegistrationLink: categories.some((category) => category.registrationUrl !== null),
+    hasRegistration: categories.some(holdsSignUpPath),
     firstPosterId,
     takedownContacts,
     categories: categories.map(toTeaserCategoryView),

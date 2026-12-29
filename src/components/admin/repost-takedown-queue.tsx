@@ -33,9 +33,16 @@ import { LocalDate } from "@/components/ui/local-date";
 import {
   cabangCorrectionBodyOf,
   CabangCorrectionFields,
+  guidebookCorrectionBodyOf,
+  GuidebookCorrectionFields,
   hasCabangCorrectionErrors,
+  hasGuidebookCorrectionErrors,
+  NO_GUIDEBOOK_EDITS,
   type CabangCorrectionBody,
   type CabangCorrectionContent,
+  type GuidebookCorrectionBody,
+  type GuidebookCorrectionContent,
+  type GuidebookEdits,
 } from "@/components/admin/repost-cabang-corrections";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -66,6 +73,7 @@ export type TakedownQueueRequest = {
   repostContent: {
     images: { id: string; position: number; previewUrl: string | null }[];
     categories: CabangCorrectionContent[];
+    guidebooks: GuidebookCorrectionContent[];
   } | null;
 };
 
@@ -130,7 +138,8 @@ type DecisionRefusal = {
 const isRefusedCorrection = ({ code, details }: DecisionRefusal): boolean => {
   if (code === "repost_cabang_link_required") return true;
   const field = details?.fields?.[0];
-  return code === "repost_invalid_value" && field !== undefined && field.startsWith("categories");
+  if (code !== "repost_invalid_value" || field === undefined) return false;
+  return field.startsWith("categories") || field === "guidebooks";
 };
 
 export const refusalOfDecisionResponse = async (
@@ -269,6 +278,7 @@ type RemoveContactEdit = {
   contactId?: string;
   removeImageIds: string[];
   categories: Record<string, CabangCorrectionBody>;
+  guidebooks?: GuidebookCorrectionBody[];
 };
 
 type RemoveContactFormProps = {
@@ -294,6 +304,7 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
   const [note, setNote] = useState("");
   const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
   const [editedCabang, setEditedCabang] = useState<Record<string, CabangCorrectionBody>>({});
+  const [guidebookEdits, setGuidebookEdits] = useState<GuidebookEdits>(NO_GUIDEBOOK_EDITS);
 
   const toggleImage = (imageId: string, isRemoved: boolean) =>
     setRemovedImageIds((current) =>
@@ -304,7 +315,10 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
     event.preventDefault();
     setHasTriedToSubmit(true);
     const isContactMissing = mustChooseContact && chosenContactId === "";
-    if (isContactMissing || hasCabangCorrectionErrors(content.categories, editedCabang)) {
+    const hasCorrectionErrors =
+      hasCabangCorrectionErrors(content.categories, editedCabang) ||
+      hasGuidebookCorrectionErrors(content.guidebooks, guidebookEdits);
+    if (isContactMissing || hasCorrectionErrors) {
       requestErrorFocus();
       return;
     }
@@ -314,6 +328,8 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
       removeImageIds: removedImageIds,
       categories: cabangCorrectionBodyOf(content.categories, editedCabang),
     };
+    const guidebooks = guidebookCorrectionBodyOf(content.guidebooks, guidebookEdits);
+    if (guidebooks.length > 0) edit.guidebooks = guidebooks;
     if (mustChooseContact) edit.contactId = chosenContactId;
     void runModalTask(() => onSubmit(edit));
   };
@@ -370,11 +386,16 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
           ))}
         </ul>
       )}
+      <GuidebookCorrectionFields
+        guidebooks={content.guidebooks}
+        edits={guidebookEdits}
+        onChange={setGuidebookEdits}
+        showsErrors={hasTriedToSubmit}
+      />
       <CabangCorrectionFields
         categories={content.categories}
         edited={editedCabang}
         onChange={setEditedCabang}
-        withRegistrationUrl={false}
         showsErrors={hasTriedToSubmit}
         idPrefix="repost-cabang"
       />

@@ -36,10 +36,12 @@ import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-muta
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
 import {
   parseCabangCorrections,
+  parseGuidebookCorrections,
   storeCabangCorrections,
   type CabangCorrections,
+  type GuidebookCorrection,
 } from "@/server/reposts/repost-cabang-corrections";
-import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { loadRepostCategories, removeReaderNotes } from "@/server/reposts/repost-category-store";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import {
@@ -116,6 +118,7 @@ export type FinishedDecision = { outcome: ClaimDecisionOutcome; searchSync: Sear
 
 export type OverturnCorrections = {
   categories: CabangCorrections;
+  guidebooks: GuidebookCorrection[];
   removeImageIds: string[];
 };
 
@@ -180,6 +183,7 @@ type DecisionResult = {
 
 const NO_CORRECTIONS: OverturnCorrections = {
   categories: {},
+  guidebooks: [],
   removeImageIds: [],
 };
 
@@ -187,7 +191,8 @@ const parseOverturnCorrections = (input: unknown): OverturnCorrections => {
   if (input === undefined || input === null) return NO_CORRECTIONS;
   if (!isBody(input)) throw invalidRepostValue("corrections", "Koreksi tidak valid.");
   return {
-    categories: parseCabangCorrections(input, { withRegistrationUrl: true }),
+    categories: parseCabangCorrections(input),
+    guidebooks: parseGuidebookCorrections(input),
     removeImageIds: readImageIds(input),
   };
 };
@@ -536,7 +541,7 @@ const approveDisputeAfterTakeDown = async (
     })
     .where(eq(competitions.id, repost.id));
   if (claim.claimAction === "move") {
-    await assertStoredRepostLinksFree(tx, repost);
+    await assertStoredRepostLinksFree(tx, repost, { isStaffWrite: true });
   }
   return approveDisputeOnClearedRow(context, now);
 };
@@ -561,9 +566,10 @@ const emptyDescriptionOfRow = async (
     .where(eq(competitions.id, repostId));
 };
 
-// A repost whose cabang staff correct nothing of is not moved. While its values stand on the row,
-// the page shows them from there, so the row keeps them. The general description is the exception:
-// the page shows it only for a cabang without one, so it is emptied once every cabang has its own.
+// A repost whose cabang and guidebooks staff correct nothing of is not moved. While its values
+// stand on the row, the page shows them from there, so the row keeps them. The general description
+// is the exception: the page shows it only for a cabang without one, so it is emptied once every
+// cabang has its own.
 const applyOverturnCorrections = async (
   context: ClaimContext,
   corrections: OverturnCorrections,
@@ -572,14 +578,16 @@ const applyOverturnCorrections = async (
   removedImageKeys: string[];
   removedGuidebookFiles: StoredGuidebookObject[];
   cabangFields: string[];
+  isGuidebookListChanged: boolean;
 }> => {
   const { tx, repost } = context;
   const current = await readRepostRow(tx, repost.id);
   const currentContext: ModerationContext = { ...context, repost: current };
-  const correctsCabang = Object.keys(corrections.categories).length > 0;
-  const corrected = correctsCabang
-    ? await storeCabangCorrections(tx, current, corrections.categories)
-    : { cabangFields: [], removedGuidebookFiles: [] };
+  const correctsValues =
+    Object.keys(corrections.categories).length > 0 || corrections.guidebooks.length > 0;
+  const corrected = correctsValues
+    ? await storeCabangCorrections(tx, current, corrections.categories, corrections.guidebooks)
+    : { cabangFields: [], isGuidebookListChanged: false, removedGuidebookFiles: [] };
   const images = await removeImagesAndCloseGap(currentContext, corrections.removeImageIds);
   const afterCorrections = await readRepostRow(tx, repost.id);
   if (afterCorrections.cabangFieldsMovedAt !== null) {
@@ -611,7 +619,7 @@ export const overturnFirstClaim = (
     // Both claims keep the listing on air, so its links must still be free for the new owner. A
     // dispute after a takedown checks them on its own path.
     if (approvedClaim.claimAction === "move" && context.claim.claimAction === "move") {
-      await assertStoredRepostLinksFree(context.tx, context.repost);
+      await assertStoredRepostLinksFree(context.tx, context.repost, { isStaffWrite: true });
     }
 
     await setClaimDecision(context, approvedClaim.id, ["approved"], "overturned", now);
@@ -622,6 +630,7 @@ export const overturnFirstClaim = (
     await context.tx
       .delete(competitionContacts)
       .where(eq(competitionContacts.competitionId, context.repost.id));
+    await removeReaderNotes(context.tx, [context.repost.id]);
     const corrected = await applyOverturnCorrections(context, corrections, now);
 
     await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.overturned, {
@@ -631,6 +640,7 @@ export const overturnFirstClaim = (
         overturnedClaimId: approvedClaim.id,
         previousInstitutionId,
         cabangFields: corrected.cabangFields,
+        ...(corrected.isGuidebookListChanged ? { guidebookListChanged: true } : {}),
       },
     });
     return {

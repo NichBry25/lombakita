@@ -122,4 +122,16 @@ describe("the rows of the checks of a reading", () => {
     ]);
     expect(checkNotesOf([check], [emptyCategory()], "id")).toEqual({});
   });
+
+  it("sources that differ win over a QR line under one field", () => {
+    const differ = checkOf("registration_link", "sources_differ");
+    const qrOnly = checkOf("registration_link", "qr_only");
+    const category = emptyCategory();
+    const expected = {
+      [category.key]: { registrationUrl: AI_FILL_WORDS.id.checkNotes.sources_differ },
+    };
+
+    expect(checkNotesOf([differ, qrOnly], [category], "id")).toEqual(expected);
+    expect(checkNotesOf([qrOnly, differ], [category], "id")).toEqual(expected);
+  });
 });

@@ -7,9 +7,10 @@ import {
   toRepostCabangValues,
   withOnlyCabangFollowingTitle,
 } from "@/components/reposts/repost-form-initial-values";
-import type {
-  RepostFormValues,
-  RepostGuidebookFileValues,
+import {
+  newGuidebookKey,
+  type RepostFormValues,
+  type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
@@ -21,7 +22,9 @@ const guidebookFileValuesOf = (
 ): RepostGuidebookFileValues | null => {
   if (fileId === null) return null;
   const file = guidebookFiles.find((entry) => entry.id === fileId);
-  if (!file) throw new Error(`A cabang names a guidebook file the repost does not have: ${fileId}`);
+  if (!file) {
+    throw new Error(`The guidebook list names a file the repost does not have: ${fileId}`);
+  }
 
   const isPublic = repost.status === "published" && repost.takenDownAt === null;
   return {
@@ -34,10 +37,13 @@ const guidebookFileValuesOf = (
 
 export const toRepostFormValues = (detail: RepostEditDetail): RepostFormValues => {
   const { repost, categories, contacts } = detail;
-  const cabang = viewRepostCabang(repost, categories).map((entry) => {
-    const guidebookFile = guidebookFileValuesOf(detail, entry.guidebookFileId ?? null);
-    return toRepostCabangValues(entry, guidebookFile);
-  });
+  const cabang = viewRepostCabang(repost, categories).map(toRepostCabangValues);
+  const guidebooks = detail.guidebooks.map(({ name, url, fileId }) => ({
+    key: newGuidebookKey(),
+    name,
+    url: url ?? "",
+    file: guidebookFileValuesOf(detail, fileId),
+  }));
 
   return {
     title: repost.title,
@@ -50,5 +56,6 @@ export const toRepostFormValues = (detail: RepostEditDetail): RepostFormValues =
     sourceTakenOn: textOrEmpty(repost.sourceTakenOn),
     contacts: contacts.map(toContactValues),
     categories: withOnlyCabangFollowingTitle(cabang, repost.title),
+    guidebooks,
   };
 };

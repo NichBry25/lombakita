@@ -9,7 +9,12 @@ import type {
   RepostCategoryValues,
   RepostFeeWaveValues,
   RepostFormValues,
+  RepostGuidebookValues,
 } from "@/components/reposts/repost-form-values";
+import {
+  guidebookChangesOf,
+  withProposedGuidebooks,
+} from "@/components/reposts/repost-reading-fill";
 import {
   checkNotesOf,
   checkRowsOf,
@@ -27,6 +32,7 @@ import { wordsIn } from "@/lib/language/words";
 import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { separatorBefore } from "@/lib/text/indonesian-list";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
@@ -35,6 +41,8 @@ import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website"
 export { joinParts, longDateOf } from "@/components/reposts/repost-reading-check-rows";
 
 type FieldKey = keyof RepostFormValues;
+// The guidebook list is added to and never replaced, so its row is built apart from the others.
+type ReplaceableFieldKey = Exclude<FieldKey, "guidebooks">;
 
 export type ReadingRowDisplay = {
   label: string;
@@ -50,13 +58,7 @@ const LINK_FIELDS: readonly FieldKey[] = ["organizerWebsiteUrl", "originalPostUr
 
 const DATE_FIELDS: readonly FieldKey[] = ["sourceTakenOn"];
 
-// A cabang that holds only a guidebook file counts as empty, because Pakai keeps the file.
-const CATEGORY_KEYS_THAT_ARE_NOT_INPUT: readonly string[] = [
-  "key",
-  "titleEdited",
-  "title",
-  "guidebookFile",
-];
+const CATEGORY_KEYS_THAT_ARE_NOT_INPUT: readonly string[] = ["key", "titleEdited", "title"];
 
 const domainOf = (link: string): string | null => {
   try {
@@ -79,7 +81,7 @@ const categoryHoldsInput = (category: RepostCategoryValues): boolean => {
   );
 };
 
-const fieldHoldsInput = (key: FieldKey, current: RepostFormValues): boolean => {
+const fieldHoldsInput = (key: ReplaceableFieldKey, current: RepostFormValues): boolean => {
   if (key === "categories") return current.categories.some(categoryHoldsInput);
   if (key === "contacts") {
     return current.contacts.some((contact) => Object.values(contact).some(isFilled));
@@ -150,6 +152,11 @@ const linkLineOf = (label: string, link: string, language: AppLanguage): string 
   return wordsIn(AI_FILL_WORDS, language).linkLine(label, link, domainOf(link));
 };
 
+const labelledLineOf = (label: string, text: string, language: AppLanguage): string => {
+  if (text === "") return "";
+  return wordsIn(AI_FILL_WORDS, language).labelledLine(label, text);
+};
+
 const prizeLinesOf = (cabang: RepostCabangValues, language: AppLanguage): string[] => {
   const { prizeLine } = wordsIn(AI_FILL_WORDS, language);
   return cabang.prizes.map(({ title, description }) => prizeLine(joinParts(title, description)));
@@ -163,21 +170,21 @@ const categoryLinesOf = (cabang: RepostCabangValues, language: AppLanguage): str
     daysLineOf(cabang, language),
     placeLineOf(cabang, language),
     linkLineOf(branch.registrationUrl, cabang.registrationUrl, language),
-    linkLineOf(branch.guidebookUrl, cabang.guidebookUrl, language),
+    labelledLineOf(branch.registrationInstructions, cabang.registrationInstructions, language),
     ...prizeLinesOf(cabang, language),
   ];
   return lines.filter((line) => line !== "");
 };
 
-const holdsLink = (cabang: RepostCabangValues): boolean =>
-  cabang.registrationUrl !== "" || cabang.guidebookUrl !== "";
+const holdsWayToRegister = (cabang: RepostCabangValues): boolean =>
+  cabang.registrationUrl !== "" || cabang.registrationInstructions !== "";
 
-const rowNeedsCheck = (key: FieldKey, proposed: Partial<RepostFormValues>): boolean => {
-  if (key === "categories") return (proposed.categories ?? []).some(holdsLink);
+const rowNeedsCheck = (key: ReplaceableFieldKey, proposed: Partial<RepostFormValues>): boolean => {
+  if (key === "categories") return (proposed.categories ?? []).some(holdsWayToRegister);
   return key === "contacts" || LINK_FIELDS.includes(key);
 };
 
-const textLinesOf = (key: FieldKey, text: string, language: AppLanguage): string[] => {
+const textLinesOf = (key: ReplaceableFieldKey, text: string, language: AppLanguage): string[] => {
   if (LINK_FIELDS.includes(key)) {
     const domain = domainOf(text);
     return domain === null ? [text] : [wordsIn(AI_FILL_WORDS, language).linkDomain(domain), text];
@@ -191,7 +198,7 @@ const textLinesOf = (key: FieldKey, text: string, language: AppLanguage): string
 };
 
 const rowLabelOf = (
-  key: FieldKey,
+  key: ReplaceableFieldKey,
   proposed: Partial<RepostFormValues>,
   language: AppLanguage,
 ): string => {
@@ -207,7 +214,7 @@ const rowLabelOf = (
 };
 
 const rowLinesOf = (
-  key: FieldKey,
+  key: ReplaceableFieldKey,
   proposed: Partial<RepostFormValues>,
   language: AppLanguage,
 ): string[] => {
@@ -222,18 +229,49 @@ const rowLinesOf = (
   return textLinesOf(key, String(proposed[key]), language);
 };
 
+const guidebookLineOf = (guidebook: RepostGuidebookValues, language: AppLanguage): string => {
+  if (guidebook.file !== null) return joinParts(guidebook.name, guidebook.file.fileName);
+  return linkLineOf(guidebook.name, guidebook.url, language);
+};
+
+// No row when the form already holds every proposed entry with a name.
+const guidebookRowOf = (
+  proposed: RepostGuidebookValues[],
+  current: RepostGuidebookValues[],
+  language: AppLanguage,
+): ReadingRow | null => {
+  const changes = guidebookChangesOf(current, proposed);
+  if (changes.length === 0) return null;
+  const { heading } = wordsIn(REPOST_FORM_WORDS, language).guidebooks;
+  return {
+    key: "guidebooks",
+    label: `${heading} (${changes.length})`,
+    lines: changes.map((guidebook) => guidebookLineOf(guidebook, language)),
+    needsCheck: changes.some((guidebook) => guidebook.url !== ""),
+    replacesCurrent: false,
+  };
+};
+
 const readingRowsOf = (
   proposed: Partial<RepostFormValues>,
   current: RepostFormValues,
   language: AppLanguage,
 ): ReadingRow[] =>
-  (Object.keys(proposed) as FieldKey[]).map((key) => ({
-    key,
-    label: rowLabelOf(key, proposed, language),
-    lines: rowLinesOf(key, proposed, language),
-    needsCheck: rowNeedsCheck(key, proposed),
-    replacesCurrent: fieldHoldsInput(key, current),
-  }));
+  (Object.keys(proposed) as FieldKey[]).flatMap((key) => {
+    if (key === "guidebooks") {
+      const row = guidebookRowOf(proposed.guidebooks ?? [], current.guidebooks, language);
+      return row === null ? [] : [row];
+    }
+    return [
+      {
+        key,
+        label: rowLabelOf(key, proposed, language),
+        lines: rowLinesOf(key, proposed, language),
+        needsCheck: rowNeedsCheck(key, proposed),
+        replacesCurrent: fieldHoldsInput(key, current),
+      },
+    ];
+  });
 
 // A row the editor has not toggled is checked only while its field is empty, so a value typed
 // after the panel opened is never replaced unless the editor ticks that row.
@@ -293,6 +331,7 @@ type RepostReadingPanelProps = {
   websiteSkipReason: WebsiteSkipReason | null;
   checks: ReadingCheck[];
   imageCutOff: boolean;
+  sourcePostNeeded: boolean;
   onUse: (chosen: Partial<RepostFormValues>, notes: RepostCheckNotes) => void;
   onDismiss: () => void;
 };
@@ -307,6 +346,7 @@ export function RepostReadingPanel({
   websiteSkipReason,
   checks,
   imageCutOff,
+  sourcePostNeeded,
   onUse,
   onDismiss,
 }: RepostReadingPanelProps) {
@@ -325,6 +365,11 @@ export function RepostReadingPanel({
 
   const handOverCheckedRows = () => {
     const picked = pickCheckedValues(proposed, rows, checked);
+    // The list is never replaced: what is proposed is added to the entries the form holds now.
+    if (checked.guidebooks) {
+      const proposedGuidebooks = proposed.guidebooks ?? [];
+      picked.guidebooks = withProposedGuidebooks(currentValues.guidebooks, proposedGuidebooks);
+    }
     onUse(picked, checkNotesOf(checks, picked.categories, language));
   };
 
@@ -356,6 +401,13 @@ export function RepostReadingPanel({
           {leftOutImageLineOf(position, language)}
         </p>
       ))}
+      {sourcePostNeeded ? (
+        <p className="form-help">
+          {words.sourcePostNeeded(
+            wordsIn(COMPETITION_FIELD_WORDS, language).repost.originalPostUrl,
+          )}
+        </p>
+      ) : null}
       {unreadGuidebooksLine === null ? null : <p className="form-help">{unreadGuidebooksLine}</p>}
       {websiteSkipLine === null ? null : <p className="form-help">{websiteSkipLine}</p>}
       {imageCutOff ? <p className="form-help">{words.imageCutOff}</p> : null}

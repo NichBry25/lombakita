@@ -118,6 +118,7 @@ import {
   listPublicCompetitions,
 } from "@/server/competitions/competition-public-service";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import {
   countOpenTakedownRequests,
   listTakedownQueue,
@@ -324,7 +325,7 @@ type ReplyBody = {
   outcome: string;
   repost: { id: string; slug: string; status: string };
   request: { id: string; status: string };
-  error: { code: string; message: string; details: { fields: string[] } };
+  error: { code: string; message: string; details: { fields: string[]; listingPath?: string } };
   fileKey: string;
   image: { id: string; position: number };
   queue: {
@@ -1151,6 +1152,122 @@ describeDb("the staff decision on a takedown request (real database)", () => {
     });
   });
 
+  it("take down on a request empties how to register and the chat link of every cabang", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const fields = lombaFields({
+        categories: [
+          {
+            ...cabangOne(),
+            registrationUrl: "https://wa.me/6281200000004",
+            registrationInstructions: "Kirim email ke panitia.",
+          },
+          cabangThree(),
+        ],
+      });
+      const formLink = String((fields.categories as Body[])[1]?.registrationUrl);
+      const { competitionId } = await createPublishedBase(staffLane, fields);
+      const request = await requestTakedown(competitionId);
+
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      const cabang = await categoryRowsOf(tx, competitionId);
+      expect(cabang.map((row) => [row.registrationUrl, row.registrationInstructions])).toEqual([
+        [null, null],
+        [formLink, null],
+      ]);
+    });
+  });
+
+  it("a final takedown empties the notes of the reader", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const { competitionId } = await createPublishedBase(staffLane, lombaFields());
+      // Planted directly: only the reader writes its notes.
+      await tx
+        .update(schema.competitions)
+        .set({ workerReviewNotes: { checks: [], notes: ["Nomor di postingan: 081234567890"] } })
+        .where(eq(schema.competitions.id, competitionId));
+      const request = await requestTakedown(competitionId);
+
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      expect((await rowOf(tx, competitionId)).workerReviewNotes).toBeNull();
+    });
+  });
+
+  it("a guidebook entry that is a chat link goes with a final takedown", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const linkEntry = {
+        name: "Panduan daring",
+        url: "https://lomba.example/panduan",
+        fileId: null,
+      };
+      const fields = lombaFields({
+        guidebooks: [
+          { name: "Chat panitia", url: "https://wa.me/c/6281200000009", fileId: null },
+          linkEntry,
+        ],
+      });
+      const { competitionId } = await createPublishedBase(staffLane, fields);
+      const request = await requestTakedown(competitionId);
+
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      expect(await loadRepostGuidebooks(tx, competitionId)).toEqual([linkEntry]);
+    });
+  });
+
+  it("a chat link in an old guidebook column goes with a final takedown", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const webLink = "https://lomba.example/panduan";
+      const { competitionId } = await createPublishedBase(staffLane, lombaFields());
+      const [firstCabang, secondCabang] = await categoryRowsOf(tx, competitionId);
+      if (!firstCabang || !secondCabang) throw new Error("No cabang rows");
+      // Planted directly: no route writes the old guidebook columns.
+      const setCabangGuidebook = (categoryId: string, guidebookUrl: string) =>
+        tx
+          .update(schema.competitionCategories)
+          .set({ guidebookUrl })
+          .where(eq(schema.competitionCategories.id, categoryId));
+      await setCabangGuidebook(firstCabang.id, "https://wa.me/6281200000011");
+      await setCabangGuidebook(secondCabang.id, webLink);
+      await tx
+        .update(schema.competitions)
+        .set({ guidebookUrl: "https://t.me/+6281200000012" })
+        .where(eq(schema.competitions.id, competitionId));
+      const request = await requestTakedown(competitionId);
+
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      const cabang = await categoryRowsOf(tx, competitionId);
+      expect(cabang.slice(0, 2).map((row) => row.guidebookUrl)).toEqual([null, webLink]);
+      expect((await rowOf(tx, competitionId)).guidebookUrl).toBeNull();
+    });
+  });
+
   it("take down keeps the link blocked until release", async () => {
     await inRollback(async (tx) => {
       const staff = await seedStaff(tx);
@@ -1938,6 +2055,33 @@ describeDb("the staff take down for reports, the release and the restore (real d
 
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_link_removed");
+      expect((await rowOf(tx, firstId)).takenDownAt).not.toBeNull();
+    });
+  });
+
+  it("a restore refused over the source post link names the listing", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const house = await houseWorkspaceOf(tx);
+      const sharedLink = `https://instagram.com/p/${freshPart()}`;
+      const { competitionId: firstId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ originalPostUrl: sharedLink }),
+      );
+      expect((await takeDownForReports(firstId)).status).toBe(200);
+      const { competitionId: secondId } = await createPublishedBase(
+        staffLane,
+        lombaFields({ originalPostUrl: sharedLink }),
+      );
+      const holderSlug = (await rowOf(tx, secondId)).slug;
+
+      const refused = await reply(await restoreRoute(jsonRequest("POST"), paramsOf(firstId)));
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.code).toBe("repost_link_exists");
+      expect(refused.body.error.details.listingPath).toBe(
+        `/competitions/${house.slug}/${holderSlug}`,
+      );
       expect((await rowOf(tx, firstId)).takenDownAt).not.toBeNull();
     });
   });

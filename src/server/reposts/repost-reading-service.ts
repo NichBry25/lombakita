@@ -51,8 +51,8 @@ import {
   type ReadingCheck,
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
-import { isBody } from "@/server/reposts/repost-body-readers";
-import { calendarMonthInWib, GUIDEBOOK_FILE_ID } from "@/server/reposts/repost-reading-proposal";
+import { calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
+import { withRegistrationWays } from "@/server/reposts/repost-registration-way";
 import {
   buildReadingParams,
   buildWorkerReadingParams,
@@ -100,6 +100,8 @@ export type RepostReadingResult = {
   unreadGuidebooks: UnreadGuidebook[];
   websiteRead: boolean;
   websiteSkipReason: WebsiteSkipReason | null;
+  // People register on the read post and the request gave no address of it.
+  sourcePostNeeded: boolean;
 };
 
 const NO_IMAGES: ReadingImages = { blocks: [], leftOutPositions: [] };
@@ -111,7 +113,7 @@ const readStoredImages = async (db: Database, competitionId: string): Promise<Re
   return readReadingImages(rows.map((row) => ({ position: row.position, r2Key: row.r2Key })));
 };
 
-type GuidebookToRead = { fileId: string; key: string; cabangTitle: string };
+type GuidebookToRead = { fileId: string; key: string; name: string };
 
 export type ReadingSources = {
   caption: string;
@@ -133,7 +135,7 @@ const readPlainDocument = async (
 ): Promise<ReadingDocument[]> => {
   if (documentKey === null) return [];
   const text = await readReadingDocumentText(documentKey, userId);
-  return text === "" ? [] : [{ cabangTitle: null, text }];
+  return text === "" ? [] : [{ guidebookName: null, text }];
 };
 
 // A guidebook that was not read stands in the request without text and counts as no document.
@@ -157,11 +159,11 @@ const readGuidebooks = async (
   const deadline = Date.now() + GUIDEBOOK_READING_TIME_MS;
   const documents: ReadingDocument[] = [];
   const unreadGuidebooks: UnreadGuidebook[] = [];
-  for (const [position, { key, cabangTitle }] of guidebooks.entries()) {
+  for (const [position, { key, name }] of guidebooks.entries()) {
     const isTimeLeft = Date.now() < deadline;
     const text = isTimeLeft ? await readGuidebookText(key, userId) : "";
-    if (text === "") unreadGuidebooks.push({ position, title: cabangTitle });
-    documents.push({ cabangTitle, text });
+    if (text === "") unreadGuidebooks.push({ position, title: name });
+    documents.push({ guidebookName: name, text });
   }
   return { documents: cutToEqualShares(documents), unreadGuidebooks };
 };
@@ -281,25 +283,11 @@ type ReadingRun = {
   documentKey: string | null;
   guidebooks: GuidebookToRead[];
   websiteUrl: string | null;
+  sourcePostUrl: string | null;
   db: Database;
   now: Date;
   usage: ReadingUsage;
   progress: ReadingProgress;
-};
-
-// The answer with the guidebook_number of each cabang turned into the id of that file of the request.
-// A number that names no file, or one an earlier cabang has given, names none.
-const withGuidebookFileIds = (answer: unknown, fileIds: string[]): unknown => {
-  if (!isBody(answer) || !Array.isArray(answer.cabang)) return answer;
-  const givenIds = new Set<string>();
-  const cabang = answer.cabang.map((entry: unknown) => {
-    if (!isBody(entry) || typeof entry.guidebook_number !== "number") return entry;
-    const fileId = fileIds[entry.guidebook_number - 1];
-    if (fileId === undefined || givenIds.has(fileId)) return entry;
-    givenIds.add(fileId);
-    return { ...entry, [GUIDEBOOK_FILE_ID]: fileId };
-  });
-  return { ...answer, cabang };
 };
 
 const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
@@ -331,12 +319,13 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
 
   const params = buildReadingParams(readingInputsOf(caption, material));
   const parsedAnswer = await askReader(params, usage);
-  const cutAnswer = withCabangDescriptionsCut(parsedAnswer);
+  const answer = withCabangDescriptionsCut(parsedAnswer);
   const guidebookFileIds = guidebooks.map((guidebook) => guidebook.fileId);
-  const answer = withGuidebookFileIds(cutAnswer, guidebookFileIds);
   const sentSources = sentSourcesOf(caption, material);
   const today = calendarMonthInWib(now);
-  const reading = checkedReadingOfAnswer(answer, sentSources, today, websiteUrl);
+  const checked = checkedReadingOfAnswer(answer, sentSources, today, websiteUrl, guidebookFileIds);
+  const registration = { sourcePostUrl: run.sourcePostUrl, today };
+  const { reading, sourcePostNeeded } = withRegistrationWays(checked, answer, registration);
   return {
     proposal: reading.proposal,
     checks: reading.checks,
@@ -347,6 +336,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
     unreadGuidebooks: material.unreadGuidebooks,
     websiteRead: website.websiteRead,
     websiteSkipReason: website.websiteSkipReason,
+    sourcePostNeeded,
   };
 };
 
@@ -378,9 +368,9 @@ const loadGuidebooks = async (
   guidebookFiles: ReadingGuidebookFile[],
 ): Promise<GuidebookToRead[]> => {
   const guidebooks: GuidebookToRead[] = [];
-  for (const { fileId, cabangTitle } of guidebookFiles) {
+  for (const { fileId, name } of guidebookFiles) {
     const key = await loadGuidebookKey(db, competitionId, fileId);
-    guidebooks.push({ fileId, key, cabangTitle });
+    guidebooks.push({ fileId, key, name });
   }
   return guidebooks;
 };
@@ -388,7 +378,7 @@ const loadGuidebooks = async (
 /**
  * Reads the caption, the stored poster images and the optional files of a repost the caller may
  * edit, and returns the proposal for the form. The files are one uploaded document or the saved
- * guidebook files of the cabang. It writes nothing to the repost and keeps neither the caption nor
+ * guidebook files of the repost. It writes nothing to the repost and keeps neither the caption nor
  * the document: the document is deleted once the reading ends, whatever its outcome. A saved
  * guidebook file is read and stays.
  */
@@ -418,6 +408,7 @@ export const readRepostForProposal = async (
       documentKey,
       guidebooks,
       websiteUrl: body.websiteUrl,
+      sourcePostUrl: body.sourcePostUrl,
       db,
       now,
       usage,

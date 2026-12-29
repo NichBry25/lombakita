@@ -40,6 +40,7 @@ type BranchFieldKey =
   | "groupLinks"
   | "resultAnnouncement"
   | "registrationUrl"
+  | "registrationInstructions"
   | "guidebookUrl"
   | "guidebookFileId"
   | "registrationStartDate"
@@ -134,6 +135,7 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
       groupLinks: "Tautan grup",
       resultAnnouncement: "Tanggal pengumuman hasil",
       registrationUrl: "Tautan pendaftaran",
+      registrationInstructions: "Cara mendaftar",
       guidebookUrl: "Tautan buku panduan",
       guidebookFileId: "Berkas buku panduan",
       registrationStartDate: "Pendaftaran dibuka",
@@ -225,6 +227,7 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
       groupLinks: "Group links",
       resultAnnouncement: "Results announcement date",
       registrationUrl: "Registration link",
+      registrationInstructions: "How to register",
       guidebookUrl: "Guidebook link",
       guidebookFileId: "Guidebook file",
       registrationStartDate: "Registration opens",

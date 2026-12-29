@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-guidebook-view");
 
-import { and, eq, exists, isNotNull, ne } from "drizzle-orm";
+import { and, eq, exists, isNotNull, ne, or } from "drizzle-orm";
 import { buildContentDisposition } from "@/lib/recruiter-verification/verification-document";
 import { buildPublicVisibilityCondition } from "@/server/competitions/competition-public-service";
 import { getDb, type Database } from "@/server/db/client";
@@ -11,6 +11,7 @@ import {
   competitions,
   institutions,
   repostGuidebookFiles,
+  repostGuidebooks,
 } from "@/server/db/schema";
 import { detectStoredGuidebookType } from "@/server/reposts/repost-guidebook-upload";
 import { generatePresignedGetUrl, isR2Available } from "@/server/storage/r2.client";
@@ -21,9 +22,9 @@ export type PublicGuidebook = { r2Key: string; fileName: string };
 
 /**
  * One guidebook file of a repost its public page would show, or null when the file is not that
- * repost's, no cabang names it, the values of the repost do not stand on its cabang, or the repost
- * is not publicly visible. It reads nothing about the viewer: every guidebook needs a signed-in
- * viewer.
+ * repost's, or the repost is not publicly visible, or nothing that shows names the file: neither its
+ * guidebook list nor a cabang while the values of the repost stand on its cabang. It reads nothing
+ * about the viewer: every guidebook needs a signed-in viewer.
  */
 export const findPublicGuidebook = async (
   competitionId: string,
@@ -39,6 +40,15 @@ export const findPublicGuidebook = async (
         eq(competitionCategories.guidebookFileId, repostGuidebookFiles.id),
       ),
     );
+  const guidebookNamingTheFile = db
+    .select({ id: repostGuidebooks.id })
+    .from(repostGuidebooks)
+    .where(
+      and(
+        eq(repostGuidebooks.competitionId, competitionId),
+        eq(repostGuidebooks.fileId, repostGuidebookFiles.id),
+      ),
+    );
   const [row] = await db
     .select({ r2Key: repostGuidebookFiles.r2Key, fileName: repostGuidebookFiles.fileName })
     .from(repostGuidebookFiles)
@@ -50,8 +60,10 @@ export const findPublicGuidebook = async (
         eq(competitions.id, competitionId),
         ne(competitions.channel, "hosted"),
         buildPublicVisibilityCondition(),
-        isNotNull(competitions.cabangFieldsMovedAt),
-        exists(cabangNamingTheFile),
+        or(
+          exists(guidebookNamingTheFile),
+          and(isNotNull(competitions.cabangFieldsMovedAt), exists(cabangNamingTheFile)),
+        ),
       ),
     )
     .limit(1);

@@ -51,6 +51,8 @@ type AiFillWords = {
   dateAndUnbrokenTime: (date: string, time: string) => string;
   linkDomain: (domain: string) => string;
   linkLine: (label: string, link: string, domain: string | null) => string;
+  labelledLine: (label: string, text: string) => string;
+  sourcePostNeeded: (sourcePostLabel: string) => string;
   prizeLine: (prize: string) => string;
   leftOutImage: (imageNumber: number) => string;
   websiteSkips: Record<WebsiteSkipReason, string>;
@@ -128,6 +130,9 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     linkDomain: (domain) => `Domain ${domain}`,
     linkLine: (label, link, domain) =>
       domain === null ? `${label}: ${link}` : `${label} (domain ${domain}): ${link}`,
+    labelledLine: (label, text) => `${label}: ${text}`,
+    sourcePostNeeded: (sourcePostLabel) =>
+      `Pendaftaran lewat postingan ini. Isi "${sourcePostLabel}" lalu baca lagi, atau isi sendiri tautan pendaftarannya.`,
     prizeLine: (prize) => `Hadiah: ${prize}`,
     leftOutImage: (imageNumber) =>
       `Gambar ke-${imageNumber} tidak dibaca karena ukurannya terlalu besar.`,
@@ -214,6 +219,9 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     linkDomain: (domain) => `Domain ${domain}`,
     linkLine: (label, link, domain) =>
       domain === null ? `${label}: ${link}` : `${label} (domain ${domain}): ${link}`,
+    labelledLine: (label, text) => `${label}: ${text}`,
+    sourcePostNeeded: (sourcePostLabel) =>
+      `People register on this post. Fill in "${sourcePostLabel}" and read again, or enter the registration link yourself.`,
     prizeLine: (prize) => `Prize: ${prize}`,
     leftOutImage: (imageNumber) => `Image ${imageNumber} was not read because it is too large.`,
     websiteSkips: {

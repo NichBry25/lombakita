@@ -16,8 +16,9 @@ export const maxDuration = 180;
 
 // POST: staff get a proposal for the form, read from the caption, the stored poster images, an
 // optional document and an optional organiser website page by the outside reader. platform_ops
-// only. Body: { caption?, documentKey?, guidebookFiles?: { fileId, cabangTitle }[], websiteUrl? }.
-// Writes nothing to the repost and keeps neither the caption, the document nor the page.
+// only. Body: { caption?, documentKey?, guidebookFiles?: { fileId, name }[], websiteUrl?,
+// sourcePostUrl? }. Writes nothing to the repost and keeps neither the caption, the document nor
+// the page.
 export async function POST(request: Request, { params }: RouteParams): Promise<Response> {
   try {
     const session = await requireSessionRole(["platform_ops"]);

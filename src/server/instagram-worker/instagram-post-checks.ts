@@ -76,7 +76,6 @@ const POSTER_CABANG_DATE_FIELDS = {
 
 const POSTER_LINK_FIELDS = {
   registration_link: "registrationUrl",
-  guidebook_link: "guidebookUrl",
 } as const;
 
 const withPosterValueOf = (proposal: RepostInput, check: ReadingCheck): RepostInput => {

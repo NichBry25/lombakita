@@ -3,15 +3,18 @@ import {
   toContactValues,
   toRepostCabangValues,
 } from "@/components/reposts/repost-form-initial-values";
-import type {
-  RepostCabangValues,
-  RepostFormValues,
-  RepostGuidebookFileValues,
+import {
+  newGuidebookKey,
+  type RepostCabangValues,
+  type RepostFormValues,
+  type RepostGuidebookFileValues,
+  type RepostGuidebookValues,
 } from "@/components/reposts/repost-form-values";
-import { cabangNameMatchesTitle } from "@/lib/reposts/repost-cabang-name";
-import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
+import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
+import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
+import { repostLinkKey } from "@/server/reposts/repost-link-key";
 
 const TEXT_FIELDS = [
   "title",
@@ -26,12 +29,22 @@ const TEXT_FIELDS = [
 
 type ProposalOptions = {
   areSourceFieldsLocked?: boolean;
-  // The guidebook files of the form, among which a proposed cabang's named file is looked up.
+  // The files of the list that was sent to be read. A proposed entry names its file by id.
   guidebookFiles?: RepostGuidebookFileValues[];
 };
 
 const isLockedSourceField = (field: string): boolean =>
   SOURCE_FIELDS_LOCKED_BY_CLAIM.includes(field);
+
+const toGuidebookValues = (
+  guidebooks: NonNullable<RepostInput["guidebooks"]>,
+  files: RepostGuidebookFileValues[],
+): RepostGuidebookValues[] =>
+  guidebooks.flatMap(({ name, url, fileId }) => {
+    const file = files.find((candidate) => candidate.id === fileId) ?? null;
+    if (fileId !== null && file === null) return [];
+    return [{ key: newGuidebookKey(), name, url: url ?? "", file }];
+  });
 
 /**
  * The form values a reading proposes. A field the proposal does not hold is left out, and so are
@@ -51,64 +64,101 @@ export const proposalToFormValues = (
     proposed.contacts = proposal.contacts.map(toContactValues);
   }
   if (proposal.categories && proposal.categories.length > 0) {
-    proposed.categories = proposal.categories.map((category) => {
-      const namedFile = guidebookFiles.find((file) => file.id === category.guidebookFileId);
-      return toRepostCabangValues(category, namedFile ?? null);
-    });
+    proposed.categories = proposal.categories.map(toRepostCabangValues);
   }
+  const guidebooks = toGuidebookValues(proposal.guidebooks ?? [], guidebookFiles);
+  if (guidebooks.length > 0) proposed.guidebooks = guidebooks;
   return proposed;
 };
 
-const hasNoGuidebookFile = (cabang: RepostCabangValues): boolean => cabang.guidebookFile === null;
+const guidebookIdentityOf = ({ url, file }: RepostGuidebookValues): string => {
+  if (file !== null) return `file:${file.id}`;
+  const trimmedUrl = url.trim();
+  return repostLinkKey(trimmedUrl) ?? trimmedUrl;
+};
+
+const isUnnamed = (name: string): boolean => {
+  const trimmedName = name.trim();
+  return trimmedName === "" || trimmedName === UNNAMED_GUIDEBOOK;
+};
+
+const withProposedName = (
+  entry: RepostGuidebookValues,
+  proposed: RepostGuidebookValues[],
+): RepostGuidebookValues => {
+  if (!isUnnamed(entry.name)) return entry;
+  const identity = guidebookIdentityOf(entry);
+  const named = proposed.find(
+    (candidate) => guidebookIdentityOf(candidate) === identity && !isUnnamed(candidate.name),
+  );
+  return named === undefined ? entry : { ...entry, name: named.name };
+};
+
+const missingLinksOf = (
+  current: RepostGuidebookValues[],
+  proposed: RepostGuidebookValues[],
+): RepostGuidebookValues[] => {
+  const held = new Set(current.map(guidebookIdentityOf));
+  return proposed.filter(
+    (guidebook) => guidebook.file === null && !held.has(guidebookIdentityOf(guidebook)),
+  );
+};
+
+const addedLinksOf = (
+  current: RepostGuidebookValues[],
+  proposed: RepostGuidebookValues[],
+): RepostGuidebookValues[] => {
+  const room = Math.max(MAX_REPOST_GUIDEBOOKS - current.length, 0);
+  return missingLinksOf(current, proposed).slice(0, room);
+};
+
+/** The entries that get a proposed name, as they would read, then the links Pakai would add. */
+export const guidebookChangesOf = (
+  current: RepostGuidebookValues[],
+  proposed: RepostGuidebookValues[],
+): RepostGuidebookValues[] => {
+  const renamed = current
+    .map((entry) => withProposedName(entry, proposed))
+    .filter((entry, position) => entry.name !== current[position]?.name);
+  return [...renamed, ...addedLinksOf(current, proposed)];
+};
 
 /**
- * The proposed cabang with the guidebook files of the form, because a save deletes a file no cabang
- * names. A file of the form goes to the proposed cabang with the name of the cabang that holds it.
- * Each other file goes to the proposed cabang the reading named for it, and the file of a form's
- * only cabang to the first one without a file. A file that has no place keeps its own cabang, after
- * the proposed ones. Only a list that is full gives such a file to the first proposed cabang without
- * one.
+ * The form's list with what a reading proposes. No entry is removed and no typed name is changed,
+ * and a missing link is added only while the list has room.
  */
-export const withGuidebookFilesKept = (
+export const withProposedGuidebooks = (
+  current: RepostGuidebookValues[],
+  proposed: RepostGuidebookValues[],
+): RepostGuidebookValues[] => {
+  const named = current.map((entry) => withProposedName(entry, proposed));
+  return [...named, ...addedLinksOf(current, proposed)];
+};
+
+const comparableNameOf = ({ title }: RepostCabangValues): string => title.trim().toLowerCase();
+
+// A cabang without a name has the same name as no other.
+const cabangOfSameName = (
+  cabang: RepostCabangValues,
+  others: RepostCabangValues[],
+): RepostCabangValues | undefined => {
+  const name = comparableNameOf(cabang);
+  if (name === "") return undefined;
+  return others.find((other) => comparableNameOf(other) === name);
+};
+
+/**
+ * A proposed cabang with no text on how to register keeps the one of the form's cabang with the same
+ * name. When the form and the proposal hold one cabang each, their names do not matter.
+ */
+export const withRegistrationInstructionsKept = (
   proposed: RepostCabangValues[],
   current: RepostCabangValues[],
 ): RepostCabangValues[] => {
-  const kept: RepostCabangValues[] = proposed.map((cabang) => ({
-    ...cabang,
-    guidebookFile: null,
-  }));
-  const giveFile = (at: number, file: RepostGuidebookFileValues) => {
-    kept[at] = { ...kept[at]!, guidebookFile: file };
-  };
-
-  // Every match by name is placed first, so no other file takes a named cabang's place.
-  const unmatched: RepostCabangValues[] = [];
-  for (const cabang of current) {
-    const { title, guidebookFile } = cabang;
-    if (guidebookFile === null) continue;
-    const sameNameAt = kept.findIndex(
-      (entry) => hasNoGuidebookFile(entry) && cabangNameMatchesTitle(entry.title, title),
-    );
-    if (title.trim() === "" || sameNameAt === -1) unmatched.push(cabang);
-    else giveFile(sameNameAt, guidebookFile);
-  }
-
-  const unplaced: RepostCabangValues[] = [];
-  for (const cabang of unmatched) {
-    const file = cabang.guidebookFile!;
-    const namedAt = kept.findIndex(
-      (entry, at) => hasNoGuidebookFile(entry) && proposed[at]?.guidebookFile?.id === file.id,
-    );
-    if (namedAt === -1) unplaced.push(cabang);
-    else giveFile(namedAt, file);
-  }
-
-  for (const cabang of unplaced) {
-    const firstFreeAt = kept.findIndex(hasNoGuidebookFile);
-    const isOnlyCabang = current.length === 1 && firstFreeAt !== -1;
-    const hasRoom = kept.length < MAX_REPOST_CATEGORIES;
-    if (!isOnlyCabang && hasRoom) kept.push(cabang);
-    else giveFile(firstFreeAt, cabang.guidebookFile!);
-  }
-  return kept;
+  const holdsOneEach = proposed.length === 1 && current.length === 1;
+  return proposed.map((cabang) => {
+    if (cabang.registrationInstructions !== "") return cabang;
+    const source = holdsOneEach ? current[0] : cabangOfSameName(cabang, current);
+    return { ...cabang, registrationInstructions: source?.registrationInstructions ?? "" };
+  });
 };

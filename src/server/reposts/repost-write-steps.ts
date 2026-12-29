@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, notExists } from "drizzle-orm";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { logger } from "@/lib/logger";
-import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
+import { categoryFieldKey, guidebookFieldKey } from "@/lib/reposts/repost-field-labels";
 import { enqueueCompetitionSearchSync } from "@/server/async/enqueue";
 import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
 import {
@@ -34,9 +34,16 @@ import {
   loadRepostCategories,
   replaceRepostCategories,
 } from "@/server/reposts/repost-category-store";
-import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+import { invalidRepostValue, outdatedPageError, RepostError } from "@/server/reposts/repost-error";
 import {
-  listGuidebookFileIdsNamedByCabang,
+  assertGuidebookListWithinLimit,
+  assertNewGuidebookNamesHoldNoLink,
+  loadRepostGuidebooks,
+  writeRepostGuidebooks,
+  type RepostGuidebookInput,
+} from "@/server/reposts/repost-guidebook-list";
+import {
+  listNamedGuidebookFileIds,
   removeUnnamedGuidebookFiles,
   type RepostGuidebookFileRow,
   type StoredGuidebookObject,
@@ -56,6 +63,7 @@ import {
   assertRepostLinksFree,
   assertStoredRepostLinksFree,
   loadStoredCabangLinks,
+  type LinkCheckOptions,
 } from "@/server/reposts/repost-link-guard";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
@@ -216,6 +224,7 @@ const assertWrittenLinksFree = async (
   repost: RepostRow,
   patch: RepostPatch,
   cabangWithOwnValues: readonly RepostCabangInput[],
+  options: LinkCheckOptions,
 ): Promise<void> => {
   const heldKeys = await loadHeldRegistrationKeys(tx, repost);
   const unlessHeld = (key: string | null): string | null => (heldKeys.has(key) ? null : key);
@@ -224,17 +233,29 @@ const assertWrittenLinksFree = async (
     const linkKey = registrationUrl ? repostLinkKey(registrationUrl) : null;
     return { title, linkKey: unlessHeld(linkKey) };
   });
-  await assertRepostLinksFree(tx, repost.id, writtenKeys, cabangLinks);
+  await assertRepostLinksFree(tx, repost.id, writtenKeys, cabangLinks, options);
 };
+
+// A file a request names, with the request key that names it.
+type NamedFile = { id: string; fieldKey: string };
+
+const filesNamedByCabang = (categories: readonly RepostCabangInput[]): NamedFile[] =>
+  categories.flatMap(({ guidebookFileId }, position) => {
+    if (!guidebookFileId) return [];
+    return [{ id: guidebookFileId, fieldKey: categoryFieldKey(position, "guidebookFileId") }];
+  });
+
+const filesNamedByList = (guidebooks: readonly RepostGuidebookInput[]): NamedFile[] =>
+  guidebooks.flatMap(({ fileId }, position) => {
+    if (fileId === null) return [];
+    return [{ id: fileId, fieldKey: guidebookFieldKey(position, "fileId") }];
+  });
 
 const assertGuidebookFilesBelongToRepost = async (
   tx: TransactionClient,
   competitionId: string,
-  categories: readonly RepostCabangInput[],
+  namedFiles: readonly NamedFile[],
 ): Promise<void> => {
-  const namedFiles = categories.flatMap(({ guidebookFileId }, position) =>
-    guidebookFileId ? [{ id: guidebookFileId, position }] : [],
-  );
   if (namedFiles.length === 0) return;
   const namedIds = namedFiles.map((file) => file.id);
   const rows = await tx
@@ -249,11 +270,9 @@ const assertGuidebookFilesBelongToRepost = async (
   const ownIds = new Set(rows.map((row) => row.id));
   const foreignFile = namedFiles.find((file) => !ownIds.has(file.id));
   if (!foreignFile) return;
-  throw invalidRepostValue(
-    categoryFieldKey(foreignFile.position, "guidebookFileId"),
-    SENTENCES.fixed.guidebook_not_found,
-    { reason: "guidebook_not_found" },
-  );
+  throw invalidRepostValue(foreignFile.fieldKey, SENTENCES.fixed.guidebook_not_found, {
+    reason: "guidebook_not_found",
+  });
 };
 
 export const loadRepostContacts = async (
@@ -332,23 +351,59 @@ const publishedIncompleteError = (fields: string[]): RepostError =>
     fields,
   });
 
+/**
+ * Whether a save asks each cabang of a live repost how to register. A staff correction does not,
+ * so a repost that is live without that can still be corrected.
+ */
+export type SignUpPathRule = "ask_each_cabang" | "do_not_ask";
+
 // Read before the write, because the table's own check would answer a half-empty published row with
-// a raw constraint error. The stored cabang are complete already, so they are read again only when
-// the save carries a new list. A repost that is taken down need not be complete, so a removal always
-// goes through.
+// a raw constraint error. The stored cabang are checked only when the save changes the cabang or the
+// guidebook list. A repost that is taken down need not be complete, so a removal always goes
+// through.
 const assertPublishedRepostStaysComplete = (
   repost: RepostRow,
   patch: RepostPatch,
   input: RepostInput,
+  storedCabang: readonly RepostCabangInput[],
+  signUpPathRule: SignUpPathRule,
 ): void => {
   if (repost.status !== "published" || repost.takenDownAt !== null) return;
   const merged = { ...repost, ...patch } as RepostRow;
   const missing = findMissingLombaFields(merged);
-  if (input.categories !== undefined) {
+  const sendsContent = input.categories !== undefined || input.guidebooks !== undefined;
+  if (sendsContent) {
+    const cabang = input.categories ?? storedCabang;
     const valuesStandOnCabang = merged.cabangFieldsMovedAt !== null;
-    missing.push(...findMissingCategoryFields(input.categories, valuesStandOnCabang));
+    const asksForSignUpPath = valuesStandOnCabang && signUpPathRule === "ask_each_cabang";
+    missing.push(...findMissingCategoryFields(cabang, asksForSignUpPath));
   }
   if (missing.length > 0) throw publishedIncompleteError(missing);
+};
+
+// A page opened before a cabang held a text on how to register sends no key for it. A save replaces
+// every cabang, so the stored text of the cabang at the same position with the same title is carried
+// over, and a save that would lose a text in any other way is refused.
+export const withStoredInstructionsKept = (
+  input: RepostInput,
+  storedCabang: readonly RepostCabangInput[],
+): RepostInput => {
+  const sent = input.categories;
+  if (sent === undefined) return input;
+  if (sent.every((cabang) => cabang.registrationInstructions !== undefined)) return input;
+  const losesText = storedCabang.some((stored, position) => {
+    if (!stored.registrationInstructions) return false;
+    const cabang = sent[position];
+    if (cabang === undefined) return true;
+    return cabang.registrationInstructions === undefined && cabang.title !== stored.title;
+  });
+  if (losesText) throw outdatedPageError();
+  const categories = sent.map((cabang, position) => {
+    if (cabang.registrationInstructions !== undefined) return cabang;
+    const registrationInstructions = storedCabang[position]?.registrationInstructions ?? null;
+    return { ...cabang, registrationInstructions };
+  });
+  return { ...input, categories };
 };
 
 // The Lomba close is the latest cabang close and is written in the same transaction as the cabang,
@@ -440,26 +495,35 @@ const assertNamedRepostKeepsItsName = (repost: RepostRow, patch: RepostPatch): v
   throw invalidRepostValue("title", SENTENCES.fixed.title_missing, { reason: "title_missing" });
 };
 
+type SaveRules = LinkCheckOptions & { signUpPathRule?: SignUpPathRule };
+
 export const writeRepostInput = async (
   tx: TransactionClient,
   repost: RepostRow,
   requested: RepostInput,
+  { signUpPathRule = "ask_each_cabang", isStaffWrite = false }: SaveRules = {},
 ): Promise<SaveResult> => {
-  const input = withTopicsNotStatedFromTopics(requested);
+  const sendsContent = requested.categories !== undefined || requested.guidebooks !== undefined;
+  // Read before the row is written, which may move where the values of the stored cabang stand.
+  const storedCabang = sendsContent ? await loadRepostCategories(tx, repost.id) : [];
+  const input = withStoredInstructionsKept(withTopicsNotStatedFromTopics(requested), storedCabang);
+  // Read before the cabang are written, which may empty the old values the list is read from.
+  const storedGuidebooks =
+    input.guidebooks === undefined ? [] : await loadRepostGuidebooks(tx, repost.id);
   // Each cabang a save sends holds its own values.
   const cabangWithOwnValues = input.categories ?? [];
   const holdsValuesOnCabang = cabangWithOwnValues.length > 0;
   const requestedPatch = buildRepostPatch(repost, input);
   const patch = patchWithCabangMirror(requestedPatch, cabangWithOwnValues);
   assertNamedRepostKeepsItsName(repost, patch);
-  assertPublishedRepostStaysComplete(repost, patch, input);
-  await assertGuidebookFilesBelongToRepost(tx, repost.id, cabangWithOwnValues);
-  await assertWrittenLinksFree(tx, repost, patch, cabangWithOwnValues);
+  assertPublishedRepostStaysComplete(repost, patch, input, storedCabang, signUpPathRule);
+  assertGuidebookListWithinLimit(input.guidebooks ?? [], storedGuidebooks);
+  assertNewGuidebookNamesHoldNoLink(input.guidebooks ?? [], storedGuidebooks);
+  await assertGuidebookFilesBelongToRepost(tx, repost.id, filesNamedByCabang(cabangWithOwnValues));
+  await assertGuidebookFilesBelongToRepost(tx, repost.id, filesNamedByList(input.guidebooks ?? []));
+  await assertWrittenLinksFree(tx, repost, patch, cabangWithOwnValues, { isStaffWrite });
 
   const changedFields = changedLombaFields(repost, requestedPatch);
-  // Read before the row is written, which may move where the values of the stored cabang stand.
-  const storedCabang =
-    input.categories === undefined ? [] : await loadRepostCategories(tx, repost.id);
   const addressPatch = await addressPatchOfRetitledDraft(tx, repost, patch);
   let saved = await updateRepostRow(tx, repost.id, { ...patch, ...addressPatch });
   const auditMetadata: Record<string, unknown> = {};
@@ -471,12 +535,20 @@ export const writeRepostInput = async (
     }
     await replaceContacts(tx, repost.id, input.contacts);
   }
-  let removedGuidebookFiles: StoredGuidebookObject[] = [];
+  // Only a file that was named before is deleted, so a file attached and not yet named stays.
+  const namedBefore = sendsContent ? await listNamedGuidebookFileIds(tx, repost.id) : [];
   if (input.categories !== undefined) {
-    // Only a file the stored cabang named is deleted, so a file attached and not yet named stays.
-    const namedBefore = await listGuidebookFileIdsNamedByCabang(tx, repost.id);
     await replaceRepostCategories(tx, repost.id, input.categories);
-    removedGuidebookFiles = await removeUnnamedGuidebookFiles(tx, repost.id, namedBefore);
+  }
+  if (input.guidebooks !== undefined) {
+    if (JSON.stringify(storedGuidebooks) !== JSON.stringify(input.guidebooks)) {
+      changedFields.push("guidebooks");
+    }
+    await writeRepostGuidebooks(tx, repost.id, input.guidebooks);
+    saved = { ...saved, guidebookUrl: null };
+  }
+  const removedGuidebookFiles = await removeUnnamedGuidebookFiles(tx, repost.id, namedBefore);
+  if (input.categories !== undefined) {
     saved = await writeLombaCloseFrom(tx, repost.id, input.categories);
     const before = holdsValuesOnCabang ? viewRepostCabang(repost, storedCabang) : storedCabang;
     const cabangFields = differingCabangFields(before, input.categories);
@@ -544,9 +616,10 @@ export const publishRepostDraft = async (
   tx: TransactionClient,
   repost: RepostRow,
   now: Date,
+  options: LinkCheckOptions = {},
 ): Promise<RepostRow> => {
   await assertPublishable(tx, repost, now);
-  await assertStoredRepostLinksFree(tx, repost);
+  await assertStoredRepostLinksFree(tx, repost, options);
   await markTopiclessCabangAsNotStated(tx, repost.id);
 
   const [published] = await tx
@@ -565,4 +638,5 @@ export type RepostEditDetail = {
   contacts: RepostContactInput[];
   images: CompetitionImageView[];
   guidebookFiles: RepostGuidebookFileRow[];
+  guidebooks: RepostGuidebookInput[];
 };

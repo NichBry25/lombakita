@@ -1,41 +1,33 @@
 import { describe, expect, it } from "vitest";
 import {
   cityNamesOf,
-  isGuidebookShared,
   isRegistrationOpenIn,
   placeNamesOf,
   sharedCityOf,
   sharedLocationOf,
-  sharedRegistrationUrlOf,
+  sharedRegistrationWayOf,
 } from "./repost-shared-values";
 
 const LINK = "https://lomba.example/daftar/satu";
 const OTHER_LINK = "https://lomba.example/daftar/dua";
-const GUIDEBOOK_LINK = "https://panduan.example/buku.pdf";
-
-const fileOf = (id: string) => ({ id, uploadedAt: new Date("2099-01-01T00:00:00.000Z") });
 
 describe("what the cabang of a repost share", () => {
-  it("names a sign-up link only when every cabang has that one", () => {
-    const linked = { registrationUrl: LINK };
+  it("names one way to register only when every cabang has the same link and text", () => {
+    const linked = { registrationUrl: LINK, registrationInstructions: null };
+    const worded = { registrationUrl: null, registrationInstructions: "Kirim email." };
+    const none = { registrationUrl: null, registrationInstructions: null };
 
-    expect(sharedRegistrationUrlOf([])).toBeNull();
-    expect(sharedRegistrationUrlOf([linked, { registrationUrl: null }])).toBeNull();
-    expect(sharedRegistrationUrlOf([linked, { registrationUrl: OTHER_LINK }])).toBeNull();
-    expect(sharedRegistrationUrlOf([linked, { ...linked }])).toBe(LINK);
-    expect(sharedRegistrationUrlOf([linked])).toBe(LINK);
-  });
-
-  it("counts a guidebook as shared only with the same link and the same file", () => {
-    const withFile = { guidebookUrl: GUIDEBOOK_LINK, guidebookFile: fileOf("file-1") };
-    const none = { guidebookUrl: null, guidebookFile: null };
-
-    expect(isGuidebookShared([withFile, { ...withFile }])).toBe(true);
-    expect(isGuidebookShared([none, { ...none }])).toBe(true);
-    expect(isGuidebookShared([withFile, { ...withFile, guidebookFile: fileOf("file-2") }])).toBe(
-      false,
-    );
-    expect(isGuidebookShared([withFile, none])).toBe(false);
+    expect(sharedRegistrationWayOf([])).toEqual({ kind: "none" });
+    expect(sharedRegistrationWayOf([none, { ...none }])).toEqual({ kind: "none" });
+    expect(sharedRegistrationWayOf([linked, none])).toEqual({ kind: "different" });
+    expect(sharedRegistrationWayOf([linked, { ...linked, registrationUrl: OTHER_LINK }])).toEqual({
+      kind: "different",
+    });
+    expect(
+      sharedRegistrationWayOf([linked, { ...linked, registrationInstructions: "Ikuti akun." }]),
+    ).toEqual({ kind: "different" });
+    expect(sharedRegistrationWayOf([linked, { ...linked }])).toEqual({ kind: "same", ...linked });
+    expect(sharedRegistrationWayOf([worded])).toEqual({ kind: "same", ...worded });
   });
 
   it("tells a shared place from none stated and from places that differ", () => {

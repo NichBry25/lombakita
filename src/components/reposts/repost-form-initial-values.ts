@@ -3,7 +3,6 @@ import {
   type RepostCabangValues,
   type RepostCategoryValues,
   type RepostContactValues,
-  type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
 import { cabangNameMatchesTitle } from "@/lib/reposts/repost-cabang-name";
 import type {
@@ -50,16 +49,13 @@ export const toCategoryValues = (category: RepostCategoryInput): RepostCategoryV
 });
 
 // The two rupiah amounts are left empty, because the repost form neither shows nor sends them.
-export const toRepostCabangValues = (
-  category: RepostCabangInput,
-  guidebookFile: RepostGuidebookFileValues | null = null,
-): RepostCabangValues => ({
+export const toRepostCabangValues = (category: RepostCabangInput): RepostCabangValues => ({
   ...toCategoryValues(category),
   prizeTotalAmount: "",
   prizeFirstAmount: "",
   audienceNotStated: category.audienceNotStated,
   registrationUrl: category.registrationUrl ?? "",
-  guidebookUrl: category.guidebookUrl ?? "",
+  registrationInstructions: category.registrationInstructions ?? "",
   registrationStartDate: category.registrationStartDate ?? "",
   eventStartDate: category.eventStartDate ?? "",
   eventEndDate: category.eventEndDate ?? "",
@@ -67,7 +63,6 @@ export const toRepostCabangValues = (
   location: category.location ?? "",
   locationCity: category.locationCity ?? "",
   prizes: (category.prizes ?? []).map(({ title, description }) => ({ title, description })),
-  guidebookFile,
 });
 
 /**

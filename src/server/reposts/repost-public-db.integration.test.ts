@@ -310,8 +310,10 @@ const lombaFields = (overrides: Body = {}): Body => {
     description,
     ...lomba
   } = overrides;
-  const shared = { registrationUrl, guidebookUrl, location, description };
+  const shared = { registrationUrl, location, description };
+  const guidebooks = guidebookUrl ? [{ name: "Panduan", url: guidebookUrl }] : [];
   return {
+    guidebooks,
     title: "Lomba Uji Cabang",
     organizerDisplayName: "Himpunan Uji",
     sourcePlatform: "instagram",
@@ -717,7 +719,7 @@ describeDb("what the public reads return for a published repost", () => {
       const teaser = await getPublicRepostTeaser(competitionId, tx);
 
       expect(teaser?.organizerLine).toBe("Himpunan Uji");
-      expect(teaser?.hasRegistrationLink).toBe(true);
+      expect(teaser?.hasRegistration).toBe(true);
       expect(teaser?.firstPosterId).toBeNull();
       expect(teaser?.takedownContacts).toEqual([
         { id: full?.contacts[0]?.id, name: "Panitia Uji", roleLabel: "Ketua" },

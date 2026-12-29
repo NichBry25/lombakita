@@ -3,7 +3,7 @@
 // over the state its mocks read with bindRouteState. Every test runs in a transaction that is
 // rolled back.
 
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { TransactionRollbackError, asc, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -279,12 +279,17 @@ export const prizeRowsOfAmounts = (firstPrize: number) =>
 
 export const hiddenTexts = (label: string) => {
   const part = `${label}${freshPart()}`;
+  // Without its leading 0, so that the +62 spelling of the number holds it too.
+  const howToRegisterNumber = `81388${String(randomInt(1_000_000)).padStart(6, "0")}`;
   return {
     description: `rahasiadeskripsi${part}`,
     cabangDescription: `rahasiacabang${part}`,
     registrationUrl: `https://lomba.example/daftar/rahasia-${part}`,
+    howToRegister: `Cara mendaftar rahasia ${part}: hubungi 0${howToRegisterNumber}`,
+    howToRegisterNumber,
     organizerWebsiteUrl: `https://situs.example/rahasia-${part}`,
     originalPostUrl: `https://instagram.com/p/rahasia-${part}`,
+    guidebookName: `Panduan rahasia ${part}`,
     guidebookUrl: `https://panduan.example/rahasia-${part}`,
     contactName: `Kontak Rahasia ${part}`,
     sourceAccount: `@akun${part}`,
@@ -303,9 +308,11 @@ export const hiddenRepostBody = (
       originalPostUrl: texts.originalPostUrl,
       sourceAccount: texts.sourceAccount,
       contacts: [{ name: texts.contactName, phone: contactPhone, roleLabel: "Ketua" }],
+      guidebooks: [{ name: texts.guidebookName, url: texts.guidebookUrl, fileId: null }],
       categories: [
         repostCabang("Cabang Rahasia", {
           description: texts.cabangDescription,
+          registrationInstructions: texts.howToRegister,
           submissionDeadline: { date: futureDate(days.submissionDeadline), time: null },
           minTeamSize: numbers.minTeamSize,
           maxTeamSize: numbers.maxTeamSize,
@@ -324,7 +331,6 @@ export const hiddenRepostBody = (
     {
       description: texts.description,
       registrationUrl: texts.registrationUrl,
-      guidebookUrl: texts.guidebookUrl,
       resultAnnouncementDate: futureDate(days.resultDate),
     },
   );

@@ -28,12 +28,7 @@ import {
   modeHasTeamSize,
   placeHasCity,
   type RepostCabangValues,
-  type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
-import {
-  RepostGuidebookFile,
-  type RepostGuidebookUploadRoute,
-} from "@/components/reposts/repost-guidebook-file";
 import { RepostPrizeRows } from "@/components/reposts/repost-prize-rows";
 import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
 import { RepostScheduleFields } from "@/components/reposts/repost-schedule-fields";
@@ -46,6 +41,7 @@ import {
   type REPOST_CATEGORY_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import {
+  MAX_REGISTRATION_INSTRUCTIONS_LENGTH,
   MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
   MAX_REPOST_CATEGORIES,
 } from "@/lib/reposts/repost-limits";
@@ -156,14 +152,14 @@ function RegistrationLinkRow({
   checkNote,
 }: CabangFieldsProps & { checkNote: string | undefined }) {
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
-  const { linkOrGuidebookHint } = useWords(REPOST_FORM_WORDS).branches;
+  const { linkOrInstructionsHint } = useWords(REPOST_FORM_WORDS).branches;
   const linkKey = keyOf(position, "registrationUrl");
   const note = category.registrationUrl === "" ? checkNote : undefined;
   return (
     <CabangRow
       label={fieldLabels.registrationUrl}
       labelFor={fieldIdOf(linkKey)}
-      hint={linkOrGuidebookHint}
+      hint={linkOrInstructionsHint}
     >
       <FormInput
         id={fieldIdOf(linkKey)}
@@ -179,6 +175,29 @@ function RegistrationLinkRow({
       />
       <CheckNote errorKey={linkKey} note={note} />
       <FieldError errorKey={linkKey} errors={errors} />
+    </CabangRow>
+  );
+}
+
+/** Cara mendaftar: the conditions of one cabang and any way to register besides the link. */
+function RegistrationInstructionsRow({ category, position, errors, onChange }: CabangFieldsProps) {
+  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
+  const { instructionsHint } = useWords(REPOST_FORM_WORDS).branches;
+  const instructionsKey = keyOf(position, "registrationInstructions");
+  return (
+    <CabangRow
+      label={fieldLabels.registrationInstructions}
+      labelFor={fieldIdOf(instructionsKey)}
+      hint={instructionsHint}
+    >
+      <FormTextareaWithLimit
+        id={fieldIdOf(instructionsKey)}
+        rows={6}
+        value={category.registrationInstructions}
+        maxLength={MAX_REGISTRATION_INSTRUCTIONS_LENGTH}
+        error={errors[instructionsKey]}
+        onChange={(event) => onChange({ registrationInstructions: event.target.value })}
+      />
     </CabangRow>
   );
 }
@@ -257,15 +276,11 @@ function RepostCabangFields({
   today,
   showsName,
   notes,
-  guidebookUploadRoute,
-  onGuidebookFileChange,
 }: CabangFieldsProps & {
   // Today as a WIB calendar date, for the warning on a close that has passed.
   today: string;
   showsName: boolean;
   notes: CabangCheckNotes;
-  guidebookUploadRoute: RepostGuidebookUploadRoute;
-  onGuidebookFileChange: (file: RepostGuidebookFileValues | null) => void;
 }) {
   const words = useWords(BRANCH_EDITOR_WORDS);
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
@@ -300,27 +315,7 @@ function RepostCabangFields({
           <FieldError errorKey={titleKey} errors={errors} />
         </CabangRow>
         <RegistrationLinkRow {...fieldProps} checkNote={notes.registrationUrl} />
-        <CabangRow label={branchWords.guidebookRow}>
-          <div className="guidebook-parts">
-            <RepostTextField
-              errorKey={keyOf(position, "guidebookUrl")}
-              errors={errors}
-              label={fieldLabels.guidebookUrl}
-              value={category.guidebookUrl}
-              onChange={(guidebookUrl) => onChange({ guidebookUrl })}
-              type="url"
-              inputMode="url"
-              checkNote={category.guidebookUrl === "" ? notes.guidebookUrl : undefined}
-            />
-            <RepostGuidebookFile
-              position={position}
-              file={category.guidebookFile}
-              errors={errors}
-              uploadRoute={guidebookUploadRoute}
-              onChange={onGuidebookFileChange}
-            />
-          </div>
-        </CabangRow>
+        <RegistrationInstructionsRow {...fieldProps} />
         <CabangRow label={showsName ? words.scheduleRow : branchWords.onlyScheduleRow}>
           <RepostScheduleFields {...fieldProps} notes={notes} />
         </CabangRow>
@@ -418,8 +413,6 @@ export function RepostCategoriesSection({
   onStructureChange,
   onCategoryChange,
   isPublished,
-  guidebookUploadRoute,
-  onGuidebookFileChange,
 }: {
   categories: RepostCabangValues[];
   errors: RepostFieldErrors;
@@ -430,13 +423,6 @@ export function RepostCategoriesSection({
   // A cabang was added, removed or moved: errors filed under a position no longer point at the same cabang.
   onStructureChange: (categories: RepostCabangValues[]) => void;
   onCategoryChange: (position: number, patch: Partial<RepostCabangValues>) => void;
-  guidebookUploadRoute: RepostGuidebookUploadRoute;
-  // An upload ends after the cabang may have moved, so the cabang is named by its key.
-  onGuidebookFileChange: (
-    cabangKey: string,
-    position: number,
-    file: RepostGuidebookFileValues | null,
-  ) => void;
 }) {
   const { openModal } = useModal();
   const words = useWords(REPOST_FORM_WORDS).branches;
@@ -495,8 +481,6 @@ export function RepostCategoriesSection({
           today={today}
           showsName={showsName}
           notes={checkNotes[category.key] ?? {}}
-          guidebookUploadRoute={guidebookUploadRoute}
-          onGuidebookFileChange={(file) => onGuidebookFileChange(category.key, position, file)}
         />
       )}
     />

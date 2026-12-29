@@ -212,6 +212,25 @@ describe("applyRepostReadingChecks", () => {
     }
   });
 
+  it("keeps a QR-only link line while one cabang has no printed link, and takes no link out", () => {
+    const printed = "https://lomba.example/daftar";
+    const answer = answerWithFeeLine(
+      [
+        { ...posterCabangWithFee, registration_link: printed },
+        { ...posterCabangWithFee, competition_title: "Cabang Esai" },
+      ],
+      "qr_only | registration_link | |",
+    );
+    const proposal = buildProposal(answer, TODAY);
+
+    const checked = applyRepostReadingChecks(answer, proposal, ["poster"], TODAY);
+
+    expect(checked.checks).toEqual([
+      expect.objectContaining({ field: "registration_link", reason: "qr_only" }),
+    ]);
+    expect(checked.proposal.categories?.[0]?.registrationUrl).toBe(printed);
+  });
+
   it("leaves out a fee whose sources name different bases for one amount", () => {
     const answer = answerWithFeeLine(
       [posterCabangWithFee],
@@ -415,7 +434,6 @@ describe("the checks of a reading with values per cabang", () => {
     ...posterCabangWithFee,
     competition_title: title,
     registration_link: "https://lomba.example/daftar",
-    guidebook_link: "https://lomba.example/panduan",
     location_type: "offline",
     city: "Bandung",
     registration_open: date(1, 12, 2026),
@@ -432,7 +450,6 @@ describe("the checks of a reading with values per cabang", () => {
     location: "offline",
     locationCity: "Bandung",
     registrationUrl: "https://lomba.example/daftar",
-    guidebookUrl: "https://lomba.example/panduan",
   };
 
   const valuesLeftOut = {
@@ -443,7 +460,6 @@ describe("the checks of a reading with values per cabang", () => {
     location: null,
     locationCity: null,
     registrationUrl: null,
-    guidebookUrl: null,
   };
 
   const differLinesFor = (cabang: string) =>
@@ -454,7 +470,6 @@ describe("the checks of a reading with values per cabang", () => {
       ["result_date", "2027-01-20", "2027-01-21"],
       ["city", "Bandung", "Malang"],
       ["registration_link", "https://lomba.example/a", "https://lomba.example/b"],
-      ["guidebook_link", "https://lomba.example/c", "https://lomba.example/d"],
     ].map(
       ([field, poster, caption]) =>
         `differ | ${field} | ${cabang} | poster: ${poster} ; caption: ${caption}`,
@@ -473,12 +488,30 @@ describe("the checks of a reading with values per cabang", () => {
     const [first, second] = proposal.categories ?? [];
     expect(first).toMatchObject(valuesOfCabang);
     expect(second).toMatchObject(valuesLeftOut);
-    expect(checks).toHaveLength(7);
+    expect(checks).toHaveLength(6);
     for (const check of checks) {
       expect(check.cabangIndex).toBe(1);
       expect(check.cabangLabel).toBe("Lomba Poster");
     }
   });
+
+  it.each(["", "Lomba Poster"])(
+    "leaves a guidebook link the sources differ on out of the list, as a check of the lomba (cabang '%s')",
+    (cabang) => {
+      const guidebooks = ["A | https://lomba.example/c", "B | https://lomba.example/tetap"];
+      const line = `differ | guidebook_link | ${cabang} | poster: https://lomba.example/c ; caption: https://lomba.example/d`;
+      const answer = answerOf(twoCabangWithEveryValue, [line], { guidebooks });
+
+      const { proposal, checks } = checkedOf(answer);
+
+      expect(proposal.guidebooks).toEqual([
+        { name: "B", url: "https://lomba.example/tetap", fileId: null },
+      ]);
+      expect(checks).toMatchObject([
+        { field: "guidebook_link", cabangIndex: null, reason: "sources_differ" },
+      ]);
+    },
+  );
 
   it("leaves such a value out of every cabang when the line names none", () => {
     const answer = answerOf(twoCabangWithEveryValue, differLinesFor(""));
@@ -489,7 +522,7 @@ describe("the checks of a reading with values per cabang", () => {
     for (const category of proposal.categories ?? []) {
       expect(category).toMatchObject(valuesLeftOut);
     }
-    expect(checks).toHaveLength(7);
+    expect(checks).toHaveLength(6);
     for (const check of checks) expect(check.cabangIndex).toBeNull();
   });
 

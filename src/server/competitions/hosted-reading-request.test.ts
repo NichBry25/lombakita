@@ -19,7 +19,7 @@ const IMAGE_BLOCK: Anthropic.ImageBlockParam = {
 const sentParams = (): Anthropic.MessageCreateParamsNonStreaming =>
   buildHostedReadingParams({
     caption: "",
-    documents: [{ text: "Isi dokumen", cabangTitle: null }],
+    documents: [{ text: "Isi dokumen", guidebookName: null }],
     websiteText: "Isi situs",
     imageBlocks: [IMAGE_BLOCK],
   });

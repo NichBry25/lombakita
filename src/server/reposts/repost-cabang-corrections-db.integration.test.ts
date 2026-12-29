@@ -105,6 +105,12 @@ vi.mock("@/server/redis/rate-limit", () => ({
 }));
 
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { toRepostFormValues } from "@/components/reposts/repost-edit-form-values";
+import { toRepostCabangValues } from "@/components/reposts/repost-form-initial-values";
+import {
+  toRepostCabangRequest,
+  toRepostRequestBody,
+} from "@/components/reposts/repost-form-values";
 import { POST as manualCreateRoute } from "@/app/api/v1/reposts/route";
 import { PATCH as manualPatchRoute } from "@/app/api/v1/reposts/[competitionId]/route";
 import { POST as manualPublishRoute } from "@/app/api/v1/reposts/[competitionId]/publish/route";
@@ -120,6 +126,8 @@ import { GET as queueRoute } from "@/app/api/platform-ops/reposts/takedown-reque
 import { POST as decideRoute } from "@/app/api/platform-ops/reposts/takedown-requests/[requestId]/route";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
+import { getManualRepostDetail } from "@/server/reposts/repost-manual-service";
 import { REPOST_MODERATION_AUDIT_EVENTS } from "@/server/reposts/repost-moderation-service";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -271,10 +279,11 @@ const decisionAuditRowsOf = (tx: Database, competitionId: string) =>
 type QueueCabang = {
   description: string | null;
   registrationUrl: string | null;
-  guidebookUrl: string | null;
-  guidebookFile: unknown;
+  registrationInstructions: string | null;
   prizes: unknown[];
 };
+
+type QueueContent = { categories: QueueCabang[]; guidebooks: unknown[] };
 
 type ReplyBody = {
   id: string;
@@ -282,7 +291,7 @@ type ReplyBody = {
   error: { code: string; message: string; details: { fields: string[] } };
   fileKey: string;
   file: { id: string };
-  queue: { requests: { id: string; repostContent: { categories: QueueCabang[] } | null }[] };
+  queue: { requests: { id: string; repostContent: QueueContent | null }[] };
 };
 
 type Reply = { status: number; body: ReplyBody };
@@ -368,11 +377,21 @@ const lombaFields = (categories: Body[], overrides: Body = {}): Body => ({
   ...overrides,
 });
 
-const movedFields = (): Body =>
-  lombaFields([
+const GUIDEBOOK_ONE = {
+  name: "Cabang Satu",
+  url: "https://lomba.example/panduan/satu",
+  fileId: null,
+};
+const GUIDEBOOK_TWO = {
+  name: "Cabang Dua",
+  url: "https://lomba.example/panduan/dua",
+  fileId: null,
+};
+
+const movedFields = (): Body => {
+  const cabang = [
     movedCabang("Cabang Satu", {
       description: "Deskripsi cabang satu.",
-      guidebookUrl: "https://lomba.example/panduan/satu",
       eventStartDate: futureDate(30),
       eventEndDate: futureDate(31),
       location: "offline",
@@ -384,7 +403,6 @@ const movedFields = (): Body =>
     }),
     movedCabang("Cabang Dua", {
       description: "Deskripsi cabang dua.",
-      guidebookUrl: "https://lomba.example/panduan/dua",
       eventStartDate: futureDate(32),
       eventEndDate: futureDate(33),
       location: "hybrid",
@@ -394,7 +412,9 @@ const movedFields = (): Body =>
         { title: "Peserta", description: "Kaus" },
       ],
     }),
-  ]);
+  ];
+  return lombaFields(cabang, { guidebooks: [GUIDEBOOK_ONE, GUIDEBOOK_TWO] });
+};
 
 const createDraft = async (lane: Lane, fields: Body): Promise<string> => {
   const created = await reply(await lane.create(jsonRequest("POST", fields)));
@@ -426,6 +446,9 @@ const saveChanging = async (
   const stored = await viewOf(tx, competitionId);
   const categories = stored.map((cabang, position) => ({
     ...requestCabangOf(cabang),
+    // The page sends the guidebooks in the list of the repost and none on a cabang.
+    guidebookUrl: null,
+    guidebookFileId: null,
     ...changes[position],
   }));
   return patch(lane, competitionId, { categories });
@@ -524,7 +547,7 @@ const refusalOf = ({ status, body }: Reply) => ({
   fields: body.error?.details.fields,
 });
 
-const listedCabang = async (requestId: string): Promise<QueueCabang[]> => {
+const listedContent = async (requestId: string): Promise<QueueContent> => {
   const queue = await reply(
     await queueRoute(
       new Request("https://lombakita.test/api/platform-ops/reposts/takedown-requests"),
@@ -534,7 +557,7 @@ const listedCabang = async (requestId: string): Promise<QueueCabang[]> => {
   expect(JSON.stringify(queue.body)).not.toContain("repost-guidebooks/");
   const listed = queue.body.queue.requests.find((request) => request.id === requestId);
   if (!listed?.repostContent) throw new Error("The request is not listed");
-  return listed.repostContent.categories;
+  return listed.repostContent;
 };
 
 describe.skipIf(skipWithoutDatabase)(
@@ -547,30 +570,33 @@ describe.skipIf(skipWithoutDatabase)(
         const [, secondId] = await cabangIdsOf(tx, request.competitionId);
         const correction = {
           description: "Deskripsi yang sudah dikoreksi.",
-          guidebookUrl: "https://lomba.example/panduan/koreksi",
           prizes: [{ title: "Peserta", description: "Kaus panitia" }],
         };
+        const removedLink = "https://lomba.example/panduan/dua";
 
-        const decided = await removeContact(request.requestId, { [secondId!]: correction });
+        const decided = await decide(request.requestId, {
+          action: "remove_contact",
+          categories: { [secondId!]: correction },
+          guidebooks: [{ url: removedLink, remove: true }],
+        });
 
         expect(decided.status).toBe(200);
         const after = await viewOf(tx, request.competitionId);
-        expect(after[0]).toEqual(before[0]);
-        expect(after[1]).toEqual({ ...before[1], ...correction });
+        expect(after[0]).toEqual({ ...before[0], guidebookUrl: null });
+        expect(after[1]).toEqual({ ...before[1], ...correction, guidebookUrl: null });
+        expect(await loadRepostGuidebooks(tx, request.competitionId)).toEqual([
+          { name: "Cabang Satu", url: "https://lomba.example/panduan/satu", fileId: null },
+        ]);
         const contacts = await contactRowsOf(tx, request.competitionId);
         expect(contacts.map((contact) => contact.id)).not.toContain(request.contactId);
         expect(contacts).toHaveLength(1);
         const [audit] = await decisionAuditRowsOf(tx, request.competitionId);
         expect(audit?.metadata).toMatchObject({
-          cabangFields: ["description", "guidebookUrl", "prizes"],
+          cabangFields: ["description", "prizes"],
+          guidebookListChanged: true,
         });
         const metadataText = JSON.stringify(audit?.metadata);
-        for (const typed of [
-          correction.description,
-          correction.guidebookUrl,
-          "Peserta",
-          "Kaus panitia",
-        ]) {
+        for (const typed of [correction.description, removedLink, "Peserta", "Kaus panitia"]) {
           expect(metadataText).not.toContain(typed);
         }
       });
@@ -607,10 +633,9 @@ describe.skipIf(skipWithoutDatabase)(
           "Deskripsi cabang dua.",
           GENERAL_DESCRIPTION,
         ]);
-        expect(cabang.map((entry) => entry.guidebookUrl)).toEqual([
-          guidebookUrl,
-          guidebookUrl,
-          guidebookUrl,
+        expect(cabang.map((entry) => entry.guidebookUrl)).toEqual([null, null, null]);
+        expect(await loadRepostGuidebooks(tx, request.competitionId)).toEqual([
+          { name: "Buku panduan", url: guidebookUrl, fileId: null },
         ]);
         await tx.execute(sql`set constraints all immediate`);
       });
@@ -627,12 +652,15 @@ describe.skipIf(skipWithoutDatabase)(
             description: "Hubungi panitia di 081234567890.",
           },
         );
-        const emptied = { description: "", guidebookUrl: "" };
         const corrections = Object.fromEntries(
-          (await cabangIdsOf(tx, request.competitionId)).map((id) => [id, emptied]),
+          (await cabangIdsOf(tx, request.competitionId)).map((id) => [id, { description: "" }]),
         );
 
-        const decided = await removeContact(request.requestId, corrections);
+        const decided = await decide(request.requestId, {
+          action: "remove_contact",
+          categories: corrections,
+          guidebooks: [{ url: "https://example.test/panduan-081234567890", remove: true }],
+        });
 
         expect(decided.status).toBe(200);
         // Planted directly: an old version of the site writes the sign-up link and its key on the row.
@@ -645,6 +673,7 @@ describe.skipIf(skipWithoutDatabase)(
         const shown = await viewOf(tx, request.competitionId);
         expect(shown).toHaveLength(2);
         expect(JSON.stringify(shown)).not.toContain("081234567890");
+        expect(await loadRepostGuidebooks(tx, request.competitionId)).toEqual([]);
       });
     });
 
@@ -654,29 +683,33 @@ describe.skipIf(skipWithoutDatabase)(
         const competitionId = await createDraft(staffLane, movedFields());
         const kept = await uploadGuidebook(staffLane, competitionId);
         const removed = await uploadGuidebook(staffLane, competitionId);
-        const named = await saveChanging(tx, staffLane, competitionId, {
-          0: { guidebookFileId: kept.id },
-          1: { guidebookFileId: removed.id },
+        const named = await patch(staffLane, competitionId, {
+          guidebooks: [
+            { name: "Cabang Satu", fileId: kept.id },
+            { name: "Cabang Dua", fileId: removed.id },
+          ],
         });
         expect(named.status).toBe(200);
         await publish(staffLane, competitionId);
         const request = await requestContactRemoval(tx, competitionId);
-        const [, secondId] = await cabangIdsOf(tx, competitionId);
 
-        const decided = await removeContact(request.requestId, {
-          [secondId!]: { removeGuidebookFile: true },
+        const decided = await decide(request.requestId, {
+          action: "remove_contact",
+          guidebooks: [{ fileId: removed.id, remove: true }],
         });
 
         expect(decided.status).toBe(200);
-        const cabang = await cabangRowsOf(tx, competitionId);
-        expect(cabang.map((entry) => entry.guidebookFileId)).toEqual([kept.id, null]);
+        const listed = await loadRepostGuidebooks(tx, competitionId);
+        expect(listed.flatMap(({ fileId }) => (fileId === null ? [] : [fileId]))).toEqual([
+          kept.id,
+        ]);
         expect((await fileRowsOf(tx, competitionId)).map((file) => file.id)).toEqual([kept.id]);
         expect(routeState.objects.has(removed.fileKey)).toBe(false);
         expect(routeState.objects.has(kept.fileKey)).toBe(true);
       });
     });
 
-    it("a live cabang keeps a link or a guidebook", async () => {
+    it("a live cabang keeps a link or a text", async () => {
       await inRollback(async (tx) => {
         await seedStaff(tx);
         const competitionId = await createDraft(
@@ -684,35 +717,43 @@ describe.skipIf(skipWithoutDatabase)(
           lombaFields([movedCabang("Cabang Satu"), movedCabang("Cabang Dua")]),
         );
         const file = await uploadGuidebook(staffLane, competitionId);
+        const listed = await patch(staffLane, competitionId, {
+          guidebooks: [{ name: "Cabang Dua", fileId: file.id }],
+        });
+        expect(listed.status).toBe(200);
         const named = await saveChanging(tx, staffLane, competitionId, {
-          1: { guidebookFileId: file.id, registrationUrl: null },
+          1: { registrationUrl: null, registrationInstructions: "Daftar lewat panitia." },
         });
         expect(named.status).toBe(200);
         await publish(staffLane, competitionId);
         const request = await requestContactRemoval(tx, competitionId);
         const [, secondId] = await cabangIdsOf(tx, competitionId);
 
-        const refused = await removeContact(request.requestId, {
-          [secondId!]: { removeGuidebookFile: true },
+        const removedFile = [{ fileId: file.id, remove: true }];
+        const refused = await decide(request.requestId, {
+          action: "remove_contact",
+          categories: { [secondId!]: { registrationInstructions: null } },
+          guidebooks: removedFile,
         });
 
         expect(refused.body.error.code).toBe("repost_cabang_link_required");
         expect(refusalOf(refused)).toEqual({
           status: 409,
           message:
-            'Cabang "Cabang Dua" tidak punya tautan pendaftaran atau buku panduan lagi. Isi tautan buku panduan, atau turunkan repost ini.',
-          fields: ["categories.1.guidebookUrl"],
+            'Cabang "Cabang Dua" tidak punya tautan pendaftaran atau cara mendaftar lagi. Isi cara mendaftar, atau turunkan repost ini.',
+          fields: ["categories.1.registrationInstructions"],
         });
         expect(await contactRowsOf(tx, competitionId)).toHaveLength(2);
         expect(await fileRowsOf(tx, competitionId)).toHaveLength(1);
         expect(routeState.objects.has(file.fileKey)).toBe(true);
         expect(await requestStatusOf(tx, request.requestId)).toBe("open");
 
-        const accepted = await removeContact(request.requestId, {
-          [secondId!]: {
-            removeGuidebookFile: true,
-            guidebookUrl: "https://lomba.example/panduan/pengganti",
+        const accepted = await decide(request.requestId, {
+          action: "remove_contact",
+          categories: {
+            [secondId!]: { registrationInstructions: "Daftar lewat panitia sekolah." },
           },
+          guidebooks: removedFile,
         });
 
         expect(accepted.status).toBe(200);
@@ -752,8 +793,7 @@ describe.skipIf(skipWithoutDatabase)(
           "Deskripsi baru",
           { [firstId!]: "Deskripsi baru" },
           { [firstId!]: { title: "Judul baru" } },
-          { [firstId!]: { registrationUrl: freshSignUpUrl() } },
-          { [firstId!]: { removeGuidebookFile: false } },
+          { [firstId!]: { feeState: "free" } },
         ];
 
         for (const categories of wrongShapes) {
@@ -778,10 +818,13 @@ describe.skipIf(skipWithoutDatabase)(
     it("the keys of the old page are refused", async () => {
       await inRollback(async (tx) => {
         const request = await publishedRequest(tx, movedFields());
+        const [firstId] = await cabangIdsOf(tx, request.competitionId);
         const oldKeys: Body[] = [
           { description: "Deskripsi lama." },
           { categoryDescriptions: {} },
           { registrationUrl: freshSignUpUrl() },
+          { categories: { [firstId!]: { guidebookUrl: "https://lomba.example/panduan/baru" } } },
+          { categories: { [firstId!]: { removeGuidebookFile: true } } },
         ];
 
         for (const oldKey of oldKeys) {
@@ -845,8 +888,9 @@ describe.skipIf(skipWithoutDatabase)(
         const posterId = await seedPoster(tx);
         const competitionId = await createDraft(manualLane, movedFields());
         const file = await uploadGuidebook(manualLane, competitionId);
-        const named = await saveChanging(tx, manualLane, competitionId, {
-          0: { guidebookFileId: file.id },
+        const fileEntry = { name: "Panduan berkas", fileId: file.id };
+        const named = await patch(manualLane, competitionId, {
+          guidebooks: [GUIDEBOOK_ONE, fileEntry],
         });
         expect(named.status).toBe(200);
         await publish(manualLane, competitionId);
@@ -856,9 +900,11 @@ describe.skipIf(skipWithoutDatabase)(
         const changes: [Body, string][] = [
           [{ description: "Deskripsi diubah pengunggah." }, "categoryDescriptions"],
           [{ prizes: [{ title: "Juara 1", description: "Diubah" }] }, "categoryPrizes"],
-          [{ guidebookUrl: "https://lomba.example/panduan/baru" }, "categoryGuidebookUrls"],
-          [{ guidebookFileId: null }, "categoryGuidebookFiles"],
         ];
+        const newList = await patch(manualLane, competitionId, {
+          guidebooks: [{ name: "Panduan baru", url: "https://lomba.example/panduan/baru" }],
+        });
+        expect(newList.body.error.details.fields).toEqual(["guidebooks"]);
 
         for (const [change, lockedName] of changes) {
           const refused = await saveChanging(tx, manualLane, competitionId, { 0: change });
@@ -889,8 +935,8 @@ describe.skipIf(skipWithoutDatabase)(
         await seedStaff(tx);
         const movedId = await createDraft(staffLane, movedFields());
         const file = await uploadGuidebook(staffLane, movedId);
-        const named = await saveChanging(tx, staffLane, movedId, {
-          0: { guidebookFileId: file.id },
+        const named = await patch(staffLane, movedId, {
+          guidebooks: [GUIDEBOOK_ONE, { name: "Cabang Satu", fileId: file.id }, GUIDEBOOK_TWO],
         });
         expect(named.status).toBe(200);
         await publish(staffLane, movedId);
@@ -898,8 +944,9 @@ describe.skipIf(skipWithoutDatabase)(
         const [fileRow] = await fileRowsOf(tx, movedId);
         const stored = await viewOf(tx, movedId);
 
-        const oldListed = await listedCabang(oldRequest.requestId);
-        const movedListed = await listedCabang(movedRequest.requestId);
+        const oldListed = (await listedContent(oldRequest.requestId)).categories;
+        const movedContent = await listedContent(movedRequest.requestId);
+        const movedListed = movedContent.categories;
 
         expect(oldListed.map((cabang) => cabang.description)).toEqual([
           "Deskripsi cabang satu.",
@@ -917,16 +964,328 @@ describe.skipIf(skipWithoutDatabase)(
           title: "Cabang Satu",
           description: stored[0]?.description,
           registrationUrl: stored[0]?.registrationUrl,
-          guidebookUrl: stored[0]?.guidebookUrl,
+          registrationInstructions: null,
           prizes: stored[0]?.prizes,
-          guidebookFile: {
-            id: file.id,
-            fileName: "panduan.pdf",
-            uploadedAt: fileRow?.uploadedAt.toISOString(),
-            openPath: `/api/v1/competitions/${movedId}/guidebook/${file.id}`,
+        });
+        expect(movedContent.guidebooks).toEqual([
+          { name: "Cabang Satu", url: "https://lomba.example/panduan/satu", file: null },
+          {
+            name: "Cabang Satu",
+            url: null,
+            file: {
+              id: file.id,
+              fileName: "panduan.pdf",
+              uploadedAt: fileRow?.uploadedAt.toISOString(),
+              openPath: `/api/v1/competitions/${movedId}/guidebook/${file.id}`,
+            },
+          },
+          { name: "Cabang Dua", url: "https://lomba.example/panduan/dua", file: null },
+        ]);
+      });
+    });
+
+    it("staff take out a guidebook of the list and rename one", async () => {
+      await inRollback(async (tx) => {
+        const request = await publishedRequest(tx, movedFields());
+        const oldValueOfSecond = "https://lomba.example/panduan/dua";
+
+        const decided = await decide(request.requestId, {
+          action: "remove_contact",
+          guidebooks: [
+            { url: oldValueOfSecond, remove: true },
+            { url: "https://lomba.example/panduan/satu", name: "Pan\u3164duan resmi\u200B" },
+          ],
+        });
+
+        expect(decided.status).toBe(200);
+        expect(await loadRepostGuidebooks(tx, request.competitionId)).toEqual([
+          { name: "Panduan resmi", url: "https://lomba.example/panduan/satu", fileId: null },
+        ]);
+        const cabang = await cabangRowsOf(tx, request.competitionId);
+        expect(cabang.map((entry) => entry.guidebookUrl)).toEqual([null, null]);
+        const [audit] = await decisionAuditRowsOf(tx, request.competitionId);
+        expect(audit?.metadata).toMatchObject({ cabangFields: [], guidebookListChanged: true });
+        expect(JSON.stringify(audit?.metadata)).not.toContain("Panduan resmi");
+      });
+    });
+
+    it("an empty guidebook name is stored as the unnamed one, and an unknown entry is refused", async () => {
+      await inRollback(async (tx) => {
+        const request = await publishedRequest(tx, movedFields());
+        const unknown = await decide(request.requestId, {
+          action: "remove_contact",
+          guidebooks: [{ url: "https://lomba.example/panduan/lain", remove: true }],
+        });
+
+        const renamed = await decide(request.requestId, {
+          action: "remove_contact",
+          guidebooks: [{ url: "https://lomba.example/panduan/satu", name: "" }],
+        });
+
+        expect(refusalOf(unknown)).toEqual({
+          status: 400,
+          message: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
+          fields: ["guidebooks"],
+        });
+        expect(renamed.status).toBe(200);
+        const [first] = await loadRepostGuidebooks(tx, request.competitionId);
+        expect(first?.name).toBe("Buku panduan");
+      });
+    });
+
+    it("a contact removal empties a chat link and the poster cannot set it again", async () => {
+      await inRollback(async (tx) => {
+        const chatLink = "https://wa.me/6281234567890";
+        const posterId = await seedPoster(tx);
+        const competitionId = await createPublished(
+          manualLane,
+          lombaFields([movedCabang("Cabang Satu", { registrationUrl: chatLink })]),
+        );
+        const request = await requestContactRemoval(tx, competitionId);
+        const [cabangId] = await cabangIdsOf(tx, competitionId);
+
+        const decided = await removeContact(request.requestId, {
+          [cabangId!]: {
+            registrationUrl: null,
+            registrationInstructions: "Daftar lewat panitia sekolah.",
           },
         });
-        expect(movedListed[1]?.guidebookFile).toBeNull();
+        const [removed] = await cabangRowsOf(tx, competitionId);
+        actAs(posterId, "candidate");
+        const again = await saveChanging(tx, manualLane, competitionId, {
+          0: { registrationUrl: chatLink },
+        });
+
+        expect(decided.status).toBe(200);
+        expect(removed?.registrationUrl).toBeNull();
+        expect(again.status).toBe(409);
+        expect(again.body.error.code).toBe("repost_field_locked");
+        expect(again.body.error.details.fields).toEqual(["categoryRegistrationUrls"]);
+      });
+    });
+
+    it("taking out the last guidebook of a cabang names the way out", async () => {
+      await inRollback(async (tx) => {
+        const url = "https://lomba.example/panduan/satu";
+        await seedStaff(tx);
+        const competitionId = await createPublished(
+          staffLane,
+          lombaFields([movedCabang("Cabang Satu")], {
+            guidebooks: [{ name: "Panduan", url, fileId: null }],
+          }),
+        );
+        // Planted directly: a cabang whose only way is the guidebook list, as an old listing has it.
+        await tx
+          .update(schema.competitionCategories)
+          .set({ registrationUrl: null, registrationUrlKey: null })
+          .where(eq(schema.competitionCategories.competitionId, competitionId));
+        const request = await requestContactRemoval(tx, competitionId);
+
+        const refused = await decide(request.requestId, {
+          action: "remove_contact",
+          guidebooks: [{ url, remove: true }],
+        });
+
+        expect(refusalOf(refused)).toEqual({
+          status: 409,
+          message:
+            'Cabang "Cabang Satu" tidak punya tautan pendaftaran atau cara mendaftar lagi. Isi cara mendaftar, atau turunkan repost ini.',
+          fields: ["categories.0.registrationInstructions"],
+        });
+        expect(await loadRepostGuidebooks(tx, competitionId)).toHaveLength(1);
+        expect(await requestStatusOf(tx, request.requestId)).toBe("open");
+      });
+    });
+
+    it("a chat link in another spelling cannot come back after a contact removal", async () => {
+      await inRollback(async (tx) => {
+        const posterId = await seedPoster(tx);
+        const competitionId = await createPublished(
+          manualLane,
+          lombaFields([
+            movedCabang("Cabang Satu", { registrationUrl: "https://wa.me/6281234567890" }),
+          ]),
+        );
+        const request = await requestContactRemoval(tx, competitionId);
+        const [cabangId] = await cabangIdsOf(tx, competitionId);
+        const decided = await removeContact(request.requestId, {
+          [cabangId!]: {
+            registrationUrl: null,
+            registrationInstructions: "Daftar lewat panitia sekolah.",
+          },
+        });
+        actAs(posterId, "candidate");
+        const spellings = [
+          "https://wa.me/c/6281234567890",
+          "https://api.whatsapp.com/send/6281234567890",
+          "https://wa.me/6281234567890&text=Halo",
+          "https://t.me/+6281234567890",
+        ];
+
+        expect(decided.status).toBe(200);
+        for (const registrationUrl of spellings) {
+          const again = await saveChanging(tx, manualLane, competitionId, {
+            0: { registrationUrl },
+          });
+          expect(again.status, registrationUrl).toBe(409);
+          expect(again.body.error.details.fields).toEqual(["categoryRegistrationUrls"]);
+        }
+        const [kept] = await cabangRowsOf(tx, competitionId);
+        expect(kept?.registrationUrl).toBeNull();
+      });
+    });
+
+    it("an empty first or last line of a correction does not lock the poster out", async () => {
+      await inRollback(async (tx) => {
+        const posterId = await seedPoster(tx);
+        const competitionId = await createPublished(
+          manualLane,
+          lombaFields([movedCabang("Cabang Satu")]),
+        );
+        const request = await requestContactRemoval(tx, competitionId);
+        const [cabangId] = await cabangIdsOf(tx, competitionId);
+        const description = "Deskripsi yang dikoreksi.";
+        const registrationInstructions = "Daftar lewat panitia sekolah.";
+        const textsWithEmptyLines = {
+          description: `\n\n${description}\n\n`,
+          registrationInstructions: `\n${registrationInstructions}\n`,
+        };
+        const decided = await removeContact(request.requestId, {
+          [cabangId!]: textsWithEmptyLines,
+        });
+        expect(decided.status).toBe(200);
+        const [stored] = await cabangRowsOf(tx, competitionId);
+        actAs(posterId, "candidate");
+        const newTitle = async (): Promise<Reply> => {
+          const [cabang] = await viewOf(tx, competitionId);
+          const asTheFormSends = toRepostCabangRequest(toRepostCabangValues(cabang!));
+          return patch(manualLane, competitionId, {
+            title: `Judul Baru ${freshPart()}`,
+            categories: [asTheFormSends],
+          });
+        };
+
+        const afterCorrection = await newTitle();
+        // Planted directly: a row stored before the ends of a text were cut.
+        await tx
+          .update(schema.competitionCategories)
+          .set(textsWithEmptyLines)
+          .where(eq(schema.competitionCategories.competitionId, competitionId));
+        const onOldRow = await newTitle();
+
+        expect(stored).toMatchObject({ description, registrationInstructions });
+        expect(afterCorrection.status).toBe(200);
+        expect(onOldRow.status).toBe(200);
+      });
+    });
+
+    it("a cabang that sends an old guidebook is refused as an outdated page", async () => {
+      await inRollback(async (tx) => {
+        await seedStaff(tx);
+        const competitionId = await createDraft(
+          staffLane,
+          lombaFields([movedCabang("Cabang Satu")]),
+        );
+        const [stored] = await viewOf(tx, competitionId);
+        const url = "https://lomba.example/panduan/lama";
+        const oldValues: Body[] = [{ guidebookUrl: url }, { guidebookFileId: "berkas-lama" }];
+        const lists: Body[] = [{}, { guidebooks: [] }];
+
+        for (const oldValue of oldValues) {
+          for (const list of lists) {
+            const refused = await patch(staffLane, competitionId, {
+              ...list,
+              categories: [{ ...requestCabangOf(stored!), ...oldValue }],
+            });
+            expect(refused.status, JSON.stringify({ ...oldValue, ...list })).toBe(400);
+            expect(refused.body.error.code).toBe("repost_page_outdated");
+          }
+        }
+        const withNulls = await patch(staffLane, competitionId, {
+          categories: [{ ...requestCabangOf(stored!), guidebookUrl: null, guidebookFileId: null }],
+        });
+
+        expect(withNulls.status).toBe(200);
+      });
+    });
+
+    it("a guidebook name that holds an address is refused", async () => {
+      await inRollback(async (tx) => {
+        await seedStaff(tx);
+        const url = "https://lomba.example/panduan/satu";
+        const listOf = (name: string): Body => ({ guidebooks: [{ name, url, fileId: null }] });
+        const competitionId = await createDraft(
+          staffLane,
+          lombaFields([movedCabang("Cabang Satu")], listOf("Panduan")),
+        );
+        const names = [
+          "https://lomba.example",
+          "http://lomba.example",
+          "Unduh di www.lomba.example",
+          "Lihat kampus.ac.id/panduan",
+          "Panduan\tresmi",
+        ];
+        const message = "Nama buku panduan tidak boleh berisi tautan.";
+
+        for (const name of names) {
+          const refused = await patch(staffLane, competitionId, listOf(name));
+          expect(refusalOf(refused), JSON.stringify(name)).toEqual({
+            status: 400,
+            message,
+            fields: ["guidebooks.0.name"],
+          });
+        }
+        await publish(staffLane, competitionId);
+        const request = await requestContactRemoval(tx, competitionId);
+        const renamed = await decide(request.requestId, {
+          action: "remove_contact",
+          guidebooks: [{ url, name: "kampus.ac.id/panduan" }],
+        });
+        // Planted directly: a name stored before names were checked.
+        await tx
+          .update(schema.repostGuidebooks)
+          .set({ name: "kampus.ac.id/panduan" })
+          .where(eq(schema.repostGuidebooks.competitionId, competitionId));
+        const kept = await decide(request.requestId, { action: "remove_contact" });
+
+        expect(refusalOf(renamed).message).toBe(message);
+        expect(kept.status).toBe(200);
+        const [entry] = await loadRepostGuidebooks(tx, competitionId);
+        expect(entry?.name).toBe("kampus.ac.id/panduan");
+      });
+    });
+
+    it("a stored guidebook name still saves", async () => {
+      await inRollback(async (tx) => {
+        const posterId = await seedPoster(tx);
+        const url = "https://lomba.example/panduan/satu";
+        const competitionId = await createPublished(
+          manualLane,
+          lombaFields([movedCabang("Cabang Satu")], {
+            guidebooks: [{ name: "Panduan", url, fileId: null }],
+          }),
+        );
+        const request = await requestContactRemoval(tx, competitionId);
+        const decided = await removeContact(request.requestId);
+        // Planted directly: a name stored before the rule that refuses it.
+        await tx
+          .update(schema.repostGuidebooks)
+          .set({ name: "kampus.ac.id/panduan" })
+          .where(eq(schema.repostGuidebooks.competitionId, competitionId));
+        actAs(posterId, "candidate");
+        const poster = { userId: posterId, role: "candidate" };
+        const detail = await getManualRepostDetail(poster, competitionId);
+        const title = `Judul Baru ${freshPart()}`;
+        const formValues = { ...toRepostFormValues(detail), title };
+
+        const saved = await patch(manualLane, competitionId, toRepostRequestBody(formValues));
+
+        expect(decided.status).toBe(200);
+        expect(saved.status, JSON.stringify(saved.body)).toBe(200);
+        expect((await rowOf(tx, competitionId)).title).toBe(title);
+        expect(await loadRepostGuidebooks(tx, competitionId)).toEqual([
+          { name: "kampus.ac.id/panduan", url, fileId: null },
+        ]);
       });
     });
   },

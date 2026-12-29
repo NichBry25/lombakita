@@ -246,10 +246,10 @@ const fileIdsOf = async (tx: Database, competitionId: string): Promise<string[]>
 
 const namedFileIdsOf = async (tx: Database, competitionId: string): Promise<(string | null)[]> => {
   const rows = await tx
-    .select({ fileId: schema.competitionCategories.guidebookFileId })
-    .from(schema.competitionCategories)
-    .where(eq(schema.competitionCategories.competitionId, competitionId))
-    .orderBy(asc(schema.competitionCategories.position));
+    .select({ fileId: schema.repostGuidebooks.fileId })
+    .from(schema.repostGuidebooks)
+    .where(eq(schema.repostGuidebooks.competitionId, competitionId))
+    .orderBy(asc(schema.repostGuidebooks.position));
   return rows.map((row) => row.fileId);
 };
 
@@ -453,7 +453,7 @@ const storedCabangBodies = async (tx: Database, competitionId: string): Promise<
   }));
 };
 
-// Saves every cabang as it is stored, with the file each position is given here.
+// Saves every cabang as it is stored, with a guidebook list of the files given here.
 const saveNaming = async (
   tx: Database,
   lane: Lane,
@@ -464,10 +464,13 @@ const saveNaming = async (
   const stored = await storedCabangBodies(tx, competitionId);
   const categories = stored.map((cabang, position) => ({
     ...cabang,
-    guidebookFileId: fileIds[position] ?? null,
     ...(position === stored.length - 1 ? overrides : {}),
   }));
-  return reply(await lane.patch(jsonRequest("PATCH", { categories }), paramsOf(competitionId)));
+  const guidebooks = fileIds
+    .filter((fileId) => fileId !== null)
+    .map((fileId, position) => ({ name: `Panduan ${position + 1}`, fileId }));
+  const body = { categories, guidebooks };
+  return reply(await lane.patch(jsonRequest("PATCH", body), paramsOf(competitionId)));
 };
 
 const nameGuidebook = async (
@@ -784,12 +787,12 @@ describe.skipIf(skipWithoutDatabase)("guidebook files of a repost, real database
 
       expect(refused.status).toBe(409);
       expect(refused.body.error.code).toBe("repost_field_locked");
-      expect(refused.body.error.details.fields).toEqual(["guidebookFileId"]);
+      expect(refused.body.error.details.fields).toEqual(["guidebooks"]);
       expect(await fileRowsOf(tx, competitionId)).toEqual([]);
       expect(grantAskedAfter.status).toBe(409);
       expect(grantAskedAfter.body.error.code).toBe("repost_field_locked");
       expect(grantAskedAfter.body.error.details).toEqual({
-        fields: ["guidebookFileId"],
+        fields: ["guidebooks"],
         reason: "field_staff_only",
       });
       expect(generatePresignedPutUrl).not.toHaveBeenCalled();

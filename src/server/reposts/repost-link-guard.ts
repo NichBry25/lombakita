@@ -9,6 +9,7 @@ import type { Database } from "@/server/db/client";
 import { competitionCategories, competitions, institutions } from "@/server/db/schema";
 import { RepostError, type RepostLinkRemovalReason } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
+import { isPersonLink } from "@/server/reposts/repost-person-link";
 import { hasOpenWholeListingRequest } from "@/server/reposts/repost-takedown-kind";
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
@@ -24,6 +25,13 @@ type LinkHolderPopulation = "reserving" | "removed" | "listings_only";
 
 /** One cabang as the link check reads it, in position order. */
 export type CabangLink = { title: string; linkKey: string | null };
+
+/** A staff write is told the address of the listing that holds its link, whichever link matched. */
+export type LinkCheckOptions = { isStaffWrite?: boolean };
+
+// Two lomba can share one person or profile, so the key of a person link marks no duplicate.
+const lombaLinkKey = (key: string | null): string | null =>
+  key === null || isPersonLink(key) ? null : key;
 
 const sortedUniqueKeys = (keys: readonly (string | null)[]): string[] => {
   const present = keys.filter((key): key is string => key !== null);
@@ -55,8 +63,10 @@ const holdsAnyCabangKey = (keys: readonly string[]) =>
     )`,
   );
 
-const holdsAnySignUpKey = (keys: readonly string[]) =>
-  or(inArray(competitions.registrationUrlKey, [...keys]), holdsAnyCabangKey(keys));
+const holdsAnySignUpKey = (keys: readonly string[]) => {
+  const lombaKeys = keys.filter((key) => !isPersonLink(key));
+  return or(inArray(competitions.registrationUrlKey, lombaKeys), holdsAnyCabangKey(lombaKeys));
+};
 
 const holdsAnyKey = (keys: readonly string[]) =>
   or(inArray(competitions.originalPostUrlKey, [...keys]), holdsAnySignUpKey(keys));
@@ -138,15 +148,17 @@ const refusalForHolder = async (
   tx: TransactionClient,
   holder: LinkHolder,
   writeKeys: readonly string[],
+  { isStaffWrite = false }: LinkCheckOptions,
 ): Promise<RepostError> => {
   if (holder.takenDownAt !== null) {
     const reason = await removalReasonOf(tx, holder);
     return new RepostError("repost_link_removed", 409, REMOVED_LINK_MESSAGES[reason], { reason });
   }
-  // The source post link of a repost is not public, so a write that matched no sign-up link of the
-  // listing is not told which listing it is.
+  // The source post link of a repost is not public, so a poster whose write matched no sign-up link
+  // of the listing is not told which listing it is. Staff see that link anyway.
   const isNamed =
-    holder.status === "published" && (await holdsSignUpLink(tx, holder.id, writeKeys));
+    holder.status === "published" &&
+    (isStaffWrite || (await holdsSignUpLink(tx, holder.id, writeKeys)));
   return new RepostError("repost_link_exists", 409, "Lomba ini sudah ada di Lombakita.", {
     ...(isNamed ? { listingPath: `/competitions/${holder.institutionSlug}/${holder.slug}` } : {}),
   });
@@ -157,10 +169,11 @@ const assertNoRepostHoldsAnyKey = async (
   competitionId: string,
   keys: readonly string[],
   writeKeys: readonly string[],
+  options: LinkCheckOptions,
 ): Promise<void> => {
   if (keys.length === 0) return;
   const holder = await findLinkHolder(tx, competitionId, keys, "reserving");
-  if (holder) throw await refusalForHolder(tx, holder, writeKeys);
+  if (holder) throw await refusalForHolder(tx, holder, writeKeys, options);
 };
 
 const cabangNameOf = (title: string, position: number): string =>
@@ -191,6 +204,7 @@ const assertSomeCabangIsNotListed = async (
   competitionId: string,
   cabang: readonly CabangLink[],
   writeKeys: readonly string[],
+  options: LinkCheckOptions,
 ): Promise<void> => {
   let firstHolder: LinkHolder | undefined;
   for (const { linkKey } of cabang) {
@@ -199,12 +213,13 @@ const assertSomeCabangIsNotListed = async (
     if (!holder) return;
     firstHolder ??= holder;
   }
-  if (firstHolder) throw await refusalForHolder(tx, firstHolder, writeKeys);
+  if (firstHolder) throw await refusalForHolder(tx, firstHolder, writeKeys, options);
 };
 
 /**
  * Takes the locks of every given key and refuses when another repost holds any of `linkKeys`, when
  * a removed repost holds the key of any cabang, or when live reposts hold the key of every cabang.
+ * A cabang whose link is a person link is read as one without a link.
  * It runs inside the transaction of the write it guards, so the write sees the committed answer of
  * every writer that held the lock before it.
  */
@@ -213,13 +228,19 @@ export const assertRepostLinksFree = async (
   competitionId: string,
   linkKeys: readonly (string | null)[],
   cabang: readonly CabangLink[] = [],
+  options: LinkCheckOptions = {},
 ): Promise<void> => {
-  const cabangKeys = cabang.map((entry) => entry.linkKey);
+  const lombaCabang = cabang.map(({ title, linkKey }) => ({
+    title,
+    linkKey: lombaLinkKey(linkKey),
+  }));
+  const cabangKeys = lombaCabang.map((entry) => entry.linkKey);
   const writeKeys = sortedUniqueKeys([...linkKeys, ...cabangKeys]);
   await lockLinkKeys(tx, writeKeys);
-  await assertNoRepostHoldsAnyKey(tx, competitionId, sortedUniqueKeys(linkKeys), writeKeys);
-  await assertNoCabangLinkWasRemoved(tx, competitionId, cabang);
-  await assertSomeCabangIsNotListed(tx, competitionId, cabang, writeKeys);
+  const askedKeys = sortedUniqueKeys(linkKeys);
+  await assertNoRepostHoldsAnyKey(tx, competitionId, askedKeys, writeKeys, options);
+  await assertNoCabangLinkWasRemoved(tx, competitionId, lombaCabang);
+  await assertSomeCabangIsNotListed(tx, competitionId, lombaCabang, writeKeys, options);
 };
 
 /** The title and link key of each stored cabang of one repost, in position order. */
@@ -243,11 +264,12 @@ export const loadStoredCabangLinks = async (
 export const assertStoredRepostLinksFree = async (
   tx: TransactionClient,
   repost: RepostRow,
+  options: LinkCheckOptions = {},
 ): Promise<void> => {
   const cabang =
     repost.cabangFieldsMovedAt === null ? [] : await loadStoredCabangLinks(tx, repost.id);
-  const rowKeys = [repost.originalPostUrlKey, repost.registrationUrlKey];
-  await assertRepostLinksFree(tx, repost.id, rowKeys, cabang);
+  const rowKeys = [repost.originalPostUrlKey, lombaLinkKey(repost.registrationUrlKey)];
+  await assertRepostLinksFree(tx, repost.id, rowKeys, cabang, options);
 };
 
 /**
@@ -258,7 +280,8 @@ export const findRepostLinkHolderId = async (
   db: Database,
   linkKeys: readonly (string | null)[],
 ): Promise<string | null> => {
-  const keys = sortedUniqueKeys(linkKeys);
+  const lombaKeys = linkKeys.map(lombaLinkKey);
+  const keys = sortedUniqueKeys(lombaKeys);
   if (keys.length === 0) return null;
   const holder = await findLinkHolder(db, null, keys, "listings_only");
   return holder?.id ?? null;

@@ -278,6 +278,7 @@ const ABOUT_HEADING_ID = "repost-about-heading";
 export function RepostLombaSection({
   headingRowOf,
   posterPart,
+  guidebooksPart,
   postAs = null,
   isOrganizerNameLocked = false,
   areSourceFieldsLocked = false,
@@ -286,6 +287,7 @@ export function RepostLombaSection({
   // The row of the card's heading, drawn around the heading by whoever puts a control beside it.
   headingRowOf: (heading: ReactNode) => ReactNode;
   posterPart: ReactNode;
+  guidebooksPart: ReactNode;
   postAs?: RepostPostAsControl | null;
   isOrganizerNameLocked?: boolean;
   areSourceFieldsLocked?: boolean;
@@ -299,6 +301,7 @@ export function RepostLombaSection({
         {headingRowOf(<h2 id={ABOUT_HEADING_ID}>{words.aboutHeading}</h2>)}
         <LombaTextField {...sectionProps} field="title" required />
         {posterPart}
+        {guidebooksPart}
         {postAs ? (
           <RepostChoiceField
             errorKey="postAsInstitutionId"
