@@ -5,17 +5,20 @@ import {
   isPromoLink,
   markedImagePositionsOf,
   organiserHandleOf,
+  unprovenWatermarkLineCountOf,
 } from "@/server/instagram-worker/instagram-promo-accounts";
 
 const answerWithHandle = (handle: string) => ({ organizer_instagram_handle: handle });
 
 const answerWithChecks = (...lines: string[]) => ({ reading_checks: lines });
 
+const markOn = (images: string, words = "@infolomba") => `watermark | | | ${images}: ${words}`;
+
 describe("markedImagePositionsOf", () => {
   it("gives the zero based positions of the marked images", () => {
-    const oneMarked = answerWithChecks("watermark | | | image 2");
-    const twoMarked = answerWithChecks("  WATERMARK | | | Image 3", "watermark | | | image 1");
-    const oneLineForTwo = answerWithChecks("watermark | | | image 1, image 3");
+    const oneMarked = answerWithChecks(markOn("image 2"));
+    const twoMarked = answerWithChecks(`  ${markOn("Image 3").toUpperCase()}`, markOn("image 1"));
+    const oneLineForTwo = answerWithChecks(markOn("image 1, image 3"));
     const otherKinds = answerWithChecks("differ | | | image 1", "cut_off | | |");
 
     expect(markedImagePositionsOf(oneMarked, 3)).toEqual(new Set([1]));
@@ -24,45 +27,93 @@ describe("markedImagePositionsOf", () => {
     expect(markedImagePositionsOf(otherKinds, 3)).toEqual(new Set());
   });
 
-  it("gives the whole post for a line without a usable number", () => {
-    const lines = [
-      "watermark | | | image",
-      "watermark | | | poster: @infolomba",
-      "watermark | | | image 0",
-      "watermark | | | image 4",
-      "watermark | | | image 1, image 4",
-      "watermark | | | image 1, 3",
-      "watermark | | | image 1 and 2",
-      "watermark | | | image 2-3",
-      "watermark | | | images 1, 2",
-    ];
-    for (const line of lines) {
-      expect(markedImagePositionsOf(answerWithChecks(line), 3)).toBe("unusable_line");
+  it("reads every whole number before the first colon as an image number", () => {
+    const positionsOf = (images: string) =>
+      markedImagePositionsOf(answerWithChecks(markOn(images)), 4);
+
+    expect(positionsOf("image 1, 3")).toEqual(new Set([0, 2]));
+    expect(positionsOf("image 1 and 2")).toEqual(new Set([0, 1]));
+    expect(positionsOf("image 2-3")).toEqual(new Set([1, 2]));
+    expect(positionsOf("images 1, 2")).toEqual(new Set([0, 1]));
+    expect(positionsOf("image 1, image 5")).toEqual(new Set([0]));
+  });
+
+  it("takes no image number from the printed words", () => {
+    const answer = answerWithChecks(markOn("image 1", "@infolomba 2, pukul 10:30, 3 Januari"));
+
+    expect(markedImagePositionsOf(answer, 3)).toEqual(new Set([0]));
+  });
+
+  it("says that a proven mark numbers no image that was sent", () => {
+    for (const images of ["image", "poster", "image 0", "image 4"]) {
+      const answer = answerWithChecks(markOn(images));
+      expect(markedImagePositionsOf(answer, 3)).toBe("mark_without_image");
     }
   });
 
   it("gives the whole post when every sent image is marked", () => {
-    const answer = answerWithChecks("watermark | | | image 1", "watermark | | | image 2");
+    const answer = answerWithChecks(markOn("image 1"), markOn("image 2"));
 
     expect(markedImagePositionsOf(answer, 2)).toBe("every_image_marked");
   });
 
-  it("an unusable line wins over every image marked", () => {
-    const answer = answerWithChecks(
-      "watermark | | | image 1",
-      "watermark | | | image 2",
-      "watermark | | | image",
-    );
+  it("a mark without an image wins over every image marked", () => {
+    const answer = answerWithChecks(markOn("image 1"), markOn("image 2"), markOn("image"));
 
-    expect(markedImagePositionsOf(answer, 2)).toBe("unusable_line");
+    expect(markedImagePositionsOf(answer, 2)).toBe("mark_without_image");
   });
 
-  it("marks nothing on a post with no image unless a line is there", () => {
+  it("marks nothing on a post with no image unless a line with proof is there", () => {
     expect(markedImagePositionsOf(answerWithChecks(), 0)).toEqual(new Set());
-    expect(markedImagePositionsOf(answerWithChecks("watermark | | | image 1"), 0)).toBe(
-      "unusable_line",
+    expect(markedImagePositionsOf(answerWithChecks(markOn("image 1")), 0)).toBe(
+      "mark_without_image",
+    );
+    expect(markedImagePositionsOf(answerWithChecks(markOn("image 1", "none")), 0)).toEqual(
+      new Set(),
     );
     expect(markedImagePositionsOf(null, 0)).toEqual(new Set());
+  });
+
+  it.each([
+    "@infolomba, www.infolomba.id",
+    "@infolomba www.infolomba.id",
+    "@infolomba; www.infolomba.id",
+    "@info_beasiswa",
+    "@info.lomba.beasiswa",
+    "@LOMBA_ MAHASISWA",
+    "@INFO_BEASISWA",
+    "Follow Instagram @info_beasiswa untuk informasi beasiswa lainnya",
+    "www.infolomba.id",
+    "(@infolomba).",
+    "@INFO LOMBA BEASISWA",
+  ])("counts a mark for the printed words %s", (words) => {
+    const answer = answerWithChecks(markOn("image 1", words));
+
+    expect(markedImagePositionsOf(answer, 2)).toEqual(new Set([0]));
+    expect(unprovenWatermarkLineCountOf(answer)).toBe(0);
+  });
+
+  it.each([
+    "none",
+    "",
+    "@globalyouthaction",
+    "sentralolimpiade.com",
+    "@Lombamahasiswa.id",
+    "INFO LOMBA",
+    "Lomba Mahasiswa 2026",
+    "@lomba mahasiswa.id",
+  ])("counts no mark for the printed words %s", (words) => {
+    const answer = answerWithChecks(markOn("image 1", words), markOn("image", words));
+
+    expect(markedImagePositionsOf(answer, 2)).toEqual(new Set());
+    expect(unprovenWatermarkLineCountOf(answer)).toBe(2);
+  });
+
+  it("counts no mark for a line without printed words", () => {
+    const answer = answerWithChecks("watermark | | | image 1", "watermark | | | image");
+
+    expect(markedImagePositionsOf(answer, 1)).toEqual(new Set());
+    expect(unprovenWatermarkLineCountOf(answer)).toBe(2);
   });
 });
 

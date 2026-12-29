@@ -846,7 +846,7 @@ describe.skipIf(skipWithoutDatabase)("one run of the Instagram worker (real data
       };
       const watermarked = {
         ...answerOf(freshPart()),
-        reading_checks: ["watermark | | | poster: @infolomba"],
+        reading_checks: ["watermark | | | image 1: @infolomba"],
       };
       state.create
         .mockResolvedValueOnce(replyWithAnswer(complete))

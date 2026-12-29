@@ -2,6 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/instagram-worker/instagram-review-notes");
 
+import { isPrizeForWinners } from "@/server/instagram-worker/instagram-post-checks";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
@@ -20,7 +21,11 @@ export const NO_SINGLE_CLOSE_NOTE = "Perlu dicek: tidak ada satu tanggal tutup";
 export const AUDIENCE_NOT_STATED_NOTE = "Perlu dicek: audiens tidak disebut";
 
 export const imagesLeftOutNote = (count: number): string =>
-  `Perlu dicek: ${count} gambar berbingkai atau bertanda akun promosi tidak dipakai`;
+  `Perlu dicek: ${count} gambar bertanda akun promosi tidak dipakai`;
+
+export const NO_PRIZE_NOTE = "Hadiah tidak ditemukan. Periksa postingannya.";
+export const UNREAD_FEE_AMOUNT_NOTE =
+  "Postingan menyebut biaya, tetapi jumlahnya tidak terbaca. Periksa postingannya.";
 
 export const removedLinkCabangNote = (name: string): string =>
   `${name} tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan`;
@@ -116,6 +121,9 @@ export const withDraftNotes = (
   draftNotes: readonly string[],
 ): string[] => [...cabangNotes, ...draftNotes.filter((note) => !cabangNotes.includes(note))];
 
+const holdsPrizeRowForWinners = (category: RepostCabangInput): boolean =>
+  (category.prizes ?? []).some(({ title, description }) => isPrizeForWinners(title, description));
+
 export const buildWorkerReviewNotes = (
   proposal: RepostInput,
   checks: ReadingCheck[],
@@ -130,6 +138,9 @@ export const buildWorkerReviewNotes = (
   }
   if (cabang.some((category) => category.audience.length === 0)) {
     notes.push(AUDIENCE_NOT_STATED_NOTE);
+  }
+  if (!cabang.some(holdsPrizeRowForWinners)) {
+    notes.push(NO_PRIZE_NOTE);
   }
   if (leftOutImageCount > 0) {
     notes.push(imagesLeftOutNote(leftOutImageCount));

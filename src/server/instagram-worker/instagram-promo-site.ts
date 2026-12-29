@@ -75,13 +75,17 @@ const piecesOf = (part: string): string[] =>
 const holdsPromoHostLabel = (host: string): boolean => host.split(".").some(isPromoName);
 
 // An account name holds no space, so words such as "info lomba" in a message name none. A piece with
-// a dot can be a host, so its labels count too.
-const isPromoPiece = (piece: string): boolean =>
-  !/\s/.test(piece) && (isPromoName(piece) || holdsPromoHostLabel(piece));
+// a dot can be a host, so its labels count too, unless an @ makes it an email address or a handle.
+const isPromoPiece = (piece: string): boolean => {
+  if (/\s/.test(piece)) return false;
+  if (isPromoName(piece)) return true;
+  return !piece.includes("@") && holdsPromoHostLabel(piece);
+};
 
 /**
  * True when isPromoLink is, or when a piece of any decoded part of the path, of any name or value of
- * the query or of the fragment is a promo account or has one among its dot-separated labels.
+ * the query or of the fragment is a promo account, or holds no @ and has one among its dot-separated
+ * labels.
  */
 export const holdsPromoName = (link: string): boolean => {
   const comparableLink = comparableFormOf(link).trim();

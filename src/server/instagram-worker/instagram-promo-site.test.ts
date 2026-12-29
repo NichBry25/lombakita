@@ -42,6 +42,7 @@ it.each([
   "https://halamanlink.id/infolomba%20",
   "https://linktr.ee/infolomba:daftar",
   "linktr.ee/infolomba(IG)",
+  "https://linktr.ee/@infolomba",
 ])("holds a promo name: %s", (link) => {
   expect(holdsPromoName(link)).toBe(true);
 });
@@ -62,6 +63,8 @@ it.each([
   "https://wa.me/6281234567890?text=info%20lomba",
   "https://himadkv.ac.id/info.lomba-esai",
   "https://lombaesai.com/info-lomba",
+  "https://mail.google.com/mail/?to=info@lomba.example.com",
+  "https://himadkv.ac.id/daftar?email=info%40beasiswa.example.ac.id",
 ])("holds no promo name: %s", (link) => {
   expect(holdsPromoName(link)).toBe(false);
 });

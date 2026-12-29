@@ -173,26 +173,50 @@ export type NotLombaLine = { reason: NotLombaReason } | "unreadable_reason";
 const isNotLombaReason = (text: string): text is NotLombaReason =>
   (NOT_LOMBA_REASONS as readonly string[]).includes(text);
 
-// The reason text of a not_lomba line of the whole post, or null for every other item. A line that
-// names a cabang is not about the whole post.
-const postWideNotLombaReasonOf = (item: unknown): string | null => {
+// The text after the third bar of a line of this kind about the whole post, or null for every other
+// item. A line that names a cabang is not about the whole post.
+const postWideTextOf = (item: unknown, lineKind: string): string | null => {
   if (typeof item !== "string") return null;
   const parts = item.split("|");
   if (parts.length < 4) return null;
   const kind = (parts[0] ?? "").trim().toLowerCase();
   const cabang = (parts[2] ?? "").trim();
-  if (kind !== NOT_LOMBA_LINE_KIND || cabang !== "") return null;
-  return parts.slice(3).join("|").trim().toLowerCase();
+  if (kind !== lineKind || cabang !== "") return null;
+  return parts.slice(3).join("|").trim();
+};
+
+const firstPostWideTextOf = (answer: unknown, lineKind: string): string | null => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
+  const texts = answer.reading_checks.map((item) => postWideTextOf(item, lineKind));
+  return texts.find((text): text is string => text !== null) ?? null;
 };
 
 /** What the answer's not_lomba line for the whole post says, or null when it holds none. */
 export const notLombaLineOf = (answer: unknown): NotLombaLine | null => {
-  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
-  const reasonTexts = answer.reading_checks.map(postWideNotLombaReasonOf);
-  const reasonText = reasonTexts.find((text): text is string => text !== null);
-  if (reasonText === undefined) return null;
+  const text = firstPostWideTextOf(answer, NOT_LOMBA_LINE_KIND);
+  if (text === null) return null;
+  const reasonText = text.toLowerCase();
   return isNotLombaReason(reasonText) ? { reason: reasonText } : "unreadable_reason";
 };
+
+const COLLECTION_LINE_KIND = "collection";
+
+/** The competition names of the answer's collection line, or null when it holds no such line. */
+export const collectionNamesOf = (answer: unknown): string[] | null => {
+  const text = firstPostWideTextOf(answer, COLLECTION_LINE_KIND);
+  if (text === null) return null;
+  return text
+    .split(";")
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+};
+
+// The title the reading request gives the row of what every participant receives.
+const PARTICIPANT_ROW_TITLE = "semua peserta";
+
+/** True for a prize row that names a reward and is not the row of what every participant gets. */
+export const isPrizeForWinners = (title: string, reward: string): boolean =>
+  reward !== "" && tidyText(title) !== PARTICIPANT_ROW_TITLE;
 
 const isAfterOwnClose = (wibDate: string, category: RepostCabangInput): boolean => {
   if (category.registrationEnd === null) return false;

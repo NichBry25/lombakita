@@ -3,6 +3,8 @@
 import { describe, expect, it } from "vitest";
 import {
   latestCloseOf,
+  collectionNamesOf,
+  isPrizeForWinners,
   notLombaLineOf,
   skipReasonOf,
   withPostDayAsRegistrationStart,
@@ -369,5 +371,33 @@ describe("notLombaLineOf", () => {
     for (const line of unreadable) {
       expect(lineOf(line)).toBe("unreadable_reason");
     }
+  });
+});
+
+describe("collectionNamesOf", () => {
+  const namesOf = (line: unknown) => collectionNamesOf({ reading_checks: [line] });
+
+  it("reads the names between semicolons of a collection line of the whole post", () => {
+    expect(namesOf("collection | | | Lomba Esai ; Lomba Pidato")).toEqual([
+      "Lomba Esai",
+      "Lomba Pidato",
+    ]);
+    expect(namesOf(" COLLECTION | | | Lomba Esai ;; ")).toEqual(["Lomba Esai"]);
+  });
+
+  it("gives null for a line that names a cabang, a short line and every other line", () => {
+    for (const line of ["collection | | Cabang A | A ; B", "collection | A ; B", 42]) {
+      expect(namesOf(line)).toBeNull();
+    }
+    expect(collectionNamesOf(null)).toBeNull();
+  });
+});
+
+describe("isPrizeForWinners", () => {
+  it("takes every row with a reward except the row of every participant", () => {
+    expect(isPrizeForWinners("Juara 1", "Piala")).toBe(true);
+    expect(isPrizeForWinners("Total hadiah", "Rp 1.000.000")).toBe(true);
+    expect(isPrizeForWinners(" Semua  Peserta ", "E-sertifikat")).toBe(false);
+    expect(isPrizeForWinners("Juara 1", "")).toBe(false);
   });
 });
