@@ -18,7 +18,7 @@ import {
   isFreeOrThrowawayEmailDomain,
   registrableDomainOf,
 } from "@/server/host-trust/email-domain";
-import { isPromoSite } from "@/server/instagram-worker/instagram-promo-site";
+import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
   readCategories,
@@ -58,6 +58,21 @@ const STARTS_WITH_SCHEME = /^[a-z][a-z0-9+.-]*:\/\//i;
 export const withWebScheme = (text: string): string => {
   if (text === "" || STARTS_WITH_SCHEME.test(text)) return text;
   return `https://${text}`;
+};
+
+// A browser reads any run of slashes and backslashes after http or https as two slashes.
+const WEB_SCHEME_AND_SLASHES = /^(https?:)[/\\]*/i;
+const LEADING_SLASHES = /^[/\\]+/;
+
+/**
+ * The website as written, without the characters nobody sees and the slashes in front, with two
+ * slashes after http or https and with https:// in front when it has no scheme.
+ */
+export const websiteAddressOf = (written: string): string => {
+  const visible = written.replace(/\p{Cf}/gu, "");
+  const withTwoSlashes = visible.replace(WEB_SCHEME_AND_SLASHES, "$1//");
+  const withoutLeadingSlashes = withTwoSlashes.replace(LEADING_SLASHES, "");
+  return withWebScheme(withoutLeadingSlashes);
 };
 
 const integerOf = (value: unknown): number | null =>
@@ -379,7 +394,7 @@ const lombaBody = (lomba: JsonObject): JsonObject => {
   const body: JsonObject = {};
   putIfPresent(body, "title", textOf(lomba.competition_name));
   putIfPresent(body, "organizerDisplayName", textOf(lomba.organizer_name));
-  putIfPresent(body, "organizerWebsiteUrl", withWebScheme(textOf(lomba.organizer_website)));
+  putIfPresent(body, "organizerWebsiteUrl", websiteAddressOf(textOf(lomba.organizer_website)));
   putIfPresent(body, "sourceAccount", textOf(lomba.source_account));
   return body;
 };
@@ -404,7 +419,7 @@ const isProposableWebsite = (address: string): boolean => {
   const hostname = new URL(address).hostname.replace(/\.$/, "");
   if (registrableDomainOf(hostname) === null) return false;
   if (isSharedHost(hostname) || isFreeOrThrowawayEmailDomain(hostname)) return false;
-  return !isPersonLink(address) && !isPromoSite(address);
+  return !isPersonLink(address) && !isPromoWebsite(address);
 };
 
 const SCHEME_AND_HOST = /^([a-z][a-z0-9+.-]*:\/\/)([^/\\?#]*)/i;

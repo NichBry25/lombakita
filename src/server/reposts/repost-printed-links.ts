@@ -19,38 +19,6 @@ const PATH_WITH_A_PART = /^\/./;
 // Without a path, a shorter name is read as part of an academic title, as in "M.Si".
 const MIN_NAME_LENGTH_WITHOUT_A_PATH = 3;
 
-export type PrintedLink = { at: number; link: string };
-
-// A missing space after a full stop gives an ending with a capital, as in "daftar.Info".
-const hasAddressCase = (host: string, publicSuffix: string): boolean => {
-  const writtenEnding = host.slice(-publicSuffix.length);
-  return writtenEnding === writtenEnding.toLowerCase() || host === host.toUpperCase();
-};
-
-const hostAndPathOf = (address: string): { host: string; hasPath: boolean } => {
-  const [host = ""] = address.split(/[/?#]/);
-  return { host, hasPath: PATH_WITH_A_PART.test(address.slice(host.length)) };
-};
-
-// An address written without http, https or www.
-const isBareAddress = (address: string): boolean => {
-  const { host, hasPath } = hostAndPathOf(address);
-  const { isIcann, publicSuffix, domainWithoutSuffix } = parse(host);
-  if (isIcann !== true || publicSuffix === null) return false;
-  if (!hasAddressCase(host, publicSuffix)) return false;
-
-  const nameLength = domainWithoutSuffix?.length ?? 0;
-  return hasPath || nameLength >= MIN_NAME_LENGTH_WITHOUT_A_PATH;
-};
-
-// The public ending of an address printed as a name alone, without http, https, www or a path.
-// Null for any other address.
-const endingOfNameAlone = (address: string): string | null => {
-  if (STARTS_AS_AN_ADDRESS.test(address)) return null;
-  const { host, hasPath } = hostAndPathOf(address);
-  return hasPath ? null : parse(host).publicSuffix;
-};
-
 // Account names on Instagram often end like a domain, as in "quartal.id".
 const SITE_ENDINGS_OF_A_NAME_ALONE = new Set([
   "com",
@@ -65,13 +33,54 @@ const SITE_ENDINGS_OF_A_NAME_ALONE = new Set([
   "my.id",
 ]);
 
+export type PrintedLink = { at: number; link: string };
+
+// A missing space after a full stop gives an ending with a capital, as in "daftar.Info".
+const hasAddressCase = (host: string, publicSuffix: string): boolean => {
+  const writtenEnding = host.slice(-publicSuffix.length);
+  return writtenEnding === writtenEnding.toLowerCase() || host === host.toUpperCase();
+};
+
+const hostAndPathOf = (address: string): { host: string; hasPath: boolean } => {
+  const [host = ""] = address.split(/[/?#]/);
+  return { host, hasPath: PATH_WITH_A_PART.test(address.slice(host.length)) };
+};
+
+// A title has two letters at most behind its dot, so "ou.events" is no title. A site ending is left
+// out, so that no name of two letters becomes a website.
+const isTwoLetterNameBeforeLongEnding = (name: string, ending: string): boolean =>
+  name.length === 2 && ending.length > 2 && !SITE_ENDINGS_OF_A_NAME_ALONE.has(ending);
+
+// An address written without http, https or www.
+const isBareAddress = (address: string): boolean => {
+  const { host, hasPath } = hostAndPathOf(address);
+  const { isIcann, publicSuffix, domainWithoutSuffix } = parse(host);
+  if (isIcann !== true || publicSuffix === null) return false;
+  if (!hasAddressCase(host, publicSuffix)) return false;
+
+  const name = domainWithoutSuffix ?? "";
+  if (hasPath || name.length >= MIN_NAME_LENGTH_WITHOUT_A_PATH) return true;
+  return isTwoLetterNameBeforeLongEnding(name, publicSuffix);
+};
+
+// The public ending of an address printed as a name alone, without http, https, www or a path.
+// Null for any other address.
+const endingOfNameAlone = (address: string): string | null => {
+  if (STARTS_AS_AN_ADDRESS.test(address)) return null;
+  const { host, hasPath } = hostAndPathOf(address);
+  return hasPath ? null : parse(host).publicSuffix;
+};
+
 /** True for an address printed as a name alone whose ending is that of many account names. */
 export const mayBeAccountName = (address: string): boolean => {
   const ending = endingOfNameAlone(address);
   return ending !== null && !SITE_ENDINGS_OF_A_NAME_ALONE.has(ending);
 };
 
-// What stands before an @ in the host part names a user, and a reader takes it for the site.
+/** True for a bare address with a label before its registrable name, as in "lomba.himadkv.id". */
+export const holdsLabelBeforeName = (address: string): boolean =>
+  Boolean(parse(hostAndPathOf(address).host).subdomain);
+
 const holdsUserNamePart = (address: string): boolean => {
   const withScheme = HAS_SCHEME.test(address) ? address : `https://${address}`;
   try {
@@ -82,10 +91,8 @@ const holdsUserNamePart = (address: string): boolean => {
   }
 };
 
-const isPrintedAddress = (link: string): boolean => {
-  if (holdsUserNamePart(link)) return false;
-  return STARTS_AS_AN_ADDRESS.test(link) || isBareAddress(link);
-};
+const isPrintedAddress = (link: string): boolean =>
+  STARTS_AS_AN_ADDRESS.test(link) || isBareAddress(link);
 
 /** Each web address a text prints, in order, with where it starts. */
 export const printedLinkMatchesOf = (text: string): PrintedLink[] =>
@@ -94,7 +101,12 @@ export const printedLinkMatchesOf = (text: string): PrintedLink[] =>
     link: match[0].replace(END_MARKS, ""),
   })).filter(({ link }) => isPrintedAddress(link));
 
-/** The web addresses a text prints, in order, each once. */
-export const printedLinksOf = (text: string): string[] => [
-  ...new Set(printedLinkMatchesOf(text).map(({ link }) => link)),
-];
+/**
+ * The web addresses a text prints whose host can be taken for a site, in order, each once. An
+ * address with a user name part is left out, because a reader takes what stands before its @ for the
+ * site.
+ */
+export const printedLinksOf = (text: string): string[] => {
+  const links = printedLinkMatchesOf(text).map(({ link }) => link);
+  return [...new Set(links.filter((link) => !holdsUserNamePart(link)))];
+};

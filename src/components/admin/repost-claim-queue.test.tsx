@@ -37,6 +37,7 @@ const baseClaim: ClaimQueueItem = {
   method: "staff_check",
   claimAction: "move",
   proofValue: null,
+  emailDomainMatchesWebsite: false,
   createdAt: "2027-01-04T03:00:00.000Z",
   documentCount: 0,
   claimantName: "Rani Penyelenggara",
@@ -88,6 +89,7 @@ const EMAIL_CLAIM: ClaimQueueItem = {
   claimAction: "take_down",
   target: null,
   proofValue: "ui.ac.id",
+  emailDomainMatchesWebsite: true,
   documentCount: 1,
   competition: { ...baseCompetition, id: "comp_email", title: "Lomba Email Uji" },
 };
@@ -235,6 +237,25 @@ describe("what the queue shows", () => {
     expect(disputed.getByRole("button", { name: "Batalkan klaim pertama" })).toBeTruthy();
     expect(disputed.queryByRole("button", { name: "Setujui" })).toBeNull();
     expect(disputed.getByText("Budi Pertama, memindahkan repost")).toBeTruthy();
+  });
+
+  it("calls the email domain a matching one only while it matches the website", async () => {
+    const corrected: ClaimQueueItem = {
+      ...EMAIL_CLAIM,
+      id: "claim_email_corrected",
+      emailDomainMatchesWebsite: false,
+      competition: { ...EMAIL_CLAIM.competition, title: "Lomba Situs Diganti Uji" },
+    };
+
+    await showQueue([EMAIL_CLAIM, corrected]);
+
+    const matching = within(cardOf("Lomba Email Uji"));
+    expect(matching.getByText("Domain yang cocok")).toBeTruthy();
+    expect(matching.queryByText("Domain saat klaim dikirim")).toBeNull();
+    const outdated = within(cardOf("Lomba Situs Diganti Uji"));
+    expect(outdated.getByText("Domain saat klaim dikirim")).toBeTruthy();
+    expect(outdated.getByText("ui.ac.id")).toBeTruthy();
+    expect(outdated.queryByText("Domain yang cocok")).toBeNull();
   });
 
   it("links the claim on a staff repost to that repost's edit page, and shows no such link on a member's repost", async () => {

@@ -25,6 +25,12 @@ describe("isSharedHost", () => {
     expect(isSharedHost("forms.cloud.microsoft")).toBe(true);
   });
 
+  it("is true for a short link, a bio page and a hosted page", () => {
+    expect(isSharedHost("qrco.de")).toBe(true);
+    expect(isSharedHost("linktree.com")).toBe(true);
+    expect(isSharedHost("himadkv.webflow.io")).toBe(true);
+  });
+
   it("is false for a host that only looks like a listed one", () => {
     expect(isSharedHost("mybit.ly.example.com")).toBe(false);
     expect(isSharedHost("habit.ly")).toBe(false);

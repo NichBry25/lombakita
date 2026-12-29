@@ -29,6 +29,7 @@ const disputedClaim: ClaimQueueItem = {
   method: "staff_check",
   claimAction: "move",
   proofValue: null,
+  emailDomainMatchesWebsite: false,
   createdAt: "2027-01-04T03:00:00.000Z",
   documentCount: 0,
   claimantName: "Rani Penyelenggara",

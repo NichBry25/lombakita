@@ -2335,6 +2335,31 @@ describeDb("one page of one list of the claim queue (real database)", () => {
     });
   });
 
+  it("says for each claim whether its email domain still matches the website", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createReaderRepost(tx);
+      const stale = await fileWaitingMove(tx, competitionId, "satu", "organization_email");
+      const editor = await seedStaff(tx, "penyunting");
+      actAs(editor, "platform_ops");
+      const websiteEdit = await reply(
+        await staffPatchRoute(
+          jsonRequest("PATCH", { organizerWebsiteUrl: "https://situs.example/baru" }),
+          paramsOf(competitionId),
+        ),
+      );
+      expect(websiteEdit.status).toBe(200);
+      const match = await fileWaitingClaimSentOnDay(tx, "dua", "organization_email", 1);
+      const staff = await seedStaff(tx);
+
+      const page = await listClaimQueueSection(staff.id, "pending", 1, tx, 100);
+
+      const saidFor = (claimId: string): boolean | undefined =>
+        page.claims.find((claim) => claim.id === claimId)?.emailDomainMatchesWebsite;
+      expect(saidFor(match)).toBe(true);
+      expect(saidFor(stale.claimId)).toBe(false);
+    });
+  });
+
   it("two matching claims stay oldest first", async () => {
     await inRollback(async (tx) => {
       const newerMatch = await fileWaitingClaimSentOnDay(tx, "satu", "organization_email", 2);

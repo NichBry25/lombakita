@@ -6,7 +6,11 @@ import {
   isFreeOrThrowawayEmailDomain,
   registrableDomainOf,
 } from "@/server/host-trust/email-domain";
-import { hostOfLink, isPromoSite } from "@/server/instagram-worker/instagram-promo-site";
+import {
+  hostOfLink,
+  isPromoSite,
+  isPromoWebsite,
+} from "@/server/instagram-worker/instagram-promo-site";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
 import { mayBeAccountName, printedLinksOf } from "@/server/reposts/repost-printed-links";
@@ -54,13 +58,14 @@ const siteHostsOf = (links: readonly string[]): string[] => {
 };
 
 /**
- * The organiser's website of a draft of the reader. A website the input holds stays unless it is a
- * promo link. Otherwise the caption, the sign-up links and the guidebook links must name exactly one
- * site that can be the organiser's own, and a note names the sites when they name several.
+ * The organiser's website of a draft of the reader. A website the input holds stays unless it is
+ * the site of a promo account. Otherwise the caption, the sign-up links and the guidebook links
+ * must name exactly one site that can be the organiser's own, and a note names the sites when they
+ * name several.
  */
 export const organiserWebsiteOf = (input: RepostInput, caption: string): OrganiserWebsite => {
   const held = input.organizerWebsiteUrl;
-  if (held && !isPromoSite(held)) return { website: held, note: null };
+  if (held && !isPromoWebsite(held)) return { website: held, note: null };
 
   const [host, ...otherHosts] = siteHostsOf(linksOfPost(input, caption));
   if (host === undefined) return { website: null, note: null };

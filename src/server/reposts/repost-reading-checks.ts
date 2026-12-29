@@ -5,7 +5,10 @@ import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import {
   buildProposal,
   completeDate,
+  objectsOf,
   openingDateForClose,
+  printedYearOf,
+  proposedCabangOf,
   textOf,
   tidyText,
   withGivenSiteAsRegistrationLink,
@@ -233,19 +236,23 @@ export type CabangCloses = {
 
 const NO_CABANG_CLOSES: CabangCloses = { titles: [], closeDates: [] };
 
-// The latest close the sources give for one cabang where they differ on it, or null.
-const latestDisputedCloseOf = (
+// The close a draft takes for one cabang where the sources differ on it: the poster's when it gives
+// one, else the latest any source gives. Null when no line concerns the cabang.
+const disputedCloseOf = (
   titles: readonly string[],
   position: number,
   closeLines: readonly ReadingLine[],
 ): string | null => {
-  const dates = closeLines
+  const candidates = closeLines
     .filter((line) => {
       const index = cabangIndexOf(titles, line.cabang);
       return index === null || index === position;
     })
-    .flatMap((line) => line.candidates.map((candidate) => candidate.value))
-    .filter(isCalendarDate);
+    .flatMap((line) => line.candidates)
+    .filter((candidate) => isCalendarDate(candidate.value));
+  const ofPoster = candidates.filter((candidate) => candidate.source === "poster");
+  const preferred = ofPoster.length > 0 ? ofPoster : candidates;
+  const dates = preferred.map((candidate) => candidate.value);
   return dates.sort().at(-1) ?? null;
 };
 
@@ -257,7 +264,7 @@ const closeDateForOpeningLine = (
   closeLines: readonly ReadingLine[],
 ): string | null => {
   const closes = closeDates.map(
-    (closeDate, position) => latestDisputedCloseOf(titles, position, closeLines) ?? closeDate,
+    (closeDate, position) => disputedCloseOf(titles, position, closeLines) ?? closeDate,
   );
   const index = cabangIndexOf(titles, cabang);
   const concerned = index === null ? closes : [closes[index]];
@@ -570,6 +577,9 @@ export type CheckedRepostReading = {
   proposal: RepostProposal;
   checks: ReadingCheck[];
   imageCutOff: boolean;
+  // In the order of the proposal's cabang: the opening date as completed, before any close moved it,
+  // of each cabang that keeps an opening the answer printed no year for, and null for every other.
+  yearlessOpenings?: readonly (string | null)[];
 };
 
 /**
@@ -661,6 +671,15 @@ export const withAwardingDateAsResult = (reading: CheckedRepostReading): Checked
   return { ...reading, proposal: { ...proposal, categories: withResults } };
 };
 
+const yearlessOpeningsOf = (answer: unknown, yearReference: CalendarMonth): (string | null)[] => {
+  const answerCabang = objectsOf(isBody(answer) ? answer.cabang : undefined);
+  return proposedCabangOf(answerCabang, yearReference).map(({ category, answerCabang: cabang }) => {
+    const parts = cabang.registration_open;
+    if (!category.registrationStartDate || printedYearOf(parts) !== null) return null;
+    return completeDate(parts, yearReference);
+  });
+};
+
 /**
  * The checked reading of one answer of the model: its proposal, with the given organiser site in
  * place of its bare address, the checks on it, and the awards date put in order and given to each
@@ -677,5 +696,6 @@ export const checkedReadingOfAnswer = (
   const withSite = withGivenSiteAsRegistrationLink(built, websiteUrl);
   const checked = applyRepostReadingChecks(answer, withSite, sentSources, yearReference);
   const ordered = withAwardingDateInOrder(checked);
-  return withAwardingDateAsResult(ordered);
+  const dated = withAwardingDateAsResult(ordered);
+  return { ...dated, yearlessOpenings: yearlessOpeningsOf(answer, yearReference) };
 };

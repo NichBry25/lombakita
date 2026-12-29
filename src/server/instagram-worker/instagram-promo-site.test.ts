@@ -1,7 +1,11 @@
 // @vitest-environment node
 
 import { expect, it } from "vitest";
-import { hostOfLink, isPromoSite } from "@/server/instagram-worker/instagram-promo-site";
+import {
+  hostOfLink,
+  isPromoSite,
+  isPromoWebsite,
+} from "@/server/instagram-worker/instagram-promo-site";
 
 it.each([
   "infolomba.com",
@@ -17,6 +21,20 @@ it.each(["infolombaku.com", "lomba.batiknawilis.com", "bukan tautan"])(
   "is no site of a promo account: %s",
   (link) => {
     expect(isPromoSite(link)).toBe(false);
+  },
+);
+
+it.each(["infolomba.com", "https://daftar.infolomba.com", "linktr.ee/infolomba"])(
+  "is the website of a promo account: %s",
+  (website) => {
+    expect(isPromoWebsite(website)).toBe(true);
+  },
+);
+
+it.each(["https://himadkv.ac.id/infolomba", "linktr.ee/himadkv", "bukan tautan"])(
+  "is no website of a promo account: %s",
+  (website) => {
+    expect(isPromoWebsite(website)).toBe(false);
   },
 );
 

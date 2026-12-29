@@ -3816,6 +3816,18 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("a website whose path alone names a promo account stays on a draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, "https://himadkv.ac.id/infolomba");
+      const post = promoPostOf(suffix, { caption: "Info lomba" });
+
+      const { row } = await runToDraft(tx, post);
+
+      expect(row.organizerWebsiteUrl).toBe("https://himadkv.ac.id/infolomba");
+    });
+  });
+
   it("a shared host is never the website of a draft", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {

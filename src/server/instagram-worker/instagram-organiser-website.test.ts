@@ -33,6 +33,15 @@ describe("organiserWebsiteOf", () => {
     expect(websiteOfCaption("ajanglomba.com", input)).toBe("https://ajanglomba.com");
   });
 
+  it("keeps a held website whose path alone names a promo account", () => {
+    const input = { organizerWebsiteUrl: "https://himadkv.ac.id/infolomba" };
+
+    expect(organiserWebsiteOf(input, "")).toEqual({
+      website: "https://himadkv.ac.id/infolomba",
+      note: null,
+    });
+  });
+
   it("gives the host of the one site in lower case, without www and without a path", () => {
     expect(websiteOfCaption("Daftar: https://WWW.BatikNawilis.com/lomba?a=1")).toBe(
       "https://batiknawilis.com",
@@ -93,15 +102,6 @@ describe("organiserWebsiteOf", () => {
     for (const caption of captions) {
       expect.soft(organiserWebsiteOf({}, caption), caption).toEqual(NOTHING);
     }
-  });
-
-  it("gives a host with other letters as the URL parser writes it", () => {
-    // The fourth letter of the host is the Cyrillic small a.
-    const link = "https://himp\u0430ss.com";
-
-    expect(websiteOfCaption("", { categories: [cabangWith({ registrationUrl: link })] })).toBe(
-      `https://${new URL(link).host}`,
-    );
   });
 
   it("a bare name that ends like an account name is no website", () => {

@@ -15,8 +15,12 @@ import {
 } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { withoutLinksAndPhoneNumbers } from "@/lib/reposts/repost-prize-text";
+import {
+  phoneIdentityOf,
+  whatsappNumberOf,
+} from "@/server/instagram-worker/instagram-caption-comparison";
 import { isPromoLink, isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
-import { isPromoSite } from "@/server/instagram-worker/instagram-promo-site";
+import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
@@ -34,12 +38,18 @@ import {
   repostCabangKeyOf,
   textOf,
   textsOf,
+  websiteAddressOf,
   withWebScheme,
   type CalendarMonth,
   type JsonObject,
   type ProposedCabang,
 } from "@/server/reposts/repost-reading-proposal";
-import { cutInstructionsOf } from "@/server/reposts/repost-registration-way";
+import {
+  cutInstructionsOf,
+  readRegistrationWays,
+  type RegistrationWay,
+  type RegistrationWayKind,
+} from "@/server/reposts/repost-registration-way";
 import { START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 export type LeftOutKind =
@@ -94,6 +104,20 @@ const FEE_STATE_WORDS: Record<string, string> = {
 const FEE_BASIS_TEXTS: Record<string, string> = {
   per_person: "per orang",
   per_team: "per tim",
+};
+
+// not_stated names no way, so it has no words.
+const REGISTRATION_WAY_WORDS: Record<RegistrationWayKind, string | null> = {
+  printed_link: "tautan yang tercetak",
+  qr_code: "kode QR",
+  this_post: "lewat postingan ini",
+  organiser_post: "lewat postingan lain penyelenggara",
+  organiser_profile: "tautan di bio atau pesan ke penyelenggara",
+  whatsapp: "WhatsApp",
+  guidebook: "dijelaskan di buku panduan",
+  email: "email",
+  other: "cara lain",
+  not_stated: null,
 };
 
 const labelled = (label: string, value: string): string => `${label}: ${value}`;
@@ -194,13 +218,30 @@ const priceRowsOf = (cabang: JsonObject): PriceRow[] => {
 
 const isFreeOfCharge = (rows: PriceRow[]): boolean => rows.every((row) => row.amount === 0);
 
+const priceTextOf = (amount: number, until: string | null): string =>
+  until === null ? rupiahOf(amount) : `${rupiahOf(amount)} sampai ${until}`;
+
 const priceRowTextOf = (
   { amount, until, isLast }: PriceRow,
   yearReference: CalendarMonth,
 ): string => {
   const lastDay = isLast ? null : completeDate(until, yearReference);
-  if (lastDay === null) return rupiahOf(amount);
-  return `${rupiahOf(amount)} sampai ${longDateOf(lastDay)}`;
+  return priceTextOf(amount, lastDay === null ? null : longDateOf(lastDay));
+};
+
+// Every row with the date it prints, also a date on the last row and one that is no calendar date.
+const printedPriceRowsTextOf = (
+  cabang: JsonObject,
+  yearReference: CalendarMonth,
+): string | null => {
+  const rows = priceRowsOf(cabang);
+  if (isFreeOfCharge(rows)) return null;
+  const texts = rows.map(({ amount, until }) => {
+    const date = completeDate(until, yearReference);
+    const untilText = date === null ? printedNumbersOf(until) : longDateOf(date);
+    return priceTextOf(amount, untilText);
+  });
+  return texts.join(", ");
 };
 
 const priceEntriesOf = (
@@ -357,6 +398,9 @@ const keptCabangEntriesOf = (
 
 type ComparedValue = { label: string; value: string | null };
 
+const wayTextOf = ({ kind, number }: RegistrationWay): string | null =>
+  joinedOrNull([REGISTRATION_WAY_WORDS[kind], number], " ");
+
 // What a cabang of the answer prints in the fields that do not tell two cabang apart.
 const comparedValuesOf = (cabang: JsonObject, yearReference: CalendarMonth): ComparedValue[] => {
   const labels = REPOST_CATEGORY_FIELD_LABELS;
@@ -367,8 +411,9 @@ const comparedValuesOf = (cabang: JsonObject, yearReference: CalendarMonth): Com
   });
   const place = textOf(cabang.location_type);
   const instructions = textOf(cabang.registration_instructions);
-  const ways = textOf(cabang.registration_ways);
+  const ways = readRegistrationWays(cabang.registration_ways).map(wayTextOf);
   const smallestTeam = positiveIntegerOf(cabang.team_min);
+  const largestTeam = positiveIntegerOf(cabang.team_max);
   const topics = textsOf(cabang.topics).map((topic) => getCompetitionTopicLabel(topic));
   const description = [textOf(cabang.description), textOf(cabang.description_rest)];
   return [
@@ -383,8 +428,12 @@ const comparedValuesOf = (cabang: JsonObject, yearReference: CalendarMonth): Com
     { label: labels.description, value: joinedOrNull(description, " ") },
     { label: labels.registrationInstructions, value: instructions },
     // The form has no field for the ways, which belong to how a candidate registers.
-    { label: labels.registrationInstructions, value: ways },
+    { label: labels.registrationInstructions, value: joinedOrNull(ways, ", ") },
     { label: labels.minTeamSize, value: smallestTeam === null ? null : String(smallestTeam) },
+    { label: labels.maxTeamSize, value: largestTeam === null ? null : String(largestTeam) },
+    { label: labels.feeWaves, value: printedPriceRowsTextOf(cabang, yearReference) },
+    { label: labels.feeBasis, value: FEE_BASIS_TEXTS[textOf(cabang.fee_basis)] ?? null },
+    { label: labels.registrationUrl, value: textOf(cabang.registration_link) },
   ];
 };
 
@@ -457,13 +506,23 @@ const isLinkOfAnotherField = (address: string, proposal: RepostInput): boolean =
   );
 };
 
+// True when a contact of the proposal holds the number the address opens a WhatsApp chat with.
+const isChatOfAContact = (address: string, proposal: RepostInput): boolean => {
+  const number = whatsappNumberOf(address);
+  if (number === null) return false;
+  const chat = phoneIdentityOf(number);
+  return (proposal.contacts ?? []).some(
+    ({ phone }) => typeof phone === "string" && phoneIdentityOf(phone) === chat,
+  );
+};
+
 // A website of a promo account is not worth telling, and one another field holds is not lost.
 const leftOutWebsiteEntriesOf = (answer: JsonObject, proposal: RepostInput): LeftOutEntry[] => {
   const value = textOf(answer.organizer_website);
-  if (value === "" || isPromoName(value) || isPromoSite(value)) return [];
+  if (value === "" || isPromoName(value) || isPromoWebsite(value)) return [];
   if (proposal.organizerWebsiteUrl !== undefined) return [];
-  const address = withWebScheme(value);
-  if (isLinkOfAnotherField(address, proposal)) return [];
+  const address = websiteAddressOf(value);
+  if (isLinkOfAnotherField(address, proposal) || isChatOfAContact(address, proposal)) return [];
   const text = labelled(REPOST_FIELD_LABELS.organizerWebsiteUrl, value);
   return [{ kind: "refused_lomba_field", text, cabangPosition: null }];
 };

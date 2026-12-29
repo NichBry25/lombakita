@@ -7,7 +7,11 @@ import { isPromoLink, isPromoName } from "@/server/instagram-worker/instagram-pr
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
-import { mayBeAccountName, printedLinkMatchesOf } from "@/server/reposts/repost-printed-links";
+import {
+  holdsLabelBeforeName,
+  mayBeAccountName,
+  printedLinkMatchesOf,
+} from "@/server/reposts/repost-printed-links";
 import { withWebScheme } from "@/server/reposts/repost-reading-proposal";
 
 // A link, phone number or amount of a text. Two printings of one value share their identity.
@@ -44,7 +48,7 @@ const AMOUNT = new RegExp(
   String.raw`(?<![\p{L}\p{N}])(?<!\d[.,])(?<currency>${CURRENCY})?${NUMBER}(?:\s?${SCALE})?`,
   "giu",
 );
-// What follows the first half of a range whose scale stands behind the second, as in "50-75k".
+// What follows the first half of a range whose scale stands behind the second, as in "Rp50-75k".
 const RANGE_END = new RegExp(
   String.raw`^\s?[-\u2010-\u2015]\s?(?:${CURRENCY})?${NUMBER}\s?${SCALE}`,
   "iu",
@@ -69,17 +73,21 @@ const blankedAt = (text: string, at: number, length: number): string =>
 const blankedEvery = (text: string, pattern: RegExp): string =>
   text.replace(pattern, (match) => "|".repeat(match.length));
 
-const phoneIdentityOf = (number: string): string => `phone:${toDialDigits(number)}`;
+// Digits that are no Indonesian number are compared as they are.
+export const phoneIdentityOf = (number: string): string =>
+  `phone:${toDialDigits(number) ?? number.replace(/\D/g, "")}`;
+
+const WHATSAPP_HOSTS_WITH_A_PHONE_PARAMETER = new Set(["api.whatsapp.com", "web.whatsapp.com"]);
 
 const writtenWhatsappNumberOf = ({ hostname, pathname, searchParams }: URL): string => {
   const host = hostname.replace(/^www\./, "");
-  if (host === "wa.me") return pathname.split("/")[1] ?? "";
-  if (host === "api.whatsapp.com") return searchParams.get("phone") ?? "";
+  if (host === "wa.me") return (pathname.split("/")[1] ?? "").replace(/-/g, "");
+  if (WHATSAPP_HOSTS_WITH_A_PHONE_PARAMETER.has(host)) return searchParams.get("phone") ?? "";
   return "";
 };
 
-// The number a WhatsApp chat address opens, or null for any other address.
-const whatsappNumberOf = (address: string): string | null => {
+/** The number a WhatsApp chat address opens, or null for any other address. */
+export const whatsappNumberOf = (address: string): string | null => {
   if (repostLinkKey(address) === null) return null;
   const url = new URL(address);
   const number = writtenWhatsappNumberOf(url).trim();
@@ -133,12 +141,14 @@ const rangeScaleOf = (number: string, following: string): string | undefined => 
   return scale !== undefined && numberOf(number) <= numberOf(end) ? scale : undefined;
 };
 
-// A bare number is an amount only with its currency, its short form or dots between thousands.
+// A bare number is an amount only with its currency, its short form or dots between thousands. The
+// first half of a range takes the scale of the second only when it prints a currency of its own, so
+// that a rank number before a prize is no amount.
 const amountsIn = (text: string): PrintedValue[] =>
   Array.from(text.matchAll(AMOUNT)).flatMap((match) => {
     const { currency, number = "", scale: ownScale } = match.groups ?? {};
     const following = text.slice(match.index + match[0].length);
-    const scale = ownScale ?? rangeScaleOf(number, following);
+    const scale = ownScale ?? (currency ? rangeScaleOf(number, following) : undefined);
     if (!currency && !scale && !WHOLE_DOT_GROUPED.test(number)) return [];
     const multiplier = SCALE_VALUES[scale?.toLowerCase() ?? ""] ?? 1;
     const rupiah = Math.round(numberOf(number) * multiplier);
@@ -186,13 +196,45 @@ const withoutPromoLines = (caption: string): string =>
     .filter((line) => !isPromoLine(line))
     .join("\n");
 
-const isUnlistedLink = ({ identity, printed }: PrintedValue): boolean =>
-  identity.startsWith("link:") && (isPromoLink(printed) || mayBeAccountName(printed));
+const ACCOUNT_WORD = /(?<![\p{L}\p{N}_])(?:ig|instagram|follow|ikuti)(?![\p{L}\p{N}_])/iu;
+const AT_SIGN_IN_FRONT = /@[ \t]*$/;
+
+const lineAround = (text: string, at: number): string => {
+  const before = text.slice(0, at).split("\n").at(-1) ?? "";
+  const [after = ""] = text.slice(at).split("\n");
+  return `${before}${after}`;
+};
+
+const organiserAccountOf = ({ sourceAccount }: RepostInput): string =>
+  (sourceAccount ?? "").replace(/^@/, "").toLowerCase();
+
+// True for a name alone that may be an account name, where the caption or the draft shows that it is
+// one.
+const isShownAsAccount = (
+  { at, printed }: PrintedValue,
+  caption: string,
+  organiserAccount: string,
+): boolean => {
+  if (!mayBeAccountName(printed) || holdsLabelBeforeName(printed)) return false;
+  if (printed.toLowerCase() === organiserAccount) return true;
+  if (AT_SIGN_IN_FRONT.test(caption.slice(0, at))) return true;
+  return ACCOUNT_WORD.test(lineAround(caption, at));
+};
+
+const isUnlistedLink = (
+  value: PrintedValue,
+  caption: string,
+  organiserAccount: string,
+): boolean => {
+  if (!value.identity.startsWith("link:")) return false;
+  return isPromoLink(value.printed) || isShownAsAccount(value, caption, organiserAccount);
+};
 
 /**
  * The links, phone numbers and rupiah amounts of the caption that neither the draft nor a note
- * holds, in the order of the caption, each once, as the caption prints them. An account name, a
- * hashtag and a line that names a promo account are never among them.
+ * holds, in the order of the caption, each once, as the caption prints them. An @ account name, a
+ * hashtag, a promo link, a name that shows itself as an account and a line that names a promo
+ * account are never among them.
  */
 export const captionPartsNotInDraft = (
   caption: string,
@@ -201,11 +243,12 @@ export const captionPartsNotInDraft = (
 ): string[] => {
   const draftValues = [...textsAndNumbersIn(input), ...notes];
   const seen = new Set(draftValues.flatMap(identitiesOfDraftValue));
-  const inCaptionOrder = printedValuesIn(withoutPromoLines(caption)).sort(
-    (left, right) => left.at - right.at,
-  );
+  const organiserAccount = organiserAccountOf(input);
+  const comparedCaption = withoutPromoLines(caption);
+  const inCaptionOrder = printedValuesIn(comparedCaption).sort((left, right) => left.at - right.at);
   return inCaptionOrder.flatMap((value) => {
-    if (seen.has(value.identity) || isUnlistedLink(value)) return [];
+    const isUnlisted = isUnlistedLink(value, comparedCaption, organiserAccount);
+    if (seen.has(value.identity) || isUnlisted) return [];
     seen.add(value.identity);
     return [value.printed];
   });

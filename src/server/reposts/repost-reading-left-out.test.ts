@@ -303,6 +303,12 @@ describe("a website the reader leaves out", () => {
     expect(websiteNotesOf("linktr.ee/himadkv", registered)).toEqual([]);
   });
 
+  it("is not told when a contact holds the number of its chat address", () => {
+    const contacts = [{ name: "Panitia Uji", phone: "081234567890", role: "" }];
+
+    expect(websiteNotesOf("https://wa.me/6281234567890", { contacts })).toEqual([]);
+  });
+
   it.each(["infolomba", "linktr.ee/infolomba", "https://daftar.infolomba.com"])(
     "is not told for a promo account: %s",
     (website) => {
@@ -344,8 +350,51 @@ it("a merged cabang names its text, its ways and its smallest team size", () => 
   ]);
 
   expect(textsOfKind(entries, "merged_cabang")).toEqual([
-    "Poster (Cara/ketentuan mendaftar: Kirim pesan.; Cara/ketentuan mendaftar: whatsapp 081234567890; Anggota tim minimum: 3)",
+    "Poster (Cara/ketentuan mendaftar: Kirim pesan.; Cara/ketentuan mendaftar: WhatsApp 081234567890; Anggota tim minimum: 3)",
   ]);
+});
+
+describe("a merged cabang names a value the save refuses", () => {
+  const mergedOf = (kept: Overrides, merged: Overrides): string[] =>
+    textsOfKind(leftOutOf([cabang(kept), cabang(merged)]), "merged_cabang");
+
+  it("the price rows with their dates and the fee basis", () => {
+    const merged = {
+      fee_state: "stated",
+      fee_basis: "per_team",
+      fee_waves: [
+        { amount_idr: 89_000, until: NO_DATE },
+        { amount_idr: 99_000, until: parts(20, 12, 2026) },
+      ],
+    };
+
+    expect(mergedOf(feeOf(69_000, 79_000), merged)).toEqual([
+      "Poster (Gelombang biaya: Rp 89.000, Rp 99.000 sampai 20 Desember 2026; Biaya dihitung: per tim)",
+    ]);
+  });
+
+  it("the largest team size", () => {
+    const kept = { mode: "individual", team_max: 3 };
+    const merged = { mode: "individual", team_max: 5 };
+
+    expect(mergedOf(kept, merged)).toEqual(["Poster (Anggota tim maksimum: 5)"]);
+  });
+
+  it("the registration link", () => {
+    const kept = { registration_link: "bukan tautan satu" };
+    const merged = { registration_link: "bukan tautan dua" };
+
+    expect(mergedOf(kept, merged)).toEqual(["Poster (Tautan pendaftaran: bukan tautan dua)"]);
+  });
+
+  it("each way to register, in words", () => {
+    const ways =
+      "printed_link; qr_code; this_post; organiser_post; organiser_profile; whatsapp 081234567890; guidebook; email; other; not_stated";
+
+    expect(mergedOf({}, { registration_ways: ways })).toEqual([
+      "Poster (Cara/ketentuan mendaftar: tautan yang tercetak, kode QR, lewat postingan ini, lewat postingan lain penyelenggara, tautan di bio atau pesan ke penyelenggara, WhatsApp 081234567890, dijelaskan di buku panduan, email, cara lain)",
+    ]);
+  });
 });
 
 it("team sizes above 1 of an Individu cabang are told", () => {

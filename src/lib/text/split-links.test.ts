@@ -23,6 +23,24 @@ describe("splitLinks", () => {
     expect(splitLinks(text)).toEqual([{ kind: "text", text }]);
   });
 
+  it.each(["https://google.com@evil.com/x", "https://instagram.com\u2044p\u2044x.evil.com/"])(
+    "never links a disguised address: %s",
+    (address) => {
+      const text = `Buka ${address}`;
+      expect(splitLinks(text)).toEqual([{ kind: "text", text }]);
+    },
+  );
+
+  it("links an address with a port", () => {
+    expect(splitLinks("http://git.contoh.id:8080/a")).toEqual([
+      {
+        kind: "link",
+        text: "http://git.contoh.id:8080/a",
+        href: "http://git.contoh.id:8080/a",
+      },
+    ]);
+  });
+
   it("keeps markup as text", () => {
     expect(splitLinks("<b>tebal</b> <script>x</script>")).toEqual([
       { kind: "text", text: "<b>tebal</b> <script>x</script>" },

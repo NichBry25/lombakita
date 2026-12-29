@@ -139,6 +139,9 @@ export type ClaimQueueItem = {
   method: ClaimMethod;
   claimAction: ClaimRow["claimAction"];
   proofValue: string | null;
+  // True while the email domain of an organization_email claim still matches the website of the
+  // repost, and false for every other claim.
+  emailDomainMatchesWebsite: boolean;
   createdAt: Date;
   documentCount: number;
   claimantName: string | null;
@@ -883,6 +886,7 @@ const toClaimQueueItem = async (
     method: row.method,
     claimAction: row.claimAction,
     proofValue: row.proofValue,
+    emailDomainMatchesWebsite: holdsMatchingEmail(row),
     createdAt: row.createdAt,
     documentCount: row.documentR2Keys.length,
     claimantName: row.claimantName,

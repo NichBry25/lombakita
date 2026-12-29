@@ -47,6 +47,7 @@ import {
   organiserHandleOf,
   type PromoInstagramAccount,
 } from "@/server/instagram-worker/instagram-promo-accounts";
+import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import {
   readQrWebAddresses,
   withQrGuidebook,
@@ -339,7 +340,7 @@ const guidebooksWithoutPromoDetails = (
 const withoutPromoDetails = (base: RepostInput): RepostInput => {
   const input: RepostInput = { ...base };
   const website = input.organizerWebsiteUrl;
-  if (typeof website === "string" && isPromoLink(website)) delete input.organizerWebsiteUrl;
+  if (typeof website === "string" && isPromoWebsite(website)) delete input.organizerWebsiteUrl;
   if (input.categories !== undefined) {
     input.categories = input.categories.map(withoutCabangPromoLinks);
   }

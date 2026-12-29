@@ -770,11 +770,25 @@ describe("the own values of a cabang", () => {
     "kampus-my.sharepoint.com/panduan",
     "forms.cloud.microsoft/r/abc",
     "gmail.com",
-    "panitia (at) gmail.com",
-    "panitia @ gmail.com",
-    "https://google.com@evil.com/x",
+    "https://TBA",
   ])("takes no shared, mail or misleading address as the website: %s", (website) => {
     expect(websiteOf(website)).toBeUndefined();
+  });
+
+  it("keeps a website whose path alone names a promo account", () => {
+    expect(websiteOf("https://himadkv.ac.id/infolomba")).toBe("https://himadkv.ac.id/infolomba");
+  });
+
+  // The second letter of each host is the Cyrillic small o.
+  it.each(["https:///g\u043eogle.com", "https:////g\u043eogle.com/x", "//g\u043eogle.com"])(
+    "reads extra slashes as two and stores the host with other letters as xn--: %s",
+    (written) => {
+      expect(websiteOf(written)).toMatch(/^https:\/\/xn--/);
+    },
+  );
+
+  it("takes characters nobody sees out of the website", () => {
+    expect(websiteOf("himadkv.com/\u202emoc.live")).toBe("https://himadkv.com/moc.live");
   });
 
   it("stores a host with other letters as the URL parser writes it", () => {

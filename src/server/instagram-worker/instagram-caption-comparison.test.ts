@@ -135,6 +135,71 @@ it.each(["Rp50-75k", "Rp 50 - 75 ribu"])(
   },
 );
 
+it("takes no rank or wave number before a prize for an amount", () => {
+  const prizes = inputOf({ prizeFirstAmount: 500_000, prizeTotalAmount: 300_000 });
+
+  expect(
+    captionPartsNotInDraft("Juara 1 - Rp 500 ribu\nJuara 2 - Rp 300 ribu", prizes, []),
+  ).toEqual([]);
+  expect(captionPartsNotInDraft("Gelombang 1 - 50k", inputOf(), [])).toEqual(["50k"]);
+});
+
+it("a rank number in a text of the draft hides no amount of the caption", () => {
+  const input = inputOf({ description: "Juara 1 - Rp 3 juta" });
+
+  expect(captionPartsNotInDraft("Biaya Rp 1 juta", input, [])).toEqual(["Rp 1 juta"]);
+});
+
+it.each([
+  ["Info lengkap di lombaesai.id", "lombaesai.id"],
+  ["Daftar di lomba.himadkv.id", "lomba.himadkv.id"],
+  ["Daftar di ou.events", "ou.events"],
+  ["Follow IG lomba.himadkv.id", "lomba.himadkv.id"],
+])("names a bare name that does not show itself as an account: %s", (caption, name) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([name]);
+});
+
+it.each([
+  "Follow IG quartal.id",
+  "IG: quartal.id",
+  "Instagram quartal.id",
+  "Ikuti quartal.id",
+  "Akun @ quartal.id",
+])("does not name a bare name that shows itself as an account: %s", (caption) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([]);
+});
+
+it("does not name the organiser's Instagram name", () => {
+  const input = { ...inputOf(), sourceAccount: "@quartal.id" };
+
+  expect(captionPartsNotInDraft("Info dari quartal.id", input, [])).toEqual([]);
+});
+
+it("tells two WhatsApp numbers of other countries apart", () => {
+  const input = inputOf({ registrationUrl: "https://wa.me/60123456789" });
+
+  expect(captionPartsNotInDraft("https://wa.me/60123456789", input, [])).toEqual([]);
+  expect(captionPartsNotInDraft("https://wa.me/60999999999", input, [])).toEqual([
+    "https://wa.me/60999999999",
+  ]);
+});
+
+it.each(["https://wa.me/62-812-3456-7890", "https://web.whatsapp.com/send?phone=6281234567890"])(
+  "reads the number of a WhatsApp address: %s",
+  (chat) => {
+    const contact = { name: "Panitia Uji", phone: "6281234567890", roleLabel: null };
+    const input = { ...inputOf(), contacts: [contact] };
+
+    expect(captionPartsNotInDraft(chat, input, [])).toEqual([]);
+  },
+);
+
+it("names an address with a user name part as it is printed", () => {
+  const address = "https://instagram.com@evil.com/p/x";
+
+  expect(captionPartsNotInDraft(`Buka ${address}`, inputOf(), [])).toEqual([address]);
+});
+
 it("a whole amount before a smaller number keeps its value", () => {
   const caption = "Rp 100.000 - 150 ribu";
 

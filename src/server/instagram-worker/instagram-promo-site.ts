@@ -1,6 +1,8 @@
 // The promo accounts, and which names, links and sites are theirs. No server-only guard: the reading
 // proposal imports this file, and tests that render components build a proposal.
 
+import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
+
 export const PROMO_INSTAGRAM_ACCOUNTS = [
   "lomba_mahasiswa",
   "infolomba",
@@ -41,9 +43,21 @@ export const hostOfLink = (link: string): string | null => {
   return url.hostname.replace(/^www\./, "").replace(/\.$/, "");
 };
 
+const holdsPromoHostLabel = (host: string): boolean => host.split(".").some(isPromoName);
+
 /** True for a link of a promo account, or on a host that carries the name of one in any label. */
 export const isPromoSite = (link: string): boolean => {
   if (isPromoLink(link)) return true;
   const host = hostOfLink(link);
-  return host !== null && host.split(".").some(isPromoName);
+  return host !== null && holdsPromoHostLabel(host);
+};
+
+/**
+ * True for a website that is the site of a promo account. The labels of its host decide, and the
+ * path counts only on a shared host, where the path says whose page it is.
+ */
+export const isPromoWebsite = (website: string): boolean => {
+  const host = hostOfLink(website);
+  if (host === null) return false;
+  return holdsPromoHostLabel(host) || (isSharedHost(host) && isPromoLink(website));
 };

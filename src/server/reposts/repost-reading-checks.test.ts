@@ -795,7 +795,7 @@ describe("the year of an opening date in a check line", () => {
     ).toEqual(["2027-11-02", "2027-11-03"]);
   });
 
-  it("takes the latest close the sources give where they differ on the close", () => {
+  it("takes the poster's close where the sources differ on the close", () => {
     const candidates = openingCandidatesOf(
       [closing("Cabang A", 2, 1, 2027)],
       [
@@ -804,7 +804,7 @@ describe("the year of an opening date in a check line", () => {
       ],
     );
 
-    expect(candidates).toEqual(["2027-11-02", "2027-11-03"]);
+    expect(candidates).toEqual(["2026-11-02", "2026-11-03"]);
   });
 
   it("moves nothing without a close", () => {
