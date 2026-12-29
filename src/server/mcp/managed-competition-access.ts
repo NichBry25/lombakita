@@ -20,7 +20,7 @@ export const userIdOf = (person: ToolPerson | null | undefined): string => {
 };
 
 // The refusals that must not be told apart, because one would say that the competition exists.
-const isNoAccessRefusal = (error: unknown): boolean => {
+export const isNoAccessRefusal = (error: unknown): boolean => {
   if (error instanceof AccessError) return error.code === "forbidden";
   return error instanceof CompetitionError && error.code === "competition_not_found";
 };

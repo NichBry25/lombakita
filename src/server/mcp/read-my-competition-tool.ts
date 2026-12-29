@@ -6,6 +6,7 @@ import { z } from "zod";
 import { listCabangDashboardCards } from "@/server/competitions/cabang-dashboard-service";
 import {
   COMPETITION_PUBLISH_BLOCKER_CODES,
+  type CompetitionPublishReadiness,
   resolveCompetitionPublishReadiness,
 } from "@/server/competitions/competition-publish-readiness";
 import { selectTopicsByCompetition } from "@/server/competitions/competition-topics-service";
@@ -20,6 +21,7 @@ import {
 import { listingTextSchema } from "@/server/mcp/competition-answers";
 import {
   findManagedCompetition,
+  isNoAccessRefusal,
   isSuspendedInstitution,
   readInstitutionSlug,
   userIdOf,
@@ -27,7 +29,7 @@ import {
 import type { McpTool } from "@/server/mcp/mcp-tools";
 import { PUBLISH_NOTES, toManagedCompetitionAnswer } from "@/server/mcp/my-competition-answer";
 import { dateSchema, modeSchema, topicSchema } from "@/server/mcp/search-competitions-tool";
-import { managedCompetitionNotFoundError } from "@/server/mcp/tool-error";
+import { managedCompetitionNotFoundError, type ToolError } from "@/server/mcp/tool-error";
 
 const PARTICIPATION_STATES = [
   "not_configured",
@@ -114,6 +116,25 @@ const outputSchema = z.strictObject({
 
 type ReadInput = z.infer<typeof inputSchema>;
 
+type DraftReadiness = { error: ToolError } | { readiness: CompetitionPublishReadiness };
+
+// The competition can be deleted, or the role lost, after the access check of the run.
+const readDraftReadiness = async (
+  userId: string,
+  competitionId: string,
+): Promise<DraftReadiness> => {
+  try {
+    const readiness = await resolveCompetitionPublishReadiness(userId, competitionId);
+    if (readiness.blockers.includes("forbidden")) {
+      return { error: managedCompetitionNotFoundError() };
+    }
+    return { readiness };
+  } catch (error) {
+    if (isNoAccessRefusal(error)) return { error: managedCompetitionNotFoundError() };
+    throw error;
+  }
+};
+
 export const readMyCompetitionTool: McpTool<ReadInput> = {
   name: "read_my_competition",
   title: "Baca lomba saya",
@@ -133,13 +154,8 @@ export const readMyCompetitionTool: McpTool<ReadInput> = {
     if (!competition) return { error: managedCompetitionNotFoundError() };
 
     const isDraft = competition.status === "draft";
-    const readiness = isDraft
-      ? await resolveCompetitionPublishReadiness(userId, competition.id)
-      : null;
-    // The role can be lost between the two reads.
-    if (readiness?.blockers.includes("forbidden")) {
-      return { error: managedCompetitionNotFoundError() };
-    }
+    const draft = isDraft ? await readDraftReadiness(userId, competition.id) : null;
+    if (draft && "error" in draft) return draft;
 
     const institutionSlug = await readInstitutionSlug(competition.institutionId);
     const isSuspended = await isSuspendedInstitution(competition.institutionId);
@@ -153,7 +169,7 @@ export const readMyCompetitionTool: McpTool<ReadInput> = {
       topics,
       categories,
       cards,
-      readiness,
+      readiness: draft?.readiness ?? null,
     });
     return { answer };
   },

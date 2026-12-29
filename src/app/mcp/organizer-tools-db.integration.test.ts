@@ -94,12 +94,23 @@ vi.mock("next-auth", () => ({
         },
 }));
 
+// The readiness read runs as it is, and a test may change the competition just before it.
+vi.mock("@/server/competitions/competition-publish-readiness", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/competitions/competition-publish-readiness")>();
+  return {
+    ...actual,
+    resolveCompetitionPublishReadiness: vi.fn(actual.resolveCompetitionPublishReadiness),
+  };
+});
+
 import { POST as allowPOST } from "@/app/api/v1/me/connected-apps/route";
 import { DELETE as disconnectDELETE } from "@/app/api/v1/me/connected-apps/[appKey]/route";
 import { POST as mcpPOST } from "@/app/mcp/route";
 import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
+import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { listMyCompetitionsTool } from "@/server/mcp/list-my-competitions-tool";
 import { PUBLISH_NOTES } from "@/server/mcp/my-competition-answer";
@@ -802,6 +813,55 @@ describeDb("the read of one competition a person manages", () => {
         institutionId,
       ];
       for (const value of hidden) expect(everything).not.toContain(value);
+    });
+  });
+});
+
+describeDb("a competition that changes during its read", () => {
+  // Lets the access check of the run pass, then makes the change just before readiness is read.
+  const changeBeforeReadiness = async (change: () => Promise<unknown>) => {
+    const actual = await vi.importActual<
+      typeof import("@/server/competitions/competition-publish-readiness")
+    >("@/server/competitions/competition-publish-readiness");
+    vi.mocked(resolveCompetitionPublishReadiness).mockImplementationOnce(async (...args) => {
+      await change();
+      return actual.resolveCompetitionPublishReadiness(...args);
+    });
+  };
+
+  // Planted directly: the change has to fall between two reads of one call.
+  const update = (
+    tx: Database,
+    competitionId: string,
+    values: Partial<typeof schema.competitions.$inferInsert>,
+  ) => tx.update(schema.competitions).set(values).where(eq(schema.competitions.id, competitionId));
+
+  it("says nothing of publishing for a draft that is published during the read", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId } = await hostWithDraft(tx);
+      const person = await connect(host.ownerId);
+      await changeBeforeReadiness(() => update(tx, competitionId, { status: "published" }));
+
+      const answer = await readOf(person, competitionId);
+
+      expect(answer.isError, answer.content[0].text).toBe(false);
+      expect(answer.structuredContent.publishing).toBeNull();
+      expect(vi.mocked(resolveCompetitionPublishReadiness).mock.calls.length).toBe(1);
+    });
+  });
+
+  it("answers as for an unknown id for a draft that is deleted during the read", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId } = await hostWithDraft(tx);
+      const person = await connect(host.ownerId);
+      const unknown = await readOf(person, UNKNOWN_ID);
+      await changeBeforeReadiness(() => update(tx, competitionId, { deletedAt: new Date() }));
+
+      const answer = await readOf(person, competitionId);
+
+      expect(errorOf(unknown)?.code).toBe("competition_not_found");
+      expect(answer).toEqual(unknown);
+      expect(vi.mocked(resolveCompetitionPublishReadiness).mock.calls.length).toBe(1);
     });
   });
 });

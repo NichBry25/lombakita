@@ -164,7 +164,8 @@ export const toManagedCompetitionAnswer = (reading: ManagedCompetitionReading) =
     eventEndAt: competition.eventEndAt,
     resultAnnouncementAt: competition.resultAnnouncementAt,
     cabang: categories.map((cabang) => toCabangAnswer(cabang, cardById.get(cabang.id)!)),
-    publishing: readiness === null ? null : toPublishingAnswer(readiness),
+    // Readiness has no staff check when the competition stopped being a draft before it was read.
+    publishing: readiness?.hostCheck ? toPublishingAnswer(readiness) : null,
     links: toLinks(reading.institutionSlug, competition, cabangIds),
   };
 };
