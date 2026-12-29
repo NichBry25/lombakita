@@ -3934,7 +3934,7 @@ describe("InstitutionCompetitionEditShell host check on the whole-page editor", 
   const OTHER_DRAFT_SENTENCE =
     'Lomba "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.';
   const TURNED_DOWN_SENTENCE =
-    "Belum dapat tayang. Pedoman: Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta. Catatan staf: Nomor kontak tidak aktif. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.";
+    "Belum dapat tayang. Pedoman: Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta. Catatan staf: Nomor kontak tidak aktif. Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.";
   const GET_COMPETITION = "GET /api/v1/competitions/comp_1";
   const POST_PUBLISH = "POST /api/v1/institutions/institusi-contoh/competitions/comp_1/publish";
 

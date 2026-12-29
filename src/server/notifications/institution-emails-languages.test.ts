@@ -166,7 +166,13 @@ const approvalCase = (name: string, path: string, addresses: Record<AppLanguage,
   },
 });
 
+const LAST_STEP_PATH = "/institution/kampus-uji/competitions/lomba-esai/edit?langkah=5";
+
 const hostCases: EmailCase[] = [
+  approvalCase("an approval that leads to the last step of a draft", LAST_STEP_PATH, {
+    id: `${base}${LAST_STEP_PATH}`,
+    en: `${base}${LAST_STEP_PATH}`,
+  }),
   {
     name: "a removed trust",
     send: (language) =>

@@ -50,7 +50,7 @@ describe("the Indonesian side", () => {
     [
       "a turned-down draft",
       publish.turnedDownNote("Pedoman.", "Catatan."),
-      "Belum dapat tayang. Pedoman: Pedoman. Catatan staf: Catatan. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.",
+      "Belum dapat tayang. Pedoman: Pedoman. Catatan staf: Catatan. Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.",
     ],
     ["the staff deadline", publish.staffDecidesBy, "Staf memutuskan paling lambat"],
     ["a competition shown again", publish.shownAgain, "Lomba tampil lagi di daftar."],

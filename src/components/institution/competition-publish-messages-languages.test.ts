@@ -245,7 +245,7 @@ describe("the publish control in English", () => {
     );
 
     expect(control.note).toBe(
-      "Cannot go live yet. Guideline: The organizer lists contact details that participants can really reach. Staff note: Nomor kontak tidak aktif. Fix the draft, then press “Send for a check” again.",
+      "Cannot go live yet. Guideline: The organizer lists contact details that participants can really reach. Staff note: Nomor kontak tidak aktif. Fix the draft, then send it again in the step “Review and publish”.",
     );
   });
 

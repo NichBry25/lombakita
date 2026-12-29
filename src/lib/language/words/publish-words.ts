@@ -137,7 +137,7 @@ export const PUBLISH_WORDS: WordsByLanguage<PublishWords> = {
         ? "Lomba lain Anda masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain."
         : `Lomba "${competitionTitle}" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.`,
     turnedDownNote: (guidelineText, staffNote) =>
-      `Belum dapat tayang. Pedoman: ${guidelineText} Catatan staf: ${staffNote} Perbaiki draf lalu tekan ${SEND_FOR_CHECK_ID} lagi.`,
+      `Belum dapat tayang. Pedoman: ${guidelineText} Catatan staf: ${staffNote} Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.`,
     hostCheckSent: `Lomba dikirim untuk diperiksa. ${HOST_CHECK_WAIT_ID}`,
     hostCheckSentWithoutConsent:
       "Persetujuan biaya belum ikut tersimpan karena pemeriksaan sudah dibuka sebelumnya. Setelah pemeriksaan disetujui, terbitkan lomba ini sekali lagi.",
@@ -234,7 +234,7 @@ export const PUBLISH_WORDS: WordsByLanguage<PublishWords> = {
         ? "Staff are still checking another competition of yours. Wait for the result before you send another competition."
         : `Staff are still checking the competition "${competitionTitle}". Wait for the result before you send another competition.`,
     turnedDownNote: (guidelineText, staffNote) =>
-      `Cannot go live yet. Guideline: ${guidelineText} Staff note: ${staffNote} Fix the draft, then press “${SEND_FOR_CHECK_EN}” again.`,
+      `Cannot go live yet. Guideline: ${guidelineText} Staff note: ${staffNote} Fix the draft, then send it again in the step “Review and publish”.`,
     hostCheckSent: `Competition sent for a check. ${HOST_CHECK_WAIT_EN}`,
     hostCheckSentWithoutConsent:
       "The fee approval was not saved, because the check was already open. After the check is approved, publish this competition once more.",

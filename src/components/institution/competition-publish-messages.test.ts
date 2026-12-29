@@ -414,7 +414,7 @@ describe("the publish control for a host check", () => {
     const turnedDown = {
       label: "Kirim untuk diperiksa",
       pressable: true,
-      note: `Belum dapat tayang. Pedoman: ${KONTAK_TEXT} Catatan staf: Nomor kontak tidak aktif. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
+      note: `Belum dapat tayang. Pedoman: ${KONTAK_TEXT} Catatan staf: Nomor kontak tidak aktif. Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.`,
       tone: "warning",
       withdrawable: false,
     };
