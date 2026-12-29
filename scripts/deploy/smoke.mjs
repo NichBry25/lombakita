@@ -204,6 +204,7 @@ const checkHomepage = async () => {
 
 // A site without English can send /en back to the Indonesian home page, which answers 200 and
 // carries the marker. The final path and the language of the page are what tell the two apart.
+// The origin is compared because another site can answer /en with an English page of its own.
 const checkEnglishHomepage = async () => {
   const label = "english homepage";
   const page = await fetchPage(label, `${baseUrl}${ENGLISH_HOME_PATH}`);
@@ -213,7 +214,12 @@ const checkEnglishHomepage = async () => {
   }
 
   const { response, body } = page;
-  const finalPath = new URL(response.url).pathname;
+  const { origin: finalOrigin, pathname: finalPath } = new URL(response.url);
+
+  if (finalOrigin !== new URL(baseUrl).origin) {
+    fail(label, `HTTP ${response.status} but the request ended at ${finalOrigin}${finalPath}`);
+    return;
+  }
 
   if (finalPath !== ENGLISH_HOME_PATH) {
     fail(label, `HTTP ${response.status} but the request ended at ${finalPath}`);

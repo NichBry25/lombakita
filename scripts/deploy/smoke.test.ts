@@ -32,11 +32,10 @@ const healthy: Answer = (response) => {
   response.end(JSON.stringify({ checks: { database: "ok" } }));
 };
 
-let server: Server | undefined;
+const servers: Server[] = [];
 
 afterEach(() => {
-  server?.close();
-  server = undefined;
+  for (const server of servers.splice(0)) server.close();
 });
 
 async function startSite(englishHome: Answer): Promise<string> {
@@ -45,12 +44,14 @@ async function startSite(englishHome: Answer): Promise<string> {
     "/": pageIn("id"),
     "/en": englishHome,
   };
-  server = createServer((request, response) => {
-    const answer = answers[request.url ?? ""];
+  const server = createServer((request, response) => {
+    const { pathname } = new URL(request.url ?? "", "http://127.0.0.1");
+    const answer = answers[pathname];
     if (answer) return answer(response);
     response.writeHead(404).end();
   });
-  await new Promise<void>((resolve) => server?.listen(0, "127.0.0.1", resolve));
+  servers.push(server);
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   return `http://127.0.0.1:${port}`;
 }
@@ -94,6 +95,32 @@ describe("the smoke of a deployment and the English home page", () => {
 
     expect(output).toContain("PASS  homepage renders");
     expect(output).toMatch(/FAIL {2}english homepage +HTTP 200 but the html tag does not say/);
+    expect(exitCode).toBe(1);
+  });
+
+  it("is red for a site that sends /en to an English page of another origin", async () => {
+    const otherSiteUrl = await startSite(pageIn("en"));
+    const baseUrl = await startSite(redirectTo(`${otherSiteUrl}/en?from=elsewhere`));
+
+    const { exitCode, output } = await runSmokeAgainst(baseUrl);
+
+    expect(output).toContain("PASS  homepage renders");
+    expect(output).toContain(`HTTP 200 but the request ended at ${otherSiteUrl}/en\n`);
+    expect(output).toMatch(/FAIL {2}english homepage /);
+    expect(exitCode).toBe(1);
+  });
+
+  it("is red for a site that answers /en in English without the app marker", async () => {
+    const unmarkedPage: Answer = (response) => {
+      response.writeHead(200, { "content-type": "text/html" });
+      response.end('<!DOCTYPE html><html lang="en"><title>Elsewhere</title></html>');
+    };
+    const baseUrl = await startSite(unmarkedPage);
+
+    const { exitCode, output } = await runSmokeAgainst(baseUrl);
+
+    expect(output).toContain("PASS  homepage renders");
+    expect(output).toMatch(/FAIL {2}english homepage +HTTP 200 but the body carries no/);
     expect(exitCode).toBe(1);
   });
 });

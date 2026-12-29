@@ -26,8 +26,9 @@ not collapse them.
 | 3. Smoke           | `node scripts/deploy/smoke.mjs <url>` | after deploy                                       | anything only the deployed runtime shows  |
 
 The smoke makes three checks: `/api/health` with each connector it reports, the home page, and the
-English home page. The third one opens `/en` without a cookie and must end at `/en` on a page whose
-`<html>` tag says `lang="en"`, so a deployment that leads `/en` back to Indonesian is red.
+English home page. The third one opens `/en` without a cookie and must end at `/en`, on the origin of
+the base address, on a page whose `<html>` tag says `lang="en"`, so a deployment that leads `/en`
+back to Indonesian or away to another origin is red.
 
 Layers 1 and 2 **prevent** a bad config — they run before anything is built, so production keeps
 serving the previous deployment. Layer 3 **detects** a bad deploy: nothing can test a deployment
