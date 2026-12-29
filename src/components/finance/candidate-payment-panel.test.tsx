@@ -490,6 +490,63 @@ describe("the organiser's QRIS on the payment panel", () => {
     expect(screen.getByText("Tujuan transfer")).toBeTruthy();
   });
 
+  const expectAlreadyPaidBefore = (unavailableSentence: string) => {
+    const alreadyPaid = screen.getByText(ALREADY_PAID_SENTENCE);
+    const unavailable = screen.getByText(unavailableSentence);
+
+    expect(alreadyPaid.compareDocumentPosition(unavailable)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  };
+
+  const RESEND_CASES = [
+    { account: "with a bank account", withBankDetails: true, sentence: UNAVAILABLE_WITH_BANK },
+    { account: "without one", withBankDetails: false, sentence: UNAVAILABLE_WITHOUT_BANK },
+  ];
+
+  it.each(RESEND_CASES)(
+    "tells a payer who sends again not to pay again when no link could be made, $account",
+    ({ withBankDetails, sentence }) => {
+      renderPanel({ status: "rejected", resubmissionAllowed: true }, false, {
+        canResubmitProof: true,
+        withBankDetails,
+        qris: { kind: "unavailable" },
+      });
+
+      expectAlreadyPaidBefore(sentence);
+    },
+  );
+
+  it.each(RESEND_CASES)(
+    "tells a payer who sends again not to pay again when the image fails to load, $account",
+    ({ withBankDetails, sentence }) => {
+      renderPanel({ status: "rejected", resubmissionAllowed: true }, false, {
+        canResubmitProof: true,
+        withBankDetails,
+        qris: { kind: "shown", url: QRIS_URL },
+      });
+
+      fireEvent.error(screen.getByAltText("Kode QRIS penyelenggara"));
+
+      expect(qrisImage()).toBeNull();
+      expectAlreadyPaidBefore(sentence);
+    },
+  );
+
+  it("adds no already-paid sentence for a first proof when the QRIS cannot be shown", () => {
+    const { rerender } = renderPanel(null, false, {
+      canSubmitProof: true,
+      qris: { kind: "unavailable" },
+    });
+    expect(screen.queryByText(ALREADY_PAID_SENTENCE)).toBeNull();
+
+    rerender(
+      panelElement(null, false, { canSubmitProof: true, qris: { kind: "shown", url: QRIS_URL } }),
+    );
+    fireEvent.error(screen.getByAltText("Kode QRIS penyelenggara"));
+
+    expect(screen.getByText(UNAVAILABLE_WITH_BANK)).toBeTruthy();
+    expect(screen.queryByText(ALREADY_PAID_SENTENCE)).toBeNull();
+  });
+
   it("shows no QRIS line at all when the snapshot has none", () => {
     renderPanel(null, false, { canSubmitProof: true, qris: { kind: "none" } });
 

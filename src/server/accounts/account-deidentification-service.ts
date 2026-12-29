@@ -148,7 +148,9 @@ assertServerOnly("server/accounts/account-deidentification-service");
 // commit, and a document file attached between the rehearsal and the commit, whose row the commit
 // removes while its object stays because the files stage deletes the keys the rehearsal read. The
 // second is why the prefix list comes from the rehearsal's read rather than the pre-read's — the
-// narrower gap, not a closed one.
+// narrower gap, not a closed one. The commit can also refuse after the files stage, for example
+// because a registration with an open payment was made in between. The account and its institution
+// then stay while the files are already gone, the QRIS image included.
 //
 // THE FIRST IS BOUNDED BY THE URL'S OWN EXPIRY, and nothing here shortens it. A presigned PUT is
 // valid until the moment it was signed to expire, so a URL minted a second before this action ran
@@ -308,7 +310,8 @@ type WriteOutcome = {
   documentKeys: string[];
   // The requests this run locked, each with the key prefix parts the storage stage sweeps for objects no file row names.
   documentRequestsWritten: { requestId: string; competitionId: string; registrationId: string }[];
-  // The QRIS objects a finance snapshot still quotes, which the storage stage must not remove.
+  // The QRIS objects named by a finance snapshot with no complete bank account, which the storage
+  // stage must not remove.
   retainedKeys: string[];
 };
 
@@ -875,7 +878,7 @@ class StorageDeletionFailure extends Error {
  * is scoped by registration and a team's entry files all sit under the same one; a team
  * registration's document-request files are reached the second way because the transaction already
  * holds the rows that name them. `retainedKeys` is subtracted from the prefixes because a surviving
- * ledger row still points at those objects.
+ * ledger row names each of those objects and holds no complete bank account beside it.
  *
  * One function rather than two so that there is ONE count. `StorageDeletionFailure` carries how many
  * objects are already gone, and two call sites would report only the failing half: an operator told
@@ -904,9 +907,8 @@ const deleteTargetObjects = async (
       const objects = await listObjects(prefix);
 
       for (const object of objects) {
-        // A key a surviving row still points at is not this action's to delete. The ledger is
-        // append-only (DEC-0133), so the row outlives the account and would be left quoting an
-        // image that is gone.
+        // A retained image can be the only record of where a payer was told to pay. The ledger row
+        // that names it is append-only (DEC-0133), so it outlives the account.
         if (retainedKeys.has(object.key)) {
           continue;
         }
@@ -926,23 +928,36 @@ const deleteTargetObjects = async (
 };
 
 /**
- * Every QRIS object key a finance snapshot still points at.
+ * The QRIS object keys named by a finance snapshot that has no complete bank account.
  *
- * `finance_payment_instruction_snapshots` records what an institution's payment instructions said
- * when a payment was reviewed, so a snapshot naming the QRIS of an institution the account owned
- * alone is a row that outlives the account, holding an image that has to outlive it too.
+ * `finance_payment_instruction_snapshots` records the payment instructions a payer was given, and it
+ * outlives the account. Where a snapshot lacks the bank name, the account number or the account
+ * holder name, the QRIS image can be the only record of where the money was to go, so it has to
+ * outlive the account too. One such snapshot is enough to keep a key. An account number without a
+ * digit counts as lacking, because an organizer can type a dash or a hint such as "lihat QRIS" into
+ * that field.
  *
  * Read from the writing transaction's handle, like every other fact the storage stage runs on. The
  * one residue is a snapshot written between this read and the delete, whose key can then be removed
- * from under it — the same class of gap as the other two, and recorded with them.
+ * from under it, the same class of gap as the other two, and recorded with them.
  */
-const findReferencedPaymentInstructionKeys = async (
+const findQrisKeysOfSnapshotsWithoutCompleteBankAccount = async (
   tx: OperatorActorTransaction,
 ): Promise<string[]> => {
   const rows = await tx
     .select({ qrisR2Key: financePaymentInstructionSnapshots.qrisR2Key })
     .from(financePaymentInstructionSnapshots)
-    .where(isNotNull(financePaymentInstructionSnapshots.qrisR2Key));
+    .where(
+      and(
+        isNotNull(financePaymentInstructionSnapshots.qrisR2Key),
+        or(
+          isNull(financePaymentInstructionSnapshots.bankName),
+          isNull(financePaymentInstructionSnapshots.accountNumber),
+          sql`${financePaymentInstructionSnapshots.accountNumber} !~ '[0-9]'`,
+          isNull(financePaymentInstructionSnapshots.accountHolderName),
+        ),
+      ),
+    );
 
   return rows.map((row) => row.qrisR2Key as string);
 };
@@ -1327,9 +1342,9 @@ const runDeidentificationWrites = async (
       .where(documentFilesDeletedByKey(tx, accountId, facts.registrations, soloRegistrationIds))
   ).map((row) => row.r2Key);
 
-  // Objects this action must leave where they are, because a ledger row that outlives the account
-  // still names them.
-  const retainedKeys = await findReferencedPaymentInstructionKeys(tx);
+  // QRIS images this action must leave where they are, because a ledger row that outlives the
+  // account names them and holds no complete bank account.
+  const retainedKeys = await findQrisKeysOfSnapshotsWithoutCompleteBankAccount(tx);
 
   // Read BEFORE the host sign-up rows are deleted below. A sign-up number is never checked, so an
   // elevated account clears the numbers of every sign-up it made, and any other account only those

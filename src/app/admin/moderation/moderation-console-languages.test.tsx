@@ -536,7 +536,7 @@ describe("deleting account data on an English page", () => {
     expect(textsOf("form .queue-card-meta", dialog)).toEqual(["target@example.test · Recruiter"]);
     expect(
       within(dialog).getByText(
-        "The account @bela_rahma will be deleted. Its name, email, profile and personal files are deleted permanently, and the account can no longer sign in. Records of registrations, competition results, finance and audit are kept. Proofs of transfer stay with them and can still show personal data. If staff removed the trusted status of this account, a coded record of its email and mobile number is kept for 2 years from that removal. This cannot be undone.",
+        "The account @bela_rahma will be deleted. Its name, email, profile and personal files are deleted permanently, and the account can no longer sign in. Records of registrations, competition results, finance and audit are kept. Proofs of transfer and the receiving bank account in payment records are kept unchanged and can contain personal data. An institution that only this account manages is anonymized and suspended. The QRIS image of that institution is deleted, unless a payment record uses it without complete bank account details. If staff removed the trusted status of this account and it has not been restored, a coded record of its email and mobile number and the domain of its organization are kept for 2 years from that removal. This cannot be undone.",
       ),
     ).toBeTruthy();
     expect(textsOf("label", dialog)).toEqual([

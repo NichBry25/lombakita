@@ -174,6 +174,27 @@ describe("savePaymentInstructions: what makes a row payable", () => {
     expect(inserted).toEqual([]);
   });
 
+  it("stores NULL for bank values that hold only spaces beside a QRIS", async () => {
+    const { db, inserted } = recordingDb();
+
+    await savePaymentInstructions(
+      "owner_1",
+      "inst_a",
+      {
+        bankName: "   ",
+        accountNumber: "   ",
+        accountHolderName: "   ",
+        qrisR2Key: `${buildQrisObjectPrefix("inst_a")}abc-123`,
+        instructionsNote: null,
+      },
+      db,
+    );
+
+    expect(inserted[0]?.bankName).toBeNull();
+    expect(inserted[0]?.accountNumber).toBeNull();
+    expect(inserted[0]?.accountHolderName).toBeNull();
+  });
+
   it("accepts a QRIS-only institution, which has no bank fields at all", async () => {
     const { db, inserted } = recordingDb();
 
