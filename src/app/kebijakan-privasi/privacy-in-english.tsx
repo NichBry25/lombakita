@@ -201,9 +201,9 @@ export function PrivacyInEnglish() {
               uploader is deleted,
             </li>
             <li>
-              the permission of a connected app, at most 121 days after that app was last used, or
-              after it was connected if it was never used, and the records of its use, 90 days after
-              the use.
+              the permission of a connected app, at the latest 121 days after that app was last
+              used, or after it was connected if it was never used, and the records of its use, 90
+              days after the use.
             </li>
           </ul>
           <p>
@@ -311,7 +311,7 @@ export function PrivacyInEnglish() {
           </p>
           <p>
             The apps you connect use a permission of their own, not your browser session. That
-            permission ends when you disconnect the app, after 30 days without use, or when you
+            permission ends when you disconnect the app, after 30 days without use or when you
             change your password. The records of use hold the feature that was used, its result and
             its time, not the content of your questions.
           </p>
