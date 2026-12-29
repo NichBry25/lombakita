@@ -446,6 +446,70 @@ describeDb("the MCP tools against the database", () => {
     });
   });
 
+  it("a hosted competition gives no phone number typed into its texts and links", async () => {
+    await inRollback(async (tx) => {
+      const part = freshLetters();
+      const withNumber = (text: string): string => `${text} 0812-3456-7890`;
+      const chatLink = "https://wa.me/6281234567890";
+      const title = `Olimpiade Nomor ${part}`;
+
+      const host = await seedHost(tx);
+      const competitionId = await createHostedDraft(tx, host, undefined, null, title);
+      const place = {
+        description: withNumber(`Uraian lomba ${part}`),
+        location: "offline" as const,
+        locationCity: withNumber(`Kota ${part}`),
+        guidebookUrl: chatLink,
+      };
+      await updateCompetitionDraft(host.ownerId, competitionId, place, tx);
+      const eligibility = { audience: ["umum"], eligibilityNote: withNumber(`Catatan ${part}`) };
+      await setCompetitionEligibilityForEditor(host.ownerId, competitionId, eligibility, tx);
+      const cabang = paidCabang(withNumber(`Cabang ${part}`), {
+        description: withNumber(`Uraian cabang ${part}`),
+      });
+      await publishHosted(tx, host, competitionId, [cabang]);
+      const round = {
+        title: withNumber(`Babak ${part}`),
+        description: withNumber(`Uraian babak ${part}`),
+        startsAt: wibInstantOf(18, "10:00").toISOString(),
+        endsAt: wibInstantOf(19, "10:00").toISOString(),
+        platformLabel: withNumber(`Ruang ${part}`),
+      };
+      const prize = {
+        rankLabel: withNumber(`Juara ${part}`),
+        title: withNumber(`Piala ${part}`),
+        description: withNumber(`Uraian hadiah ${part}`),
+        cashAmount: "7654321.00",
+        isCertificate: true,
+      };
+      await saveRoundsAndPrizes(tx, host, competitionId, [round], [prize]);
+      const profile = {
+        about: withNumber(`Tentang ${part}`),
+        websiteUrl: chatLink,
+        socialLinks: [{ platform: "website", url: chatLink }],
+      };
+      const owner = { userId: host.ownerId, workspaceSlug: host.institutionSlug };
+      await writeWorkspaceProfile(owner, profile);
+
+      const read = await readToolOf(tx, competitionId);
+      const search = await searchToolFor(tx, competitionId);
+
+      expect(read.isError, read.content[0].text).toBe(false);
+      expect(search.isError, search.content[0].text).toBe(false);
+      for (const answer of [read, search]) {
+        const whole = JSON.stringify(answer);
+        expect(whole).not.toContain("3456-7890");
+        expect(whole).not.toContain("34567890");
+      }
+      const phrase = "[number on the page at url]";
+      expect(read.structuredContent.description.listingText).toContain(phrase);
+      expect(search.structuredContent.results[0].description.listingText).toContain(phrase);
+      expect(read.structuredContent.guidebookUrl).toBeNull();
+      expect(read.structuredContent.organizer.websiteUrl).toBeNull();
+      expect(read.structuredContent.organizer.socialLinks).toEqual([]);
+    });
+  });
+
   it("a draft, a deleted, a taken-down one and one of a suspended institution cannot be read or found", async () => {
     await inRollback(async (tx) => {
       const draftHost = await seedHost(tx);
