@@ -120,10 +120,13 @@ export const formatWib = (
   language: AppLanguage = DEFAULT_APP_LANGUAGE,
 ): string => formatDateIn(value, format, WIB_TIME_ZONE, language);
 
-export const formatWibDateStamp = (value: Date): string =>
-  new Intl.DateTimeFormat("en-CA", {
+export const formatWibDateStamp = (value: Date): string => {
+  const stamp = new Intl.DateTimeFormat("en-CA", {
     timeZone: WIB_TIME_ZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
   }).format(value);
+  // Intl writes a year below 1000 with fewer than four digits, which no date parser here reads.
+  return stamp.padStart("YYYY-MM-DD".length, "0");
+};

@@ -33,6 +33,10 @@ describe("date formats", () => {
     expect(formatWibDateStamp(new Date("2026-11-20T18:30:00Z"))).toBe("2026-11-21");
   });
 
+  it("writes a year below 1000 with four digits", () => {
+    expect(formatWibDateStamp(new Date("0202-12-02T05:00:00Z"))).toBe("0202-12-02");
+  });
+
   it("shows a dash for an unreadable date", () => {
     expect(formatWib("not a date", "longDate")).toBe("—");
   });

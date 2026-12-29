@@ -102,6 +102,14 @@ describe("the rows of a cabang on the last step", () => {
     expect(valueOf("Pendaftaran ditutup", { registrationEnd })).toBe("10 Mar 2027, 23.59 WIB");
   });
 
+  it("a stored date with a three-digit year is printed as it stands", () => {
+    const dateOnly = { date: "202-12-02", time: null };
+    const withTime = { date: "202-12-02", time: "09:00" };
+
+    expect(valueOf("Pengumuman hasil", { resultAnnouncement: dateOnly })).toBe("202-12-02");
+    expect(valueOf("Pengumuman hasil", { resultAnnouncement: withTime })).toBe("202-12-02 09:00");
+  });
+
   it("leaves every value that is not filled in empty and marks the ones a publish needs", () => {
     const rows = rowsOf({
       description: null,

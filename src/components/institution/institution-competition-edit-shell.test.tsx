@@ -2268,6 +2268,23 @@ describe("InstitutionCompetitionEditShell steps", () => {
     ]);
   });
 
+  it.each([
+    { date: "202-12-02", shown: /^202-12-02$/ },
+    { date: "0202-12-02", shown: / WIB$/ },
+  ])("step 5 opens with a cabang date of the year 202", async ({ date, shown }) => {
+    const [firstCabang] = CATEGORIES_FREE.categories;
+    stubFetchSequence([() => loadOk(READY)], {
+      categories: [{ ...firstCabang, resultAnnouncement: { date, time: null } }],
+      locked: false,
+    });
+
+    render(shellAt(5));
+
+    await waitFor(() => expect(cabangBlocks()).toHaveLength(1));
+    const results = cabangRows(cabangBlocks()[0]).find(([term]) => term === "Pengumuman hasil");
+    expect(results?.[1]).toMatch(shown);
+  });
+
   it("shows two cabang on step 5 in the order of their positions", async () => {
     const [firstCabang] = CATEGORIES_FREE.categories;
     stubFetchSequence([() => loadOk(READY)], {

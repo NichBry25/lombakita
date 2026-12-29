@@ -68,7 +68,7 @@ const momentOfLocal = (value: string): number | null => {
 };
 
 // A cabang date without a time counts as the end of that day in WIB.
-const momentOfCabangDate = ({ date, time }: ScheduleCabangDate): number =>
+export const momentOfCabangDate = ({ date, time }: ScheduleCabangDate): number =>
   Date.parse(`${date}T${time ?? "23:59"}:00+07:00`);
 
 const earliestCabangMoment = (dates: ScheduleCabangDate[]): number | null => {
@@ -430,8 +430,17 @@ export const wibDateTimeText = (moment: number, language: AppLanguage): string =
   return spellShortMonth(text, language);
 };
 
-export const cabangDateText = (date: ScheduleCabangDate, language: AppLanguage): string =>
-  wibDateTimeText(momentOfCabangDate(date), language);
+// A date that names no moment, such as one with a mistyped year, is printed as it stands.
+export const cabangDateText = (date: ScheduleCabangDate, language: AppLanguage): string => {
+  const moment = momentOfCabangDate(date);
+  if (!Number.isNaN(moment)) return wibDateTimeText(moment, language);
+  return date.time === null ? date.date : `${date.date} ${date.time}`;
+};
+
+const cabangDateTimeAttribute = (date: ScheduleCabangDate): string => {
+  const moment = momentOfCabangDate(date);
+  return Number.isNaN(moment) ? date.date : new Date(moment).toISOString();
+};
 
 function CabangPointPanel({
   label,
@@ -457,7 +466,7 @@ function CabangPointPanel({
             <div key={date.cabangTitle}>
               <dt>{date.cabangTitle}</dt>
               <dd className="data-text">
-                <time dateTime={new Date(momentOfCabangDate(date)).toISOString()}>
+                <time dateTime={cabangDateTimeAttribute(date)}>
                   {cabangDateText(date, language)}
                 </time>
               </dd>

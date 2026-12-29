@@ -1,4 +1,7 @@
-import { cabangDateText } from "@/components/institution/competition-linimasa-editor";
+import {
+  cabangDateText,
+  momentOfCabangDate,
+} from "@/components/institution/competition-linimasa-editor";
 import type { StoredCabang } from "@/components/institution/institution-competition-edit-shell";
 import { waveEndText } from "@/components/institution/paid-publish-consent";
 import { modeHasTeamSize } from "@/components/reposts/repost-form-values";
@@ -27,8 +30,13 @@ const dateValueOf = (
   cabangTitle: string,
   dateAndTime: StoredCabang["registrationEnd"],
   language: AppLanguage,
-): string =>
-  dateAndTime === null ? "" : `${cabangDateText({ cabangTitle, ...dateAndTime }, language)} WIB`;
+): string => {
+  if (dateAndTime === null) return "";
+  const cabangDate = { cabangTitle, ...dateAndTime };
+  const text = cabangDateText(cabangDate, language);
+  // A date printed as it stands is in no known zone.
+  return Number.isNaN(momentOfCabangDate(cabangDate)) ? text : `${text} WIB`;
+};
 
 const priceValueOf = (cabang: StoredCabang, language: AppLanguage): string => {
   if (cabang.feeState === "free") return wordsIn(BRANCH_EDITOR_WORDS, language).freeChoice;
