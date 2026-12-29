@@ -77,6 +77,7 @@ import {
 import {
   assertEditorMayEditRepost,
   assertRepostIsUnclaimedStaffRepost,
+  assertRepostWorkspaceNotSuspended,
   loadRepost,
 } from "@/server/reposts/repost-store";
 import { isR2Available } from "@/server/storage/r2.client";
@@ -293,7 +294,6 @@ type ReadingRun = {
 const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   const { actor, repost, caption, documentKey, guidebooks, websiteUrl } = run;
   const { db, now, usage, progress } = run;
-  await assertActorFamilyMayReadRepost(actor, repost, db);
   assertRepostNotTakenDown(repost);
   if (!isRepostReadingConfigured()) throw readingUnavailableError();
   const editor = editorOfReadingActor(actor);
@@ -395,10 +395,13 @@ export const readRepostForProposal = async (
       : assertReadingDocumentKeyBelongsToCompetition(competitionId, body.documentKey);
   const repost = await loadRepost(db, competitionId);
   if (actor.kind === "staff") assertRepostIsUnclaimedStaffRepost(repost);
+  // Before the edit check, so another channel reads as not found whatever the account's edit right.
+  await assertActorFamilyMayReadRepost(actor, repost, db);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
   const guidebooks = await loadGuidebooks(db, competitionId, body.guidebookFiles);
 
   try {
+    if (actor.kind === "poster") await assertRepostWorkspaceNotSuspended(db, repost);
     const usage: ReadingUsage = { inputTokens: null, outputTokens: null };
     const progress: ReadingProgress = { websiteRead: false };
     return await runReadingAndLogIt({
