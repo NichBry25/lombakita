@@ -16,7 +16,11 @@ import {
   type CheckedRepostReading,
   type ReadingCheck,
 } from "@/server/reposts/repost-reading-checks";
-import { tidyText, withWebScheme } from "@/server/reposts/repost-reading-proposal";
+import {
+  openingDateForClose,
+  tidyText,
+  withWebScheme,
+} from "@/server/reposts/repost-reading-proposal";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export type PostSkipReason = "no_title" | "closed" | "school_only";
@@ -101,13 +105,37 @@ const withPosterValueOf = (proposal: RepostInput, check: ReadingCheck): RepostIn
   return proposal;
 };
 
+const isOpeningChecked = (checks: readonly ReadingCheck[], index: number): boolean =>
+  checks.some((check) => check.field === "registration_open" && isAboutCabang(check, index));
+
+// An opening date without a printed year belongs to the year its close gives it, so it is judged
+// against the close the draft takes. A checked opening date was judged in its check line.
+const withOpeningsJudgedAgainstDraftClose = (
+  input: RepostInput,
+  { checks, yearlessOpenings }: CheckedRepostReading,
+): RepostInput => {
+  if (input.categories === undefined) return input;
+  const categories = input.categories.map((category, index) => {
+    const completed = yearlessOpenings?.[index];
+    const close = category.registrationEnd;
+    if (!completed || !close || isOpeningChecked(checks, index)) return category;
+    const registrationStartDate = openingDateForClose(completed, null, close.date);
+    return { ...category, registrationStartDate };
+  });
+  return { ...input, categories };
+};
+
 /**
  * A copy of the reading's proposal where a date or link the poster and another source disagreed on
  * takes the poster's value. A value goes back to the cabang its check belongs to, or to every cabang
- * when the check names none. Every other checked value stays left out, and the reading is not changed.
+ * when the check names none. Every other checked value stays left out. An opening date nobody
+ * disputes and printed without a year is judged against the close of the copy. The reading is not
+ * changed.
  */
-export const withPosterValuesAsDefault = (reading: CheckedRepostReading): RepostInput =>
-  reading.checks.reduce(withPosterValueOf, { ...reading.proposal });
+export const withPosterValuesAsDefault = (reading: CheckedRepostReading): RepostInput => {
+  const withPosterValues = reading.checks.reduce(withPosterValueOf, { ...reading.proposal });
+  return withOpeningsJudgedAgainstDraftClose(withPosterValues, reading);
+};
 
 export const latestCloseOf = (proposal: RepostInput): Date | null =>
   latestCategoryClose(proposal.categories ?? [])?.at ?? null;
@@ -178,10 +206,7 @@ const mayStartOn = (
   checks: readonly ReadingCheck[],
 ): boolean => {
   if (category.registrationStartDate) return false;
-  const isStartChecked = checks.some(
-    (check) => check.field === "registration_open" && isAboutCabang(check, index),
-  );
-  if (isStartChecked) return false;
+  if (isOpeningChecked(checks, index)) return false;
   return !isAfterOwnClose(wibDate, category);
 };
 

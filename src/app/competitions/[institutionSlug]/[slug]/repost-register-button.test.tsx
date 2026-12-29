@@ -84,7 +84,7 @@ describe("the register button of a repost with a text", () => {
 
     const dialog = openDialog();
 
-    expect(within(dialog).getByRole("heading").textContent).toBe("Cara mendaftar");
+    expect(within(dialog).getByRole("heading").textContent).toBe("Cara/ketentuan mendaftar");
   });
 
   it("shows the text with its line breaks and its links", () => {
@@ -108,7 +108,9 @@ describe("the register button of a repost with a text", () => {
     expect(registerButton().getAttribute("data-variant")).toBe("outline");
     const dialog = openDialog();
 
-    expect(within(dialog).getByRole("heading").textContent).toBe("Cara mendaftar Cabang Dua");
+    expect(within(dialog).getByRole("heading").textContent).toBe(
+      "Cara/ketentuan mendaftar Cabang Dua",
+    );
   });
 
   it.each([
@@ -180,14 +182,16 @@ describe("the register button of a repost with a text", () => {
 
     const dialog = openDialog("Register with the organizer");
 
-    expect(within(dialog).getByRole("heading").textContent).toBe("How to register for Essay");
+    expect(within(dialog).getByRole("heading").textContent).toBe(
+      "Registration steps and terms for Essay",
+    );
     expect(within(dialog).getByRole("link", { name: "Continue to registration" })).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeTruthy();
   });
 
   it.each([
-    ["How to register", "Open the post", POST_LINK],
-    ["How to register", "Close", null],
+    ["Registration steps and terms", "Open the post", POST_LINK],
+    ["Registration steps and terms", "Close", null],
   ])("titles it %s in English and offers %s", (title, action, link) => {
     renderButton({ language: "en", registrationUrl: link });
 

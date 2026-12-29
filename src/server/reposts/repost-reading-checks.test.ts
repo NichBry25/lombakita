@@ -749,3 +749,104 @@ describe("withAwardingDateInOrder", () => {
     expect(reading).toEqual(before);
   });
 });
+
+describe("the year of an opening date in a check line", () => {
+  const closing = (title: string, day: number, month: number, year: number) => ({
+    ...posterCabangWithFee,
+    competition_title: title,
+    registration_close: { day, month, year },
+  });
+
+  const openingCandidatesOf = (cabang: unknown[], lines: string[]): (string | undefined)[] => {
+    const answer = { competition_name: "Lomba Contoh", cabang, reading_checks: lines };
+    const { checks } = checkedReadingOfAnswer(answer, ["poster", "caption"], TODAY);
+    const opening = checks.find((check) => check.field === "registration_open");
+    return (opening?.candidates ?? []).map((candidate) => candidate.value);
+  };
+
+  it("an opening date the sources differ on is not after the close", () => {
+    const candidates = openingCandidatesOf(
+      [closing("Cabang A", 2, 1, 0)],
+      ["differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03"],
+    );
+
+    expect(candidates).toEqual(["2026-11-02", "2026-11-03"]);
+  });
+
+  it("keeps a printed year of an opening date", () => {
+    const candidates = openingCandidatesOf(
+      [closing("Cabang A", 2, 1, 0)],
+      ["differ | registration_open | | poster: 2027-11-02 ; caption: 0000-11-03"],
+    );
+
+    expect(candidates).toEqual(["2027-11-02", "2026-11-03"]);
+  });
+
+  it("judges a line of the whole post against the earliest close, and a named one against its own", () => {
+    const cabang = [closing("Cabang A", 2, 1, 2027), closing("Cabang B", 30, 11, 2027)];
+    const values = "poster: 0000-11-02 ; caption: 0000-11-03";
+
+    expect(openingCandidatesOf(cabang, [`differ | registration_open | | ${values}`])).toEqual([
+      "2026-11-02",
+      "2026-11-03",
+    ]);
+    expect(
+      openingCandidatesOf(cabang, [`differ | registration_open | Cabang B | ${values}`]),
+    ).toEqual(["2027-11-02", "2027-11-03"]);
+  });
+
+  it("takes the poster's close where the sources differ on the close", () => {
+    const candidates = openingCandidatesOf(
+      [closing("Cabang A", 2, 1, 2027)],
+      [
+        "differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03",
+        "differ | registration_close | | poster: 2027-01-02 ; caption: 2027-11-30",
+      ],
+    );
+
+    expect(candidates).toEqual(["2026-11-02", "2026-11-03"]);
+  });
+
+  it("takes the close of the first of two lines on one cabang, as the draft does", () => {
+    const candidates = openingCandidatesOf(
+      [closing("Cabang A", 2, 1, 2027)],
+      [
+        "differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03",
+        "differ | registration_close | | poster: 2027-01-02 ; caption: 2027-01-05",
+        "differ | registration_close | Cabang A | poster: 0000-11-29 ; caption: 0000-11-30",
+      ],
+    );
+
+    expect(candidates).toEqual(["2026-11-02", "2026-11-03"]);
+  });
+
+  describe("takes the close of the last line that concerns a cabang, as the draft does", () => {
+    const cabang = [closing("Cabang A", 2, 1, 2027), closing("Cabang B", 30, 11, 2027)];
+    const opening =
+      "differ | registration_open | Cabang A | poster: 0000-11-02 ; caption: 0000-11-03";
+    const wholePost = "differ | registration_close | | poster: 0000-11-29 ; caption: 0000-11-30";
+    const ofCabang =
+      "differ | registration_close | Cabang A | poster: 2027-01-02 ; caption: 2027-01-05";
+
+    it("when the line of the cabang comes last", () => {
+      const candidates = openingCandidatesOf(cabang, [opening, wholePost, ofCabang]);
+
+      expect(candidates).toEqual(["2026-11-02", "2026-11-03"]);
+    });
+
+    it("when the line of the whole post comes last", () => {
+      const candidates = openingCandidatesOf(cabang, [opening, ofCabang, wholePost]);
+
+      expect(candidates).toEqual(["2027-11-02", "2027-11-03"]);
+    });
+  });
+
+  it("moves nothing without a close", () => {
+    const candidates = openingCandidatesOf(
+      [{ ...posterCabangWithFee, registration_close: NOT_PRINTED }],
+      ["differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03"],
+    );
+
+    expect(candidates).toEqual(["2027-11-02", "2027-11-03"]);
+  });
+});

@@ -16,6 +16,17 @@ export const isCalendarDate = (value: string): boolean => {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 };
 
+/**
+ * The same day and month that many years later, or earlier for a negative number, as YYYY-MM-DD.
+ * Null when that is not a real date.
+ */
+export const sameDayYearsLater = (date: string, years: number): string | null => {
+  if (!DATE_PATTERN.test(date)) return null;
+  const year = String(Number(date.slice(0, 4)) + years).padStart(4, "0");
+  const shifted = `${year}${date.slice(4)}`;
+  return isCalendarDate(shifted) ? shifted : null;
+};
+
 export const isClockTime = (value: string): boolean => TIME_PATTERN.test(value);
 
 /** The instant of a WIB date and clock time. The caller has checked both with the helpers above. */

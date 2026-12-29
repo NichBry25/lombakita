@@ -129,7 +129,7 @@ describe("each state of the repost form in English", () => {
       screen.getByRole("combobox", { name: /^Post as: My account \(name not shown\)/ }),
     ).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Competition posters" })).toBeTruthy();
-    expect(screen.getByText(/Always check the organizer's official links\.$/)).toBeTruthy();
+    expect(screen.getByText(/Always check the organizer's official post before/)).toBeTruthy();
   });
 
   it("draws a saved draft, named Untitled repost while it has no title", () => {
@@ -262,14 +262,14 @@ describe("saving and publishing in English", () => {
     );
     renderForm();
     const organizerNeed = "Fill in the organizer name or account.";
-    const signUpNeed = "Fill in a registration link or how to register.";
+    const signUpNeed = "Fill in a registration link or registration steps and terms.";
 
     press("Publish");
 
     expect(await screen.findByText(signUpNeed)).toBeTruthy();
     expect(screen.getByText(organizerNeed)).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("How to register"), {
+    fireEvent.change(screen.getByLabelText("Registration steps and terms"), {
       target: { value: "Follow the organizer's account." },
     });
 

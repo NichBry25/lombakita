@@ -44,28 +44,27 @@ const drawnStatesOf = (cabang: TimelineCabang[], now: Date): (string | null)[] =
 };
 
 describe("the timeline of a repost", () => {
-  it("shows one date where the cabang agree and the earliest and the latest where they differ", () => {
+  it("a date that differs between cabang is no point", () => {
     const close = endOf("2099-12-20");
     const cabang = [
       { ...NO_DATES, registrationStartAt: startOf("2099-12-01"), registrationEndAt: close },
       { ...NO_DATES, registrationStartAt: startOf("2099-12-05"), registrationEndAt: close },
     ];
 
-    expect(nodeOf(cabang, "registration-start")).toMatchObject({
-      at: startOf("2099-12-01").toISOString(),
-      endsAt: startOf("2099-12-05").toISOString(),
-    });
+    expect(nodeOf(cabang, "registration-start")).toBeUndefined();
     expect(nodeOf(cabang, "registration-close")).toMatchObject({
       at: close.toISOString(),
       endsAt: null,
     });
   });
 
-  it("joins the event dates of all cabang in one point", () => {
-    const cabang = [
-      { ...NO_DATES, eventStartAt: startOf("2099-12-10"), eventEndAt: endOf("2099-12-11") },
-      { ...NO_DATES, eventStartAt: startOf("2099-12-12"), eventEndAt: endOf("2099-12-14") },
-    ];
+  it("a date every cabang shares is a point", () => {
+    const event = {
+      ...NO_DATES,
+      eventStartAt: startOf("2099-12-10"),
+      eventEndAt: endOf("2099-12-14"),
+    };
+    const cabang = [event, event];
 
     expect(nodesOf(cabang)).toHaveLength(1);
     expect(nodeOf(cabang, "event")).toMatchObject({
@@ -73,17 +72,50 @@ describe("the timeline of a repost", () => {
       at: startOf("2099-12-10").toISOString(),
       endsAt: endOf("2099-12-14").toISOString(),
     });
-    const oneDay = [
-      { ...NO_DATES, eventStartAt: startOf("2099-12-10"), eventEndAt: endOf("2099-12-10") },
-    ];
-    expect(nodeOf(oneDay, "event")?.endsAt).toBeNull();
+    const oneDay = { ...event, eventEndAt: endOf("2099-12-10") };
+    const startOnly = { ...event, eventEndAt: null };
+    expect(nodeOf([oneDay, startOnly], "event")?.endsAt).toBeNull();
   });
 
-  it("leaves out a point no cabang states", () => {
-    const cabang = [{ ...NO_DATES, registrationEndAt: endOf("2099-12-20") }, NO_DATES];
+  it("an event with the same first day and another last day is no point", () => {
+    const cabang = [
+      { ...NO_DATES, eventStartAt: startOf("2099-12-10"), eventEndAt: endOf("2099-12-11") },
+      { ...NO_DATES, eventStartAt: startOf("2099-12-10"), eventEndAt: endOf("2099-12-12") },
+    ];
 
-    expect(nodesOf(cabang).map((node) => node.key)).toEqual(["registration-close"]);
+    expect(nodesOf(cabang)).toEqual([]);
+  });
+
+  it("a date only some cabang state is no point", () => {
+    const stated = { ...NO_DATES, registrationEndAt: endOf("2099-12-20") };
+
+    expect(nodesOf([stated, NO_DATES])).toEqual([]);
+    expect(nodesOf([NO_DATES, stated])).toEqual([]);
     expect(nodesOf([NO_DATES])).toEqual([]);
+  });
+
+  it("one cabang keeps every point", () => {
+    const only = {
+      ...NO_DATES,
+      registrationStartAt: startOf("2099-12-01"),
+      registrationEndAt: endOf("2099-12-10"),
+      submissionDeadlineAt: endOf("2099-12-15"),
+      eventStartAt: startOf("2099-12-20"),
+      eventEndAt: endOf("2099-12-22"),
+      resultAnnouncementAt: startOf("2099-12-30"),
+    };
+
+    expect(nodesOf([only]).map((node) => node.key)).toEqual([
+      "registration-start",
+      "registration-close",
+      "submission",
+      "event",
+      "results",
+    ]);
+    expect(nodeOf([only], "event")).toMatchObject({
+      at: startOf("2099-12-20").toISOString(),
+      endsAt: endOf("2099-12-22").toISOString(),
+    });
   });
 
   it("keeps a clock time only when every stated date is the same instant with a time", () => {
@@ -99,12 +131,12 @@ describe("the timeline of a repost", () => {
   });
 
   it("marks the close while the latest one is ahead and the result as late", () => {
-    const passed = { ...NO_DATES, registrationEndAt: endOf("2099-05-01") };
-    const ahead = { ...NO_DATES, registrationEndAt: endOf("2099-12-20") };
-    const alsoPassed = { ...NO_DATES, registrationEndAt: endOf("2099-05-15") };
+    // NOW is 07.00 WIB on 1 June.
+    const passed = { ...NO_DATES, registrationEndAt: new Date("2099-06-01T06:00:00+07:00") };
+    const ahead = { ...NO_DATES, registrationEndAt: endOf("2099-06-01") };
 
     expect(nodeOf([passed, ahead], "registration-close")?.isKeyDate).toBe(true);
-    expect(nodeOf([passed, alsoPassed], "registration-close")?.isKeyDate).toBe(false);
+    expect(nodeOf([passed, passed], "registration-close")?.isKeyDate).toBe(false);
     expect(nodeOf([passed, ahead], "registration-close", "cancelled")?.isKeyDate).toBe(false);
 
     const announced = [{ ...NO_DATES, resultAnnouncementAt: startOf("2099-05-01") }];

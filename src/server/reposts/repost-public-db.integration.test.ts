@@ -130,6 +130,8 @@ import {
   getPublicRepostTeaser,
   isTakenDownRepostAt,
 } from "@/server/reposts/repost-public-read";
+import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
+import { createStaffRepostDraft } from "@/server/reposts/repost-staff-service";
 
 import CompetitionDetailPage from "@/app/competitions/[institutionSlug]/[slug]/page";
 
@@ -807,6 +809,63 @@ describeDb("what the public reads return for a published repost", () => {
       expect(html).toContain(`"id":"${railId}"`);
       const hiddenValues = [...Object.values(hidden), "81299990000", "Rp 50.000", railDescription];
       for (const value of hiddenValues) expect(html).not.toContain(value);
+    });
+  });
+
+  const signedOutPageOf = async (tx: Database, competitionId: string): Promise<string> => {
+    const house = await houseWorkspaceOf(tx);
+    const { slug } = await rowOf(tx, competitionId);
+    const page = await CompetitionDetailPage({
+      params: Promise.resolve({ institutionSlug: house.slug, slug }),
+    });
+    return renderToStaticMarkup(page);
+  };
+
+  it("a repost the reader made shows no info source, signed in or not", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const draft = await createStaffRepostDraft(
+        INSTAGRAM_WORKER_USER_ID,
+        { title: "Lomba Uji Pembaca" },
+        tx,
+        new Date(),
+        {
+          repostOrigin: "instagram_worker",
+          possibleDuplicateOfId: null,
+          workerReviewNotes: { checks: [], notes: [] },
+          organizerInstagramHandle: null,
+        },
+      );
+      const saved = await patchRepost(draft.id, lombaFields({ title: "Lomba Uji Pembaca" }));
+      expect(saved.status).toBe(200);
+      const published = await publishRepost(draft.id);
+      expect(published.status).toBe(200);
+
+      const signedInRead = await getPublicRepostDetail(draft.id, tx);
+      const signedOutRead = await getPublicRepostTeaser(draft.id, tx);
+      const signedOutPage = await signedOutPageOf(tx, draft.id);
+
+      expect(signedInRead?.showsInfoSource).toBe(false);
+      expect(signedOutRead?.showsInfoSource).toBe(false);
+      expect(signedInRead).not.toHaveProperty("repostOrigin");
+      expect(signedOutRead).not.toHaveProperty("repostOrigin");
+      expect(signedOutPage).toContain("<dt>Situs penyelenggara</dt>");
+      expect(signedOutPage).not.toContain("<dt>Sumber info</dt>");
+    });
+  });
+
+  it("a repost staff typed keeps its info source, signed in or not", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+
+      const signedInRead = await getPublicRepostDetail(competitionId, tx);
+      const signedOutRead = await getPublicRepostTeaser(competitionId, tx);
+      const signedOutPage = await signedOutPageOf(tx, competitionId);
+
+      expect(signedInRead?.showsInfoSource).toBe(true);
+      expect(signedOutRead?.showsInfoSource).toBe(true);
+      expect(signedOutPage).toContain("<dt>Sumber info</dt>");
     });
   });
 

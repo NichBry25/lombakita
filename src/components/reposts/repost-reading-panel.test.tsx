@@ -692,7 +692,7 @@ describe("the text on how to register in the reading panel", () => {
       },
     });
 
-    expect(screen.getByText("Cara mendaftar: Follow akun penyelenggara.")).toBeTruthy();
+    expect(screen.getByText("Cara/ketentuan mendaftar: Follow akun penyelenggara.")).toBeTruthy();
     expect(screen.getByText("Perlu dicek")).toBeTruthy();
   });
 });

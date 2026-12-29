@@ -21,6 +21,7 @@ const claimFixture = (overrides: Partial<ClaimQueueItem> = {}): ClaimQueueItem =
   method: "staff_check",
   claimAction: "move",
   proofValue: null,
+  emailDomainMatchesWebsite: true,
   createdAt: "2027-01-04T03:00:00.000Z",
   documentCount: 0,
   claimantName: "Rani Penyelenggara",

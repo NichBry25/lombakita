@@ -41,7 +41,7 @@ const SENTINEL = "SENTINEL-KETERANGAN-9154";
 const SERVICE_MESSAGE = "pesan-layanan-5531";
 const FAKE_KEY = `sk-ant-${"y".repeat(30)}`;
 const CAPTION = `Info lomba ${SENTINEL}`;
-const NOW = new Date("2026-12-03T03:00:00Z");
+const YEAR_REFERENCE = { year: 2026, month: 12 };
 const POST_ID = "17900000000000201";
 const PNG_BYTES = new Uint8Array(
   await sharp({ create: { width: 1, height: 1, channels: 3, background: "#ffffff" } })
@@ -141,7 +141,7 @@ describe("readPromoPostInMemory", () => {
   it("reads a caption alone with thinking disabled and returns the checked proposal", async () => {
     state.create.mockResolvedValue(modelReply());
 
-    const result = await readPromoPostInMemory(postInput(), NOW);
+    const result = await readPromoPostInMemory(postInput(), YEAR_REFERENCE);
 
     expect(result.reading.proposal.title).toBe("Olimpiade Sains Contoh");
     expect(result.sentSources).toEqual(["caption"]);
@@ -154,7 +154,7 @@ describe("readPromoPostInMemory", () => {
   it("sends the poster first and the caption after, shrunk as a stored poster is", async () => {
     state.create.mockResolvedValue(modelReply());
 
-    const result = await readPromoPostInMemory(postInput([PNG_BYTES]), NOW);
+    const result = await readPromoPostInMemory(postInput([PNG_BYTES]), YEAR_REFERENCE);
 
     const blocks = sentBlocksOf(0);
     expect(blocks[1]?.type).toBe("image");
@@ -166,7 +166,10 @@ describe("readPromoPostInMemory", () => {
   it("sends the caption and every image in one request", async () => {
     state.create.mockResolvedValue(modelReply());
 
-    const result = await readPromoPostInMemory(postInput([PNG_BYTES, PNG_BYTES, PNG_BYTES]), NOW);
+    const result = await readPromoPostInMemory(
+      postInput([PNG_BYTES, PNG_BYTES, PNG_BYTES]),
+      YEAR_REFERENCE,
+    );
 
     expect(state.create).toHaveBeenCalledTimes(1);
     const blocks = sentBlocksOf(0);
@@ -180,7 +183,10 @@ describe("readPromoPostInMemory", () => {
     state.create.mockResolvedValue(modelReply());
     const notAnImage = new Uint8Array([1, 2, 3]);
 
-    const result = await readPromoPostInMemory(postInput([PNG_BYTES, notAnImage, PNG_BYTES]), NOW);
+    const result = await readPromoPostInMemory(
+      postInput([PNG_BYTES, notAnImage, PNG_BYTES]),
+      YEAR_REFERENCE,
+    );
 
     expect(result.sentImageIndexes).toEqual([0, 2]);
     expect(sentBlocksOf(0).filter((block) => block.type === "image")).toHaveLength(2);
@@ -194,7 +200,7 @@ describe("readPromoPostInMemory", () => {
       return true;
     });
 
-    await readPromoPostInMemory(postInput([PNG_BYTES], CAPTION, reserveCall), NOW);
+    await readPromoPostInMemory(postInput([PNG_BYTES], CAPTION, reserveCall), YEAR_REFERENCE);
 
     expect(reserveCall).toHaveBeenCalledTimes(1);
     expect(callsWhenReserved).toEqual([0]);
@@ -205,7 +211,7 @@ describe("readPromoPostInMemory", () => {
     const reserveCall = vi.fn(async () => false);
 
     const refusal = await refusalOf(
-      readPromoPostInMemory(postInput([PNG_BYTES], CAPTION, reserveCall), NOW),
+      readPromoPostInMemory(postInput([PNG_BYTES], CAPTION, reserveCall), YEAR_REFERENCE),
     );
 
     expect(refusal).toBeInstanceOf(ReadingCapReached);
@@ -217,7 +223,7 @@ describe("readPromoPostInMemory", () => {
     const notAnImage = new Uint8Array([1, 2, 3]);
 
     const refusal = await refusalOf(
-      readPromoPostInMemory(postInput([notAnImage], "", reserveCall), NOW),
+      readPromoPostInMemory(postInput([notAnImage], "", reserveCall), YEAR_REFERENCE),
     );
 
     expect(refusal).toMatchObject({ code: "repost_reading_nothing_to_read" });
@@ -227,7 +233,7 @@ describe("readPromoPostInMemory", () => {
 
   it("leaves one log line keyed by the post id with no caption, on success and on a refusal", async () => {
     state.create.mockResolvedValueOnce(modelReply());
-    await readPromoPostInMemory(postInput(), NOW);
+    await readPromoPostInMemory(postInput(), YEAR_REFERENCE);
 
     const successLines = workerLines();
     expect(successLines).toHaveLength(1);
@@ -259,7 +265,7 @@ describe("readPromoPostInMemory", () => {
     );
     state.create.mockRejectedValueOnce(serviceError);
 
-    const refusal = await refusalOf(readPromoPostInMemory(postInput(), NOW));
+    const refusal = await refusalOf(readPromoPostInMemory(postInput(), YEAR_REFERENCE));
 
     expect(refusal).toMatchObject({ code: "repost_reading_failed" });
     expect(workerLines()).toHaveLength(1);
@@ -277,13 +283,13 @@ describe("readPromoPostInMemory", () => {
   it("never touches the reading bounds of a person", async () => {
     state.create.mockResolvedValue(modelReply());
 
-    await readPromoPostInMemory(postInput(), NOW);
+    await readPromoPostInMemory(postInput(), YEAR_REFERENCE);
 
     expect(state.assertReadingWithinBounds).not.toHaveBeenCalled();
   });
 
   it("refuses with nothing to read before any request when the caption is empty and no poster is given", async () => {
-    const refusal = await refusalOf(readPromoPostInMemory(postInput([], ""), NOW));
+    const refusal = await refusalOf(readPromoPostInMemory(postInput([], ""), YEAR_REFERENCE));
 
     expect(refusal).toMatchObject({ code: "repost_reading_nothing_to_read" });
     expect(state.create).not.toHaveBeenCalled();
@@ -292,7 +298,7 @@ describe("readPromoPostInMemory", () => {
   it("refuses as unavailable before any request when no key is set", async () => {
     setKey(undefined);
 
-    const refusal = await refusalOf(readPromoPostInMemory(postInput(), NOW));
+    const refusal = await refusalOf(readPromoPostInMemory(postInput(), YEAR_REFERENCE));
 
     expect(refusal).toMatchObject({ code: "repost_reading_unavailable" });
     expect(state.create).not.toHaveBeenCalled();
