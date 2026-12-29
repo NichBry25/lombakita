@@ -6,8 +6,9 @@
 // back. Every repost is built through the staff routes or the manual routes, every claim through the
 // claim routes, and every staff action through the platform_ops routes. A row is written directly
 // only for the accounts, workspaces and memberships, for the organisation email of a claimant, for
-// the removal of a membership, and for the role of a poster who becomes staff afterwards. Each such
-// place says so.
+// the removal of a membership, for the role of a poster who becomes staff afterwards, for the origin
+// of a reader repost, and for the sending time of a claim in the order cases. Each such place says
+// so.
 
 import { randomUUID } from "node:crypto";
 import { TransactionRollbackError, and, asc, eq, inArray, ne, sql } from "drizzle-orm";
@@ -631,6 +632,42 @@ const buildMovedThenDisputed = async (
   };
 };
 
+// Planted directly: the origin the Instagram worker writes on its draft. Posting empties the worker's
+// notes, so a published repost of the reader holds the origin alone.
+const createReaderRepost = async (tx: Database): Promise<string> => {
+  const competitionId = await createStaffRepost(tx);
+  await tx
+    .update(schema.competitions)
+    .set({ repostOrigin: "instagram_worker" })
+    .where(eq(schema.competitions.id, competitionId));
+  return competitionId;
+};
+
+// Planted directly: the transaction clock of a test is frozen at its start, so each claim is given a
+// sending time of its own. The year lies before any row a shared database may hold.
+const setClaimSentOnDay = async (tx: Database, claimId: string, day: number): Promise<void> => {
+  await tx
+    .update(schema.repostClaims)
+    .set({ createdAt: new Date(Date.UTC(2000, 0, day)) })
+    .where(eq(schema.repostClaims.id, claimId));
+};
+
+// A pending claim on a manual repost of its own, sent on the given day.
+const fileWaitingClaimSentOnDay = async (
+  tx: Database,
+  label: string,
+  method: "organization_email" | "staff_check",
+  day: number,
+): Promise<string> => {
+  const { competitionId } = await createManualRepost(tx);
+  const { claimId } = await fileWaitingMove(tx, competitionId, label, method);
+  await setClaimSentOnDay(tx, claimId, day);
+  return claimId;
+};
+
+const idsAmong = (claims: { id: string }[], planted: string[]): string[] =>
+  claims.map((claim) => claim.id).filter((id) => planted.includes(id));
+
 // Planted directly: a guidebook file and the pointer a save writes. No takedown case here uploads one.
 const plantNamedGuidebookFile = async (tx: Database, competitionId: string): Promise<string> => {
   const [file] = await tx
@@ -735,6 +772,32 @@ describeDb("the approval and refusal of a waiting claim (real database)", () => 
       expect(audit).toHaveLength(1);
       expect(audit[0]?.targetInstitutionId).toBe(claimant.workspaceId);
       expect(audit[0]?.reason).toBe(STAFF_NOTE);
+    });
+  });
+
+  it("staff approve a matching claim on a reader repost", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createReaderRepost(tx);
+      const { claimId, claimant } = await fileWaitingMove(
+        tx,
+        competitionId,
+        "penyelenggara",
+        "organization_email",
+      );
+      expect((await claimRowOf(tx, claimId)).status).toBe("pending");
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const approved = await decideClaim(claimId, { action: "approve", note: STAFF_NOTE });
+
+      expect(approved.status).toBe(200);
+      expect(approved.body.claim.outcome).toBe("moved");
+      const after = await rowOf(tx, competitionId);
+      expect(after.institutionId).toBe(claimant.workspaceId);
+      expect(after.claimedByUserId).toBe(claimant.user.id);
+      const claim = await claimRowOf(tx, claimId);
+      expect(claim.status).toBe("approved");
+      expect(claim.decidedByUserId).toBe(staff.id);
     });
   });
 
@@ -2020,6 +2083,35 @@ describeDb("the documents of a claim (real database)", () => {
     });
   });
 
+  it("the staff line names the reader's website", async () => {
+    await inRollback(async (tx) => {
+      const readerRepostId = await createReaderRepost(tx);
+      const onReaderRepost = await fileWaitingMove(
+        tx,
+        readerRepostId,
+        "pemohon_satu",
+        "organization_email",
+      );
+      const { competitionId: manualRepostId } = await createManualRepost(tx);
+      const onManualRepost = await fileWaitingMove(
+        tx,
+        manualRepostId,
+        "pemohon_dua",
+        "organization_email",
+      );
+      const staff = await seedStaff(tx);
+
+      const queue = await listClaimQueue(staff.id, tx);
+
+      const readerClaim = queue.find((item) => item.id === onReaderRepost.claimId);
+      expect(readerClaim?.staffCheck).toBe(
+        "Situs penyelenggara diisi pembaca Instagram dari postingan. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
+      );
+      const manualClaim = queue.find((item) => item.id === onManualRepost.claimId);
+      expect(manualClaim?.staffCheck).toBeNull();
+    });
+  });
+
   it("a claim by the Instagram bio gets the bio check line", async () => {
     await inRollback(async (tx) => {
       const competitionId = await createStaffRepost(tx);
@@ -2199,6 +2291,66 @@ describeDb("the audit of a staff action on a claim (real database)", () => {
 });
 
 describeDb("one page of one list of the claim queue (real database)", () => {
+  it("a matching email stands above older claims without one", async () => {
+    await inRollback(async (tx) => {
+      const olderWithout = await fileWaitingClaimSentOnDay(tx, "satu", "staff_check", 1);
+      const oldWithout = await fileWaitingClaimSentOnDay(tx, "dua", "staff_check", 2);
+      const newerMatch = await fileWaitingClaimSentOnDay(tx, "tiga", "organization_email", 3);
+      const staff = await seedStaff(tx);
+
+      const page = await listClaimQueueSection(staff.id, "pending", 1, tx, 100);
+
+      const planted = [olderWithout, oldWithout, newerMatch];
+      expect(idsAmong(page.claims, planted)).toEqual([newerMatch, olderWithout, oldWithout]);
+    });
+  });
+
+  it("two matching claims stay oldest first", async () => {
+    await inRollback(async (tx) => {
+      const newerMatch = await fileWaitingClaimSentOnDay(tx, "satu", "organization_email", 2);
+      const olderMatch = await fileWaitingClaimSentOnDay(tx, "dua", "organization_email", 1);
+      const staff = await seedStaff(tx);
+
+      const page = await listClaimQueueSection(staff.id, "pending", 1, tx, 100);
+
+      expect(idsAmong(page.claims, [newerMatch, olderMatch])).toEqual([olderMatch, newerMatch]);
+    });
+  });
+
+  it("a match beyond the first page comes to the first page", async () => {
+    await inRollback(async (tx) => {
+      await fileWaitingClaimSentOnDay(tx, "satu", "staff_check", 1);
+      const newerMatch = await fileWaitingClaimSentOnDay(tx, "dua", "organization_email", 2);
+      const staff = await seedStaff(tx);
+
+      const firstPage = await listClaimQueueSection(staff.id, "pending", 1, tx, 1);
+
+      expect(firstPage.claims.map((claim) => claim.id)).toEqual([newerMatch]);
+    });
+  });
+
+  it("disputed claims keep their order", async () => {
+    await inRollback(async (tx) => {
+      const olderDispute = await buildMovedThenDisputed(tx);
+      const claimedAgain = await buildMovedThenDisputed(tx);
+      const third = await seedClaimant(tx, "ketiga");
+      actAs(third.user);
+      const newerDispute = await fileClaim(
+        claimedAgain.competitionId,
+        moveClaimBody("organization_email", third.workspaceId),
+      );
+      expect(newerDispute.body.outcome).toBe("disputed");
+      await setClaimSentOnDay(tx, olderDispute.secondClaimId, 1);
+      await setClaimSentOnDay(tx, newerDispute.body.claimId, 2);
+      const staff = await seedStaff(tx);
+
+      const page = await listClaimQueueSection(staff.id, "disputed", 1, tx, 100);
+
+      const planted = [olderDispute.secondClaimId, newerDispute.body.claimId];
+      expect(idsAmong(page.claims, planted)).toEqual(planted);
+    });
+  });
+
   it("holds one claim of that status on a page of 1, the next claim on page 2, and counts the whole list", async () => {
     await inRollback(async (tx) => {
       const waitingOne = await fileWaitingMove(

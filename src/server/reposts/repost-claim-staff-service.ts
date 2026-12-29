@@ -104,6 +104,8 @@ const STAFF_CHECK_LINES = {
     "Pastikan sendiri lewat pencarian bahwa akun sumber milik penyelenggara, lalu buka bio akun itu.",
   contactThroughOwnChannel:
     "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing atau di dokumen klaim.",
+  websiteFromReader:
+    "Situs penyelenggara diisi pembaca Instagram dari postingan. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
 } as const;
 
 type ClaimRow = typeof repostClaims.$inferSelect;
@@ -156,7 +158,8 @@ export type ClaimQueueItem = {
   manualRepostMark: string | null;
   // When one of the source facts of the repost last changed after its first publish, or null.
   sourceChangedAfterPublishAt: Date | null;
-  // What staff confirm for this method. Null for organization_email, which shows the matched domain.
+  // What staff confirm for this method. Null for organization_email on a repost the reader did not
+  // make, which shows the matched domain.
   staffCheck: string | null;
   // Only for a disputed claim: the claim that was approved first.
   approvedClaim: {
@@ -743,6 +746,7 @@ type OpenClaimRow = {
   competitionSlug: string;
   workspaceSlug: string;
   channel: RepostChannel;
+  repostOrigin: RepostRow["repostOrigin"];
   sourcePlatform: RepostRow["sourcePlatform"];
   sourceAccount: string | null;
   originalPostUrl: string | null;
@@ -768,6 +772,7 @@ const selectOpenClaims = (tx: TransactionClient): Promise<OpenClaimRow[]> =>
       competitionSlug: competitions.slug,
       workspaceSlug: institutions.slug,
       channel: competitions.channel,
+      repostOrigin: competitions.repostOrigin,
       sourcePlatform: competitions.sourcePlatform,
       sourceAccount: competitions.sourceAccount,
       originalPostUrl: competitions.originalPostUrl,
@@ -846,9 +851,14 @@ const readSourceChangeTimesAfterPublish = async (
   return new Map(rows.map((row) => [row.competitionId, row.changedAt]));
 };
 
-const staffCheckLineOf = (method: ClaimMethod): string | null => {
+const staffCheckLineOf = (
+  method: ClaimMethod,
+  repostOrigin: RepostRow["repostOrigin"],
+): string | null => {
   if (method === "instagram_bio") return STAFF_CHECK_LINES.instagramBio;
-  if (method === "organization_email") return null;
+  if (method === "organization_email") {
+    return repostOrigin === "instagram_worker" ? STAFF_CHECK_LINES.websiteFromReader : null;
+  }
   return STAFF_CHECK_LINES.contactThroughOwnChannel;
 };
 
@@ -886,7 +896,7 @@ const toClaimQueueItem = async (
     },
     manualRepostMark: row.channel === "manual_repost" ? MANUAL_REPOST_MARK : null,
     sourceChangedAfterPublishAt: sourceChangeTimes.get(row.competitionId) ?? null,
-    staffCheck: staffCheckLineOf(row.method),
+    staffCheck: staffCheckLineOf(row.method, row.repostOrigin),
     approvedClaim: isDisputed ? (approvedClaims.get(row.competitionId) ?? null) : null,
     overturnContent: isDisputed ? await loadRepostContent(tx, row.competitionId) : null,
   };
@@ -897,9 +907,18 @@ export type ClaimQueueSection = "pending" | "disputed";
 export const isClaimQueueSection = (value: unknown): value is ClaimQueueSection =>
   value === "pending" || value === "disputed";
 
+// A claim by organisation email is stored only when the email matched the website of the repost.
+// Each group keeps the order it came in.
+const withMatchedEmailClaimsFirst = (rows: readonly OpenClaimRow[]): OpenClaimRow[] => {
+  const matched = rows.filter((row) => row.method === "organization_email");
+  const others = rows.filter((row) => row.method !== "organization_email");
+  return [...matched, ...others];
+};
+
 /**
- * One page of the claims of one status, oldest first, and how many claims have that status. The
- * reads per claim run only for the page.
+ * One page of the claims of one status and how many claims have that status. The pending claims
+ * with a matching organisation email stand first, and each group is oldest first. The disputed
+ * claims are oldest first. The reads per claim run only for the page.
  */
 export const listClaimQueueSection = (
   actorUserId: string,
@@ -911,7 +930,9 @@ export const listClaimQueueSection = (
   db.transaction(async (tx) => {
     await resolvePlatformOpsActor(tx, actorUserId);
     const rowsOfStatus = (await selectOpenClaims(tx)).filter((row) => row.status === section);
-    const { entries: rows, total } = sliceToQueuePage(rowsOfStatus, page, pageSize);
+    const orderedRows =
+      section === "pending" ? withMatchedEmailClaimsFirst(rowsOfStatus) : rowsOfStatus;
+    const { entries: rows, total } = sliceToQueuePage(orderedRows, page, pageSize);
     const approvedClaims = await readApprovedClaimsByCompetition(
       tx,
       rows.filter((row) => row.status === "disputed").map((row) => row.competitionId),
