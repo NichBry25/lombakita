@@ -74,6 +74,7 @@ import {
 } from "@/components/institution/paid-publish-consent";
 import {
   COMPETITION_STEP_COUNT,
+  CONTACT_SECTION_ID,
   getCompetitionResumeStep,
   getCompetitionStepHref,
   getCompetitionStepsWithMissingFields,
@@ -537,8 +538,6 @@ type SectionStep = (typeof SECTION_STEPS)[number];
 type SummaryRow = { term: string; value: string; isLongText?: boolean };
 
 const CONTACT_MISSING_BLOCKER = "competition_organizer_contact_missing";
-const CONTACT_SECTION_ID = "kontak-peserta";
-
 const contactSummaryOf = (contact: CompetitionContactView): string =>
   `${contact.name} (${contact.roleLabel}) ${formatContactPhone(contact.phone)}`;
 

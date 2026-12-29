@@ -533,11 +533,30 @@ describeDb("the participant list", () => {
 
       const first = await participantsOf(person, world.competition.id);
       const second = await participantsOf(person, world.competition.id, { page: 2 });
+      const past = await participantsOf(person, world.competition.id, { page: 9 });
 
       expect(entriesOf(first)).toHaveLength(20);
       expect(entriesOf(second)).toHaveLength(1);
       expect(new Set([...namesOf(first), ...namesOf(second)]).size).toBe(21);
       expect(second.structuredContent.total).toBe(21);
+      // The documents are read for the registrations of the page, and for no others.
+      const documentReads = vi.mocked(listDocumentRequestsForCompetition).mock.calls;
+      expect(documentReads.map((args) => args[3]!.registrationIds!.length)).toEqual([20, 1, 0]);
+      expect(entriesOf(past)).toEqual([]);
+      const listedLines = vi
+        .mocked(logger.info)
+        .mock.calls.filter(([message]) => message === "mcp.participants_listed");
+      const [grant] = await tx
+        .select({ id: schema.connectedAppGrants.id })
+        .from(schema.connectedAppGrants)
+        .where(eq(schema.connectedAppGrants.userId, world.ownerId));
+      expect(listedLines.map(([, meta]) => meta)).toEqual(
+        [20, 1, 0].map((entryCount) => ({
+          grantId: grant!.id,
+          competitionId: world.competition.id,
+          entryCount,
+        })),
+      );
     });
   });
 
@@ -998,6 +1017,8 @@ describeDb("who may read the participants", () => {
 
       expect(suspended.status).toBe(200);
       expectNoParticipantRead();
+      const messages = vi.mocked(logger.info).mock.calls.map(([message]) => message);
+      expect(messages).not.toContain("mcp.participants_listed");
       expect(errorOf(answer)).toEqual({
         code: "institution_suspended",
         message: "Lombakita has suspended this institution.",

@@ -6,6 +6,9 @@ import {
 
 export type CompetitionStep = 1 | 2 | 3 | 4 | 5;
 
+// The id of the section of step 1 that holds the contact persons, as a link to it names it.
+export const CONTACT_SECTION_ID = "kontak-peserta";
+
 export const COMPETITION_STEP_COUNT = 5;
 
 const STEP_BY_MISSING_FIELD: Record<RequiredPublishField, CompetitionStep> = {

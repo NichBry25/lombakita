@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/mcp/my-competition-answer");
 
 import {
+  CONTACT_SECTION_ID,
   getCompetitionPageHref,
   getCompetitionStepHref,
   type CompetitionStep,
@@ -38,9 +39,6 @@ export const PUBLISH_NOTES = {
   turned_down:
     "Lombakita staff turned this draft down. The person corrects it and sends it again on the page.",
 } as const;
-
-// The section of step 1 that holds the contact persons.
-const CONTACT_SECTION_ID = "kontak-peserta";
 
 export const toManagedListItem = (competition: ManagedCompetitionRow) => {
   const { institutionSlug, slug } = competition;

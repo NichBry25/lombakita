@@ -1,5 +1,4 @@
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
-import { MEMBER_ROLES } from "@/server/competitions/competition-access";
 import { type Database, getDb } from "@/server/db/client";
 import {
   competitions,
@@ -7,6 +6,7 @@ import {
   institutionMemberships,
   institutions,
 } from "@/server/db/schema";
+import { managingMembershipsOf } from "@/server/institution-workspace/managed-institution-check";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/managed-competition-list");
@@ -42,13 +42,7 @@ export const listManagedCompetitions = async (
   const managedInstitutionIds = db
     .select({ id: institutionMemberships.institutionId })
     .from(institutionMemberships)
-    .where(
-      and(
-        eq(institutionMemberships.userId, userId),
-        eq(institutionMemberships.status, "active"),
-        inArray(institutionMemberships.membershipRole, [...MEMBER_ROLES]),
-      ),
-    );
+    .where(managingMembershipsOf(userId));
   const where = and(
     inArray(competitions.institutionId, managedInstitutionIds),
     eq(competitions.channel, "hosted"),

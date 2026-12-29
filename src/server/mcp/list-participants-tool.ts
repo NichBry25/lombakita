@@ -5,6 +5,7 @@ assertServerOnly("server/mcp/list-participants-tool");
 import { z } from "zod";
 import { getCompetitionPageHref } from "@/components/institution/competition-steps";
 import { absoluteSiteUrl } from "@/config/site-url";
+import { logger } from "@/lib/logger";
 import type { RegistrationDocumentDisplayStatus } from "@/lib/registration-documents/request-status";
 import type { CompetitionRow } from "@/server/competitions/competition-access";
 import {
@@ -150,6 +151,12 @@ export const listParticipantsTool: McpTool<ListInput> = {
       filters,
     );
     const entries = list.entries.map((entry) => toEntryAnswer(entry, participantsUrl));
+    // The record of a call does not say which competition was read.
+    logger.info("mcp.participants_listed", {
+      grantId: person!.grantId,
+      competitionId: competition.id,
+      entryCount: entries.length,
+    });
     return { answer: { entries, page, total: list.total, counts: list.counts } };
   },
 };

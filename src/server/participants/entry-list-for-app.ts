@@ -135,14 +135,14 @@ export const listEntriesForApp = async (
     { status, categoryId, page, limit: PARTICIPANTS_PAGE_SIZE, leaveOutReplaced: true },
     db,
   );
+  const registrationIds = participants.map((participant) => participant.registrationId);
   const requests = await listDocumentRequestsForCompetition(
     institutionId,
     actorUserId,
     competitionId,
-    { categoryId },
+    { registrationIds },
     db,
   );
-  const registrationIds = participants.map((participant) => participant.registrationId);
   const missingIds = await readRegistrationIdsMissingDocuments(registrationIds, db);
   const { total, counts } = await readEntryCounts(competitionId, filters, db);
 
