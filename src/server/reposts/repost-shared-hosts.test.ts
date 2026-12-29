@@ -10,6 +10,11 @@ describe("isSharedHost", () => {
     expect(isSharedHost("BIT.LY.")).toBe(true);
   });
 
+  it("a Twibbon address is shared", () => {
+    expect(isSharedHost("twibbo.nz")).toBe(true);
+    expect(isSharedHost("twb.nz")).toBe(true);
+  });
+
   it("is true for a longer host that ends with a listed one at a dot", () => {
     expect(isSharedHost("himadkv.blogspot.com")).toBe(true);
   });

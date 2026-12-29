@@ -274,6 +274,14 @@ describe("the form's parse over a proposal", () => {
     expect(proposal.organizerWebsiteUrl).toBeUndefined();
   });
 
+  it("an answer that is no web address is not proposed as the website", () => {
+    for (const website of ["TBA", "-", "@himadkv"]) {
+      const proposal = buildProposal(answer({ organizer_website: website }), TODAY);
+
+      expect.soft(proposal.organizerWebsiteUrl, website).toBeUndefined();
+    }
+  });
+
   it("leaves out the field of a cabang the parse refuses and keeps the cabang", () => {
     const proposal = buildProposal(
       answer({}, [

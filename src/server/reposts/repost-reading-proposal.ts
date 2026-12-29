@@ -14,6 +14,7 @@ import {
   withoutLinksAndPhoneNumbers,
 } from "@/lib/reposts/repost-prize-text";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { registrableDomainOf } from "@/server/host-trust/email-domain";
 import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
   readCategories,
@@ -375,9 +376,16 @@ const keepAcceptedLombaFields = (body: JsonObject): RepostInput => {
   return accepted;
 };
 
+/** False for an accepted link whose host is no domain somebody can register, as in "https://TBA". */
+export const hasRegistrableDomain = (address: string): boolean => {
+  const { hostname } = new URL(address);
+  return registrableDomainOf(hostname) !== null;
+};
+
 // A shared host does not tell whose the address is, and a person's link names a person, so neither
 // is proposed as the organiser's website. Takes an address the link parse accepted.
 const isProposableWebsite = (address: string): boolean => {
+  if (!hasRegistrableDomain(address)) return false;
   const { hostname } = new URL(address);
   return !isSharedHost(hostname) && !isPersonLink(address);
 };

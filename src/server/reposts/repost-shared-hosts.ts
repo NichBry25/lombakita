@@ -73,6 +73,11 @@ const SHARED_HOSTS = [
   "discord.gg",
   "discord.com",
   "line.me",
+  "twibbo.nz",
+  "twb.nz",
+  "bwb.nz",
+  "twibbonize.com",
+  "its.id",
 ];
 
 /** True for a host that many bodies share, by itself or as the end of a longer host at a dot. */

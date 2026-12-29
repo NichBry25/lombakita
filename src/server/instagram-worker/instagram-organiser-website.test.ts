@@ -83,6 +83,25 @@ describe("organiserWebsiteOf", () => {
     for (const link of links) expect(organiserWebsiteOf({}, link)).toEqual(NOTHING);
   });
 
+  it("a bare name that ends like an account name is no website", () => {
+    const captions = ["Follow quartal.id", "Instagram: efortion.ibm", "Klik: osirisofficial.id"];
+
+    for (const caption of captions) {
+      expect.soft(organiserWebsiteOf({}, caption), caption).toEqual(NOTHING);
+    }
+  });
+
+  it("a bare address with a common ending is a website", () => {
+    expect(websiteOfCaption("ou-festival.com")).toBe("https://ou-festival.com");
+    expect(websiteOfCaption("pgsd.hamzanwadi.ac.id")).toBe("https://pgsd.hamzanwadi.ac.id");
+  });
+
+  it("an address with a scheme, www or a path is a website whatever its ending", () => {
+    expect(websiteOfCaption("https://semarak.id")).toBe("https://semarak.id");
+    expect(websiteOfCaption("www.thiga.id")).toBe("https://thiga.id");
+    expect(websiteOfCaption("prismacendekia.id/opn")).toBe("https://prismacendekia.id");
+  });
+
   it("gives nothing for a post that prints no site", () => {
     expect(organiserWebsiteOf({}, "Lomba untuk S.Kom dan M.Si")).toEqual(NOTHING);
   });

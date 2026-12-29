@@ -6,7 +6,7 @@ import { registrableDomainOf } from "@/server/host-trust/email-domain";
 import { isPromoLink, isPromoName } from "@/server/instagram-worker/instagram-promo-accounts";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
-import { printedLinksOf } from "@/server/reposts/repost-printed-links";
+import { endingOfNameAlone, printedLinksOf } from "@/server/reposts/repost-printed-links";
 import { withWebScheme } from "@/server/reposts/repost-reading-proposal";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
@@ -32,13 +32,33 @@ const isPromoSite = (link: string): boolean => {
   return host !== null && host.split(".").some(isPromoName);
 };
 
+// Account names on Instagram often end like a domain, as in "quartal.id".
+const SITE_ENDINGS_OF_A_NAME_ALONE = new Set([
+  "com",
+  "org",
+  "net",
+  "ac.id",
+  "sch.id",
+  "or.id",
+  "co.id",
+  "go.id",
+  "web.id",
+  "my.id",
+]);
+
+const mayBeAccountName = (printedLink: string): boolean => {
+  const ending = endingOfNameAlone(printedLink);
+  return ending !== null && !SITE_ENDINGS_OF_A_NAME_ALONE.has(ending);
+};
+
 const linksOfPost = (input: RepostInput, caption: string): string[] => {
+  const captionLinks = printedLinksOf(caption).filter((link) => !mayBeAccountName(link));
   const cabang = input.categories ?? [];
   const registrationLinks = cabang.map((category) => category.registrationUrl);
   const cabangGuidebookLinks = cabang.map((category) => category.guidebookUrl);
   const listedGuidebookLinks = (input.guidebooks ?? []).map((guidebook) => guidebook.url);
   const links = [
-    ...printedLinksOf(caption),
+    ...captionLinks,
     ...registrationLinks,
     ...cabangGuidebookLinks,
     ...listedGuidebookLinks,

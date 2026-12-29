@@ -26,16 +26,30 @@ const hasAddressCase = (host: string, publicSuffix: string): boolean => {
   return writtenEnding === writtenEnding.toLowerCase() || host === host.toUpperCase();
 };
 
+const hostAndPathOf = (address: string): { host: string; hasPath: boolean } => {
+  const [host = ""] = address.split(/[/?#]/);
+  return { host, hasPath: PATH_WITH_A_PART.test(address.slice(host.length)) };
+};
+
 // An address written without http, https or www.
 const isBareAddress = (address: string): boolean => {
-  const [host = ""] = address.split(/[/?#]/);
+  const { host, hasPath } = hostAndPathOf(address);
   const { isIcann, publicSuffix, domainWithoutSuffix } = parse(host);
   if (isIcann !== true || publicSuffix === null) return false;
   if (!hasAddressCase(host, publicSuffix)) return false;
 
-  const hasPath = PATH_WITH_A_PART.test(address.slice(host.length));
   const nameLength = domainWithoutSuffix?.length ?? 0;
   return hasPath || nameLength >= MIN_NAME_LENGTH_WITHOUT_A_PATH;
+};
+
+/**
+ * The public ending of an address printed as a name alone, without http, https, www or a path.
+ * Null for any other address.
+ */
+export const endingOfNameAlone = (address: string): string | null => {
+  if (STARTS_AS_AN_ADDRESS.test(address)) return null;
+  const { host, hasPath } = hostAndPathOf(address);
+  return hasPath ? null : parse(host).publicSuffix;
 };
 
 /** Each web address a text prints, in order, with where it starts. */

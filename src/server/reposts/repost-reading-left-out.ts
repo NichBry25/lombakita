@@ -20,10 +20,12 @@ import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { guidebookIdentityOf } from "@/server/reposts/repost-guidebook-list";
+import { isPersonLink } from "@/server/reposts/repost-person-link";
 import {
   buildProposal,
   completeDate,
   cutPrizeText,
+  hasRegistrableDomain,
   objectsOf,
   positiveIntegerOf,
   printedYearOf,
@@ -37,6 +39,7 @@ import {
   type ProposedCabang,
 } from "@/server/reposts/repost-reading-proposal";
 import { cutInstructionsOf } from "@/server/reposts/repost-registration-way";
+import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 import { START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 export type LeftOutKind =
@@ -405,12 +408,20 @@ const lombaEntriesOf = (answer: JsonObject, proposal: RepostInput): LeftOutEntry
     return [{ kind: "refused_lomba_field", text, cabangPosition: null }];
   });
 
-// Only a website the save refuses is told here. One the proposal leaves out for its host or as a
-// person's link is no refusal.
+// A shared host and a person's link are addresses, also where they have no registrable domain.
+const isNoWebAddress = (link: string): boolean => {
+  if (hasRegistrableDomain(link)) return false;
+  const { hostname } = new URL(link);
+  return !isSharedHost(hostname) && !isPersonLink(link);
+};
+
+// Only a website the save refuses and an answer that is no web address are told here. One the
+// proposal leaves out for its shared host or as a person's link is no refusal.
 const refusedWebsiteEntriesOf = (answer: JsonObject): LeftOutEntry[] => {
   const value = textOf(answer.organizer_website);
   if (value === "" || isPromoName(value)) return [];
-  if (acceptedLinkOf(withWebScheme(value)) !== null) return [];
+  const link = acceptedLinkOf(withWebScheme(value));
+  if (link !== null && !isNoWebAddress(link)) return [];
   const text = labelled(REPOST_FIELD_LABELS.organizerWebsiteUrl, value);
   return [{ kind: "refused_lomba_field", text, cabangPosition: null }];
 };

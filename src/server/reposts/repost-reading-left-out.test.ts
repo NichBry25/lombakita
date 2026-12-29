@@ -253,6 +253,12 @@ it("a website the save refuses is named, and one that is only not proposed is no
   expect(textsOfKind(notProposed, "refused_lomba_field")).toEqual([]);
 });
 
+it("a website that is no web address is told", () => {
+  const leftOut = leftOutOf([cabang()], { organizer_website: "TBA" });
+
+  expect(textsOfKind(leftOut, "refused_lomba_field")).toEqual(["Situs penyelenggara: TBA"]);
+});
+
 it("a refused name, a lost contact and a refused guidebook are named", () => {
   const organiser = "H".repeat(201);
   const contacts = [

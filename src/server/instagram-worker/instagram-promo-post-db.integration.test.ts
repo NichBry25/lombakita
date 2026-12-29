@@ -3824,6 +3824,21 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("an account name in the caption is never the website of a draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const caption = "Follow quartal.id dan alphastory.id";
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(row).notes).not.toContainEqual(
+        expect.stringContaining("Ada lebih dari satu situs"),
+      );
+    });
+  });
+
   it("a claim on a draft the reader filled waits for staff", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
