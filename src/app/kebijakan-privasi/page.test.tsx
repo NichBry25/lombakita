@@ -300,9 +300,10 @@ describe("PrivacyPage", () => {
           "bagikan beserta poster dan buku panduannya, laporan yang Anda kirim, dan catatan " +
           "audit keamanan. Catatan keuangan, termasuk bukti transfer, tetap disimpan apa adanya " +
           "sebagai catatan pembayaran. Catatan pembayaran memuat nama bank, nomor rekening, nama " +
-          "pemilik rekening, dan catatan pembayaran dari institusi penerima, seperti yang " +
-          "ditampilkan kepada peserta. Gambar QRIS bank yang dirujuknya disimpan hanya jika nama " +
-          "bank, nomor rekening, dan nama pemilik rekening itu tidak lengkap.</p>",
+          "pemilik rekening, dan catatan untuk peserta dari institusi penerima, seperti yang " +
+          "ditampilkan saat pembayaran dibuat. Jika institusi penerima hanya dikelola akun Anda, " +
+          "gambar QRIS banknya dihapus, kecuali jika ada catatan pembayaran yang merujuknya tanpa " +
+          "nama bank, nomor rekening, dan nama pemilik rekening yang lengkap.</p>",
       );
     });
 

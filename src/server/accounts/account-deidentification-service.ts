@@ -148,7 +148,9 @@ assertServerOnly("server/accounts/account-deidentification-service");
 // commit, and a document file attached between the rehearsal and the commit, whose row the commit
 // removes while its object stays because the files stage deletes the keys the rehearsal read. The
 // second is why the prefix list comes from the rehearsal's read rather than the pre-read's — the
-// narrower gap, not a closed one.
+// narrower gap, not a closed one. The commit can also refuse after the files stage, for example
+// because a registration with an open payment was made in between. The account and its institution
+// then stay while the files are already gone, the QRIS image included.
 //
 // THE FIRST IS BOUNDED BY THE URL'S OWN EXPIRY, and nothing here shortens it. A presigned PUT is
 // valid until the moment it was signed to expire, so a URL minted a second before this action ran
@@ -931,7 +933,9 @@ const deleteTargetObjects = async (
  * `finance_payment_instruction_snapshots` records the payment instructions a payer was given, and it
  * outlives the account. Where a snapshot lacks the bank name, the account number or the account
  * holder name, the QRIS image can be the only record of where the money was to go, so it has to
- * outlive the account too. One such snapshot is enough to keep a key.
+ * outlive the account too. One such snapshot is enough to keep a key. An account number without a
+ * digit counts as lacking, because an organizer can type a dash or a hint such as "lihat QRIS" into
+ * that field.
  *
  * Read from the writing transaction's handle, like every other fact the storage stage runs on. The
  * one residue is a snapshot written between this read and the delete, whose key can then be removed
@@ -949,6 +953,7 @@ const findQrisKeysOfSnapshotsWithoutCompleteBankAccount = async (
         or(
           isNull(financePaymentInstructionSnapshots.bankName),
           isNull(financePaymentInstructionSnapshots.accountNumber),
+          sql`${financePaymentInstructionSnapshots.accountNumber} !~ '[0-9]'`,
           isNull(financePaymentInstructionSnapshots.accountHolderName),
         ),
       ),

@@ -3782,6 +3782,20 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
       });
     });
 
+    it("keeps the QRIS object when the account number holds no digit", async () => {
+      await inRollback(async (tx) => {
+        const f = await buildFixture(tx);
+        await plantSnapshottedPayments(tx, f, [
+          { qrisR2Key: fixtureQrisKey(f), ...COMPLETE_BANK_ACCOUNT, accountNumber: "lihat QRIS" },
+        ]);
+        const objectsBefore = [...r2.objects];
+
+        await deleteFixtureTarget(tx, f);
+
+        expectQrisObjectKept(f, objectsBefore);
+      });
+    });
+
     it("keeps the QRIS object when one of two snapshots holds no bank account", async () => {
       await inRollback(async (tx) => {
         const f = await buildFixture(tx);

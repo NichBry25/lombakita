@@ -354,9 +354,11 @@ export function PrivacyInEnglish() {
             the competition information you shared together with its posters and guidebooks, reports
             you sent and security audit records. Financial records, including proofs of transfer,
             are kept unchanged as payment records. A payment record holds the bank name, the account
-            number, the name of the account holder and the payment note of the receiving
-            institution, as they were shown to the participant. The bank QRIS image it refers to is
-            kept only if that bank name, account number and account holder name are not complete.
+            number, the name of the account holder and the note for participants of the receiving
+            institution, as they were shown when the payment was created. If only your account
+            manages the receiving institution, its bank QRIS image is deleted, unless a payment
+            record refers to it without a complete bank name, account number and account holder
+            name.
           </p>
           <p>
             If you are the last owner of an institution that still has other members, its ownership
