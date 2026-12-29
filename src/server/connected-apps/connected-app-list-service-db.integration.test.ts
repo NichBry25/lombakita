@@ -5,7 +5,7 @@
 // past or to change what an account is. Every test runs in a transaction that is rolled back.
 
 import { createHash, randomUUID } from "node:crypto";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNotNull } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
@@ -36,6 +36,7 @@ import {
 import {
   disconnectConnectedApp,
   listConnectedApps,
+  readConnectionEndedByReuse,
 } from "@/server/connected-apps/connected-app-list-service";
 import { checkConnectedAppGrantLive } from "@/server/connected-apps/connected-app-live-check";
 import {
@@ -289,6 +290,161 @@ describe.skipIf(skipWithoutDatabase)("the disconnect", () => {
 
       const access = await findConnectedAppToken(rotated.tokens.accessToken, "access");
       expect(await checkConnectedAppGrantLive(access!.grant)).toBe("not_live");
+    });
+  });
+});
+
+const MINUTE_MS = 60 * 1000;
+
+const codeExchange = async (code: string) => {
+  const found = await findConnectedAppCode(code);
+  return exchangeConnectedAppCode(found!, {
+    clientId: CLIENT.clientId,
+    redirectUri: CLIENT.redirectUri,
+    codeVerifier: VERIFIER,
+  });
+};
+
+const refreshWith = async (refreshToken: string) => {
+  const found = await findConnectedAppToken(refreshToken, "refresh");
+  return refreshConnectedAppTokens(found!, { clientId: CLIENT.clientId });
+};
+
+// One connection that ended because its code came back.
+const connectEndedByReuse = async (userId: string): Promise<string> => {
+  const code = await allowFor(userId);
+  const found = await findConnectedAppCode(code);
+  await codeExchange(code);
+  await codeExchange(code);
+  return found!.grant.id;
+};
+
+const grantWithId = async (tx: Database, grantId: string) => {
+  const [grant] = await tx
+    .select()
+    .from(schema.connectedAppGrants)
+    .where(eq(schema.connectedAppGrants.id, grantId));
+  return grant!;
+};
+
+const read = (userId: string) => readConnectionEndedByReuse(userId, CLIENT.clientId);
+
+describe.skipIf(skipWithoutDatabase)("a connection that ended by reuse", () => {
+  it("gives the time for a refresh token that came back", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "reuse_refresh", "candidate");
+      const { grantId, refreshToken } = await connect(userId);
+      await refreshWith(refreshToken);
+      await tx
+        .update(schema.connectedAppTokens)
+        .set({ consumedAt: ago(61 * 1000) })
+        .where(
+          and(
+            eq(schema.connectedAppTokens.grantId, grantId),
+            isNotNull(schema.connectedAppTokens.consumedAt),
+          ),
+        );
+      expect((await refreshWith(refreshToken)).status).toBe("refused");
+
+      const grant = await grantWithId(tx, grantId);
+      expect(grant.endedReason).toBe("token_reused");
+      expect(await read(userId)).toEqual(grant.endedAt);
+    });
+  });
+
+  it("gives the time for a code that came back", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "reuse_code", "candidate");
+      const grantId = await connectEndedByReuse(userId);
+
+      const grant = await grantWithId(tx, grantId);
+      expect(grant.endedReason).toBe("code_reused");
+      expect(await read(userId)).toEqual(grant.endedAt);
+    });
+  });
+
+  it("gives nothing after a disconnect by hand", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "reuse_hand", "candidate");
+      await connect(userId);
+      await disconnectConnectedApp(userId, CLIENT.clientId);
+
+      expect(await read(userId)).toBeNull();
+    });
+  });
+
+  it.each([
+    ["exchanged", async (userId: string) => (await connect(userId)).grantId],
+    [
+      "only allowed",
+      async (userId: string) => {
+        const found = await findConnectedAppCode(await allowFor(userId));
+        return found!.grant.id;
+      },
+    ],
+  ])("gives nothing when a newer connection exists: %s", async (_case, connectNewer) => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "reuse_newer", "candidate");
+      const endedId = await connectEndedByReuse(userId);
+      await changeGrant(tx, endedId, { createdAt: ago(2 * DAY_MS) });
+      const newerId = await connectNewer(userId);
+      await changeGrant(tx, newerId, { createdAt: ago(DAY_MS) });
+
+      expect(await read(userId)).toBeNull();
+    });
+  });
+
+  it("gives the time when an older connection is still open", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "reuse_older", "candidate");
+      const older = await connect(userId);
+      await changeGrant(tx, older.grantId, { createdAt: ago(2 * DAY_MS) });
+      const endedId = await connectEndedByReuse(userId);
+      await changeGrant(tx, endedId, { createdAt: ago(DAY_MS) });
+
+      const grant = await grantWithId(tx, endedId);
+      expect(await read(userId)).toEqual(grant.endedAt);
+    });
+  });
+
+  it("gives nothing when the person disconnected the older connection afterwards", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "reuse_later", "candidate");
+      const older = await connect(userId);
+      await changeGrant(tx, older.grantId, { createdAt: ago(2 * DAY_MS) });
+      const endedId = await connectEndedByReuse(userId);
+      await changeGrant(tx, endedId, { createdAt: ago(DAY_MS), endedAt: ago(MINUTE_MS) });
+
+      await disconnectConnectedApp(userId, CLIENT.clientId);
+
+      expect(await read(userId)).toBeNull();
+    });
+  });
+
+  it("gives nothing after 30 days", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "reuse_age", "candidate");
+      const grantId = await connectEndedByReuse(userId);
+
+      await changeGrant(tx, grantId, { endedAt: ago(30 * DAY_MS) });
+      expect(await read(userId)).toBeNull();
+
+      const endedAt = ago(30 * DAY_MS - MINUTE_MS);
+      await changeGrant(tx, grantId, { endedAt });
+      expect(await read(userId)).toEqual(endedAt);
+    });
+  });
+
+  it("gives nothing for another account and for another app", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "reuse_mine", "candidate");
+      const otherId = await seedUser(tx, "reuse_theirs", "candidate");
+      await connectEndedByReuse(userId);
+
+      expect(await read(userId)).not.toBeNull();
+      expect(await read(otherId)).toBeNull();
+      const otherClientId = `https://other.example/${randomUUID()}`;
+      expect(await readConnectionEndedByReuse(userId, otherClientId)).toBeNull();
     });
   });
 });

@@ -13,9 +13,13 @@ import type {
   OpenSearchItem,
 } from "@/server/open-api/open-competitions";
 
+type TextOfField = (field: string) => string;
+
+const plainTextOf: TextOfField = (field) => `tulisan-${field}`;
+
 // Collects a distinct text for every field that another person wrote.
-const writtenBy = (texts: string[]) => (field: string) => {
-  const text = `tulisan-${field}`;
+const writtenBy = (texts: string[], textOf: TextOfField) => (field: string) => {
+  const text = textOf(field);
   texts.push(text);
   return text;
 };
@@ -49,8 +53,8 @@ const cabangFields = {
   topics: ["essay" as const],
 };
 
-const searchItem = (texts: string[]): OpenSearchItem => {
-  const written = writtenBy(texts);
+const searchItem = (texts: string[], textOf = plainTextOf): OpenSearchItem => {
+  const written = writtenBy(texts, textOf);
   return {
     ...shared,
     channel: "hosted",
@@ -65,8 +69,8 @@ const searchItem = (texts: string[]): OpenSearchItem => {
   };
 };
 
-const repostCompetition = (texts: string[]): OpenRepostCompetition => {
-  const written = writtenBy(texts);
+const repostCompetition = (texts: string[], textOf = plainTextOf): OpenRepostCompetition => {
+  const written = writtenBy(texts, textOf);
   return {
     ...shared,
     channel: "repost",
@@ -95,8 +99,8 @@ const repostCompetition = (texts: string[]): OpenRepostCompetition => {
   };
 };
 
-const hostedCompetition = (texts: string[]): OpenHostedCompetition => {
-  const written = writtenBy(texts);
+const hostedCompetition = (texts: string[], textOf = plainTextOf): OpenHostedCompetition => {
+  const written = writtenBy(texts, textOf);
   return {
     ...shared,
     channel: "hosted",
@@ -192,6 +196,64 @@ describe("the texts of another person in an answer", () => {
       expect([...found.marked].sort(), kind).toEqual([...texts].sort());
       for (const text of texts) expect(found.unmarked.join("\n"), kind).not.toContain(text);
     }
+  });
+});
+
+const LINK_FIELDS = new Set(["guidebookUrl", "organizer-websiteUrl", "social-url"]);
+
+const textWithNumber: TextOfField = (field) =>
+  LINK_FIELDS.has(field) ? `https://contoh.id/${field}` : `${field} 0812-3456-7890`;
+
+describe("phone numbers in a public answer", () => {
+  it("a phone number in any text of a public answer is left out", () => {
+    const searchTexts: string[] = [];
+    const repostTexts: string[] = [];
+    const hostedTexts: string[] = [];
+    const item = toSearchItemAnswer(searchItem(searchTexts, textWithNumber));
+    const repost = toRepostCompetitionAnswer(repostCompetition(repostTexts, textWithNumber));
+    const hosted = toHostedCompetitionAnswer(hostedCompetition(hostedTexts, textWithNumber));
+
+    const about = hosted.organizer.about?.listingText;
+    expect(about).toContain("[number on the page of the organizer]");
+
+    const answers: [string, unknown, string[]][] = [
+      ["search item", item, searchTexts],
+      ["repost", repost, repostTexts],
+      ["hosted", hosted, hostedTexts],
+    ];
+    for (const [kind, answer, texts] of answers) {
+      const found = walk(answer, { marked: [], unmarked: [] });
+
+      expect([...found.marked, ...found.unmarked].join("\n"), kind).not.toContain("3456-7890");
+      expect(found.marked, kind).toHaveLength(texts.length);
+      const noLinks = found.marked.filter((text) => text !== about && !text.startsWith("https://"));
+      for (const text of noLinks) {
+        expect(text, kind).toContain("[number on the page at url]");
+      }
+    }
+  });
+
+  it("a link that is a chat is left out", () => {
+    const competition = hostedCompetition([]);
+
+    const answer = toHostedCompetitionAnswer({
+      ...competition,
+      guidebookUrl: "https://wa.me/6281234567890",
+      organizer: {
+        ...competition.organizer,
+        websiteUrl: "https://api.whatsapp.com/send?phone=6281234567890",
+        socialLinks: [
+          { platform: "website", url: "https://wa.me/6281234567890" },
+          { platform: "instagram", url: "https://instagram.com/panitia" },
+        ],
+      },
+    });
+
+    expect(answer.guidebookUrl).toBeNull();
+    expect(answer.organizer.websiteUrl).toBeNull();
+    expect(answer.organizer.socialLinks).toEqual([
+      { platform: "instagram", url: { listingText: "https://instagram.com/panitia" } },
+    ]);
   });
 });
 

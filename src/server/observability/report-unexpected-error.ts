@@ -84,3 +84,30 @@ export const reportUnexpectedError = (where: string, error: unknown): void => {
     capture: (Sentry) => Sentry.captureException(error, { tags: { where } }),
   });
 };
+
+const errorWithSummaryAsText = (summary: string, details: UnexpectedErrorDetails): Error => {
+  const stackFrames = "stackFrames" in details ? details.stackFrames : "";
+  const stripped = new Error(summary);
+  stripped.stack = `Error: ${summary}\n${stackFrames}`;
+  return stripped;
+};
+
+/**
+ * As reportUnexpectedError, for a caller whose errors can quote what a person wrote. Sentry gets an
+ * error made of the summary and the "at" lines of the stack, and neither the message nor the cause
+ * of the error itself.
+ */
+export const reportUnexpectedErrorWithoutText = (
+  where: string,
+  error: unknown,
+  summary: string,
+): void => {
+  const details = describeUnexpectedError(error);
+  logger.error("route.unexpected_error", { where, ...details });
+  const stripped = errorWithSummaryAsText(summary, details);
+  captureInSentryAfterResponse({
+    logEvent: "route.unexpected_error",
+    where,
+    capture: (Sentry) => Sentry.captureException(stripped, { tags: { where } }),
+  });
+};

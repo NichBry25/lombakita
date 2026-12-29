@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { AuthPageFrame } from "@/components/auth/auth-page-frame";
-import { ButtonLink, Icon } from "@/components/ui";
+import { ButtonLink, Feedback, Icon } from "@/components/ui";
+import { LocalDate } from "@/components/ui/local-date";
 import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -17,6 +18,7 @@ import {
   readAuthorizeRequest,
   searchParamsOf,
 } from "@/server/connected-apps/connected-app-authorize-request";
+import { readConnectionEndedByReuse } from "@/server/connected-apps/connected-app-list-service";
 import { isConnectableRole } from "@/server/connected-apps/connected-app-live-check";
 import { listShowableScopes } from "@/server/connected-apps/connected-app-scope-choice";
 import { readRequestLanguage } from "@/server/language/request-language";
@@ -132,9 +134,12 @@ type ConsentScreenProps = {
   scopes: readonly ConnectedAppScope[];
   email: string;
   userId: string;
+  // When we ended the last connection of this app, or null when there is nothing to say.
+  endedByReuseAt: Date | null;
 };
 
-function ConsentScreen({ language, request, scopes, email, userId }: ConsentScreenProps) {
+function ConsentScreen(props: ConsentScreenProps) {
+  const { language, request, scopes, email, userId, endedByReuseAt } = props;
   const words = wordsIn(CONNECTED_APP_WORDS, language);
   const declineAddress = buildReturnAddress(
     request.client,
@@ -153,6 +158,14 @@ function ConsentScreen({ language, request, scopes, email, userId }: ConsentScre
             {words.consent.accessLine.afterEmail}
           </p>
         </header>
+
+        {endedByReuseAt === null ? null : (
+          <Feedback tone="warning">
+            {words.consent.endedByReuse.beforeDate}
+            <LocalDate value={endedByReuseAt} format="shortDate" />
+            {words.consent.endedByReuse.afterDate}
+          </Feedback>
+        )}
 
         {scopes.length === 0 ? (
           <NoInstitutionAnswer
@@ -201,6 +214,9 @@ export default async function AuthorizePage({ searchParams }: AuthorizePageProps
   }
 
   const scopes = await listShowableScopes(userId, request.scopes);
+  // The sentence names the Allow button, which stands only when there is a permission to give.
+  const endedByReuseAt =
+    scopes.length === 0 ? null : await readConnectionEndedByReuse(userId, request.client.clientId);
   return (
     <ConsentScreen
       language={language}
@@ -208,6 +224,7 @@ export default async function AuthorizePage({ searchParams }: AuthorizePageProps
       scopes={scopes}
       email={email ?? ""}
       userId={userId}
+      endedByReuseAt={endedByReuseAt}
     />
   );
 }
