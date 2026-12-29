@@ -245,23 +245,31 @@ const firstLineOfEachCabang = (
   return lines.filter((_, at) => targets.indexOf(targets[at]!) === at);
 };
 
-// The close a draft takes for one cabang where the sources differ on it: the poster's when it gives
-// one, else the latest any source gives. Null when no line concerns the cabang.
+// The date a draft takes from one line, as withPosterValuesAsDefault reads it, or null.
+const posterDateOf = (line: ReadingLine): string | null => {
+  const ofPoster = line.candidates.find((candidate) => candidate.source === "poster");
+  return ofPoster && isCalendarDate(ofPoster.value) ? ofPoster.value : null;
+};
+
+// The close a draft takes for one cabang where the sources differ on it: the poster's date of the
+// last line that gives one, because each line writes over the one before, else the latest any source
+// gives. Null when no line concerns the cabang.
 const disputedCloseOf = (
   titles: readonly string[],
   position: number,
   closeLines: readonly ReadingLine[],
 ): string | null => {
-  const candidates = closeLines
-    .filter((line) => {
-      const index = cabangIndexOf(titles, line.cabang);
-      return index === null || index === position;
-    })
+  const concerningLines = closeLines.filter((line) => {
+    const index = cabangIndexOf(titles, line.cabang);
+    return index === null || index === position;
+  });
+  const posterDates = concerningLines.map(posterDateOf).filter((date) => date !== null);
+  const lastPosterDate = posterDates.at(-1);
+  if (lastPosterDate !== undefined) return lastPosterDate;
+  const dates = concerningLines
     .flatMap((line) => line.candidates)
-    .filter((candidate) => isCalendarDate(candidate.value));
-  const ofPoster = candidates.filter((candidate) => candidate.source === "poster");
-  const preferred = ofPoster.length > 0 ? ofPoster : candidates;
-  const dates = preferred.map((candidate) => candidate.value);
+    .map((candidate) => candidate.value)
+    .filter(isCalendarDate);
   return dates.sort().at(-1) ?? null;
 };
 

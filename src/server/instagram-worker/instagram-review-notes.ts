@@ -26,6 +26,7 @@ export const removedLinkCabangNote = (name: string): string =>
 export const QR_LINK_NOTE = "Tautan dari kode QR, periksa dulu.";
 export const QR_UNREAD_NOTE = "Kode QR di postingan tidak terbaca. Periksa postingannya.";
 export const NUMBER_LINK_NOTE = "Tautan WhatsApp dibuat dari nomor di postingan, periksa dulu.";
+export const PROMO_NAME_IN_LINK_NOTE = "Tautan memuat nama akun promosi. Periksa dulu.";
 export const NO_REGISTRATION_WAY_NOTE =
   "Tidak ada cara mendaftar yang ditemukan. Periksa postingannya.";
 export const SEVERAL_REGISTRATION_WAYS_NOTE =

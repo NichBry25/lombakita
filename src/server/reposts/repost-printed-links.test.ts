@@ -16,6 +16,15 @@ describe("printedLinksOf", () => {
     ]);
   });
 
+  it("reads an address with a long run of marks inside it in under 100 ms", () => {
+    const text = `https://a.id/${".".repeat(8_800)}x`;
+    const startedAt = performance.now();
+
+    printedLinksOf(text);
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
+  });
+
   it("takes no degree, short word or number for an address", () => {
     expect(printedLinksOf("S.Kom, dll. No.1")).toEqual([]);
   });

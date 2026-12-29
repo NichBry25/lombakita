@@ -27,13 +27,25 @@ const parsedLinkOf = (link: string): URL | null => {
   }
 };
 
-/** True when the link's first path segment, or the first label of its host, is a promo account. */
+// On these hosts a path can name the account behind one of these segments, as in "t.me/s/name".
+const HOSTS_WITH_A_PATH_PREFIX = new Set(["t.me", "youtube.com", "ig.me"]);
+const ACCOUNT_PATH_PREFIXES = new Set(["s", "c", "m"]);
+
+/**
+ * True when the link's first path segment, or the first label of its host, is a promo account, and
+ * also for the second path segment behind s, c or m on t.me, youtube.com and ig.me.
+ */
 export const isPromoLink = (link: string): boolean => {
   const url = parsedLinkOf(link.trim());
   if (url === null) return false;
-  const [firstSegment = ""] = url.pathname.split("/").filter((segment) => segment !== "");
-  const [firstLabel = ""] = url.hostname.replace(/^www\./, "").split(".");
-  return isPromoName(firstSegment) || isPromoName(firstLabel);
+  const segments = url.pathname.split("/").filter((segment) => segment !== "");
+  const [firstSegment = "", secondSegment = ""] = segments;
+  const host = url.hostname.replace(/^www\./, "");
+  const [firstLabel = ""] = host.split(".");
+  if (isPromoName(firstSegment) || isPromoName(firstLabel)) return true;
+  const isBehindPrefix =
+    HOSTS_WITH_A_PATH_PREFIX.has(host) && ACCOUNT_PATH_PREFIXES.has(firstSegment);
+  return isBehindPrefix && isPromoName(secondSegment);
 };
 
 /** The host in lower case without a leading www, or null when the link is no web address. */
@@ -44,13 +56,6 @@ export const hostOfLink = (link: string): string | null => {
 };
 
 const holdsPromoHostLabel = (host: string): boolean => host.split(".").some(isPromoName);
-
-/** True for a link of a promo account, or on a host that carries the name of one in any label. */
-export const isPromoSite = (link: string): boolean => {
-  if (isPromoLink(link)) return true;
-  const host = hostOfLink(link);
-  return host !== null && holdsPromoHostLabel(host);
-};
 
 /**
  * True for a website that is the site of a promo account. The labels of its host decide, and the

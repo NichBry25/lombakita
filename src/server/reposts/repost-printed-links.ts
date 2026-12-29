@@ -14,7 +14,8 @@ const ADDRESS_PATTERN = new RegExp(
 );
 const STARTS_AS_AN_ADDRESS = /^(?:https?:\/\/|www\.)/i;
 const HAS_SCHEME = /^https?:\/\//i;
-const END_MARKS = /[.,;:!?…]+$/u;
+// The lookbehind lets a match start only where a run of marks starts, so a long run is read once.
+const END_MARKS = /(?<![.,;:!?…])[.,;:!?…]+$/u;
 const PATH_WITH_A_PART = /^\/./;
 // Without a path, a shorter name is read as part of an academic title, as in "M.Si".
 const MIN_NAME_LENGTH_WITHOUT_A_PATH = 3;

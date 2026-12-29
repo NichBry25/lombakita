@@ -1968,6 +1968,53 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("keeps a sign-up link with a promo name on a host that is not shared, with a note and no website", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const link = "https://halamanlink.id/infolomba";
+      const answer = answerOf(suffix, {
+        cabang: [cabangOf(suffix, { registration_link: link })],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(cabang?.registrationUrl).toBe(link);
+      expect(row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(row).notes).toContain("Tautan memuat nama akun promosi. Periksa dulu.");
+    });
+  });
+
+  it("fills the organiser's own site beside a promo account's link page", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const caption = "Daftar: https://lombaesai.com/daftar\nInfo lain: bento.me/infolomba";
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(row.organizerWebsiteUrl).toBe("https://lombaesai.com");
+    });
+  });
+
+  it("fills no website from a disguised address that is also the sign-up link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const address = "https://instagram.com\u2044p\u2044x.evil.com/";
+      const answer = answerOf(suffix, {
+        cabang: [cabangOf(suffix, { registration_link: address })],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const post = promoPostOf(suffix, { caption: `Daftar: ${address}` });
+      const { row } = await runToDraft(tx, post);
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+    });
+  });
+
   it("opens a draft in the year before its close when the sources differ on a date without a year", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {

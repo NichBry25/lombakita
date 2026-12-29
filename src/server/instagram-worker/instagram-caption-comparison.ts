@@ -56,6 +56,9 @@ const RANGE_END = new RegExp(
 );
 // Without a currency on either half, a smaller first number reads as a rank or a wave.
 const MIN_BARE_RANGE_START = 10;
+// A number directly behind one of these words is a class, a batch, a rank, a wave or a cohort.
+const NUMBERING_WORD_IN_FRONT =
+  /(?<![\p{L}\p{N}_])(?:kelas|batch|juara|gelombang|angkatan)[ \t\u00a0]*$/iu;
 const WHOLE_DOT_GROUPED = new RegExp(`^${DOT_GROUPED}$`);
 const WHOLE_COMMA_GROUPED = new RegExp(`^${COMMA_GROUPED}$`);
 
@@ -152,13 +155,23 @@ const rangeScaleOf = (
   return hasCurrency || isBareRange ? scale : undefined;
 };
 
+// The scale a match takes from the range it starts. A number behind a numbering word starts none.
+const scaleFromRangeEndOf = (text: string, match: RegExpMatchArray): string | undefined => {
+  const { currency, number = "" } = match.groups ?? {};
+  const at = match.index ?? 0;
+  const hasCurrency = currency !== undefined;
+  // With a currency the match starts at the currency, so no word stands directly before the number.
+  if (!hasCurrency && NUMBERING_WORD_IN_FRONT.test(text.slice(0, at))) return undefined;
+  const following = text.slice(at + match[0].length);
+  return rangeScaleOf(number, hasCurrency, following);
+};
+
 // A bare number is an amount only with its currency, its short form, dots between thousands or a
 // scale it shares with the second half of its range.
 const amountsIn = (text: string): PrintedValue[] =>
   Array.from(text.matchAll(AMOUNT)).flatMap((match) => {
     const { currency, number = "", scale: ownScale } = match.groups ?? {};
-    const following = text.slice(match.index + match[0].length);
-    const scale = ownScale ?? rangeScaleOf(number, currency !== undefined, following);
+    const scale = ownScale ?? scaleFromRangeEndOf(text, match);
     if (!currency && !scale && !WHOLE_DOT_GROUPED.test(number)) return [];
     const multiplier = SCALE_VALUES[scale?.toLowerCase() ?? ""] ?? 1;
     const rupiah = Math.round(numberOf(number) * multiplier);
@@ -206,37 +219,22 @@ const withoutPromoLines = (caption: string): string =>
     .filter((line) => !isPromoLine(line))
     .join("\n");
 
-// A word that says the name behind it is an account, or a site. Each must stand directly in front of
-// the name, on its line.
+// A word that says the name behind it is an account. It stands in front of the name on its line, with
+// nothing between them but marks and the words that go with an account.
 const ACCOUNT_WORD_IN_FRONT =
-  /(?<![\p{L}\p{N}_])(?:ig|instagram|akun|follow|ikuti)[ \t\u00a0:@]*$/iu;
-const SITE_WORD_IN_FRONT =
-  /(?<![\p{L}\p{N}_])(?:daftar|situs|website|web|link|tautan)(?:[ \t\u00a0]*:|[ \t\u00a0]+(?:di|ke)(?![\p{L}\p{N}_]))*[ \t\u00a0]*$/iu;
+  /(?<![\p{L}\p{N}_])(?:ig|instagram|akun|follow|ikuti)(?:[ \t\u00a0:@(\-/*]|(?:kami|panitia|resmi|juga)(?![\p{L}\p{N}_]))*$/iu;
 const AT_SIGN_IN_FRONT = /@[ \t]*$/;
 
-const organiserAccountOf = ({ sourceAccount }: RepostInput): string =>
-  (sourceAccount ?? "").replace(/^@/, "").toLowerCase();
-
-// True for a name alone that may be an account name, where the caption or the draft shows that it is
-// one. The organiser's own account name is also the name of a site where a site word is in front.
-const isShownAsAccount = (
-  { at, printed }: PrintedValue,
-  caption: string,
-  organiserAccount: string,
-): boolean => {
+// True for a name alone that may be an account name, where the caption shows that it is one.
+const isShownAsAccount = ({ at, printed }: PrintedValue, caption: string): boolean => {
   if (!mayBeAccountName(printed) || holdsLabelBeforeName(printed)) return false;
   const textInFront = caption.slice(0, at);
-  if (printed.toLowerCase() === organiserAccount) return !SITE_WORD_IN_FRONT.test(textInFront);
   return AT_SIGN_IN_FRONT.test(textInFront) || ACCOUNT_WORD_IN_FRONT.test(textInFront);
 };
 
-const isUnlistedLink = (
-  value: PrintedValue,
-  caption: string,
-  organiserAccount: string,
-): boolean => {
+const isUnlistedLink = (value: PrintedValue, caption: string): boolean => {
   if (!value.identity.startsWith("link:")) return false;
-  return isPromoWebsite(value.printed) || isShownAsAccount(value, caption, organiserAccount);
+  return isPromoWebsite(value.printed) || isShownAsAccount(value, caption);
 };
 
 /**
@@ -252,11 +250,10 @@ export const captionPartsNotInDraft = (
 ): string[] => {
   const draftValues = [...textsAndNumbersIn(input), ...notes];
   const seen = new Set(draftValues.flatMap(identitiesOfDraftValue));
-  const organiserAccount = organiserAccountOf(input);
   const comparedCaption = withoutPromoLines(caption);
   const inCaptionOrder = printedValuesIn(comparedCaption).sort((left, right) => left.at - right.at);
   return inCaptionOrder.flatMap((value) => {
-    const isUnlisted = isUnlistedLink(value, comparedCaption, organiserAccount);
+    const isUnlisted = isUnlistedLink(value, comparedCaption);
     if (seen.has(value.identity) || isUnlisted) return [];
     seen.add(value.identity);
     return [value.printed];

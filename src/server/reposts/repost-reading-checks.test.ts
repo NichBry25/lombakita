@@ -820,6 +820,27 @@ describe("the year of an opening date in a check line", () => {
     expect(candidates).toEqual(["2026-11-02", "2026-11-03"]);
   });
 
+  describe("takes the close of the last line that concerns a cabang, as the draft does", () => {
+    const cabang = [closing("Cabang A", 2, 1, 2027), closing("Cabang B", 30, 11, 2027)];
+    const opening =
+      "differ | registration_open | Cabang A | poster: 0000-11-02 ; caption: 0000-11-03";
+    const wholePost = "differ | registration_close | | poster: 0000-11-29 ; caption: 0000-11-30";
+    const ofCabang =
+      "differ | registration_close | Cabang A | poster: 2027-01-02 ; caption: 2027-01-05";
+
+    it("when the line of the cabang comes last", () => {
+      const candidates = openingCandidatesOf(cabang, [opening, wholePost, ofCabang]);
+
+      expect(candidates).toEqual(["2026-11-02", "2026-11-03"]);
+    });
+
+    it("when the line of the whole post comes last", () => {
+      const candidates = openingCandidatesOf(cabang, [opening, ofCabang, wholePost]);
+
+      expect(candidates).toEqual(["2027-11-02", "2027-11-03"]);
+    });
+  });
+
   it("moves nothing without a close", () => {
     const candidates = openingCandidatesOf(
       [{ ...posterCabangWithFee, registration_close: NOT_PRINTED }],

@@ -32,7 +32,7 @@ const isWrittenWithPlainHost = (link: string): boolean => {
 };
 
 const captionWebsiteLinksOf = (caption: string): string[] =>
-  printedLinksOf(caption).filter((link) => !mayBeAccountName(link) && isWrittenWithPlainHost(link));
+  printedLinksOf(caption).filter((link) => !mayBeAccountName(link));
 
 const linksOfPost = (input: RepostInput, caption: string): string[] => {
   const captionLinks = captionWebsiteLinksOf(caption);
@@ -53,7 +53,8 @@ const linksOfPost = (input: RepostInput, caption: string): string[] => {
 const candidateHostOf = (link: string): string | null => {
   const host = hostOfLink(link);
   if (host === null || isSharedHost(host) || isFreeOrThrowawayEmailDomain(host)) return null;
-  if (isPersonLink(link) || isPromoWebsite(link)) return null;
+  if (!isWrittenWithPlainHost(link) || isPersonLink(link)) return null;
+  if (isPromoLink(link) || isPromoWebsite(link)) return null;
   return host;
 };
 
@@ -80,7 +81,7 @@ const keptWebsiteOf = (website: string): OrganiserWebsite => ({
  * The organiser's website of a draft of the reader. A website the input holds stays unless it is
  * the site of a promo account, with a note when its path names one. Otherwise the caption, the
  * sign-up links and the guidebook links must name exactly one site that can be the organiser's own,
- * and a note names the sites when they name several.
+ * which no link with a promo name is, and a note names the sites when they name several.
  */
 export const organiserWebsiteOf = (input: RepostInput, caption: string): OrganiserWebsite => {
   const held = input.organizerWebsiteUrl;

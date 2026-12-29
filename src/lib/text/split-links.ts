@@ -3,8 +3,9 @@ export type TextPart =
   | { kind: "link"; text: string; href: string };
 
 const URL_CANDIDATE = /https?:\/\/[^\s<>"']+/gi;
-// Punctuation that ends a sentence more often than an address, and characters nobody sees.
-const TRAILING_MARKS = /[.,;:!?)\]\p{Cf}]+$/u;
+// Punctuation that ends a sentence more often than an address, and characters nobody sees. The
+// lookbehind lets a match start only where a run starts, so a long run is read once.
+const TRAILING_MARKS = /(?<![.,;:!?)\]\p{Cf}])[.,;:!?)\]\p{Cf}]+$/u;
 
 // The scheme, its slashes and a user part, then the host as it is written.
 const WRITTEN_HOST = /^https?:[/\\]*(?:[^/\\?#]*@)?([^/\\?#]*)/i;

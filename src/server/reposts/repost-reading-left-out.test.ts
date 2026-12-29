@@ -425,6 +425,25 @@ describe("a merged cabang names no value that means the same", () => {
   });
 });
 
+it("a merged cabang names no smallest size of 1 on Individu/Tim", () => {
+  const either = { mode: "both", team_max: 5 };
+
+  const entries = leftOutOf([cabang(either), cabang({ ...either, team_min: 1 })]);
+
+  expect(textsOfKind(entries, "merged_cabang")).toEqual(["Poster"]);
+});
+
+it("a merged cabang names the basis of a stated fee that has no amount", () => {
+  const stated = { fee_state: "stated" };
+
+  const entries = leftOutOf([
+    cabang({ ...stated, fee_basis: "per_person" }),
+    cabang({ ...stated, fee_basis: "per_team" }),
+  ]);
+
+  expect(textsOfKind(entries, "merged_cabang")).toEqual(["Poster (Biaya dihitung: per tim)"]);
+});
+
 it("team sizes above 1 of an Individu cabang are told", () => {
   const sized = leftOutOf([cabang({ mode: "individual", team_min: 3, team_max: 5 })]);
   const alone = leftOutOf([cabang({ mode: "individual", team_min: 1, team_max: 1 })]);

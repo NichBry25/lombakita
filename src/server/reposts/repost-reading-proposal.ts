@@ -8,6 +8,7 @@ import {
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
 import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
+import { holdsPlainWrittenHost } from "@/lib/text/split-links";
 import {
   holdsLinkOrPhoneNumber,
   isRefusedGuidebookName,
@@ -422,13 +423,12 @@ const isProposableWebsite = (address: string): boolean => {
   return !isPersonLink(address) && !isPromoWebsite(address);
 };
 
-const SCHEME_AND_HOST = /^([a-z][a-z0-9+.-]*:\/\/)([^/\\?#]*)/i;
-const PLAIN_HOST_AND_PORT = /^[a-z0-9.-]*(?::\d*)?$/i;
+const SCHEME_AND_HOST = /^([a-z][a-z0-9+.-]*:\/\/)[^/\\?#]*/i;
 
 // A host with other letters can look like another one, so it is stored as the URL parser writes it.
 const withPlainHost = (address: string): string => {
-  const [start = "", scheme = "", writtenHost = ""] = SCHEME_AND_HOST.exec(address) ?? [];
-  if (PLAIN_HOST_AND_PORT.test(writtenHost)) return address;
+  if (holdsPlainWrittenHost(address)) return address;
+  const [start = "", scheme = ""] = SCHEME_AND_HOST.exec(address) ?? [];
   return `${scheme}${new URL(address).host}${address.slice(start.length)}`;
 };
 

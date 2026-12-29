@@ -169,11 +169,38 @@ it.each([
   expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([]);
 });
 
-it("does not name the organiser's Instagram name", () => {
+it("names the organiser's Instagram name where nothing shows it as an account", () => {
   const input = { ...inputOf(), sourceAccount: "@quartal.id" };
 
-  expect(captionPartsNotInDraft("Info dari quartal.id", input, [])).toEqual([]);
+  expect(captionPartsNotInDraft("Info dari quartal.id", input, [])).toEqual(["quartal.id"]);
 });
+
+it.each([
+  "Link pendaftaran: lombaesai.id",
+  "Daftar sekarang di lombaesai.id",
+  "Kunjungi lombaesai.id",
+  "Daftar di:\nlombaesai.id",
+])("names the site that has the organiser's account name: %s", (caption) => {
+  const input = { ...inputOf(), sourceAccount: "@lombaesai.id" };
+
+  expect(captionPartsNotInDraft(caption, input, [])).toEqual(["lombaesai.id"]);
+});
+
+it.each([
+  "IG kami: quartal.id",
+  "Follow juga quartal.id",
+  "IG (quartal.id)",
+  "Instagram - quartal.id",
+])("reads past the words and marks behind an account word: %s", (caption) => {
+  expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual([]);
+});
+
+it.each(["Kelas 12 - 50k", "Batch 10 - 50k"])(
+  "starts no range at the number of a class or a batch: %s",
+  (caption) => {
+    expect(captionPartsNotInDraft(caption, inputOf(), [])).toEqual(["50k"]);
+  },
+);
 
 it.each([
   ["Yuk ikuti lomba esai nasional! Daftar di lombaesai.id", "lombaesai.id"],

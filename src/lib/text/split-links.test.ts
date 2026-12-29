@@ -54,6 +54,15 @@ describe("splitLinks", () => {
     expect(splitLinks(address)).toEqual([{ kind: "link", text: address, href: address }]);
   });
 
+  it("splits an address with a long run of unseen characters in under 100 ms", () => {
+    const text = `https://a.id/${"\u200b".repeat(8_800)}x`;
+    const startedAt = performance.now();
+
+    splitLinks(text);
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
+  });
+
   it("keeps markup as text", () => {
     expect(splitLinks("<b>tebal</b> <script>x</script>")).toEqual([
       { kind: "text", text: "<b>tebal</b> <script>x</script>" },

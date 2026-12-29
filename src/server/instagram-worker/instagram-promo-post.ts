@@ -46,7 +46,7 @@ import {
   organiserHandleOf,
   type PromoInstagramAccount,
 } from "@/server/instagram-worker/instagram-promo-accounts";
-import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
+import { isPromoLink, isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import {
   readQrWebAddresses,
   withQrGuidebook,
@@ -61,6 +61,7 @@ import {
   namedCabangNote,
   NO_REGISTRATION_WAY_NOTE,
   NUMBER_LINK_NOTE,
+  PROMO_NAME_IN_LINK_NOTE,
   qrAddressNote,
   QR_LINK_NOTE,
   QR_UNREAD_NOTE,
@@ -356,6 +357,19 @@ const withoutPromoDetails = (base: RepostInput): RepostInput => {
   return input;
 };
 
+// A sign-up or guidebook link that stays although it names a promo account is for staff to judge.
+const promoNamedLinkNotesOf = (input: RepostInput): string[] => {
+  const cabang = input.categories ?? [];
+  const cabangLinks = cabang.flatMap((category) =>
+    CABANG_LINK_FIELDS.map((field) => category[field]),
+  );
+  const guidebookLinks = (input.guidebooks ?? []).map((guidebook) => guidebook.url);
+  const holdsPromoNamedLink = [...cabangLinks, ...guidebookLinks].some(
+    (link) => link && isPromoLink(link) && !isPromoWebsite(link),
+  );
+  return holdsPromoNamedLink ? [PROMO_NAME_IN_LINK_NOTE] : [];
+};
+
 type InstagramSource = {
   organiserHandle: string | null;
   sourcePostLink: string | null;
@@ -624,12 +638,13 @@ const reviewNotesOf = (
   request: DraftRequest,
   caption: string,
 ): WorkerReviewNotes => {
+  const draftNotes = [...request.draftNotes, ...promoNamedLinkNotesOf(request.input)];
   const { checks, notes } = buildWorkerReviewNotes(
     request.input,
     request.checks,
     plan.leftOutImageCount,
     request.leftOutCabang,
-    withDraftNotes(request.cabangNotes.flat(), request.draftNotes),
+    withDraftNotes(request.cabangNotes.flat(), draftNotes),
   );
   const parts = captionPartsNotInDraft(caption, request.input, notes);
   if (parts.length === 0) return { checks, notes };

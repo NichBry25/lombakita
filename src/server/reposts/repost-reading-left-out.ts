@@ -256,15 +256,15 @@ const priceEntriesOf = (
   return [...badDates, { kind: "refused_field", text }];
 };
 
-// One person is the size an individual cabang has anyway.
+// One person is a size some cabang have anyway, so that a printed 1 says nothing for them.
 const teamSizeTextOf = (
   printed: unknown,
   held: number | null,
-  isIndividual: boolean,
+  isOneImplied: boolean,
 ): string | null => {
   const size = positiveIntegerOf(printed);
   if (size === null || held !== null) return null;
-  return isIndividual && size === 1 ? null : String(size);
+  return isOneImplied && size === 1 ? null : String(size);
 };
 
 const feeStateTextOf = (cabang: JsonObject, kept: RepostCabangInput): string | null => {
@@ -415,7 +415,7 @@ const comparedLinkOf = (link: string): string => repostLinkKey(withWebScheme(lin
 // What a cabang of the answer prints in the fields that do not tell two cabang apart.
 const comparedValuesOf = (
   cabang: JsonObject,
-  isIndividual: boolean,
+  mode: RepostCabangInput["mode"],
   yearReference: CalendarMonth,
 ): ComparedValue[] => {
   const labels = REPOST_CATEGORY_FIELD_LABELS;
@@ -427,10 +427,13 @@ const comparedValuesOf = (
   const place = textOf(cabang.location_type);
   const instructions = textOf(cabang.registration_instructions);
   const ways = readRegistrationWays(cabang.registration_ways).map(wayTextOf);
-  const smallestTeam = teamSizeTextOf(cabang.team_min, null, isIndividual);
+  const isIndividual = mode === "individual";
+  // Individu/Tim holds 1 as its smallest size.
+  const smallestTeam = teamSizeTextOf(cabang.team_min, null, isIndividual || mode === "both");
   const largestTeam = teamSizeTextOf(cabang.team_max, null, isIndividual);
-  const isFree = isFreeOfCharge(priceRowsOf(cabang));
-  const feeBasis = isFree ? null : (FEE_BASIS_TEXTS[textOf(cabang.fee_basis)] ?? null);
+  const priceRows = priceRowsOf(cabang);
+  const isFreeByItsRows = priceRows.length > 0 && isFreeOfCharge(priceRows);
+  const feeBasis = isFreeByItsRows ? null : (FEE_BASIS_TEXTS[textOf(cabang.fee_basis)] ?? null);
   const registrationLink = textOf(cabang.registration_link);
   const topics = textsOf(cabang.topics).map((topic) => getCompetitionTopicLabel(topic));
   const description = [textOf(cabang.description), textOf(cabang.description_rest)];
@@ -465,16 +468,16 @@ const cabangNameOf = (cabang: JsonObject, index: number): string =>
 const comparedTextOf = (compared: ComparedValue | undefined): string | null | undefined =>
   compared?.comparedAs ?? compared?.value;
 
-// Two cabang with one key have one Jenis, so isIndividual holds for both.
+// Two cabang with one key have one Jenis, so mode holds for both.
 const mergedTextOf = (
   name: string,
   merged: JsonObject,
   kept: JsonObject,
-  isIndividual: boolean,
+  mode: RepostCabangInput["mode"],
   yearReference: CalendarMonth,
 ): string => {
-  const keptValues = comparedValuesOf(kept, isIndividual, yearReference);
-  const mergedValues = comparedValuesOf(merged, isIndividual, yearReference);
+  const keptValues = comparedValuesOf(kept, mode, yearReference);
+  const mergedValues = comparedValuesOf(merged, mode, yearReference);
   const differing = mergedValues.flatMap((compared, index) => {
     const { label, value } = compared;
     if (value === null || value === "") return [];
@@ -500,8 +503,7 @@ const droppedCabangEntryOf = (
   const key = repostCabangKeyOf(alone.category);
   const cabangPosition = kept.findIndex((entry) => repostCabangKeyOf(entry.category) === key);
   const keptAnswer = kept[cabangPosition]?.answerCabang ?? {};
-  const isIndividual = alone.category.mode === "individual";
-  const text = mergedTextOf(name, cabang, keptAnswer, isIndividual, yearReference);
+  const text = mergedTextOf(name, cabang, keptAnswer, alone.category.mode, yearReference);
   return { kind: "merged_cabang", text, cabangPosition };
 };
 

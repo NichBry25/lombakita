@@ -42,8 +42,24 @@ describe("organiserWebsiteOf", () => {
     });
   });
 
-  it("reads a site whose path alone names a promo account", () => {
-    expect(websiteOfCaption("batiknawilis.com/infolomba")).toBe("https://batiknawilis.com");
+  it("reads no site from a link whose path names a promo account", () => {
+    expect(websiteOfCaption("batiknawilis.com/infolomba")).toBeNull();
+  });
+
+  it("never gives the website of a sign-up or guidebook link with a promo name", () => {
+    const link = "https://halamanlink.id/infolomba";
+    const bySignUp = { categories: [cabangWith({ registrationUrl: link })] };
+    const byGuide = { guidebooks: [{ name: "Panduan", url: link, fileId: null }] };
+
+    expect(organiserWebsiteOf(bySignUp, "")).toEqual(NOTHING);
+    expect(organiserWebsiteOf(byGuide, "")).toEqual(NOTHING);
+  });
+
+  it("takes no sign-up link whose written host holds other letters", () => {
+    const address = "https://instagram.com\u2044p\u2044x.evil.com/";
+    const input = { categories: [cabangWith({ registrationUrl: address })] };
+
+    expect(organiserWebsiteOf(input, `Daftar ${address}`)).toEqual(NOTHING);
   });
 
   it("takes no caption link whose written host holds other letters", () => {
