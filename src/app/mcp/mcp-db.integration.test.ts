@@ -455,8 +455,11 @@ describeDb("the MCP tools against the database", () => {
 
       const host = await seedHost(tx);
       const competitionId = await createHostedDraft(tx, host, undefined, null, title);
+      const registrationDates = "Pendaftaran 08/11/26 - 15/11/26";
       const place = {
-        description: withNumber(`Uraian lomba ${part}`),
+        description: withNumber(
+          `Uraian lomba ${part} ${registrationDates} Chat https://wa.link/abc123`,
+        ),
         location: "offline" as const,
         locationCity: withNumber(`Kota ${part}`),
         guidebookUrl: chatLink,
@@ -500,10 +503,15 @@ describeDb("the MCP tools against the database", () => {
         const whole = JSON.stringify(answer);
         expect(whole).not.toContain("3456-7890");
         expect(whole).not.toContain("34567890");
+        expect(whole).not.toContain("wa.link");
       }
       const phrase = "[number on the page at url]";
-      expect(read.structuredContent.description.listingText).toContain(phrase);
-      expect(search.structuredContent.results[0].description.listingText).toContain(phrase);
+      const readDescription = read.structuredContent.description.listingText;
+      const searchDescription = search.structuredContent.results[0].description.listingText;
+      for (const description of [readDescription, searchDescription]) {
+        expect(description).toContain(phrase);
+        expect(description).toContain(registrationDates);
+      }
       expect(read.structuredContent.guidebookUrl).toBeNull();
       expect(read.structuredContent.organizer.websiteUrl).toBeNull();
       expect(read.structuredContent.organizer.socialLinks).toEqual([]);
