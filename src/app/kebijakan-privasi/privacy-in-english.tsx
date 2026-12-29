@@ -223,7 +223,8 @@ export function PrivacyInEnglish() {
             verification documents of an institution belong to that institution and not to one
             account. They are kept as long as the institution exists. If an institution is managed
             by one account only and that account is deleted, these files are deleted with the data
-            of that account, except a bank QRIS image that a payment record still refers to.
+            of that account. In that case, a bank QRIS image is kept only if a payment record refers
+            to it without a complete bank name, account number and account holder name.
           </p>
           <p>
             Proofs of transfer are kept as financial records for as long as they are needed for
@@ -351,8 +352,11 @@ export function PrivacyInEnglish() {
             concern other people are kept, but without data that identifies you: competition
             registrations and results, team memberships, submissions uploaded by other team members,
             the competition information you shared together with its posters and guidebooks, reports
-            you sent and security audit records. Financial records, including proofs of transfer and
-            the bank QRIS images they still refer to, are kept unchanged as payment records.
+            you sent and security audit records. Financial records, including proofs of transfer,
+            are kept unchanged as payment records. A payment record holds the bank name, the account
+            number, the name of the account holder and the payment note of the receiving
+            institution, as they were shown to the participant. The bank QRIS image it refers to is
+            kept only if that bank name, account number and account holder name are not complete.
           </p>
           <p>
             If you are the last owner of an institution that still has other members, its ownership

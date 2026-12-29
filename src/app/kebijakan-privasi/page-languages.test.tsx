@@ -119,7 +119,7 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.9</span>");
+    expect(english).toContain("<span>Version 2.10</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
     expect(english).toContain("<span>Updated 29 December 2026</span>");
   });
@@ -150,6 +150,25 @@ describe("the privacy policy in English", () => {
     expect(sectionOf("info-lomba-pihak-lain")).toContain(
       "When a user has connected Claude to their account, Claude can read that contact, and its " +
         "content is sent to Anthropic.",
+    );
+  });
+
+  it("says when the bank QRIS image goes with the institution files of a deleted account", () => {
+    expect(english).toContain(
+      "If an institution is managed by one account only and that account is deleted, these " +
+        "files are deleted with the data of that account. In that case, a bank QRIS image is " +
+        "kept only if a payment record refers to it without a complete bank name, account " +
+        "number and account holder name.</p>",
+    );
+  });
+
+  it("says what a payment record keeps after the deletion of an account", () => {
+    expect(english).toContain(
+      "Financial records, including proofs of transfer, are kept unchanged as payment records. " +
+        "A payment record holds the bank name, the account number, the name of the account " +
+        "holder and the payment note of the receiving institution, as they were shown to the " +
+        "participant. The bank QRIS image it refers to is kept only if that bank name, account " +
+        "number and account holder name are not complete.</p>",
     );
   });
 

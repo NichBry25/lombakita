@@ -231,7 +231,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       cancelBranchDialog: {
         title: "Batalkan cabang ini?",
         body: (branchTitle) =>
-          `Minimum peserta cabang ${branchTitle} belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tetap berjalan. Tindakan ini tidak dapat dibatalkan.`,
+          `Minimum peserta cabang ${branchTitle} belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tidak terpengaruh. Jika tidak ada cabang lain yang tersisa, seluruh lomba dibatalkan. Tindakan ini tidak dapat dibatalkan.`,
       },
     },
     results: {
