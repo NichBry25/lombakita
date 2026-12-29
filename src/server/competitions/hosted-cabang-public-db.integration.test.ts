@@ -9,7 +9,7 @@
 // back, so nothing it seeds survives it.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, eq } from "drizzle-orm";
+import { TransactionRollbackError, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
@@ -523,6 +523,32 @@ describe.skipIf(skipWithoutDatabase)("the public reads of a hosted competition w
       expect(atLater).not.toContain(pair.competitionId);
       expect(free).toContain(pair.competitionId);
       expect(free).toContain(pair.oneCabangId);
+    });
+  });
+
+  it("leaves a cancelled cabang out of the fee filters and in the other filters", async () => {
+    await inRollback(async (tx) => {
+      const pair = await publishedPair(tx);
+      // Planted directly: the columns the minimum participants check writes when it cancels a cabang.
+      await tx
+        .update(competitionCategories)
+        .set({
+          minimumParticipantEntries: 1,
+          cancelledAt: sql`${competitionCategories.registrationEndAt}`,
+          cancellationReason: "insufficient_participants",
+        })
+        .where(inArray(competitionCategories.id, [pair.biologi, pair.kimia]));
+
+      const free = await listedIds(tx, pair, { feeMax: "0" });
+      const paid = await listedIds(tx, pair, { feeMin: "50000", feeMax: "50000" });
+      const olympiad = await listedIds(tx, pair, { topics: ["olympiad"] });
+      const smaSmk = await listedIds(tx, pair, { audience: "sma_smk" });
+
+      expect(free).not.toContain(pair.competitionId);
+      expect(free).toContain(pair.oneCabangId);
+      expect(paid).toContain(pair.competitionId);
+      expect(olympiad).toContain(pair.competitionId);
+      expect(smaSmk).toContain(pair.competitionId);
     });
   });
 
