@@ -7,6 +7,7 @@ import { absoluteSiteUrl } from "@/config/site-url";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import { type ListingText, toListingText } from "@/server/mcp/competition-answers";
 import { isContactLink, withoutContactsKeepingLines } from "@/server/mcp/repost-contact-check";
+import { isPersonLink } from "@/server/reposts/repost-person-link";
 import type { PublicRepostDetail, RepostCabangView } from "@/server/reposts/repost-public-read";
 
 // What the tool for a connected account says of a repost. Never a contact, a guidebook, an organizer
@@ -16,21 +17,48 @@ export const REGISTRATION_NOTES = {
   closed: "Registration has closed.",
   noLink: "The page of this repost holds no registration link.",
   contactOnly: "The registration goes through a contact that only the page shows.",
+  wordsLeftOut:
+    "The page of this repost shows a link or contact on how to register that is left out here.",
 } as const;
 
-const toDescriptionText = (description: string | null): ListingText | null => {
-  if (description === null) return null;
-  const cleanedText = withoutContactsKeepingLines(description);
+// Null also when nothing but contacts was written.
+const toContactFreeText = (text: string | null): ListingText | null => {
+  if (text === null) return null;
+  const cleanedText = withoutContactsKeepingLines(text);
   return toListingText(cleanedText.trim() === "" ? null : cleanedText);
 };
 
-const withheldLink = (registrationNote: string) => ({ registrationUrl: null, registrationNote });
+// The filter writes a CRLF line break as \n, which leaves nothing out.
+const isAnythingLeftOut = (words: string | null, givenWords: ListingText | null): boolean =>
+  words !== null && givenWords?.listingText !== words.replaceAll("\r\n", "\n");
 
-const registrationLinkOf = (registrationUrl: string | null, isOpen: boolean) => {
-  if (!isOpen) return withheldLink(REGISTRATION_NOTES.closed);
-  if (registrationUrl === null) return withheldLink(REGISTRATION_NOTES.noLink);
-  if (isContactLink(registrationUrl)) return withheldLink(REGISTRATION_NOTES.contactOnly);
-  return { registrationUrl: toListingText(registrationUrl), registrationNote: null };
+const leadsToContactOrPerson = (link: string): boolean => isContactLink(link) || isPersonLink(link);
+
+type RegistrationWay = Pick<RepostCabangView, "registrationUrl" | "registrationInstructions">;
+
+const openRegistrationWayOf = ({ registrationUrl, registrationInstructions }: RegistrationWay) => {
+  const isLinkWithheld = registrationUrl !== null && leadsToContactOrPerson(registrationUrl);
+  const givenWords = toContactFreeText(registrationInstructions);
+  // The first that applies is the one note.
+  const noteOf = () => {
+    if (isLinkWithheld) return REGISTRATION_NOTES.contactOnly;
+    if (isAnythingLeftOut(registrationInstructions, givenWords)) {
+      return REGISTRATION_NOTES.wordsLeftOut;
+    }
+    const holdsNoWay = registrationUrl === null && registrationInstructions === null;
+    return holdsNoWay ? REGISTRATION_NOTES.noLink : null;
+  };
+  return {
+    registrationUrl: isLinkWithheld ? null : toListingText(registrationUrl),
+    registrationInstructions: givenWords,
+    registrationNote: noteOf(),
+  };
+};
+
+const CLOSED_REGISTRATION_WAY = {
+  registrationUrl: null,
+  registrationInstructions: null,
+  registrationNote: REGISTRATION_NOTES.closed,
 };
 
 type LombaClose = { isLombaClosed: boolean; now: Date };
@@ -39,11 +67,11 @@ const toCabangAnswer = (cabang: RepostCabangView, { isLombaClosed, now }: LombaC
   const isOpen = !isLombaClosed && cabang.cancelledAt === null && isRegistrationOpenIn(cabang, now);
   return {
     title: toListingText(cabang.title),
-    description: toDescriptionText(cabang.description),
+    description: toContactFreeText(cabang.description),
     registrationEndAt: cabang.registrationEndAt,
     registrationEndHasTime: cabang.registrationEndHasTime,
     registrationState: isOpen ? "open" : "closed",
-    ...registrationLinkOf(cabang.registrationUrl, isOpen),
+    ...(isOpen ? openRegistrationWayOf(cabang) : CLOSED_REGISTRATION_WAY),
   };
 };
 
@@ -63,7 +91,7 @@ export const toRepostDetailsAnswer = (
     institutionSlug,
     slug: competition.slug,
     title: toListingText(competition.title),
-    description: toDescriptionText(onlyCabang?.description ?? null),
+    description: toContactFreeText(onlyCabang?.description ?? null),
     cabang: repost.categories.map((cabang) => toCabangAnswer(cabang, { isLombaClosed, now })),
   };
 };

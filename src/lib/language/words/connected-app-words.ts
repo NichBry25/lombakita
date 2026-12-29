@@ -61,7 +61,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       switchAccount: "Ganti akun",
     },
     permissions: {
-      repost_details: "membaca keterangan dan link pendaftaran info lomba",
+      repost_details: "membaca keterangan, cara mendaftar, dan link pendaftaran info lomba",
     },
     refusedAddress: {
       heading: "Aplikasi ini tidak dapat dihubungkan",
@@ -106,7 +106,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       switchAccount: "Switch account",
     },
     permissions: {
-      repost_details: "read the description and registration link of reposted competitions",
+      repost_details:
+        "read the description, how to register and the registration link of reposted competitions",
     },
     refusedAddress: {
       heading: "This app cannot be connected",

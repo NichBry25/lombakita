@@ -62,14 +62,14 @@ describe("a connected app in the list", () => {
       "id" as const,
       ["Claude", "claude.ai", "Terhubung sejak 20 Nov 2026", "Terakhir dipakai 1 Des 2026"],
       "Claude dapat:",
-      "membaca keterangan dan link pendaftaran info lomba",
+      "membaca keterangan, cara mendaftar, dan link pendaftaran info lomba",
       "Hubungan berakhir sendiri setelah 30 hari tidak dipakai.",
     ],
     [
       "en" as const,
       ["Claude", "claude.ai", "Connected since 20 Nov 2026", "Last used 1 Dec 2026"],
       "Claude can:",
-      "read the description and registration link of reposted competitions",
+      "read the description, how to register and the registration link of reposted competitions",
       "A connection ends by itself after 30 days without use.",
     ],
   ])("reads in %s", (language, lines, can, permission, note) => {

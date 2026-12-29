@@ -110,8 +110,8 @@ describe("PrivacyPage", () => {
     );
     expect(sectionOf("penerima-data")).toContain(
       "ketika Anda memakai tombol Isian AI;</li><li>Anthropic, jika Anda menghubungkan Claude " +
-        "ke akun Anda. Yang dibaca Claude dengan izin Anda, yaitu keterangan dan link " +
-        "pendaftaran info lomba, dikirim ke Anthropic.</li>",
+        "ke akun Anda. Yang dibaca Claude dengan izin Anda, yaitu keterangan, cara " +
+        "mendaftar, dan link pendaftaran info lomba, dikirim ke Anthropic.</li>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin " +

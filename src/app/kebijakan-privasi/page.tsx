@@ -290,7 +290,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               Anthropic, jika Anda menghubungkan Claude ke akun Anda. Yang dibaca Claude dengan izin
-              Anda, yaitu keterangan dan link pendaftaran info lomba, dikirim ke Anthropic.
+              Anda, yaitu keterangan, cara mendaftar, dan link pendaftaran info lomba, dikirim ke
+              Anthropic.
             </li>
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,

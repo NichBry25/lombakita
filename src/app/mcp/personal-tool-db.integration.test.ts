@@ -606,6 +606,7 @@ describeDb("what the tool gives", () => {
             registrationEndHasTime: false,
             registrationState: "open",
             registrationUrl: { listingText: REGISTRATION_URL },
+            registrationInstructions: null,
             registrationNote: null,
           },
         ],
@@ -659,10 +660,13 @@ describeDb("what the tool gives", () => {
     });
   });
 
-  it("a cabang that closed or was cancelled gives no link, and an open one does", async () => {
+  it("a cabang that closed or was cancelled gives no link and no words, an open one both", async () => {
     await inRollback(async (tx) => {
+      const registrationInstructions = "Kirim berkas ke meja panitia.";
       const body = plainRepostBody({
-        categories: ["Buka", "Tutup", "Batal"].map((title) => repostCabang(title)),
+        categories: ["Buka", "Tutup", "Batal"].map((title) =>
+          repostCabang(title, { registrationInstructions }),
+        ),
       });
       const repost = await publishedRepost(tx, body);
       const [, closed, cancelled] = await categoryRowsOf(tx, repost.competitionId);
@@ -688,12 +692,15 @@ describeDb("what the tool gives", () => {
         (cabang.title as { listingText: string }).listingText,
         cabang.registrationState,
         cabang.registrationUrl,
+        cabang.registrationInstructions,
         cabang.registrationNote,
       ];
+      const url = { listingText: REGISTRATION_URL };
+      const words = { listingText: registrationInstructions };
       expect(answer.structuredContent.cabang.map(linkOf)).toEqual([
-        ["Buka", "open", { listingText: REGISTRATION_URL }, null],
-        ["Tutup", "closed", null, REGISTRATION_NOTES.closed],
-        ["Batal", "closed", null, REGISTRATION_NOTES.closed],
+        ["Buka", "open", url, words, null],
+        ["Tutup", "closed", null, null, REGISTRATION_NOTES.closed],
+        ["Batal", "closed", null, null, REGISTRATION_NOTES.closed],
       ]);
     });
   });
@@ -719,6 +726,61 @@ describeDb("what the tool gives", () => {
     });
   });
 
+  it("gives the words on how to register of a cabang that holds words and no link", async () => {
+    await inRollback(async (tx) => {
+      const registrationInstructions = "Isi formulir di meja panitia.\nTunggu kabar.";
+      const cabang = repostCabang("Kata", { registrationUrl: null, registrationInstructions });
+      const repost = await publishedRepost(tx, plainRepostBody({ categories: [cabang] }));
+      const person = await connectPerson(tx);
+
+      const answer = await readRepost(person, repost);
+
+      expect(answer.structuredContent.cabang[0]).toMatchObject({
+        registrationUrl: null,
+        registrationInstructions: { listingText: registrationInstructions },
+        registrationNote: null,
+      });
+    });
+  });
+
+  it("a contact planted in the words never reaches the answer, and the rest does", async () => {
+    await inRollback(async (tx) => {
+      const part = freshLetters();
+      const phone = "0812-3456-7811";
+      const chatLink = "https://wa.me/6281234567812";
+      const profileLink = `https://instagram.com/panitia.${part}`;
+      const registrationInstructions = [
+        "Isi formulir di meja panitia.",
+        `Hubungi ${phone} untuk tanya.`,
+        `Pesan lewat ${chatLink} sekarang.`,
+        `Ikuti ${profileLink} dulu.`,
+        "Tunggu kabar.",
+      ].join("\n");
+      const cabang = repostCabang("Kata", { registrationUrl: null, registrationInstructions });
+      const repost = await publishedRepost(tx, plainRepostBody({ categories: [cabang] }));
+      const person = await connectPerson(tx);
+
+      const answer = await readRepost(person, repost);
+
+      const text = JSON.stringify(answer);
+      const absent = [phone, "3456-7811", "34567812", "wa.me", "instagram.com", `panitia.${part}`];
+      for (const value of absent) expect(text).not.toContain(value);
+      expect(answer.structuredContent.cabang[0]).toMatchObject({
+        registrationUrl: null,
+        registrationInstructions: {
+          listingText: [
+            "Isi formulir di meja panitia.",
+            "Hubungi untuk tanya.",
+            "Pesan lewat sekarang.",
+            "Ikuti dulu.",
+            "Tunggu kabar.",
+          ].join("\n"),
+        },
+        registrationNote: REGISTRATION_NOTES.wordsLeftOut,
+      });
+    });
+  });
+
   it("a planted contact never reaches the answer", async () => {
     await inRollback(async (tx) => {
       const part = freshLetters();
@@ -733,6 +795,7 @@ describeDb("what the tool gives", () => {
         organizerSite: `https://situs.example/${part}`,
         originalPost: `https://instagram.com/p/${part}`,
         guidebook: `https://panduan.example/${part}`,
+        guidebookName: `Panduan ${part}`,
         sourceAccount: `@akun${part}`,
         foreignNumber: "+65 9123 4509",
         markedNumber: "0812|3456|7805",
@@ -749,13 +812,13 @@ describeDb("what the tool gives", () => {
         repostCabang(title, {
           description: `Uraian ${title}. Hubungi ${contact} untuk tanya.`,
           registrationUrl,
-          guidebookUrl: planted.guidebook,
         });
       const body = repostFields({
         organizerWebsiteUrl: planted.organizerSite,
         originalPostUrl: planted.originalPost,
         sourceAccount: planted.sourceAccount,
         contacts: [{ name: planted.contactName, phone: planted.contactPhone, roleLabel: "Ketua" }],
+        guidebooks: [{ name: planted.guidebookName, url: planted.guidebook, fileId: null }],
         categories: [
           cabang("Satu", planted.phone, planted.whatsApp),
           cabang("Dua", planted.email, planted.encodedPhone),
