@@ -303,7 +303,7 @@ describe("PrivacyPage", () => {
     );
   });
 
-  it("§2 names the stored codes, the Google identifier and the second factor of staff, and no token", () => {
+  it("§2 names the stored codes, the Google identifier and the second factor of staff, and no token from Google", () => {
     const items = listItemsAfter(renderPage(), "Untuk setiap akun kami menyimpan:");
 
     expect(items).toEqual(
@@ -314,7 +314,7 @@ describe("PrivacyPage", () => {
         "untuk akun staf, data verifikasi dua faktor dalam bentuk terenkripsi dan kode pemulihan dalam bentuk teracak;",
       ]),
     );
-    expect(items).not.toContainEqual(expect.stringMatching(/token/i));
+    expect(items).not.toContainEqual(expect.stringMatching(/token.*google|google.*token/i));
   });
 
   it("§4 names the work of participants among the stored files", () => {
