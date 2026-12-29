@@ -278,8 +278,11 @@ export function PrivacyInEnglish() {
             </li>
             <li>
               Anthropic, if you connect Claude to your account. What Claude reads with your
-              permission, which is the description, how to register, the registration link and the
-              committee contacts of competition information, is sent to Anthropic,
+              permission is sent to Anthropic. This is the description, how to register, the
+              registration link and the committee contacts of competition information, and, if you
+              are an organizer, the competitions you manage and, for each of them, the names of
+              participants and teams, team sizes, the time and status of registrations, and the
+              status of submissions and files,
             </li>
             <li>
               Google, if you choose to sign in with a Google account. In that case we receive from
@@ -292,6 +295,12 @@ export function PrivacyInEnglish() {
             to the other team members and to the organizer. Every team member can view, replace and
             delete the files of the team&apos;s documents. The name of the member who uploaded a
             document is shown to the organizer.
+          </p>
+          <p>
+            If the organizer of a competition you joined connects Claude, Claude can read your name,
+            or the name of your team and its number of members, the time and status of your
+            registration, and the status of your submission and files in that competition, and they
+            are sent to Anthropic.
           </p>
         </section>
 

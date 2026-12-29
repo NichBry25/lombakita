@@ -10,14 +10,21 @@ import { logger } from "@/lib/logger";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { readRequestLanguage } from "@/server/language/request-language";
 
-const { getCurrentSession, signIn, signOut, redirect, assign } = vi.hoisted(() => ({
-  getCurrentSession: vi.fn(),
-  signIn: vi.fn(),
-  signOut: vi.fn(),
-  redirect: vi.fn((address: string): never => {
-    throw Object.assign(new Error("NEXT_REDIRECT"), { address });
+const { getCurrentSession, managesAnInstitution, signIn, signOut, redirect, assign } = vi.hoisted(
+  () => ({
+    getCurrentSession: vi.fn(),
+    managesAnInstitution: vi.fn(),
+    signIn: vi.fn(),
+    signOut: vi.fn(),
+    redirect: vi.fn((address: string): never => {
+      throw Object.assign(new Error("NEXT_REDIRECT"), { address });
+    }),
+    assign: vi.fn(),
   }),
-  assign: vi.fn(),
+);
+
+vi.mock("@/server/institution-workspace/managed-institution-check", () => ({
+  managesAnInstitution,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -106,6 +113,7 @@ beforeEach(() => {
   vi.mocked(readRequestLanguage).mockResolvedValue("id");
   vi.spyOn(logger, "warn").mockImplementation(() => {});
   getCurrentSession.mockResolvedValue(signedIn());
+  managesAnInstitution.mockResolvedValue(false);
 });
 
 describe("a refused client or redirect address", () => {
@@ -269,14 +277,73 @@ describe("the consent", () => {
       expect(container.querySelector(".consent-account")?.textContent).toBe(access);
       const listHeadings = screen.getAllByRole("heading", { level: 2 });
       expect(listHeadings.map((entry) => entry.textContent)).toEqual([can, cannot]);
+      const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+      expect(boxes.map((box) => box.closest("label")?.textContent)).toEqual([permission]);
+      expect(boxes.map((box) => box.checked)).toEqual([true]);
       const rows = screen.getAllByRole("listitem");
-      expect(rows.map((row) => row.textContent)).toEqual([permission, ...limits]);
+      expect(rows.map((row) => row.textContent)).toEqual(limits);
       expect(screen.getByRole("link", { name: privacy }).getAttribute("href")).toBe(
         "/kebijakan-privasi",
       );
       expect(screen.getByRole("link", { name: decline })).toBeTruthy();
       const sentences = [...container.querySelectorAll(".consent-note, .consent-switch")];
       expect(sentences.map((sentence) => sentence.textContent)).toEqual(notes);
+    },
+  );
+
+  it.each([
+    [
+      "id" as const,
+      "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
+      "menerbitkan, mengubah, atau membatalkan lomba Anda",
+    ],
+    [
+      "en" as const,
+      "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
+      "publish, change or cancel your competitions",
+    ],
+  ])(
+    "offers a second ticked box to an institution account, in %s",
+    async (language, permission, limit) => {
+      managesAnInstitution.mockResolvedValue(true);
+
+      await renderPage(REQUEST, language);
+
+      const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+      expect(boxes).toHaveLength(2);
+      expect(boxes[1]!.closest("label")?.textContent).toBe(permission);
+      expect(boxes.map((box) => box.checked)).toEqual([true, true]);
+      const rows = screen.getAllByRole("listitem");
+      expect(rows.map((row) => row.textContent)).toContain(limit);
+      expect(rows).toHaveLength(3);
+      expect(managesAnInstitution).toHaveBeenCalledWith("user-1");
+    },
+  );
+
+  it.each([
+    [
+      "id" as const,
+      "Hanya pemilik atau staf aktif sebuah institusi yang dapat memberi izin ini.",
+      "Kembali ke Claude",
+      "Izinkan",
+    ],
+    [
+      "en" as const,
+      "Only an active owner or staff member of an institution can give this permission.",
+      "Back to Claude",
+      "Allow",
+    ],
+  ])(
+    "shows the way back and no form when nothing can be offered, in %s",
+    async (language, text, back, allow) => {
+      await renderPage({ ...REQUEST, scope: "competitions_view" }, language);
+
+      expect(screen.getByText(text)).toBeTruthy();
+      const address = new URL(screen.getByRole("link", { name: back }).getAttribute("href")!);
+      expect(address.searchParams.get("error")).toBe("access_denied");
+      expect(screen.queryByRole("button", { name: allow })).toBeNull();
+      expect(screen.queryAllByRole("checkbox")).toEqual([]);
+      expect(screen.queryAllByRole("listitem")).toEqual([]);
     },
   );
 

@@ -1935,6 +1935,32 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
     });
   });
 
+  it("the host view reads the requests of the listed registrations only", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      await putList(tx, world, [oncePerTeam(SURAT)]);
+      const team = await seedRegisteredTeam(tx, world, 3);
+      const otherTeam = await seedRegisteredTeam(tx, world, 3);
+      const captainRow = rowOf(team, team.captainId);
+      const readFor = (registrationIds: string[]) =>
+        listDocumentRequestsForCompetition(
+          world.institutionId,
+          world.hostId,
+          world.competitionId,
+          { registrationIds },
+          asDb(tx),
+        );
+
+      const ofOneRow = await readFor([captainRow]);
+      const ofBoth = await readFor([captainRow, rowOf(otherTeam, otherTeam.captainId)]);
+      const ofNone = await readFor([]);
+
+      expect(ofOneRow.map((request) => request.registrationId)).toEqual([captainRow]);
+      expect(ofBoth).toHaveLength(2);
+      expect(ofNone).toEqual([]);
+    });
+  });
+
   it("the candidate views carry no uploader name", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx);

@@ -34,6 +34,7 @@ import { teamCabangIsPaidSql } from "@/server/teams/team-cabang";
 import {
   entryHasRequestedDocumentSql,
   entryHasSucceededPaymentSql,
+  registrationIsReplacedSql,
 } from "@/server/participants/entry-status-sql";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { holdsEntryInCompetition } from "@/server/participants/competition-entry-reads";
@@ -108,6 +109,8 @@ export type ParticipantListFilters = {
   documents?: "all" | "missing";
   reviewStatus?: "all" | CompetitionRegistrationReviewStatus;
   cabangIsPaid?: boolean;
+  // Leaves out a cancelled row that a later registration of the same entry stands for.
+  leaveOutReplaced?: boolean;
   page?: number;
   limit?: number;
 };
@@ -283,6 +286,7 @@ export const listCompetitionParticipants = async (
     eq(competitionRegistrations.studentId, teams.captainId),
   );
   if (captainOnlyForTeams) conditions.push(captainOnlyForTeams);
+  if (filters.leaveOutReplaced) conditions.push(not(registrationIsReplacedSql()));
   const searchTerm = filters.q?.trim();
   if (searchTerm) {
     const term = `%${searchTerm}%`;

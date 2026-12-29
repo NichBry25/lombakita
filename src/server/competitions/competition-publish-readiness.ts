@@ -12,7 +12,10 @@ import {
   assertInstitutionVerified,
   type CompetitionAccessResult,
 } from "@/server/competitions/competition-access";
-import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  CompetitionError,
+  type PublishValidationFailure,
+} from "@/server/competitions/competition-core";
 import { validateHostedPublishChecklist } from "@/server/competitions/hosted-cabang-fields";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
@@ -64,12 +67,31 @@ export const isCompetitionPublishBlockerCode = (
   typeof value === "string" &&
   (COMPETITION_PUBLISH_BLOCKER_CODES as readonly string[]).includes(value);
 
+/** A failure of the publish checklist. cabangId is set when its field names a cabang. */
+export type ChecklistFailure = PublishValidationFailure & { cabangId?: string };
+
 export type CompetitionPublishReadiness = {
   canPublish: boolean;
   blockers: CompetitionPublishBlockerCode[];
   // Present for a draft the caller may publish. Absent when the answer is forbidden or the
   // competition is not a draft.
   hostCheck?: HostCheckReadout;
+};
+
+export type CompetitionPublishReadinessWithFailures = {
+  readiness: CompetitionPublishReadiness;
+  // What competition_publish_validation_failed stands for. Empty without that blocker.
+  checklistFailures: ChecklistFailure[];
+};
+
+// The checklist names a cabang by its position in the list it was given.
+const withCabangId = (
+  failure: PublishValidationFailure,
+  categories: readonly { id: string }[],
+): ChecklistFailure => {
+  const position = /^categories\.(\d+)\./.exec(failure.field)?.[1];
+  if (position === undefined) return failure;
+  return { ...failure, cabangId: categories[Number(position)]!.id };
 };
 
 // Runs one gate and records its refusal code. A gate that throws something outside the blocker set
@@ -102,17 +124,17 @@ const collectGate = async (
  * propagates as the 404 it is, because "you cannot publish this" is the wrong thing to say about a
  * row that is not there.
  */
-export const resolveCompetitionPublishReadiness = async (
+export const resolveCompetitionPublishReadinessWithFailures = async (
   actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
-): Promise<CompetitionPublishReadiness> => {
+): Promise<CompetitionPublishReadinessWithFailures> => {
   let access: CompetitionAccessResult;
   try {
     access = await assertCompetitionAccess(actorUserId, competitionId, "member", db);
   } catch (error) {
     if (error instanceof AccessError && error.code === "forbidden") {
-      return { canPublish: false, blockers: ["forbidden"] };
+      return { readiness: { canPublish: false, blockers: ["forbidden"] }, checklistFailures: [] };
     }
     throw error;
   }
@@ -122,7 +144,7 @@ export const resolveCompetitionPublishReadiness = async (
   // A published competition has no publish control, so there is no refusal to explain. The publish
   // endpoint still refuses it with `competition_invalid_transition`; only this read stays silent.
   if (competition.status !== "draft") {
-    return { canPublish: false, blockers: [] };
+    return { readiness: { canPublish: false, blockers: [] }, checklistFailures: [] };
   }
 
   const blockers: CompetitionPublishBlockerCode[] = [];
@@ -168,5 +190,22 @@ export const resolveCompetitionPublishReadiness = async (
   }
 
   const hostCheck = await readHostCheckStateForActor(actorUserId, competition, db);
-  return { canPublish: blockers.length === 0, blockers, hostCheck };
+  const readiness = { canPublish: blockers.length === 0, blockers, hostCheck };
+  const failures = checklist.passed ? [] : checklist.failures;
+  const checklistFailures = failures.map((failure) => withCabangId(failure, categories));
+  return { readiness, checklistFailures };
+};
+
+/** The readiness answer of the pages, without what the checklist found. */
+export const resolveCompetitionPublishReadiness = async (
+  actorUserId: string,
+  competitionId: string,
+  db: Database = getDb(),
+): Promise<CompetitionPublishReadiness> => {
+  const { readiness } = await resolveCompetitionPublishReadinessWithFailures(
+    actorUserId,
+    competitionId,
+    db,
+  );
+  return readiness;
 };

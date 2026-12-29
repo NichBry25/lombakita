@@ -58,6 +58,26 @@ export const entryHoldsDocumentRequestSql = () =>
     where ${entryRowIsRegistrationOfEntry}
   )`;
 
+const otherRow = alias(competitionRegistrations, "other_row");
+
+// A cancelled registration keeps its row and registering again adds one. The older row is replaced
+// by a row of the same student in the same competition, cabang and team that is still open or came
+// later.
+export const registrationIsReplacedSql = () =>
+  sql<boolean>`(${competitionRegistrations.status} = 'cancelled' and exists (
+    select 1
+    from ${competitionRegistrations} as ${otherRow}
+    where ${otherRow.studentId} = ${competitionRegistrations.studentId}
+      and ${otherRow.competitionId} = ${competitionRegistrations.competitionId}
+      and ${otherRow.categoryId} is not distinct from ${competitionRegistrations.categoryId}
+      and ${otherRow.teamId} is not distinct from ${competitionRegistrations.teamId}
+      and (
+        ${otherRow.status} <> 'cancelled'
+        or (${otherRow.registeredAt}, ${otherRow.id})
+          > (${competitionRegistrations.registeredAt}, ${competitionRegistrations.id})
+      )
+  ))`;
+
 export const registrationHasPublishedResultSql = () =>
   sql<boolean>`exists (
     select 1
