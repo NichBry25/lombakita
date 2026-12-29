@@ -210,8 +210,8 @@ type PartSaveOptions = {
 /**
  * Runs one save of a part inside the caller's transaction: it locks the caller's users row and the
  * competition row in every status, checks again that the caller may still save, asks about a
- * colleague's edit, runs the write and notes the caller as the last editor. A caller that holds the
- * participation lock takes it first.
+ * colleague's edit, runs the write and notes the caller as the last editor. The write is handed the
+ * competition as it stands under the lock. A caller that holds the participation lock takes it first.
  *
  * Throws, all before the write runs: AccessError 403 for a caller who is no longer owner or staff,
  * CompetitionError for a competition that is gone or frozen, what assertPublicFieldsKept throws, and
@@ -220,7 +220,7 @@ type PartSaveOptions = {
 export const saveUnlessColleagueChangedPart = async <Result>(
   tx: Database,
   save: CompetitionPartSave,
-  writePart: () => Promise<PartWrite<Result>>,
+  writePart: (competition: CompetitionRow) => Promise<PartWrite<Result>>,
   {
     lockStrength = "no_key_update",
     refusesFrozenCompetition = false,
@@ -245,7 +245,7 @@ export const saveUnlessColleagueChangedPart = async <Result>(
   await assertPublicFieldsKept?.(competition);
   await assertColleagueEditSeen(tx, save);
 
-  const { result, changedThePart } = await writePart();
+  const { result, changedThePart } = await writePart(competition);
 
   if (changedThePart) await recordPartEdit(tx, save);
   return result;

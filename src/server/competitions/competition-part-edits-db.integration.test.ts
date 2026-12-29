@@ -1117,6 +1117,39 @@ describe.skipIf(skipWithoutDatabase)("the main fields, asked again in the write"
     });
   });
 
+  it("stamps a save that puts back a title a colleague changed during the wait", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedDraft(tx);
+      const mainFields = partCaseOf("main_fields");
+      const before = await storedCompetition(tx, fixture);
+      const colleagueStamps: Date[] = [];
+      const racing = withSaveBeforeFirstTransaction(tx, async () => {
+        await updateCompetitionDraft(
+          fixture.colleague,
+          fixture.competitionId,
+          { title: "Judul rekan" },
+          tx,
+        );
+        const colleagueStamp = await partRowOf(tx, fixture, mainFields);
+        colleagueStamps.push(colleagueStamp!.editedAt);
+      });
+
+      const saved = await callRoute(racing, fixture.me, fixture.competitionId, {
+        handler: patchMain,
+        method: "PATCH",
+        path: "",
+        body: { title: before.title },
+      });
+
+      const stamp = await partRowOf(tx, fixture, mainFields);
+      expect(saved.status).toBe(200);
+      expect((await storedCompetition(tx, fixture)).title).toBe(before.title);
+      expect(colleagueStamps).toHaveLength(1);
+      expect(stamp?.editorUserId).toBe(fixture.me);
+      expect(stamp!.editedAt.getTime()).toBeGreaterThan(colleagueStamps[0]!.getTime());
+    });
+  });
+
   it("asks before the checks that run ahead of the write", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedDraft(tx);

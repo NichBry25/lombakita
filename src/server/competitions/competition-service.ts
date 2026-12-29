@@ -1303,10 +1303,10 @@ export const updateCompetitionDraft = async (
       return saveUnlessColleagueChangedPart(
         tx,
         partSave,
-        async () => {
+        async (lockedCompetition) => {
           await assertNoPendingHostCheck(tx, competitionId, lockStrength);
           const [written] = await writeDraftCompetitionUpdates(tx, competitionId, updates);
-          return toMainFieldsWrite(competition, updates, written);
+          return toMainFieldsWrite(lockedCompetition, updates, written);
         },
         { lockStrength },
       );
