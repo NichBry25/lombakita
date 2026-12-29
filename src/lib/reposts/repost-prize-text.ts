@@ -86,7 +86,8 @@ const JOINER_OUTSIDE_EMOJI_PATTERN = new RegExp(
 const EMPTY_BRACKETS_PATTERN = /\(\s*\)|\[\s*\]/g;
 const LOOSE_END_PATTERN = /[\s:;,-]+$/;
 
-const withoutInvisibleCharacters = (text: string): string => text.replace(INVISIBLE_PATTERN, "");
+export const withoutInvisibleCharacters = (text: string): string =>
+  text.replace(INVISIBLE_PATTERN, "");
 
 // The form the patterns read: full-width and other look-alike characters as their plain ones, and one
 // space for each run of spaces.
