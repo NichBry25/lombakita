@@ -6,7 +6,25 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import sharp from "sharp";
 import { logger } from "@/lib/logger";
+import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
+import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
+import { isPromoWebsite, namesPromoAccount } from "@/server/instagram-worker/instagram-promo-site";
+import {
+  PROMO_LINK_REMOVED_NOTE,
+  PROMO_NAME_IN_LINK_NOTE,
+  qrAddressNote,
+  QR_LINK_NOTE,
+} from "@/server/instagram-worker/instagram-review-notes";
+import { acceptedLinkOf } from "@/server/reposts/repost-body-readers";
+import {
+  guidebookIdentityOf,
+  readRepostGuidebooks,
+  type RepostGuidebookInput,
+} from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import { isPersonLink } from "@/server/reposts/repost-person-link";
+import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
+import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import { MAX_STORED_IMAGE_INPUT_PIXELS } from "@/server/reposts/repost-stored-image";
 
 const MAX_QR_IMAGE_SIDE_PX = 2048;
@@ -101,4 +119,78 @@ export const readQrWebAddresses = async (
   const { texts, isTimeOver } = await qrTextsOfImages(images, postId);
   const addresses = texts.filter((text) => repostLinkKey(text) !== null);
   return { addresses: [...new Set(addresses)], isTimeOver };
+};
+
+// The addresses of the codes that may stand as a link of a listing. isPromoCodeLeftOut is true when
+// a code that leads to a promo account is not among them.
+export type QrLinks = { links: string[]; isTimeOver: boolean; isPromoCodeLeftOut: boolean };
+
+/** The addresses in the QR codes of the images of one post that may stand as a link of a listing. */
+export const qrLinksOfImages = async (
+  images: readonly Uint8Array[],
+  postId: string,
+): Promise<QrLinks> => {
+  const { addresses, isTimeOver } = await readQrWebAddresses(images, postId);
+  const visibleAddresses = addresses.map(withoutInvisibleCharacters);
+  const accepted = visibleAddresses.map(acceptedLinkOf).filter((link) => link !== null);
+  const links = accepted.filter((link) => !isPromoWebsite(link));
+  const isPromoCodeLeftOut = links.length < accepted.length;
+  return { links: [...new Set(links)], isTimeOver, isPromoCodeLeftOut };
+};
+
+/**
+ * What staff are told of codes that fill nothing: each address that may stand as a link, that one of
+ * them names a promo account, and that a promo account's code was not used, without its address.
+ */
+export const unfilledQrNotesOf = ({ links, isPromoCodeLeftOut }: QrLinks): string[] => {
+  const addressNotes = links.map(qrAddressNote);
+  const namedNotes = links.some(namesPromoAccount) ? [PROMO_NAME_IN_LINK_NOTE] : [];
+  const removedNotes = isPromoCodeLeftOut ? [PROMO_LINK_REMOVED_NOTE] : [];
+  return [...addressNotes, ...namedNotes, ...removedNotes];
+};
+
+export type QrGuidebookFill = {
+  guidebooks: RepostGuidebookInput[];
+  checks: ReadingCheck[];
+  // The notes of the whole draft.
+  notes: string[];
+};
+
+const isQrOnlyGuidebookCheck = (check: ReadingCheck): boolean =>
+  check.field === "guidebook_link" && check.reason === "qr_only";
+
+// A full list keeps its check, so that staff still see that the post shows a guidebook as a code.
+const withCodeLinkListed = (fill: QrGuidebookFill, link: string): QrGuidebookFill => {
+  const { guidebooks, checks } = fill;
+  const identity = guidebookIdentityOf({ url: link, fileId: null });
+  const isListed = guidebooks.some((one) => guidebookIdentityOf(one) === identity);
+  const settledChecks = checks.filter((check) => !isQrOnlyGuidebookCheck(check));
+  if (isListed) return { ...fill, checks: settledChecks };
+  if (guidebooks.length >= MAX_REPOST_GUIDEBOOKS) return fill;
+  const added = readRepostGuidebooks([{ name: UNNAMED_GUIDEBOOK, url: link }]);
+  return { guidebooks: [...guidebooks, ...added], checks: settledChecks, notes: [QR_LINK_NOTE] };
+};
+
+/**
+ * The guidebook list, checks and notes of a draft whose post shows a guidebook only as a QR code.
+ * The one link the codes give joins the list, unless it leads to a person. Of two or more, when the
+ * time for the codes ran out, or beside a promo account's code, none is chosen and each is told. The
+ * codes are read only for such a draft, and nothing given is changed.
+ */
+export const withQrGuidebook = async (
+  guidebooks: RepostGuidebookInput[],
+  checks: ReadingCheck[],
+  readQrLinks: () => Promise<QrLinks>,
+): Promise<QrGuidebookFill> => {
+  const unchanged: QrGuidebookFill = { guidebooks, checks, notes: [] };
+  const guidebookChecks = checks.filter(isQrOnlyGuidebookCheck);
+  if (guidebookChecks.length === 0) return unchanged;
+  const qrLinks = await readQrLinks();
+  const { links, isTimeOver, isPromoCodeLeftOut } = qrLinks;
+  if (links.length > 1 || isTimeOver || isPromoCodeLeftOut) {
+    return { ...unchanged, notes: unfilledQrNotesOf(qrLinks) };
+  }
+  const [link] = links;
+  if (link === undefined || isPersonLink(link)) return unchanged;
+  return withCodeLinkListed(unchanged, link);
 };

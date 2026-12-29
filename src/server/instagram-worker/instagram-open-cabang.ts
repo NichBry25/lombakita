@@ -2,12 +2,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/instagram-worker/instagram-open-cabang");
 
+import { logger } from "@/lib/logger";
 import {
   isClosedBefore,
   openNowCabangNameOf,
   withPosterValuesAsDefault,
 } from "@/server/instagram-worker/instagram-post-checks";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
+import type { RepostInput } from "@/server/reposts/repost-fields";
 import {
   checkedReadingOfAnswer,
   parseReadingCheckLine,
@@ -15,8 +17,9 @@ import {
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
 import {
-  calendarMonthInWib,
+  completeDate,
   objectsOf,
+  printedYearOf,
   textOf,
   tidyText,
   type CalendarMonth,
@@ -27,6 +30,8 @@ type OpenCabangRead = {
   answer: unknown;
   reading: CheckedRepostReading;
   sentSources: ReadingSource[];
+  // The month the reading's dates were completed from.
+  yearReference: CalendarMonth;
 };
 
 type OpenCabangReading = { answer: unknown; reading: CheckedRepostReading };
@@ -36,7 +41,7 @@ type CabangState = "closed" | "open" | "no_category";
 type Judging = {
   answer: Body;
   sentSources: readonly ReadingSource[];
-  today: CalendarMonth;
+  yearReference: CalendarMonth;
   now: Date;
 };
 
@@ -88,7 +93,7 @@ const stateOfCabang = (
   linesNamingIt: unknown[],
 ): CabangState => {
   const alone = { ...judging.answer, cabang: [cabang], reading_checks: linesNamingIt };
-  const reading = checkedReadingOfAnswer(alone, judging.sentSources, judging.today);
+  const reading = checkedReadingOfAnswer(alone, judging.sentSources, judging.yearReference);
   const [category] = withPosterValuesAsDefault(reading).categories ?? [];
   if (category === undefined) return "no_category";
   return isClosedBefore(category, judging.now) ? "closed" : "open";
@@ -114,8 +119,8 @@ export const readingOfOpenCabang = (read: OpenCabangRead, now: Date): OpenCabang
   const lines: unknown[] = Array.isArray(answer.reading_checks) ? answer.reading_checks : [];
   const titles = cabang.map(cabangTitleOf);
   const checkLines = lines.map((line) => ({ line, positions: positionsNamedByLine(line, titles) }));
-  const today = calendarMonthInWib(now);
-  const judging = { answer, sentSources: read.sentSources, today, now };
+  const { sentSources, yearReference } = read;
+  const judging = { answer, sentSources, yearReference, now };
 
   const states = cabang.map((one, position) =>
     stateOfCabang(judging, one, linesNaming(checkLines, position)),
@@ -127,6 +132,51 @@ export const readingOfOpenCabang = (read: OpenCabangRead, now: Date): OpenCabang
     .filter((entry) => !namesOnlyClosedCabang(entry.positions, states))
     .map((entry) => entry.line);
   const withoutClosed = { ...answer, cabang: openCabang, reading_checks: keptLines };
-  const reading = checkedReadingOfAnswer(withoutClosed, read.sentSources, today);
+  const reading = checkedReadingOfAnswer(withoutClosed, sentSources, yearReference);
   return { answer: withoutClosed, reading };
+};
+
+const isDateWithoutPrintedYear = (parts: unknown, yearReference: CalendarMonth): boolean =>
+  completeDate(parts, yearReference) !== null && printedYearOf(parts) === null;
+
+// In a differ line a year that is not printed is written as 0000.
+const isPosterCloseWithoutYear = (line: unknown): boolean => {
+  if (typeof line !== "string") return false;
+  const parsed = parseReadingCheckLine(line);
+  if (parsed === null || parsed.field !== "registration_close") return false;
+  return parsed.values.some(
+    ({ source, value }) => source === "poster" && value.startsWith("0000-"),
+  );
+};
+
+// A close date stands in a cabang of the answer, or on its poster where the sources differ.
+const holdsCloseWithoutPrintedYear = (answer: unknown, yearReference: CalendarMonth): boolean => {
+  if (!isBody(answer)) return false;
+  const lines: unknown[] = Array.isArray(answer.reading_checks) ? answer.reading_checks : [];
+  if (lines.some(isPosterCloseWithoutYear)) return true;
+  return objectsOf(answer.cabang).some((cabang) =>
+    isDateWithoutPrintedYear(cabang.registration_close, yearReference),
+  );
+};
+
+type ClosedPost = {
+  postId: string;
+  answer: unknown;
+  // The draft the post would have made, whose cabang have all closed.
+  proposal: RepostInput;
+  yearReference: CalendarMonth;
+};
+
+/** Logs the close dates of a closed post when a year of one of them was not printed. */
+export const logClosedByCompletedYear = ({
+  postId,
+  answer,
+  proposal,
+  yearReference,
+}: ClosedPost): void => {
+  if (!holdsCloseWithoutPrintedYear(answer, yearReference)) return;
+  const closeDates = (proposal.categories ?? []).flatMap(
+    (category) => category.registrationEnd?.date ?? [],
+  );
+  logger.info("instagram.worker.closed_by_completed_year", { postId, closeDates });
 };

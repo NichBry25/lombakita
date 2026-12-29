@@ -14,6 +14,11 @@ import {
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
 import type { RepostFormValues } from "@/components/reposts/repost-form-values";
+import {
+  OWN_CHECK_SENTENCE_ID,
+  OwnCheckMark,
+  OwnCheckSentence,
+} from "@/components/reposts/repost-own-check-mark";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
@@ -44,6 +49,7 @@ type LombaTextFieldProps = RepostSectionProps & {
   help?: string;
   inputMode?: "url";
   isLocked?: boolean;
+  marksOwnCheck?: boolean;
 };
 
 // The one read-only rendering of a field, for the organiser name and the source facts alike.
@@ -78,6 +84,7 @@ function LombaTextField({
   help,
   inputMode,
   isLocked = false,
+  marksOwnCheck = false,
 }: LombaTextFieldProps) {
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).repost;
   if (isLocked) {
@@ -101,6 +108,11 @@ function LombaTextField({
       type={type}
       help={help}
       inputMode={inputMode}
+      mark={
+        marksOwnCheck
+          ? { label: <OwnCheckMark />, describedById: OWN_CHECK_SENTENCE_ID }
+          : undefined
+      }
     />
   );
 }
@@ -166,8 +178,13 @@ const ORGANIZER_HEADING_ID = "repost-organizer-heading";
 function OrganizerPart({
   isOrganizerNameLocked,
   areSourceFieldsLocked,
+  marksOwnCheckFields,
   ...sectionProps
-}: RepostSectionProps & { isOrganizerNameLocked: boolean; areSourceFieldsLocked: boolean }) {
+}: RepostSectionProps & {
+  isOrganizerNameLocked: boolean;
+  areSourceFieldsLocked: boolean;
+  marksOwnCheckFields: boolean;
+}) {
   const { values } = sectionProps;
   const words = useWords(REPOST_FORM_WORDS).fields;
   return (
@@ -176,6 +193,7 @@ function OrganizerPart({
         {words.organizerHeading}
       </h3>
       <OrganizerNameField {...sectionProps} isLocked={isOrganizerNameLocked} />
+      {marksOwnCheckFields ? <OwnCheckSentence /> : null}
       <div className="form-grid">
         <SourcePlatformField {...sectionProps} isLocked={areSourceFieldsLocked} />
         {values.sourcePlatform === "other" ? (
@@ -198,6 +216,7 @@ function OrganizerPart({
           type="url"
           inputMode="url"
           isLocked={areSourceFieldsLocked}
+          marksOwnCheck={marksOwnCheckFields}
         />
       </div>
     </section>
@@ -282,6 +301,7 @@ export function RepostLombaSection({
   postAs = null,
   isOrganizerNameLocked = false,
   areSourceFieldsLocked = false,
+  marksOwnCheckFields = false,
   ...sectionProps
 }: RepostSectionProps & {
   // The row of the card's heading, drawn around the heading by whoever puts a control beside it.
@@ -291,6 +311,7 @@ export function RepostLombaSection({
   postAs?: RepostPostAsControl | null;
   isOrganizerNameLocked?: boolean;
   areSourceFieldsLocked?: boolean;
+  marksOwnCheckFields?: boolean;
 }) {
   const { errors } = sectionProps;
   const words = useWords(REPOST_FORM_WORDS).fields;
@@ -316,6 +337,7 @@ export function RepostLombaSection({
           {...sectionProps}
           isOrganizerNameLocked={isOrganizerNameLocked}
           areSourceFieldsLocked={areSourceFieldsLocked}
+          marksOwnCheckFields={marksOwnCheckFields}
         />
         <SourcePostPart {...sectionProps} areSourceFieldsLocked={areSourceFieldsLocked} />
         <ContactsPart {...sectionProps} />

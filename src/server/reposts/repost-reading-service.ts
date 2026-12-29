@@ -51,7 +51,7 @@ import {
   type ReadingCheck,
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
-import { calendarMonthInWib } from "@/server/reposts/repost-reading-proposal";
+import { calendarMonthInWib, type CalendarMonth } from "@/server/reposts/repost-reading-proposal";
 import { withRegistrationWays } from "@/server/reposts/repost-registration-way";
 import {
   buildReadingParams,
@@ -322,9 +322,15 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   const answer = withCabangDescriptionsCut(parsedAnswer);
   const guidebookFileIds = guidebooks.map((guidebook) => guidebook.fileId);
   const sentSources = sentSourcesOf(caption, material);
-  const today = calendarMonthInWib(now);
-  const checked = checkedReadingOfAnswer(answer, sentSources, today, websiteUrl, guidebookFileIds);
-  const registration = { sourcePostUrl: run.sourcePostUrl, today };
+  const yearReference = calendarMonthInWib(now);
+  const checked = checkedReadingOfAnswer(
+    answer,
+    sentSources,
+    yearReference,
+    websiteUrl,
+    guidebookFileIds,
+  );
+  const registration = { sourcePostUrl: run.sourcePostUrl, yearReference };
   const { reading, sourcePostNeeded } = withRegistrationWays(checked, answer, registration);
   return {
     proposal: reading.proposal,
@@ -453,7 +459,7 @@ const NO_WEBSITE_PAGE: WebsiteReading = { text: "", websiteRead: false, websiteS
 
 const readPromoPost = async (
   input: PromoPostReadingInput,
-  now: Date,
+  yearReference: CalendarMonth,
   usage: ReadingUsage,
   progress: { posterSent: boolean },
 ): Promise<PromoPostReading> => {
@@ -486,7 +492,7 @@ const readPromoPost = async (
     images: { blocks: imageBlocks, leftOutPositions: [] },
   };
   const sentSources = sentSourcesOf(caption, material);
-  const reading = checkedReadingOfAnswer(answer, sentSources, calendarMonthInWib(now));
+  const reading = checkedReadingOfAnswer(answer, sentSources, yearReference);
   return {
     answer,
     reading,
@@ -499,17 +505,18 @@ const readPromoPost = async (
 /**
  * Reads a caption and the images of a post held in memory in one request and returns the checked
  * proposal. It stores nothing, counts nothing against the reading bounds of a person, and leaves
- * one worker log line keyed by the post id, whether it answered or was refused.
+ * one worker log line keyed by the post id, whether it answered or was refused. A date without a
+ * year is completed against `yearReference`.
  */
 export const readPromoPostInMemory = async (
   input: PromoPostReadingInput,
-  now: Date = new Date(),
+  yearReference: CalendarMonth,
 ): Promise<PromoPostReading> => {
   const startedAt = Date.now();
   const usage: ReadingUsage = { inputTokens: null, outputTokens: null };
   const progress = { posterSent: false };
   try {
-    const result = await readPromoPost(input, now, usage, progress);
+    const result = await readPromoPost(input, yearReference, usage, progress);
     logWorkerReading({
       postId: input.postId,
       account: input.account,

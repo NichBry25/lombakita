@@ -109,14 +109,14 @@ describe("the correction fields of a cabang", () => {
 
     for (const label of [
       "Tautan pendaftaran: Cabang Esai",
-      "Cara mendaftar: Cabang Esai",
+      "Cara/ketentuan mendaftar: Cabang Esai",
       "Hapus berkas buku panduan: Panduan esai",
       "Hapus tautan Panduan umum",
       "Nama hadiah 1: Cabang Esai",
       "Hadiah 1: Cabang Esai",
       "Deskripsi cabang: Cabang Esai",
       "Tautan pendaftaran: Cabang 2",
-      "Cara mendaftar: Cabang 2",
+      "Cara/ketentuan mendaftar: Cabang 2",
       "Deskripsi cabang: Cabang 2",
     ]) {
       expect(fieldOf(label), label).toBeTruthy();
@@ -131,7 +131,7 @@ describe("the correction fields of a cabang", () => {
 
     for (const label of [
       "Tautan pendaftaran",
-      "Cara mendaftar",
+      "Cara/ketentuan mendaftar",
       "Hapus berkas buku panduan",
       "Nama hadiah 1",
       "Hadiah 1",
@@ -307,7 +307,7 @@ describe("the correction fields of a cabang", () => {
 
     for (const label of [
       "Registration link",
-      "How to register",
+      "Registration steps and terms",
       "Delete guidebook file",
       "Prize 1",
       "Short description",

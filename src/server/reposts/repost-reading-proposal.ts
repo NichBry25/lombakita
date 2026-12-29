@@ -8,12 +8,18 @@ import {
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
 import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
+import { holdsPlainWrittenHost } from "@/lib/text/split-links";
 import {
   holdsLinkOrPhoneNumber,
   isRefusedGuidebookName,
   withoutLinksAndPhoneNumbers,
 } from "@/lib/reposts/repost-prize-text";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import {
+  isFreeOrThrowawayEmailDomain,
+  registrableDomainOf,
+} from "@/server/host-trust/email-domain";
+import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
   readCategories,
@@ -30,8 +36,11 @@ import {
   type RepostGuidebookInput,
 } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import { isPersonLink } from "@/server/reposts/repost-person-link";
+import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { readingFailedError } from "@/server/reposts/repost-reading-error";
-import { isCalendarDate } from "@/server/reposts/repost-wib";
+import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
+import { isCalendarDate, sameDayYearsLater } from "@/server/reposts/repost-wib";
 
 export type JsonObject = Record<string, unknown>;
 
@@ -53,10 +62,25 @@ export const withWebScheme = (text: string): string => {
   return `https://${text}`;
 };
 
+// A browser reads any run of slashes and backslashes after http or https as two slashes.
+const WEB_SCHEME_AND_SLASHES = /^(https?:)[/\\]*/i;
+const LEADING_SLASHES = /^[/\\]+/;
+
+/**
+ * The website as written, without the characters nobody sees and the slashes in front, with two
+ * slashes after http or https and with https:// in front when it has no scheme.
+ */
+export const websiteAddressOf = (written: string): string => {
+  const visible = withoutInvisibleCharacters(written);
+  const withTwoSlashes = visible.replace(WEB_SCHEME_AND_SLASHES, "$1//");
+  const withoutLeadingSlashes = withTwoSlashes.replace(LEADING_SLASHES, "");
+  return withWebScheme(withoutLeadingSlashes);
+};
+
 const integerOf = (value: unknown): number | null =>
   typeof value === "number" && Number.isInteger(value) ? value : null;
 
-const positiveIntegerOf = (value: unknown): number | null => {
+export const positiveIntegerOf = (value: unknown): number | null => {
   const integer = integerOf(value);
   return integer !== null && integer > 0 ? integer : null;
 };
@@ -64,7 +88,7 @@ const positiveIntegerOf = (value: unknown): number | null => {
 export const objectsOf = (value: unknown): JsonObject[] =>
   Array.isArray(value) ? value.filter(isBody) : [];
 
-const textsOf = (value: unknown): string[] =>
+export const textsOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
 
 const isPresent = (value: unknown): boolean => {
@@ -82,48 +106,89 @@ export const calendarMonthInWib = (now: Date): CalendarMonth => {
   return { year: year ?? 0, month: month ?? 0 };
 };
 
+/** The month a post's dates are completed from: that of the post, unless it is dated after the reading. */
+export const yearReferenceOfPost = (postedAt: Date, readAt: Date): CalendarMonth =>
+  calendarMonthInWib(postedAt.getTime() > readAt.getTime() ? readAt : postedAt);
+
 const pad = (value: number, length: number): string => String(value).padStart(length, "0");
 
 const MIN_FOUR_DIGIT_YEAR = 1000;
 const MAX_FOUR_DIGIT_YEAR = 9999;
 
+/** The year the answer gives for a date, or null when it gives none. A year of 0 is none. */
+export const printedYearOf = (parts: unknown): number | null => {
+  if (!isBody(parts)) return null;
+  const year = integerOf(parts.year);
+  return year === 0 ? null : year;
+};
+
 /**
  * A date the post printed, as YYYY-MM-DD. A year the post prints is kept as printed. A missing year
- * is this year, or next year when the month has already passed. Null when day or month is missing,
- * 0 or not a real date. A year of 0 is a missing year.
+ * is the year of yearReference, or the next one when the date's month lies before its month. Null
+ * when day or month is missing, 0 or not a real date.
  */
-export const completeDate = (parts: unknown, today: CalendarMonth): string | null => {
+export const completeDate = (parts: unknown, yearReference: CalendarMonth): string | null => {
   if (!isBody(parts)) return null;
   const day = positiveIntegerOf(parts.day);
   const month = positiveIntegerOf(parts.month);
   if (day === null || month === null) return null;
 
-  const yearPart = integerOf(parts.year);
-  const printedYear = yearPart === 0 ? null : yearPart;
+  const printedYear = printedYearOf(parts);
   const printedYearIsUsable =
     printedYear === null ||
     (printedYear >= MIN_FOUR_DIGIT_YEAR && printedYear <= MAX_FOUR_DIGIT_YEAR);
   if (!printedYearIsUsable) return null;
 
-  const missingYear = month < today.month ? today.year + 1 : today.year;
+  const missingYear = month < yearReference.month ? yearReference.year + 1 : yearReference.year;
   const year = printedYear ?? missingYear;
   const date = `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
   return isCalendarDate(date) ? date : null;
 };
 
-const feeWaveBody = (raw: JsonObject, today: CalendarMonth): JsonObject | null => {
-  const amount = integerOf(raw.amount_idr);
-  if (amount === null) return null;
-  return { amount, endsOn: completeDate(raw.until, today) };
+/**
+ * An opening date without a printed year that falls after the close belongs to the year before. A
+ * date with a printed year, and any date without a close, stays.
+ */
+export const openingDateForClose = (
+  openingDate: string,
+  openingParts: unknown,
+  closeDate: string | null,
+): string => {
+  if (closeDate === null || openingDate <= closeDate) return openingDate;
+  if (printedYearOf(openingParts) !== null) return openingDate;
+  return sameDayYearsLater(openingDate, -1) ?? openingDate;
 };
 
-export const dateAndTimeBodyOf = (parts: unknown, today: CalendarMonth): JsonObject | null => {
-  const date = completeDate(parts, today);
+/** The completed opening date of a cabang of the answer, judged against its own close. */
+export const registrationStartOf = (
+  cabang: JsonObject,
+  yearReference: CalendarMonth,
+): string | null => {
+  const openingDate = completeDate(cabang.registration_open, yearReference);
+  if (openingDate === null) return null;
+  const closeDate = completeDate(cabang.registration_close, yearReference);
+  return openingDateForClose(openingDate, cabang.registration_open, closeDate);
+};
+
+const feeWaveBody = (raw: JsonObject, yearReference: CalendarMonth): JsonObject | null => {
+  const amount = integerOf(raw.amount_idr);
+  if (amount === null) return null;
+  return { amount, endsOn: completeDate(raw.until, yearReference) };
+};
+
+export const dateAndTimeBodyOf = (
+  parts: unknown,
+  yearReference: CalendarMonth,
+): JsonObject | null => {
+  const date = completeDate(parts, yearReference);
   return date === null ? null : { date, time: null };
 };
 
-const registrationEndBody = (cabang: JsonObject, today: CalendarMonth): JsonObject | null => {
-  const date = completeDate(cabang.registration_close, today);
+const registrationEndBody = (
+  cabang: JsonObject,
+  yearReference: CalendarMonth,
+): JsonObject | null => {
+  const date = completeDate(cabang.registration_close, yearReference);
   if (date === null) return null;
   const time = textOf(cabang.registration_close_time);
   return { date, time: time === "" ? null : time };
@@ -134,12 +199,13 @@ const registrationEndBody = (cabang: JsonObject, today: CalendarMonth): JsonObje
 const withLastWaveUntilClose = (waves: JsonObject[]): JsonObject[] =>
   waves.map((wave, index) => (index === waves.length - 1 ? { ...wave, endsOn: null } : wave));
 
-export const cabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
+export const cabangBody = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject => {
   const body: JsonObject = {};
   const feeState = textOf(cabang.fee_state);
   putIfPresent(body, "title", textOf(cabang.competition_title));
-  putIfPresent(body, "registrationEnd", registrationEndBody(cabang, today));
-  putIfPresent(body, "submissionDeadline", dateAndTimeBodyOf(cabang.submission_deadline, today));
+  putIfPresent(body, "registrationEnd", registrationEndBody(cabang, yearReference));
+  const submissionDeadline = dateAndTimeBodyOf(cabang.submission_deadline, yearReference);
+  putIfPresent(body, "submissionDeadline", submissionDeadline);
   putIfPresent(body, "audience", textsOf(cabang.audience));
   putIfPresent(body, "mode", textOf(cabang.mode));
   putIfPresent(body, "minTeamSize", positiveIntegerOf(cabang.team_min));
@@ -148,7 +214,7 @@ export const cabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject
   putIfPresent(body, "feeBasis", textOf(cabang.fee_basis));
   if (feeState === "stated") {
     const waves = objectsOf(cabang.fee_waves)
-      .map((wave) => feeWaveBody(wave, today))
+      .map((wave) => feeWaveBody(wave, yearReference))
       .filter((wave) => wave !== null);
     putIfPresent(body, "feeWaves", withLastWaveUntilClose(waves));
   }
@@ -159,7 +225,7 @@ export const cabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject
 
 // The text up to its last space inside the limit, or its first characters up to the limit when
 // there is no space.
-const cutPrizeText = (text: string): string => {
+export const cutPrizeText = (text: string): string => {
   if (text.length <= MAX_REPOST_PRIZE_TEXT_LENGTH) return text;
   const head = text.slice(0, MAX_REPOST_PRIZE_TEXT_LENGTH);
   const lastSpace = head.lastIndexOf(" ");
@@ -182,16 +248,35 @@ const prizeRowsOf = (cabang: JsonObject): RepostPrizeRow[] =>
     .filter(isUsablePrizeRow)
     .slice(0, MAX_REPOST_PRIZE_ROWS);
 
-const repostCabangBody = (cabang: JsonObject, today: CalendarMonth): JsonObject => {
-  const body = cabangBody(cabang, today);
-  const registrationStartDate = completeDate(cabang.registration_open, today);
-  const eventStartDate = completeDate(cabang.event_start, today);
+/** True when the answer states a fee, gives at least one amount and every amount is 0. */
+export const statesOnlyZeroFee = (cabang: JsonObject): boolean => {
+  if (textOf(cabang.fee_state) !== "stated") return false;
+  const amounts = objectsOf(cabang.fee_waves)
+    .map((wave) => integerOf(wave.amount_idr))
+    .filter((amount) => amount !== null);
+  return amounts.length > 0 && amounts.every((amount) => amount === 0);
+};
+
+const withZeroFeeAsFree = (body: JsonObject, cabang: JsonObject): JsonObject => {
+  if (!statesOnlyZeroFee(cabang)) return body;
+  const freeBody: JsonObject = { ...body, feeState: "free" };
+  delete freeBody.feeBasis;
+  delete freeBody.feeWaves;
+  return freeBody;
+};
+
+const repostCabangBody = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject => {
+  const body = withZeroFeeAsFree(cabangBody(cabang, yearReference), cabang);
+  const registrationStartDate = registrationStartOf(cabang, yearReference);
+  const openingAsCompleted = completeDate(cabang.registration_open, yearReference);
+  const eventStartDate = completeDate(cabang.event_start, yearReference);
   putIfPresent(body, "registrationUrl", withWebScheme(textOf(cabang.registration_link)));
   putIfPresent(body, "registrationStartDate", registrationStartDate);
-  if (eventStartDate !== registrationStartDate)
+  // An event start that repeats the opening date is the opening date given twice.
+  if (eventStartDate !== registrationStartDate && eventStartDate !== openingAsCompleted)
     putIfPresent(body, "eventStartDate", eventStartDate);
-  putIfPresent(body, "eventEndDate", completeDate(cabang.event_end, today));
-  putIfPresent(body, "resultAnnouncementDate", completeDate(cabang.result_date, today));
+  putIfPresent(body, "eventEndDate", completeDate(cabang.event_end, yearReference));
+  putIfPresent(body, "resultAnnouncementDate", completeDate(cabang.result_date, yearReference));
   putIfPresent(body, "location", textOf(cabang.location_type));
   putIfPresent(body, "locationCity", textOf(cabang.city));
   body.prizes = prizeRowsOf(cabang);
@@ -297,9 +382,13 @@ const keepAcceptedContacts = (contacts: ContactBody[]): NonNullable<RepostInput[
 export const firstText = (cabangs: JsonObject[], key: string): string =>
   cabangs.map((cabang) => textOf(cabang[key])).find((text) => text !== "") ?? "";
 
-export const datesOf = (cabangs: JsonObject[], key: string, today: CalendarMonth): string[] =>
+export const datesOf = (
+  cabangs: JsonObject[],
+  key: string,
+  yearReference: CalendarMonth,
+): string[] =>
   cabangs
-    .map((cabang) => completeDate(cabang[key], today))
+    .map((cabang) => completeDate(cabang[key], yearReference))
     .filter((date) => date !== null)
     .sort();
 
@@ -307,7 +396,7 @@ const lombaBody = (lomba: JsonObject): JsonObject => {
   const body: JsonObject = {};
   putIfPresent(body, "title", textOf(lomba.competition_name));
   putIfPresent(body, "organizerDisplayName", textOf(lomba.organizer_name));
-  putIfPresent(body, "organizerWebsiteUrl", textOf(lomba.organizer_website));
+  putIfPresent(body, "organizerWebsiteUrl", websiteAddressOf(textOf(lomba.organizer_website)));
   putIfPresent(body, "sourceAccount", textOf(lomba.source_account));
   return body;
 };
@@ -322,6 +411,65 @@ const keepAcceptedLombaFields = (body: JsonObject): RepostInput => {
     }
   }
   return accepted;
+};
+
+// A shared or public mail host does not tell whose the address is, a person's link names a person
+// and a promo account is no organiser, so none of them is proposed as the organiser's website. A
+// host that is no domain somebody can register, as in "https://TBA", is no website. Takes an
+// address the link parse accepted.
+const isProposableWebsite = (address: string): boolean => {
+  const hostname = new URL(address).hostname.replace(/\.$/, "");
+  if (registrableDomainOf(hostname) === null) return false;
+  if (isSharedHost(hostname) || isFreeOrThrowawayEmailDomain(hostname)) return false;
+  return !isPersonLink(address) && !isPromoWebsite(address);
+};
+
+const SCHEME_AND_HOST = /^([a-z][a-z0-9+.-]*:\/\/)[^/\\?#]*/i;
+
+// A host with other letters can look like another one, so it is stored as the URL parser writes it.
+const withPlainHost = (address: string): string => {
+  if (holdsPlainWrittenHost(address)) return address;
+  const [start = "", scheme = ""] = SCHEME_AND_HOST.exec(address) ?? [];
+  return `${scheme}${new URL(address).host}${address.slice(start.length)}`;
+};
+
+// A link the link parse refuses is left as it is, so that the parse still refuses it.
+export const withPlainLinkHost = (link: string): string => {
+  if (holdsPlainWrittenHost(link)) return link;
+  const address = websiteAddressOf(link);
+  return acceptedLinkOf(address) === null ? link : withPlainHost(address);
+};
+
+const withPlainCabangHosts = (cabang: RepostCabangInput): RepostCabangInput => {
+  const written = { ...cabang };
+  const { registrationUrl, guidebookUrl } = cabang;
+  if (registrationUrl) written.registrationUrl = withPlainLinkHost(registrationUrl);
+  if (guidebookUrl) written.guidebookUrl = withPlainLinkHost(guidebookUrl);
+  return written;
+};
+
+const withPlainGuidebookHost = (guidebook: RepostGuidebookInput): RepostGuidebookInput => {
+  const { url } = guidebook;
+  return url === null ? guidebook : { ...guidebook, url: withPlainLinkHost(url) };
+};
+
+/** The input with the host of each sign-up and guidebook link written as the browser opens it. */
+export const withPlainLinkHosts = (input: RepostInput): RepostInput => {
+  const written: RepostInput = { ...input };
+  if (input.categories !== undefined) {
+    written.categories = input.categories.map(withPlainCabangHosts);
+  }
+  if (input.guidebooks !== undefined) {
+    written.guidebooks = input.guidebooks.map(withPlainGuidebookHost);
+  }
+  return written;
+};
+
+const settleProposedWebsite = (proposal: RepostProposal): void => {
+  const website = proposal.organizerWebsiteUrl;
+  if (!website) return;
+  if (isProposableWebsite(website)) proposal.organizerWebsiteUrl = withPlainHost(website);
+  else delete proposal.organizerWebsiteUrl;
 };
 
 // Every field counts, so two levels or priced categories under one label stay two cabang.
@@ -408,17 +556,20 @@ export const withGivenSiteAsRegistrationLink = (
 const withResultBeforeCloseKept = (
   category: RepostCabangInput,
   cabang: JsonObject,
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
 ): RepostCabangInput => {
-  const resultDate = completeDate(cabang.result_date, today);
+  const resultDate = completeDate(cabang.result_date, yearReference);
   const closeDate = category.registrationEnd?.date;
   if (resultDate === null || closeDate === undefined || resultDate >= closeDate) return category;
   return { ...category, resultAnnouncementDate: resultDate };
 };
 
-const keptRepostCabang = (cabang: JsonObject, today: CalendarMonth): RepostCabangInput | null => {
-  const kept = keepAcceptedCabangFields(repostCabangBody(cabang, today));
-  return kept === null ? null : withResultBeforeCloseKept(kept, cabang, today);
+const keptRepostCabang = (
+  cabang: JsonObject,
+  yearReference: CalendarMonth,
+): RepostCabangInput | null => {
+  const kept = keepAcceptedCabangFields(repostCabangBody(cabang, yearReference));
+  return kept === null ? null : withResultBeforeCloseKept(kept, cabang, yearReference);
 };
 
 const FILE_OF_REQUEST = /^file\s*(\d+)$/i;
@@ -465,10 +616,10 @@ export type ProposedCabang = { category: RepostCabangInput; answerCabang: JsonOb
 /** The cabang of the proposal in order, each with the cabang of the answer it was read from. */
 export const proposedCabangOf = (
   answerCabang: JsonObject[],
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
 ): ProposedCabang[] => {
   const kept = answerCabang.slice(0, MAX_REPOST_CATEGORIES).flatMap((cabang) => {
-    const category = keptRepostCabang(cabang, today);
+    const category = keptRepostCabang(cabang, yearReference);
     return category === null ? [] : [{ category, answerCabang: cabang }];
   });
   const categories = kept.map((entry) => entry.category);
@@ -479,26 +630,28 @@ export const proposedCabangOf = (
 /**
  * The proposal for the form from the model's answer. Every value the form saves passes the same
  * parse as that save, one field at a time, and a value that parse refuses is left out. A date
- * without a year is completed against `today`, and a phone number becomes the digits the contacts
- * store. guidebookFileIds are the files of the request in the order sent. Nothing is written.
+ * without a year is completed against `yearReference`, and a phone number becomes the digits the
+ * contacts store. guidebookFileIds are the files of the request in the order sent. Nothing is
+ * written.
  */
 export const buildProposal = (
   answer: unknown,
-  today: CalendarMonth,
+  yearReference: CalendarMonth,
   guidebookFileIds: readonly string[] = [],
 ): RepostProposal => {
   if (!isBody(answer) || !Array.isArray(answer.cabang)) throw readingFailedError();
   const cabangs = objectsOf(answer.cabang);
 
   const proposal: RepostProposal = keepAcceptedLombaFields(lombaBody(answer));
-  const awardingDate = completeDate(answer.awarding_date, today);
+  settleProposedWebsite(proposal);
+  const awardingDate = completeDate(answer.awarding_date, yearReference);
   if (awardingDate !== null && isCalendarDate(awardingDate)) proposal.awardingDate = awardingDate;
   const contacts = keepAcceptedContacts(collectContacts(cabangs));
   if (contacts.length > 0) proposal.contacts = contacts;
   const guidebooks = guidebooksOf(answer.guidebooks, guidebookFileIds);
   if (guidebooks.length > 0) proposal.guidebooks = guidebooks;
 
-  const categories = proposedCabangOf(cabangs, today).map((entry) => entry.category);
+  const categories = proposedCabangOf(cabangs, yearReference).map((entry) => entry.category);
   if (categories.length > 0) proposal.categories = categories;
   return proposal;
 };

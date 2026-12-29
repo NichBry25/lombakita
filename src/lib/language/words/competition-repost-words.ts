@@ -1,7 +1,4 @@
-import {
-  REPOST_NOTICE_WITHOUT_LINK_REMINDER,
-  REPOST_PUBLIC_NOTICE,
-} from "@/lib/reposts/repost-notice";
+import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import type { WordsByLanguage } from "../words";
 
 type CompetitionRepostWords = {
@@ -30,12 +27,8 @@ type CompetitionRepostWords = {
   afterSignInToSave: string;
   blurredPosterName: (title: string) => string;
   placeholderFiller: string;
-  publicNoticeWithoutLinkReminder: string;
   publicNotice: string;
 };
-
-const ENGLISH_NOTICE_WITHOUT_LINK_REMINDER =
-  "Lombakita shows this info again from the organizer's post without adding to or taking away from the organizer's claims, and does not run the registration. The info can change at any time on the organizer's side, and Lombakita is not responsible for those changes.";
 
 export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> = {
   id: {
@@ -46,7 +39,7 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     noRegistrationLink:
       "Tautan pendaftaran tidak tersedia. Cari cara mendaftar langsung dari penyelenggara.",
     howToRegisterTitle: (cabangName) =>
-      cabangName ? `Cara mendaftar ${cabangName}` : "Cara mendaftar",
+      cabangName ? `Cara/ketentuan mendaftar ${cabangName}` : "Cara/ketentuan mendaftar",
     openPost: "Buka postingan",
     continueToRegistration: "Lanjut ke pendaftaran",
     cancelLeaving: "Batal",
@@ -68,7 +61,6 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     afterSignInToSave: " untuk menyimpan lomba ini.",
     blurredPosterName: (title) => `Poster ${title}, disamarkan sampai Anda masuk`,
     placeholderFiller: "Tersedia setelah masuk ke Lombakita",
-    publicNoticeWithoutLinkReminder: REPOST_NOTICE_WITHOUT_LINK_REMINDER,
     publicNotice: REPOST_PUBLIC_NOTICE,
   },
   en: {
@@ -79,7 +71,9 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     noRegistrationLink:
       "No registration link is available. Ask the organizer directly how to register.",
     howToRegisterTitle: (cabangName) =>
-      cabangName ? `How to register for ${cabangName}` : "How to register",
+      cabangName
+        ? `Registration steps and terms for ${cabangName}`
+        : "Registration steps and terms",
     openPost: "Open the post",
     continueToRegistration: "Continue to registration",
     cancelLeaving: "Cancel",
@@ -103,7 +97,7 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     afterSignInToSave: " to save this competition.",
     blurredPosterName: (title) => `Poster of ${title}, blurred until you sign in`,
     placeholderFiller: "Available after you sign in to Lombakita",
-    publicNoticeWithoutLinkReminder: ENGLISH_NOTICE_WITHOUT_LINK_REMINDER,
-    publicNotice: `${ENGLISH_NOTICE_WITHOUT_LINK_REMINDER} Always check the organizer's official links.`,
+    publicNotice:
+      "This info is shown again from the organizer's post and was partly read with the help of AI. The information shown is not guaranteed to be accurate. Always check the organizer's official post before you register. Lombakita does not run the registration and is not responsible for changes on the organizer's side.",
   },
 };

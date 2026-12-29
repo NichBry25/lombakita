@@ -10,7 +10,11 @@ import {
 } from "@/server/instagram-worker/instagram-post-checks";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
-import type { CheckedRepostReading, ReadingCheck } from "@/server/reposts/repost-reading-checks";
+import {
+  checkedReadingOfAnswer,
+  type CheckedRepostReading,
+  type ReadingCheck,
+} from "@/server/reposts/repost-reading-checks";
 
 const NOW = new Date("2026-12-03T03:00:00Z");
 
@@ -87,6 +91,43 @@ describe("skipReasonOf", () => {
 
     const closesTonight = proposalOf([cabang(closing("2026-12-03", "23:59"))]);
     expect(skipReasonOf(closesTonight, NOW)).toBeNull();
+  });
+});
+
+describe("an opening date without a printed year, once the poster's close is set", () => {
+  const POST_MONTH = { year: 2026, month: 12 };
+  const OPENING_LINE = "differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03";
+  const CLOSE_LINE = "differ | registration_close | | poster: 0000-01-02 ; caption: 0000-11-30";
+
+  const openingOfDraft = (
+    registrationClose: { day: number; month: number; year: number },
+    lines: string[],
+  ) => {
+    const answer = {
+      competition_name: "Lomba Contoh",
+      cabang: [
+        {
+          competition_title: "Poster",
+          registration_open: { day: 2, month: 11, year: 0 },
+          registration_close: registrationClose,
+        },
+      ],
+      reading_checks: lines,
+    };
+    const reading = checkedReadingOfAnswer(answer, ["poster", "caption"], POST_MONTH);
+    return withPosterValuesAsDefault(reading).categories?.[0]?.registrationStartDate;
+  };
+
+  it("opens before that close when the sources differ on the opening date", () => {
+    const captionClose = { day: 30, month: 11, year: 0 };
+
+    expect(openingOfDraft(captionClose, [OPENING_LINE, CLOSE_LINE])).toBe("2026-11-02");
+  });
+
+  it("opens before that close when nobody disputes the opening date", () => {
+    const noClose = { day: 0, month: 0, year: 0 };
+
+    expect(openingOfDraft(noClose, [CLOSE_LINE])).toBe("2026-11-02");
   });
 });
 

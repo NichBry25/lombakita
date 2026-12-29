@@ -117,6 +117,8 @@ export type PublicRepostDetail = {
   sourceTakenOn: string | null;
   // Set once an organiser claimed the repost and it moved into their workspace.
   claimedAt: Date | null;
+  // False for a repost the Instagram worker made, so the page names no source account for it.
+  showsInfoSource: boolean;
   images: CompetitionImageView[];
   contacts: RepostContactView[];
   categories: RepostCabangView[];
@@ -161,12 +163,16 @@ export type PublicRepostTeaser = {
   organizerLine: string;
   locationCity: string | null;
   claimedAt: Date | null;
+  showsInfoSource: boolean;
   // A cabang has a sign-up link or a text on how to register.
   hasRegistration: boolean;
   firstPosterId: string | null;
   takedownContacts: RepostTakedownContactView[];
   categories: RepostTeaserCategoryView[];
 };
+
+// IS DISTINCT FROM, because a repost that a person started has no origin.
+const showsInfoSourceSql = sql<boolean>`${competitions.repostOrigin} IS DISTINCT FROM 'instagram_worker'`;
 
 const selectRepostColumns = (db: Database, competitionId: string) =>
   db
@@ -178,6 +184,7 @@ const selectRepostColumns = (db: Database, competitionId: string) =>
       sourceAccount: competitions.sourceAccount,
       sourceTakenOn: competitions.sourceTakenOn,
       claimedAt: competitions.claimedAt,
+      showsInfoSource: showsInfoSourceSql,
     })
     .from(competitions)
     .where(eq(competitions.id, competitionId));
@@ -403,6 +410,7 @@ const selectTeaserColumns = (db: Database, competitionId: string) =>
       organizerLine: sql<string>`${repostOrganizerLineSql}`,
       locationCity: sql<string | null>`${publicLocationCitySql}`,
       claimedAt: competitions.claimedAt,
+      showsInfoSource: showsInfoSourceSql,
     })
     .from(competitions)
     .where(eq(competitions.id, competitionId));

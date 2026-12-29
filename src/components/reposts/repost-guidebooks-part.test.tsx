@@ -162,8 +162,8 @@ const part = () =>
 
 const button = (name: string) => screen.getByRole("button", { name });
 const press = (name: string) => fireEvent.click(button(name));
-const uploadButton = () => button("Unggah berkas");
-const addLinkButton = () => button("Tambah tautan");
+const uploadButton = () => button("Berkas");
+const addLinkButton = () => button("Tautan");
 
 const fieldById = (id: string) => document.getElementById(id) as HTMLInputElement;
 const nameInput = (position: number) => fieldById(`repost-guidebooks-${position}-name`);
@@ -220,8 +220,8 @@ describe("adding, naming and removing a guidebook", () => {
 
     expect(part().getByRole("heading", { level: 3, name: "Buku panduan" })).toBeTruthy();
     expect(counterText()).toBe("0/10");
-    expect(addLinkButton().textContent).toBe("Tambah tautan");
-    expect(uploadButton().textContent).toBe("Unggah berkas");
+    expect(addLinkButton().textContent).toBe("Tautan");
+    expect(uploadButton().textContent).toBe("Berkas");
     expect(part().getByText("PDF atau DOCX, maksimal 10 MB.")).toBeTruthy();
     expect(part().queryByRole("list")).toBeNull();
   });
@@ -230,10 +230,10 @@ describe("adding, naming and removing a guidebook", () => {
     answerByUrl(uploadAnswers());
     renderForm();
 
-    press("Tambah tautan");
+    press("Tautan");
     type(nameInput(0), "Debat");
     type(urlInput(0), "https://contoh.example/debat");
-    press("Tambah tautan");
+    press("Tautan");
     type(urlInput(1), "https://contoh.example/esai");
 
     expect(counterText()).toBe("2/10");
@@ -249,7 +249,7 @@ describe("adding, naming and removing a guidebook", () => {
     answerByUrl(uploadAnswers());
     renderForm();
 
-    press("Tambah tautan");
+    press("Tautan");
 
     expect(await savedGuidebooks()).toEqual([{ name: "", url: null, fileId: null }]);
   });
@@ -331,7 +331,7 @@ describe("uploading a guidebook", () => {
 
     chooseFile();
     await sentUpload();
-    press("Tambah tautan");
+    press("Tautan");
     await answerUpload(200);
 
     const message =
@@ -688,8 +688,8 @@ describe("the guidebooks in English", () => {
         "These hold for the whole competition. Name each guidebook when there is more than one, for example after its branch.",
       ),
     ).toBeTruthy();
-    expect(button("Add link").textContent).toBe("Add link");
-    expect(button("Upload file").textContent).toBe("Upload file");
+    expect(button("Link").textContent).toBe("Link");
+    expect(button("File").textContent).toBe("File");
     expect(part().getByText("PDF or DOCX. Max. 10 MB.")).toBeTruthy();
     expect(nameInput(0).placeholder).toBe("Guidebook");
     expect(nameInput(0).labels?.[0]?.textContent).toContain("Name");
@@ -713,7 +713,7 @@ describe("the guidebooks in English", () => {
 
     chooseFile();
     await sentUpload();
-    press("Add link");
+    press("Link");
     await answerUpload(200);
 
     const message =

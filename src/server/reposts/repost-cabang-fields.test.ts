@@ -3,7 +3,11 @@
 import { describe, expect, it } from "vitest";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
-import { readCategory, type RepostCabangInput } from "@/server/reposts/repost-category-fields";
+import {
+  readCategories,
+  readCategory,
+  type RepostCabangInput,
+} from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
 import { parseRepostInput, type RepostRow } from "@/server/reposts/repost-fields";
 
@@ -60,6 +64,29 @@ const repostRow = (overrides: Partial<RepostRow> = {}): RepostRow =>
     description: "",
     ...overrides,
   }) as RepostRow;
+
+const teamSizesOf = (body: Body) => {
+  const [cabang] = readCategories([{ title: "Kimia", ...body }]);
+  return { minTeamSize: cabang?.minTeamSize, maxTeamSize: cabang?.maxTeamSize };
+};
+
+describe("the team sizes of a repost cabang", () => {
+  it("Individu/Tim has the smallest team size 1", () => {
+    expect(teamSizesOf({ mode: "both" })).toEqual({ minTeamSize: 1, maxTeamSize: null });
+  });
+
+  it("a typed smallest size gives way to 1", () => {
+    const below = teamSizesOf({ mode: "both", minTeamSize: 2, maxTeamSize: 3 });
+    const above = teamSizesOf({ mode: "both", minTeamSize: 4, maxTeamSize: 3 });
+
+    expect(below).toEqual({ minTeamSize: 1, maxTeamSize: 3 });
+    expect(above).toEqual({ minTeamSize: 1, maxTeamSize: 3 });
+  });
+
+  it("Tim alone keeps its sizes", () => {
+    expect(teamSizesOf({ mode: "team" })).toEqual({ minTeamSize: null, maxTeamSize: null });
+  });
+});
 
 describe("repost cabang fields", () => {
   it("a cabang reads each own value it leaves out as empty", () => {

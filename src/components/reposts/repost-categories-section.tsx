@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Feedback, FormInput, FormTextareaWithLimit, IconButton } from "@/components/ui";
@@ -24,6 +25,7 @@ import {
   type RepostFieldErrors,
 } from "@/components/reposts/repost-field-controls";
 import {
+  BOTH_MODE_SMALLEST_TEAM_SIZE,
   cabangStartingFrom,
   modeHasTeamSize,
   placeHasCity,
@@ -35,7 +37,9 @@ import { RepostScheduleFields } from "@/components/reposts/repost-schedule-field
 import { competitionLocationOptionsIn } from "@/lib/competitions/locations";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
+import { cabangNameAddsNothing } from "@/lib/reposts/repost-cabang-name";
 import {
   categoryFieldKey,
   type REPOST_CATEGORY_FIELD_LABELS,
@@ -74,11 +78,15 @@ function NumberField({
   value,
   onChange,
   checkNote,
+  help,
+  readOnly,
 }: Pick<CabangFieldsProps, "position" | "errors"> & {
   field: CategoryField;
   value: string;
   onChange: (value: string) => void;
   checkNote?: string;
+  help?: string;
+  readOnly?: boolean;
 }) {
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
   return (
@@ -91,6 +99,8 @@ function NumberField({
       type="number"
       inputMode="numeric"
       checkNote={checkNote}
+      help={help}
+      readOnly={readOnly}
     />
   );
 }
@@ -99,6 +109,8 @@ function NumberField({
 function ParticipantFields({ category, position, errors, onChange }: CabangFieldsProps) {
   const language = useLanguage();
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
+  const { bothModeMinimumTeamSize } = useWords(PUBLISH_LOCK_WORDS);
+  const isBothMode = category.mode === "both";
   return (
     <div className="stack-md">
       <AudiencePicker
@@ -126,8 +138,10 @@ function ParticipantFields({ category, position, errors, onChange }: CabangField
               position={position}
               errors={errors}
               field="minTeamSize"
-              value={category.minTeamSize}
+              value={isBothMode ? String(BOTH_MODE_SMALLEST_TEAM_SIZE) : category.minTeamSize}
               onChange={(minTeamSize) => onChange({ minTeamSize })}
+              help={isBothMode ? bothModeMinimumTeamSize : undefined}
+              readOnly={isBothMode}
             />
             <NumberField
               position={position}
@@ -276,11 +290,16 @@ function RepostCabangFields({
   today,
   showsName,
   notes,
+  lombaTitle,
+  marksOwnCheckFields,
 }: CabangFieldsProps & {
   // Today as a WIB calendar date, for the warning on a close that has passed.
   today: string;
+  // True when the repost has more than one cabang.
   showsName: boolean;
   notes: CabangCheckNotes;
+  lombaTitle: string;
+  marksOwnCheckFields: boolean;
 }) {
   const words = useWords(BRANCH_EDITOR_WORDS);
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
@@ -288,6 +307,18 @@ function RepostCabangFields({
   const fieldProps = { category, position, errors, onChange };
   const titleKey = keyOf(position, "title");
   const titleNote = category.title === "" ? notes.title : undefined;
+  // Kept once typed in, so the row never goes away under the person who is typing in it.
+  const [isNameTyped, setIsNameTyped] = useState(false);
+  const showsNameRow =
+    showsName ||
+    isNameTyped ||
+    Boolean(errors[titleKey]) ||
+    Boolean(titleNote) ||
+    !cabangNameAddsNothing(category.title, lombaTitle);
+  const changeName = (title: string) => {
+    setIsNameTyped(true);
+    onChange({ title, titleEdited: true });
+  };
   const feeNote = category.feeState === "" ? notes.fee : undefined;
   const feeLabelId = `${fieldIdOf(keyOf(position, "feeState"))}-label`;
   const feeNoteId = checkNoteIdOf(keyOf(position, "feeState"));
@@ -300,24 +331,34 @@ function RepostCabangFields({
         </Feedback>
       ) : null}
       <div className="cabang-rows">
-        <CabangRow label={fieldLabels.title} labelFor={fieldIdOf(titleKey)} required>
-          <FormInput
-            id={fieldIdOf(titleKey)}
-            value={category.title}
-            onChange={(event) => onChange({ title: event.target.value, titleEdited: true })}
-            aria-invalid={errors[titleKey] ? true : undefined}
-            aria-describedby={joinIds(
-              titleNote ? checkNoteIdOf(titleKey) : undefined,
-              describedByOf(titleKey, errors),
-            )}
-          />
-          <CheckNote errorKey={titleKey} note={titleNote} />
-          <FieldError errorKey={titleKey} errors={errors} />
-        </CabangRow>
+        {showsNameRow ? (
+          <CabangRow
+            label={showsName ? fieldLabels.title : branchWords.onlyName}
+            labelFor={fieldIdOf(titleKey)}
+            required
+          >
+            <FormInput
+              id={fieldIdOf(titleKey)}
+              value={category.title}
+              onChange={(event) => changeName(event.target.value)}
+              aria-invalid={errors[titleKey] ? true : undefined}
+              aria-describedby={joinIds(
+                titleNote ? checkNoteIdOf(titleKey) : undefined,
+                describedByOf(titleKey, errors),
+              )}
+            />
+            <CheckNote errorKey={titleKey} note={titleNote} />
+            <FieldError errorKey={titleKey} errors={errors} />
+          </CabangRow>
+        ) : null}
         <RegistrationLinkRow {...fieldProps} checkNote={notes.registrationUrl} />
         <RegistrationInstructionsRow {...fieldProps} />
         <CabangRow label={showsName ? words.scheduleRow : branchWords.onlyScheduleRow}>
-          <RepostScheduleFields {...fieldProps} notes={notes} />
+          <RepostScheduleFields
+            {...fieldProps}
+            notes={notes}
+            marksOwnCheckFields={marksOwnCheckFields}
+          />
         </CabangRow>
         <CabangRow label={branchWords.placeRow}>
           <PlaceFields {...fieldProps} checkNote={notes.location} />
@@ -413,11 +454,15 @@ export function RepostCategoriesSection({
   onStructureChange,
   onCategoryChange,
   isPublished,
+  lombaTitle,
+  marksOwnCheckFields = false,
 }: {
   categories: RepostCabangValues[];
   errors: RepostFieldErrors;
   checkNotes: RepostCheckNotes;
   today: string;
+  lombaTitle: string;
+  marksOwnCheckFields?: boolean;
   // A cabang of a published repost is on the public page, which its removal note says.
   isPublished: boolean;
   // A cabang was added, removed or moved: errors filed under a position no longer point at the same cabang.
@@ -481,6 +526,8 @@ export function RepostCategoriesSection({
           today={today}
           showsName={showsName}
           notes={checkNotes[category.key] ?? {}}
+          lombaTitle={lombaTitle}
+          marksOwnCheckFields={marksOwnCheckFields}
         />
       )}
     />
