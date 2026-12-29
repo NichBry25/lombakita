@@ -1,8 +1,9 @@
 // @vitest-environment node
 
 // The audit log API, the list of an institution's competitions and the list of a person's
-// institutions, against real rows of one moment. The rows are written directly in descending id order, so the order of writing is not the order the
-// lists must answer in. Every test runs in a transaction that is rolled back.
+// institutions, against real rows of one moment. The rows are written directly in descending id
+// order, so the order of writing is not the order the lists must answer in. Every test runs in a
+// transaction that is rolled back.
 
 import { randomUUID } from "node:crypto";
 import { TransactionRollbackError } from "drizzle-orm";
