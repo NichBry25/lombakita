@@ -1508,6 +1508,7 @@ describe("the fee consent on step 5", () => {
         { categoryId: "cat_1", wavePosition: 0, amount: 50000, endsOn: "2027-02-02" },
         { categoryId: "cat_1", wavePosition: 1, amount: 75000, endsOn: null },
       ],
+      shownLanguage: "id",
       seenLastEditedAt: null,
     });
   });

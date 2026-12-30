@@ -1465,6 +1465,51 @@ describe.skipIf(skipWithoutDatabase)(
   },
 );
 
+describe.skipIf(skipWithoutDatabase)("the language of a fee consent at publish", () => {
+  const TWO_WAVES = [
+    { amount: 50_000, endsOn: dateAfter(1) },
+    { amount: 75_000, endsOn: null },
+  ];
+
+  const languagesAfterPublish = async (tx: Database, shownLanguage?: string) => {
+    const host = await seedHost(tx);
+    const paidId = await createPaidDraft(tx, host, TWO_WAVES);
+    const shownTerms = await ownerAcknowledges(tx, host, paidId);
+
+    const answer = await publishAs(tx, host, host.ownerId, paidId, {
+      ...shownTerms,
+      shownLanguage,
+    });
+    const acknowledgements = await acknowledgementRowsOf(tx, paidId);
+
+    return {
+      status: answer.status,
+      stored: await statusOf(tx, paidId),
+      languages: acknowledgements.map((row) => row.acknowledgedLanguage),
+    };
+  };
+
+  it("a paid publish stores the language the fee was read in", async () => {
+    await inRollback(async (tx) => {
+      expect(await languagesAfterPublish(tx, "en")).toEqual({
+        status: 200,
+        stored: "published",
+        languages: ["en", "en"],
+      });
+    });
+  });
+
+  it("a paid publish without a language stores none and publishes", async () => {
+    await inRollback(async (tx) => {
+      expect(await languagesAfterPublish(tx)).toEqual({
+        status: 200,
+        stored: "published",
+        languages: [null, null],
+      });
+    });
+  });
+});
+
 describe.skipIf(skipWithoutDatabase)("the submission window of the event", () => {
   it("publish refuses a cabang whose submission deadline the event no longer holds", async () => {
     await inRollback(async (tx) => {
