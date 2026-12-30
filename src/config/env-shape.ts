@@ -41,10 +41,13 @@ type DeployKeySpec = {
   key: string;
   /** Environments where absence is an error. Absence anywhere else is reported as a warning. */
   requiredIn: readonly DeployEnvironment[];
+  /** Environments where any value is an error. */
+  mustBeAbsentIn?: readonly DeployEnvironment[];
   rule?: ValueRule;
 };
 
 const BOTH: readonly DeployEnvironment[] = ["preview", "production"];
+const PREVIEW_ONLY: readonly DeployEnvironment[] = ["preview"];
 const PRODUCTION_ONLY: readonly DeployEnvironment[] = ["production"];
 const NEITHER: readonly DeployEnvironment[] = [];
 
@@ -110,7 +113,7 @@ const SITE_ADDRESS_RULE: ValueRule = {
   expectation: `an https origin with no path (in production, exactly ${CANONICAL_SITE_ORIGIN})`,
   accepts: (value, environment) =>
     environment === "production"
-      ? value.replace(/\/+$/, "") === CANONICAL_SITE_ORIGIN
+      ? value.replace(/\/$/, "") === CANONICAL_SITE_ORIGIN
       : isHttpsOrigin(value),
 };
 
@@ -281,8 +284,14 @@ export const DEPLOY_ENV_KEY_SPECS: readonly DeployKeySpec[] = [
     rule: { expectation: "an https origin with no path", accepts: isHttpsOrigin },
   },
   // next-auth builds the links of the sign-in from this value before it looks at the host of the
-  // request. Absent is fine: on Vercel it then uses that host.
-  { key: "NEXTAUTH_URL", requiredIn: NEITHER, rule: SITE_ADDRESS_RULE },
+  // request. Each preview has its own address, so a fixed value is wrong there. Absent is fine:
+  // on Vercel it then uses that host.
+  {
+    key: "NEXTAUTH_URL",
+    requiredIn: NEITHER,
+    mustBeAbsentIn: PREVIEW_ONLY,
+    rule: SITE_ADDRESS_RULE,
+  },
   {
     key: "NEXT_PUBLIC_APP_URL",
     requiredIn: NEITHER,
@@ -391,6 +400,10 @@ const findProblemForSpec = (
       severity: required ? "error" : "warning",
       problem: required ? "not set" : "not set (optional)",
     };
+  }
+
+  if (spec.mustBeAbsentIn?.includes(environment)) {
+    return { key: spec.key, severity: "error", problem: `must be absent in ${environment}` };
   }
 
   const genericProblem = findGenericValueProblem(spec.key, value);

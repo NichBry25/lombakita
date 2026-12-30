@@ -342,6 +342,8 @@ describe("findDeployConfigProblems", () => {
       ["the deployment host rather than the apex", "https://lombakita.vercel.app"],
       ["a domain the platform does not own", "https://lombakita.co.id"],
       ["a neighbouring subdomain", "https://www.lombakita.com"],
+      ["the canonical origin with two trailing slashes", `${CANONICAL_SITE_ORIGIN}//`],
+      ["the canonical origin with three trailing slashes", `${CANONICAL_SITE_ORIGIN}///`],
     ])("refuses %s", (_label, value) => {
       const problem = problemFor(
         findDeployConfigProblems({ ...wellFormedEnv(), APP_BASE_URL: value }, "production"),
@@ -388,6 +390,19 @@ describe("findDeployConfigProblems", () => {
         ),
       ).toBeUndefined();
     });
+
+    it.each([
+      ["a path", "https://lombakita-abc123.vercel.app/api/auth"],
+      ["http", "http://lombakita-abc123.vercel.app"],
+    ])("still refuses an origin with %s in preview", (_label, value) => {
+      const problem = problemFor(
+        findDeployConfigProblems({ ...wellFormedEnv(), APP_BASE_URL: value }, "preview"),
+        "APP_BASE_URL",
+      );
+
+      expect(problem?.severity).toBe("error");
+      expect(problem?.problem).toContain("does not look like");
+    });
   });
 
   describe("NEXTAUTH_URL", () => {
@@ -409,6 +424,8 @@ describe("findDeployConfigProblems", () => {
       ["the deployment host rather than the apex", "https://lombakita.vercel.app"],
       ["an address with a path", `${CANONICAL_SITE_ORIGIN}/api/auth`],
       ["the canonical host over http", "http://lombakita.com"],
+      ["the canonical origin with two trailing slashes", `${CANONICAL_SITE_ORIGIN}//`],
+      ["the canonical origin with three trailing slashes", `${CANONICAL_SITE_ORIGIN}///`],
     ])("refuses %s in production", (_label, value) => {
       const problem = signInAddressProblem(value, "production");
 
@@ -416,17 +433,16 @@ describe("findDeployConfigProblems", () => {
       expect(problem?.problem).toContain(CANONICAL_SITE_ORIGIN);
     });
 
-    it("accepts a per-deployment https origin in preview", () => {
-      expect(
-        signInAddressProblem("https://lombakita-abc123.vercel.app", "preview"),
-      ).toBeUndefined();
-    });
-
     it.each([
-      ["a path", "https://lombakita-abc123.vercel.app/api/auth"],
-      ["http", "http://lombakita-abc123.vercel.app"],
-    ])("refuses an origin with %s in preview", (_label, value) => {
-      expect(signInAddressProblem(value, "preview")?.severity).toBe("error");
+      ["a per-deployment https origin", "https://lombakita-abc123.vercel.app"],
+      ["the canonical origin", CANONICAL_SITE_ORIGIN],
+      ["a quoted value", '"https://lombakita-abc123.vercel.app"'],
+    ])("refuses %s in preview, where the value must be absent", (_label, value) => {
+      expect(signInAddressProblem(value, "preview")).toEqual({
+        key: "NEXTAUTH_URL",
+        severity: "error",
+        problem: "must be absent in preview",
+      });
     });
 
     it.each(["preview", "production"] as const)("is no error when absent in %s", (environment) => {

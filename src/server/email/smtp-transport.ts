@@ -23,6 +23,9 @@ export const buildResendSmtpTransport = (apiKey: string) => {
   return nodemailer.createTransport({
     host: RESEND_SMTP_HOST,
     port: RESEND_SMTP_PORT,
+    // Without this the library goes on in plain text when a server offers no encryption, and the
+    // key travels in the first message.
+    requireTLS: true,
     auth: {
       user: RESEND_SMTP_USER,
       pass: apiKey,
