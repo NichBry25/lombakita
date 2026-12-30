@@ -97,13 +97,13 @@ describe("the terms in both languages", () => {
     [
       "id",
       indonesian,
-      "Penyelenggara tidak dapat menarik atau membatalkan sendiri sebuah lomba yang sudah memiliki pendaftaran berbayar. Sistem menolak tindakan itu. Ada satu pengecualian: jika jumlah peserta berada di bawah minimum setelah pendaftaran ditutup, penyelenggara dapat membatalkan lomba atau cabang itu sebelum acara dimulai.",
+      "Penyelenggara tidak dapat menarik atau membatalkan sendiri sebuah lomba yang sudah memiliki pendaftaran berbayar. Sistem menolak tindakan itu. Terdapat suatu pengecualian, yaitu jika jumlah peserta berada di bawah minimum setelah pendaftaran ditutup, penyelenggara dapat membatalkan lomba atau cabang itu sebelum acara dimulai.",
       "Di luar pengecualian itu, lomba semacam itu hanya dapat dihentikan melalui tim operasional Lombakita, supaya ada pihak yang mencatat dan menangani peserta yang sudah membayar.",
     ],
     [
       "en",
       english,
-      "An organizer cannot by themselves unpublish or cancel a competition that already has paid registrations. The system refuses that action. There is one exception: if the number of participants is below the minimum after registration closes, the organizer can cancel the competition or the branch before the event starts.",
+      "An organizer cannot by themselves unpublish or cancel a competition that already has paid registrations. The system refuses that action. There is one exception, which is that the organizer can cancel the competition or the branch before the event starts if the number of participants is below the minimum after registration closes.",
       "Apart from that exception, such a competition can only be stopped through the Lombakita operations team, so that someone records and deals with the participants who have paid.",
     ],
   ])(

@@ -246,9 +246,9 @@ export function TermsInIndonesian() {
           </h2>
           <p>
             Penyelenggara tidak dapat menarik atau membatalkan sendiri sebuah lomba yang sudah
-            memiliki pendaftaran berbayar. Sistem menolak tindakan itu. Ada satu pengecualian: jika
-            jumlah peserta berada di bawah minimum setelah pendaftaran ditutup, penyelenggara dapat
-            membatalkan lomba atau cabang itu sebelum acara dimulai.
+            memiliki pendaftaran berbayar. Sistem menolak tindakan itu. Terdapat suatu pengecualian,
+            yaitu jika jumlah peserta berada di bawah minimum setelah pendaftaran ditutup,
+            penyelenggara dapat membatalkan lomba atau cabang itu sebelum acara dimulai.
           </p>
           <p>
             Di luar pengecualian itu, lomba semacam itu hanya dapat dihentikan melalui tim
