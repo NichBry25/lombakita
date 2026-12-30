@@ -222,9 +222,9 @@ describe("readingOfOpenCabang", () => {
 
     const result = readingOfOpenCabang(read, NOW).reading;
 
-    expect(skipReasonOf(withPosterValuesAsDefault(read.reading), NOW)).toBe("closed");
+    expect(skipReasonOf(withPosterValuesAsDefault(read.reading), answer, NOW)).toBe("closed");
     expect(titlesOf(result.proposal)).toEqual(["Poster"]);
-    expect(skipReasonOf(withPosterValuesAsDefault(result), NOW)).toBeNull();
+    expect(skipReasonOf(withPosterValuesAsDefault(result), answer, NOW)).toBeNull();
   });
 
   it("keeps the title of the one open cabang named after the event", () => {
@@ -271,7 +271,7 @@ describe("readingOfOpenCabang", () => {
     expect(readingOfOpenCabang(everyClosed, NOW).reading).toBe(everyClosed.reading);
     expect(readingOfOpenCabang(noneClosed, NOW).reading).toBe(noneClosed.reading);
     expect(readingOfOpenCabang(noCabang, NOW).reading).toBe(noCabang.reading);
-    expect(skipReasonOf(everyClosed.reading.proposal, NOW)).toBe("closed");
+    expect(skipReasonOf(everyClosed.reading.proposal, everyClosed.answer, NOW)).toBe("closed");
   });
 
   it("drops an open now line that names only a closed cabang", () => {

@@ -61,6 +61,7 @@ import {
   namedCabangNote,
   NO_REGISTRATION_WAY_NOTE,
   NUMBER_LINK_NOTE,
+  PROMO_LINK_REMOVED_NOTE,
   QR_LINK_NOTE,
   QR_UNREAD_NOTE,
   SEVERAL_REGISTRATION_WAYS_NOTE,
@@ -394,7 +395,7 @@ type DraftPlan = InstagramSource & {
   readQrLinks: () => Promise<QrLinks>;
   leftOutImageCount: number;
   possibleDuplicateOfId: string | null;
-  ignoredVerdictNotes: string[];
+  answerNotes: string[];
   // What the answer holds that the reading of it does not.
   leftOut: LeftOutEntry[];
   // Held in memory only, for the website the caption prints.
@@ -437,17 +438,18 @@ const readOnce = <T>(read: () => Promise<T>): (() => Promise<T>) => {
   return () => (reading ??= read());
 };
 
-// One link fills the cabang. Of two or more, when the time for the codes ran out, or beside a promo
-// account's code, none is chosen, staff are told each, and the cabang keeps the link it holds. Staff
-// are also told that a code could not be read, unless two or more addresses, or a promo account's
-// code within the time, say what the codes hold.
+// One link fills the cabang, also beside a promo account's code, which staff are told of. Of two or
+// more, or when the time for the codes ran out, none is chosen, staff are told each, and the cabang
+// keeps the link it holds. Staff are also told that a code could not be read, unless two or more
+// addresses, or a promo account's code within the time, say what the codes hold.
 const withQrLink = (registration: CabangRegistration, qrLinks: QrLinks): CabangRegistration => {
   if (!registration.isQrCodeFirst) return registration;
   const { links, isTimeOver, isPromoCodeLeftOut } = qrLinks;
   const [link, ...otherLinks] = links;
-  if (link !== undefined && otherLinks.length === 0 && !isTimeOver && !isPromoCodeLeftOut) {
+  if (link !== undefined && otherLinks.length === 0 && !isTimeOver) {
     const cabang = { ...registration.cabang, registrationUrl: link };
-    return { ...registration, cabang, linkOrigin: "qr_code", notes: [QR_LINK_NOTE] };
+    const notes = [QR_LINK_NOTE, ...(isPromoCodeLeftOut ? [PROMO_LINK_REMOVED_NOTE] : [])];
+    return { ...registration, cabang, linkOrigin: "qr_code", notes };
   }
   const isToldWithoutIt = links.length > 1 || (isPromoCodeLeftOut && !isTimeOver);
   const unreadNotes = isToldWithoutIt ? [] : [QR_UNREAD_NOTE];
@@ -619,7 +621,7 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
   const guidebookLinkNotes = promoGuidebookNotesOf(visible, filtered, fill.guidebooks);
   const linkNotes = [...guidebookLinkNotes, ...promoWebsiteNotesOf(plan.answer)];
   const lombaNotes = [...fill.notes, ...leftOutNotesAt(leftOut, null)];
-  const draftNotes = [...lombaNotes, ...linkNotes, ...plan.ignoredVerdictNotes];
+  const draftNotes = [...lombaNotes, ...linkNotes, ...plan.answerNotes];
   // Rewritten after the website is chosen, so that a link not written plainly still gives none.
   return {
     input: withPlainLinkHosts(withOrganiserWebsite(withLinks, website)),
@@ -930,7 +932,7 @@ const endWithoutDraft = async (
 
 const draftPlanOf = (run: PostRun, read: PostReading, draft: DraftReading): DraftPlan => {
   const { answer, reading, withPosterDefaults, markedPositions, possibleDuplicateOfId } = draft;
-  const { ignoredVerdictNotes } = draft;
+  const { answerNotes } = draft;
   const images = read.sentImages.filter((_, position) => !markedPositions.has(position));
   const imageBytes = images.map((image) => image.bytes);
   return {
@@ -944,7 +946,7 @@ const draftPlanOf = (run: PostRun, read: PostReading, draft: DraftReading): Draf
     readQrLinks: readOnce(() => qrLinksOfImages(imageBytes, run.post.id)),
     leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,
-    ignoredVerdictNotes,
+    answerNotes,
     leftOut: readingLeftOutOf(answer, read.yearReference),
     caption: run.post.caption,
   };

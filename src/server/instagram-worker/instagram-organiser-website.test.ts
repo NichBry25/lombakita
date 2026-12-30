@@ -19,6 +19,9 @@ const NOTHING = { website: null, note: null };
 const unusedWebsiteNote = (address: string): string =>
   `Situs penyelenggara tidak diisi dari alamat ini karena memuat nama akun promosi: ${address}`;
 
+const takenWebsiteNote = (address: string): string =>
+  `Situs penyelenggara diambil dari alamat yang memuat nama akun promosi: ${address}. Periksa dulu.`;
+
 describe("organiserWebsiteOf", () => {
   it("keeps the website the input holds, whatever the caption names", () => {
     const input = { organizerWebsiteUrl: "https://batiknawilis.com/lomba" };
@@ -36,13 +39,12 @@ describe("organiserWebsiteOf", () => {
     expect(websiteOfCaption("ajanglomba.com", input)).toBe("https://ajanglomba.com");
   });
 
-  it("takes no held website whose path alone names a promo account", () => {
+  it("fills the site of a held website whose path alone names a promo account", () => {
     const input = { organizerWebsiteUrl: "https://himadkv.ac.id/infolomba" };
 
     expect(organiserWebsiteOf(input, "")).toEqual({
-      website: null,
-      note: null,
-      heldWebsiteNote: unusedWebsiteNote("https://himadkv.ac.id/infolomba"),
+      website: "https://himadkv.ac.id",
+      note: takenWebsiteNote("https://himadkv.ac.id/infolomba"),
     });
   });
 
@@ -63,31 +65,77 @@ describe("organiserWebsiteOf", () => {
   });
 
   it.each([
-    "https://www.reddit.com/r/infolomba",
+    "https://halamanlink.id/infolomba",
     "https://halamanlink.id/u/infolomba",
     "https://halamanlink.id/?u=infolomba",
     "https://halamanlink.id/#infolomba",
     "https://halamanlink.id/info%6Comba",
+  ])("fills the site alone for a promo name behind the host: %s", (link) => {
+    expect(organiserWebsiteOf({}, link)).toEqual({
+      website: "https://halamanlink.id",
+      note: takenWebsiteNote(link),
+    });
+  });
+
+  it.each([
+    "https://www.reddit.com/r/infolomba",
     "https://facebook.com/groups/infolomba",
-  ])("reads no site from a link that holds a promo name: %s", (link) => {
-    expect(websiteOfCaption(link)).toBeNull();
+    "https://sociabuzz.com/infolomba",
+    "https://infolomba.himadkv.ac.id",
+    "https://example.id/?u=https://infolomba.id",
+    "https://example.id/?u=https%3A%2F%2Fwww.infolomba.id%2Fdaftar",
+    "https://example.id/?u=infolomba.id",
+    "https://example.id/#linktr.ee/infolomba",
+    "https://example.id/go/https://infolomba.id",
+    "infolomba.id",
+  ])("reads no site from %s", (link) => {
+    expect(organiserWebsiteOf({}, link)).toEqual(NOTHING);
+  });
+
+  it("lets a link without a promo name decide before one with a promo name behind its host", () => {
+    const caption = "himadkv.ac.id/infolomba dan batiknawilis.com";
+
+    expect(organiserWebsiteOf({}, caption)).toEqual({
+      website: "https://batiknawilis.com",
+      note: null,
+    });
+  });
+
+  it("names the sites of two links with a promo name behind the host", () => {
+    const caption = "himadkv.ac.id/infolomba, batiknawilis.com/infolomba";
+
+    expect(organiserWebsiteOf({}, caption)).toEqual({
+      website: null,
+      note: "Ada lebih dari satu situs di postingan, tidak ada yang diisi: himadkv.ac.id, batiknawilis.com",
+    });
+  });
+
+  it("notes the held website that another link's site stands in place of", () => {
+    const input = { organizerWebsiteUrl: "https://himadkv.ac.id/infolomba" };
+
+    expect(organiserWebsiteOf(input, "batiknawilis.com")).toEqual({
+      website: "https://batiknawilis.com",
+      note: null,
+      heldWebsiteNote: unusedWebsiteNote("https://himadkv.ac.id/infolomba"),
+    });
   });
 
   it("reads the caption without the characters nobody sees", () => {
     expect(websiteOfCaption("Info: kampus\u200Bjaya.com")).toBe("https://kampusjaya.com");
   });
 
-  it("reads no site from a link whose path names a promo account", () => {
-    expect(websiteOfCaption("batiknawilis.com/infolomba")).toBeNull();
+  it("reads the site alone from a link whose path names a promo account", () => {
+    expect(websiteOfCaption("batiknawilis.com/infolomba")).toBe("https://batiknawilis.com");
   });
 
-  it("never gives the website of a sign-up or guidebook link with a promo name", () => {
+  it("gives the site of a sign-up or guidebook link with a promo name behind its host", () => {
     const link = "https://halamanlink.id/infolomba";
     const bySignUp = { categories: [cabangWith({ registrationUrl: link })] };
     const byGuide = { guidebooks: [{ name: "Panduan", url: link, fileId: null }] };
+    const filled = { website: "https://halamanlink.id", note: takenWebsiteNote(link) };
 
-    expect(organiserWebsiteOf(bySignUp, "")).toEqual(NOTHING);
-    expect(organiserWebsiteOf(byGuide, "")).toEqual(NOTHING);
+    expect(organiserWebsiteOf(bySignUp, "")).toEqual(filled);
+    expect(organiserWebsiteOf(byGuide, "")).toEqual(filled);
   });
 
   it("takes no sign-up link whose written host holds other letters", () => {

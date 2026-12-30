@@ -542,7 +542,7 @@ describe("buildWorkerReadingParams", () => {
     expect(content.map((block) => block.type)).toEqual(["image", "image", "text"]);
   });
 
-  it("the worker's request carries the image numbering, the seven forms and the description rule of a person's request", () => {
+  it("the worker's request carries the image numbering, the eight forms and the description rule of a person's request", () => {
     const workerParams = buildWorkerReadingParams(inputs);
     const collectionForm =
       "collection | | | name ; name, only when the post lists separate competitions that each have their own organiser or their own site, with the names as printed. One event with several cabang is never a collection, also when each cabang has its own form. ";
@@ -550,6 +550,8 @@ describe("buildWorkerReadingParams", () => {
       "open_now | registration_open | cabang |, when the post says that registration is open now and prints no date for it, for example sekarang, hari ini, mulai hari ini or sudah dibuka. ";
     const notLombaForm =
       "not_lomba | | | reason, at most one line for the whole post, only when no competition in the post meets all four conditions of a lomba, with reason one of no_entry, not_judged, no_winners or no_prize. Never write it for one cabang of a post that holds another competition, and never write it to say that the post is a lomba. ";
+    const oneSchoolForm =
+      "one_school | | | name of the school, at most one line for the whole post, only when the post says that nobody but the pupils of one named school may take part. A competition for the pupils of a grade, a level, a city or the whole country gets no line, also when a school organises it or hosts it. ";
     const closing = "Leave the array empty when there is nothing to list.";
 
     const text = textOfFirstBlock(workerParams);
@@ -557,9 +559,9 @@ describe("buildWorkerReadingParams", () => {
     expect(text).toContain(`\n\n${READING_INSTRUCTION} `);
     expect(text).toContain(IMAGE_LABEL_SENTENCE);
     expect(checksDescriptionOf(workerParams)).toBe(
-      READING_CHECKS_DESCRIPTION.replace("in one of three forms", "in one of seven forms").replace(
+      READING_CHECKS_DESCRIPTION.replace("in one of three forms", "in one of eight forms").replace(
         closing,
-        `${WATERMARK_FORM}${openNowForm}${notLombaForm}${collectionForm}${closing}`,
+        `${WATERMARK_FORM}${openNowForm}${notLombaForm}${collectionForm}${oneSchoolForm}${closing}`,
       ),
     );
   });
@@ -598,7 +600,7 @@ describe("buildWorkerReadingParams", () => {
     const description = checksDescriptionOf(buildWorkerReadingParams(inputs));
     const closing = "Leave the array empty when there is nothing to list.";
 
-    expect(description).toContain("in one of seven forms");
+    expect(description).toContain("in one of eight forms");
     expect(description).not.toContain("in one of three forms");
     expect(description.indexOf(WATERMARK_FORM)).toBeGreaterThan(-1);
     expect(description.indexOf(WATERMARK_FORM)).toBeLessThan(description.indexOf(closing));

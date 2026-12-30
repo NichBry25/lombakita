@@ -173,9 +173,9 @@ const withCodeLinkListed = (fill: QrGuidebookFill, link: string): QrGuidebookFil
 
 /**
  * The guidebook list, checks and notes of a draft whose post shows a guidebook only as a QR code.
- * The one link the codes give joins the list, unless it leads to a person. Of two or more, when the
- * time for the codes ran out, or beside a promo account's code, none is chosen and each is told. The
- * codes are read only for such a draft, and nothing given is changed.
+ * The one link the codes give joins the list, unless it leads to a person, and staff are told of a
+ * promo account's code beside it. Of two or more, or when the time for the codes ran out, none is
+ * chosen and each is told. The codes are read only for such a draft, and nothing given is changed.
  */
 export const withQrGuidebook = async (
   guidebooks: RepostGuidebookInput[],
@@ -187,10 +187,11 @@ export const withQrGuidebook = async (
   if (guidebookChecks.length === 0) return unchanged;
   const qrLinks = await readQrLinks();
   const { links, isTimeOver, isPromoCodeLeftOut } = qrLinks;
-  if (links.length > 1 || isTimeOver || isPromoCodeLeftOut) {
-    return { ...unchanged, notes: unfilledQrNotesOf(qrLinks) };
-  }
+  const told: QrGuidebookFill = { ...unchanged, notes: unfilledQrNotesOf(qrLinks) };
+  if (links.length > 1 || isTimeOver) return told;
   const [link] = links;
-  if (link === undefined || isPersonLink(link)) return unchanged;
-  return withCodeLinkListed(unchanged, link);
+  if (link === undefined || isPersonLink(link)) return isPromoCodeLeftOut ? told : unchanged;
+  const filled = withCodeLinkListed(unchanged, link);
+  if (!isPromoCodeLeftOut) return filled;
+  return { ...filled, notes: [...filled.notes, PROMO_LINK_REMOVED_NOTE] };
 };

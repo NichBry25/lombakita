@@ -163,20 +163,19 @@ describe("verdictOfReading on a collection line", () => {
 });
 
 describe("verdictOfReading on a line that does not end the post", () => {
-  const NOT_LOMBA = "Isian AI menilai postingan ini bukan lomba. Periksa dulu.";
   const COLLECTION = "Isian AI menilai postingan ini berisi beberapa lomba berbeda. Periksa dulu.";
   const cabang = [{ prizes: [WINNER_ROW], registration_link: "lomba.example/daftar" }];
 
   it.each<[string, string[], string[]]>([
-    ["no_entry", ["not_lomba | | | no_entry"], [NOT_LOMBA]],
-    ["not_judged", ["not_lomba | | | not_judged"], [NOT_LOMBA]],
-    ["no_winners", ["not_lomba | | | no_winners"], [NOT_LOMBA]],
+    ["no_entry", ["not_lomba | | | no_entry"], []],
+    ["not_judged", ["not_lomba | | | not_judged"], []],
+    ["no_winners", ["not_lomba | | | no_winners"], []],
     ["no_prize", ["not_lomba | | | no_prize"], []],
     ["a reason that cannot be read", ["not_lomba | | | apa saja"], []],
     [
       "a not_lomba and a collection line",
       ["not_lomba | | | no_entry", "collection | | | Lomba Esai ; Lomba Pidato"],
-      [NOT_LOMBA, COLLECTION],
+      [COLLECTION],
     ],
     ["a collection line that names none", ["collection | | | none"], []],
     ["a collection line with one name", ["collection | | | Lomba Esai"], []],
@@ -185,7 +184,7 @@ describe("verdictOfReading on a line that does not end the post", () => {
 
     const verdict = await verdictOf(answer);
 
-    expect(verdict).toMatchObject({ kind: "draft", draft: { ignoredVerdictNotes: notes } });
+    expect(verdict).toMatchObject({ kind: "draft", draft: { answerNotes: notes } });
   });
 });
 
@@ -248,7 +247,7 @@ describe("draftWithSecondReading", () => {
 
     const { draft } = await supplemented(second);
 
-    expect(draft.ignoredVerdictNotes).toEqual(notes);
+    expect(draft.answerNotes).toEqual(notes);
   });
 
   it("leaves the draft as it was when taking from the second answer throws", async () => {

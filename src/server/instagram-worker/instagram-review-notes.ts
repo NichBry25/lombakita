@@ -2,7 +2,6 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/instagram-worker/instagram-review-notes");
 
-import { isPrizeForWinners } from "@/server/instagram-worker/instagram-post-checks";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
@@ -47,6 +46,20 @@ const cabangPriceText = ({ name, amounts }: CabangPrice): string =>
 export const otherPricesNote = (prices: readonly CabangPrice[]): string => {
   const list = prices.map(cabangPriceText).join(", ");
   return `Isian AI membaca ulang postingan ini dan menemukan biaya lain: ${list}. Periksa postingannya.`;
+};
+
+// name is null for a fee that is no one cabang's.
+export type CabangFee = { name: string | null; values: readonly string[] };
+
+const cabangFeeText = ({ name, values }: CabangFee): string => {
+  const joinedValues = values.join(" dan ");
+  return name === null ? joinedValues : `${name} ${joinedValues}`;
+};
+
+/** What staff are told of the fees on which a second reading found that the sources differ. */
+export const differingFeesNote = (fees: readonly CabangFee[]): string => {
+  const list = fees.map(cabangFeeText).join(", ");
+  return `Isian AI membaca ulang postingan ini dan melihat biaya yang berbeda: ${list}. Periksa postingannya.`;
 };
 
 export const removedLinkCabangNote = (name: string): string =>
@@ -143,8 +156,9 @@ export const withDraftNotes = (
   draftNotes: readonly string[],
 ): string[] => [...cabangNotes, ...draftNotes.filter((note) => !cabangNotes.includes(note))];
 
-const holdsPrizeRowForWinners = (category: RepostCabangInput): boolean =>
-  (category.prizes ?? []).some(({ title, description }) => isPrizeForWinners(title, description));
+// The row of what every participant receives counts too.
+const holdsPrizeRowWithReward = (category: RepostCabangInput): boolean =>
+  (category.prizes ?? []).some(({ description }) => description !== "");
 
 export const buildWorkerReviewNotes = (
   proposal: RepostInput,
@@ -161,7 +175,7 @@ export const buildWorkerReviewNotes = (
   if (cabang.some((category) => category.audience.length === 0)) {
     notes.push(AUDIENCE_NOT_STATED_NOTE);
   }
-  if (!cabang.some(holdsPrizeRowForWinners)) {
+  if (!cabang.some(holdsPrizeRowWithReward)) {
     notes.push(NO_PRIZE_NOTE);
   }
   if (leftOutImageCount > 0) {

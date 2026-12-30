@@ -39,13 +39,21 @@ const isForSchoolsOnly = (category: RepostCabangInput): boolean => {
   return !category.audience.includes("umum") && !category.audience.includes("mahasiswa");
 };
 
-/** Why a post makes no draft, or null. A cabang that states no audience keeps the post. */
-export const skipReasonOf = (proposal: RepostInput, now: Date): PostSkipReason | null => {
+/**
+ * Why a post makes no draft, or null. A post whose cabang are all for pupils is skipped only when
+ * the answer also says that it is for the pupils of one school, so a cabang that states no audience
+ * keeps the post.
+ */
+export const skipReasonOf = (
+  proposal: RepostInput,
+  answer: unknown,
+  now: Date,
+): PostSkipReason | null => {
   if (toMatchKey(proposal.title ?? "") === "") return "no_title";
   const cabang = proposal.categories ?? [];
   if (cabang.length === 0) return null;
   if (cabang.every((category) => isClosedBefore(category, now))) return "closed";
-  if (cabang.every(isForSchoolsOnly)) return "school_only";
+  if (cabang.every(isForSchoolsOnly) && namesOneSchool(answer)) return "school_only";
   return null;
 };
 
@@ -194,6 +202,12 @@ const firstPostWideTextOf = (answer: unknown, lineKind: string): string | null =
   const texts = answer.reading_checks.map((item) => postWideTextOf(item, lineKind));
   return texts.find((text): text is string => text !== null) ?? null;
 };
+
+const ONE_SCHOOL_LINE_KIND = "one_school";
+
+// True when the answer's one_school line for the whole post gives the name of a school.
+const namesOneSchool = (answer: unknown): boolean =>
+  Boolean(firstPostWideTextOf(answer, ONE_SCHOOL_LINE_KIND));
 
 /** What the answer's not_lomba line for the whole post says, or null when it holds none. */
 export const notLombaLineOf = (answer: unknown): NotLombaLine | null => {

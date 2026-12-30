@@ -29,6 +29,7 @@ const CLEANED_HOUSE_ACCOUNT = cleanAccountText(HOUSE_INSTAGRAM_ACCOUNT);
 const WATERMARK_LINE_KIND = "watermark";
 // Bounds the work on a line, some of which takes time with the square of its length.
 const LINE_LIMIT = 1000;
+const EN_DASH_BETWEEN_NUMBERS = /(\d\s*)\u2013(?=\s*\d)/g;
 // A number of the image list, or a range as "1-3".
 const NUMBER_OR_RANGE_PATTERN = /(\d+)(?:-(\d+))?/g;
 // No broken name is joined over one of these signs. A ":" before "//" belongs to a link.
@@ -36,6 +37,8 @@ const WORD_RUN_BREAK = /(?:[,;|]|:(?!\/\/))+/;
 const SPACE_BREAK = /\s+/;
 // A "#" printed on its own is read as the start of the word behind it.
 const LONE_HASH_GAP = /(?<![\p{L}\p{N}])#\s+/gu;
+// The text from one space or list sign to the next that starts with a "#".
+const HASHTAG_CHUNK = /(?<![^\s,;|])[^\p{L}\p{N}\s,;|]*#[^\s,;|]*/gu;
 // A handle can touch the sign before it, as in "IG.@name", while an email address has a letter or a
 // digit before its @.
 const HANDLE_BREAK = /(?<=[^\p{L}\p{N}])(?=@)/u;
@@ -47,15 +50,24 @@ const JOINABLE_START = /^[\p{L}\p{N}._]/u;
 // Bounds the work on the words of a line, whose edge signs take time with the square of their number.
 const PRINTED_WORDS_LIMIT = 300;
 // The list of image numbers at the start of a line, which no ":" and no "@" stands before. A further
-// number joins it behind a comma, "&" or a word of a list, and only when such a link, a ":", an "@"
-// or the end of the line follows it, so that a number that opens the printed words stays one of them.
-const LIST_LINK = String.raw`(?:[,&]|(?:and|dan|images?|gambar)(?!\p{L}))`;
-const LIST_NUMBER = String.raw`\d+(?:-\d+)?`;
-const FURTHER_NUMBER = String.raw`(?:\s*${LIST_LINK})+\s*${LIST_NUMBER}(?=\s*(?:${LIST_LINK}|[:@]|$))`;
+// number joins it behind a comma, "&", a word of a list or the hyphen of a range. The last number
+// decides how far the list reaches, so that a number or a date that opens the printed words stays
+// one of them: behind such a link it needs a link, a ":", an "@" or the end of the line after it, and
+// no comma or hyphen that leads on to a number or a word. The end of a range needs no number and no
+// word after it. An image word, and a word of a list behind a number, count as links.
+const LIST_WORD = String.raw`(?:and|dan|images?|gambar)(?!\p{L})`;
+const LIST_LINK = String.raw`(?:[,&]|${LIST_WORD})`;
+const PRINTED_WORD_OR_NUMBER = String.raw`(?!${LIST_WORD})[\p{L}\p{N}]`;
+const LINKED_NUMBER = String.raw`(?:\s*${LIST_LINK})+\s*\d+`;
+const FURTHER_NUMBER = String.raw`(?:${LINKED_NUMBER}|-\d+)`;
+const LAST_LINKED_NUMBER = String.raw`${LINKED_NUMBER}(?=\s*(?:${LIST_LINK}|[:@]|$))(?!\s*[,-]\s*${PRINTED_WORD_OR_NUMBER})`;
+const LAST_RANGE_END = String.raw`-\d+(?!\s*(?:[,-]\s*)?${PRINTED_WORD_OR_NUMBER})`;
 const IMAGE_LIST_PATTERN = new RegExp(
-  String.raw`^[^\d:@]*${LIST_NUMBER}(?:${FURTHER_NUMBER})*`,
+  String.raw`^[^\d:@]*\d+(?:${FURTHER_NUMBER}*(?:${LAST_LINKED_NUMBER}|${LAST_RANGE_END}))?`,
   "u",
 );
+const IMAGE_WORD_WITH_NUMBER = /(?<!\p{L})(?:images?|gambar)\s*\d/u;
+const WHOLE_NUMBER = /(?<![\p{L}\p{N}])\d+(?![\p{L}\p{N}])/u;
 const LONGEST_PROMO_NAME_LENGTH = Math.max(
   ...PROMO_INSTAGRAM_ACCOUNTS.map((account) => cleanAccountText(account).length),
 );
@@ -68,11 +80,18 @@ const watermarkLinesOf = (answer: unknown): string[] => {
   return loweredLines.filter((line) => line.startsWith(WATERMARK_LINE_KIND));
 };
 
-// A line reads "image N: printed words". Everything behind the image list is printed words, the whole
-// line when it has no list.
+// "watermark | | | image N: printed words" holds its text behind the third bar, so that no digit of
+// the cabang slot is an image number. A line with fewer bars is read whole.
+const markTextOf = (line: string): string => {
+  const parts = line.split("|");
+  return parts.length < 4 ? line : parts.slice(3).join("|");
+};
+
+// Everything behind the image list is printed words, the whole text when it has no list.
 const partsOfLine = (line: string): { imageList: string; printedText: string } => {
-  const imageList = IMAGE_LIST_PATTERN.exec(line)?.[0] ?? "";
-  return { imageList, printedText: line.slice(imageList.length) };
+  const text = markTextOf(line).replace(EN_DASH_BETWEEN_NUMBERS, "$1-");
+  const imageList = IMAGE_LIST_PATTERN.exec(text)?.[0] ?? "";
+  return { imageList, printedText: text.slice(imageList.length) };
 };
 
 // A "/" splits only a word that starts with an @, so that a printed link stays one word. A hashtag is
@@ -108,7 +127,9 @@ const nameInWord = (word: string): string =>
 const printedWordRunsOf = (line: string): string[][] => {
   const { printedText } = partsOfLine(line);
   const readText = printedText.slice(0, PRINTED_WORDS_LIMIT).replace(LONE_HASH_GAP, "#");
-  const segments = readText.split(WORD_RUN_BREAK);
+  // A hashtag names no account, also behind a colon of its own.
+  const wholeHashtags = readText.replace(HASHTAG_CHUNK, (chunk) => chunk.replaceAll(":", ""));
+  const segments = wholeHashtags.split(WORD_RUN_BREAK);
   return segments.flatMap(wordRunsOf).map((run) => run.map(nameInWord));
 };
 
@@ -134,17 +155,35 @@ const startsBrokenPromoName = (wordsFromHandle: string[]): boolean => {
   );
 };
 
+const namesPromoAccountFrom = (words: string[], start: number): boolean => {
+  const word = words[start] ?? "";
+  if (isPromoName(word) || isPromoSiteWord(word)) return true;
+  return startsBrokenPromoName(words.slice(start, start + LONGEST_PROMO_NAME_LENGTH));
+};
+
 const runNamesPromoAccount = (words: string[]): boolean =>
-  words.some(
-    (word, start) =>
-      isPromoName(word) ||
-      isPromoSiteWord(word) ||
-      startsBrokenPromoName(words.slice(start, start + LONGEST_PROMO_NAME_LENGTH)),
-  );
+  words.some((_, start) => namesPromoAccountFrom(words, start));
 
 // Words such as "info lomba" without an @ are ordinary words and name no account.
 const provesPromoMark = (line: string): boolean =>
   printedWordRunsOf(line).some(runNamesPromoAccount);
+
+// The printed words of a proven line that stand before the first one that proves it.
+const wordsBeforeProofOf = (line: string): string[] => {
+  const runs = printedWordRunsOf(line);
+  const isProof = runs.flatMap((words) =>
+    words.map((_, start) => namesPromoAccountFrom(words, start)),
+  );
+  return runs.flat().slice(0, isProof.indexOf(true));
+};
+
+// A further number before the proof, or a further "image N" anywhere behind the list, can number an
+// image that the list does not.
+const lineNamesImageOutsideList = (line: string): boolean => {
+  const { printedText } = partsOfLine(line);
+  if (IMAGE_WORD_WITH_NUMBER.test(printedText)) return true;
+  return wordsBeforeProofOf(line).some((word) => WHOLE_NUMBER.test(word));
+};
 
 // The zero based positions of the sent images from one number of a range to the other. A single
 // number is a range of one.
@@ -174,6 +213,10 @@ const positionsOfProvenLines = (answer: unknown, sentImageCount: number): number
 /** True when a watermark line of the answer has proof, whatever image it numbers. */
 export const provesAnyMark = (answer: unknown): boolean =>
   watermarkLinesOf(answer).some(provesPromoMark);
+
+/** True when a watermark line with proof may number an image outside its image list. */
+export const namesImageOutsideList = (answer: unknown): boolean =>
+  watermarkLinesOf(answer).filter(provesPromoMark).some(lineNamesImageOutsideList);
 
 /**
  * The zero based positions of every sent image that a watermark line with proof numbers, also

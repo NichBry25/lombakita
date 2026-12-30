@@ -69,32 +69,45 @@ const readingOf = (proposal: RepostInput, checks: ReadingCheck[] = []): CheckedR
 });
 
 describe("skipReasonOf", () => {
-  it("skips a post with no Judul, closed on every cabang, or for schools only", () => {
-    expect(skipReasonOf(proposalOf([cabang()], ""), NOW)).toBe("no_title");
-    expect(skipReasonOf(proposalOf([cabang()], " !! "), NOW)).toBe("no_title");
+  const oneSchool = { reading_checks: ["one_school | | | SMA Negeri 1 Contoh"] };
+
+  it("skips a post with no Judul, closed on every cabang, or for the pupils of one school", () => {
+    expect(skipReasonOf(proposalOf([cabang()], ""), {}, NOW)).toBe("no_title");
+    expect(skipReasonOf(proposalOf([cabang()], " !! "), {}, NOW)).toBe("no_title");
 
     const closed = proposalOf([cabang(closing("2026-11-30")), cabang(closing("2026-12-02"))]);
-    expect(skipReasonOf(closed, NOW)).toBe("closed");
+    expect(skipReasonOf(closed, {}, NOW)).toBe("closed");
 
     const schoolOnly = proposalOf([
       cabang({ audience: ["sma_smk"] }),
       cabang({ audience: ["smp", "sd"] }),
     ]);
-    expect(skipReasonOf(schoolOnly, NOW)).toBe("school_only");
+    expect(skipReasonOf(schoolOnly, oneSchool, NOW)).toBe("school_only");
+  });
+
+  it.each<[string, string[]]>([
+    ["no line", []],
+    ["a line without a name", ["one_school | | |  "]],
+    ["a line that names a cabang", ["one_school | | Cabang Uji | SMA Negeri 1 Contoh"]],
+    ["a line with fewer bars", ["one_school | SMA Negeri 1 Contoh"]],
+  ])("keeps a post for pupils with %s", (_case, reading_checks) => {
+    const forPupils = proposalOf([cabang({ audience: ["sma_smk"] })]);
+
+    expect(skipReasonOf(forPupils, { reading_checks }, NOW)).toBeNull();
   });
 
   it("keeps a post open on one cabang, a post with a cabang that states no audience, and a post for students", () => {
     const oneOpen = proposalOf([cabang(closing("2026-12-02")), cabang(closing("2026-12-20"))]);
-    expect(skipReasonOf(oneOpen, NOW)).toBeNull();
+    expect(skipReasonOf(oneOpen, oneSchool, NOW)).toBeNull();
 
     const noAudience = proposalOf([cabang({ audience: ["sma_smk"] }), cabang({ audience: [] })]);
-    expect(skipReasonOf(noAudience, NOW)).toBeNull();
+    expect(skipReasonOf(noAudience, oneSchool, NOW)).toBeNull();
 
     const forStudents = proposalOf([cabang({ audience: ["sma_smk", "mahasiswa"] })]);
-    expect(skipReasonOf(forStudents, NOW)).toBeNull();
+    expect(skipReasonOf(forStudents, oneSchool, NOW)).toBeNull();
 
     const closesTonight = proposalOf([cabang(closing("2026-12-03", "23:59"))]);
-    expect(skipReasonOf(closesTonight, NOW)).toBeNull();
+    expect(skipReasonOf(closesTonight, oneSchool, NOW)).toBeNull();
   });
 });
 

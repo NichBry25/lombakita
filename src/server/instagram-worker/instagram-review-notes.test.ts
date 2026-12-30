@@ -75,13 +75,16 @@ describe("buildWorkerReviewNotes", () => {
     expect(built.notes).toEqual([]);
   });
 
-  it("says that no prize was found when no cabang has a prize for winners", () => {
+  it("says that no prize was found when no cabang has a prize row with a reward", () => {
     const participants = { title: "Semua peserta", description: "E-sertifikat" };
     const winners = { title: "Juara 1", description: "Piala" };
     const notesOf = (...categories: RepostCabangInput[]) =>
       buildWorkerReviewNotes({ categories }, [], 0, []).notes;
 
-    expect(notesOf(cabang({ prizes: [participants] }), cabang())).toEqual([NO_PRIZE_TEXT]);
+    expect(notesOf(cabang({ prizes: [participants] }), cabang())).toEqual([]);
+    expect(notesOf(cabang({ prizes: [{ title: "Juara 1", description: "" }] }))).toEqual([
+      NO_PRIZE_TEXT,
+    ]);
     expect(notesOf(cabang(), cabang({ prizes: [participants, winners] }))).toEqual([]);
     expect(buildWorkerReviewNotes({}, [], 0, []).notes).toContain(NO_PRIZE_TEXT);
   });

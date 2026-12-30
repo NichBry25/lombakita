@@ -1,7 +1,7 @@
 // The promo accounts, and which names, links and sites are theirs. No server-only guard: the reading
 // proposal imports this file, and tests that render components build a proposal.
 
-import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
+import { printedLinksOf, withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
 export const PROMO_INSTAGRAM_ACCOUNTS = [
@@ -96,6 +96,29 @@ export const holdsPromoName = (link: string): boolean => {
   const decodedParts = writtenParts.map(decodedPart);
   const queryNamesAndValues = [...url.searchParams].flat();
   return [...decodedParts, ...queryNamesAndValues].flatMap(piecesOf).some(isPromoPiece);
+};
+
+// The segments an address needs to say whose site it is, as in "t.me/s/name".
+const SEGMENTS_OF_A_SITE_ADDRESS = 3;
+
+// No address is read behind a "/", so each segment is read with the ones behind it.
+const addressWindowsOf = (part: string): string[] => {
+  const segments = part.split("/");
+  return segments.map((_, start) =>
+    segments.slice(start, start + SEGMENTS_OF_A_SITE_ADDRESS).join("/"),
+  );
+};
+
+/** True when the path, the query or the fragment of the link holds the address of a promo website. */
+export const holdsPromoWebsiteInside = (link: string): boolean => {
+  const comparableLink = comparableFormOf(link).trim();
+  const url = parsedLinkOf(comparableLink);
+  if (url === null) return false;
+  const writtenParts = [url.pathname, url.hash.slice(1)];
+  const decodedParts = writtenParts.map(decodedPart);
+  const queryNamesAndValues = [...url.searchParams].flat();
+  const windows = [...decodedParts, ...queryNamesAndValues].flatMap(addressWindowsOf);
+  return windows.flatMap(printedLinksOf).some(isPromoWebsite);
 };
 
 /** The host in lower case without a leading www, or null when the link is no web address. */

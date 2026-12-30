@@ -273,9 +273,15 @@ const workerChecksDescription = (): string => {
     "collection | | | name ; name, only when the post lists separate competitions that each " +
     "have their own organiser or their own site, with the names as printed. One event with " +
     "several cabang is never a collection, also when each cabang has its own form. ";
-  return READING_CHECKS_DESCRIPTION.replace(THREE_FORMS, "in one of seven forms").replace(
+  const oneSchoolForm =
+    "one_school | | | name of the school, at most one line for the whole post, only when the " +
+    "post says that nobody but the pupils of one named school may take part. A competition for " +
+    "the pupils of a grade, a level, a city or the whole country gets no line, also when a " +
+    "school organises it or hosts it. ";
+  const workerForms = [watermarkForm, openNowForm, notLombaForm, collectionForm, oneSchoolForm];
+  return READING_CHECKS_DESCRIPTION.replace(THREE_FORMS, "in one of eight forms").replace(
     CHECKS_CLOSING_SENTENCE,
-    `${watermarkForm}${openNowForm}${notLombaForm}${collectionForm}${CHECKS_CLOSING_SENTENCE}`,
+    `${workerForms.join("")}${CHECKS_CLOSING_SENTENCE}`,
   );
 };
 
@@ -323,8 +329,8 @@ const workerReadingInstruction = (): string => {
  * every text and link on how to register, and asks for a watermark line for each marked image and an
  * open_now line for an undated opening. It states what makes a post a lomba and asks for one
  * not_lomba line when no competition in the post is one. Its reading_checks also lists the
- * watermark, open_now, not_lomba and collection forms. The shared instruction and schema are never
- * changed.
+ * watermark, open_now, not_lomba, collection and one_school forms. The shared instruction and schema
+ * are never changed.
  */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,

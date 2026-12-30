@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   isPromoLink,
   markedImagePositionsOf,
+  namesImageOutsideList,
   organiserHandleOf,
   unprovenWatermarkLineCountOf,
 } from "@/server/instagram-worker/instagram-promo-accounts";
@@ -224,6 +225,78 @@ describe("markedImagePositionsOf", () => {
     expect(unprovenWatermarkLineCountOf(answer)).toBe(1);
   });
 
+  it.each<[string, number[]]>([
+    ["watermark | | Lomba Esai 2026 | image 1: @infolomba", [0]],
+    ["watermark | | 2 | image 1: @infolomba", [0]],
+    ["watermark | | Lomba: Esai | image 2: @infolomba", [1]],
+    ["watermark | image 2: @infolomba", [1]],
+    ["watermark | | image 3: @infolomba", [2]],
+  ])("reads the image list behind the third bar of the line %s", (line, positions) => {
+    expect(markedImagePositionsOf(answerWithChecks(line), 4)).toEqual(new Set(positions));
+  });
+
+  it.each<[string, number[]]>([
+    ["images 1\u20133: @infolomba", [0, 1, 2]],
+    ["images 1, 2\u20133: @infolomba", [0, 1, 2]],
+    ["images 1, 2, 3: @infolomba", [0, 1, 2]],
+    ["images 1, 2 dan 3: @infolomba", [0, 1, 2]],
+    ["images 1, 2, gambar 3 @infolomba", [0, 1, 2]],
+    ["images 1, 2, @infolomba", [0, 1]],
+    ["image 1, 2, 3 Januari @infolomba", [0]],
+    ["image 1-2 Januari @infolomba", [0]],
+    ["image 1\u20132 Januari @infolomba", [0]],
+    ["images 1, 2-3 Januari @infolomba", [0]],
+    ["image 1, 2 - Januari @infolomba", [0]],
+    ["images 1, 2, www.infolomba.id", [0]],
+  ])("joins to the image list only numbers that end it: %s", (line, positions) => {
+    const answer = answerWithChecks(`watermark | | | ${line}`);
+
+    expect(markedImagePositionsOf(answer, 4)).toEqual(new Set(positions));
+  });
+
+  it.each(["#lomba:infolomba", "(#info:@infolomba", "# lomba:infolomba", "#a:b:infolomba"])(
+    "splits no hashtag at a colon: %s",
+    (words) => {
+      const answer = answerWithChecks(markOn("image 1", words));
+
+      expect(markedImagePositionsOf(answer, 2)).toEqual(new Set());
+    },
+  );
+
+  it.each([
+    "images 1 2 3: @infolomba",
+    "images 1/2: @infolomba",
+    "image 1; 2: @infolomba",
+    "images 1 - 3: @infolomba",
+    "images 1 \u2013 3: @infolomba",
+    "images 1, 2 www.infolomba.id",
+    "image 1, 2, 3 Januari @infolomba",
+    "image 1-2 Januari @infolomba",
+    "image 1: @infolomba, image 2: @infolomba",
+    "image 1: @infolomba dan gambar 2",
+    "image 1: @infolomba | images2",
+    "image 1: lomba 2026 @infolomba",
+  ])("finds a number of an image outside the list of the line %s", (line) => {
+    const answer = answerWithChecks(`watermark | | | ${line}`);
+
+    expect(namesImageOutsideList(answer)).toBe(true);
+  });
+
+  it.each([
+    "image 1: @infolomba",
+    "images 1, 2: @infolomba",
+    "images 1-3: @infolomba",
+    "image 1: @infolomba, pukul 10:00, 3 Januari",
+    "image 1: @infolomba 2",
+    "image 1: lomba2 @infolomba",
+    "images 1 2: INFO LOMBA",
+    "image 1: INFO LOMBA, image 2",
+  ])("finds no number of an image outside the list of the line %s", (line) => {
+    const answer = answerWithChecks(`watermark | | | ${line}`);
+
+    expect(namesImageOutsideList(answer)).toBe(false);
+  });
+
   const timedLinesOf = (length: number): [string, string][] => [
     ["a run of dots", `watermark | | | image 1: ${".".repeat(length)}a`],
     ["a run of dots without a colon", `watermark | | | image 1 ${".".repeat(length)}a`],
@@ -237,6 +310,19 @@ describe("markedImagePositionsOf", () => {
     ["a run of colons", `watermark | | | image 1: ${":".repeat(length)}a`],
     ["a run of links between numbers", `watermark | | | image 1 ${"dan ".repeat(length / 4)}a`],
     ["a run of ranges", `watermark | | | images ${"1-2, ".repeat(length / 5)}a`],
+    ["a run of hyphens between numbers", `watermark | | | image ${"1-".repeat(length / 2)}a`],
+    ["a run of en dashes", `watermark | | | image 1 ${"\u2013".repeat(length)}a`],
+    [
+      "a run of spaced numbers and dashes",
+      `watermark | | | image ${"1 \u2013 ".repeat(length / 4)}`,
+    ],
+    ["a long number after a number", `watermark | | | image 1, ${"2".repeat(length)} a`],
+    ["a run of spaces before a dash", `watermark | | | image 1${" ".repeat(length)}- a`],
+    ["a run of bars", `watermark ${"|".repeat(length)} image 1: @infolomba`],
+    ["a hash word with a run of colons", `watermark | | | image 1: #${"a:".repeat(length / 2)}`],
+    ["a run of signs before no hash sign", `watermark | | | image 1: ${"!".repeat(length)}:a`],
+    ["a run of image words", `watermark | | | image 1: @infolomba ${"image ".repeat(length / 6)}`],
+    ["a run of digits in the words", `watermark | | | image 1: ${"1".repeat(length)} @infolomba`],
     [
       "a run of alternating combining marks",
       `watermark | | | image 1: a${"\u0300\u0316".repeat(length / 2)}`,
@@ -249,6 +335,7 @@ describe("markedImagePositionsOf", () => {
       const startedAt = performance.now();
 
       markedImagePositionsOf(answerWithChecks(line), 2);
+      namesImageOutsideList(answerWithChecks(line));
 
       expect(performance.now() - startedAt).toBeLessThan(100);
     },
