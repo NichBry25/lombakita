@@ -158,7 +158,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       },
       cancelDialog: {
         title: "Batalkan lomba?",
-        body: "Minimum peserta belum tercapai. Lomba akan tetap terlihat dengan status Dibatalkan, semua pendaftaran aktif dibatalkan, dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
+        body: "Minimum peserta belum tercapai. Lomba akan tetap terlihat dengan status Dibatalkan, semua pendaftaran aktif dibatalkan, dan peserta diberi tahu. Semua tim dibubarkan. Dana yang sudah ditransfer peserta tidak dikembalikan otomatis oleh Lombakita. Tindakan ini tidak dapat dibatalkan.",
       },
       loadRefusals: {
         competition_not_found: COMPETITION_ACTION_WORDS.id.save.competitionNotFound,
@@ -221,7 +221,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       },
       cancelDialog: {
         title: "Batalkan lomba ini?",
-        body: "Minimum peserta lomba ini belum tercapai. Semua pendaftaran aktif dibatalkan dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
+        body: "Minimum peserta lomba ini belum tercapai. Semua pendaftaran aktif dibatalkan dan peserta diberi tahu. Semua tim dibubarkan. Dana yang sudah ditransfer peserta tidak dikembalikan otomatis oleh Lombakita. Tindakan ini tidak dapat dibatalkan.",
       },
       proceedBranchDialog: {
         title: "Tetap jalankan cabang ini?",
@@ -231,7 +231,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       cancelBranchDialog: {
         title: "Batalkan cabang ini?",
         body: (branchTitle) =>
-          `Minimum peserta cabang ${branchTitle} belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tidak terpengaruh. Jika tidak ada cabang lain yang tersisa, seluruh lomba dibatalkan. Tindakan ini tidak dapat dibatalkan.`,
+          `Minimum peserta cabang ${branchTitle} belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tidak terpengaruh. Jika tidak ada cabang lain yang tersisa, seluruh lomba dibatalkan. Semua tim di cabang ini dibubarkan. Dana yang sudah ditransfer peserta tidak dikembalikan otomatis oleh Lombakita. Tindakan ini tidak dapat dibatalkan.`,
       },
     },
     results: {
@@ -293,7 +293,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       },
       cancelDialog: {
         title: "Cancel the competition?",
-        body: "The minimum number of participants has not been reached. The competition stays visible with the status Canceled, all active registrations are canceled and the participants are notified. This cannot be undone.",
+        body: "The minimum number of participants has not been reached. The competition stays visible with the status Canceled, all active registrations are canceled and the participants are notified. All teams are disbanded. Lombakita does not automatically return money that participants have already transferred. This cannot be undone.",
       },
       loadRefusals: {
         competition_not_found: COMPETITION_ACTION_WORDS.en.save.competitionNotFound,
@@ -358,7 +358,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       },
       cancelDialog: {
         title: "Cancel this competition?",
-        body: "The minimum number of participants of this competition has not been reached. All active registrations are canceled and the participants are notified. This cannot be undone.",
+        body: "The minimum number of participants of this competition has not been reached. All active registrations are canceled and the participants are notified. All teams are disbanded. Lombakita does not automatically return money that participants have already transferred. This cannot be undone.",
       },
       proceedBranchDialog: {
         title: "Go ahead with this branch?",
@@ -368,7 +368,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       cancelBranchDialog: {
         title: "Cancel this branch?",
         body: (branchTitle) =>
-          `The minimum number of participants of the branch ${branchTitle} has not been reached. All active registrations in this branch are canceled and the participants are notified. Other branches are not affected. If no other branch is left, the whole competition is canceled. This cannot be undone.`,
+          `The minimum number of participants of the branch ${branchTitle} has not been reached. All active registrations in this branch are canceled and the participants are notified. Other branches are not affected. If no other branch is left, the whole competition is canceled. All teams in this branch are disbanded. Lombakita does not automatically return money that participants have already transferred. This cannot be undone.`,
       },
     },
     results: {

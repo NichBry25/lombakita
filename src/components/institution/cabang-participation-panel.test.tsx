@@ -66,7 +66,7 @@ const renderPanel = (overrides: { isFrozen?: boolean; isOnlyCabang?: boolean } =
   );
 
 const CANCEL_BODY =
-  "Minimum peserta cabang Biologi belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tidak terpengaruh. Jika tidak ada cabang lain yang tersisa, seluruh lomba dibatalkan. Tindakan ini tidak dapat dibatalkan.";
+  "Minimum peserta cabang Biologi belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tidak terpengaruh. Jika tidak ada cabang lain yang tersisa, seluruh lomba dibatalkan. Semua tim di cabang ini dibubarkan. Dana yang sudah ditransfer peserta tidak dikembalikan otomatis oleh Lombakita. Tindakan ini tidak dapat dibatalkan.";
 const PROCEED_BODY =
   "Cabang Biologi dikonfirmasi tetap berjalan meskipun minimum peserta belum tercapai. Setelah dikonfirmasi, cabang ini tidak dapat dibatalkan karena kekurangan peserta.";
 
@@ -180,7 +180,7 @@ describe("CabangParticipationPanel", () => {
     const cancelDialog = await screen.findByRole("alertdialog", { name: "Batalkan lomba ini?" });
     expect(
       within(cancelDialog).getByText(
-        "Minimum peserta lomba ini belum tercapai. Semua pendaftaran aktif dibatalkan dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
+        "Minimum peserta lomba ini belum tercapai. Semua pendaftaran aktif dibatalkan dan peserta diberi tahu. Semua tim dibubarkan. Dana yang sudah ditransfer peserta tidak dikembalikan otomatis oleh Lombakita. Tindakan ini tidak dapat dibatalkan.",
       ),
     ).toBeTruthy();
     fireEvent.click(within(cancelDialog).getByRole("button", { name: "Batalkan" }));

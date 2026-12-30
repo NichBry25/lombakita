@@ -247,7 +247,7 @@ describe("the pop-up that voids a proof on an English page", () => {
     expect(dialog.textContent).toContain("Dewi Lestari · IDR\u00a0150,000 · Lomba Robotik");
     expect(
       within(dialog).getByText(
-        "This proof of transfer is voided without any decision about the money. The participant can send a new proof until the registration is canceled, but not while the competition is frozen. If the payment deadline has passed and no new proof is waiting for review, the registration is canceled automatically within about an hour, even if the participant has paid. This does not happen while the competition is frozen. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
+        "This proof of transfer is voided without any decision about the money. As long as the registration is still active, the participant has at least 24 hours to send a new proof. While the competition is frozen, no proof can be sent and the deadline does not run. If no new proof has been sent by the payment deadline, the registration is canceled automatically within about an hour, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
       ),
     ).toBeTruthy();
     expect(
@@ -267,7 +267,7 @@ describe("the pop-up that voids a proof on an English page", () => {
     expect(dialog.textContent).toContain("Budi Hartono · IDR\u00a0150,000 · Lomba Robotik");
     expect(
       within(dialog).getByText(
-        "The organizer rejected this proof and does not allow a new one, so the participant cannot do anything. Voiding it lets the participant send a new proof until the registration is canceled, but not while the competition is frozen. If the payment deadline has passed and no new proof is waiting for review, the registration is canceled automatically within about an hour, even if the participant has paid. This does not happen while the competition is frozen. No financial record is written and no decision is made about the money.",
+        "The organizer rejected this proof and does not allow a new one, so the participant cannot do anything. As long as the registration is still active, the participant has at least 24 hours to send a new proof. While the competition is frozen, no proof can be sent and the deadline does not run. If no new proof has been sent by the payment deadline, the registration is canceled automatically within about an hour, even if the participant has paid. No financial record is written and no decision is made about the money.",
       ),
     ).toBeTruthy();
     expect(

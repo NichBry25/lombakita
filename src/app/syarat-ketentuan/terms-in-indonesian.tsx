@@ -451,8 +451,8 @@ export function TermsInIndonesian() {
           </p>
           <p>
             Selama dibekukan, batas hari pembatalan sebelum acara tidak berlaku, sehingga
-            pendaftaran dapat dibatalkan sampai acara dimulai. Aturan pembatalan lain tetap berlaku,
-            termasuk bagian 6.
+            pendaftaran dapat dibatalkan sampai pendaftaran lomba ditutup. Aturan pembatalan lain
+            tetap berlaku, termasuk bagian 6 dan bagian 7.
           </p>
           <p>
             Staf menargetkan keputusan paling lambat 7 hari setelah pembekuan: mencabut pembekuan,

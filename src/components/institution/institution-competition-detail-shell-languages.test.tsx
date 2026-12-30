@@ -245,7 +245,7 @@ describe("a draft competition page in English", () => {
     expect(within(dialog).getByText("Cancel the competition?")).toBeTruthy();
     expect(
       within(dialog).getByText(
-        "The minimum number of participants has not been reached. The competition stays visible with the status Canceled, all active registrations are canceled and the participants are notified. This cannot be undone.",
+        "The minimum number of participants has not been reached. The competition stays visible with the status Canceled, all active registrations are canceled and the participants are notified. All teams are disbanded. Lombakita does not automatically return money that participants have already transferred. This cannot be undone.",
       ),
     ).toBeTruthy();
     expect(within(dialog).getByRole("button", { name: "Go back" })).toBeTruthy();

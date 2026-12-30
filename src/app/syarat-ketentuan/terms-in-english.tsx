@@ -451,8 +451,8 @@ export function TermsInEnglish() {
           </p>
           <p>
             While a competition is frozen, the rule that canceling closes a set number of days
-            before the event does not apply, so a registration can be canceled until the event
-            starts. The other cancellation rules still apply, including section 6.
+            before the event does not apply, so a registration can be canceled until registration
+            closes. The other cancellation rules still apply, including sections 6 and 7.
           </p>
           <p>
             Staff aim to decide within 7 days of the freeze: to lift the freeze, or to cancel the

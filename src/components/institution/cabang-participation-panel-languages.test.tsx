@@ -118,13 +118,13 @@ describe("the participation decision of a branch in English", () => {
       false,
       "Cancel branch",
       "Cancel this branch?",
-      "The minimum number of participants of the branch Biologi has not been reached. All active registrations in this branch are canceled and the participants are notified. Other branches are not affected. If no other branch is left, the whole competition is canceled. This cannot be undone.",
+      "The minimum number of participants of the branch Biologi has not been reached. All active registrations in this branch are canceled and the participants are notified. Other branches are not affected. If no other branch is left, the whole competition is canceled. All teams in this branch are disbanded. Lombakita does not automatically return money that participants have already transferred. This cannot be undone.",
     ],
     [
       true,
       "Cancel competition",
       "Cancel this competition?",
-      "The minimum number of participants of this competition has not been reached. All active registrations are canceled and the participants are notified. This cannot be undone.",
+      "The minimum number of participants of this competition has not been reached. All active registrations are canceled and the participants are notified. All teams are disbanded. Lombakita does not automatically return money that participants have already transferred. This cannot be undone.",
     ],
   ])("asks before it cancels (only branch %s)", async (isOnlyCabang, button, title, body) => {
     show({ isOnlyCabang });
@@ -242,7 +242,7 @@ const BRANCH_DECISION_WORDING = [
     cancelOfOne: "Batalkan",
     cancelOfTwo: "Batalkan",
     cancelBranchBody:
-      "Minimum peserta cabang Biologi belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tidak terpengaruh. Jika tidak ada cabang lain yang tersisa, seluruh lomba dibatalkan. Tindakan ini tidak dapat dibatalkan.",
+      "Minimum peserta cabang Biologi belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tidak terpengaruh. Jika tidak ada cabang lain yang tersisa, seluruh lomba dibatalkan. Semua tim di cabang ini dibubarkan. Dana yang sudah ditransfer peserta tidak dikembalikan otomatis oleh Lombakita. Tindakan ini tidak dapat dibatalkan.",
   },
   {
     language: "en",
@@ -251,7 +251,7 @@ const BRANCH_DECISION_WORDING = [
     cancelOfOne: "Cancel competition",
     cancelOfTwo: "Cancel branch",
     cancelBranchBody:
-      "The minimum number of participants of the branch Biologi has not been reached. All active registrations in this branch are canceled and the participants are notified. Other branches are not affected. If no other branch is left, the whole competition is canceled. This cannot be undone.",
+      "The minimum number of participants of the branch Biologi has not been reached. All active registrations in this branch are canceled and the participants are notified. Other branches are not affected. If no other branch is left, the whole competition is canceled. All teams in this branch are disbanded. Lombakita does not automatically return money that participants have already transferred. This cannot be undone.",
   },
 ] as const;
 
