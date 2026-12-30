@@ -253,6 +253,55 @@ describe("the organizer participants page removed rows", () => {
   });
 });
 
+describe("the organizer participants page figures", () => {
+  const figuresOf = (html: string): string[][] =>
+    Array.from(html.matchAll(/<dt>([^<]*)<\/dt><dd>([^<]*)<\/dd>/g), (match) => [
+      match[1] ?? "",
+      match[2] ?? "",
+    ]);
+
+  const listWithCounts = (counts: Record<string, number>) => ({
+    participants: [],
+    counts,
+    pagination: { page: 1, totalPages: 0, totalCount: 0 },
+  });
+
+  beforeEach(() => {
+    mockAssertInstitutionNotSuspended.mockResolvedValue(undefined);
+  });
+
+  it("shows four figures when the counts hold no number of submissions", async () => {
+    mockListCompetitionParticipants.mockResolvedValue(
+      listWithCounts({ total: 3, confirmed: 1, cancelled: 1, removed: 1 }),
+    );
+
+    const html = await renderPage();
+
+    expect(figuresOf(html)).toEqual([
+      ["Total", "3"],
+      ["Dikonfirmasi", "1"],
+      ["Dibatalkan", "1"],
+      ["Dihapus", "1"],
+    ]);
+  });
+
+  it("shows five figures with the number of submissions, and 0 as 0", async () => {
+    mockListCompetitionParticipants.mockResolvedValue(
+      listWithCounts({ total: 0, confirmed: 0, cancelled: 0, removed: 0, withSubmissions: 0 }),
+    );
+
+    const html = await renderPage();
+
+    expect(figuresOf(html)).toEqual([
+      ["Total", "0"],
+      ["Dikonfirmasi", "0"],
+      ["Dibatalkan", "0"],
+      ["Dihapus", "0"],
+      ["Ada karya", "0"],
+    ]);
+  });
+});
+
 describe("the organizer participants page exports", () => {
   it("hides the three exports and says why while the workspace is suspended", async () => {
     mockAssertInstitutionNotSuspended.mockRejectedValue(
@@ -327,6 +376,7 @@ describe("the organizer participants page unmet documents", () => {
     expect(html).not.toContain("Peserta tidak dapat dihapus lagi.");
     expect(mockListUnmetDocumentRegistrations).toHaveBeenCalledExactlyOnceWith(
       "inst-1",
+      "user-7",
       "comp-1",
       DB,
       undefined,
@@ -563,6 +613,7 @@ describe("the organizer participants page per cabang", () => {
     );
     expect(mockListUnmetDocumentRegistrations).toHaveBeenCalledWith(
       "inst-1",
+      "user-7",
       "comp-1",
       DB,
       "cat_2",

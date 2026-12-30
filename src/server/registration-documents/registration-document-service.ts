@@ -53,6 +53,7 @@ import {
 import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
 import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
+import { ownsCompetition } from "@/server/participants/export-service";
 import {
   allowedSourceStatesForVerdict,
   candidateMayModifyFiles,
@@ -2272,15 +2273,20 @@ const UNMET_STATUSES: RegistrationDocumentRequestStatus[] = ["requested", "submi
 /**
  * Every non-cancelled registration of the competition that holds a request the host has not
  * accepted and not withdrawn, with each document title. Scoped to the institution's own
- * competition, so another institution's competition id reads as an empty list.
+ * competition, so another institution's competition id reads as an empty list. Refuses an actor who
+ * holds an entry in the competition.
  * Unmet here: any request of the row is requested, submitted or rejected, not only the newest.
  */
 export const listUnmetDocumentRegistrations = async (
   institutionId: string,
+  actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
   categoryId?: string,
 ): Promise<UnmetDocumentEntry[]> => {
+  if (!(await ownsCompetition(institutionId, competitionId, db))) return [];
+  await assertDocumentHostHoldsNoEntry(db, actorUserId, competitionId);
+
   const rows = await db
     .select({
       registrationId: competitionRegistrations.id,
@@ -2348,13 +2354,17 @@ export type DocumentRequestTarget = {
 // once. A team is shown as its captain's row, or as its first eligible row when the captain's row
 // is not eligible, with all its eligible rows behind it. A target is unmet when the newest request
 // of any of its rows is requested, submitted or rejected, unlike listUnmetDocumentRegistrations,
-// which counts any request of the row.
+// which counts any request of the row. Refuses an actor who holds an entry in the competition.
 export const listDocumentRequestTargets = async (
   institutionId: string,
+  actorUserId: string,
   competitionId: string,
   db: Database = getDb(),
   categoryId?: string,
 ): Promise<DocumentRequestTarget[]> => {
+  if (!(await ownsCompetition(institutionId, competitionId, db))) return [];
+  await assertDocumentHostHoldsNoEntry(db, actorUserId, competitionId);
+
   const newestRequestStatus = sql<RegistrationDocumentRequestStatus | null>`(SELECT "competition_document_requests"."status" FROM "competition_document_requests" WHERE "competition_document_requests"."registration_id" = "competition_registrations"."id" ORDER BY "competition_document_requests"."created_at" DESC, "competition_document_requests"."id" DESC LIMIT 1)`;
 
   const rows = await db

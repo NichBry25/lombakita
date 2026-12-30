@@ -59,6 +59,7 @@ import {
   processRetentionPurgeJob,
   type RetentionPurgeJob,
 } from "@/server/async/jobs/retention-purge";
+import { purgeUnusedGuidebookFiles } from "@/server/reposts/repost-guidebook-purge";
 import { guidebookKeyPrefix } from "@/server/reposts/repost-guidebook-store";
 import { attachGuidebookFile } from "@/server/reposts/repost-guidebook-upload";
 import {
@@ -465,6 +466,72 @@ describe.skipIf(skipWithoutDatabase)("the daily purge of guidebook files, real d
 
       expect([...state.objects.keys()].sort()).toEqual([nested, flat, unknown].sort());
       expect(guidebookPurgeOutcome()).toMatchObject({ filesDeleted: 0, filesUnknown: 3 });
+    });
+  });
+
+  it("counts a file it could not delete and goes on, among the unreferenced files", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const draft = await makeStaffDraft(tx, staffId);
+      const stuck = storeFile(newGuidebookKey(draft.id), 25 * HOUR_MS);
+      storeFile(newGuidebookKey(draft.id), 25 * HOUR_MS);
+      state.failingKeys.add(stuck);
+
+      await processRetentionPurgeJob(job);
+
+      expect(guidebookPurgeOutcome()).toMatchObject({ filesNotDeleted: 1, filesDeleted: 1 });
+    });
+  });
+
+  it("counts a file it could not delete and goes on, among the unused file rows", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const draft = await makeStaffDraft(tx, staffId);
+      const stuck = await attachAgedFile(tx, staffId, draft.id, 25 * HOUR_MS);
+      const next = await attachAgedFile(tx, staffId, draft.id, 25 * HOUR_MS);
+      // Planted directly: an object this young is left by the step over unreferenced files.
+      storeFile(stuck.fileKey, 23 * HOUR_MS);
+      state.failingKeys.add(stuck.fileKey);
+
+      await processRetentionPurgeJob(job);
+
+      expect(state.objects.has(next.fileKey)).toBe(false);
+      expect(guidebookPurgeOutcome()).toMatchObject({ filesNotDeleted: 1, fileRowsRemoved: 2 });
+    });
+  });
+
+  it("counts a file it could not delete and goes on, among the final takedowns", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const stuck = await plantTakenDownWithAFile(tx, staffId, "organizer_request", 30);
+      const next = await plantTakenDownWithAFile(tx, staffId, "organizer_request", 30);
+      // Planted directly: an object this young is left by the step over unreferenced files.
+      storeFile(stuck.file.fileKey, 23 * HOUR_MS);
+      state.failingKeys.add(stuck.file.fileKey);
+
+      await processRetentionPurgeJob(job);
+
+      expect(state.objects.has(next.file.fileKey)).toBe(false);
+      expect(guidebookPurgeOutcome()).toMatchObject({
+        filesNotDeleted: 1,
+        filesOfFinalTakedownsRemoved: 2,
+      });
+    });
+  });
+
+  it("counts a repost of a final takedown that could not be emptied as one and goes on", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      await plantTakenDownWithAFile(tx, staffId, "organizer_request", 30);
+      await plantTakenDownWithAFile(tx, staffId, "organizer_request", 30);
+      // The first transaction this purge opens empties the first repost of a final takedown.
+      const transaction = vi.spyOn(tx, "transaction");
+      transaction.mockRejectedValueOnce(new Error("the repost could not be locked"));
+
+      const outcome = await purgeUnusedGuidebookFiles(tx, new Date());
+      transaction.mockRestore();
+
+      expect(outcome).toMatchObject({ filesNotDeleted: 1, finalTakedownRepostsEmptied: 1 });
     });
   });
 

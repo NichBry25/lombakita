@@ -42,6 +42,28 @@ const wayHeadings = () =>
 
 const confirmButton = () => screen.getByTestId("mfa-enroll-confirm").textContent;
 
+const leavingIsPrevented = () => {
+  const leaving = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(leaving);
+  return leaving.defaultPrevented;
+};
+
+const answerWithRecoveryCodes = () => {
+  const answer = new Response(
+    JSON.stringify({ recoveryCodes: ["AAAA-BBBB"], elevationGrantId: "grant" }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(answer));
+};
+
+const reachRecoveryCodes = async () => {
+  answerWithRecoveryCodes();
+  renderSetupPage("id");
+  fireEvent.change(screen.getByLabelText(/^Kode verifikasi/), { target: { value: "123456" } });
+  fireEvent.click(screen.getByTestId("mfa-enroll-confirm"));
+  await screen.findByTestId("mfa-enroll-continue");
+};
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/auth/mfa/enroll");
 });
@@ -97,5 +119,27 @@ describe("turning two-step verification on in English", () => {
 
     expect(heading()).toBe("Aktifkan 2FA");
     expect(confirmButton()).toBe("Aktifkan");
+  });
+});
+
+describe("leaving the two-step setup page", () => {
+  it("is not asked about on the first stage", () => {
+    renderSetupPage("id");
+
+    expect(leavingIsPrevented()).toBe(false);
+  });
+
+  it("is prevented while the box that the codes are saved is empty", async () => {
+    await reachRecoveryCodes();
+
+    expect(leavingIsPrevented()).toBe(true);
+  });
+
+  it("is not prevented once the box is ticked", async () => {
+    await reachRecoveryCodes();
+
+    fireEvent.click(screen.getByRole("checkbox"));
+
+    expect(leavingIsPrevented()).toBe(false);
   });
 });

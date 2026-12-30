@@ -267,7 +267,7 @@ describe("exportRegistrantsAsCsv", () => {
             participantName: "Budi",
             participantUsername: "budi123",
             participantEmail: "budi@example.com",
-            submissionRegistrationId: null,
+            submissionId: null,
           },
         ],
       ],
@@ -319,7 +319,7 @@ describe("exportRegistrantsAsCsv formula guard", () => {
             participantName: "=1+1,0",
             participantUsername: "budi123",
             participantEmail: "budi@example.com",
-            submissionRegistrationId: null,
+            submissionId: null,
           },
         ],
       ],
@@ -349,7 +349,7 @@ describe("exportRegistrantsAsCsv formula guard", () => {
             participantName: "Budi;=1+1",
             participantUsername: "budi123",
             participantEmail: "budi@example.com",
-            submissionRegistrationId: null,
+            submissionId: null,
           },
         ],
       ],
@@ -377,7 +377,7 @@ describe("exportRegistrantsAsCsv rows stay apart", () => {
     participantName: name,
     participantUsername: "peserta",
     participantEmail: `${registrationId}@example.com`,
-    submissionRegistrationId: null,
+    submissionId: null,
   });
 
   it("writes a name that ends in a semicolon with a space before the closing quote", async () => {
@@ -416,7 +416,7 @@ describe("exportRegistrantsAsCsv removed rows", () => {
     participantName: "Budi",
     participantUsername: "budi123",
     participantEmail: "budi@example.com",
-    submissionRegistrationId: null,
+    submissionId: null,
     ...overrides,
   });
 

@@ -1,4 +1,5 @@
 import { and, count, desc, eq, inArray, isNotNull, isNull, max, ne, or } from "drizzle-orm";
+import { participantEntryCountSql } from "@/server/competitions/competition-participation-service";
 import { competitionHasPublishedResultSql } from "@/server/competitions/competition-public-service";
 import { getDb, type Database } from "@/server/db/client";
 import {
@@ -46,7 +47,7 @@ export type HostDashboardLomba = {
   resultAnnouncementAt: Date | null;
   cancelledAt: Date | null;
   hasPublishedResult: boolean;
-  // Registrations that are not cancelled, one per person.
+  // Entries that are not cancelled, one per person or team.
   participantCount: number;
   newestRegistrationAt: Date | null;
   // Transfer proofs nobody has decided on yet.
@@ -107,7 +108,7 @@ const tallyParticipants = (db: Database, lombaIds: string[]): Promise<TallyRow[]
   db
     .select({
       competitionId: competitionRegistrations.competitionId,
-      count: count(),
+      count: participantEntryCountSql,
       newestAt: max(competitionRegistrations.createdAt),
     })
     .from(competitionRegistrations)
@@ -179,7 +180,7 @@ const readCabangOfLomba = (db: Database, lombaIds: string[]) =>
 
 const countParticipantsByCabang = (db: Database, lombaIds: string[]) =>
   db
-    .select({ categoryId: competitionRegistrations.categoryId, count: count() })
+    .select({ categoryId: competitionRegistrations.categoryId, count: participantEntryCountSql })
     .from(competitionRegistrations)
     .where(
       and(

@@ -58,6 +58,14 @@ const plantUser = async (tx: Database, label: string): Promise<string> => {
 
 type MembershipRole = "institution_owner" | "institution_staff" | "institution_member";
 
+// One transaction gives every row the same default createdAt, which would leave the order of the
+// institution list to their random ids.
+let plantedInstitutionCount = 0;
+const nextInstitutionCreatedAt = (): Date => {
+  plantedInstitutionCount += 1;
+  return new Date(CONFIRMED_AT.getTime() + plantedInstitutionCount * 1000);
+};
+
 const plantInstitution = async (
   tx: Database,
   displayName: string,
@@ -65,7 +73,12 @@ const plantInstitution = async (
 ): Promise<string> => {
   const [institution] = await tx
     .insert(schema.institutions)
-    .values({ slug: `dash-inst-${freshPart()}`, displayName, institutionType: "company" })
+    .values({
+      slug: `dash-inst-${freshPart()}`,
+      displayName,
+      institutionType: "company",
+      createdAt: nextInstitutionCreatedAt(),
+    })
     .returning({ id: schema.institutions.id });
   if (!institution) throw new Error("No institution row");
   for (const member of members) {
@@ -128,6 +141,34 @@ const plantFeeRule = async (tx: Database, institutionId: string): Promise<string
     .returning({ id: schema.financeFeeRules.id });
   if (!rule) throw new Error("No fee rule row");
   return rule.id;
+};
+
+// A team of three, one registration row for each member.
+const plantTeam = async (
+  tx: Database,
+  competitionId: string,
+  categoryId: string,
+): Promise<void> => {
+  const studentIds = [
+    await plantUser(tx, "kapten"),
+    await plantUser(tx, "anggota"),
+    await plantUser(tx, "anggota"),
+  ];
+  const [team] = await tx
+    .insert(schema.teams)
+    .values({ competitionId, categoryId, captainId: studentIds[0]!, name: "Tim Uji" })
+    .returning({ id: schema.teams.id });
+  if (!team) throw new Error("No team row");
+  await tx.insert(schema.competitionRegistrations).values(
+    studentIds.map((studentId) => ({
+      competitionId,
+      categoryId,
+      studentId,
+      teamId: team.id,
+      registrationType: "team" as const,
+      status: "confirmed" as const,
+    })),
+  );
 };
 
 type ProofStatus = "pending_review" | "rejected";
@@ -278,7 +319,33 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("counts the registrations and answered documents that are not cancelled", async () => {
+    it("counts a team of three as one entry", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+        const owned = await plantInstitution(tx, "Milik Sendiri", [
+          { userId: host, role: "institution_owner" },
+        ]);
+        const lombaId = await plantLomba(tx, owned, "Lomba Sains");
+        const physicsId = await plantCabangFromCompetition(tx, lombaId);
+        const [chemistry] = await tx
+          .insert(schema.competitionCategories)
+          .values({ competitionId: lombaId, position: 1, title: "Kimia" })
+          .returning({ id: schema.competitionCategories.id });
+        if (!chemistry) throw new Error("No second cabang");
+        await plantRegistration(tx, lombaId, physicsId, "confirmed");
+        await plantTeam(tx, lombaId, chemistry.id);
+
+        const dashboard = await readHostDashboard(host, tx);
+
+        expect(dashboard.lomba[0]?.participantCount).toBe(2);
+        expect(dashboard.lomba[0]?.cabang).toMatchObject([
+          { id: physicsId, participantCount: 1 },
+          { id: chemistry.id, participantCount: 1 },
+        ]);
+      });
+    });
+
+    it("counts the entries and answered documents that are not cancelled", async () => {
       await inRollback(async (tx) => {
         const host = await plantUser(tx, "host");
         const owned = await plantInstitution(tx, "Milik Sendiri", [

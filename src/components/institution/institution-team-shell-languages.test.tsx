@@ -537,3 +537,20 @@ describe("a sentence any route can send, on the members page in English", () => 
     },
   );
 });
+
+describe("a write refused for another account in English", () => {
+  it("says that the account changed", async () => {
+    const sentence = "The session has changed to another account. Reload the page and try again.";
+    writeAnswer = () =>
+      jsonResponse(409, { error: { code: "session_user_mismatch", message: "x" } });
+    await renderTeam("en");
+
+    await changeRole("en");
+    const toast = await screen.findByText(sentence);
+    expect(toast.closest('[role="alertdialog"]')).toBeNull();
+
+    await removeMember("en");
+    const popUp = screen.getByRole("alertdialog");
+    expect(await within(popUp).findByText(sentence)).toBeTruthy();
+  });
+});

@@ -143,7 +143,20 @@ export const repostTodayPriceSql = (category: {
   end
 )`;
 
-// One row per cabang of the outer repost, holding what that cabang charges today. A stated cabang
+/**
+ * For a subquery over competition_categories: true for a cabang whose price counts, which is a
+ * cabang that is not cancelled, and every cabang once all of them are cancelled.
+ */
+export const cabangCountsForPriceSql = sql<boolean>`(
+  ${competitionCategories.cancelledAt} is null
+  or not exists (
+    select 1 from ${competitionCategories} as open_cabang
+    where open_cabang.competition_id = competitions.id
+      and open_cabang.cancelled_at is null
+  )
+)`;
+
+// One row per cabang whose price counts, holding what that cabang charges today. A stated cabang
 // whose waves have all ended holds NULL, the same as one that states nothing.
 const cabangTodayPricesSql = sql`(
   select ${repostTodayPriceSql({
@@ -152,6 +165,7 @@ const cabangTodayPricesSql = sql`(
   })} as price
   from ${competitionCategories}
   where ${competitionCategories.competitionId} = competitions.id
+    and ${cabangCountsForPriceSql}
 ) cabang_prices`;
 
 /** The lowest price any cabang states today, 0 for a free one, NULL when none states a price. */
@@ -159,12 +173,12 @@ export const repostLowestPriceTodaySql = sql<
   number | null
 >`(select min(price) from ${cabangTodayPricesSql})`;
 
-/** True when every cabang of the repost states a price today. */
+/** True when every cabang whose price counts states a price today. */
 export const repostEveryCabangStatesPriceSql = sql<boolean>`(
   select count(*) > 0 and count(price) = count(*) from ${cabangTodayPricesSql}
 )`;
 
-/** True when the prices the cabang state today are all one amount. */
+/** True when the prices that count today are all one amount. */
 export const repostStatedPricesAllEqualSql = sql<boolean>`(
   select count(distinct price) <= 1 from ${cabangTodayPricesSql}
 )`;

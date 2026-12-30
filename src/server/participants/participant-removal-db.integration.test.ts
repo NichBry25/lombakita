@@ -1169,6 +1169,7 @@ describe.skipIf(skipWithoutDatabase)("a removal after the registration close sta
       const panel = await getParticipantRemovalPanelData(
         {
           institutionId: world.institutionId,
+          actorUserId: world.hostId,
           competitionId: world.competitionId,
           registrationId: removedAfterClose.registrationId,
           now: UNDO_AT,

@@ -789,6 +789,7 @@ describe.skipIf(skipWithoutDatabase)("exports of a suspended workspace (real dat
       const paymentQueue = await loadOrganiserPaymentQueue(owner.institutionId, competitionId, tx);
       const submission = await getSubmissionForInstitution(
         owner.institutionId,
+        owner.ownerId,
         competitionId,
         andi.registrationId,
         tx,

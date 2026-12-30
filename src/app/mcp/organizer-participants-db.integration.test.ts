@@ -522,6 +522,27 @@ describeDb("the participant list", () => {
     });
   });
 
+  it("gives the real total for a page past the end", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedEntrantWorld(tx);
+      for (const label of ["satu", "dua"]) {
+        const entrant = await seedEntrant(tx, label, label);
+        await register(tx, entrant, world.competition.id);
+      }
+
+      const past = await listCompetitionParticipants(
+        world.institutionId,
+        world.ownerId,
+        world.competition.id,
+        { page: 9 },
+        tx,
+      );
+
+      expect(past.participants).toEqual([]);
+      expect(past.pagination).toEqual({ page: 9, limit: 20, totalPages: 1, totalCount: 2 });
+    });
+  });
+
   it("gives 20 entries on a page and the rest on the next one", async () => {
     await inRollback(async (tx) => {
       const world = await seedEntrantWorld(tx);
@@ -758,7 +779,7 @@ describeDb("an entry that is cancelled and registered again", () => {
     return { statuses: participants.map((row) => row.status).sort(), counts };
   };
 
-  it("counts a person once, and still shows both rows on the site", async () => {
+  it("counts and shows a person once who registered again", async () => {
     await inRollback(async (tx) => {
       const world = await seedEntrantWorld(tx);
       const competitionId = world.competition.id;
@@ -784,8 +805,8 @@ describeDb("an entry that is cancelled and registered again", () => {
         counts,
       });
       expect(views.past.structuredContent).toEqual({ entries: [], page: 9, total: 1, counts });
-      expect(onTheSite.statuses).toEqual(["cancelled", "confirmed"]);
-      expect(onTheSite.counts).toMatchObject({ confirmed: 1, cancelled: 1 });
+      expect(onTheSite.statuses).toEqual(["confirmed"]);
+      expect(onTheSite.counts).toMatchObject({ total: 1, confirmed: 1, cancelled: 0 });
     });
   });
 
@@ -837,7 +858,7 @@ describeDb("an entry that is cancelled and registered again", () => {
         counts,
       });
       expect(views.past.structuredContent).toEqual({ entries: [], page: 9, total: 1, counts });
-      expect(onTheSite.statuses).toEqual(["cancelled", "confirmed"]);
+      expect(onTheSite.statuses).toEqual(["confirmed"]);
     });
   });
 
