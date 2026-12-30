@@ -36,6 +36,7 @@ import {
   TEST_DDL_DATABASE_URL,
   skipWithoutDatabase,
 } from "@/server/testing/database-url";
+import { clearEditorOfPart } from "@/server/competitions/competition-part-edits";
 import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 import type { Database } from "@/server/db/client";
 
@@ -1164,6 +1165,36 @@ describe.skipIf(skipWithoutDatabase)("the main fields, asked again in the write"
       });
 
       expect(errorOf(refused).code).toBe("competition_changed_by_other");
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a part whose editor was cleared", () => {
+  it("asks the same person after the editor is cleared", async () => {
+    await inRollback(async (tx) => {
+      const cabangPart = PART_CASES.find((partCase) => partCase.part === "cabang")!;
+      const fixture = await seedPart(tx, cabangPart);
+      const first = await cabangPart.save(tx, fixture.me, fixture, "B", null);
+      expect(first.status).toBe(200);
+      await clearEditorOfPart(tx, {
+        competitionId: fixture.competitionId,
+        part: "cabang",
+        scopeId: fixture.competitionId,
+      });
+
+      const refused = await cabangPart.save(tx, fixture.me, fixture, "C", null);
+
+      expect(await outcomeOf(tx, fixture, cabangPart, refused)).toEqual(
+        refusedWith(cabangPart, "B"),
+      );
+      expect(errorOf(refused).details).not.toHaveProperty("editorName");
+      const reopened = await cabangPart.read(tx, fixture.me, fixture);
+      expect(errorOf(refused).details?.editedAt).toBe(editedAtOf(reopened));
+
+      const confirmed = await cabangPart.save(tx, fixture.me, fixture, "C", editedAtOf(reopened));
+
+      expect(confirmed.status).toBe(200);
+      expect((await partRowOf(tx, fixture, cabangPart))?.editorUserId).toBe(fixture.me);
     });
   });
 });
