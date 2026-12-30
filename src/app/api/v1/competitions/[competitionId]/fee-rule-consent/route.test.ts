@@ -54,7 +54,7 @@ describe("POST …/competitions/[competitionId]/fee-rule-consent", () => {
 
     const created = await POST(consentRequest("user-7", { feeRuleId: "rule_g" }), context);
 
-    expect(recordFeeRuleConsent).toHaveBeenCalledWith("user-7", "comp_1", "rule_g");
+    expect(recordFeeRuleConsent).toHaveBeenCalledWith("user-7", "comp_1", "rule_g", null);
     expect(created.status).toBe(201);
     expect(await created.json()).toEqual({ status: "consented" });
 
@@ -72,7 +72,30 @@ describe("POST …/competitions/[competitionId]/fee-rule-consent", () => {
 
     await POST(consentRequest("user-7", {}), context);
 
-    expect(recordFeeRuleConsent).toHaveBeenCalledWith("user-7", "comp_1", "");
+    expect(recordFeeRuleConsent).toHaveBeenCalledWith("user-7", "comp_1", "", null);
+  });
+
+  it("passes on the language the banner was read in", async () => {
+    requireAuthenticatedSession.mockResolvedValue(SESSION);
+    recordFeeRuleConsent.mockResolvedValue("consented");
+
+    await POST(consentRequest("user-7", { feeRuleId: "rule_g", shownLanguage: "en" }), context);
+
+    expect(recordFeeRuleConsent).toHaveBeenCalledWith("user-7", "comp_1", "rule_g", "en");
+  });
+
+  it("records a consent whose language is no language as one without a language", async () => {
+    requireAuthenticatedSession.mockResolvedValue(SESSION);
+    recordFeeRuleConsent.mockResolvedValue("consented");
+
+    const response = await POST(
+      consentRequest("user-7", { feeRuleId: "rule_g", shownLanguage: "EN" }),
+      context,
+    );
+
+    expect(recordFeeRuleConsent).toHaveBeenCalledWith("user-7", "comp_1", "rule_g", null);
+    expect(response.status).toBe(201);
+    expect(await response.json()).toEqual({ status: "consented" });
   });
 
   it("answers a stale press with 409 and its words", async () => {

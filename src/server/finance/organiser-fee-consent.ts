@@ -5,6 +5,7 @@ assertServerOnly("server/finance/organiser-fee-consent");
 import { and, asc, desc, eq, gt, isNull, or } from "drizzle-orm";
 import { describeFeeTerms } from "@/lib/finance/fee-display";
 import { formatFeeRuleStart } from "@/lib/finance/fee-rule-start";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import type { FeeConsentBannerView } from "@/components/institution/fee-rule-consent-banner";
 import { getDb, type Database } from "@/server/db/client";
 import { readRequestLanguage } from "@/server/language/request-language";
@@ -167,6 +168,7 @@ export const recordFeeRuleConsent = async (
   actorUserId: string,
   competitionId: string,
   shownFeeRuleId: string,
+  shownLanguage: AppLanguage | null,
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<"consented" | "already_consented"> => {
@@ -197,6 +199,7 @@ export const recordFeeRuleConsent = async (
         feeRuleId: pending.rule.id,
         consentedByUserId: actorUserId,
         consentedByRole: membershipRole,
+        consentedLanguage: shownLanguage,
         feeBasisPoints: pending.rule.basisPoints,
         feeFlatAmount: pending.rule.flatAmount,
         minimumFeeAmount: pending.rule.minimumFeeAmount,

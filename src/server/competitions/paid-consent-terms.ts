@@ -1,4 +1,6 @@
 import { COMPETITION_CHANGED_DURING_EDIT_REASON } from "@/lib/competitions/publish-locks";
+import type { AppLanguage } from "@/lib/language/app-languages";
+import { knownAppLanguageOf } from "@/lib/language/language-cookie";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import type { InstitutionMembershipRole } from "@/server/db/schema";
 
@@ -7,7 +9,11 @@ type WaveAmountTerms = { categoryId: string; wavePosition: number; amount: numbe
 // endsOn is a WIB calendar date (YYYY-MM-DD), or null for the wave that holds until the close.
 type ShownFeeWave = WaveAmountTerms & { endsOn: string | null };
 
-export type ShownFeeTerms = { feeRuleId: string; waves: ShownFeeWave[] };
+export type ShownFeeTerms = {
+  feeRuleId: string;
+  waves: ShownFeeWave[];
+  language: AppLanguage | null;
+};
 
 export type StoredFeeWave = ShownFeeWave;
 
@@ -21,6 +27,7 @@ export type CarriedFeeConsent = {
   feeAmount: number;
   consentedByUserId: string;
   consentedByRole: InstitutionMembershipRole;
+  consentedLanguage: AppLanguage | null;
   consentedAt: Date;
 };
 
@@ -107,6 +114,13 @@ export const assertCarriedConsentEqualsStored = (
 ): void => {
   if (carriedConsentEqualsStored(carried, rule, storedWaves)) return;
   throw feeTermsChangedError();
+};
+
+// The language is recorded with a consent and is never a term of it, so a value that is no language
+// is stored as none instead of refusing the press.
+export const shownLanguageOf = (value: unknown): AppLanguage | null => {
+  if (typeof value !== "string") return null;
+  return knownAppLanguageOf(value) ?? null;
 };
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> =>

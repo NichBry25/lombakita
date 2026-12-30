@@ -180,6 +180,15 @@ describe("the privacy policy in English", () => {
     );
   });
 
+  it("names the language of the page among what a fee consent stores", () => {
+    expect(english).toContain(
+      "<li>the consent to the Lombakita service fee when you publish a paid competition, send it " +
+        "for a check or approve a changed service fee, which is the account that gave it, its " +
+        "role in the institution, the fee details, the time and the language of the page at " +
+        "that moment,</li>",
+    );
+  });
+
   it("says what a payment record keeps after the deletion of an account", () => {
     expect(english).toContain(
       "Financial records, including proofs of transfer, are kept unchanged as payment records. " +

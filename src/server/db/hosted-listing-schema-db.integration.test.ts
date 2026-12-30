@@ -84,6 +84,7 @@ const refusalOf = async (tx: Tx, body: (tx: Tx) => Promise<unknown>): Promise<Re
 const FOREIGN_KEY_VIOLATION = "23503";
 const UNIQUE_VIOLATION = "23505";
 const CHECK_VIOLATION = "23514";
+const INVALID_TEXT_REPRESENTATION = "22P02";
 
 const CONTACT_BACKFILL_MIGRATION = resolve(
   process.cwd(),
@@ -523,6 +524,62 @@ describe.skipIf(skipWithoutDatabase)("hosted listing schema", () => {
       );
       expect(consentWithoutRole.consented_by_role).toBe("institution_owner");
       expect(acknowledgementWithoutRole.acknowledged_by_role).toBe("institution_owner");
+    });
+  });
+
+  it("a value outside the two is refused by Postgres on each of the three columns", async () => {
+    await inRollback(async (tx) => {
+      const institutionId = await plantInstitution(tx);
+      const userId = await plantUser(tx);
+      const feeRuleId = await plantFeeRule(tx);
+      const hosted = await insertRow(tx, "competitions", hostedCompetition(institutionId));
+      const cabang = await insertRow(tx, "competition_categories", categoryRow(hosted.id, 0));
+      const check = await insertRow(
+        tx,
+        "recruiter_verification_submissions",
+        hostCheckRow(userId, hosted.id),
+      );
+      const checkConsent = consentRow(
+        {
+          checkId: check.id,
+          competitionId: hosted.id,
+          categoryId: cabang.id,
+          userId,
+          feeRuleId,
+        },
+        { consented_language: "fr" },
+      );
+      const ruleConsent = {
+        institution_id: institutionId,
+        fee_rule_id: feeRuleId,
+        consented_by_user_id: userId,
+        consented_by_role: "institution_owner",
+        consented_language: "fr",
+        fee_basis_points: 250,
+        fee_flat_amount: 0,
+        currency: "IDR",
+      };
+      const acknowledgement = acknowledgementRow(
+        hosted.id,
+        { institutionId, userId, feeRuleId },
+        cabang.id,
+        { acknowledged_language: "fr" },
+      );
+
+      const refusals = [
+        await refusalOf(tx, (nested) => insertRow(nested, "host_check_fee_consents", checkConsent)),
+        await refusalOf(tx, (nested) =>
+          insertRow(nested, "finance_fee_rule_consents", ruleConsent),
+        ),
+        await refusalOf(tx, (nested) =>
+          insertRow(nested, "finance_fee_disclosure_acknowledgements", acknowledgement),
+        ),
+      ];
+
+      for (const refusal of refusals) {
+        expect(refusal.code).toBe(INVALID_TEXT_REPRESENTATION);
+        expect(refusal.message).toBe('invalid input value for enum app_language: "fr"');
+      }
     });
   });
 

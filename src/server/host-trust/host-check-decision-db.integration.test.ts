@@ -533,19 +533,19 @@ type PaidPress = {
 };
 
 // An untrusted owner whose first press of a paid draft opened a host check that holds the consent.
-const openPaidCheckWithConsent = async (tx: Database): Promise<PaidPress> => {
+const openPaidCheckWithConsent = async (
+  tx: Database,
+  shownLanguage?: string,
+): Promise<PaidPress> => {
   const owner = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
   const workspace = await ownWorkspace(tx, owner);
   const draft = await createPublishableDraft(tx, owner, workspace.slug, FIRST_TITLE);
   const feeRuleId = await plantPaidPublishGates(tx, workspace.institutionId);
   const waves = await savePaidCabangWaves(tx, owner, draft);
-  const pressed = await pressPublishThroughRoute(
-    tx,
-    owner,
-    workspace.slug,
-    draft,
-    paidPressBody(feeRuleId, waves),
-  );
+  const pressed = await pressPublishThroughRoute(tx, owner, workspace.slug, draft, {
+    ...paidPressBody(feeRuleId, waves),
+    shownLanguage,
+  });
   if (pressed.status !== 202 || pressed.body.consentCarried !== true) {
     throw new Error("the paid press stored no consent with its host check");
   }
@@ -2300,6 +2300,27 @@ describe.skipIf(skipWithoutDatabase)("staff approval of a paid draft (rolled bac
           acknowledgedAt: row.consentedAt,
         })),
       );
+    });
+  });
+
+  it("an approved check keeps the language of the press", async () => {
+    await inRollback(async (tx) => {
+      const { draft, checkId, waves } = await openPaidCheckWithConsent(tx, "en");
+      const consentRows = await feeConsentRowsOf(tx, checkId);
+      const operator = await plantOperator(tx, OPERATOR_ADDRESS);
+
+      const decided = await decideHostCheck(operator, checkId, { decision: "approve" }, tx);
+      const acknowledgements = await acknowledgementRowsOf(tx, draft);
+
+      expect({
+        published: decided.published,
+        consented: consentRows.map((row) => row.consentedLanguage),
+        acknowledged: acknowledgements.map((row) => row.acknowledgedLanguage),
+      }).toEqual({
+        published: true,
+        consented: waves.map(() => "en"),
+        acknowledged: waves.map(() => "en"),
+      });
     });
   });
 

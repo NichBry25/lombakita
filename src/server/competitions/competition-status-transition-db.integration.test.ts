@@ -333,7 +333,7 @@ describe.skipIf(skipWithoutDatabase)("transitionCompetitionStatus, published to 
         tx as never,
         {
           feeDisclosureAcknowledged: true,
-          shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves },
+          shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves, language: null },
         },
       );
 

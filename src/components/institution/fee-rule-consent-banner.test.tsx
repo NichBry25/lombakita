@@ -89,7 +89,7 @@ describe("the fee rule consent banner", () => {
     expect(requestedUrl).toBe("/api/v1/competitions/comp_1/fee-rule-consent");
     expect(init.method).toBe("POST");
     expect(new Headers(init.headers).get(SESSION_USER_HEADER)).toBe("user-7");
-    expect(JSON.parse(init.body as string)).toEqual({ feeRuleId: "rule_g" });
+    expect(JSON.parse(init.body as string)).toEqual({ feeRuleId: "rule_g", shownLanguage: "id" });
     expect(
       screen.getByRole("button", { name: "Setujui biaya baru" }).getAttribute("aria-busy"),
     ).toBe("true");

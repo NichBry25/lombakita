@@ -7,6 +7,7 @@ import {
   carriedConsentEqualsStored,
   shownFeeTermsEqualStored,
   parseShownFeeWaves,
+  shownLanguageOf,
   type CarriedFeeConsent,
   type StoredFeeWave,
 } from "./paid-consent-terms";
@@ -28,38 +29,39 @@ const carriedRowOf = (wave: StoredFeeWave): CarriedFeeConsent => ({
   feeAmount: wave.amount,
   consentedByUserId: "owner_1",
   consentedByRole: "institution_owner",
+  consentedLanguage: null,
   consentedAt: new Date("2026-12-07T01:00:00.000Z"),
 });
 
 describe("shownFeeTermsEqualStored", () => {
   it("is equal when the rule and every wave match", () => {
-    const shown = { feeRuleId: "rule_1", waves: [...STORED].reverse() };
+    const shown = { feeRuleId: "rule_1", waves: [...STORED].reverse(), language: null };
 
     expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(true);
   });
 
   it("differs when the rule is another rule", () => {
-    const shown = { feeRuleId: "rule_2", waves: STORED };
+    const shown = { feeRuleId: "rule_2", waves: STORED, language: null };
 
     expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
   });
 
   it("differs when a stored wave is missing from what was shown", () => {
-    const shown = { feeRuleId: "rule_1", waves: STORED.slice(0, 2) };
+    const shown = { feeRuleId: "rule_1", waves: STORED.slice(0, 2), language: null };
 
     expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
   });
 
   it("differs when what was shown holds a wave that is not stored", () => {
     const extra = { categoryId: "cat_b", wavePosition: 1, amount: 120000, endsOn: null };
-    const shown = { feeRuleId: "rule_1", waves: [...STORED, extra] };
+    const shown = { feeRuleId: "rule_1", waves: [...STORED, extra], language: null };
 
     expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
   });
 
   it("differs when one amount is different", () => {
     const changed = STORED.map((wave, index) => (index === 1 ? { ...wave, amount: 80000 } : wave));
-    const shown = { feeRuleId: "rule_1", waves: changed };
+    const shown = { feeRuleId: "rule_1", waves: changed, language: null };
 
     expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
   });
@@ -68,21 +70,21 @@ describe("shownFeeTermsEqualStored", () => {
     const moved = STORED.map((wave, index) =>
       index === 0 ? { ...wave, endsOn: "2027-03-31" } : wave,
     );
-    const shown = { feeRuleId: "rule_1", waves: moved };
+    const shown = { feeRuleId: "rule_1", waves: moved, language: null };
 
     expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
   });
 
   it("differs when a shown end date is null and the stored one is a date", () => {
     const opened = STORED.map((wave, index) => (index === 0 ? { ...wave, endsOn: null } : wave));
-    const shown = { feeRuleId: "rule_1", waves: opened };
+    const shown = { feeRuleId: "rule_1", waves: opened, language: null };
 
     expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
   });
 
   it("differs when the same wave is listed twice in place of another", () => {
     const [first, second] = STORED;
-    const shown = { feeRuleId: "rule_1", waves: [first!, first!, second!] };
+    const shown = { feeRuleId: "rule_1", waves: [first!, first!, second!], language: null };
 
     expect(shownFeeTermsEqualStored(shown, RULE, STORED)).toBe(false);
   });
@@ -157,6 +159,28 @@ describe("assertCarriedConsentEqualsStored", () => {
     ).toThrowError(
       expect.objectContaining({ code: "competition_changed_during_edit", httpStatus: 409 }),
     );
+  });
+});
+
+describe("shownLanguageOf", () => {
+  it("reads id and en, and gives null for every other value", () => {
+    expect({
+      indonesian: shownLanguageOf("id"),
+      english: shownLanguageOf("en"),
+      capitals: shownLanguageOf("EN"),
+      number: shownLanguageOf(1),
+      object: shownLanguageOf({}),
+      nullValue: shownLanguageOf(null),
+      missing: shownLanguageOf(undefined),
+    }).toEqual({
+      indonesian: "id",
+      english: "en",
+      capitals: null,
+      number: null,
+      object: null,
+      nullValue: null,
+      missing: null,
+    });
   });
 });
 

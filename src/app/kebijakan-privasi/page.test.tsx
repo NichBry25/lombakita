@@ -382,7 +382,7 @@ describe("PrivacyPage", () => {
       "nama institusi dan kontaknya, yaitu nama, email, dan nomor telepon;",
       "nama bank, nomor rekening, nama pemilik rekening, dan gambar QRIS bank sebuah institusi, juga salinannya pada catatan pembayaran;",
       "alasan keputusan atas bukti transfer;",
-      "persetujuan atas biaya layanan Lombakita saat biaya pendaftaran lomba diaktifkan, yaitu akun yang menyetujui, perannya di institusi, rincian biaya, dan waktunya;",
+      "persetujuan atas biaya layanan Lombakita saat Anda menerbitkan lomba berbayar, mengirimnya untuk diperiksa, atau menyetujui biaya layanan yang berubah, yaitu akun yang menyetujui, perannya di institusi, rincian biaya, waktunya, dan bahasa halaman saat itu;",
       "versi ketentuan yang berlaku saat Anda mendaftar lomba atau bergabung dengan tim;",
       "alamat email orang yang diundang ke institusi atau tim, termasuk yang belum punya akun;",
       "judul dan isi pemberitahuan di kotak masuk;",

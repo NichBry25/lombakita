@@ -2046,7 +2046,7 @@ describe.skipIf(skipWithoutDatabase)(
           control.db as never,
           {
             feeDisclosureAcknowledged: true,
-            shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves },
+            shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves, language: null },
           },
         );
         return [run] as const;
