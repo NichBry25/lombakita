@@ -547,6 +547,11 @@ function PaymentInstructions({
         </dl>
       ) : null}
 
+      {/* A shown or unavailable QRIS carries this sentence itself. */}
+      {canResubmitProof && hasBankDetails && !showsQris ? (
+        <p className="muted-copy">{words.qrisDoNotPayAgain}</p>
+      ) : null}
+
       {instructions.qris.kind === "shown" ? (
         <QrisCode
           key={instructions.qris.url}

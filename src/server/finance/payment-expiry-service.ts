@@ -331,9 +331,9 @@ const expireOnePayment = async (
  * length of the sweep.
  *
  * A failure on one payment is logged and the sweep continues, for the same reason. The next run
- * picks it up: a deadline only ever moves later, and only when a freeze is lifted, so an overdue
- * payment stays selectable until it is expired or paid, or until a lift moves its deadline past the
- * run.
+ * picks it up: a deadline only ever moves later, and only when a freeze is lifted or a proof is
+ * voided, so an overdue payment stays selectable until it is expired or paid, or until a lift or a
+ * void moves its deadline past the run.
  */
 export const sweepExpiredPayments = async (
   now: Date = new Date(),

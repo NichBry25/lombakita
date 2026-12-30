@@ -21,6 +21,7 @@ import { teamProofAlreadySentMessage } from "@/lib/finance/team-payment-copy";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { loadCabangWavePriceAt } from "@/server/competitions/cabang-wave-price";
 import { loadPaymentOwedAmount } from "@/server/finance/payment-owed-amount";
+import { extendManualPaymentDeadlineAfterVoid } from "@/server/finance/payment-deadline-extension";
 import { appendPaymentEvent } from "@/server/finance/payment-service";
 import { foldPaymentEvents } from "@/lib/finance/payment-state";
 import { recordFeeAccrual, recordFeeAccrualReversal } from "@/server/finance/fee-accrual-service";
@@ -731,6 +732,7 @@ export type SubmitManualProofInput = {
 };
 
 // DEC-0330. Priced at the proof's submitted_at, which is the now of the transaction that filed it.
+// Only the first upload is priced. A resubmission keeps the amount that upload was held to.
 const appendRepricedEventWhenPriceDiffers = async (
   tx: TransactionClient,
   paymentId: string,
@@ -1316,6 +1318,8 @@ export type ReopenManualProofInput = {
  * carrying the previous one forward onto a fresh submission would show the reviewer of attempt two
  * a refusal that belongs to attempt one, with nothing marking it as stale.
  *
+ * THE AMOUNT OWED STAYS. A refiled proof is not priced anew, whatever the cabang charges by then.
+ *
  * Any member of the payment's group may refile, and the proof then names the member who did:
  * `submitted_by_user_id` is written by the same UPDATE that reopens it, and the attempts history
  * keeps the sender of every earlier attempt. The replacement key goes through the same `assertObjectKeyBelongsToPayment` the first
@@ -1416,7 +1420,6 @@ export const reopenManualPaymentProof = async (
       );
     }
 
-    await appendRepricedEventWhenPriceDiffers(tx, lane.paymentId, reopened);
     return reopened;
   });
 
@@ -1452,6 +1455,10 @@ export const reopenManualPaymentProof = async (
  * here would put a claim in an append-only ledger that no one is in a position to make. The proof
  * simply stops being in flight, which unblocks the DEC-0132 unpublish guard.
  *
+ * THE PAYER KEEPS TIME TO SEND AGAIN. The payment's deadline moves later when less than 24 hours of
+ * it remain, in the same transaction and under the registration row lock that the proof upload and
+ * the expiry sweep take, so the sweep never reads a voided proof beside the old deadline.
+ *
  * `reason` is mandatory and the caller is responsible for the audit row. This function writes the
  * finance-domain state, the ops route writes `platform_ops_audit_logs`, matching how every other
  * operational action in this codebase splits those two jobs.
@@ -1474,10 +1481,17 @@ export const voidManualPaymentProof = async (
 
   return db.transaction(async (tx) => {
     const [target] = await tx
-      .select({ paymentId: financeManualPaymentProofs.paymentId })
+      .select({
+        paymentId: financeManualPaymentProofs.paymentId,
+        registrationId: financePayments.competitionRegistrationId,
+      })
       .from(financeManualPaymentProofs)
+      .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
       .where(eq(financeManualPaymentProofs.id, proofId))
       .limit(1);
+    // Before any write, so the registration row is locked ahead of the proof row, the order the
+    // resubmission and the verdict take them in.
+    if (target?.registrationId) await lockRegistrationRow(target.registrationId, tx);
     if (target) await assertVerdictIsNotOnOwnPlace(tx, target.paymentId, actorUserId);
 
     const [proof] = await tx
@@ -1519,6 +1533,7 @@ export const voidManualPaymentProof = async (
     }
 
     await recordProofAttempt(tx as unknown as Database, proof, "voided", trimmedReason);
+    await extendManualPaymentDeadlineAfterVoid(tx, proof.paymentId, now);
 
     return proof;
   });

@@ -554,6 +554,32 @@ describe("the organiser's QRIS on the payment panel", () => {
     expect(screen.queryByText(/QRIS/)).toBeNull();
   });
 
+  describe("how often the sentence not to pay again shows", () => {
+    const REJECTED = { status: "rejected", resubmissionAllowed: true } as const;
+
+    it("shows it once with bank details only", () => {
+      renderPanel(REJECTED, false, { canResubmitProof: true, qris: { kind: "none" } });
+
+      expect(screen.getAllByText(ALREADY_PAID_SENTENCE)).toHaveLength(1);
+    });
+
+    it("shows it once with a QRIS picture", () => {
+      renderPanel(REJECTED, false, {
+        canResubmitProof: true,
+        qris: { kind: "shown", url: QRIS_URL },
+      });
+
+      expect(screen.getAllByText(ALREADY_PAID_SENTENCE)).toHaveLength(1);
+    });
+
+    it("does not show it before the first upload", () => {
+      renderPanel(null, false, { canSubmitProof: true, qris: { kind: "none" } });
+
+      expect(screen.getByText("Tujuan transfer")).toBeTruthy();
+      expect(screen.queryByText(ALREADY_PAID_SENTENCE)).toBeNull();
+    });
+  });
+
   it("shows no image and no QRIS line to a viewer outside the payer's gate", () => {
     renderPanel({ status: "pending_review" }, true, { qris: { kind: "hidden" } });
 
