@@ -247,7 +247,7 @@ describe("runWorkerBootstrap self check", () => {
 });
 
 describe("runWorkerBootstrap and the queue address", () => {
-  const REMOTE_QUEUE = "rediss://default:planted-secret@queue.example.invalid:6379";
+  const REMOTE_QUEUE = "rediss://default:placeholder-queue-password@queue.example.invalid:6379";
 
   it.each(["local", "test"])(
     "refuses to start a local or test worker on a queue of another machine: %s",
@@ -261,7 +261,7 @@ describe("runWorkerBootstrap and the queue address", () => {
       expect(refusal).toBeInstanceOf(Error);
       const output = [...logged, inspect(refusal, { depth: 6 })].join("\n");
       expect(output).not.toContain("example.invalid");
-      expect(output).not.toContain("planted-secret");
+      expect(output).not.toContain("placeholder-queue-password");
     },
   );
 
