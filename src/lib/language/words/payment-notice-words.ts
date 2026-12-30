@@ -33,8 +33,8 @@ type PaymentNoticeWords = {
   voided: {
     inboxOpening: string;
     emailOpening: (competitionTitle: string) => string;
-    // Unconditional, because a payer may always send a new proof after a void, also one whom the
-    // organizer had barred.
+    // A void leaves an active registration at least 24 hours, also for a payer whom the organizer
+    // had barred. A registration that has ended gets none, so the sentence states the condition.
     sendNewProof: string;
   };
   // An expiry has no actor: nobody rejected the payer. The deadline is named as the cause and the
@@ -99,7 +99,8 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
       inboxOpening: "Tim Lombakita membatalkan bukti transfer Anda, bukan penyelenggara.",
       emailOpening: (competitionTitle) =>
         `Tim Lombakita membatalkan bukti transfer Anda untuk ${competitionTitle}. Pembatalan ini bukan keputusan penyelenggara.`,
-      sendNewProof: "Anda dapat mengirim bukti transfer baru sebelum batas waktu pembayaran.",
+      sendNewProof:
+        "Selama pendaftaran Anda masih aktif, Anda punya waktu paling sedikit 24 jam untuk mengirim bukti transfer baru. Batas waktunya tertera di halaman pendaftaran Anda.",
     },
     expired: {
       inboxBody:
@@ -164,7 +165,8 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
         "Lombakita staff, not the organizer, canceled the proof of transfer for your registration.",
       emailOpening: (competitionTitle) =>
         `Lombakita staff canceled the proof of transfer for your registration in ${competitionTitle}. This was not a decision by the organizer.`,
-      sendNewProof: "You can send a new proof of transfer before the payment deadline.",
+      sendNewProof:
+        "As long as your registration is active, you have at least 24 hours to send a new proof of transfer. The deadline is shown on your registration page.",
     },
     expired: {
       inboxBody:

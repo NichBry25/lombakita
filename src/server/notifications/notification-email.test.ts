@@ -341,7 +341,7 @@ describe("sendPaymentOutcomeEmail", () => {
     expect(call.text).not.toContain("Unggah bukti transfer yang baru");
   });
 
-  it("attributes a void to Lombakita, and offers the resend unconditionally", async () => {
+  it("attributes a void to Lombakita, and offers the resend to an active registration", async () => {
     await send("voided", { rejectionReason: "Bukti milik peserta lain" });
 
     const call = sendEmailMock.mock.calls[0]![0] as Record<string, string>;
@@ -349,7 +349,8 @@ describe("sendPaymentOutcomeEmail", () => {
     expect(call.text).toContain("Tim Lombakita membatalkan");
     expect(call.text).toContain("bukan keputusan penyelenggara");
     expect(call.text).toContain("Alasan: Bukti milik peserta lain");
-    expect(call.text).toContain("Anda dapat mengirim bukti transfer baru");
+    expect(call.text).toContain("Selama pendaftaran Anda masih aktif");
+    expect(call.text).toContain("untuk mengirim bukti transfer baru");
   });
 
   it("blames the deadline for an expiry, and nobody else", async () => {

@@ -1052,7 +1052,7 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     expect(screen.queryByText(OWNER_ONLY_NOTE)).toBeNull();
   });
 
-  it("says in the cancel dialog that the teams are disbanded and that money does not return by itself", async () => {
+  it("names no team and no money in the cancel dialog of a competition without a branch", async () => {
     stubFetchSequence([() => loadOk(BLOCKED, PUBLISHED_COMPETITION)]);
     mount();
     await screen.findByRole("button", { name: "Batalkan" });
@@ -1062,7 +1062,7 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Batalkan lomba?" });
     expect(
       within(dialog).getByText(
-        "Minimum peserta belum tercapai. Lomba akan tetap terlihat dengan status Dibatalkan, semua pendaftaran aktif dibatalkan, dan peserta diberi tahu. Semua tim dibubarkan. Dana yang sudah ditransfer peserta tidak dikembalikan otomatis oleh Lombakita. Tindakan ini tidak dapat dibatalkan.",
+        "Minimum peserta belum tercapai. Lomba akan tetap terlihat dengan status Dibatalkan, semua pendaftaran aktif dibatalkan, dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
       ),
     ).toBeTruthy();
   });

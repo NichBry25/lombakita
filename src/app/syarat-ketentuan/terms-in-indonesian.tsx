@@ -246,11 +246,14 @@ export function TermsInIndonesian() {
           </h2>
           <p>
             Penyelenggara tidak dapat menarik atau membatalkan sendiri sebuah lomba yang sudah
-            memiliki pendaftaran berbayar. Sistem menolak tindakan itu.
+            memiliki pendaftaran berbayar. Sistem menolak tindakan itu. Ada satu pengecualian: jika
+            jumlah peserta minimum tidak tercapai saat pendaftaran ditutup, penyelenggara dapat
+            membatalkan lomba atau cabang itu.
           </p>
           <p>
-            Lomba semacam itu hanya dapat dihentikan melalui tim operasional Lombakita, supaya ada
-            pihak yang mencatat dan menangani peserta yang sudah membayar.
+            Di luar pengecualian itu, lomba semacam itu hanya dapat dihentikan melalui tim
+            operasional Lombakita, supaya ada pihak yang mencatat dan menangani peserta yang sudah
+            membayar.
           </p>
           <p>
             Keadaan ini berbeda dari bagian 6 dan tidak diatur olehnya. Bagian 6 berlaku ketika Anda

@@ -549,7 +549,7 @@ function PaymentInstructions({
 
       {/* A shown or unavailable QRIS carries this sentence itself. */}
       {canResubmitProof && hasBankDetails && !showsQris ? (
-        <p className="muted-copy">{words.qrisDoNotPayAgain}</p>
+        <p className="muted-copy">{words.doNotTransferAgain}</p>
       ) : null}
 
       {instructions.qris.kind === "shown" ? (
@@ -652,7 +652,7 @@ function QrisCode({
           onError={() => setImageFailed(true)}
         />
       </div>
-      <p className="muted-copy">{canResubmitProof ? words.qrisDoNotPayAgain : words.qrisScan}</p>
+      <p className="muted-copy">{canResubmitProof ? words.doNotTransferAgain : words.qrisScan}</p>
     </>
   );
 }
@@ -668,7 +668,7 @@ function QrisUnavailableLine({
 
   return (
     <>
-      {canResubmitProof ? <p className="muted-copy">{words.qrisDoNotPayAgain}</p> : null}
+      {canResubmitProof ? <p className="muted-copy">{words.doNotTransferAgain}</p> : null}
       <p className="muted-copy">
         {hasCompleteBankAccount
           ? words.qrisUnavailableUseAccount

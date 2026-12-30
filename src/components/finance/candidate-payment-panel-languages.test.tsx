@@ -350,7 +350,7 @@ describe("the card in English", () => {
     expectEnglishAmountAndDeadline();
   });
 
-  it("tells a payer who sends again not to pay again and that the QRIS code cannot be shown", () => {
+  it("tells a payer who sends again not to transfer again and that the QRIS code cannot be shown", () => {
     renderCard("en", {
       proof: rejectedProof(true),
       canSubmitProof: false,
@@ -358,13 +358,13 @@ describe("the card in English", () => {
       instructions: { ...INSTRUCTIONS, qris: { kind: "unavailable" } },
     });
 
-    const alreadyPaid = screen.getByText(
-      "If you have already paid, do not pay again. Just upload a new proof.",
+    const doNotTransferAgain = screen.getByText(
+      "If you have already transferred the correct amount, do not transfer it again. Just upload a new proof.",
     );
     const unavailable = screen.getByText(
       "The QRIS code cannot be shown. Transfer to the account above or contact the organizer.",
     );
-    expect(alreadyPaid.nextElementSibling).toBe(unavailable);
+    expect(doNotTransferAgain.nextElementSibling).toBe(unavailable);
   });
 
   it("says nothing about a QRIS code where there is none", () => {
@@ -417,7 +417,9 @@ describe("the card in English", () => {
     ).toBeTruthy();
     expect(screen.getByText("Upload new proof of transfer", { exact: false })).toBeTruthy();
     expect(
-      screen.getByText("If you have already paid, do not pay again. Just upload a new proof."),
+      screen.getByText(
+        "If you have already transferred the correct amount, do not transfer it again. Just upload a new proof.",
+      ),
     ).toBeTruthy();
     expectEnglishAmountAndDeadline();
   });

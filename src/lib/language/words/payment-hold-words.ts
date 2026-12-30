@@ -113,11 +113,11 @@ export const PAYMENT_HOLD_WORDS: WordsByLanguage<PaymentHoldWords> = {
       button: "Batalkan bukti transfer",
       title: "Batalkan bukti transfer?",
       pendingWarning:
-        "Bukti transfer ini akan dibatalkan tanpa keputusan apa pun mengenai dananya. Selama pendaftarannya masih aktif, peserta mendapat waktu paling sedikit 24 jam untuk mengirim bukti baru. Selama lomba dibekukan, bukti tidak dapat dikirim dan batas waktunya tidak berjalan. Jika tidak ada bukti baru yang dikirim sampai batas waktu pembayaran, pendaftaran dibatalkan otomatis dalam waktu sekitar satu jam, meskipun peserta sudah membayar. Tidak ada catatan keuangan yang ditulis. Bukti ini tidak lagi menghalangi penyelenggara menarik lomba.",
+        "Bukti transfer ini akan dibatalkan tanpa keputusan apa pun mengenai dananya. Selama pendaftarannya masih aktif, peserta mendapat waktu paling sedikit 24 jam untuk mengirim bukti baru. Selama lomba dibekukan, bukti tidak dapat dikirim dan batas waktu pembayaran tidak berjalan. Jika tidak ada bukti baru yang dikirim sampai batas waktu pembayaran, pendaftaran dibatalkan otomatis dalam waktu sekitar satu jam, meskipun peserta sudah membayar. Tidak ada catatan keuangan yang ditulis. Bukti ini tidak lagi menghalangi penyelenggara menarik lomba.",
       pendingPlaceholder:
         "Contoh: bukti transfer milik peserta lain, diunggah ke pendaftaran yang keliru.",
       barredWarning:
-        "Penyelenggara menolak bukti ini dan melarang pengiriman ulang, sehingga peserta tidak dapat berbuat apa pun. Selama pendaftarannya masih aktif, peserta mendapat waktu paling sedikit 24 jam untuk mengirim bukti baru. Selama lomba dibekukan, bukti tidak dapat dikirim dan batas waktunya tidak berjalan. Jika tidak ada bukti baru yang dikirim sampai batas waktu pembayaran, pendaftaran dibatalkan otomatis dalam waktu sekitar satu jam, meskipun peserta sudah membayar. Tidak ada catatan keuangan yang ditulis dan tidak ada keputusan atas dananya.",
+        "Penyelenggara menolak bukti ini dan melarang pengiriman ulang, sehingga peserta tidak dapat berbuat apa pun. Jika bukti ini dibatalkan dan pendaftarannya masih aktif, peserta mendapat waktu paling sedikit 24 jam untuk mengirim bukti baru. Selama lomba dibekukan, bukti tidak dapat dikirim dan batas waktu pembayaran tidak berjalan. Jika tidak ada bukti baru yang dikirim sampai batas waktu pembayaran, pendaftaran dibatalkan otomatis dalam waktu sekitar satu jam, meskipun peserta sudah membayar. Tidak ada catatan keuangan yang ditulis dan tidak ada keputusan atas dananya.",
       barredPlaceholder: "Contoh: peserta menghubungi dukungan dengan bukti transfer yang sah.",
       reasonLabel: PROOF_CHECK_WORDS.id.reasonLabel,
       goBack: "Batal",
@@ -195,11 +195,11 @@ export const PAYMENT_HOLD_WORDS: WordsByLanguage<PaymentHoldWords> = {
       button: "Void the proof of transfer",
       title: "Void the proof of transfer?",
       pendingWarning:
-        "This proof of transfer is voided without any decision about the money. As long as the registration is still active, the participant has at least 24 hours to send a new proof. While the competition is frozen, no proof can be sent and the deadline does not run. If no new proof has been sent by the payment deadline, the registration is canceled automatically within about an hour, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
+        "This proof of transfer is voided without any decision about the money. As long as the registration is still active, the participant has at least 24 hours to send a new proof. While the competition is frozen, no proof can be sent and the payment deadline does not run. If no new proof has been sent by the payment deadline, the registration is canceled automatically within about an hour, even if the participant has paid. No financial record is written. This proof no longer keeps the organizer from unpublishing the competition.",
       pendingPlaceholder:
         "Example: the proof of transfer belongs to another participant and was uploaded to the wrong registration.",
       barredWarning:
-        "The organizer rejected this proof and does not allow a new one, so the participant cannot do anything. As long as the registration is still active, the participant has at least 24 hours to send a new proof. While the competition is frozen, no proof can be sent and the deadline does not run. If no new proof has been sent by the payment deadline, the registration is canceled automatically within about an hour, even if the participant has paid. No financial record is written and no decision is made about the money.",
+        "The organizer rejected this proof and does not allow a new one, so the participant cannot do anything. Once this proof is voided, the participant has at least 24 hours to send a new one, as long as the registration is still active. While the competition is frozen, no proof can be sent and the payment deadline does not run. If no new proof has been sent by the payment deadline, the registration is canceled automatically within about an hour, even if the participant has paid. No financial record is written and no decision is made about the money.",
       barredPlaceholder:
         "Example: the participant contacted support with a valid proof of transfer.",
       reasonLabel: PROOF_CHECK_WORDS.en.reasonLabel,
