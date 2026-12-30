@@ -345,11 +345,11 @@ const hostCases: NoticeCase[] = [
     expected: {
       id: {
         title: turnDownTitles.id,
-        body: "Pedoman: Tidak ada taruhan atau perjudian dalam bentuk apa pun. Catatan staf: Ada taruhan. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.",
+        body: "Pedoman: Tidak ada taruhan atau perjudian dalam bentuk apa pun. Catatan staf: Ada taruhan. Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.",
       },
       en: {
         title: turnDownTitles.en,
-        body: "Guideline: There is no betting or gambling in any form. Staff note: Ada taruhan. Fix the draft, then press “Send for a check” again.",
+        body: "Guideline: There is no betting or gambling in any form. Staff note: Ada taruhan. Fix the draft, then send it again in the step “Review and publish”.",
       },
     },
   },
@@ -359,11 +359,11 @@ const hostCases: NoticeCase[] = [
     expected: {
       id: {
         title: turnDownTitles.id,
-        body: "Pedoman: butir-lama Catatan staf: Ada taruhan. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.",
+        body: "Pedoman: butir-lama Catatan staf: Ada taruhan. Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.",
       },
       en: {
         title: turnDownTitles.en,
-        body: "Guideline: butir-lama Staff note: Ada taruhan. Fix the draft, then press “Send for a check” again.",
+        body: "Guideline: butir-lama Staff note: Ada taruhan. Fix the draft, then send it again in the step “Review and publish”.",
       },
     },
   },

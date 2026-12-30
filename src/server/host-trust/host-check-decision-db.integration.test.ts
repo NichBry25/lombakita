@@ -141,6 +141,7 @@ import {
   softDeleteCompetitionDraft,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
+import { readCompetitionLastEditedAt } from "@/server/competitions/competition-part-edits";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
@@ -837,6 +838,26 @@ const runTurnDownJob = (payload: unknown) =>
     data: payload,
   } as unknown as RecruiterVerificationRejectedJob);
 
+// A database that runs `save` once its first transaction has ended, as a save from another request
+// would between a decision and the publish that follows it.
+const withSaveAfterFirstTransaction = (tx: Database, save: () => Promise<void>): Database => {
+  let hasSaved = false;
+  return new Proxy(tx, {
+    get(target, property) {
+      const value: unknown = Reflect.get(target, property, target);
+      if (typeof value !== "function") return value;
+      if (property !== "transaction") return value.bind(target);
+      return async (...args: unknown[]) => {
+        const result: unknown = await Reflect.apply(value, target, args);
+        if (hasSaved) return result;
+        hasSaved = true;
+        await save();
+        return result;
+      };
+    },
+  });
+};
+
 const UNTRUSTED_HOST_ADDRESS = "rina.free@gmail.com";
 const SECOND_UNTRUSTED_HOST_ADDRESS = "sari.free@gmail.com";
 const OPERATOR_ADDRESS = "ops.staf@acme.example";
@@ -984,7 +1005,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
       expect(await inboxOf(tx, host)).toEqual([
         {
           title: "Lomba Anda belum dapat tayang",
-          body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
+          body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.`,
         },
       ]);
       expect(mocks.sendRejectedEmail).toHaveBeenCalledWith({
@@ -994,7 +1015,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         resubmissionAllowed: false,
         hostCheckTurnDown: {
           title: "Lomba Anda belum dapat tayang",
-          body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`,
+          body: `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.`,
         },
         language: "id",
       });
@@ -1162,6 +1183,53 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
           },
         },
       ]);
+
+      await runApprovalJob(mocks.enqueueApproved.mock.calls[0]![0]);
+
+      expect(await inboxOf(tx, host)).toEqual([
+        {
+          title: "Lomba Anda lolos pemeriksaan",
+          body: 'Akun Anda kini tepercaya. Buka draf "Lomba Esai Nasional" lalu tekan Terbitkan.',
+        },
+      ]);
+    });
+  });
+
+  it("a save between the approval and its publish leaves the draft a draft", async () => {
+    await inRollback(async (tx) => {
+      const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const { workspace, draft, checkId } = await openCheckBy(tx, host, FIRST_TITLE);
+      const operator = await plantOperator(tx, OPERATOR_ADDRESS);
+      const saves: number[] = [];
+      const savingTx = withSaveAfterFirstTransaction(tx, async () => {
+        saves.push(1);
+        await updateCompetitionDraft(host, draft, { description: "Diubah setelah lolos." }, tx);
+      });
+
+      const decided = await decideHostCheck(operator, checkId, { decision: "approve" }, savingTx);
+
+      expect(saves).toHaveLength(1);
+      expect(decided).toEqual({ id: checkId, userId: host, status: "approved", published: false });
+      expect(await competitionStatusOf(tx, draft)).toBe("draft");
+      expect(
+        (await auditRowsOf(tx, host)).filter(
+          (row) => row.eventType === "host_check.approval_publish",
+        ),
+      ).toEqual([
+        {
+          actorUserId: operator,
+          eventType: "host_check.approval_publish",
+          reason: null,
+          metadata: {
+            checkId,
+            competitionId: draft,
+            targetInstitutionId: workspace.institutionId,
+            published: false,
+            consentCarried: false,
+          },
+        },
+      ]);
+      expect(mocks.enqueueApproved).toHaveBeenCalledTimes(1);
 
       await runApprovalJob(mocks.enqueueApproved.mock.calls[0]![0]);
 
@@ -2294,7 +2362,9 @@ describe.skipIf(skipWithoutDatabase)("staff approval of a paid draft (rolled bac
         tx,
       );
 
-      const published = await publishApprovedDraftAsHost(owner, draft, checkId, tx);
+      // The time after the wave save, so only the consent is left to refuse.
+      const lastEditedAt = await readCompetitionLastEditedAt(tx, draft);
+      const published = await publishApprovedDraftAsHost(owner, draft, checkId, lastEditedAt, tx);
 
       expect(published).toEqual({ published: false, consentCarried: false });
       expect(await competitionStatusOf(tx, draft)).toBe("draft");

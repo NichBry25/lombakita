@@ -11,11 +11,13 @@ const {
   publishOrOpenHostCheck,
   unpublishCompetition,
   assertCompetitionInInstitution,
+  warn,
 } = vi.hoisted(() => ({
   requireAuthenticatedSession: vi.fn(),
   publishOrOpenHostCheck: vi.fn(),
   unpublishCompetition: vi.fn(),
   assertCompetitionInInstitution: vi.fn(),
+  warn: vi.fn(),
 }));
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
@@ -24,6 +26,7 @@ vi.mock("@/server/competitions/competition-service", () => ({
   assertCompetitionInInstitution,
 }));
 vi.mock("@/server/host-trust/host-check-service", () => ({ publishOrOpenHostCheck }));
+vi.mock("@/lib/logger", () => ({ logger: { warn, info: vi.fn(), error: vi.fn() } }));
 
 import { POST as PUBLISH } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { POST as UNPUBLISH } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/unpublish/route";
@@ -129,6 +132,45 @@ describe("POST /api/v1/institutions/[institutionSlug]/competitions/[competitionI
     expect(publishOrOpenHostCheck).toHaveBeenLastCalledWith("admin_1", "comp_1", undefined, {
       feeDisclosureAcknowledged: false,
     });
+  });
+
+  const pressWithBody = async (body: Record<string, unknown>) => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    publishOrOpenHostCheck.mockResolvedValue({
+      outcome: "published",
+      competition: baseCompetition,
+    });
+    const response = await PUBLISH(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      makeParams("lk-univ", "comp_1"),
+    );
+    expect(response.status).toBe(200);
+    return publishOrOpenHostCheck.mock.lastCall![3] as { seenLastEditedAt?: string | null };
+  };
+
+  it.each([
+    ["a text", "2027-01-02T03:04:05.678Z", "2027-01-02T03:04:05.678Z"],
+    ["null", null, null],
+    ["a value that is no text", 42, null],
+  ])("hands on the seen time of a body that holds %s", async (_label, sent, handedOn) => {
+    const options = await pressWithBody({ seenLastEditedAt: sent });
+
+    expect(options.seenLastEditedAt).toBe(handedOn);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it("hands on no seen time for a body without the field, and writes a warning", async () => {
+    const options = await pressWithBody({ feeDisclosureAcknowledged: false });
+
+    expect(options.seenLastEditedAt).toBeUndefined();
+    expect(warn.mock.calls).toEqual([
+      ["competition.publish.seen_time_missing", { competitionId: "comp_1" }],
+    ]);
   });
 
   it("answers a fee rule refusal of the press in Indonesian", async () => {

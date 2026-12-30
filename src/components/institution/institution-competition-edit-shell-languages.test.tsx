@@ -213,6 +213,11 @@ const summaryTerms = () => [...document.querySelectorAll(".edit-summary-rows dt"
 const reasonItems = () => [...document.querySelectorAll(".publish-reasons-list li")].map(textOf);
 const button = (name: string) => screen.getByRole("button", { name });
 const press = (name: string) => fireEvent.click(button(name));
+// Step 5 opens the publish button only once the reads that follow the load have answered.
+const pressOnceOpen = async (name: string) => {
+  await waitFor(() => expect(button(name).hasAttribute("disabled")).toBe(false));
+  press(name);
+};
 
 // A save sends the main fields only when one of them changed.
 const editDescription = () => {
@@ -353,6 +358,119 @@ describe("the page that edits a draft in English", () => {
     expect(button("Publish")).toBeTruthy();
   });
 
+  it("shows every value of the cabang on step 5 in English, in the order of their positions", async () => {
+    const teamCabang: HostedCategoryResponse = {
+      ...PAID_CABANG,
+      title: "Biology",
+      mode: "team",
+      minTeamSize: 2,
+      maxTeamSize: 5,
+      description: "About the branch",
+      groupLinks: [{ url: "https://t.me/B", description: null }],
+    };
+    const secondCabang: HostedCategoryResponse = {
+      ...CABANG,
+      id: "cat_2",
+      position: 1,
+      title: "",
+    };
+    await open({ step: 5 }, { cabang: [secondCabang, teamCabang] });
+
+    const blocks = () => [...document.querySelectorAll(".cabang-summary")];
+    await waitFor(() => expect(blocks()).toHaveLength(2));
+    expect(blocks().map((block) => textOf(block.querySelector("h3")))).toEqual([
+      "Biology",
+      "Branch 2",
+    ]);
+    const rows = [...(blocks()[0]?.querySelectorAll("dt") ?? [])].map((term) => [
+      textOf(term),
+      textOf(term.nextElementSibling),
+    ]);
+    expect(rows).toEqual([
+      ["Description", "About the branch"],
+      ["Registration closes", "10 Mar 2027, 23:59 WIB"],
+      ["Submission deadline", "24 Mar 2027, 23:59 WIB"],
+      ["Results announcement", "27 Mar 2027, 23:59 WIB"],
+      ["Individual or team", "Team"],
+      ["Minimum team members", "2"],
+      ["Maximum team members", "5"],
+      ["Audience", "Everyone"],
+      ["Topics", "Hackathon"],
+      ["Minimum participants", "No minimum"],
+      ["Registration fee", "Rp 50,000 until registration closes"],
+      ["Group links", "https://t.me/B"],
+    ]);
+  });
+
+  it.each([
+    {
+      language: "id",
+      terms: ["Pendaftaran mulai", "Acara mulai", "Acara berakhir"],
+      dates: ["10 Mar 2027, 17.00 WIB", "1 Apr 2027, 09.30 WIB", "2 Apr 2027, 00.05 WIB"],
+    },
+    {
+      language: "en",
+      terms: ["Registration opens", "Event start", "Event end"],
+      dates: ["10 Mar 2027, 17:00 WIB", "1 Apr 2027, 09:30 WIB", "2 Apr 2027, 00:05 WIB"],
+    },
+  ] as const)(
+    "gives the dates of the schedule on step 5 in WIB in $language, in any time zone",
+    async ({ language, terms, dates }) => {
+      const competition = {
+        ...DRAFT,
+        registrationStartAt: "2027-03-10T10:00:00.000Z",
+        eventStartAt: "2027-04-01T02:30:00.000Z",
+        eventEndAt: "2027-04-01T17:05:00.000Z",
+      };
+      const valueOf = (term: string) =>
+        [...document.querySelectorAll(".edit-summary-rows dt")].find(
+          (element) => textOf(element) === term,
+        )?.nextElementSibling?.textContent;
+      const zoneBefore = process.env.TZ;
+
+      try {
+        for (const [zone, minutesBehindUtc] of [
+          ["Asia/Makassar", -480],
+          ["Asia/Jakarta", -420],
+        ] as const) {
+          process.env.TZ = zone;
+          // Without this a zone that did not take effect would let both rounds pass.
+          expect(new Date(competition.registrationStartAt).getTimezoneOffset()).toBe(
+            minutesBehindUtc,
+          );
+          await open({ step: 5, language }, { competition });
+
+          expect(terms.map(valueOf), zone).toEqual(dates);
+          cleanup();
+        }
+      } finally {
+        if (zoneBefore === undefined) delete process.env.TZ;
+        else process.env.TZ = zoneBefore;
+      }
+    },
+  );
+
+  it("links the parts step 5 does not show in English", async () => {
+    await open({ step: 5 });
+
+    const heading = screen.getByRole("heading", { level: 2, name: "Other parts that go live too" });
+    const section = heading.closest("section") as HTMLElement;
+    expect(textOf(section.querySelector("p"))).toBe(
+      "Open each part to check it before you publish.",
+    );
+    const links = within(section)
+      .getAllByRole("link")
+      .map((partLink) => [textOf(partLink), partLink.getAttribute("href")]);
+    expect(links).toEqual([
+      ["Competition posters", `${EDIT_URL}?langkah=1#dokumen-kompetisi`],
+      ["Prizes", `${EDIT_URL}?langkah=2#cabang-lomba`],
+      ["Eligibility", `${EDIT_URL}?langkah=2#kelayakan`],
+      ["Participant documents", `${EDIT_URL}?langkah=2#dokumen-peserta`],
+      ["Timeline", `${EDIT_URL}?langkah=3#tahapan`],
+      ["Registration fee", `${EDIT_URL}?langkah=4#biaya-pendaftaran`],
+    ]);
+  });
+
   it("marks the empty rows a draft needs in English", async () => {
     const competition = { ...DRAFT, location: "offline" };
     await open({ step: 5 }, { competition });
@@ -387,6 +505,19 @@ describe("the page that edits a draft in English", () => {
     ).toBeTruthy();
     expect(screen.getByText("The competition form could not be loaded.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Back to the list" })).toBeTruthy();
+  });
+
+  it("offers to load a competition again after a load that failed", async () => {
+    stubServer({ load: () => jsonResponse(500, {}) });
+    render(pageOf({ step: 5 }));
+
+    const again = await screen.findByRole("button", { name: "Try again" });
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Something went wrong");
+    const sentence = document.getElementById(again.getAttribute("aria-describedby") ?? "");
+    expect(sentence?.textContent).toBe(
+      "Could not load the competition details. Reload the page, then try again.",
+    );
+    expect(screen.queryByText("Competition not found")).toBeNull();
   });
 
   it("says on the whole page that everything is saved and ready", async () => {
@@ -787,7 +918,7 @@ describe("the messages of the page in English", () => {
   it("says that the competition is being published", async () => {
     await open({ step: 5 }, { publish: () => new Promise<Response>(() => {}) });
 
-    press("Publish");
+    await pressOnceOpen("Publish");
 
     expect(await screen.findByText("Publishing the competition…")).toBeTruthy();
   });
@@ -850,7 +981,7 @@ describe("the messages of the page in English", () => {
     fireEvent.click(
       await screen.findByRole("checkbox", { name: "I approve the service fee details above." }),
     );
-    press("Send for a check");
+    await pressOnceOpen("Send for a check");
 
     expect(
       await screen.findByText(
@@ -924,7 +1055,9 @@ describe("every refusal in both languages", () => {
     ],
   ];
 
+  // A lomba that cannot be read says why in a toast. Any other first failure is on the page itself.
   it.each(LOAD)("reads the load refusal %s", async (code, id, en) => {
+    const selector = code === "no_such_code" ? `#competition-load-failure` : ".toast-message";
     for (const [language, sentence] of [
       ["id", id],
       ["en", en],
@@ -932,7 +1065,7 @@ describe("every refusal in both languages", () => {
       stubServer({ load: () => refusal(code) });
       render(pageOf({ language }));
 
-      expect(await screen.findByText(sentence)).toBeTruthy();
+      expect(await screen.findByText(sentence, { selector })).toBeTruthy();
       cleanup();
     }
   });
@@ -1119,5 +1252,276 @@ describe("a sentence any route can send, on the edit page in English", () => {
         "The session has changed to another account. Reload the page and try again.",
       ),
     ).toBeTruthy();
+  });
+});
+
+const openStepFive = async (server: Server = {}, language: AppLanguage = "en") => {
+  const page = { step: 5 as const, language, readiness: server.readiness };
+  return open(page, server);
+};
+const publishName = (language: AppLanguage) => (language === "id" ? "Terbitkan" : "Publish");
+
+// A press answers some codes with a sentence about that attempt and not the standing reason.
+const PRESS_REFUSALS: [string, string, string][] = [
+  [
+    "forbidden",
+    "Hanya pemilik dan staf institusi yang dapat menerbitkan lomba.",
+    "Only an owner or staff member of the institution can publish competitions.",
+  ],
+  [
+    "competition_invalid_transition",
+    "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.",
+    "The competition status has changed. Reload the page, then try again.",
+  ],
+  [
+    "institution_suspended",
+    "Institusi ini sedang ditangguhkan oleh tim Lombakita. Lomba tidak dapat diterbitkan.",
+    "This institution is suspended by Lombakita staff. The competition cannot be published.",
+  ],
+  [
+    "competition_publish_validation_failed",
+    "Data lomba belum lengkap.",
+    "The competition details are incomplete.",
+  ],
+  [
+    "competition_organizer_contact_missing",
+    "Tambahkan minimal satu kontak panitia sebelum menerbitkan.",
+    "Add at least one committee contact before you publish.",
+  ],
+  [
+    "competition_audience_missing",
+    "Untuk siapa lomba ini belum diisi. Pilih minimal satu pilihan Untuk di bagian Kelayakan.",
+    "Who this competition is for is not filled in yet. Choose at least one option under “For” in the “Eligibility” section.",
+  ],
+  [
+    "competition_institution_not_verified",
+    "Lomba berbayar hanya dapat diterbitkan oleh institusi yang sudah terverifikasi.",
+    "Only a verified institution can publish a paid competition.",
+  ],
+  [
+    "competition_institution_name_check_pending",
+    "Nama institusi sedang diperiksa staf sebelum lomba berbayar pertama tayang. Perkiraan 1x24 jam pada hari kerja.",
+    "Staff are checking the institution name before its first paid competition goes live. This takes about 24 hours on a working day.",
+  ],
+  [
+    "fee_rule_not_in_force",
+    "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
+    "The Lombakita service fee rate is not set up yet, so paid registration cannot be turned on yet. Contact Lombakita staff.",
+  ],
+  ["competition_not_found", "Lomba tidak ditemukan.", "Competition not found."],
+  [
+    "competition_changed_during_edit",
+    "Biaya pendaftaran atau tarif layanan berubah. Muat ulang halaman, periksa rinciannya, lalu setujui lagi.",
+    "The registration fee or the service fee rate has changed. Reload the page, check the details, then approve again.",
+  ],
+  [
+    "host_check_pending_other_draft",
+    "Lomba lain Anda masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.",
+    "Staff are still checking another competition of yours. Wait for the result before you send another competition.",
+  ],
+  [
+    "host_check_contact_missing",
+    "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.",
+    "Add your name and mobile number to your profile before you send the competition.",
+  ],
+  [
+    "session_user_mismatch",
+    "Sesi telah berubah ke akun lain. Muat ulang halaman dan coba lagi.",
+    "The session has changed to another account. Reload the page and try again.",
+  ],
+  [
+    "a_code_without_a_sentence",
+    "Lomba gagal diterbitkan. Coba lagi atau hubungi dukungan Lombakita.",
+    "Could not publish the competition. Try again or contact Lombakita support.",
+  ],
+];
+
+describe("publishing from step 5", () => {
+  it("says that the competition was published", async () => {
+    await openStepFive();
+
+    await pressOnceOpen("Publish");
+
+    expect(await screen.findByText("Competition published.")).toBeTruthy();
+  });
+
+  it.each(
+    PRESS_REFUSALS.flatMap(([code, indonesian, english]) => [
+      { code, language: "id" as const, sentence: indonesian },
+      { code, language: "en" as const, sentence: english },
+    ]),
+  )("reads a refused publish: $code in $language", async ({ code, language, sentence }) => {
+    await openStepFive({ publish: () => refusal(code) }, language);
+
+    await pressOnceOpen(publishName(language));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
+describe("the host check on step 5", () => {
+  const readinessWith = (
+    hostCheck: CompetitionPublishReadiness["hostCheck"],
+  ): CompetitionPublishReadiness => ({ canPublish: true, blockers: [], hostCheck });
+
+  it.each([
+    {
+      language: "id",
+      send: "Kirim untuk diperiksa",
+      sent: "Lomba dikirim untuk diperiksa. Perkiraan 1x24 jam pada hari kerja.",
+      published: "Lomba diterbitkan.",
+    },
+    {
+      language: "en",
+      send: "Send for a check",
+      sent: "Competition sent for a check. This takes about 24 hours on a working day.",
+      published: "Competition published.",
+    },
+  ] as const)(
+    "says in $language that a press sent the draft to be checked",
+    async ({ language, send, sent, published }) => {
+      const readiness = readinessWith({ state: "needed" });
+      const publish = () => jsonResponse(202, {});
+      await openStepFive({ readiness, publish }, language);
+
+      await pressOnceOpen(send);
+
+      expect(await screen.findByText(sent)).toBeTruthy();
+      expect(screen.queryByText(published)).toBeNull();
+    },
+  );
+
+  it("shows a waiting draft as Sedang diperiksa and sends nothing when it is pressed", async () => {
+    const readiness = readinessWith({ state: "pending" });
+    const { fetchMock } = await openStepFive({ readiness }, "id");
+
+    const waitingButton = button("Sedang diperiksa");
+    fireEvent.click(waitingButton);
+
+    expect(waitingButton.hasAttribute("disabled")).toBe(true);
+    expect(waitingButton.getAttribute("aria-describedby")).toBe("publish-host-check-note");
+    expect(
+      screen.getByText(
+        "Staf Lombakita sedang memeriksa lomba ini. Perkiraan 1x24 jam pada hari kerja.",
+      ),
+    ).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === "POST")).toEqual([]);
+  });
+
+  it("keeps the button shut while another draft holds the check", async () => {
+    const readiness = readinessWith({
+      state: "pending_other_draft",
+      competitionTitle: "Lomba Poster Digital",
+    });
+    await openStepFive({ readiness }, "id");
+
+    expect(button("Kirim untuk diperiksa").hasAttribute("disabled")).toBe(true);
+    expect(
+      screen.getByText(
+        'Lomba "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.',
+      ),
+    ).toBeTruthy();
+  });
+
+  it("lets a turned-down draft be sent again", async () => {
+    const readiness = readinessWith({
+      state: "turned_down",
+      guidelineItem: "kontak-nyata",
+      note: "Nomor kontak tidak aktif",
+    });
+    const publish = () => jsonResponse(202, {});
+    await openStepFive({ readiness, publish }, "id");
+
+    await pressOnceOpen("Kirim untuk diperiksa");
+
+    expect(
+      await screen.findByText("Lomba dikirim untuk diperiksa. Perkiraan 1x24 jam pada hari kerja."),
+    ).toBeTruthy();
+  });
+
+  it("names the waiting draft when the press is refused for another draft's host check", async () => {
+    const readiness = readinessWith({ state: "needed" });
+    const publish = () =>
+      refusal("host_check_pending_other_draft", {
+        pendingCompetitionTitle: "Lomba Poster Digital",
+      });
+    await openStepFive({ readiness, publish }, "id");
+
+    await pressOnceOpen("Kirim untuk diperiksa");
+
+    expect(
+      await screen.findByText(
+        'Lomba "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.',
+      ),
+    ).toBeTruthy();
+  });
+});
+
+describe("the fee consent on step 5", () => {
+  const TWO_WAVE_CABANG: HostedCategoryResponse = {
+    ...CABANG,
+    feeState: "stated",
+    feeWaves: [
+      { amount: 50000, endsOn: "2027-02-02" },
+      { amount: 75000, endsOn: null },
+    ],
+  };
+  const feeRule = () =>
+    jsonResponse(200, {
+      feeRule: {
+        id: "rule_1",
+        basisPoints: 250,
+        flatAmount: 0,
+        minimumFeeAmount: null,
+        maximumFeeAmount: null,
+        currency: "IDR",
+      },
+      scheduledFeeRule: null,
+    });
+  const approvalNamed = (name: string) =>
+    screen.getByRole("checkbox", { name }) as HTMLInputElement;
+  const openWithTickedApproval = async () => {
+    const server: Server = { cabang: [TWO_WAVE_CABANG], feeRule };
+    const opened = await openStepFive(server, "id");
+    fireEvent.click(
+      await screen.findByRole("checkbox", {
+        name: "Saya menyetujui rincian biaya layanan di atas.",
+      }),
+    );
+    return opened;
+  };
+
+  it("shows every wave of a paid cabang and sends each one the account agreed to", async () => {
+    const { fetchMock } = await openWithTickedApproval();
+
+    expect(screen.getByText("Gelombang 1")).toBeTruthy();
+    expect(screen.getByText("Gelombang 2")).toBeTruthy();
+    expect(screen.getByText("sampai pendaftaran ditutup")).toBeTruthy();
+    await pressOnceOpen("Terbitkan");
+
+    const posts = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "POST");
+    await waitFor(() => expect(posts()).toHaveLength(1));
+    expect(JSON.parse(String(posts()[0]?.[1]?.body))).toEqual({
+      feeDisclosureAcknowledged: true,
+      feeRuleId: "rule_1",
+      shownWaves: [
+        { categoryId: "cat_1", wavePosition: 0, amount: 50000, endsOn: "2027-02-02" },
+        { categoryId: "cat_1", wavePosition: 1, amount: 75000, endsOn: null },
+      ],
+      seenLastEditedAt: null,
+    });
+  });
+
+  it("reads nothing again and keeps the ticked approval through a change of language", async () => {
+    const { view, fetchMock } = await openWithTickedApproval();
+    await waitFor(() => expect(button("Terbitkan").hasAttribute("disabled")).toBe(false));
+    const requestsBefore = fetchMock.mock.calls.length;
+
+    view.rerender(pageOf({ step: 5, language: "en" }));
+    await act(async () => {});
+
+    expect(fetchMock.mock.calls.length).toBe(requestsBefore);
+    expect(approvalNamed("I approve the service fee details above.").checked).toBe(true);
+    expect(button("Publish").hasAttribute("disabled")).toBe(false);
   });
 });
