@@ -1077,6 +1077,17 @@ const registrantCellsOf = async (
   });
 };
 
+// The cells of each line of the submissions export of one cabang, without the header.
+const submissionLinesOf = async (
+  tx: Database,
+  organizer: Organizer,
+  categoryId: string,
+): Promise<string[][]> => {
+  const answer = await exportOf(tx, organizer, "submissions", categoryId);
+  const [, ...dataLines] = linesOf(answer);
+  return dataLines.map(cellsOf);
+};
+
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
 
 describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time", () => {
@@ -1969,6 +1980,80 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       expect(cells).toHaveLength(cellsOf(header!).length);
       expect(cells[0]).toBe(w.registrationId);
       expect(cells.includes("Biologi")).toBe(false);
+    });
+  });
+
+  it("a member's file stands once in the submissions export, on the captain's line", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { competitionId, cabang } = organizer;
+      const team = await submitTeamOfThree(tx, competitionId, cabang.kimia, "Tim Elang", "elang");
+      const sender = team.members[0]!;
+      await submitEntryFile(tx, competitionId, {
+        candidate: sender,
+        registrationId: team.rowIdOf(sender),
+      });
+
+      const afterMember = await submissionLinesOf(tx, organizer, cabang.kimia);
+      await submitEntryFile(tx, competitionId, {
+        candidate: team.captain,
+        registrationId: team.captainRowId,
+      });
+      const afterBoth = await submissionLinesOf(tx, organizer, cabang.kimia);
+
+      for (const lines of [afterMember, afterBoth]) {
+        expect(lines.map((cells) => [cells[0], cells[2], cells[3]])).toEqual([
+          [team.captainRowId, team.captain.username, "karya.pdf"],
+        ]);
+      }
+    });
+  });
+
+  it("each member's line says that the team has a submission", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { competitionId, cabang } = organizer;
+      const team = await submitTeamOfThree(tx, competitionId, cabang.kimia, "Tim Elang", "elang");
+      const sender = team.members[0]!;
+      await submitEntryFile(tx, competitionId, {
+        candidate: sender,
+        registrationId: team.rowIdOf(sender),
+      });
+
+      expect(await registrantCellsOf(tx, organizer, cabang.kimia, team.rowIds)).toEqual([
+        ["true", "none"],
+        ["true", "none"],
+        ["true", "none"],
+      ]);
+    });
+  });
+
+  it("an older registration of the same person has no line in the submissions export", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { competitionId, cabang } = organizer;
+      const person = await registerIndividual(tx, competitionId, cabang.matematika, "cici");
+      await submitEntryFile(tx, competitionId, person);
+      const cancelled = await cancelRegistrationViaRoute(
+        tx,
+        person.candidate.id,
+        competitionId,
+        person.registrationId,
+      );
+      expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+      const again = await registerViaRoute(tx, person.candidate.id, competitionId, {
+        categoryId: cabang.matematika,
+      });
+      expect(again.status, JSON.stringify(again.body)).toBe(201);
+      const againId = (again.body.registration as { id: string }).id;
+
+      expect(await submissionLinesOf(tx, organizer, cabang.matematika)).toEqual([]);
+      await submitEntryFile(tx, competitionId, {
+        candidate: person.candidate,
+        registrationId: againId,
+      });
+      const lines = await submissionLinesOf(tx, organizer, cabang.matematika);
+      expect(lines.map((cells) => cells[0])).toEqual([againId]);
     });
   });
 

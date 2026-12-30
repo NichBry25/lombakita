@@ -31,7 +31,9 @@ import {
   entryHasRequestedDocumentSql,
   entryHasSucceededPaymentSql,
   entryHoldsDocumentRequestSql,
+  registrationStandsForEntrySql,
 } from "@/server/participants/entry-status-sql";
+import { currentSubmissionIdSql } from "@/server/submissions/current-submission-sql";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/participants/export-service");
@@ -233,10 +235,7 @@ export const exportRegistrantsAsCsv = async (
     .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
     .innerJoin(participantUser, eq(participantUser.id, competitionRegistrations.studentId))
     .leftJoin(participantProfile, eq(participantProfile.userId, participantUser.id))
-    .leftJoin(
-      competitionSubmissions,
-      eq(competitionSubmissions.registrationId, competitionRegistrations.id),
-    )
+    .leftJoin(competitionSubmissions, eq(competitionSubmissions.id, currentSubmissionIdSql()))
     .where(
       and(
         eq(competitionRegistrations.competitionId, competitionId),
@@ -289,6 +288,9 @@ export const exportRegistrantsAsCsv = async (
 //
 // Columns: registration_id, category_title, participant_name, file_name, file_size_bytes,
 //          version, submitted_at
+//
+// One line per listed entry with a current submission. A team's line carries the captain's
+// registration and name, whoever sent the file.
 
 const SUBMISSIONS_HEADERS = [
   "registration_id",
@@ -320,7 +322,7 @@ export const exportSubmissionsAsCsv = async (
 
   const rows = await db
     .select({
-      registrationId: competitionSubmissions.registrationId,
+      registrationId: competitionRegistrations.id,
       participantName: participantProfile.displayName,
       participantUsername: participantUser.username,
       fileName: competitionSubmissions.fileName,
@@ -328,20 +330,19 @@ export const exportSubmissionsAsCsv = async (
       version: competitionSubmissions.version,
       submittedAt: competitionSubmissions.submittedAt,
     })
-    .from(competitionSubmissions)
-    .innerJoin(
-      competitionRegistrations,
-      eq(competitionRegistrations.id, competitionSubmissions.registrationId),
-    )
+    .from(competitionRegistrations)
+    .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
+    .innerJoin(competitionSubmissions, eq(competitionSubmissions.id, currentSubmissionIdSql()))
     .innerJoin(participantUser, eq(participantUser.id, competitionRegistrations.studentId))
     .leftJoin(participantProfile, eq(participantProfile.userId, participantUser.id))
     .where(
       and(
         eq(competitionRegistrations.competitionId, competitionId),
+        registrationStandsForEntrySql(),
         ...(cabang ? [eq(competitionRegistrations.categoryId, cabang.id)] : []),
       ),
     )
-    .orderBy(competitionSubmissions.submittedAt);
+    .orderBy(competitionSubmissions.submittedAt, competitionRegistrations.id);
 
   const dataRows = rows.map(
     (r): Record<SubmissionsHeader, CsvCell> => ({
