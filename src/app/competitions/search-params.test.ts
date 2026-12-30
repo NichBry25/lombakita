@@ -381,3 +381,27 @@ describe("ranges in English", () => {
     expect(describeFeeForSpeech(250_000, "en")).toBe(`${topFee} or more`);
   });
 });
+
+describe("the length of the search text of an address", () => {
+  it("reads the first 100 characters of a longer q", () => {
+    const narrowed = readCompetitionSearchParams({ q: `${"a".repeat(100)}b` });
+
+    expect(narrowed.q).toBe("a".repeat(100));
+  });
+
+  it("keeps a q of 100 characters", () => {
+    expect(readCompetitionSearchParams({ q: "a".repeat(100) }).q).toBe("a".repeat(100));
+  });
+
+  it("leaves a surrogate pair at the border out as a whole", () => {
+    const narrowed = readCompetitionSearchParams({ q: `${"a".repeat(99)}\u{1F600}` });
+
+    expect(narrowed.q).toBe("a".repeat(99));
+  });
+
+  it("keeps a surrogate pair that ends at the border", () => {
+    const narrowed = readCompetitionSearchParams({ q: `${"a".repeat(98)}\u{1F600}b` });
+
+    expect(narrowed.q).toBe(`${"a".repeat(98)}\u{1F600}`);
+  });
+});

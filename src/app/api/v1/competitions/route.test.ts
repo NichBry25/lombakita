@@ -344,3 +344,47 @@ describe("GET /api/v1/competitions — public listing", () => {
     expect(filters).not.toHaveProperty("fee");
   });
 });
+
+describe("GET /api/v1/competitions — the two refusals of the filters", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  const emptyPage = {
+    data: [],
+    meta: { total: 0, page: 1, limit: 20, totalPages: 0, searchEngine: "db" },
+  };
+
+  it("answers 400 for an institutionSlug that is no slug and does not call the service", async () => {
+    const response = await GET(makeGet("?institutionSlug=a%22b"));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: {
+        code: "institution_slug_invalid",
+        message:
+          "Parameter institutionSlug hanya boleh berisi huruf kecil, angka, dan tanda hubung.",
+      },
+    });
+    expect(listPublicCompetitions).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for a q of 101 characters and does not call the service", async () => {
+    const response = await GET(makeGet(`?q=${"a".repeat(101)}`));
+
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: { code: "search_text_too_long", message: "Parameter q maksimal 100 karakter." },
+    });
+    expect(listPublicCompetitions).not.toHaveBeenCalled();
+  });
+
+  it("hands a q of 100 characters to the service", async () => {
+    listPublicCompetitions.mockResolvedValue(emptyPage);
+
+    const response = await GET(makeGet(`?q=${"a".repeat(100)}`));
+
+    expect(response.status).toBe(200);
+    expect(listPublicCompetitions).toHaveBeenCalledWith(
+      expect.objectContaining({ q: "a".repeat(100) }),
+    );
+  });
+});

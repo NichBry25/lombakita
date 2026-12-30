@@ -64,6 +64,17 @@ export type RawCompetitionSearchParams = Record<string, string | string[] | unde
 const firstValue = (value: string | string[] | undefined): string | undefined =>
   Array.isArray(value) ? value[0] : value;
 
+// Each word of the search for programs adds a condition to the query.
+export const SEARCH_TEXT_MAX_LENGTH = 100;
+
+const readSearchTextParam = (value: string | string[] | undefined): string | undefined => {
+  const text = firstValue(value);
+  if (text === undefined || text.length <= SEARCH_TEXT_MAX_LENGTH) return text;
+  const cutText = text.slice(0, SEARCH_TEXT_MAX_LENGTH);
+  // The first half of a surrogate pair is no character by itself.
+  return cutText.replace(/[\uD800-\uDBFF]$/, "");
+};
+
 /** Every known topic token of a repeated `topic` parameter, once each, in the order given. */
 const readTopicParam = (value: string | string[] | undefined): CompetitionTopic[] => {
   const values = Array.isArray(value) ? value : [value];
@@ -80,7 +91,7 @@ const readTopicParam = (value: string | string[] | undefined): CompetitionTopic[
 export const readCompetitionSearchParams = (
   raw: RawCompetitionSearchParams,
 ): CompetitionSearchParams => ({
-  q: firstValue(raw.q),
+  q: readSearchTextParam(raw.q),
   topic: readTopicParam(raw.topic),
   mode: firstValue(raw.mode),
   status: firstValue(raw.status),
