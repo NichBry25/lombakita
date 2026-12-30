@@ -52,7 +52,7 @@ describe("the Indonesian side", () => {
     [
       "the link or how to register hint",
       words.branches.linkOrInstructionsHint,
-      "Sebelum tayang, setiap cabang perlu tautan pendaftaran atau cara mendaftar.",
+      "Sebelum tayang, setiap cabang perlu tautan pendaftaran atau cara/ketentuan mendaftar.",
     ],
     [
       "the how to register hint",
@@ -69,8 +69,8 @@ describe("the Indonesian side", () => {
     ["the guidebook name label", words.guidebooks.nameLabel, "Nama"],
     ["the guidebook name placeholder", words.guidebooks.namePlaceholder, "Buku panduan"],
     ["the guidebook link label", words.guidebooks.linkLabel, "Tautan"],
-    ["the guidebook link action", words.guidebooks.addLink, "Tambah tautan"],
-    ["the guidebook upload action", words.guidebooks.uploadFile, "Unggah berkas"],
+    ["the guidebook link action", words.guidebooks.addLink, "Tautan"],
+    ["the guidebook upload action", words.guidebooks.uploadFile, "Berkas"],
     [
       "a numbered guidebook view name",
       words.guidebooks.numberedViewName(2),

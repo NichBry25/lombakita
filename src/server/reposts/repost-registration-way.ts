@@ -12,6 +12,7 @@ import {
   proposedCabangOf,
   textOf,
   type CalendarMonth,
+  type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
 import { cutToWholeCharacters } from "@/server/reposts/repost-reading-request";
 
@@ -116,7 +117,8 @@ const isQrCodeFirst = (
   { printedLink }: RegistrationLinkSources,
 ): boolean => printedLink === null && ways.some((way) => way.kind === "qr_code");
 
-const instructionsOf = (value: unknown): string | null => {
+/** The answer's text on how to register, cut to its limit. Null when there is none. */
+export const cutInstructionsOf = (value: unknown): string | null => {
   const cut = cutAtSentenceEnd(textOf(value), MAX_REGISTRATION_INSTRUCTIONS_LENGTH);
   const text = cutToWholeCharacters(cut, MAX_REGISTRATION_INSTRUCTIONS_LENGTH);
   return text === "" ? null : text;
@@ -163,7 +165,9 @@ export type CabangLinkSource = {
 
 export type RegisteredRepostReading = {
   reading: CheckedRepostReading;
-  // The ways of each cabang of the reading's proposal, in the order of the cabang.
+  // The cabang of the answer each cabang of the reading's proposal was read from, in its order.
+  answerCabangOfCabang: JsonObject[];
+  // In the same order. The ways of each cabang.
   waysOfCabang: RegistrationWay[][];
   // In the same order.
   linkSourceOfCabang: CabangLinkSource[];
@@ -182,11 +186,11 @@ export type RegisteredRepostReading = {
 export const withRegistrationWays = (
   reading: CheckedRepostReading,
   answer: unknown,
-  { sourcePostUrl, today }: { sourcePostUrl: string | null; today: CalendarMonth },
+  { sourcePostUrl, yearReference }: { sourcePostUrl: string | null; yearReference: CalendarMonth },
 ): RegisteredRepostReading => {
   const categories = reading.proposal.categories ?? [];
   const answerCabang = objectsOf(isBody(answer) ? answer.cabang : undefined);
-  const proposed = proposedCabangOf(answerCabang, today);
+  const proposed = proposedCabangOf(answerCabang, yearReference);
   const organiserHandle = organiserHandleOf(answer);
   const waysOfCabang = proposed.map((entry) =>
     readRegistrationWays(entry.answerCabang.registration_ways),
@@ -196,7 +200,7 @@ export const withRegistrationWays = (
   );
 
   const registeredWithSource = categories.map((category, index) => {
-    const registrationInstructions = instructionsOf(
+    const registrationInstructions = cutInstructionsOf(
       proposed[index]?.answerCabang.registration_instructions,
     );
     const printedLink = category.registrationUrl ?? null;
@@ -235,6 +239,7 @@ export const withRegistrationWays = (
     registered.length > 0 ? { ...reading.proposal, categories: registered } : reading.proposal;
   return {
     reading: { ...reading, proposal, checks },
+    answerCabangOfCabang: proposed.map((entry) => entry.answerCabang),
     waysOfCabang,
     linkSourceOfCabang,
     isAnotherWayFirstOfCabang,

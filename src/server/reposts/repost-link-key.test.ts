@@ -50,6 +50,11 @@ describe("repostLinkKey", () => {
     expect(repostLinkKey("not a link")).toBeNull();
     expect(repostLinkKey("https://user:pass@lomba.example/")).toBeNull();
   });
+
+  it("keeps slashes inside a path and takes them off its end", () => {
+    expect(repostLinkKey("https://contoh.id/a//b///")).toBe("contoh.id/a//b");
+    expect(repostLinkKey("https://contoh.id/a//b")).toBe("contoh.id/a//b");
+  });
 });
 
 describe("cleanRepostLink", () => {

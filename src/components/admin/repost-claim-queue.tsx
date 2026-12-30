@@ -67,6 +67,7 @@ export type ClaimQueueItem = {
   method: ClaimMethod;
   claimAction: ClaimAction;
   proofValue: string | null;
+  emailDomainMatchesWebsite: boolean;
   createdAt: string;
   documentCount: number;
   claimantName: string | null;
@@ -321,6 +322,19 @@ function ActionValue({ claim }: { claim: ClaimQueueItem }) {
   );
 }
 
+// The email domain is called a matching one only while it still matches the website.
+const proofLabelOf = (
+  method: Exclude<ClaimMethod, "staff_check">,
+  { emailDomainMatchesWebsite }: ClaimQueueItem,
+  language: AppLanguage,
+): string => {
+  const words = claimWordsIn(language);
+  if (method === "organization_email" && !emailDomainMatchesWebsite) {
+    return words.domainAtClaimLabel;
+  }
+  return words.proofLabels[method];
+};
+
 const claimRowsOf = (
   claim: ClaimQueueItem,
   language: AppLanguage,
@@ -335,7 +349,8 @@ const claimRowsOf = (
     { label: labels.sentAt, value: <LocalDate value={claim.createdAt} format="shortDate" /> },
   ];
   if (claim.method !== "staff_check" && claim.proofValue !== null) {
-    rows.splice(2, 0, { label: words.proofLabels[claim.method], value: claim.proofValue });
+    const label = proofLabelOf(claim.method, claim, language);
+    rows.splice(2, 0, { label, value: claim.proofValue });
   }
   const platformLabel = platformLabelOf(competition.sourcePlatform, language);
   if (platformLabel !== null || competition.sourceAccount !== null) {

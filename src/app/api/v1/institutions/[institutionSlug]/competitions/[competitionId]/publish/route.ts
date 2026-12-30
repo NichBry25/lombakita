@@ -11,6 +11,7 @@ import {
 import { assertCompetitionInInstitution } from "@/server/competitions/competition-service";
 import {
   parseShownFeeWaves,
+  shownLanguageOf,
   type PaidPublishOptions,
   type ShownFeeTerms,
 } from "@/server/competitions/paid-consent-terms";
@@ -53,7 +54,7 @@ const readShownFeeTerms = (body: Record<string, unknown>): ShownFeeTerms | undef
   if (shownWaves === undefined) return undefined;
   const waves = parseShownFeeWaves(shownWaves);
   if (waves === null || typeof feeRuleId !== "string") throw invalidShownWavesError();
-  return { feeRuleId, waves };
+  return { feeRuleId, waves, language: shownLanguageOf(body.shownLanguage) };
 };
 
 const readPaidPublishOptions = async (request: Request): Promise<PaidPublishOptions> => {

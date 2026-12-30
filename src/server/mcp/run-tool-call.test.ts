@@ -9,13 +9,13 @@ const {
   searchOpenCompetitions,
   readOpenCompetition,
   toSearchItemAnswer,
-  reportUnexpectedError,
+  reportUnexpectedErrorWithoutText,
 } = vi.hoisted(() => ({
   redisState: { counts: new Map<string, number>(), texts: new Map<string, string>() },
   searchOpenCompetitions: vi.fn(),
   readOpenCompetition: vi.fn(),
   toSearchItemAnswer: vi.fn(),
-  reportUnexpectedError: vi.fn(),
+  reportUnexpectedErrorWithoutText: vi.fn(),
 }));
 
 vi.mock("@/server/redis/client", () => ({
@@ -55,12 +55,13 @@ vi.mock("@/server/mcp/competition-answers", async (importOriginal) => {
 
 vi.mock("@/server/observability/report-unexpected-error", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/observability/report-unexpected-error")>()),
-  reportUnexpectedError,
+  reportUnexpectedErrorWithoutText,
 }));
 
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
 import { runToolCall } from "@/server/mcp/run-tool-call";
+import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import type { OpenRepostCompetition, OpenSearchItem } from "@/server/open-api/open-competitions";
 
 const ADDRESS = "203.0.113.30";
@@ -157,7 +158,9 @@ describe("one tool call", () => {
     const result = await search({});
 
     expectHiddenFailure(result, "KATARAHASIA");
-    expect(reportUnexpectedError.mock.calls).toEqual([["mcp.tool", error]]);
+    expect(reportUnexpectedErrorWithoutText.mock.calls).toEqual([
+      ["mcp.tool", error, "A tool call failed: search_competitions: Error"],
+    ]);
   });
 
   it("an answer with an extra field is not sent", async () => {
@@ -172,8 +175,74 @@ describe("one tool call", () => {
     const result = await search({});
 
     expectHiddenFailure(result, "KATARAHASIA");
-    expect(reportUnexpectedError).toHaveBeenCalledWith("mcp.tool", expect.any(Error));
+    expect(reportUnexpectedErrorWithoutText).toHaveBeenCalledWith(
+      "mcp.tool",
+      expect.any(Error),
+      "A tool call failed: search_competitions: ZodError unrecognized_keys at results.0",
+    );
     expect(redisState.texts.size).toBe(0);
+  });
+
+  it("names the field of a failed output check and not its value", async () => {
+    const { toSearchItemAnswer: buildItem } = await vi.importActual<
+      typeof import("@/server/mcp/competition-answers")
+    >("@/server/mcp/competition-answers");
+    const value = "Zaki 081234567804";
+    // The value of an unknown key stands in the message of the check, a wrong value does not.
+    toSearchItemAnswer.mockImplementationOnce((found: OpenSearchItem) => ({
+      ...buildItem(found),
+      phase: value,
+      [value]: true,
+    }));
+
+    const result = await search({});
+
+    expectHiddenFailure(result, "Zaki");
+    expect(reportUnexpectedErrorWithoutText).toHaveBeenCalledWith(
+      "mcp.tool",
+      expect.any(Error),
+      "A tool call failed: search_competitions: ZodError " +
+        "invalid_value at results.0.phase, unrecognized_keys at results.0",
+    );
+  });
+
+  it("names at most five fields of a failed output check", async () => {
+    const { toSearchItemAnswer: buildItem } = await vi.importActual<
+      typeof import("@/server/mcp/competition-answers")
+    >("@/server/mcp/competition-answers");
+    toSearchItemAnswer.mockImplementationOnce((found: OpenSearchItem) => ({
+      ...buildItem(found),
+      url: null,
+      institutionSlug: null,
+      slug: null,
+      title: null,
+      organizerName: null,
+      cabangCount: null,
+      descriptionNeedsSignIn: null,
+    }));
+
+    await search({});
+
+    expect(reportUnexpectedErrorWithoutText).toHaveBeenCalledWith(
+      "mcp.tool",
+      expect.any(Error),
+      "A tool call failed: search_competitions: ZodError " +
+        "invalid_type at results.0.url, invalid_type at results.0.institutionSlug, " +
+        "invalid_type at results.0.slug, invalid_type at results.0.title, " +
+        "invalid_type at results.0.organizerName",
+    );
+  });
+
+  it("calls an issue without a path the answer", async () => {
+    vi.spyOn(searchCompetitionsTool, "run").mockResolvedValueOnce({ answer: null });
+
+    await search({});
+
+    expect(reportUnexpectedErrorWithoutText).toHaveBeenCalledWith(
+      "mcp.tool",
+      expect.any(Error),
+      "A tool call failed: search_competitions: ZodError invalid_type at the answer",
+    );
   });
 
   it("a switched-off tool answers tool_disabled and reads nothing, with a copy waiting too", async () => {

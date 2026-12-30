@@ -119,6 +119,7 @@ import {
   readSourcePostLinkOfDraft,
 } from "@/server/instagram-worker/instagram-seen-post-store";
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
+import { fileRepostClaim } from "@/server/reposts/repost-claim-service";
 import { parseRepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import {
@@ -131,6 +132,7 @@ import {
   deleteStaffRepostDraft,
   publishStaffRepost,
   takedownRepostAsStaff,
+  updateRepost,
 } from "@/server/reposts/repost-staff-service";
 import { loadHouseWorkspaceId } from "@/server/reposts/repost-store";
 
@@ -588,6 +590,58 @@ const stageWays = (
   state.create.mockResolvedValue(replyWithAnswer(answer));
 };
 
+const ONE_WEBSITE_CAPTION = "Daftar & unduh panduan: lombaesaieropa.com";
+
+// The stock answer whose sign-up link is a form, so that only the caption and the answer's website
+// can name the organiser's site.
+const stageWebsite = (suffix: string, organizerWebsite = ""): void => {
+  state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+  const cabang = cabangOf(suffix, { registration_link: "https://forms.gle/abc" });
+  const answer = answerOf(suffix, {
+    lomba: { organizer_website: organizerWebsite },
+    cabang: [cabang],
+  });
+  state.create.mockResolvedValue(replyWithAnswer(answer));
+};
+
+// Planted directly: an account with a confirmed organisation email on the domain and a workspace it
+// owns, which no route of the reader writes.
+const seedClaimant = async (
+  tx: Database,
+  domain: string,
+): Promise<{ userId: string; workspaceId: string }> => {
+  const suffix = freshPart();
+  const [user] = await tx
+    .insert(schema.users)
+    .values({
+      name: `Pemohon ${suffix}`,
+      email: `pemohon_${suffix}@example.test`,
+      username: `pemohon_${suffix}`,
+      role: "candidate",
+      emailVerified: NOW,
+      candidateVerifiedAt: NOW,
+    })
+    .returning({ id: schema.users.id });
+  if (!user) throw new Error("No claimant row");
+  await tx.insert(schema.hostOrganizationEmails).values({
+    userId: user.id,
+    email: `pengurus_${suffix}@${domain}`,
+    domain,
+    confirmedAt: NOW,
+  });
+  const [workspace] = await tx
+    .insert(schema.institutions)
+    .values({ displayName: `Ruang ${suffix}`, slug: `ruang-${suffix}`, institutionType: "company" })
+    .returning({ id: schema.institutions.id });
+  if (!workspace) throw new Error("No workspace row");
+  await tx.insert(schema.institutionMemberships).values({
+    institutionId: workspace.id,
+    userId: user.id,
+    membershipRole: "institution_owner",
+  });
+  return { userId: user.id, workspaceId: workspace.id };
+};
+
 // An image that is one QR code of the given text.
 const qrImageOf = async (text: string) => ({
   bytes: new Uint8Array(await QRCode.toBuffer(text, { width: 400, margin: 4 })),
@@ -609,6 +663,10 @@ const NUMBER_LINK_NOTE_TEXT = "Tautan WhatsApp dibuat dari nomor di postingan, p
 const NO_WAY_NOTE_TEXT = "Tidak ada cara mendaftar yang ditemukan. Periksa postingannya.";
 const SEVERAL_WAYS_NOTE_TEXT =
   "Postingan menyebut lebih dari satu cara mendaftar. Periksa postingannya.";
+const PROMO_NAME_NOTE_TEXT = "Tautan memuat nama akun promosi. Periksa dulu.";
+const promoWebsiteNoteOf = (address: string): string =>
+  `Situs penyelenggara tidak diisi dari alamat ini karena memuat nama akun promosi: ${address}`;
+const REMOVED_PROMO_NOTE_TEXT = "Tautan akun promosi tidak dipakai. Periksa postingannya.";
 const PROFILE_LINK = "https://www.instagram.com/himpunanuji";
 
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
@@ -1463,7 +1521,8 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       const row = await competitionOf(tx, draftId);
       expect(row.registrationUrl).toBeNull();
-      expect(row.organizerWebsiteUrl).toBeNull();
+      // The promo website is dropped, and the guidebook link names the one site of the post.
+      expect(row.organizerWebsiteUrl).toBe("https://lomba.example");
       expect(row.organizerDisplayName).toBeNull();
       expect(await contactNamesOf(tx, draftId)).toEqual(["Panitia Uji"]);
       expect(await guidebookEntriesOf(tx, draftId)).toEqual([
@@ -1882,6 +1941,118 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(rows.map((entry) => entry.registrationUrl)).toEqual([null, linkOf(suffix)]);
       const row = await competitionOf(tx, draftId);
       expect(row.workerMissingFields).toEqual(["categories.0.registrationUrl"]);
+    });
+  });
+
+  it("keeps a sign-up link of another site whose path names a promo account", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            competition_title: "A",
+            registration_link: "https://himadkv.ac.id/infolomba",
+          }),
+          cabangOf(suffix, {
+            competition_title: "B",
+            registration_link: "https://www.instagram.com/infolomba/",
+          }),
+        ],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((entry) => entry.registrationUrl)).toEqual([
+        "https://himadkv.ac.id/infolomba",
+        null,
+      ]);
+    });
+  });
+
+  it("keeps a sign-up link with a promo name on a host that is not shared, with a note and no website", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const link = "https://halamanlink.id/infolomba";
+      const answer = answerOf(suffix, {
+        cabang: [cabangOf(suffix, { registration_link: link })],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(cabang?.registrationUrl).toBe(link);
+      expect(row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(row).notes).toContain("Tautan memuat nama akun promosi. Periksa dulu.");
+    });
+  });
+
+  it("fills the organiser's own site beside a promo account's link page", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const caption = "Daftar: https://lombaesai.com/daftar\nInfo lain: bento.me/infolomba";
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(row.organizerWebsiteUrl).toBe("https://lombaesai.com");
+    });
+  });
+
+  it("fills no website from a disguised address that is also the sign-up link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const address = "https://instagram.com\u2044p\u2044x.evil.com/";
+      const answer = answerOf(suffix, {
+        cabang: [cabangOf(suffix, { registration_link: address })],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const post = promoPostOf(suffix, { caption: `Daftar: ${address}` });
+      const { row } = await runToDraft(tx, post);
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+    });
+  });
+
+  it("opens a draft in the year before its close when the sources differ on a date without a year", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [
+          cabangOf(suffix, {
+            registration_open: DATE_NOT_PRINTED,
+            registration_close: closeOn(2, 1, 0),
+          }),
+        ],
+        readingChecks: ["differ | registration_open | | poster: 0000-11-02 ; caption: 0000-11-03"],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const [cabang] = await categoryRowsOf(tx, draftId);
+      expect(cabang?.registrationStartAt).toEqual(new Date("2026-11-02T00:00:00+07:00"));
+      expect(cabang?.registrationEndAt?.toISOString()).toBe("2027-01-02T16:59:00.000Z");
+    });
+  });
+
+  it("leaves a shared website out of the draft and names it in the notes", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, "linktr.ee/himadkv");
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(row).notes).toContain(
+        "Tidak masuk ke draf: Situs penyelenggara: linktr.ee/himadkv",
+      );
     });
   });
 
@@ -3163,7 +3334,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(besidePromoLink.cabang?.registrationUrl).toBeNull();
       expect(notesOf(besidePromoLink.row)).toEqual({
         checks: [expect.objectContaining({ field: "registration_link", reason: "qr_only" })],
-        notes: [QR_UNREAD_NOTE_TEXT],
+        notes: [QR_UNREAD_NOTE_TEXT, REMOVED_PROMO_NOTE_TEXT],
       });
       expect(notesOf(besidePrintedLink.row).notes).toEqual([
         `Cabang "Cabang Olimpiade": ${QR_UNREAD_NOTE_TEXT}`,
@@ -3191,7 +3362,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const made = await runToDraft(tx, promoPostOf(suffix));
 
       expect(made.cabang?.registrationUrl).toBeNull();
-      expect(notesOf(made.row).notes).toEqual([QR_UNREAD_NOTE_TEXT]);
+      expect(notesOf(made.row).notes).toEqual([QR_UNREAD_NOTE_TEXT, REMOVED_PROMO_NOTE_TEXT]);
     });
   });
 
@@ -3361,18 +3532,89 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
-  it("a QR code that leads to a promo account is not filled and its address is not noted", async () => {
+  it("tells that a listed address of a QR code names a promo account", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageWays(suffix, "qr_code");
-      state.downloadImage.mockResolvedValue(
-        await qrImageOf("https://www.instagram.com/infolomba/"),
-      );
+      const [named, other] = ["https://halamanlink.id/infolomba", "https://forms.gle/abc"];
+      stageSlides([await qrImageOf(named), await qrImageOf(other)]);
 
-      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+      const { row, cabang } = await runToDraft(tx, carouselOf(suffix, 2));
 
       expect(cabang?.registrationUrl).toBeNull();
-      expect(notesOf(row).notes).toEqual([QR_UNREAD_NOTE_TEXT]);
+      expect(notesOf(row).notes).toEqual([
+        `Kode QR di gambar: ${named}`,
+        `Kode QR di gambar: ${other}`,
+        PROMO_NAME_NOTE_TEXT,
+      ]);
+    });
+  });
+
+  it.each([
+    "https://www.instagram.com/infolomba/",
+    "https://linktr.ee/infolomba",
+    "https://linktr.ee/infolomba\u200B",
+  ])(
+    "a QR code that leads to a promo account is not filled and its address is not noted: %j",
+    async (address) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageWays(suffix, "qr_code");
+        state.downloadImage.mockResolvedValue(await qrImageOf(address));
+
+        const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+        expect(cabang?.registrationUrl).toBeNull();
+        expect(notesOf(row).notes).toEqual([REMOVED_PROMO_NOTE_TEXT]);
+      });
+    },
+  );
+
+  it("a promo account's QR code leaves the other code unfilled and listed", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      const other = "https://forms.gle/abc";
+      stageSlides([await qrImageOf("https://linktr.ee/infolomba"), await qrImageOf(other)]);
+
+      const { row, cabang } = await runToDraft(tx, carouselOf(suffix, 2));
+
+      expect(cabang?.registrationUrl).toBeNull();
+      expect(notesOf(row).notes).toEqual([`Kode QR di gambar: ${other}`, REMOVED_PROMO_NOTE_TEXT]);
+    });
+  });
+
+  it("the time running out beside a promo account's QR code keeps the unread note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      stageSlides([
+        await qrImageOf("https://linktr.ee/infolomba"),
+        await qrImageOf("https://forms.gle/abc"),
+      ]);
+      state.msPerQrImage = 20_000;
+      const realNow = performance.now.bind(performance);
+      const now = vi.spyOn(performance, "now");
+      now.mockImplementation(() => realNow() + state.clockOffsetMs);
+
+      const { row } = await runToDraft(tx, carouselOf(suffix, 2));
+      now.mockRestore();
+
+      expect(notesOf(row).notes).toEqual([REMOVED_PROMO_NOTE_TEXT, QR_UNREAD_NOTE_TEXT]);
+    });
+  });
+
+  it("a promo link printed and in a QR code is told once", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const link = "https://linktr.ee/infolomba";
+      const cabang = cabangOf(suffix, { registration_link: link, registration_ways: "qr_code" });
+      state.downloadImage.mockResolvedValue(await qrImageOf(link));
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(notesOf(row).notes).toEqual([REMOVED_PROMO_NOTE_TEXT]);
     });
   });
 
@@ -3446,6 +3688,418 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  // A post of November read in December, with a close that prints no year.
+  const NOVEMBER_POST = { timestamp: new Date("2026-11-20T03:00:00Z") };
+  const closeWithoutYear = (day: number, month: number) => ({
+    registration_open: DATE_NOT_PRINTED,
+    registration_close: closeOn(day, month, 0),
+  });
+
+  it("a post from last month that closed last month makes no draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = [cabangOf(suffix, closeWithoutYear(30, 11))];
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang })));
+      const post = promoPostOf(suffix, NOVEMBER_POST);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "closed", draftId: null });
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+      expect((await seenRowOf(tx, post.id))?.outcome).toBe("closed");
+      expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.closed_by_completed_year", {
+        postId: post.id,
+        closeDates: ["2026-11-30"],
+      });
+    });
+  });
+
+  it("a post read in the next month keeps each cabang with its own link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const closed = cabangOf(suffix, {
+        competition_title: "Cabang Esai",
+        registration_link: linkOf(`satu-${suffix}`),
+        ...closeWithoutYear(30, 11),
+      });
+      const open = cabangOf(suffix, {
+        competition_title: "Cabang Debat",
+        registration_link: linkOf(`dua-${suffix}`),
+        ...closeWithoutYear(20, 12),
+      });
+      const answer = answerOf(suffix, { cabang: [closed, open] });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix, NOVEMBER_POST)));
+
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows.map((row) => [row.title, row.registrationUrl])).toEqual([
+        ["Cabang Debat", linkOf(`dua-${suffix}`)],
+      ]);
+    });
+  });
+
+  it("a fee of 0 is free and staff are told", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        fee_state: "stated",
+        fee_basis: "per_person",
+        fee_waves: [{ amount_idr: 0, until: DATE_NOT_PRINTED }],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.feeState).toBe("free");
+      expect(notesOf(made.row).notes).toEqual([
+        "AI membaca biaya Rp 0, jadi draf menulis Gratis. Bandingkan dengan postingannya.",
+      ]);
+    });
+  });
+
+  it("a printed team of three to five becomes one to five and staff are told", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, { mode: "both", team_min: 3, team_max: 5 });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect([made.cabang?.minTeamSize, made.cabang?.maxTeamSize]).toEqual([1, 5]);
+      expect(notesOf(made.row).notes).toEqual([
+        "Postingan menyebut tim minimal 3 orang. Draf menulis 1, karena boleh individu.",
+      ]);
+    });
+  });
+
+  const GUIDEBOOK_CODE_LINE = "qr_only | guidebook_link | |";
+  const GUIDEBOOK_CHECK = expect.objectContaining({ field: "guidebook_link", reason: "qr_only" });
+
+  // The answer of a post whose guidebook is a QR code.
+  const stageGuidebookCode = (suffix: string, overrides: Record<string, unknown> = {}): void => {
+    const cabang = [cabangOf(suffix, overrides)];
+    const answer = answerOf(suffix, { cabang, readingChecks: [GUIDEBOOK_CODE_LINE] });
+    state.create.mockResolvedValue(replyWithAnswer(answer));
+  };
+
+  it("one code fills the guidebook link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageGuidebookCode(suffix);
+      state.downloadImage.mockResolvedValue(await qrImageOf("https://s.id/gbpc2"));
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([
+        { name: "Buku panduan", url: "https://s.id/gbpc2" },
+      ]);
+      expect(notesOf(row)).toEqual({ checks: [], notes: [QR_LINK_NOTE_TEXT] });
+    });
+  });
+
+  it("one code fills the registration link and the guidebook link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const link = linkOf(`qr-${suffix}`);
+      stageGuidebookCode(suffix, { registration_link: "", registration_ways: "qr_code" });
+      state.downloadImage.mockResolvedValue(await qrImageOf(link));
+
+      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(cabang?.registrationUrl).toBe(link);
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([{ name: "Buku panduan", url: link }]);
+      expect(notesOf(row)).toEqual({ checks: [], notes: [QR_LINK_NOTE_TEXT] });
+    });
+  });
+
+  it("two codes fill no guidebook link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const [first, second] = [linkOf(`satu-${suffix}`), linkOf(`dua-${suffix}`)];
+      stageGuidebookCode(suffix);
+      stageSlides([await qrImageOf(first), await qrImageOf(second)]);
+
+      const { row } = await runToDraft(tx, carouselOf(suffix, 2));
+
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([]);
+      expect(notesOf(row)).toEqual({
+        checks: [GUIDEBOOK_CHECK],
+        notes: [`Kode QR di gambar: ${first}`, `Kode QR di gambar: ${second}`],
+      });
+    });
+  });
+
+  it("a guidebook only in a promo account's code is told and keeps its check", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageGuidebookCode(suffix);
+      state.downloadImage.mockResolvedValue(await qrImageOf("https://linktr.ee/infolomba"));
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([]);
+      expect(notesOf(row)).toEqual({
+        checks: [GUIDEBOOK_CHECK],
+        notes: [REMOVED_PROMO_NOTE_TEXT],
+      });
+    });
+  });
+
+  it("a promo guidebook link listed and in a code is told once", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const link = "https://linktr.ee/infolomba";
+      const lomba = { guidebooks: [`Panduan | ${link}`] };
+      const answer = answerOf(suffix, { lomba, readingChecks: [GUIDEBOOK_CODE_LINE] });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+      state.downloadImage.mockResolvedValue(await qrImageOf(link));
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(notesOf(row).notes).toEqual([REMOVED_PROMO_NOTE_TEXT]);
+    });
+  });
+
+  it("a chat link in a code is no guidebook", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageGuidebookCode(suffix);
+      state.downloadImage.mockResolvedValue(await qrImageOf("https://wa.me/6281234567890"));
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([]);
+      expect(notesOf(row).checks).toEqual([GUIDEBOOK_CHECK]);
+    });
+  });
+
+  it("a value the draft does not hold stands in a note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        event_end: closeOn(20, 1, 2027),
+        result_date: closeOn(10, 1, 2027),
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.resultAnnouncementAt).toBeNull();
+      const note = notesOf(made.row).notes.find((text) => text.startsWith("Tidak masuk ke draf: "));
+      expect(note?.endsWith("10 Januari 2027")).toBe(true);
+    });
+  });
+
+  it("a value the poster filled after the reading stands in no note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        event_end: closeOn(20, 1, 2027),
+        result_date: closeOn(10, 1, 2027),
+      });
+      const readingChecks = ["differ | result_date | | poster: 2027-01-25 ; caption: 2027-01-10"];
+      const answer = answerOf(suffix, { cabang: [cabang], readingChecks });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(made.cabang?.resultAnnouncementAt).not.toBeNull();
+      expect(notesOf(made.row).notes).toEqual([]);
+    });
+  });
+
+  it("Individu with a price per team gets a note and keeps both", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, {
+        fee_state: "stated",
+        fee_basis: "per_team",
+        fee_waves: [{ amount_idr: 50_000, until: DATE_NOT_PRINTED }],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+
+      const made = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(notesOf(made.row).notes).toEqual([
+        "Jenis Individu dengan biaya per tim. Periksa postingannya.",
+      ]);
+      expect(made.cabang?.mode).toBe("individual");
+      expect(made.cabang?.feeBasis).toBe("per_team");
+    });
+  });
+
+  it("a draft with nothing left out has no such note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(notesOf(row).notes).toEqual([]);
+    });
+  });
+
+  it("a link of the caption that the draft lacks stands in the last note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const cabang = cabangOf(suffix, { audience: [] });
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+      const caption = `Info lomba ${suffix} Twibbon: bit.ly/TWIBBONYAPRESINDO`;
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(notesOf(row).notes).toEqual([
+        "Perlu dicek: audiens tidak disebut",
+        "Ada di caption, tidak ada di draf: bit.ly/TWIBBONYAPRESINDO",
+      ]);
+    });
+  });
+
+  it("posting a reader draft empties its notes", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "not_stated");
+      const { row: draft } = await runToDraft(tx, promoPostOf(suffix));
+      const staffId = await seedStaff(tx);
+      await updateRepost(staffId, draft.id, completeInputOf(listingFieldsOf(suffix)), tx);
+      const beforePosting = await competitionOf(tx, draft.id);
+
+      await publishStaffRepost(staffId, draft.id, tx, NOW);
+
+      const posted = await competitionOf(tx, draft.id);
+      expect(posted.status).toBe("published");
+      expect(beforePosting.workerReviewNotes).not.toBeNull();
+      expect(posted.workerReviewNotes).toBeNull();
+      expect(posted.repostOrigin).toBe(beforePosting.repostOrigin);
+      expect(posted.repostOrigin).toBe("instagram_worker");
+    });
+  });
+
+  it("the one website of a post fills the field", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const post = promoPostOf(suffix, { caption: ONE_WEBSITE_CAPTION });
+
+      const { row } = await runToDraft(tx, post);
+
+      expect(row.organizerWebsiteUrl).toBe("https://lombaesaieropa.com");
+      expect(notesOf(row).notes).toEqual([]);
+    });
+  });
+
+  it("a website whose path alone names a promo account is no website of a draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, "https://himadkv.ac.id/infolomba");
+      const post = promoPostOf(suffix, { caption: "Info lomba" });
+
+      const { row } = await runToDraft(tx, post);
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(row).notes).toContain(promoWebsiteNoteOf("https://himadkv.ac.id/infolomba"));
+    });
+  });
+
+  it("a shared host is never the website of a draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, "https://linktr.ee/himadkv");
+      const post = promoPostOf(suffix, { caption: "Info: linktr.ee/himadkv" });
+
+      const { row } = await runToDraft(tx, post);
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+    });
+  });
+
+  it("a promo link or a person's link is never the website of a draft", async () => {
+    const cases = [
+      { caption: "Daftar: daftar.infolomba.com", website: "" },
+      { caption: "Info lomba", website: "https://wa.me/6281234567890" },
+      { caption: "Chat: wa.link/abc123", website: "" },
+    ];
+    for (const { caption, website } of cases) {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageWebsite(suffix, website);
+
+        const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+        expect.soft(row.organizerWebsiteUrl, caption).toBeNull();
+      });
+    }
+  });
+
+  it("two websites fill none and are named", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const caption = "Info: batiknawilis.com dan ajanglomba.com";
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(row).notes).toEqual([
+        "Ada lebih dari satu situs di postingan, tidak ada yang diisi: batiknawilis.com, ajanglomba.com",
+      ]);
+    });
+  });
+
+  it("an account name in the caption is never the website of a draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const caption = "Follow quartal.id dan alphastory.id";
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(row).notes).not.toContainEqual(
+        expect.stringContaining("Ada lebih dari satu situs"),
+      );
+    });
+  });
+
+  it("a claim on a draft the reader filled waits for staff", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const post = promoPostOf(suffix, { caption: ONE_WEBSITE_CAPTION });
+      const { row: draft } = await runToDraft(tx, post);
+      await publishStaffRepost(await seedStaff(tx), draft.id, tx, NOW);
+      const posted = await competitionOf(tx, draft.id);
+      const claimant = await seedClaimant(tx, "lombaesaieropa.com");
+
+      const filed = await fileRepostClaim(
+        { userId: claimant.userId },
+        draft.id,
+        {
+          method: "organization_email",
+          claimAction: "move",
+          targetInstitutionId: claimant.workspaceId,
+        },
+        tx,
+        NOW,
+      );
+
+      expect(posted.organizerWebsiteUrl).toBe("https://lombaesaieropa.com");
+      expect(filed.outcome).toBe("pending");
+      const after = await competitionOf(tx, draft.id);
+      expect(after.institutionId).toBe(posted.institutionId);
+      expect(after.claimedAt).toBeNull();
+    });
+  });
+
   it("the poster defaults are refused and the second try still holds the link", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -3466,6 +4120,326 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(made.result).toMatchObject({ outcome: "draft_created" });
       expect(made.row.eventEndAt).toBeNull();
       expect(made.cabang?.registrationUrl).toBe(post.permalink);
+    });
+  });
+
+  const PROMO_TEXT = "Isi formulir. Info lomba lain di https://linktr.ee/infolomba";
+
+  const runWithAnswer = (tx: Database, suffix: string, parts: AnswerParts, caption?: string) => {
+    state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+    state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, parts)));
+    return runToDraft(tx, promoPostOf(suffix, caption === undefined ? {} : { caption }));
+  };
+
+  it.each([
+    ["registration_instructions", "registrationInstructions"],
+    ["description", "description"],
+  ] as const)(
+    "tells a promo account's link in the %s and keeps the text",
+    async (answerKey, column) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        const cabang = cabangOf(suffix, {
+          registration_link: "https://forms.gle/abc",
+          [answerKey]: PROMO_TEXT,
+        });
+
+        const made = await runWithAnswer(tx, suffix, { cabang: [cabang] });
+
+        expect(made.cabang?.[column]).toBe(PROMO_TEXT);
+        expect(notesOf(made.row).notes).toContain(PROMO_NAME_NOTE_TEXT);
+      });
+    },
+  );
+
+  it("gives no note for a mention of a promo account without a link", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, { registration_instructions: "Follow @infolomba" });
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang] });
+
+      expect(made.cabang?.registrationInstructions).toBe("Follow @infolomba");
+      expect(notesOf(made.row).notes).not.toContain(PROMO_NAME_NOTE_TEXT);
+    });
+  });
+
+  it("tells a promo account's link of a text that the draft does not keep", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, {
+        registration_link: "",
+        registration_instructions: PROMO_TEXT,
+      });
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang] });
+
+      expect(made.cabang?.registrationInstructions).toBeNull();
+      expect(notesOf(made.row).notes).toContain(PROMO_NAME_NOTE_TEXT);
+    });
+  });
+
+  it("names the cabang of a promo account's link when there are two", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = [
+        cabangOf(suffix, { competition_title: "A" }),
+        cabangOf(suffix, { competition_title: "B", description: PROMO_TEXT }),
+      ];
+
+      const made = await runWithAnswer(tx, suffix, { cabang });
+
+      const { notes } = notesOf(made.row);
+      expect(notes).toContain(`Cabang "B": ${PROMO_NAME_NOTE_TEXT}`);
+      expect(notes).not.toContain(PROMO_NAME_NOTE_TEXT);
+      expect(notes).not.toContain(`Cabang "A": ${PROMO_NAME_NOTE_TEXT}`);
+    });
+  });
+
+  it("tells a guidebook link with a promo name for the whole draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const link = "https://halamanlink.id/infolomba";
+      const cabang = [
+        cabangOf(suffix, { competition_title: "A" }),
+        cabangOf(suffix, { competition_title: "B" }),
+      ];
+      const lomba = { guidebooks: [`Panduan | ${link}`] };
+
+      const made = await runWithAnswer(tx, suffix, { cabang, lomba });
+
+      expect(await guidebookEntriesOf(tx, made.row.id)).toEqual([{ name: "Panduan", url: link }]);
+      expect(notesOf(made.row).notes).toContain(PROMO_NAME_NOTE_TEXT);
+    });
+  });
+
+  it.each([
+    "https://www.reddit.com/r/infolomba",
+    "https://halamanlink.id/u/infolomba",
+    "https://halamanlink.id/?u=infolomba",
+    "https://halamanlink.id/#infolomba",
+    "https://halamanlink.id/info%6Comba",
+    "https://facebook.com/groups/infolomba",
+  ])("tells a sign-up link with a promo name and fills no website from it: %s", async (link) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, { registration_link: link });
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang] });
+
+      expect(made.cabang?.registrationUrl).toBe(link);
+      expect(made.row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(made.row).notes).toContain(PROMO_NAME_NOTE_TEXT);
+    });
+  });
+
+  it("fills the organiser's own site beside a promo account's page deeper in a path", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix);
+      const caption = "Daftar: https://lombaesai.com/daftar\nInfo lain: patreon.com/c/infolomba";
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(row.organizerWebsiteUrl).toBe("https://lombaesai.com");
+    });
+  });
+
+  it.each(["https://linktr.ee/infolomba", "infolomba.id/daftar"])(
+    "tells that a promo account's website was not used: %s",
+    async (answered) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageWebsite(suffix, answered);
+
+        const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+        expect(row.organizerWebsiteUrl).toBeNull();
+        expect(notesOf(row).notes).toContain(REMOVED_PROMO_NOTE_TEXT);
+      });
+    },
+  );
+
+  it("gives no note for an empty website", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, "");
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(notesOf(row).notes).not.toContain(REMOVED_PROMO_NOTE_TEXT);
+    });
+  });
+
+  it("tells once that a promo account's website and guidebook link were not used", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, { registration_link: "https://forms.gle/abc" });
+      const lomba = {
+        organizer_website: "https://linktr.ee/infolomba",
+        guidebooks: ["Panduan | https://linktr.ee/infolomba"],
+      };
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang], lomba });
+
+      const removedNotes = notesOf(made.row).notes.filter(
+        (note) => note === REMOVED_PROMO_NOTE_TEXT,
+      );
+      expect(removedNotes).toHaveLength(1);
+    });
+  });
+
+  it("reads the other links when the answered website holds a promo name", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, "https://halamanlink.id/infolomba");
+      const caption = "Daftar: https://lombaesai.com/daftar";
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(row.organizerWebsiteUrl).toBe("https://lombaesai.com");
+      expect(notesOf(row).notes).toContain(promoWebsiteNoteOf("https://halamanlink.id/infolomba"));
+    });
+  });
+
+  it.each([
+    ["https://himadkv.ac.id/infolomba", "Info lomba", null],
+    ["https://himadkv.ac.id/info\u200Blomba", "Info lomba", null],
+    ["https://himadkv.ac.id/infolomba", "Daftar: https://lombaesai.com", "https://lombaesai.com"],
+  ])("names the website it does not use: %j beside %j", async (answered, caption, website) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, answered);
+
+      const { row } = await runToDraft(tx, promoPostOf(suffix, { caption }));
+
+      expect(row.organizerWebsiteUrl).toBe(website);
+      expect(notesOf(row).notes).toContain(promoWebsiteNoteOf("https://himadkv.ac.id/infolomba"));
+    });
+  });
+
+  it.each([
+    "Isi formulir.https://linktr.ee/infolomba",
+    "1.https://forms.gle/abc 2.https://linktr.ee/infolomba",
+    "Info lomba lain: https://linktr.ee/infolomba\u200B",
+    "Info lomba lain: https://linktr.ee/infolomba\u2060",
+    "Info: linktr.ee/info\u200Blomba",
+  ])("tells a promo link a candidate can read or press: %j", async (text) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, {
+        registration_link: "https://forms.gle/abc",
+        registration_instructions: text,
+      });
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang] });
+
+      expect(made.cabang?.registrationInstructions).toBe(text);
+      expect(notesOf(made.row).notes).toContain(PROMO_NAME_NOTE_TEXT);
+    });
+  });
+
+  it("removes and tells a promo link that ends in an unseen character", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, { registration_link: "https://linktr.ee/infolomba\u200B" });
+      const lomba = { guidebooks: ["Panduan | https://linktr.ee/infolomba\u200B"] };
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang], lomba });
+
+      expect(made.cabang?.registrationUrl).toBeNull();
+      expect(await guidebookEntriesOf(tx, made.row.id)).toEqual([]);
+      expect(notesOf(made.row).notes).toContain(REMOVED_PROMO_NOTE_TEXT);
+      expect(notesOf(made.row).notes).not.toContain(PROMO_NAME_NOTE_TEXT);
+    });
+  });
+
+  it("stores a sign-up link and a guidebook link without their unseen characters", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const link = "https://forms.gle/abc";
+      const cabang = cabangOf(suffix, { registration_link: `${link}\u200B` });
+      const lomba = { guidebooks: [`Panduan | ${link}`, `Salinan | ${link}\u200B`] };
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang], lomba });
+
+      expect(made.cabang?.registrationUrl).toBe(link);
+      expect(await guidebookEntriesOf(tx, made.row.id)).toEqual([{ name: "Panduan", url: link }]);
+    });
+  });
+
+  it("tells that a promo account's sign-up link was not used, without its address", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, { registration_link: "https://linktr.ee/infolomba" });
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang] });
+
+      expect(made.cabang?.registrationUrl).toBeNull();
+      const { notes } = notesOf(made.row);
+      expect(notes).toContain(REMOVED_PROMO_NOTE_TEXT);
+      expect(notes.join("\n")).not.toContain("linktr.ee");
+    });
+  });
+
+  it("names the cabang whose promo sign-up link was not used", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = [
+        cabangOf(suffix, { competition_title: "A" }),
+        cabangOf(suffix, {
+          competition_title: "B",
+          registration_link: "https://linktr.ee/infolomba",
+        }),
+      ];
+
+      const made = await runWithAnswer(tx, suffix, { cabang });
+
+      expect(notesOf(made.row).notes).toContain(`Cabang "B": ${REMOVED_PROMO_NOTE_TEXT}`);
+      expect(notesOf(made.row).notes).not.toContain(`Cabang "A": ${REMOVED_PROMO_NOTE_TEXT}`);
+    });
+  });
+
+  it("tells that a promo account's guidebook link was not used", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const lomba = { guidebooks: ["Panduan | https://linktr.ee/infolomba"] };
+
+      const made = await runWithAnswer(tx, suffix, { lomba });
+
+      expect(await guidebookEntriesOf(tx, made.row.id)).toEqual([]);
+      expect(notesOf(made.row).notes).toContain(REMOVED_PROMO_NOTE_TEXT);
+    });
+  });
+
+  it("stores a disguised sign-up and guidebook link with the host it opens", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const disguised = "https://instagram.com\u2044p\u2044x.evil.com/a";
+      const opened = `https://${new URL(disguised).host}/a`;
+      const cabang = cabangOf(suffix, { registration_link: disguised });
+      const lomba = { guidebooks: [`Panduan | ${disguised}`] };
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang], lomba });
+
+      expect(made.cabang?.registrationUrl).toBe(opened);
+      expect(await guidebookEntriesOf(tx, made.row.id)).toEqual([{ name: "Panduan", url: opened }]);
+      expect(made.row.organizerWebsiteUrl).toBeNull();
+    });
+  });
+
+  it("stores a disguised sign-up link of a poster line with the host it opens", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const disguised = "https://instagram.com\u2044p\u2044x.evil.com/a";
+      const cabang = cabangOf(suffix, { registration_link: "" });
+      const readingChecks = [
+        `differ | registration_link | | poster: ${disguised} ; caption: https://dua.example/b`,
+      ];
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang], readingChecks });
+
+      expect(made.cabang?.registrationUrl).toBe(`https://${new URL(disguised).host}/a`);
     });
   });
 });

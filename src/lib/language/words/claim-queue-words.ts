@@ -36,6 +36,8 @@ type ClaimQueueWords = {
   overturnNotice: string;
   methods: Record<ClaimQueueItem["method"], string>;
   proofLabels: Record<Exclude<ClaimQueueItem["method"], "staff_check">, string>;
+  // Stands for proofLabels.organization_email once the domain no longer matches the website.
+  domainAtClaimLabel: string;
   badges: { disputed: string; pending: string };
   facts: {
     claimant: string;
@@ -114,6 +116,7 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
       organization_email: "Domain yang cocok",
       instagram_bio: "Akun Instagram",
     },
+    domainAtClaimLabel: "Domain saat klaim dikirim",
     badges: { disputed: "Sengketa", pending: STAFF_INSTITUTION_WORDS.id.list.badges.waiting },
     facts: {
       claimant: "Pemohon",
@@ -214,6 +217,7 @@ export const CLAIM_QUEUE_WORDS: WordsByLanguage<ClaimQueueWords> = {
       organization_email: "Matching domain",
       instagram_bio: "Instagram account",
     },
+    domainAtClaimLabel: "Domain when the claim was sent",
     badges: { disputed: "Disputed", pending: STAFF_INSTITUTION_WORDS.en.list.badges.waiting },
     facts: {
       claimant: "Claimant",

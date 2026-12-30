@@ -1,6 +1,7 @@
 // What the repost form holds while it is edited, and how it becomes a request body. Every input is a
 // string, as the browser gives it; an empty string means the field is empty.
 
+import { cabangNameAddsNothing } from "@/lib/reposts/repost-cabang-name";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 
 export type RepostContactValues = { name: string; phone: string; roleLabel: string };
@@ -195,6 +196,9 @@ export const placeHasCity = (location: string): boolean =>
 
 export const modeHasTeamSize = (mode: string): boolean => mode === "team" || mode === "both";
 
+// A cabang that also takes one participant alone has one as its smallest team size.
+export const BOTH_MODE_SMALLEST_TEAM_SIZE = 1;
+
 const feeWavesOf = (category: RepostCategoryValues) => {
   if (category.feeState !== "stated") return [];
   const lastIndex = category.feeWaves.length - 1;
@@ -237,6 +241,7 @@ export const toRepostCabangRequest = (category: RepostCabangValues) => {
   } = toCategoryRequest(category);
   return {
     ...shared,
+    minTeamSize: category.mode === "both" ? BOTH_MODE_SMALLEST_TEAM_SIZE : shared.minTeamSize,
     audienceNotStated: category.audienceNotStated,
     registrationUrl: textOrNull(category.registrationUrl),
     registrationInstructions: textOrNull(category.registrationInstructions),
@@ -257,6 +262,14 @@ const toRepostGuidebookRequest = ({ name, url, file }: RepostGuidebookValues) =>
   fileId: file?.id ?? null,
 });
 
+// An only cabang whose name adds nothing to the Judul is saved under the Judul.
+const cabangToSaveOf = ({ title, categories }: RepostFormValues): RepostCabangValues[] => {
+  const [only] = categories;
+  if (categories.length !== 1 || only === undefined) return categories;
+  if (!cabangNameAddsNothing(only.title, title)) return categories;
+  return [{ ...only, title }];
+};
+
 /** The request body of a save: every field, so the saved repost mirrors the form. */
 export const toRepostRequestBody = (values: RepostFormValues) => ({
   title: values.title,
@@ -272,6 +285,6 @@ export const toRepostRequestBody = (values: RepostFormValues) => ({
     phone: textOrNull(contact.phone),
     roleLabel: textOrNull(contact.roleLabel),
   })),
-  categories: values.categories.map(toRepostCabangRequest),
+  categories: cabangToSaveOf(values).map(toRepostCabangRequest),
   guidebooks: values.guidebooks.map(toRepostGuidebookRequest),
 });

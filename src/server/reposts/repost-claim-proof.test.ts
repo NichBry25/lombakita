@@ -11,6 +11,7 @@ const POSTER_ID = "poster-1";
 
 const passingInput = {
   channel: "staff_repost" as const,
+  repostOrigin: null,
   websiteUrl: "https://himti.org",
   claimantUserId: CLAIMANT_ID,
   createdByUserId: POSTER_ID,
@@ -37,6 +38,18 @@ describe("organizationEmailPassesAtOnce", () => {
     const input = { ...passingInput, channel: "manual_repost" as const };
 
     expect(organizationEmailPassesAtOnce(input)).toBeNull();
+  });
+
+  it("a repost the reader made never passes at once", () => {
+    const input = { ...passingInput, repostOrigin: "instagram_worker" as const };
+
+    expect(organizationEmailPassesAtOnce(input)).toBeNull();
+  });
+
+  it("the same input without the reader's origin passes", () => {
+    const input = { ...passingInput, repostOrigin: null };
+
+    expect(organizationEmailPassesAtOnce(input)).toBe("himti.org");
   });
 
   it("pending for the poster", () => {

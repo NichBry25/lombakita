@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/connected-apps/connected-app-list-service");
 
-import { and, eq, exists, isNull } from "drizzle-orm";
+import { and, desc, eq, exists, isNull } from "drizzle-orm";
 import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { lockAccount } from "@/server/connected-apps/connected-app-grant-service";
@@ -70,6 +70,36 @@ export const listConnectedApps = async (userId: string): Promise<ConnectedApp[]>
     const { key, name, host } = client;
     return [{ key, name, host, ...summarizeGrants(ofClient) }];
   });
+};
+
+// How long the pages say that we ended a connection.
+const ENDED_BY_REUSE_NOTICE_MS = 30 * 24 * 60 * 60 * 1000;
+
+/**
+ * When we ended the connection of this account for one app because an old code or token came back.
+ * Null when the newest connection did not end so, when it ended 30 days ago or more, or when the
+ * person disconnected the app afterwards.
+ */
+export const readConnectionEndedByReuse = async (
+  userId: string,
+  clientId: string,
+): Promise<Date | null> => {
+  const grants = await getDb()
+    .select()
+    .from(connectedAppGrants)
+    .where(and(eq(connectedAppGrants.userId, userId), eq(connectedAppGrants.clientId, clientId)))
+    .orderBy(desc(connectedAppGrants.createdAt));
+
+  const [newest] = grants;
+  if (!newest?.endedAt) return null;
+  const { endedAt, endedReason } = newest;
+  if (endedReason !== "token_reused" && endedReason !== "code_reused") return null;
+  if (Date.now() - endedAt.getTime() >= ENDED_BY_REUSE_NOTICE_MS) return null;
+
+  const isDisconnectedSince = grants.some(
+    (grant) => grant.endedReason === "disconnected" && grant.endedAt! > endedAt,
+  );
+  return isDisconnectedSince ? null : endedAt;
 };
 
 /**

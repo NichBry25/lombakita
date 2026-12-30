@@ -285,6 +285,37 @@ describe("InstitutionCompetitionEditShell save body", () => {
     expect(await screen.findByText("Perubahan tersimpan.")).toBeTruthy();
   });
 
+  it("sends a field that has no answer yet although it did not change", async () => {
+    const competition = { ...COMPETITION, status: "published" };
+    stubFetchSequence([
+      () => okJson({ competition, publishReadiness: READY }),
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+      () => okJson({ competition }),
+      () => okJson({ competition, publishReadiness: READY }),
+    ]);
+    mount();
+    await screen.findByRole("button", { name: "Simpan" });
+    editDescription("Deskripsi baru");
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(NETWORK_ERROR_MESSAGE)).toBeTruthy();
+
+    editDescription(COMPETITION.description);
+    await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText("Perubahan tersimpan.")).toBeTruthy();
+    const patchBodies = vi
+      .mocked(fetch)
+      .mock.calls.filter(([, init]) => init?.method === "PATCH")
+      .map(([, init]) => JSON.parse(init!.body as string));
+    expect(patchBodies).toEqual([
+      { description: "Deskripsi baru" },
+      { description: COMPETITION.description },
+    ]);
+  });
+
   it("sends the changed cutoff form field after cancellation is toggled back off", async () => {
     const competition = { ...COMPETITION, status: "published" };
     stubFetchSequence([
@@ -3744,6 +3775,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           feeDisclosureAcknowledged: true,
           feeRuleId: "rule_1",
           shownWaves: [{ categoryId: "cat_2", wavePosition: 0, amount: 50_000, endsOn: null }],
+          shownLanguage: "id",
         });
       });
 

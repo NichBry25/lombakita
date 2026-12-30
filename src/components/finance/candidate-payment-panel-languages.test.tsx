@@ -324,6 +324,21 @@ describe("the card in English", () => {
       { ...INSTRUCTIONS, ...WITHOUT_BANK_DETAILS },
       "The QRIS code cannot be shown. Contact the organizer.",
     ],
+    [
+      "with an account number that holds no digit",
+      { ...INSTRUCTIONS, accountNumber: "lihat QRIS" },
+      "The QRIS code cannot be shown. Contact the organizer.",
+    ],
+    [
+      "with no bank name",
+      { ...INSTRUCTIONS, bankName: null },
+      "The QRIS code cannot be shown. Contact the organizer.",
+    ],
+    [
+      "with no account holder",
+      { ...INSTRUCTIONS, accountHolderName: null },
+      "The QRIS code cannot be shown. Contact the organizer.",
+    ],
   ])("says that a QRIS code %s fails to load", (_case, instructions, sentence) => {
     renderCard("en", {
       instructions: { ...instructions, qris: { kind: "shown", url: QRIS_URL } },
@@ -333,6 +348,23 @@ describe("the card in English", () => {
 
     expect(screen.getByText(sentence)).toBeTruthy();
     expectEnglishAmountAndDeadline();
+  });
+
+  it("tells a payer who sends again not to pay again and that the QRIS code cannot be shown", () => {
+    renderCard("en", {
+      proof: rejectedProof(true),
+      canSubmitProof: false,
+      canResubmitProof: true,
+      instructions: { ...INSTRUCTIONS, qris: { kind: "unavailable" } },
+    });
+
+    const alreadyPaid = screen.getByText(
+      "If you have already paid, do not pay again. Just upload a new proof.",
+    );
+    const unavailable = screen.getByText(
+      "The QRIS code cannot be shown. Transfer to the account above or contact the organizer.",
+    );
+    expect(alreadyPaid.nextElementSibling).toBe(unavailable);
   });
 
   it("says nothing about a QRIS code where there is none", () => {

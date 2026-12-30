@@ -1108,6 +1108,7 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
         { categoryId: "cat_1", wavePosition: 0, amount: 50000, endsOn: "2027-02-02" },
         { categoryId: "cat_1", wavePosition: 1, amount: 75000, endsOn: null },
       ],
+      shownLanguage: "id",
     });
   });
 

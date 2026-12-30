@@ -5,7 +5,10 @@ import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { purgeZXingModule } from "zxing-wasm/reader";
 import { logger } from "@/lib/logger";
-import { readQrWebAddresses } from "@/server/instagram-worker/instagram-qr-links";
+import {
+  readQrWebAddresses,
+  unfilledQrNotesOf,
+} from "@/server/instagram-worker/instagram-qr-links";
 
 const POST_ID = "17900000000000001";
 const ADDRESS = "https://lomba.example/daftar/qr";
@@ -35,6 +38,20 @@ const FORMATS: Array<[string, (png: Buffer) => Promise<Buffer>]> = [
   ["JPEG", (png) => sharp(png).jpeg().toBuffer()],
   ["WebP", (png) => sharp(png).webp().toBuffer()],
 ];
+
+describe("unfilledQrNotesOf", () => {
+  it("tells once that listed addresses name a promo account", () => {
+    const links = ["https://halamanlink.id/infolomba", "https://halamanlink.id/u/infolomba"];
+
+    const notes = unfilledQrNotesOf({ links, isTimeOver: false, isPromoCodeLeftOut: false });
+
+    expect(notes).toEqual([
+      `Kode QR di gambar: ${links[0]}`,
+      `Kode QR di gambar: ${links[1]}`,
+      "Tautan memuat nama akun promosi. Periksa dulu.",
+    ]);
+  });
+});
 
 describe("readQrWebAddresses", () => {
   it.each(FORMATS)("gives the address of a code in a %s", async (_, asFormat) => {

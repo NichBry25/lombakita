@@ -3,6 +3,7 @@ import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import {
   REPOST_REFUSAL_WORDS,
   type DraftOnlyAction,
@@ -78,7 +79,10 @@ const fieldNameOf = (key: string, cabangCount: number, language: AppLanguage): s
   if (match === null || field === undefined) return null;
   if (!isLabelKey(fieldLabels.branch, field)) return null;
   const label = fieldLabels.branch[field];
-  if (cabangCount < 2) return label;
+  // The row of the only cabang's name is labelled by the lomba, not by the cabang.
+  const onlyLabel =
+    field === "title" ? wordsIn(REPOST_FORM_WORDS, language).branches.onlyName : label;
+  if (cabangCount < 2) return onlyLabel;
   return wordsIn(REPOST_REFUSAL_WORDS, language).fieldOfBranch(Number(match[1]) + 1, label);
 };
 

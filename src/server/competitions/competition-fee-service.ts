@@ -283,6 +283,8 @@ export const setCompetitionFee = async (
         institutionId: competition.institutionId,
         acknowledgedByUserId: actorUserId,
         acknowledgedByRole: membershipRole,
+        // No page sends this acknowledgement today, so there is no language to name.
+        acknowledgedLanguage: null,
         feeRuleId: rule.id,
         feeBasisPoints: rule.basisPoints,
         feeFlatAmount: rule.flatAmount,

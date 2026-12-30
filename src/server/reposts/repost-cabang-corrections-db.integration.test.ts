@@ -740,7 +740,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(refusalOf(refused)).toEqual({
           status: 409,
           message:
-            'Cabang "Cabang Dua" tidak punya tautan pendaftaran atau cara mendaftar lagi. Isi cara mendaftar, atau turunkan repost ini.',
+            'Cabang "Cabang Dua" tidak punya tautan pendaftaran atau cara/ketentuan mendaftar lagi. Isi cara/ketentuan mendaftar, atau turunkan repost ini.',
           fields: ["categories.1.registrationInstructions"],
         });
         expect(await contactRowsOf(tx, competitionId)).toHaveLength(2);
@@ -1089,7 +1089,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(refusalOf(refused)).toEqual({
           status: 409,
           message:
-            'Cabang "Cabang Satu" tidak punya tautan pendaftaran atau cara mendaftar lagi. Isi cara mendaftar, atau turunkan repost ini.',
+            'Cabang "Cabang Satu" tidak punya tautan pendaftaran atau cara/ketentuan mendaftar lagi. Isi cara/ketentuan mendaftar, atau turunkan repost ini.',
           fields: ["categories.0.registrationInstructions"],
         });
         expect(await loadRepostGuidebooks(tx, competitionId)).toHaveLength(1);

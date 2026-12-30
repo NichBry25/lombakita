@@ -38,7 +38,8 @@ export const repostLinkKey = (value: string): string | null => {
   if (url === null) return null;
 
   const host = url.host.toLowerCase().replace(/^www\./, "");
-  const path = url.pathname.replace(/\/+$/, "");
+  // The lookbehind starts a match at the first slash of a run only, so a long run is read once.
+  const path = url.pathname.replace(/(?<!\/)\/+$/, "");
   const query = withoutTrackingParameters(url);
   return `${host}${path}${query}${url.hash}`;
 };

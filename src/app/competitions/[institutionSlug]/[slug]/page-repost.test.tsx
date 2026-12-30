@@ -135,10 +135,10 @@ import CompetitionDetailPage from "./page";
 const FUTURE_CLOSE = new Date("2099-12-01T16:59:00.000Z");
 const PAST_CLOSE = new Date("2020-12-01T16:59:00.000Z");
 const REGISTRATION_URL = "https://lomba.example/daftar/uji";
-const NOTICE_WITHOUT_LINK_REMINDER =
-  "Lombakita menampilkan ulang info dari unggahan penyelenggara tanpa menambah atau mengurangi klaim penyelenggara, dan tidak mengelola pendaftarannya. Info bisa berubah sewaktu-waktu di pihak penyelenggara, dan Lombakita tidak bertanggung jawab atas perubahan tersebut.";
-const LINK_REMINDER = "Selalu cek tautan resmi penyelenggara.";
-const NOTICE = `${NOTICE_WITHOUT_LINK_REMINDER} ${LINK_REMINDER}`;
+const NOTICE =
+  "Info ini ditampilkan ulang dari unggahan penyelenggara dan sebagian dibaca dengan bantuan AI. Informasi yang ditampilkan tidak dipastikan akurat. Selalu cek unggahan resmi penyelenggara sebelum mendaftar. Lombakita tidak mengelola pendaftarannya dan tidak bertanggung jawab atas perubahan di pihak penyelenggara.";
+const ENGLISH_NOTICE_PARAGRAPH =
+  "<p>This info is shown again from the organizer&#x27;s post and was partly read with the help of AI. The information shown is not guaranteed to be accurate. Always check the organizer&#x27;s official post before you register. Lombakita does not run the registration and is not responsible for changes on the organizer&#x27;s side.</p>";
 const NO_LINK_LINE =
   "Tautan pendaftaran tidak tersedia. Cari cara mendaftar langsung dari penyelenggara.";
 
@@ -239,6 +239,7 @@ const REPOST: PublicRepostDetail = {
   sourceAccount: "@himpunanuji",
   sourceTakenOn: "2026-12-01",
   claimedAt: null,
+  showsInfoSource: true,
   images: [{ id: "image-1", position: 0, previewUrl: "https://files.test/poster.png" }],
   contacts: [{ id: "contact-1", name: "Sari Panitia", phone: "081234567890", roleLabel: "Humas" }],
   categories: [CATEGORY],
@@ -249,6 +250,7 @@ const TEASER: PublicRepostTeaser = {
   organizerLine: "Himpunan Uji",
   locationCity: null,
   claimedAt: null,
+  showsInfoSource: true,
   hasRegistration: true,
   firstPosterId: "image-1",
   takedownContacts: [{ id: "contact-1", name: "Sari Panitia", roleLabel: "Humas" }],
@@ -488,6 +490,32 @@ describe("what a repost page leaves out", () => {
   });
 });
 
+describe("the info source of a repost page", () => {
+  const renderBothPages = async (showsInfoSource: boolean) => {
+    mocks.repostDetail.mockResolvedValue({ ...REPOST, showsInfoSource });
+    mocks.repostTeaser.mockResolvedValue({ ...TEASER, showsInfoSource });
+    const signedInHtml = await renderPage();
+    const signedOutHtml = await renderPage(null);
+    return { signedInHtml, signedOutHtml };
+  };
+
+  it("a repost the reader made shows no info source, signed in or not", async () => {
+    const { signedInHtml, signedOutHtml } = await renderBothPages(false);
+
+    expect(signedInHtml).not.toContain("<dt>Sumber info</dt>");
+    expect(signedOutHtml).not.toContain("<dt>Sumber info</dt>");
+    expectInOrder(signedInHtml, ["<dt>Situs penyelenggara</dt>", "<dt>Buku panduan</dt>"]);
+    expectInOrder(signedOutHtml, ["<dt>Situs penyelenggara</dt>", "<dt>Buku panduan</dt>"]);
+  });
+
+  it("a repost staff typed keeps its info source, signed in or not", async () => {
+    const { signedInHtml, signedOutHtml } = await renderBothPages(true);
+
+    expect(signedInHtml).toContain("<dt>Sumber info</dt>");
+    expect(signedOutHtml).toContain("<dt>Sumber info</dt>");
+  });
+});
+
 describe("the takedown request of a repost page", () => {
   it("renders Minta penurunan for a signed-out reader with the contacts by name and role", async () => {
     const html = await renderPage(null);
@@ -650,8 +678,7 @@ describe("a repost page for a visitor who is not signed in", () => {
     expect(html).toMatch(/Biaya pendaftaran<\/dt><dd>[\s\S]*?class="detail-fee-free">Gratis</);
     expect(html).not.toContain("<dt>Total hadiah</dt>");
     expect(html).toContain('class="status-badge">Repost<');
-    expect(html).toContain(NOTICE_WITHOUT_LINK_REMINDER);
-    expect(html).not.toContain(LINK_REMINDER);
+    expect(html).toContain(NOTICE);
   });
 
   it("names the organiser without a link to the institution page", async () => {
@@ -2136,9 +2163,7 @@ describe("the repost page in English", () => {
     expect(anchorTagsNamed(html, "Register with the organizer").length).toBeGreaterThan(0);
     expect(anchorTagsNamed(html, "This is my competition")).toHaveLength(1);
     expect(html).toContain('<h2 class="section-title">More from Himpunan Uji</h2>');
-    expect(html).toContain(
-      "<p>Lombakita shows this info again from the organizer&#x27;s post without adding to or taking away from the organizer&#x27;s claims, and does not run the registration. The info can change at any time on the organizer&#x27;s side, and Lombakita is not responsible for those changes. Always check the organizer&#x27;s official links.</p>",
-    );
+    expect(html).toContain(ENGLISH_NOTICE_PARAGRAPH);
   });
 
   it("names the platform and the date of a source with no account in English", async () => {
@@ -2216,9 +2241,7 @@ describe("the repost page for a signed-out reader in English", () => {
     expect(html).toContain('aria-hidden="true">Available after you sign in to Lombakita<');
     expect(html).toContain("<dt>Info source</dt>");
     expect(html).toContain('<h2 class="section-title">Similar competitions</h2>');
-    expect(html).toContain(
-      "<p>Lombakita shows this info again from the organizer&#x27;s post without adding to or taking away from the organizer&#x27;s claims, and does not run the registration. The info can change at any time on the organizer&#x27;s side, and Lombakita is not responsible for those changes.</p>",
-    );
+    expect(html).toContain(ENGLISH_NOTICE_PARAGRAPH);
   });
 
   it("returns a reader who signs in to the English address of the repost", async () => {

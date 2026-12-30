@@ -200,9 +200,8 @@ describe("the fields of one cabang of a repost", () => {
     const headings = screen.getAllByRole("heading", { level: 2 }).map((node) => node.textContent);
 
     expect(rowTitles).toEqual([
-      "Nama cabang",
       "Tautan pendaftaran",
-      "Cara mendaftar",
+      "Cara/ketentuan mendaftar",
       "Jadwal",
       "Tempat",
       "Peserta",
@@ -220,7 +219,7 @@ describe("the fields of one cabang of a repost", () => {
     const card = firstCard();
 
     typeInto(card.getByLabelText("Tautan pendaftaran"), "https://contoh.id/daftar");
-    typeInto(card.getByLabelText("Cara mendaftar"), "Kirim email ke panitia.");
+    typeInto(card.getByLabelText("Cara/ketentuan mendaftar"), "Kirim email ke panitia.");
     typeInto(card.getByLabelText("Pendaftaran dibuka"), "2027-08-01");
     typeInto(card.getByLabelText("Pelaksanaan mulai"), "2027-12-10");
     typeInto(card.getByLabelText("Pelaksanaan selesai"), "2027-12-12");
@@ -453,7 +452,7 @@ describe("the fields of one cabang of a repost", () => {
   });
 
   it("says that a cabang needs a link or how to register, and clears it when the text is typed", async () => {
-    const instructionsField = () => firstCard().getByLabelText("Cara mendaftar");
+    const instructionsField = () => firstCard().getByLabelText("Cara/ketentuan mendaftar");
     const organizerError = () => document.getElementById("repost-organizerDisplayName-error");
     const signUpError = () => document.getElementById("repost-categories-0-registrationUrl-error");
     fetchMock.mockImplementation(async (url: string) =>
@@ -469,7 +468,9 @@ describe("the fields of one cabang of a repost", () => {
     press("Tayangkan");
 
     await waitFor(() =>
-      expect(signUpError()?.textContent).toBe("Isi tautan pendaftaran atau cara mendaftar."),
+      expect(signUpError()?.textContent).toBe(
+        "Isi tautan pendaftaran atau cara/ketentuan mendaftar.",
+      ),
     );
     expect(organizerError()?.textContent).toBe("Isi nama atau akun penyelenggara.");
 

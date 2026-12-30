@@ -9,7 +9,14 @@ export function TextWithLinks({ text, className }: { text: string; className?: s
     <p className={className}>
       {splitLinks(text).map((part, index) =>
         part.kind === "link" ? (
-          <a key={index} href={part.href} target="_blank" rel="noopener noreferrer nofollow ugc">
+          // A character in front of the link must not turn its reading order around.
+          <a
+            key={index}
+            href={part.href}
+            target="_blank"
+            rel="noopener noreferrer nofollow ugc"
+            dir="ltr"
+          >
             {part.text}
           </a>
         ) : (

@@ -5,10 +5,7 @@ import {
   REGISTRATION_PAUSED_NOTE,
 } from "@/lib/competitions/competition-freeze-copy";
 import { COMPETITION_HOST_CANNOT_JOIN_MESSAGE } from "@/lib/errors/error-copy";
-import {
-  REPOST_NOTICE_WITHOUT_LINK_REMINDER,
-  REPOST_PUBLIC_NOTICE,
-} from "@/lib/reposts/repost-notice";
+import { REPOST_PUBLIC_NOTICE } from "@/lib/reposts/repost-notice";
 import { COMPETITION_PAGE_WORDS } from "./competition-page-words";
 import { COMPETITION_PARTICIPATION_WORDS } from "./competition-participation-words";
 import { COMPETITION_REPOST_WORDS } from "./competition-repost-words";
@@ -77,12 +74,7 @@ describe("the Indonesian side", () => {
     ["the under-review body", page.underReviewBody, COMPETITION_UNDER_REVIEW_BODY],
     ["the paused registration note", page.registrationPausedNote, REGISTRATION_PAUSED_NOTE],
     ["the note to a host", page.hostCannotJoin, COMPETITION_HOST_CANNOT_JOIN_MESSAGE],
-    [
-      "the repost notice without the link reminder",
-      repost.publicNoticeWithoutLinkReminder,
-      REPOST_NOTICE_WITHOUT_LINK_REMINDER,
-    ],
-    ["the repost notice with the link reminder", repost.publicNotice, REPOST_PUBLIC_NOTICE],
+    ["the repost notice", repost.publicNotice, REPOST_PUBLIC_NOTICE],
   ])("keeps %s", (_name, actualText, expectedText) => {
     expect(actualText).toBe(expectedText);
   });

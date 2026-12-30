@@ -349,6 +349,9 @@ export const signedInKetentuanRowsOf = (
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   const repostWords = wordsIn(COMPETITION_REPOST_WORDS, language);
   const onlyCabang = onlyCabangOf(repost.categories);
+  const infoSourceRows: Row[] = repost.showsInfoSource
+    ? [{ label: repostWords.infoSource, value: sourceLineOf(repost, language) }]
+    : [];
   const rows: Row[] = [];
   if (onlyCabang) {
     rows.push(...singleCabangKetentuanRows(onlyCabang, language), {
@@ -365,7 +368,7 @@ export const signedInKetentuanRowsOf = (
         </ExternalLink>
       ),
     },
-    { label: repostWords.infoSource, value: sourceLineOf(repost, language) },
+    ...infoSourceRows,
     {
       label: words.guidebook,
       value: (
@@ -466,6 +469,9 @@ export const signedOutKetentuanRowsOf = (
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   const repostWords = wordsIn(COMPETITION_REPOST_WORDS, language);
   const onlyCabang = onlyCabangOf(teaser.categories);
+  const infoSourceRows = teaser.showsInfoSource
+    ? [placeholderRow(repostWords.infoSource, language)]
+    : [];
   const rows: Row[] = [];
   if (onlyCabang) {
     const audienceText = formatAudienceLabels(onlyCabang.audience, language);
@@ -477,7 +483,7 @@ export const signedOutKetentuanRowsOf = (
   }
   rows.push(
     placeholderRow(repostWords.organizerWebsite, language),
-    placeholderRow(repostWords.infoSource, language),
+    ...infoSourceRows,
     placeholderRow(words.guidebook, language),
     placeholderRow(words.contact, language),
   );

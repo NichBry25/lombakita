@@ -32,7 +32,10 @@ vi.mock("next/server", async (importOriginal) => ({
   after: afterMock,
 }));
 
-import { reportUnexpectedError } from "@/server/observability/report-unexpected-error";
+import {
+  reportUnexpectedError,
+  reportUnexpectedErrorWithoutText,
+} from "@/server/observability/report-unexpected-error";
 
 describe("reportUnexpectedError", () => {
   beforeEach(() => {
@@ -117,6 +120,29 @@ describe("reportUnexpectedError", () => {
       flushMock.mock.invocationCallOrder[0]!,
     );
     expect(loggerWarnMock).not.toHaveBeenCalled();
+  });
+
+  it("sends the summary and the stack lines, and neither the message nor the cause", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+    const text = "Zaki 081234567804";
+    const error = new Error(text, { cause: new Error(text) });
+
+    reportUnexpectedErrorWithoutText("mcp.tool", error, "A tool call failed: Error");
+    await scheduledTasks[0]!();
+
+    expect(captureExceptionMock).toHaveBeenCalledTimes(1);
+    const [captured, hint] = captureExceptionMock.mock.calls[0]!;
+    expect(hint).toEqual({ tags: { where: "mcp.tool" } });
+    expect(captured).toBeInstanceOf(Error);
+    expect(captured.message).toBe("A tool call failed: Error");
+    expect(captured.stack).toMatch(/^\s*at /m);
+    expect(captured.cause).toBeUndefined();
+    const written = inspect(
+      [captureExceptionMock.mock.calls, loggerErrorMock.mock.calls, loggerWarnMock.mock.calls],
+      { depth: null },
+    );
+    expect(written).not.toContain("Zaki");
+    expect(written).not.toContain("81234567804");
   });
 
   it("logs a warning naming only where when Sentry fails", async () => {
