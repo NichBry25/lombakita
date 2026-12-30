@@ -154,7 +154,8 @@ describe("TermsPage", () => {
 
     expect(html).toContain(
       "Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan " +
-        "berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran " +
+        "berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Pendaftaran yang belum " +
+        "dibayar sampai batas waktu pembayarannya tidak ikut dihitung. Setelah pendaftaran " +
         "ditutup, Anda tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat " +
         "lagi menarik lomba dari penayangan.",
     );

@@ -247,8 +247,8 @@ export function TermsInIndonesian() {
           <p>
             Penyelenggara tidak dapat menarik atau membatalkan sendiri sebuah lomba yang sudah
             memiliki pendaftaran berbayar. Sistem menolak tindakan itu. Ada satu pengecualian: jika
-            jumlah peserta minimum tidak tercapai saat pendaftaran ditutup, penyelenggara dapat
-            membatalkan lomba atau cabang itu.
+            jumlah peserta berada di bawah minimum setelah pendaftaran ditutup, penyelenggara dapat
+            membatalkan lomba atau cabang itu sebelum acara dimulai.
           </p>
           <p>
             Di luar pengecualian itu, lomba semacam itu hanya dapat dihentikan melalui tim
@@ -269,9 +269,10 @@ export function TermsInIndonesian() {
           </p>
           <p>
             Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan berjalan
-            jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran ditutup, Anda
-            tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat lagi menarik
-            lomba dari penayangan.
+            jika jumlah itu tercapai saat pendaftaran ditutup. Pendaftaran yang belum dibayar sampai
+            batas waktu pembayarannya tidak ikut dihitung. Setelah pendaftaran ditutup, Anda tidak
+            dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat lagi menarik lomba
+            dari penayangan.
           </p>
         </section>
 

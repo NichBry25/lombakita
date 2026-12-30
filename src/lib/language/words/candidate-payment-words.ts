@@ -134,7 +134,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     qrisImageName: "Kode QRIS penyelenggara",
     qrisScan: "Pindai kode QRIS di atas, lalu unggah bukti transaksinya di sini.",
     doNotTransferAgain:
-      "Jika Anda sudah mentransfer jumlah yang benar, jangan mentransfer lagi. Cukup unggah bukti yang baru.",
+      "Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.",
     qrisUnavailableUseAccount:
       "Kode QRIS tidak dapat ditampilkan. Silakan transfer ke rekening di atas atau hubungi penyelenggara.",
     qrisUnavailableContactOrganizer:
@@ -252,7 +252,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     qrisImageName: "The organizer's QRIS code",
     qrisScan: "Scan the QRIS code above, then upload the proof of the transaction here.",
     doNotTransferAgain:
-      "If you have already transferred the correct amount, do not transfer it again. Just upload a new proof.",
+      "If the correct amount has already been transferred to the organizer, do not transfer it again. Just upload a new proof.",
     qrisUnavailableUseAccount:
       "The QRIS code cannot be shown. Transfer to the account above or contact the organizer.",
     qrisUnavailableContactOrganizer: "The QRIS code cannot be shown. Contact the organizer.",

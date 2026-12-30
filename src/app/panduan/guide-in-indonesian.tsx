@@ -153,7 +153,8 @@ export function GuideInIndonesian() {
             </li>
             <li>
               Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan berjalan
-              jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran ditutup,
+              jika jumlah itu tercapai saat pendaftaran ditutup. Pendaftaran yang belum dibayar
+              sampai batas waktu pembayarannya tidak ikut dihitung. Setelah pendaftaran ditutup,
               pendaftaran tidak dapat dibatalkan sendiri.
             </li>
             <li>

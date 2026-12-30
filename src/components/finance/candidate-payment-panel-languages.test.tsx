@@ -359,7 +359,7 @@ describe("the card in English", () => {
     });
 
     const doNotTransferAgain = screen.getByText(
-      "If you have already transferred the correct amount, do not transfer it again. Just upload a new proof.",
+      "If the correct amount has already been transferred to the organizer, do not transfer it again. Just upload a new proof.",
     );
     const unavailable = screen.getByText(
       "The QRIS code cannot be shown. Transfer to the account above or contact the organizer.",
@@ -418,7 +418,7 @@ describe("the card in English", () => {
     expect(screen.getByText("Upload new proof of transfer", { exact: false })).toBeTruthy();
     expect(
       screen.getByText(
-        "If you have already transferred the correct amount, do not transfer it again. Just upload a new proof.",
+        "If the correct amount has already been transferred to the organizer, do not transfer it again. Just upload a new proof.",
       ),
     ).toBeTruthy();
     expectEnglishAmountAndDeadline();

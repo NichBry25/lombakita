@@ -256,8 +256,8 @@ const expireOnePayment = async (
       .limit(1);
     if (competitionOfPayment?.frozenAt) return null;
 
-    // The deadline is read again because the lift of a freeze moves it in the same commit that
-    // clears frozen_at, after the selection compared it.
+    // The deadline is read again because two things can move it after the selection compared it:
+    // the lift of a freeze, in the same commit that clears frozen_at, and the void of a proof.
     const [deadlineOfPayment] = await scoped
       .select({ dueAt: financePayments.dueAt })
       .from(financePayments)

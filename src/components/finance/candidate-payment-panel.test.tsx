@@ -429,7 +429,7 @@ describe("the organiser's QRIS on the payment panel", () => {
   const QRIS_URL = "https://storage.example.test/signed-link";
   const SCAN_SENTENCE = "Pindai kode QRIS di atas, lalu unggah bukti transaksinya di sini.";
   const DO_NOT_TRANSFER_AGAIN_SENTENCE =
-    "Jika Anda sudah mentransfer jumlah yang benar, jangan mentransfer lagi. Cukup unggah bukti yang baru.";
+    "Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.";
   const UNAVAILABLE_WITH_BANK =
     "Kode QRIS tidak dapat ditampilkan. Silakan transfer ke rekening di atas atau hubungi penyelenggara.";
   const UNAVAILABLE_WITHOUT_BANK =

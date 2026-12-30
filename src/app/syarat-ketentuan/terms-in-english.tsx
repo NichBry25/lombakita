@@ -244,8 +244,8 @@ export function TermsInEnglish() {
           <p>
             An organizer cannot by themselves unpublish or cancel a competition that already has
             paid registrations. The system refuses that action. There is one exception: if the
-            minimum number of participants is not reached when registration closes, the organizer
-            can cancel the competition or the branch.
+            number of participants is below the minimum after registration closes, the organizer can
+            cancel the competition or the branch before the event starts.
           </p>
           <p>
             Apart from that exception, such a competition can only be stopped through the Lombakita
@@ -265,9 +265,10 @@ export function TermsInEnglish() {
           </p>
           <p>
             If the organizer sets a minimum number of participants, the competition is only certain
-            to go ahead if that number is reached when registration closes. After registration
-            closes, you cannot cancel your registration yourself and the organizer can no longer
-            unpublish the competition.
+            to go ahead if that number is reached when registration closes. Registrations that are
+            not paid by their payment deadline do not count. After registration closes, you cannot
+            cancel your registration yourself and the organizer can no longer unpublish the
+            competition.
           </p>
         </section>
 

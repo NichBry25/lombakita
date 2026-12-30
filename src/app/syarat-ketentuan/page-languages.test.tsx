@@ -97,13 +97,13 @@ describe("the terms in both languages", () => {
     [
       "id",
       indonesian,
-      "Penyelenggara tidak dapat menarik atau membatalkan sendiri sebuah lomba yang sudah memiliki pendaftaran berbayar. Sistem menolak tindakan itu. Ada satu pengecualian: jika jumlah peserta minimum tidak tercapai saat pendaftaran ditutup, penyelenggara dapat membatalkan lomba atau cabang itu.",
+      "Penyelenggara tidak dapat menarik atau membatalkan sendiri sebuah lomba yang sudah memiliki pendaftaran berbayar. Sistem menolak tindakan itu. Ada satu pengecualian: jika jumlah peserta berada di bawah minimum setelah pendaftaran ditutup, penyelenggara dapat membatalkan lomba atau cabang itu sebelum acara dimulai.",
       "Di luar pengecualian itu, lomba semacam itu hanya dapat dihentikan melalui tim operasional Lombakita, supaya ada pihak yang mencatat dan menangani peserta yang sudah membayar.",
     ],
     [
       "en",
       english,
-      "An organizer cannot by themselves unpublish or cancel a competition that already has paid registrations. The system refuses that action. There is one exception: if the minimum number of participants is not reached when registration closes, the organizer can cancel the competition or the branch.",
+      "An organizer cannot by themselves unpublish or cancel a competition that already has paid registrations. The system refuses that action. There is one exception: if the number of participants is below the minimum after registration closes, the organizer can cancel the competition or the branch before the event starts.",
       "Apart from that exception, such a competition can only be stopped through the Lombakita operations team, so that someone records and deals with the participants who have paid.",
     ],
   ])(
@@ -114,6 +114,23 @@ describe("the terms in both languages", () => {
       expect(section).toContain(`<p>${refusal}</p><p>${operationsTeam}</p>`);
     },
   );
+
+  it.each([
+    [
+      "id",
+      indonesian,
+      "Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Pendaftaran yang belum dibayar sampai batas waktu pembayarannya tidak ikut dihitung. Setelah pendaftaran ditutup, Anda tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat lagi menarik lomba dari penayangan.",
+    ],
+    [
+      "en",
+      english,
+      "If the organizer sets a minimum number of participants, the competition is only certain to go ahead if that number is reached when registration closes. Registrations that are not paid by their payment deadline do not count. After registration closes, you cannot cancel your registration yourself and the organizer can no longer unpublish the competition.",
+    ],
+  ])("say which registrations count towards the minimum in %s", (_, markup, rule) => {
+    const section = sectionBetween(markup, "pembatalan-kompetisi", "dokumen-peserta");
+
+    expect(section).toContain(`<p>${rule}</p>`);
+  });
 
   it.each([
     [
