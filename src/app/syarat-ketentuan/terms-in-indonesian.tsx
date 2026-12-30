@@ -312,8 +312,8 @@ export function TermsInIndonesian() {
             Tim Lombakita juga dapat menangguhkan sebuah institusi, dengan alasan yang dicatat.
             Halaman institusi yang ditangguhkan dan lombanya tidak tampil untuk umum, lombanya tidak
             dapat diterbitkan, dan data pesertanya tidak dapat diekspor. Penyelenggara tetap dapat
-            melihat nama dan status peserta. Lomba institusi itu yang masih berjalan ikut dibekukan
-            dan tetap beku sampai staf mencabut pembekuannya satu per satu, juga setelah institusi
+            melihat nama dan status peserta. Lomba institusi yang masih berjalan ikut dibekukan dan
+            tetap beku sampai staf mencabut pembekuannya satu per satu, juga setelah institusi
             dipulihkan.
           </p>
         </section>

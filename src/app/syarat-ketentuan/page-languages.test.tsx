@@ -94,7 +94,7 @@ describe("the terms in both languages", () => {
     [
       "id",
       indonesian,
-      "Lomba institusi itu yang masih berjalan ikut dibekukan dan tetap beku sampai staf mencabut pembekuannya satu per satu, juga setelah institusi dipulihkan.",
+      "Lomba institusi yang masih berjalan ikut dibekukan dan tetap beku sampai staf mencabut pembekuannya satu per satu, juga setelah institusi dipulihkan.",
       "Target ini tidak berlaku untuk lomba yang dibekukan karena institusinya ditangguhkan.",
     ],
     [
@@ -109,7 +109,7 @@ describe("the terms in both languages", () => {
   });
 
   it("state the version and the effective date in English", () => {
-    expect(english).toContain("<span>Version 2.14</span>");
+    expect(english).toContain("<span>Version 2.16</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
   });
 });
