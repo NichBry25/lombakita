@@ -25,6 +25,8 @@ type ConnectedAppWords = {
     noPermissionForAccount: string;
     notYourAccount: string;
     switchAccount: string;
+    // The date stands between the two parts.
+    endedByReuse: { beforeDate: string; afterDate: string };
   };
   permissions: Record<ConnectedAppScope, string>;
   refusedAddress: { heading: string; text: string };
@@ -43,6 +45,8 @@ type ConnectedAppWords = {
     emptyTitle: string;
     emptyText: string;
     lapseNote: string;
+    // The date stands between the two parts.
+    endedByReuse: { beforeDate: string; afterDate: string };
   };
 };
 
@@ -71,6 +75,11 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "Hanya pemilik atau staf aktif sebuah institusi yang dapat memberi izin ini.",
       notYourAccount: "Bukan akun Anda?",
       switchAccount: "Ganti akun",
+      endedByReuse: {
+        beforeDate: "Kami memutuskan hubungan Claude pada ",
+        afterDate:
+          " karena kunci akses yang sama dipakai dua kali, jadi tekan Izinkan jika Anda ingin menghubungkannya lagi.",
+      },
     },
     permissions: {
       repost_details:
@@ -98,6 +107,11 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       emptyTitle: "Belum ada aplikasi yang terhubung",
       emptyText: "Aplikasi yang Anda izinkan memakai akun ini muncul di sini.",
       lapseNote: "Hubungan berakhir sendiri setelah 30 hari tidak dipakai.",
+      endedByReuse: {
+        beforeDate: "Kami memutuskan hubungan Claude pada ",
+        afterDate:
+          " karena kunci akses yang sama dipakai dua kali, jadi hubungkan lagi dari Claude jika Anda masih ingin memakainya.",
+      },
     },
   },
   en: {
@@ -124,6 +138,11 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "Only an active owner or staff member of an institution can give this permission.",
       notYourAccount: "Not your account?",
       switchAccount: "Switch account",
+      endedByReuse: {
+        beforeDate: "We ended Claude's connection on ",
+        afterDate:
+          " because the same access key was used twice, so press Allow if you want to connect it again.",
+      },
     },
     permissions: {
       repost_details:
@@ -150,6 +169,11 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       emptyTitle: "No connected apps",
       emptyText: "Apps you allow to use this account appear here.",
       lapseNote: "A connection ends by itself after 30 days without use.",
+      endedByReuse: {
+        beforeDate: "We ended Claude's connection on ",
+        afterDate:
+          " because the same access key was used twice, so connect it again from Claude if you still want to use it.",
+      },
     },
   },
 };

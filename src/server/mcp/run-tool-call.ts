@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/mcp/run-tool-call");
 
 import type { CallToolResult } from "@modelcontextprotocol/server";
+import { z } from "zod";
 import { logger } from "@/lib/logger";
 import { CONNECTED_APP_PERSON_LIMIT } from "@/server/auth/rate-limit-constants";
 import { checkOptionalBound } from "@/server/auth/rate-limit-response";
@@ -25,7 +26,8 @@ import {
   type ToolError,
   type ToolErrorCode,
 } from "@/server/mcp/tool-error";
-import { reportUnexpectedError } from "@/server/observability/report-unexpected-error";
+import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
+import { reportUnexpectedErrorWithoutText } from "@/server/observability/report-unexpected-error";
 
 type LoggedCall = {
   tool: string;
@@ -61,8 +63,24 @@ const answered = (answer: Record<string, unknown>, fromCopy: boolean): CallOutco
   fromCopy,
 });
 
-const refusedAsUnexpected = (error: unknown): CallOutcome => {
-  reportUnexpectedError("mcp.tool", error);
+const REPORTED_ISSUE_LIMIT = 5;
+
+// A path holds only names of our own output schemas and positions.
+const describeFailedCheck = (error: z.ZodError): string => {
+  const places = error.issues.slice(0, REPORTED_ISSUE_LIMIT).map(({ code, path }) => {
+    const field = path.length === 0 ? "the answer" : path.join(".");
+    return `${code} at ${field}`;
+  });
+  return `ZodError ${places.join(", ")}`;
+};
+
+const describeToolFailure = (error: unknown): string =>
+  error instanceof z.ZodError ? describeFailedCheck(error) : describeFailureWithoutAddress(error);
+
+// What a tool reads was written by other people, and an error of its run can quote it.
+const refusedAsUnexpected = (toolName: string, error: unknown): CallOutcome => {
+  const summary = `A tool call failed: ${toolName}: ${describeToolFailure(error)}`;
+  reportUnexpectedErrorWithoutText("mcp.tool", error, summary);
   return { ...refused(temporarilyUnavailableError()), isUnexpected: true };
 };
 
@@ -166,9 +184,13 @@ export const runToolCall = async (
 ): Promise<CallToolResult> => {
   const startedAt = Date.now();
   const tool = MCP_TOOLS.find((candidate) => candidate.name === toolName);
-  const ran = await answerToolCall(tool, rawArguments, clientIp, person).catch(refusedAsUnexpected);
+  // A name of our own list or "unknown", so that no text of a caller is logged or reported.
+  const knownName = tool?.name ?? "unknown";
+  const ran = await answerToolCall(tool, rawArguments, clientIp, person).catch((error: unknown) =>
+    refusedAsUnexpected(knownName, error),
+  );
   const call = tool && person ? await recordBeforeAnswering(tool.name, person, ran) : ran;
-  const logged = { tool: tool?.name ?? "unknown", outcome: call.outcome, fromCopy: call.fromCopy };
+  const logged = { tool: knownName, outcome: call.outcome, fromCopy: call.fromCopy };
   logToolCall(logged, startedAt, clientIp);
   return call.result;
 };

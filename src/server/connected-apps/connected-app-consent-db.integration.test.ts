@@ -341,6 +341,23 @@ describe.skipIf(skipWithoutDatabase)("the whole way through", () => {
     },
   );
 
+  it("the consent page knows that a reused code ended the connection", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "reused", "candidate");
+      await signIn(userId, "candidate");
+      const code = await codeOf(await press(await formOfConsent()));
+      expect((await exchange(code)).status).toBe(200);
+      expect((await exchange(code)).status).toBe(400);
+
+      const opened = await openAuthorizePage();
+
+      if (!("element" in opened)) throw new Error(`Redirected to ${opened.redirectedTo}`);
+      const [grant] = await grantsOf(tx, userId);
+      expect(grant!.endedReason).toBe("code_reused");
+      expect(opened.element.props.endedByReuseAt).toEqual(grant!.endedAt);
+    });
+  });
+
   it("gives the app an error and no code when the person declines", async () => {
     await inRollback(async (tx) => {
       const userId = await seedUser(tx, "decline", "candidate");
