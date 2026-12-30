@@ -488,6 +488,7 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
         ownerId,
         lombaA.id,
         ruleG.id,
+        null,
         asDatabase(tx),
         dayOf(1),
       );
@@ -511,6 +512,30 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
     });
   });
 
+  it("a consent from the banner stores its language", async () => {
+    await inRollback(async (tx) => {
+      const { institutionId, lombaA, ownerId, ruleG } = await seedFixture(tx);
+      const otherInstitutionId = await seedInstitution(tx);
+      const otherOwnerId = await seedMember(tx, otherInstitutionId, "institution_owner");
+      const otherLomba = await seedPaidLomba(tx, otherInstitutionId);
+
+      await recordFeeRuleConsent(ownerId, lombaA.id, ruleG.id, "en", asDatabase(tx), dayOf(1));
+      await recordFeeRuleConsent(
+        otherOwnerId,
+        otherLomba.id,
+        ruleG.id,
+        null,
+        asDatabase(tx),
+        dayOf(1),
+      );
+
+      const named = await consentRowsOf(tx, institutionId);
+      const unnamed = await consentRowsOf(tx, otherInstitutionId);
+      expect(named.map((row) => row.consentedLanguage)).toEqual(["en"]);
+      expect(unnamed.map((row) => row.consentedLanguage)).toEqual([null]);
+    });
+  });
+
   it("a staff member consents with the staff role", async () => {
     await inRollback(async (tx) => {
       const { institutionId, lombaA, staffId, ruleG } = await seedFixture(tx);
@@ -519,6 +544,7 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
         staffId,
         lombaA.id,
         ruleG.id,
+        null,
         asDatabase(tx),
         dayOf(1),
       );
@@ -536,12 +562,13 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
   it("a second press answers already consented and writes nothing", async () => {
     await inRollback(async (tx) => {
       const { institutionId, lombaA, lombaB, ownerId, staffId, ruleG } = await seedFixture(tx);
-      await recordFeeRuleConsent(ownerId, lombaA.id, ruleG.id, asDatabase(tx), dayOf(1));
+      await recordFeeRuleConsent(ownerId, lombaA.id, ruleG.id, null, asDatabase(tx), dayOf(1));
 
       const secondOutcome = await recordFeeRuleConsent(
         staffId,
         lombaB.id,
         ruleG.id,
+        null,
         asDatabase(tx),
         dayOf(1),
       );
@@ -562,6 +589,7 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
           refusedUserId,
           lombaA.id,
           ruleG.id,
+          null,
           asDatabase(tx),
           dayOf(1),
         );
@@ -582,6 +610,7 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
         ownerId,
         lombaA.id,
         zeroRuleId,
+        null,
         asDatabase(tx),
         dayOf(1),
       );
@@ -598,6 +627,7 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
         ownerId,
         lombaA.id,
         ruleG.id,
+        null,
         asDatabase(tx),
         dayOf(3),
       );
@@ -622,6 +652,7 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
         staffId,
         lombaA.id,
         ruleG.id,
+        null,
         asDatabase(tx),
         dayOf(21),
       );
@@ -635,7 +666,7 @@ describe.skipIf(skipWithoutDatabase)("the organiser's fee consent (real database
   it("lists the institution's consents with the rule's start", async () => {
     await inRollback(async (tx) => {
       const { institutionId, lombaA, ownerId, ruleG } = await seedFixture(tx);
-      await recordFeeRuleConsent(ownerId, lombaA.id, ruleG.id, asDatabase(tx), dayOf(1));
+      await recordFeeRuleConsent(ownerId, lombaA.id, ruleG.id, null, asDatabase(tx), dayOf(1));
 
       const consents = await listFeeRuleConsentsOfInstitution(institutionId, asDatabase(tx));
 

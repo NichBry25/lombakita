@@ -329,6 +329,7 @@ const storeFeeConsentWithCheck = async (
 
   const rule = await requireFeeRuleInForce(press.institutionId, new Date(), tx);
   assertShownFeeTermsEqualStored(options.shownFeeTerms, rule, waves);
+  const consentedLanguage = options.shownFeeTerms.language;
   await tx.insert(hostCheckFeeConsents).values(
     waves.map((wave) => ({
       checkId,
@@ -341,6 +342,7 @@ const storeFeeConsentWithCheck = async (
       feeAmount: wave.amount,
       consentedByUserId: press.actorUserId,
       consentedByRole: press.actorRole,
+      consentedLanguage,
     })),
   );
   return true;

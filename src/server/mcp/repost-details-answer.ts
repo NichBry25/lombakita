@@ -14,13 +14,23 @@ import type {
 
 // What the tool for a connected account says of a repost. Descriptions, words on how to register and
 // registration links go as stored, with the contacts in them, and the contact list only when it is
-// asked for. Never a guidebook, an organizer site, an original post, a source account or a poster:
-// the answer is built field by field.
+// asked for and may be given. Never a guidebook, an organizer site, an original post, a source
+// account or a poster: the answer is built field by field.
 
 export const REGISTRATION_NOTES = {
   closed: "Registration has closed.",
   noLink: "The page of this repost holds no registration link.",
 } as const;
+
+// Why a contact list that was asked for is missing.
+export const CONTACTS_NOTES = {
+  limit_reached:
+    "This account has received 50 contact lists in 24 hours, which is the limit. The page at url " +
+    "shows the contacts.",
+  unavailable: "The contact list cannot be given right now. The page at url shows the contacts.",
+} as const;
+
+export type ContactsOutcome = "given" | "not_asked" | keyof typeof CONTACTS_NOTES;
 
 type RegistrationWay = Pick<RepostCabangView, "registrationUrl" | "registrationInstructions">;
 
@@ -60,12 +70,18 @@ const toContactAnswer = ({ name, phone, roleLabel }: RepostContactView) => ({
   roleLabel: toListingText(roleLabel || null),
 });
 
-type AnswerAsk = { includeContacts: boolean; now: Date };
+const toContactsPart = (contacts: RepostContactView[], outcome: ContactsOutcome) => {
+  if (outcome === "given") return { contacts: contacts.map(toContactAnswer) };
+  if (outcome === "not_asked") return { contacts: null };
+  return { contacts: null, contactsNote: CONTACTS_NOTES[outcome] };
+};
+
+type AnswerAsk = { contactsOutcome: ContactsOutcome; now: Date };
 
 export const toRepostDetailsAnswer = (
   competition: PublicCompetitionDetail,
   repost: PublicRepostDetail,
-  { includeContacts, now }: AnswerAsk,
+  { contactsOutcome, now }: AnswerAsk,
 ) => {
   const closeAt = competition.registrationEndAt;
   const isLombaClosed = closeAt !== null && closeAt.getTime() < now.getTime();
@@ -80,6 +96,6 @@ export const toRepostDetailsAnswer = (
     title: toListingText(competition.title),
     description: toListingText(onlyCabang?.description ?? null),
     cabang: repost.categories.map((cabang) => toCabangAnswer(cabang, { isLombaClosed, now })),
-    contacts: includeContacts ? repost.contacts.map(toContactAnswer) : null,
+    ...toContactsPart(repost.contacts, contactsOutcome),
   };
 };

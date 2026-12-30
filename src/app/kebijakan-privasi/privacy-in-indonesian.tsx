@@ -239,6 +239,11 @@ export function PrivacyInIndonesian() {
             dengan keterangan bahwa akun telah dihapus.
           </p>
           <p>
+            <strong>Hitungan daftar kontak.</strong> Kami menghitung berapa kali daftar kontak
+            panitia diminta lewat Claude untuk akun Anda, karena batasnya 50 sehari. Hitungan itu
+            tidak menyebut info lombanya dan berlaku 24 jam.
+          </p>
+          <p>
             <strong>Cadangan.</strong> Basis data kami menyimpan riwayat perubahan selama 6 jam
             untuk memulihkan layanan dari kesalahan atau gangguan. Data yang sudah dihapus dapat
             tetap ada dalam riwayat itu sampai jangka waktu tersebut berlalu. Kami tidak memakai
@@ -295,6 +300,12 @@ export function PrivacyInIndonesian() {
             Jika penyelenggara lomba yang Anda ikuti menghubungkan Claude, nama Anda atau nama dan
             jumlah anggota tim Anda, waktu dan status pendaftaran, serta status karya dan berkas
             Anda pada lomba itu dapat dibaca Claude dan dikirim ke Anthropic.
+          </p>
+          <p>
+            Jika Anda mengelola institusi dan mengizinkan Claude melihat lomba yang Anda kelola,
+            pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat di halaman tim
+            bahwa Claude terhubung ke akun Anda. Pemilik tidak melihat apa yang dibaca Claude. Tanda
+            itu hilang saat hubungan berakhir, misalnya setelah 30 hari tidak dipakai.
           </p>
         </section>
 
@@ -555,8 +566,10 @@ export function PrivacyInIndonesian() {
             </li>
             <li>alasan keputusan atas bukti transfer;</li>
             <li>
-              persetujuan atas biaya layanan Lombakita saat biaya pendaftaran lomba diaktifkan,
-              yaitu akun yang menyetujui, perannya di institusi, rincian biaya, dan waktunya;
+              persetujuan atas biaya layanan Lombakita saat Anda menerbitkan lomba berbayar,
+              mengirimnya untuk diperiksa, atau menyetujui biaya layanan yang berubah, yaitu akun
+              yang menyetujui, perannya di institusi, rincian biaya, waktunya, dan bahasa halaman
+              saat itu;
             </li>
             <li>
               versi ketentuan yang berlaku saat Anda mendaftar lomba atau bergabung dengan tim;

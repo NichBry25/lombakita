@@ -337,6 +337,17 @@ export const CONNECTED_APP_PERSON_LIMIT = {
   keyPrefix: "rl:connected-app-person:",
 } as const;
 
+/**
+ * Contact lists of reposts that Claude gives one account, keyed by the user id. FAIL CLOSED: a
+ * person still sees the contacts on the page, and the limit of calls a minute opens when Redis is
+ * down.
+ */
+export const CONNECTED_APP_CONTACTS_LIMIT = {
+  limit: 50,
+  windowSeconds: 24 * 60 * 60,
+  keyPrefix: "rl:connected-app-contacts:",
+} as const;
+
 /** Token endpoint requests for one connected app grant, keyed by the grant id. FAIL OPEN. */
 export const CONNECTED_APP_GRANT_TOKEN_LIMIT = {
   limit: 60,
