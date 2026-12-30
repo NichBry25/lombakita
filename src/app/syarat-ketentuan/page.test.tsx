@@ -96,10 +96,10 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 2.16 and the effective date as published", () => {
+  it("states version 2.17 and the effective date as published", () => {
     const html = pageMarkup;
 
-    expect(html).toContain("<span>Versi 2.16</span>");
+    expect(html).toContain("<span>Versi 2.17</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
   });
 
@@ -108,6 +108,15 @@ describe("TermsPage", () => {
       "<p>Jika Anda menghubungkan aplikasi seperti Claude ke akun Anda, yang dilakukan " +
         "aplikasi itu dengan izin Anda dianggap dilakukan dari akun Anda. Anda dapat memutuskan " +
         "hubungannya kapan saja di menu akun, Aplikasi terhubung.</p></section>",
+    );
+  });
+
+  it("§16 says that the Indonesian and the English text are equally binding", () => {
+    const html = pageMarkup;
+
+    expect(html).toContain(
+      "Versi dan tanggal berlaku tercantum di bagian atas halaman ini. Dokumen ini tersedia " +
+        "dalam bahasa Indonesia dan bahasa Inggris. Kedua teks sama-sama mengikat.</p>",
     );
   });
 
@@ -162,7 +171,8 @@ describe("TermsPage", () => {
 
     expect(html).toContain(
       "Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan " +
-        "berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran " +
+        "berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Pendaftaran yang belum " +
+        "dibayar sampai batas waktu pembayarannya tidak ikut dihitung. Setelah pendaftaran " +
         "ditutup, Anda tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat " +
         "lagi menarik lomba dari penayangan.",
     );

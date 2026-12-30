@@ -119,9 +119,27 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.16</span>");
+    expect(english).toContain("<span>Version 2.17</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
-    expect(english).toContain("<span>Updated 30 December 2026</span>");
+    expect(english).toContain("<span>Updated 31 December 2026</span>");
+  });
+
+  it("says that the Indonesian and the English text are equally binding", () => {
+    expect(english).toContain(
+      "The version and the date it took effect are at the top of this page. This document is " +
+        "available in Indonesian and in English. Both texts are equally binding.",
+    );
+  });
+
+  it("says how long the language cookie stays, when it is set and what else the browser keeps", () => {
+    expect(english).toContain(
+      "Besides the session cookie described in section 7, we use cookies that secure the " +
+        "sign-in process and a cookie that remembers your language for up to one year after " +
+        "your last visit. The language cookie is set when you choose a language, when you " +
+        "sign in or when you first open an English page. If you choose a language while you " +
+        "are signed in, your browser also keeps that choice together with your account " +
+        "identifier until the choice is saved on the account or you sign out.</p>",
+    );
   });
 
   it("says after the recipients what a connected app may write", () => {
@@ -253,8 +271,7 @@ describe("the privacy policy in English", () => {
 describe("the privacy policy's addresses for search engines", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  const metadataIn = async (language: AppLanguage, appEnv: string) => {
-    vi.stubEnv("APP_ENV", appEnv);
+  const metadataIn = async (language: AppLanguage) => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
     return generateMetadata();
   };
@@ -279,7 +296,7 @@ describe("the privacy policy's addresses for search engines", () => {
       "What data Lombakita keeps, how long it is kept, who receives it and how to ask for deletion.",
     ],
   ] as const)("names the page in %s", async (language, canonical, title, description) => {
-    const metadata = await metadataIn(language, "preview");
+    const metadata = await metadataIn(language);
 
     expect(metadata.title).toBe(title);
     expect(metadata.description).toBe(description);
@@ -288,10 +305,12 @@ describe("the privacy policy's addresses for search engines", () => {
     expect(metadata.openGraph).toMatchObject({ title, description, url: canonical });
   });
 
-  it("names its plain address alone with English closed", async () => {
-    const metadata = await metadataIn("id", "production");
+  it("names both addresses in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
 
-    expect(metadata.alternates).toStrictEqual({ canonical: "/kebijakan-privasi" });
+    const metadata = await metadataIn("id");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/kebijakan-privasi", languages });
     expect(metadata.openGraph?.url).toBe("/kebijakan-privasi");
   });
 });

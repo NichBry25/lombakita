@@ -80,8 +80,9 @@ export type CandidatePaymentView = {
   /** What the payer owes now: the latest repriced amount, else the price at registration. */
   owedAmount: number;
   /**
-   * The wave price in force at the page's now, and its next rise, while this viewer may send or
-   * resend a proof and the payment's registration is in a cabang that charges. Null otherwise.
+   * The wave price in force at the page's now, and its next rise, while this viewer may send the
+   * first proof and the payment's registration is in a cabang that charges. Null otherwise: a
+   * resubmission keeps the amount owed.
    */
   priceNow: CabangPriceNow | null;
   dueAt: Date | null;
@@ -313,7 +314,7 @@ export const loadCandidatePaymentView = async (
 
   const viewerCanSendProof = canSubmitProof || canResubmitProof;
   const priceNow =
-    viewerCanSendProof && anchor !== undefined && anchor.categoryId !== null
+    canSubmitProof && anchor !== undefined && anchor.categoryId !== null
       ? await loadCabangPriceNow(db, anchor.competitionId, anchor.categoryId, now)
       : null;
   const proofSender = proof ? await loadProofSender(proof.submittedByUserId, userId, db) : null;

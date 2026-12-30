@@ -61,7 +61,7 @@ const EXPECTED_PAGE_BLOCKS = [
   "Anda dapat membatalkan pendaftaran sendiri jika penyelenggara mengizinkannya, sampai batas hari sebelum acara yang ditentukan penyelenggara. Pendaftaran berbayar tidak dapat dibatalkan sendiri setelah bukti transfer terkirim.",
   "Penyelenggara dapat meminta dokumen pendukung sesuai persyaratan lomba. Unggahan dokumen ditutup saat acara dimulai.",
   "Unggah karya Anda di halaman pendaftaran. Anda dapat menggantinya sampai batas pengumpulan berakhir. Karya yang ada saat itu adalah karya yang dinilai, dan setiap unggahan dikonfirmasi lewat kotak masuk dan email.",
-  "Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran ditutup, pendaftaran tidak dapat dibatalkan sendiri.",
+  "Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Pendaftaran yang belum dibayar sampai batas waktu pembayarannya tidak ikut dihitung. Setelah pendaftaran ditutup, pendaftaran tidak dapat dibatalkan sendiri.",
   "Penyelenggara dapat menghapus peserta sampai acara dimulai, dengan alasan yang ditampilkan kepada Anda. Peserta yang dihapus tidak dapat mendaftar lagi pada lomba tersebut.",
   "Hasil lomba yang sudah diumumkan tampil di Dasbor kandidat. Kabar tentang pendaftaran Anda dikirim ke kotak masuk dan email Anda.",
   "Ulasan dapat diberikan oleh peserta terkonfirmasi setelah hasil diumumkan.",
@@ -297,6 +297,12 @@ describe("the guide in English", () => {
     ]);
   });
 
+  it("says which registrations count towards the minimum", () => {
+    expect(englishBlocksOf(/<h2 id="peserta"[\s\S]*?<\/ul>/)).toContain(
+      "If the organizer sets a minimum number of participants, the competition is only confirmed to run if that number is reached when registration closes. Registrations that are not paid by their payment deadline do not count. After registration closes, you cannot cancel a registration yourself.",
+    );
+  });
+
   it("bolds four action names", () => {
     const boldNames = [...englishHtml.matchAll(/<strong>(.*?)<\/strong>/g)].map(([, name]) => name);
 
@@ -349,8 +355,7 @@ describe("the guide in English", () => {
 describe("the guide's addresses for search engines", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  const metadataIn = async (language: AppLanguage, appEnv: string) => {
-    vi.stubEnv("APP_ENV", appEnv);
+  const metadataIn = async (language: AppLanguage) => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
     return generateMetadata();
   };
@@ -358,7 +363,7 @@ describe("the guide's addresses for search engines", () => {
   const languages = { id: "/panduan", en: "/en/panduan", "x-default": "/panduan" };
 
   it("names its English address as canonical in English, with all three languages", async () => {
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata.alternates).toStrictEqual({ canonical: "/en/panduan", languages });
     expect(metadata.openGraph?.url).toBe("/en/panduan");
@@ -374,16 +379,18 @@ describe("the guide's addresses for search engines", () => {
   });
 
   it("names its plain address as canonical in Indonesian, with the same languages", async () => {
-    const metadata = await metadataIn("id", "preview");
+    const metadata = await metadataIn("id");
 
     expect(metadata.alternates).toStrictEqual({ canonical: "/panduan", languages });
     expect(metadata.openGraph?.url).toBe("/panduan");
   });
 
-  it("names its plain address alone with English closed", async () => {
-    const metadata = await metadataIn("id", "production");
+  it("names both addresses in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
 
-    expect(metadata.alternates).toStrictEqual({ canonical: "/panduan" });
+    const metadata = await metadataIn("id");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/panduan", languages });
     expect(metadata.openGraph?.url).toBe("/panduan");
   });
 });

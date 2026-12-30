@@ -36,6 +36,7 @@ import {
   copyCompetitionSettingsToCabang,
   plantCabangFromCompetition,
 } from "@/server/testing/hosted-cabang-seed";
+import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 
@@ -850,6 +851,272 @@ describe.skipIf(skipWithoutDatabase)("the deadline boundary, under real contenti
     );
 
     expect(held).toBe(1);
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a void and the expiry sweep, under real contention", () => {
+  // One hour before the sweep and after the payment's deadline, so only the void's own 24 hours
+  // keep the sweep from expiring the payment.
+  const VOIDED_AT = new Date(SWEEP_AT.getTime() - 60 * 60 * 1000);
+  const DEADLINE_AFTER_VOID = new Date(VOIDED_AT.getTime() + 24 * 60 * 60 * 1000);
+
+  const runSweep = async (connection: Connection) => {
+    const { sweepExpiredPayments } = await import("@/server/finance/payment-expiry-service");
+    return sweepExpiredPayments(SWEEP_AT, connection.db as never);
+  };
+
+  const runVoid = async (connection: Connection, proofId: string, actorUserId: string) => {
+    const { voidManualPaymentProof } =
+      await import("@/server/finance/manual-payment-proof-service");
+    return voidManualPaymentProof(
+      actorUserId,
+      proofId,
+      "bukti salah unggah",
+      connection.db as never,
+      VOIDED_AT,
+    );
+  };
+
+  const seedWaitingProof = async () => {
+    const fixture = await seedCommittedFixture();
+    const { submitManualPaymentProof } =
+      await import("@/server/finance/manual-payment-proof-service");
+    const proof = await submitManualPaymentProof(
+      {
+        paymentId: fixture.paymentId,
+        submittedByUserId: fixture.userId,
+        r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/${randomUUID()}`,
+        originalFileName: "bukti.jpg",
+      },
+      control.db as never,
+    );
+    const username = `${MARKER}_${Date.now()}_${seedCounter++}_finance`;
+    const [actor] = await control.sql<{ id: string }[]>`
+      insert into users (email, username, candidate_verified_at)
+      values (${`${username}@example.test`}, ${username}, ${FEE_RULE_FROM.toISOString()})
+      returning id`;
+    return { fixture, proofId: proof.id, actorUserId: actor!.id };
+  };
+
+  // A row lock the void already held would make this refuse at once.
+  const lockProofRowWithoutWaiting = (proofId: string) =>
+    control.sql`
+      select id from finance_manual_payment_proofs where id = ${proofId} for update nowait`;
+
+  const dueAtOf = async (paymentId: string): Promise<Date> => {
+    const [payment] = await control.db
+      .select({ dueAt: schema.financePayments.dueAt })
+      .from(schema.financePayments)
+      .where(eq(schema.financePayments.id, paymentId));
+    return payment!.dueAt!;
+  };
+
+  const expectVoidedAndStillRegistered = async (fixture: RaceFixture) => {
+    expect((await proofRowsFor(fixture.paymentId)).map((row) => row.status)).toEqual(["voided"]);
+    expect(await dueAtOf(fixture.paymentId)).toEqual(DEADLINE_AFTER_VOID);
+    expect((await registrationRow(fixture.registrationId)).status).toBe("confirmed");
+    expect(await expiredEventCount(fixture.paymentId)).toBe(0);
+  };
+
+  it("VOID FIRST: the sweep queued behind the void reads the new deadline and cancels nothing", async () => {
+    const { fixture, proofId, actorUserId } = await seedWaitingProof();
+    await assertOnlyOverduePayment(fixture.paymentId);
+
+    const [barrierPid, voidPid, sweepPid] = await Promise.all([
+      backendPidOf(barrier),
+      backendPidOf(racerOne),
+      backendPidOf(racerTwo),
+    ]);
+
+    const [voidResult, sweepResult] = await withRowHeld(
+      "competition_registrations",
+      fixture.registrationId,
+      async (track) => {
+        const voidRun = track(runVoid(racerOne, proofId, actorUserId));
+        await awaitBlockedBy(voidPid, barrierPid, "voidManualPaymentProof");
+        await lockProofRowWithoutWaiting(proofId);
+
+        const sweepRun = track(runSweep(racerTwo));
+        await awaitBlockedBy(sweepPid, barrierPid, "the expiry sweep");
+
+        return [voidRun, sweepRun] as const;
+      },
+    ).then(async ([voidRun, sweepRun]) => [await voidRun, await sweepRun] as const);
+
+    if (!voidResult.ok) throw voidResult.error;
+    if (!sweepResult.ok) throw sweepResult.error;
+    expect(sweepResult.value.expired).toEqual([]);
+    expect(sweepResult.value.skipped).toBe(1);
+    await expectVoidedAndStillRegistered(fixture);
+  });
+
+  it("SWEEP FIRST: the sweep declines on the waiting proof, and the void behind it moves the deadline", async () => {
+    const { fixture, proofId, actorUserId } = await seedWaitingProof();
+    await assertOnlyOverduePayment(fixture.paymentId);
+
+    const [barrierPid, sweepPid, voidPid] = await Promise.all([
+      backendPidOf(barrier),
+      backendPidOf(racerOne),
+      backendPidOf(racerTwo),
+    ]);
+
+    const [sweepResult, voidResult] = await withRowHeld(
+      "competition_registrations",
+      fixture.registrationId,
+      async (track) => {
+        const sweepRun = track(runSweep(racerOne));
+        await awaitBlockedBy(sweepPid, barrierPid, "the expiry sweep");
+
+        const voidRun = track(runVoid(racerTwo, proofId, actorUserId));
+        await awaitBlockedBy(voidPid, barrierPid, "voidManualPaymentProof");
+        await lockProofRowWithoutWaiting(proofId);
+
+        return [sweepRun, voidRun] as const;
+      },
+    ).then(async ([sweepRun, voidRun]) => [await sweepRun, await voidRun] as const);
+
+    if (!sweepResult.ok) throw sweepResult.error;
+    if (!voidResult.ok) throw voidResult.error;
+    expect(sweepResult.value.expired).toEqual([]);
+    expect(sweepResult.value.skipped).toBe(1);
+    await expectVoidedAndStillRegistered(fixture);
+
+    // The next run finds no waiting proof, and the moved deadline is what holds it.
+    const nextRun = await runSweep(racerOne);
+    expect(nextRun.expired).toEqual([]);
+  });
+
+  const seedBarredProof = async () => {
+    const waiting = await seedWaitingProof();
+    const { rejectManualPaymentProof } =
+      await import("@/server/finance/manual-payment-proof-service");
+    await rejectManualPaymentProof(
+      waiting.fixture.institutionId,
+      waiting.actorUserId,
+      waiting.proofId,
+      "bukti tidak terbaca",
+      false,
+      control.db as never,
+      new Date(DEADLINE.getTime() - 60 * 60 * 1000),
+    );
+    return waiting;
+  };
+
+  it("VOID FIRST on a barred proof past its deadline: the sweep queued behind the void cancels nothing", async () => {
+    const { fixture, proofId, actorUserId } = await seedBarredProof();
+    await assertOnlyOverduePayment(fixture.paymentId);
+
+    const [barrierPid, voidPid, sweepPid] = await Promise.all([
+      backendPidOf(barrier),
+      backendPidOf(racerOne),
+      backendPidOf(racerTwo),
+    ]);
+
+    const [voidResult, sweepResult] = await withRowHeld(
+      "competition_registrations",
+      fixture.registrationId,
+      async (track) => {
+        const voidRun = track(runVoid(racerOne, proofId, actorUserId));
+        await awaitBlockedBy(voidPid, barrierPid, "voidManualPaymentProof");
+
+        const sweepRun = track(runSweep(racerTwo));
+        await awaitBlockedBy(sweepPid, barrierPid, "the expiry sweep");
+
+        return [voidRun, sweepRun] as const;
+      },
+    ).then(async ([voidRun, sweepRun]) => [await voidRun, await sweepRun] as const);
+
+    if (!voidResult.ok) throw voidResult.error;
+    if (!sweepResult.ok) throw sweepResult.error;
+    expect(sweepResult.value.expired).toEqual([]);
+    expect(sweepResult.value.skipped).toBe(1);
+    await expectVoidedAndStillRegistered(fixture);
+  });
+
+  it("SWEEP FIRST on a barred proof past its deadline: the registration is canceled, and the void behind it leaves the deadline", async () => {
+    const { fixture, proofId, actorUserId } = await seedBarredProof();
+    await assertOnlyOverduePayment(fixture.paymentId);
+
+    const [barrierPid, sweepPid, voidPid] = await Promise.all([
+      backendPidOf(barrier),
+      backendPidOf(racerOne),
+      backendPidOf(racerTwo),
+    ]);
+
+    const [sweepResult, voidResult] = await withRowHeld(
+      "competition_registrations",
+      fixture.registrationId,
+      async (track) => {
+        const sweepRun = track(runSweep(racerOne));
+        await awaitBlockedBy(sweepPid, barrierPid, "the expiry sweep");
+
+        const voidRun = track(runVoid(racerTwo, proofId, actorUserId));
+        await awaitBlockedBy(voidPid, barrierPid, "voidManualPaymentProof");
+
+        return [sweepRun, voidRun] as const;
+      },
+    ).then(async ([sweepRun, voidRun]) => [await sweepRun, await voidRun] as const);
+
+    if (!sweepResult.ok) throw sweepResult.error;
+    if (!voidResult.ok) throw voidResult.error;
+    expect(sweepResult.value.expired.map((outcome) => outcome.paymentId)).toEqual([
+      fixture.paymentId,
+    ]);
+    expect((await registrationRow(fixture.registrationId)).status).toBe("cancelled");
+    expect(await expiredEventCount(fixture.paymentId)).toBe(1);
+    expect((await proofRowsFor(fixture.paymentId)).map((row) => row.status)).toEqual(["voided"]);
+    expect(await dueAtOf(fixture.paymentId)).toEqual(DEADLINE);
+  });
+
+  it("a deadline another transaction moves while the void waits: the audit row says the void moved nothing", async () => {
+    const { fixture, proofId, actorUserId } = await seedWaitingProof();
+    await control.sql`update users set role = 'finance_ops' where id = ${actorUserId}`;
+    const movedDueAt = new Date(DEADLINE_AFTER_VOID.getTime() + 24 * 60 * 60 * 1000);
+    const { voidPaymentProofAsOps } = await import("@/server/finance/ops-payment-service");
+    const [barrierPid, voidPid] = await Promise.all([
+      backendPidOf(barrier),
+      backendPidOf(racerOne),
+    ]);
+
+    let markMoved!: () => void;
+    const moved = new Promise<void>((resolve) => (markMoved = resolve));
+    let allowCommit!: () => void;
+    const committing = new Promise<void>((resolve) => (allowCommit = resolve));
+    const move = barrier.sql.begin(async (tx) => {
+      await tx.unsafe("update finance_payments set due_at = $1 where id = $2", [
+        movedDueAt.toISOString(),
+        fixture.paymentId,
+      ]);
+      markMoved();
+      await committing;
+    });
+    await Promise.race([moved, move]);
+
+    const voidRun = settle(
+      voidPaymentProofAsOps(
+        actorUserId,
+        proofId,
+        "bukti salah unggah",
+        racerOne.db as never,
+        VOIDED_AT,
+      ),
+    );
+    try {
+      await awaitBlockedBy(voidPid, barrierPid, "the void");
+    } finally {
+      allowCommit();
+      await move;
+      await voidRun;
+    }
+
+    const voidResult = await voidRun;
+    if (!voidResult.ok) throw voidResult.error;
+    expect(await dueAtOf(fixture.paymentId)).toEqual(movedDueAt);
+    const audit = await control.sql<{ metadata: Record<string, unknown> }[]>`
+      select metadata from platform_ops_audit_logs where actor_user_id = ${actorUserId}`;
+    expect(audit.map((row) => Object.keys(row.metadata).sort())).toEqual([
+      ["attempt", "competitionId", "paymentId", "proofId"],
+    ]);
   });
 });
 

@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// A PAYMENT OWES THE WAVE PRICE IN FORCE WHEN ITS PROOF IS FILED, AGAINST A REAL POSTGRES.
+// A PAYMENT OWES THE WAVE PRICE IN FORCE WHEN ITS FIRST PROOF IS FILED, AGAINST A REAL POSTGRES.
 //
 // Every competition is created through createCompetitionDraft, its cabang is written through the
 // categories route and it is published through the publish route. A candidate registers through the
@@ -126,13 +126,17 @@ import {
 } from "@/server/competitions/competition-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import { appendPaymentEvent } from "@/server/finance/payment-service";
-import { mintManualExpiryEventKey } from "@/server/finance/idempotency-key";
+import {
+  mintManualExpiryEventKey,
+  mintManualPaymentEventKey,
+} from "@/server/finance/idempotency-key";
 import { loadPaymentOwedAmount } from "@/server/finance/payment-owed-amount";
 import {
   rejectManualPaymentProof,
   reopenManualPaymentProof,
   submitManualPaymentProof,
   verifyManualPaymentProof,
+  voidManualPaymentProof,
 } from "@/server/finance/manual-payment-proof-service";
 import { loadOrganiserPaymentQueue } from "@/server/finance/organiser-payment-review";
 import { loadCandidatePaymentView } from "@/server/finance/candidate-payment-view";
@@ -525,6 +529,13 @@ const HOLDING_WAVES: Wave[] = [
   { amount: 75_000, endsOn: null },
 ];
 
+// Three fee periods: 50.000 ended yesterday, 60.000 holds until day 2, 75.000 after it.
+const THREE_WAVES: Wave[] = [
+  { amount: 50_000, endsOn: dateAfter(-1) },
+  { amount: 60_000, endsOn: dateAfter(2) },
+  { amount: 75_000, endsOn: null },
+];
+
 // RP1's state: the registration was priced before its wave ended, and its proof is filed after.
 const registeredBeforeWaveEndedWithProof = async (tx: Database) => {
   const fixture = await publishedMatematika(tx, RIDE_WAVES, 6);
@@ -605,12 +616,18 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("RP3 a refiled proof is priced on the WIB date of the refile", async () => {
+    it("RP3 a new proof in a later fee period after a rejection and after a void keeps the amount and adds no repriced event, and the first upload in a later period still adds one", async () => {
       await inRollback(async (tx) => {
-        const fixture = await publishedMatematika(tx, HOLDING_WAVES, 6);
-        const registrant = await registerInMatematika(tx, fixture, "a");
+        const fixture = await publishedMatematika(tx, THREE_WAVES, 6);
+        const registrant = await registerInMatematika(tx, fixture, "a", wibInstantOf(-2, "10:00"));
         const before = await paymentRow(tx, registrant.paymentId);
+        expect(before.grossAmount).toBe(50_000);
+
         const proof = await fileProof(tx, fixture, registrant);
+
+        const afterFirstUpload = await eventsOf(tx, registrant.paymentId, "repriced");
+        expect(afterFirstUpload).toHaveLength(1);
+        expect(afterFirstUpload[0]!.amount).toBe(60_000);
 
         await rejectProof(tx, fixture, proof.id);
         await reopenProof(
@@ -619,64 +636,39 @@ describe.skipIf(skipWithoutDatabase)(
           registrant,
           proof.id,
           "bukti-2.jpg",
-          wibInstantOf(2, "23:59"),
+          wibInstantOf(3, "00:00"),
         );
-        expect(await eventsOf(tx, registrant.paymentId, "repriced")).toHaveLength(0);
 
-        await rejectProof(tx, fixture, proof.id);
+        expect(await eventsOf(tx, registrant.paymentId, "repriced")).toHaveLength(1);
+        expect(await loadPaymentOwedAmount(tx, registrant.paymentId)).toBe(60_000);
+        const after = await paymentRow(tx, registrant.paymentId);
+        expect(after.grossAmount).toBe(50_000);
+        expect(after.dueAt?.getTime()).toBe(before.dueAt?.getTime());
+
+        await voidManualPaymentProof(fixture.host.ownerId, proof.id, "Salah kirim", tx);
         await reopenProof(
           tx,
           fixture,
           registrant,
           proof.id,
           "bukti-3.jpg",
-          wibInstantOf(3, "00:00"),
+          wibInstantOf(4, "00:00"),
         );
 
-        const repriced = await eventsOf(tx, registrant.paymentId, "repriced");
-        expect(repriced).toHaveLength(1);
-        const event = repriced[0]!;
-        expect(event.amount).toBe(75_000);
-        expect(event.occurredAt.getTime()).toBe(wibInstantOf(3, "00:00").getTime());
-        expect(event.metadata).toMatchObject({ pricedOn: dateAfter(3) });
-        expect(event.idempotencyKey).toBe(`mn:repriced:${proof.id}:2`);
-
-        const after = await paymentRow(tx, registrant.paymentId);
-        expect(after.grossAmount).toBe(50_000);
-        expect(after.dueAt?.getTime()).toBe(before.dueAt?.getTime());
+        expect(await eventsOf(tx, registrant.paymentId, "repriced")).toHaveLength(1);
+        expect(await loadPaymentOwedAmount(tx, registrant.paymentId)).toBe(60_000);
       });
     });
 
     it("RP4 the verified transfer records and accrues the owed amount", async () => {
       await inRollback(async (tx) => {
-        const fixture = await publishedMatematika(tx, HOLDING_WAVES, 6);
-        const registrant = await registerInMatematika(tx, fixture, "a");
-        const proof = await fileProof(tx, fixture, registrant);
-        await rejectProof(tx, fixture, proof.id);
-        await reopenProof(
-          tx,
-          fixture,
-          registrant,
-          proof.id,
-          "bukti-2.jpg",
-          wibInstantOf(2, "23:59"),
-        );
-        await rejectProof(tx, fixture, proof.id);
-        await reopenProof(
-          tx,
-          fixture,
-          registrant,
-          proof.id,
-          "bukti-3.jpg",
-          wibInstantOf(3, "00:00"),
-        );
+        const { fixture, registrant, proof } = await registeredBeforeWaveEndedWithProof(tx);
 
         await verifyManualPaymentProof(
           fixture.host.institutionId,
           fixture.host.ownerId,
           proof.id,
           tx,
-          wibInstantOf(3, "00:01"),
         );
 
         const succeeded = await eventsOf(tx, registrant.paymentId, "succeeded");
@@ -702,20 +694,14 @@ describe.skipIf(skipWithoutDatabase)(
 
     it("RP5 after the cabang close the last wave applies", async () => {
       await inRollback(async (tx) => {
-        const fixture = await publishedMatematika(tx, HOLDING_WAVES, 4);
-        const registrant = await registerInMatematika(tx, fixture, "a");
-        const proof = await fileProof(tx, fixture, registrant);
-        expect(await eventsOf(tx, registrant.paymentId, "repriced")).toHaveLength(0);
+        const fixture = await publishedMatematika(tx, RIDE_WAVES, 6);
+        const registrant = await registerInMatematika(tx, fixture, "a", wibInstantOf(-2, "10:00"));
+        await tx
+          .update(competitionCategories)
+          .set({ registrationEndAt: wibInstantOf(-1, "10:00") })
+          .where(eq(competitionCategories.id, fixture.categoryId));
 
-        await rejectProof(tx, fixture, proof.id);
-        await reopenProof(
-          tx,
-          fixture,
-          registrant,
-          proof.id,
-          "bukti-2.jpg",
-          wibInstantOf(5, "10:00"),
-        );
+        await fileProof(tx, fixture, registrant);
 
         const repriced = await eventsOf(tx, registrant.paymentId, "repriced");
         expect(repriced).toHaveLength(1);
@@ -725,40 +711,32 @@ describe.skipIf(skipWithoutDatabase)(
 
     it("RP6 the owed amount is the latest repriced event", async () => {
       await inRollback(async (tx) => {
-        const waves: Wave[] = [
-          { amount: 50_000, endsOn: dateAfter(2) },
-          { amount: 60_000, endsOn: dateAfter(4) },
-          { amount: 75_000, endsOn: null },
-        ];
-        const fixture = await publishedMatematika(tx, waves, 6);
-        const registrant = await registerInMatematika(tx, fixture, "a");
+        const fixture = await publishedMatematika(tx, THREE_WAVES, 6);
+        const registrant = await registerInMatematika(tx, fixture, "a", wibInstantOf(-2, "10:00"));
         const proof = await fileProof(tx, fixture, registrant);
-
-        await rejectProof(tx, fixture, proof.id);
-        await reopenProof(
+        // A payment can hold more than one repriced event. The ledger is appended to directly for
+        // the second one, because only the first upload of a proof prices a payment.
+        await appendPaymentEvent(
+          { type: "system" },
+          {
+            paymentId: registrant.paymentId,
+            eventType: "repriced",
+            occurredAt: new Date(Date.now() + 60_000),
+            amount: 75_000,
+            currency: "IDR",
+            reason: "Harga gelombang berikutnya.",
+            idempotencyKey: mintManualPaymentEventKey({
+              action: "repriced",
+              proofId: proof.id,
+              attempt: 1,
+            }),
+          },
           tx,
-          fixture,
-          registrant,
-          proof.id,
-          "bukti-2.jpg",
-          wibInstantOf(3, "10:00"),
         );
-        const afterFirstReopen = await eventsOf(tx, registrant.paymentId, "repriced");
-        expect(afterFirstReopen).toHaveLength(1);
-        expect(afterFirstReopen[0]!.amount).toBe(60_000);
 
-        await rejectProof(tx, fixture, proof.id);
-        await reopenProof(
-          tx,
-          fixture,
-          registrant,
-          proof.id,
-          "bukti-3.jpg",
-          wibInstantOf(5, "10:00"),
-        );
-        const afterSecondReopen = await eventsOf(tx, registrant.paymentId, "repriced");
-        expect(afterSecondReopen).toHaveLength(2);
-        expect(afterSecondReopen.map((event) => event.amount).sort()).toEqual([60_000, 75_000]);
+        const repriced = await eventsOf(tx, registrant.paymentId, "repriced");
+        expect(repriced).toHaveLength(2);
+        expect(repriced.map((event) => event.amount).sort()).toEqual([60_000, 75_000]);
 
         expect(await loadPaymentOwedAmount(tx, registrant.paymentId)).toBe(75_000);
         const queue = await loadOrganiserPaymentQueue(
@@ -878,6 +856,31 @@ describe.skipIf(skipWithoutDatabase)(
         );
         expect(afterProof?.priceNow).toBeNull();
         expect(afterProof?.owedAmount).toBe(50_000);
+      });
+    });
+
+    it("PN2 the payment view after a rejection in a later fee period shows the kept amount and no rise", async () => {
+      await inRollback(async (tx) => {
+        const waves: Wave[] = [
+          { amount: 50_000, endsOn: dateAfter(1) },
+          { amount: 60_000, endsOn: dateAfter(4) },
+          { amount: 75_000, endsOn: null },
+        ];
+        const fixture = await publishedMatematika(tx, waves, 6);
+        const registrant = await registerInMatematika(tx, fixture, "a");
+        const proof = await fileProof(tx, fixture, registrant);
+        await rejectProof(tx, fixture, proof.id);
+
+        const view = await loadCandidatePaymentView(
+          registrant.registrationId,
+          registrant.candidate.id,
+          tx,
+          wibInstantOf(2, "10:00"),
+        );
+
+        expect(view?.canResubmitProof).toBe(true);
+        expect(view?.owedAmount).toBe(50_000);
+        expect(view?.priceNow).toBeNull();
       });
     });
   },

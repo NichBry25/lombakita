@@ -26,7 +26,7 @@ export type PaymentExpirySweepJob = Job<
  * rethrow: letting the error propagate would ask BullMQ to retry the whole sweep, re-walking every
  * payment that already expired successfully. The next scheduled run is the retry, and it costs
  * nothing, because an overdue payment stays selectable until it is expired or paid, or until the
- * lift of a freeze moves its deadline later.
+ * lift of a freeze or the void of a proof moves its deadline later.
  */
 export const processPaymentExpirySweepJob = async (job: PaymentExpirySweepJob): Promise<void> => {
   const result = await sweepExpiredPayments();
