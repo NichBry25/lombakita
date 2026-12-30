@@ -340,7 +340,7 @@ const publishAgain = async (tx: Tx, seed: Seed) => {
   const shown = await shownFeeTermsOf(tx as never, seed.institutionId, seed.competitionId);
   return transitionCompetitionStatus(seed.ownerId, seed.competitionId, "published", tx as never, {
     feeDisclosureAcknowledged: true,
-    shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves },
+    shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves, language: null },
   });
 };
 

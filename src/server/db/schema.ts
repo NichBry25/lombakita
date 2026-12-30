@@ -4020,6 +4020,8 @@ export const financeFeeDisclosureAcknowledgements = pgTable(
     acknowledgedByRole: institutionMembershipRoleEnum("acknowledged_by_role")
       .notNull()
       .default("institution_owner"),
+    // Empty means that the row is older than the column or that the page named no language.
+    acknowledgedLanguage: appLanguageEnum("acknowledged_language"),
     // --- the rule in force, and the terms it resolved to at this instant ---
     feeRuleId: text("fee_rule_id").notNull(),
     feeBasisPoints: integer("fee_basis_points").notNull(),
@@ -4114,6 +4116,7 @@ export const hostCheckFeeConsents = pgTable(
     consentedByRole: institutionMembershipRoleEnum("consented_by_role")
       .notNull()
       .default("institution_owner"),
+    consentedLanguage: appLanguageEnum("consented_language"),
     consentedAt: timestamp("consented_at", { mode: "date", withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -4158,6 +4161,7 @@ export const financeFeeRuleConsents = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "restrict" }),
     consentedByRole: institutionMembershipRoleEnum("consented_by_role").notNull(),
+    consentedLanguage: appLanguageEnum("consented_language"),
     feeBasisPoints: integer("fee_basis_points").notNull(),
     feeFlatAmount: bigint("fee_flat_amount", { mode: "number" }).notNull(),
     minimumFeeAmount: bigint("minimum_fee_amount", { mode: "number" }),

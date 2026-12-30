@@ -302,6 +302,7 @@ describe("a press that goes through the first time", () => {
     expect(server.publishBodies[0]).toEqual({
       feeDisclosureAcknowledged: true,
       feeRuleId: "rule_1",
+      shownLanguage: "id",
       shownWaves: [{ categoryId: "cat_1", wavePosition: 0, amount: 50_000, endsOn: null }],
       seenLastEditedAt: editedAt(1),
     });

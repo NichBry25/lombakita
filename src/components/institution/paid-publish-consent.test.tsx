@@ -2,7 +2,9 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import {
   feeConsentBodyOf,
   PaidPublishConsent,
@@ -118,9 +120,37 @@ describe("the fee consent at publish", () => {
     });
 
     fireEvent.click(checkbox);
-    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1" });
+    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1", language: "id" });
     fireEvent.click(checkbox);
     expect(lastCall(onConsentChange)).toBeNull();
+  });
+
+  it("reports the language of the tick, also after the page changes its language", async () => {
+    stubFeeRoute(PC2_RULE);
+    const onConsentChange = vi.fn<ConsentCallback>();
+    const panelIn = (language: AppLanguage) => (
+      <LanguageProvider language={language}>
+        <PaidPublishConsent
+          competitionId="comp_1"
+          paidCabang={[FISIKA]}
+          cabangCount={2}
+          onConsentChange={onConsentChange}
+        />
+      </LanguageProvider>
+    );
+    const { rerender } = render(panelIn("en"));
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: "I approve the service fee details above." }),
+    );
+
+    rerender(panelIn("id"));
+
+    const checkbox = screen.getByRole("checkbox", { name: CONSENT_LABEL }) as HTMLInputElement;
+    expect(checkbox.checked).toBe(true);
+    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1", language: "en" });
+    expect(feeConsentBodyOf(lastCall(onConsentChange) ?? null, [FISIKA])).toMatchObject({
+      shownLanguage: "en",
+    });
   });
 
   it("tells of the coming change and still binds the rule in force", async () => {
@@ -146,7 +176,7 @@ describe("the fee consent at publish", () => {
 
     fireEvent.click(checkbox);
 
-    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1" });
+    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1", language: "id" });
   });
 
   it("does not name the cabang when the competition holds one cabang", async () => {
@@ -178,9 +208,10 @@ describe("the fee consent at publish", () => {
   });
 
   it("builds the publish body from the rule and the waves it showed", () => {
-    expect(feeConsentBodyOf({ feeRuleId: "rule_1" }, [FISIKA_TWO_WAVES])).toEqual({
+    expect(feeConsentBodyOf({ feeRuleId: "rule_1", language: "en" }, [FISIKA_TWO_WAVES])).toEqual({
       feeDisclosureAcknowledged: true,
       feeRuleId: "rule_1",
+      shownLanguage: "en",
       shownWaves: [
         { categoryId: "cat_2", wavePosition: 0, amount: 50000, endsOn: "2027-02-02" },
         { categoryId: "cat_2", wavePosition: 1, amount: 75000, endsOn: null },
@@ -208,7 +239,7 @@ describe("the fee consent at publish", () => {
     const onConsentChange = vi.fn<ConsentCallback>();
     const { rerender } = renderConsent([FISIKA], onConsentChange);
     fireEvent.click(await screen.findByRole("checkbox", { name: CONSENT_LABEL }));
-    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1" });
+    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1", language: "id" });
 
     rerender(
       <PaidPublishConsent
@@ -232,7 +263,7 @@ describe("the fee consent at publish", () => {
     const onConsentChange = vi.fn<ConsentCallback>();
     const { rerender } = renderConsent([FISIKA_TWO_WAVES], onConsentChange);
     fireEvent.click(await screen.findByRole("checkbox", { name: CONSENT_LABEL }));
-    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1" });
+    expect(lastCall(onConsentChange)).toEqual({ feeRuleId: "rule_1", language: "id" });
 
     rerender(
       <PaidPublishConsent

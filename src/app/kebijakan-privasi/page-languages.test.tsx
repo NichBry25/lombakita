@@ -119,9 +119,9 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.11</span>");
+    expect(english).toContain("<span>Version 2.12</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
-    expect(english).toContain("<span>Updated 29 December 2026</span>");
+    expect(english).toContain("<span>Updated 30 December 2026</span>");
   });
 
   it("says in its own section what a connected app stores, sends, keeps apart and ends", () => {
@@ -167,6 +167,15 @@ describe("the privacy policy in English", () => {
         "files are deleted with the data of that account. In that case, a bank QRIS image is " +
         "kept only if a payment record refers to it without a complete bank name, account " +
         "number and account holder name.</p>",
+    );
+  });
+
+  it("names the language of the page among what a fee consent stores", () => {
+    expect(english).toContain(
+      "<li>the consent to the Lombakita service fee when you publish a paid competition, send it " +
+        "for a check or approve a changed service fee, which is the account that gave it, its " +
+        "role in the institution, the fee details, the time and the language of the page at " +
+        "that moment,</li>",
     );
   });
 

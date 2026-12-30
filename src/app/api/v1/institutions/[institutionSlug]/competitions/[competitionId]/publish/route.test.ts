@@ -251,7 +251,42 @@ describe("POST /api/v1/institutions/[institutionSlug]/competitions/[competitionI
       shownFeeTerms: {
         feeRuleId: "rule_1",
         waves: [{ categoryId: "cat_1", wavePosition: 1, amount: 75000, endsOn: null }],
+        language: null,
       },
+    });
+  });
+
+  it.each([
+    ["en", "en"],
+    ["EN", null],
+  ])("passes the shown language %s of the body to the press as %s", async (sent, passed) => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    assertCompetitionInInstitution.mockResolvedValue(undefined);
+    publishOrOpenHostCheck.mockResolvedValue({
+      outcome: "published",
+      competition: baseCompetition,
+    });
+    const body = JSON.stringify({
+      feeDisclosureAcknowledged: true,
+      feeRuleId: "rule_1",
+      shownWaves: [],
+      shownLanguage: sent,
+    });
+
+    const response = await PUBLISH(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+      makeParams("lk-univ", "comp_1"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ competition: baseCompetition });
+    expect(publishOrOpenHostCheck).toHaveBeenLastCalledWith("admin_1", "comp_1", undefined, {
+      feeDisclosureAcknowledged: true,
+      shownFeeTerms: { feeRuleId: "rule_1", waves: [], language: passed },
     });
   });
 
