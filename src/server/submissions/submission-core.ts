@@ -34,7 +34,7 @@ import type { SubmissionRecord } from "@/server/db/schema";
 // `submission_description_too_long`: the description is longer than 2,000 characters after trimming. Body-level 400.
 // `submission_not_found`: a description edit or a file view reached a registration that has no submission yet. 404.
 // `submission_download_unavailable`: file storage is not configured, so no file view can be minted. 503.
-// `submission_changed_since_seen`: a description edit names a version or a date that the current submission does not have. 409.
+// `submission_changed_since_seen`: a description edit, or an upload that changes the description, does not name the state of the current submission. 409.
 export type SubmissionErrorCode =
   | "submission_window_closed"
   | "submission_registration_cancelled"
@@ -129,7 +129,13 @@ export type ValidatedFileMetadata = {
   fileKey: string;
   fileName: string;
   fileSizeBytes: number | null;
-  description?: string | null;
+  // Present only when the person changed the description. Without it the upload leaves the text
+  // of the entry as it is.
+  textChange?: {
+    description: string | null;
+    // The description the page showed.
+    shownDescription: string | null;
+  };
 };
 
 // The submission window runs from the competition's event start to the submission deadline of the
@@ -200,9 +206,10 @@ export const parseSubmissionDescription = (value: unknown): string | null | Subm
 
 export type SubmissionDescriptionEdit = {
   description: string | null;
-  // The version and the date of the submission the page showed.
+  // The version, the date and the description of the submission the page showed.
   seenVersion: number;
   seenSubmittedAt: Date;
+  seenDescription: string | null;
 };
 
 // The largest number the version column holds.
@@ -212,7 +219,7 @@ const MAX_VERSION = 2147483647;
 const SEEN_SUBMITTED_AT_FORM = /^2\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 // The body of a description edit names the description it sets, where null clears it, and the
-// version and the date of the submission the page showed.
+// version, the date and the description of the submission the page showed.
 export const parseSubmissionDescriptionEdit = (
   input: unknown,
 ): SubmissionDescriptionEdit | SubmissionError => {
@@ -249,7 +256,17 @@ export const parseSubmissionDescriptionEdit = (
     return submissionChangedSinceSeenError();
   }
 
-  return { description, seenVersion: version, seenSubmittedAt };
+  const { shownDescription } = input;
+  if (shownDescription !== null && typeof shownDescription !== "string") {
+    return submissionChangedSinceSeenError();
+  }
+
+  return {
+    description,
+    seenVersion: version,
+    seenSubmittedAt,
+    seenDescription: shownDescription,
+  };
 };
 
 // Parse and normalize the client-supplied file metadata. Returns a SubmissionError (not throws)
@@ -267,7 +284,7 @@ export const parseSubmissionFileMetadata = (
     );
   }
 
-  const { fileKey, fileName, fileSizeBytes, description } = input;
+  const { fileKey, fileName, fileSizeBytes } = input;
 
   if (typeof fileKey !== "string" || fileKey.trim().length === 0) {
     return new SubmissionError("submission_invalid_file_key", "fileKey is required");
@@ -301,15 +318,24 @@ export const parseSubmissionFileMetadata = (
     normalizedSize = fileSizeBytes;
   }
 
-  const normalizedDescription = parseSubmissionDescription(description);
-  if (normalizedDescription instanceof SubmissionError) {
-    return normalizedDescription;
-  }
-
-  return {
+  const metadata = {
     fileKey: fileKey.trim(),
     fileName: fileName.trim(),
     fileSizeBytes: normalizedSize,
-    description: normalizedDescription,
   };
+  if (!("description" in input)) {
+    return metadata;
+  }
+
+  const description = parseSubmissionDescription(input.description);
+  if (description instanceof SubmissionError) {
+    return description;
+  }
+
+  const { shownDescription } = input;
+  if (shownDescription !== null && typeof shownDescription !== "string") {
+    return submissionChangedSinceSeenError();
+  }
+
+  return { ...metadata, textChange: { description, shownDescription } };
 };

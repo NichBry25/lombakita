@@ -38,9 +38,10 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
 }
 
 // PUT — record (create) or replace submission metadata after the file is uploaded to R2.
-// Body: { fileKey, fileName, fileSizeBytes?, description? }. The stored content type is derived from the
+// Body: { fileKey, fileName, fileSizeBytes?, description?, shownDescription? }. The stored content type is derived from the
 // filename and confirmed against the object's magic bytes — a declared MIME is not accepted.
-// An upload without a description clears it.
+// A body without a description leaves the text of the entry as it is. A body with one, where null
+// clears it, also names shownDescription, the text the page showed or null.
 export async function PUT(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);
@@ -73,7 +74,8 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
 }
 
 // PATCH: edit the description of the current submission until the window closes. Body:
-// { description: string | null, version, submittedAt }, the pair of the submission the page showed.
+// { description: string | null, version, submittedAt, shownDescription: string | null }, where the last
+// three are of the submission the page showed.
 export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);

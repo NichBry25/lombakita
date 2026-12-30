@@ -54,8 +54,8 @@ const submissionRecord = {
 // The keys a candidate is told of a submission.
 const ANSWER_KEYS = ["description", "fileName", "submittedAt", "version"];
 
-// The pair a page sends back with an edit.
-const seen = { version: 1, submittedAt: SENT_AT };
+// What a page sends back with an edit.
+const seen = { version: 1, submittedAt: SENT_AT, shownDescription: "Catatan" };
 
 const getRequest = () =>
   new Request("http://localhost/api/v1/competitions/comp_1/registrations/reg_1/submission");
@@ -198,11 +198,38 @@ describe("PUT submission", () => {
         fileKey: "submissions/reg_1/abc",
         fileName: "report.pdf",
         description: "Catatan",
+        shownDescription: null,
       }) as never,
       makeContext(),
     );
     const metadata = createOrReplaceSubmission.mock.calls[0]?.[3];
-    expect(metadata.description).toBe("Catatan");
+    expect(metadata.textChange).toEqual({ description: "Catatan", shownDescription: null });
+  });
+
+  it("an upload without a text names none", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    createOrReplaceSubmission.mockResolvedValue(submissionRecord);
+    await PUT(
+      putRequest({ fileKey: "submissions/reg_1/abc", fileName: "report.pdf" }) as never,
+      makeContext(),
+    );
+    const metadata = createOrReplaceSubmission.mock.calls[0]?.[3];
+    expect(metadata).not.toHaveProperty("textChange");
+  });
+
+  it("a text without what the page showed asks for a reload", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    const res = await PUT(
+      putRequest({
+        fileKey: "submissions/reg_1/abc",
+        fileName: "report.pdf",
+        description: "Catatan",
+      }) as never,
+      makeContext(),
+    );
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("submission_changed_since_seen");
+    expect(createOrReplaceSubmission).not.toHaveBeenCalled();
   });
 });
 
@@ -243,6 +270,7 @@ describe("PATCH submission", () => {
       description: "Versi baru",
       seenVersion: 1,
       seenSubmittedAt: new Date(SENT_AT),
+      seenDescription: "Catatan",
     });
     expect(Object.keys(body.submission).sort()).toEqual(ANSWER_KEYS);
     expect(body.submission.description).toBe("Versi baru");

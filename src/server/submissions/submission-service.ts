@@ -13,6 +13,7 @@ import {
   teamMemberships,
   type SubmissionRecord,
   institutions,
+  users,
 } from "@/server/db/schema";
 import {
   deleteObject,
@@ -46,11 +47,10 @@ import {
   registrationSubmissionClosesAtSql,
 } from "@/server/submissions/submission-window-sql";
 import {
-  currentSubmissionIdOfRegistrationSql,
   currentSubmissionIdSql,
   highestReadVersionOfRegistrationSql,
-  writerOfUploadedTextSql,
 } from "@/server/submissions/current-submission-sql";
+import { acquireEntrySubmissionLock } from "@/server/submissions/entry-submission-lock";
 import { registrationCabangTitleSql } from "@/server/candidate-registrations/registration-cabang-facts-sql";
 import {
   familyMatchesFileName,
@@ -62,6 +62,9 @@ import { assertCompetitionNotFrozen } from "@/server/competitions/competition-ac
 import { enqueueSubmissionReceived } from "@/server/async/enqueue";
 import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { recordOrganizerActivityQuietly } from "@/server/notifications/organizer-activity-batch";
+
+type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
+type DbOrTx = Database | TransactionClient;
 
 // ── Access resolution ───────────────────────────────────────────────────────
 
@@ -236,7 +239,7 @@ const assertNotCancelled = (registration: AccessRegistration): void => {
 
 const getOwnSubmissionRow = async (
   registrationId: string,
-  db: Database,
+  db: DbOrTx,
 ): Promise<SubmissionRecord | null> => {
   const [row] = await db
     .select()
@@ -250,7 +253,7 @@ const getOwnSubmissionRow = async (
 // The file of the registration's entry, which for a team can lie on the row of a teammate.
 const getCurrentSubmission = async (
   registrationId: string,
-  db: Database,
+  db: DbOrTx,
 ): Promise<SubmissionRecord | null> => {
   const [row] = await db
     .select(getTableColumns(competitionSubmissions))
@@ -530,6 +533,57 @@ const confirmStoredFile = async (fileKey: string, fileName: string): Promise<Con
   return { contentType, sizeBytes: head.sizeBytes };
 };
 
+type StoredText = Pick<SubmissionRecord, "description" | "descriptionById">;
+
+// The text of the current submission with its writer, or neither when the writer's account is
+// deactivated or gone. Account deletion takes that row for update before it clears texts, so this
+// read either waits until the text is gone or makes the deletion wait until the new row can be
+// cleared with the others.
+const readStoredTextOfLivingWriter = async (
+  tx: TransactionClient,
+  current: SubmissionRecord | null,
+): Promise<StoredText> => {
+  if (!current || current.description === null) {
+    return { description: null, descriptionById: null };
+  }
+
+  const writerId = current.descriptionById ?? current.submittedById;
+  const [writer] = await tx
+    .select({ status: users.status })
+    .from(users)
+    .where(eq(users.id, writerId))
+    .for("key share");
+  if (!writer || writer.status === "deactivated") {
+    return { description: null, descriptionById: null };
+  }
+
+  return { description: current.description, descriptionById: writerId };
+};
+
+// The text an upload saves. A change is taken only from a page that showed the current text, and
+// account deletion removes a text by its writer (DEC-0344).
+const resolveUploadedText = async (
+  tx: TransactionClient,
+  textChange: ValidatedFileMetadata["textChange"],
+  current: SubmissionRecord | null,
+  uploaderId: string,
+): Promise<StoredText> => {
+  if (!textChange) {
+    return readStoredTextOfLivingWriter(tx, current);
+  }
+
+  const currentDescription = current?.description ?? null;
+  if (textChange.shownDescription !== currentDescription) {
+    throw submissionChangedSinceSeenError();
+  }
+  if (textChange.description === currentDescription) {
+    return readStoredTextOfLivingWriter(tx, current);
+  }
+
+  const { description } = textChange;
+  return { description, descriptionById: description === null ? null : uploaderId };
+};
+
 // Record (create) or replace submission metadata after the file has been uploaded to R2.
 // Replace semantics: an UPSERT on registration_id, open for the whole entry window and refused
 // outside it by isSubmissionWindowOpen.
@@ -592,50 +646,57 @@ export const createOrReplaceSubmission = async (
   // the stored bytes are not an accepted format or the real size is over the ceiling.
   const confirmed = await confirmStoredFile(metadata.fileKey, metadata.fileName);
 
-  // The key this upload replaces, if any — read before the upsert so the superseded object can be
-  // reclaimed afterwards.
-  const previous = await getOwnSubmissionRow(registrationId, db);
+  const { previous, row } = await db.transaction(async (tx) => {
+    await acquireEntrySubmissionLock(tx, registration);
 
-  // An upload without a description clears the text and its writer. A text that equals the current
-  // one keeps its writer, and account deletion removes a text by its writer (DEC-0344).
-  const description = metadata.description ?? null;
-  const descriptionById =
-    description === null ? null : writerOfUploadedTextSql(registrationId, description, userId);
+    // The key this upload replaces, if any, read before the upsert so the superseded object can be
+    // reclaimed afterwards.
+    const previous = await getOwnSubmissionRow(registrationId, tx);
+    const current = await getCurrentSubmission(registrationId, tx);
+    const { description, descriptionById } = await resolveUploadedText(
+      tx,
+      metadata.textChange,
+      current,
+      userId,
+    );
 
-  const [row] = await db
-    .insert(competitionSubmissions)
-    .values({
-      registrationId,
-      submittedById: userId,
-      fileKey: metadata.fileKey,
-      fileName: metadata.fileName,
-      fileSizeBytes: confirmed.sizeBytes,
-      fileMimeType: confirmed.contentType,
-      description,
-      descriptionById,
-      version: sql`${highestReadVersionOfRegistrationSql(registrationId)} + 1`,
-    })
-    .onConflictDoUpdate({
-      target: competitionSubmissions.registrationId,
-      set: {
+    const [row] = await tx
+      .insert(competitionSubmissions)
+      .values({
+        registrationId,
         submittedById: userId,
         fileKey: metadata.fileKey,
         fileName: metadata.fileName,
         fileSizeBytes: confirmed.sizeBytes,
         fileMimeType: confirmed.contentType,
         description,
-        descriptionById: sql`excluded.description_by_id`,
-        // The locked row can be newer than what the values read.
-        version: sql`greatest(${competitionSubmissions.version} + 1, excluded.version)`,
-        submittedAt: sql`now()`,
-        updatedAt: sql`now()`,
-      },
-    })
-    .returning();
+        descriptionById,
+        version: sql`${highestReadVersionOfRegistrationSql(registrationId)} + 1`,
+      })
+      .onConflictDoUpdate({
+        target: competitionSubmissions.registrationId,
+        set: {
+          submittedById: userId,
+          fileKey: metadata.fileKey,
+          fileName: metadata.fileName,
+          fileSizeBytes: confirmed.sizeBytes,
+          fileMimeType: confirmed.contentType,
+          description,
+          descriptionById,
+          // The locked row can be newer than what the values read.
+          version: sql`greatest(${competitionSubmissions.version} + 1, excluded.version)`,
+          submittedAt: sql`now()`,
+          updatedAt: sql`now()`,
+        },
+      })
+      .returning();
 
-  if (!row) {
-    throw new Error("Submission upsert returned no row");
-  }
+    if (!row) {
+      throw new Error("Submission upsert returned no row");
+    }
+
+    return { previous, row };
+  });
 
   // The row now points at the new object, so the one it replaced is unreachable. Best-effort: a
   // failure here leaks one object and must not fail a submission that has already been recorded.
@@ -663,8 +724,8 @@ export const createOrReplaceSubmission = async (
 // An edit of the current file's note: same access, window, cancellation and freeze checks as the
 // upload, and no new version, uploader or notice. An edit that changes the text records the
 // editor as the note's writer, so de-identifying that account clears the note. A save of the same
-// text keeps the writer. The UPDATE writes the current submission of the entry, which can lie on a
-// teammate's row, and only while it has the version and the date the page showed.
+// text writes nothing. The edit is taken only while the current submission of the entry, which can
+// lie on a teammate's row, has the version, the date and the text the page showed.
 export const updateSubmissionDescription = async (
   competitionId: string,
   registrationId: string,
@@ -694,36 +755,44 @@ export const updateSubmissionDescription = async (
     (code, message) => new SubmissionError(code, message),
   );
 
-  const { description, seenVersion, seenSubmittedAt } = edit;
-  const descriptionById = description === null ? null : userId;
-  // SET reads the row as stored before this update, so the comparison is with the stored text.
-  const descriptionByIdAfterSave = sql`CASE WHEN ${competitionSubmissions.description} IS DISTINCT FROM ${description} THEN ${descriptionById} ELSE ${competitionSubmissions.descriptionById} END`;
+  const { description, seenVersion, seenSubmittedAt, seenDescription } = edit;
 
-  const [row] = await db
-    .update(competitionSubmissions)
-    .set({ description, descriptionById: descriptionByIdAfterSave, updatedAt: sql`now()` })
-    .where(
-      and(
-        eq(competitionSubmissions.id, currentSubmissionIdOfRegistrationSql(registration.id)),
-        eq(competitionSubmissions.version, seenVersion),
-        // The page holds milliseconds and the column holds microseconds.
-        sql`date_trunc('milliseconds', ${competitionSubmissions.submittedAt}) = ${seenSubmittedAt.toISOString()}::timestamptz`,
-      ),
-    )
-    .returning();
+  return db.transaction(async (tx) => {
+    await acquireEntrySubmissionLock(tx, registration);
 
-  if (row) {
+    const current = await getCurrentSubmission(registration.id, tx);
+    if (!current) {
+      throw new SubmissionError(
+        "submission_not_found",
+        "No submission has been recorded for this registration",
+      );
+    }
+    if (current.version !== seenVersion) {
+      throw submissionChangedSinceSeenError();
+    }
+    // Both sides hold milliseconds. The column holds microseconds, which a read drops.
+    if (current.submittedAt.getTime() !== seenSubmittedAt.getTime()) {
+      throw submissionChangedSinceSeenError();
+    }
+    if (current.description !== seenDescription) {
+      throw submissionChangedSinceSeenError();
+    }
+    if (description === current.description) {
+      return current;
+    }
+
+    const descriptionById = description === null ? null : userId;
+    const [row] = await tx
+      .update(competitionSubmissions)
+      .set({ description, descriptionById, updatedAt: sql`now()` })
+      .where(eq(competitionSubmissions.id, current.id))
+      .returning();
+    if (!row) {
+      throw new Error("Submission update returned no row");
+    }
+
     return row;
-  }
-
-  const current = await getCurrentSubmission(registration.id, db);
-  if (!current) {
-    throw new SubmissionError(
-      "submission_not_found",
-      "No submission has been recorded for this registration",
-    );
-  }
-  throw submissionChangedSinceSeenError();
+  });
 };
 
 // The people told about an upload: the uploader for an individual entry, every active member for a

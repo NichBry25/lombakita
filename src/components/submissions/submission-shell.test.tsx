@@ -205,6 +205,7 @@ describe("the submission description", () => {
       description: "Video demo: https://contoh.id/demo",
       version: 1,
       submittedAt: SENT_AT,
+      shownDescription: null,
     });
   });
 
@@ -226,6 +227,7 @@ describe("the submission description", () => {
       description: null,
       version: 1,
       submittedAt: SENT_AT,
+      shownDescription: "Lama",
     });
   });
 
@@ -258,6 +260,93 @@ describe("the submission description", () => {
     expect(screen.getAllByRole("link")).toHaveLength(1);
     expect(screen.getByText(/<b>tebal<\/b>/)).toBeTruthy();
     expect(screen.queryByLabelText(/Deskripsi/)).toBeNull();
+  });
+});
+
+describe("the description of an upload", () => {
+  // Answers the three requests of one upload, and gives back the body the record step was sent.
+  const sendingAFile = (description: string | null, answeredDescription: string | null) => {
+    const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
+      url.endsWith("/upload-url")
+        ? jsonResponse(200, {
+            uploadUrl: "https://storage.example.test/put",
+            fileKey: "entry-key-2",
+            contentType: "application/pdf",
+          })
+        : jsonResponse(200, {
+            submission: {
+              fileName: "karya-baru.pdf",
+              version: 2,
+              submittedAt: SENT_AT,
+              description: answeredDescription,
+            },
+          }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const uploads = stubStorageUploads();
+    const { container } = renderShell({ description });
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["%PDF-1.4"], "karya-baru.pdf", { type: "application/pdf" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+    const box = screen.getByLabelText(/Deskripsi/) as HTMLTextAreaElement;
+
+    const send = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Kirim" }));
+      await vi.waitFor(() => expect(uploads).toHaveLength(1));
+    };
+    const finish = async () => {
+      act(() => uploads[0]!.answer(200));
+      await screen.findByText("Berkas terunggah.");
+    };
+    const recordedBody = () => JSON.parse(String(fetchMock.mock.calls[1]![1]?.body));
+
+    return { box, send, finish, recordedBody };
+  };
+
+  it("an upload with an untouched box sends no text", async () => {
+    const { send, finish, recordedBody } = sendingAFile("Lama", "Lama");
+
+    await send();
+    await finish();
+
+    expect(recordedBody()).toEqual({
+      fileKey: "entry-key-2",
+      fileName: "karya-baru.pdf",
+      fileSizeBytes: 8,
+    });
+  });
+
+  it.each([
+    ["a changed text", "Lama", "  Baru  ", "Baru"],
+    ["a cleared box", "Lama", "   ", null],
+    ["a first text", null, "Baru", "Baru"],
+  ])("sends %s with what the page showed", async (_case, shown, typed, sent) => {
+    const { box, send, finish, recordedBody } = sendingAFile(shown, sent);
+
+    fireEvent.change(box, { target: { value: typed } });
+    await send();
+    await finish();
+
+    expect(recordedBody()).toMatchObject({ description: sent, shownDescription: shown });
+  });
+
+  it("the box takes the text of the answer after an upload", async () => {
+    const { box, send, finish } = sendingAFile("Lama", "Dari rekan");
+
+    await send();
+    await finish();
+
+    expect(box.value).toBe("Dari rekan");
+  });
+
+  it("typed text stays when it changed while the file was sent", async () => {
+    const { box, send, finish } = sendingAFile("Lama", "Dari rekan");
+
+    await send();
+    fireEvent.change(box, { target: { value: "Diketik saat mengirim" } });
+    await finish();
+
+    expect(box.value).toBe("Diketik saat mengirim");
   });
 });
 

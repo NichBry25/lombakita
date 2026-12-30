@@ -223,17 +223,59 @@ describe("parseSubmissionFileMetadata", () => {
     const trimmed = parseSubmissionFileMetadata({
       ...base,
       description: "  Tautan video: https://example.test/v  ",
+      shownDescription: null,
     }) as ValidatedFileMetadata;
-    expect(trimmed.description).toBe("Tautan video: https://example.test/v");
+    expect(trimmed.textChange).toEqual({
+      description: "Tautan video: https://example.test/v",
+      shownDescription: null,
+    });
 
-    const blank = parseSubmissionFileMetadata({ ...base, description: "   " });
-    expect((blank as ValidatedFileMetadata).description).toBeNull();
+    const blank = parseSubmissionFileMetadata({
+      ...base,
+      description: "   ",
+      shownDescription: "Lama",
+    });
+    expect((blank as ValidatedFileMetadata).textChange).toEqual({
+      description: null,
+      shownDescription: "Lama",
+    });
 
-    const nulled = parseSubmissionFileMetadata({ ...base, description: null });
-    expect((nulled as ValidatedFileMetadata).description).toBeNull();
+    const nulled = parseSubmissionFileMetadata({
+      ...base,
+      description: null,
+      shownDescription: "Lama",
+    });
+    expect((nulled as ValidatedFileMetadata).textChange).toEqual({
+      description: null,
+      shownDescription: "Lama",
+    });
+  });
 
-    const absent = parseSubmissionFileMetadata(base);
-    expect((absent as ValidatedFileMetadata).description).toBeNull();
+  it("an upload without a text names none", () => {
+    const result = parseSubmissionFileMetadata({
+      fileKey: "submissions/comp_1/reg_1/abc",
+      fileName: "report.pdf",
+      shownDescription: "Lama",
+    });
+
+    expect(result).not.toBeInstanceOf(SubmissionError);
+    expect(result).not.toHaveProperty("textChange");
+  });
+
+  it.each([
+    ["nothing shown", {}],
+    ["a shown text that is no text", { shownDescription: 1 }],
+  ])("a text without what the page showed asks for a reload: %s", (_case, shown) => {
+    const result = parseSubmissionFileMetadata({
+      fileKey: "submissions/comp_1/reg_1/abc",
+      fileName: "report.pdf",
+      description: "Versi baru",
+      ...shown,
+    });
+
+    expect(result).toBeInstanceOf(SubmissionError);
+    expect((result as SubmissionError).code).toBe("submission_changed_since_seen");
+    expect((result as SubmissionError).status).toBe(409);
   });
 
   it("refuses a description over 2,000 characters", () => {
@@ -248,8 +290,9 @@ describe("parseSubmissionFileMetadata", () => {
     const paddedToLimit = parseSubmissionFileMetadata({
       ...base,
       description: ` ${"x".repeat(2000)} `,
+      shownDescription: null,
     }) as ValidatedFileMetadata;
-    expect(paddedToLimit.description).toHaveLength(2000);
+    expect(paddedToLimit.textChange?.description).toHaveLength(2000);
 
     const notAString = parseSubmissionFileMetadata({ ...base, description: 42 });
     expect(notAString).toBeInstanceOf(SubmissionError);
@@ -258,8 +301,16 @@ describe("parseSubmissionFileMetadata", () => {
 });
 
 describe("parseSubmissionDescriptionEdit", () => {
-  const seen = { version: 2, submittedAt: "2026-11-02T10:00:00.123Z" };
-  const parsedSeen = { seenVersion: 2, seenSubmittedAt: new Date(seen.submittedAt) };
+  const seen = {
+    version: 2,
+    submittedAt: "2026-11-02T10:00:00.123Z",
+    shownDescription: "Versi lama",
+  };
+  const parsedSeen = {
+    seenVersion: 2,
+    seenSubmittedAt: new Date(seen.submittedAt),
+    seenDescription: "Versi lama",
+  };
 
   it("returns the description the body sets and null when it clears", () => {
     expect(parseSubmissionDescriptionEdit({ description: "Versi baru", ...seen })).toEqual({
@@ -286,6 +337,17 @@ describe("parseSubmissionDescriptionEdit", () => {
     const result = parseSubmissionDescriptionEdit({ description: "x".repeat(2001) });
     expect(result).toBeInstanceOf(SubmissionError);
     expect((result as SubmissionError).code).toBe("submission_description_too_long");
+  });
+
+  it.each([
+    ["nothing shown", { version: 2, submittedAt: seen.submittedAt }],
+    ["a shown text that is no text", { ...seen, shownDescription: 1 }],
+  ])("a text without what the page showed asks for a reload: %s", (_case, pair) => {
+    const result = parseSubmissionDescriptionEdit({ description: "Versi baru", ...pair });
+
+    expect(result).toBeInstanceOf(SubmissionError);
+    expect((result as SubmissionError).code).toBe("submission_changed_since_seen");
+    expect((result as SubmissionError).status).toBe(409);
   });
 
   it.each([
@@ -331,12 +393,14 @@ describe("parseSubmissionDescriptionEdit", () => {
       description: "Versi baru",
       version: 2,
       submittedAt,
+      shownDescription: null,
     });
 
     expect(result).toEqual({
       description: "Versi baru",
       seenVersion: 2,
       seenSubmittedAt: new Date(submittedAt),
+      seenDescription: null,
     });
   });
 });

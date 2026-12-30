@@ -72,6 +72,7 @@ function makeDb(selectQueues: unknown[][], opts: { insertReturn?: unknown[] } = 
       "onConflictDoUpdate",
       "onConflictDoNothing",
       "set",
+      "for",
     ]) {
       c[m] = vi.fn(() => c);
     }
@@ -84,7 +85,13 @@ function makeDb(selectQueues: unknown[][], opts: { insertReturn?: unknown[] } = 
   const select = vi.fn(() => makeChain(async () => nextRows()));
   const insert = vi.fn(() => makeChain(async () => opts.insertReturn ?? []));
 
-  return { select, insert };
+  const execute = vi.fn(async () => []);
+  const db = { select, insert, execute, transaction };
+  async function transaction(body: (tx: unknown) => Promise<unknown>) {
+    return body(db);
+  }
+
+  return db;
 }
 
 const individualRegistrationRow = {
@@ -164,7 +171,8 @@ describe("createOrReplaceSubmission — submission.received enqueue", () => {
       [
         [teamRegistrationRow], // loadRegistrationWithCompetition
         [{ id: "membership_1" }], // canAccessRegistration: the uploader is an active member
-        [], // getSubmissionRow: no earlier entry
+        [], // getOwnSubmissionRow: no earlier entry
+        [], // getCurrentSubmission: the team has none
         activeMembers, // the recipients: active members only, the removed member is filtered by SQL
       ],
       { insertReturn: [submissionRow] },
@@ -197,7 +205,7 @@ describe("createOrReplaceSubmission — submission.received enqueue", () => {
       .mockRejectedValueOnce(new Error("second_failed"))
       .mockReturnValueOnce(lastSend);
     const activeMembers = [{ userId: "stud_1" }, { userId: "mate_2" }, { userId: "mate_3" }];
-    const db = makeDb([[teamRegistrationRow], [{ id: "membership_1" }], [], activeMembers], {
+    const db = makeDb([[teamRegistrationRow], [{ id: "membership_1" }], [], [], activeMembers], {
       insertReturn: [submissionRow],
     });
     mockGetDb.mockReturnValue(db);

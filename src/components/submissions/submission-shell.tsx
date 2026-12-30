@@ -183,6 +183,15 @@ export const SubmissionShell = ({
   const uploadFile = async () => {
     if (!selectedFile || uploading) return;
 
+    const draftAtStart = descriptionDraft;
+    // An untouched box names no text, so the upload keeps what a teammate saved since the load.
+    const textChange = descriptionChanged
+      ? {
+          description: trimmedDescription || null,
+          shownDescription: submission?.description ?? null,
+        }
+      : {};
+
     setUploading(true);
     uploadProgress.begin([selectedFile]);
     try {
@@ -221,7 +230,7 @@ export const SubmissionShell = ({
           fileKey,
           fileName: selectedFile.name,
           fileSizeBytes: selectedFile.size,
-          ...(trimmedDescription ? { description: trimmedDescription } : {}),
+          ...textChange,
         }),
       });
       if (!record.ok) {
@@ -230,7 +239,9 @@ export const SubmissionShell = ({
       }
 
       const body = (await record.json()) as { submission: unknown };
-      setSubmission(toClientSubmission(body.submission));
+      const saved = toClientSubmission(body.submission);
+      setSubmission(saved);
+      setDescriptionDraft((draft) => (draft === draftAtStart ? (saved?.description ?? "") : draft));
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       addToast({ type: "success", message: words.uploaded });
@@ -253,6 +264,7 @@ export const SubmissionShell = ({
           description: trimmedDescription || null,
           version: submission.version,
           submittedAt: submission.submittedAt,
+          shownDescription: submission.description,
         }),
       });
       if (!response.ok) {

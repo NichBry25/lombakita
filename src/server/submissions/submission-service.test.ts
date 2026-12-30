@@ -71,7 +71,16 @@ function createDbMock(results: unknown[][]) {
 
   const makeChain = () => {
     const chain: Record<string, unknown> = {};
-    for (const m of ["from", "innerJoin", "leftJoin", "where", "limit", "orderBy", "values"]) {
+    for (const m of [
+      "from",
+      "innerJoin",
+      "leftJoin",
+      "where",
+      "limit",
+      "orderBy",
+      "values",
+      "for",
+    ]) {
       chain[m] = vi.fn(() => chain);
     }
     chain.set = vi.fn((value: Record<string, unknown>) => {
@@ -95,6 +104,8 @@ function createDbMock(results: unknown[][]) {
     insert: vi.fn(() => makeChain()),
     update: vi.fn(() => makeChain()),
     delete: vi.fn(() => makeChain()),
+    execute: vi.fn(() => Promise.resolve([])),
+    transaction: vi.fn((body: (tx: unknown) => Promise<unknown>) => body(db)),
   };
 
   return { db: db as never, calls };
@@ -297,7 +308,12 @@ describe("createOrReplaceSubmission", () => {
   });
 
   it("creates a submission at version 1 on the happy path", async () => {
-    const { db } = createDbMock([[individualRegRow], [], [{ ...submissionRecord, version: 1 }]]);
+    const { db } = createDbMock([
+      [individualRegRow],
+      [],
+      [],
+      [{ ...submissionRecord, version: 1 }],
+    ]);
     const result = await createOrReplaceSubmission(
       "comp_1",
       "reg_1",
@@ -312,6 +328,7 @@ describe("createOrReplaceSubmission", () => {
   it("replaces inside the window with no finalized check and increments version via SQL", async () => {
     const { db, calls } = createDbMock([
       [individualRegRow],
+      [],
       [],
       [{ ...submissionRecord, version: 2 }],
     ]);
@@ -338,6 +355,7 @@ describe("createOrReplaceSubmission", () => {
     const { db, calls } = createDbMock([
       [individualRegRow],
       [],
+      [],
       [{ ...submissionRecord, version: 1 }],
     ]);
 
@@ -360,6 +378,7 @@ describe("createOrReplaceSubmission", () => {
     mockReadObjectHead.mockResolvedValue(new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
     const { db, calls } = createDbMock([
       [individualRegRow],
+      [],
       [],
       [{ ...submissionRecord, version: 1 }],
     ]);
@@ -443,6 +462,7 @@ describe("createOrReplaceSubmission", () => {
     const { db } = createDbMock([
       [individualRegRow],
       [{ ...submissionRecord, fileKey: "submissions/comp_1/reg_1/OLD" }],
+      [],
       [{ ...submissionRecord, version: 2 }],
     ]);
 
@@ -455,6 +475,7 @@ describe("createOrReplaceSubmission", () => {
     const { db } = createDbMock([
       [individualRegRow],
       [{ ...submissionRecord, fileKey: validMetadata.fileKey }],
+      [],
       [{ ...submissionRecord, version: 2 }],
     ]);
 

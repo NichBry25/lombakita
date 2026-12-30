@@ -643,22 +643,29 @@ const uploadGrantAt = (tx: Database, competitionId: string, entrant: Registered,
     at,
   );
 
-const recordUploadAt = (
+// A named text is a change, sent with the text that the row of the registration holds.
+const recordUploadAt = async (
   tx: Database,
   competitionId: string,
   entrant: Registered,
   fileKey: string,
   at: Date,
   description?: string | null,
-) =>
-  createOrReplaceSubmission(
+) => {
+  const stored = await storedSubmissionOf(tx, entrant.registrationId);
+  const textChange =
+    description === undefined
+      ? undefined
+      : { description, shownDescription: stored?.description ?? null };
+  return createOrReplaceSubmission(
     competitionId,
     entrant.registrationId,
     entrant.candidate.id,
-    { fileKey, fileName: "karya.pdf", fileSizeBytes: null, description },
+    { fileKey, fileName: "karya.pdf", fileSizeBytes: null, textChange },
     tx,
     at,
   );
+};
 
 const uploadAt = async (
   tx: Database,
@@ -695,7 +702,8 @@ const descriptionWriterOf = async (tx: Database, registrationId: string) => {
   return row;
 };
 
-// The edit a page sends for the row of a registration: the text with the stored version and date.
+// The edit a page sends for the row of a registration: the new text with the stored version, date
+// and text.
 // A registration without a row has nothing to show, and sends a first version of now.
 const editOfStoredRow = async (
   tx: Database,
@@ -706,6 +714,7 @@ const editOfStoredRow = async (
     .select({
       version: competitionSubmissions.version,
       submittedAt: competitionSubmissions.submittedAt,
+      description: competitionSubmissions.description,
     })
     .from(competitionSubmissions)
     .where(eq(competitionSubmissions.registrationId, registrationId));
@@ -713,6 +722,7 @@ const editOfStoredRow = async (
     description,
     seenVersion: row?.version ?? 1,
     seenSubmittedAt: row?.submittedAt ?? new Date(),
+    seenDescription: row?.description ?? null,
   };
 };
 
@@ -742,6 +752,7 @@ const patchDescriptionThroughRoute = async (
             description,
             version: edit.seenVersion,
             submittedAt: edit.seenSubmittedAt.toISOString(),
+            shownDescription: edit.seenDescription,
           }),
         },
       ),
@@ -1093,7 +1104,7 @@ describe.skipIf(skipWithoutDatabase)(
 );
 
 describe.skipIf(skipWithoutDatabase)("a submission carries a description", () => {
-  it("an upload writes the description it carries and an upload without one clears it", async () => {
+  it("an upload writes the description it carries and an upload without one keeps it", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFourCabang(tx, await seedHost(tx));
       const { competitionId } = fixture;
@@ -1116,7 +1127,7 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
       }).toEqual({
         first: { description: "Tautan video: https://example.test/v", version: 1 },
         second: { description: "Karya final", version: 2 },
-        third: { description: null, version: 3 },
+        third: { description: "Karya final", version: 3 },
       });
     });
   });
@@ -1340,7 +1351,7 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
     });
   });
 
-  it("an upload records its uploader as the description's writer, and an upload without one clears both", async () => {
+  it("an upload records its uploader as the description's writer, and an upload without one keeps both", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFourCabang(tx, await seedHost(tx));
       const { competitionId } = fixture;
@@ -1360,8 +1371,8 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
           submittedById: entrant.candidate.id,
         },
         withoutDescription: {
-          description: null,
-          descriptionById: null,
+          description: "Karya final",
+          descriptionById: entrant.candidate.id,
           submittedById: entrant.candidate.id,
         },
       });
@@ -1538,6 +1549,7 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
               description: "Lain",
               version: seenByPage.seenVersion,
               submittedAt: seenByPage.seenSubmittedAt.toISOString(),
+              shownDescription: seenByPage.seenDescription,
             }),
           },
         ),

@@ -14,7 +14,6 @@ import { competitionRegistrations, competitionSubmissions } from "@/server/db/sc
 const ownSubmission = alias(competitionSubmissions, "own_submission");
 const teamRow = alias(competitionRegistrations, "team_row");
 const teamSubmission = alias(competitionSubmissions, "team_submission");
-const currentSubmission = alias(competitionSubmissions, "current_submission");
 
 const registrationReadsTeamRow = sql`(
   ${teamRow.teamId} = ${competitionRegistrations.teamId}
@@ -54,13 +53,6 @@ export const currentSubmissionIdSql = () => sql<string | null>`(case
   )
 end)`;
 
-export const currentSubmissionIdOfRegistrationSql = (registrationId: string) =>
-  sql<string | null>`(
-    select ${currentSubmissionIdSql()}
-    from ${competitionRegistrations}
-    where ${competitionRegistrations.id} = ${registrationId}
-  )`;
-
 // Reads rows of a team only. A person has at most the row that the upsert itself locks.
 export const highestReadVersionOfRegistrationSql = (registrationId: string) => sql<number>`(
   select coalesce(max(${teamSubmission.version}), 0)
@@ -70,15 +62,3 @@ export const highestReadVersionOfRegistrationSql = (registrationId: string) => s
     on ${teamSubmission.registrationId} = ${teamRow.id}
   where ${competitionRegistrations.id} = ${registrationId}
 )`;
-
-// The writer of the current text when the upload carries the same text, else the uploader.
-export const writerOfUploadedTextSql = (
-  registrationId: string,
-  description: string,
-  uploaderId: string,
-) => sql<string>`coalesce((
-  select coalesce(${currentSubmission.descriptionById}, ${currentSubmission.submittedById})
-  from ${competitionSubmissions} as ${currentSubmission}
-  where ${currentSubmission.id} = ${currentSubmissionIdOfRegistrationSql(registrationId)}
-    and ${currentSubmission.description} = ${description}::text
-), ${uploaderId})`;

@@ -10,7 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, eq, sql } from "drizzle-orm";
+import { TransactionRollbackError, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
@@ -86,6 +86,7 @@ import {
 import { buildSubmissionRegistrationPrefix } from "@/server/submissions/submission-constants";
 import {
   parseSubmissionDescriptionEdit,
+  parseSubmissionFileMetadata,
   SubmissionError,
   toCandidateSubmission,
 } from "@/server/submissions/submission-core";
@@ -243,20 +244,22 @@ const registerPerson = async (tx: Tx, world: World, person: SeededPerson): Promi
 
 // ── The services ─────────────────────────────────────────────────────────────────────────────
 
+// The body of an upload, read as the route reads it. Without a text it names none.
 const upload = async (
   tx: Tx,
   world: World,
   entrant: Entrant,
   fileName: string,
-  description: string | null = null,
+  text?: { description: string | null; shownDescription: string | null },
 ) => {
   const prefix = buildSubmissionRegistrationPrefix(world.competitionId, entrant.registrationId);
-  const metadata = {
+  const metadata = parseSubmissionFileMetadata({
     fileKey: `${prefix}${randomUUID()}`,
     fileName,
     fileSizeBytes: 100,
-    description,
-  };
+    ...text,
+  });
+  if (metadata instanceof SubmissionError) throw metadata;
   const record = await createOrReplaceSubmission(
     world.competitionId,
     entrant.registrationId,
@@ -355,10 +358,16 @@ const storedRowOf = async (tx: Tx, entrant: Entrant) => {
   return row;
 };
 
-// The edit a page sends: its new text with the version and the date of the submission it shows.
+// The edit a page sends: its new text with the version, the date and the text of the submission
+// it shows.
 const editFrom = (shown: Parameters<typeof toCandidateSubmission>[0], description: string) => {
-  const { version, submittedAt } = toCandidateSubmission(shown);
-  const edit = parseSubmissionDescriptionEdit({ description, version, submittedAt });
+  const { version, submittedAt, description: shownDescription } = toCandidateSubmission(shown);
+  const edit = parseSubmissionDescriptionEdit({
+    description,
+    version,
+    submittedAt,
+    shownDescription,
+  });
   if (edit instanceof SubmissionError) throw edit;
   return edit;
 };
@@ -403,6 +412,23 @@ const filesForCandidate = async (tx: Tx, world: World, entrant: Entrant) => {
     linkedUrl: link.url,
     page: view?.submission?.fileName,
   };
+};
+
+// Every column of the stored rows of a team.
+const storedRowsOfTeam = async (tx: Tx, team: Team) => {
+  const registrationIds = [team.captain, team.first, team.second].map(
+    (entrant) => entrant.registrationId,
+  );
+  return tx
+    .select()
+    .from(competitionSubmissions)
+    .where(inArray(competitionSubmissions.registrationId, registrationIds))
+    .orderBy(competitionSubmissions.id);
+};
+
+const descriptionAndWriterOf = async (tx: Tx, entrant: Entrant) => {
+  const { description, descriptionById } = await storedRowOf(tx, entrant);
+  return { description, descriptionById };
 };
 
 const fileNameForCandidate = async (
@@ -590,8 +616,14 @@ describe.skipIf(skipWithoutDatabase)("a file that is sent for an entry", () => {
         const addressed = sendsFromOwnRow
           ? teammate
           : { person: teammate.person, registrationId: writer.registrationId };
-        await upload(tx, world, writer, "satu.pdf", "Tautan karya");
-        await upload(tx, world, addressed, "dua.pdf", "Tautan karya");
+        await upload(tx, world, writer, "satu.pdf", {
+          description: "Tautan karya",
+          shownDescription: null,
+        });
+        await upload(tx, world, addressed, "dua.pdf", {
+          description: "Tautan karya",
+          shownDescription: "Tautan karya",
+        });
 
         await deleteAccount(asDb(tx), MARKER, writer.person);
 
@@ -607,13 +639,127 @@ describe.skipIf(skipWithoutDatabase)("a file that is sent for an entry", () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx);
       const team = await registerTeamOfThree(tx, world);
-      await upload(tx, world, team.first, "satu.pdf", "Tautan lama");
-      await upload(tx, world, team.second, "dua.pdf", "Tautan baru");
+      await upload(tx, world, team.first, "satu.pdf", {
+        description: "Tautan lama",
+        shownDescription: null,
+      });
+      await upload(tx, world, team.second, "dua.pdf", {
+        description: "Tautan baru",
+        shownDescription: "Tautan lama",
+      });
 
       await deleteAccount(asDb(tx), MARKER, team.first.person);
 
       const stored = await storedRowOf(tx, team.second);
       expect(stored.description).toBe("Tautan baru");
+    });
+  });
+
+  it("an upload that leaves the text alone keeps the newest text and its writer", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      const shown = await upload(tx, world, team.second, "satu.pdf", {
+        description: "Tautan lama",
+        shownDescription: null,
+      });
+      await editDescription(tx, world, team.first, editFrom(shown, "Tautan baru"));
+      await dateByHand(tx, shown.id, { submittedAt: yesterday() });
+
+      await upload(tx, world, team.captain, "dua.pdf");
+
+      const read = await getSubmission(
+        world.competitionId,
+        team.captain.registrationId,
+        team.captain.person.id,
+        asDb(tx),
+      );
+      expect({ fileName: read?.fileName, description: read?.description }).toEqual({
+        fileName: "dua.pdf",
+        description: "Tautan baru",
+      });
+      expect(await descriptionAndWriterOf(tx, team.captain)).toEqual({
+        description: "Tautan baru",
+        descriptionById: team.first.person.id,
+      });
+
+      await deleteAccount(asDb(tx), MARKER, team.first.person);
+
+      expect(await descriptionAndWriterOf(tx, team.captain)).toEqual({
+        description: null,
+        descriptionById: null,
+      });
+    });
+  });
+
+  it("an upload with a changed text is refused when a teammate changed it in between", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      const shown = await upload(tx, world, team.first, "satu.pdf", {
+        description: "Tautan lama",
+        shownDescription: null,
+      });
+      await editDescription(tx, world, team.second, editFrom(shown, "Tautan rekan"));
+      const before = await storedRowsOfTeam(tx, team);
+
+      const outcome = await upload(tx, world, team.captain, "dua.pdf", {
+        description: "Tautan kapten",
+        shownDescription: "Tautan lama",
+      }).then(
+        () => "accepted",
+        (error: unknown) => (error as SubmissionError).code,
+      );
+
+      expect({ outcome, rows: await storedRowsOfTeam(tx, team) }).toEqual({
+        outcome: "submission_changed_since_seen",
+        rows: before,
+      });
+    });
+  });
+
+  it("an upload can change the text and clear it", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      const older = await upload(tx, world, team.first, "satu.pdf", {
+        description: "Tautan lama",
+        shownDescription: null,
+      });
+      await dateByHand(tx, older.id, { submittedAt: yesterday() });
+
+      await upload(tx, world, team.captain, "dua.pdf", {
+        description: "Tautan baru",
+        shownDescription: "Tautan lama",
+      });
+      const changed = await descriptionAndWriterOf(tx, team.captain);
+      await upload(tx, world, team.captain, "tiga.pdf", {
+        description: null,
+        shownDescription: "Tautan baru",
+      });
+      const cleared = await descriptionAndWriterOf(tx, team.captain);
+
+      expect({ changed, cleared }).toEqual({
+        changed: { description: "Tautan baru", descriptionById: team.captain.person.id },
+        cleared: { description: null, descriptionById: null },
+      });
+    });
+  });
+
+  it("an erased text does not come back with a teammate's upload", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      await upload(tx, world, team.first, "satu.pdf", {
+        description: "Tautan terhapus",
+        shownDescription: null,
+      });
+      await deleteAccount(asDb(tx), MARKER, team.first.person);
+
+      await upload(tx, world, team.second, "dua.pdf");
+
+      const rows = await storedRowsOfTeam(tx, team);
+      expect(rows.map((row) => row.description)).toEqual([null, null]);
     });
   });
 });
@@ -623,7 +769,10 @@ describe.skipIf(skipWithoutDatabase)("an edit of the description of an entry", (
     await inRollback(async (tx) => {
       const world = await seedWorld(tx);
       const team = await registerTeamOfThree(tx, world);
-      const sent = await upload(tx, world, team.first, "anggota.pdf", "Tautan lama");
+      const sent = await upload(tx, world, team.first, "anggota.pdf", {
+        description: "Tautan lama",
+        shownDescription: null,
+      });
 
       await editDescription(tx, world, team.captain, editFrom(sent, "Tautan baru"));
 
@@ -644,14 +793,17 @@ describe.skipIf(skipWithoutDatabase)("an edit of the description of an entry", (
     await inRollback(async (tx) => {
       const world = await seedWorld(tx);
       const team = await registerTeamOfThree(tx, world);
-      const shown = await upload(tx, world, team.first, "satu.pdf", "Tautan satu");
-      await upload(tx, world, team.first, "dua.pdf", "Tautan dua");
+      const shown = await upload(tx, world, team.first, "satu.pdf", {
+        description: "Tautan satu",
+        shownDescription: null,
+      });
+      await upload(tx, world, team.first, "dua.pdf");
 
       await expect(
         editDescription(tx, world, team.captain, editFrom(shown, "Tautan kapten")),
       ).rejects.toMatchObject({ code: "submission_changed_since_seen" });
 
-      expect((await storedRowOf(tx, team.first)).description).toBe("Tautan dua");
+      expect((await storedRowOf(tx, team.first)).description).toBe("Tautan satu");
     });
   });
 
@@ -675,15 +827,63 @@ describe.skipIf(skipWithoutDatabase)("an edit of the description of an entry", (
           .returning();
         return row!;
       };
-      const shown = await plant(team.captain, "Tautan kapten", yesterday());
-      await plant(team.first, "Tautan anggota", new Date());
+      const shown = await plant(team.captain, "Tautan bersama", yesterday());
+      await plant(team.first, "Tautan bersama", new Date());
 
       await expect(
         editDescription(tx, world, team.captain, editFrom(shown, "Tautan baru")),
       ).rejects.toMatchObject({ code: "submission_changed_since_seen" });
 
-      expect((await storedRowOf(tx, team.captain)).description).toBe("Tautan kapten");
-      expect((await storedRowOf(tx, team.first)).description).toBe("Tautan anggota");
+      expect((await storedRowOf(tx, team.captain)).description).toBe("Tautan bersama");
+      expect((await storedRowOf(tx, team.first)).description).toBe("Tautan bersama");
+    });
+  });
+
+  it("the second of two edits from one shown state is refused", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      const shown = await upload(tx, world, team.first, "satu.pdf", {
+        description: "Tautan lama",
+        shownDescription: null,
+      });
+      await editDescription(tx, world, team.captain, editFrom(shown, "Tautan pertama"));
+
+      await expect(
+        editDescription(tx, world, team.second, editFrom(shown, "Tautan kedua")),
+      ).rejects.toMatchObject({ code: "submission_changed_since_seen" });
+
+      expect(await descriptionAndWriterOf(tx, team.first)).toEqual({
+        description: "Tautan pertama",
+        descriptionById: team.captain.person.id,
+      });
+    });
+  });
+
+  it("an edit that changes nothing writes nothing", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      const sent = await upload(tx, world, team.first, "satu.pdf", {
+        description: "Tautan karya",
+        shownDescription: null,
+      });
+      await dateByHand(tx, sent.id, { submittedAt: sent.submittedAt, updatedAt: yesterday() });
+      const before = await storedRowOf(tx, team.first);
+
+      const answered = await editDescription(
+        tx,
+        world,
+        team.captain,
+        editFrom(sent, "Tautan karya"),
+      );
+
+      const after = await storedRowOf(tx, team.first);
+      expect(answered.id).toBe(before.id);
+      expect({ updatedAt: after.updatedAt, descriptionById: after.descriptionById }).toEqual({
+        updatedAt: before.updatedAt,
+        descriptionById: team.first.person.id,
+      });
     });
   });
 });

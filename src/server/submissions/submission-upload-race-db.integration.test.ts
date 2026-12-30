@@ -1,16 +1,16 @@
 // @vitest-environment node
 //
-// TWO UPLOADS AT ONCE ON ONE REGISTRATION, AGAINST A REAL POSTGRES.
+// WRITES THAT MEET ON ONE ENTRY, AGAINST A REAL POSTGRES.
 //
 // One connection cannot wait on itself, so this file COMMITS, on four connections: a control that
-// seeds and reads, a holder that keeps the stored row locked, and one connection for each upload.
-// Both uploads are confirmed waiting by polling `pg_blocking_pids`, never by a timer, before the
-// holder lets go. Storage and the queue are replaced. Everything it writes carries MARKER and is
+// seeds and reads, a holder whose open transaction the others run into, and one connection for each
+// writer. Every writer is confirmed waiting by polling `pg_blocking_pids`, never by a timer, before
+// the holder lets go. Storage and the queue are replaced. Everything it writes carries MARKER and is
 // deleted again, and what survived is asserted.
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { Database } from "@/server/db/client";
@@ -46,8 +46,18 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
 }));
 
 import * as schema from "@/server/db/schema";
+import { acquireEntrySubmissionLock } from "@/server/submissions/entry-submission-lock";
 import { buildSubmissionRegistrationPrefix } from "@/server/submissions/submission-constants";
-import { createOrReplaceSubmission } from "@/server/submissions/submission-service";
+import {
+  parseSubmissionDescriptionEdit,
+  parseSubmissionFileMetadata,
+  SubmissionError,
+  toCandidateSubmission,
+} from "@/server/submissions/submission-core";
+import {
+  createOrReplaceSubmission,
+  updateSubmissionDescription,
+} from "@/server/submissions/submission-service";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import { seedPerson, seedTeam, type SeededTeamCompetition } from "@/server/testing/team-seed";
@@ -80,30 +90,47 @@ const backendPidOf = async (connection: Connection): Promise<number> => {
 
 type Seeded = {
   competitionId: string;
+  teamId: string;
   registrationId: string;
+  memberRegistrationId: string;
   captainId: string;
   memberId: string;
   uploadAt: Date;
 };
 
+// The body of an upload, read as the route reads it. It goes to the captain's registration unless
+// another is named, and without a text it names none.
 const sendFile = (
   db: Database,
   seeded: Seeded,
   userId: string,
+  options: {
+    registrationId?: string;
+    text?: { description: string | null; shownDescription: string | null };
+  } = {},
 ): ReturnType<typeof createOrReplaceSubmission> => {
-  const prefix = buildSubmissionRegistrationPrefix(seeded.competitionId, seeded.registrationId);
+  const registrationId = options.registrationId ?? seeded.registrationId;
+  const prefix = buildSubmissionRegistrationPrefix(seeded.competitionId, registrationId);
+  const metadata = parseSubmissionFileMetadata({
+    fileKey: `${prefix}${randomUUID()}`,
+    fileName: "karya.pdf",
+    fileSizeBytes: 100,
+    ...options.text,
+  });
+  if (metadata instanceof SubmissionError) throw metadata;
   return createOrReplaceSubmission(
     seeded.competitionId,
-    seeded.registrationId,
+    registrationId,
     userId,
-    { fileKey: `${prefix}${randomUUID()}`, fileName: "karya.pdf", fileSizeBytes: 100 },
+    metadata,
     db,
     seeded.uploadAt,
   );
 };
 
-// A registered team of two whose captain's row holds version 1.
-const seedEntryWithOneFile = async (db: Database): Promise<Seeded> => {
+// A registered team of two whose captain's row holds version 1, with a text that the captain wrote
+// when one is named.
+const seedEntryWithOneFile = async (db: Database, description?: string): Promise<Seeded> => {
   const id = randomUUID().slice(0, 8);
   const organiser = await seedPerson(db, MARKER);
   const captain = await seedPerson(db, MARKER);
@@ -161,17 +188,21 @@ const seedEntryWithOneFile = async (db: Database): Promise<Seeded> => {
   const teamId = await seedTeam(db, world, captain, [member]);
   const registered = await submitTeamRegistration(captain.id, competition!.id, teamId, db);
   const captainRow = registered.registrations.find((row) => row.studentId === captain.id);
-  if (!captainRow) throw new Error("no registration row for the captain");
+  const memberRow = registered.registrations.find((row) => row.studentId === member.id);
+  if (!captainRow || !memberRow) throw new Error("no registration row for a person of the team");
 
   const seeded: Seeded = {
     competitionId: competition!.id,
+    teamId,
     registrationId: captainRow.id,
+    memberRegistrationId: memberRow.id,
     captainId: captain.id,
     memberId: member.id,
     // Inside the submission window, which opens with the event.
     uploadAt: new Date(eventStartAt.getTime() + DAY_MS),
   };
-  await sendFile(db, seeded, captain.id);
+  const text = description === undefined ? undefined : { description, shownDescription: null };
+  await sendFile(db, seeded, captain.id, { text });
   return seeded;
 };
 
@@ -211,43 +242,102 @@ const purgeOnSignal = () => {
   void purgeMarkedRows().catch(() => undefined);
 };
 
-// Ends once each upload waits for a lock that the holder or the other upload holds.
-const awaitBothUploadsWaiting = async (holderPid: number, uploadPids: number[]) => {
+// Ends once each writer is blocked by somebody.
+const awaitEachWriterBlocked = async (writerPids: number[]) => {
   const deadline = Date.now() + WAIT_TIMEOUT_MS;
 
   while (Date.now() < deadline) {
-    const waiting = await Promise.all(
-      uploadPids.map(async (pid) => {
+    const blocked = await Promise.all(
+      writerPids.map(async (pid) => {
         const blockers = await control.sql<{ pid: number }[]>`
           select unnest(pg_blocking_pids(${pid})) as pid`;
-        return blockers.some((row) => [holderPid, ...uploadPids].includes(Number(row.pid)));
+        return blockers.length > 0;
       }),
     );
-    if (waiting.every(Boolean)) return;
+    if (blocked.every(Boolean)) return;
     await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS));
   }
 
-  throw new Error("the two uploads never both waited for the locked row");
+  throw new Error("a writer never waited for the holder");
 };
 
-type HeldRow = { locked: Promise<void>; release: () => void; done: Promise<unknown> };
+type HeldTransaction = { locked: Promise<void>; release: () => void; done: Promise<unknown> };
 
-const holdSubmissionRow = (registrationId: string): HeldRow => {
+type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+// Runs the statements in a transaction of the holder, which stays open until it is released.
+const holdTransaction = (statements: (tx: Tx) => Promise<void>): HeldTransaction => {
   let markLocked!: () => void;
   const locked = new Promise<void>((resolve) => (markLocked = resolve));
   let release!: () => void;
   const released = new Promise<void>((resolve) => (release = resolve));
   const done = holder.db.transaction(async (tx) => {
-    await tx
-      .select({ id: schema.competitionSubmissions.id })
-      .from(schema.competitionSubmissions)
-      .where(eq(schema.competitionSubmissions.registrationId, registrationId))
-      .for("update");
+    await statements(tx);
     markLocked();
     await released;
   });
 
   return { locked, release, done };
+};
+
+const holdSubmissionRow = (registrationId: string): HeldTransaction =>
+  holdTransaction(async (tx) => {
+    await tx
+      .select({ id: schema.competitionSubmissions.id })
+      .from(schema.competitionSubmissions)
+      .where(eq(schema.competitionSubmissions.registrationId, registrationId))
+      .for("update");
+  });
+
+// Starts the writers against the open holder, lets the holder go once each of them waits, and
+// gives back how each one ended.
+const runAgainstHolder = async <Result>(
+  held: HeldTransaction,
+  writers: { connection: Connection; write: () => Promise<Result> }[],
+): Promise<PromiseSettledResult<Result>[]> => {
+  // Read before any writer waits: a waiting writer holds its only connection.
+  const writerPids = await Promise.all(writers.map(({ connection }) => backendPidOf(connection)));
+  await held.locked;
+  const settled = Promise.allSettled(writers.map(({ write }) => write()));
+  try {
+    await awaitEachWriterBlocked(writerPids);
+  } finally {
+    held.release();
+    await held.done;
+    await settled;
+  }
+  return settled;
+};
+
+const storedTextsOf = async (seeded: Seeded): Promise<Array<string | null>> => {
+  const rows = await control.db
+    .select({ description: schema.competitionSubmissions.description })
+    .from(schema.competitionSubmissions)
+    .where(
+      inArray(schema.competitionSubmissions.registrationId, [
+        seeded.registrationId,
+        seeded.memberRegistrationId,
+      ]),
+    );
+  return rows.map((row) => row.description);
+};
+
+// Runs one test on committed rows and asserts that none of them survived it.
+const withPurgedRows = async (body: () => Promise<void>): Promise<void> => {
+  await purgeMarkedRows();
+
+  try {
+    await body();
+  } finally {
+    await purgeMarkedRows();
+  }
+
+  expect(await countMarkedSurvivors()).toEqual({
+    competitions: 0,
+    institutions: 0,
+    users: 0,
+    submissions: 0,
+  });
 };
 
 beforeAll(async () => {
@@ -273,37 +363,26 @@ afterAll(async () => {
   );
 });
 
-describe.skipIf(skipWithoutDatabase)("uploads that meet on one stored row", () => {
+describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
   it(
     "two uploads at once on one registration get two versions and two notices",
     async () => {
-      await purgeMarkedRows();
-
-      try {
+      await withPurgedRows(async () => {
         const seeded = await seedEntryWithOneFile(control.db);
         await Promise.all(afterAnswer.splice(0));
         spies.enqueueSubmissionReceived.mockClear();
 
-        // Read before any writer waits: a waiting writer holds its only connection.
-        const holderPid = await backendPidOf(holder);
-        const uploadPids = [await backendPidOf(firstUploader), await backendPidOf(secondUploader)];
+        const outcomes = await runAgainstHolder(holdSubmissionRow(seeded.registrationId), [
+          {
+            connection: firstUploader,
+            write: () => sendFile(firstUploader.db, seeded, seeded.captainId),
+          },
+          {
+            connection: secondUploader,
+            write: () => sendFile(secondUploader.db, seeded, seeded.memberId),
+          },
+        ]);
 
-        const held = holdSubmissionRow(seeded.registrationId);
-        await held.locked;
-        const uploads = [
-          sendFile(firstUploader.db, seeded, seeded.captainId),
-          sendFile(secondUploader.db, seeded, seeded.memberId),
-        ];
-        const settled = Promise.allSettled(uploads);
-        try {
-          await awaitBothUploadsWaiting(holderPid, uploadPids);
-        } finally {
-          held.release();
-          await held.done;
-          await settled;
-        }
-
-        const records = await Promise.all(uploads);
         await Promise.all(afterAnswer.splice(0));
         const [stored] = await control.db
           .select({ version: schema.competitionSubmissions.version })
@@ -312,19 +391,140 @@ describe.skipIf(skipWithoutDatabase)("uploads that meet on one stored row", () =
         const noticeVersions = spies.enqueueSubmissionReceived.mock.calls.map(
           ([payload]) => payload.version,
         );
+        const versions = outcomes.map((outcome) =>
+          outcome.status === "fulfilled" ? outcome.value.version : outcome.reason,
+        );
 
-        expect(records.map((record) => record.version).sort()).toEqual([2, 3]);
+        expect(versions.sort()).toEqual([2, 3]);
         expect(stored!.version).toBe(3);
         expect([...new Set(noticeVersions)].sort()).toEqual([2, 3]);
-      } finally {
-        await purgeMarkedRows();
-      }
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
 
-      expect(await countMarkedSurvivors()).toEqual({
-        competitions: 0,
-        institutions: 0,
-        users: 0,
-        submissions: 0,
+  it(
+    "an upload that meets an edit stores the edited text",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db, "Tautan lama");
+        const edit = holdTransaction(async (tx) => {
+          await acquireEntrySubmissionLock(tx, {
+            id: seeded.registrationId,
+            teamId: seeded.teamId,
+          });
+          await tx
+            .update(schema.competitionSubmissions)
+            .set({ description: "Tautan baru" })
+            .where(eq(schema.competitionSubmissions.registrationId, seeded.registrationId));
+        });
+
+        const [outcome] = await runAgainstHolder(edit, [
+          {
+            connection: firstUploader,
+            write: () => sendFile(firstUploader.db, seeded, seeded.captainId),
+          },
+        ]);
+
+        await Promise.all(afterAnswer.splice(0));
+        expect(outcome!.status).toBe("fulfilled");
+        expect(await storedTextsOf(seeded)).toEqual(["Tautan baru"]);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "an upload that meets the deletion of the writer does not store the text",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db, "Tautan terhapus");
+        // The statements of the account deletion that an upload can run into.
+        const deletion = holdTransaction(async (tx) => {
+          await tx
+            .select({ id: schema.users.id })
+            .from(schema.users)
+            .where(eq(schema.users.id, seeded.captainId))
+            .for("update");
+          await tx
+            .update(schema.users)
+            .set({ status: "deactivated" })
+            .where(eq(schema.users.id, seeded.captainId));
+          await tx
+            .update(schema.competitionSubmissions)
+            .set({ description: null, descriptionById: null })
+            .where(eq(schema.competitionSubmissions.descriptionById, seeded.captainId));
+        });
+
+        const [outcome] = await runAgainstHolder(deletion, [
+          {
+            connection: firstUploader,
+            write: () =>
+              sendFile(firstUploader.db, seeded, seeded.memberId, {
+                registrationId: seeded.memberRegistrationId,
+              }),
+          },
+        ]);
+
+        await Promise.all(afterAnswer.splice(0));
+        expect(outcome!.status).toBe("fulfilled");
+        expect(await storedTextsOf(seeded)).toEqual([null, null]);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "an edit that waits for another edit from the same shown state is refused",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db, "Tautan lama");
+        await Promise.all(afterAnswer.splice(0));
+        const [row] = await control.db
+          .select()
+          .from(schema.competitionSubmissions)
+          .where(eq(schema.competitionSubmissions.registrationId, seeded.registrationId));
+        const { version, submittedAt, description } = toCandidateSubmission(row!);
+        const editOnto = (db: Database, userId: string, text: string) => {
+          const edit = parseSubmissionDescriptionEdit({
+            description: text,
+            version,
+            submittedAt,
+            shownDescription: description,
+          });
+          if (edit instanceof SubmissionError) throw edit;
+          return updateSubmissionDescription(
+            seeded.competitionId,
+            seeded.registrationId,
+            userId,
+            edit,
+            db,
+            seeded.uploadAt,
+          );
+        };
+
+        const outcomes = await runAgainstHolder(holdSubmissionRow(seeded.registrationId), [
+          {
+            connection: firstUploader,
+            write: () => editOnto(firstUploader.db, seeded.captainId, "Tautan kapten"),
+          },
+          {
+            connection: secondUploader,
+            write: () => editOnto(secondUploader.db, seeded.memberId, "Tautan anggota"),
+          },
+        ]);
+
+        const saved = outcomes.flatMap((outcome) =>
+          outcome.status === "fulfilled" ? [outcome.value.description] : [],
+        );
+        const refused = outcomes.flatMap((outcome) =>
+          outcome.status === "rejected" ? [(outcome.reason as SubmissionError).code] : [],
+        );
+        expect({ saved: saved.length, refused }).toEqual({
+          saved: 1,
+          refused: ["submission_changed_since_seen"],
+        });
+        expect(await storedTextsOf(seeded)).toEqual(saved);
       });
     },
     TEST_TIMEOUT_MS,
