@@ -8,6 +8,8 @@ export type MemberRecord = {
   email: string;
   role: InstitutionMembershipRole;
   joinedAt: Date;
+  // The apps of this person that can read this institution's competitions. Sent to an owner only.
+  connectedApps?: string[];
 };
 
 type MemberErrorCode =

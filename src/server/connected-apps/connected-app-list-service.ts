@@ -2,13 +2,16 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/connected-apps/connected-app-list-service");
 
-import { and, desc, eq, exists, isNull } from "drizzle-orm";
+import { and, arrayContains, desc, eq, exists, inArray, isNull, ne } from "drizzle-orm";
 import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { lockAccount } from "@/server/connected-apps/connected-app-grant-service";
-import { checkConnectedAppGrantLive } from "@/server/connected-apps/connected-app-live-check";
-import { getDb } from "@/server/db/client";
-import { connectedAppGrants, connectedAppTokens } from "@/server/db/schema";
+import {
+  checkConnectedAppGrantLive,
+  judgeConnectedAppGrant,
+} from "@/server/connected-apps/connected-app-live-check";
+import { type Database, getDb } from "@/server/db/client";
+import { connectedAppGrants, connectedAppTokens, users } from "@/server/db/schema";
 
 export type ConnectedApp = {
   key: string;
@@ -20,23 +23,25 @@ export type ConnectedApp = {
 };
 
 // A grant whose code was never exchanged holds no token, and the app has no access through it.
-const readGrantsWithToken = (userId: string) => {
-  const tokenOfGrant = getDb()
+const grantHoldsToken = (db: Database) => {
+  const tokenOfGrant = db
     .select({ id: connectedAppTokens.id })
     .from(connectedAppTokens)
     .where(eq(connectedAppTokens.grantId, connectedAppGrants.id));
+  return exists(tokenOfGrant);
+};
 
-  return getDb()
+const readGrantsWithToken = (userId: string) =>
+  getDb()
     .select()
     .from(connectedAppGrants)
     .where(
       and(
         eq(connectedAppGrants.userId, userId),
         isNull(connectedAppGrants.endedAt),
-        exists(tokenOfGrant),
+        grantHoldsToken(getDb()),
       ),
     );
-};
 
 type Grant = Awaited<ReturnType<typeof readGrantsWithToken>>[number];
 
@@ -70,6 +75,48 @@ export const listConnectedApps = async (userId: string): Promise<ConnectedApp[]>
     const { key, name, host } = client;
     return [{ key, name, host, ...summarizeGrants(ofClient) }];
   });
+};
+
+/**
+ * The names of the apps that can read competitions for each of these people now. A person without
+ * one is not in the map.
+ */
+export const listAppsReadingCompetitions = async (
+  userIds: string[],
+  db: Database,
+): Promise<Map<string, string[]>> => {
+  if (userIds.length === 0) return new Map();
+
+  const account = {
+    role: users.role,
+    suspendedAt: users.suspendedAt,
+    sessionsInvalidBefore: users.sessionsInvalidBefore,
+  };
+  const rows = await db
+    .select({ grant: connectedAppGrants, account })
+    .from(connectedAppGrants)
+    .innerJoin(users, eq(users.id, connectedAppGrants.userId))
+    .where(
+      and(
+        inArray(connectedAppGrants.userId, userIds),
+        arrayContains(connectedAppGrants.scopes, ["competitions_view"]),
+        ne(users.status, "deactivated"),
+        grantHoldsToken(db),
+      ),
+    );
+  const liveGrants = rows
+    .filter((row) => judgeConnectedAppGrant(row.grant, row.account) === "live")
+    .map((row) => row.grant);
+
+  const appNamesOf = (userId: string): string[] => {
+    const ofUser = liveGrants.filter((grant) => grant.userId === userId);
+    const clients = CONNECTED_APP_CLIENTS.filter((client) =>
+      ofUser.some((grant) => grant.clientId === client.clientId),
+    );
+    return clients.map((client) => client.name);
+  };
+  const entries = userIds.map((userId) => [userId, appNamesOf(userId)] as const);
+  return new Map(entries.filter(([, appNames]) => appNames.length > 0));
 };
 
 // How long the pages say that we ended a connection.

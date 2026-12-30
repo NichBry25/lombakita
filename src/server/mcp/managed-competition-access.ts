@@ -15,7 +15,7 @@ import { institutions } from "@/server/db/schema";
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 
 export const userIdOf = (person: ToolPerson | null | undefined): string => {
-  if (!person) throw new Error("A tool of an organizer was run with nobody signed in");
+  if (!person) throw new Error("A tool that needs a person was run with nobody signed in");
   return person.userId;
 };
 

@@ -90,6 +90,9 @@ export function ConnectedAppsList({ apps, expectedUserId }: ConnectedAppsListPro
                   <li key={scope}>{words.permissions[scope]}</li>
                 ))}
               </ul>
+              {app.scopes.includes("competitions_view") ? (
+                <p className="connected-app-fact">{words.consent.ownersSeeConnection}</p>
+              ) : null}
             </div>
             <Button
               type="button"

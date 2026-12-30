@@ -14,6 +14,7 @@ import {
   MEMBER_OWNER_PROTECTED_MESSAGE,
 } from "@/lib/errors/error-copy";
 import { MEMBER_ROLES } from "@/server/competitions/competition-access";
+import { listAppsReadingCompetitions } from "@/server/connected-apps/connected-app-list-service";
 import { isHostTrustRemoved } from "@/server/host-trust/publish-trust";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { MemberError, type MemberRecord } from "@/server/institution-members/member-core";
@@ -192,6 +193,20 @@ export const isInstitutionOwnerBySlug = async (
 ): Promise<boolean> =>
   hasActiveMembershipBySlug(actorUserId, institutionSlug, ["institution_owner"], db);
 
+// Only a person who is owner or staff here gets the names. The connection of a plain member reads
+// another institution, and naming it would tell this owner so.
+const addConnectedApps = async (members: MemberRecord[], db: Database): Promise<MemberRecord[]> => {
+  const managingUserIds = members
+    .filter((member) => MEMBER_ROLES.includes(member.role))
+    .map((member) => member.userId);
+  const appsByUserId = await listAppsReadingCompetitions(managingUserIds, db);
+
+  return members.map((member) => {
+    const connectedApps = appsByUserId.get(member.userId);
+    return connectedApps ? { ...member, connectedApps } : member;
+  });
+};
+
 export const listActiveMembers = async (
   actorUserId: string,
   institutionSlug: string,
@@ -199,7 +214,7 @@ export const listActiveMembers = async (
 ): Promise<MemberRecord[]> => {
   const { institutionId } = await requireAdminInstitutionBySlug(actorUserId, institutionSlug, db);
 
-  return db
+  const members: MemberRecord[] = await db
     .select({
       membershipId: institutionMemberships.id,
       userId: institutionMemberships.userId,
@@ -217,6 +232,11 @@ export const listActiveMembers = async (
       ),
     )
     .orderBy(institutionMemberships.joinedAt);
+
+  // The caller's role is taken from the same read as the members.
+  const caller = members.find((member) => member.userId === actorUserId);
+  if (caller?.role !== "institution_owner") return members;
+  return addConnectedApps(members, db);
 };
 
 type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
