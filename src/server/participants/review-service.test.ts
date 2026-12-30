@@ -300,7 +300,7 @@ describe("getRegistrationReview", () => {
         ],
       ],
     });
-    const result = await getRegistrationReview("inst_1", "comp_1", "reg_1", db);
+    const result = await getRegistrationReview("inst_1", "actor_1", "comp_1", "reg_1", db);
     expect(result).toEqual({
       internalReviewStatus: "under_review",
       internalNotes: "abc",
@@ -326,7 +326,7 @@ describe("getRegistrationReview", () => {
         [{ count: 4 }],
       ],
     });
-    const result = await getRegistrationReview("inst_1", "comp_1", "reg_2", db);
+    const result = await getRegistrationReview("inst_1", "actor_1", "comp_1", "reg_2", db);
     expect(result).toEqual({
       internalReviewStatus: "pending_review",
       internalNotes: null,
@@ -338,11 +338,11 @@ describe("getRegistrationReview", () => {
 
   it("returns null when the competition is not owned by the institution", async () => {
     const db = createDbMock({ selects: [[]] });
-    expect(await getRegistrationReview("inst_1", "comp_other", "reg_1", db)).toBeNull();
+    expect(await getRegistrationReview("inst_1", "actor_1", "comp_other", "reg_1", db)).toBeNull();
   });
 
   it("returns null when the registration is not found in the competition", async () => {
     const db = createDbMock({ selects: [[{ id: "comp_1" }], []] });
-    expect(await getRegistrationReview("inst_1", "comp_1", "reg_x", db)).toBeNull();
+    expect(await getRegistrationReview("inst_1", "actor_1", "comp_1", "reg_x", db)).toBeNull();
   });
 });

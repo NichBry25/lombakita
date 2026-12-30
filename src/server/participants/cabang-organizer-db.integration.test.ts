@@ -1285,6 +1285,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const targetsInFisika = await listDocumentRequestTargets(
         host.institutionId,
+        host.ownerId,
         competitionId,
         tx,
         cabang.fisika,
@@ -1316,6 +1317,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const unmetInBiologi = await listUnmetDocumentRegistrations(
         host.institutionId,
+        host.ownerId,
         competitionId,
         tx,
         cabang.biologi,
@@ -1324,6 +1326,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const unmetInFisika = await listUnmetDocumentRegistrations(
         host.institutionId,
+        host.ownerId,
         competitionId,
         tx,
         cabang.fisika,
@@ -1345,6 +1348,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const inFisika = await listDocumentRequestTargets(
         host.institutionId,
+        host.ownerId,
         competitionId,
         tx,
         cabang.fisika,
@@ -1368,6 +1372,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const inBiologi = await listDocumentRequestTargets(
         host.institutionId,
+        host.ownerId,
         competitionId,
         tx,
         cabang.biologi,
@@ -1384,6 +1389,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const inMatematika = await listDocumentRequestTargets(
         host.institutionId,
+        host.ownerId,
         competitionId,
         tx,
         cabang.matematika,
@@ -1398,7 +1404,12 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
         },
       ]);
 
-      const everywhere = await listDocumentRequestTargets(host.institutionId, competitionId, tx);
+      const everywhere = await listDocumentRequestTargets(
+        host.institutionId,
+        host.ownerId,
+        competitionId,
+        tx,
+      );
       expect(everywhere).toHaveLength(4);
       expect(sortedIds(everywhere.flatMap((target) => target.registrationIds))).toEqual(
         sortedIds([...teamT.rowIds, ...teamU.rowIds, a.registrationId, v.registrationId]),
@@ -1414,6 +1425,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const otherInstitutionInCabang = await listDocumentRequestTargets(
         second.host.institutionId,
+        second.host.ownerId,
         competitionId,
         tx,
         cabang.fisika,
@@ -1422,6 +1434,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const otherInstitutionWholeCompetition = await listDocumentRequestTargets(
         second.host.institutionId,
+        second.host.ownerId,
         competitionId,
         tx,
       );
@@ -1429,6 +1442,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const ownInstitutionOtherCompetition = await listDocumentRequestTargets(
         host.institutionId,
+        host.ownerId,
         second.competitionId,
         tx,
         second.biologi,
@@ -1449,11 +1463,35 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       const x = await registerIndividual(tx, otherCompetitionId, saved[0]!.id, "other");
 
       const reads = [
-        await listDocumentRequestTargets(host.institutionId, competitionId, tx),
-        await listDocumentRequestTargets(host.institutionId, competitionId, tx, cabang.biologi),
-        await listDocumentRequestTargets(host.institutionId, competitionId, tx, cabang.matematika),
-        await listDocumentRequestTargets(host.institutionId, competitionId, tx, cabang.kimia),
-        await listDocumentRequestTargets(host.institutionId, competitionId, tx, cabang.fisika),
+        await listDocumentRequestTargets(host.institutionId, host.ownerId, competitionId, tx),
+        await listDocumentRequestTargets(
+          host.institutionId,
+          host.ownerId,
+          competitionId,
+          tx,
+          cabang.biologi,
+        ),
+        await listDocumentRequestTargets(
+          host.institutionId,
+          host.ownerId,
+          competitionId,
+          tx,
+          cabang.matematika,
+        ),
+        await listDocumentRequestTargets(
+          host.institutionId,
+          host.ownerId,
+          competitionId,
+          tx,
+          cabang.kimia,
+        ),
+        await listDocumentRequestTargets(
+          host.institutionId,
+          host.ownerId,
+          competitionId,
+          tx,
+          cabang.fisika,
+        ),
       ];
 
       for (const targets of reads) {
@@ -1473,6 +1511,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
       const unmetOfV = async (): Promise<boolean | undefined> => {
         const targets = await listDocumentRequestTargets(
           host.institutionId,
+          host.ownerId,
           competitionId,
           tx,
           cabang.matematika,
@@ -1528,6 +1567,7 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       const targets = await listDocumentRequestTargets(
         host.institutionId,
+        host.ownerId,
         competitionId,
         tx,
         cabang.fisika,

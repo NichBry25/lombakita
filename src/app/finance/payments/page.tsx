@@ -10,7 +10,7 @@ import {
 } from "@/components/ui";
 import { loadDisputePayments } from "@/server/finance/dispute-view";
 import { LocalDate } from "@/components/ui/local-date";
-import { formatRupiah } from "@/lib/finance/payment-display";
+import { formatCurrencyCode } from "@/lib/finance/payment-display";
 import { PROOF_STATUS_TONES } from "@/lib/finance/proof-display";
 import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -72,7 +72,7 @@ export default async function FinanceDisputePaymentsPage() {
           <span className="ui-table-sub data-text">{payment.institutionSlug}</span>
         </>
       ),
-      amount: formatRupiah(payment.owedAmount, payment.currency, language),
+      amount: formatCurrencyCode(payment.owedAmount, payment.currency, language),
       proof: payment.proofStatus ? (
         <span className="status-badge" data-status={PROOF_STATUS_TONES[payment.proofStatus]}>
           {words.proofStatuses[payment.proofStatus]}

@@ -958,7 +958,7 @@ describe("the pop-ups in English", () => {
     pressButton("Disband team");
 
     expect(openAlert().getByText("Disband this team?")).toBeTruthy();
-    expect(openAlert().getByText("Disband the team? This cannot be undone.")).toBeTruthy();
+    expect(openAlert().getByText("This cannot be undone.")).toBeTruthy();
     expect(openAlert().getByRole("button", { name: "Go back" })).toBeTruthy();
     expect(openAlert().getByRole("button", { name: "Disband team" })).toBeTruthy();
   });

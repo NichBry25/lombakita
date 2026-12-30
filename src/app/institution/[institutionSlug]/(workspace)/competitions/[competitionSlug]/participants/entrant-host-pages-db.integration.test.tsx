@@ -4,7 +4,9 @@
 // competition: neither page calls a service that would refuse them or show the work of a rival.
 // Both pages render against real rows in a rollback-wrapped transaction, and each watched service
 // runs its real code behind a spy. Client components that need a browser context are stand-ins.
+// The reads that refuse such a host by themselves are also called without a page.
 
+import { randomUUID } from "node:crypto";
 import type { ReactNode } from "react";
 import { eq } from "drizzle-orm";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -16,6 +18,7 @@ import { copyCompetitionSettingsToCabang } from "@/server/testing/hosted-cabang-
 import {
   ALLOWED_HOSTS,
   REFUSED_HOSTS,
+  RIVAL_FILE_NAME,
   RIVAL_INTERNAL_NOTE,
   RIVAL_NAME,
   buildHostWithOwnEntry,
@@ -193,6 +196,61 @@ const renderList = async ({ world }: Scene, searchParams: Record<string, string>
   return renderToStaticMarkup(page);
 };
 
+// The reads that refuse the host themselves, and a value of the rival's that each one answers with.
+const REFUSING_READS = [
+  {
+    reader: "getRegistrationReview",
+    rivalValue: RIVAL_INTERNAL_NOTE,
+    read: ({ tx, world, rival, hostUserId }: Scene, institutionId = world.institutionId) =>
+      getRegistrationReview(
+        institutionId,
+        hostUserId,
+        world.competition.id,
+        rival.registrationId,
+        tx,
+      ),
+  },
+  {
+    reader: "getSubmissionForInstitution",
+    rivalValue: RIVAL_FILE_NAME,
+    read: ({ tx, world, rival, hostUserId }: Scene, institutionId = world.institutionId) =>
+      getSubmissionForInstitution(
+        institutionId,
+        hostUserId,
+        world.competition.id,
+        rival.registrationId,
+        tx,
+      ),
+  },
+  {
+    reader: "getParticipantRemovalPanelData",
+    rivalValue: RIVAL_NAME,
+    read: ({ tx, world, rival, hostUserId }: Scene, institutionId = world.institutionId) =>
+      getParticipantRemovalPanelData(
+        {
+          institutionId,
+          actorUserId: hostUserId,
+          competitionId: world.competition.id,
+          registrationId: rival.registrationId,
+          now: new Date(),
+        },
+        tx,
+      ),
+  },
+  {
+    reader: "listDocumentRequestTargets",
+    rivalValue: RIVAL_NAME,
+    read: ({ tx, world, hostUserId }: Scene, institutionId = world.institutionId) =>
+      listDocumentRequestTargets(institutionId, hostUserId, world.competition.id, tx),
+  },
+  {
+    reader: "listUnmetDocumentRegistrations",
+    rivalValue: RIVAL_NAME,
+    read: ({ tx, world, hostUserId }: Scene, institutionId = world.institutionId) =>
+      listUnmetDocumentRegistrations(institutionId, hostUserId, world.competition.id, tx),
+  },
+];
+
 const chargeForEntry = async ({ tx, world }: Scene): Promise<void> => {
   await tx
     .update(competitions)
@@ -327,6 +385,35 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
         expect(list).toContain(REVIEW_LINE);
         expect(list).toContain("participant-summary-actions");
       });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase).each(REFUSING_READS)("$reader", ({ read, rivalValue }) => {
+  it.each(REFUSED_HOSTS)("refuses a host who holds an entry: one who $host", async ({ build }) => {
+    await inScene(build, async (scene) => {
+      await expect(read(scene)).rejects.toMatchObject({ code: "host_is_entrant" });
+    });
+  });
+
+  it.each(ALLOWED_HOSTS)(
+    "answers a host without an entry as before: one who $host",
+    async ({ build }) => {
+      await inScene(build, async (scene) => {
+        const answer = await read(scene);
+
+        expect(JSON.stringify(answer)).toContain(rivalValue);
+      });
+    },
+  );
+});
+
+describe.skipIf(skipWithoutDatabase)("a reader asked through another institution", () => {
+  it("reads another institution's competition as null, and refuses nothing", async () => {
+    await inScene(buildHostWithOwnEntry, async (scene) => {
+      const [reviewRead] = REFUSING_READS;
+
+      await expect(reviewRead!.read(scene, randomUUID())).resolves.toBeNull();
     });
   });
 });

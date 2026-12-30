@@ -272,18 +272,16 @@ describe.skipIf(skipWithoutDatabase)("the seats of a team with a deleted account
 });
 
 describe.skipIf(skipWithoutDatabase)("the captain role and a deleted account", () => {
-  it("refuses an offer to a deleted account, by membership and by account", async () => {
+  it("refuses an offer to a deleted account", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx, { minTeamSize: 2, maxTeamSize: 4 }, 2);
       const gone = world.members[1]!;
       await deleteAccount(tx, MARKER, gone);
       const membershipId = await membershipIdOf(tx, world.teamId, gone.id);
 
-      for (const target of [{ membershipId }, { userId: gone.id }]) {
-        const offer = offerCaptainRole(world.captain.id, world.teamId, target, tx as never);
+      const offer = offerCaptainRole(world.captain.id, world.teamId, { membershipId }, tx as never);
 
-        await expect(offer).rejects.toMatchObject({ code: "captain_offer_target_invalid" });
-      }
+      await expect(offer).rejects.toMatchObject({ code: "captain_offer_target_invalid" });
     });
   }, 60_000);
 
@@ -343,6 +341,7 @@ describe.skipIf(skipWithoutDatabase)("a host removal in a team with a deleted ac
       const panel = await getParticipantRemovalPanelData(
         {
           institutionId: world.competition.institutionId,
+          actorUserId: world.competition.organiserId,
           competitionId: world.competition.competitionId,
           registrationId: await registrationIdOf(tx, world.teamId, world.captain.id),
           now: new Date(),

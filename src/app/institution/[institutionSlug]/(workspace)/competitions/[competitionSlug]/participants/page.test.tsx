@@ -327,6 +327,7 @@ describe("the organizer participants page unmet documents", () => {
     expect(html).not.toContain("Peserta tidak dapat dihapus lagi.");
     expect(mockListUnmetDocumentRegistrations).toHaveBeenCalledExactlyOnceWith(
       "inst-1",
+      "user-7",
       "comp-1",
       DB,
       undefined,
@@ -563,6 +564,7 @@ describe("the organizer participants page per cabang", () => {
     );
     expect(mockListUnmetDocumentRegistrations).toHaveBeenCalledWith(
       "inst-1",
+      "user-7",
       "comp-1",
       DB,
       "cat_2",

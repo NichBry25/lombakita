@@ -51,10 +51,10 @@ describe("purgeStaleReadingDocuments", () => {
     storeObject("repost-reading-documents/c1/old.pdf", READING_DOCUMENT_MAX_AGE_MS + MINUTE_MS);
     storeObject("repost-reading-documents/c2/young.pdf", READING_DOCUMENT_MAX_AGE_MS - MINUTE_MS);
 
-    const deleted = await purgeStaleReadingDocuments(NOW);
+    const outcome = await purgeStaleReadingDocuments(NOW);
 
     expect(READING_DOCUMENT_MAX_AGE_MS).toBe(60 * MINUTE_MS);
-    expect(deleted).toBe(1);
+    expect(outcome).toEqual({ filesDeleted: 1, filesNotDeleted: 0 });
     expect(storage.deleted).toEqual(["repost-reading-documents/c1/old.pdf"]);
   });
 
@@ -72,10 +72,20 @@ describe("purgeStaleReadingDocuments", () => {
   it("keeps an object whose age is unknown", async () => {
     storeObject("repost-reading-documents/c1/unknown.pdf", null);
 
-    const deleted = await purgeStaleReadingDocuments(NOW);
+    const outcome = await purgeStaleReadingDocuments(NOW);
 
-    expect(deleted).toBe(0);
+    expect(outcome).toEqual({ filesDeleted: 0, filesNotDeleted: 0 });
     expect(storage.deleted).toEqual([]);
+  });
+
+  it("counts a file it could not delete and goes on", async () => {
+    storeObject("repost-reading-documents/c1/stuck.pdf", 2 * READING_DOCUMENT_MAX_AGE_MS);
+    storeObject("repost-reading-documents/c2/old.pdf", 2 * READING_DOCUMENT_MAX_AGE_MS);
+    storage.failingKeys.add("repost-reading-documents/c1/stuck.pdf");
+
+    const outcome = await purgeStaleReadingDocuments(NOW);
+
+    expect(outcome).toEqual({ filesDeleted: 1, filesNotDeleted: 1 });
   });
 
   it("logs a failed delete by its key only, counts only what it deleted and goes on", async () => {
@@ -84,9 +94,9 @@ describe("purgeStaleReadingDocuments", () => {
     storeObject("repost-reading-documents/c2/old.pdf", 2 * READING_DOCUMENT_MAX_AGE_MS);
     storage.failingKeys.add(failingKey);
 
-    const deleted = await purgeStaleReadingDocuments(NOW);
+    const outcome = await purgeStaleReadingDocuments(NOW);
 
-    expect(deleted).toBe(1);
+    expect(outcome.filesDeleted).toBe(1);
     expect(storage.deleted).toEqual(["repost-reading-documents/c2/old.pdf"]);
     expect(logger.error).toHaveBeenCalledExactlyOnceWith(
       "repost.reading.document-purge-delete-failed",

@@ -1,8 +1,9 @@
 // @vitest-environment node
 
-// The audit log API and the list of an institution's competitions, against real rows of one moment.
-// The rows are written directly in descending id order, so the order of writing is not the order the
-// lists must answer in. Every test runs in a transaction that is rolled back.
+// The audit log API, the list of an institution's competitions and the list of a person's
+// institutions, against real rows of one moment. The rows are written directly in descending id
+// order, so the order of writing is not the order the lists must answer in. Every test runs in a
+// transaction that is rolled back.
 
 import { randomUUID } from "node:crypto";
 import { TransactionRollbackError } from "drizzle-orm";
@@ -30,6 +31,7 @@ vi.mock("@/server/auth/session", async (importOriginal) => ({
 
 import { GET as auditLogRoute } from "@/app/api/v1/institutions/[institutionSlug]/audit-log/route";
 import { listCompetitionsForMember } from "@/server/competitions/competition-service";
+import { listUserInstitutionMemberships } from "@/server/institution-workspace/institution-service";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -128,6 +130,34 @@ describe.skipIf(skipWithoutDatabase)("two rows of one moment keep one order", ()
       );
 
       expect(list.competitions.map((competition) => competition.id)).toEqual([...ids].sort());
+    });
+  });
+
+  it("in the institution list of a person", async () => {
+    await inRollback(async (tx) => {
+      const { ownerId, institution } = await seedOwnedInstitution(tx);
+      const ids = idsDescending();
+      for (const id of ids) {
+        await tx.insert(schema.institutions).values({
+          id,
+          displayName: "Ruang Urutan",
+          slug: `urutan-${id}`,
+          institutionType: "company",
+          createdAt: ONE_MOMENT,
+        });
+        await tx.insert(schema.institutionMemberships).values({
+          institutionId: id,
+          userId: ownerId,
+          membershipRole: "institution_owner",
+        });
+      }
+
+      const memberships = await listUserInstitutionMemberships(ownerId, tx);
+
+      const listed = memberships
+        .map((membership) => membership.institutionId)
+        .filter((id) => id !== institution.id);
+      expect(listed).toEqual([...ids].sort());
     });
   });
 });
