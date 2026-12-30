@@ -240,9 +240,13 @@ const workableInstitutionsOf = (dashboard: HostDashboard): Map<string, UserInsti
       .map((institution) => [institution.institutionId, institution]),
   );
 
+const institutionsByIdOf = (dashboard: HostDashboard): Map<string, UserInstitutionMembership> =>
+  new Map(dashboard.institutions.map((institution) => [institution.institutionId, institution]));
+
 /**
- * What waits on the organizer, most urgent first. A suspended institution refuses every action, so
- * neither it nor its lomba gives a task.
+ * What waits on the organizer, most urgent first. A suspended institution gives one kind of task,
+ * the transfers of its lomba, because an organizer can still accept or reject a transfer that was
+ * already sent.
  */
 export const hostTasksOf = (
   dashboard: HostDashboard,
@@ -250,19 +254,23 @@ export const hostTasksOf = (
   now: Date,
   language: AppLanguage,
 ): HostTask[] => {
-  const workable = workableInstitutionsOf(dashboard);
   const tasks: HostTask[] = [];
-  for (const institution of workable.values()) {
+  for (const institution of workableInstitutionsOf(dashboard).values()) {
     const hasDocumentsInReview = dashboard.institutionIdsWithDocumentsInReview.includes(
       institution.institutionId,
     );
     const nameProofTask = nameProofTaskOf(institution, hasDocumentsInReview, language);
     if (nameProofTask !== null) tasks.push(nameProofTask);
   }
+  const institutionById = institutionsByIdOf(dashboard);
   for (const lomba of dashboard.lomba) {
-    const institution = workable.get(lomba.institutionId);
+    const institution = institutionById.get(lomba.institutionId);
     if (institution === undefined) continue;
-    tasks.push(...tasksOfLomba(lomba, institution, hostStatus, now, language));
+    const lombaTasks = tasksOfLomba(lomba, institution, hostStatus, now, language);
+    const openTasks = institution.isSuspended
+      ? lombaTasks.filter((task) => task.kind === "transfer_proofs")
+      : lombaTasks;
+    tasks.push(...openTasks);
   }
   const organizationEmailTask = organizationEmailTaskOf(hostStatus, language);
   if (organizationEmailTask !== null) tasks.push(organizationEmailTask);
@@ -370,9 +378,7 @@ export const lombaRowsOf = (
   now: Date,
   language: AppLanguage,
 ): DashboardLombaRow[] => {
-  const institutionById = new Map(
-    dashboard.institutions.map((institution) => [institution.institutionId, institution]),
-  );
+  const institutionById = institutionsByIdOf(dashboard);
   const rows: DashboardLombaRow[] = [];
   for (const lomba of dashboard.lomba) {
     const institution = institutionById.get(lomba.institutionId);

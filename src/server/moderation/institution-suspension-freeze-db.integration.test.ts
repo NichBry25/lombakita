@@ -11,6 +11,7 @@
 // a transaction that is rolled back.
 
 import { randomUUID } from "node:crypto";
+import { isValidElement, type ReactNode } from "react";
 import { TransactionRollbackError, and, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -128,6 +129,14 @@ vi.mock("@/server/storage/upload-rate-limit", () => ({
   assertUploadUrlAllowed: async () => null,
 }));
 
+vi.mock("@/server/auth/page-guard", () => ({
+  requireRolePage: async () => ({ user: { id: routeState.actorUserId, role: "recruiter" } }),
+}));
+
+vi.mock("@/server/language/request-language", () => ({
+  readRequestLanguage: async () => "id",
+}));
+
 vi.mock("@/server/auth/session", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/auth/session")>()),
   requireAuthenticatedSession: async () => {
@@ -193,6 +202,11 @@ import {
 } from "@/server/async/enqueue";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+import CompetitionPaymentsPage from "@/app/institution/[institutionSlug]/(workspace)/competitions/[competitionSlug]/payments/page";
+import { hostTasksOf } from "@/app/recruiter-dashboard/host-dashboard-view";
+import { OrganiserPaymentQueue } from "@/components/finance/organiser-payment-queue";
+import { readHostDashboard } from "@/server/host-dashboard/host-dashboard-service";
+import { readHostStatusForAccount } from "@/server/host-trust/host-check-service";
 
 const PASSWORD = "fresh-pass-3";
 
@@ -599,6 +613,42 @@ const dueAtOf = async (tx: Database, paymentId: string): Promise<Date> => {
   return row.dueAt;
 };
 
+// ── The dashboard and the page its task leads to ─────────────────────────────────────────────
+
+const dashboardTasksOf = async (tx: Database, userId: string) => {
+  const hostStatus = await readHostStatusForAccount(userId, tx);
+  const dashboard = await readHostDashboard(userId, tx);
+  return hostTasksOf(dashboard, hostStatus, new Date(), "id");
+};
+
+const elementPropsOf = (node: ReactNode, type: unknown): Record<string, unknown> | null => {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = elementPropsOf(child, type);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!isValidElement<Record<string, unknown>>(node)) return null;
+  if (node.type === type) return node.props;
+  return elementPropsOf(node.props.children as ReactNode, type);
+};
+
+// The page is opened with the parts of the task's own address.
+const openPaymentsPageAt = async (userId: string, href: string) => {
+  routeState.actorUserId = userId;
+  const address = new URL(href, "https://lombakita.test");
+  const [, , institutionSlug, , competitionSlug] = address.pathname.split("/");
+  const page = await CompetitionPaymentsPage({
+    params: Promise.resolve({
+      institutionSlug: institutionSlug!,
+      competitionSlug: competitionSlug!,
+    }),
+    searchParams: Promise.resolve(Object.fromEntries(address.searchParams)),
+  });
+  return elementPropsOf(page, OrganiserPaymentQueue);
+};
+
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
 
 describe.skipIf(skipWithoutDatabase)("an institution suspension freezes its competitions", () => {
@@ -756,6 +806,24 @@ describe.skipIf(skipWithoutDatabase)("an institution suspension freezes its comp
         expect(await registrationStatusOf(tx, payer.registrationId)).toBe("confirmed");
         expect(expiredPaymentIds).not.toContain(payer.paymentId);
       }
+    });
+  }, 300_000);
+
+  it("leads a suspended institution from the dashboard to its waiting transfers", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const { owner, pc } = await buildPaidWorkspace(tx);
+      const payer = await registerPayerOn(tx, pc);
+      const proof = await fileProof(tx, payer);
+
+      await suspendInstitution(staffId, owner.institutionId, SUSPENSION_REASON, tx);
+      const tasks = await dashboardTasksOf(tx, owner.ownerId);
+
+      expect(tasks.map((task) => task.kind)).toEqual(["transfer_proofs"]);
+      const queue = await openPaymentsPageAt(owner.ownerId, tasks[0]!.href);
+      expect(queue?.proofs).toEqual([
+        expect.objectContaining({ proofId: proof.id, status: "pending_review" }),
+      ]);
     });
   }, 300_000);
 

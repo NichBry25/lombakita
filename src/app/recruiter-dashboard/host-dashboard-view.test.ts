@@ -325,9 +325,26 @@ describe("the tasks that wait on an organizer", () => {
     ]);
   });
 
-  it("gives no task for a suspended institution or its lomba", () => {
+  it("gives a suspended institution the transfers of its lomba and no other task", () => {
     const suspended = institutionOf({ isSuspended: true, nameProofDueAt: daysFromNow(5) });
-    const lomba = lombaOf({ awaitingProofCount: 4, submittedDocumentCount: 2 });
+    const lomba = lombaOf({
+      awaitingProofCount: 4,
+      submittedDocumentCount: 2,
+      resultAnnouncementAt: daysFromNow(-1),
+      staffCheck: "turned_down",
+      hostHoldsEntry: false,
+    });
+
+    const tasks = hostTasksOf(dashboardOf([lomba], [suspended]), NOT_TRUSTED_WITH_EMAIL, NOW, "id");
+
+    expect(tasks).toEqual([
+      expect.objectContaining({ kind: "transfer_proofs", href: `${MANAGE}/payments` }),
+    ]);
+  });
+
+  it("gives a suspended institution nothing when no transfer waits", () => {
+    const suspended = institutionOf({ isSuspended: true, nameProofDueAt: daysFromNow(5) });
+    const lomba = lombaOf({ submittedDocumentCount: 2 });
 
     expect(hostTasksOf(dashboardOf([lomba], [suspended]), TRUSTED, NOW, "id")).toEqual([]);
   });
