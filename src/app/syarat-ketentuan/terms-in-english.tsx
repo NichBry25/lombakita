@@ -243,9 +243,9 @@ export function TermsInEnglish() {
           </h2>
           <p>
             An organizer cannot by themselves unpublish or cancel a competition that already has
-            paid registrations. The system refuses that action. There is one exception: if the
-            number of participants is below the minimum after registration closes, the organizer can
-            cancel the competition or the branch before the event starts.
+            paid registrations. The system refuses that action. There is one exception, which is
+            that the organizer can cancel the competition or the branch before the event starts if
+            the number of participants is below the minimum after registration closes.
           </p>
           <p>
             Apart from that exception, such a competition can only be stopped through the Lombakita
