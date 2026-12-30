@@ -135,7 +135,7 @@ export const loadRepostCategories = async (
       topicRows.filter((topic) => topic.categoryId === row.id).map((topic) => topic.topic),
       waveRows
         .filter((wave) => wave.categoryId === row.id)
-        .map((wave) => ({ amount: wave.amount, endsOn: wave.endsOn })),
+        .map((wave) => ({ amount: wave.amount, endsOn: wave.endsOn, name: wave.name })),
     ),
     audienceNotStated: row.audienceNotStated,
     topicsNotStated: row.topicsNotStated,
@@ -234,6 +234,7 @@ export const insertCategoryChildren = async (
         position,
         amount: wave.amount,
         endsOn: wave.endsOn,
+        name: wave.name ?? null,
       })),
     );
   }

@@ -254,6 +254,8 @@ const plantPublishedStaffRepost = async (
       title: `Lomba Balapan Klaim ${id}`,
       organizerDisplayName: "Himpunan Uji",
       organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
+      // Only a staff repost holds a typed website.
+      organizerWebsiteTypedUrl: channel === "staff_repost" ? `https://${ORGANIZER_DOMAIN}` : null,
       sourcePlatform: "instagram",
       sourceAccount: "@himpunanuji",
       sourceTakenOn: "2026-12-01",

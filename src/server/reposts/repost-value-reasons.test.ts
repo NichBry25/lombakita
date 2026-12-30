@@ -464,10 +464,64 @@ const CASES: Case[] = [
   },
   {
     reason: "too_many_fee_waves",
-    provoke: statedFees(Array.from({ length: 6 }, () => ({ amount: 1 }))),
+    provoke: statedFees(Array.from({ length: 11 }, () => ({ amount: 1 }))),
     field: "categories.0.feeWaves",
-    message: "Gelombang biaya maksimal 5.",
-    limit: 5,
+    message: "Gelombang biaya maksimal 10.",
+    limit: 10,
+  },
+  {
+    reason: "fee_wave_repeated",
+    provoke: statedFees([
+      { amount: 1, name: "Umum" },
+      { amount: 2, name: " umum " },
+    ]),
+    field: "categories.0.feeWaves.1.name",
+    message: "Dua harga dengan nama dan batas tanggal yang sama tidak bisa disimpan.",
+  },
+  {
+    reason: "place_holds_contact",
+    provoke: branch({ locationCity: "Hubungi 0812 3456 7890" }),
+    field: "categories.0.locationCity",
+    message: "Tempat tidak boleh memuat tautan atau nomor telepon.",
+  },
+  {
+    reason: "online_has_no_place",
+    provoke: branch({ location: "online", locationCity: "Bandung" }),
+    field: "categories.0.locationCity",
+    message: "Lomba daring tidak punya tempat. Kosongkan Tempat atau ubah formatnya.",
+  },
+  {
+    reason: "too_many_stages",
+    provoke: input({ stages: Array.from({ length: 16 }, () => ({})) }),
+    field: "stages",
+    message: "Jadwal lain paling banyak 15 baris.",
+    limit: 15,
+  },
+  {
+    reason: "stage_title_missing",
+    provoke: input({ stages: [{ startDate: "2027-05-10" }] }),
+    field: "stages.0.title",
+    message: "Isi nama jadwal.",
+  },
+  {
+    reason: "stage_holds_contact",
+    provoke: input({ stages: [{ title: "Hubungi 0812 3456 7890", startDate: "2027-05-10" }] }),
+    field: "stages.0.title",
+    message: "Nama jadwal tidak boleh memuat tautan atau nomor telepon.",
+  },
+  {
+    reason: "stage_start_missing",
+    provoke: input({ stages: [{ title: "Final" }] }),
+    field: "stages.0.startDate",
+    message: "Isi tanggal mulai jadwal ini.",
+  },
+  {
+    reason: "stage_ends_before_start",
+    provoke: input({
+      stages: [{ title: "Final", startDate: "2027-05-10", endDate: "2027-05-09" }],
+    }),
+    field: "stages.0.endDate",
+    message: "Tanggal selesai tidak boleh sebelum tanggal mulai.",
   },
   {
     reason: "first_prize_above_total",
@@ -502,11 +556,11 @@ const CASES: Case[] = [
   {
     reason: "too_many_prize_rows",
     provoke: prizeRows(
-      Array.from({ length: 11 }, () => ({ title: "Juara 1", description: "Piala" })),
+      Array.from({ length: 21 }, () => ({ title: "Juara 1", description: "Piala" })),
     ),
     field: "categories.0.prizes",
-    message: "Hadiah maksimal 10 baris.",
-    limit: 10,
+    message: "Hadiah maksimal 20 baris.",
+    limit: 20,
   },
   {
     reason: "guidebook_wrong_type",

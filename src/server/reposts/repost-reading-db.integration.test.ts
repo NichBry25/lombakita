@@ -1551,7 +1551,7 @@ describeDb("the checks of a reading (real database)", () => {
       expect(answer.body.checks).toEqual([]);
       const category = answer.body.proposal.categories[0];
       expect(category.feeState).toBe("stated");
-      expect(category.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+      expect(category.feeWaves).toEqual([{ amount: 50000, endsOn: null, name: null }]);
     });
   });
 
@@ -1578,7 +1578,7 @@ describeDb("the checks of a reading (real database)", () => {
       expect(answer.body.checks).toEqual([]);
       expect(answer.body.proposal.categories[0].locationCity).toBe("Bandung");
       expect(answer.body.proposal.categories[0].feeWaves).toEqual([
-        { amount: 75000, endsOn: null },
+        { amount: 75000, endsOn: null, name: null },
       ]);
     });
   });
@@ -2087,8 +2087,8 @@ describeDb("the checks of a reading (real database)", () => {
       expect(answer.status).toBe(200);
       const categories = answer.body.proposal.categories;
       expect(categories).toHaveLength(2);
-      expect(categories[0].feeWaves).toEqual([{ amount: 20000, endsOn: null }]);
-      expect(categories[1].feeWaves).toEqual([{ amount: 30000, endsOn: null }]);
+      expect(categories[0].feeWaves).toEqual([{ amount: 20000, endsOn: null, name: null }]);
+      expect(categories[1].feeWaves).toEqual([{ amount: 30000, endsOn: null, name: null }]);
     });
   });
 

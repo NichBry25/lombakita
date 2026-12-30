@@ -387,6 +387,7 @@ const lombaFields = (categories: Body[] = [cabangBody("Cabang Satu")]): Body => 
   title: `Lomba Uji Daftar Panduan ${freshPart()}`,
   organizerDisplayName: "Himpunan Uji",
   organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
+  organizerWebsiteTyped: true,
   sourcePlatform: "instagram",
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,

@@ -1839,6 +1839,7 @@ describeDb("the staff take down for reports, the release and the restore (real d
         lombaFields({
           originalPostUrl: sharedLink,
           organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
+          organizerWebsiteTyped: true,
         }),
       );
       const organizer = await seedOrganizer(tx);
@@ -1933,6 +1934,7 @@ describeDb("the staff take down for reports, the release and the restore (real d
         lombaFields({
           originalPostUrl: sharedLink,
           organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
+          organizerWebsiteTyped: true,
         }),
       );
       const organizer = await seedOrganizer(tx);
@@ -1970,6 +1972,7 @@ describeDb("the staff take down for reports, the release and the restore (real d
         lombaFields({
           originalPostUrl: sharedLink,
           organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
+          organizerWebsiteTyped: true,
         }),
       );
       const organizer = await seedOrganizer(tx);

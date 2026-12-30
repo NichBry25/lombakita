@@ -23,7 +23,7 @@ import {
   feeWaveFieldKey,
   type REPOST_CATEGORY_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
-import { MAX_REPOST_FEE_WAVES } from "@/lib/reposts/repost-limits";
+import { MAX_HOSTED_FEE_WAVES, MAX_REPOST_FEE_WAVES } from "@/lib/reposts/repost-limits";
 
 // The controls of one cabang that a repost and a hosted competition both use.
 
@@ -158,6 +158,10 @@ function FeeWaveRow({
   );
 }
 
+// Only a repost cabang holds the Audiens flag, and a repost takes more prices than a hosted cabang.
+const maxFeeWavesOf = (category: RepostCategoryValues): number =>
+  "audienceNotStated" in category ? MAX_REPOST_FEE_WAVES : MAX_HOSTED_FEE_WAVES;
+
 export function FeeWaveList({
   position,
   category,
@@ -193,7 +197,7 @@ export function FeeWaveList({
         <FormLabelText id={`${fieldIdOf(wavesKey)}-label`} className="fee-wave-title" required>
           {fieldLabels.feeWaves}
         </FormLabelText>
-        {category.feeWaves.length < MAX_REPOST_FEE_WAVES ? (
+        {category.feeWaves.length < maxFeeWavesOf(category) ? (
           <IconButton
             variant="outline"
             icon="plus"

@@ -32,6 +32,11 @@ import {
   type RepostGuidebookInput,
 } from "@/server/reposts/repost-guidebook-list";
 import type { StoredGuidebookObject } from "@/server/reposts/repost-guidebook-store";
+import {
+  loadRepostStages,
+  readStageTitle,
+  type RepostStageInput,
+} from "@/server/reposts/repost-stages";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
 import { writeRepostInput } from "@/server/reposts/repost-write-steps";
 
@@ -41,6 +46,9 @@ export type CabangCorrection = {
   prizes?: unknown;
   registrationInstructions?: unknown;
   registrationUrl?: unknown;
+  locationCity?: unknown;
+  // The names of the prices, in the order of the price rows.
+  feeWaveNames?: unknown;
 };
 
 /** The corrections of one decision, by the id of the cabang. */
@@ -53,15 +61,24 @@ export type GuidebookCorrection = {
   change: { remove: true } | { remove: false; name: string };
 };
 
+/** What staff change on one stage, named by its place in the stored list. */
+export type StageCorrection = {
+  position: number;
+  change: { remove: true } | { remove: false; title: unknown };
+};
+
 // The values a correction types in, each read by the reader of the save.
 const TYPED_KEYS = [
   "description",
   "prizes",
   "registrationInstructions",
   "registrationUrl",
+  "locationCity",
 ] as const;
 
-const CORRECTION_KEYS: readonly string[] = TYPED_KEYS;
+const CORRECTION_KEYS: readonly string[] = [...TYPED_KEYS, "feeWaveNames"];
+
+const STAGE_CHANGE_KEYS = ["title", "remove"];
 
 // The keys an older dialog sends beside categories and inside one. Refused, so its corrections are
 // never dropped in silence.
@@ -140,6 +157,48 @@ export const parseGuidebookCorrections = (body: Body): GuidebookCorrection[] => 
   return guidebooks.map(readGuidebookCorrection);
 };
 
+const invalidStageCorrection = (): RepostError =>
+  invalidRepostValue("stages", INVALID_CORRECTION_MESSAGE);
+
+const readStageCorrection = (raw: unknown): StageCorrection => {
+  if (!isBody(raw)) throw invalidStageCorrection();
+  const keys = Object.keys(raw);
+  const hasShape = keys.length === 2 && holdsOneOf(keys, STAGE_CHANGE_KEYS) && "position" in raw;
+  if (!hasShape) throw invalidStageCorrection();
+  const { position } = raw;
+  if (typeof position !== "number" || !Number.isInteger(position)) throw invalidStageCorrection();
+  if (!("remove" in raw)) return { position, change: { remove: false, title: raw.title } };
+  if (raw.remove !== true) throw invalidStageCorrection();
+  return { position, change: { remove: true } };
+};
+
+/** The stage corrections of a decision, none when it sends no list. */
+export const parseStageCorrections = (body: Body): StageCorrection[] => {
+  const { stages } = body;
+  if (stages === undefined) return [];
+  if (!Array.isArray(stages)) throw invalidStageCorrection();
+  return stages.map(readStageCorrection);
+};
+
+// A stage no correction names stays as it is. A corrected title passes the reader of the save.
+const correctedStages = (
+  stored: readonly RepostStageInput[],
+  corrections: readonly StageCorrection[],
+): RepostStageInput[] => {
+  const changeByPosition = new Map(
+    corrections.map(({ position, change }) => {
+      if (stored[position] === undefined) throw invalidStageCorrection();
+      return [position, change];
+    }),
+  );
+  return stored.flatMap((stage, position) => {
+    const change = changeByPosition.get(position);
+    if (change === undefined) return [stage];
+    if (change.remove) return [];
+    return [{ ...stage, title: readStageTitle({ title: change.title }, position) }];
+  });
+};
+
 const unknownGuidebookError = (): RepostError =>
   invalidRepostValue("guidebooks", REPOST_VALUE_WORDS.id.fixed.guidebook_entry_not_found, {
     reason: "guidebook_entry_not_found",
@@ -184,8 +243,17 @@ export const loadViewedRepostCabang = async (
   return { categoryIds, cabang: viewRepostCabang(repost, stored) };
 };
 
+// A name is read inside its price list, because it decides which order rule its price follows.
+const priceListWithNames = (current: RepostCabangInput, names: unknown) => {
+  const { feeState, registrationEnd, feeWaves } = current;
+  if (!Array.isArray(names) || names.length !== feeWaves.length) throw invalidCorrection();
+  const renamedWaves = feeWaves.map((wave, index) => ({ ...wave, name: names[index] }));
+  return { feeState, registrationEnd, feeWaves: renamedWaves };
+};
+
 // Only the corrected values pass the reader of the save, so a value staff did not correct is never
-// read again and cannot refuse a removal.
+// read again and cannot refuse a removal. The place is read beside the format the cabang holds,
+// which decides whether it may have one.
 const correctedCabang = (
   current: RepostCabangInput,
   correction: CabangCorrection,
@@ -193,9 +261,13 @@ const correctedCabang = (
 ): RepostCabangInput => {
   const typedKeys = TYPED_KEYS.filter((key) => key in correction);
   const typed = Object.fromEntries(typedKeys.map((key) => [key, correction[key]]));
-  const read = readRepostCategory(typed, position);
+  const format = "locationCity" in correction ? { location: current.location } : {};
+  const renamesPrices = "feeWaveNames" in correction;
+  const priceList = renamesPrices ? priceListWithNames(current, correction.feeWaveNames) : {};
+  const read = readRepostCategory({ ...typed, ...format, ...priceList }, position);
   const changed = Object.fromEntries(typedKeys.map((key) => [key, read[key]]));
-  return { ...current, ...changed };
+  const renamed = renamesPrices ? { feeWaves: read.feeWaves } : {};
+  return { ...current, ...changed, ...renamed };
 };
 
 // A cabang that had no sign-up link and no text before the correction is left as it is, unless the
@@ -221,20 +293,34 @@ const assertEveryCabangKeepsASource = (
   );
 };
 
+// The corrected stage list as the save takes it. A decision that names no stage sends none, so the
+// stored list is not rewritten.
+const stageInputOf = async (
+  tx: TransactionClient,
+  competitionId: string,
+  corrections: readonly StageCorrection[],
+): Promise<{ stages?: RepostStageInput[] }> => {
+  if (corrections.length === 0) return {};
+  const stored = await loadRepostStages(tx, competitionId);
+  return { stages: correctedStages(stored, corrections) };
+};
+
 /**
- * Writes the corrections of a staff decision over what each cabang of the repost and its guidebook
- * list hold. The values stand on the cabang and the guidebooks in the list afterwards, also with no
- * corrections. The caller holds the row lock, passes the current repost row and deletes the
- * returned objects once it has committed.
+ * Writes the corrections of a staff decision over what each cabang of the repost, its guidebook list
+ * and its stages hold. The values stand on the cabang and the guidebooks in the list afterwards,
+ * also with no corrections. The caller holds the row lock, passes the current repost row and deletes
+ * the returned objects once it has committed.
  */
 export const storeCabangCorrections = async (
   tx: TransactionClient,
   repost: RepostRow,
   corrections: CabangCorrections,
   guidebookCorrections: readonly GuidebookCorrection[],
+  stageCorrections: readonly StageCorrection[] = [],
 ): Promise<{
   cabangFields: string[];
   isGuidebookListChanged: boolean;
+  isStageListChanged: boolean;
   removedGuidebookFiles: StoredGuidebookObject[];
 }> => {
   const { categoryIds, cabang: current } = await loadViewedRepostCabang(tx, repost);
@@ -256,11 +342,12 @@ export const storeCabangCorrections = async (
     assertEveryCabangKeepsASource(current, merged, { takesOutLastGuidebook });
   }
 
+  const stageInput = await stageInputOf(tx, repost.id, stageCorrections);
   // One write for every cabang, because a save gives each cabang a new id.
   const saved = await writeRepostInput(
     tx,
     repost,
-    { categories: merged, guidebooks },
+    { categories: merged, guidebooks, ...stageInput },
     { signUpPathRule: "do_not_ask", isStaffWrite: true },
   );
   const cabangFields = (saved.auditMetadata.cabangFields as string[] | undefined) ?? [];
@@ -269,6 +356,7 @@ export const storeCabangCorrections = async (
   return {
     cabangFields,
     isGuidebookListChanged,
+    isStageListChanged: writtenFields.includes("stages"),
     removedGuidebookFiles: saved.removedGuidebookFiles,
   };
 };

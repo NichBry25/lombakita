@@ -195,6 +195,8 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competition_categories.registration_url_key",
   "competition_categories.guidebook_url",
   "competition_categories.registration_instructions",
+  // competition_category_fee_waves
+  "competition_category_fee_waves.name",
   // competition_category_group_links
   "competition_category_group_links.url",
   "competition_category_group_links.description",
@@ -247,6 +249,7 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competitions.frozen_reason",
   "competitions.organizer_display_name",
   "competitions.organizer_website_url",
+  "competitions.organizer_website_typed_url",
   "competitions.source_platform_other",
   "competitions.source_account",
   "competitions.original_post_url",
@@ -2438,7 +2441,8 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     store: "competition_category_fee_waves",
     survival: "detached",
     reason:
-      "child of `competition_categories`, which survives; it holds an amount and a date and no text",
+      "child of `competition_categories`, which survives; nothing reaches it. Its `name` is what " +
+      "the post calls a price and stays on the row with the amount and the date",
   },
   {
     store: "competition_category_group_links",

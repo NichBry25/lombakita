@@ -1074,8 +1074,8 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
         expect(saved.status).toBe(200);
         const [stored] = await loadRepostCategories(tx, competitionId);
         expect(stored?.feeWaves).toEqual([
-          { amount: 50000, endsOn: futureDate(10) },
-          { amount: 75000, endsOn: null },
+          { amount: 50000, endsOn: futureDate(10), name: null },
+          { amount: 75000, endsOn: null, name: null },
         ]);
       });
     });
@@ -1775,6 +1775,7 @@ describe.skipIf(skipWithoutDatabase)(
         const competitionId = await createCompleteDraft(tx, {
           originalPostUrl: link,
           organizerWebsiteUrl: `https://${CLAIMANT_DOMAIN}`,
+          organizerWebsiteTyped: true,
         });
         await publishRepost(competitionId);
         const claimant = await seedClaimantWithWorkspace(tx);

@@ -280,7 +280,7 @@ describe("the fee of a cabang", () => {
     expect(screen.queryByRole("button", { name: "Tambah gelombang" })).toBeNull();
   });
 
-  it("lets only the last wave run until the close and adds up to five waves", () => {
+  it("lets only the last wave run until the close and adds up to ten waves", () => {
     renderForm();
     fireEvent.click(screen.getByRole("radio", { name: /Berbayar/ }));
     const untilClose = () => screen.getAllByText("sampai pendaftaran ditutup");
@@ -293,7 +293,7 @@ describe("the fee of a cabang", () => {
     expect(untilClose()).toHaveLength(1);
     expect(screen.getByLabelText(labelWithMarker("Sampai tanggal 1", "wajib"))).toBeTruthy();
 
-    for (let added = 2; added < 5; added += 1) {
+    for (let added = 2; added < 10; added += 1) {
       fireEvent.click(screen.getByRole("button", { name: "Tambah gelombang" }));
     }
     expect(screen.queryByRole("button", { name: "Tambah gelombang" })).toBeNull();
@@ -368,7 +368,8 @@ describe("the descriptions", () => {
     expect(screen.queryByLabelText(/^Deskripsi lomba/)).toBeNull();
     expect(cabang.maxLength).toBe(MAX_REPOST_CABANG_DESCRIPTION_LENGTH);
     expect(MAX_REPOST_CABANG_DESCRIPTION_LENGTH).toBe(2000);
-    expect(screen.getAllByText("0 / 2000")).toHaveLength(1);
+    // The cabang description and the text on how to register.
+    expect(screen.getAllByText("0 / 2000")).toHaveLength(2);
   });
 
   it("says so when the limit is reached", () => {

@@ -13,20 +13,42 @@ const passingInput = {
   channel: "staff_repost" as const,
   repostOrigin: null,
   websiteUrl: "https://himti.org",
+  typedWebsiteUrl: "https://himti.org",
   claimantUserId: CLAIMANT_ID,
   createdByUserId: POSTER_ID,
   emailDomain: "himti.org",
 };
+
+// A website a person typed, so that the refusal under test is the only reason to wait.
+const typedSite = (websiteUrl: string) => ({ websiteUrl, typedWebsiteUrl: websiteUrl });
 
 describe("organizationEmailPassesAtOnce", () => {
   it("passes on the exact organiser domain", () => {
     expect(organizationEmailPassesAtOnce(passingInput)).toBe("himti.org");
   });
 
+  it("pending for a website nobody typed", () => {
+    const input = { ...passingInput, typedWebsiteUrl: null };
+
+    expect(organizationEmailPassesAtOnce(input)).toBeNull();
+  });
+
+  it("pending when the typed address is on another host than the website", () => {
+    const input = { ...passingInput, typedWebsiteUrl: "https://himpunan.org" };
+
+    expect(organizationEmailPassesAtOnce(input)).toBeNull();
+  });
+
+  it("pending for a website on a shared host", () => {
+    const input = { ...passingInput, ...typedSite("https://goers.co"), emailDomain: "goers.co" };
+
+    expect(organizationEmailPassesAtOnce(input)).toBeNull();
+  });
+
   it("pending for a subdomain site against a university email", () => {
     const input = {
       ...passingInput,
-      websiteUrl: "https://himti.cs.ui.ac.id",
+      ...typedSite("https://himti.cs.ui.ac.id"),
       emailDomain: "ui.ac.id",
     };
 
@@ -59,7 +81,7 @@ describe("organizationEmailPassesAtOnce", () => {
   });
 
   it("pending for a website with a path", () => {
-    const input = { ...passingInput, websiteUrl: "https://himti.org/acara" };
+    const input = { ...passingInput, ...typedSite("https://himti.org/acara") };
 
     expect(organizationEmailPassesAtOnce(input)).toBeNull();
   });
@@ -68,7 +90,7 @@ describe("organizationEmailPassesAtOnce", () => {
     const sharedSuffixSites = ["himti.edu.sg", "himti.desa.id", "himti.or.id"];
 
     for (const host of sharedSuffixSites) {
-      const input = { ...passingInput, websiteUrl: `https://${host}`, emailDomain: host };
+      const input = { ...passingInput, ...typedSite(`https://${host}`), emailDomain: host };
       expect(organizationEmailPassesAtOnce(input)).toBeNull();
     }
   });
@@ -80,7 +102,7 @@ describe("organizationEmailPassesAtOnce", () => {
   });
 
   it("passes for a website written with www and a single slash", () => {
-    const input = { ...passingInput, websiteUrl: "https://www.himti.org/" };
+    const input = { ...passingInput, ...typedSite("https://www.himti.org/") };
 
     expect(organizationEmailPassesAtOnce(input)).toBe("himti.org");
   });

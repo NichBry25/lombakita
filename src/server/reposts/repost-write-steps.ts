@@ -67,6 +67,11 @@ import {
 } from "@/server/reposts/repost-link-guard";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
+import {
+  loadRepostStages,
+  replaceRepostStages,
+  type RepostStageInput,
+} from "@/server/reposts/repost-stages";
 
 const errorMessageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -434,11 +439,16 @@ const isSameValue = (before: unknown, after: unknown): boolean => {
 // Columns the server sets for itself, which no one typed.
 const SERVER_SET_COLUMNS = new Set(["updatedAt"]);
 
+// A column that is listed under the name of the request key that settles it.
+const LISTED_FIELD_NAMES: Partial<Record<string, string>> = {
+  organizerWebsiteTypedUrl: "organizerWebsiteTyped",
+};
+
 export const changedLombaFields = (repost: RepostRow, patch: RepostPatch): string[] =>
   Object.entries(patch)
     .filter(([field]) => !SERVER_SET_COLUMNS.has(field))
     .filter(([field, value]) => !isSameValue(repost[field as keyof RepostRow], value))
-    .map(([field]) => field);
+    .map(([field]) => LISTED_FIELD_NAMES[field] ?? field);
 
 // A cabang with no topic is stored as one whose post states none. The request reader reads the flag
 // as false, because the reading proposal reads its cabang through the same reader.
@@ -478,6 +488,17 @@ const differingCabangFields = (
     }
   }
   return [...fields].sort();
+};
+
+// Replaces the stored stages and says whether the sent list differs from them.
+const replaceStagesAndReportChange = async (
+  tx: TransactionClient,
+  competitionId: string,
+  stages: readonly RepostStageInput[],
+): Promise<boolean> => {
+  const stored = await loadRepostStages(tx, competitionId);
+  await replaceRepostStages(tx, competitionId, stages);
+  return JSON.stringify(stored) !== JSON.stringify(stages);
 };
 
 type SaveResult = {
@@ -534,6 +555,10 @@ export const writeRepostInput = async (
       changedFields.push("contacts");
     }
     await replaceContacts(tx, repost.id, input.contacts);
+  }
+  if (input.stages !== undefined) {
+    const stagesChanged = await replaceStagesAndReportChange(tx, repost.id, input.stages);
+    if (stagesChanged) changedFields.push("stages");
   }
   // Only a file that was named before is deleted, so a file attached and not yet named stays.
   const namedBefore = sendsContent ? await listNamedGuidebookFileIds(tx, repost.id) : [];

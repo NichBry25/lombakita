@@ -453,6 +453,7 @@ const lombaFields = (overrides: Body = {}): Body => {
     title: BASE_TITLE,
     organizerDisplayName: "Himpunan Uji",
     organizerWebsiteUrl: ORGANIZER_SITE,
+    organizerWebsiteTyped: true,
     sourcePlatform: "instagram",
     sourceAccount: `@${INSTAGRAM_HANDLE}`,
     originalPostUrl: `https://instagram.com/p/${freshPart()}`,
@@ -2081,6 +2082,50 @@ describeDb("the documents of a claim (real database)", () => {
       expect(claim?.staffCheck).toBe(
         "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing atau di dokumen klaim.",
       );
+    });
+  });
+
+  it("the staff line names a website that nobody typed", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createStaffRepost(
+        tx,
+        lombaFields({ organizerWebsiteTyped: false }),
+      );
+      const { claimId } = await fileWaitingMove(
+        tx,
+        competitionId,
+        "penyelenggara",
+        "organization_email",
+      );
+      const staff = await seedStaff(tx);
+
+      const queue = await listClaimQueue(staff.id, tx);
+
+      const claim = queue.find((item) => item.id === claimId);
+      expect(claim?.staffCheck).toBe(
+        "Situs penyelenggara belum tercatat diketik orang, bisa saja diisi Isian AI. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
+      );
+    });
+  });
+
+  it("an overturn empties the typed website", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      const before = await rowOf(tx, dispute.competitionId);
+      expect(before.organizerWebsiteTypedUrl).toBe(ORGANIZER_SITE);
+      const staff = await seedStaff(tx);
+      actAs(staff, "platform_ops");
+
+      const cabangId = await cabangIdAt(tx, dispute.competitionId, 0);
+      const overturned = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { categories: { [cabangId]: { registrationUrl: NEW_REGISTRATION_URL } } },
+      });
+
+      expect(overturned.status).toBe(200);
+      const after = await rowOf(tx, dispute.competitionId);
+      expect(after.organizerWebsiteTypedUrl).toBeNull();
     });
   });
 

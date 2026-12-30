@@ -346,6 +346,7 @@ const lombaFields = (): Body => ({
   title: BASE_TITLE,
   organizerDisplayName: "Himpunan Uji",
   organizerWebsiteUrl: ORGANIZER_SITE,
+  organizerWebsiteTyped: true,
   sourcePlatform: "instagram",
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,

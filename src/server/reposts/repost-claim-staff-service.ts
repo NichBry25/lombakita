@@ -29,7 +29,7 @@ import {
   type ApprovalChecks,
   type ClaimApprovalOutcome,
 } from "@/server/reposts/repost-claim-approval";
-import { organizationEmailMatch } from "@/server/reposts/repost-claim-proof";
+import { isWebsiteHostTyped, organizationEmailMatch } from "@/server/reposts/repost-claim-proof";
 import { canStillUndoClaimTakedown } from "@/server/reposts/repost-claim-undo";
 import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
@@ -107,6 +107,8 @@ const STAFF_CHECK_LINES = {
     "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing atau di dokumen klaim.",
   websiteFromReader:
     "Situs penyelenggara diisi pembaca Instagram dari postingan. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
+  websiteNotTyped:
+    "Situs penyelenggara belum tercatat diketik orang, bisa saja diisi Isian AI. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
 } as const;
 
 type ClaimRow = typeof repostClaims.$inferSelect;
@@ -163,7 +165,8 @@ export type ClaimQueueItem = {
   // When one of the source facts of the repost last changed after its first publish, or null.
   sourceChangedAfterPublishAt: Date | null;
   // What staff confirm for this method. Null for organization_email whose domain matches the website
-  // of a repost the reader did not make, which shows the matched domain.
+  // of a manual repost, or of a staff repost the reader did not make whose website a person typed.
+  // Such a claim shows the matched domain.
   staffCheck: string | null;
   // Only for a disputed claim: the claim that was approved first.
   approvedClaim: {
@@ -509,6 +512,18 @@ const clearClaimColumns = async (
     .where(eq(competitions.id, repostId));
 };
 
+// After an overturned claim no email claim passes at once until a person types the website again.
+const emptyTypedWebsite = async (
+  tx: TransactionClient,
+  repostId: string,
+  now: Date,
+): Promise<void> => {
+  await tx
+    .update(competitions)
+    .set({ organizerWebsiteTypedUrl: null, updatedAt: now })
+    .where(eq(competitions.id, repostId));
+};
+
 // The first claim moved the repost. A move dispute moves it again from the first claimant's
 // workspace. A take_down dispute first brings it back to the house workspace, so the takedown does
 // not leave it standing in the workspace of the claimant who lost.
@@ -638,6 +653,7 @@ export const overturnFirstClaim = (
       .delete(competitionContacts)
       .where(eq(competitionContacts.competitionId, context.repost.id));
     await removeReaderNotes(context.tx, [context.repost.id]);
+    await emptyTypedWebsite(context.tx, context.repost.id, now);
     const corrected = await applyOverturnCorrections(context, corrections, now);
 
     await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.overturned, {
@@ -755,6 +771,7 @@ type OpenClaimRow = {
   sourceAccount: string | null;
   originalPostUrl: string | null;
   organizerWebsiteUrl: string | null;
+  organizerWebsiteTypedUrl: string | null;
 };
 
 const selectOpenClaims = (tx: TransactionClient): Promise<OpenClaimRow[]> =>
@@ -781,6 +798,7 @@ const selectOpenClaims = (tx: TransactionClient): Promise<OpenClaimRow[]> =>
       sourceAccount: competitions.sourceAccount,
       originalPostUrl: competitions.originalPostUrl,
       organizerWebsiteUrl: competitions.organizerWebsiteUrl,
+      organizerWebsiteTypedUrl: competitions.organizerWebsiteTypedUrl,
     })
     .from(repostClaims)
     .innerJoin(users, eq(users.id, repostClaims.claimantUserId))
@@ -863,10 +881,18 @@ const holdsMatchingEmail = ({ method, proofValue, organizerWebsiteUrl }: OpenCla
   return organizationEmailMatch(proofValue, organizerWebsiteUrl) !== null;
 };
 
+// The line about where the website of a claim with a matching email came from, or null.
+const websiteOriginLineOf = (row: OpenClaimRow): string | null => {
+  if (row.repostOrigin === "instagram_worker") return STAFF_CHECK_LINES.websiteFromReader;
+  if (row.channel !== "staff_repost" || row.organizerWebsiteUrl === null) return null;
+  if (isWebsiteHostTyped(row.organizerWebsiteUrl, row.organizerWebsiteTypedUrl)) return null;
+  return STAFF_CHECK_LINES.websiteNotTyped;
+};
+
 const staffCheckLineOf = (row: OpenClaimRow): string | null => {
   if (row.method === "instagram_bio") return STAFF_CHECK_LINES.instagramBio;
   if (!holdsMatchingEmail(row)) return STAFF_CHECK_LINES.contactThroughOwnChannel;
-  return row.repostOrigin === "instagram_worker" ? STAFF_CHECK_LINES.websiteFromReader : null;
+  return websiteOriginLineOf(row);
 };
 
 const toClaimQueueItem = async (

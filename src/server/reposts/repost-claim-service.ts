@@ -235,6 +235,7 @@ const passesAtOnce = (claimantUserId: string, repost: RepostRow, proof: ClaimPro
     channel: repost.channel,
     repostOrigin: repost.repostOrigin,
     websiteUrl: repost.organizerWebsiteUrl,
+    typedWebsiteUrl: repost.organizerWebsiteTypedUrl,
     claimantUserId,
     createdByUserId: repost.createdByUserId,
     emailDomain: proof.emailDomain,

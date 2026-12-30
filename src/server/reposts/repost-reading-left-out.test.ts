@@ -222,8 +222,8 @@ it("a date that is no calendar date is named", () => {
   expect(text).toContain("31/11");
 });
 
-it("a refused cabang and an eleventh prize are named", () => {
-  const prizes = Array.from({ length: 11 }, (_, index) => ({
+it("a refused cabang and a twenty-first prize are named", () => {
+  const prizes = Array.from({ length: 21 }, (_, index) => ({
     title: `Juara ${index + 1}`,
     text: "Sertifikat",
   }));
@@ -231,7 +231,7 @@ it("a refused cabang and an eleventh prize are named", () => {
 
   const entries = leftOutOf([cabang({ prizes }), refused]);
 
-  expect(textsOfKind(entries, "prize_left_out")).toEqual(["Juara 11: Sertifikat"]);
+  expect(textsOfKind(entries, "prize_left_out")).toEqual(["Juara 21: Sertifikat"]);
   expect(textsOfKind(entries, "refused_cabang")).toEqual([REFUSED_TITLE]);
 });
 

@@ -17,11 +17,14 @@ import {
   REPOST_PRIZE_ROW_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import {
+  MAX_FEE_WAVE_NAME_LENGTH,
+  MAX_HOSTED_FEE_WAVES,
   MAX_REGISTRATION_INSTRUCTIONS_LENGTH,
   MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
   MAX_REPOST_CATEGORIES,
   MAX_REPOST_DESCRIPTION_LENGTH,
   MAX_REPOST_FEE_WAVES,
+  MAX_REPOST_PLACE_LENGTH,
   MAX_REPOST_PRIZE_ROWS,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
@@ -61,7 +64,29 @@ const MAX_TEAM_SIZE = 1000;
 
 const SENTENCES = REPOST_VALUE_WORDS.id;
 
-export type RepostFeeWaveInput = { amount: number; endsOn: string | null };
+// A repost row holds a name, null when the post prints none. A hosted row has no name key.
+export type RepostFeeWaveInput = { amount: number; endsOn: string | null; name?: string | null };
+
+type SentFeeWave = Required<RepostFeeWaveInput>;
+
+// Where a hosted cabang and a repost cabang are read differently.
+type CabangRules = {
+  maxDescriptionLength: number;
+  maxFeeWaves: number;
+  takesFeeWaveNames: boolean;
+};
+
+const HOSTED_CABANG_RULES: CabangRules = {
+  maxDescriptionLength: MAX_REPOST_DESCRIPTION_LENGTH,
+  maxFeeWaves: MAX_HOSTED_FEE_WAVES,
+  takesFeeWaveNames: false,
+};
+
+const REPOST_CABANG_RULES: CabangRules = {
+  maxDescriptionLength: MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
+  maxFeeWaves: MAX_REPOST_FEE_WAVES,
+  takesFeeWaveNames: true,
+};
 
 export type RepostCategoryInput = {
   title: string;
@@ -117,8 +142,9 @@ const instantOrNull = (date: string | null | undefined, time: string): Date | nu
 export const wibStampOrNull = (instant: Date | null): string | null =>
   instant === null ? null : formatWibDateStamp(instant);
 
+// A format that is not known keeps the place.
 export const placeHoldsCity = (location: CompetitionLocation | null): boolean =>
-  location === "offline" || location === "hybrid";
+  location !== "online";
 
 /** The instants the four dates of one cabang are stored as. */
 export const cabangDateColumns = (dates: Partial<CabangDates>) => ({
@@ -218,7 +244,7 @@ const readTeamSizes = (
   return { minTeamSize, maxTeamSize };
 };
 
-const readFeeWave = (raw: unknown, position: number, wave: number): RepostFeeWaveInput => {
+const readFeeWave = (raw: unknown, position: number, wave: number): SentFeeWave => {
   const amountRef: FieldRef = {
     key: feeWaveFieldKey(position, wave, "amount"),
     label: REPOST_FEE_WAVE_FIELD_LABELS.amount,
@@ -226,6 +252,10 @@ const readFeeWave = (raw: unknown, position: number, wave: number): RepostFeeWav
   const endsOnRef: FieldRef = {
     key: feeWaveFieldKey(position, wave, "endsOn"),
     label: REPOST_FEE_WAVE_FIELD_LABELS.endsOn,
+  };
+  const nameRef: FieldRef = {
+    key: feeWaveFieldKey(position, wave, "name"),
+    label: REPOST_CATEGORY_FIELD_LABELS.feeWaves,
   };
   if (!isBody(raw)) {
     throw invalidRepostValue(
@@ -239,27 +269,33 @@ const readFeeWave = (raw: unknown, position: number, wave: number): RepostFeeWav
       reason: "fee_amount_missing",
     });
   }
-  return { amount, endsOn: readDate(raw, "endsOn", endsOnRef) };
+  return {
+    amount,
+    endsOn: readDate(raw, "endsOn", endsOnRef),
+    name: readText(raw, "name", nameRef, MAX_FEE_WAVE_NAME_LENGTH),
+  };
 };
 
-// The price list is checked as a whole: the last row is open-ended, so the prices cover the whole
-// registration, end dates rise, and none falls after the cabang's close date.
-const assertFeeWavesInOrder = (
-  waves: readonly RepostFeeWaveInput[],
+// The prices without a name are one price over time: the last of them is open-ended, so they cover
+// the whole registration, end dates rise, and none falls after the cabang's close date.
+const assertUnnamedFeeWavesInOrder = (
+  waves: readonly SentFeeWave[],
   position: number,
   closeDate: string | null,
 ): void => {
+  const placed = waves.map((wave, index) => ({ ...wave, index }));
+  const unnamed = placed.filter((wave) => wave.name === null);
   let previousEnd: string | null = null;
-  waves.forEach((wave, index) => {
-    const endKey = feeWaveFieldKey(position, index, "endsOn");
-    if (index === waves.length - 1 && wave.endsOn !== null) {
+  unnamed.forEach((wave, order) => {
+    const endKey = feeWaveFieldKey(position, wave.index, "endsOn");
+    if (order === unnamed.length - 1 && wave.endsOn !== null) {
       throw invalidRepostValue(
         endKey,
         "Gelombang terakhir tidak boleh punya tanggal akhir. Harga terakhir berlaku sampai pendaftaran cabang ditutup.",
       );
     }
     if (wave.endsOn === null) {
-      if (index !== waves.length - 1) {
+      if (order !== unnamed.length - 1) {
         throw invalidRepostValue(endKey, SENTENCES.fixed.wave_end_date_missing, {
           reason: "wave_end_date_missing",
         });
@@ -280,11 +316,51 @@ const assertFeeWavesInOrder = (
   });
 };
 
+const assertNamedFeeWavesEndByClose = (
+  waves: readonly SentFeeWave[],
+  position: number,
+  closeDate: string | null,
+): void => {
+  if (closeDate === null) return;
+  const late = waves.findIndex(
+    (wave) => wave.name !== null && wave.endsOn !== null && wave.endsOn > closeDate,
+  );
+  if (late === -1) return;
+  const endKey = feeWaveFieldKey(position, late, "endsOn");
+  throw invalidRepostValue(endKey, SENTENCES.fixed.wave_end_after_close, {
+    reason: "wave_end_after_close",
+  });
+};
+
+// What makes two named prices the same one. Null for a price without a name.
+const namedPriceKeyOf = ({ name, endsOn }: SentFeeWave): string | null =>
+  name === null ? null : JSON.stringify([name.toLowerCase(), endsOn]);
+
+const assertNoRepeatedNamedFeeWave = (waves: readonly SentFeeWave[], position: number): void => {
+  const keys = waves.map(namedPriceKeyOf);
+  const repeated = keys.findIndex((key, index) => key !== null && keys.indexOf(key) < index);
+  if (repeated === -1) return;
+  const nameKey = feeWaveFieldKey(position, repeated, "name");
+  throw invalidRepostValue(nameKey, SENTENCES.fixed.fee_wave_repeated, {
+    reason: "fee_wave_repeated",
+  });
+};
+
+const assertNoFeeWaveName = (waves: readonly SentFeeWave[], position: number): void => {
+  const named = waves.findIndex((wave) => wave.name !== null);
+  if (named === -1) return;
+  throw invalidRepostValue(
+    feeWaveFieldKey(position, named, "name"),
+    `${REPOST_CATEGORY_FIELD_LABELS.feeWaves} tidak valid.`,
+  );
+};
+
 const readFeeWaves = (
   source: Body,
   position: number,
   feeState: RepostCategoryInput["feeState"],
   closeDate: string | null,
+  rules: CabangRules,
 ): RepostFeeWaveInput[] => {
   if (feeState !== "stated") return [];
   const ref = fieldRef(position, "feeWaves");
@@ -293,16 +369,20 @@ const readFeeWaves = (
   if (raw.length === 0) {
     throw invalidRepostValue(ref.key, SENTENCES.fixed.fee_missing, { reason: "fee_missing" });
   }
-  if (raw.length > MAX_REPOST_FEE_WAVES) {
-    const sentence = SENTENCES.limited.too_many_fee_waves(ref.label, MAX_REPOST_FEE_WAVES);
+  if (raw.length > rules.maxFeeWaves) {
+    const sentence = SENTENCES.limited.too_many_fee_waves(ref.label, rules.maxFeeWaves);
     throw invalidRepostValue(ref.key, sentence, {
       reason: "too_many_fee_waves",
-      limit: MAX_REPOST_FEE_WAVES,
+      limit: rules.maxFeeWaves,
     });
   }
   const waves = raw.map((wave, index) => readFeeWave(wave, position, index));
-  assertFeeWavesInOrder(waves, position, closeDate);
-  return waves;
+  if (!rules.takesFeeWaveNames) assertNoFeeWaveName(waves, position);
+  assertUnnamedFeeWavesInOrder(waves, position, closeDate);
+  assertNamedFeeWavesEndByClose(waves, position, closeDate);
+  assertNoRepeatedNamedFeeWave(waves, position);
+  if (rules.takesFeeWaveNames) return waves;
+  return waves.map(({ amount, endsOn }) => ({ amount, endsOn }));
 };
 
 const readPrizes = (
@@ -327,7 +407,7 @@ const readPrizes = (
 export const readCategory = (
   raw: unknown,
   position: number,
-  maxDescriptionLength: number = MAX_REPOST_DESCRIPTION_LENGTH,
+  rules: CabangRules = HOSTED_CABANG_RULES,
 ): RepostCategoryInput => {
   if (!isBody(raw)) {
     throw invalidRepostValue(categoryFieldKey(position, "title"), "Data lomba tidak valid.");
@@ -362,10 +442,10 @@ export const readCategory = (
     ...readTeamSizes(raw, position, mode),
     feeState,
     feeBasis,
-    feeWaves: readFeeWaves(raw, position, feeState, registrationEnd?.date ?? null),
+    feeWaves: readFeeWaves(raw, position, feeState, registrationEnd?.date ?? null, rules),
     ...readPrizes(raw, position),
     topics: readTopics(raw, position),
-    description: readParagraph(raw, position, "description", maxDescriptionLength),
+    description: readParagraph(raw, position, "description", rules.maxDescriptionLength),
   };
 };
 
@@ -485,11 +565,35 @@ const readSentInstructions = (
   return { registrationInstructions: withoutOuterWhitespace(registrationInstructions) };
 };
 
+const assertNoContactInPlace = (place: string, ref: FieldRef): void => {
+  if (!holdsLinkOrPhoneNumber(place)) return;
+  throw invalidRepostValue(ref.key, SENTENCES.fixed.place_holds_contact, {
+    reason: "place_holds_contact",
+  });
+};
+
+// The place is kept while the format is not known. An online competition has none.
+const readPlace = (
+  source: Body,
+  position: number,
+  location: CompetitionLocation | null,
+): string | null => {
+  const ref = fieldRef(position, "locationCity");
+  const place = readText(source, "locationCity", ref, MAX_REPOST_PLACE_LENGTH);
+  if (place === null) return null;
+  if (!placeHoldsCity(location)) {
+    throw invalidRepostValue(ref.key, SENTENCES.fixed.online_has_no_place, {
+      reason: "online_has_no_place",
+    });
+  }
+  assertNoContactInPlace(place, ref);
+  return place;
+};
+
 const readCabangOwnValues = (source: Body, position: number): ReadCabangOwnValues => {
   const readCabangLink = (key: "registrationUrl" | "guidebookUrl") =>
     readLink(source, key, fieldRef(position, key));
-  const readCabangText = (key: "guidebookFileId" | "locationCity") =>
-    readText(source, key, fieldRef(position, key), MAX_CABANG_SHORT_TEXT_LENGTH);
+  const guidebookFileRef = fieldRef(position, "guidebookFileId");
   const dates = readCabangDates(source, position);
   assertCabangDatesInOrder(dates, position);
   const location = readChoice(
@@ -503,10 +607,15 @@ const readCabangOwnValues = (source: Body, position: number): ReadCabangOwnValue
     registrationUrl: readCabangLink("registrationUrl"),
     ...readSentInstructions(source, position),
     guidebookUrl: readCabangLink("guidebookUrl"),
-    guidebookFileId: readCabangText("guidebookFileId"),
+    guidebookFileId: readText(
+      source,
+      "guidebookFileId",
+      guidebookFileRef,
+      MAX_CABANG_SHORT_TEXT_LENGTH,
+    ),
     ...dates,
     location,
-    locationCity: placeHoldsCity(location) ? readCabangText("locationCity") : null,
+    locationCity: readPlace(source, position, location),
     prizes: readPrizeRows(source, position),
   };
 };
@@ -532,7 +641,7 @@ const withoutSentSmallestSize = (raw: unknown): unknown =>
  */
 export const readRepostCategory = (raw: unknown, position: number): RepostCabangInput => {
   const shared = withoutSentSmallestSize(raw);
-  const category = readCategory(shared, position, MAX_REPOST_CABANG_DESCRIPTION_LENGTH);
+  const category = readCategory(shared, position, REPOST_CABANG_RULES);
   const source = raw as Body;
   const audienceRef = fieldRef(position, "audience");
   const audienceNotStated = readAudienceNotStated(source, audienceRef);

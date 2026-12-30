@@ -323,19 +323,19 @@ describe("the fields of one cabang of a repost", () => {
     expect(card.queryByText(sentence)).toBeNull();
   });
 
-  it("adds up to ten prize rows", () => {
+  it("adds up to twenty prize rows", () => {
     renderForm();
     const addButton = () =>
       screen.getByRole("button", { name: "Tambah hadiah" }) as HTMLButtonElement;
 
-    for (let added = 0; added < 10; added += 1) {
+    for (let added = 0; added < 20; added += 1) {
       fireEvent.click(addButton());
     }
 
-    expect(screen.getByText("10/10")).toBeTruthy();
+    expect(screen.getByText("20/20")).toBeTruthy();
     expect(addButton().disabled).toBe(true);
-    const name = firstCard().getByLabelText(labelWithMarker("Nama hadiah 10", "wajib"));
-    const text = firstCard().getByLabelText(labelWithMarker("Hadiah 10", "wajib"));
+    const name = firstCard().getByLabelText(labelWithMarker("Nama hadiah 20", "wajib"));
+    const text = firstCard().getByLabelText(labelWithMarker("Hadiah 20", "wajib"));
     expect(name.getAttribute("maxlength")).toBe("300");
     expect(text.getAttribute("maxlength")).toBe("300");
   });
@@ -551,6 +551,7 @@ describe("the fields of one cabang of a repost", () => {
     const description = firstCard().getByLabelText(/^Deskripsi cabang/);
 
     expect(description.getAttribute("maxlength")).toBe("2000");
-    expect(screen.getByText("0 / 2000")).toBeTruthy();
+    // The description and the text on how to register.
+    expect(screen.getAllByText("0 / 2000")).toHaveLength(2);
   });
 });

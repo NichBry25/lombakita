@@ -36,6 +36,7 @@ import {
 } from "@/server/reposts/repost-guidebook-store";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
+import { loadRepostStages } from "@/server/reposts/repost-stages";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   areSourceFieldsLockedByClaim,
@@ -256,6 +257,7 @@ const CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL = [
   { value: "description", lockedName: "categoryDescriptions" },
   { value: "prizes", lockedName: "categoryPrizes" },
   { value: "registrationInstructions", lockedName: "categoryRegistrationInstructions" },
+  { value: "locationCity", lockedName: "categoryPlaces" },
 ] as const;
 
 type CabangAroundSave = { before: RepostCabangInput[]; after: RepostCabangInput[] };
@@ -302,6 +304,13 @@ const isCabangValueChanged = (
   return !sameJson(valuesBefore, valuesAfter);
 };
 
+const feeWaveNamesOf = (cabang: readonly RepostCabangInput[]): string[][] =>
+  cabang.map(({ feeWaves }) => feeWaves.flatMap(({ name }) => (name ? [name] : [])));
+
+// The names of the prices alone, so a price without a name may still be added or changed.
+const areFeeWaveNamesChanged = ({ before, after }: CabangAroundSave): boolean =>
+  !sameJson(feeWaveNamesOf(before), feeWaveNamesOf(after));
+
 // The poster keeps a chat or profile link a cabang already holds and adds no other.
 const addsPersonLink = ({ before, after }: CabangAroundSave): boolean => {
   const heldKeys = new Set(before.map((cabang) => repostLinkKey(cabang.registrationUrl ?? "")));
@@ -316,6 +325,7 @@ const findCabangValuesChangedBySave = (cabang: CabangAroundSave): string[] => {
     isCabangValueChanged(cabang, value),
   );
   const lockedNames: string[] = changed.map(({ lockedName }) => lockedName);
+  if (areFeeWaveNamesChanged(cabang)) lockedNames.push("categoryFeeWaveNames");
   if (addsPersonLink(cabang)) lockedNames.push("categoryRegistrationUrls");
   return lockedNames;
 };
@@ -328,6 +338,16 @@ const isGuidebookChangedBySave = async (
   if (input.guidebooks === undefined) return false;
   const stored = await loadRepostGuidebooks(tx, repost.id);
   return !sameJson(stored, input.guidebooks);
+};
+
+const areStagesChangedBySave = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  input: RepostInput,
+): Promise<boolean> => {
+  if (input.stages === undefined) return false;
+  const stored = await loadRepostStages(tx, repost.id);
+  return !sameJson(stored, input.stages);
 };
 
 // The fields of a save that differ from what is stored among those staff alone may change once they
@@ -346,7 +366,9 @@ const findFieldsChangedAgainstContactRemoval = async (
   const changedCabangValues = findCabangValuesChangedBySave(cabang);
   const changesGuidebooks = await isGuidebookChangedBySave(tx, repost, input);
   const changedGuidebooks = changesGuidebooks ? ["guidebooks"] : [];
-  return [...changed, ...changedCabangValues, ...changedGuidebooks];
+  const changesStages = await areStagesChangedBySave(tx, repost, input);
+  const changedStages = changesStages ? ["stages"] : [];
+  return [...changed, ...changedCabangValues, ...changedGuidebooks, ...changedStages];
 };
 
 const assertSaveKeepsWhatStaffRemoved = async (

@@ -349,7 +349,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields schema", () => {
     });
   });
 
-  it("a cabang holds its sign-up link and key both or neither, and a city only with offline or hybrid", async () => {
+  it("a cabang holds its sign-up link and key both or neither, and no city when online", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const first = await insertRow(tx, "competitions", draftRepost(institutionId));
@@ -369,11 +369,6 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields schema", () => {
         {
           label: "a city with online",
           extra: { location: "online", location_city: "Semarang" },
-          constraint: "competition_categories_city_chk",
-        },
-        {
-          label: "a city with no location",
-          extra: { location_city: "Semarang" },
           constraint: "competition_categories_city_chk",
         },
       ];
@@ -408,6 +403,12 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields schema", () => {
         "competition_categories",
         cabangRow(second.id, 0, withLink),
       );
+      const unstated = await insertRow(
+        tx,
+        "competition_categories",
+        cabangRow(second.id, 1, { location_city: "Semarang" }),
+      );
+      expect(unstated.location_city).toBe("Semarang");
 
       expect(linked.registration_url_key).toBe(link.key);
       expect(unlinked.registration_url).toBeNull();

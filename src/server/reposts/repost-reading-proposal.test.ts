@@ -190,8 +190,8 @@ describe("a stated fee of 0", () => {
     expect(paid?.feeState).toBe("stated");
     expect(paid?.feeBasis).toBe("per_person");
     expect(paid?.feeWaves).toEqual([
-      { amount: 0, endsOn: "2026-12-10" },
-      { amount: 50000, endsOn: null },
+      { amount: 0, endsOn: "2026-12-10", name: null },
+      { amount: 50000, endsOn: null, name: null },
     ]);
   });
 });
@@ -361,8 +361,8 @@ describe("the form's parse over a proposal", () => {
 
     expect(proposal.categories?.[0]?.feeState).toBe("stated");
     expect(proposal.categories?.[0]?.feeWaves).toEqual([
-      { amount: 50000, endsOn: "2026-12-10" },
-      { amount: 75000, endsOn: null },
+      { amount: 50000, endsOn: "2026-12-10", name: null },
+      { amount: 75000, endsOn: null, name: null },
     ]);
   });
 
@@ -383,8 +383,8 @@ describe("the form's parse over a proposal", () => {
     );
 
     expect(proposal.categories?.[0]?.feeWaves).toEqual([
-      { amount: 50000, endsOn: "2026-12-10" },
-      { amount: 75000, endsOn: null },
+      { amount: 50000, endsOn: "2026-12-10", name: null },
+      { amount: 75000, endsOn: null, name: null },
     ]);
     expect(proposal.categories?.[0]?.feeBasis).toBe("per_team");
   });
@@ -768,15 +768,15 @@ describe("the own values of a cabang", () => {
     expect(proposal.categories?.[0]?.prizes).toEqual([{ title: "Juara 3", description: "Trofi" }]);
   });
 
-  it("keeps the first 10 rows and cuts a text of more than 300 characters at a space", () => {
+  it("keeps the first 20 rows and cuts a text of more than 300 characters at a space", () => {
     const word = "a".repeat(11);
     const thirtyWords = Array(30).fill(word).join(" ");
     const oneLongWord = "b".repeat(301);
-    const tenShortTexts = Array(10).fill("Trofi");
+    const twentyShortTexts = Array(20).fill("Trofi");
 
-    const descriptions = prizeDescriptionsOf(rowsOf(thirtyWords, oneLongWord, ...tenShortTexts));
+    const descriptions = prizeDescriptionsOf(rowsOf(thirtyWords, oneLongWord, ...twentyShortTexts));
 
-    expect(descriptions).toHaveLength(10);
+    expect(descriptions).toHaveLength(20);
     expect(descriptions[0]).toBe(Array(25).fill(word).join(" "));
     expect(descriptions[0]).toHaveLength(299);
     expect(descriptions[1]).toBe("b".repeat(300));

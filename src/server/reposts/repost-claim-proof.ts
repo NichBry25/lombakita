@@ -3,6 +3,7 @@ import {
   matchedTickDomain,
   normalizedWebsiteHostOf,
 } from "@/server/institution-verification/tick-domain";
+import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
 // The academic and government members of the labels the tick refuses as a first label. A domain under
 // one of them, in its public suffix, belongs to a registry that hands names to many bodies.
@@ -28,6 +29,8 @@ export type OrganizationEmailPassInput = {
   // Null for a repost the reader did not make.
   repostOrigin: "instagram_worker" | null;
   websiteUrl: string | null;
+  // The website as a person typed it. Null when nobody did.
+  typedWebsiteUrl: string | null;
   claimantUserId: string;
   createdByUserId: string | null;
   emailDomain: string;
@@ -60,15 +63,26 @@ export const organizationEmailMatch = (emailDomain: string, websiteUrl: string):
   matchedTickDomain(emailDomain, websiteUrl);
 
 /**
+ * True when a person typed an address on the host the website has now, so a website that moved to
+ * another host since then counts as not typed.
+ */
+export const isWebsiteHostTyped = (websiteUrl: string, typedWebsiteUrl: string | null): boolean => {
+  if (typedWebsiteUrl === null) return false;
+  const typedHost = normalizedWebsiteHostOf(typedWebsiteUrl);
+  return typedHost !== null && typedHost === normalizedWebsiteHostOf(websiteUrl);
+};
+
+/**
  * The matched domain when an organisation email proves the claim without staff: the repost is one
- * staff posted and the reader did not make, the claimant is not its poster, the website is the
- * organisation's own address with no path, and the domain is not under a shared suffix. Anything
- * else returns null.
+ * staff posted and the reader did not make, the claimant is not its poster, a person typed the
+ * website, it is the organisation's own address with no path and on no shared host, and the domain
+ * is not under a shared suffix. Anything else returns null.
  */
 export const organizationEmailPassesAtOnce = ({
   channel,
   repostOrigin,
   websiteUrl,
+  typedWebsiteUrl,
   claimantUserId,
   createdByUserId,
   emailDomain,
@@ -77,12 +91,14 @@ export const organizationEmailPassesAtOnce = ({
   // The website of such a repost may be one the reader took from the post.
   if (repostOrigin === "instagram_worker") return null;
   if (websiteUrl === null) return null;
+  if (!isWebsiteHostTyped(websiteUrl, typedWebsiteUrl)) return null;
   if (claimantUserId === createdByUserId) return null;
 
   const matched = matchedTickDomain(emailDomain, websiteUrl);
   if (matched === null) return null;
   if (normalizedWebsiteHostOf(websiteUrl) !== matched) return null;
   if (!hasEmptyPath(websiteUrl)) return null;
+  if (isSharedHost(matched)) return null;
   if (isSharedPublicSuffix(matched)) return null;
   return matched;
 };

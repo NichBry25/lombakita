@@ -201,7 +201,7 @@ describe("applyRepostReadingChecks", () => {
     expect(proposal.categories?.map((category) => category.title)).toEqual(["", "Lomba Poster"]);
     for (const category of proposal.categories ?? []) {
       expect(category.feeState).toBe("stated");
-      expect(category.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+      expect(category.feeWaves).toEqual([{ amount: 50000, endsOn: null, name: null }]);
     }
     expect(checked.checks).toEqual([feeCheckOfWholeLomba]);
     expect(checked.proposal.categories).toHaveLength(2);
@@ -270,7 +270,9 @@ describe("applyRepostReadingChecks", () => {
     expect(checked.checks).toEqual([]);
     expect(checked.proposal.categories?.[0]?.feeState).toBe("stated");
     expect(checked.proposal.categories?.[0]?.feeBasis).toBe("per_person");
-    expect(checked.proposal.categories?.[0]?.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+    expect(checked.proposal.categories?.[0]?.feeWaves).toEqual([
+      { amount: 50000, endsOn: null, name: null },
+    ]);
   });
 
   it("leaves out a fee that a line names by a label two cabang share, on both cabang", () => {
@@ -291,7 +293,7 @@ describe("applyRepostReadingChecks", () => {
     ]);
     for (const category of proposal.categories ?? []) {
       expect(category.feeState).toBe("stated");
-      expect(category.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+      expect(category.feeWaves).toEqual([{ amount: 50000, endsOn: null, name: null }]);
     }
     expect(checked.checks).toEqual([
       {
@@ -340,7 +342,9 @@ describe("applyRepostReadingChecks", () => {
       },
     ]);
     expect(checked.proposal.categories?.[0]?.feeState).toBe("stated");
-    expect(checked.proposal.categories?.[0]?.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+    expect(checked.proposal.categories?.[0]?.feeWaves).toEqual([
+      { amount: 50000, endsOn: null, name: null },
+    ]);
     expect(checked.proposal.categories?.[1]?.feeState).toBeNull();
     expect(checked.proposal.categories?.[1]?.feeBasis).toBeNull();
     expect(checked.proposal.categories?.[1]?.feeWaves).toEqual([]);

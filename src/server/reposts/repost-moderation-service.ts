@@ -26,9 +26,11 @@ import {
   loadViewedRepostCabang,
   parseCabangCorrections,
   parseGuidebookCorrections,
+  parseStageCorrections,
   storeCabangCorrections,
   type CabangCorrections,
   type GuidebookCorrection,
+  type StageCorrection,
 } from "@/server/reposts/repost-cabang-corrections";
 import type { RepostPrizeRow } from "@/server/reposts/repost-category-fields";
 import {
@@ -96,6 +98,7 @@ export type TakedownDecision =
       removeImageIds: string[];
       categories: CabangCorrections;
       guidebooks: GuidebookCorrection[];
+      stages: StageCorrection[];
     }
   | { action: "dismiss"; note: string | null };
 
@@ -221,6 +224,7 @@ const parseTakedownDecision = (input: unknown): TakedownDecision => {
       removeImageIds: readImageIds(input),
       categories: parseCabangCorrections(input),
       guidebooks: parseGuidebookCorrections(input),
+      stages: parseStageCorrections(input),
     };
   }
   if (input.action === "dismiss") return { action: "dismiss", note: readOptionalNote(input) };
@@ -514,6 +518,7 @@ const decideRemoveContact = async (
     context.repost,
     decision.categories,
     decision.guidebooks,
+    decision.stages,
   );
   // After the save, which writes the first cabang's guidebook link into the row.
   await clearGeneralValuesOfRow(context, now);
@@ -527,6 +532,7 @@ const decideRemoveContact = async (
       decision: "remove_contact",
       cabangFields: corrected.cabangFields,
       ...(corrected.isGuidebookListChanged ? { guidebookListChanged: true } : {}),
+      ...(corrected.isStageListChanged ? { stageListChanged: true } : {}),
     },
   });
   const isLive = context.repost.takenDownAt === null;
@@ -721,7 +727,7 @@ export const restoreRepost = async (
     await assertRepostWorkspaceNotSuspended(tx, repost);
     await assertStoredRepostLinksFree(tx, repost, { isStaffWrite: true });
     const claimColumnsToClear = isTakenDownByClaim(repost)
-      ? { claimedAt: null, claimedByUserId: null }
+      ? { claimedAt: null, claimedByUserId: null, organizerWebsiteTypedUrl: null }
       : {};
     await tx
       .update(competitions)

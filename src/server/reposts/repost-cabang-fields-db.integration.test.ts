@@ -569,6 +569,51 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
   });
 
   it.each([
+    [
+      { location: "offline", locationCity: "Gedung A, hubungi 0812-3456-7890" },
+      "Tempat tidak boleh memuat tautan atau nomor telepon.",
+    ],
+    [
+      { location: "offline", locationCity: "Peta: https://example.com/peta" },
+      "Tempat tidak boleh memuat tautan atau nomor telepon.",
+    ],
+    [
+      { location: "online", locationCity: "Bandung" },
+      "Lomba daring tidak punya tempat. Kosongkan Tempat atau ubah formatnya.",
+    ],
+  ])("a save refuses the place %j and writes nothing", async (place, message) => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createPublished(lombaFields([newShapeCabang()]));
+      const before = await storedRepostOf(tx, competitionId);
+
+      const refused = await patchRepost(competitionId, { categories: [newShapeCabang(place)] });
+
+      expect(await storedRepostOf(tx, competitionId)).toEqual(before);
+      expect(refused.body.error).toMatchObject({
+        code: "repost_invalid_value",
+        message,
+        details: { fields: ["categories.0.locationCity"] },
+      });
+    });
+  });
+
+  it("a place of 300 characters is kept while the format is not known", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const place = "a".repeat(300);
+
+      const competitionId = await createPublished(
+        lombaFields([newShapeCabang({ locationCity: place })]),
+      );
+
+      const [cabang] = await cabangRowsOf(tx, competitionId);
+      expect(cabang).toMatchObject({ location: null, locationCity: place });
+      expect((await rowOf(tx, competitionId)).locationCity).toBe(place);
+    });
+  });
+
+  it.each([
     ["registrationUrl", null],
     ["guidebookUrl", null],
     ["registrationStartDate", futureDate(1)],
@@ -955,6 +1000,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
     const competitionId = await createPublished(
       lombaFields([newShapeCabang({ registrationUrl: signUpUrl })], {
         organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
+        organizerWebsiteTyped: true,
       }),
     );
     const first = await seedClaimant(tx);

@@ -482,7 +482,7 @@ describeDb("the public fragments of a repost, real database", () => {
         movedRepostBody([posterCabang(), debateCabang({ locationCity: "Bandung" })]),
       );
       const twoPlaces = await publishLomba(
-        movedRepostBody([posterCabang(), debateCabang({ location: "online" })]),
+        movedRepostBody([posterCabang(), debateCabang({ location: "online", locationCity: null })]),
       );
       const onePlaceUnstated = await publishLomba(
         movedRepostBody([posterCabang(), debateCabang({ location: null })]),

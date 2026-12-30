@@ -292,6 +292,7 @@ describe("the rulings cover the derived population", () => {
     ).toEqual([
       "competition_address_redirects: old_competition_slug, old_institution_slug",
       "competition_categories: description, group_link, guidebook_url, location_city, registration_instructions, registration_url, registration_url_key, title",
+      "competition_category_fee_waves: name",
       "competition_category_group_links: description, url",
       "competition_contacts: name, phone, role_label",
       "competition_document_request_files: original_file_name, r2_key",
@@ -303,7 +304,7 @@ describe("the rulings cover the derived population", () => {
       "competition_required_documents: note, title",
       "competition_rounds: description, platform_label, title",
       "competition_submissions: description, file_key, file_name",
-      "competitions: description, eligibility_note, frozen_reason, guidebook_url, location_city, organizer_display_name, organizer_instagram_handle, organizer_website_url, original_post_url, original_post_url_key, poster_r2_key, registration_url, registration_url_key, slug, source_account, source_platform_other, taken_down_reason, title, worker_review_notes",
+      "competitions: description, eligibility_note, frozen_reason, guidebook_url, location_city, organizer_display_name, organizer_instagram_handle, organizer_website_typed_url, organizer_website_url, original_post_url, original_post_url_key, poster_r2_key, registration_url, registration_url_key, slug, source_account, source_platform_other, taken_down_reason, title, worker_review_notes",
       "finance_fee_accruals: reason",
       "finance_manual_payment_proof_attempts: original_file_name, r2_key, verdict_reason",
       "finance_manual_payment_proofs: original_file_name, r2_key, rejection_reason",
@@ -341,7 +342,6 @@ describe("the rulings cover the derived population", () => {
     ).toEqual([
       // Children of `competition_categories` and `competitions`, which survive, holding enums,
       // amounts, dates and positions and no text.
-      "competition_category_fee_waves",
       "competition_category_topics",
       "competition_part_edits",
       "competition_topics",
@@ -478,7 +478,6 @@ describe("the rendered enumeration", () => {
       const clean = schemaTableNames().filter(holdsNoUserData);
 
       expect(clean.sort()).toEqual([
-        "competition_category_fee_waves",
         "competition_category_topics",
         "competition_part_edits",
         "competition_review_upvotes",

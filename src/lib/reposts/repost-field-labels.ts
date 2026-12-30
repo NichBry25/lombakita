@@ -20,6 +20,12 @@ export const REPOST_PRIZE_ROW_FIELD_LABELS = {
   description: "Hadiah",
 } as const;
 
+export const REPOST_STAGE_FIELD_LABELS = {
+  title: "Nama jadwal",
+  startDate: "Tanggal mulai",
+  endDate: "Tanggal selesai",
+} as const;
+
 // The name a guidebook is stored under when it was given none.
 export const UNNAMED_GUIDEBOOK = "Buku panduan";
 
@@ -68,6 +74,10 @@ export const feeWaveFieldKey = (position: number, wave: number, field: string): 
 /** The request key of a prize row field, for example categories.2.prizes.0.title. */
 export const prizeRowFieldKey = (position: number, row: number, field: string): string =>
   `categories.${position}.prizes.${row}.${field}`;
+
+/** The request key of a field of one stage, for example stages.2.startDate. */
+export const stageFieldKey = (position: number, field: string): string =>
+  `stages.${position}.${field}`;
 
 /** The request key of a field of one guidebook of the list, for example guidebooks.2.url. */
 export const guidebookFieldKey = (position: number, field: string): string =>

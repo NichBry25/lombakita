@@ -186,7 +186,9 @@ describe("readingOfOpenCabang", () => {
     expect(checks.filter((check) => check.field === "fee")).toEqual([]);
     expect(titlesOf(proposal)).toEqual(["Lomba Poster"]);
     expect(proposal.categories?.[0]?.feeState).toBe("stated");
-    expect(proposal.categories?.[0]?.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+    expect(proposal.categories?.[0]?.feeWaves).toEqual([
+      { amount: 50000, endsOn: null, name: null },
+    ]);
   });
 
   it("judges the close the poster states", () => {
