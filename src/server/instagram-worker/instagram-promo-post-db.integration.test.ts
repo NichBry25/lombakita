@@ -5642,8 +5642,11 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
         readingChecks: [disputedLine(shortName)],
       };
 
-      const draft = await draftFromTwoAnswers(tx, suffix, { cabang: oneMissing(suffix) }, second);
+      const drafting = draftFromTwoAnswers(tx, suffix, { cabang: oneMissing(suffix) }, second);
 
+      // The draft is made and saved.
+      await expect(drafting).resolves.toBeDefined();
+      const draft = await drafting;
       const shownLongName = `Lomba Poster ${"a".repeat(187)}`;
       expect(draft.amounts).toEqual([[25_000]]);
       expect(otherPriceNotesOf(draft.notes)).toEqual([
