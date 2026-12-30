@@ -11,7 +11,22 @@ vi.mock("@/server/competitions/competition-access", async (importOriginal) => ({
 
 import { AccessError } from "@/server/auth/access-core";
 import { CompetitionError } from "@/server/competitions/competition-core";
-import { findManagedCompetition, userIdOf } from "@/server/mcp/managed-competition-access";
+import type { Database } from "@/server/db/client";
+import {
+  findManagedCompetition,
+  isSuspendedInstitution,
+  readInstitutionSlug,
+  userIdOf,
+} from "@/server/mcp/managed-competition-access";
+
+// Answers every select with the one row.
+const databaseAnswering = (row: object) => {
+  const limit = vi.fn().mockResolvedValue([row]);
+  const select = vi.fn(() => ({ from: () => ({ where: () => ({ limit }) }) }));
+  return { database: { select } as unknown as Database, select };
+};
+
+const { database } = databaseAnswering({});
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -22,8 +37,13 @@ describe("findManagedCompetition", () => {
     const competition = { id: "c", channel: "hosted" };
     assertCompetitionAccess.mockResolvedValue({ competition });
 
-    expect(await findManagedCompetition("user-1", "c")).toBe(competition);
-    expect(assertCompetitionAccess).toHaveBeenCalledExactlyOnceWith("user-1", "c", "member");
+    expect(await findManagedCompetition("user-1", "c", database)).toBe(competition);
+    expect(assertCompetitionAccess).toHaveBeenCalledExactlyOnceWith(
+      "user-1",
+      "c",
+      "member",
+      database,
+    );
   });
 
   it.each([
@@ -36,14 +56,31 @@ describe("findManagedCompetition", () => {
   ])("gives null for %s", async (_case, answer) => {
     assertCompetitionAccess.mockImplementation(answer);
 
-    expect(await findManagedCompetition("user-1", "c")).toBeNull();
+    expect(await findManagedCompetition("user-1", "c", database)).toBeNull();
   });
 
   it("passes on a failure that is not a refusal of access", async () => {
     const failure = new Error("The database did not answer");
     assertCompetitionAccess.mockRejectedValue(failure);
 
-    await expect(findManagedCompetition("user-1", "c")).rejects.toBe(failure);
+    await expect(findManagedCompetition("user-1", "c", database)).rejects.toBe(failure);
+  });
+});
+
+describe("the reads of a managed competition", () => {
+  it("reads through the database it is given", async () => {
+    const competition = { id: "c", channel: "hosted" };
+    assertCompetitionAccess.mockResolvedValue({ competition });
+    const slugs = databaseAnswering({ slug: "kampus" });
+    const suspensions = databaseAnswering({ suspendedAt: new Date() });
+
+    await findManagedCompetition("user-1", "c", database);
+
+    expect(assertCompetitionAccess).toHaveBeenCalledWith("user-1", "c", "member", database);
+    expect(await readInstitutionSlug("institution-1", slugs.database)).toBe("kampus");
+    expect(slugs.select).toHaveBeenCalledOnce();
+    expect(await isSuspendedInstitution("institution-1", suspensions.database)).toBe(true);
+    expect(suspensions.select).toHaveBeenCalledOnce();
   });
 });
 

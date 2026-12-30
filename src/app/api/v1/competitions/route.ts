@@ -4,11 +4,7 @@ import { extractClientIp } from "@/server/auth/client-ip";
 import { PUBLIC_COMPETITION_READ_IP_LIMIT } from "@/server/auth/rate-limit-constants";
 import { checkClientIpBound, rateLimitedResponse } from "@/server/auth/rate-limit-response";
 import { requireAuthenticatedSession } from "@/server/auth/session";
-import {
-  assertRecruiterTier,
-  OPPORTUNITY_CREATION_MIN_TIER,
-  RecruiterTierError,
-} from "@/server/auth/recruiter-tier";
+import { assertMayCreateCompetitions, RecruiterTierError } from "@/server/auth/recruiter-tier";
 import {
   CompetitionError,
   parseCompetitionCreateInput,
@@ -51,7 +47,7 @@ export async function GET(request: Request): Promise<Response> {
 export async function POST(request: Request): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
-    await assertRecruiterTier(session, OPPORTUNITY_CREATION_MIN_TIER);
+    await assertMayCreateCompetitions(session.user.id);
     let body: unknown;
     try {
       body = await request.json();

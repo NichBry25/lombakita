@@ -11,7 +11,7 @@ import {
 } from "@/server/competitions/competition-publish-readiness";
 import { selectTopicsByCompetition } from "@/server/competitions/competition-topics-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
-import { getDb } from "@/server/db/client";
+import { type Database, getDb } from "@/server/db/client";
 import {
   competitionAudienceEnum,
   competitionLocationEnum,
@@ -119,12 +119,13 @@ type ReadInput = z.infer<typeof inputSchema>;
 type DraftReadiness = { error: ToolError } | { read: CompetitionPublishReadinessWithFailures };
 
 // The competition can be deleted, or the role lost, after the access check of the run.
-const readDraftReadiness = async (
+export const readDraftReadiness = async (
   userId: string,
   competitionId: string,
+  db: Database = getDb(),
 ): Promise<DraftReadiness> => {
   try {
-    const read = await resolveCompetitionPublishReadinessWithFailures(userId, competitionId);
+    const read = await resolveCompetitionPublishReadinessWithFailures(userId, competitionId, db);
     if (read.readiness.blockers.includes("forbidden")) {
       return { error: managedCompetitionNotFoundError() };
     }
