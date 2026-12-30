@@ -85,6 +85,8 @@ import {
 const ONE_ADDRESS = "2001:db8:0:1::1";
 const OTHER_ADDRESS_OF_THE_NETWORK = "2001:db8:0:1:ffff:ffff:ffff:fffe";
 const NETWORK = "2001:db8:0:1::/64";
+// isIPv6 takes it for an address and SocketAddress refuses to read it.
+const UNREADABLE_ADDRESS = "1111:2222:3333:4444:5555:6666:123.123.123.123%aaaaaaaaaa";
 const EMAIL = "ada@seed.lombakita.local";
 const COMPETITION_ID = "3f8f1c2e-9a4b-4f0e-8d55-6a1f0f7b2c11";
 
@@ -146,7 +148,7 @@ describe("rateLimitAddressOf", () => {
     expect(rateLimitAddressOf(address)).toBe("203.0.113.9");
   });
 
-  it.each(["203.0.113.9", "unknown", "[2001:db8::1]", "203.0.113.9:443", ""])(
+  it.each(["203.0.113.9", "unknown", "[2001:db8::1]", "203.0.113.9:443", "", UNREADABLE_ADDRESS])(
     "leaves %j as it is",
     (text) => {
       expect(rateLimitAddressOf(text)).toBe(text);
@@ -170,6 +172,17 @@ describe("the keys that hold a client address, through their routes", () => {
     await identifyPost(requestFrom(OTHER_ADDRESS_OF_THE_NETWORK, path, { email: EMAIL }));
 
     expect([...mocks.counters]).toEqual([[`${IDENTIFY_RATE_LIMIT.keyPrefix}${NETWORK}`, 2]]);
+  });
+
+  it("answers the identify step of an address no limit can read and counts it as written", async () => {
+    const path = "/api/v1/auth/identify";
+
+    const response = await identifyPost(requestFrom(UNREADABLE_ADDRESS, path, { email: EMAIL }));
+
+    expect(response.status).toBe(200);
+    expect([...mocks.counters]).toEqual([
+      [`${IDENTIFY_RATE_LIMIT.keyPrefix}${UNREADABLE_ADDRESS}`, 1],
+    ]);
   });
 
   it("counts both takedown bounds of two addresses of one /64 as one caller", async () => {
