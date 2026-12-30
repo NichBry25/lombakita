@@ -5,6 +5,7 @@ assertServerOnly("server/mcp/mcp-tools");
 import type { Tool } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
+import { createCompetitionDraftTool } from "@/server/mcp/create-competition-draft-tool";
 import { listMyCompetitionsTool } from "@/server/mcp/list-my-competitions-tool";
 import { listParticipantsTool } from "@/server/mcp/list-participants-tool";
 import { readCompetitionTool } from "@/server/mcp/read-competition-tool";
@@ -44,6 +45,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   listMyCompetitionsTool,
   readMyCompetitionTool,
   listParticipantsTool,
+  createCompetitionDraftTool,
   updateCompetitionDraftTool,
   setDraftCabangTool,
 ];

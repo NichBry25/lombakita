@@ -5,7 +5,7 @@
 // that keeps real counts. Every test runs in a transaction that is rolled back.
 
 import { createHash } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
@@ -108,6 +108,12 @@ vi.mock("@/server/competitions/competition-access", async (importOriginal) => {
   return { ...actual, assertCompetitionAccess: vi.fn(actual.assertCompetitionAccess) };
 });
 
+// The lock of a new draft is taken as it is, and a test may change rows just before it.
+vi.mock("@/server/competitions/repeated-draft", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/competitions/repeated-draft")>();
+  return { ...actual, lockDraftCreationOf: vi.fn(actual.lockDraftCreationOf) };
+});
+
 // The call record is written as it is, and a test may let one write of it fail.
 vi.mock("@/server/connected-apps/connected-app-call-record", async (importOriginal) => {
   const actual =
@@ -115,7 +121,11 @@ vi.mock("@/server/connected-apps/connected-app-call-record", async (importOrigin
   return { ...actual, writeConnectedAppCall: vi.fn(actual.writeConnectedAppCall) };
 });
 
-import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitionId]/categories/route";
+import {
+  GET as getCategoriesRoute,
+  PUT as putCategoriesRoute,
+} from "@/app/api/v1/competitions/[competitionId]/categories/route";
+import { PUT as putContactsRoute } from "@/app/api/v1/competitions/[competitionId]/contacts/route";
 import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
 import { POST as publishHostedRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { POST as allowPOST } from "@/app/api/v1/me/connected-apps/route";
@@ -125,7 +135,13 @@ import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
 import * as enqueue from "@/server/async/enqueue";
 import { assertCompetitionAccess } from "@/server/competitions/competition-access";
-import { updateCompetitionDraft } from "@/server/competitions/competition-service";
+import { parseCompetitionCreateInput } from "@/server/competitions/competition-core";
+import { readCompetitionLastEditedAt } from "@/server/competitions/competition-part-edits";
+import {
+  createCompetitionDraft,
+  updateCompetitionDraft,
+} from "@/server/competitions/competition-service";
+import { lockDraftCreationOf } from "@/server/competitions/repeated-draft";
 import { writeConnectedAppCall } from "@/server/connected-apps/connected-app-call-record";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { setDraftCabangTool } from "@/server/mcp/set-draft-cabang-tool";
@@ -282,6 +298,7 @@ type ToolErrorReply = {
   nextStep: string;
   fields?: string[];
   reason?: string;
+  institutions?: { slug: string; name: { listingText: string } }[];
 };
 
 const errorOf = (answer: ToolReply): ToolErrorReply | undefined =>
@@ -293,6 +310,13 @@ const answerOf = (answer: ToolReply) => {
 };
 
 const updateOf = (person: Person, input: Body) => call("update_competition_draft", input, person);
+const createOf = (person: Person, input: Body) => call("create_competition_draft", input, person);
+
+const NEW_DRAFT = {
+  title: "Lomba Claude Baru",
+  description: "Deskripsi dari Claude.",
+  topics: ["essay"],
+};
 const readOf = (person: Person, competitionId: string) =>
   call("read_my_competition", { competitionId }, person);
 
@@ -391,6 +415,27 @@ const saveTitle = async (userId: string, competitionId: string, title: string) =
   expect(saved.status).toBe(200);
 };
 
+type Ending = (tx: Database, userId: string) => Promise<unknown>;
+
+const onAccount = (values: Partial<typeof schema.users.$inferInsert>): Ending => {
+  return (tx, userId) => tx.update(schema.users).set(values).where(eq(schema.users.id, userId));
+};
+
+const onGrant = (values: Partial<typeof schema.connectedAppGrants.$inferInsert>): Ending => {
+  return (tx, userId) =>
+    tx
+      .update(schema.connectedAppGrants)
+      .set(values)
+      .where(eq(schema.connectedAppGrants.userId, userId));
+};
+
+const CONNECTION_ENDINGS: [string, Ending][] = [
+  ["the grant ended", onGrant({ endedAt: new Date(), endedReason: "disconnected" })],
+  ["the account suspended", onAccount({ suspendedAt: new Date() })],
+  ["the sessions revoked", onAccount({ sessionsInvalidBefore: new Date(Date.now() + 60_000) })],
+  ["the scope not held", onGrant({ scopes: ["competitions_view"] })],
+];
+
 const describeDb = describe.skipIf(skipWithoutDatabase);
 
 describeDb("update_competition_draft", () => {
@@ -485,25 +530,7 @@ describeDb("update_competition_draft", () => {
   });
 
   it("refuses a connection that ended after the gate", async () => {
-    type Ending = (tx: Database, userId: string) => Promise<unknown>;
-    const onAccount = (values: Partial<typeof schema.users.$inferInsert>): Ending => {
-      return (tx, userId) => tx.update(schema.users).set(values).where(eq(schema.users.id, userId));
-    };
-    const onGrant = (values: Partial<typeof schema.connectedAppGrants.$inferInsert>): Ending => {
-      return (tx, userId) =>
-        tx
-          .update(schema.connectedAppGrants)
-          .set(values)
-          .where(eq(schema.connectedAppGrants.userId, userId));
-    };
-    const endings: [string, Ending][] = [
-      ["the grant ended", onGrant({ endedAt: new Date(), endedReason: "disconnected" })],
-      ["the account suspended", onAccount({ suspendedAt: new Date() })],
-      ["the sessions revoked", onAccount({ sessionsInvalidBefore: new Date(Date.now() + 60_000) })],
-      ["the scope not held", onGrant({ scopes: ["competitions_view"] })],
-    ];
-
-    for (const [ending, end] of endings) {
+    for (const [ending, end] of CONNECTION_ENDINGS) {
       await inRollback(async (tx) => {
         const { competitionId, person } = await draftOfPerson(tx);
         const before = await stateOf(tx, competitionId);
@@ -716,9 +743,11 @@ describeDb("update_competition_draft", () => {
 
       const answer = await updateOf(person, input);
       const added = await setCabangOf(tx, person, competitionId, [{ title: "Poster" }]);
+      const made = await createOf(person, NEW_DRAFT);
 
       expect(answerOf(answer).changedFields).toEqual(["title"]);
       expect(answerOf(added).changedFields).toEqual(["changes.0.title"]);
+      expect(answerOf(made).alreadyExisted).toBe(false);
     });
   });
 
@@ -1198,6 +1227,325 @@ describeDb("set_draft_cabang", () => {
         await expectRefused(tx, refused, { ...expected, code: "invalid_input" });
       }
       expect(run).not.toHaveBeenCalled();
+    });
+  });
+});
+
+const competitionsOf = (tx: Database, institutionId: string) =>
+  tx.select().from(schema.competitions).where(eq(schema.competitions.institutionId, institutionId));
+
+const hostAndPerson = async (tx: Database) => {
+  const host = await seedHost(tx);
+  const person = await connect(host.ownerId);
+  return { host, person };
+};
+
+const joinAsStaff = (tx: Database, institutionId: string, userId: string) =>
+  tx.insert(schema.institutionMemberships).values({
+    institutionId,
+    userId,
+    membershipRole: "institution_staff",
+    status: "active",
+  });
+
+const pressPublish = async (tx: Database, host: Host, competitionId: string) => {
+  const seenLastEditedAt = await readCompetitionLastEditedAt(tx, competitionId);
+  const shownTerms = await shownFeeTermsOf(tx, host.institutionId, competitionId);
+  actAs(host.ownerId, "recruiter");
+  const published = await reply(
+    await publishHostedRoute(
+      jsonRequest("POST", { feeDisclosureAcknowledged: true, seenLastEditedAt, ...shownTerms }),
+      { params: Promise.resolve({ institutionSlug: host.institutionSlug, competitionId }) },
+    ),
+  );
+  routeState.actorUserId = null;
+  return published;
+};
+
+describeDb("create_competition_draft", () => {
+  const TOOL = "create_competition_draft";
+
+  const expectNoDraft = async (
+    tx: Database,
+    refused: ToolReply,
+    { code, host }: { code: string; host: Host },
+  ) => {
+    expect(errorOf(refused)?.code, refused.content[0].text).toBe(code);
+    expect(await competitionsOf(tx, host.institutionId)).toEqual([]);
+    expect(await callRowsOf(tx, host.ownerId, TOOL)).toEqual([{ outcome: "refused" }]);
+  };
+
+  it("makes a draft with one cabang without a price", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      const siteInput = parseCompetitionCreateInput({
+        ...NEW_DRAFT,
+        institutionSlug: host.institutionSlug,
+        title: "Lomba Pembanding",
+      });
+      const siteDraft = await createCompetitionDraft(host.ownerId, siteInput, tx);
+
+      const answer = answerOf(await createOf(person, NEW_DRAFT));
+
+      const { competitionId } = answer;
+      const row = await competitionRowOf(tx, competitionId);
+      const siteRow = await competitionRowOf(tx, siteDraft.id);
+      expect(row).toEqual({
+        ...siteRow,
+        id: competitionId,
+        title: NEW_DRAFT.title,
+        slug: "lomba-claude-baru",
+      });
+      expect(row).toMatchObject({ status: "draft", createdByUserId: host.ownerId });
+      const [cabang, ...others] = await categoryRowsOf(tx, competitionId);
+      const [siteCabang] = await categoryRowsOf(tx, siteDraft.id);
+      expect(others).toEqual([]);
+      expect(cabang).toEqual({
+        ...siteCabang,
+        id: cabang!.id,
+        competitionId,
+        title: NEW_DRAFT.title,
+        feeState: null,
+      });
+      expect(await storedEditTimes(tx, competitionId)).toEqual({ mainFields: null, cabang: null });
+      expect(answer).toMatchObject({
+        changedFields: ["title", "description", "topics"],
+        cabang: [{ cabangId: cabang!.id, title: { listingText: NEW_DRAFT.title } }],
+        editedAt: { mainFields: null, cabang: null },
+        alreadyExisted: false,
+        note: null,
+      });
+      expect(await callRowsOf(tx, person.userId, TOOL)).toEqual([{ outcome: "answered" }]);
+    });
+  });
+
+  it("lists the institutions when there are several", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      const second = await seedHost(tx);
+      await joinAsStaff(tx, second.institutionId, person.userId);
+
+      const refused = await createOf(person, NEW_DRAFT);
+
+      await expectNoDraft(tx, refused, { code: "institution_required", host });
+      const listed = errorOf(refused)!.institutions!.map((institution) => institution.slug);
+      expect(listed.sort()).toEqual([host.institutionSlug, second.institutionSlug].sort());
+      expect(await competitionsOf(tx, second.institutionId)).toEqual([]);
+    });
+  });
+
+  it("takes the named one", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      const second = await seedHost(tx);
+      await joinAsStaff(tx, second.institutionId, person.userId);
+
+      const input = { ...NEW_DRAFT, institutionSlug: second.institutionSlug };
+      const answer = answerOf(await createOf(person, input));
+
+      const [made] = await competitionsOf(tx, second.institutionId);
+      expect(made!.id).toBe(answer.competitionId);
+      expect(await competitionsOf(tx, host.institutionId)).toEqual([]);
+    });
+  });
+
+  it("names no institution of others", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      const stranger = await seedHost(tx);
+
+      const inStrangers = { ...NEW_DRAFT, institutionSlug: stranger.institutionSlug };
+      const ofStranger = await createOf(person, inStrangers);
+      const ofNone = await createOf(person, { ...NEW_DRAFT, institutionSlug: "tidak-ada" });
+
+      expect(errorOf(ofStranger)).toEqual(errorOf(ofNone));
+      expect(errorOf(ofStranger)?.code).toBe("institution_required");
+      expect(ofStranger.content[0].text).not.toContain(stranger.institutionSlug);
+      expect(await competitionsOf(tx, stranger.institutionId)).toEqual([]);
+      expect(await competitionsOf(tx, host.institutionId)).toEqual([]);
+    });
+  });
+
+  it("gives back the same draft within 10 minutes and says what was not saved", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      const rows = () => competitionsOf(tx, host.institutionId);
+      const first = answerOf(await createOf(person, NEW_DRAFT));
+
+      const again = answerOf(await createOf(person, { ...NEW_DRAFT, description: "Lain." }));
+
+      expect(again).toMatchObject({
+        competitionId: first.competitionId,
+        alreadyExisted: true,
+        changedFields: [],
+        note:
+          "This draft was made a few minutes ago with the same title. The description and " +
+          "topics of this call were not saved.",
+      });
+      expect(await rows()).toHaveLength(1);
+      expect((await rows())[0]!.description).toBe(NEW_DRAFT.description);
+      const lines = vi
+        .mocked(logger.info)
+        .mock.calls.filter(([event]) => event === "mcp.draft_written");
+      expect(lines).toHaveLength(1);
+
+      const makeOldDraft = (values: Body) =>
+        tx
+          .update(schema.competitions)
+          .set(values)
+          .where(eq(schema.competitions.institutionId, host.institutionId));
+      await makeOldDraft({ createdAt: sql`now() - interval '11 minutes'` });
+      const later = answerOf(await createOf(person, NEW_DRAFT));
+      expect(later.alreadyExisted, "after 11 minutes").toBe(false);
+
+      await makeOldDraft({ deletedAt: new Date() });
+      const afterDeletion = answerOf(await createOf(person, NEW_DRAFT));
+      expect(afterDeletion.alreadyExisted, "after a deletion").toBe(false);
+
+      const otherTitle = { ...NEW_DRAFT, title: "Lomba Claude Kedua" };
+      expect(answerOf(await createOf(person, otherTitle)).alreadyExisted).toBe(false);
+
+      const colleague = await connect(await addStaff(tx, host));
+      expect(answerOf(await createOf(colleague, NEW_DRAFT)).alreadyExisted).toBe(false);
+
+      const second = await seedHost(tx);
+      await joinAsStaff(tx, second.institutionId, person.userId);
+      const elsewhere = { ...NEW_DRAFT, institutionSlug: second.institutionSlug };
+      expect(answerOf(await createOf(person, elsewhere)).alreadyExisted).toBe(false);
+
+      expect(await rows()).toHaveLength(5);
+      expect(await competitionsOf(tx, second.institutionId)).toHaveLength(1);
+    });
+  });
+
+  it("refuses an account without the organizer step and makes no draft", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      await tx
+        .update(schema.users)
+        .set({ recruiterVerifiedAt: null })
+        .where(eq(schema.users.id, person.userId));
+
+      const refused = await createOf(person, NEW_DRAFT);
+
+      await expectNoDraft(tx, refused, { code: "organizer_step_missing", host });
+    });
+  });
+
+  it("refuses a suspended institution", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, host.institutionId));
+
+      const refused = await createOf(person, NEW_DRAFT);
+
+      await expectNoDraft(tx, refused, { code: "institution_suspended", host });
+    });
+  });
+
+  it("refuses a connection that ended after the gate", async () => {
+    const { lockDraftCreationOf: asItIs } = await vi.importActual<
+      typeof import("@/server/competitions/repeated-draft")
+    >("@/server/competitions/repeated-draft");
+
+    for (const [ending, end] of CONNECTION_ENDINGS) {
+      await inRollback(async (tx) => {
+        const { host, person } = await hostAndPerson(tx);
+        vi.mocked(lockDraftCreationOf).mockImplementationOnce(async (lockTx, userId) => {
+          await end(tx, userId);
+          await asItIs(lockTx, userId);
+        });
+
+        const refused = await createOf(person, NEW_DRAFT);
+
+        expect(errorOf(refused)?.code, ending).toBe("connection_ended");
+        await expectNoDraft(tx, refused, { code: "connection_ended", host });
+      });
+    }
+  });
+
+  it("writes no draft when its record cannot be written", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      vi.mocked(writeConnectedAppCall).mockRejectedValueOnce(new Error("No row"));
+
+      const refused = await createOf(person, NEW_DRAFT);
+
+      expect(errorOf(refused)?.code).toBe("temporarily_unavailable");
+      expect(await competitionsOf(tx, host.institutionId)).toEqual([]);
+    });
+  });
+
+  it("a draft without a price cannot be published", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      const { competitionId } = answerOf(await createOf(person, NEW_DRAFT));
+
+      const published = await pressPublish(tx, host, competitionId);
+
+      expect(published.status).toBe(422);
+      expect(published.body.error.details.fields).toContain("categories.0.feeState");
+      expect((await competitionRowOf(tx, competitionId)).status).toBe("draft");
+    });
+  });
+
+  it("from nothing to a published lomba", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      const { competitionId, cabang } = answerOf(await createOf(person, NEW_DRAFT));
+      const read = answerOf(await readOf(person, competitionId));
+      answerOf(
+        await updateOf(person, {
+          competitionId,
+          editedAt: read.editedAt.mainFields,
+          location: "online",
+          registrationStartAt: { date: yesterdayInWib(), time: "08:00" },
+          eventStartAt: { date: dateAfter(20), time: "10:00" },
+          eventEndAt: { date: dateAfter(25), time: "17:00" },
+        }),
+      );
+      const cabangDates = {
+        registrationEnd: { date: dateAfter(15) },
+        submissionDeadline: { date: dateAfter(24) },
+        audience: ["umum"],
+        mode: "individual",
+        topics: ["essay"],
+        resultAnnouncement: { date: dateAfter(27) },
+      };
+      answerOf(
+        await setCabangOf(tx, person, competitionId, [
+          { cabangId: cabang[0].cabangId, title: "Esai", ...cabangDates },
+          { title: "Debat", ...cabangDates },
+        ]),
+      );
+
+      actAs(host.ownerId, "recruiter");
+      const stored = await reply(
+        await getCategoriesRoute(jsonRequest("GET"), paramsOf(competitionId)),
+      );
+      const categories = stored.body.categories.map((category: Body) => ({
+        ...category,
+        feeState: "free",
+      }));
+      const priced = await reply(
+        await putCategoriesRoute(jsonRequest("PUT", { categories }), paramsOf(competitionId)),
+      );
+      expect(priced.status).toBe(200);
+      const contacts = [{ name: "Sari", phone: "081234567890", roleLabel: "Panitia" }];
+      const contacted = await reply(
+        await putContactsRoute(jsonRequest("PUT", { contacts }), paramsOf(competitionId)),
+      );
+      expect(contacted.status).toBe(200);
+      routeState.actorUserId = null;
+
+      const published = await pressPublish(tx, host, competitionId);
+
+      expect(published.status, JSON.stringify(published.body)).toBe(200);
+      const after = answerOf(await readOf(person, competitionId));
+      expect(after.status).toBe("published");
     });
   });
 });

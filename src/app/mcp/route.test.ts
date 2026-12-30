@@ -229,6 +229,7 @@ describe("the MCP address", () => {
         idempotentHint: false,
         openWorldHint: false,
       };
+      const addsADraft = { ...changesADraft, destructiveHint: false };
       expect(
         tools.map((tool: Message) => [tool.name, tool.title, tool.annotations]),
         version,
@@ -239,6 +240,7 @@ describe("the MCP address", () => {
         ["list_my_competitions", "Daftar lomba saya", readsOnly],
         ["read_my_competition", "Baca lomba saya", readsOnly],
         ["list_participants", "Daftar peserta lomba saya", readsOnly],
+        ["create_competition_draft", "Buat draf lomba", addsADraft],
         ["update_competition_draft", "Ubah draf lomba", changesADraft],
         ["set_draft_cabang", "Isi cabang draf lomba", changesADraft],
       ]);
@@ -415,11 +417,11 @@ describe("the MCP address", () => {
     const listed = await readReply(await POST(request));
 
     const tools = listed.body.result.tools;
-    expect(tools).toHaveLength(8);
+    expect(tools).toHaveLength(9);
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
-    expect(text.length).toBeLessThan(56129);
+    expect(text.length).toBeLessThan(61492);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });
