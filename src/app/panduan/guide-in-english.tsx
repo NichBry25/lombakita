@@ -156,8 +156,9 @@ export function GuideInEnglish() {
             </li>
             <li>
               If the organizer sets a minimum number of participants, the competition is only
-              confirmed to run if that number is reached when registration closes. After
-              registration closes, you cannot cancel a registration yourself.
+              confirmed to run if that number is reached when registration closes. Registrations
+              that are not paid by their payment deadline do not count. After registration closes,
+              you cannot cancel a registration yourself.
             </li>
             <li>
               The organizer can remove a participant until the event starts, with a reason that is

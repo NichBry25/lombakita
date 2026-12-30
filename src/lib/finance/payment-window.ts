@@ -5,8 +5,8 @@
 // deadline already promised to someone who is mid-transfer, so the resolved instant is written
 // onto the payment row at creation and never recomputed from the competition again, the same
 // reasoning that makes the payment's fee snapshot structural rather than an optimisation.
-// The one later change is the lift of a staff freeze, which moves a running payment's deadline
-// later by the length of the freeze.
+// The later changes are the lift of a staff freeze, which moves a running payment's deadline later
+// by the length of the freeze, and a void of a proof, which leaves at least 24 hours.
 //
 // Client-safe: pure, no server-only imports, no I/O.
 

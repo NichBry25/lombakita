@@ -45,7 +45,7 @@ export type CandidatePaymentWords = {
   accountDetailsMissing: string;
   qrisImageName: string;
   qrisScan: string;
-  qrisDoNotPayAgain: string;
+  doNotTransferAgain: string;
   qrisUnavailableUseAccount: string;
   qrisUnavailableContactOrganizer: string;
   uploadLabel: string;
@@ -133,8 +133,8 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
       "Informasi rekening belum tersedia untuk pembayaran ini. Hubungi penyelenggara sebelum melakukan transfer.",
     qrisImageName: "Kode QRIS penyelenggara",
     qrisScan: "Pindai kode QRIS di atas, lalu unggah bukti transaksinya di sini.",
-    qrisDoNotPayAgain:
-      "Jika Anda sudah membayar, jangan membayar lagi. Cukup unggah bukti yang baru.",
+    doNotTransferAgain:
+      "Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.",
     qrisUnavailableUseAccount:
       "Kode QRIS tidak dapat ditampilkan. Silakan transfer ke rekening di atas atau hubungi penyelenggara.",
     qrisUnavailableContactOrganizer:
@@ -251,7 +251,8 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
       "The account details for this payment are not available yet. Contact the organizer before you make a transfer.",
     qrisImageName: "The organizer's QRIS code",
     qrisScan: "Scan the QRIS code above, then upload the proof of the transaction here.",
-    qrisDoNotPayAgain: "If you have already paid, do not pay again. Just upload a new proof.",
+    doNotTransferAgain:
+      "If the correct amount has already been transferred to the organizer, do not transfer it again. Just upload a new proof.",
     qrisUnavailableUseAccount:
       "The QRIS code cannot be shown. Transfer to the account above or contact the organizer.",
     qrisUnavailableContactOrganizer: "The QRIS code cannot be shown. Contact the organizer.",

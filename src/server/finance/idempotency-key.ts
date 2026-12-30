@@ -75,8 +75,8 @@ export type PlatformPaymentAction = Extract<PaymentEventType, "refunded" | "corr
 
 /**
  * The manual-lane events identified by one attempt of a bukti transfer: the organiser's verdict on
- * it, and the `repriced` event the system records when the attempt is filed at a price other than
- * the one owed. A repriced event is identified by the proof attempt that was priced.
+ * it, and the `repriced` event the system records when the first upload is filed at a price other
+ * than the one owed. A repriced event is identified by the proof attempt that was priced.
  *
  * `succeeded` is on THIS arm rather than the gateway one, and that is not a technicality: on the
  * manual lane nobody's API observed the money. An organiser looked at a transfer receipt and said
@@ -216,7 +216,8 @@ export const mintManualPaymentEventKey = (params: {
  * identified by (proof, attempt), so it can legitimately happen again after a resubmission. AN
  * EXPIRY IS IDENTIFIED BY THE PAYMENT ALONE and can happen at most once ever: a payment has one
  * deadline, snapshotted at creation. The lift of a staff freeze can move that deadline later by the
- * length of the freeze, but the payment still expires at most once.
+ * length of the freeze, and the void of a proof can move it later so that at least 24 hours remain,
+ * but the payment still expires at most once.
  *
  * Deterministic, which is the point. The sweep is a scheduled job, so the same overdue payment can
  * be visited twice: by a retry, by an overlapping run, or by a redeploy re-registering the

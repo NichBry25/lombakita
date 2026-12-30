@@ -221,7 +221,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       },
       cancelDialog: {
         title: "Batalkan lomba ini?",
-        body: "Minimum peserta lomba ini belum tercapai. Semua pendaftaran aktif dibatalkan dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
+        body: "Minimum peserta lomba ini belum tercapai. Semua pendaftaran aktif dibatalkan, tim yang ada dibubarkan, dan peserta diberi tahu. Jika ada peserta yang sudah mentransfer biaya pendaftaran, uangnya ada pada penyelenggara dan tidak dikembalikan otomatis. Tindakan ini tidak dapat dibatalkan.",
       },
       proceedBranchDialog: {
         title: "Tetap jalankan cabang ini?",
@@ -231,7 +231,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       cancelBranchDialog: {
         title: "Batalkan cabang ini?",
         body: (branchTitle) =>
-          `Minimum peserta cabang ${branchTitle} belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan dan peserta diberi tahu. Cabang lain tidak terpengaruh. Jika tidak ada cabang lain yang tersisa, seluruh lomba dibatalkan. Tindakan ini tidak dapat dibatalkan.`,
+          `Minimum peserta cabang ${branchTitle} belum tercapai. Semua pendaftaran aktif di cabang ini dibatalkan, tim yang ada dibubarkan, dan peserta diberi tahu. Jika ada peserta yang sudah mentransfer biaya pendaftaran, uangnya ada pada penyelenggara dan tidak dikembalikan otomatis. Cabang lain tidak terpengaruh. Jika tidak ada cabang lain yang tersisa, seluruh lomba dibatalkan. Tindakan ini tidak dapat dibatalkan.`,
       },
     },
     results: {
@@ -358,7 +358,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       },
       cancelDialog: {
         title: "Cancel this competition?",
-        body: "The minimum number of participants of this competition has not been reached. All active registrations are canceled and the participants are notified. This cannot be undone.",
+        body: "The minimum number of participants of this competition has not been reached. All active registrations are canceled, any teams are disbanded and the participants are notified. If participants have already transferred a registration fee, that money is with the organizer and is not returned automatically. This cannot be undone.",
       },
       proceedBranchDialog: {
         title: "Go ahead with this branch?",
@@ -368,7 +368,7 @@ export const ORGANIZER_COMPETITION_PAGE_WORDS: WordsByLanguage<OrganizerCompetit
       cancelBranchDialog: {
         title: "Cancel this branch?",
         body: (branchTitle) =>
-          `The minimum number of participants of the branch ${branchTitle} has not been reached. All active registrations in this branch are canceled and the participants are notified. Other branches are not affected. If no other branch is left, the whole competition is canceled. This cannot be undone.`,
+          `The minimum number of participants of the branch ${branchTitle} has not been reached. All active registrations in this branch are canceled, any teams are disbanded and the participants are notified. If participants have already transferred a registration fee, that money is with the organizer and is not returned automatically. Other branches are not affected. If no other branch is left, the whole competition is canceled. This cannot be undone.`,
       },
     },
     results: {
