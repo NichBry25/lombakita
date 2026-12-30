@@ -39,13 +39,27 @@ const reportRedisDegradation = (operation: string, error: unknown): void => {
 
 const RUNNING_CONNECTION_WAIT_LIMIT_MS = 500;
 
+const runningConnectionWaits = new WeakMap<ReturnType<typeof getRedisClient>, Promise<void>>();
+
 // An error of the connection or the end of the limit ends the wait too, and the command that follows
 // then decides the outcome. Both ends take the listeners off the client again.
-const waitForRunningConnection = async (
+const startRunningConnectionWait = async (
   redis: ReturnType<typeof getRedisClient>,
 ): Promise<void> => {
   const signal = AbortSignal.timeout(RUNNING_CONNECTION_WAIT_LIMIT_MS);
   await once(redis, "ready", { signal }).catch(() => {});
+  runningConnectionWaits.delete(redis);
+};
+
+// Requests that wait for one client share one wait, so the client holds one pair of listeners
+// however many wait.
+const waitForRunningConnection = (redis: ReturnType<typeof getRedisClient>): Promise<void> => {
+  const runningWait = runningConnectionWaits.get(redis);
+  if (runningWait) return runningWait;
+
+  const startedWait = startRunningConnectionWait(redis);
+  runningConnectionWaits.set(redis, startedWait);
+  return startedWait;
 };
 
 // The default web client is lazyConnect with enableOfflineQueue:false, so a command issued before

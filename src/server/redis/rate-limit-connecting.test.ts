@@ -109,6 +109,23 @@ describe("a limit check while Redis is still connecting", () => {
     expect(listenerCountOf(client)).toBe(listenersBefore);
   });
 
+  it("counts all of 30 checks that start together through one shared wait", async () => {
+    server = await startRedisLikeServer(LATE_ANSWER_MS);
+    serverEnv.redisUrl = server.url;
+    const client = getRedisClient();
+    const listenersBefore = listenerCountOf(client);
+
+    const checks = Array.from({ length: 30 }, () => checkFixedWindowLimit(PARAMS));
+    const listenersWhileWaiting = listenerCountOf(client);
+    const results = await Promise.all(checks);
+
+    const counted = server.received.filter(([name]) => name!.toLowerCase() === "incr");
+    expect(counted).toHaveLength(30);
+    expect(results.filter((result) => result.allowed)).toHaveLength(1);
+    expect(listenersWhileWaiting - listenersBefore).toBeLessThanOrEqual(2);
+    expect(listenerCountOf(client)).toBe(listenersBefore);
+  });
+
   it("comes back within 1 second and allows while a server never answers", async () => {
     server = await startRedisLikeServer(null);
     serverEnv.redisUrl = server.url;
