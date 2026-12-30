@@ -30,6 +30,7 @@ import {
   changedSinceReadError,
   competitionFrozenError,
   connectionEndedError,
+  draftLimitError,
   hostHoldsEntryError,
   institutionRequiredError,
   institutionSuspendedError,
@@ -145,6 +146,18 @@ describe("the refusals of the tools that write a draft", () => {
         nextStep:
           "Its drafts cannot be made or changed while it is suspended. The organizer pages are " +
           `at ${absoluteSiteUrl("/recruiter-dashboard")}.`,
+      },
+    ],
+    [
+      "draft_limit_reached",
+      draftLimitError(),
+      {
+        message:
+          "Connected apps have asked for 50 drafts for this account in the last 24 hours, which " +
+          "is the limit.",
+        nextStep:
+          "The person can make more drafts on the site at " +
+          `${absoluteSiteUrl("/recruiter-dashboard")}.`,
       },
     ],
     [

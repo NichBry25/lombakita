@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/mcp/draft-write");
 
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { z } from "zod";
 import { logger } from "@/lib/logger";
 import { queryLiveAccountState } from "@/server/auth/live-account-state";
@@ -53,6 +53,11 @@ export type DraftWriteTarget = {
 
 /** Calls the site's service with tx as its db and gives the names of the fields it changed. */
 export type DraftWrite = (tx: DraftTransaction, competition: CompetitionRow) => Promise<string[]>;
+
+// A write that waits keeps one of the 5 connections of the instance.
+export const limitLockWait = async (tx: DraftTransaction): Promise<void> => {
+  await tx.execute(sql`SET LOCAL lock_timeout = '10s'`);
+};
 
 /** Refuses a connection that ended, or lost the permission to write, before this moment. */
 export const assertAppMayWrite = async (
@@ -139,6 +144,7 @@ export const writeDraftOfApp = async (
   const competitionId = managed.id;
 
   const writeInTransaction = async (tx: DraftTransaction) => {
+    await limitLockWait(tx);
     await acquireCompetitionParticipationLock(tx, competitionId);
     await holdAccountAndGrant(tx, person);
     await holdCompetitionForWrite(tx, competitionId);

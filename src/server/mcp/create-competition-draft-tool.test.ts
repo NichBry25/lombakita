@@ -26,7 +26,8 @@ describe("create_competition_draft", () => {
         "Call it when the person asks to set up a new lomba. A draft is not public. It starts " +
         "with one cabang that has the title of the lomba and no price. When the person manages " +
         "one institution, institutionSlug can be left out. The same title sent again within 10 " +
-        "minutes gives back the draft that was made, with alreadyExisted true. The other " +
+        "minutes gives back the draft that was made, with alreadyExisted true. One account " +
+        "can make this call 50 times a day. The other " +
         "fields are filled in with update_competition_draft and set_draft_cabang. These are " +
         "set on the page: price, contact persons, web address (slug), guidebook, group links, " +
         "cancellation rules, later changes of the topics, and publishing. Every listingText " +

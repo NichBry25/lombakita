@@ -23,6 +23,7 @@ export type ToolErrorCode =
   | "staff_check_pending"
   | "changed_since_read"
   | "value_refused"
+  | "draft_limit_reached"
   | "connection_ended"
   | "temporarily_unavailable";
 
@@ -174,6 +175,17 @@ export const institutionSuspendedForDraftError = (): ToolError => ({
   nextStep:
     "Its drafts cannot be made or changed while it is suspended. " +
     `The organizer pages are at ${absoluteSiteUrl("/recruiter-dashboard")}.`,
+});
+
+export const draftLimitError = (): ToolError => ({
+  code: "draft_limit_reached",
+  message:
+    "Connected apps have asked for 50 drafts for this account in the last 24 hours, which is " +
+    "the limit.",
+  retryable: false,
+  nextStep:
+    "The person can make more drafts on the site at " +
+    `${absoluteSiteUrl("/recruiter-dashboard")}.`,
 });
 
 export const notADraftError = (editPageUrl: string): ToolError => ({

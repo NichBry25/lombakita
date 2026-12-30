@@ -1534,6 +1534,52 @@ describeDb("create_competition_draft", () => {
     });
   });
 
+  it("makes 50 drafts a day and refuses the 51st", async () => {
+    await inRollback(async (tx) => {
+      const { host, person } = await hostAndPerson(tx);
+      const [earlier] = await grantsOf(tx, person.userId);
+      await onGrant({ endedAt: new Date(), endedReason: "disconnected" })(tx, person.userId);
+      const present = await connect(host.ownerId);
+      const grants = await grantsOf(tx, person.userId);
+      const presentGrant = grants.find((grant) => grant.id !== earlier!.id)!;
+      const answeredCall = (grantId: string) => ({
+        grantId,
+        tool: TOOL,
+        outcome: "answered" as const,
+      });
+      const seeded = await tx
+        .insert(schema.connectedAppCalls)
+        .values([
+          ...Array.from({ length: 49 }, () => answeredCall(earlier!.id)),
+          answeredCall(presentGrant.id),
+        ])
+        .returning({ id: schema.connectedAppCalls.id });
+      const siteInput = parseCompetitionCreateInput({
+        ...NEW_DRAFT,
+        institutionSlug: host.institutionSlug,
+      });
+      await createCompetitionDraft(host.ownerId, siteInput, tx);
+      const draftCount = async () => (await competitionsOf(tx, host.institutionId)).length;
+
+      const refused = await createOf(present, { ...NEW_DRAFT, title: "Lomba Claude Kedua" });
+      expect(errorOf(refused)?.code, refused.content[0].text).toBe("draft_limit_reached");
+      expect(await draftCount()).toBe(1);
+
+      await tx
+        .update(schema.connectedAppCalls)
+        .set({ createdAt: sql`now() - interval '25 hours'` })
+        .where(eq(schema.connectedAppCalls.id, seeded[0]!.id));
+      answerOf(await createOf(present, { ...NEW_DRAFT, title: "Lomba Claude Kedua" }));
+      const past = await createOf(present, { ...NEW_DRAFT, title: "Lomba Claude Ketiga" });
+      expect(errorOf(past)?.code, past.content[0].text).toBe("draft_limit_reached");
+      expect(await draftCount()).toBe(2);
+
+      expect(answerOf(await createOf(present, NEW_DRAFT)).alreadyExisted).toBe(true);
+      const other = await hostAndPerson(tx);
+      expect(answerOf(await createOf(other.person, NEW_DRAFT)).alreadyExisted).toBe(false);
+    });
+  });
+
   it("a draft without a price cannot be published", async () => {
     await inRollback(async (tx) => {
       const { host, person } = await hostAndPerson(tx);

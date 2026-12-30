@@ -75,6 +75,7 @@ import {
   createCompetitionDraft,
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
+import { lockDraftCreationOf } from "@/server/competitions/repeated-draft";
 import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-cabang-service";
@@ -100,10 +101,14 @@ let pool: ReturnType<typeof openDatabase>;
 let holder: ReturnType<typeof openDatabase>;
 let poolDb: Database;
 
-// A wait that has no end of its own fails the test after 30 seconds.
-const within = <Result>(work: Promise<Result>, what: string): Promise<Result> =>
+// A wait that has no end of its own fails the test after 30 seconds, or after the limit given.
+const within = <Result>(
+  work: Promise<Result>,
+  what: string,
+  limitMs = WAIT_LIMIT_MS,
+): Promise<Result> =>
   new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`No end of: ${what}`)), WAIT_LIMIT_MS);
+    const timer = setTimeout(() => reject(new Error(`No end of: ${what}`)), limitMs);
     work.then(resolve, reject).finally(() => clearTimeout(timer));
   });
 
@@ -884,6 +889,88 @@ describeDb("writes at the same moment", () => {
             ),
           );
         expect(rows, `round ${round}`).toHaveLength(1);
+      }
+    },
+    TEST_LIMIT_MS,
+  );
+
+  it(
+    "two new drafts at once at the ceiling make one",
+    async () => {
+      const host = await seedHost();
+      const person = await connect(host.ownerId);
+      const { id: grantId } = await grantOf(person.userId);
+      const answeredCall = {
+        grantId,
+        tool: "create_competition_draft",
+        outcome: "answered" as const,
+      };
+      await poolDb
+        .insert(schema.connectedAppCalls)
+        .values(Array.from({ length: 49 }, () => answeredCall));
+      const draftOf = (title: string) =>
+        call(
+          "create_competition_draft",
+          { title, description: "Deskripsi.", topics: ["essay"] },
+          person,
+        );
+      const held = await holdLock((tx) => lockDraftCreationOf(tx, person.userId));
+      let calls: Promise<CallReply[]>;
+      try {
+        calls = Promise.all([draftOf("Lomba Batas Satu"), draftOf("Lomba Batas Dua")]);
+        await waitForBlockedBy(held.pid, 2);
+      } finally {
+        await held.release();
+      }
+
+      const replies = await within(calls, "two new drafts");
+
+      expect(replies.map((reply) => reply.code).sort()).toEqual(["draft_limit_reached", null]);
+      const rows = await poolDb
+        .select({ id: schema.competitions.id })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.institutionId, host.institutionId));
+      expect(rows).toHaveLength(1);
+    },
+    TEST_LIMIT_MS,
+  );
+
+  it(
+    "a write that waits more than 10 seconds for a lock is given up",
+    async () => {
+      const { host, competitionId, person } = await seedConnectedDraft();
+      const editedAt = await editedAtOf(competitionId, "main_fields");
+      const newDraft = { title: "Lomba Menunggu", description: "Deskripsi.", topics: ["essay"] };
+      const storedRows = () =>
+        poolDb
+          .select({ title: schema.competitions.title })
+          .from(schema.competitions)
+          .where(eq(schema.competitions.institutionId, host.institutionId))
+          .orderBy(asc(schema.competitions.title));
+      const waits = [
+        {
+          hold: () => holdParticipationLock(competitionId),
+          send: () => retitle(person, competitionId, editedAt, "Judul Menunggu"),
+        },
+        {
+          hold: () => holdLock((tx) => lockDraftCreationOf(tx, person.userId)),
+          send: () => call("create_competition_draft", newDraft, person),
+        },
+      ];
+
+      for (const { hold, send } of waits) {
+        const before = await storedRows();
+        const held = await hold();
+        try {
+          const given = await within(send(), "the write that waits", 20_000);
+
+          expect(given.code).toBe("temporarily_unavailable");
+          expect(await storedRows()).toEqual(before);
+        } finally {
+          await held.release();
+        }
+
+        expect((await within(send(), "the same write")).code).toBeNull();
       }
     },
     TEST_LIMIT_MS,
