@@ -97,6 +97,7 @@ function ConsentLimits({ language, scopes }: ConsentLimitsProps) {
           ))}
         </ul>
       </section>
+      {offersCompetitions ? <p className="consent-note">{words.ownersSeeConnection}</p> : null}
       <p className="consent-note">
         {words.processedLine}{" "}
         <Link href="/kebijakan-privasi" className="consent-link">

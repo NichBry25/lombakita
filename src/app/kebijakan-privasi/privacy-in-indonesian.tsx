@@ -296,6 +296,11 @@ export function PrivacyInIndonesian() {
             jumlah anggota tim Anda, waktu dan status pendaftaran, serta status karya dan berkas
             Anda pada lomba itu dapat dibaca Claude dan dikirim ke Anthropic.
           </p>
+          <p>
+            Jika Anda mengelola institusi dan mengizinkan Claude melihat lomba yang Anda kelola,
+            pemilik institusi itu melihat di halaman tim bahwa Claude terhubung ke akun Anda.
+            Pemilik tidak melihat apa yang dibaca Claude dan kapan Claude dipakai.
+          </p>
         </section>
 
         <section className="stack-md document-clause">

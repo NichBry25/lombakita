@@ -308,18 +308,20 @@ describe("the consent", () => {
       "id" as const,
       "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
       "menerbitkan, mengubah, atau membatalkan lomba Anda",
+      "Pemilik institusi yang Anda kelola melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
     ],
     [
       "en" as const,
       "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
       "publish, change or cancel your competitions",
+      "Owners of an institution you manage see that Claude is connected to your account, but not what Claude reads.",
     ],
   ])(
     "offers a second ticked box to an institution account, in %s",
-    async (language, permission, limit) => {
+    async (language, permission, limit, ownersSee) => {
       managesAnInstitution.mockResolvedValue(true);
 
-      await renderPage(REQUEST, language);
+      const { container } = await renderPage(REQUEST, language);
 
       const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
       expect(boxes).toHaveLength(2);
@@ -329,6 +331,10 @@ describe("the consent", () => {
       expect(rows.map((row) => row.textContent)).toContain(limit);
       expect(rows).toHaveLength(3);
       expect(managesAnInstitution).toHaveBeenCalledWith("user-1");
+      const note = screen.getByText(ownersSee);
+      expect(note.className).toBe("consent-note");
+      expect(note.previousElementSibling).toBe(rows.at(-1)!.closest("section"));
+      expect(container.querySelectorAll(".consent-note")[0]).toBe(note);
     },
   );
 

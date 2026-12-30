@@ -302,6 +302,11 @@ export function PrivacyInEnglish() {
             registration, and the status of your submission and files in that competition, and they
             are sent to Anthropic.
           </p>
+          <p>
+            If you manage an institution and let Claude see the competitions you manage, the owners
+            of that institution see on the team page that Claude is connected to your account. They
+            do not see what Claude reads or when Claude is used.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
