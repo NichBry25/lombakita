@@ -141,6 +141,16 @@ describe("LinimasaEditorCard", () => {
     ).toBe("/edit?langkah=2");
   });
 
+  it("the panel of a cabang date with a three-digit year opens", () => {
+    const resultAnnouncements = [{ cabangTitle: "Biologi", date: "202-12-02", time: null }];
+    renderCard(scheduleWith({ resultAnnouncements }));
+
+    fireEvent.click(screen.getByRole("button", { name: /^Pengumuman hasil/ }));
+
+    expect(screen.getByRole("heading", { level: 3, name: "Pengumuman hasil" })).toBeTruthy();
+    expect(screen.getByText("202-12-02").getAttribute("datetime")).toBe("202-12-02");
+  });
+
   it("opens a draft on its first main date without a value and says it is not set", () => {
     const schedule = scheduleWith();
     schedule.mainPoints[1] = mainPoint("eventStart", "Acara mulai", "");

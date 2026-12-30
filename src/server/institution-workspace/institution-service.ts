@@ -237,7 +237,7 @@ export const listUserInstitutionMemberships = async (
         inArray(institutionMemberships.membershipRole, [OWNER_ROLE, STAFF_ROLE]),
       ),
     )
-    .orderBy(institutions.createdAt);
+    .orderBy(institutions.createdAt, institutions.id);
 
   const staffCountByInstitution = await countActiveOperationalMembers(
     rows.map((row) => row.institutionId),

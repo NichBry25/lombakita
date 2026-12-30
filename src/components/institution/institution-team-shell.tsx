@@ -27,7 +27,7 @@ import { getInstitutionRoleLabel } from "@/lib/access/role-labels";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { INSTITUTION_MEMBERS_WORDS } from "@/lib/language/words/institution-members-words";
-import { readErrorCode } from "@/lib/session/session-fetch";
+import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 
 type MemberRole = "institution_owner" | "institution_staff" | "institution_member";
 
@@ -172,12 +172,12 @@ export const InstitutionTeamShell = ({
   const onRoleChange = async (membershipId: string, newRole: MemberRole): Promise<boolean> => {
     setPendingAction(`${membershipId}:role:${newRole}`);
 
-    const response = await fetch(
+    const response = await sessionFetch(
+      actorUserId,
       `${membersUrl(institutionSlug)}/${encodeURIComponent(membershipId)}/role`,
       {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({ role: newRole }),
       },
     );
@@ -225,12 +225,10 @@ export const InstitutionTeamShell = ({
 
   // The confirm pop-up shows the waiting and the failure, so this reports an outcome.
   const removeMember = async (membershipId: string): Promise<ModalOutcome> => {
-    const response = await fetch(
+    const response = await sessionFetch(
+      actorUserId,
       `${membersUrl(institutionSlug)}/${encodeURIComponent(membershipId)}`,
-      {
-        method: "DELETE",
-        credentials: "include",
-      },
+      { method: "DELETE" },
     );
 
     if (!response.ok) {
@@ -269,10 +267,9 @@ export const InstitutionTeamShell = ({
 
     setIsInviting(true);
 
-    const response = await fetch(invitationsUrl(institutionSlug), {
+    const response = await sessionFetch(actorUserId, invitationsUrl(institutionSlug), {
       method: "POST",
       headers: { "content-type": "application/json" },
-      credentials: "include",
       body: JSON.stringify({ invitedIdentifier: identifier.trim(), invitedRole: inviteRole }),
     });
 
@@ -294,9 +291,10 @@ export const InstitutionTeamShell = ({
 
   // The confirm pop-up shows the waiting and the failure, so this reports an outcome.
   const cancelInvitation = async (invitationId: string): Promise<ModalOutcome> => {
-    const response = await fetch(
+    const response = await sessionFetch(
+      actorUserId,
       `${invitationsUrl(institutionSlug)}/${encodeURIComponent(invitationId)}/cancel`,
-      { method: "PATCH", credentials: "include" },
+      { method: "PATCH" },
     );
 
     if (!response.ok) {

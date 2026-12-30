@@ -167,15 +167,23 @@ const ownsCompetition = async (
 /**
  * Read the current review fields plus registration context for the sub-page.
  * Returns null when the competition is not owned by the institution or the
- * registration does not belong to the competition.
+ * registration does not belong to the competition. Refuses an actor who holds an
+ * entry in the competition.
  */
 export const getRegistrationReview = async (
   institutionId: string,
+  actorUserId: string,
   competitionId: string,
   registrationId: string,
   db: Database = getDb(),
 ): Promise<RegistrationReviewContext | null> => {
   if (!(await ownsCompetition(institutionId, competitionId, db))) return null;
+  await assertHostHoldsNoEntry(
+    db,
+    actorUserId,
+    competitionId,
+    (code, message) => new ReviewError(code, 403, message),
+  );
 
   const [row] = await db
     .select({

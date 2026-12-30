@@ -9,7 +9,11 @@ import {
   parseCompetitionPatchInput,
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
-import { readPartEditedAt, readSeenEditedAt } from "@/server/competitions/competition-part-edits";
+import {
+  readCompetitionLastEditedAt,
+  readPartEditedAt,
+  readSeenEditedAt,
+} from "@/server/competitions/competition-part-edits";
 import {
   earliestHostedCabangClose,
   getCompetitionForReader,
@@ -31,6 +35,7 @@ export async function GET(
   try {
     const session = await requireAuthenticatedSession();
     const { competitionId } = await context.params;
+    const lastEditedAt = await readCompetitionLastEditedAt(getDb(), competitionId);
     const editedAt = await readPartEditedAt(getDb(), {
       competitionId,
       part: "main_fields",
@@ -64,6 +69,7 @@ export async function GET(
     return NextResponse.json({
       competition,
       editedAt,
+      lastEditedAt,
       topics,
       hasActiveRegistrations,
       participation,

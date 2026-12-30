@@ -39,6 +39,34 @@ describe("DELETE /api/v1/institutions/[institutionSlug]/members/[membershipId]",
     expect(removeMember).toHaveBeenCalledWith("actor_1", "test-org", "m2");
   });
 
+  const removeFor = (expectedUserId: string) =>
+    DELETE(
+      new Request("http://localhost", {
+        method: "DELETE",
+        headers: { "x-expected-user-id": expectedUserId },
+      }),
+      makeParams("test-org", "m2"),
+    );
+
+  it("refuses a request sent for another account", async () => {
+    requireAuthenticatedSession.mockResolvedValue(ownerSession);
+
+    const response = await removeFor("actor_2");
+    expect(removeMember).not.toHaveBeenCalled();
+    const body = await response.json();
+    expect(response.status).toBe(409);
+    expect(body.error.code).toBe("session_user_mismatch");
+  });
+
+  it("accepts a request sent for the signed-in account", async () => {
+    requireAuthenticatedSession.mockResolvedValue(ownerSession);
+    removeMember.mockResolvedValue(undefined);
+
+    await removeFor("actor_1");
+
+    expect(removeMember).toHaveBeenCalledOnce();
+  });
+
   it("returns 401 when unauthenticated", async () => {
     requireAuthenticatedSession.mockRejectedValue(
       new AccessError("unauthenticated", 401, "Authentication required"),

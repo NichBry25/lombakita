@@ -253,6 +253,20 @@ describe.skipIf(skipWithoutDatabase)("what a host with an entry reads of a rival
       });
     });
 
+    it("the counts have no key withSubmissions", async () => {
+      await inScene(build, async (scene) => {
+        const answer = await participantsRoute(
+          request("/participants"),
+          paramsOf(competitionParams(scene)),
+        );
+        const listed = (await answer.json()) as { counts: Record<string, unknown> };
+
+        expect(answer.status).toBe(200);
+        expect(listed.counts).not.toHaveProperty("withSubmissions");
+        expect(listed.counts).toHaveProperty("total");
+      });
+    });
+
     it("the same participant total with and without the two judging filters", async () => {
       await inScene(build, async (scene) => {
         const unfiltered = await listedBy(scene, {});
@@ -312,6 +326,14 @@ describe.skipIf(skipWithoutDatabase)("what a host with an entry reads of a rival
         const answer = await readSubmissionFile(scene, idleRegistrationId);
 
         expect(answer.status).toBe(404);
+      });
+    });
+
+    it("the counts have the number of entries with a submission", async () => {
+      await inScene(build, async (scene) => {
+        const listed = await listedBy(scene, {});
+
+        expect(listed.counts).toHaveProperty("withSubmissions", 1);
       });
     });
 

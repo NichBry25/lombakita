@@ -262,6 +262,14 @@ const openDateField = async (label: string): Promise<HTMLInputElement> => {
 };
 
 const publishButton = () => screen.getByRole("button", { name: "Terbitkan" });
+const READS_RUNNING = "Isi lomba sedang dimuat. Anda dapat menerbitkannya setelah semuanya tampil.";
+// Call these once the loaded page is on screen: the skeleton has no reading line either.
+const summaryReadsAreShown = () =>
+  waitFor(() => expect(screen.queryByText(READS_RUNNING)).toBeNull());
+const openedPublishButton = async (): Promise<HTMLElement> => {
+  await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
+  return publishButton();
+};
 const saveButton = () => screen.getByRole("button", { name: "Simpan" });
 
 describe("InstitutionCompetitionEditShell save body", () => {
@@ -283,6 +291,37 @@ describe("InstitutionCompetitionEditShell save body", () => {
     expect(vi.mocked(fetch)).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
     expect(await screen.findByText("Perubahan tersimpan.")).toBeTruthy();
+  });
+
+  it("sends a field that has no answer yet although it did not change", async () => {
+    const competition = { ...COMPETITION, status: "published" };
+    stubFetchSequence([
+      () => okJson({ competition, publishReadiness: READY }),
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+      () => okJson({ competition }),
+      () => okJson({ competition, publishReadiness: READY }),
+    ]);
+    mount();
+    await screen.findByRole("button", { name: "Simpan" });
+    editDescription("Deskripsi baru");
+    fireEvent.click(saveButton());
+    expect(await screen.findByText(NETWORK_ERROR_MESSAGE)).toBeTruthy();
+
+    editDescription(COMPETITION.description);
+    await waitFor(() => expect(saveButton().hasAttribute("disabled")).toBe(false));
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText("Perubahan tersimpan.")).toBeTruthy();
+    const patchBodies = vi
+      .mocked(fetch)
+      .mock.calls.filter(([, init]) => init?.method === "PATCH")
+      .map(([, init]) => JSON.parse(init!.body as string));
+    expect(patchBodies).toEqual([
+      { description: "Deskripsi baru" },
+      { description: COMPETITION.description },
+    ]);
   });
 
   it("sends the changed cutoff form field after cancellation is toggled back off", async () => {
@@ -1078,10 +1117,12 @@ describe("InstitutionCompetitionEditShell steps", () => {
   const sectionNav = () => screen.getByRole("navigation", { name: "Bagian lomba" });
   const summaryTerms = () =>
     [...document.querySelectorAll(".edit-summary-rows dt")].map((term) => term.textContent);
-  const summaryValue = (term: string) => {
-    const terms = [...document.querySelectorAll(".edit-summary-rows dt")].filter(
-      (element) => element.textContent === term,
+  const stepSummaryTerms = () =>
+    [...document.querySelectorAll(".edit-summary-rows dt")].filter(
+      (element) => element.closest(".cabang-summary") === null,
     );
+  const summaryValue = (term: string) => {
+    const terms = stepSummaryTerms().filter((element) => element.textContent === term);
     expect(terms, term).toHaveLength(1);
     return terms[0]?.nextElementSibling?.textContent;
   };
@@ -1387,12 +1428,14 @@ describe("InstitutionCompetitionEditShell steps", () => {
     render(shellAt(5));
 
     const publish = await screen.findByRole("button", { name: "Terbitkan" });
+    await summaryReadsAreShown();
     expect(indicatorLine()).toBe("Langkah 5 dari 5 · Tinjau dan terbitkan");
     expect(sectionHeadings()).toEqual([
       STEP_TITLES[1],
       STEP_TITLES[2],
       STEP_TITLES[3],
       STEP_TITLES[4],
+      "Bagian lain yang ikut tayang",
       "Pedoman lomba",
     ]);
     expect(fieldLabels()).toEqual([]);
@@ -1513,6 +1556,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       render(shellAt(5));
 
       await screen.findByText("Draf belum bisa diterbitkan.");
+      await summaryReadsAreShown();
       expect(barNote()).toBe("1 isian wajib belum diisi");
       expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
       expect(reasonLines()).toEqual(["Lengkapi Lokasi."]);
@@ -1537,6 +1581,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       render(shellAt(5));
 
       await screen.findByText("Draf belum bisa diterbitkan.");
+      await summaryReadsAreShown();
       expect(barNote()).toBe("Belum bisa diterbitkan");
       expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
       expect(reasonLines()).toEqual([`${UNVERIFIED_REASON} Ajukan verifikasi`, "Lengkapi Lokasi."]);
@@ -1728,6 +1773,39 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(patchBodies()).toEqual([{ description: "Deskripsi baru" }]);
   });
 
+  it("a year with five digits does not take the page down", async () => {
+    stubFetchSequence([() => loadOk(READY)]);
+    render(shellAt(3));
+    await screen.findByRole("button", { name: "Lanjut" });
+    const eventStart = new Date(COMPETITION.eventStartAt);
+    eventStart.setHours(eventStart.getHours() + 2);
+    fireEvent.change(await openDateField("Acara mulai"), {
+      target: { value: toLocalInput(eventStart) },
+    });
+
+    fireEvent.change(await openDateField("Pendaftaran mulai"), {
+      target: { value: "20266-03-10T17:00" },
+    });
+
+    const mistyped = screen.getByLabelText(/^Pendaftaran mulai/) as HTMLInputElement;
+    expect(mistyped.value).toBe("20266-03-10T17:00");
+    expect((await openDateField("Acara mulai")).value).toBe(toLocalInput(eventStart));
+  });
+
+  it("a stored year with three digits opens and can be repaired", async () => {
+    const competition = { ...COMPETITION, registrationStartAt: "0202-12-01T02:00:00.000Z" };
+    stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);
+    render(shellAt(3));
+    await screen.findByRole("button", { name: "Lanjut" });
+
+    const registrationStart = await openDateField("Pendaftaran mulai");
+
+    expect(registrationStart.value).toMatch(/^0202-12-01T\d{2}:\d{2}$/);
+    const repaired = toLocalInput(new Date(COMPETITION.registrationStartAt));
+    fireEvent.change(registrationStart, { target: { value: repaired } });
+    expect(registrationStart.value).toBe(repaired);
+  });
+
   it("does not open step 5 with the unsaved changes of step 4", async () => {
     stubFetchSequence([() => loadOk(READY)]);
 
@@ -1767,7 +1845,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     const competition = {
       ...COMPETITION,
       description: "a".repeat(250),
-      registrationStartAt: new Date(2026, 11, 1, 9, 0).toISOString(),
+      registrationStartAt: "2026-12-01T02:00:00.000Z",
       allowCancellation: true,
       cancellationCutoffDays: 3,
     };
@@ -1792,7 +1870,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(summaryValue("Deskripsi")).toBe("a".repeat(250));
     expect(summaryValue("Slug")).toBe(COMPETITION.slug);
     await waitFor(() => expect(summaryTerms()).not.toContain("Cabang lomba"));
-    expect(summaryValue("Pendaftaran mulai")).toBe("2026-12-01 09:00");
+    expect(summaryValue("Pendaftaran mulai")).toBe("1 Des 2026, 09.00 WIB");
     expect(summaryValue("Pembatalan oleh peserta")).toBe("Diizinkan");
     expect(summaryValue("Batas pembatalan")).toBe("3 hari sebelum acara mulai");
     expect(summaryTerms()).toEqual([
@@ -1802,6 +1880,16 @@ describe("InstitutionCompetitionEditShell steps", () => {
       "Buku panduan",
       "Kontak panitia",
       "Lokasi",
+      "Deskripsi",
+      "Pendaftaran ditutup",
+      "Batas pengumpulan karya",
+      "Pengumuman hasil",
+      "Individu atau tim",
+      "Audiens",
+      "Topik",
+      "Minimum peserta",
+      "Biaya pendaftaran",
+      "Tautan grup",
       "Pendaftaran mulai",
       "Acara mulai",
       "Acara berakhir",
@@ -1882,9 +1970,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     await screen.findByRole("link", { name: "Keluar" });
     expect(summaryValue("Deskripsi")).toBe("Belum diisi");
-    const descriptionValue = screen
-      .getByText("Deskripsi", { selector: "dt" })
-      .nextElementSibling?.querySelector(".summary-missing");
+    const [descriptionTerm] = stepSummaryTerms().filter((term) => term.textContent === "Deskripsi");
+    const descriptionValue = descriptionTerm?.nextElementSibling?.querySelector(".summary-missing");
     expect(descriptionValue?.hasAttribute("data-required")).toBe(false);
     expect(screen.queryByRole("button", { name: "Lihat selengkapnya" })).toBeNull();
   });
@@ -2069,7 +2156,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     render(shellAt(5));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
+    fireEvent.click(await openedPublishButton());
 
     expect(await screen.findByText("Lomba diterbitkan.")).toBeTruthy();
     await waitFor(() =>
@@ -2118,7 +2205,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
     render(shellAt(5));
 
-    fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
+    fireEvent.click(await openedPublishButton());
 
     await waitFor(() => expect(mockPush).toHaveBeenCalled());
     const publishes = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "POST");
@@ -2135,7 +2222,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
       url: "/api/v1/institutions/institusi-contoh/competitions/comp_1/publish",
       expectedUser: "org_1",
       contentType: "application/json",
-      body: '{"feeDisclosureAcknowledged":false}',
+      body: '{"feeDisclosureAcknowledged":false,"seenLastEditedAt":null}',
     });
   });
 
@@ -2155,6 +2242,121 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await waitFor(() => expect(summaryValue("Cabang lomba")).toBe("Biologi, Fisika"));
     expect(summaryTerms()).not.toContain("Mode");
     expect(summaryTerms()).not.toContain("Minimum pendaftaran");
+  });
+
+  const cabangBlocks = () => [...document.querySelectorAll<HTMLElement>(".cabang-summary")];
+  const cabangRows = (block: HTMLElement | undefined) =>
+    [...(block?.querySelectorAll("dt") ?? [])].map((term) => [
+      term.textContent,
+      term.nextElementSibling?.textContent?.replace(/\u00a0/g, " "),
+    ]);
+
+  it("shows every value of the only cabang on step 5", async () => {
+    const [firstCabang] = CATEGORIES_FREE.categories;
+    stubFetchSequence([() => loadOk(READY)], {
+      categories: [
+        {
+          ...firstCabang,
+          title: "Biologi",
+          mode: "team",
+          minTeamSize: 2,
+          maxTeamSize: 5,
+          audience: ["mahasiswa"],
+          feeState: "stated",
+          feeWaves: [
+            { amount: 50000, endsOn: "2027-02-01" },
+            { amount: 75000, endsOn: null },
+          ],
+          description: "Uraian cabang",
+          minimumParticipantEntries: 12,
+          groupLinks: [{ url: "https://chat.whatsapp.com/A", description: "Grup WhatsApp" }],
+        },
+      ],
+      locked: false,
+    });
+
+    render(shellAt(5));
+
+    await waitFor(() => expect(cabangBlocks()).toHaveLength(1));
+    const [block] = cabangBlocks();
+    expect(block?.querySelector("h3")?.textContent).toBe("Biologi");
+    expect(cabangRows(block)).toEqual([
+      ["Deskripsi", "Uraian cabang"],
+      ["Pendaftaran ditutup", "10 Mar 2027, 23.59 WIB"],
+      ["Batas pengumpulan karya", "24 Mar 2027, 23.59 WIB"],
+      ["Pengumuman hasil", "27 Mar 2027, 23.59 WIB"],
+      ["Individu atau tim", "Tim"],
+      ["Anggota tim minimum", "2"],
+      ["Anggota tim maksimum", "5"],
+      ["Audiens", "Mahasiswa"],
+      ["Topik", "Hackathon"],
+      ["Minimum peserta", "12"],
+      [
+        "Biaya pendaftaran",
+        "Rp 50.000 sampai 1 Februari 2027\nRp 75.000 sampai pendaftaran ditutup",
+      ],
+      ["Tautan grup", "Grup WhatsApp: https://chat.whatsapp.com/A"],
+    ]);
+  });
+
+  it.each([
+    { date: "202-12-02", shown: /^202-12-02$/ },
+    { date: "0202-12-02", shown: / WIB$/ },
+  ])("step 5 opens with a cabang date of the year 202", async ({ date, shown }) => {
+    const [firstCabang] = CATEGORIES_FREE.categories;
+    stubFetchSequence([() => loadOk(READY)], {
+      categories: [{ ...firstCabang, resultAnnouncement: { date, time: null } }],
+      locked: false,
+    });
+
+    render(shellAt(5));
+
+    await waitFor(() => expect(cabangBlocks()).toHaveLength(1));
+    const results = cabangRows(cabangBlocks()[0]).find(([term]) => term === "Pengumuman hasil");
+    expect(results?.[1]).toMatch(shown);
+  });
+
+  it("shows two cabang on step 5 in the order of their positions", async () => {
+    const [firstCabang] = CATEGORIES_FREE.categories;
+    stubFetchSequence([() => loadOk(READY)], {
+      categories: [
+        { ...firstCabang, id: "cat_2", position: 1, title: "" },
+        { ...firstCabang, id: "cat_1", position: 0, title: "Biologi" },
+      ],
+      locked: false,
+    });
+
+    render(shellAt(5));
+
+    await waitFor(() => expect(cabangBlocks()).toHaveLength(2));
+    const headings = cabangBlocks().map((block) => block.querySelector("h3")?.textContent);
+    expect(headings).toEqual(["Biologi", "Cabang 2"]);
+  });
+
+  it("links the parts step 5 does not show to where they are edited", async () => {
+    stubFetchSequence([() => loadOk(READY)]);
+
+    render(shellAt(5));
+
+    const heading = await screen.findByRole("heading", {
+      level: 2,
+      name: "Bagian lain yang ikut tayang",
+    });
+    const section = heading.closest("section") as HTMLElement;
+    expect(
+      within(section).getByText("Buka setiap bagian untuk memeriksa isinya sebelum menerbitkan."),
+    ).toBeTruthy();
+    const links = within(section)
+      .getAllByRole("link")
+      .map((link) => [link.textContent, link.getAttribute("href")]);
+    expect(links).toEqual([
+      ["Poster lomba", `${EDIT_URL}?langkah=1#dokumen-kompetisi`],
+      ["Hadiah", `${EDIT_URL}?langkah=2#cabang-lomba`],
+      ["Kelayakan", `${EDIT_URL}?langkah=2#kelayakan`],
+      ["Dokumen peserta", `${EDIT_URL}?langkah=2#dokumen-peserta`],
+      ["Linimasa", `${EDIT_URL}?langkah=3#tahapan`],
+      ["Biaya pendaftaran", `${EDIT_URL}?langkah=4#biaya-pendaftaran`],
+    ]);
   });
 
   describe("with the real parts", () => {
@@ -2684,7 +2886,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
 
         render(shellAt(5));
 
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
+        fireEvent.click(await openedPublishButton());
 
         expect(await screen.findByText(NETWORK_ERROR_MESSAGE)).toBeTruthy();
         await waitFor(() => expect(document.querySelector(".page-transition")).toBeNull());
@@ -3698,6 +3900,7 @@ describe("InstitutionCompetitionEditShell steps", () => {
           () => okJson({ competition: COMPETITION, publishReadiness: readiness }),
         ],
         [`GET ${COMPETITION_URL}/categories`]: [() => okJson(FISIKA_CABANG)],
+        [`GET ${COMPETITION_URL}/contacts`]: [() => okJson(SAVED_CONTACTS_ANSWER)],
         [PUBLISH_KEY]: [() => okJson({})],
       });
       const publishCalls = (calls: RecordedCall[]) =>
@@ -3731,19 +3934,22 @@ describe("InstitutionCompetitionEditShell steps", () => {
         render(shellWithPartsAt(5));
 
         expect(await screen.findByText(CONSENT_REQUIRED_REASON)).toBeTruthy();
+        await summaryReadsAreShown();
         expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(
           true,
         );
         expect(publishCalls(calls)).toEqual([]);
 
         fireEvent.click(await screen.findByRole("checkbox", { name: CONSENT_LABEL }));
-        fireEvent.click(await screen.findByRole("button", { name: "Terbitkan" }));
+        fireEvent.click(await openedPublishButton());
 
         await waitFor(() => expect(publishCalls(calls)).toHaveLength(1));
         expect(publishCalls(calls)[0]?.body).toEqual({
+          seenLastEditedAt: null,
           feeDisclosureAcknowledged: true,
           feeRuleId: "rule_1",
           shownWaves: [{ categoryId: "cat_2", wavePosition: 0, amount: 50_000, endsOn: null }],
+          shownLanguage: "id",
         });
       });
 
@@ -3810,7 +4016,7 @@ describe("InstitutionCompetitionEditShell host check on the whole-page editor", 
   const OTHER_DRAFT_SENTENCE =
     'Lomba "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.';
   const TURNED_DOWN_SENTENCE =
-    "Belum dapat tayang. Pedoman: Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta. Catatan staf: Nomor kontak tidak aktif. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.";
+    "Belum dapat tayang. Pedoman: Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta. Catatan staf: Nomor kontak tidak aktif. Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.";
   const GET_COMPETITION = "GET /api/v1/competitions/comp_1";
   const POST_PUBLISH = "POST /api/v1/institutions/institusi-contoh/competitions/comp_1/publish";
 

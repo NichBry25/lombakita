@@ -62,6 +62,7 @@ import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   assertColleagueEditSeen,
+  assertNothingEditedSince,
   saveUnlessColleagueChangedPart,
   type CompetitionPartSave,
   type PartWrite,
@@ -118,6 +119,7 @@ import {
 import { closeInstantOf } from "@/server/reposts/repost-category-fields";
 import { dateAndTimeOf } from "@/server/reposts/repost-category-store";
 import { hasPaidCabang } from "@/lib/competitions/paid-competition";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import { requireFeeRuleInForce } from "@/server/finance/fee-rule-service";
 import {
   CLOSE_WAITS_FOR_TRANSFER_REVIEW_REASON,
@@ -1302,10 +1304,10 @@ export const updateCompetitionDraft = async (
       return saveUnlessColleagueChangedPart(
         tx,
         partSave,
-        async () => {
+        async (lockedCompetition) => {
           await assertNoPendingHostCheck(tx, competitionId, lockStrength);
           const [written] = await writeDraftCompetitionUpdates(tx, competitionId, updates);
-          return toMainFieldsWrite(competition, updates, written);
+          return toMainFieldsWrite(lockedCompetition, updates, written);
         },
         { lockStrength },
       );
@@ -1388,6 +1390,12 @@ export const softDeleteCompetitionDraft = async (
 
 export type StatusTransitionResult = { competition: CompetitionRowForResponse };
 
+export type PublishOptions = PaidPublishOptions & {
+  // The latest edit of the content the publishing page showed, null when it had none. Left out by
+  // a caller that shows no content, and such a publish is asked nothing.
+  seenLastEditedAt?: string | null;
+};
+
 const publishValidationFailedError = (failures: PublishValidationFailure[]): CompetitionError =>
   new CompetitionError(
     "competition_publish_validation_failed",
@@ -1444,6 +1452,7 @@ const recordFeeAcknowledgementsOfPaidCabang = async (
   actorRole: InstitutionMembershipRole,
   rule: FinanceFeeRuleRecord,
   waves: readonly StoredFeeWave[],
+  language: AppLanguage | null,
 ): Promise<void> => {
   for (const wave of waves) {
     await tx.insert(financeFeeDisclosureAcknowledgements).values({
@@ -1453,6 +1462,7 @@ const recordFeeAcknowledgementsOfPaidCabang = async (
       institutionId: competition.institutionId,
       acknowledgedByUserId: actorUserId,
       acknowledgedByRole: actorRole,
+      acknowledgedLanguage: language,
       feeRuleId: rule.id,
       feeBasisPoints: rule.basisPoints,
       feeFlatAmount: rule.flatAmount,
@@ -1475,6 +1485,7 @@ const recordFeeAcknowledgementsFromCarriedConsent = async (
       institutionId: competition.institutionId,
       acknowledgedByUserId: row.consentedByUserId,
       acknowledgedByRole: row.consentedByRole,
+      acknowledgedLanguage: row.consentedLanguage,
       acknowledgedAt: row.consentedAt,
       feeRuleId: row.feeRuleId,
       feeBasisPoints: row.feeBasisPoints,
@@ -1504,7 +1515,16 @@ const settleFeeConsentOfPublish = async (
     return;
   }
   assertShownFeeTermsEqualStored(options.shownFeeTerms, rule, waves);
-  await recordFeeAcknowledgementsOfPaidCabang(tx, competition, actorUserId, actorRole, rule, waves);
+  const language = options.shownFeeTerms?.language ?? null;
+  await recordFeeAcknowledgementsOfPaidCabang(
+    tx,
+    competition,
+    actorUserId,
+    actorRole,
+    rule,
+    waves,
+    language,
+  );
 };
 
 // An account deletion can remove the contact persons after the gate above read them. FOR KEY SHARE
@@ -1563,7 +1583,7 @@ export const transitionCompetitionStatus = async (
   competitionId: string,
   targetStatus: CompetitionStatus,
   db: Database = getDb(),
-  options: PaidPublishOptions = {},
+  options: PublishOptions = {},
   now: Date = new Date(),
 ): Promise<StatusTransitionResult> => {
   // Owners and institution_staff publish free and paid drafts. A paid draft takes the consent of
@@ -1675,6 +1695,7 @@ export const transitionCompetitionStatus = async (
       .returning(PUBLIC_COMPETITION_COLUMNS);
     if (!written || targetStatus !== "published") return written;
 
+    await assertNothingEditedSince(tx, competitionId, options.seenLastEditedAt);
     await assertContactPersonsHeldForPublish(tx, competitionId);
     const reloaded = await loadHostedCategories(tx, competitionId);
     assertCabangStillPublishable(reloaded, categoriesBeforeWrite);

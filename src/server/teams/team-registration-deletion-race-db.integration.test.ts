@@ -14,7 +14,12 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { seedPerson, seedTeam, seedTeamCompetition } from "@/server/testing/team-seed";
+import {
+  membershipIdOf,
+  seedPerson,
+  seedTeam,
+  seedTeamCompetition,
+} from "@/server/testing/team-seed";
 import { acceptCaptainOffer, offerCaptainRole } from "@/server/teams/team-captain-offer-service";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
 
@@ -158,6 +163,7 @@ describe.skipIf(skipWithoutDatabase)("a team write during an account deletion", 
     const captain = await seedPerson(database, MARKER);
     const leaving = await seedPerson(database, MARKER);
     const teamId = await seedTeam(database, competition, captain, [leaving]);
+    const membershipId = await membershipIdOf(database, teamId, leaving.id);
     const holderPid = await backendPidOf(holder);
     const racerPid = await backendPidOf(racer);
     let offer: Promise<unknown> | undefined;
@@ -168,7 +174,7 @@ describe.skipIf(skipWithoutDatabase)("a team write during an account deletion", 
       offer = offerCaptainRole(
         captain.id,
         teamId,
-        { userId: leaving.id },
+        { membershipId },
         racer.db as unknown as Database,
       ).catch((error: unknown) => error);
       await awaitBlockedBy(control, racerPid, holderPid);
@@ -188,6 +194,7 @@ describe.skipIf(skipWithoutDatabase)("a team write during an account deletion", 
     const captain = await seedPerson(database, MARKER);
     const member = await seedPerson(database, MARKER);
     const teamId = await seedTeam(database, competition, captain, [member]);
+    const membershipId = await membershipIdOf(database, teamId, member.id);
     const holderPid = await backendPidOf(holder);
     const racerPid = await backendPidOf(racer);
     let offer: Promise<unknown> | undefined;
@@ -198,7 +205,7 @@ describe.skipIf(skipWithoutDatabase)("a team write during an account deletion", 
       offer = offerCaptainRole(
         captain.id,
         teamId,
-        { userId: member.id },
+        { membershipId },
         racer.db as unknown as Database,
       ).catch((error: unknown) => error);
       await awaitBlockedBy(control, racerPid, holderPid);
@@ -220,7 +227,8 @@ describe.skipIf(skipWithoutDatabase)("a team write during an account deletion", 
     const captain = await seedPerson(database, MARKER);
     const leaving = await seedPerson(database, MARKER);
     const teamId = await seedTeam(database, competition, captain, [leaving]);
-    const offered = await offerCaptainRole(captain.id, teamId, { userId: leaving.id }, database);
+    const membershipId = await membershipIdOf(database, teamId, leaving.id);
+    const offered = await offerCaptainRole(captain.id, teamId, { membershipId }, database);
     if (!offered.ok) throw new Error(`the offer was refused with ${offered.code}`);
     const holderPid = await backendPidOf(holder);
     const racerPid = await backendPidOf(racer);
@@ -259,7 +267,8 @@ describe.skipIf(skipWithoutDatabase)("a team write during an account deletion", 
     const captain = await seedPerson(database, MARKER);
     const member = await seedPerson(database, MARKER);
     const teamId = await seedTeam(database, competition, captain, [member]);
-    const offered = await offerCaptainRole(captain.id, teamId, { userId: member.id }, database);
+    const membershipId = await membershipIdOf(database, teamId, member.id);
+    const offered = await offerCaptainRole(captain.id, teamId, { membershipId }, database);
     if (!offered.ok) throw new Error(`the offer was refused with ${offered.code}`);
     const holderPid = await backendPidOf(holder);
     const racerPid = await backendPidOf(racer);

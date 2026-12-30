@@ -8,6 +8,7 @@ import {
   CompetitionError,
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
+import { shownLanguageOf } from "@/server/competitions/paid-consent-terms";
 import { FeeRuleError } from "@/server/finance/fee-rule-service";
 import { recordFeeRuleConsent } from "@/server/finance/organiser-fee-consent";
 
@@ -42,7 +43,14 @@ export async function POST(request: Request, context: RouteContext): Promise<Res
     const body = isRecord(payload) ? payload : {};
     const feeRuleId = typeof body.feeRuleId === "string" ? body.feeRuleId : "";
 
-    const outcome = await recordFeeRuleConsent(session.user.id, competitionId, feeRuleId);
+    const shownLanguage = shownLanguageOf(body.shownLanguage);
+
+    const outcome = await recordFeeRuleConsent(
+      session.user.id,
+      competitionId,
+      feeRuleId,
+      shownLanguage,
+    );
 
     if (outcome === "already_consented") {
       return NextResponse.json({ status: "already_consented" }, { status: 200 });

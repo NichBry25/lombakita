@@ -932,6 +932,13 @@
       "when": 1798532889662,
       "tag": "0132_connected_app_competitions_view",
       "breakpoints": true
+    },
+    {
+      "idx": 133,
+      "version": "7",
+      "when": 1798587902964,
+      "tag": "0133_fee_consent_language",
+      "breakpoints": true
     }
   ]
 }

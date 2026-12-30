@@ -59,7 +59,7 @@ const individualRow = {
   captainDisplayName: null,
   internalReviewStatus: "pending_review",
   internalNotes: null,
-  submissionRegistrationId: null,
+  submissionId: null,
   submissionSubmittedAt: null,
 };
 
@@ -76,7 +76,7 @@ const teamRow = {
   captainDisplayName: "Budi Santoso",
   internalReviewStatus: "pending_review",
   internalNotes: null,
-  submissionRegistrationId: null,
+  submissionId: null,
   submissionSubmittedAt: null,
 };
 
@@ -272,7 +272,7 @@ describe("listCompetitionParticipants", () => {
   it("(h) a submission present is reflected correctly", async () => {
     const submittedRow = {
       ...individualRow,
-      submissionRegistrationId: "reg_1",
+      submissionId: "sub_1",
       submissionSubmittedAt: new Date("2026-05-30T00:00:00.000Z"),
     };
     const { db } = createDbMock([
@@ -337,6 +337,46 @@ describe("listCompetitionParticipants", () => {
       expect(pageQuery.limit.mock.calls).toEqual([[5]]);
       expect(pageQuery.offset.mock.calls).toEqual([[5]]);
       expect(result.pagination).toEqual({ page: 2, limit: 5, totalPages: 3, totalCount: 12 });
+    });
+
+    it("reads a page above 999,999,999 as 999,999,999", async () => {
+      const { db } = createDbMock([
+        [{ id: "comp_1" }],
+        [],
+        [{ count: 12 }],
+        [{ ...fiveItemsAgg, total: 12 }],
+      ]);
+
+      const result = await listCompetitionParticipants(
+        "inst_1",
+        "host_1",
+        "comp_1",
+        { ...defaultFilters, page: 1e30, limit: 5 },
+        db,
+      );
+
+      expect(pageQueryOf(db).offset.mock.calls).toEqual([[999_999_998 * 5]]);
+      expect(result.pagination.page).toBe(999_999_999);
+    });
+
+    it("a page past the end gives the total of the whole list", async () => {
+      const { db } = createDbMock([
+        [{ id: "comp_1" }],
+        [],
+        [{ count: 12 }],
+        [{ ...fiveItemsAgg, total: 12 }],
+      ]);
+
+      const result = await listCompetitionParticipants(
+        "inst_1",
+        "host_1",
+        "comp_1",
+        { ...defaultFilters, page: 9, limit: 5 },
+        db,
+      );
+
+      expect(result.participants).toEqual([]);
+      expect(result.pagination).toEqual({ page: 9, limit: 5, totalPages: 3, totalCount: 12 });
     });
 
     it("ends the order of the page with the id of the registration, so two registrations at the same time keep one order over all pages", async () => {

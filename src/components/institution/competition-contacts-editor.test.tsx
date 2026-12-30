@@ -807,6 +807,7 @@ describe("the contact persons part in the edit shell", () => {
 
     expect(await screen.findByText(CONTACT_MISSING_REASON)).toBeTruthy();
     await waitForContactsRequest(calls);
+    await waitFor(() => expect(screen.queryByText(/^Isi lomba sedang dimuat/)).toBeNull());
     expect(screen.getByRole("button", { name: "Terbitkan" }).hasAttribute("disabled")).toBe(true);
     // The notice names the reason, and the bar says only that publishing is not possible yet.
     expect(document.querySelector(".form-action-bar-panel .bar-note")?.textContent).toBe(

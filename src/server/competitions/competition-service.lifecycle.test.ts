@@ -76,8 +76,8 @@ vi.mock("@/server/competitions/competition-part-edits", () => ({
   readSeenEditedAt: () => undefined,
   assertColleagueEditSeen: vi.fn(),
   saveUnlessColleagueChangedPart: async (...args: unknown[]) => {
-    const writePart = args[2] as () => Promise<{ result: unknown }>;
-    return (await writePart()).result;
+    const writePart = args[2] as (competition: object) => Promise<{ result: unknown }>;
+    return (await writePart({})).result;
   },
 }));
 const { disbandEveryTeamOfCompetition, markCompetitionRegistrationsPublicationClosed } = vi.hoisted(

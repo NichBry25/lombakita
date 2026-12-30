@@ -62,17 +62,6 @@ export const participantEntryCountSql = sql<number>`(
     filter (where ${competitionRegistrations.registrationType} = 'team')
 )::int`;
 
-export const participantConfirmedEntryCountSql = sql<number>`(
-  count(*) filter (
-    where ${competitionRegistrations.registrationType} = 'individual'
-      and ${competitionRegistrations.status} = 'confirmed'
-  )
-  + count(distinct ${competitionRegistrations.teamId}) filter (
-    where ${competitionRegistrations.registrationType} = 'team'
-      and ${competitionRegistrations.status} = 'confirmed'
-  )
-)::int`;
-
 // Counts threshold entries rather than physical people. Individual registration rows each count
 // once; all active rows carrying the same team_id collapse to one submitted-team entry.
 export const countCompetitionParticipantEntries = async (

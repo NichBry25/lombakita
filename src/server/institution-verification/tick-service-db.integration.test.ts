@@ -1550,7 +1550,7 @@ const publishPaidCompetition = async (tx: Database, owner: TickOwner): Promise<s
   const shown = await shownFeeTermsOf(tx, owner.institutionId, draft.id);
   await transitionCompetitionStatus(owner.ownerId, draft.id, "published", tx, {
     feeDisclosureAcknowledged: true,
-    shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves },
+    shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves, language: null },
   });
   return draft.id;
 };
@@ -2106,6 +2106,7 @@ describe.skipIf(skipWithoutDatabase)("the owner tick page read (real database)",
         shownFeeTerms: {
           feeRuleId: shownOfWavesDraft.feeRuleId,
           waves: shownOfWavesDraft.shownWaves,
+          language: null,
         },
       });
 

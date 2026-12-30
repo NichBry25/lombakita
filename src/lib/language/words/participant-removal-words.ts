@@ -1,5 +1,6 @@
 import type { ParticipantRemovalErrorCode } from "@/server/participants/participant-removal-core";
 import type { WordsByLanguage } from "../words";
+import { HOST_IS_ENTRANT_WORDS } from "./host-is-entrant-words";
 import { ORGANIZER_DOCUMENT_WORDS } from "./organizer-document-words";
 import { RESULT_FORM_WORDS } from "./result-form-words";
 
@@ -74,6 +75,7 @@ export const PARTICIPANT_REMOVAL_WORDS: WordsByLanguage<ParticipantRemovalWords>
       team_removal_new_captain_invalid: "Kapten baru harus anggota aktif tim ini.",
       team_removal_new_captain_with_whole_team:
         "Kapten baru tidak dipilih saat seluruh tim dihapus.",
+      host_is_entrant: HOST_IS_ENTRANT_WORDS.id.notice,
     },
     refusalSentence: (pageSentence, serverSentence) => serverSentence || pageSentence,
     cardHeading: "Hapus peserta",
@@ -131,6 +133,7 @@ export const PARTICIPANT_REMOVAL_WORDS: WordsByLanguage<ParticipantRemovalWords>
       team_removal_new_captain_invalid: "The new captain must be an active member of this team.",
       team_removal_new_captain_with_whole_team:
         "No new captain is chosen when the whole team is removed.",
+      host_is_entrant: HOST_IS_ENTRANT_WORDS.en.notice,
     },
     refusalSentence: (pageSentence) => pageSentence,
     cardHeading: "Remove participant",

@@ -48,18 +48,20 @@ beforeEach(() => {
 
 describe("whom a captain offer names", () => {
   it.each([
-    ["the membership id", { membershipId: "m-2" }, { membershipId: "m-2" }],
-    ["the account id of the release before", { toUserId: "user-b" }, { userId: "user-b" }],
-  ])("passes on %s", async (_name, payload, target) => {
+    ["the membership id", { membershipId: "m-2" }],
+    ["the membership id and no account id beside it", { membershipId: "m-2", toUserId: "user-b" }],
+  ])("passes on %s", async (_name, payload) => {
     const response = await offer(payload);
 
     expect(response.status).toBe(201);
     expect(await response.json()).toEqual({ offerId: "offer-1" });
-    expect(offerCaptainRole).toHaveBeenCalledWith("user-captain", "team-1", target);
+    expect(offerCaptainRole).toHaveBeenCalledWith("user-captain", "team-1", {
+      membershipId: "m-2",
+    });
   });
 
   it.each([
-    ["both", { membershipId: "m-2", toUserId: "user-b" }],
+    ["an account id alone", { toUserId: "user-b" }],
     ["neither", {}],
     ["an empty membership id", { membershipId: "" }],
   ])("refuses %s before the service is asked", async (_name, payload) => {

@@ -158,6 +158,11 @@ const REFUSALS: ReadonlyArray<readonly [ParticipantRemovalErrorCode, string, str
     "Kapten baru tidak dipilih saat seluruh tim dihapus.",
     "No new captain is chosen when the whole team is removed.",
   ],
+  [
+    "host_is_entrant",
+    "Anda terdaftar di lomba ini, jadi tidak dapat menilai peserta atau membuka karya dan dokumen mereka. Minta pemilik atau staf lain untuk melakukannya.",
+    "You are registered for this competition, so you cannot review its participants or open their submissions and documents. Ask another owner or staff member to do it.",
+  ],
 ];
 
 const UNDO_CODES: ReadonlyArray<ParticipantRemovalErrorCode> = [

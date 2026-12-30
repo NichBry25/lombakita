@@ -41,9 +41,9 @@ export type PaidCabangWave = { position: number; amount: number; endDate: string
 
 export type PaidCabang = { id: string; title: string; waves: ReadonlyArray<PaidCabangWave> };
 
-// What the account that presses ticked: the fee rule the panel showed. The waves it showed are the
-// paidCabang the panel was given.
-export type GivenFeeConsent = { feeRuleId: string };
+// What the account that presses ticked: the fee rule the panel showed and the language it showed it
+// in. The waves it showed are the paidCabang the panel was given.
+export type GivenFeeConsent = { feeRuleId: string; language: AppLanguage };
 
 const CURRENCY = "IDR";
 
@@ -117,7 +117,7 @@ const paidCabangKeyOf = (paidCabang: readonly PaidCabang[]): string =>
     })
     .join("|");
 
-const waveEndText = (wave: PaidCabangWave, language: AppLanguage): string => {
+export const waveEndText = (wave: PaidCabangWave, language: AppLanguage): string => {
   const words = wordsIn(SERVICE_FEE_WORDS, language).publish;
   if (wave.endDate === null) return words.untilRegistrationCloses;
   // A wave ends on a calendar date of Jakarta.
@@ -140,7 +140,12 @@ export const feeConsentBodyOf = (
       endsOn: wave.endDate,
     })),
   );
-  return { feeDisclosureAcknowledged: true, feeRuleId: consent.feeRuleId, shownWaves };
+  return {
+    feeDisclosureAcknowledged: true,
+    feeRuleId: consent.feeRuleId,
+    shownWaves,
+    shownLanguage: consent.language,
+  };
 };
 
 // DEC-0337: a paid publish binds the institution to the platform fee, so the account that presses
@@ -189,7 +194,7 @@ export function PaidPublishConsent({
 
   const changeTick = (next: boolean, feeRuleId: string) => {
     setTick({ paidCabangKey, given: next });
-    onConsentChange(next ? { feeRuleId } : null);
+    onConsentChange(next ? { feeRuleId, language } : null);
   };
 
   if (!hasPaidCabang) return null;

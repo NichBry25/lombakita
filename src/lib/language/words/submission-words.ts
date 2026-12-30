@@ -7,7 +7,8 @@ type SubmissionRefusalCode =
   | "submission_window_closed"
   | "submission_description_too_long"
   | "submission_not_found"
-  | "submission_download_unavailable";
+  | "submission_download_unavailable"
+  | "submission_changed_since_seen";
 
 type SubmissionWords = {
   cardTitle: string;
@@ -43,7 +44,7 @@ export const SUBMISSION_WORDS: WordsByLanguage<SubmissionWords> = {
   id: {
     cardTitle: "Status karya",
     cardDescription:
-      "Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang Anda unggah adalah yang dinilai.",
+      "Unggah karya Anda selama pengumpulan masih dibuka. Karya terakhir yang diunggah adalah yang dinilai.",
     fileNameTerm: "Nama berkas",
     viewFileName: (fileName) => `Lihat berkas ${fileName}`,
     versionTerm: "Versi",
@@ -73,6 +74,8 @@ export const SUBMISSION_WORDS: WordsByLanguage<SubmissionWords> = {
       submission_description_too_long: "Deskripsi maksimal 2.000 karakter.",
       submission_not_found: "Berkas karya tidak ditemukan. Muat ulang halaman.",
       submission_download_unavailable: "Berkas sedang tidak dapat dibuka. Coba lagi nanti.",
+      submission_changed_since_seen:
+        "Karya ini sudah berubah. Salin deskripsi Anda, lalu muat ulang halaman.",
     },
     uploadAddressRefusals: {
       submission_invalid_file_type: (formats) =>
@@ -87,7 +90,7 @@ export const SUBMISSION_WORDS: WordsByLanguage<SubmissionWords> = {
   en: {
     cardTitle: "Submission status",
     cardDescription:
-      "Upload your submission while submissions are open. The last one you upload is the one that is judged.",
+      "Upload your submission while submissions are open. The last one uploaded is the one that is judged.",
     fileNameTerm: "File name",
     viewFileName: (fileName) => `View file ${fileName}`,
     versionTerm: "Version",
@@ -115,6 +118,8 @@ export const SUBMISSION_WORDS: WordsByLanguage<SubmissionWords> = {
       submission_description_too_long: "A description has 2,000 characters at most.",
       submission_not_found: "The submission file was not found. Reload the page.",
       submission_download_unavailable: "The file cannot be opened right now. Try again later.",
+      submission_changed_since_seen:
+        "This submission has changed. Copy your description, then reload the page.",
     },
     uploadAddressRefusals: {
       submission_invalid_file_type: (formats) =>

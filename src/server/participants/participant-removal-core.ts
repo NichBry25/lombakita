@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
+import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 import { REGISTRATION_NOTICE_WORDS } from "@/lib/language/words/registration-notice-words";
 import { REGISTRATION_PAGE_WORDS } from "@/lib/language/words/registration-page-words";
 import { TEAM_NOTICE_WORDS } from "@/lib/language/words/team-notice-words";
@@ -21,7 +22,8 @@ export type ParticipantRemovalErrorCode =
   | "team_removal_captain_payment_open"
   | "team_removal_new_captain_required"
   | "team_removal_new_captain_invalid"
-  | "team_removal_new_captain_with_whole_team";
+  | "team_removal_new_captain_with_whole_team"
+  | typeof HOST_IS_ENTRANT_CODE;
 
 const STATUS_BY_CODE: Record<ParticipantRemovalErrorCode, number> = {
   participant_removal_invalid_payload: 400,
@@ -38,6 +40,7 @@ const STATUS_BY_CODE: Record<ParticipantRemovalErrorCode, number> = {
   team_removal_new_captain_required: 422,
   team_removal_new_captain_invalid: 422,
   team_removal_new_captain_with_whole_team: 422,
+  [HOST_IS_ENTRANT_CODE]: 403,
 };
 
 export const PARTICIPANT_REMOVAL_MESSAGES: Record<ParticipantRemovalErrorCode, string> = {
@@ -60,6 +63,7 @@ export const PARTICIPANT_REMOVAL_MESSAGES: Record<ParticipantRemovalErrorCode, s
   team_removal_new_captain_required: "Pilih kapten baru dari anggota tim yang tersisa.",
   team_removal_new_captain_invalid: "Kapten baru harus anggota aktif tim ini.",
   team_removal_new_captain_with_whole_team: "Kapten baru tidak dipilih saat seluruh tim dihapus.",
+  [HOST_IS_ENTRANT_CODE]: HOST_IS_ENTRANT_MESSAGE,
 };
 
 export class ParticipantRemovalError extends Error {

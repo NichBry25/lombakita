@@ -568,9 +568,10 @@ export function PrivacyInEnglish() {
             </li>
             <li>the reason for a decision on a proof of transfer,</li>
             <li>
-              the consent to the Lombakita service fee when the registration fee of a competition is
-              turned on, which is the account that gave it, its role in the institution, the fee
-              details and the time,
+              the consent to the Lombakita service fee when you publish a paid competition, send it
+              for a check or approve a changed service fee, which is the account that gave it, its
+              role in the institution, the fee details, the time and the language of the page at
+              that moment,
             </li>
             <li>
               the version of the terms that applied when you registered for a competition or joined

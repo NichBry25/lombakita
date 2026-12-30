@@ -13,7 +13,9 @@ const mocks = vi.hoisted(() => ({
     appEnv: "preview" as string,
     sentryDsn: undefined as string | undefined,
     runtimeName: "worker",
+    redisUrl: undefined as string | undefined,
   },
+  createRuntime: vi.fn(),
   start: vi.fn(),
   captureMessage: vi.fn(),
   probeDatabase: vi.fn(),
@@ -29,7 +31,7 @@ vi.mock("@/config/env.server", () => ({
   assertRuntimeEnv: vi.fn(),
 }));
 vi.mock("@/server/async/worker-runtime", () => ({
-  createAsyncWorkerRuntime: () => ({ start: mocks.start, stop: vi.fn() }),
+  createAsyncWorkerRuntime: mocks.createRuntime,
 }));
 vi.mock("@sentry/node", () => ({
   init: vi.fn(),
@@ -81,6 +83,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.serverEnv.appEnv = "preview";
   mocks.serverEnv.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+  mocks.serverEnv.redisUrl = undefined;
+  mocks.createRuntime.mockReturnValue({ start: mocks.start, stop: vi.fn() });
   mocks.start.mockResolvedValue(undefined);
   mocks.readIdentity.mockImplementation(answerAsPreviewRuntime);
   for (const probe of serviceProbes) {
@@ -239,5 +243,59 @@ describe("runWorkerBootstrap self check", () => {
         meta: { check: "r2", failure: "Error" },
       }),
     );
+  });
+});
+
+describe("runWorkerBootstrap and the queue address", () => {
+  const REMOTE_QUEUE = "rediss://default:placeholder-queue-password@queue.example.invalid:6379";
+
+  it.each(["local", "test"])(
+    "refuses to start a local or test worker on a queue of another machine: %s",
+    async (appEnv) => {
+      mocks.serverEnv.appEnv = appEnv;
+      mocks.serverEnv.redisUrl = REMOTE_QUEUE;
+
+      const refusal = await runWorkerBootstrap().catch((error: unknown) => error);
+
+      expect(mocks.createRuntime).not.toHaveBeenCalled();
+      expect(refusal).toBeInstanceOf(Error);
+      const output = [...logged, inspect(refusal, { depth: 6 })].join("\n");
+      expect(output).not.toContain("example.invalid");
+      expect(output).not.toContain("placeholder-queue-password");
+    },
+  );
+
+  it.each(["redis://127.0.0.1:6379", "redis://localhost:6379"])(
+    "starts a local worker on this machine: %s",
+    async (redisUrl) => {
+      mocks.serverEnv.appEnv = "local";
+      mocks.serverEnv.redisUrl = redisUrl;
+
+      await runWorkerBootstrap();
+
+      expect(mocks.createRuntime).toHaveBeenCalledTimes(1);
+      expect(mocks.start).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["preview", "production"])(
+    "starts a preview and a production worker on a remote queue: %s",
+    async (appEnv) => {
+      mocks.serverEnv.appEnv = appEnv;
+      mocks.serverEnv.redisUrl = REMOTE_QUEUE;
+
+      await runWorkerBootstrap();
+
+      expect(mocks.createRuntime).toHaveBeenCalledTimes(1);
+      expect(mocks.start).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("leaves an absent address to the later checks", async () => {
+    mocks.serverEnv.appEnv = "local";
+
+    await runWorkerBootstrap();
+
+    expect(mocks.createRuntime).toHaveBeenCalledTimes(1);
   });
 });
