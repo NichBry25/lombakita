@@ -178,7 +178,7 @@ const dispatchSuspensionFreezeEffects = (frozenCompetitionIds: string[], epoch: 
 
 // Suspends an institution and freezes its live published hosted competitions in the same
 // transaction, with the reason as the freeze note. Every competition lock of the institution is
-// taken before the first write. Operational gate distinct from verification_status — a verified
+// taken before the first write. Operational gate distinct from verification_status: a verified
 // institution may be suspended.
 export const suspendInstitution = async (
   actorUserId: string,
