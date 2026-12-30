@@ -245,21 +245,25 @@ const registerPerson = async (tx: Tx, world: World, person: SeededPerson): Promi
 
 // ── The services ─────────────────────────────────────────────────────────────────────────────
 
-// The body of an upload, read as the route reads it. Without a text it names none.
-const upload = async (
-  tx: Tx,
+// The body a page sends for a new file. Without a text it names none.
+const uploadBodyOf = (
   world: World,
   entrant: Entrant,
   fileName: string,
   text?: { description: string | null; shownDescription: string | null },
 ) => {
   const prefix = buildSubmissionRegistrationPrefix(world.competitionId, entrant.registrationId);
-  const metadata = parseSubmissionFileMetadata({
-    fileKey: `${prefix}${randomUUID()}`,
-    fileName,
-    fileSizeBytes: 100,
-    ...text,
-  });
+  return { fileKey: `${prefix}${randomUUID()}`, fileName, fileSizeBytes: 100, ...text };
+};
+
+// The body of an upload, read as the route reads it.
+const sendUpload = async (
+  tx: Tx,
+  world: World,
+  entrant: Entrant,
+  body: ReturnType<typeof uploadBodyOf>,
+) => {
+  const metadata = parseSubmissionFileMetadata(body);
   if (metadata instanceof SubmissionError) throw metadata;
   const record = await createOrReplaceSubmission(
     world.competitionId,
@@ -272,6 +276,14 @@ const upload = async (
   await Promise.all(afterAnswer.splice(0));
   return record;
 };
+
+const upload = (
+  tx: Tx,
+  world: World,
+  entrant: Entrant,
+  fileName: string,
+  text?: { description: string | null; shownDescription: string | null },
+) => sendUpload(tx, world, entrant, uploadBodyOf(world, entrant, fileName, text));
 
 // The code a refused call answers, or that it was taken.
 const refusalOf = (call: Promise<unknown>): Promise<string> =>
@@ -756,6 +768,53 @@ describe.skipIf(skipWithoutDatabase)("a file that is sent for an entry", () => {
       expect({ outcome, rows: await storedRowsOfTeam(tx, team) }).toEqual({
         outcome: "submission_changed_since_seen",
         rows: before,
+      });
+    });
+  });
+
+  it("a refused upload leaves no file", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      await upload(tx, world, team.first, "satu.pdf", {
+        description: "Tautan lama",
+        shownDescription: null,
+      });
+
+      const outcome = await refusalOf(
+        upload(tx, world, team.captain, "dua.pdf", {
+          description: "Tautan kapten",
+          shownDescription: null,
+        }),
+      );
+
+      const [refusedKey] = storage.headObject.mock.lastCall!;
+      expect({ outcome, deleted: storage.deleteObject.mock.calls }).toEqual({
+        outcome: "submission_changed_since_seen",
+        deleted: [[refusedKey]],
+      });
+    });
+  });
+
+  it("a second request with the key of the current file never deletes it", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      const body = uploadBodyOf(world, team.first, "karya.pdf", {
+        description: "Tautan karya",
+        shownDescription: null,
+      });
+      await sendUpload(tx, world, team.first, body);
+
+      const sentAgain = await refusalOf(sendUpload(tx, world, team.first, body));
+      const underAnotherType = await refusalOf(
+        sendUpload(tx, world, team.first, { ...body, fileName: "karya.png" }),
+      );
+
+      expect({ sentAgain, underAnotherType, deleted: storage.deleteObject.mock.calls }).toEqual({
+        sentAgain: "submission_changed_since_seen",
+        underAnotherType: "submission_invalid_file_type",
+        deleted: [],
       });
     });
   });

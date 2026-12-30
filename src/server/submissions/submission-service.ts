@@ -495,28 +495,46 @@ type ConfirmedFile = {
   sizeBytes: number;
 };
 
+// Deletes the file of a refused upload unless the registration's row names it, because a request can
+// be sent again with the key of the current file. Never throws, so the refusal reaches the caller.
+const deleteUnrecordedObject = async (
+  registrationId: string,
+  fileKey: string,
+  db: Database,
+): Promise<void> => {
+  try {
+    const ownRow = await getOwnSubmissionRow(registrationId, db);
+    if (ownRow?.fileKey === fileKey) return;
+    await deleteObject(fileKey);
+  } catch (err: unknown) {
+    logger.warn("submission.rejected_file.delete_failed", {
+      fileKey,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+};
+
 /**
  * Confirms that the object actually stored at `fileKey` is a file this platform accepts, and
  * returns the content type and size to persist.
  *
  * This is the authoritative half of the upload-security model. Everything the client said —
  * filename type, size, MIME — is a claim; the bytes in the bucket are not. A file that fails any
- * check is deleted from R2 and no row is written, so a rejected upload leaves nothing behind.
+ * check is deleted from R2 and no row is written, so a rejected upload leaves nothing behind. The
+ * file the registration's row already names stays.
  *
  * The extension still matters after detection: the signature proves the FAMILY (a .docx and a
  * .zip are both zip containers), and the extension selects the specific format within a family
  * the bytes have already confirmed.
  */
-const confirmStoredFile = async (fileKey: string, fileName: string): Promise<ConfirmedFile> => {
+const confirmStoredFile = async (
+  registrationId: string,
+  fileKey: string,
+  fileName: string,
+  db: Database,
+): Promise<ConfirmedFile> => {
   const rejectFile = async (message: string): Promise<never> => {
-    // Best-effort: a storage hiccup while cleaning up must not mask the validation failure the
-    // caller needs to see.
-    await deleteObject(fileKey).catch((err: unknown) => {
-      logger.warn("submission.rejected_file.delete_failed", {
-        fileKey,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+    await deleteUnrecordedObject(registrationId, fileKey, db);
     throw new SubmissionError("submission_invalid_file_type", message, {
       details: { allowedFormats: SUBMISSION_FORMAT_HINT },
     });
@@ -667,9 +685,14 @@ export const createOrReplaceSubmission = async (
 
   // Authoritative validation, before any DB write. Throws (and deletes the offending object) when
   // the stored bytes are not an accepted format or the real size is over the ceiling.
-  const confirmed = await confirmStoredFile(metadata.fileKey, metadata.fileName);
+  const confirmed = await confirmStoredFile(
+    registrationId,
+    metadata.fileKey,
+    metadata.fileName,
+    db,
+  );
 
-  const { previous, row } = await db.transaction(async (tx) => {
+  const recording = db.transaction(async (tx) => {
     await acquireEntrySubmissionLock(tx, registration);
     await requireWriterUnderLock(tx, competitionId, registrationId, userId);
 
@@ -720,6 +743,12 @@ export const createOrReplaceSubmission = async (
     }
 
     return { previous, row };
+  });
+  const { previous, row } = await recording.catch(async (error: unknown) => {
+    if (error instanceof SubmissionError) {
+      await deleteUnrecordedObject(registrationId, metadata.fileKey, db);
+    }
+    throw error;
   });
 
   // The row now points at the new object, so the one it replaced is unreachable. Best-effort: a

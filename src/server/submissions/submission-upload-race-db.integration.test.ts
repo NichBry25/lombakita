@@ -37,12 +37,16 @@ vi.mock("@/server/async/finish-after-response", () => ({
   },
 }));
 
+const storage = vi.hoisted(() => ({
+  headObject: vi.fn(async (_key: string) => ({ sizeBytes: 100 })),
+  deleteObject: vi.fn(async (_key: string) => undefined),
+}));
+
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
+  ...storage,
   isR2Available: () => true,
-  headObject: async () => ({ sizeBytes: 100 }),
   readObjectHead: async () => new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]),
-  deleteObject: async () => undefined,
   listObjects: async () => [],
 }));
 
@@ -567,6 +571,7 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
         const seeded = await seedEntryWithOneFile(control.db);
         await Promise.all(afterAnswer.splice(0));
         const before = await storedRowsOf(seeded);
+        storage.deleteObject.mockClear();
         const deletion = holdTransaction((tx) => deactivateAccount(tx, seeded.memberId));
 
         const [outcome] = await runAgainstHolder(deletion, [
@@ -583,6 +588,8 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
         await Promise.all(afterAnswer.splice(0));
         expect(refusalCodeOf(outcome!)).toBe("submission_registration_not_found");
         expect(await storedRowsOf(seeded)).toEqual(before);
+        const [refusedKey] = storage.headObject.mock.lastCall!;
+        expect(storage.deleteObject.mock.calls).toEqual([[refusedKey]]);
       });
     },
     TEST_TIMEOUT_MS,
