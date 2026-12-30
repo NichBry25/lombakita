@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import * as Sentry from "@sentry/nextjs";
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
@@ -36,14 +37,28 @@ const reportRedisDegradation = (operation: string, error: unknown): void => {
   });
 };
 
+const RUNNING_CONNECTION_WAIT_LIMIT_MS = 500;
+
+// An error of the connection or the end of the limit ends the wait too, and the command that follows
+// then decides the outcome. Both ends take the listeners off the client again.
+const waitForRunningConnection = async (
+  redis: ReturnType<typeof getRedisClient>,
+): Promise<void> => {
+  const signal = AbortSignal.timeout(RUNNING_CONNECTION_WAIT_LIMIT_MS);
+  await once(redis, "ready", { signal }).catch(() => {});
+};
+
 // The default web client is lazyConnect with enableOfflineQueue:false, so a command issued before
-// the socket is up rejects immediately. Mirror the health probe: connect when the client is still in
-// its initial "wait" state. A concurrent connect() (another request already connecting) rejects with
-// "already connecting"; that is swallowed here — the command below still runs once the shared
-// connection is up, or rejects and is handled by the caller's own try/catch.
+// the socket is ready rejects at once. The first request opens the connection, and a request that
+// arrives while it opens waits for it. In every other state the command runs at once, so that an
+// outage does not slow each request.
 const ensureConnected = async (redis: ReturnType<typeof getRedisClient>): Promise<void> => {
   if (redis.status === "wait") {
     await redis.connect().catch(() => {});
+    return;
+  }
+  if (redis.status === "connecting" || redis.status === "connect") {
+    await waitForRunningConnection(redis);
   }
 };
 
