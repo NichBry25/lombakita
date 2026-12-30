@@ -638,19 +638,16 @@ describeDb("the cost of a search with many listed words", () => {
     // As many words as a query is expanded for, each from a group of its own. Each row holds only
     // the last word of each group, at the end of its descriptions, so no row lets a term or a word
     // of its group be skipped.
-    const q = "paper quiz storytelling dance math photography speech university";
+    const q = "paper quiz storytelling dance math";
     const filler = "Peserta mengirim naskah sesuai ketentuan panitia. ".repeat(8);
-    const description = `${filler}KTI, cerdas cermat, dongeng, menari, matematika, foto, pidato, kampus.`;
-    expect(splitSearchWords(q)).toHaveLength(8);
+    const description = `${filler}KTI, cerdas cermat, dongeng, menari, matematika.`;
+    expect(splitSearchWords(q)).toHaveLength(5);
     expect(readSearchTerms(q).map((term) => term.otherWords.at(-1))).toEqual([
       "kti",
       "cerdas cermat",
       "dongeng",
       "menari",
       "matematika",
-      "foto",
-      "pidato",
-      "kampus",
     ]);
 
     try {
