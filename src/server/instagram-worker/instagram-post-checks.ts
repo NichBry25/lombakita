@@ -287,7 +287,7 @@ const PROVINCE_NAMES = [
   "banten",
   "jawa tengah",
   "yogyakarta",
-  "di yogyakarta",
+  "daerah istimewa yogyakarta",
   "jawa timur",
   "bali",
   "nusa tenggara barat",
@@ -334,11 +334,19 @@ const wordsOfSchoolText = (text: string): string[] =>
 const holdsSchoolKind = (text: string): boolean => wordsOfSchoolText(text).some(isSchoolKindWord);
 
 // True when a further word or number is more than the sort of the school or a province.
-const namesMoreThanSortAndProvince = (words: string[]): boolean => {
-  const furtherText = words.filter((word) => !isSchoolKindWord(word)).join(" ");
-  const textWithoutProvinces = furtherText.replace(PROVINCE_NAME_IN_WORDS, "");
+const namesMoreThanSortAndProvince = (furtherWords: string[]): boolean => {
+  const textWithoutProvinces = furtherWords.join(" ").replace(PROVINCE_NAME_IN_WORDS, "");
   const remainingWords = textWithoutProvinces.split(" ").filter((word) => word !== "");
   return remainingWords.some((word) => !SCHOOL_SORT_WORDS.has(word));
+};
+
+// A kind of school alone names no school, also with a number inside it. Beside a further word that
+// number counts as any other does.
+const namesSchoolByNumberOrName = (words: string[]): boolean => {
+  const furtherWords = words.filter((word) => !isSchoolKindWord(word));
+  if (furtherWords.length === 0) return false;
+  const holdsNumberedKind = words.some((word) => NUMBERED_SCHOOL_KIND.test(word));
+  return holdsNumberedKind || namesMoreThanSortAndProvince(furtherWords);
 };
 
 const isStateOrPrivateWithoutNumber = (words: string[]): boolean =>
@@ -352,7 +360,7 @@ const provesOneSchool = (text: string): boolean => {
   const words = wordsOfSchoolText(text).filter((word) => word !== "");
   if (words.some((word) => WORDS_AGAINST_ONE_SCHOOL.has(word))) return false;
   if (isStateOrPrivateWithoutNumber(words)) return false;
-  return words.some(isSchoolKindWord) && namesMoreThanSortAndProvince(words);
+  return words.some(isSchoolKindWord) && namesSchoolByNumberOrName(words);
 };
 
 // True when the text of the answer's one_school line for the whole post proves one school.

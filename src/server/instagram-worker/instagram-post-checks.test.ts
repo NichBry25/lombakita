@@ -112,6 +112,7 @@ describe("skipReasonOf", () => {
     "SM\u200BAN 1 Malang",
     "SMA Negeri 3 Bogor",
     "SMK Telkom Malang",
+    "SMAN1 Jakarta",
   ])("ends a post for pupils whose line names one school: %s", (text) => {
     expect(forPupilsWith(text)).toBe("school_only");
   });
@@ -155,6 +156,7 @@ describe("skipReasonOf", () => {
     "SMP Jawa Timur",
     "SMA Jakarta",
     "SMA DKI Jakarta",
+    "SMA Daerah Istimewa Yogyakarta",
     "SMK Kepulauan Bangka Belitung",
     "SMA Papua Barat Daya",
     "SMA Negeri Malang",
