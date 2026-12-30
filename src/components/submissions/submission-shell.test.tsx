@@ -251,7 +251,12 @@ describe("the submission description", () => {
   it("after a saved edit the next edit names the saved text", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse(200, {
-        submission: { fileName: "karya.pdf", version: 1, submittedAt: SENT_AT, description: "Baru" },
+        submission: {
+          fileName: "karya.pdf",
+          version: 1,
+          submittedAt: SENT_AT,
+          description: "Baru",
+        },
       }),
     );
     vi.stubGlobal("fetch", fetchMock);
