@@ -205,9 +205,8 @@ const exchange = (code: string): Promise<Response> => {
   );
 };
 
-// A candidate who allowed the app, and the access token the app got for it.
-const connectPerson = async (tx: Database): Promise<Person> => {
-  const userId = await seedUser(tx, "person", "candidate");
+// One connection of the app to an account, and the access token the app got for it.
+const connectAccount = async (userId: string): Promise<Person> => {
   actAs(userId, "candidate");
   const allowed = await allowPOST(allowRequest(userId));
   expect(allowed.status).toBe(200);
@@ -218,6 +217,10 @@ const connectPerson = async (tx: Database): Promise<Person> => {
   routeState.actorUserId = null;
   return { userId, accessToken: tokens.access_token };
 };
+
+// A candidate who allowed the app.
+const connectPerson = async (tx: Database): Promise<Person> =>
+  connectAccount(await seedUser(tx, "person", "candidate"));
 
 const disconnect = async (userId: string): Promise<number> => {
   actAs(userId, "candidate");
@@ -948,6 +951,84 @@ describeDb("what the tool gives", () => {
         expect(text).toBe("");
         expectNoneOf(text, [...contacts.absent, ...pageOnly.absent]);
       }
+    });
+  });
+});
+
+const contactsCountKey = (person: Person) => `rl:connected-app-contacts:${person.userId}`;
+
+const LIMIT_NOTE =
+  "This account has received 50 contact lists in 24 hours, which is the limit. The page at url " +
+  "shows the contacts.";
+
+const namedRepost = async (tx: Database) => {
+  const contacts = contactListOf(freshLetters());
+  const body = plainRepostBody({ contacts: contacts.saved });
+  return { contacts, repost: await publishedRepost(tx, body) };
+};
+
+const askContacts = (person: Person, repost: Repost): Promise<ToolReply> =>
+  readRepost(person, repost, { includeContacts: true });
+
+describeDb("the 50 contact lists a day", () => {
+  it("gives the 50th list and not the 51st, which still says how to register", async () => {
+    await inRollback(async (tx) => {
+      const { contacts, repost } = await namedRepost(tx);
+      const person = await connectPerson(tx);
+      redisState.counts.set(contactsCountKey(person), 49);
+
+      const fiftieth = await askContacts(person, repost);
+      const refused = await askContacts(person, repost);
+
+      expect(fiftieth.structuredContent.contacts).toEqual(contacts.given);
+      expect(fiftieth.structuredContent).not.toHaveProperty("contactsNote");
+      expect(refused.isError, refused.content[0].text).toBe(false);
+      expect(refused.structuredContent.contacts).toBeNull();
+      expect(refused.structuredContent.contactsNote).toBe(LIMIT_NOTE);
+      expectNoneOf(refused, contacts.absent);
+      expect(refused.structuredContent.url).toContain(repost.slug);
+      expect(refused.structuredContent.cabang[0]).toMatchObject({
+        description: { listingText: "Uraian cabang." },
+        registrationUrl: { listingText: REGISTRATION_URL },
+      });
+    });
+  });
+
+  it("counts the two connections of one person together, and another person apart", async () => {
+    await inRollback(async (tx) => {
+      const { contacts, repost } = await namedRepost(tx);
+      const first = await connectPerson(tx);
+      const again = await connectAccount(first.userId);
+      const other = await connectPerson(tx);
+      redisState.counts.set(contactsCountKey(first), 49);
+
+      const fiftieth = await askContacts(first, repost);
+      const refused = await askContacts(again, repost);
+      const theirs = await askContacts(other, repost);
+
+      expect(fiftieth.structuredContent.contacts).toEqual(contacts.given);
+      expect(refused.structuredContent.contactsNote).toBe(LIMIT_NOTE);
+      expect(theirs.structuredContent.contacts).toEqual(contacts.given);
+      expect(redisState.counts.get(contactsCountKey(other))).toBe(1);
+    });
+  });
+
+  it("uses no place for a list not asked for, an empty list or a repost not found", async () => {
+    await inRollback(async (tx) => {
+      const { repost } = await namedRepost(tx);
+      // Its own registration link: two reposts cannot hold the same one.
+      const unnamed = await publishedRepost(tx, repostFields());
+      const person = await connectPerson(tx);
+      const unknown = { ...repost, slug: "tidak-ada" };
+
+      const notAsked = await readRepost(person, repost, { includeContacts: false });
+      const empty = await askContacts(person, unnamed);
+      const notFound = await askContacts(person, unknown);
+
+      expect(notAsked.structuredContent.contacts).toBeNull();
+      expect(empty.structuredContent.contacts).toEqual([]);
+      expect(errorCodeOf(notFound)).toBe("competition_not_found");
+      expect(redisState.counts.has(contactsCountKey(person))).toBe(false);
     });
   });
 });

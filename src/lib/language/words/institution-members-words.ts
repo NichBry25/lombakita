@@ -46,8 +46,13 @@ type InstitutionMembersWords = {
   membersLoadingName: string;
   noMembersTitle: string;
   noMembersDescription: string;
+  membersFailedTitle: string;
+  membersFailedDescription: string;
+  membersReloadButton: string;
   memberPagingName: string;
   selfMarker: string;
+  connectedApp: (appName: string) => string;
+  connectedAppsNote: string;
   changeRoleName: (memberName: string) => string;
   changeRoleTooltip: string;
   makeRole: (lowercasedRoleName: string) => string;
@@ -109,8 +114,14 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
     membersLoadingName: "Memuat anggota",
     noMembersTitle: "Belum ada anggota aktif",
     noMembersDescription: "Undang pengelola pada formulir di bawah untuk menambah anggota.",
+    membersFailedTitle: "Daftar anggota belum dapat dimuat",
+    membersFailedDescription: "Muat ulang untuk mencoba lagi.",
+    membersReloadButton: "Muat ulang",
     memberPagingName: "Halaman anggota",
     selfMarker: " (Anda)",
+    connectedApp: (appName) => `${appName} terhubung`,
+    connectedAppsNote:
+      "Aplikasi yang terhubung dapat membaca lomba institusi ini dan nama pesertanya selama orangnya menjadi pemilik atau staf di sini.",
     changeRoleName: (memberName) => `Ubah peran ${memberName}`,
     changeRoleTooltip: "Ubah peran",
     makeRole: (lowercasedRoleName) => `Jadikan ${lowercasedRoleName}`,
@@ -199,8 +210,14 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
     membersLoadingName: "Loading members",
     noMembersTitle: "No active members yet",
     noMembersDescription: "Invite a manager in the form below to add a member.",
+    membersFailedTitle: "The member list cannot be loaded yet",
+    membersFailedDescription: "Reload to try again.",
+    membersReloadButton: "Reload",
     memberPagingName: "Member pages",
     selfMarker: " (You)",
+    connectedApp: (appName) => `${appName} connected`,
+    connectedAppsNote:
+      "A connected app can read this institution's competitions and the names of their participants for as long as its person is an owner or staff member here.",
     changeRoleName: (memberName) => `Change role of ${memberName}`,
     changeRoleTooltip: "Change role",
     makeRole: (lowercasedRoleName) => `Change to ${lowercasedRoleName}`,

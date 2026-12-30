@@ -119,7 +119,7 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.12</span>");
+    expect(english).toContain("<span>Version 2.13</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
     expect(english).toContain("<span>Updated 30 December 2026</span>");
   });
@@ -147,7 +147,17 @@ describe("the privacy policy in English", () => {
       "<p>If the organizer of a competition you joined connects Claude, Claude can read your " +
         "name, or the name of your team and its number of members, the time and status of your " +
         "registration, and the status of your submission and files in that competition, and " +
-        "they are sent to Anthropic.</p>",
+        "they are sent to Anthropic.</p>" +
+        "<p>If you manage an institution and let Claude see the competitions you manage, the " +
+        "owners of each institution you manage, now or later, see on the team page that Claude " +
+        "is connected to your account. They do not see what Claude reads. The mark goes away " +
+        "when the connection ends, for example after 30 days without use.</p>",
+    );
+    expect(sectionOf("lama-penyimpanan-data")).toContain(
+      "<p><strong>Count of contact lists.</strong> We count how often a list of committee " +
+        "contacts is asked for through Claude for your account, because the limit is 50 a day. " +
+        "The count does not name the competitions and lasts 24 hours.</p>" +
+        "<p><strong>Backups.</strong>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>The apps you connect use a permission of their own, not your browser session. That " +

@@ -722,6 +722,13 @@ describe("the stores outside Postgres", () => {
     expect(entry.reason).toContain("or by an email domain (rl:org-email-domain-try:)");
   });
 
+  it("names the contact list counter among the keys by user id", () => {
+    const entry = EXTERNAL_STORES.find((store) => store.store === "Redis rate-limit counters");
+    if (!entry) throw new Error("The Redis rate-limit entry is missing");
+
+    expect(entry.reason).toContain("rl:connected-app-person:, rl:connected-app-contacts:)");
+  });
+
   it("names every rate-limit key prefix written under src in the Redis rate-limit entry", () => {
     const entry = EXTERNAL_STORES.find((store) => store.store === "Redis rate-limit counters");
     if (!entry) throw new Error("The Redis rate-limit entry is missing");
