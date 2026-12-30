@@ -1019,6 +1019,61 @@ describeDb("set_draft_cabang", () => {
     });
   });
 
+  it("corrects 12 cabang with old dates in one call", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId, person } = await draftOfPerson(tx);
+      const [first] = await categoryRowsOf(tx, competitionId);
+      const categories = Array.from({ length: 12 }, (_, place) =>
+        hostedCabang(`Cabang ${place + 1}`, place === 0 ? { id: first!.id } : {}),
+      );
+      const saved = await saveCabangThroughSite(host.ownerId, competitionId, { categories });
+      expect(saved.status).toBe(200);
+      answerOf(
+        await updateOf(person, {
+          competitionId,
+          editedAt: (await storedEditTimes(tx, competitionId)).mainFields,
+          eventStartAt: { date: dateAfter(25), time: "08:00" },
+          eventEndAt: { date: dateAfter(26), time: "17:00" },
+        }),
+      );
+      const changes = (await categoryRowsOf(tx, competitionId)).map((cabang) => ({
+        cabangId: cabang.id,
+        submissionDeadline: { date: dateAfter(26), time: "12:00" },
+      }));
+
+      const answer = answerOf(await setCabangOf(tx, person, competitionId, changes));
+
+      expect(answer.changedFields).toEqual(
+        changes.map((_, place) => `changes.${place}.submissionDeadline`),
+      );
+      const after = await categoryRowsOf(tx, competitionId);
+      expect(after.map((cabang) => cabang.submissionDeadlineAt)).toEqual(
+        Array(12).fill(wibInstantOf(26, "12:00")),
+      );
+    });
+  });
+
+  it("saves no cabang without a name", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, person, firstId } = await draftWithTwoCabang(tx);
+      const before = await stateOf(tx, competitionId);
+      const newWithoutTitle: Body = { ...NEW_CABANG };
+      delete newWithoutTitle.title;
+      const nameless = [
+        newWithoutTitle,
+        { ...NEW_CABANG, title: "   " },
+        { cabangId: firstId, title: "   " },
+      ];
+
+      for (const [sent, change] of nameless.entries()) {
+        const refused = await setCabangOf(tx, person, competitionId, [change]);
+
+        const expected = { before, userId: person.userId, tool: TOOL, rows: sent + 1 };
+        await expectRefused(tx, refused, { ...expected, code: "invalid_input" });
+      }
+    });
+  });
+
   it("adds a cabang without a price", async () => {
     await inRollback(async (tx) => {
       const { host, competitionId, person } = await draftWithTwoCabang(tx);

@@ -50,7 +50,7 @@ describe("set_draft_cabang", () => {
     expect(properties.editedAt.description).toBe(
       "editedAt.cabang of the last answer about this draft. null when that is null.",
     );
-    expect(properties.changes.description).toBe("1 to 10 cabang to change or add.");
+    expect(properties.changes.description).toBe("1 to 20 cabang to change or add.");
     expect(described).toEqual([
       ["cabangId", "cabangId of the cabang to change. Left out for a new cabang."],
       ["title", "Name of the cabang, up to 200 characters. A new cabang needs one."],
@@ -63,7 +63,8 @@ describe("set_draft_cabang", () => {
       ["mode", "individual, team or both."],
       [
         "minTeamSize",
-        "Fewest members of a team, 2 or more for mode team. Stored only for a mode with teams.",
+        "Fewest members of a team, 2 or more for mode team. For mode both it is always 1. " +
+          "Not stored for mode individual.",
       ],
       ["maxTeamSize", "Most members of a team. Stored only for a mode with teams."],
       ["topics", "1 to 5 topics of the cabang. The list replaces the stored one."],
@@ -138,11 +139,38 @@ describe("set_draft_cabang", () => {
     expect(sentencesOf(inputOf(change))).toEqual(["Every date must be a real calendar date."]);
   });
 
-  it("takes 10 changes and no more", () => {
-    const changes = Array.from({ length: 11 }, (_, place) => ({ title: `Cabang ${place}` }));
+  it("says that one call takes 1 to 20 cabang", () => {
+    expect(setDraftCabangTool.description).toContain(
+      "Add or change cabang (branches) of a competition that is still a draft, 1 to 20 in one " +
+        "call. ",
+    );
+  });
 
-    expect(isTaken(changes[0])).toBe(true);
-    expect(sentencesOf(inputOf(...changes.slice(0, 10)))).toEqual([]);
+  it("takes 20 changes and no more", () => {
+    const changes = Array.from({ length: 21 }, (_, place) => ({ title: `Cabang ${place}` }));
+
+    expect(sentencesOf(inputOf(...changes.slice(0, 20)))).toEqual([]);
     expect(sentencesOf(inputOf(...changes))).toHaveLength(1);
+  });
+
+  it.each([
+    ["no title", { mode: "individual" }],
+    ["a title of spaces alone", { title: "   ", mode: "individual" }],
+  ])("refuses a new cabang with %s", (_case, change) => {
+    expect(sentencesOf(inputOf(change))).toEqual([
+      "A change without a cabangId adds a cabang and needs a title.",
+    ]);
+  });
+
+  it("takes a stored cabang without a title in the change", () => {
+    expect(sentencesOf(inputOf({ cabangId: CABANG_ID, mode: "individual" }))).toEqual([]);
+  });
+
+  it("leaves a title of spaces alone out of a stored cabang", () => {
+    const sent = inputOf({ cabangId: CABANG_ID, title: "   ", mode: "individual" });
+
+    const parsed = setDraftCabangTool.inputSchema.parse(sent);
+
+    expect(parsed.changes).toEqual([{ cabangId: CABANG_ID, mode: "individual" }]);
   });
 });
