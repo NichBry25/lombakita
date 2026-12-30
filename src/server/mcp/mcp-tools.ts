@@ -13,6 +13,7 @@ import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import type { ToolError } from "@/server/mcp/tool-error";
+import { updateCompetitionDraftTool } from "@/server/mcp/update-competition-draft-tool";
 
 // isRecorded: the run has checked its answer against outputSchema and written its own call row.
 export type ToolRunResult = { answer: unknown; isRecorded?: true } | { error: ToolError };
@@ -42,6 +43,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   listMyCompetitionsTool,
   readMyCompetitionTool,
   listParticipantsTool,
+  updateCompetitionDraftTool,
 ];
 
 export const MCP_TOOL_NAMES = MCP_TOOLS.map((tool) => tool.name);

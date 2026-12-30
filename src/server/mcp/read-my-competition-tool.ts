@@ -99,7 +99,7 @@ export const linksSchema = z.strictObject({
   publish: z.string().nullable(),
 });
 
-const editedAtSchema = z.strictObject({ mainFields: dateSchema, cabang: dateSchema });
+export const editedAtSchema = z.strictObject({ mainFields: dateSchema, cabang: dateSchema });
 
 const inputSchema = z.strictObject({ competitionId: z.uuid() });
 
@@ -147,7 +147,7 @@ export const readDraftReadiness = async (
 };
 
 // When the parts that a write changes were last saved, null for a part that never was.
-const readEditedAt = async (db: Database, competitionId: string) => {
+export const readEditedAt = async (db: Database, competitionId: string) => {
   const partOf = { competitionId, scopeId: competitionId };
   const mainFields = await readPartEditedAt(db, { ...partOf, part: "main_fields" });
   const cabang = await readPartEditedAt(db, { ...partOf, part: "cabang" });
