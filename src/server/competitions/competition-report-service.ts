@@ -410,10 +410,8 @@ const readNewestFreezeAuditMetadata = async (
 
 const readFrozenWithFraudOf = async (
   tx: TransactionClient,
-  institutionId: string,
-  competitionId: string,
+  metadata: FreezeAuditMetadata | null,
 ): Promise<ReportQueueFrozen["frozenWithFraudOf"]> => {
-  const metadata = await readNewestFreezeAuditMetadata(tx, institutionId, competitionId);
   const fraudCompetitionId = metadata?.fraudCompetitionId;
   if (typeof fraudCompetitionId !== "string") return null;
 
@@ -494,7 +492,7 @@ const readFrozenCompetitions = async (
       transferInFlight: await hasCompetitionPaymentInFlight(row.competitionId, tx),
       nameCheckPending: row.nameCheckPending,
       workspaceSuspended: row.workspaceSuspendedAt !== null,
-      frozenWithFraudOf: await readFrozenWithFraudOf(tx, row.institutionId, row.competitionId),
+      frozenWithFraudOf: await readFrozenWithFraudOf(tx, freezeMetadata),
       frozenWithSuspension: isFreezeWithSuspension(freezeMetadata),
       viewerConflicted,
       contacts: await readContactsOfHostedCompetition(tx, row.competitionId, row.channel),

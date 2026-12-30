@@ -63,9 +63,9 @@ const waitForRunningConnection = (redis: ReturnType<typeof getRedisClient>): Pro
 };
 
 // The default web client is lazyConnect with enableOfflineQueue:false, so a command issued before
-// the socket is ready rejects at once. The first request opens the connection, and a request that
-// arrives while it opens waits for it. In every other state the command runs at once, so that an
-// outage does not slow each request.
+// the socket is ready rejects at once. The first request opens the connection and waits for that
+// attempt. While a connection opens, any other request waits up to 500 ms, also when Redis never
+// answers. In every other state the command runs at once.
 const ensureConnected = async (redis: ReturnType<typeof getRedisClient>): Promise<void> => {
   if (redis.status === "wait") {
     await redis.connect().catch(() => {});
