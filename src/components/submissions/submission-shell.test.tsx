@@ -248,6 +248,30 @@ describe("the submission description", () => {
     expect(box.value).toBe("Catatan saya");
   });
 
+  it("after a saved edit the next edit names the saved text", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, {
+        submission: { fileName: "karya.pdf", version: 1, submittedAt: SENT_AT, description: "Baru" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    renderShell({ description: "Lama" });
+    const box = screen.getByLabelText(/Deskripsi/);
+
+    fireEvent.change(box, { target: { value: "Baru" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await screen.findByText("Deskripsi tersimpan.");
+    fireEvent.change(box, { target: { value: "Lagi" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    const [, init] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toMatchObject({
+      description: "Lagi",
+      shownDescription: "Baru",
+    });
+  });
+
   it("shows the description with its http link and markup as text once the window is closed", () => {
     renderShell({
       windowOpen: false,
@@ -264,7 +288,7 @@ describe("the submission description", () => {
 });
 
 describe("the description of an upload", () => {
-  // Answers the three requests of one upload, and gives back the body the record step was sent.
+  // Answers the requests of one upload and of the edits after it, and gives back the bodies sent.
   const sendingAFile = (description: string | null, answeredDescription: string | null) => {
     const fetchMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>(async (url) =>
       url.endsWith("/upload-url")
@@ -298,9 +322,13 @@ describe("the description of an upload", () => {
       act(() => uploads[0]!.answer(200));
       await screen.findByText("Berkas terunggah.");
     };
-    const recordedBody = () => JSON.parse(String(fetchMock.mock.calls[1]![1]?.body));
+    const bodyOfRequest = (index: number) =>
+      JSON.parse(String(fetchMock.mock.calls[index]![1]?.body));
+    const recordedBody = () => bodyOfRequest(1);
+    // The edit is the request after the address and the record step of the upload.
+    const editedBody = () => bodyOfRequest(2);
 
-    return { box, send, finish, recordedBody };
+    return { box, send, finish, recordedBody, editedBody, fetchMock };
   };
 
   it("an upload with an untouched box sends no text", async () => {
@@ -340,13 +368,42 @@ describe("the description of an upload", () => {
   });
 
   it("typed text stays when it changed while the file was sent", async () => {
-    const { box, send, finish } = sendingAFile("Lama", "Dari rekan");
+    const { box, send, finish, editedBody, fetchMock } = sendingAFile("Lama", "Dari rekan");
 
     await send();
     fireEvent.change(box, { target: { value: "Diketik saat mengirim" } });
     await finish();
 
     expect(box.value).toBe("Diketik saat mengirim");
+
+    fetchMock.mockImplementationOnce(async () =>
+      jsonResponse(409, { error: { code: "submission_changed_since_seen" } }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await screen.findByText(
+      "Karya ini sudah berubah. Salin deskripsi Anda, lalu muat ulang halaman.",
+    );
+
+    expect(editedBody()).toEqual({
+      description: "Diketik saat mengirim",
+      version: 2,
+      submittedAt: SENT_AT,
+      shownDescription: "Lama",
+    });
+    expect(box.value).toBe("Diketik saat mengirim");
+  });
+
+  it("after an upload with a changed text the next edit names the saved text", async () => {
+    const { box, send, finish, editedBody } = sendingAFile("Lama", "Baru");
+
+    fireEvent.change(box, { target: { value: "Baru" } });
+    await send();
+    fireEvent.change(box, { target: { value: "Lagi" } });
+    await finish();
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await screen.findByText("Deskripsi tersimpan.");
+
+    expect(editedBody()).toMatchObject({ description: "Lagi", shownDescription: "Baru" });
   });
 });
 

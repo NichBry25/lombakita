@@ -146,11 +146,16 @@ export const SubmissionShell = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [descriptionDraft, setDescriptionDraft] = useState(initialSubmission?.description ?? "");
+  // shownDescription is the text the box last took. A save names it, so the server refuses a save
+  // that would replace a text the person never saw.
+  const [{ descriptionDraft, shownDescription }, setDescriptionBox] = useState({
+    descriptionDraft: initialSubmission?.description ?? "",
+    shownDescription: initialSubmission?.description ?? null,
+  });
   const [savingDescription, setSavingDescription] = useState(false);
   const [openingFile, setOpeningFile] = useState(false);
   const trimmedDescription = descriptionDraft.trim();
-  const descriptionChanged = trimmedDescription !== (submission?.description ?? "");
+  const descriptionChanged = trimmedDescription !== (shownDescription ?? "");
 
   const url = baseUrl(competitionId, registrationId);
   const fileInputId = `submission-file-${registrationId}`;
@@ -180,12 +185,10 @@ export const SubmissionShell = ({
     if (!selectedFile || uploading) return;
 
     const draftAtStart = descriptionDraft;
+    const sendsText = descriptionChanged;
     // An untouched box names no text, so the upload keeps what a teammate saved since the load.
-    const textChange = descriptionChanged
-      ? {
-          description: trimmedDescription || null,
-          shownDescription: submission?.description ?? null,
-        }
+    const textChange = sendsText
+      ? { description: trimmedDescription || null, shownDescription }
       : {};
 
     setUploading(true);
@@ -237,7 +240,18 @@ export const SubmissionShell = ({
       const body = (await record.json()) as { submission: unknown };
       const saved = toClientSubmission(body.submission);
       setSubmission(saved);
-      setDescriptionDraft((draft) => (draft === draftAtStart ? (saved?.description ?? "") : draft));
+      const savedDescription = saved?.description ?? null;
+      setDescriptionBox((box) => {
+        if (box.descriptionDraft === draftAtStart) {
+          return {
+            descriptionDraft: savedDescription ?? "",
+            shownDescription: savedDescription,
+          };
+        }
+        // Text typed while the file was sent stays. It was typed over the answered text only when
+        // this upload sent that text.
+        return sendsText ? { ...box, shownDescription: savedDescription } : box;
+      });
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       addToast({ type: "success", message: words.uploaded });
@@ -260,7 +274,7 @@ export const SubmissionShell = ({
           description: trimmedDescription || null,
           version: submission.version,
           submittedAt: submission.submittedAt,
-          shownDescription: submission.description,
+          shownDescription,
         }),
       });
       if (!response.ok) {
@@ -269,7 +283,9 @@ export const SubmissionShell = ({
         return;
       }
       const body = (await response.json()) as { submission: unknown };
-      setSubmission(toClientSubmission(body.submission));
+      const saved = toClientSubmission(body.submission);
+      setSubmission(saved);
+      setDescriptionBox((box) => ({ ...box, shownDescription: saved?.description ?? null }));
       addToast({ type: "success", message: words.descriptionSaved });
     } catch {
       addToast({ type: "error", message: words.connectionFailed });
@@ -453,7 +469,10 @@ export const SubmissionShell = ({
             value={descriptionDraft}
             maxLength={DESCRIPTION_MAX_LENGTH}
             aria-describedby={`${fileInputId}-description-hint`}
-            onChange={(event) => setDescriptionDraft(event.target.value)}
+            onChange={(event) => {
+              const typed = event.target.value;
+              setDescriptionBox((box) => ({ ...box, descriptionDraft: typed }));
+            }}
           />
           <p className="form-help" id={`${fileInputId}-description-hint`}>
             {words.descriptionHint}
