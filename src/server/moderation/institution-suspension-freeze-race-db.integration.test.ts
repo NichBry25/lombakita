@@ -4,16 +4,16 @@
 //
 // `institution-suspension-freeze-db.integration.test.ts` wraps every test in a transaction it rolls
 // back, and one connection cannot wait on itself, so it cannot show that a transfer proof being sent
-// while the suspension commits is never stored after the freeze, or that a suspension and a role
-// change of one institution do not deadlock. This file COMMITS, on four connections: a control that
-// seeds and reads, a barrier that holds a lock, and two racers. Each racer is confirmed PARKED behind
-// the barrier by polling `pg_blocking_pids`, never by a timer, before the barrier is released.
-// Everything it writes carries MARKER and is deleted again in a finally, and what survived is
-// asserted.
+// while the suspension commits is never stored after the freeze, that a publish never adds a
+// competition the freeze has passed, or that a suspension and a role change of one institution do not
+// deadlock. This file COMMITS, on four connections: a control that seeds and reads, a barrier that
+// holds a lock, and two racers. Each racer is confirmed PARKED behind the barrier by polling
+// `pg_blocking_pids`, never by a timer, before the barrier is released. Everything it writes carries
+// MARKER and is deleted again in a finally, and what survived is asserted.
 //
-// The accounts, the workspace, the published competitions and the payable registration are planted
-// directly, because a committed fixture cannot go through the rolled-back services. The suspension,
-// the proof and the role change go through their services.
+// The accounts, the workspace, the competitions and the payable registration are planted directly,
+// because a committed fixture cannot go through the rolled-back services. The suspension, the
+// publish, the proof and the role change go through their services.
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -40,6 +40,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
   return { ...actual, ...spiedEnqueues };
 });
 import * as schema from "@/server/db/schema";
+import { transitionCompetitionStatus } from "@/server/competitions/competition-service";
 import {
   ManualProofError,
   buildManualProofObjectPrefix,
@@ -326,6 +327,68 @@ const seedPayableRegistration = async (): Promise<Payable> => {
   };
 };
 
+// A free draft that passes every publish check, and the owner who may publish it.
+const seedPublishableDraft = async (
+  institutionId: string,
+): Promise<{ competitionId: string; ownerId: string }> => {
+  const ownerId = await seedUser("owner", { isRecruiter: true });
+  await control.db.insert(schema.institutionMemberships).values({
+    institutionId,
+    userId: ownerId,
+    membershipRole: "institution_owner",
+    status: "active",
+  });
+
+  const id = nextSeedId();
+  const now = Date.now();
+  const [competition] = await control.db
+    .insert(schema.competitions)
+    .values({
+      institutionId,
+      slug: `${MARKER}-draft-${id}`,
+      title: `Draf ${id}`,
+      description: "Deskripsi lomba untuk pengujian.",
+      status: "draft",
+      mode: "individual",
+      location: "online",
+      audience: ["umum"],
+      registrationStartAt: new Date(now + DAY_MS),
+      registrationEndAt: new Date(now + 30 * DAY_MS),
+      eventStartAt: new Date(now + 60 * DAY_MS),
+      eventEndAt: new Date(now + 61 * DAY_MS),
+      resultAnnouncementAt: new Date(now + 70 * DAY_MS),
+    })
+    .returning({ id: schema.competitions.id });
+  await control.db
+    .insert(schema.competitionContacts)
+    .values({ competitionId: competition!.id, name: "Panitia Uji", phone: "628123456789" });
+  await control.db
+    .insert(schema.competitionTopics)
+    .values({ competitionId: competition!.id, topic: "hackathon", position: 0 });
+  await plantCabangFromCompetition(control.db, competition!.id);
+
+  return { competitionId: competition!.id, ownerId };
+};
+
+const publishOn = (connection: Connection, draft: { competitionId: string; ownerId: string }) =>
+  transitionCompetitionStatus(
+    draft.ownerId,
+    draft.competitionId,
+    "published",
+    connection.db as never,
+  );
+
+const competitionRowOf =
+  (competitionId: string) =>
+  (tx: postgres.TransactionSql): Promise<unknown> =>
+    tx.unsafe("select id from competitions where id = $1 for update", [competitionId]);
+
+const statusOf = async (competitionId: string): Promise<string> => {
+  const rows = await control.sql<{ status: string }[]>`
+    select status from competitions where id = ${competitionId}`;
+  return rows[0]!.status;
+};
+
 const suspendOn = (connection: Connection, workspace: Workspace) =>
   suspendInstitution(
     workspace.staffId,
@@ -586,6 +649,62 @@ describe.skipIf(skipWithoutDatabase)(
         if (submitted.ok) return;
         expect(submitted.error).toBeInstanceOf(ManualProofError);
         expect(submitted.error).toMatchObject({ code: "competition_frozen", status: 409 });
+      });
+    }, 60_000);
+
+    it("a publish that waits behind a suspension is refused and the row stays a draft", async () => {
+      await withCommittedRowsDeleted(async () => {
+        const workspace = await seedWorkspace();
+        const draft = await seedPublishableDraft(workspace.institutionId);
+
+        // The suspension parks on the competition's lock first, so the publish queues behind it
+        // after its own checks have read an institution that is not suspended.
+        const run = await withBarrierHolding(
+          participationLockOf(draft.competitionId),
+          async (track) => {
+            const suspending = track(suspendOn(racerOne, workspace));
+            await awaitBlockedBy(racerOnePid, barrierPid, "the suspension");
+
+            const publishing = track(publishOn(racerTwo, draft));
+            await awaitParkedOrEnded(racerTwoPid, barrierPid, publishing, "the publish");
+
+            return { suspending, publishing };
+          },
+        );
+
+        expect(await run.suspending).toMatchObject({ ok: true });
+        const published = await run.publishing;
+        expect(await statusOf(draft.competitionId)).toBe("draft");
+        expect(published).toMatchObject({
+          ok: false,
+          error: { code: "institution_suspended", httpStatus: 403 },
+        });
+      });
+    }, 60_000);
+
+    it("a suspension that waits behind a publish freezes the competition just published", async () => {
+      await withCommittedRowsDeleted(async () => {
+        const workspace = await seedWorkspace();
+        const draft = await seedPublishableDraft(workspace.institutionId);
+
+        // The publish takes the competition's lock and parks on the row it is about to write.
+        const run = await withBarrierHolding(
+          competitionRowOf(draft.competitionId),
+          async (track) => {
+            const publishing = track(publishOn(racerOne, draft));
+            await awaitBlockedBy(racerOnePid, barrierPid, "the publish");
+
+            const suspending = track(suspendOn(racerTwo, workspace));
+            await awaitParkedOrEnded(racerTwoPid, barrierPid, suspending, "the suspension");
+
+            return { publishing, suspending };
+          },
+        );
+
+        expect(await run.publishing).toMatchObject({ ok: true });
+        expect(await run.suspending).toMatchObject({ ok: true });
+        expect(await statusOf(draft.competitionId)).toBe("published");
+        expect(await frozenAtOf(draft.competitionId)).not.toBeNull();
       });
     }, 60_000);
 

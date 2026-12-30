@@ -494,6 +494,8 @@ describe("personal institution publish — capability is independent of institut
       }),
     };
     stand.transaction = async (run: (tx: unknown) => unknown) => run(stand);
+    // The publish transaction takes the participation lock as a statement of its own.
+    stand.execute = async () => [];
     const db = stand as unknown as Database;
 
     return { db, capturedUpdates };
