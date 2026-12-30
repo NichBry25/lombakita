@@ -143,6 +143,34 @@ const plantFeeRule = async (tx: Database, institutionId: string): Promise<string
   return rule.id;
 };
 
+// A team of three, one registration row for each member.
+const plantTeam = async (
+  tx: Database,
+  competitionId: string,
+  categoryId: string,
+): Promise<void> => {
+  const studentIds = [
+    await plantUser(tx, "kapten"),
+    await plantUser(tx, "anggota"),
+    await plantUser(tx, "anggota"),
+  ];
+  const [team] = await tx
+    .insert(schema.teams)
+    .values({ competitionId, categoryId, captainId: studentIds[0]!, name: "Tim Uji" })
+    .returning({ id: schema.teams.id });
+  if (!team) throw new Error("No team row");
+  await tx.insert(schema.competitionRegistrations).values(
+    studentIds.map((studentId) => ({
+      competitionId,
+      categoryId,
+      studentId,
+      teamId: team.id,
+      registrationType: "team" as const,
+      status: "confirmed" as const,
+    })),
+  );
+};
+
 type ProofStatus = "pending_review" | "rejected";
 
 // A registration of the cabang, its transfer payment and one proof of that payment.
@@ -291,7 +319,33 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("counts the registrations and answered documents that are not cancelled", async () => {
+    it("counts a team of three as one entry", async () => {
+      await inRollback(async (tx) => {
+        const host = await plantUser(tx, "host");
+        const owned = await plantInstitution(tx, "Milik Sendiri", [
+          { userId: host, role: "institution_owner" },
+        ]);
+        const lombaId = await plantLomba(tx, owned, "Lomba Sains");
+        const physicsId = await plantCabangFromCompetition(tx, lombaId);
+        const [chemistry] = await tx
+          .insert(schema.competitionCategories)
+          .values({ competitionId: lombaId, position: 1, title: "Kimia" })
+          .returning({ id: schema.competitionCategories.id });
+        if (!chemistry) throw new Error("No second cabang");
+        await plantRegistration(tx, lombaId, physicsId, "confirmed");
+        await plantTeam(tx, lombaId, chemistry.id);
+
+        const dashboard = await readHostDashboard(host, tx);
+
+        expect(dashboard.lomba[0]?.participantCount).toBe(2);
+        expect(dashboard.lomba[0]?.cabang).toMatchObject([
+          { id: physicsId, participantCount: 1 },
+          { id: chemistry.id, participantCount: 1 },
+        ]);
+      });
+    });
+
+    it("counts the entries and answered documents that are not cancelled", async () => {
       await inRollback(async (tx) => {
         const host = await plantUser(tx, "host");
         const owned = await plantInstitution(tx, "Milik Sendiri", [

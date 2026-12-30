@@ -26,6 +26,8 @@ import {
   sanitizeFileName,
 } from "@/lib/recruiter-verification/verification-document";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
+import { currentSubmissionIdSql } from "@/server/submissions/current-submission-sql";
+import { DEIDENTIFIED_TEXT } from "@/server/accounts/deidentified-identity";
 import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
 import { ownsCompetition } from "@/server/participants/export-service";
 import { hasRegistrationInCompetition } from "@/server/participants/participant-service";
@@ -97,6 +99,7 @@ export type InstitutionSubmissionView = {
 };
 
 type SubmissionRow = {
+  submissionId: string;
   fileKey: string;
   fileName: string;
   description: string | null;
@@ -109,7 +112,7 @@ type SubmissionRow = {
   teamName: string | null;
 };
 
-// Loads the submission for a registration the given institution owns. A registration under a
+// Loads the current submission of a registration the given institution owns. A registration under a
 // different institution, a competitionId that does not own the registration, or a registration
 // with no submission all return null — one path, so the caller cannot distinguish them.
 const loadOwnedSubmission = async (
@@ -120,6 +123,7 @@ const loadOwnedSubmission = async (
 ): Promise<SubmissionRow | null> => {
   const [row] = await db
     .select({
+      submissionId: competitionSubmissions.id,
       fileKey: competitionSubmissions.fileKey,
       fileName: competitionSubmissions.fileName,
       description: competitionSubmissions.description,
@@ -131,18 +135,15 @@ const loadOwnedSubmission = async (
       participantUsername: users.username,
       teamName: teams.name,
     })
-    .from(competitionSubmissions)
-    .innerJoin(
-      competitionRegistrations,
-      eq(competitionRegistrations.id, competitionSubmissions.registrationId),
-    )
+    .from(competitionRegistrations)
+    .innerJoin(competitionSubmissions, eq(competitionSubmissions.id, currentSubmissionIdSql()))
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
     .leftJoin(users, eq(users.id, competitionRegistrations.studentId))
     .leftJoin(userProfiles, eq(userProfiles.userId, competitionRegistrations.studentId))
     .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
     .where(
       and(
-        eq(competitionSubmissions.registrationId, registrationId),
+        eq(competitionRegistrations.id, registrationId),
         eq(competitionRegistrations.competitionId, competitionId),
         eq(competitions.institutionId, institutionId),
       ),
@@ -256,6 +257,8 @@ export const resolveSubmissionFileUrlForInstitution = async (
   );
   const row = await loadOwnedSubmission(institutionId, competitionId, registrationId, db);
   if (!row) throw submissionNotFoundError();
+  // An account deletion empties the key and keeps the row.
+  if (row.fileKey === DEIDENTIFIED_TEXT) throw submissionNotFoundError();
 
   if (!isR2Available()) {
     throw new SubmissionFileError(
@@ -279,6 +282,7 @@ export const resolveSubmissionFileUrlForInstitution = async (
     metadata: {
       competitionId,
       registrationId,
+      submissionId: row.submissionId,
       fileName: row.fileName,
       version: row.version,
       disposition,

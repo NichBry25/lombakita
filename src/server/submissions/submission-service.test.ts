@@ -71,7 +71,16 @@ function createDbMock(results: unknown[][]) {
 
   const makeChain = () => {
     const chain: Record<string, unknown> = {};
-    for (const m of ["from", "innerJoin", "leftJoin", "where", "limit", "orderBy", "values"]) {
+    for (const m of [
+      "from",
+      "innerJoin",
+      "leftJoin",
+      "where",
+      "limit",
+      "orderBy",
+      "values",
+      "for",
+    ]) {
       chain[m] = vi.fn(() => chain);
     }
     chain.set = vi.fn((value: Record<string, unknown>) => {
@@ -95,6 +104,8 @@ function createDbMock(results: unknown[][]) {
     insert: vi.fn(() => makeChain()),
     update: vi.fn(() => makeChain()),
     delete: vi.fn(() => makeChain()),
+    execute: vi.fn(() => Promise.resolve([])),
+    transaction: vi.fn((body: (tx: unknown) => Promise<unknown>) => body(db)),
   };
 
   return { db: db as never, calls };
@@ -147,6 +158,10 @@ const validMetadata = {
   fileName: "report.pdf",
   fileSizeBytes: 1024,
 };
+
+// What the check under the lock reads about an individual entry: the account, then the
+// registration.
+const writerCheckRows = [[{ status: "active" }], [individualRegRow]];
 
 const expectCode = async (promise: Promise<unknown>, code: string, status?: number) => {
   await expect(promise).rejects.toBeInstanceOf(SubmissionError);
@@ -297,7 +312,13 @@ describe("createOrReplaceSubmission", () => {
   });
 
   it("creates a submission at version 1 on the happy path", async () => {
-    const { db } = createDbMock([[individualRegRow], [], [{ ...submissionRecord, version: 1 }]]);
+    const { db } = createDbMock([
+      [individualRegRow],
+      ...writerCheckRows,
+      [],
+      [],
+      [{ ...submissionRecord, version: 1 }],
+    ]);
     const result = await createOrReplaceSubmission(
       "comp_1",
       "reg_1",
@@ -312,6 +333,8 @@ describe("createOrReplaceSubmission", () => {
   it("replaces inside the window with no finalized check and increments version via SQL", async () => {
     const { db, calls } = createDbMock([
       [individualRegRow],
+      ...writerCheckRows,
+      [],
       [],
       [{ ...submissionRecord, version: 2 }],
     ]);
@@ -326,8 +349,9 @@ describe("createOrReplaceSubmission", () => {
     expect(result.version).toBe(2);
     // The entry window is the only time rule: the conflict update carries no row-level guard.
     expect(calls.upsert?.setWhere).toBeUndefined();
-    // version increment is expressed as SQL in the conflict-update set clause.
+    // The version and the date of a replacement are expressed as SQL in the conflict-update set.
     expect((calls.upsert?.set as Record<string, unknown>)?.version).toBeDefined();
+    expect((calls.upsert?.set as Record<string, unknown>)?.submittedAt).toBeDefined();
   });
 
   // ── Content validation ────────────────────────────────────────────────────
@@ -336,6 +360,8 @@ describe("createOrReplaceSubmission", () => {
     mockHeadObject.mockResolvedValue({ sizeBytes: 4096, contentType: "application/pdf" });
     const { db, calls } = createDbMock([
       [individualRegRow],
+      ...writerCheckRows,
+      [],
       [],
       [{ ...submissionRecord, version: 1 }],
     ]);
@@ -359,6 +385,8 @@ describe("createOrReplaceSubmission", () => {
     mockReadObjectHead.mockResolvedValue(new Uint8Array([0x50, 0x4b, 0x03, 0x04]));
     const { db, calls } = createDbMock([
       [individualRegRow],
+      ...writerCheckRows,
+      [],
       [],
       [{ ...submissionRecord, version: 1 }],
     ]);
@@ -441,7 +469,9 @@ describe("createOrReplaceSubmission", () => {
   it("reclaims the object a replacement supersedes", async () => {
     const { db } = createDbMock([
       [individualRegRow],
+      ...writerCheckRows,
       [{ ...submissionRecord, fileKey: "submissions/comp_1/reg_1/OLD" }],
+      [],
       [{ ...submissionRecord, version: 2 }],
     ]);
 
@@ -453,7 +483,9 @@ describe("createOrReplaceSubmission", () => {
   it("does not delete anything when a replacement reuses the same key", async () => {
     const { db } = createDbMock([
       [individualRegRow],
+      ...writerCheckRows,
       [{ ...submissionRecord, fileKey: validMetadata.fileKey }],
+      [],
       [{ ...submissionRecord, version: 2 }],
     ]);
 

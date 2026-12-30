@@ -6,6 +6,7 @@ import {
   competitionResults,
   financePaymentEvents,
   financePayments,
+  teams,
 } from "@/server/db/schema";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -25,8 +26,9 @@ const entryRowIsRegistrationOfEntry = sql`(
 )`;
 
 // An entry is one individual registration or one team, as the minimum of participants counts it:
-// a team's payment, documents and result may sit on any of its rows, so each predicate reads every
-// row of the team.
+// a team's payment, documents and result may sit on any of its rows. The payment predicate reads
+// every row of the team. The two document predicates read only the rows that are not cancelled, and
+// both are false for a cancelled registration.
 export const entryHasSucceededPaymentSql = () =>
   sql<boolean>`exists (
     select 1
@@ -39,24 +41,30 @@ export const entryHasSucceededPaymentSql = () =>
       and ${entryRowIsRegistrationOfEntry}
   )`;
 
-export const entryHasRequestedDocumentSql = () =>
-  sql<boolean>`exists (
+export const entryHasRequestedDocumentSql = () => sql<boolean>`(
+  ${competitionRegistrations.status} <> 'cancelled'
+  and exists (
     select 1
     from ${competitionDocumentRequests}
     inner join ${competitionRegistrations} as ${entryRow}
       on ${entryRow.id} = ${competitionDocumentRequests.registrationId}
     where ${competitionDocumentRequests.status} = 'requested'
+      and ${entryRow.status} <> 'cancelled'
       and ${entryRowIsRegistrationOfEntry}
-  )`;
+  )
+)`;
 
-export const entryHoldsDocumentRequestSql = () =>
-  sql<boolean>`exists (
+export const entryHoldsDocumentRequestSql = () => sql<boolean>`(
+  ${competitionRegistrations.status} <> 'cancelled'
+  and exists (
     select 1
     from ${competitionDocumentRequests}
     inner join ${competitionRegistrations} as ${entryRow}
       on ${entryRow.id} = ${competitionDocumentRequests.registrationId}
-    where ${entryRowIsRegistrationOfEntry}
-  )`;
+    where ${entryRow.status} <> 'cancelled'
+      and ${entryRowIsRegistrationOfEntry}
+  )
+)`;
 
 const otherRow = alias(competitionRegistrations, "other_row");
 
@@ -77,6 +85,16 @@ export const registrationIsReplacedSql = () =>
           > (${competitionRegistrations.registeredAt}, ${competitionRegistrations.id})
       )
   ))`;
+
+// An entry is listed and counted as one row: the person's, or the captain's of a team, and never a
+// row that a later registration replaces. A query that asks this left-joins teams.
+export const registrationStandsForEntrySql = () => sql<boolean>`(
+  (
+    ${competitionRegistrations.registrationType} = 'individual'
+    or ${competitionRegistrations.studentId} = ${teams.captainId}
+  )
+  and not ${registrationIsReplacedSql()}
+)`;
 
 export const registrationHasPublishedResultSql = () =>
   sql<boolean>`exists (
