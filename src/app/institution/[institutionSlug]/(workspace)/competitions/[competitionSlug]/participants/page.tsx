@@ -530,10 +530,12 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
             <dt>{words.registrationStatuses.removed}</dt>
             <dd>{result.counts.removed}</dd>
           </div>
-          <div>
-            <dt>{words.summary.withSubmission}</dt>
-            <dd>{result.counts.withSubmissions}</dd>
-          </div>
+          {result.counts.withSubmissions === undefined ? null : (
+            <div>
+              <dt>{words.summary.withSubmission}</dt>
+              <dd>{result.counts.withSubmissions}</dd>
+            </div>
+          )}
         </dl>
         {showsSummaryActions ? (
           <div className="participant-summary-actions">

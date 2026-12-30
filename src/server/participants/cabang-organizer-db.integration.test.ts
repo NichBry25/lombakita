@@ -1201,6 +1201,60 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
     });
   });
 
+  it("counts each cabang's entries once, a cancelled team of three as one", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang, teamT, teamU } = organizer;
+      const sender = teamU.members[1]!;
+      await submitEntryFile(tx, competitionId, {
+        candidate: sender,
+        registrationId: teamU.rowIdOf(sender),
+      });
+      const cancelled = await cancelTeamViaRoute(tx, teamT.captain.id, competitionId, teamT.teamId);
+      expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+
+      const countsIn = async (categoryId: string) => {
+        const listed = await listCompetitionParticipants(
+          host.institutionId,
+          host.ownerId,
+          competitionId,
+          { categoryId },
+          tx,
+        );
+        return listed.counts;
+      };
+
+      expect(await countsIn(cabang.biologi)).toEqual({
+        total: 2,
+        confirmed: 1,
+        cancelled: 1,
+        removed: 0,
+        withSubmissions: 1,
+      });
+      expect(await countsIn(cabang.matematika)).toEqual({
+        total: 1,
+        confirmed: 1,
+        cancelled: 0,
+        removed: 0,
+        withSubmissions: 0,
+      });
+      expect(await countsIn(cabang.kimia)).toEqual({
+        total: 0,
+        confirmed: 0,
+        cancelled: 0,
+        removed: 0,
+        withSubmissions: 0,
+      });
+      expect(await countsIn(cabang.fisika)).toEqual({
+        total: 2,
+        confirmed: 1,
+        cancelled: 1,
+        removed: 0,
+        withSubmissions: 1,
+      });
+    });
+  });
+
   it("L2 filters a paid cabang by payment", async () => {
     await inRollback(async (tx) => {
       const organizer = await buildOrganizer(tx);

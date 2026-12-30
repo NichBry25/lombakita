@@ -6,6 +6,7 @@ import {
   competitionResults,
   financePaymentEvents,
   financePayments,
+  teams,
 } from "@/server/db/schema";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -84,6 +85,16 @@ export const registrationIsReplacedSql = () =>
           > (${competitionRegistrations.registeredAt}, ${competitionRegistrations.id})
       )
   ))`;
+
+// An entry is listed and counted as one row: the person's, or the captain's of a team, and never a
+// row that a later registration replaces. A query that asks this left-joins teams.
+export const registrationStandsForEntrySql = () => sql<boolean>`(
+  (
+    ${competitionRegistrations.registrationType} = 'individual'
+    or ${competitionRegistrations.studentId} = ${teams.captainId}
+  )
+  and not ${registrationIsReplacedSql()}
+)`;
 
 export const registrationHasPublishedResultSql = () =>
   sql<boolean>`exists (

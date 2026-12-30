@@ -1,12 +1,8 @@
-import { and, eq, inArray, not, or, sql, type SQL } from "drizzle-orm";
-import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
+import { and, inArray } from "drizzle-orm";
 import type { RegistrationDocumentDisplayStatus } from "@/lib/registration-documents/request-status";
 import { type Database, getDb } from "@/server/db/client";
-import { competitionRegistrations, teams } from "@/server/db/schema";
-import {
-  entryHasRequestedDocumentSql,
-  registrationIsReplacedSql,
-} from "@/server/participants/entry-status-sql";
+import { competitionRegistrations } from "@/server/db/schema";
+import { entryHasRequestedDocumentSql } from "@/server/participants/entry-status-sql";
 import {
   type ListedParticipant,
   listCompetitionParticipants,
@@ -46,42 +42,6 @@ export type AppEntryCounts = { confirmed: number; cancelled: number; removed: nu
 export type AppEntryList = { entries: AppEntry[]; total: number; counts: AppEntryCounts };
 
 export type AppEntryFilters = { status: EntryStatusFilter; categoryId?: string; page: number };
-
-// A team is counted and listed as the row of its captain.
-const readEntryCounts = async (
-  competitionId: string,
-  { status, categoryId }: AppEntryFilters,
-  db: Database,
-): Promise<{ total: number; counts: AppEntryCounts }> => {
-  const isEntryRow = or(
-    eq(competitionRegistrations.registrationType, "individual"),
-    eq(competitionRegistrations.studentId, teams.captainId),
-  );
-  const scope = and(
-    eq(competitionRegistrations.competitionId, competitionId),
-    categoryId ? eq(competitionRegistrations.categoryId, categoryId) : undefined,
-    isEntryRow,
-    not(registrationIsReplacedSql()),
-  );
-  const countWhere = (condition: SQL) => sql<number>`count(*) filter (where ${condition})::int`;
-  const isStatus = (value: "confirmed" | "cancelled") =>
-    sql`${competitionRegistrations.status} = ${value}`;
-  const wasRemoved = sql`${competitionRegistrations.cancellationReason} is not distinct from ${REMOVED_BY_HOST_CANCELLATION_REASON}`;
-
-  const [row] = await db
-    .select({
-      total: status === "all" ? sql<number>`count(*)::int` : countWhere(isStatus(status)),
-      confirmed: countWhere(isStatus("confirmed")),
-      cancelled: countWhere(sql`${isStatus("cancelled")} and not ${wasRemoved}`),
-      removed: countWhere(sql`${isStatus("cancelled")} and ${wasRemoved}`),
-    })
-    .from(competitionRegistrations)
-    .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
-    .where(scope);
-
-  const { total, ...counts } = row!;
-  return { total, counts };
-};
 
 const readRegistrationIdsMissingDocuments = async (
   registrationIds: string[],
@@ -128,13 +88,14 @@ export const listEntriesForApp = async (
   db: Database = getDb(),
 ): Promise<AppEntryList> => {
   const { status, categoryId, page } = filters;
-  const { participants } = await listCompetitionParticipants(
+  const list = await listCompetitionParticipants(
     institutionId,
     actorUserId,
     competitionId,
-    { status, categoryId, page, limit: PARTICIPANTS_PAGE_SIZE, leaveOutReplaced: true },
+    { status, categoryId, page, limit: PARTICIPANTS_PAGE_SIZE },
     db,
   );
+  const { participants, pagination } = list;
   const registrationIds = participants.map((participant) => participant.registrationId);
   const requests = await listDocumentRequestsForCompetition(
     institutionId,
@@ -144,7 +105,6 @@ export const listEntriesForApp = async (
     db,
   );
   const missingIds = await readRegistrationIdsMissingDocuments(registrationIds, db);
-  const { total, counts } = await readEntryCounts(competitionId, filters, db);
 
   const entries = participants.map((participant) => {
     const ownRequests = requests.filter(
@@ -158,5 +118,7 @@ export const listEntriesForApp = async (
     return toAppEntry(participant, { documents, documentsMissing });
   });
 
-  return { entries, total, counts };
+  const { confirmed, cancelled, removed } = list.counts;
+  const counts = { confirmed, cancelled, removed };
+  return { entries, total: pagination.totalCount, counts };
 };

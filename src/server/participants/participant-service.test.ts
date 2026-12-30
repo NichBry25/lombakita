@@ -339,6 +339,26 @@ describe("listCompetitionParticipants", () => {
       expect(result.pagination).toEqual({ page: 2, limit: 5, totalPages: 3, totalCount: 12 });
     });
 
+    it("a page past the end gives the total of the whole list", async () => {
+      const { db } = createDbMock([
+        [{ id: "comp_1" }],
+        [],
+        [{ count: 12 }],
+        [{ ...fiveItemsAgg, total: 12 }],
+      ]);
+
+      const result = await listCompetitionParticipants(
+        "inst_1",
+        "host_1",
+        "comp_1",
+        { ...defaultFilters, page: 9, limit: 5 },
+        db,
+      );
+
+      expect(result.participants).toEqual([]);
+      expect(result.pagination).toEqual({ page: 9, limit: 5, totalPages: 3, totalCount: 12 });
+    });
+
     it("ends the order of the page with the id of the registration, so two registrations at the same time keep one order over all pages", async () => {
       const { db } = createDbMock([
         [{ id: "comp_1" }],
