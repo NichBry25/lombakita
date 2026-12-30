@@ -103,6 +103,17 @@ const R2_ENDPOINT_RULE: ValueRule = {
   accepts: (value) => /^https:\/\/[0-9a-f]{32}\.r2\.cloudflarestorage\.com\/?$/.test(value),
 };
 
+// PRODUCTION ASSERTS THE VALUE, NOT THE SHAPE. Links are built from this address, and
+// `https://example.com` is a flawless https origin that would send visitors to someone else's
+// domain. Preview has a new address per deployment, so only the shape is asserted there.
+const SITE_ADDRESS_RULE: ValueRule = {
+  expectation: `an https origin with no path (in production, exactly ${CANONICAL_SITE_ORIGIN})`,
+  accepts: (value, environment) =>
+    environment === "production"
+      ? value.replace(/\/+$/, "") === CANONICAL_SITE_ORIGIN
+      : isHttpsOrigin(value),
+};
+
 // A key of 32 random bytes, base64-encoded. The code that uses each such key refuses any other
 // length, so the shape is refused here, before any live check runs.
 const BASE64_32_BYTE_KEY_RULE: ValueRule = {
@@ -261,30 +272,17 @@ export const DEPLOY_ENV_KEY_SPECS: readonly DeployKeySpec[] = [
     },
   },
   // Preview derives its base URL from VERCEL_URL per deployment, so an absent value there is
-  // correct rather than missing. Production pins the canonical apex.
-  //
-  // PRODUCTION ASSERTS THE VALUE, NOT THE SHAPE, and it is the only key here that does. Every
-  // crawler-facing URL the platform emits — robots.txt's sitemap pointer, all 46 sitemap entries,
-  // every canonical and Open Graph URL — is built from this one string. `https://example.com` is a
-  // flawless https origin and would have sent an entire launch to someone else's domain, with no
-  // check anywhere in the repository able to see it. Compared against CANONICAL_SITE_ORIGIN so the
-  // address lives in one place beside the rest of the company's stated identity.
-  {
-    key: "APP_BASE_URL",
-    requiredIn: PRODUCTION_ONLY,
-    rule: {
-      expectation: `an https origin with no path (in production, exactly ${CANONICAL_SITE_ORIGIN})`,
-      accepts: (value, environment) =>
-        environment === "production"
-          ? value.replace(/\/+$/, "") === CANONICAL_SITE_ORIGIN
-          : isHttpsOrigin(value),
-    },
-  },
+  // correct rather than missing. Every crawler-facing URL the platform emits, robots.txt's sitemap
+  // pointer, the sitemap entries, every canonical and Open Graph URL, is built from this one string.
+  { key: "APP_BASE_URL", requiredIn: PRODUCTION_ONLY, rule: SITE_ADDRESS_RULE },
   {
     key: "AUTH_URL",
     requiredIn: PRODUCTION_ONLY,
     rule: { expectation: "an https origin with no path", accepts: isHttpsOrigin },
   },
+  // next-auth builds the links of the sign-in from this value before it looks at the host of the
+  // request. Absent is fine: on Vercel it then uses that host.
+  { key: "NEXTAUTH_URL", requiredIn: NEITHER, rule: SITE_ADDRESS_RULE },
   {
     key: "NEXT_PUBLIC_APP_URL",
     requiredIn: NEITHER,

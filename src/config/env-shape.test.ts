@@ -27,6 +27,7 @@ const wellFormedEnv = (): Record<string, string> => ({
   AUTH_EMAIL_FROM: "noreply@mail.lombakita.com",
   APP_BASE_URL: "https://lombakita.com",
   AUTH_URL: "https://lombakita.com",
+  NEXTAUTH_URL: "https://lombakita.com",
   NEXT_PUBLIC_APP_URL: "https://lombakita.com",
   GOOGLE_CLIENT_ID: "879773801478-abc.apps.googleusercontent.com",
   GOOGLE_CLIENT_SECRET: "GOCSPX-abcdefghijklmnop",
@@ -332,10 +333,9 @@ describe("findDeployConfigProblems", () => {
     });
   });
 
-  // THE VALUE, NOT THE SHAPE. `https://example.com` is a flawless https origin, so every check in
-  // this repository accepted it, and it would have pointed robots.txt, all 46 sitemap entries and
-  // every canonical and Open Graph URL at someone else's domain. This is the one key whose exact
-  // value is asserted, and only in production.
+  // THE VALUE, NOT THE SHAPE. `https://example.com` is a flawless https origin, and as the base URL
+  // it would point robots.txt, the sitemap entries and every canonical and Open Graph URL at someone
+  // else's domain. So the exact value is asserted, and only in production.
   describe("APP_BASE_URL in production", () => {
     it.each([
       ["a plausible but unrelated domain", "https://example.com"],
@@ -390,6 +390,55 @@ describe("findDeployConfigProblems", () => {
     });
   });
 
+  describe("NEXTAUTH_URL", () => {
+    const signInAddressProblem = (value: string, environment: "preview" | "production") =>
+      problemFor(
+        findDeployConfigProblems({ ...wellFormedEnv(), NEXTAUTH_URL: value }, environment),
+        "NEXTAUTH_URL",
+      );
+
+    it.each([
+      ["the canonical origin", CANONICAL_SITE_ORIGIN],
+      ["the canonical origin with a trailing slash", `${CANONICAL_SITE_ORIGIN}/`],
+    ])("accepts %s in production", (_label, value) => {
+      expect(signInAddressProblem(value, "production")).toBeUndefined();
+    });
+
+    it.each([
+      ["a neighbouring subdomain", "https://www.lombakita.com"],
+      ["the deployment host rather than the apex", "https://lombakita.vercel.app"],
+      ["an address with a path", `${CANONICAL_SITE_ORIGIN}/api/auth`],
+      ["the canonical host over http", "http://lombakita.com"],
+    ])("refuses %s in production", (_label, value) => {
+      const problem = signInAddressProblem(value, "production");
+
+      expect(problem?.severity).toBe("error");
+      expect(problem?.problem).toContain(CANONICAL_SITE_ORIGIN);
+    });
+
+    it("accepts a per-deployment https origin in preview", () => {
+      expect(
+        signInAddressProblem("https://lombakita-abc123.vercel.app", "preview"),
+      ).toBeUndefined();
+    });
+
+    it.each([
+      ["a path", "https://lombakita-abc123.vercel.app/api/auth"],
+      ["http", "http://lombakita-abc123.vercel.app"],
+    ])("refuses an origin with %s in preview", (_label, value) => {
+      expect(signInAddressProblem(value, "preview")?.severity).toBe("error");
+    });
+
+    it.each(["preview", "production"] as const)("is no error when absent in %s", (environment) => {
+      const env = wellFormedEnv();
+      delete env.NEXTAUTH_URL;
+
+      const problem = problemFor(findDeployConfigProblems(env, environment), "NEXTAUTH_URL");
+
+      expect(problem?.severity).toBe("warning");
+    });
+  });
+
   // Pinned so a doc-only edit to the canonical address cannot silently move where production
   // points. Changing this is changing the site's address, and it should read like it.
   it("compares production against the stated company address", () => {
@@ -415,6 +464,7 @@ describe("findDeployConfigProblems", () => {
       "AUTH_EMAIL_FROM",
       "APP_BASE_URL",
       "AUTH_URL",
+      "NEXTAUTH_URL",
       "NEXT_PUBLIC_APP_URL",
       "GOOGLE_CLIENT_ID",
       "GOOGLE_CLIENT_SECRET",
