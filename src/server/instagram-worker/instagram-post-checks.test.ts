@@ -8,7 +8,7 @@ import {
   isPriceWithoutAmount,
   isPrizeForWinners,
   notLombaLineOf,
-  oneSchoolTextOf,
+  oneSchoolOf,
   skipReasonOf,
   withPostDayAsRegistrationStart,
   withPosterValuesAsDefault,
@@ -70,167 +70,29 @@ const readingOf = (proposal: RepostInput, checks: ReadingCheck[] = []): CheckedR
 });
 
 describe("skipReasonOf", () => {
-  const oneSchool = { reading_checks: ["one_school | | | SMA Negeri 1 Contoh"] };
-
-  it("skips a post with no Judul, closed on every cabang, or for the pupils of one school", () => {
-    expect(skipReasonOf(proposalOf([cabang()], ""), {}, NOW)).toBe("no_title");
-    expect(skipReasonOf(proposalOf([cabang()], " !! "), {}, NOW)).toBe("no_title");
+  it("skips a post with no Judul or closed on every cabang", () => {
+    expect(skipReasonOf(proposalOf([cabang()], ""), NOW)).toBe("no_title");
+    expect(skipReasonOf(proposalOf([cabang()], " !! "), NOW)).toBe("no_title");
 
     const closed = proposalOf([cabang(closing("2026-11-30")), cabang(closing("2026-12-02"))]);
-    expect(skipReasonOf(closed, {}, NOW)).toBe("closed");
+    expect(skipReasonOf(closed, NOW)).toBe("closed");
+  });
 
-    const schoolOnly = proposalOf([
+  it("keeps a post whose cabang are all for pupils", () => {
+    const forPupils = proposalOf([
       cabang({ audience: ["sma_smk"] }),
       cabang({ audience: ["smp", "sd"] }),
     ]);
-    expect(skipReasonOf(schoolOnly, oneSchool, NOW)).toBe("school_only");
+
+    expect(skipReasonOf(forPupils, NOW)).toBeNull();
   });
 
-  it.each<[string, string[]]>([
-    ["no line", []],
-    ["a line without a name", ["one_school | | |  "]],
-    ["a line that names a cabang", ["one_school | | Cabang Uji | SMA Negeri 1 Contoh"]],
-    ["a line with fewer bars", ["one_school | SMA Negeri 1 Contoh"]],
-    ["two one_school lines", ["one_school | | | SMAN 1 Malang", "one_school | | | SMAN 2 Malang"]],
-  ])("keeps a post for pupils with %s", (_case, reading_checks) => {
-    const forPupils = proposalOf([cabang({ audience: ["sma_smk"] })]);
-
-    expect(skipReasonOf(forPupils, { reading_checks }, NOW)).toBeNull();
-  });
-
-  const forPupilsWith = (text: string) => {
-    const proposal = proposalOf([cabang({ audience: ["sma_smk"] })]);
-    return skipReasonOf(proposal, { reading_checks: [`one_school | | | ${text}`] }, NOW);
-  };
-
-  it.each([
-    "SMAN 1 Malang",
-    "SMA Negeri 1 Contoh",
-    "sman1 malang",
-    "MAN 2",
-    "SM\u200BAN 1 Malang",
-    "SMA Negeri 3 Bogor",
-    "SMAN 1 Kota Malang",
-    "SMAN1 Jakarta",
-    "MTsN 2 Kediri",
-    "SMA1 Malang",
-    "SMA Swasta 12 Medan",
-    "SMA 100 Jakarta",
-    "SMAK 1 Penabur",
-    "SMPK 1 Harapan",
-    "SDK 2 Harapan",
-    "SMAS 1 Taruna",
-    "SMPS 3 Harapan",
-    "SLB Negeri 1",
-    "TK Negeri 1 Pembina",
-    "SMAN1",
-  ])("ends a post for pupils whose line names one school: %s", (text) => {
-    expect(forPupilsWith(text)).toBe("school_only");
-  });
-
-  it("ends a post for pupils whose one line with a text stands beside an empty one", () => {
-    const proposal = proposalOf([cabang({ audience: ["sma_smk"] })]);
-    const reading_checks = ["one_school | | |", "one_school | | | SMAN 1 Malang"];
-
-    expect(skipReasonOf(proposal, { reading_checks }, NOW)).toBe("school_only");
-  });
-
-  it.each([
-    "SMA SMK Malang",
-    "SMA+SMK Malang",
-    "SMAN 1+ Malang",
-    "SMAN 1 Malang - SMAN 2 Malang",
-    "SMAN 1 Malang \u2013 Blitar",
-    "SMAN 1 2 3 Malang",
-    "SMAN 1-10 Malang",
-    "SMAN 1234 Malang",
-    "SMAN 1 SMK Malang",
-    "SMAN 1 Malang SMAN2",
-    "SMAN 1 atau lainnya",
-    "SMAN 1 sederajat",
-    "SMAN 1 se Malang",
-    "SMA kls 10",
-    "SMA Malang",
-    "Sekolah Menengah Atas",
-    "SMA Taruna Nusantara",
-    "SMK Telkom Malang",
-    "Pondok Pesantren Gontor",
-    "bukan SMAN 1 Malang",
-    "no school",
-    "SMA/SMK se-Kota Malang",
-    "SMAN 1 Malang; SMAN 2 Malang",
-    "SMAN 1 Malang, SMAN 2 Malang",
-    "SMAN 1 & 2 Malang",
-    "SMAN 1 Malang dan SMAN 2 Malang",
-    "SMA sederajat",
-    "siswa SMA kelas 10",
-    "SMA se-Jawa Timur",
-    "SMA se\u200B-Kota Malang",
-    "Antar SMA Kota Malang",
-    "SMA",
-    "Universitas Contoh 1",
-    "-",
-    "tidak ada",
-    "none",
-    "N/A",
-    "no",
-    "bukan",
-    '""',
-    "\u200B",
-    "name of the school",
-    "SMA di Kota Malang",
-    "SMA di Malang",
-    "SMA in Malang",
-    "SMA se Malang",
-    "SMA Kota Malang",
-    "SMA Kabupaten Malang",
-    "SMA Kecamatan Klojen",
-    "SMA Provinsi Madura",
-    "SMA Wilayah Malang",
-    "SMA Negeri",
-    "SMA Swasta",
-    "SMA Umum",
-    "SMK Kejuruan",
-    "SMP Jawa Timur",
-    "SMA Jakarta",
-    "SMA DKI Jakarta",
-    "SMA Daerah Istimewa Yogyakarta",
-    "SMK Kepulauan Bangka Belitung",
-    "SMA Papua Barat Daya",
-    "SMA Negeri Malang",
-    "SMA Swasta Malang",
-    "SMAN Malang",
-  ])("keeps a post for pupils whose line proves no single school: %j", (text) => {
-    expect(forPupilsWith(text)).toBeNull();
-  });
-
-  it.each(["sma ", "a.", "se", "se-", ".", "\u0301\u0316", "\u200B", "sma 1 a ", "negeri "])(
-    "judges a line of 8,800 and of 60,000 characters in under 100 ms: %j",
-    (unit) => {
-      for (const length of [8_800, 60_000]) {
-        const text = `${unit.repeat(Math.ceil(length / unit.length)).slice(0, length)}a`;
-        const startedAt = performance.now();
-
-        forPupilsWith(text);
-        oneSchoolTextOf({ reading_checks: [`one_school | | | ${text}`] });
-
-        expect(performance.now() - startedAt).toBeLessThan(100);
-      }
-    },
-  );
-
-  it("keeps a post open on one cabang, a post with a cabang that states no audience, and a post for students", () => {
+  it("keeps a post open on one cabang and a post that closes tonight", () => {
     const oneOpen = proposalOf([cabang(closing("2026-12-02")), cabang(closing("2026-12-20"))]);
-    expect(skipReasonOf(oneOpen, oneSchool, NOW)).toBeNull();
-
-    const noAudience = proposalOf([cabang({ audience: ["sma_smk"] }), cabang({ audience: [] })]);
-    expect(skipReasonOf(noAudience, oneSchool, NOW)).toBeNull();
-
-    const forStudents = proposalOf([cabang({ audience: ["sma_smk", "mahasiswa"] })]);
-    expect(skipReasonOf(forStudents, oneSchool, NOW)).toBeNull();
+    expect(skipReasonOf(oneOpen, NOW)).toBeNull();
 
     const closesTonight = proposalOf([cabang(closing("2026-12-03", "23:59"))]);
-    expect(skipReasonOf(closesTonight, oneSchool, NOW)).toBeNull();
+    expect(skipReasonOf(closesTonight, NOW)).toBeNull();
   });
 });
 
@@ -531,48 +393,81 @@ describe("collectionNamesOf", () => {
   });
 });
 
-describe("oneSchoolTextOf", () => {
-  const textOfLines = (...reading_checks: string[]) => oneSchoolTextOf({ reading_checks });
+describe("oneSchoolOf", () => {
+  const ofLines = (...reading_checks: string[]) => oneSchoolOf({ reading_checks });
 
-  it("gives the text behind the third bar, or else the name in the cabang slot", () => {
-    expect(textOfLines("one_school | | | SMAN 1 Malang")).toBe("SMAN 1 Malang");
-    expect(textOfLines("one_school | | SMAN 1 Malang |")).toBe("SMAN 1 Malang");
-    expect(textOfLines("one_school | | SMAN 1 Malang")).toBe("SMAN 1 Malang");
-    expect(textOfLines("one_school | | Cabang Uji | SMAN 1 Malang")).toBe("SMAN 1 Malang");
-    expect(textOfLines("one_school | | |", "one_school | | | SMAN 1 Malang")).toBe("SMAN 1 Malang");
+  it("gives the name behind the third bar, also of a line that names a cabang", () => {
+    const named = { name: "SMAN 1 Malang" };
+
+    expect(ofLines("one_school | | | SMAN 1 Malang")).toEqual(named);
+    expect(ofLines("one_school | | Cabang Uji | SMAN 1 Malang")).toEqual(named);
+    expect(ofLines("one_school | | |", "one_school | | | SMAN 1 Malang")).toEqual(named);
+    expect(ofLines("one_school | | | none", "one_school | | | SMAN 1 Malang")).toEqual(named);
   });
 
-  it.each(["SMAK 1 Penabur", "Taruna Nusantara"])(
-    "gives a name without a usual kind of school: %s",
+  it.each(["SMAK 1 Penabur", "Taruna Nusantara", "bukan SMAN 1 Malang", "no school"])(
+    "gives the text as the name when it is no plain no: %s",
     (school) => {
-      expect(textOfLines(`one_school | | | ${school}`)).toBe(school);
+      expect(ofLines(`one_school | | | ${school}`)).toEqual({ name: school });
+    },
+  );
+
+  it.each(["", "  ", "1", "-", '""', "\u200B"])(
+    "gives no name for a text without a letter: %j",
+    (text) => {
+      expect(ofLines(`one_school | | | ${text}`)).toEqual({ name: null });
     },
   );
 
   it.each([
-    "",
-    "  ",
-    "1",
-    "-",
-    '""',
-    "\u200B",
+    "one_school",
+    "one_school | SMAN 1 Malang",
+    "one_school | | SMAN 1 Malang",
+    "one_school | | SMAN 1 Malang |",
+    "one_school | | Poster |",
+  ])("reads no name from fewer bars or from the cabang slot: %s", (line) => {
+    expect(ofLines(line)).toEqual({ name: null });
+  });
+
+  it.each([
     "none",
     "None.",
     "no",
+    "no\u200Bne",
+    "(no)",
     "null",
     "N/A",
+    "false",
+    "Tidak",
     "tidak ada",
+    "Tidak Ada.",
+    "tidak disebutkan",
+    "bukan satu sekolah",
+    "not stated",
     "Nama Sekolah",
     "name of the school",
-  ])("gives null for a text that names no school: %j", (text) => {
-    expect(textOfLines(`one_school | | | ${text}`)).toBeNull();
+  ])("gives null for a plain no: %j", (text) => {
+    expect(ofLines(`one_school | | | ${text}`)).toBeNull();
+    expect(ofLines(`one_school | | Poster | ${text}`)).toBeNull();
   });
 
-  it("gives null for a line with fewer bars or another kind", () => {
-    expect(textOfLines("one_school | SMAN 1 Malang")).toBeNull();
-    expect(textOfLines("collection | | | SMAN 1 Malang")).toBeNull();
-    expect(oneSchoolTextOf(null)).toBeNull();
+  it("gives null without a one_school line", () => {
+    expect(ofLines("collection | | | SMAN 1 Malang")).toBeNull();
+    expect(ofLines()).toBeNull();
+    expect(oneSchoolOf(null)).toBeNull();
   });
+
+  it.each(["a", ".", "- ", "a.", "tidak ", "\u0301\u0316", "\u200B"])(
+    "judges a line of 60,000 characters in under 100 ms: %j",
+    (unit) => {
+      const text = `a${unit.repeat(Math.ceil(60_000 / unit.length)).slice(0, 60_000)}a`;
+      const startedAt = performance.now();
+
+      ofLines(`one_school | | | ${text}`);
+
+      expect(performance.now() - startedAt).toBeLessThan(100);
+    },
+  );
 });
 
 describe("isPrizeForWinners", () => {
@@ -631,25 +526,47 @@ describe("isPrizeForWinners", () => {
     "Uangnya",
     "5juta",
     "Trofi",
+    "Tropi bergilir",
     "Trophy",
+    "Trophies",
     "Piala",
+    "Plakat",
     "Medali",
     "Gold medal",
-  ])("takes money or a trophy in a benefit row as a prize: %s", (reward) => {
-    for (const title of ["Benefit", "Benefits", "Fasilitas", "Keuntungan"]) {
+    "10jt",
+    "10 jt",
+    "IDR 5.000.000",
+    "USD100",
+    "$100",
+    "Dana pembinaan",
+    "Uang tunai",
+    "Tunai",
+    "Cash prize",
+    "Total hadiah",
+    "Juara 1 Rp 5.000.000, semua peserta e-sertifikat",
+    "E-sertifikat untuk juara",
+    "Pemenang diumumkan",
+    "Winners",
+  ])("takes money, a trophy or a winner in a row of everyone as a prize: %s", (reward) => {
+    const titles = ["Benefit", "Benefits", "Fasilitas", "Keuntungan"];
+    for (const title of [...titles, "Peserta", "Semua peserta", "Untuk peserta"]) {
       expect(isPrizeForWinners(title, reward)).toBe(true);
     }
+  });
+
+  it.each([
+    "E-sertifikat",
+    "e-sertifikat dan ilmu",
+    "Free e-certificate",
+    "Sertifikat dan peluang magang",
+    "Ruang diskusi",
+    "Kelas RPL",
+  ])("takes no prize from a row of everyone without such a word: %s", (reward) => {
+    expect(isPrizeForWinners("Benefit", reward)).toBe(false);
     expect(isPrizeForWinners("Semua peserta", reward)).toBe(false);
   });
 
-  it.each(["E-sertifikat", "Sertifikat dan peluang magang", "Kelas RPL"])(
-    "takes no prize from a benefit row without money or a trophy: %s",
-    (reward) => {
-      expect(isPrizeForWinners("Benefit", reward)).toBe(false);
-    },
-  );
-
-  it.each(["a", "r ", "rpa ", "p"])(
+  it.each(["a", "r ", "rpa ", "p", "jta ", "1jta", "tro"])(
     "judges the reward of a benefit row of 60,000 characters in under 100 ms: %j",
     (unit) => {
       const reward = unit.repeat(Math.ceil(60_000 / unit.length));

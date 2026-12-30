@@ -123,6 +123,53 @@ it.each(["https://biolinky.co/infolomba", "bento.me/infolomba", "t.me/s/infolomb
   },
 );
 
+const ORGANISER_PAGES_ON_A_SITE_BUILDER = [
+  "https://himadkv.vercel.app/infolomba",
+  "https://himadkv.wordpress.com/infolomba",
+  "https://himadkv.blogspot.com/infolomba/daftar",
+  "https://himadkv.vercel.app/user/infolomba",
+  "https://himadkv.github.io/infolomba",
+  "https://himadkv.my.canva.site/infolomba",
+  "https://himadkv.carrd.co/infolomba",
+];
+
+it.each(ORGANISER_PAGES_ON_A_SITE_BUILDER)(
+  "judges only the host of a name on a site builder: %s",
+  (link) => {
+    expect(isPromoWebsite(link)).toBe(false);
+    expect(leadsToPromoAccount(link)).toBe(false);
+    expect(leadsToPromoAccount(`https://example.id/?u=${encodeURIComponent(link)}`)).toBe(false);
+    expect(namesPromoAccount(link)).toBe(true);
+  },
+);
+
+it.each([
+  "https://infolomba.vercel.app",
+  "https://infolomba.wordpress.com/daftar",
+  "https://wordpress.com/infolomba",
+  "https://vercel.app/infolomba",
+  "https://www.vercel.app/user/infolomba",
+  "https://linktr.ee/infolomba",
+  "https://m.facebook.com/infolomba",
+  "https://id.linkedin.com/company/infolomba",
+])("still finds the promo account in a builder's host or on a shared host: %s", (link) => {
+  expect(leadsToPromoAccount(link)).toBe(true);
+});
+
+it.each(["a.", "a-", "a/", "a.vercel.app/"])(
+  "judges a site builder link of 2,048 characters in under 100 ms: %s",
+  (unit) => {
+    const words = unit.repeat(Math.ceil(2_048 / unit.length)).slice(0, 2_000);
+    const startedAt = performance.now();
+
+    leadsToPromoAccount(`https://himadkv.vercel.app/${words}`);
+    leadsToPromoAccount(`https://${words}.vercel.app/infolomba`);
+    leadsToPromoAccount(`https://example.id/?u=himadkv.vercel.app/infolomba/${words}`);
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
+  },
+);
+
 it.each([
   "panitia@example.com",
   "mailto:panitia@example.com",

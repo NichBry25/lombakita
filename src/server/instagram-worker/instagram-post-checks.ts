@@ -28,33 +28,19 @@ import {
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
-export type PostSkipReason = "no_title" | "closed" | "school_only";
+export type PostSkipReason = "no_title" | "closed";
 
 export const isClosedBefore = (category: RepostCabangInput, now: Date): boolean => {
   if (category.registrationEnd === null) return false;
   return closeInstantOf(category.registrationEnd).getTime() < now.getTime();
 };
 
-const isForSchoolsOnly = (category: RepostCabangInput): boolean => {
-  if (category.audience.length === 0) return false;
-  return !category.audience.includes("umum") && !category.audience.includes("mahasiswa");
-};
-
-/**
- * Why a post makes no draft, or null. A post whose cabang are all for pupils is skipped only when
- * the answer also names the one school it is for, so a cabang that states no audience keeps the
- * post.
- */
-export const skipReasonOf = (
-  proposal: RepostInput,
-  answer: unknown,
-  now: Date,
-): PostSkipReason | null => {
+/** Why a post makes no draft, or null. */
+export const skipReasonOf = (proposal: RepostInput, now: Date): PostSkipReason | null => {
   if (toMatchKey(proposal.title ?? "") === "") return "no_title";
   const cabang = proposal.categories ?? [];
   if (cabang.length === 0) return null;
   if (cabang.every((category) => isClosedBefore(category, now))) return "closed";
-  if (cabang.every(isForSchoolsOnly) && namesOneSchool(answer)) return "school_only";
   return null;
 };
 
@@ -198,129 +184,64 @@ const postWideTextOf = (item: unknown, lineKind: string): string | null => {
   return parts.slice(3).join("|").trim();
 };
 
-const postWideTextsOf = (answer: unknown, lineKind: string): string[] => {
-  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return [];
+const firstPostWideTextOf = (answer: unknown, lineKind: string): string | null => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
   const texts = answer.reading_checks.map((item) => postWideTextOf(item, lineKind));
-  return texts.filter((text): text is string => text !== null);
+  return texts.find((text): text is string => text !== null) ?? null;
 };
 
-const firstPostWideTextOf = (answer: unknown, lineKind: string): string | null =>
-  postWideTextsOf(answer, lineKind)[0] ?? null;
+const START_MARKS = /^[^\p{L}\p{N}]+/u;
+// The lookbehind lets a match start only where a run of marks starts, so a long run is read once.
+const END_MARKS = /(?<![^\p{L}\p{N}])[^\p{L}\p{N}]+$/u;
 
 const ONE_SCHOOL_LINE_KIND = "one_school";
-
-const SCHOOL_KINDS = [
-  "sd",
-  "sdn",
-  "sdit",
-  "sdk",
-  "mi",
-  "min",
-  "smp",
-  "smpn",
-  "smpit",
-  "smpk",
-  "smps",
-  "mts",
-  "mtsn",
-  "sma",
-  "sman",
-  "smait",
-  "smak",
-  "smas",
-  "smk",
-  "smkn",
-  "ma",
-  "man",
-  "slb",
-  "tk",
-  "sekolah",
-  "madrasah",
-  "pesantren",
-  "school",
-];
-const SCHOOL_KIND_WORDS = new Set(SCHOOL_KINDS);
-// The start of a text about one school: a kind of school, at most one of negeri and swasta, and the
-// number of the school, which may stand in the same word as the kind, as in "sman1".
-const NUMBERED_SCHOOL_START = new RegExp(
-  `^(?:${SCHOOL_KINDS.join("|")})(?:(?: (?:negeri|swasta))? )?\\d{1,3}(?![^ ])`,
-);
-// A list sign, a plus or a dash, which joins schools or stands behind "se".
-const SEVERAL_SCHOOLS_SIGN = /[;,/&+]|\p{Pd}/u;
-// Words that join several schools, speak of a group, or stand where a name was not filled in.
-const WORDS_AGAINST_ONE_SCHOOL = new Set([
-  "se",
-  "dan",
-  "and",
-  "atau",
-  "or",
-  "sederajat",
-  "setara",
-  "kelas",
-  "semua",
-  "seluruh",
-  "setiap",
-  "antar",
-  "tingkat",
-  "siswa",
-  "pelajar",
-  "nama",
-  "name",
-]);
-const DIGIT = /\p{N}/u;
 const LETTER = /\p{L}/u;
+// What an answer writes where the lomba is not for one school.
+const PLAIN_NOES = new Set([
+  "none",
+  "no",
+  "null",
+  "n/a",
+  "false",
+  "tidak",
+  "tidak ada",
+  "tidak disebutkan",
+  "bukan satu sekolah",
+  "not stated",
+  "nama sekolah",
+  "name of the school",
+]);
 
-// The form a school text is judged in: without unseen characters, in lower case and as words.
-const schoolMatchKeyOf = (text: string): string => toMatchKey(withoutInvisibleCharacters(text));
-
-// What an answer writes where it names no school.
-const NO_SCHOOL_KEYS = new Set(
-  ["none", "no", "null", "n/a", "tidak ada", "nama sekolah", "name of the school"].map(toMatchKey),
-);
-
-// True for a word behind the number of a school that can make the text speak of a second school.
-const speaksOfAnotherSchool = (word: string): boolean =>
-  DIGIT.test(word) || SCHOOL_KIND_WORDS.has(word) || WORDS_AGAINST_ONE_SCHOOL.has(word);
-
-// True when the text starts with a kind of school and its number, and nothing speaks of more than
-// one school.
-const provesOneSchool = (text: string): boolean => {
-  const visibleText = withoutInvisibleCharacters(text);
-  if (SEVERAL_SCHOOLS_SIGN.test(visibleText)) return false;
-  const matchKey = schoolMatchKeyOf(text);
-  const numberedStart = NUMBERED_SCHOOL_START.exec(matchKey)?.[0];
-  if (numberedStart === undefined) return false;
-  const furtherWords = matchKey.slice(numberedStart.length).split(" ");
-  return !furtherWords.some(speaksOfAnotherSchool);
+const isPlainNo = (text: string): boolean => {
+  const tidiedText = tidyText(withoutInvisibleCharacters(text));
+  const bareText = tidiedText.replace(START_MARKS, "").replace(END_MARKS, "");
+  return PLAIN_NOES.has(bareText);
 };
 
-// True when the answer holds exactly one one_school line for the whole post with a text, and that
-// text proves one school.
-const namesOneSchool = (answer: unknown): boolean => {
-  const lineTexts = postWideTextsOf(answer, ONE_SCHOOL_LINE_KIND);
-  const [text, ...otherTexts] = lineTexts.filter((lineText) => lineText !== "");
-  return text !== undefined && otherTexts.length === 0 && provesOneSchool(text);
-};
-
-const namesSomeSchool = (text: string): boolean =>
-  LETTER.test(withoutInvisibleCharacters(text)) && !NO_SCHOOL_KEYS.has(schoolMatchKeyOf(text));
-
-// The school a one_school line gives, behind its third bar or else in its cabang slot, or null when
-// neither text names one.
-const schoolTextOfLine = (item: unknown): string | null => {
+// The text behind the third bar of a one_school line, "" for a line with fewer bars, or null for
+// every other item. The cabang slot is never read as the name of a school.
+const oneSchoolLineTextOf = (item: unknown): string | null => {
   if (typeof item !== "string") return null;
   const parts = item.split("|");
   const kind = (parts[0] ?? "").trim().toLowerCase();
   if (kind !== ONE_SCHOOL_LINE_KIND) return null;
-  const texts = [parts.slice(3).join("|"), parts[2] ?? ""].map((text) => text.trim());
-  return texts.find(namesSomeSchool) ?? null;
+  return parts.slice(3).join("|").trim();
 };
 
-/** The school the first one_school line that names one gives, or null. */
-export const oneSchoolTextOf = (answer: unknown): string | null => {
+/** A lomba for the pupils of one school. name is null when the answer gives none. */
+export type OneSchool = { name: string | null };
+
+/**
+ * What the answer's one_school lines say, leaving out each plain no: one school with the first name
+ * a line gives, or null when no line is left.
+ */
+export const oneSchoolOf = (answer: unknown): OneSchool | null => {
   if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
-  const texts = answer.reading_checks.map(schoolTextOfLine);
-  return texts.find((text): text is string => text !== null) ?? null;
+  const lineTexts = answer.reading_checks.map(oneSchoolLineTextOf);
+  const yesTexts = lineTexts.filter((text): text is string => text !== null && !isPlainNo(text));
+  if (yesTexts.length === 0) return null;
+  const name = yesTexts.find((text) => LETTER.test(text));
+  return { name: name ?? null };
 };
 
 /** What the answer's not_lomba line for the whole post says, or null when it holds none. */
@@ -347,17 +268,18 @@ export const collectionNamesOf = (answer: unknown): string[] | null => {
 // participant, as in "peserta terbaik", speaks of a winner.
 const PARTICIPANT_ROW_TITLE =
   /^(?:untuk )?(?:(?:semua|seluruh|setiap|all) )?(?:peserta|pendaftar|partisipan|participants?)(?: (?:webinar|seminar|workshop|pelatihan|lomba|kegiatan|acara|esai|gratis)){0,2}$/;
-// A row of this title can also list what a winner gets.
+// The titles of a row of benefits, which is read as the row of every participant.
 const BENEFIT_ROW_TITLE = /^(?:fasilitas|benefits?|keuntungan)$/;
-// A word for money or a trophy, also with an ending, as in "uangnya". "rp" may touch its amount.
-const MONEY_OR_TROPHY = /(?<!\p{L})(?:rp(?!\p{L})|rupiah|uang|juta|trofi|trophy|piala|medal)/iu;
-// The lookbehind lets a match start only where a run of marks starts, so a long run is read once.
-const TITLE_END_MARKS = /(?<![^\p{L}\p{N}])[^\p{L}\p{N}]+$/u;
+// A word for money, a trophy or a winner, also with an ending, as in "uangnya". "rp", "jt", "idr"
+// and "usd" take no ending and may touch their amount.
+const MONEY_TROPHY_OR_WINNER =
+  /\$|(?<!\p{L})(?:(?:rp|jt|idr|usd)(?!\p{L})|rupiah|uang|juta|dana|tunai|cash|hadiah|trofi|tropi|troph(?:y|ies)|piala|plakat|medal|juara|pemenang|winner)/iu;
 
+// A row of either title can also list what a winner gets, so its reward is looked at.
 const isParticipantRow = (title: string, reward: string): boolean => {
-  const bareTitle = tidyText(title).replace(TITLE_END_MARKS, "");
-  if (PARTICIPANT_ROW_TITLE.test(bareTitle)) return true;
-  return BENEFIT_ROW_TITLE.test(bareTitle) && !MONEY_OR_TROPHY.test(reward);
+  if (MONEY_TROPHY_OR_WINNER.test(reward)) return false;
+  const bareTitle = tidyText(title).replace(END_MARKS, "");
+  return PARTICIPANT_ROW_TITLE.test(bareTitle) || BENEFIT_ROW_TITLE.test(bareTitle);
 };
 
 /** True for a prize row that names a reward and is not the row of what every participant gets. */

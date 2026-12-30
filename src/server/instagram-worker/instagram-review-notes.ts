@@ -38,8 +38,10 @@ export const UNPLACED_MARK_NOTE =
   "Isian AI melihat tanda akun info lomba di salah satu gambar. Periksa gambarnya.";
 
 /** What staff are told of a draft whose answer says the lomba is for the pupils of one school. */
-export const oneSchoolNote = (school: string): string =>
-  `Isian AI menilai lomba ini hanya untuk siswa satu sekolah: ${school}. Periksa dulu.`;
+export const oneSchoolNote = (schoolName: string | null): string => {
+  const namedSchool = schoolName === null ? "" : `: ${schoolName}`;
+  return `Isian AI menilai lomba ini hanya untuk siswa satu sekolah${namedSchool}. Periksa dulu.`;
+};
 
 export type CabangPrice = { name: string; amounts: readonly number[] };
 

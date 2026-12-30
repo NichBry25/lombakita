@@ -1,6 +1,8 @@
 // The promo accounts, and which names, links and sites are theirs. No server-only guard: the reading
 // proposal imports this file, and tests that render components build a proposal.
 
+import { getDomain } from "tldts";
+import { isUnderPrivateSuffix } from "@/server/host-trust/email-domain";
 import { printedLinksOf, withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
@@ -159,14 +161,24 @@ export const holdsAtSignOutsidePath = (link: string): boolean => {
   return atSignCountOf(link) > atSignCountOf(url.pathname);
 };
 
+// A name of its own on a site builder, as in "name.vercel.app", is the site of one body. The builder
+// itself, as "vercel.app", is not such a name. wordpress.com is no private suffix, so it is named.
+const isOwnSiteOnBuilder = (host: string): boolean => {
+  if (host.endsWith(".wordpress.com")) return true;
+  return isUnderPrivateSuffix(host) && getDomain(host) !== host;
+};
+
+// On a shared host the path says whose page it is, unless the host already says whose site it is.
+const isPathOwnedHost = (host: string): boolean => isSharedHost(host) && !isOwnSiteOnBuilder(host);
+
 /**
  * True for a website that is the site of a promo account. The labels of its host decide, and the
- * path counts only on a shared host, where the path says whose page it is.
+ * path counts only on a shared host that is no name of its own on a site builder.
  */
 export const isPromoWebsite = (website: string): boolean => {
   const host = hostOfLink(website);
   if (host === null) return false;
-  return holdsPromoHostLabel(host) || (isSharedHost(host) && isPromoLink(website));
+  return holdsPromoHostLabel(host) || (isPathOwnedHost(host) && isPromoLink(website));
 };
 
 // On a shared host a page of an account can also stand behind one of these, as in
@@ -185,7 +197,8 @@ const SHARED_HOST_PAGE_PREFIXES = new Set([
 
 const isPromoPageBehindPrefix = (link: string): boolean => {
   const url = parsedLinkOf(link);
-  if (url === null || !isSharedHost(url.hostname)) return false;
+  const host = hostOfLink(link);
+  if (url === null || host === null || !isPathOwnedHost(host)) return false;
   const [prefix = "", account = ""] = url.pathname.split("/").filter((segment) => segment !== "");
   return SHARED_HOST_PAGE_PREFIXES.has(prefix.toLowerCase()) && isPromoName(account);
 };

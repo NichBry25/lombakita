@@ -964,7 +964,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
-  it("records no Judul, closed on every cabang and school only, with no draft, each counting its call", async () => {
+  it("records no Judul and closed on every cabang, with no draft, each counting its call", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
@@ -983,28 +983,18 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
           }),
         ],
       });
-      const schoolOnly = answerOf(suffix, {
-        cabang: [
-          cabangOf(suffix, { audience: ["sma_smk"] }),
-          cabangOf(suffix, { competition_title: "B", audience: ["smp"] }),
-        ],
-        readingChecks: [ONE_SCHOOL_LINE],
-      });
       state.create
         .mockReset()
         .mockResolvedValueOnce(replyWithAnswer(noJudul))
-        .mockResolvedValueOnce(replyWithAnswer(closed))
-        .mockResolvedValueOnce(replyWithAnswer(schoolOnly));
+        .mockResolvedValueOnce(replyWithAnswer(closed));
 
       const noJudulResult = await runPost(tx, promoPostOf(suffix));
       const closedResult = await runPost(tx, promoPostOf(suffix));
-      const schoolOnlyResult = await runPost(tx, promoPostOf(suffix));
 
       expect(noJudulResult).toEqual({ kind: "recorded", outcome: "no_title", draftId: null });
       expect(closedResult).toEqual({ kind: "recorded", outcome: "closed", draftId: null });
-      expect(schoolOnlyResult).toEqual({ kind: "recorded", outcome: "school_only", draftId: null });
       expect(await workerDraftsOf(tx)).toHaveLength(0);
-      expect((await callDayOf(tx, "2026-12-03"))?.calls).toBe(3);
+      expect((await callDayOf(tx, "2026-12-03"))?.calls).toBe(2);
     });
   });
 
@@ -1215,30 +1205,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(cabangRows.map((entry) => entry.title)).toEqual(["B"]);
       expect(row.registrationEndAt?.toISOString()).toBe("2026-12-20T16:59:00.000Z");
       expect(notesOf(row).checks).toEqual([]);
-    });
-  });
-
-  it("ends a post as school only when its one open cabang is for schools", async () => {
-    const suffix = freshPart();
-    await inRollback(async (tx) => {
-      stageStockCase(suffix);
-      const answer = answerOf(suffix, {
-        cabang: [
-          cabangOf(suffix, {
-            competition_title: "A",
-            registration_close: closeOn(1, 12, 2026),
-            audience: ["mahasiswa"],
-          }),
-          cabangOf(suffix, { competition_title: "B", audience: ["sma_smk"] }),
-        ],
-        readingChecks: [ONE_SCHOOL_LINE],
-      });
-      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(answer));
-
-      const result = await runPost(tx, promoPostOf(suffix));
-
-      expect(result).toEqual({ kind: "recorded", outcome: "school_only", draftId: null });
-      expect(await workerDraftsOf(tx)).toHaveLength(0);
     });
   });
 
@@ -2036,6 +2002,28 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(cabang?.registrationUrl).toBe(link);
       expect(row.organizerWebsiteUrl).toBe("https://halamanlink.id");
       expect(notesOf(row).notes).toContain("Tautan memuat nama akun promosi. Periksa dulu.");
+    });
+  });
+
+  it.each([
+    "https://himadkv.vercel.app/infolomba",
+    "https://himadkv.wordpress.com/infolomba",
+    "https://himadkv.blogspot.com/infolomba/daftar",
+    "https://himadkv.vercel.app/user/infolomba",
+  ])("keeps an organiser's page on a site builder, with a note: %s", async (link) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const answer = answerOf(suffix, {
+        cabang: [cabangOf(suffix, { registration_link: link })],
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(cabang?.registrationUrl).toBe(link);
+      expect(notesOf(row).notes).toContain(PROMO_NAME_NOTE_TEXT);
+      expect(notesOf(row).notes).not.toContain(REMOVED_PROMO_NOTE_TEXT);
     });
   });
 
@@ -4814,6 +4802,21 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     });
   });
 
+  it("makes a draft for no_entry beside a participant row whose reward names a winner", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const prizes = [
+        { title: "Peserta", text: "Juara 1 Rp 5.000.000, semua peserta e-sertifikat" },
+      ];
+      const cabang = [cabangOf(suffix, { prizes })];
+      stageAnswer(suffix, { cabang, readingChecks: ["not_lomba | | | no_entry"] });
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+    });
+  });
+
   it("still ends a webinar whose only reward is for every participant", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -4831,7 +4834,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
 
   it.each<[string, AnswerParts, string]>([
     ["a post for pupils without the line", {}, "draft_created"],
-    ["a post for pupils of one school", { readingChecks: [ONE_SCHOOL_LINE] }, "school_only"],
+    ["a post for pupils of one school", { readingChecks: [ONE_SCHOOL_LINE] }, "draft_created"],
     [
       "a post with the line and a cabang for anyone",
       { readingChecks: [ONE_SCHOOL_LINE], cabang: [{ audience: ["umum"] }] },
@@ -4861,14 +4864,16 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
 
   const oneSchoolLine = (text: string): string => `one_school | | | ${text}`;
 
-  const oneSchoolNoteText = (school: string): string =>
-    `Isian AI menilai lomba ini hanya untuk siswa satu sekolah: ${school}. Periksa dulu.`;
+  const oneSchoolNoteText = (school: string | null): string =>
+    school === null
+      ? "Isian AI menilai lomba ini hanya untuk siswa satu sekolah. Periksa dulu."
+      : `Isian AI menilai lomba ini hanya untuk siswa satu sekolah: ${school}. Periksa dulu.`;
 
   const oneSchoolNotesIn = (notes: string[]): string[] =>
     notes.filter((note) => note.includes("hanya untuk siswa satu sekolah"));
 
   it.each<[string, string]>([
-    ["SMAN 1 Malang", "school_only"],
+    ["SMAN 1 Malang", "draft_created"],
     ["SMA/SMK se-Kota Malang", "draft_created"],
     ["SMA di Kota Malang", "draft_created"],
     ["SMA SMK Malang", "draft_created"],
@@ -4885,7 +4890,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     });
   });
 
-  it("reads a post for one school again later when a picture was not seen", async () => {
+  it("makes a draft with the note for a post for one school when a picture was not seen", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageSlides([DOWNLOADED_PNG]);
@@ -4893,19 +4898,18 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       const readingChecks = [oneSchoolLine("SMAN 1 Malang")];
       const answer = answerOf(suffix, { cabang, readingChecks });
       state.create.mockResolvedValue(replyWithAnswer(answer));
-      const post = carouselOf(suffix, 2);
 
-      const result = await runPost(tx, post);
+      const result = await runPost(tx, carouselOf(suffix, 2));
 
-      await expectEndedAsReadingFailed(tx, post, result);
-      expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.not_lomba_unsettled", {
-        postId: post.id,
-        cause: "images_not_seen",
-      });
+      expect(result).toMatchObject({ kind: "recorded", outcome: "draft_created" });
+      const row = await competitionOf(tx, recordedDraftIdOf(result));
+      expect(oneSchoolNotesIn(notesOf(row).notes)).toEqual([oneSchoolNoteText("SMAN 1 Malang")]);
     });
   });
 
-  it.each<[string, string, Record<string, unknown>, string]>([
+  it.each<[string, string, Record<string, unknown>, string | null]>([
+    ["a school of a post for pupils", oneSchoolLine("SMAN 1 Malang"), PUPILS, "SMAN 1 Malang"],
+    ["a line without a name", "one_school | | |", PUPILS, null],
     [
       "a school beside a cabang with no audience",
       oneSchoolLine("SMAN 1 Malang"),
@@ -4918,7 +4922,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       { audience: ["sma_smk", "umum"] },
       "SMAN 1 Malang",
     ],
-    ["a school in the cabang slot", "one_school | | SMAN 1 Malang |", PUPILS, "SMAN 1 Malang"],
+    ["a school in the cabang slot only", "one_school | | SMAN 1 Malang |", PUPILS, null],
     [
       "a group of schools",
       oneSchoolLine("SMA/SMK se-Kota Malang"),
@@ -4947,7 +4951,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     });
   });
 
-  it.each(["one_school | | |", "one_school | | | tidak ada"])(
+  it.each(["one_school | | Poster | none", "one_school | | | tidak ada"])(
     "gives no note on one school for the line %j",
     async (line) => {
       const suffix = freshPart();
@@ -4962,9 +4966,10 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     },
   );
 
-  it.each<[string, string[], string]>([
+  it.each<[string, string[], string | null]>([
     ["only the second answer holds the line", [], "SMAN 2 Malang"],
     ["both answers hold one", [oneSchoolLine("SMAN 1 Malang")], "SMAN 1 Malang"],
+    ["the first names no school", ["one_school | | |"], null],
   ])("gives one note on one school when %s", async (_case, firstChecks, school) => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -6213,13 +6218,6 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
 
   it.each<[string, (suffix: string) => AnswerParts]>([
     ["closed", (suffix) => ({ cabang: [cabangOf(suffix, { ...MISSING_AMOUNT, ...PAST_CLOSE })] })],
-    [
-      "school_only",
-      (suffix) => ({
-        cabang: [cabangOf(suffix, { ...MISSING_AMOUNT, audience: ["smp"] })],
-        readingChecks: [ONE_SCHOOL_LINE],
-      }),
-    ],
     [
       "not_lomba",
       (suffix) => ({

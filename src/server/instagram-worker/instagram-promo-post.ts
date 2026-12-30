@@ -169,7 +169,7 @@ const endedWith = (result: PromoPostResult): ReadStep => ({ kind: "ended", resul
 
 type FinishDetails = Omit<SeenPostFinish, "modelCalls">;
 
-type SkippedOutcome = "video" | "watermark" | "not_lomba" | "no_title" | "closed" | "school_only";
+type SkippedOutcome = "video" | "watermark" | "not_lomba" | "no_title" | "closed";
 
 const isTooOld = (post: InstagramMedia, now: Date): boolean =>
   post.timestamp.getTime() < now.getTime() - PROMO_POST_MAX_AGE_DAYS * DAY_MS;

@@ -25,7 +25,7 @@ import {
   isPrizeForWinners,
   latestCloseOf,
   notLombaLineOf,
-  oneSchoolTextOf,
+  oneSchoolOf,
   priceAmountsOf,
   skipReasonOf,
   withPostDayAsRegistrationStart,
@@ -228,10 +228,12 @@ const noteTextOf = (text: string): string => {
   return cutToWholeCharacters(oneLine, MAX_CATEGORY_TITLE_LENGTH);
 };
 
-// For an answer that makes a draft, which its one_school line did not end.
+// For an answer that makes a draft.
 const oneSchoolNotesOf = (answer: unknown): string[] => {
-  const school = oneSchoolTextOf(answer);
-  return school === null ? [] : [oneSchoolNote(noteTextOf(school))];
+  const oneSchool = oneSchoolOf(answer);
+  if (oneSchool === null) return [];
+  const schoolName = oneSchool.name === null ? null : noteTextOf(oneSchool.name);
+  return [oneSchoolNote(schoolName)];
 };
 
 // For an answer whose marks do not end the post.
@@ -275,20 +277,15 @@ const draftValuesOf = (
 const sawEveryImage = ({ sentImages }: PostReading, post: JudgedPost): boolean =>
   sentImages.length >= post.imageCount;
 
-// What the open cabang of the answer make of the post: a skip, a duplicate or a draft. A school_only
-// skip is a verdict on the post, so it waits for every picture to be seen.
+// What the open cabang of the answer make of the post: a skip, a duplicate or a draft.
 const verdictOfOpenCabang = async (
-  read: PostReading,
   openCabang: OpenCabangReading,
   findings: AnswerFindings,
   { post, db, now }: Judging,
 ): Promise<PostVerdict> => {
   const values = draftValuesOf(openCabang.reading, openCabang.answer, post.timestamp);
   const { answer, withPosterDefaults } = values;
-  const skipReason = skipReasonOf(withPosterDefaults, answer, now);
-  if (skipReason === "school_only" && !sawEveryImage(read, post)) {
-    return { kind: "unsettled", cause: "images_not_seen" };
-  }
+  const skipReason = skipReasonOf(withPosterDefaults, now);
   if (skipReason !== null) {
     return { kind: "skipped", reason: skipReason, answer, proposal: withPosterDefaults };
   }
@@ -326,7 +323,7 @@ export const verdictOfReading = async (
     const outsideNotes = outsideListNotesOf(read.answer);
     const answerNotes = [...notLombaNotes, ...collectionNotes, ...schoolNotes, ...outsideNotes];
     const findings = { markedPositions, answerNotes };
-    return verdictOfOpenCabang(read, openCabang, findings, judging);
+    return verdictOfOpenCabang(openCabang, findings, judging);
   }
   if (reason === "unreadable_reason") return { kind: "unsettled", cause: reason };
   if (!sawEveryImage(read, post)) return { kind: "unsettled", cause: "images_not_seen" };
