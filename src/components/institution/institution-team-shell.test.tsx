@@ -59,13 +59,14 @@ const jsonResponse = (status: number, body: unknown) =>
   });
 
 let cancelAnswer: () => Response;
+let listedMembers: ((typeof MEMBERS)[number] & { connectedApps?: string[] })[];
 let inviteAnswer: () => Response;
 let roleAnswer: () => Response;
 let removeAnswer: () => Response;
 
 const answerByUrlAndMethod = async (input: RequestInfo | URL, init?: RequestInit) => {
   const request = `${init?.method ?? "GET"} ${String(input)}`;
-  if (request === `GET ${MEMBERS_URL}`) return jsonResponse(200, { members: MEMBERS });
+  if (request === `GET ${MEMBERS_URL}`) return jsonResponse(200, { members: listedMembers });
   if (request === `GET ${INVITATIONS_URL}`) {
     return jsonResponse(200, { invitations: INVITATIONS });
   }
@@ -112,6 +113,7 @@ const pressInviteTrash = async () => {
 };
 
 beforeEach(() => {
+  listedMembers = MEMBERS;
   cancelAnswer = () => jsonResponse(200, {});
   inviteAnswer = () => jsonResponse(201, { invitation: { id: "inv_2" } });
   roleAnswer = () => jsonResponse(200, {});
@@ -596,5 +598,31 @@ describe.each([
     );
     const isInPopUp = sentence.closest('[role="alertdialog"]') !== null;
     expect(isInPopUp).toBe(isShownInPopUp);
+  });
+});
+
+describe("the connected apps on the team page", () => {
+  const NOTE =
+    "Aplikasi yang terhubung dapat membaca lomba institusi ini selama orangnya menjadi " +
+    "pemilik atau staf di sini.";
+
+  it("names the app under its person and says what it can read", async () => {
+    listedMembers = [MEMBERS[0]!, { ...MEMBERS[1]!, connectedApps: ["Claude"] }];
+
+    await renderTeamPageAsOwner();
+
+    const line = screen.getByText("Claude terhubung");
+    expect(line.classList.contains("record-meta")).toBe(true);
+    expect(line.closest("tr")!.textContent).toContain("Dina Kusuma");
+    expect(screen.getByText(NOTE).closest(".section-heading")).not.toBeNull();
+    expect(screen.getAllByText("Claude terhubung")).toHaveLength(1);
+  });
+
+  it("shows no line and no sentence when nobody has a connected app", async () => {
+    await renderTeamPageAsOwner();
+
+    await screen.findByText("Dina Kusuma");
+    expect(screen.queryByText(/terhubung/)).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 });

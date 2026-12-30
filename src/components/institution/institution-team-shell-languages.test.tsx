@@ -49,7 +49,7 @@ const jsonResponse = (status: number, body: unknown) =>
   });
 
 let writeAnswer: () => Response;
-let members: typeof MEMBERS;
+let members: ((typeof MEMBERS)[number] & { connectedApps?: string[] })[];
 let invitations: typeof INVITATIONS;
 
 const answer = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -193,6 +193,28 @@ describe("the members in English", () => {
     expect(ownerRow.textContent).toContain("Rina Owner (You)");
     expect(ownerRow.textContent).toContain("Owner");
     expect(invitationTable!.querySelector("tbody tr")!.textContent).toContain("Staff");
+  });
+
+  it("says which app of a person is connected, and what it can read", async () => {
+    members = [MEMBERS[0]!, { ...MEMBERS[1]!, connectedApps: ["Claude"] }];
+
+    await renderTeam();
+
+    expect(screen.getByText("Claude connected").closest("tr")!.textContent).toContain(
+      "Dina Kusuma",
+    );
+    expect(
+      screen.getByText(
+        "A connected app can read this institution's competitions for as long as its person " +
+          "is an owner or staff member here.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says nothing of connected apps when nobody has one", async () => {
+    await renderTeam();
+
+    expect(screen.queryByText(/connected/i)).toBeNull();
   });
 
   it("names the paging of both tables", async () => {

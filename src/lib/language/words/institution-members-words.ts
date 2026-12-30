@@ -48,6 +48,8 @@ type InstitutionMembersWords = {
   noMembersDescription: string;
   memberPagingName: string;
   selfMarker: string;
+  connectedApp: (appName: string) => string;
+  connectedAppsNote: string;
   changeRoleName: (memberName: string) => string;
   changeRoleTooltip: string;
   makeRole: (lowercasedRoleName: string) => string;
@@ -111,6 +113,9 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
     noMembersDescription: "Undang pengelola pada formulir di bawah untuk menambah anggota.",
     memberPagingName: "Halaman anggota",
     selfMarker: " (Anda)",
+    connectedApp: (appName) => `${appName} terhubung`,
+    connectedAppsNote:
+      "Aplikasi yang terhubung dapat membaca lomba institusi ini selama orangnya menjadi pemilik atau staf di sini.",
     changeRoleName: (memberName) => `Ubah peran ${memberName}`,
     changeRoleTooltip: "Ubah peran",
     makeRole: (lowercasedRoleName) => `Jadikan ${lowercasedRoleName}`,
@@ -201,6 +206,9 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
     noMembersDescription: "Invite a manager in the form below to add a member.",
     memberPagingName: "Member pages",
     selfMarker: " (You)",
+    connectedApp: (appName) => `${appName} connected`,
+    connectedAppsNote:
+      "A connected app can read this institution's competitions for as long as its person is an owner or staff member here.",
     changeRoleName: (memberName) => `Change role of ${memberName}`,
     changeRoleTooltip: "Change role",
     makeRole: (lowercasedRoleName) => `Change to ${lowercasedRoleName}`,

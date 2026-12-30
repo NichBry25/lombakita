@@ -44,6 +44,7 @@ type Member = {
   email: string;
   role: MemberRole;
   joinedAt: string;
+  connectedApps?: string[];
 };
 
 type Invitation = {
@@ -404,6 +405,11 @@ export const InstitutionTeamShell = ({
           <>
             {member.name ?? "—"}
             {isSelf ? <span className="record-meta">{words.selfMarker}</span> : null}
+            {member.connectedApps?.map((appName) => (
+              <div key={appName} className="record-meta">
+                {words.connectedApp(appName)}
+              </div>
+            ))}
           </>
         ),
         email: member.email,
@@ -433,6 +439,7 @@ export const InstitutionTeamShell = ({
     },
   });
 
+  const hasConnectedApp = members.some((member) => member.connectedApps?.length);
   const memberRows = members.map(buildMemberRow);
   const invitationRows = invitations.map(buildInvitationRow);
   const memberPaging = usePagedRows(memberRows);
@@ -451,6 +458,7 @@ export const InstitutionTeamShell = ({
         <div className="section-heading">
           <div>
             <h2>{words.accessListName}</h2>
+            {hasConnectedApp ? <p>{words.connectedAppsNote}</p> : null}
           </div>
         </div>
         {isLoadingMembers ? (
