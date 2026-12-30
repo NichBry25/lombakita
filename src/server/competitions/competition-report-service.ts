@@ -87,7 +87,8 @@ export type ReportQueueFrozen = {
   institutionSlug: string;
   institutionDisplayName: string;
   frozenAt: Date;
-  decisionDueAt: Date;
+  // Null for a freeze that came with a suspension of the institution, which is never overdue.
+  decisionDueAt: Date | null;
   overdue: boolean;
   frozenReason: string | null;
   transferInFlight: boolean;
@@ -473,12 +474,13 @@ const readFrozenCompetitions = async (
     if (row.frozenAt === null) continue;
 
     const viewerConflicted = await readConflict(row.institutionId);
-    const decisionDueAt = freezeDecisionDueAtOf(row.frozenAt);
     const freezeMetadata = await readNewestFreezeAuditMetadata(
       tx,
       row.institutionId,
       row.competitionId,
     );
+    const frozenWithSuspension = isFreezeWithSuspension(freezeMetadata);
+    const decisionDueAt = frozenWithSuspension ? null : freezeDecisionDueAtOf(row.frozenAt);
     frozen.push({
       competitionId: row.competitionId,
       title: row.title,
@@ -487,13 +489,13 @@ const readFrozenCompetitions = async (
       institutionDisplayName: row.institutionDisplayName,
       frozenAt: row.frozenAt,
       decisionDueAt,
-      overdue: decisionDueAt.getTime() <= now.getTime(),
+      overdue: decisionDueAt !== null && decisionDueAt.getTime() <= now.getTime(),
       frozenReason: row.frozenReason,
       transferInFlight: await hasCompetitionPaymentInFlight(row.competitionId, tx),
       nameCheckPending: row.nameCheckPending,
       workspaceSuspended: row.workspaceSuspendedAt !== null,
       frozenWithFraudOf: await readFrozenWithFraudOf(tx, freezeMetadata),
-      frozenWithSuspension: isFreezeWithSuspension(freezeMetadata),
+      frozenWithSuspension,
       viewerConflicted,
       contacts: await readContactsOfHostedCompetition(tx, row.competitionId, row.channel),
       reports: reportRows

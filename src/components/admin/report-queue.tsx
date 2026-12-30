@@ -38,6 +38,7 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { REPORT_QUEUE_WORDS } from "@/lib/language/words/report-queue-words";
+import { STAFF_FRAME_WORDS } from "@/lib/language/words/staff-frame-words";
 import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
 import { DeadlineDates, DeadlineProgressBar } from "./deadline-bar";
 import { EmptyValue } from "./empty-value";
@@ -88,7 +89,7 @@ export type ReportQueueFrozen = {
   institutionSlug: string;
   institutionDisplayName: string;
   frozenAt: string;
-  decisionDueAt: string;
+  decisionDueAt: string | null;
   overdue: boolean;
   frozenReason: string | null;
   transferInFlight: boolean;
@@ -624,6 +625,32 @@ const frozenMetaOf = (item: ReportQueueFrozen, language: AppLanguage): string =>
   return `${institutionName} · ${reportWordsIn(language).frozenAutomatically}`;
 };
 
+// A freeze with no decision date reads as the other waiting entries do: the days it has waited and
+// the date it began.
+function FrozenCompetitionStatus({ item, now }: { item: ReportQueueFrozen; now: Date }) {
+  const language = useLanguage();
+  const deadlineWords = useWords(STAFF_FRAME_WORDS).deadline;
+  if (item.decisionDueAt !== null) {
+    const label = deadlineLabelOf(item.decisionDueAt, now, language);
+    return <WaitingBadge overdue={item.overdue} label={label} />;
+  }
+  const waitingDays = waitingDaysOf(item.frozenAt, now);
+  return (
+    <>
+      <WaitingBadge
+        overdue={item.overdue}
+        label={waitingLabelOf(item.overdue, waitingDays, language)}
+      />
+      <p>
+        {deadlineWords.frozenLead}
+        <strong>
+          <LocalDate value={item.frozenAt} format="shortDate" />
+        </strong>
+      </p>
+    </>
+  );
+}
+
 function FrozenCompetitionCard({
   item,
   now,
@@ -648,10 +675,16 @@ function FrozenCompetitionCard({
           ? null
           : words.frozenWithFraudOf(item.frozenWithFraudOf.title)
       }
-      headerAside={<DeadlineDates startedAt={item.frozenAt} dueAt={item.decisionDueAt} />}
+      headerAside={
+        item.decisionDueAt === null ? null : (
+          <DeadlineDates startedAt={item.frozenAt} dueAt={item.decisionDueAt} />
+        )
+      }
       main={
         <>
-          <DeadlineProgressBar startedAt={item.frozenAt} dueAt={item.decisionDueAt} now={now} />
+          {item.decisionDueAt === null ? null : (
+            <DeadlineProgressBar startedAt={item.frozenAt} dueAt={item.decisionDueAt} now={now} />
+          )}
           {staffNoteRows.length === 0 && item.reports.length === 0 ? null : (
             <div className="queue-card-parts">
               {staffNoteRows.length === 0 ? null : (
@@ -679,10 +712,7 @@ function FrozenCompetitionCard({
       }
       status={
         <>
-          <WaitingBadge
-            overdue={item.overdue}
-            label={deadlineLabelOf(item.decisionDueAt, now, language)}
-          />
+          <FrozenCompetitionStatus item={item} now={now} />
           {item.nameCheckPending ? (
             <span className="status-badge" data-status="closing">
               {words.nameCheckPending}

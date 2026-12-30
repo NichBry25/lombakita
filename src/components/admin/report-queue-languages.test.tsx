@@ -429,6 +429,20 @@ describe("the entries of the report queue on an English page", () => {
     expect(card.textContent).not.toContain("Also frozen because of fraud");
   });
 
+  it("shows a freeze of a suspension with the days it has waited and no decision date", async () => {
+    const frozenAt = daysAgo(8);
+    await showQueue("en", {
+      frozen: [frozenFixture({ frozenAt, decisionDueAt: null, frozenWithSuspension: true })],
+    });
+
+    const card = cardOf("Lomba Puisi");
+    expect(within(card).getAllByText("Waiting 8 days").length).toBeGreaterThan(0);
+    expect(card.querySelector("footer p")?.textContent).toMatch(/^Frozen \d{1,2} \w{3} \d{4}$/);
+    expect(card.querySelector("footer time")?.getAttribute("datetime")).toBe(frozenAt);
+    expect(card.textContent).not.toContain("decision due");
+    expect(card.querySelector(".deadline-bar-track")).toBeNull();
+  });
+
   it("says why a suspended institution offers no lift", async () => {
     await showQueue("en", { frozen: [frozenFixture({ workspaceSuspended: true })] });
 

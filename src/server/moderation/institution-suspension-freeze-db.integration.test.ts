@@ -184,7 +184,10 @@ import {
   liftCompetitionFreeze,
 } from "@/server/competitions/competition-freeze-service";
 import { cancelCompetitionForInsufficientParticipation } from "@/server/competitions/competition-participation-service";
-import { createCompetitionReport } from "@/server/competitions/competition-report-service";
+import {
+  createCompetitionReport,
+  listReportQueue,
+} from "@/server/competitions/competition-report-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import {
   ManualProofError,
@@ -824,6 +827,36 @@ describe.skipIf(skipWithoutDatabase)("an institution suspension freezes its comp
       expect(queue?.proofs).toEqual([
         expect.objectContaining({ proofId: proof.id, status: "pending_review" }),
       ]);
+    });
+  }, 300_000);
+
+  it("gives a freeze of a suspension no decision date and no overdue mark 8 days on", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const owner = await buildUntickedOwner(tx);
+      const running = await buildFreeCompetition(tx, owner, "Lomba Esai");
+      const reported = await buildFreeCompetition(tx, owner, "Lomba Puisi");
+      await freezeOnReport(tx, staffId, reported);
+      await suspendInstitution(staffId, owner.institutionId, SUSPENSION_REASON, tx);
+      const suspendedAt = (await suspendedAtOf(tx, owner.institutionId))!;
+      const eightDaysOn = new Date(suspendedAt.getTime() + 8 * DAY_MS);
+
+      const queue = await listReportQueue(staffId, tx, eightDaysOn);
+
+      const entryOf = (competitionId: string) =>
+        queue.frozen.find((entry) => entry.competitionId === competitionId);
+      expect(entryOf(running)).toMatchObject({
+        frozenAt: suspendedAt,
+        decisionDueAt: null,
+        overdue: false,
+        frozenWithSuspension: true,
+      });
+      const reportedFrozenAt = (await competitionRowOf(tx, reported)).frozenAt!;
+      expect(entryOf(reported)).toMatchObject({
+        decisionDueAt: new Date(reportedFrozenAt.getTime() + 7 * DAY_MS),
+        overdue: true,
+        frozenWithSuspension: false,
+      });
     });
   }, 300_000);
 
