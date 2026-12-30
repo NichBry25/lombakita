@@ -718,7 +718,7 @@ describe("pulled-file line forms", () => {
   });
 
   it.each(["FOO: bar", "REDIS_URL : plain"])(
-    "leaves the line `%s`, which names no overlay key, as it was when a key follows it",
+    "leaves the line `%s`, which the line scan does not read as an overlay key, as it was when a key follows it",
     (line) => {
       const original = `A=1\n${line}\nB=2\n`;
 
