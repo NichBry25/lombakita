@@ -234,8 +234,17 @@ const NUMBERED_SCHOOL_KIND = /^(?:sdn|smpn|sman|smkn|mtsn|min|man)\d+$/;
 const SCHOOL_LIST_SIGN = /[;,/&]/;
 // "se-" before a place or a level means every school of it.
 const GROUP_PREFIX = /(?<![\p{L}\p{N}])se\p{Pd}/u;
-// Words that join several schools, speak of a group, or stand where a name was not filled in.
+// Words that join several schools, speak of a group or of a place, or stand where a name was not
+// filled in.
 const WORDS_AGAINST_ONE_SCHOOL = new Set([
+  "di",
+  "in",
+  "se",
+  "kota",
+  "kabupaten",
+  "kecamatan",
+  "provinsi",
+  "wilayah",
   "dan",
   "and",
   "atau",
@@ -253,6 +262,64 @@ const WORDS_AGAINST_ONE_SCHOOL = new Set([
   "nama",
   "name",
 ]);
+// Words that say what sort of school it is and name none.
+const SCHOOL_SORT_WORDS = new Set(["negeri", "swasta", "umum", "kejuruan"]);
+// A state or a private school, written out or inside the kind of school, as in "sman". Many schools
+// of a place are one, so without a number it names none of them.
+const STATE_OR_PRIVATE_WORD = /^(?:negeri|swasta|(?:sdn|smpn|sman|smkn|mtsn|min|man)\d*)$/;
+const DIGIT = /\p{N}/u;
+
+const PROVINCE_NAMES = [
+  "aceh",
+  "sumatera utara",
+  "sumatera barat",
+  "riau",
+  "kepulauan riau",
+  "jambi",
+  "sumatera selatan",
+  "bangka belitung",
+  "kepulauan bangka belitung",
+  "bengkulu",
+  "lampung",
+  "jakarta",
+  "dki jakarta",
+  "jawa barat",
+  "banten",
+  "jawa tengah",
+  "yogyakarta",
+  "di yogyakarta",
+  "jawa timur",
+  "bali",
+  "nusa tenggara barat",
+  "nusa tenggara timur",
+  "kalimantan barat",
+  "kalimantan tengah",
+  "kalimantan selatan",
+  "kalimantan timur",
+  "kalimantan utara",
+  "sulawesi utara",
+  "gorontalo",
+  "sulawesi tengah",
+  "sulawesi barat",
+  "sulawesi selatan",
+  "sulawesi tenggara",
+  "maluku",
+  "maluku utara",
+  "papua",
+  "papua barat",
+  "papua selatan",
+  "papua tengah",
+  "papua pegunungan",
+  "papua barat daya",
+];
+// The longer names come first, so "papua barat daya" is not read as "papua" and two further words.
+const PROVINCE_NAMES_LONGEST_FIRST = [...PROVINCE_NAMES].sort(
+  (name, otherName) => otherName.length - name.length,
+);
+const PROVINCE_NAME_IN_WORDS = new RegExp(
+  `(?<![^ ])(?:${PROVINCE_NAMES_LONGEST_FIRST.join("|")})(?![^ ])`,
+  "g",
+);
 
 const isSchoolKindWord = (word: string): boolean =>
   SCHOOL_KIND_WORDS.has(word) || NUMBERED_SCHOOL_KIND.test(word);
@@ -266,14 +333,26 @@ const wordsOfSchoolText = (text: string): string[] =>
 
 const holdsSchoolKind = (text: string): boolean => wordsOfSchoolText(text).some(isSchoolKindWord);
 
-// True when the text holds a kind of school and a further word or number, and nothing that speaks of
-// more than one school.
+// True when a further word or number is more than the sort of the school or a province.
+const namesMoreThanSortAndProvince = (words: string[]): boolean => {
+  const furtherText = words.filter((word) => !isSchoolKindWord(word)).join(" ");
+  const textWithoutProvinces = furtherText.replace(PROVINCE_NAME_IN_WORDS, "");
+  const remainingWords = textWithoutProvinces.split(" ").filter((word) => word !== "");
+  return remainingWords.some((word) => !SCHOOL_SORT_WORDS.has(word));
+};
+
+const isStateOrPrivateWithoutNumber = (words: string[]): boolean =>
+  words.some((word) => STATE_OR_PRIVATE_WORD.test(word)) && !words.some((word) => DIGIT.test(word));
+
+// True when the text holds a kind of school and a number or a name of its own, and nothing that
+// speaks of more than one school.
 const provesOneSchool = (text: string): boolean => {
   const comparableText = comparableSchoolTextOf(text);
   if (SCHOOL_LIST_SIGN.test(comparableText) || GROUP_PREFIX.test(comparableText)) return false;
   const words = wordsOfSchoolText(text).filter((word) => word !== "");
   if (words.some((word) => WORDS_AGAINST_ONE_SCHOOL.has(word))) return false;
-  return words.some(isSchoolKindWord) && words.some((word) => !isSchoolKindWord(word));
+  if (isStateOrPrivateWithoutNumber(words)) return false;
+  return words.some(isSchoolKindWord) && namesMoreThanSortAndProvince(words);
 };
 
 // True when the text of the answer's one_school line for the whole post proves one school.

@@ -504,7 +504,8 @@ describe("buildWorkerReadingParams", () => {
 
     expect(workerParams).not.toHaveProperty("thinking");
     expect(workerParams.model).toBe("claude-haiku-5-5");
-    expect(workerParams.max_tokens).toBe(16000);
+    expect(workerParams.max_tokens).toBe(32000);
+    expect(personParams.max_tokens).toBe(16000);
     expect(workerParams.output_config?.format?.type).toBe(personParams.output_config?.format?.type);
     expect(withTagReplaced(workerParams)).toEqual(
       withTagReplaced(personParams, ` ${workerSentences.join(" ")}`),

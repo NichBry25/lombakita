@@ -128,14 +128,21 @@ const holdsWayToRegister = (cabang: JsonObject): boolean => {
 const holdsPrizeAndWayToRegister = (cabang: JsonObject): boolean =>
   holdsPrize(cabang) && holdsWayToRegister(cabang);
 
-// A missing prize never drops a post with a cabang, and no reason stands against a cabang that shows
+// Many a post of a lomba says nothing of its judges, its winners or its prizes.
+const REASONS_A_CABANG_OUTWEIGHS: ReadonlySet<NotLombaReason | "unreadable_reason"> = new Set([
+  "not_judged",
+  "no_winners",
+  "no_prize",
+]);
+
+// Such a reason never drops a post with a cabang, and no reason stands against a cabang that shows
 // a prize and a way to register. openAnswer holds the cabang the draft would hold.
 const isContradictedByAnswer = (
   reason: NotLombaReason | "unreadable_reason",
   openAnswer: unknown,
 ): boolean => {
   const cabang = cabangOfAnswer(openAnswer);
-  if (reason === "no_prize" && cabang.length > 0) return true;
+  if (REASONS_A_CABANG_OUTWEIGHS.has(reason) && cabang.length > 0) return true;
   return cabang.some(holdsPrizeAndWayToRegister);
 };
 
@@ -192,6 +199,17 @@ const endingReasonOf = (
   const notLombaReason = notLombaReasonOf(postId, answer, openAnswer);
   if (notLombaReason !== null && notLombaReason !== "unreadable_reason") return notLombaReason;
   return collectionReasonOf(postId, answer) ?? notLombaReason;
+};
+
+// For an answer of a post that makes a draft. No line is told against open cabang of the first answer
+// that show a prize and a way to register, and a line with no_prize is never told. A reason that
+// cannot be read is told: only a second answer can hold one here, and no verdict waits on it.
+const notLombaNotesOf = (answer: unknown, firstOpenAnswer: unknown): string[] => {
+  if (cabangOfAnswer(firstOpenAnswer).some(holdsPrizeAndWayToRegister)) return [];
+  const line = notLombaLineOf(answer);
+  if (line === null) return [];
+  const isForNoPrize = line !== "unreadable_reason" && line.reason === "no_prize";
+  return isForNoPrize ? [] : [IGNORED_NOT_LOMBA_NOTE];
 };
 
 // For an answer whose collection line does not end the post.
@@ -302,10 +320,11 @@ export const verdictOfReading = async (
   const openCabang = readingOfOpenCabang(read, now);
   const reason = endingReasonOf(post.id, read.answer, openCabang.answer);
   if (reason === null) {
+    const notLombaNotes = notLombaNotesOf(read.answer, openCabang.answer);
     const collectionNotes = unprovenCollectionNotesOf(read.answer);
     const schoolNotes = oneSchoolNotesOf(read.answer);
     const outsideNotes = outsideListNotesOf(read.answer);
-    const answerNotes = [...collectionNotes, ...schoolNotes, ...outsideNotes];
+    const answerNotes = [...notLombaNotes, ...collectionNotes, ...schoolNotes, ...outsideNotes];
     const findings = { markedPositions, answerNotes };
     return verdictOfOpenCabang(read, openCabang, findings, judging);
   }
@@ -541,17 +560,6 @@ const withMarksFrom = (
   return withAnswerNotes(marked, outsideListNotesOf(second.answer));
 };
 
-// A not_lomba line of a second answer is told also when its reason cannot be read, because no
-// verdict waits on that answer. No line is told against open cabang of the first answer that show a
-// prize and a way to register.
-const secondNotLombaNotesOf = (secondAnswer: unknown, firstOpenAnswer: unknown): string[] => {
-  if (cabangOfAnswer(firstOpenAnswer).some(holdsPrizeAndWayToRegister)) return [];
-  const line = notLombaLineOf(secondAnswer);
-  if (line === null) return [];
-  const isForNoPrize = line !== "unreadable_reason" && line.reason === "no_prize";
-  return isForNoPrize ? [] : [IGNORED_NOT_LOMBA_NOTE];
-};
-
 // The note on one school is told once, from the first answer that gives it.
 const secondOneSchoolNotesOf = (secondAnswer: unknown, firstAnswer: unknown): string[] =>
   oneSchoolNotesOf(firstAnswer).length > 0 ? [] : oneSchoolNotesOf(secondAnswer);
@@ -566,7 +574,7 @@ const withAdditionsFrom = (
   const marked = withMarksFrom(priced.draft, first.read, second);
   const priceNotes = otherPriceNotesOf(first, priced.draft, second);
   const feeNotes = differingFeeNotesOf(first, second);
-  const notLombaNotes = secondNotLombaNotesOf(second.answer, first.draft.answer);
+  const notLombaNotes = notLombaNotesOf(second.answer, first.draft.answer);
   const collectionNotes = unprovenCollectionNotesOf(second.answer);
   const schoolNotes = secondOneSchoolNotesOf(second.answer, first.read.answer);
   const verdictNotes = [...notLombaNotes, ...collectionNotes, ...schoolNotes];

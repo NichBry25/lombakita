@@ -4802,6 +4802,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
   it.each<[string, string]>([
     ["SMAN 1 Malang", "school_only"],
     ["SMA/SMK se-Kota Malang", "draft_created"],
+    ["SMA di Kota Malang", "draft_created"],
     ["none", "draft_created"],
   ])("ends a post for pupils whose line says %s as %s", async (text, outcome) => {
     const suffix = freshPart();
@@ -4855,6 +4856,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       PUPILS,
       "SMA/SMK se-Kota Malang",
     ],
+    ["a school in a city", oneSchoolLine("SMA di Kota Malang"), PUPILS, "SMA di Kota Malang"],
   ])("tells staff once of %s on the draft", async (_case, line, overrides, school) => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -4989,6 +4991,70 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       });
     });
   });
+
+  const REASONS_A_CABANG_KEEPS = ["not_judged", "no_winners"];
+
+  // The stock cabang holds a link to register and no prize.
+  it.each(REASONS_A_CABANG_KEEPS)(
+    "makes a draft with both notes when %s stands beside a cabang with no prize",
+    async (reason) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageAnswer(suffix, { readingChecks: [`not_lomba | | | ${reason}`] });
+        const post = promoPostOf(suffix);
+
+        const result = await runPost(tx, post);
+
+        expect(result).toMatchObject({ outcome: "draft_created" });
+        const { notes } = notesOf(await competitionOf(tx, recordedDraftIdOf(result)));
+        expect(notes).toContain(IGNORED_NOT_LOMBA_NOTE_TEXT);
+        expect(notes).toContain(NO_PRIZE_NOTE_TEXT);
+        expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.not_lomba_ignored", {
+          postId: post.id,
+          reason,
+        });
+      });
+    },
+  );
+
+  it.each(REASONS_A_CABANG_KEEPS)("ends a post without a cabang for %s", async (reason) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageAnswer(suffix, { cabang: [], readingChecks: [`not_lomba | | | ${reason}`] });
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toEqual({ kind: "recorded", outcome: "not_lomba", draftId: null });
+    });
+  });
+
+  it("ends a post for no_entry beside a cabang with no prize", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageAnswer(suffix, { readingChecks: ["not_lomba | | | no_entry"] });
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toEqual({ kind: "recorded", outcome: "not_lomba", draftId: null });
+    });
+  });
+
+  it.each(REASONS_A_CABANG_KEEPS)(
+    "gives no not_lomba note for %s beside a cabang with a prize and a way to register",
+    async (reason) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        const cabang = [cabangOf(suffix, { prizes: WINNER_PRIZES })];
+        stageAnswer(suffix, { cabang, readingChecks: [`not_lomba | | | ${reason}`] });
+
+        const result = await runPost(tx, promoPostOf(suffix));
+
+        expect(result).toMatchObject({ outcome: "draft_created" });
+        const { notes } = notesOf(await competitionOf(tx, recordedDraftIdOf(result)));
+        expect(notes).not.toContain(IGNORED_NOT_LOMBA_NOTE_TEXT);
+      });
+    },
+  );
 
   const collectionPartsOf = (links: string[]): AnswerParts => ({
     cabang: links.map((link, index) =>

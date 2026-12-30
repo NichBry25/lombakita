@@ -110,6 +110,8 @@ describe("skipReasonOf", () => {
     "Pondok Pesantren Gontor",
     "SMA Taruna Nusantara",
     "SM\u200BAN 1 Malang",
+    "SMA Negeri 3 Bogor",
+    "SMK Telkom Malang",
   ])("ends a post for pupils whose line names one school: %s", (text) => {
     expect(forPupilsWith(text)).toBe("school_only");
   });
@@ -137,11 +139,32 @@ describe("skipReasonOf", () => {
     '""',
     "\u200B",
     "name of the school",
+    "SMA di Kota Malang",
+    "SMA di Malang",
+    "SMA in Malang",
+    "SMA se Malang",
+    "SMA Kota Malang",
+    "SMA Kabupaten Malang",
+    "SMA Kecamatan Klojen",
+    "SMA Provinsi Madura",
+    "SMA Wilayah Malang",
+    "SMA Negeri",
+    "SMA Swasta",
+    "SMA Umum",
+    "SMK Kejuruan",
+    "SMP Jawa Timur",
+    "SMA Jakarta",
+    "SMA DKI Jakarta",
+    "SMK Kepulauan Bangka Belitung",
+    "SMA Papua Barat Daya",
+    "SMA Negeri Malang",
+    "SMA Swasta Malang",
+    "SMAN Malang",
   ])("keeps a post for pupils whose line proves no single school: %j", (text) => {
     expect(forPupilsWith(text)).toBeNull();
   });
 
-  it.each(["sma ", "a.", "se", "se-", ".", "\u0301\u0316", "\u200B"])(
+  it.each(["sma ", "a.", "se", "se-", ".", "\u0301\u0316", "\u200B", "papua barat ", "negeri "])(
     "judges a line of 8,800 and of 60,000 characters in under 100 ms: %j",
     (unit) => {
       for (const length of [8_800, 60_000]) {

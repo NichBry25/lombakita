@@ -17,6 +17,7 @@ import {
   READING_MAX_OUTPUT_TOKENS,
   READING_MODEL,
   READING_SCHEMA,
+  WORKER_READING_MAX_OUTPUT_TOKENS,
 } from "@/server/reposts/repost-reading-schema";
 
 export const MAX_READING_CAPTION_CHARACTERS = 5000;
@@ -329,13 +330,14 @@ const workerReadingInstruction = (): string => {
  * every text and link on how to register, and asks for a watermark line for each marked image and an
  * open_now line for an undated opening. It states what makes a post a lomba and asks for one
  * not_lomba line when no competition in the post is one. Its reading_checks also lists the
- * watermark, open_now, not_lomba, collection and one_school forms. The shared instruction and schema
- * are never changed.
+ * watermark, open_now, not_lomba, collection and one_school forms. Its answer may be longer than a
+ * person's. The shared instruction and schema are never changed.
  */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,
 ): Anthropic.MessageCreateParamsNonStreaming => {
   const labelledImages = labelledImageBlocksOf(inputs.imageBlocks);
   const textBlock = textBlockOf(inputs, workerReadingInstruction());
-  return readingParamsOf([...labelledImages, textBlock], workerReadingSchema());
+  const params = readingParamsOf([...labelledImages, textBlock], workerReadingSchema());
+  return { ...params, max_tokens: WORKER_READING_MAX_OUTPUT_TOKENS };
 };
