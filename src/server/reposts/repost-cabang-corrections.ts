@@ -6,6 +6,7 @@ import { asc, eq } from "drizzle-orm";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import {
   categoryFieldKey,
+  feeWaveFieldKey,
   REPOST_GUIDEBOOK_FIELD_LABELS,
   UNNAMED_GUIDEBOOK,
 } from "@/lib/reposts/repost-field-labels";
@@ -13,6 +14,7 @@ import { competitionCategories } from "@/server/db/schema";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
 import {
   holdsSignUpPath,
+  isBlankFeeWaveName,
   readRepostCategory,
   type RepostCabangInput,
 } from "@/server/reposts/repost-category-fields";
@@ -61,9 +63,10 @@ export type GuidebookCorrection = {
   change: { remove: true } | { remove: false; name: string };
 };
 
-/** What staff change on one stage, named by its place in the stored list. */
+/** What staff change on one stage, named by its place in the stored list and the title seen there. */
 export type StageCorrection = {
   position: number;
+  storedTitle: string;
   change: { remove: true } | { remove: false; title: unknown };
 };
 
@@ -118,6 +121,11 @@ export const parseCabangCorrections = (body: Body): CabangCorrections => {
   );
 };
 
+/** Refuses the stage list in a decision that takes none, so it is never dropped in silence. */
+export const assertNoStageCorrections = (body: Body): void => {
+  if ("stages" in body) throw invalidCorrection(OUTDATED_PAGE_MESSAGE);
+};
+
 const invalidGuidebookCorrection = (): RepostError =>
   invalidRepostValue("guidebooks", INVALID_CORRECTION_MESSAGE);
 
@@ -163,13 +171,16 @@ const invalidStageCorrection = (): RepostError =>
 const readStageCorrection = (raw: unknown): StageCorrection => {
   if (!isBody(raw)) throw invalidStageCorrection();
   const keys = Object.keys(raw);
-  const hasShape = keys.length === 2 && holdsOneOf(keys, STAGE_CHANGE_KEYS) && "position" in raw;
+  const hasShape = keys.length === 3 && holdsOneOf(keys, STAGE_CHANGE_KEYS);
   if (!hasShape) throw invalidStageCorrection();
-  const { position } = raw;
+  const { position, storedTitle } = raw;
   if (typeof position !== "number" || !Number.isInteger(position)) throw invalidStageCorrection();
-  if (!("remove" in raw)) return { position, change: { remove: false, title: raw.title } };
+  if (typeof storedTitle !== "string") throw invalidStageCorrection();
+  if (!("remove" in raw)) {
+    return { position, storedTitle, change: { remove: false, title: raw.title } };
+  }
   if (raw.remove !== true) throw invalidStageCorrection();
-  return { position, change: { remove: true } };
+  return { position, storedTitle, change: { remove: true } };
 };
 
 /** The stage corrections of a decision, none when it sends no list. */
@@ -180,17 +191,33 @@ export const parseStageCorrections = (body: Body): StageCorrection[] => {
   return stages.map(readStageCorrection);
 };
 
+const outdatedStageCorrection = (): RepostError =>
+  invalidRepostValue("stages", OUTDATED_PAGE_MESSAGE);
+
+// A save can move another stage to a position after staff read the list, so each correction must
+// still find the title staff saw there.
+const stageChangesByPosition = (
+  stored: readonly RepostStageInput[],
+  corrections: readonly StageCorrection[],
+): Map<number, StageCorrection["change"]> => {
+  const changeByPosition = new Map<number, StageCorrection["change"]>();
+  for (const { position, storedTitle, change } of corrections) {
+    const storedStage = stored[position];
+    if (storedStage === undefined || changeByPosition.has(position)) {
+      throw outdatedStageCorrection();
+    }
+    if (storedStage.title !== storedTitle) throw outdatedStageCorrection();
+    changeByPosition.set(position, change);
+  }
+  return changeByPosition;
+};
+
 // A stage no correction names stays as it is. A corrected title passes the reader of the save.
 const correctedStages = (
   stored: readonly RepostStageInput[],
   corrections: readonly StageCorrection[],
 ): RepostStageInput[] => {
-  const changeByPosition = new Map(
-    corrections.map(({ position, change }) => {
-      if (stored[position] === undefined) throw invalidStageCorrection();
-      return [position, change];
-    }),
-  );
+  const changeByPosition = stageChangesByPosition(stored, corrections);
   return stored.flatMap((stage, position) => {
     const change = changeByPosition.get(position);
     if (change === undefined) return [stage];
@@ -251,6 +278,60 @@ const priceListWithNames = (current: RepostCabangInput, names: unknown) => {
   return { feeState, registrationEnd, feeWaves: renamedWaves };
 };
 
+const isReadableCabang = (cabang: Body, position: number): boolean => {
+  try {
+    readRepostCategory(cabang, position);
+    return true;
+  } catch (error) {
+    if (!(error instanceof RepostError)) throw error;
+    return false;
+  }
+};
+
+// The price whose emptied name makes the list unreadable, or null when the list is unreadable for
+// another reason: keeping every emptied name would not make it readable either.
+const findPriceThatNeedsItsName = (
+  current: RepostCabangInput,
+  sent: Body,
+  names: readonly unknown[],
+  position: number,
+): number | null => {
+  const emptied = current.feeWaves.flatMap((wave, index) =>
+    wave.name && isBlankFeeWaveName(names[index]) ? [index] : [],
+  );
+  const readsWhenKeeping = (kept: readonly number[]): boolean => {
+    const keptNames = names.map((name, index) =>
+      kept.includes(index) ? current.feeWaves[index]?.name : name,
+    );
+    return isReadableCabang({ ...sent, ...priceListWithNames(current, keptNames) }, position);
+  };
+  if (emptied.length === 0 || !readsWhenKeeping(emptied)) return null;
+  return emptied.find((index) => readsWhenKeeping([index])) ?? emptied[0] ?? null;
+};
+
+const priceNeedsNameError = (position: number, wave: number): RepostError =>
+  invalidRepostValue(
+    feeWaveFieldKey(position, wave, "name"),
+    REPOST_VALUE_WORDS.id.fixed.fee_wave_needs_name,
+    { reason: "fee_wave_needs_name" },
+  );
+
+const readWithRenamedPrices = (
+  current: RepostCabangInput,
+  sent: Body,
+  names: unknown,
+  position: number,
+): RepostCabangInput => {
+  const priceList = priceListWithNames(current, names);
+  try {
+    return readRepostCategory({ ...sent, ...priceList }, position);
+  } catch (error) {
+    const wave = findPriceThatNeedsItsName(current, sent, names as unknown[], position);
+    if (wave === null) throw error;
+    throw priceNeedsNameError(position, wave);
+  }
+};
+
 // Only the corrected values pass the reader of the save, so a value staff did not correct is never
 // read again and cannot refuse a removal. The place is read beside the format the cabang holds,
 // which decides whether it may have one.
@@ -263,8 +344,10 @@ const correctedCabang = (
   const typed = Object.fromEntries(typedKeys.map((key) => [key, correction[key]]));
   const format = "locationCity" in correction ? { location: current.location } : {};
   const renamesPrices = "feeWaveNames" in correction;
-  const priceList = renamesPrices ? priceListWithNames(current, correction.feeWaveNames) : {};
-  const read = readRepostCategory({ ...typed, ...format, ...priceList }, position);
+  const sent = { ...typed, ...format };
+  const read = renamesPrices
+    ? readWithRenamedPrices(current, sent, correction.feeWaveNames, position)
+    : readRepostCategory(sent, position);
   const changed = Object.fromEntries(typedKeys.map((key) => [key, read[key]]));
   const renamed = renamesPrices ? { feeWaves: read.feeWaves } : {};
   return { ...current, ...changed, ...renamed };

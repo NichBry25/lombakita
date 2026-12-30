@@ -18,6 +18,7 @@ import {
   assertOperatorHasNoInstitutionRelationship,
   OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
 } from "@/server/institution-verification/operator-institution-conflict";
+import { normalizedWebsiteHostOf } from "@/server/institution-verification/tick-domain";
 import { resolvePlatformOpsActor } from "@/server/platform-ops/operator-actor";
 import {
   approveClaimInTransaction,
@@ -36,6 +37,7 @@ import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-field
 import { MANUAL_REPOST_AUDIT_ACTIONS } from "@/server/reposts/repost-manual-mutation";
 import { isBody, type Body } from "@/server/reposts/repost-body-readers";
 import {
+  assertNoStageCorrections,
   parseCabangCorrections,
   parseGuidebookCorrections,
   storeCabangCorrections,
@@ -79,6 +81,7 @@ import {
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
 import { assertStoredRepostLinksFree } from "@/server/reposts/repost-link-guard";
+import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 import { loadHouseWorkspaceId, loadRepostForUpdate } from "@/server/reposts/repost-store";
 import {
   isSlugCollision,
@@ -109,6 +112,8 @@ const STAFF_CHECK_LINES = {
     "Situs penyelenggara diisi pembaca Instagram dari postingan. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
   websiteNotTyped:
     "Situs penyelenggara belum tercatat diketik orang, bisa saja diisi Isian AI. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
+  websiteOnSharedHost:
+    "Situs penyelenggara ada di layanan yang dipakai banyak pihak. Email yang cocok belum membuktikan pemiliknya.",
 } as const;
 
 type ClaimRow = typeof repostClaims.$inferSelect;
@@ -165,8 +170,8 @@ export type ClaimQueueItem = {
   // When one of the source facts of the repost last changed after its first publish, or null.
   sourceChangedAfterPublishAt: Date | null;
   // What staff confirm for this method. Null for organization_email whose domain matches the website
-  // of a manual repost, or of a staff repost the reader did not make whose website a person typed.
-  // Such a claim shows the matched domain.
+  // of a manual repost, or of a staff repost the reader did not make whose website a person typed and
+  // is on no shared host. Such a claim shows the matched domain.
   staffCheck: string | null;
   // Only for a disputed claim: the claim that was approved first.
   approvedClaim: {
@@ -200,6 +205,7 @@ const NO_CORRECTIONS: OverturnCorrections = {
 const parseOverturnCorrections = (input: unknown): OverturnCorrections => {
   if (input === undefined || input === null) return NO_CORRECTIONS;
   if (!isBody(input)) throw invalidRepostValue("corrections", "Koreksi tidak valid.");
+  assertNoStageCorrections(input);
   return {
     categories: parseCabangCorrections(input),
     guidebooks: parseGuidebookCorrections(input),
@@ -654,6 +660,7 @@ export const overturnFirstClaim = (
       .where(eq(competitionContacts.competitionId, context.repost.id));
     await removeReaderNotes(context.tx, [context.repost.id]);
     await emptyTypedWebsite(context.tx, context.repost.id, now);
+    const emptiedTypedWebsite = context.repost.organizerWebsiteTypedUrl !== null;
     const corrected = await applyOverturnCorrections(context, corrections, now);
 
     await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.overturned, {
@@ -664,6 +671,7 @@ export const overturnFirstClaim = (
         previousInstitutionId,
         cabangFields: corrected.cabangFields,
         ...(corrected.isGuidebookListChanged ? { guidebookListChanged: true } : {}),
+        ...(emptiedTypedWebsite ? { typedWebsiteEmptied: true } : {}),
       },
     });
     return {
@@ -881,12 +889,17 @@ const holdsMatchingEmail = ({ method, proofValue, organizerWebsiteUrl }: OpenCla
   return organizationEmailMatch(proofValue, organizerWebsiteUrl) !== null;
 };
 
-// The line about where the website of a claim with a matching email came from, or null.
+// The line about the website of a claim with a matching email: where it came from, or that its host
+// is shared. Null when neither says anything.
 const websiteOriginLineOf = (row: OpenClaimRow): string | null => {
   if (row.repostOrigin === "instagram_worker") return STAFF_CHECK_LINES.websiteFromReader;
   if (row.channel !== "staff_repost" || row.organizerWebsiteUrl === null) return null;
-  if (isWebsiteHostTyped(row.organizerWebsiteUrl, row.organizerWebsiteTypedUrl)) return null;
-  return STAFF_CHECK_LINES.websiteNotTyped;
+  if (!isWebsiteHostTyped(row.organizerWebsiteUrl, row.organizerWebsiteTypedUrl)) {
+    return STAFF_CHECK_LINES.websiteNotTyped;
+  }
+  const host = normalizedWebsiteHostOf(row.organizerWebsiteUrl);
+  if (host !== null && isSharedHost(host)) return STAFF_CHECK_LINES.websiteOnSharedHost;
+  return null;
 };
 
 const staffCheckLineOf = (row: OpenClaimRow): string | null => {

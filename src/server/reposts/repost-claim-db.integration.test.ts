@@ -941,6 +941,156 @@ describeDb("the typed website of a claim (real database)", () => {
       expect(later.body.outcome).toBe("disputed");
     });
   });
+
+  const patchAsStaff = async (competitionId: string, body: Body): Promise<Reply> =>
+    reply(await staffPatchRoute(jsonRequest("PATCH", body), paramsOf(competitionId)));
+
+  it("a save that says typed and sends no website is refused", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await createStaffRepost(
+        tx,
+        lombaFields({ organizerWebsiteTyped: false }),
+      );
+
+      const refused = await patchAsStaff(competitionId, { organizerWebsiteTyped: true });
+
+      expect((await rowOf(tx, competitionId)).organizerWebsiteTypedUrl).toBeNull();
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.details.fields).toEqual(["organizerWebsiteTyped"]);
+    });
+  });
+
+  it("a new repost that says typed and sends no website is refused and nothing is written", async () => {
+    await inRollback(async (tx) => {
+      const staff = await seedUser(tx, "staf", { role: "platform_ops" });
+      actAs(staff, "platform_ops");
+      const title = `${BASE_TITLE} ${freshPart()}`;
+
+      const refused = await reply(
+        await staffCreateRoute(
+          jsonRequest("POST", lombaFields({ title, organizerWebsiteUrl: undefined })),
+        ),
+      );
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.details.fields).toEqual(["organizerWebsiteTyped"]);
+      const stored = await tx
+        .select({ id: schema.competitions.id })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.title, title));
+      expect(stored).toHaveLength(0);
+    });
+  });
+
+  it("a save that says not typed and sends no website empties only the typed address", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId } = await createStaffRepost(tx);
+      const before = await rowOf(tx, competitionId);
+
+      const saved = await patchAsStaff(competitionId, { organizerWebsiteTyped: false });
+
+      expect(saved.status).toBe(200);
+      const after = await rowOf(tx, competitionId);
+      expect(after.organizerWebsiteTypedUrl).toBeNull();
+      expect({ ...after, organizerWebsiteTypedUrl: ORGANIZER_SITE, updatedAt: null }).toEqual({
+        ...before,
+        updatedAt: null,
+      });
+    });
+  });
+});
+
+// ── The audit entries of the typed website ───────────────────────────────────────────────────
+
+describeDb("the audit entries of the typed website (real database)", () => {
+  const staffAuditOf = async (tx: Database, eventType: string, competitionId: string) => {
+    const [row] = await tx
+      .select({ metadata: schema.platformOpsAuditLogs.metadata })
+      .from(schema.platformOpsAuditLogs)
+      .where(
+        and(
+          eq(schema.platformOpsAuditLogs.eventType, eventType),
+          sql`${schema.platformOpsAuditLogs.metadata}->>'competitionId' = ${competitionId}`,
+        ),
+      );
+    if (!row) throw new Error("No staff audit row");
+    return row.metadata as { fields?: string[]; typedWebsiteEmptied?: boolean };
+  };
+
+  const posterAuditFieldsOf = async (tx: Database, competitionId: string): Promise<string[]> => {
+    const [row] = await tx
+      .select({ metadata: schema.institutionAuditLogs.metadata })
+      .from(schema.institutionAuditLogs)
+      .where(
+        and(
+          eq(schema.institutionAuditLogs.action, "repost.created"),
+          sql`${schema.institutionAuditLogs.metadata}->>'competitionId' = ${competitionId}`,
+        ),
+      );
+    if (!row) throw new Error("No poster audit row");
+    return (row.metadata as { fields: string[] }).fields;
+  };
+
+  it("a new staff repost lists the typed website only when one was stored", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId: typedId } = await createStaffRepost(tx);
+      const { competitionId: untypedId } = await createStaffRepost(
+        tx,
+        lombaFields({ title: `${BASE_TITLE} Lain`, organizerWebsiteTyped: false }),
+      );
+
+      const typed = await staffAuditOf(tx, "platform_ops_repost_created", typedId);
+      const untyped = await staffAuditOf(tx, "platform_ops_repost_created", untypedId);
+
+      expect(typed.fields).toContain("organizerWebsiteTyped");
+      expect(untyped.fields).toContain("organizerWebsiteUrl");
+      expect(untyped.fields).not.toContain("organizerWebsiteTyped");
+    });
+  });
+
+  it("a new repost by hand stores no typed website and does not list one", async () => {
+    await inRollback(async (tx) => {
+      const poster = await seedUser(tx, "pengunggah");
+      actAs(poster);
+      const competitionId = await createDraft(manualLane, lombaFields());
+
+      const fields = await posterAuditFieldsOf(tx, competitionId);
+
+      expect((await rowOf(tx, competitionId)).organizerWebsiteTypedUrl).toBeNull();
+      expect(fields).toContain("organizerWebsiteUrl");
+      expect(fields).not.toContain("organizerWebsiteTyped");
+    });
+  });
+
+  it.each([
+    { name: "a typed address", organizerWebsiteTyped: true, emptied: true },
+    { name: "no typed address", organizerWebsiteTyped: false, emptied: undefined },
+  ])(
+    "the restore of a claim takedown with $name records whether one was emptied",
+    async ({ organizerWebsiteTyped, emptied }) => {
+      await inRollback(async (tx) => {
+        const { competitionId, staff } = await createStaffRepost(
+          tx,
+          lombaFields({ organizerWebsiteTyped }),
+        );
+        const claimant = await seedClaimant(tx, "penyelenggara");
+        actAs(claimant.user);
+        const filed = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
+        // A claim on a repost with no typed website waits for staff, who approve it here.
+        if (filed.body.outcome === "pending") {
+          await approveUnderLock(tx, filed.body.claimId, staff.id);
+        }
+        expect((await rowOf(tx, competitionId)).takenDownAt).not.toBeNull();
+        actAs(staff, "platform_ops");
+
+        const restored = await staffRestoreRoute(jsonRequest("POST"), paramsOf(competitionId));
+
+        expect(restored.status).toBe(200);
+        const metadata = await staffAuditOf(tx, "platform_ops_repost_restored", competitionId);
+        expect(metadata.typedWebsiteEmptied).toBe(emptied);
+      });
+    },
+  );
 });
 
 // ── Claims against a claimed or removed repost ───────────────────────────────────────────────

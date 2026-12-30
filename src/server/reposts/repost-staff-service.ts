@@ -40,6 +40,7 @@ import { loadHouseWorkspaceId, loadRepost } from "@/server/reposts/repost-store"
 import { planStaffTakedown } from "@/server/reposts/repost-takedown-kind";
 import {
   createDraftWithFreeSlug,
+  fieldsListedForNewRepost,
   loadRepostContacts,
   publishRepostDraft,
   writeRepostInput,
@@ -148,7 +149,7 @@ export const createStaffRepostDraft = async (
         const draft =
           workerColumns === null ? saved : await writeWorkerMissingFields(tx, saved, now);
         await writeAuditRow({ tx, actor, repost: draft }, REPOST_AUDIT_EVENTS.created, {
-          metadata: { fields: Object.keys(input) },
+          metadata: { fields: fieldsListedForNewRepost(input, draft) },
         });
         return draft;
       }),

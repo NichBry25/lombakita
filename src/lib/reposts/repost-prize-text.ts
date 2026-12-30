@@ -47,21 +47,28 @@ const AREA_CODE_WITHOUT_0 = String.raw`[2-79]\d{1,2}`;
 const BARE_COUNTRY_CODE = String.raw`${NOT_AFTER_A_NUMBER_OR_CURRENCY}62(?= )`;
 const COUNTRY_CODE = String.raw`(?:\(\+?62\)|\+62|${BARE_COUNTRY_CODE})`;
 const INTERNATIONAL_LANDLINE_NUMBER = String.raw`${NOT_AFTER_A_NUMBER}${COUNTRY_CODE}[\s.\/${DASHES}]*(?:\(${AREA_CODE_WITHOUT_0}\)|${AREA_CODE_WITHOUT_0})[\s.\/${DASHES}]*\d{3,4}[\s.\/${DASHES}]*\d{2,4}(?!\d)`;
+// A plus and a country code other than 62, then 9 to 15 digits in all. No dot joins its groups, so
+// an amount is never read as one.
+const FOREIGN_NUMBER = String.raw`(?<!\d)\+(?!62)(?:\d[\s()${DASHES}]*){8,14}\d(?!\d)`;
 
-const CONTACT_SOURCE = [
-  WEB_ADDRESS,
-  EMAIL_ADDRESS,
-  DOMAIN_NAME,
-  DOTTED_NAME_WITH_PATH,
-  ACCOUNT_NAME,
-  MOBILE_NUMBER,
-  SLASHED_MOBILE_NUMBER,
-  UNSPACED_NUMBER_FROM_8,
-  GROUPED_NUMBER_FROM_8,
-  LANDLINE_NUMBER,
-  INTERNATIONAL_LANDLINE_NUMBER,
-  UNDERSCORED_ACCOUNT_NAME,
-].join("|");
+const contactSourceOf = (dottedNamePatterns: readonly string[]): string =>
+  [
+    WEB_ADDRESS,
+    EMAIL_ADDRESS,
+    DOMAIN_NAME,
+    ...dottedNamePatterns,
+    ACCOUNT_NAME,
+    MOBILE_NUMBER,
+    SLASHED_MOBILE_NUMBER,
+    UNSPACED_NUMBER_FROM_8,
+    GROUPED_NUMBER_FROM_8,
+    LANDLINE_NUMBER,
+    INTERNATIONAL_LANDLINE_NUMBER,
+    FOREIGN_NUMBER,
+    UNDERSCORED_ACCOUNT_NAME,
+  ].join("|");
+
+const CONTACT_SOURCE = contactSourceOf([DOTTED_NAME_WITH_PATH]);
 
 // A dot with a slash alone is no address, so that "Kat.SD/MI" stays a name. A host that nothing
 // follows is one only when it is the whole name, so that "Kat.AI" stays a name too.
@@ -74,9 +81,10 @@ const ADDRESS_IN_A_NAME_PATTERN = new RegExp(
 
 const CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "i");
 const EVERY_CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "gi");
-// Characters nobody sees, which would otherwise split a number or a link apart.
-const INVISIBLE_PATTERN = /[\u00AD\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
-// The longer list that a guidebook name loses. U+200D is judged apart, because it joins emoji.
+// A venue writes "Gd.FT/UGM" for a building and a faculty, so a dot with a slash is no address there.
+const PLACE_CONTACT_PATTERN = new RegExp(contactSourceOf([]), "i");
+// Characters nobody sees, which would otherwise split a number or a link apart or stand as a name.
+// U+200D is judged apart, because it joins emoji.
 const UNSEEN_NAME_PATTERN =
   /[\u00AD\u034F\u061C\u115F\u1160\u180E\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u2069\u2800\u3164\uFEFF\uFFA0]/g;
 const JOINER_OUTSIDE_EMOJI_PATTERN = new RegExp(
@@ -86,7 +94,9 @@ const JOINER_OUTSIDE_EMOJI_PATTERN = new RegExp(
 const EMPTY_BRACKETS_PATTERN = /\(\s*\)|\[\s*\]/g;
 const LOOSE_END_PATTERN = /[\s:;,-]+$/;
 
-const withoutInvisibleCharacters = (text: string): string => text.replace(INVISIBLE_PATTERN, "");
+// A joiner between two emoji stays.
+const visibleTextOf = (text: string): string =>
+  text.replace(UNSEEN_NAME_PATTERN, "").replace(JOINER_OUTSIDE_EMOJI_PATTERN, "");
 
 // The form the patterns read: full-width and other look-alike characters as their plain ones, and one
 // space for each run of spaces.
@@ -96,14 +106,15 @@ const judgedFormOf = (visibleText: string): string =>
 const tidiedText = (text: string): string =>
   text.replace(EMPTY_BRACKETS_PATTERN, " ").replace(/\s+/g, " ").trim();
 
-export const holdsLinkOrPhoneNumber = (text: string): boolean => {
-  const visibleText = withoutInvisibleCharacters(text);
-  return CONTACT_PATTERN.test(judgedFormOf(visibleText));
-};
+export const holdsLinkOrPhoneNumber = (text: string): boolean =>
+  CONTACT_PATTERN.test(judgedFormOf(visibleTextOf(text)));
 
-/** A guidebook name without the characters nobody sees, trimmed. A joiner between two emoji stays. */
-export const withoutUnseenNameCharacters = (name: string): string =>
-  name.replace(UNSEEN_NAME_PATTERN, "").replace(JOINER_OUTSIDE_EMOJI_PATTERN, "").trim();
+/** The same judgement for the venue of a competition, where a dotted name with a path passes. */
+export const holdsLinkOrPhoneNumberInPlace = (place: string): boolean =>
+  PLACE_CONTACT_PATTERN.test(judgedFormOf(visibleTextOf(place)));
+
+/** A name without the characters nobody sees, trimmed. A joiner between two emoji stays. */
+export const withoutUnseenNameCharacters = (name: string): string => visibleTextOf(name).trim();
 
 /**
  * True when a guidebook name holds a control character or a web address: one that starts with
@@ -120,7 +131,7 @@ export const isRefusedGuidebookName = (name: string): boolean => {
 const withEveryContactTakenOut = (judgedText: string): string => {
   const remainingText = tidiedText(judgedText.replace(EVERY_CONTACT_PATTERN, " "));
   if (!holdsLinkOrPhoneNumber(remainingText)) return remainingText;
-  return withEveryContactTakenOut(judgedFormOf(remainingText));
+  return withEveryContactTakenOut(judgedFormOf(visibleTextOf(remainingText)));
 };
 
 /**
@@ -128,7 +139,7 @@ const withEveryContactTakenOut = (judgedText: string): string => {
  * tidied. A text that holds none, also once tidied, keeps its own characters.
  */
 export const withoutLinksAndPhoneNumbers = (text: string): string => {
-  const visibleText = withoutInvisibleCharacters(text);
+  const visibleText = visibleTextOf(text);
   const tidiedOwnText = tidiedText(visibleText);
   const holdsNone = !holdsLinkOrPhoneNumber(visibleText) && !holdsLinkOrPhoneNumber(tidiedOwnText);
   // An end such as ",-" belongs to an amount unless a removal left it there.

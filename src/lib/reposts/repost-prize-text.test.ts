@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import {
   holdsLinkOrPhoneNumber,
+  holdsLinkOrPhoneNumberInPlace,
   isRefusedGuidebookName,
   withoutLinksAndPhoneNumbers,
   withoutUnseenNameCharacters,
@@ -171,6 +172,78 @@ describe("a prize text that holds none", () => {
     const text = "Hadiah\u2026 Rp\uFF15\u00BD juta";
 
     expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+});
+
+describe("characters nobody sees in a contact", () => {
+  const WORD_JOINER = "\u2060";
+  const ZERO_WIDTH_JOINER = "\u200D";
+  const HANGUL_FILLER = "\u3164";
+
+  it.each([
+    ["a number split by a zero width space", hiddenlySplitNumber],
+    ["a number split by a word joiner", ["0812", "34567890"].join(WORD_JOINER)],
+    ["a number split by a joiner outside an emoji", ["0812", "34567890"].join(ZERO_WIDTH_JOINER)],
+    ["a link split by a filler", `forms${HANGUL_FILLER}.gle/abc123`],
+  ])("do not hide %s", (_name, text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumberInPlace(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumber(withoutLinksAndPhoneNumbers(text))).toBe(false);
+  });
+
+  it("leaves an emoji joined into one whole", () => {
+    const family = ["\u{1F468}", "\u{1F469}", "\u{1F467}"].join(ZERO_WIDTH_JOINER);
+    const text = `Hadiah keluarga ${family}`;
+
+    expect(holdsLinkOrPhoneNumber(text)).toBe(false);
+    expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+    expect(withoutUnseenNameCharacters(text)).toBe(text);
+  });
+});
+
+describe("a number of another country", () => {
+  it.each([
+    "+65 8123 4567",
+    "+6591234567",
+    "+1 (555) 123-4567",
+    "+60-12-345-6789",
+    `+81${EN_DASH}90${EN_DASH}1234${EN_DASH}5678`,
+    "WA +855 12 345 678",
+  ])("is a phone number: %s", (text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumberInPlace(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumber(withoutLinksAndPhoneNumbers(text))).toBe(false);
+  });
+
+  it.each([
+    "Rp 5.000.000 + 2.500.000",
+    "Juara 1 + 1000000",
+    "+500 poin",
+    "+1.000.000.000",
+    "+65 812",
+  ])("is not read into an amount: %s", (text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(false);
+    expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+});
+
+describe("a contact in a place", () => {
+  it.each(["Gedung Lt.II/Ruang 3, Bandung", "Gd.FT/UGM", "Fak.Tek/UGM"])(
+    "is not read into a dotted short form with a slash: %s",
+    (place) => {
+      expect(holdsLinkOrPhoneNumberInPlace(place)).toBe(false);
+      expect(holdsLinkOrPhoneNumber(place)).toBe(true);
+    },
+  );
+
+  it.each([
+    "maps.app.goo.gl/abc",
+    "example.com/peta",
+    "0812-3456-7890",
+    "@panitia",
+    "Plaza @Senayan",
+  ])("is still refused: %s", (place) => {
+    expect(holdsLinkOrPhoneNumberInPlace(place)).toBe(true);
   });
 });
 

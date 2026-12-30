@@ -3,6 +3,9 @@
 -- in one transaction. So every constraint from here on is checked at its own statement.
 SET CONSTRAINTS ALL IMMEDIATE;
 --> statement-breakpoint
+-- A save locks competitions first, so the migration takes the same order and cannot end in a deadlock.
+LOCK TABLE "competitions", "competition_categories", "competition_category_fee_waves" IN ACCESS EXCLUSIVE MODE;
+--> statement-breakpoint
 ALTER TABLE "competition_categories" DROP CONSTRAINT "competition_categories_city_chk";--> statement-breakpoint
 ALTER TABLE "competition_categories" DROP CONSTRAINT "competition_categories_registration_instructions_chk";--> statement-breakpoint
 ALTER TABLE "competition_category_fee_waves" DROP CONSTRAINT "competition_category_fee_waves_position_chk";--> statement-breakpoint

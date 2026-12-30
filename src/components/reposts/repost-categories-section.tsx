@@ -48,6 +48,7 @@ import {
   MAX_REGISTRATION_INSTRUCTIONS_LENGTH,
   MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
   MAX_REPOST_CATEGORIES,
+  MAX_REPOST_FEE_WAVES,
 } from "@/lib/reposts/repost-limits";
 
 export const STALE_CATEGORY_CLOSE_MESSAGE = REPOST_FORM_WORDS.id.branches.closePassed;
@@ -376,6 +377,7 @@ function RepostCabangFields({
             labelId={feeLabelId}
             choices={words.feeStateOptions}
             checkNoteId={feeNote ? feeNoteId : undefined}
+            maxFeeWaves={MAX_REPOST_FEE_WAVES}
             paidDetails={
               <RepostChoiceField
                 errorKey={keyOf(position, "feeBasis")}

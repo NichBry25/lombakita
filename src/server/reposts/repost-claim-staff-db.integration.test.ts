@@ -2129,6 +2129,96 @@ describeDb("the documents of a claim (real database)", () => {
     });
   });
 
+  // The staff line of a move with a matching email on a repost whose typed website is the given one.
+  const staffLineFor = async (
+    tx: Database,
+    organizerWebsiteUrl: string,
+    organizationDomain: string,
+  ): Promise<string | null | undefined> => {
+    const competitionId = await createStaffRepost(tx, lombaFields({ organizerWebsiteUrl }));
+    const claimant = await seedClaimant(tx, "penyelenggara", organizationDomain);
+    actAs(claimant.user);
+    const filed = await fileClaim(
+      competitionId,
+      moveClaimBody("organization_email", claimant.workspaceId),
+    );
+    expect(filed.body.outcome).toBe("pending");
+    const staff = await seedStaff(tx);
+    const queue = await listClaimQueue(staff.id, tx);
+    return queue.find((item) => item.id === filed.body.claimId)?.staffCheck;
+  };
+
+  it("the staff line names a typed website on a shared host", async () => {
+    await inRollback(async (tx) => {
+      const line = await staffLineFor(tx, "https://goers.co", "goers.co");
+
+      expect(line).toBe(
+        "Situs penyelenggara ada di layanan yang dipakai banyak pihak. Email yang cocok belum membuktikan pemiliknya.",
+      );
+    });
+  });
+
+  it("a claim that waits for another reason about the website gets no line", async () => {
+    await inRollback(async (tx) => {
+      const line = await staffLineFor(tx, `${ORGANIZER_SITE}/lomba`, ORGANIZER_DOMAIN);
+
+      expect(line).toBeNull();
+    });
+  });
+
+  it("an overturn whose corrections hold stages is refused and nothing changes", async () => {
+    await inRollback(async (tx) => {
+      const dispute = await buildMovedThenDisputed(tx);
+      const before = await rowOf(tx, dispute.competitionId);
+      actAs(await seedStaff(tx), "platform_ops");
+
+      const refused = await decideClaim(dispute.secondClaimId, {
+        action: "overturn",
+        note: STAFF_NOTE,
+        corrections: { stages: [] },
+      });
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.message).toBe(
+        "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.",
+      );
+      expect(await rowOf(tx, dispute.competitionId)).toEqual(before);
+      expect((await claimRowOf(tx, dispute.secondClaimId)).status).toBe("disputed");
+    });
+  });
+
+  it.each([
+    { name: "a typed address", organizerWebsiteTyped: true, emptied: true },
+    { name: "no typed address", organizerWebsiteTyped: false, emptied: undefined },
+  ])(
+    "the audit of an overturn of a repost with $name records whether one was emptied",
+    async ({ organizerWebsiteTyped, emptied }) => {
+      await inRollback(async (tx) => {
+        const competitionId = await createStaffRepost(tx, lombaFields({ organizerWebsiteTyped }));
+        const first = await fileWaitingMove(tx, competitionId, "pertama", "organization_email");
+        const staff = await seedStaff(tx);
+        actAs(staff, "platform_ops");
+        // A claim that passed at once needs no approval.
+        if ((await claimRowOf(tx, first.claimId)).status === "pending") {
+          const approved = await decideClaim(first.claimId, { action: "approve", note: null });
+          expect(approved.status).toBe(200);
+        }
+        const second = await fileWaitingMove(tx, competitionId, "kedua");
+
+        actAs(staff, "platform_ops");
+        const overturned = await decideClaim(second.claimId, {
+          action: "overturn",
+          note: STAFF_NOTE,
+          corrections: {},
+        });
+
+        expect(overturned.status).toBe(200);
+        const [audit] = await auditRowsOf(tx, CLAIM_STAFF_AUDIT_EVENTS.overturned, competitionId);
+        expect((audit?.metadata as Body).typedWebsiteEmptied).toBe(emptied);
+      });
+    },
+  );
+
   it("the staff line names the reader's website", async () => {
     await inRollback(async (tx) => {
       const readerRepostId = await createReaderRepost(tx);
@@ -2243,6 +2333,7 @@ describeDb("the audit of a staff action on a claim (real database)", () => {
         "previousInstitutionId",
         "documentIndex",
         "cabangFields",
+        "typedWebsiteEmptied",
       ]);
       const staff = await seedStaff(tx);
 

@@ -68,6 +68,7 @@ describe("the fee periods of a branch in English", () => {
         errors={{}}
         onChange={onChange}
         locked={false}
+        maxFeeWaves={5}
       />,
     );
 

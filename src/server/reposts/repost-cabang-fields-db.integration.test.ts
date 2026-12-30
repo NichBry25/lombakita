@@ -613,6 +613,56 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
     });
   });
 
+  it("a place with dotted short forms and a slash is stored as typed", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const place = "Gedung Lt.II/Ruang 3, Bandung";
+
+      const competitionId = await createDraft(
+        lombaFields([newShapeCabang({ location: "offline", locationCity: place })]),
+      );
+
+      const [cabang] = await cabangRowsOf(tx, competitionId);
+      expect(cabang?.locationCity).toBe(place);
+    });
+  });
+
+  const pricedCabang = (feeWaves: Body[]): Body =>
+    newShapeCabang({ feeState: "stated", feeBasis: "per_person", feeWaves });
+
+  it("a price name of characters nobody sees is stored as no name", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const feeWaves = [{ name: "\u200B\u3164", amount: 50_000, endsOn: null }];
+
+      const competitionId = await createDraft(lombaFields([pricedCabang(feeWaves)]));
+
+      const [cabang] = await cabangRowsOf(tx, competitionId);
+      const [price] = await tx
+        .select({ name: schema.competitionCategoryFeeWaves.name })
+        .from(schema.competitionCategoryFeeWaves)
+        .where(eq(schema.competitionCategoryFeeWaves.categoryId, cabang?.id ?? ""));
+      expect(price).toEqual({ name: null });
+    });
+  });
+
+  it("price names that differ only in characters nobody sees are one price twice", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const feeWaves = [
+        { name: "Umum", amount: 25_000, endsOn: null },
+        { name: "Um\u200Bum", amount: 50_000, endsOn: null },
+      ];
+
+      const refused = await postDraft(lombaFields([pricedCabang(feeWaves)]));
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.message).toBe(
+        "Dua harga dengan nama dan batas tanggal yang sama tidak bisa disimpan.",
+      );
+    });
+  });
+
   it.each([
     ["registrationUrl", null],
     ["guidebookUrl", null],

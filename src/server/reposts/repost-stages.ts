@@ -2,7 +2,10 @@ import { asc, eq } from "drizzle-orm";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { REPOST_STAGE_FIELD_LABELS, stageFieldKey } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_STAGE_TITLE_LENGTH, MAX_REPOST_STAGES } from "@/lib/reposts/repost-limits";
-import { holdsLinkOrPhoneNumber } from "@/lib/reposts/repost-prize-text";
+import {
+  holdsLinkOrPhoneNumber,
+  withoutUnseenNameCharacters,
+} from "@/lib/reposts/repost-prize-text";
 import type { Database } from "@/server/db/client";
 import { competitionRounds } from "@/server/db/schema";
 import {
@@ -19,6 +22,7 @@ import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/r
 
 // The dated stages a post prints besides the dates of its cabang. A repost holds them as rounds of
 // the competition. Each date is YYYY-MM-DD, and a stage of a single day has no last day.
+// No server-only assert: parseRepostInput reaches this module, and a form test runs it under jsdom.
 
 export type RepostStageInput = { title: string; startDate: string; endDate: string | null };
 
@@ -33,8 +37,9 @@ const stageFieldRef = (position: number, field: keyof RepostStageInput): FieldRe
 
 export const readStageTitle = (stage: Body, position: number): string => {
   const ref = stageFieldRef(position, "title");
-  const title = readText(stage, "title", ref, MAX_REPOST_STAGE_TITLE_LENGTH);
-  if (title === null) {
+  const writtenTitle = readText(stage, "title", ref, MAX_REPOST_STAGE_TITLE_LENGTH);
+  const title = withoutUnseenNameCharacters(writtenTitle ?? "");
+  if (title === "") {
     throw invalidRepostValue(ref.key, SENTENCES.fixed.stage_title_missing, {
       reason: "stage_title_missing",
     });

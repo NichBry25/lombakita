@@ -88,6 +88,7 @@ import { loadRepostStages } from "@/server/reposts/repost-stages";
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STAGE_CONTACT_MESSAGE = "Nama jadwal tidak boleh memuat tautan atau nomor telepon.";
 const INVALID_CORRECTION_MESSAGE = "Koreksi tidak valid.";
+const OUTDATED_PAGE_MESSAGE = "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -440,8 +441,8 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
           [category!.id]: { locationCity: "Gedung Serbaguna", feeWaveNames: ["Mahasiswa", null] },
         },
         stages: [
-          { position: 0, remove: true },
-          { position: 1, title: "Pertemuan teknis" },
+          { position: 0, storedTitle: "Final", remove: true },
+          { position: 1, storedTitle: "Technical meeting", title: "Pertemuan teknis" },
         ],
       });
 
@@ -490,9 +491,13 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
           INVALID_CORRECTION_MESSAGE,
           "categories",
         ],
-        [{ stages: [{ position: 2, remove: true }] }, INVALID_CORRECTION_MESSAGE, "stages"],
         [
-          { stages: [{ position: 0, title: "Hubungi 0812-3456-7890" }] },
+          { stages: [{ position: 2, storedTitle: "Final", remove: true }] },
+          OUTDATED_PAGE_MESSAGE,
+          "stages",
+        ],
+        [
+          { stages: [{ position: 0, storedTitle: "Final", title: "Hubungi 0812-3456-7890" }] },
           STAGE_CONTACT_MESSAGE,
           "stages.0.title",
         ],
@@ -503,6 +508,171 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
         expect(refusalOf(refused)).toEqual({ status: 400, message, fields: [field] });
       }
       expect(await loadRepostStages(tx, competitionId)).toEqual(STAGES);
+    });
+  });
+
+  it("a stage correction that names another title than the stored one is refused", async () => {
+    await inRollback(async (tx) => {
+      const posterId = await seedPoster(tx);
+      const competitionId = await createPublished(manualLane, lombaFields());
+      const request = await requestContactRemoval(tx, competitionId);
+      const inFront = { title: "Babak penyisihan", startDate: futureDate(10), endDate: null };
+      actAs(posterId, "candidate");
+      const saved = await patch(manualLane, competitionId, { stages: [inFront, ...STAGES] });
+      expect(saved.status).toBe(200);
+      await seedStaff(tx);
+
+      const refused = await removeContact(request.requestId, {
+        stages: [{ position: 0, storedTitle: "Final", remove: true }],
+      });
+
+      expect(refusalOf(refused)).toEqual({
+        status: 400,
+        message: OUTDATED_PAGE_MESSAGE,
+        fields: ["stages"],
+      });
+      expect(await loadRepostStages(tx, competitionId)).toEqual([inFront, ...STAGES]);
+    });
+  });
+
+  it("a stage named twice, a place before the list and the shape without a title are refused", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const competitionId = await createPublished(staffLane, lombaFields());
+      const request = await requestContactRemoval(tx, competitionId);
+      const final = { position: 0, storedTitle: "Final" };
+      const corrections: [Body[], string][] = [
+        [
+          [
+            { ...final, remove: true },
+            { ...final, title: "Final daring" },
+          ],
+          OUTDATED_PAGE_MESSAGE,
+        ],
+        [[{ position: -1, storedTitle: "Final", remove: true }], OUTDATED_PAGE_MESSAGE],
+        [[{ position: 0, remove: true }], INVALID_CORRECTION_MESSAGE],
+        [[{ position: 0, title: "Final daring" }], INVALID_CORRECTION_MESSAGE],
+      ];
+
+      for (const [stages, message] of corrections) {
+        const refused = await removeContact(request.requestId, { stages });
+        expect(refusalOf(refused)).toEqual({ status: 400, message, fields: ["stages"] });
+      }
+      expect(await loadRepostStages(tx, competitionId)).toEqual(STAGES);
+    });
+  });
+
+  it("a stage title is stored without the characters nobody sees, and one made of them is refused", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const competitionId = await createDraft(staffLane, lombaFields());
+
+      const refused = await patch(staffLane, competitionId, {
+        stages: [{ ...STAGES[0], title: "\u200B\u3164" }],
+      });
+      expect(refusalOf(refused)).toEqual({
+        status: 400,
+        message: "Isi nama jadwal.",
+        fields: ["stages.0.title"],
+      });
+      const saved = await patch(staffLane, competitionId, {
+        stages: [{ ...STAGES[0], title: "Fi\u200Bnal \u3164" }],
+      });
+
+      expect(saved.status).toBe(200);
+      expect(await loadRepostStages(tx, competitionId)).toEqual([STAGES[0]]);
+    });
+  });
+
+  // A named price that ends on a day, a named one without a last day, and the price without a name.
+  const namedPrices = (): Body[] => [
+    { name: "Pelajar", amount: 25_000, endsOn: futureDate(10) },
+    { name: "Umum", amount: 40_000, endsOn: null },
+    { name: null, amount: 50_000, endsOn: null },
+  ];
+
+  const createPublishedWithPrices = async (tx: Database, feeWaves: Body[]) => {
+    await seedStaff(tx);
+    const fields = lombaFields({ categories: [{ ...cabangFields(), feeWaves }] });
+    const competitionId = await createPublished(staffLane, fields);
+    const request = await requestContactRemoval(tx, competitionId);
+    const [category] = await tx
+      .select({ id: schema.competitionCategories.id })
+      .from(schema.competitionCategories)
+      .where(eq(schema.competitionCategories.competitionId, competitionId));
+    if (!category) throw new Error("No cabang row");
+    const renamePrices = (feeWaveNames: unknown[]) =>
+      removeContact(request.requestId, { categories: { [category.id]: { feeWaveNames } } });
+    return { competitionId, renamePrices };
+  };
+
+  const priceNamesOf = async (tx: Database, competitionId: string) => {
+    const [cabang] = await loadRepostCategories(tx, competitionId);
+    return cabang!.feeWaves.map((wave) => wave.name);
+  };
+
+  it("emptying the name of a price that cannot stand without one is refused on that name", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, renamePrices } = await createPublishedWithPrices(tx, namedPrices());
+      const corrections: [unknown[], number][] = [
+        [["Pelajar", "", null], 1],
+        [["", "", null], 1],
+        [["Pelajar", "\u200B\u3164", null], 1],
+      ];
+
+      for (const [names, wave] of corrections) {
+        const refused = await renamePrices(names);
+        expect(refusalOf(refused), JSON.stringify(names)).toEqual({
+          status: 400,
+          message: "Harga ini perlu nama. Ketik nama lain.",
+          fields: [`categories.0.feeWaves.${wave}.name`],
+        });
+      }
+      expect(await priceNamesOf(tx, competitionId)).toEqual(["Pelajar", "Umum", null]);
+    });
+  });
+
+  it("a price with a last day after the price without a name keeps its name", async () => {
+    await inRollback(async (tx) => {
+      const [dated, , unnamed] = namedPrices();
+      const { competitionId, renamePrices } = await createPublishedWithPrices(tx, [
+        unnamed!,
+        dated!,
+      ]);
+
+      const refused = await renamePrices([null, ""]);
+
+      expect(refusalOf(refused)).toEqual({
+        status: 400,
+        message: "Harga ini perlu nama. Ketik nama lain.",
+        fields: ["categories.0.feeWaves.1.name"],
+      });
+      expect(await priceNamesOf(tx, competitionId)).toEqual([null, "Pelajar"]);
+    });
+  });
+
+  it("a name that can be emptied is emptied", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, renamePrices } = await createPublishedWithPrices(tx, namedPrices());
+
+      const decided = await renamePrices(["", "Umum", null]);
+
+      expect(decided.status).toBe(200);
+      expect(await priceNamesOf(tx, competitionId)).toEqual([null, "Umum", null]);
+    });
+  });
+
+  it("a refusal for another fault is not moved to an emptied name", async () => {
+    await inRollback(async (tx) => {
+      const { renamePrices } = await createPublishedWithPrices(tx, namedPrices());
+
+      const refused = await renamePrices(["x".repeat(81), "", null]);
+
+      expect(refusalOf(refused)).toEqual({
+        status: 400,
+        message: "Nama harga terlalu panjang. Maksimal 80 karakter.",
+        fields: ["categories.0.feeWaves.0.name"],
+      });
     });
   });
 });

@@ -28,7 +28,11 @@ import {
   MAX_REPOST_PRIZE_ROWS,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
-import { holdsLinkOrPhoneNumber } from "@/lib/reposts/repost-prize-text";
+import {
+  holdsLinkOrPhoneNumber,
+  holdsLinkOrPhoneNumberInPlace,
+  withoutUnseenNameCharacters,
+} from "@/lib/reposts/repost-prize-text";
 import { BOTH_MODE_MIN_SIZE } from "@/server/competitions/competition-core";
 import {
   CompetitionTopicsInputError,
@@ -244,7 +248,25 @@ const readTeamSizes = (
   return { minTeamSize, maxTeamSize };
 };
 
-const readFeeWave = (raw: unknown, position: number, wave: number): SentFeeWave => {
+/** True when a sent price name is no name: absent, or made of spaces and characters nobody sees. */
+export const isBlankFeeWaveName = (raw: unknown): boolean => {
+  if (raw === null || raw === undefined) return true;
+  return typeof raw === "string" && withoutUnseenNameCharacters(raw) === "";
+};
+
+// The hosted reader refuses any name, also one nobody sees, so names are cleaned after that check.
+const withVisibleName = (wave: SentFeeWave): SentFeeWave => {
+  if (wave.name === null) return wave;
+  const visibleName = withoutUnseenNameCharacters(wave.name);
+  return { ...wave, name: visibleName === "" ? null : visibleName };
+};
+
+const readFeeWave = (
+  raw: unknown,
+  position: number,
+  wave: number,
+  rules: CabangRules,
+): SentFeeWave => {
   const amountRef: FieldRef = {
     key: feeWaveFieldKey(position, wave, "amount"),
     label: REPOST_FEE_WAVE_FIELD_LABELS.amount,
@@ -255,7 +277,10 @@ const readFeeWave = (raw: unknown, position: number, wave: number): SentFeeWave 
   };
   const nameRef: FieldRef = {
     key: feeWaveFieldKey(position, wave, "name"),
-    label: REPOST_CATEGORY_FIELD_LABELS.feeWaves,
+    // A hosted cabang has no price name field, so its refusal names the price list.
+    label: rules.takesFeeWaveNames
+      ? REPOST_FEE_WAVE_FIELD_LABELS.name
+      : REPOST_CATEGORY_FIELD_LABELS.feeWaves,
   };
   if (!isBody(raw)) {
     throw invalidRepostValue(
@@ -376,8 +401,9 @@ const readFeeWaves = (
       limit: rules.maxFeeWaves,
     });
   }
-  const waves = raw.map((wave, index) => readFeeWave(wave, position, index));
-  if (!rules.takesFeeWaveNames) assertNoFeeWaveName(waves, position);
+  const sentWaves = raw.map((wave, index) => readFeeWave(wave, position, index, rules));
+  if (!rules.takesFeeWaveNames) assertNoFeeWaveName(sentWaves, position);
+  const waves = sentWaves.map(withVisibleName);
   assertUnnamedFeeWavesInOrder(waves, position, closeDate);
   assertNamedFeeWavesEndByClose(waves, position, closeDate);
   assertNoRepeatedNamedFeeWave(waves, position);
@@ -566,7 +592,7 @@ const readSentInstructions = (
 };
 
 const assertNoContactInPlace = (place: string, ref: FieldRef): void => {
-  if (!holdsLinkOrPhoneNumber(place)) return;
+  if (!holdsLinkOrPhoneNumberInPlace(place)) return;
   throw invalidRepostValue(ref.key, SENTENCES.fixed.place_holds_contact, {
     reason: "place_holds_contact",
   });

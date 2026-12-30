@@ -110,7 +110,8 @@ const readTitle = (body: Body): string => {
 
 const readWebsiteTyped = (body: Body): boolean => {
   const raw = body.organizerWebsiteTyped;
-  if (typeof raw === "boolean") return raw;
+  const saysTypedWithoutWebsite = raw === true && !("organizerWebsiteUrl" in body);
+  if (typeof raw === "boolean" && !saysTypedWithoutWebsite) return raw;
   const sentence = SENTENCES.notValid(SENTENCES.fieldNames.websiteUrl);
   throw invalidRepostValue("organizerWebsiteTyped", sentence);
 };

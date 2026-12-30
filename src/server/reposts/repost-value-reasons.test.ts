@@ -479,6 +479,27 @@ const CASES: Case[] = [
     message: "Dua harga dengan nama dan batas tanggal yang sama tidak bisa disimpan.",
   },
   {
+    reason: "fee_wave_needs_name",
+    provoke: () => {
+      const cabang = { id: "cabang-1", title: "Cabang", feeState: "stated" };
+      const price = { categoryId: cabang.id, amount: 1, endsOn: null };
+      // The category ids, the cabang rows, their topics and their prices.
+      const database = databaseAnswering(
+        [cabang],
+        [cabang],
+        [],
+        [
+          { ...price, name: "Pelajar" },
+          { ...price, name: null },
+        ],
+      );
+      const corrections = { [cabang.id]: { feeWaveNames: ["", null] } };
+      return storeCabangCorrections(database as never, storedRepost(), corrections, []);
+    },
+    field: "categories.0.feeWaves.0.name",
+    message: "Harga ini perlu nama. Ketik nama lain.",
+  },
+  {
     reason: "place_holds_contact",
     provoke: branch({ locationCity: "Hubungi 0812 3456 7890" }),
     field: "categories.0.locationCity",

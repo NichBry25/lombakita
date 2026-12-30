@@ -62,6 +62,7 @@ import { hasOpenWholeListingRequest } from "@/server/reposts/repost-takedown-kin
 import {
   changedLombaFields,
   createDraftWithFreeSlug,
+  fieldsListedForNewRepost,
   findFreeDraftAddressIn,
   isSlugCollision,
   loadRepostContacts,
@@ -207,7 +208,7 @@ export const createManualRepostDraft = async (
         await writeManualAuditRow(
           { tx, poster, repost: saved },
           MANUAL_REPOST_AUDIT_ACTIONS.created,
-          { fields: Object.keys(savedInput) },
+          { fields: fieldsListedForNewRepost(savedInput, saved) },
         );
         return saved;
       }),

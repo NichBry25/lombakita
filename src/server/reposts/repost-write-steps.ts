@@ -450,6 +450,15 @@ export const changedLombaFields = (repost: RepostRow, patch: RepostPatch): strin
     .filter(([field, value]) => !isSameValue(repost[field as keyof RepostRow], value))
     .map(([field]) => LISTED_FIELD_NAMES[field] ?? field);
 
+/**
+ * The fields the audit entry of a new repost lists: the keys of the request, with the typed website
+ * flag only when a typed address was stored.
+ */
+export const fieldsListedForNewRepost = (input: RepostInput, saved: RepostRow): string[] =>
+  Object.keys(input).filter(
+    (field) => field !== "organizerWebsiteTyped" || saved.organizerWebsiteTypedUrl !== null,
+  );
+
 // A cabang with no topic is stored as one whose post states none. The request reader reads the flag
 // as false, because the reading proposal reads its cabang through the same reader.
 const withTopicsNotStatedFromTopics = (input: RepostInput): RepostInput => {

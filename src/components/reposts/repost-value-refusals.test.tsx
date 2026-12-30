@@ -235,6 +235,19 @@ const ROWS: Row[] = [
     english: "Two prices cannot share one name and one last day.",
   },
   {
+    reason: "fee_wave_needs_name",
+    field: "categories.0.feeWaves.1.name",
+    indonesian: "Harga ini perlu nama. Ketik nama lain.",
+    english: "This price needs a name. Type another one.",
+  },
+  {
+    reason: "too_long",
+    field: "categories.0.feeWaves.1.name",
+    limit: 80,
+    indonesian: "Nama harga terlalu panjang. Maksimal 80 karakter.",
+    english: "Price name is too long. Max. 80 characters.",
+  },
+  {
     reason: "place_holds_contact",
     field: "categories.0.locationCity",
     indonesian: "Tempat tidak boleh memuat tautan atau nomor telepon.",
