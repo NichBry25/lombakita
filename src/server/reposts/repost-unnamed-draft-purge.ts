@@ -14,17 +14,22 @@ import {
 // Far past any form left open while a reading runs, so no open form loses its draft.
 export const UNNAMED_DRAFT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
+export type UnnamedDraftPurgeOutcome = {
+  draftsDeleted: number;
+  filesNotDeleted: number;
+};
+
 /**
  * Deletes the repost drafts that never got a Judul and were last changed more than a day before
  * `now`, as a poster's own delete does, their guidebook files, texts on how to register and person
- * links included, and returns how many it deleted. Such a draft is made only while a new form reads
- * a poster before its Judul (DEC-0351); its form deletes it on leaving, and this reaches the ones
- * whose tab was closed.
+ * links included, and returns how many drafts it deleted and how many of their guidebook files it
+ * could not delete from storage. Such a draft is made only while a new form reads a poster before its
+ * Judul (DEC-0351); its form deletes it on leaving, and this reaches the ones whose tab was closed.
  */
 export const purgeAbandonedUnnamedRepostDrafts = async (
   db: Database,
   now: Date,
-): Promise<number> => {
+): Promise<UnnamedDraftPurgeOutcome> => {
   const cutoff = new Date(now.getTime() - UNNAMED_DRAFT_MAX_AGE_MS);
   const outcome = await db.transaction(async (tx) => {
     const deleted = await tx
@@ -48,6 +53,6 @@ export const purgeAbandonedUnnamedRepostDrafts = async (
     await removeRegistrationContacts(tx, ids);
     return { draftsDeleted: ids.length, removedFiles };
   });
-  await deleteGuidebookObjectsAfterCommit(outcome.removedFiles);
-  return outcome.draftsDeleted;
+  const filesNotDeleted = await deleteGuidebookObjectsAfterCommit(outcome.removedFiles);
+  return { draftsDeleted: outcome.draftsDeleted, filesNotDeleted };
 };

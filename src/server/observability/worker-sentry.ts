@@ -75,6 +75,53 @@ export const reportWorkerSelfCheckFailure = (report: {
   });
 };
 
+export type RetentionPurgeStepName =
+  | "host_trust_removals"
+  | "organization_email_challenges"
+  | "takedown_requester_emails"
+  | "registrant_reminders"
+  | "unnamed_repost_drafts"
+  | "connected_apps"
+  | "instagram_worker_stale_check"
+  | "storage_check"
+  | "reading_documents"
+  | "poster_images"
+  | "guidebook_files"
+  | "claim_documents"
+  | "payment_proofs"
+  | "registration_documents";
+
+type RetentionPurgeStepFailure = { step: RetentionPurgeStepName } & (
+  | { failure: string }
+  | { failedCount: number }
+);
+
+/**
+ * Reports a failed step of the retention purge. The job goes on past such a step, so no job failure
+ * carries it to Sentry. `failure` must already be free of any connection address or secret.
+ */
+export const reportRetentionPurgeStepFailure = (report: RetentionPurgeStepFailure): void => {
+  const { step, ...detail } = report;
+
+  if (!serverEnv.sentryDsn) {
+    // Outside local and test a missing DSN would hide the failure, so the log carries it.
+    if (serverEnv.appEnv !== "local" && serverEnv.appEnv !== "test") {
+      logger.error("retention.purge.step_failure_not_reported", { step, ...detail });
+    }
+    return;
+  }
+
+  Sentry.withScope((scope) => {
+    // The breadcrumbs of the process's outgoing requests name the hosts and keys the purge works on.
+    scope.addEventProcessor((event) => ({ ...event, breadcrumbs: undefined }));
+    Sentry.captureMessage(`retention_purge_${step}`, {
+      level: "error",
+      tags: { retentionPurgeStep: step },
+      extra: detail,
+    });
+  });
+};
+
 /**
  * Reports a search update that its job skipped. The job ends as a success, so no job failure carries
  * it to Sentry.

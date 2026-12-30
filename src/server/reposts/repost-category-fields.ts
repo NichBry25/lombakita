@@ -26,6 +26,7 @@ import {
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
 import { holdsLinkOrPhoneNumber } from "@/lib/reposts/repost-prize-text";
+import { BOTH_MODE_MIN_SIZE } from "@/server/competitions/competition-core";
 import {
   CompetitionTopicsInputError,
   parseCompetitionTopicsInput,
@@ -518,12 +519,20 @@ const readAudienceNotStated = (source: Body, ref: FieldRef): boolean => {
   return raw;
 };
 
+const isOpenToPersonOrTeam = (raw: unknown): raw is Body => isBody(raw) && raw.mode === "both";
+
+// One person may enter such a cabang, so its smallest size is fixed and a sent one is not read.
+const withoutSentSmallestSize = (raw: unknown): unknown =>
+  isOpenToPersonOrTeam(raw) ? { ...raw, minTeamSize: null } : raw;
+
 /**
  * One repost cabang of a request: the shared fields, the audience flag, then its own values. The
- * topics flag reads as false, because the save sets it from the topics.
+ * topics flag reads as false, because the save sets it from the topics. A cabang open to one person
+ * or a team has the smallest team size 1.
  */
 export const readRepostCategory = (raw: unknown, position: number): RepostCabangInput => {
-  const category = readCategory(raw, position, MAX_REPOST_CABANG_DESCRIPTION_LENGTH);
+  const shared = withoutSentSmallestSize(raw);
+  const category = readCategory(shared, position, MAX_REPOST_CABANG_DESCRIPTION_LENGTH);
   const source = raw as Body;
   const audienceRef = fieldRef(position, "audience");
   const audienceNotStated = readAudienceNotStated(source, audienceRef);
@@ -534,6 +543,7 @@ export const readRepostCategory = (raw: unknown, position: number): RepostCabang
   }
   return {
     ...category,
+    minTeamSize: category.mode === "both" ? BOTH_MODE_MIN_SIZE : category.minTeamSize,
     description: withoutOuterWhitespace(category.description),
     audienceNotStated,
     topicsNotStated: false,

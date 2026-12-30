@@ -24,6 +24,7 @@ const renderSectionWithTwoCabang = () =>
         errors={{}}
         checkNotes={{}}
         today="2026-12-24"
+        lombaTitle=""
         isPublished={false}
         onStructureChange={() => {}}
         onCategoryChange={() => {}}

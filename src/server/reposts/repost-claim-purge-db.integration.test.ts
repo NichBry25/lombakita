@@ -239,6 +239,7 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of unused claim document
       expect(state.objects.has(unused)).toBe(false);
       expect(claimPurgeOutcome()).toEqual({
         filesDeleted: 1,
+        filesNotDeleted: 0,
         filesUnknown: 1,
         filesKeptFromBeforeStart: 1,
       });
@@ -294,6 +295,19 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of unused claim document
       await processRetentionPurgeJob(job);
 
       expect(storedKeys()).toEqual([second]);
+    });
+  });
+
+  it("counts a file it could not delete and goes on", async () => {
+    await inRollback(async (tx) => {
+      const claim = await seedClaim(tx);
+      const stuck = storeOldDocument(claim);
+      storeOldDocument(claim);
+      state.failingKeys.add(stuck);
+
+      await processRetentionPurgeJob(job);
+
+      expect(claimPurgeOutcome()).toMatchObject({ filesNotDeleted: 1, filesDeleted: 1 });
     });
   });
 

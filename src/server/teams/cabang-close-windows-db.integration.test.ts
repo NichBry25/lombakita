@@ -36,6 +36,7 @@ import {
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { membershipIdOf } from "@/server/testing/team-seed";
 import type { Database } from "@/server/db/client";
 
 const DATABASE_URL = TEST_DATABASE_URL;
@@ -967,14 +968,14 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       const refused = await offerCaptainRole(
         kimiaA.captain.id,
         kimiaA.teamId,
-        { userId: kimiaA.members[0]!.id },
+        { membershipId: await membershipIdOf(tx, kimiaA.teamId, kimiaA.members[0]!.id) },
         tx,
         T13,
       );
       const accepted = await offerCaptainRole(
         fisikaA.captain.id,
         fisikaA.teamId,
-        { userId: fisikaA.members[0]!.id },
+        { membershipId: await membershipIdOf(tx, fisikaA.teamId, fisikaA.members[0]!.id) },
         tx,
         T13,
       );
@@ -988,14 +989,14 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       const kimiaCOffer = await offerCaptainRole(
         kimiaC.captain.id,
         kimiaC.teamId,
-        { userId: kimiaC.members[0]!.id },
+        { membershipId: await membershipIdOf(tx, kimiaC.teamId, kimiaC.members[0]!.id) },
         tx,
         T5,
       );
       const fisikaCOffer = await offerCaptainRole(
         fisikaC.captain.id,
         fisikaC.teamId,
-        { userId: fisikaC.members[0]!.id },
+        { membershipId: await membershipIdOf(tx, fisikaC.teamId, fisikaC.members[0]!.id) },
         tx,
         T5,
       );
@@ -1035,14 +1036,14 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
       const kimiaOffer = await offerCaptainRole(
         kimia.captain.id,
         kimia.teamId,
-        { userId: kimiaMember.id },
+        { membershipId: await membershipIdOf(tx, kimia.teamId, kimiaMember.id) },
         tx,
         T5,
       );
       const fisikaOffer = await offerCaptainRole(
         fisika.captain.id,
         fisika.teamId,
-        { userId: fisikaMember.id },
+        { membershipId: await membershipIdOf(tx, fisika.teamId, fisikaMember.id) },
         tx,
         T5,
       );
@@ -1111,6 +1112,7 @@ describe.skipIf(skipWithoutDatabase)("the windows of a registration read its cab
         getParticipantRemovalPanelData(
           {
             institutionId: fixture.host.institutionId,
+            actorUserId: fixture.host.ownerId,
             competitionId: fixture.competitionId,
             registrationId,
             now: T11,

@@ -1,10 +1,17 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
-import { buildWorkerReviewNotes } from "@/server/instagram-worker/instagram-review-notes";
+import {
+  buildWorkerReviewNotes,
+  captionNotInDraftNote,
+  contradictionNotesOf,
+  leftOutNotesAt,
+  qrAddressNote,
+} from "@/server/instagram-worker/instagram-review-notes";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
+import type { LeftOutKind } from "@/server/reposts/repost-reading-left-out";
 
 const cabang = (overrides: Partial<RepostCabangInput> = {}): RepostCabangInput => ({
   title: "Cabang Uji",
@@ -109,5 +116,83 @@ describe("buildWorkerReviewNotes", () => {
     expect(buildWorkerReviewNotes(namedByHandle, [], 0, []).notes).toEqual([]);
     expect(buildWorkerReviewNotes(namedByName, [], 0, []).notes).toEqual([]);
     expect(buildWorkerReviewNotes(clean, [], 0, []).notes).toEqual([]);
+  });
+});
+
+describe("leftOutNotesAt", () => {
+  it.each<[LeftOutKind, string]>([
+    ["refused_field", "Tidak masuk ke draf: isi"],
+    ["refused_lomba_field", "Tidak masuk ke draf: isi"],
+    ["no_real_date", "Tidak masuk ke draf: isi"],
+    ["refused_cabang", "Cabang tidak masuk ke draf: isi"],
+    ["cabang_over_limit", "Cabang melebihi batas dan tidak masuk ke draf: isi"],
+    ["merged_cabang", "Dua cabang yang sama digabung: isi"],
+    ["text_rest", "Teks terlalu panjang, sisanya: isi"],
+    ["prize_rest", "Teks terlalu panjang, sisanya: isi"],
+    ["prize_changed", "Teks hadiah diubah karena mirip tautan, akun, atau nomor. Aslinya: isi"],
+    ["prize_left_out", "Hadiah tidak masuk ke draf: isi"],
+    ["contact_left_out", "Kontak tidak masuk ke draf: isi"],
+    ["guidebook_left_out", "Buku panduan tidak masuk ke draf: isi"],
+  ])("writes the note of %s", (kind, note) => {
+    const entries = [{ kind, text: "isi", cabangPosition: null }];
+
+    expect(leftOutNotesAt(entries, null)).toEqual([note]);
+    expect(leftOutNotesAt(entries, 0)).toEqual([]);
+  });
+});
+
+describe("contradictionNotesOf", () => {
+  it("says that Individu has a fee per team", () => {
+    const perTeam = cabang({ mode: "individual", feeState: "stated", feeBasis: "per_team" });
+
+    expect(contradictionNotesOf(perTeam)).toEqual([
+      "Jenis Individu dengan biaya per tim. Periksa postingannya.",
+    ]);
+  });
+
+  it("says that registration opens after it closes", () => {
+    const opensLate = cabang({ registrationStartDate: "2026-12-21" });
+
+    expect(contradictionNotesOf(opensLate)).toEqual([
+      "Pendaftaran dibuka sesudah ditutup. Periksa tahunnya.",
+    ]);
+    expect(contradictionNotesOf(cabang({ registrationStartDate: "2026-12-20" }))).toEqual([]);
+  });
+});
+
+describe("invisible formatting characters", () => {
+  it("are taken out of the notes", () => {
+    const link = "https://lomba.example/\u202Egnp.exe";
+
+    const built = buildWorkerReviewNotes({ categories: [cabang()] }, [], 0, [], [link]);
+
+    expect(built.notes).toEqual(["https://lomba.example/gnp.exe"]);
+    expect(captionNotInDraftNote([link])).toBe(
+      "Ada di caption, tidak ada di draf: https://lomba.example/gnp.exe",
+    );
+  });
+});
+
+describe("qrAddressNote", () => {
+  it("prints the host the browser opens", () => {
+    const disguised = "https://instagram.com\u2044p\u2044x.evil.com/a";
+
+    const note = qrAddressNote(disguised);
+
+    expect(note).toBe(`Kode QR di gambar: https://${new URL(disguised).host}/a`);
+  });
+
+  it("prints an address with a plain host as the code says it", () => {
+    const address = "https://LombaEsai.com/Daftar?a=1";
+
+    expect(qrAddressNote(address)).toBe(`Kode QR di gambar: ${address}`);
+  });
+});
+
+describe("captionNotInDraftNote", () => {
+  it("lists the parts of the caption", () => {
+    expect(captionNotInDraftNote(["bit.ly/abc", "25K"])).toBe(
+      "Ada di caption, tidak ada di draf: bit.ly/abc, 25K",
+    );
   });
 });

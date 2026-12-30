@@ -609,8 +609,9 @@ const markTopiclessCabangAsNotStated = async (
 };
 
 /**
- * Turns a complete draft live. The link check takes the lock of every key the draft holds, so two
- * drafts that reach the same link through different columns publish one at a time.
+ * Turns a complete draft live and empties its review notes. The link check takes the lock of every
+ * key the draft holds, so two drafts that reach the same link through different columns publish one
+ * at a time.
  */
 export const publishRepostDraft = async (
   tx: TransactionClient,
@@ -624,7 +625,7 @@ export const publishRepostDraft = async (
 
   const [published] = await tx
     .update(competitions)
-    .set({ status: "published", publishedAt: now, updatedAt: now })
+    .set({ status: "published", publishedAt: now, updatedAt: now, workerReviewNotes: null })
     .where(and(eq(competitions.id, repost.id), eq(competitions.status, "draft")))
     .returning();
   if (!published)

@@ -10,7 +10,7 @@
 // step as the end of the track, which narrows nothing.
 
 import { randomUUID } from "node:crypto";
-import { TransactionRollbackError, and, asc, eq } from "drizzle-orm";
+import { TransactionRollbackError, and, asc, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -130,6 +130,8 @@ import {
   getPublicRepostTeaser,
   isTakenDownRepostAt,
 } from "@/server/reposts/repost-public-read";
+import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
+import { createStaffRepostDraft } from "@/server/reposts/repost-staff-service";
 
 import CompetitionDetailPage from "@/app/competitions/[institutionSlug]/[slug]/page";
 
@@ -353,6 +355,94 @@ const listedIds = async (tx: Database, filters: PublicListingFilters): Promise<s
 };
 
 const describeDb = describe.skipIf(skipWithoutDatabase);
+
+const PAID_TITLE = "Cabang Berbayar";
+
+const freeAndPaidCabang = (): Body[] => [
+  cabangA(),
+  cabangB(PAID_TITLE, { feeWaves: [{ amount: 100000, endsOn: null }] }),
+];
+
+// Planted directly: the columns the minimum participants check writes when it cancels a cabang.
+const plantCancelledCabang = async (
+  tx: Database,
+  competitionId: string,
+  title: string,
+): Promise<void> => {
+  await tx
+    .update(schema.competitionCategories)
+    .set({
+      minimumParticipantEntries: 1,
+      cancelledAt: sql`${schema.competitionCategories.registrationEndAt}`,
+      cancellationReason: "insufficient_participants",
+    })
+    .where(
+      and(
+        eq(schema.competitionCategories.competitionId, competitionId),
+        eq(schema.competitionCategories.title, title),
+      ),
+    );
+};
+
+const listedPriceFactsOf = async (tx: Database, competitionId: string) => {
+  const house = await houseWorkspaceOf(tx);
+  const result = await listPublicCompetitions(
+    { institutionSlug: house.slug, limit: 50, status: "all" },
+    tx,
+  );
+  const item = result.data.find((listed) => listed.id === competitionId);
+  return {
+    lowest: item?.repostLowestPriceToday,
+    everyCabangStates: item?.repostEveryCabangStatesPrice,
+    allEqual: item?.repostStatedPricesAllEqual,
+  };
+};
+
+describeDb("the price of a repost with a cancelled cabang", () => {
+  it("takes its price from the open cabang alone", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({ categories: freeAndPaidCabang() });
+      await plantCancelledCabang(tx, competitionId, "Cabang Olimpiade");
+
+      expect(await listedPriceFactsOf(tx, competitionId)).toEqual({
+        lowest: 100000,
+        everyCabangStates: true,
+        allEqual: true,
+      });
+    });
+  });
+
+  it("takes the prices of all cabang when every cabang is cancelled", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({ categories: freeAndPaidCabang() });
+      await plantCancelledCabang(tx, competitionId, "Cabang Olimpiade");
+      await plantCancelledCabang(tx, competitionId, PAID_TITLE);
+
+      expect(await listedPriceFactsOf(tx, competitionId)).toEqual({
+        lowest: 0,
+        everyCabangStates: true,
+        allEqual: false,
+      });
+      expect(await listedIds(tx, { feeMax: String(FEE_LOWEST) })).toContain(competitionId);
+      expect(await listedIds(tx, { feeMin: "100000", feeMax: "100000" })).toContain(competitionId);
+    });
+  });
+
+  it("leaves a cancelled cabang out of the fee filters and in the other filters", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba({ categories: freeAndPaidCabang() });
+      await plantCancelledCabang(tx, competitionId, "Cabang Olimpiade");
+
+      expect(await listedIds(tx, { feeMax: String(FEE_LOWEST) })).not.toContain(competitionId);
+      expect(await listedIds(tx, { feeMin: "100000", feeMax: "100000" })).toContain(competitionId);
+      expect(await listedIds(tx, { topics: ["olympiad"] })).toContain(competitionId);
+      expect(await listedIds(tx, { audience: "sma_smk" })).toContain(competitionId);
+    });
+  });
+});
 
 describeDb("the public list of a repost with several cabang lomba", () => {
   it("repost matches a topic filter through one cabang", async () => {
@@ -807,6 +897,63 @@ describeDb("what the public reads return for a published repost", () => {
       expect(html).toContain(`"id":"${railId}"`);
       const hiddenValues = [...Object.values(hidden), "81299990000", "Rp 50.000", railDescription];
       for (const value of hiddenValues) expect(html).not.toContain(value);
+    });
+  });
+
+  const signedOutPageOf = async (tx: Database, competitionId: string): Promise<string> => {
+    const house = await houseWorkspaceOf(tx);
+    const { slug } = await rowOf(tx, competitionId);
+    const page = await CompetitionDetailPage({
+      params: Promise.resolve({ institutionSlug: house.slug, slug }),
+    });
+    return renderToStaticMarkup(page);
+  };
+
+  it("a repost the reader made shows no info source, signed in or not", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const draft = await createStaffRepostDraft(
+        INSTAGRAM_WORKER_USER_ID,
+        { title: "Lomba Uji Pembaca" },
+        tx,
+        new Date(),
+        {
+          repostOrigin: "instagram_worker",
+          possibleDuplicateOfId: null,
+          workerReviewNotes: { checks: [], notes: [] },
+          organizerInstagramHandle: null,
+        },
+      );
+      const saved = await patchRepost(draft.id, lombaFields({ title: "Lomba Uji Pembaca" }));
+      expect(saved.status).toBe(200);
+      const published = await publishRepost(draft.id);
+      expect(published.status).toBe(200);
+
+      const signedInRead = await getPublicRepostDetail(draft.id, tx);
+      const signedOutRead = await getPublicRepostTeaser(draft.id, tx);
+      const signedOutPage = await signedOutPageOf(tx, draft.id);
+
+      expect(signedInRead?.showsInfoSource).toBe(false);
+      expect(signedOutRead?.showsInfoSource).toBe(false);
+      expect(signedInRead).not.toHaveProperty("repostOrigin");
+      expect(signedOutRead).not.toHaveProperty("repostOrigin");
+      expect(signedOutPage).toContain("<dt>Situs penyelenggara</dt>");
+      expect(signedOutPage).not.toContain("<dt>Sumber info</dt>");
+    });
+  });
+
+  it("a repost staff typed keeps its info source, signed in or not", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba();
+
+      const signedInRead = await getPublicRepostDetail(competitionId, tx);
+      const signedOutRead = await getPublicRepostTeaser(competitionId, tx);
+      const signedOutPage = await signedOutPageOf(tx, competitionId);
+
+      expect(signedInRead?.showsInfoSource).toBe(true);
+      expect(signedOutRead?.showsInfoSource).toBe(true);
+      expect(signedOutPage).toContain("<dt>Sumber info</dt>");
     });
   });
 

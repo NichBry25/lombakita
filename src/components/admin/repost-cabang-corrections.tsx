@@ -3,10 +3,8 @@
 // The fields of the staff dialogs that correct a repost: its guidebook list and what each cabang holds.
 
 import { useEffect, useId, useRef } from "react";
-import {
-  StaffTextLanguageNote,
-  useStaffTextLanguageNoteId,
-} from "@/components/admin/staff-text-language-note";
+import { StaffTextLanguageNote } from "@/components/admin/staff-text-language-note";
+import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { joinIds } from "@/components/reposts/repost-field-controls";
 import {
@@ -79,6 +77,13 @@ export const NO_GUIDEBOOK_EDITS: GuidebookEdits = { removedPositions: [], names:
 type EditedCabang = Record<string, CabangCorrectionBody>;
 
 const URL_MAX_LENGTH = 2048;
+
+// The two field groups stand in one pop-up and name one language note, which the cabang fields draw,
+// so its id is fixed. It is undefined where no note is drawn.
+const LANGUAGE_NOTE_ID = "repost-corrections-language-note";
+
+const useCorrectionsLanguageNoteId = (): string | undefined =>
+  useLanguage() === "en" ? LANGUAGE_NOTE_ID : undefined;
 
 // The key of the sentence shown under a refused prize text.
 type PrizeTextError = "prizeNameMissing" | "prizeTextMissing" | "prizeWithContact";
@@ -306,6 +311,7 @@ function GuidebookCorrectionRow({
   onToggle,
 }: GuidebookCorrectionRowProps) {
   const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
+  const languageNoteId = useCorrectionsLanguageNoteId();
   const nameId = useId();
   const nameErrorId = `${nameId}-error`;
   const showsNameError = showsErrors && !isRemoved && holdsNewRefusedName(guidebook, editedName);
@@ -322,7 +328,7 @@ function GuidebookCorrectionRow({
           maxLength={MAX_REPOST_GUIDEBOOK_NAME_LENGTH}
           disabled={isRemoved}
           aria-invalid={showsNameError ? true : undefined}
-          aria-describedby={showsNameError ? nameErrorId : undefined}
+          aria-describedby={joinIds(languageNoteId, showsNameError ? nameErrorId : undefined)}
           onChange={(event) => onNameChange(event.target.value)}
         />
       </FormField>
@@ -507,7 +513,7 @@ export function CabangCorrectionFields({
   showsErrors,
   idPrefix,
 }: CabangCorrectionFieldsProps) {
-  const languageNoteId = useStaffTextLanguageNoteId();
+  const languageNoteId = useCorrectionsLanguageNoteId();
   return (
     <>
       <StaffTextLanguageNote id={languageNoteId} />

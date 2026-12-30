@@ -971,12 +971,12 @@ const cancelInvitationIfStillOpen = async (db: DbOrTx, invitationId: string): Pr
 
 // The captain cancels a pending or pending_claim invitation, on a forming team, or on a registered
 // team until registration closes.
-const cancelMatchingTeamInvitation = async (
+export const cancelTeamInvitation = async (
   userId: string,
   teamId: string,
-  isTheInvitation: SQL,
-  db: Database,
-  now: Date,
+  invitationId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
 ): Promise<void> => {
   const team = await loadTeamById(teamId, db);
   if (!team) throw new TeamError("team_not_found", "Team not found");
@@ -991,7 +991,7 @@ const cancelMatchingTeamInvitation = async (
   const [invitation] = await db
     .select({ id: teamInvitations.id, status: teamInvitations.status })
     .from(teamInvitations)
-    .where(and(isTheInvitation, eq(teamInvitations.teamId, teamId)))
+    .where(and(eq(teamInvitations.id, invitationId), eq(teamInvitations.teamId, teamId)))
     .limit(1);
 
   if (!invitation) {
@@ -1011,25 +1011,6 @@ const cancelMatchingTeamInvitation = async (
     await cancelInvitationIfStillOpen(tx, invitation.id);
   });
 };
-
-export const cancelTeamInvitation = (
-  userId: string,
-  teamId: string,
-  invitationId: string,
-  db: Database = getDb(),
-  now: Date = new Date(),
-): Promise<void> =>
-  cancelMatchingTeamInvitation(userId, teamId, eq(teamInvitations.id, invitationId), db, now);
-
-// The token hash is the value stored in the database.
-export const cancelTeamInvitationByToken = (
-  userId: string,
-  teamId: string,
-  tokenHash: string,
-  db: Database = getDb(),
-  now: Date = new Date(),
-): Promise<void> =>
-  cancelMatchingTeamInvitation(userId, teamId, eq(teamInvitations.tokenHash, tokenHash), db, now);
 
 type InvitationForAccept = {
   id: string;

@@ -18,6 +18,7 @@ const CLAIMS_ROOT = R2_PREFIX_REPOST_CLAIMS.slice(0, R2_PREFIX_REPOST_CLAIMS.ind
 
 export type ClaimDocumentPurgeOutcome = {
   filesDeleted: number;
+  filesNotDeleted: number;
   filesUnknown: number;
   filesKeptFromBeforeStart: number;
 };
@@ -53,8 +54,8 @@ const isNamedByAClaimRow = async (db: Database, fileKey: string): Promise<boolea
  * Deletes every claim document older than 7 days that no claim row names. A file of a claim this
  * database does not know may belong to another environment, so it is counted and left, and so is an
  * unused file from before the start date. A file the storage gives no time for is left. Each file is
- * checked right before its own delete. A failed delete is logged with the key and skipped, and the
- * next run tries it again.
+ * checked right before its own delete. A failed delete is logged with the key, counted and skipped,
+ * and the next run tries it again.
  */
 export const purgeUnusedClaimDocuments = async (
   db: Database,
@@ -63,6 +64,7 @@ export const purgeUnusedClaimDocuments = async (
   const cutoff = now.getTime() - UNATTACHED_CLAIM_DOCUMENT_PURGE_AGE_MS;
   const objects = await listObjects(CLAIMS_ROOT);
   let filesDeleted = 0;
+  let filesNotDeleted = 0;
   let filesUnknown = 0;
   let filesKeptFromBeforeStart = 0;
 
@@ -83,11 +85,12 @@ export const purgeUnusedClaimDocuments = async (
       await deleteObject(key);
       filesDeleted += 1;
     } catch (error) {
+      filesNotDeleted += 1;
       logger.error("repost.claim.purge-delete-failed", {
         fileKey: key,
         error: error instanceof Error ? error.message : String(error),
       });
     }
   }
-  return { filesDeleted, filesUnknown, filesKeptFromBeforeStart };
+  return { filesDeleted, filesNotDeleted, filesUnknown, filesKeptFromBeforeStart };
 };

@@ -1,4 +1,4 @@
-// The points of the Linimasa of a repost, five at most, each over the dates of every cabang. A plain
+// The points of the Linimasa of a repost, five at most, each for a date every cabang shares. A plain
 // module, so the page of either visitor builds its points from the dates it is allowed to hold.
 
 import type { CompetitionPhase } from "@/lib/competitions/competition-phase";
@@ -32,7 +32,8 @@ type TimelineState = { now: Date; phase: CompetitionPhase };
 
 type StatedDate = { at: Date; hasTime: boolean };
 
-type Point = { key: string; label: string; dates: StatedDate[] };
+// datesPerCabang holds, for each cabang in turn, what that cabang states for the point.
+type Point = { key: string; label: string; datesPerCabang: StatedDate[][] };
 
 const statedDateOf = (
   at: Date | null | undefined,
@@ -56,26 +57,26 @@ const pointsOf = (cabang: readonly TimelineCabang[], language: AppLanguage): Poi
     {
       key: "registration-start",
       label: nodes.registrationStart,
-      dates: cabang.flatMap((entry) => statedDayOf(entry.registrationStartAt)),
+      datesPerCabang: cabang.map((entry) => statedDayOf(entry.registrationStartAt)),
     },
     {
       key: "registration-close",
       label: words.registrationCloses,
-      dates: cabang.flatMap((entry) =>
+      datesPerCabang: cabang.map((entry) =>
         statedDateOf(entry.registrationEndAt, entry.registrationEndHasTime),
       ),
     },
     {
       key: "submission",
       label: words.submissionDeadline,
-      dates: cabang.flatMap((entry) =>
+      datesPerCabang: cabang.map((entry) =>
         statedDateOf(entry.submissionDeadlineAt, entry.submissionDeadlineHasTime),
       ),
     },
     {
       key: "event",
       label: words.eventDates,
-      dates: cabang.flatMap((entry) => [
+      datesPerCabang: cabang.map((entry) => [
         ...statedDayOf(entry.eventStartAt),
         ...statedDayOf(eventLastDayOf(entry)),
       ]),
@@ -83,15 +84,30 @@ const pointsOf = (cabang: readonly TimelineCabang[], language: AppLanguage): Poi
     {
       key: "results",
       label: words.resultsAnnouncement,
-      dates: cabang.flatMap((entry) => statedDayOf(entry.resultAnnouncementAt)),
+      datesPerCabang: cabang.map((entry) => statedDayOf(entry.resultAnnouncementAt)),
     },
   ];
 };
 
-// No node for a point that no cabang states. The range is named only across two WIB days, and a
+const wibDaysOf = (dates: StatedDate[]): string =>
+  dates.map((date) => formatWibDateStamp(date.at)).join(" ");
+
+// Every cabang's dates when all of them state the same WIB days, else none.
+const sharedDatesOf = (datesPerCabang: StatedDate[][]): StatedDate[] => {
+  const [firstCabangDates = []] = datesPerCabang;
+  const firstCabangDays = wibDaysOf(firstCabangDates);
+  const isShared = datesPerCabang.every((dates) => wibDaysOf(dates) === firstCabangDays);
+  return isShared ? datesPerCabang.flat() : [];
+};
+
+// No node for a point with no shared date. The range is named only across two WIB days, and a
 // clock time only when every stated date is the same instant and has one. Within one day the point
 // stands at its latest date, so it has not passed while a cabang is still ahead.
-const nodesOfPoint = ({ key, label, dates }: Point, state: TimelineState): LinimasaNode[] => {
+const nodesOfPoint = (
+  { key, label, datesPerCabang }: Point,
+  state: TimelineState,
+): LinimasaNode[] => {
+  const dates = sharedDatesOf(datesPerCabang);
   if (dates.length === 0) return [];
   const instants = dates.map((date) => date.at.getTime());
   const earliest = new Date(Math.min(...instants));

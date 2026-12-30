@@ -6,17 +6,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-const { initMock, captureExceptionMock, captureMessageMock } = vi.hoisted(() => ({
-  initMock: vi.fn(),
-  captureExceptionMock: vi.fn(),
-  captureMessageMock: vi.fn(),
-}));
+const { initMock, captureExceptionMock, captureMessageMock, addEventProcessorMock } = vi.hoisted(
+  () => ({
+    addEventProcessorMock: vi.fn(),
+    initMock: vi.fn(),
+    captureExceptionMock: vi.fn(),
+    captureMessageMock: vi.fn(),
+  }),
+);
 vi.mock("@sentry/node", () => ({
   init: (options: Record<string, unknown>) => initMock({ ...options }),
   captureException: captureExceptionMock,
   captureMessage: captureMessageMock,
-  withScope: (run: (scope: { addEventProcessor: () => void }) => void) =>
-    run({ addEventProcessor: () => undefined }),
+  withScope: (run: (scope: { addEventProcessor: typeof addEventProcessorMock }) => void) =>
+    run({ addEventProcessor: addEventProcessorMock }),
 }));
 
 const { serverEnvMock } = vi.hoisted(() => ({
@@ -25,11 +28,13 @@ const { serverEnvMock } = vi.hoisted(() => ({
 vi.mock("@/config/env.server", () => ({ serverEnv: serverEnvMock }));
 
 import { logger } from "@/lib/logger";
+import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
 import {
   captureInstagramWorkerProblem,
   captureSkippedSearchSync,
   captureWorkerJobFailure,
   initializeWorkerSentry,
+  reportRetentionPurgeStepFailure,
   reportWorkerSelfCheckFailure,
 } from "@/server/observability/worker-sentry";
 
@@ -149,6 +154,51 @@ describe("worker Sentry", () => {
       tags: { workerSelfCheck: "r2" },
       extra: { failure: "NotFound" },
     });
+  });
+
+  it("reports a failed clean-up step without an address or a key", () => {
+    serverEnvMock.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+    const error = new Error(
+      "connect ECONNREFUSED storage.internal.invalid:443 payment-proofs/comp_1/pay_1/file_1",
+    );
+
+    reportRetentionPurgeStepFailure({
+      step: "payment_proofs",
+      failure: describeFailureWithoutAddress(error),
+    });
+
+    expect(captureMessageMock).toHaveBeenCalledExactlyOnceWith("retention_purge_payment_proofs", {
+      level: "error",
+      tags: { retentionPurgeStep: "payment_proofs" },
+      extra: { failure: "Error" },
+    });
+    const sent = JSON.stringify(captureMessageMock.mock.calls);
+    expect(sent).not.toContain("storage.internal.invalid");
+    expect(sent).not.toContain("payment-proofs/");
+
+    const dropBreadcrumbs = addEventProcessorMock.mock.calls[0]![0] as (event: {
+      breadcrumbs?: unknown[];
+    }) => { breadcrumbs?: unknown[] };
+    expect(dropBreadcrumbs({ breadcrumbs: [{ data: {} }] }).breadcrumbs).toBeUndefined();
+
+    vi.clearAllMocks();
+    serverEnvMock.sentryDsn = undefined;
+    serverEnvMock.appEnv = "production";
+    reportRetentionPurgeStepFailure({ step: "claim_documents", failedCount: 2 });
+
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith(
+      "retention.purge.step_failure_not_reported",
+      { step: "claim_documents", failedCount: 2 },
+    );
+
+    vi.clearAllMocks();
+    for (const quietEnv of ["local", "test"]) {
+      serverEnvMock.appEnv = quietEnv;
+      reportRetentionPurgeStepFailure({ step: "claim_documents", failedCount: 2 });
+    }
+
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(captureMessageMock).not.toHaveBeenCalled();
   });
 
   it("reports a skipped search update as a warning with its action and competition id", () => {

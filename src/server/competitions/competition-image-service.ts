@@ -39,6 +39,7 @@ import {
 import {
   assertEditorMayEditRepost,
   assertRepostIsUnclaimedStaffRepost,
+  assertRepostWorkspaceNotSuspended,
   loadRepost,
 } from "@/server/reposts/repost-store";
 import { KEY_TAIL_PATTERN, UPLOAD_URL_EXPIRY_SECONDS } from "@/server/reposts/repost-upload-key";
@@ -205,6 +206,7 @@ const assertMayUploadTo = async (
   // Before the edit check, so another channel reads as not found whatever the account's edit right.
   await assertActorFamilyMayReadRepost(actor, repost, db);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
+  if (actor.kind === "poster") await assertRepostWorkspaceNotSuspended(db, repost);
   if (actor.kind === "poster") await assertImagesNotLockedByContactRemoval(db, competitionId);
   assertRepostNotTakenDown(repost);
 };

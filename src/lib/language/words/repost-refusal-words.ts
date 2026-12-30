@@ -130,7 +130,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     waitHours: (hours) => `${hours} jam`,
     waitMessage: (opening, wait) => `${opening} Coba lagi dalam ${wait}.`,
     requiredField: "Wajib diisi.",
-    branchSourceNeeded: "Isi tautan pendaftaran atau cara mendaftar.",
+    branchSourceNeeded: "Isi tautan pendaftaran atau cara/ketentuan mendaftar.",
     organizerNeeded: "Isi nama atau akun penyelenggara.",
     incompleteSentence: (serverSentence) => serverSentence,
     otherFields: (count) => `${count} isian lain`,
@@ -179,7 +179,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       repost_claim_not_open: "This claim has already been decided.",
       repost_claim_document_limit: "Max. 3 documents per claim.",
       repost_cabang_link_required:
-        "A branch needs a registration link or a text on how to register.",
+        "A branch needs a registration link or registration steps and terms.",
     },
     draftOnly: {
       delete: "Only a draft can be deleted.",
@@ -206,7 +206,7 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
     waitHours: (hours) => (hours === 1 ? "1 hour" : `${hours} hours`),
     waitMessage: (opening, wait) => `${opening} Try again in ${wait}.`,
     requiredField: "Required.",
-    branchSourceNeeded: "Fill in a registration link or how to register.",
+    branchSourceNeeded: "Fill in a registration link or registration steps and terms.",
     organizerNeeded: "Fill in the organizer name or account.",
     incompleteSentence: () => "Fill in the required fields.",
     otherFields: (count) => (count === 1 ? "1 other field" : `${count} other fields`),

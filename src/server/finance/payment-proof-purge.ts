@@ -24,6 +24,7 @@ const PROOFS_ROOT = R2_PREFIX_PAYMENT_PROOFS.slice(0, R2_PREFIX_PAYMENT_PROOFS.i
 
 export type UnsentPaymentProofPurgeOutcome = {
   filesDeleted: number;
+  filesNotDeleted: number;
   filesUnknown: number;
   filesKeptFromBeforeStart: number;
 };
@@ -78,7 +79,8 @@ const isNamedByAProofRow = async (db: Database, fileKey: string): Promise<boolea
  * environment, so it is counted and left, and so is a file from before the start date. A file the
  * storage gives no time for is left. The rows are read right before each delete, and only for a
  * file old enough to delete. Each key is logged before its delete and again once the delete has
- * finished. A failed delete is logged with the key and skipped, and the next run tries it again.
+ * finished. A failed delete is logged with the key, counted and skipped, and the next run tries it
+ * again.
  */
 export const purgeUnsentPaymentProofs = async (
   db: Database,
@@ -87,6 +89,7 @@ export const purgeUnsentPaymentProofs = async (
   const cutoff = now.getTime() - UNSENT_PAYMENT_PROOF_PURGE_AGE_MS;
   const objects = await listObjects(PROOFS_ROOT);
   let filesDeleted = 0;
+  let filesNotDeleted = 0;
   let filesUnknown = 0;
   let filesKeptFromBeforeStart = 0;
 
@@ -114,11 +117,12 @@ export const purgeUnsentPaymentProofs = async (
       filesDeleted += 1;
       logger.info("payment.proof.purge-deleted", { fileKey: key });
     } catch (error) {
+      filesNotDeleted += 1;
       logger.error("payment.proof.purge-delete-failed", {
         fileKey: key,
         error: error instanceof Error ? error.message : String(error),
       });
     }
   }
-  return { filesDeleted, filesUnknown, filesKeptFromBeforeStart };
+  return { filesDeleted, filesNotDeleted, filesUnknown, filesKeptFromBeforeStart };
 };

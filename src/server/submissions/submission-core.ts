@@ -7,6 +7,7 @@ import {
   SUBMISSION_DESCRIPTION_MAX_LENGTH,
   SUBMISSIONS_MAX_FILE_SIZE_BYTES,
 } from "@/server/submissions/submission-constants";
+import type { SubmissionRecord } from "@/server/db/schema";
 
 // Competition submission intake error codes.
 // Each maps to a specific failure in the upload-url / record / read chain.
@@ -33,6 +34,7 @@ import {
 // `submission_description_too_long`: the description is longer than 2,000 characters after trimming. Body-level 400.
 // `submission_not_found`: a description edit or a file view reached a registration that has no submission yet. 404.
 // `submission_download_unavailable`: file storage is not configured, so no file view can be minted. 503.
+// `submission_changed_since_seen`: a description edit, or an upload that changes the description, does not name the state of the current submission. 409.
 export type SubmissionErrorCode =
   | "submission_window_closed"
   | "submission_registration_cancelled"
@@ -46,6 +48,7 @@ export type SubmissionErrorCode =
   | "submission_description_too_long"
   | "submission_not_found"
   | "submission_download_unavailable"
+  | "submission_changed_since_seen"
   | "competition_frozen";
 
 // Default HTTP status per code. `SubmissionError` accepts a per-throw status override.
@@ -62,6 +65,7 @@ const STATUS_BY_CODE: Record<SubmissionErrorCode, number> = {
   submission_description_too_long: 400,
   submission_not_found: 404,
   submission_download_unavailable: 503,
+  submission_changed_since_seen: 409,
   competition_frozen: 409,
 };
 
@@ -93,6 +97,28 @@ export const toSubmissionErrorResponse = (error: SubmissionError): NextResponse 
   );
 };
 
+export const submissionChangedSinceSeenError = (): SubmissionError =>
+  new SubmissionError(
+    "submission_changed_since_seen",
+    "The submission has changed since it was read",
+  );
+
+// What a candidate is told about a submission. The row can be a teammate's, so the answer names no
+// storage key and no account.
+export type CandidateSubmission = {
+  fileName: string;
+  version: number;
+  submittedAt: string;
+  description: string | null;
+};
+
+export const toCandidateSubmission = (record: SubmissionRecord): CandidateSubmission => ({
+  fileName: record.fileName,
+  version: record.version,
+  submittedAt: record.submittedAt.toISOString(),
+  description: record.description,
+});
+
 // Validated, normalized file metadata accepted by the record/replace path.
 //
 // There is no declared content type here on purpose: the type that gets stored is derived from
@@ -103,7 +129,13 @@ export type ValidatedFileMetadata = {
   fileKey: string;
   fileName: string;
   fileSizeBytes: number | null;
-  description?: string | null;
+  // Present only when the person changed the description. Without it the upload leaves the text
+  // of the entry as it is.
+  textChange?: {
+    description: string | null;
+    // The description the page showed.
+    shownDescription: string | null;
+  };
 };
 
 // The submission window runs from the competition's event start to the submission deadline of the
@@ -149,7 +181,8 @@ export const parseSubmissionDescription = (value: unknown): string | null | Subm
     return null;
   }
 
-  if (typeof value !== "string") {
+  // Postgres text cannot hold a NUL.
+  if (typeof value !== "string" || value.includes("\u0000")) {
     return new SubmissionError(
       "submission_invalid_payload",
       "description must be a string or null",
@@ -172,8 +205,25 @@ export const parseSubmissionDescription = (value: unknown): string | null | Subm
   return trimmed;
 };
 
-// The body of a description edit names the description it sets, and null clears it.
-export const parseSubmissionDescriptionEdit = (input: unknown): string | null | SubmissionError => {
+export type SubmissionDescriptionEdit = {
+  description: string | null;
+  // The version, the date and the description of the submission the page showed.
+  seenVersion: number;
+  seenSubmittedAt: Date;
+  seenDescription: string | null;
+};
+
+// The largest number the version column holds.
+const MAX_VERSION = 2147483647;
+
+// The form toISOString() gives. The database cannot read a year outside this range.
+const SEEN_SUBMITTED_AT_FORM = /^2\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
+// The body of a description edit names the description it sets, where null clears it, and the
+// version, the date and the description of the submission the page showed.
+export const parseSubmissionDescriptionEdit = (
+  input: unknown,
+): SubmissionDescriptionEdit | SubmissionError => {
   if (!isRecord(input) || !("description" in input)) {
     return new SubmissionError(
       "submission_invalid_payload",
@@ -181,7 +231,43 @@ export const parseSubmissionDescriptionEdit = (input: unknown): string | null | 
     );
   }
 
-  return parseSubmissionDescription(input.description);
+  const description = parseSubmissionDescription(input.description);
+  if (description instanceof SubmissionError) {
+    return description;
+  }
+
+  const { version, submittedAt } = input;
+  if (typeof version !== "number" || !Number.isInteger(version)) {
+    return submissionChangedSinceSeenError();
+  }
+  if (version < 1 || version > MAX_VERSION || typeof submittedAt !== "string") {
+    return submissionChangedSinceSeenError();
+  }
+
+  if (!SEEN_SUBMITTED_AT_FORM.test(submittedAt)) {
+    return submissionChangedSinceSeenError();
+  }
+
+  const seenSubmittedAt = new Date(submittedAt);
+  if (Number.isNaN(seenSubmittedAt.getTime())) {
+    return submissionChangedSinceSeenError();
+  }
+  // A day that the month does not have is read as a day of the next month.
+  if (seenSubmittedAt.toISOString() !== submittedAt) {
+    return submissionChangedSinceSeenError();
+  }
+
+  const { shownDescription } = input;
+  if (shownDescription !== null && typeof shownDescription !== "string") {
+    return submissionChangedSinceSeenError();
+  }
+
+  return {
+    description,
+    seenVersion: version,
+    seenSubmittedAt,
+    seenDescription: shownDescription,
+  };
 };
 
 // Parse and normalize the client-supplied file metadata. Returns a SubmissionError (not throws)
@@ -199,13 +285,14 @@ export const parseSubmissionFileMetadata = (
     );
   }
 
-  const { fileKey, fileName, fileSizeBytes, description } = input;
+  const { fileKey, fileName, fileSizeBytes } = input;
 
   if (typeof fileKey !== "string" || fileKey.trim().length === 0) {
     return new SubmissionError("submission_invalid_file_key", "fileKey is required");
   }
 
-  if (typeof fileName !== "string" || fileName.trim().length === 0) {
+  // Postgres text cannot hold a NUL.
+  if (typeof fileName !== "string" || fileName.trim().length === 0 || fileName.includes("\u0000")) {
     return new SubmissionError("submission_invalid_payload", "fileName is required");
   }
 
@@ -233,15 +320,24 @@ export const parseSubmissionFileMetadata = (
     normalizedSize = fileSizeBytes;
   }
 
-  const normalizedDescription = parseSubmissionDescription(description);
-  if (normalizedDescription instanceof SubmissionError) {
-    return normalizedDescription;
-  }
-
-  return {
+  const metadata = {
     fileKey: fileKey.trim(),
     fileName: fileName.trim(),
     fileSizeBytes: normalizedSize,
-    description: normalizedDescription,
   };
+  if (!("description" in input)) {
+    return metadata;
+  }
+
+  const description = parseSubmissionDescription(input.description);
+  if (description instanceof SubmissionError) {
+    return description;
+  }
+
+  const { shownDescription } = input;
+  if (shownDescription !== null && typeof shownDescription !== "string") {
+    return submissionChangedSinceSeenError();
+  }
+
+  return { ...metadata, textChange: { description, shownDescription } };
 };

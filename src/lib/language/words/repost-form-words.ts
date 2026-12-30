@@ -75,9 +75,12 @@ type RepostFormWords = {
     contactsHint: (limit: number) => string;
     contactLimit: (limit: number) => string;
     contactLabels: ContactRowLabels;
+    ownCheckMark: string;
+    ownCheckSentence: string;
   };
   branches: {
     hint: (limit: number) => string;
+    onlyName: string;
     onlyScheduleRow: string;
     closePassed: string;
     onlyClosePassed: string;
@@ -202,10 +205,14 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         phone: (position) => `Telepon kontak ${position}`,
         role: (position) => `Peran kontak ${position}`,
       },
+      ownCheckMark: "Cek sendiri",
+      ownCheckSentence:
+        "Pembaca tidak bisa memastikan isian bertanda Cek sendiri. Bandingkan dengan postingannya.",
     },
     branches: {
       hint: (limit) =>
         `Satu cabang untuk setiap lomba yang disebut di post, sebanyak-banyaknya ${limit}.`,
+      onlyName: "Nama lomba",
       onlyScheduleRow: "Jadwal",
       closePassed:
         "Tanggal penutupan cabang ini sudah lewat. Periksa apakah post ini masih berlaku.",
@@ -221,7 +228,7 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         confirm: "Hapus cabang",
       },
       linkOrInstructionsHint:
-        "Sebelum tayang, setiap cabang perlu tautan pendaftaran atau cara mendaftar.",
+        "Sebelum tayang, setiap cabang perlu tautan pendaftaran atau cara/ketentuan mendaftar.",
       instructionsHint:
         'Tulis syarat sebelum mendaftar dan cara lain untuk mendaftar. Contoh: follow akun penyelenggara, lalu beri komentar "Ikut" di postingan ini.',
       placeRow: "Tempat",
@@ -237,8 +244,8 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       nameLabel: "Nama",
       namePlaceholder: "Buku panduan",
       linkLabel: "Tautan",
-      addLink: "Tambah tautan",
-      uploadFile: "Unggah berkas",
+      addLink: "Tautan",
+      uploadFile: "Berkas",
       rules: "PDF atau DOCX, maksimal 10 MB.",
       viewName: "Lihat berkas buku panduan",
       deleteName: "Hapus berkas buku panduan",
@@ -338,12 +345,16 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         phone: (position) => `Contact phone ${position}`,
         role: (position) => `Contact role ${position}`,
       },
+      ownCheckMark: "Check yourself",
+      ownCheckSentence:
+        "The reader cannot be sure of the fields marked Check yourself. Compare them with the post.",
     },
     branches: {
       hint: (limit) =>
         limit === 1
           ? "One branch for the competition that the post names."
           : `One branch for each competition that the post names, up to ${limit}.`,
+      onlyName: "Competition name",
       onlyScheduleRow: "Schedule",
       closePassed:
         "The closing date of this branch has passed. Check whether this post still applies.",
@@ -359,7 +370,7 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
         confirm: "Delete branch",
       },
       linkOrInstructionsHint:
-        "Before it goes live, each branch needs a registration link or how to register.",
+        "Before it goes live, each branch needs a registration link or registration steps and terms.",
       instructionsHint:
         'Write the conditions before registering and any other way to register. Example: follow the organizer\'s account, then comment "Ikut" on this post.',
       placeRow: "Place",
@@ -375,8 +386,8 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       nameLabel: "Name",
       namePlaceholder: "Guidebook",
       linkLabel: "Link",
-      addLink: "Add link",
-      uploadFile: "Upload file",
+      addLink: "Link",
+      uploadFile: "File",
       rules: "PDF or DOCX. Max. 10 MB.",
       viewName: "View guidebook file",
       deleteName: "Delete guidebook file",

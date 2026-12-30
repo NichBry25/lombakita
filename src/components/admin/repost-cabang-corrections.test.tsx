@@ -109,14 +109,14 @@ describe("the correction fields of a cabang", () => {
 
     for (const label of [
       "Tautan pendaftaran: Cabang Esai",
-      "Cara mendaftar: Cabang Esai",
+      "Cara/ketentuan mendaftar: Cabang Esai",
       "Hapus berkas buku panduan: Panduan esai",
       "Hapus tautan Panduan umum",
       "Nama hadiah 1: Cabang Esai",
       "Hadiah 1: Cabang Esai",
       "Deskripsi cabang: Cabang Esai",
       "Tautan pendaftaran: Cabang 2",
-      "Cara mendaftar: Cabang 2",
+      "Cara/ketentuan mendaftar: Cabang 2",
       "Deskripsi cabang: Cabang 2",
     ]) {
       expect(fieldOf(label), label).toBeTruthy();
@@ -131,7 +131,7 @@ describe("the correction fields of a cabang", () => {
 
     for (const label of [
       "Tautan pendaftaran",
-      "Cara mendaftar",
+      "Cara/ketentuan mendaftar",
       "Hapus berkas buku panduan",
       "Nama hadiah 1",
       "Hadiah 1",
@@ -307,7 +307,7 @@ describe("the correction fields of a cabang", () => {
 
     for (const label of [
       "Registration link",
-      "How to register",
+      "Registration steps and terms",
       "Delete guidebook file",
       "Prize 1",
       "Short description",
@@ -326,5 +326,49 @@ describe("the correction fields of a cabang", () => {
     expect(
       screen.getByText("A prize row cannot contain a link, an account name or a phone number."),
     ).toBeTruthy();
+  });
+});
+
+const LANGUAGE_NOTE = "Write in Indonesian. The reader gets this text as you type it.";
+
+// What describes the field, without the character count that the field itself adds.
+const describedTextsOf = (field: HTMLElement): (string | null | undefined)[] =>
+  (field.getAttribute("aria-describedby") ?? "")
+    .split(" ")
+    .filter((id) => id !== "")
+    .map((id) => document.getElementById(id)?.textContent)
+    .filter((text) => !/^\d+\/\d+$/.test(text ?? ""));
+
+describe("the field that renames a guidebook", () => {
+  const renameToALinkAndSend = (label: string) => {
+    typeInto(label, "kampus.ac.id/panduan");
+    clickButton("Kirim");
+  };
+
+  it("names the language note on an English page, and keeps its error beside it", () => {
+    render(
+      <LanguageProvider language="en">
+        <CorrectionForm categories={[ESSAY]} />
+      </LanguageProvider>,
+    );
+
+    expect(describedTextsOf(fieldOf("Guidebook name 1"))).toEqual([LANGUAGE_NOTE]);
+    renameToALinkAndSend("Guidebook name 1");
+
+    expect(describedTextsOf(fieldOf("Guidebook name 1"))).toEqual([
+      LANGUAGE_NOTE,
+      "A guidebook name cannot hold a link.",
+    ]);
+  });
+
+  it("names no note on an Indonesian page, only its error", () => {
+    render(<CorrectionForm categories={[ESSAY]} />);
+
+    expect(describedTextsOf(fieldOf("Nama buku panduan 1"))).toEqual([]);
+    renameToALinkAndSend("Nama buku panduan 1");
+
+    expect(describedTextsOf(fieldOf("Nama buku panduan 1"))).toEqual([
+      "Nama buku panduan tidak boleh berisi tautan.",
+    ]);
   });
 });

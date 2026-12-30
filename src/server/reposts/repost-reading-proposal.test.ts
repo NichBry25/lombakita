@@ -5,6 +5,7 @@ import {
   buildProposal,
   calendarMonthInWib,
   completeDate,
+  withPlainLinkHosts,
 } from "@/server/reposts/repost-reading-proposal";
 
 // 2026-12-03 in WIB.
@@ -114,6 +115,87 @@ describe("completing a date", () => {
   });
 });
 
+describe("an opening date and its close", () => {
+  const cabangDated = (registrationOpen: unknown, registrationClose: unknown) => {
+    const dated = cabang({
+      registration_open: registrationOpen,
+      registration_close: registrationClose,
+    });
+    return buildProposal(answer({}, [dated]), TODAY).categories?.[0];
+  };
+
+  it("an opening date without a year is not after the close", () => {
+    const first = cabangDated(parts(2, 11, null), parts(2, 1, null));
+
+    expect(first?.registrationStartDate).toBe("2026-11-02");
+    expect(first?.registrationEnd?.date).toBe("2027-01-02");
+  });
+
+  it("an opening date in the same turn of the year stays", () => {
+    const first = cabangDated(parts(18, 12, null), parts(5, 1, null));
+
+    expect(first?.registrationStartDate).toBe("2026-12-18");
+    expect(first?.registrationEnd?.date).toBe("2027-01-05");
+  });
+
+  it("a printed year on the opening date is kept", () => {
+    const first = cabangDated(parts(2, 11, 2027), parts(2, 1, 2027));
+
+    expect(first?.registrationStartDate).toBe("2027-11-02");
+    expect(first?.registrationEnd?.date).toBe("2027-01-02");
+  });
+
+  it("an opening date with no close keeps the plain rule", () => {
+    const first = cabangDated(parts(1, 11, null), NO_DATE);
+
+    expect(first?.registrationStartDate).toBe("2027-11-01");
+  });
+
+  it("a year is counted from the given month", () => {
+    const closing = cabang({ registration_close: parts(30, 11, null) });
+
+    const proposal = buildProposal(answer({}, [closing]), { year: 2026, month: 11 });
+
+    expect(proposal.categories?.[0]?.registrationEnd?.date).toBe("2026-11-30");
+  });
+});
+
+describe("a stated fee of 0", () => {
+  const cabangCharging = (feeState: string, feeWaves: unknown[]) => {
+    const charging = cabang({
+      registration_close: parts(30, 12, 2026),
+      fee_state: feeState,
+      fee_basis: "per_person",
+      fee_waves: feeWaves,
+    });
+    return buildProposal(answer({}, [charging]), TODAY).categories?.[0];
+  };
+
+  it("a fee of 0 is free", () => {
+    const zero = cabangCharging("stated", [{ amount_idr: 0, until: NO_DATE }]);
+    const free = cabangCharging("free", []);
+
+    expect(zero?.feeState).toBe(free?.feeState);
+    expect(zero?.feeState).toBe("free");
+    expect(zero?.feeWaves).toEqual([]);
+    expect(zero?.feeBasis).toBeNull();
+  });
+
+  it("a fee of 0 beside a real price stays paid", () => {
+    const paid = cabangCharging("stated", [
+      { amount_idr: 0, until: parts(10, 12, 2026) },
+      { amount_idr: 50000, until: NO_DATE },
+    ]);
+
+    expect(paid?.feeState).toBe("stated");
+    expect(paid?.feeBasis).toBe("per_person");
+    expect(paid?.feeWaves).toEqual([
+      { amount: 0, endsOn: "2026-12-10" },
+      { amount: 50000, endsOn: null },
+    ]);
+  });
+});
+
 describe("the contacts of a proposal", () => {
   it("normalises the phone numbers of a proposal and drops one that does not normalise", () => {
     const proposal = buildProposal(
@@ -159,6 +241,46 @@ describe("the form's parse over a proposal", () => {
     expect(proposal.organizerWebsiteUrl).toBeUndefined();
     expect(proposal.sourceAccount).toBe("@himpunanuji");
     expect(proposal.title).toBe("Olimpiade Sains Contoh");
+  });
+
+  it("a website printed without a scheme is kept", () => {
+    const bare = buildProposal(answer({ organizer_website: "lombaesaieropa.com" }), TODAY);
+    const withWww = buildProposal(answer({ organizer_website: "www.batiknawilis.com" }), TODAY);
+
+    expect(bare.organizerWebsiteUrl).toBe("https://lombaesaieropa.com");
+    expect(withWww.organizerWebsiteUrl).toBe("https://www.batiknawilis.com");
+  });
+
+  it("a website printed with a scheme is unchanged", () => {
+    const proposal = buildProposal(
+      answer({ organizer_website: "http://batiknawilis.com/lomba" }),
+      TODAY,
+    );
+
+    expect(proposal.organizerWebsiteUrl).toBe("http://batiknawilis.com/lomba");
+  });
+
+  it("a shared host is not proposed as the website", () => {
+    const proposal = buildProposal(answer({ organizer_website: "linktr.ee/himadkv" }), TODAY);
+
+    expect(proposal.organizerWebsiteUrl).toBeUndefined();
+  });
+
+  it("a person's link is not proposed as the website", () => {
+    const proposal = buildProposal(
+      answer({ organizer_website: "https://ig.me/m/himpunanuji" }),
+      TODAY,
+    );
+
+    expect(proposal.organizerWebsiteUrl).toBeUndefined();
+  });
+
+  it("an answer that is no web address is not proposed as the website", () => {
+    for (const website of ["TBA", "-", "@himadkv"]) {
+      const proposal = buildProposal(answer({ organizer_website: website }), TODAY);
+
+      expect.soft(proposal.organizerWebsiteUrl, website).toBeUndefined();
+    }
   });
 
   it("leaves out the field of a cabang the parse refuses and keeps the cabang", () => {
@@ -430,6 +552,36 @@ describe("the cabang of a proposal", () => {
   );
 });
 
+describe("withPlainLinkHosts", () => {
+  const disguised = "https://instagram.com\u2044p\u2044x.evil.com/a";
+  const opened = `https://${new URL(disguised).host}/a`;
+
+  const inputWith = (link: string) => {
+    const proposal = buildProposal(
+      answer({ guidebooks: [`Panduan | ${link}`] }, [cabang({ registration_link: link })]),
+      TODAY,
+    );
+    return withPlainLinkHosts(proposal);
+  };
+
+  it("writes the host the browser opens into a sign-up link and a guidebook link", () => {
+    const input = inputWith(disguised);
+
+    expect(opened).toContain(".evil.com/a");
+    expect(input.categories?.[0]?.registrationUrl).toBe(opened);
+    expect(input.guidebooks?.[0]?.url).toBe(opened);
+  });
+
+  it("leaves a link with a plain host as it is written", () => {
+    const link = "https://LombaEsai.com/Daftar?a=1";
+
+    const input = inputWith(link);
+
+    expect(input.categories?.[0]?.registrationUrl).toBe(link);
+    expect(input.guidebooks?.[0]?.url).toBe(link);
+  });
+});
+
 describe("the own values of a cabang", () => {
   const rowsOf = (...texts: string[]) =>
     texts.map((text, index) => ({ title: `Juara ${index + 1}`, text }));
@@ -628,6 +780,56 @@ describe("the own values of a cabang", () => {
     expect(descriptions[0]).toBe(Array(25).fill(word).join(" "));
     expect(descriptions[0]).toHaveLength(299);
     expect(descriptions[1]).toBe("b".repeat(300));
+  });
+
+  const websiteOf = (organizerWebsite: string): string | null | undefined =>
+    buildProposal(answer({ organizer_website: organizerWebsite }), TODAY).organizerWebsiteUrl;
+
+  it.each(["infolomba.com", "www.infolomba.id", "https://daftar.infolomba.com"])(
+    "takes no site of a promo account as the website: %s",
+    (website) => {
+      expect(websiteOf(website)).toBeUndefined();
+    },
+  );
+
+  it("takes a site whose name only starts like a promo account", () => {
+    expect(websiteOf("infolombaku.com")).toBe("https://infolombaku.com");
+  });
+
+  it.each([
+    "heyzine.com/flip-book/abc.html",
+    "kampus-my.sharepoint.com/panduan",
+    "forms.cloud.microsoft/r/abc",
+    "gmail.com",
+    "https://TBA",
+  ])("takes no shared, mail or misleading address as the website: %s", (website) => {
+    expect(websiteOf(website)).toBeUndefined();
+  });
+
+  it("keeps a website whose path alone names a promo account", () => {
+    expect(websiteOf("https://himadkv.ac.id/infolomba")).toBe("https://himadkv.ac.id/infolomba");
+  });
+
+  // The second letter of each host is the Cyrillic small o.
+  it.each(["https:///g\u043eogle.com", "https:////g\u043eogle.com/x", "//g\u043eogle.com"])(
+    "reads extra slashes as two and stores the host with other letters as xn--: %s",
+    (written) => {
+      expect(websiteOf(written)).toMatch(/^https:\/\/xn--/);
+    },
+  );
+
+  it("takes characters nobody sees out of the website", () => {
+    expect(websiteOf("himadkv.com/\u202emoc.live")).toBe("https://himadkv.com/moc.live");
+  });
+
+  it("stores a host with other letters as the URL parser writes it", () => {
+    // The fourth letter of the host is the Cyrillic small a.
+    const written = "https://himp\u0430ss.com/Lomba";
+
+    const stored = websiteOf(written);
+
+    expect(stored).toBe(`https://${new URL(written).host}/Lomba`);
+    expect(stored).toMatch(/^https:\/\/xn--/);
   });
 
   it("a cabang whose event ends before it starts loses the end and keeps the rest", () => {

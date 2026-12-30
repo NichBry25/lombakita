@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { useWords } from "@/components/language/use-words";
 import {
   FormError,
@@ -49,8 +49,11 @@ type RepostTextFieldProps = {
   checkNote?: string;
   inputMode?: "numeric" | "url";
   disabled?: boolean;
+  readOnly?: boolean;
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
   inputData?: Record<`data-${string}`, string>;
+  // A mark after the label, and the id of the sentence that says what the mark means.
+  mark?: { label: ReactNode; describedById: string };
 };
 
 /** The note under a field a reading left empty, in the attention colour of the Perlu dicek badge. */
@@ -75,8 +78,10 @@ export function RepostTextField({
   checkNote,
   inputMode,
   disabled,
+  readOnly,
   onKeyDown,
   inputData,
+  mark,
 }: RepostTextFieldProps) {
   return (
     <FormField>
@@ -85,6 +90,7 @@ export function RepostTextField({
           {label}
         </FormLabel>
         {help ? <InfoHint id={helpIdOf(errorKey)} text={help} /> : null}
+        {mark?.label}
       </span>
       <FormInput
         id={fieldIdOf(errorKey)}
@@ -94,9 +100,11 @@ export function RepostTextField({
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
         disabled={disabled}
+        readOnly={readOnly}
         aria-invalid={errors[errorKey] ? true : undefined}
         aria-describedby={joinIds(
           help ? helpIdOf(errorKey) : undefined,
+          mark?.describedById,
           checkNote ? checkNoteIdOf(errorKey) : undefined,
           describedByOf(errorKey, errors),
         )}

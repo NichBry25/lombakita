@@ -311,16 +311,14 @@ const assertTeamTakesACaptainChange = (status: TeamStatus): void => {
   throw toCaptainOfferError("captain_offer_team_closed");
 };
 
-// The member a captain offers the role to, named by the membership or by the account.
-export type CaptainOfferTarget = { membershipId: string } | { userId: string };
+// The member a captain offers the role to, named by the membership.
+export type CaptainOfferTarget = { membershipId: string };
 
 const resolveOfferTargetUserId = async (
   tx: TransactionClient,
   teamId: string,
   target: CaptainOfferTarget,
 ): Promise<string> => {
-  if ("userId" in target) return target.userId;
-
   const [membership] = await tx
     .select({ userId: teamMemberships.userId })
     .from(teamMemberships)

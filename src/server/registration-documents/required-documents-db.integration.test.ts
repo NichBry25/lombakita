@@ -1491,6 +1491,7 @@ describe.skipIf(skipWithoutDatabase)("the host's list of required documents", ()
 
       const unmet = await listUnmetDocumentRegistrations(
         world.institutionId,
+        world.hostId,
         world.competitionId,
         asDb(tx),
       );

@@ -34,7 +34,10 @@ import { readRequestLanguage } from "@/server/language/request-language";
 import { logger } from "@/lib/logger";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { markOwnRegistrationSeen } from "@/server/candidate-registrations/registration-seen-service";
-import { submissionWindowClosedMessageOf } from "@/server/submissions/submission-core";
+import {
+  submissionWindowClosedMessageOf,
+  toCandidateSubmission,
+} from "@/server/submissions/submission-core";
 import {
   getSubmissionViewForRegistration,
   type SubmissionView,
@@ -349,16 +352,7 @@ export default async function RegistrationPage({
       windowClosedMessage={windowClosedMessage}
       registrationCancelled={view.registrationStatus === "cancelled"}
       uploadsPaused={view.competitionUnderReview}
-      initialSubmission={
-        view.submission
-          ? {
-              fileName: view.submission.fileName,
-              fileKey: view.submission.fileKey,
-              version: view.submission.version,
-              description: view.submission.description,
-            }
-          : null
-      }
+      initialSubmission={view.submission ? toCandidateSubmission(view.submission) : null}
     />
   );
 

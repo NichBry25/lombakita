@@ -1175,7 +1175,7 @@ describe.skipIf(skipWithoutDatabase)(
             status: 403,
             code: "result_actor_is_entrant",
             message:
-              "Anda terdaftar di lomba ini, jadi tidak dapat mengubah atau menerbitkan hasil peserta lain.",
+              "Anda terdaftar di lomba ini, jadi tidak dapat mengubah atau menerbitkan hasil peserta lain. Minta pemilik atau staf lain untuk melakukannya.",
           },
           statusOfA: "draft",
         });

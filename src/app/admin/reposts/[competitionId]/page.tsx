@@ -132,6 +132,9 @@ export default async function EditRepostPage({
           editHrefBase={LIST_HREF}
           titleMark={workerMark}
           reviewPart={workerReviewPart}
+          marksOwnCheckFields={
+            repost.status === "draft" && repost.repostOrigin === "instagram_worker"
+          }
         />
       )}
     </main>

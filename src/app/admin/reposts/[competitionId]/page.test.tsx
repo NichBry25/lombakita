@@ -205,6 +205,18 @@ describe("the staff page of a repost the Instagram worker made", () => {
     expect(props.reviewPart).toBeUndefined();
   });
 
+  it.each([
+    ["a reader draft", { status: "draft", repostOrigin: "instagram_worker" }, true],
+    ["a typed draft", { status: "draft", repostOrigin: null }, false],
+    ["a posted reader repost", { status: "published", repostOrigin: "instagram_worker" }, false],
+  ])("decides the marks of the form for %s", async (_case, stored, marksOwnCheckFields) => {
+    mockGetStaffRepostDetail.mockResolvedValue(detailOf(stored));
+
+    await renderPage();
+
+    expect(lastFormProps().marksOwnCheckFields).toBe(marksOwnCheckFields);
+  });
+
   it("marks the heading of a taken-down worker repost's locked page", async () => {
     mockGetStaffRepostDetail.mockResolvedValue({
       ...detailOf(TAKEN_DOWN),

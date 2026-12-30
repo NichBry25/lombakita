@@ -35,6 +35,7 @@ import {
   assertHostHoldsNoEntry,
   holdsEntryInCompetition,
 } from "@/server/participants/competition-entry-reads";
+import { ENTRANT_RESULT_MESSAGE } from "@/lib/errors/error-copy";
 import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 import {
   bulkPublishWaitMessageOf,
@@ -281,11 +282,7 @@ const assertActorHoldsNoEntryInCompetition = async (
   actorUserId: string,
 ): Promise<void> => {
   if (await holdsEntryInCompetition(db, actorUserId, competitionId)) {
-    throw new ResultError(
-      "result_actor_is_entrant",
-      403,
-      "Anda terdaftar di lomba ini, jadi tidak dapat mengubah atau menerbitkan hasil peserta lain.",
-    );
+    throw new ResultError("result_actor_is_entrant", 403, ENTRANT_RESULT_MESSAGE);
   }
 };
 

@@ -1587,6 +1587,28 @@ a.ui-card:active {
   display: none;
 }
 
+/* The repost form keeps no empty message line, which reads as a hole between its rows. */
+.repost-form .form-grid > .form-field:not(:has(.form-help, .form-error))::after {
+  display: none;
+}
+
+/* An empty contact list would add one more gap under its heading. */
+.repost-form .edit-contact-list:empty {
+  display: none;
+}
+
+/* A mark after a field's label hangs over the label's line, so the fields of a row stay level. */
+.form-label-row > .repost-own-check-mark {
+  margin-block: calc((var(--text-body-sm) * var(--leading-heading) - var(--pill-height)) / 2);
+}
+
+.repost-own-check-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
 @media (max-width: 760px) {
   .form-grid > .form-field:not(:has(.form-help, .form-error))::after {
     display: none;
@@ -15180,6 +15202,13 @@ form.competition-edit-form {
 .registration-table-page-size .select-field-chevron {
   width: var(--space-4);
   height: var(--space-4);
+}
+
+/* This select is only as wide as its chosen row, so its list takes the width of its own rows, where
+   the chosen one also holds a check mark. */
+.registration-table-page-size .select-field-menu {
+  width: max-content;
+  min-width: 100%;
 }
 
 .registration-table-none {

@@ -329,7 +329,8 @@ const manualRefusalOf = async (work: Promise<unknown>): Promise<ManualProofError
 };
 
 const offerOrFail = async (tx: Tx, world: World, from: string, to: string): Promise<string> => {
-  const result = await offerCaptainRole(from, world.teamId, { userId: to }, tx as never);
+  const membershipId = await membershipIdOf(tx, world.teamId, to);
+  const result = await offerCaptainRole(from, world.teamId, { membershipId }, tx as never);
   if (!result.ok) throw new Error(`the offer was refused: ${result.code}`);
   return result.offerId;
 };
@@ -594,8 +595,9 @@ describe.skipIf(skipWithoutDatabase)("a captain passes the role (real database)"
       const world = await seedWorld(tx, { paid: false, submit: true });
       await offerOrFail(tx, world, world.captainId, world.memberBId);
 
+      const membershipId = await membershipIdOf(tx, world.teamId, world.memberCId);
       const second = await refusalOf(
-        offerCaptainRole(world.captainId, world.teamId, { userId: world.memberCId }, tx as never),
+        offerCaptainRole(world.captainId, world.teamId, { membershipId }, tx as never),
       );
 
       expect(second).toEqual({ code: "team_captain_offer_open", status: 409 });
@@ -707,8 +709,9 @@ describe.skipIf(skipWithoutDatabase)("a captain passes the role (real database)"
     await inRollback(async (tx) => {
       const world = await seedWorld(tx, { paid: true, submit: true });
 
+      const membershipId = await membershipIdOf(tx, world.teamId, world.memberBId);
       const refusal = await refusalOf(
-        offerCaptainRole(world.captainId, world.teamId, { userId: world.memberBId }, tx as never),
+        offerCaptainRole(world.captainId, world.teamId, { membershipId }, tx as never),
       );
 
       expect(refusal).toEqual({ code: "team_captain_offer_payment_open", status: 409 });
@@ -777,12 +780,27 @@ describe.skipIf(skipWithoutDatabase)("a captain passes the role (real database)"
     await inRollback(async (tx) => {
       const world = await seedWorld(tx, { paid: false, submit: true });
       const outsider = await seedUser(tx, "capoffer", "out", uniqueSuffix());
+      await tx
+        .insert(teamMemberships)
+        .values({ teamId: world.teamId, userId: outsider.id, role: "member", status: "removed" });
+      const outsiderMembershipId = await membershipIdOf(tx, world.teamId, outsider.id);
+      const ownMembershipId = await membershipIdOf(tx, world.teamId, world.captainId);
 
       const toOutsider = await refusalOf(
-        offerCaptainRole(world.captainId, world.teamId, { userId: outsider.id }, tx as never),
+        offerCaptainRole(
+          world.captainId,
+          world.teamId,
+          { membershipId: outsiderMembershipId },
+          tx as never,
+        ),
       );
       const toSelf = await refusalOf(
-        offerCaptainRole(world.captainId, world.teamId, { userId: world.captainId }, tx as never),
+        offerCaptainRole(
+          world.captainId,
+          world.teamId,
+          { membershipId: ownMembershipId },
+          tx as never,
+        ),
       );
 
       expect(toOutsider).toEqual({ code: "captain_offer_target_invalid", status: 422 });

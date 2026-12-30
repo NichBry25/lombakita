@@ -71,6 +71,7 @@ const answerOf = (
 const readOf = (answer: Record<string, unknown>) => ({
   answer,
   sentSources: SENT_SOURCES,
+  yearReference: TODAY,
   reading: checkedReadingOfAnswer(answer, SENT_SOURCES, TODAY),
 });
 
