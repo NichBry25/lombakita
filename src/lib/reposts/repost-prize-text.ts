@@ -84,7 +84,7 @@ const JOINER_OUTSIDE_EMOJI_PATTERN = new RegExp(
   "gu",
 );
 const EMPTY_BRACKETS_PATTERN = /\(\s*\)|\[\s*\]/g;
-const LOOSE_END_PATTERN = /[\s:;,-]+$/;
+const LOOSE_END_CHARACTER_PATTERN = /[\s:;,-]/;
 
 const withoutInvisibleCharacters = (text: string): string => text.replace(INVISIBLE_PATTERN, "");
 
@@ -95,6 +95,14 @@ const judgedFormOf = (visibleText: string): string =>
 
 const tidiedText = (text: string): string =>
   text.replace(EMPTY_BRACKETS_PATTERN, " ").replace(/\s+/g, " ").trim();
+
+// Walks back from the end, because a pattern anchored at the end takes a time that grows with the
+// square of a long run of these characters that another character follows.
+const withoutLooseEnd = (text: string): string => {
+  let end = text.length;
+  while (end > 0 && LOOSE_END_CHARACTER_PATTERN.test(text[end - 1]!)) end -= 1;
+  return text.slice(0, end);
+};
 
 export const holdsLinkOrPhoneNumber = (text: string): boolean => {
   const visibleText = withoutInvisibleCharacters(text);
@@ -134,5 +142,6 @@ export const withoutLinksAndPhoneNumbers = (text: string): string => {
   // An end such as ",-" belongs to an amount unless a removal left it there.
   if (holdsNone) return tidiedOwnText;
   const judgedText = judgedFormOf(visibleText);
-  return withEveryContactTakenOut(judgedText).replace(LOOSE_END_PATTERN, "");
+  const textWithoutContacts = withEveryContactTakenOut(judgedText);
+  return withoutLooseEnd(textWithoutContacts);
 };
