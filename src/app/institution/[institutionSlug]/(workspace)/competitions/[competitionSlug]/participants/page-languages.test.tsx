@@ -195,6 +195,31 @@ describe("the participant list on an English page", () => {
     expect(screen.getByRole("region", { name: "Participant list" })).toBeTruthy();
   });
 
+  it.each([
+    [
+      "four figures without the number of submissions",
+      { total: 3, confirmed: 1, cancelled: 1, removed: 1 },
+      ["Total", "Confirmed", "Canceled", "Removed"],
+      ["3", "1", "1", "1"],
+    ],
+    [
+      "five figures with it, 0 as 0",
+      { total: 0, confirmed: 0, cancelled: 0, removed: 0, withSubmissions: 0 },
+      ["Total", "Confirmed", "Canceled", "Removed", "With a submission"],
+      ["0", "0", "0", "0", "0"],
+    ],
+  ])("shows %s", async (_case, counts, terms, values) => {
+    mockListCompetitionParticipants.mockResolvedValue({ ...listOf([]), counts });
+
+    await showPage();
+
+    const summary = screen.getByRole("region", { name: "Participant summary" });
+    const shownTerms = Array.from(summary.querySelectorAll("dt"), (term) => term.textContent);
+    const shownValues = Array.from(summary.querySelectorAll("dd"), (value) => value.textContent);
+    expect(shownTerms).toEqual(terms);
+    expect(shownValues).toEqual(values);
+  });
+
   it("says why the exports are withheld", async () => {
     mockAssertInstitutionNotSuspended.mockRejectedValue(
       new CompetitionError("institution_suspended", 403, "x"),

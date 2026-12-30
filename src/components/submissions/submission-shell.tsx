@@ -35,13 +35,9 @@ import {
   SUBMISSION_FORMAT_HINT,
   SUBMISSION_MAX_BYTES,
 } from "@/lib/submissions/submission-file";
+import type { CandidateSubmission } from "@/server/submissions/submission-core";
 
-type ClientSubmission = {
-  fileName: string;
-  fileKey: string;
-  version: number;
-  description: string | null;
-} | null;
+type ClientSubmission = CandidateSubmission | null;
 
 type SubmissionShellProps = {
   // The place of this card among the steps of the page.
@@ -107,8 +103,8 @@ const toClientSubmission = (raw: unknown): ClientSubmission => {
   const r = raw as Record<string, unknown>;
   return {
     fileName: String(r.fileName ?? ""),
-    fileKey: String(r.fileKey ?? ""),
     version: typeof r.version === "number" ? r.version : Number(r.version ?? 1),
+    submittedAt: String(r.submittedAt ?? ""),
     description: typeof r.description === "string" ? r.description : null,
   };
 };
@@ -150,11 +146,16 @@ export const SubmissionShell = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [descriptionDraft, setDescriptionDraft] = useState(initialSubmission?.description ?? "");
+  // shownDescription is the text the box last took. A save names it, so the server refuses a save
+  // that would replace a text the person never saw.
+  const [{ descriptionDraft, shownDescription }, setDescriptionBox] = useState({
+    descriptionDraft: initialSubmission?.description ?? "",
+    shownDescription: initialSubmission?.description ?? null,
+  });
   const [savingDescription, setSavingDescription] = useState(false);
   const [openingFile, setOpeningFile] = useState(false);
   const trimmedDescription = descriptionDraft.trim();
-  const descriptionChanged = trimmedDescription !== (submission?.description ?? "");
+  const descriptionChanged = trimmedDescription !== (shownDescription ?? "");
 
   const url = baseUrl(competitionId, registrationId);
   const fileInputId = `submission-file-${registrationId}`;
@@ -182,6 +183,13 @@ export const SubmissionShell = ({
   // against its own bytes in that last step, so a file the browser accepted can still be refused.
   const uploadFile = async () => {
     if (!selectedFile || uploading) return;
+
+    const draftAtStart = descriptionDraft;
+    const sendsText = descriptionChanged;
+    // An untouched box names no text, so the upload keeps what a teammate saved since the load.
+    const textChange = sendsText
+      ? { description: trimmedDescription || null, shownDescription }
+      : {};
 
     setUploading(true);
     uploadProgress.begin([selectedFile]);
@@ -221,7 +229,7 @@ export const SubmissionShell = ({
           fileKey,
           fileName: selectedFile.name,
           fileSizeBytes: selectedFile.size,
-          ...(trimmedDescription ? { description: trimmedDescription } : {}),
+          ...textChange,
         }),
       });
       if (!record.ok) {
@@ -230,7 +238,20 @@ export const SubmissionShell = ({
       }
 
       const body = (await record.json()) as { submission: unknown };
-      setSubmission(toClientSubmission(body.submission));
+      const saved = toClientSubmission(body.submission);
+      setSubmission(saved);
+      const savedDescription = saved?.description ?? null;
+      setDescriptionBox((box) => {
+        if (box.descriptionDraft === draftAtStart) {
+          return {
+            descriptionDraft: savedDescription ?? "",
+            shownDescription: savedDescription,
+          };
+        }
+        // Text typed while the file was sent stays. It was typed over the answered text only when
+        // this upload sent that text.
+        return sendsText ? { ...box, shownDescription: savedDescription } : box;
+      });
       setSelectedFile(null);
       if (fileInputRef.current) fileInputRef.current.value = "";
       addToast({ type: "success", message: words.uploaded });
@@ -243,13 +264,18 @@ export const SubmissionShell = ({
   };
 
   const saveDescription = async () => {
-    if (savingDescription) return;
+    if (savingDescription || submission === null) return;
     setSavingDescription(true);
     try {
       const response = await sessionFetch(expectedUserId, url, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ description: trimmedDescription || null }),
+        body: JSON.stringify({
+          description: trimmedDescription || null,
+          version: submission.version,
+          submittedAt: submission.submittedAt,
+          shownDescription,
+        }),
       });
       if (!response.ok) {
         const recordRefusals = recordErrorCopyOf(refusalSources);
@@ -257,7 +283,9 @@ export const SubmissionShell = ({
         return;
       }
       const body = (await response.json()) as { submission: unknown };
-      setSubmission(toClientSubmission(body.submission));
+      const saved = toClientSubmission(body.submission);
+      setSubmission(saved);
+      setDescriptionBox((box) => ({ ...box, shownDescription: saved?.description ?? null }));
       addToast({ type: "success", message: words.descriptionSaved });
     } catch {
       addToast({ type: "error", message: words.connectionFailed });
@@ -441,7 +469,10 @@ export const SubmissionShell = ({
             value={descriptionDraft}
             maxLength={DESCRIPTION_MAX_LENGTH}
             aria-describedby={`${fileInputId}-description-hint`}
-            onChange={(event) => setDescriptionDraft(event.target.value)}
+            onChange={(event) => {
+              const typed = event.target.value;
+              setDescriptionBox((box) => ({ ...box, descriptionDraft: typed }));
+            }}
           />
           <p className="form-help" id={`${fileInputId}-description-hint`}>
             {words.descriptionHint}

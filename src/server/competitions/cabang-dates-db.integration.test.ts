@@ -643,22 +643,29 @@ const uploadGrantAt = (tx: Database, competitionId: string, entrant: Registered,
     at,
   );
 
-const recordUploadAt = (
+// A named text is a change, sent with the text that the row of the registration holds.
+const recordUploadAt = async (
   tx: Database,
   competitionId: string,
   entrant: Registered,
   fileKey: string,
   at: Date,
   description?: string | null,
-) =>
-  createOrReplaceSubmission(
+) => {
+  const stored = await storedSubmissionOf(tx, entrant.registrationId);
+  const textChange =
+    description === undefined
+      ? undefined
+      : { description, shownDescription: stored?.description ?? null };
+  return createOrReplaceSubmission(
     competitionId,
     entrant.registrationId,
     entrant.candidate.id,
-    { fileKey, fileName: "karya.pdf", fileSizeBytes: null, description },
+    { fileKey, fileName: "karya.pdf", fileSizeBytes: null, textChange },
     tx,
     at,
   );
+};
 
 const uploadAt = async (
   tx: Database,
@@ -695,6 +702,30 @@ const descriptionWriterOf = async (tx: Database, registrationId: string) => {
   return row;
 };
 
+// The edit a page sends for the row of a registration: the new text with the stored version, date
+// and text.
+// A registration without a row has nothing to show, and sends a first version of now.
+const editOfStoredRow = async (
+  tx: Database,
+  registrationId: string,
+  description: string | null,
+) => {
+  const [row] = await tx
+    .select({
+      version: competitionSubmissions.version,
+      submittedAt: competitionSubmissions.submittedAt,
+      description: competitionSubmissions.description,
+    })
+    .from(competitionSubmissions)
+    .where(eq(competitionSubmissions.registrationId, registrationId));
+  return {
+    description,
+    seenVersion: row?.version ?? 1,
+    seenSubmittedAt: row?.submittedAt ?? new Date(),
+    seenDescription: row?.description ?? null,
+  };
+};
+
 // The route reads the real clock, so each PATCH runs with Date faked to day 21 at 11:00.
 const patchDescriptionThroughRoute = async (
   tx: Database,
@@ -703,6 +734,7 @@ const patchDescriptionThroughRoute = async (
   actorId: string,
   description: string | null,
 ): Promise<number> => {
+  const edit = await editOfStoredRow(tx, registrationId, description);
   stageActor(tx, actorId);
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(wibInstantOf(21, "11:00"));
@@ -716,7 +748,12 @@ const patchDescriptionThroughRoute = async (
             "content-type": "application/json",
             "X-Expected-User-Id": actorId,
           },
-          body: JSON.stringify({ description }),
+          body: JSON.stringify({
+            description,
+            version: edit.seenVersion,
+            submittedAt: edit.seenSubmittedAt.toISOString(),
+            shownDescription: edit.seenDescription,
+          }),
         },
       ),
       {
@@ -1067,7 +1104,7 @@ describe.skipIf(skipWithoutDatabase)(
 );
 
 describe.skipIf(skipWithoutDatabase)("a submission carries a description", () => {
-  it("an upload writes the description it carries and an upload without one clears it", async () => {
+  it("an upload writes the description it carries and an upload without one keeps it", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFourCabang(tx, await seedHost(tx));
       const { competitionId } = fixture;
@@ -1090,7 +1127,7 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
       }).toEqual({
         first: { description: "Tautan video: https://example.test/v", version: 1 },
         second: { description: "Karya final", version: 2 },
-        third: { description: null, version: 3 },
+        third: { description: "Karya final", version: 3 },
       });
     });
   });
@@ -1109,7 +1146,7 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
         competitionId,
         entrant.registrationId,
         entrant.candidate.id,
-        "Versi baru",
+        await editOfStoredRow(tx, entrant.registrationId, "Versi baru"),
         tx,
         wibInstantOf(21, "11:00"),
       );
@@ -1131,12 +1168,12 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
         activity: 0,
       });
 
-      const refusal = await submissionRefusalOf(() =>
+      const refusal = await submissionRefusalOf(async () =>
         updateSubmissionDescription(
           competitionId,
           entrant.registrationId,
           entrant.candidate.id,
-          "Terlambat",
+          await editOfStoredRow(tx, entrant.registrationId, "Terlambat"),
           tx,
           wibInstantOf(23, "10:00"),
         ),
@@ -1154,12 +1191,12 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
       const { competitionId } = fixture;
       const entrant = await registerIndividualAtT5(tx, competitionId, fixture.matematika, "f");
 
-      const refusal = await submissionRefusalOf(() =>
+      const refusal = await submissionRefusalOf(async () =>
         updateSubmissionDescription(
           competitionId,
           entrant.registrationId,
           entrant.candidate.id,
-          "Tanpa karya",
+          await editOfStoredRow(tx, entrant.registrationId, "Tanpa karya"),
           tx,
           wibInstantOf(21, "10:00"),
         ),
@@ -1188,12 +1225,12 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
         .update(competitionRegistrations)
         .set({ status: "cancelled" })
         .where(eq(competitionRegistrations.id, cancelledEntrant.registrationId));
-      const cancelledRefusal = await submissionRefusalOf(() =>
+      const cancelledRefusal = await submissionRefusalOf(async () =>
         updateSubmissionDescription(
           cancelledFixture.competitionId,
           cancelledEntrant.registrationId,
           cancelledEntrant.candidate.id,
-          "Ubah",
+          await editOfStoredRow(tx, cancelledEntrant.registrationId, "Ubah"),
           tx,
           at,
         ),
@@ -1211,12 +1248,12 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
         .update(competitions)
         .set({ frozenAt: new Date(), frozenReason: "Laporan uji" })
         .where(eq(competitions.id, frozenFixture.competitionId));
-      const frozenRefusal = await submissionRefusalOf(() =>
+      const frozenRefusal = await submissionRefusalOf(async () =>
         updateSubmissionDescription(
           frozenFixture.competitionId,
           frozenEntrant.registrationId,
           frozenEntrant.candidate.id,
-          "Ubah",
+          await editOfStoredRow(tx, frozenEntrant.registrationId, "Ubah"),
           tx,
           at,
         ),
@@ -1247,22 +1284,22 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
       const stranger = await seedCandidate(tx, "stranger");
       const otherFixture = await publishedFourCabang(tx, await seedHost(tx));
 
-      const byStranger = await submissionRefusalOf(() =>
+      const byStranger = await submissionRefusalOf(async () =>
         updateSubmissionDescription(
           competitionId,
           entrant.registrationId,
           stranger.id,
-          "Diubah orang lain",
+          await editOfStoredRow(tx, entrant.registrationId, "Diubah orang lain"),
           tx,
           at,
         ),
       );
-      const withOtherCompetition = await submissionRefusalOf(() =>
+      const withOtherCompetition = await submissionRefusalOf(async () =>
         updateSubmissionDescription(
           otherFixture.competitionId,
           entrant.registrationId,
           entrant.candidate.id,
-          "Lintas lomba",
+          await editOfStoredRow(tx, entrant.registrationId, "Lintas lomba"),
           tx,
           at,
         ),
@@ -1301,7 +1338,7 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
         competitionId,
         captainRegistration.registrationId,
         team.captain.id,
-        "Dari kapten",
+        await editOfStoredRow(tx, captainRegistration.registrationId, "Dari kapten"),
         tx,
         at,
       );
@@ -1314,7 +1351,7 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
     });
   });
 
-  it("an upload records its uploader as the description's writer, and an upload without one clears both", async () => {
+  it("an upload records its uploader as the description's writer, and an upload without one keeps both", async () => {
     await inRollback(async (tx) => {
       const fixture = await publishedFourCabang(tx, await seedHost(tx));
       const { competitionId } = fixture;
@@ -1334,8 +1371,8 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
           submittedById: entrant.candidate.id,
         },
         withoutDescription: {
-          description: null,
-          descriptionById: null,
+          description: "Karya final",
+          descriptionById: entrant.candidate.id,
           submittedById: entrant.candidate.id,
         },
       });
@@ -1473,7 +1510,7 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
         competitionId,
         entrant.registrationId,
         entrant.candidate.id,
-        "Untuk juri, versi 2",
+        await editOfStoredRow(tx, entrant.registrationId, "Untuk juri, versi 2"),
         tx,
         at,
       );
@@ -1498,6 +1535,7 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
       const entrant = await registerIndividualAtT5(tx, competitionId, fixture.matematika, "k");
       await uploadAt(tx, competitionId, entrant, at, "Awal");
 
+      const seenByPage = await editOfStoredRow(tx, entrant.registrationId, "Lain");
       stageActor(tx, entrant.candidate.id);
       const response = await patchSubmissionRoute(
         new Request(
@@ -1508,7 +1546,12 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
               "content-type": "application/json",
               "X-Expected-User-Id": randomUUID(),
             },
-            body: JSON.stringify({ description: "Lain" }),
+            body: JSON.stringify({
+              description: "Lain",
+              version: seenByPage.seenVersion,
+              submittedAt: seenByPage.seenSubmittedAt.toISOString(),
+              shownDescription: seenByPage.seenDescription,
+            }),
           },
         ),
         {

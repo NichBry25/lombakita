@@ -101,7 +101,6 @@ const main = async () => {
     "200 version 1",
     `${rec1.status} v${rec1.body?.submission?.version}`,
     rec1.status === 200 && rec1.body?.submission?.version === 1,
-    `stored type ${rec1.body?.submission?.fileMimeType}`,
   );
 
   // Replace → version increments

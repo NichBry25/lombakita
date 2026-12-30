@@ -28,6 +28,8 @@ const mocks = vi.hoisted(() => ({
   // The registration the candidate holds now, as the registration cards read it.
   held: { registrationId: "reg-1" as string | null },
   getPublishedResult: vi.fn(),
+  // What the page hands the Submission card.
+  shellSubmission: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound }));
@@ -137,11 +139,14 @@ vi.mock("@/components/submissions/submission-shell", () => ({
   SubmissionShell: ({
     uploadsPaused,
     windowClosedMessage,
+    initialSubmission,
   }: {
     uploadsPaused: boolean;
     windowClosedMessage: string | null;
+    initialSubmission: unknown;
   }) => (
     <>
+      {mocks.shellSubmission(initialSubmission)}
       <div>{`SHELL:${uploadsPaused}`}</div>
       <div>{`MESSAGE:${windowClosedMessage}`}</div>
     </>
@@ -846,6 +851,34 @@ describe("the registration-detail page in English", () => {
     expect(warnings).toContain(
       "Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.",
     );
+  });
+
+  it("hands the Submission card the four fields it shows", async () => {
+    const submission = {
+      id: "sub-1",
+      registrationId: "reg-2",
+      submittedById: "user-8",
+      fileKey: "submissions/comp-1/reg-2/abc",
+      fileName: "karya.pdf",
+      fileSizeBytes: 100,
+      fileMimeType: "application/pdf",
+      description: "Catatan",
+      descriptionById: "user-9",
+      version: 2,
+      submittedAt: new Date("2026-11-02T10:00:00.000Z"),
+      updatedAt: new Date("2026-11-03T10:00:00.000Z"),
+    };
+    mocks.shellSubmission.mockClear();
+    mocks.getView.mockResolvedValue({ ...viewOf(false), submission });
+
+    await renderPage();
+
+    expect(mocks.shellSubmission).toHaveBeenLastCalledWith({
+      fileName: "karya.pdf",
+      version: 2,
+      submittedAt: "2026-11-02T10:00:00.000Z",
+      description: "Catatan",
+    });
   });
 
   it("hands the Submission card the sentence of a closed window", async () => {

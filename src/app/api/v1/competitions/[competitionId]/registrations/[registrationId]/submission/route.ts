@@ -8,6 +8,7 @@ import {
   parseSubmissionDescriptionEdit,
   parseSubmissionFileMetadata,
   SubmissionError,
+  toCandidateSubmission,
   toSubmissionErrorResponse,
 } from "@/server/submissions/submission-core";
 import {
@@ -21,14 +22,15 @@ type RouteContext = {
 };
 
 // GET — current submission for a registration the caller can access. Returns
-// { submission: SubmissionRecord | null }. 404 when the access resolver returns null (missing
+// { submission: CandidateSubmission | null }. 404 when the access resolver returns null (missing
 // registration, cross-competition IDOR, or caller not authorized).
 export async function GET(_request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);
     const { competitionId, registrationId } = await context.params;
     const submission = await getSubmission(competitionId, registrationId, session.user.id);
-    return NextResponse.json({ submission });
+    const answer = submission === null ? null : toCandidateSubmission(submission);
+    return NextResponse.json({ submission: answer });
   } catch (error) {
     if (error instanceof SubmissionError) return toSubmissionErrorResponse(error);
     return toAccessDeniedResponse(error);
@@ -36,9 +38,10 @@ export async function GET(_request: Request, context: RouteContext): Promise<Res
 }
 
 // PUT — record (create) or replace submission metadata after the file is uploaded to R2.
-// Body: { fileKey, fileName, fileSizeBytes?, description? }. The stored content type is derived from the
+// Body: { fileKey, fileName, fileSizeBytes?, description?, shownDescription? }. The stored content type is derived from the
 // filename and confirmed against the object's magic bytes — a declared MIME is not accepted.
-// An upload without a description clears it.
+// A body without a description leaves the text of the entry as it is. A body with one, where null
+// clears it, also names shownDescription, the text the page showed or null.
 export async function PUT(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);
@@ -63,14 +66,16 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
       session.user.id,
       parsed,
     );
-    return NextResponse.json({ submission });
+    return NextResponse.json({ submission: toCandidateSubmission(submission) });
   } catch (error) {
     if (error instanceof SubmissionError) return toSubmissionErrorResponse(error);
     return toAccessDeniedResponse(error);
   }
 }
 
-// PATCH: edit the description of the current submission until the window closes. Body: { description: string | null }.
+// PATCH: edit the description of the current submission until the window closes. Body:
+// { description: string | null, version, submittedAt, shownDescription: string | null }, where the last
+// three are of the submission the page showed.
 export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);
@@ -84,18 +89,18 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       throw new SubmissionError("submission_invalid_payload", "Request body must be valid JSON");
     }
 
-    const description = parseSubmissionDescriptionEdit(payload);
-    if (description instanceof SubmissionError) {
-      throw description;
+    const edit = parseSubmissionDescriptionEdit(payload);
+    if (edit instanceof SubmissionError) {
+      throw edit;
     }
 
     const submission = await updateSubmissionDescription(
       competitionId,
       registrationId,
       session.user.id,
-      description,
+      edit,
     );
-    return NextResponse.json({ submission });
+    return NextResponse.json({ submission: toCandidateSubmission(submission) });
   } catch (error) {
     if (error instanceof SubmissionError) return toSubmissionErrorResponse(error);
     return toAccessDeniedResponse(error);
