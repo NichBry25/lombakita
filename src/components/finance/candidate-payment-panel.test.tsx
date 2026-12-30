@@ -428,8 +428,8 @@ describe("when the transfer instruction is shown", () => {
 describe("the organiser's QRIS on the payment panel", () => {
   const QRIS_URL = "https://storage.example.test/signed-link";
   const SCAN_SENTENCE = "Pindai kode QRIS di atas, lalu unggah bukti transaksinya di sini.";
-  const ALREADY_PAID_SENTENCE =
-    "Jika Anda sudah membayar, jangan membayar lagi. Cukup unggah bukti yang baru.";
+  const DO_NOT_TRANSFER_AGAIN_SENTENCE =
+    "Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.";
   const UNAVAILABLE_WITH_BANK =
     "Kode QRIS tidak dapat ditampilkan. Silakan transfer ke rekening di atas atau hubungi penyelenggara.";
   const UNAVAILABLE_WITHOUT_BANK =
@@ -444,17 +444,17 @@ describe("the organiser's QRIS on the payment panel", () => {
     expect(image.getAttribute("loading")).toBe("eager");
     expect(image.closest(".qris-plate")).not.toBeNull();
     expect(screen.getByText(SCAN_SENTENCE)).toBeTruthy();
-    expect(screen.queryByText(ALREADY_PAID_SENTENCE)).toBeNull();
+    expect(screen.queryByText(DO_NOT_TRANSFER_AGAIN_SENTENCE)).toBeNull();
   });
 
-  it("tells a payer who may already have paid not to pay again, in place of the scan sentence", () => {
+  it("tells a payer who may already have transferred not to transfer again, in place of the scan sentence", () => {
     renderPanel({ status: "rejected", resubmissionAllowed: true }, false, {
       canResubmitProof: true,
       qris: { kind: "shown", url: QRIS_URL },
     });
 
     expect(screen.getByAltText("Kode QRIS penyelenggara")).toBeTruthy();
-    expect(screen.getByText(ALREADY_PAID_SENTENCE)).toBeTruthy();
+    expect(screen.getByText(DO_NOT_TRANSFER_AGAIN_SENTENCE)).toBeTruthy();
     expect(screen.queryByText(SCAN_SENTENCE)).toBeNull();
   });
 
@@ -491,7 +491,7 @@ describe("the organiser's QRIS on the payment panel", () => {
   });
 
   const expectAlreadyPaidBefore = (unavailableSentence: string) => {
-    const alreadyPaid = screen.getByText(ALREADY_PAID_SENTENCE);
+    const alreadyPaid = screen.getByText(DO_NOT_TRANSFER_AGAIN_SENTENCE);
     const unavailable = screen.getByText(unavailableSentence);
 
     expect(alreadyPaid.compareDocumentPosition(unavailable)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
@@ -503,7 +503,7 @@ describe("the organiser's QRIS on the payment panel", () => {
   ];
 
   it.each(RESEND_CASES)(
-    "tells a payer who sends again not to pay again when no link could be made, $account",
+    "tells a payer who sends again not to transfer again when no link could be made, $account",
     ({ withBankDetails, sentence }) => {
       renderPanel({ status: "rejected", resubmissionAllowed: true }, false, {
         canResubmitProof: true,
@@ -516,7 +516,7 @@ describe("the organiser's QRIS on the payment panel", () => {
   );
 
   it.each(RESEND_CASES)(
-    "tells a payer who sends again not to pay again when the image fails to load, $account",
+    "tells a payer who sends again not to transfer again when the image fails to load, $account",
     ({ withBankDetails, sentence }) => {
       renderPanel({ status: "rejected", resubmissionAllowed: true }, false, {
         canResubmitProof: true,
@@ -536,7 +536,7 @@ describe("the organiser's QRIS on the payment panel", () => {
       canSubmitProof: true,
       qris: { kind: "unavailable" },
     });
-    expect(screen.queryByText(ALREADY_PAID_SENTENCE)).toBeNull();
+    expect(screen.queryByText(DO_NOT_TRANSFER_AGAIN_SENTENCE)).toBeNull();
 
     rerender(
       panelElement(null, false, { canSubmitProof: true, qris: { kind: "shown", url: QRIS_URL } }),
@@ -544,7 +544,7 @@ describe("the organiser's QRIS on the payment panel", () => {
     fireEvent.error(screen.getByAltText("Kode QRIS penyelenggara"));
 
     expect(screen.getByText(UNAVAILABLE_WITH_BANK)).toBeTruthy();
-    expect(screen.queryByText(ALREADY_PAID_SENTENCE)).toBeNull();
+    expect(screen.queryByText(DO_NOT_TRANSFER_AGAIN_SENTENCE)).toBeNull();
   });
 
   it("shows no QRIS line at all when the snapshot has none", () => {
@@ -552,6 +552,32 @@ describe("the organiser's QRIS on the payment panel", () => {
 
     expect(qrisImage()).toBeNull();
     expect(screen.queryByText(/QRIS/)).toBeNull();
+  });
+
+  describe("how often the sentence not to transfer again shows", () => {
+    const REJECTED = { status: "rejected", resubmissionAllowed: true } as const;
+
+    it("shows it once with bank details only", () => {
+      renderPanel(REJECTED, false, { canResubmitProof: true, qris: { kind: "none" } });
+
+      expect(screen.getAllByText(DO_NOT_TRANSFER_AGAIN_SENTENCE)).toHaveLength(1);
+    });
+
+    it("shows it once with a QRIS picture", () => {
+      renderPanel(REJECTED, false, {
+        canResubmitProof: true,
+        qris: { kind: "shown", url: QRIS_URL },
+      });
+
+      expect(screen.getAllByText(DO_NOT_TRANSFER_AGAIN_SENTENCE)).toHaveLength(1);
+    });
+
+    it("does not show it before the first upload", () => {
+      renderPanel(null, false, { canSubmitProof: true, qris: { kind: "none" } });
+
+      expect(screen.getByText("Tujuan transfer")).toBeTruthy();
+      expect(screen.queryByText(DO_NOT_TRANSFER_AGAIN_SENTENCE)).toBeNull();
+    });
   });
 
   it("shows no image and no QRIS line to a viewer outside the payer's gate", () => {

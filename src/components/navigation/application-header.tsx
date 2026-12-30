@@ -33,11 +33,7 @@ function resolveInitialTheme(): ThemeName {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-export function ApplicationHeader({
-  showsLanguageSwitch = false,
-}: {
-  showsLanguageSwitch?: boolean;
-}) {
+export function ApplicationHeader() {
   const pathname = usePathname();
   const returnPath = sameSitePathOr(pathname, "");
   const keepsReturnPath = returnPath !== "" && !returnPath.startsWith("/auth/");
@@ -184,7 +180,7 @@ export function ApplicationHeader({
               ) : null}
             </>
           )}
-          {showsLanguageSwitch ? <LanguageSwitch /> : null}
+          <LanguageSwitch />
           <IconButton
             icon="moon"
             label={words.themeButtonName}
@@ -223,7 +219,6 @@ export function ApplicationHeader({
         showsSignInButton={status !== "loading" && !onSignInForm}
         signInHref={signInHref}
         profiles={profiles}
-        showsLanguageSwitch={showsLanguageSwitch}
       />
     </header>
   );

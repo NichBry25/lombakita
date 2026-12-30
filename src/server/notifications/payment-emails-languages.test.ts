@@ -196,13 +196,13 @@ const voidedCase = (name: string, rejectionReason: string | null): EmailCase =>
         "Tim Lombakita membatalkan bukti transfer Anda untuk Robot. Pembatalan ini bukan keputusan penyelenggara.",
         ...(rejectionReason ? ["", "Alasan: Buram."] : []),
         "",
-        "Anda dapat mengirim bukti transfer baru sebelum batas waktu pembayaran.",
+        "Selama pendaftaran Anda masih aktif, Anda punya waktu paling sedikit 24 jam untuk mengirim bukti transfer baru.",
       ],
       en: [
         "Lombakita staff canceled the proof of transfer for your registration in Robot. This was not a decision by the organizer.",
         ...(rejectionReason ? ["", "Reason: Buram."] : []),
         "",
-        "You can send a new proof of transfer before the payment deadline.",
+        "As long as your registration is active, you have at least 24 hours to send a new proof of transfer.",
       ],
     }),
   );
