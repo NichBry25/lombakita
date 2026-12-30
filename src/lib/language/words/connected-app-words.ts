@@ -65,7 +65,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       cannotDo: ["melihat password Anda", "mendaftar lomba atau membayar atas nama Anda"],
       cannotChangeCompetitions: "menerbitkan, mengubah, atau membatalkan lomba Anda",
       ownersSeeConnection:
-        "Pemilik institusi yang Anda kelola melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
+        "Jika Claude boleh melihat lomba yang Anda kelola, pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
       chooseOne: "Pilih paling sedikit satu izin.",
       processedLine:
         "Yang dibaca Claude diproses oleh Anthropic. Anda dapat memutuskan hubungan kapan saja di menu akun, Aplikasi terhubung.",
@@ -130,7 +130,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       cannotDo: ["see your password", "register for a competition or pay for you"],
       cannotChangeCompetitions: "publish, change or cancel your competitions",
       ownersSeeConnection:
-        "Owners of an institution you manage see that Claude is connected to your account, but not what Claude reads.",
+        "If Claude may see the competitions you manage, the owners of each institution you manage, now or later, see that Claude is connected to your account, but not what Claude reads.",
       chooseOne: "Choose at least one permission.",
       processedLine:
         "What Claude reads is processed by Anthropic. You can disconnect at any time in the account menu, under Connected apps.",

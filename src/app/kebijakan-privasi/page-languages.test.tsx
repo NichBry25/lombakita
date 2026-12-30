@@ -149,8 +149,14 @@ describe("the privacy policy in English", () => {
         "registration, and the status of your submission and files in that competition, and " +
         "they are sent to Anthropic.</p>" +
         "<p>If you manage an institution and let Claude see the competitions you manage, the " +
-        "owners of that institution see on the team page that Claude is connected to your " +
-        "account. They do not see what Claude reads or when Claude is used.</p>",
+        "owners of each institution you manage, now or later, see on the team page that Claude " +
+        "is connected to your account. They do not see what Claude reads. The mark goes away " +
+        "when the connection ends, for example after 30 days without use.</p>",
+    );
+    expect(sectionOf("lama-penyimpanan-data")).toContain(
+      "<p><strong>Count of contact lists.</strong> We count how many lists of committee " +
+        "contacts Claude receives for your account, because the limit is 50 a day. The count " +
+        "does not name the competitions and lasts 24 hours.</p><p><strong>Backups.</strong>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>The apps you connect use a permission of their own, not your browser session. That " +

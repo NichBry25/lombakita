@@ -603,8 +603,8 @@ describe.each([
 
 describe("the connected apps on the team page", () => {
   const NOTE =
-    "Aplikasi yang terhubung dapat membaca lomba institusi ini selama orangnya menjadi " +
-    "pemilik atau staf di sini.";
+    "Aplikasi yang terhubung dapat membaca lomba institusi ini dan nama pesertanya selama " +
+    "orangnya menjadi pemilik atau staf di sini.";
 
   it("names the app under its person and says what it can read", async () => {
     listedMembers = [MEMBERS[0]!, { ...MEMBERS[1]!, connectedApps: ["Claude"] }];

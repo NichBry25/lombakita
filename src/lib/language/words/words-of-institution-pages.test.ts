@@ -27,7 +27,7 @@ describe("the Indonesian side", () => {
     expect(words.selfMarker).toBe(" (Anda)");
     expect(words.connectedApp("Claude")).toBe("Claude terhubung");
     expect(words.connectedAppsNote).toBe(
-      "Aplikasi yang terhubung dapat membaca lomba institusi ini selama orangnya menjadi pemilik atau staf di sini.",
+      "Aplikasi yang terhubung dapat membaca lomba institusi ini dan nama pesertanya selama orangnya menjadi pemilik atau staf di sini.",
     );
     expect(words.makeRole("pemilik")).toBe("Jadikan pemilik");
     expect(words.removeDialog.body("Dina")).toBe(

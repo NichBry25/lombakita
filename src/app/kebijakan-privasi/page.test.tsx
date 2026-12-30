@@ -123,8 +123,14 @@ describe("PrivacyPage", () => {
         "dan jumlah anggota tim Anda, waktu dan status pendaftaran, serta status karya dan " +
         "berkas Anda pada lomba itu dapat dibaca Claude dan dikirim ke Anthropic.</p>" +
         "<p>Jika Anda mengelola institusi dan mengizinkan Claude melihat lomba yang Anda kelola, " +
-        "pemilik institusi itu melihat di halaman tim bahwa Claude terhubung ke akun Anda. " +
-        "Pemilik tidak melihat apa yang dibaca Claude dan kapan Claude dipakai.</p>",
+        "pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat di halaman tim " +
+        "bahwa Claude terhubung ke akun Anda. Pemilik tidak melihat apa yang dibaca Claude. " +
+        "Tanda itu hilang saat hubungan berakhir, misalnya setelah 30 hari tidak dipakai.</p>",
+    );
+    expect(sectionOf("lama-penyimpanan-data")).toContain(
+      "<p><strong>Hitungan daftar kontak.</strong> Kami menghitung berapa daftar kontak panitia " +
+        "yang diterima Claude untuk akun Anda, karena batasnya 50 sehari. Hitungan itu tidak " +
+        "menyebut info lombanya dan berlaku 24 jam.</p><p><strong>Cadangan.</strong>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin " +

@@ -308,13 +308,13 @@ describe("the consent", () => {
       "id" as const,
       "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
       "menerbitkan, mengubah, atau membatalkan lomba Anda",
-      "Pemilik institusi yang Anda kelola melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
+      "Jika Claude boleh melihat lomba yang Anda kelola, pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
     ],
     [
       "en" as const,
       "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
       "publish, change or cancel your competitions",
-      "Owners of an institution you manage see that Claude is connected to your account, but not what Claude reads.",
+      "If Claude may see the competitions you manage, the owners of each institution you manage, now or later, see that Claude is connected to your account, but not what Claude reads.",
     ],
   ])(
     "offers a second ticked box to an institution account, in %s",

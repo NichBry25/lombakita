@@ -205,8 +205,8 @@ describe("the members in English", () => {
     );
     expect(
       screen.getByText(
-        "A connected app can read this institution's competitions for as long as its person " +
-          "is an owner or staff member here.",
+        "A connected app can read this institution's competitions and the names of their " +
+          "participants for as long as its person is an owner or staff member here.",
       ),
     ).toBeTruthy();
   });

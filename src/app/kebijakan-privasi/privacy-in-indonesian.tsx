@@ -239,6 +239,11 @@ export function PrivacyInIndonesian() {
             dengan keterangan bahwa akun telah dihapus.
           </p>
           <p>
+            <strong>Hitungan daftar kontak.</strong> Kami menghitung berapa daftar kontak panitia
+            yang diterima Claude untuk akun Anda, karena batasnya 50 sehari. Hitungan itu tidak
+            menyebut info lombanya dan berlaku 24 jam.
+          </p>
+          <p>
             <strong>Cadangan.</strong> Basis data kami menyimpan riwayat perubahan selama 6 jam
             untuk memulihkan layanan dari kesalahan atau gangguan. Data yang sudah dihapus dapat
             tetap ada dalam riwayat itu sampai jangka waktu tersebut berlalu. Kami tidak memakai
@@ -298,8 +303,9 @@ export function PrivacyInIndonesian() {
           </p>
           <p>
             Jika Anda mengelola institusi dan mengizinkan Claude melihat lomba yang Anda kelola,
-            pemilik institusi itu melihat di halaman tim bahwa Claude terhubung ke akun Anda.
-            Pemilik tidak melihat apa yang dibaca Claude dan kapan Claude dipakai.
+            pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat di halaman tim
+            bahwa Claude terhubung ke akun Anda. Pemilik tidak melihat apa yang dibaca Claude. Tanda
+            itu hilang saat hubungan berakhir, misalnya setelah 30 hari tidak dipakai.
           </p>
         </section>
 
