@@ -911,6 +911,31 @@ describe.skipIf(skipWithoutDatabase)("a file that is sent for an entry", () => {
       expect(rows.map((row) => row.description)).toEqual([null, null]);
     });
   });
+
+  it("a page that still shows an erased text cannot store it again", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      await upload(tx, world, team.first, "satu.pdf", {
+        description: "Tautan terhapus",
+        shownDescription: null,
+      });
+      await deleteAccount(asDb(tx), MARKER, team.first.person);
+
+      const outcome = await refusalOf(
+        upload(tx, world, team.second, "dua.pdf", {
+          description: "Tautan terhapus",
+          shownDescription: "Tautan terhapus",
+        }),
+      );
+
+      const rows = await storedRowsOfTeam(tx, team);
+      expect({ outcome, texts: rows.map((row) => row.description) }).toEqual({
+        outcome: "submission_changed_since_seen",
+        texts: [null],
+      });
+    });
+  });
 });
 
 describe.skipIf(skipWithoutDatabase)("an edit of the description of an entry", () => {

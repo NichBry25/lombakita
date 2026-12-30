@@ -125,7 +125,10 @@ describe("getSubmissionForInstitution", () => {
 
 describe("resolveSubmissionFileUrlForInstitution", () => {
   it("records who opened the submission before minting the URL", async () => {
-    const { db, insertedValues } = createDbMock([FOUND_REGISTRATION, [submissionRow()]]);
+    const { db, insertedValues } = createDbMock([
+      FOUND_REGISTRATION,
+      [submissionRow({ submissionId: "sub_a" })],
+    ]);
 
     const result = await resolveSubmissionFileUrlForInstitution(
       "inst_1",
@@ -141,6 +144,7 @@ describe("resolveSubmissionFileUrlForInstitution", () => {
       institutionId: "inst_1",
       actorUserId: "actor_1",
       action: "submission.file_accessed",
+      metadata: { submissionId: "sub_a" },
     });
   });
 
