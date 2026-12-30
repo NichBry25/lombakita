@@ -781,6 +781,17 @@ describe.skipIf(skipWithoutDatabase)(
         expect(Object.keys(teammate.body).sort()).toEqual(["disposition", "url"]);
         expect(teammate.text).not.toContain(await usernameOf(tx, scene.firstMemberId));
 
+        // The file lies on the captain's row, and the second member asks through their own.
+        const throughOwnRow = await openSubmissionFile(
+          tx,
+          scene.secondMemberId,
+          world.competitionId,
+          rowOf(team, scene.secondMemberId),
+        );
+
+        expect(throughOwnRow.status).toBe(200);
+        expect(throughOwnRow.body).toEqual(teammate.body);
+
         const stranger = await openSubmissionFile(
           tx,
           outsider.userId,
@@ -800,7 +811,7 @@ describe.skipIf(skipWithoutDatabase)(
 
         expect(wrongCompetition.status).toBe(404);
         expect(wrongCompetition.body.error?.code).toBe("submission_registration_not_found");
-        expect(storage.generatePresignedGetUrl).toHaveBeenCalledTimes(1);
+        expect(storage.generatePresignedGetUrl).toHaveBeenCalledTimes(2);
       });
     });
 

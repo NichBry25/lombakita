@@ -26,6 +26,7 @@ import {
   sanitizeFileName,
 } from "@/lib/recruiter-verification/verification-document";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
+import { currentSubmissionIdSql } from "@/server/submissions/current-submission-sql";
 import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
 import { hasRegistrationInCompetition } from "@/server/participants/participant-service";
 import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
@@ -108,7 +109,7 @@ type SubmissionRow = {
   teamName: string | null;
 };
 
-// Loads the submission for a registration the given institution owns. A registration under a
+// Loads the current submission of a registration the given institution owns. A registration under a
 // different institution, a competitionId that does not own the registration, or a registration
 // with no submission all return null — one path, so the caller cannot distinguish them.
 const loadOwnedSubmission = async (
@@ -130,18 +131,15 @@ const loadOwnedSubmission = async (
       participantUsername: users.username,
       teamName: teams.name,
     })
-    .from(competitionSubmissions)
-    .innerJoin(
-      competitionRegistrations,
-      eq(competitionRegistrations.id, competitionSubmissions.registrationId),
-    )
+    .from(competitionRegistrations)
+    .innerJoin(competitionSubmissions, eq(competitionSubmissions.id, currentSubmissionIdSql()))
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
     .leftJoin(users, eq(users.id, competitionRegistrations.studentId))
     .leftJoin(userProfiles, eq(userProfiles.userId, competitionRegistrations.studentId))
     .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
     .where(
       and(
-        eq(competitionSubmissions.registrationId, registrationId),
+        eq(competitionRegistrations.id, registrationId),
         eq(competitionRegistrations.competitionId, competitionId),
         eq(competitions.institutionId, institutionId),
       ),

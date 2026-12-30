@@ -3,7 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/submissions/submission-service");
 
 import { randomUUID } from "node:crypto";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, getTableColumns, isNull, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionCategories,
@@ -43,6 +43,7 @@ import {
   registrationCabangJoinOn,
   registrationSubmissionClosesAtSql,
 } from "@/server/submissions/submission-window-sql";
+import { currentSubmissionIdSql } from "@/server/submissions/current-submission-sql";
 import { registrationCabangTitleSql } from "@/server/candidate-registrations/registration-cabang-facts-sql";
 import {
   familyMatchesFileName,
@@ -226,7 +227,7 @@ const assertNotCancelled = (registration: AccessRegistration): void => {
   }
 };
 
-const getSubmissionRow = async (
+const getOwnSubmissionRow = async (
   registrationId: string,
   db: Database,
 ): Promise<SubmissionRecord | null> => {
@@ -234,6 +235,21 @@ const getSubmissionRow = async (
     .select()
     .from(competitionSubmissions)
     .where(eq(competitionSubmissions.registrationId, registrationId))
+    .limit(1);
+
+  return row ?? null;
+};
+
+// The file of the registration's entry, which for a team can lie on the row of a teammate.
+const getCurrentSubmission = async (
+  registrationId: string,
+  db: Database,
+): Promise<SubmissionRecord | null> => {
+  const [row] = await db
+    .select(getTableColumns(competitionSubmissions))
+    .from(competitionRegistrations)
+    .innerJoin(competitionSubmissions, eq(competitionSubmissions.id, currentSubmissionIdSql()))
+    .where(eq(competitionRegistrations.id, registrationId))
     .limit(1);
 
   return row ?? null;
@@ -251,7 +267,7 @@ export const getSubmission = async (
 ): Promise<SubmissionRecord | null> => {
   const { registration } = await requireAccess(competitionId, registrationId, userId, db);
   assertNotCancelled(registration);
-  return getSubmissionRow(registrationId, db);
+  return getCurrentSubmission(registrationId, db);
 };
 
 // Mints a short-lived presigned GET for the current submission of a registration the caller can
@@ -267,7 +283,7 @@ export const resolveSubmissionFileUrlForCandidate = async (
   const { registration } = await requireAccess(competitionId, registrationId, userId, db);
   assertNotCancelled(registration);
 
-  const submission = await getSubmissionRow(registrationId, db);
+  const submission = await getCurrentSubmission(registrationId, db);
   if (!submission) {
     throw new SubmissionError(
       "submission_not_found",
@@ -400,8 +416,8 @@ export const generateSubmissionUploadUrl = async (
 };
 
 /**
- * Reclaims objects under a registration's submission prefix that the current submission row does
- * not reference — an upload that was presigned and PUT but never recorded, or one replaced by a
+ * Reclaims objects under a registration's submission prefix that the registration's own submission
+ * row does not reference — an upload that was presigned and PUT but never recorded, or one replaced by a
  * later attempt whose cleanup did not land.
  *
  * Never throws: a storage hiccup must not break the upload it runs beside. Objects younger than
@@ -420,8 +436,8 @@ export const sweepOrphanedObjectsForRegistration = async (
     const objects = await listObjects(prefix);
     if (objects.length === 0) return;
 
-    const current = await getSubmissionRow(registrationId, db);
-    const referenced = current ? current.fileKey : null;
+    const ownRow = await getOwnSubmissionRow(registrationId, db);
+    const referenced = ownRow ? ownRow.fileKey : null;
     const cutoff = now.getTime() - SUBMISSIONS_UPLOAD_EXPIRY_SECONDS * 1000;
 
     for (const object of objects) {
@@ -567,7 +583,7 @@ export const createOrReplaceSubmission = async (
 
   // The key this upload replaces, if any — read before the upsert so the superseded object can be
   // reclaimed afterwards.
-  const previous = await getSubmissionRow(registrationId, db);
+  const previous = await getOwnSubmissionRow(registrationId, db);
 
   // The uploader writes the description the upload carries; an upload without one clears both.
   const description = metadata.description ?? null;
@@ -788,7 +804,7 @@ export const getSubmissionViewForRegistration = async (
     return null;
   }
 
-  const submission = await getSubmissionRow(registrationId, db);
+  const submission = await getCurrentSubmission(registrationId, db);
   const [institution] = await db
     .select({ logoR2Key: institutions.logoR2Key, slug: institutions.slug })
     .from(competitions)
