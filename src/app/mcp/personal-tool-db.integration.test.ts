@@ -6,6 +6,7 @@
 // Every test runs in a transaction that is rolled back.
 
 import { createHash } from "node:crypto";
+import { inspect } from "node:util";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
@@ -100,11 +101,9 @@ vi.mock("next-auth", () => ({
         },
 }));
 
-vi.mock("@/server/observability/report-unexpected-error", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@/server/observability/report-unexpected-error")>()),
-  reportUnexpectedError: sentryCapture,
-  captureInSentryAfterResponse: (send: { capture: (sentry: unknown) => void }) =>
-    send.capture({ captureException: sentryCapture }),
+vi.mock("@sentry/nextjs", () => ({
+  captureException: sentryCapture,
+  flush: async () => true,
 }));
 
 import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
@@ -118,6 +117,7 @@ import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { mcpHandler } from "@/server/mcp/mcp-http";
+import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { REGISTRATION_NOTES } from "@/server/mcp/repost-details-answer";
 import {
   actAs,
@@ -153,6 +153,7 @@ beforeEach(() => {
   routeState.scheduled.length = 0;
   redisState.counts.clear();
   redisState.texts.clear();
+  vi.spyOn(logger, "debug").mockImplementation(() => {});
   vi.spyOn(logger, "info").mockImplementation(() => {});
   vi.spyOn(logger, "warn").mockImplementation(() => {});
   vi.spyOn(logger, "error").mockImplementation(() => {});
@@ -386,9 +387,14 @@ const loggedToolCalls = () =>
 type Stage = "select" | "insert";
 
 // The test's transaction, with one kind of statement on one table failing as a lost database would.
-const failingOn = (tx: Database, stage: Stage, table: unknown): Database => {
+const failingOn = (
+  tx: Database,
+  stage: Stage,
+  table: unknown,
+  errorText: string = "The database did not answer",
+): Database => {
   const failure = () => {
-    throw new Error("The database did not answer");
+    throw new Error(errorText, { cause: new Error(errorText) });
   };
   return new Proxy(tx, {
     get(target, property) {
@@ -434,6 +440,19 @@ const postCallWithLateBody = (
     duplex: "half",
   };
   return mcpPOST(new Request("http://localhost/mcp", init));
+};
+
+// Runs one call as inside Next.js, and then what the call left for after its answer.
+const runAsInNextJs = async <Answer>(call: () => Promise<Answer>): Promise<Answer> => {
+  vi.stubEnv("NEXT_RUNTIME", "nodejs");
+  routeState.scheduled.length = 0;
+  try {
+    const answer = await call();
+    for (const task of routeState.scheduled) await task();
+    return answer;
+  } finally {
+    vi.unstubAllEnvs();
+  }
 };
 
 const describeDb = describe.skipIf(skipWithoutDatabase);
@@ -999,11 +1018,11 @@ describeDb("the open messages and the token", () => {
       const person = await connectPerson(tx);
       const grant = await grantOf(tx, person.userId);
 
-      await readRepost(person, repost);
+      await runAsInNextJs(() => readRepost(person, repost));
       routeState.transaction = failingOn(tx, "select", schema.competitions);
-      await readRepost(person, repost);
+      await runAsInNextJs(() => readRepost(person, repost));
       routeState.transaction = failingOn(tx, "insert", schema.connectedAppCalls);
-      await readRepost(person, repost);
+      await runAsInNextJs(() => readRepost(person, repost));
       routeState.transaction = tx;
 
       const written = [logger.info, logger.warn, logger.error].flatMap(
@@ -1017,6 +1036,102 @@ describeDb("the open messages and the token", () => {
       expect(sentryCapture).toHaveBeenCalled();
       expect(everything).not.toContain(person.accessToken);
       expect(everything).not.toContain(sha256(person.accessToken));
+    });
+  });
+});
+
+// A repost with one contact and a phone number in the description of its cabang, and a person who
+// is connected.
+const connectedToRepostWithContact = async (tx: Database) => {
+  const name = `Zaki ${freshLetters()}`;
+  const cabang = repostCabang("Rencana Bisnis", { description: "Telepon 0812-3456-7805" });
+  const contacts = [{ name, phone: "081234567804", roleLabel: "Ketua" }];
+  const repost = await publishedRepost(tx, plainRepostBody({ categories: [cabang], contacts }));
+  const person = await connectPerson(tx);
+  return { name, repost, person };
+};
+
+const readWithContacts = (person: Person, repost: Repost): Promise<ToolReply> =>
+  runAsInNextJs(() => readRepost(person, repost, { includeContacts: true }));
+
+const wholeCallRowsOf = async (tx: Database, userId: string) => {
+  const grant = await grantOf(tx, userId);
+  return tx
+    .select()
+    .from(schema.connectedAppCalls)
+    .where(eq(schema.connectedAppCalls.grantId, grant.id));
+};
+
+const expectNoContactWritten = async (tx: Database, userId: string, name: string) => {
+  const logged = [logger.debug, logger.info, logger.warn, logger.error].map(
+    (log) => vi.mocked(log).mock.calls,
+  );
+  const rows = await wholeCallRowsOf(tx, userId);
+  const written = inspect([logged, sentryCapture.mock.calls, rows], { depth: null });
+  expect(written).not.toContain(name);
+  expect(written).not.toContain("1234567804");
+  expect(written).not.toContain("3456-7805");
+};
+
+describeDb("what is written down of a contact", () => {
+  it("an answered call writes down no contact", async () => {
+    await inRollback(async (tx) => {
+      const { name, repost, person } = await connectedToRepostWithContact(tx);
+
+      const answer = await readWithContacts(person, repost);
+
+      expect(answer.isError, answer.content[0].text).toBe(false);
+      expect(JSON.stringify(answer)).toContain(name);
+      expect(JSON.stringify(answer)).toContain("81234567804");
+      const rows = await wholeCallRowsOf(tx, person.userId);
+      expect(rows.map((row) => row.outcome)).toEqual(["answered"]);
+      await expectNoContactWritten(tx, person.userId, name);
+    });
+  });
+
+  it("a call whose answer fails the output schema writes down no contact", async () => {
+    await inRollback(async (tx) => {
+      const { name, repost, person } = await connectedToRepostWithContact(tx);
+      const realRun = readRepostDetailsTool.run;
+      const run = vi.spyOn(readRepostDetailsTool, "run").mockImplementation(async (...given) => {
+        const made = await realRun(...given);
+        if ("error" in made) return made;
+        const answer = made.answer as ReturnType<typeof JSON.parse>;
+        const contacts = answer.contacts.map((contact: ReturnType<typeof JSON.parse>) => ({
+          ...contact,
+          [`${contact.name.listingText} ${contact.phone.listingText}`]: true,
+        }));
+        return { answer: { ...answer, contacts } };
+      });
+
+      const answer = await readWithContacts(person, repost);
+      run.mockRestore();
+
+      expect(errorCodeOf(answer)).toBe("temporarily_unavailable");
+      const rows = await wholeCallRowsOf(tx, person.userId);
+      expect(rows.map((row) => row.outcome)).toEqual(["failed"]);
+      expect(sentryCapture).toHaveBeenCalledTimes(1);
+      const reported = sentryCapture.mock.calls[0]![0] as Error;
+      expect(reported.message).toContain("read_repost_details");
+      expect(reported.message).toContain("contacts");
+      await expectNoContactWritten(tx, person.userId, name);
+    });
+  });
+
+  it("a call whose read throws a text with the contact writes down no contact", async () => {
+    await inRollback(async (tx) => {
+      const { name, repost, person } = await connectedToRepostWithContact(tx);
+      const errorText = `Failed query: ${name} 081234567804 0812-3456-7805`;
+      routeState.transaction = failingOn(tx, "select", schema.competitions, errorText);
+
+      const answer = await readWithContacts(person, repost);
+      routeState.transaction = tx;
+
+      expect(errorCodeOf(answer)).toBe("temporarily_unavailable");
+      const rows = await wholeCallRowsOf(tx, person.userId);
+      expect(rows.map((row) => row.outcome)).toEqual(["failed"]);
+      expect(sentryCapture).toHaveBeenCalledTimes(1);
+      await expectNoContactWritten(tx, person.userId, name);
     });
   });
 });
