@@ -4,7 +4,6 @@ import {
   Fragment,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -43,6 +42,9 @@ import {
   CompetitionImageSection,
   type CompetitionImageItem,
 } from "@/components/competitions/competition-image-section";
+import { CabangSummary, SummaryRowList } from "@/components/institution/cabang-summary";
+import type { SummaryRow } from "@/components/institution/cabang-summary-rows";
+import { wibDateTimeText } from "@/components/institution/competition-linimasa-editor";
 import { CompetitionGuidelinesCard } from "@/components/institution/competition-guidelines-card";
 import { HostedReadingPanel } from "@/components/institution/hosted-reading-panel";
 import { WithdrawHostCheckButton } from "@/components/institution/withdraw-host-check-button";
@@ -128,6 +130,7 @@ import {
   type ColleagueChange,
 } from "@/components/institution/competition-colleague-change";
 import { useColleagueQuestions } from "@/components/institution/use-colleague-questions";
+import type { CompetitionPart } from "@/server/db/schema";
 import type { CompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
   getCompetitionHeaderPillTone,
@@ -203,13 +206,8 @@ type FormSnapshot = {
 };
 
 // The cabang of a draft as stored, read for the step 5 summary and the fee consent.
-type StoredCabang = {
-  id: string;
-  title: string;
-  position: number;
+export type StoredCabang = Omit<HostedCategoryResponse, "feeWaves"> & {
   feeWaves: PaidCabangWave[];
-  registrationEnd: HostedCategoryResponse["registrationEnd"];
-  resultAnnouncement: HostedCategoryResponse["resultAnnouncement"];
 };
 
 // The stored cabang as read, with the time the list was last edited.
@@ -239,6 +237,8 @@ type CompetitionRead = {
   editedAt: string | null;
   competition: Competition;
   publishReadiness?: CompetitionPublishReadiness;
+  // When anything of the competition was last changed, read before its content.
+  lastEditedAt?: string | null;
 };
 
 // A refused value of these two fields says what is wrong with it. Any other refused value gets the
@@ -264,6 +264,7 @@ const extractError = async (
   failures?: PublishValidationFailure[];
   blockedFields?: string[];
   pendingCompetitionTitle?: string;
+  changedParts?: CompetitionPart[];
 }> => {
   try {
     const payload = (await response.json()) as {
@@ -274,6 +275,7 @@ const extractError = async (
           blockedFields?: string[];
           fields?: string[];
           pendingCompetitionTitle?: string;
+          changedParts?: CompetitionPart[];
         };
       };
     };
@@ -283,6 +285,7 @@ const extractError = async (
       // The competition service names the locked fields in `fields`.
       blockedFields: payload.error?.details?.blockedFields ?? payload.error?.details?.fields,
       pendingCompetitionTitle: payload.error?.details?.pendingCompetitionTitle,
+      changedParts: payload.error?.details?.changedParts,
     };
   } catch {
     return {};
@@ -301,7 +304,8 @@ const toDateTimeInput = (iso: string | null): string => {
   if (Number.isNaN(d.getTime())) return "";
   // datetime-local input expects YYYY-MM-DDTHH:mm without timezone.
   const pad = (n: number) => n.toString().padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const year = d.getFullYear().toString().padStart(4, "0");
+  return `${year}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
 const fromDateTimeInput = (value: string): string | null => {
@@ -512,16 +516,12 @@ const readStoredCabang = async (competitionId: string): Promise<StoredCabangRead
       categories: HostedCategoryResponse[];
     };
     const cabangList = answer.categories.map((cabang) => ({
-      id: cabang.id,
-      title: cabang.title,
-      position: cabang.position,
+      ...cabang,
       feeWaves: cabang.feeWaves.map((wave, position) => ({
         position,
         amount: wave.amount,
         endDate: wave.endsOn,
       })),
-      registrationEnd: cabang.registrationEnd,
-      resultAnnouncement: cabang.resultAnnouncement,
     }));
     return { editedAt: answer.editedAt, cabang: cabangList };
   } catch {
@@ -529,13 +529,71 @@ const readStoredCabang = async (competitionId: string): Promise<StoredCabangRead
   }
 };
 
+// The load that filled the page.
+type ShownLoad = { number: number; lastEditedAt: string | null };
+// A read of the cabang or of the contacts: the load shown when it began, and whether it failed.
+type FollowingRead = { loadNumber: number | null; failed: boolean };
+type SummaryReads = "running" | "failed" | "shown";
+
+// Whether step 5 shows what the newest load and the reads that follow it answered.
+const summaryReadsOf = (
+  shownLoad: ShownLoad | null,
+  loadHasFailed: boolean,
+  followingReads: ReadonlyArray<FollowingRead | null>,
+): SummaryReads => {
+  if (loadHasFailed) return "failed";
+  if (shownLoad === null) return "running";
+  const readsOfThisLoad = followingReads.filter((read) => read?.loadNumber === shownLoad.number);
+  if (readsOfThisLoad.some((read) => read?.failed)) return "failed";
+  return readsOfThisLoad.length === followingReads.length ? "shown" : "running";
+};
+
+const LOAD_FAILURE_ID = "competition-load-failure";
+const READ_FAILURE_ID = "publish-reads-failure";
+
+// What stands above the summary of step 5 while nothing can be published from it.
+function SummaryReadNotice({
+  reads,
+  onLoadAgain,
+}: {
+  reads: SummaryReads;
+  onLoadAgain: () => void;
+}) {
+  const { summary } = useWords(COMPETITION_EDITOR_WORDS);
+  const { retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
+  if (reads === "shown") return null;
+  if (reads === "running") {
+    return (
+      <p className="muted-copy" role="status">
+        {summary.readsRunning}
+      </p>
+    );
+  }
+  return (
+    <Feedback
+      tone="error"
+      className="publish-reasons-notice"
+      action={
+        <Button
+          type="button"
+          variant="outline"
+          aria-describedby={READ_FAILURE_ID}
+          onClick={onLoadAgain}
+        >
+          {retryButton}
+        </Button>
+      }
+    >
+      <p id={READ_FAILURE_ID}>{summary.readsFailed}</p>
+    </Feedback>
+  );
+}
+
 // The steps whose fields can be edited: the sections of a published competition.
 const COMPETITION_IMAGE_API_BASE_PATH = "/api/v1/competitions";
 
 const SECTION_STEPS = [1, 2, 3, 4] as const;
 type SectionStep = (typeof SECTION_STEPS)[number];
-
-type SummaryRow = { term: string; value: string; isLongText?: boolean };
 
 const CONTACT_MISSING_BLOCKER = "competition_organizer_contact_missing";
 const contactSummaryOf = (contact: CompetitionContactView): string =>
@@ -586,9 +644,15 @@ const requiredSummaryTermsIn = (language: AppLanguage): ReadonlySet<string> => {
   ]);
 };
 
-// The detail page's date format prints UTC, which is off by hours in WIB, so step 5 shows the
-// form's own value in the browser's time zone instead.
-const formatDateTimeInputValue = (value: string): string => value.replace("T", " ");
+// Step 5 gives a date of the form in WIB, as the public page does, while the form holds a clock time
+// in the browser's zone. A value that names no moment, such as one with a mistyped year, is printed
+// as it stands.
+const formDateText = (value: string, language: AppLanguage): string => {
+  if (value === "") return "";
+  const moment = new Date(value).getTime();
+  if (Number.isNaN(moment)) return value.replace("T", " ");
+  return `${wibDateTimeText(moment, language)} WIB`;
+};
 
 const getBasicInfoRows = (values: FormSnapshot, language: AppLanguage): SummaryRow[] => {
   const fields = wordsIn(COMPETITION_FIELD_WORDS, language).competition;
@@ -623,9 +687,9 @@ const getParticipantRows = (
 const getScheduleRows = (values: FormSnapshot, language: AppLanguage): SummaryRow[] => {
   const fields = wordsIn(COMPETITION_FIELD_WORDS, language).competition;
   return [
-    { term: fields.registrationStartAt, value: formatDateTimeInputValue(values.regStart) },
-    { term: fields.eventStartAt, value: formatDateTimeInputValue(values.evtStart) },
-    { term: fields.eventEndAt, value: formatDateTimeInputValue(values.evtEnd) },
+    { term: fields.registrationStartAt, value: formDateText(values.regStart, language) },
+    { term: fields.eventStartAt, value: formDateText(values.evtStart, language) },
+    { term: fields.eventEndAt, value: formDateText(values.evtEnd, language) },
   ];
 };
 
@@ -652,70 +716,21 @@ const SUMMARY_ROWS_BY_STEP: Record<
   4: (values, _cabangTitles, language) => getCancellationRows(values, language),
 };
 
-const ClampedSummaryText = ({ text }: { text: string }) => {
-  const textId = useId();
-  const textRef = useRef<HTMLDivElement>(null);
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [isOverflowing, setIsOverflowing] = useState(false);
-  const { summary } = useWords(COMPETITION_EDITOR_WORDS);
-
-  useLayoutEffect(() => {
-    const element = textRef.current;
-    if (!element || isExpanded) return;
-    const measureOverflow = () => setIsOverflowing(element.scrollHeight > element.clientHeight);
-    measureOverflow();
-    window.addEventListener("resize", measureOverflow);
-    return () => window.removeEventListener("resize", measureOverflow);
-  }, [text, isExpanded]);
-
-  return (
-    <dd className="data-text summary-long-value">
-      <div
-        ref={textRef}
-        id={textId}
-        className="summary-long-text"
-        data-expanded={isExpanded ? "true" : "false"}
-      >
-        {text}
-      </div>
-      {isOverflowing ? (
-        <Button
-          variant="link"
-          size="sm"
-          className="fold-toggle"
-          aria-expanded={isExpanded}
-          aria-controls={textId}
-          onClick={() => setIsExpanded((expanded) => !expanded)}
-        >
-          {isExpanded ? summary.showLess : summary.showMore}
-          <Icon name="chevron-down" size="sm" aria-hidden="true" />
-        </Button>
-      ) : null}
-    </dd>
-  );
-};
-
-function SummaryMissing({ term }: { term: string }) {
-  const language = useLanguage();
-  const { summary } = useWords(COMPETITION_EDITOR_WORDS);
-  const isRequired = requiredSummaryTermsIn(language).has(term);
-  return (
-    <span className="summary-missing" data-required={isRequired || undefined}>
-      {summary.notFilledIn}
-    </span>
-  );
-}
-
 const StepSummarySection = ({
   step,
   rows,
   editHref,
+  children,
 }: {
   step: SectionStep;
   rows: SummaryRow[];
   editHref: string;
+  children?: ReactNode;
 }) => {
+  const language = useLanguage();
   const { stepTitles, summary } = useWords(COMPETITION_EDITOR_WORDS);
+  const requiredTerms = requiredSummaryTermsIn(language);
+  const markedRows = rows.map((row) => ({ ...row, isRequired: requiredTerms.has(row.term) }));
   return (
     <section className="content-section" aria-labelledby={`summary-heading-${step}`}>
       <div className="section-heading">
@@ -727,22 +742,47 @@ const StepSummarySection = ({
           variant="outline"
         />
       </div>
-      <dl className="edit-summary-rows">
-        {rows.map((row) => (
-          <div key={row.term}>
-            <dt>{row.term}</dt>
-            {row.value === "" ? (
-              <dd>
-                <SummaryMissing term={row.term} />
-              </dd>
-            ) : row.isLongText ? (
-              <ClampedSummaryText text={row.value} />
-            ) : (
-              <dd className="data-text">{row.value}</dd>
-            )}
-          </div>
+      <SummaryRowList rows={markedRows} />
+      {children}
+    </section>
+  );
+};
+
+// What becomes public and is not shown on the last step, each with a link to where it is edited.
+const OtherPublishedParts = ({
+  institutionSlug,
+  competitionSlug,
+}: {
+  institutionSlug: string;
+  competitionSlug: string;
+}) => {
+  const { partLabels, poster, sections, summary } = useWords(COMPETITION_EDITOR_WORDS);
+  const parts: Array<{ label: string; step: SectionStep; sectionId: string }> = [
+    { label: poster.heading, step: 1, sectionId: "dokumen-kompetisi" },
+    { label: partLabels.prizes, step: 2, sectionId: "cabang-lomba" },
+    { label: sections.eligibility, step: 2, sectionId: "kelayakan" },
+    { label: sections.participantDocuments, step: 2, sectionId: "dokumen-peserta" },
+    { label: sections.timeline, step: 3, sectionId: "tahapan" },
+    { label: sections.fee, step: 4, sectionId: "biaya-pendaftaran" },
+  ];
+  return (
+    <section className="content-section" aria-labelledby="summary-heading-other-parts">
+      <div className="stack-xs">
+        <h2 id="summary-heading-other-parts">{summary.otherPartsHeading}</h2>
+        <p className="muted-copy">{summary.otherPartsLead}</p>
+      </div>
+      <ul className="other-parts-links">
+        {parts.map(({ label, step, sectionId }) => (
+          <li key={sectionId + label}>
+            <ButtonLink
+              variant="link"
+              href={`${getCompetitionStepHref(institutionSlug, competitionSlug, step)}#${sectionId}`}
+            >
+              {label}
+            </ButtonLink>
+          </li>
         ))}
-      </dl>
+      </ul>
     </section>
   );
 };
@@ -804,7 +844,7 @@ export const InstitutionCompetitionEditShell = ({
   const publishWords = useWords(PUBLISH_WORDS);
   const consentRequiredReason = useWords(SERVICE_FEE_WORDS).publish.consentRequired;
   const uiWords = useWords(UI_WORDS);
-  const { retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
+  const { heading: unexpectedHeading, retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
   const sectionLoadingLine = useWords(COMPETITION_SECTION_WORDS).loading;
   // The reads of the competition take their sentences from here and not from their dependencies,
   // so a change of language reads nothing again and keeps what is typed.
@@ -824,6 +864,13 @@ export const InstitutionCompetitionEditShell = ({
   // Holding the last known value would disable the control on a reason nobody was shown.
   const [readinessIsKnown, setReadinessIsKnown] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
+  // True when the server answered the last load that this account has no such competition to read.
+  const [competitionIsRefused, setCompetitionIsRefused] = useState(false);
+  // Set by the press on the page of a failed first load, which stays on screen while that load runs.
+  const [hasPressedTryAgain, setHasPressedTryAgain] = useState(false);
+  // What the server answered the newest failed load with, which the page of a failed first load puts
+  // into words. None after a load that threw.
+  const [loadFailureCode, setLoadFailureCode] = useState<string>();
   const hasShownAddressedCard = useRef(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   // Publish shares the submit lock with Save but needs its own flag so the spinner lands on the
@@ -847,6 +894,18 @@ export const InstitutionCompetitionEditShell = ({
   const [storedCabang, setStoredCabang] = useState<StoredCabang[]>([]);
   // Counts the competition reads that landed, so each one is followed by a read of the cabang.
   const [competitionReadCount, setCompetitionReadCount] = useState(0);
+  // Each load() takes the next number. An answer for an older number is dropped.
+  const loadNumberRef = useRef(0);
+  const [shownLoad, setShownLoad] = useState<ShownLoad | null>(null);
+  const [loadHasFailed, setLoadHasFailed] = useState(false);
+  const [cabangRead, setCabangRead] = useState<FollowingRead | null>(null);
+  const [contactsRead, setContactsRead] = useState<FollowingRead | null>(null);
+  const [summaryArrivals, setSummaryArrivals] = useState(0);
+  // Read by a following read when it begins, to note the load it follows.
+  const shownLoadNumberRef = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    shownLoadNumberRef.current = shownLoad?.number ?? null;
+  });
   const [feeConsent, setFeeConsent] = useState<GivenFeeConsent | null>(null);
   const feeConsentGiven = feeConsent !== null;
   // Counts the reader saves, so the cabang and contact parts mount again and read what it wrote.
@@ -933,26 +992,34 @@ export const InstitutionCompetitionEditShell = ({
     if (isDraftOrPublished && step !== undefined && savedSnapshot) {
       restoreFormValues(savedSnapshot);
     }
+    if (step === COMPETITION_STEP_COUNT && competition?.status === "draft") {
+      setIsLoading(true);
+      setShownLoad(null);
+      setLoadHasFailed(false);
+      setSummaryArrivals((arrivals) => arrivals + 1);
+    }
   }
 
   const isDirty =
     savedSnapshot !== null &&
     (unansweredFields.size > 0 || !snapshotEquals(currentSnapshot(), savedSnapshot));
 
-  // The saved contacts, read for the summary of step 5 once the competition has loaded. Null until
-  // read and when the read fails.
+  // The saved contacts, read for the summary of step 5 after each load. Null until one read
+  // succeeds.
   const [savedContacts, setSavedContacts] = useState<CompetitionContactView[] | null>(null);
-  const competitionHasLoaded = competition !== null;
+  const shownLoadNumber = shownLoad?.number ?? null;
   useEffect(() => {
-    if (step !== COMPETITION_STEP_COUNT || !competitionHasLoaded) return;
+    if (step !== COMPETITION_STEP_COUNT || shownLoadNumber === null) return;
     let isCurrent = true;
     void readSavedContacts(competitionId).then((contacts) => {
-      if (isCurrent) setSavedContacts(contacts);
+      if (!isCurrent) return;
+      setContactsRead({ loadNumber: shownLoadNumber, failed: contacts === null });
+      if (contacts !== null) setSavedContacts(contacts);
     });
     return () => {
       isCurrent = false;
     };
-  }, [step, competitionId, competitionHasLoaded]);
+  }, [step, competitionId, shownLoadNumber]);
 
   const [editorParts, setEditorParts] = useState<
     Partial<Record<CompetitionEditorPartKey, CompetitionEditorPart>>
@@ -1124,37 +1191,76 @@ export const InstitutionCompetitionEditShell = ({
     setCompetitionReadCount((count) => count + 1);
   }, []);
 
-  const load = useCallback(async () => {
-    setIsLoading(true);
-    // The parts mount again, so a question about what they sent has nothing left to answer.
-    forgetQuestions();
-    const response = await fetch(`/api/v1/competitions/${encodeURIComponent(competitionId)}`, {
-      cache: "no-store",
-      credentials: "include",
-    });
-    if (!response.ok) {
-      const { code } = await extractError(response);
-      const { loadRefusals, loadFailed } = wordsIn(COMPETITION_EDITOR_WORDS, languageRef.current);
-      addToast({
-        type: "error",
-        message: errorMessageFor(code, loadRefusals, loadFailed, languageRef.current),
-      });
-      // The read failed, so the readiness on screen is no longer an answer to anything. Drop it.
-      setReadinessIsKnown(false);
-      setIsLoading(false);
-      return;
-    }
-    const data = (await response.json()) as CompetitionRead;
-    showCompetitionRead(data);
-    const stored = formSnapshotOf(data.competition);
-    restoreFormValues(stored);
-    setSavedSnapshot(stored);
-    setMainEditedAt(data.editedAt);
-    setMainRead("idle");
-    setUnreadSave(null);
-    setUnansweredFields(new Set());
-    setIsLoading(false);
-  }, [competitionId, addToast, forgetQuestions, showCompetitionRead, restoreFormValues]);
+  const load = useCallback(
+    async ({
+      waitBeforeRead,
+      isFirstLoad = false,
+    }: { waitBeforeRead?: () => Promise<void>; isFirstLoad?: boolean } = {}) => {
+      loadNumberRef.current += 1;
+      const loadNumber = loadNumberRef.current;
+      const isOlder = () => loadNumber !== loadNumberRef.current;
+      setIsLoading(true);
+      setShownLoad(null);
+      setLoadHasFailed(false);
+      setCompetitionIsRefused(false);
+      // A read in place that this load drops would otherwise stay "reading".
+      setMainRead("idle");
+      if (waitBeforeRead) {
+        await waitBeforeRead();
+        if (isOlder()) return;
+      }
+      // The parts mount again, so a question about what they sent has nothing left to answer.
+      forgetQuestions();
+      try {
+        const response = await fetch(`/api/v1/competitions/${encodeURIComponent(competitionId)}`, {
+          cache: "no-store",
+          credentials: "include",
+        });
+        if (!response.ok) {
+          const { code } = await extractError(response);
+          if (isOlder()) return;
+          const isRefused = code === "competition_not_found" || code === "forbidden";
+          // The page says a failed first load itself.
+          if (isRefused || !isFirstLoad) {
+            const words = wordsIn(COMPETITION_EDITOR_WORDS, languageRef.current);
+            addToast({
+              type: "error",
+              message: errorMessageFor(
+                code,
+                words.loadRefusals,
+                words.loadFailed,
+                languageRef.current,
+              ),
+            });
+          }
+          // The read failed, so the readiness on screen is no longer an answer to anything.
+          setReadinessIsKnown(false);
+          setLoadHasFailed(true);
+          setCompetitionIsRefused(isRefused);
+          setLoadFailureCode(code);
+          setIsLoading(false);
+          return;
+        }
+        const data = (await response.json()) as CompetitionRead;
+        if (isOlder()) return;
+        showCompetitionRead(data);
+        const stored = formSnapshotOf(data.competition);
+        restoreFormValues(stored);
+        setSavedSnapshot(stored);
+        setMainEditedAt(data.editedAt);
+        setShownLoad({ number: loadNumber, lastEditedAt: data.lastEditedAt ?? null });
+        setUnreadSave(null);
+        setUnansweredFields(new Set());
+        setIsLoading(false);
+      } catch (error) {
+        if (isOlder()) return;
+        setLoadHasFailed(true);
+        setLoadFailureCode(undefined);
+        throw error;
+      }
+    },
+    [competitionId, addToast, forgetQuestions, showCompetitionRead, restoreFormValues],
+  );
 
   // Reads the cabang wherever the publish control shows, and on the Jadwal step whose Linimasa shows
   // each cabang's dates, after each competition read and again when a step change brings either on
@@ -1163,8 +1269,10 @@ export const InstitutionCompetitionEditShell = ({
   useEffect(() => {
     if (!readsStoredCabang) return;
     let isCurrent = true;
+    const loadNumber = shownLoadNumberRef.current;
     void readStoredCabang(competitionId).then((read) => {
       if (!isCurrent) return;
+      setCabangRead({ loadNumber, failed: read === null });
       if (read === null) {
         const message = describePartLoadFailure("cabang", languageRef.current);
         addToast({ type: "error", message });
@@ -1182,18 +1290,30 @@ export const InstitutionCompetitionEditShell = ({
     };
   }, [readsStoredCabang, competitionId, competitionReadCount, addToast]);
 
-  const endThrownReload = () => {
-    addToast({ type: "error", message: words.loadFailed });
+  const endThrownLoadWithoutToast = useCallback(() => {
     setReadinessIsKnown(false);
     setIsLoading(false);
-  };
+  }, []);
+
+  const endThrownReload = useCallback(() => {
+    const { loadFailed } = wordsIn(COMPETITION_EDITOR_WORDS, languageRef.current);
+    addToast({ type: "error", message: loadFailed });
+    endThrownLoadWithoutToast();
+  }, [addToast, endThrownLoadWithoutToast]);
 
   useEffect(() => {
     const id = window.setTimeout(() => {
-      void load();
+      void load({ isFirstLoad: true }).catch(endThrownLoadWithoutToast);
     }, 0);
     return () => window.clearTimeout(id);
-  }, [load]);
+  }, [load, endThrownLoadWithoutToast]);
+
+  // The button keeps the focus while the load runs, so it also takes presses then.
+  const tryFirstLoadAgain = () => {
+    if (isLoading) return;
+    setHasPressedTryAgain(true);
+    void load().catch(endThrownReload);
+  };
 
   // A contact waiting on step 5 does not count as unsaved here, because Terbitkan saves it.
   useEffect(() => {
@@ -1346,8 +1466,11 @@ export const InstitutionCompetitionEditShell = ({
   // Reads the main fields in place, without the skeleton of load(), which would drop what is typed
   // in the parts. With `sentSnapshot`, a field typed since that send keeps what was typed.
   const showStoredMainFields = async (sentSnapshot?: FormSnapshot): Promise<void> => {
+    const loadNumberAtStart = loadNumberRef.current;
+    const isOlderThanALoad = () => loadNumberRef.current !== loadNumberAtStart;
     setMainRead("reading");
     const failRead = () => {
+      if (isOlderThanALoad()) return;
       setMainRead("failed");
       if (sentSnapshot) setUnreadSave(sentSnapshot);
     };
@@ -1361,6 +1484,7 @@ export const InstitutionCompetitionEditShell = ({
         return;
       }
       const data = (await response.json()) as CompetitionRead;
+      if (isOlderThanALoad()) return;
       const stored = formSnapshotOf(data.competition);
       const shown = shownSnapshotRef.current;
       const sent = sentSnapshot ?? shown;
@@ -1530,7 +1654,7 @@ export const InstitutionCompetitionEditShell = ({
   const showReaderSave = () => {
     if (!questions.hasRestingPart) {
       setReaderSaveCount((count) => count + 1);
-      void load();
+      void load().catch(endThrownReload);
       return;
     }
     if (!questions.isResting("contact")) setReaderSaveCount((count) => count + 1);
@@ -1640,6 +1764,13 @@ export const InstitutionCompetitionEditShell = ({
     save: autosaveCurrentStep,
   });
 
+  // Arriving on step 5 loads again, after the autosave of the step that was left.
+  const { waitForSave } = autosave;
+  useEffect(() => {
+    if (summaryArrivals === 0) return;
+    void load({ waitBeforeRead: waitForSave }).catch(endThrownReload);
+  }, [summaryArrivals, load, waitForSave, endThrownReload]);
+
   // Read after a request answers, to tell a field typed since the send from one left as sent.
   const shownSnapshotRef = useRef<FormSnapshot>(currentSnapshot());
   useLayoutEffect(() => {
@@ -1731,12 +1862,14 @@ export const InstitutionCompetitionEditShell = ({
       const response = await sessionFetch(expectedUserId, url, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(
-          feeConsentBodyOf(feeConsentIsRequired ? feeConsent : null, paidCabang),
-        ),
+        body: JSON.stringify({
+          ...feeConsentBodyOf(feeConsentIsRequired ? feeConsent : null, paidCabang),
+          seenLastEditedAt: shownLoad?.lastEditedAt ?? null,
+        }),
       });
       if (!response.ok) {
-        const { code, failures, pendingCompetitionTitle } = await extractError(response);
+        const { code, failures, pendingCompetitionTitle, changedParts } =
+          await extractError(response);
         addToast({
           type: "error",
           message: resolveSessionMismatchMessage(
@@ -1747,6 +1880,7 @@ export const InstitutionCompetitionEditShell = ({
               pendingCompetitionTitle,
               storedCabang.length,
               language,
+              changedParts,
             ),
             language,
           ),
@@ -1777,7 +1911,7 @@ export const InstitutionCompetitionEditShell = ({
 
   const onPublish = async () => {
     const pressed = await publishCompetition();
-    if (pressed) void load();
+    if (pressed) void load().catch(endThrownReload);
   };
 
   // No reload after a press that goes through: the user is leaving the editor. A refused publish
@@ -1845,13 +1979,49 @@ export const InstitutionCompetitionEditShell = ({
   // The cards exist only after the competition is read, which is after the browser looked for the
   // card its address names. That card is brought on screen once, when the form first shows.
   const isShowingSkeleton = isLoading || isAwaitingResumeStep || isAwaitingFirstSection;
+  const isShowingForm = !isShowingSkeleton && competition !== null;
   useEffect(() => {
-    if (isShowingSkeleton || hasShownAddressedCard.current) return;
+    if (!isShowingForm || hasShownAddressedCard.current) return;
     hasShownAddressedCard.current = true;
     const addressedCardId = window.location.hash.slice(1);
     if (addressedCardId === "") return;
     document.getElementById(addressedCardId)?.scrollIntoView({ block: "start" });
-  }, [isShowingSkeleton]);
+  }, [isShowingForm]);
+
+  const showsLoadFailurePage =
+    !competition && !competitionIsRefused && (!isLoading || hasPressedTryAgain);
+  if (showsLoadFailurePage) {
+    const failureText = errorMessageFor(
+      loadFailureCode,
+      words.loadRefusals,
+      words.loadFailed,
+      language,
+    );
+    return (
+      <main className="page-shell app-page competition-form-page">
+        <div className="stack-md">
+          <h1>{unexpectedHeading}</h1>
+          <Feedback
+            tone="error"
+            action={
+              <Button
+                type="button"
+                variant="outline"
+                aria-describedby={LOAD_FAILURE_ID}
+                loading={isLoading}
+                keepFocusWhileLoading
+                onClick={tryFirstLoadAgain}
+              >
+                {retryButton}
+              </Button>
+            }
+          >
+            <p id={LOAD_FAILURE_ID}>{failureText}</p>
+          </Feedback>
+        </div>
+      </main>
+    );
+  }
 
   if (isShowingSkeleton) {
     return (
@@ -2076,6 +2246,7 @@ export const InstitutionCompetitionEditShell = ({
   const cabangTitles = [...storedCabang]
     .sort((first, second) => first.position - second.position)
     .map((cabang) => cabang.title);
+  const cabangInOrder = [...storedCabang].sort((first, second) => first.position - second.position);
   const contactSummaryRows = getContactSummaryRows(savedContacts, contactIsMissing, language);
   const summaryRowsOf = (summaryStep: SectionStep): SummaryRow[] => {
     const rows = SUMMARY_ROWS_BY_STEP[summaryStep](formValues, cabangTitles, language);
@@ -2087,7 +2258,9 @@ export const InstitutionCompetitionEditShell = ({
       step={summaryStep}
       rows={summaryRowsOf(summaryStep)}
       editHref={getCompetitionStepHref(institutionSlug, savedCompetitionSlug, summaryStep)}
-    />
+    >
+      {summaryStep === 2 ? <CabangSummary cabang={cabangInOrder} /> : null}
+    </StepSummarySection>
   ));
 
   const isDraftStep = activeStep !== null && isDraft;
@@ -2163,6 +2336,7 @@ export const InstitutionCompetitionEditShell = ({
         {words.previousButton}
       </Button>
     ) : null;
+  const summaryReads = summaryReadsOf(shownLoad, loadHasFailed, [cabangRead, contactsRead]);
   const draftStepBarEnd =
     activeStep === COMPETITION_STEP_COUNT ? (
       <>
@@ -2172,7 +2346,12 @@ export const InstitutionCompetitionEditShell = ({
           type="button"
           onClick={onPublishAndOpenManagement}
           loading={isPublishing}
-          disabled={isSubmitting || publishIsBlocked || !publishControl.pressable}
+          disabled={
+            isSubmitting ||
+            publishIsBlocked ||
+            !publishControl.pressable ||
+            summaryReads !== "shown"
+          }
           aria-describedby={publishControl.note === null ? undefined : "publish-host-check-note"}
         >
           {publishControl.label}
@@ -2325,7 +2504,6 @@ export const InstitutionCompetitionEditShell = ({
       lockId: isPublished ? "event-end-lock" : null,
     },
   ];
-  const cabangInOrder = [...storedCabang].sort((first, second) => first.position - second.position);
   const cabangDatesOf = (pick: (cabang: StoredCabang) => StoredCabang["registrationEnd"]) =>
     cabangInOrder.flatMap((cabang) => {
       const dateAndTime = pick(cabang);
@@ -2663,9 +2841,19 @@ export const InstitutionCompetitionEditShell = ({
           )}
 
           {activeStep === 5 ? (
-            <div id="ringkasan" className="competition-edit-cards">
-              {stepSummarySections}
-            </div>
+            <>
+              <SummaryReadNotice
+                reads={summaryReads}
+                onLoadAgain={() => void load().catch(endThrownReload)}
+              />
+              <div id="ringkasan" className="competition-edit-cards">
+                {stepSummarySections}
+                <OtherPublishedParts
+                  institutionSlug={institutionSlug}
+                  competitionSlug={savedCompetitionSlug}
+                />
+              </div>
+            </>
           ) : null}
 
           <CompetitionEditorPartsContext.Provider value={reportEditorPart}>

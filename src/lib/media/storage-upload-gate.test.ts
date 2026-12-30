@@ -63,11 +63,6 @@ const CALLS_THAT_SEND_NO_FILE: Readonly<
     calls: 1,
     because: "sendTeamRequest passes on options that hold a JSON body or none",
   },
-  "src/components/institution/institution-competition-detail-shell.tsx": {
-    refusedAs: "unreadable options",
-    calls: 1,
-    because: "requestAction holds its options, with a JSON body or none, in a variable",
-  },
   "src/app/profile/edit/profile-collections-editor.tsx": {
     refusedAs: "file body",
     calls: 1,

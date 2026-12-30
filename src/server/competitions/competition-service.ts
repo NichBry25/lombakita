@@ -62,6 +62,7 @@ import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   assertColleagueEditSeen,
+  assertNothingEditedSince,
   saveUnlessColleagueChangedPart,
   type CompetitionPartSave,
   type PartWrite,
@@ -1303,10 +1304,10 @@ export const updateCompetitionDraft = async (
       return saveUnlessColleagueChangedPart(
         tx,
         partSave,
-        async () => {
+        async (lockedCompetition) => {
           await assertNoPendingHostCheck(tx, competitionId, lockStrength);
           const [written] = await writeDraftCompetitionUpdates(tx, competitionId, updates);
-          return toMainFieldsWrite(competition, updates, written);
+          return toMainFieldsWrite(lockedCompetition, updates, written);
         },
         { lockStrength },
       );
@@ -1388,6 +1389,12 @@ export const softDeleteCompetitionDraft = async (
 };
 
 export type StatusTransitionResult = { competition: CompetitionRowForResponse };
+
+export type PublishOptions = PaidPublishOptions & {
+  // The latest edit of the content the publishing page showed, null when it had none. Left out by
+  // a caller that shows no content, and such a publish is asked nothing.
+  seenLastEditedAt?: string | null;
+};
 
 const publishValidationFailedError = (failures: PublishValidationFailure[]): CompetitionError =>
   new CompetitionError(
@@ -1576,7 +1583,7 @@ export const transitionCompetitionStatus = async (
   competitionId: string,
   targetStatus: CompetitionStatus,
   db: Database = getDb(),
-  options: PaidPublishOptions = {},
+  options: PublishOptions = {},
   now: Date = new Date(),
 ): Promise<StatusTransitionResult> => {
   // Owners and institution_staff publish free and paid drafts. A paid draft takes the consent of
@@ -1688,6 +1695,7 @@ export const transitionCompetitionStatus = async (
       .returning(PUBLIC_COMPETITION_COLUMNS);
     if (!written || targetStatus !== "published") return written;
 
+    await assertNothingEditedSince(tx, competitionId, options.seenLastEditedAt);
     await assertContactPersonsHeldForPublish(tx, competitionId);
     const reloaded = await loadHostedCategories(tx, competitionId);
     assertCabangStillPublishable(reloaded, categoriesBeforeWrite);

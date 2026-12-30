@@ -4,6 +4,10 @@ assertServerOnly("server/async/jobs/recruiter-verification-approved");
 
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import type { Job } from "bullmq";
+import {
+  COMPETITION_STEP_COUNT,
+  getCompetitionStepHref,
+} from "@/components/institution/competition-steps";
 import { hostedCompetitionHasPaidCabangSql } from "@/server/competitions/hosted-cabang-store";
 import { getDb, type Database } from "@/server/db/client";
 import { competitions, institutionMemberships, institutions, users } from "@/server/db/schema";
@@ -30,8 +34,9 @@ type ApprovalNotice = { title: string; body: string; path: string };
 
 const DASHBOARD_PATH = "/recruiter-dashboard";
 
+// The last step of the editor, where a draft is published.
 const draftPathOf = (institutionSlug: string, competitionSlug: string): string =>
-  `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionSlug)}`;
+  getCompetitionStepHref(institutionSlug, competitionSlug, COMPETITION_STEP_COUNT);
 
 const publicPathOf = (institutionSlug: string, competitionSlug: string): string =>
   `/competitions/${encodeURIComponent(institutionSlug)}/${encodeURIComponent(competitionSlug)}`;

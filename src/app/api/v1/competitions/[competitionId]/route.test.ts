@@ -17,6 +17,7 @@ const {
   earliestHostedCabangClose,
   listCabangDashboardCards,
   loadHostedCategories,
+  readCompetitionLastEditedAt,
 } = vi.hoisted(() => ({
   requireAuthenticatedSession: vi.fn(),
   getCompetitionForReader: vi.fn(),
@@ -29,6 +30,7 @@ const {
   earliestHostedCabangClose: vi.fn((): Date | null => null),
   listCabangDashboardCards: vi.fn(async () => []),
   loadHostedCategories: vi.fn(async () => []),
+  readCompetitionLastEditedAt: vi.fn(async (): Promise<string | null> => null),
 }));
 
 vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
@@ -55,10 +57,12 @@ vi.mock("@/server/competitions/competition-publish-readiness", () => ({
 // The GET carries the stored topics too, read from the database the route opens.
 vi.mock("@/server/competitions/competition-topics-service", () => ({ selectTopicsByCompetition }));
 vi.mock("@/server/db/client", () => ({ getDb: () => ({}) }));
-// The GET carries the time of the last edit of the main fields, read from the same database.
+// The GET carries the times of the last edit, of the main fields and of the whole competition, read
+// from the same database.
 vi.mock("@/server/competitions/competition-part-edits", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/competitions/competition-part-edits")>()),
   readPartEditedAt: vi.fn(async () => null),
+  readCompetitionLastEditedAt,
 }));
 
 import { DELETE, GET, PATCH } from "@/app/api/v1/competitions/[competitionId]/route";
@@ -135,6 +139,47 @@ describe("GET /api/v1/competitions/[competitionId]", () => {
 
     await expect(response.json()).resolves.toMatchObject({ topics: ["law", "essay"] });
     expect(selectTopicsByCompetition).toHaveBeenCalledWith("comp_1", expect.anything());
+  });
+
+  it("answers when the competition was last changed, read before any of its content", async () => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    getCompetitionForReader.mockResolvedValue({ id: "comp_1", status: "draft" });
+    hasActiveRegistrationsForCompetition.mockResolvedValue(false);
+    getCompetitionParticipationSummary.mockResolvedValue({ state: "not_configured" });
+    resolveCompetitionPublishReadiness.mockResolvedValue({ canPublish: false, blockers: [] });
+    readCompetitionLastEditedAt.mockResolvedValueOnce("2027-01-02T03:04:05.678Z");
+
+    const response = await GET(makeRequest("GET"), makeParams("comp_1"));
+
+    await expect(response.json()).resolves.toMatchObject({
+      lastEditedAt: "2027-01-02T03:04:05.678Z",
+    });
+    expect(readCompetitionLastEditedAt).toHaveBeenCalledWith(expect.anything(), "comp_1");
+    const [timeReadOrder] = readCompetitionLastEditedAt.mock.invocationCallOrder;
+    const contentReads = [
+      getCompetitionForReader,
+      hasActiveRegistrationsForCompetition,
+      getCompetitionParticipationSummary,
+      resolveCompetitionPublishReadiness,
+      selectTopicsByCompetition,
+      listCabangDashboardCards,
+      loadHostedCategories,
+    ];
+    for (const contentRead of contentReads) {
+      expect(timeReadOrder).toBeLessThan(contentRead.mock.invocationCallOrder[0]!);
+    }
+  });
+
+  it("answers null for a competition nobody has edited", async () => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    getCompetitionForReader.mockResolvedValue({ id: "comp_1", status: "draft" });
+    hasActiveRegistrationsForCompetition.mockResolvedValue(false);
+    getCompetitionParticipationSummary.mockResolvedValue({ state: "not_configured" });
+    resolveCompetitionPublishReadiness.mockResolvedValue({ canPublish: false, blockers: [] });
+
+    const response = await GET(makeRequest("GET"), makeParams("comp_1"));
+
+    await expect(response.json()).resolves.toMatchObject({ lastEditedAt: null });
   });
 
   it("returns 404 when competition is missing or soft-deleted", async () => {

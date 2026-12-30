@@ -114,6 +114,8 @@ type CompetitionErrorCode =
   | "competition_changed_during_edit"
   // Another account changed the same part after the caller opened it, so the save asks first.
   | "competition_changed_by_other"
+  // Something was saved after the publishing page loaded the competition, so it stays a draft.
+  | "competition_changed_since_seen"
   // A set audience stays set once the competition is published.
   | "competition_audience_cannot_be_emptied"
   // Staff removed the actor's host trust, so the public fields of a live competition stay as they are.
@@ -174,6 +176,8 @@ export type CompetitionErrorDetails = {
   editorName?: string;
   editedAt?: string;
   part?: CompetitionPart;
+  // Of competition_changed_since_seen: each part edited after the time the page sent.
+  changedParts?: CompetitionPart[];
 };
 
 export class CompetitionError extends Error {
