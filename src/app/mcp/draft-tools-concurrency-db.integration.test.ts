@@ -59,6 +59,11 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
   return { ...actual, ...replaced };
 });
 
+vi.mock("@/server/auth/live-account-state", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/auth/live-account-state")>();
+  return { ...actual, queryLiveAccountState: vi.fn(actual.queryLiveAccountState) };
+});
+
 // after() needs the request scope of the framework.
 vi.mock("next/server", async (importOriginal) => ({
   ...(await importOriginal<typeof import("next/server")>()),
@@ -69,6 +74,7 @@ import { DELETE as disconnectDELETE } from "@/app/api/v1/me/connected-apps/[appK
 import { POST as mcpPOST } from "@/app/mcp/route";
 import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { logger } from "@/lib/logger";
+import { queryLiveAccountState } from "@/server/auth/live-account-state";
 import { readCompetitionLastEditedAt } from "@/server/competitions/competition-part-edits";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
@@ -153,6 +159,25 @@ const holdLock = async (take: (tx: HolderTransaction) => Promise<unknown>): Prom
       await transaction;
     },
   };
+};
+
+// Holds back the answer of the next read of the account state, which a write of an app makes when it
+// judges the connection.
+const pauseNextAccountRead = async () => {
+  const { queryLiveAccountState: asItIs } = await vi.importActual<
+    typeof import("@/server/auth/live-account-state")
+  >("@/server/auth/live-account-state");
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => (arrive = resolve));
+  vi.mocked(queryLiveAccountState).mockImplementationOnce(async (...args) => {
+    const state = await asItIs(...args);
+    arrive();
+    await released;
+    return state;
+  });
+  return { arrived, release };
 };
 
 const holdParticipationLock = (competitionId: string) =>
@@ -523,22 +548,21 @@ describeDb("a write beside another transaction", () => {
     async () => {
       const { competitionId, person } = await seedConnectedDraft();
       const editedAt = await editedAtOf(competitionId, "main_fields");
-      const held = await holdLock((tx) =>
-        tx.execute(sql`lock table recruiter_verification_submissions in access exclusive mode`),
-      );
       const order: string[] = [];
       let writing: Promise<CallReply>;
       let disconnecting: Promise<number>;
+      const paused = await pauseNextAccountRead();
       try {
         writing = retitle(person, competitionId, editedAt, "Judul Sebelum Putus");
         void writing.then(() => order.push("write"));
-        await waitForBlockedBy(held.pid);
+        await within(paused.arrived, "the read of the account");
         disconnecting = disconnect(person.userId);
         void disconnecting.then(() => order.push("disconnect"));
         await sleep(500);
         expect(order).toEqual([]);
       } finally {
-        await held.release();
+        paused.release();
+        vi.mocked(queryLiveAccountState).mockReset();
       }
 
       expect((await within(writing, "the write")).code).toBeNull();
@@ -570,24 +594,21 @@ describeDb("a write beside another transaction", () => {
           .where(eq(schema.competitions.institutionId, host.institutionId));
         return rows.map((row) => row.title);
       };
-      // Only the address check of a new draft reads this table, before the insert of the draft takes
-      // the users row through its foreign key.
-      const held = await holdLock((tx) =>
-        tx.execute(sql`lock table competition_address_redirects in access exclusive mode`),
-      );
       const order: string[] = [];
       let writing: Promise<CallReply>;
       let disconnecting: Promise<number>;
+      const paused = await pauseNextAccountRead();
       try {
         writing = draftOf("Lomba Sebelum Putus");
         void writing.then(() => order.push("write"));
-        await waitForBlockedBy(held.pid);
+        await within(paused.arrived, "the read of the account");
         disconnecting = disconnect(person.userId);
         void disconnecting.then(() => order.push("disconnect"));
         await sleep(500);
         expect(order).toEqual([]);
       } finally {
-        await held.release();
+        paused.release();
+        vi.mocked(queryLiveAccountState).mockReset();
       }
 
       expect((await within(writing, "the write")).code).toBeNull();
