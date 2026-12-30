@@ -2284,8 +2284,8 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:register-code-day:, rl:password-change-fail:, rl:upload-url:, rl:repost-reading-hour:, " +
       "rl:repost-reading-day:, rl:registration:, rl:team-invitation:, " +
       "rl:institution-invitation:, rl:captain-offer:, rl:connected-app-consent:, " +
-      "rl:connected-app-person:, " +
-      "rl:connected-app-contacts:, rl:account-language:), or by a code's row id " +
+      "rl:account-language:, " +
+      "rl:connected-app-person:, rl:connected-app-contacts:), or by a code's row id " +
       "(rl:register-code:), or by the row id of a connection to an outside app " +
       "(rl:connected-app-grant:), or " +
       "by competition id and IP (rl:repost-takedown-competition:), or by an email domain " +
