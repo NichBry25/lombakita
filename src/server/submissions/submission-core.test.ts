@@ -304,6 +304,41 @@ describe("parseSubmissionDescriptionEdit", () => {
     expect((result as SubmissionError).code).toBe("submission_changed_since_seen");
     expect((result as SubmissionError).status).toBe(409);
   });
+
+  it.each([
+    "+275760-09-13T00:00:00.000Z",
+    "-000001-01-01T00:00:00.000Z",
+    "0000-01-01T00:00:00.000Z",
+    "2027-02-30T00:00:00.000Z",
+    "2027-01-01",
+    "Fri, 01 Jan 2027 00:00:00 GMT",
+  ])("a date in another form or with an extreme year asks for a reload: %s", (submittedAt) => {
+    const result = parseSubmissionDescriptionEdit({
+      description: "Versi baru",
+      version: 2,
+      submittedAt,
+    });
+
+    expect(result).toBeInstanceOf(SubmissionError);
+    expect((result as SubmissionError).code).toBe("submission_changed_since_seen");
+    expect((result as SubmissionError).status).toBe(409);
+  });
+
+  it("a date from toISOString() passes", () => {
+    const submittedAt = new Date().toISOString();
+
+    const result = parseSubmissionDescriptionEdit({
+      description: "Versi baru",
+      version: 2,
+      submittedAt,
+    });
+
+    expect(result).toEqual({
+      description: "Versi baru",
+      seenVersion: 2,
+      seenSubmittedAt: new Date(submittedAt),
+    });
+  });
 });
 
 describe("toCandidateSubmission", () => {

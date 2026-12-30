@@ -208,6 +208,9 @@ export type SubmissionDescriptionEdit = {
 // The largest number the version column holds.
 const MAX_VERSION = 2147483647;
 
+// The form toISOString() gives. The database cannot read a year outside this range.
+const SEEN_SUBMITTED_AT_FORM = /^2\d{3}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
+
 // The body of a description edit names the description it sets, where null clears it, and the
 // version and the date of the submission the page showed.
 export const parseSubmissionDescriptionEdit = (
@@ -233,8 +236,16 @@ export const parseSubmissionDescriptionEdit = (
     return submissionChangedSinceSeenError();
   }
 
+  if (!SEEN_SUBMITTED_AT_FORM.test(submittedAt)) {
+    return submissionChangedSinceSeenError();
+  }
+
   const seenSubmittedAt = new Date(submittedAt);
   if (Number.isNaN(seenSubmittedAt.getTime())) {
+    return submissionChangedSinceSeenError();
+  }
+  // A day that the month does not have is read as a day of the next month.
+  if (seenSubmittedAt.toISOString() !== submittedAt) {
     return submissionChangedSinceSeenError();
   }
 
