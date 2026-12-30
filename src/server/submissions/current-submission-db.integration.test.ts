@@ -10,7 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, eq, inArray, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
@@ -19,6 +19,7 @@ import {
   competitionRegistrations,
   competitionSubmissions,
   competitions,
+  institutionAuditLogs,
   institutionMemberships,
   institutions,
 } from "@/server/db/schema";
@@ -494,6 +495,46 @@ describe.skipIf(skipWithoutDatabase)("the current submission of an entry", () =>
 
       expect(await fileNameForCandidate(tx, world, team.captain)).toBe("kapten.pdf");
       expect(await fileNameForOrganizer(tx, world, team.captain)).toBe("kapten.pdf");
+    });
+  });
+
+  it("the file of a deleted account cannot be opened", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      await upload(tx, world, team.first, "anggota.pdf");
+      await deleteAccount(asDb(tx), MARKER, team.first.person);
+      const refusalOf = (opening: Promise<unknown>) =>
+        opening.then(
+          () => "opened",
+          (error: unknown) => (error as { code: string }).code,
+        );
+
+      const forCandidate = await refusalOf(
+        resolveSubmissionFileUrlForCandidate(
+          world.competitionId,
+          team.captain.registrationId,
+          team.captain.person.id,
+          "inline",
+          asDb(tx),
+        ),
+      );
+      const forOrganizer = await refusalOf(fileUrlForOrganizer(tx, world, team.captain));
+      const audited = await tx
+        .select({ action: institutionAuditLogs.action })
+        .from(institutionAuditLogs)
+        .where(
+          and(
+            eq(institutionAuditLogs.institutionId, world.institutionId),
+            eq(institutionAuditLogs.action, "submission.file_accessed"),
+          ),
+        );
+
+      expect({ forCandidate, forOrganizer, audited }).toEqual({
+        forCandidate: "submission_not_found",
+        forOrganizer: "submission_not_found",
+        audited: [],
+      });
     });
   });
 

@@ -27,6 +27,7 @@ import {
 } from "@/lib/recruiter-verification/verification-document";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { currentSubmissionIdSql } from "@/server/submissions/current-submission-sql";
+import { DEIDENTIFIED_TEXT } from "@/server/accounts/deidentified-identity";
 import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
 import { hasRegistrationInCompetition } from "@/server/participants/participant-service";
 import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
@@ -244,6 +245,8 @@ export const resolveSubmissionFileUrlForInstitution = async (
   );
   const row = await loadOwnedSubmission(institutionId, competitionId, registrationId, db);
   if (!row) throw submissionNotFoundError();
+  // An account deletion empties the key and keeps the row.
+  if (row.fileKey === DEIDENTIFIED_TEXT) throw submissionNotFoundError();
 
   if (!isR2Available()) {
     throw new SubmissionFileError(

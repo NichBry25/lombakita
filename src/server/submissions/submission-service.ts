@@ -28,6 +28,7 @@ import {
   decideSubmissionFileServing,
   PRESIGNED_DOWNLOAD_EXPIRY_SECONDS,
 } from "@/server/participants/submission-file-service";
+import { DEIDENTIFIED_TEXT } from "@/server/accounts/deidentified-identity";
 import { buildContentDisposition } from "@/lib/recruiter-verification/verification-document";
 import { detectFileFamily } from "@/server/storage/file-signature";
 import {
@@ -294,7 +295,8 @@ export const resolveSubmissionFileUrlForCandidate = async (
   assertNotCancelled(registration);
 
   const submission = await getCurrentSubmission(registrationId, db);
-  if (!submission) {
+  // An account deletion empties the key and keeps the row.
+  if (!submission || submission.fileKey === DEIDENTIFIED_TEXT) {
     throw new SubmissionError(
       "submission_not_found",
       "No submission has been recorded for this registration",
