@@ -7,7 +7,9 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { InstitutionTeamShell } from "./institution-team-shell";
 
 const refreshPage = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshPage }) }));
+// One router object for every render, as the router of Next.js is.
+const router = { refresh: refreshPage };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const motifTileHtml = (seedText: string): string => {
   const { container, unmount } = render(<MotifTile seedText={seedText} />);
@@ -59,13 +61,14 @@ const jsonResponse = (status: number, body: unknown) =>
   });
 
 let cancelAnswer: () => Response;
+let listedMembers: ((typeof MEMBERS)[number] & { connectedApps?: string[] })[];
 let inviteAnswer: () => Response;
 let roleAnswer: () => Response;
 let removeAnswer: () => Response;
 
 const answerByUrlAndMethod = async (input: RequestInfo | URL, init?: RequestInit) => {
   const request = `${init?.method ?? "GET"} ${String(input)}`;
-  if (request === `GET ${MEMBERS_URL}`) return jsonResponse(200, { members: MEMBERS });
+  if (request === `GET ${MEMBERS_URL}`) return jsonResponse(200, { members: listedMembers });
   if (request === `GET ${INVITATIONS_URL}`) {
     return jsonResponse(200, { invitations: INVITATIONS });
   }
@@ -112,6 +115,7 @@ const pressInviteTrash = async () => {
 };
 
 beforeEach(() => {
+  listedMembers = MEMBERS;
   cancelAnswer = () => jsonResponse(200, {});
   inviteAnswer = () => jsonResponse(201, { invitation: { id: "inv_2" } });
   roleAnswer = () => jsonResponse(200, {});
@@ -596,5 +600,141 @@ describe.each([
     );
     const isInPopUp = sentence.closest('[role="alertdialog"]') !== null;
     expect(isInPopUp).toBe(isShownInPopUp);
+  });
+});
+
+describe("the connected apps on the team page", () => {
+  const NOTE =
+    "Aplikasi yang terhubung dapat membaca lomba institusi ini dan nama pesertanya selama " +
+    "orangnya menjadi pemilik atau staf di sini.";
+
+  it("names the app under its person and says what it can read", async () => {
+    listedMembers = [MEMBERS[0]!, { ...MEMBERS[1]!, connectedApps: ["Claude"] }];
+
+    await renderTeamPageAsOwner();
+
+    const line = screen.getByText("Claude terhubung");
+    expect(line.classList.contains("record-meta")).toBe(true);
+    expect(line.closest("tr")!.textContent).toContain("Dina Kusuma");
+    expect(screen.getByText(NOTE).closest(".section-heading")).not.toBeNull();
+    expect(screen.getAllByText("Claude terhubung")).toHaveLength(1);
+  });
+
+  it("shows no line and no sentence when nobody has a connected app", async () => {
+    await renderTeamPageAsOwner();
+
+    await screen.findByText("Dina Kusuma");
+    expect(screen.queryByText(/terhubung/)).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it("shows no line and no sentence to a person who is not an owner", async () => {
+    listedMembers = [MEMBERS[0]!, { ...MEMBERS[1]!, connectedApps: ["Claude"] }];
+
+    render(
+      <UIPrimitivesProvider>
+        <InstitutionTeamShell
+          institutionSlug="academy"
+          actorUserId="user_staff"
+          institutionName="Akademi Lama"
+          logoUrl={null}
+          actorIsOwner={false}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+    await screen.findByText("Dina Kusuma");
+    expect(screen.queryByText(/terhubung/)).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+});
+
+describe("a member list that could not be loaded", () => {
+  const FAILED_TITLE = "Daftar anggota belum dapat dimuat";
+
+  // Each read of the members takes the next answer, and the last answer stays.
+  const answerMemberReads = (...answers: (() => Response)[]) => {
+    let reads = 0;
+    fetchMock.mockImplementation(async (input, init) => {
+      const isMemberRead = String(input) === MEMBERS_URL && !init?.method;
+      if (!isMemberRead) return answerByUrlAndMethod(input, init);
+      const answer = answers[Math.min(reads, answers.length - 1)]!;
+      reads += 1;
+      return answer();
+    });
+  };
+
+  const serverError = () => jsonResponse(500, { error: { code: "internal", message: "x" } });
+  const droppedConnection = (): Response => {
+    throw new TypeError("Failed to fetch");
+  };
+  const listOfMembers = () => jsonResponse(200, { members: MEMBERS });
+  const refusal = (status: number, code: string) => () =>
+    jsonResponse(status, { error: { code, message: "x" } });
+
+  afterEach(() => {
+    fetchMock.mockImplementation(answerByUrlAndMethod);
+  });
+
+  it.each([
+    ["401", refusal(401, "unauthenticated")],
+    ["403", refusal(403, "forbidden")],
+  ])("reads the page's rights again, once, when the read answers %s", async (_, answer) => {
+    answerMemberReads(answer);
+
+    await renderTeamPageAsOwner();
+
+    await screen.findByText(FAILED_TITLE);
+    expect(refreshPage).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["answers 500", serverError],
+    ["throws", droppedConnection],
+  ])("says so, and not that the team is empty, when the read %s", async (_, failure) => {
+    answerMemberReads(failure);
+
+    await renderTeamPageAsOwner();
+
+    const title = await screen.findByText(FAILED_TITLE);
+    const state = title.closest(".empty-state")!;
+    expect(state.getAttribute("data-kind")).toBe("not-found");
+    expect(state.getAttribute("data-size")).toBe("compact");
+    expect(screen.getByText("Muat ulang untuk mencoba lagi.")).toBeTruthy();
+    expect(screen.queryByText("Belum ada anggota aktif")).toBeNull();
+    expect(screen.queryByLabelText("Memuat anggota")).toBeNull();
+    expect(refreshPage).not.toHaveBeenCalled();
+  });
+
+  it("loads the list on Muat ulang, and shows that it is loading", async () => {
+    answerMemberReads(serverError, listOfMembers);
+    await renderTeamPageAsOwner();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Muat ulang" }));
+
+    expect(screen.getByLabelText("Memuat anggota")).toBeTruthy();
+    expect(await screen.findByText("Dina Kusuma")).toBeTruthy();
+    expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+  });
+
+  it("keeps the list on screen when the read after a change of a role fails", async () => {
+    answerMemberReads(listOfMembers, serverError);
+    await renderTeamPageAsOwner();
+
+    await makeStaffAMember();
+    await screen.findByText("Peran berhasil diperbarui.");
+
+    await waitFor(() => expect(screen.queryByLabelText("Memuat anggota")).toBeNull());
+    expect(screen.getByText("Dina Kusuma")).toBeTruthy();
+    expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+  });
+
+  it("still says that the team is empty when the list was read and holds nobody", async () => {
+    listedMembers = [];
+
+    await renderTeamPageAsOwner();
+
+    expect(await screen.findByText("Belum ada anggota aktif")).toBeTruthy();
+    expect(screen.queryByText(FAILED_TITLE)).toBeNull();
   });
 });

@@ -49,7 +49,9 @@ describe("findManagedCompetition", () => {
 
 describe("userIdOf", () => {
   it("refuses a run with nobody signed in", () => {
-    expect(() => userIdOf(null)).toThrow("nobody signed in");
+    expect(() => userIdOf(null)).toThrow(
+      "A tool that needs a person was run with nobody signed in",
+    );
     expect(userIdOf({ grantId: "grant-id", userId: "user-1" })).toBe("user-1");
   });
 });

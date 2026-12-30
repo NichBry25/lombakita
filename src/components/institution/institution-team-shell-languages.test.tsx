@@ -7,7 +7,9 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { InstitutionTeamShell } from "./institution-team-shell";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+// One router object for every render, as the router of Next.js is.
+const router = { refresh: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const MEMBERS_URL = "/api/v1/institutions/academy/members";
 const INVITATIONS_URL = "/api/v1/institutions/academy/invitations";
@@ -49,7 +51,7 @@ const jsonResponse = (status: number, body: unknown) =>
   });
 
 let writeAnswer: () => Response;
-let members: typeof MEMBERS;
+let members: ((typeof MEMBERS)[number] & { connectedApps?: string[] })[];
 let invitations: typeof INVITATIONS;
 
 const answer = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -193,6 +195,43 @@ describe("the members in English", () => {
     expect(ownerRow.textContent).toContain("Rina Owner (You)");
     expect(ownerRow.textContent).toContain("Owner");
     expect(invitationTable!.querySelector("tbody tr")!.textContent).toContain("Staff");
+  });
+
+  it("says which app of a person is connected, and what it can read", async () => {
+    members = [MEMBERS[0]!, { ...MEMBERS[1]!, connectedApps: ["Claude"] }];
+
+    await renderTeam();
+
+    expect(screen.getByText("Claude connected").closest("tr")!.textContent).toContain(
+      "Dina Kusuma",
+    );
+    expect(
+      screen.getByText(
+        "A connected app can read this institution's competitions and the names of their " +
+          "participants for as long as its person is an owner or staff member here.",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("says nothing of connected apps when nobody has one", async () => {
+    await renderTeam();
+
+    expect(screen.queryByText(/connected/i)).toBeNull();
+  });
+
+  it("says that the member list could not be loaded, and offers to reload it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input) === MEMBERS_URL ? jsonResponse(500, {}) : answer(input, init),
+      ),
+    );
+
+    await renderTeam();
+
+    expect(await screen.findByText("The member list cannot be loaded yet")).toBeTruthy();
+    expect(screen.getByText("Reload to try again.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
   });
 
   it("names the paging of both tables", async () => {

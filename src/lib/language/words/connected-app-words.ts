@@ -12,6 +12,8 @@ type ConnectedAppWords = {
     cannotDo: readonly string[];
     // Said only when the permission to see one's own competitions is shown.
     cannotChangeCompetitions: string;
+    // Said only where the permission to see one's own competitions is shown or held.
+    ownersSeeConnection: string;
     chooseOne: string;
     processedLine: string;
     privacyLink: string;
@@ -62,6 +64,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       cannotHeading: "Claude tidak dapat:",
       cannotDo: ["melihat password Anda", "mendaftar lomba atau membayar atas nama Anda"],
       cannotChangeCompetitions: "menerbitkan, mengubah, atau membatalkan lomba Anda",
+      ownersSeeConnection:
+        "Jika Claude boleh melihat lomba yang Anda kelola, pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
       chooseOne: "Pilih paling sedikit satu izin.",
       processedLine:
         "Yang dibaca Claude diproses oleh Anthropic. Anda dapat memutuskan hubungan kapan saja di menu akun, Aplikasi terhubung.",
@@ -125,6 +129,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       cannotHeading: "Claude cannot:",
       cannotDo: ["see your password", "register for a competition or pay for you"],
       cannotChangeCompetitions: "publish, change or cancel your competitions",
+      ownersSeeConnection:
+        "If Claude may see the competitions you manage, the owners of each institution you manage, now or later, see that Claude is connected to your account, but not what Claude reads.",
       chooseOne: "Choose at least one permission.",
       processedLine:
         "What Claude reads is processed by Anthropic. You can disconnect at any time in the account menu, under Connected apps.",

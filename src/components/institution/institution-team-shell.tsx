@@ -44,6 +44,7 @@ type Member = {
   email: string;
   role: MemberRole;
   joinedAt: string;
+  connectedApps?: string[];
 };
 
 type Invitation = {
@@ -93,6 +94,22 @@ const membersUrl = (institutionSlug: string) =>
 const invitationsUrl = (institutionSlug: string) =>
   `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/invitations`;
 
+// Answers "refused" when the reader may not have the list, and null when it could not be read.
+const fetchMembers = async (institutionSlug: string): Promise<Member[] | "refused" | null> => {
+  try {
+    const response = await fetch(membersUrl(institutionSlug), {
+      cache: "no-store",
+      credentials: "include",
+    });
+    if (response.status === 401 || response.status === 403) return "refused";
+    if (!response.ok) return null;
+    const data = (await response.json()) as { members: Member[] };
+    return data.members;
+  } catch {
+    return null;
+  }
+};
+
 type Props = {
   institutionSlug: string;
   actorUserId: string;
@@ -112,7 +129,9 @@ export const InstitutionTeamShell = ({
   const offeredRoles = actorIsOwner
     ? ROLE_OPTIONS
     : ROLE_OPTIONS.filter((role) => role !== "institution_owner");
-  const [members, setMembers] = useState<Member[]>([]);
+  // Null until a list was read, so a failed first load is not taken for an empty team.
+  const [loadedMembers, setLoadedMembers] = useState<Member[] | null>(null);
+  const members = loadedMembers ?? [];
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [isLoadingMembers, setIsLoadingMembers] = useState(true);
   const [isLoadingInvitations, setIsLoadingInvitations] = useState(true);
@@ -129,20 +148,16 @@ export const InstitutionTeamShell = ({
 
   const loadMembers = useCallback(async () => {
     setIsLoadingMembers(true);
-    const response = await fetch(membersUrl(institutionSlug), {
-      cache: "no-store",
-      credentials: "include",
-    });
-
-    if (!response.ok) {
-      setIsLoadingMembers(false);
-      return;
+    const listed = await fetchMembers(institutionSlug);
+    if (listed === "refused") {
+      // The guard of the page decides where a reader without access goes.
+      router.refresh();
+    } else if (listed) {
+      // A list that is on screen stays when a later read fails.
+      setLoadedMembers(listed);
     }
-
-    const data = (await response.json()) as { members: Member[] };
-    setMembers(data.members);
     setIsLoadingMembers(false);
-  }, [institutionSlug]);
+  }, [institutionSlug, router]);
 
   const loadInvitations = useCallback(async () => {
     setIsLoadingInvitations(true);
@@ -394,6 +409,10 @@ export const InstitutionTeamShell = ({
     return buildOtherMemberActions(member);
   };
 
+  // A list an owner read stays on screen after the step down, and only an owner is told of the apps.
+  const connectedAppsToShow = (member: Member) =>
+    actorIsOwner ? (member.connectedApps ?? []) : [];
+
   const buildMemberRow = (member: Member): TableRowData => {
     const isSelf = member.userId === actorUserId;
 
@@ -404,6 +423,11 @@ export const InstitutionTeamShell = ({
           <>
             {member.name ?? "—"}
             {isSelf ? <span className="record-meta">{words.selfMarker}</span> : null}
+            {connectedAppsToShow(member).map((appName) => (
+              <div key={appName} className="record-meta">
+                {words.connectedApp(appName)}
+              </div>
+            ))}
           </>
         ),
         email: member.email,
@@ -433,6 +457,7 @@ export const InstitutionTeamShell = ({
     },
   });
 
+  const hasConnectedApp = members.some((member) => connectedAppsToShow(member).length > 0);
   const memberRows = members.map(buildMemberRow);
   const invitationRows = invitations.map(buildInvitationRow);
   const memberPaging = usePagedRows(memberRows);
@@ -451,6 +476,7 @@ export const InstitutionTeamShell = ({
         <div className="section-heading">
           <div>
             <h2>{words.accessListName}</h2>
+            {hasConnectedApp ? <p>{words.connectedAppsNote}</p> : null}
           </div>
         </div>
         {isLoadingMembers ? (
@@ -458,6 +484,14 @@ export const InstitutionTeamShell = ({
             <Skeleton variant="media" />
             <Skeleton variant="media" />
           </div>
+        ) : loadedMembers === null ? (
+          <EmptyState
+            kind="not-found"
+            size="compact"
+            title={words.membersFailedTitle}
+            description={words.membersFailedDescription}
+            action={{ label: words.membersReloadButton, onSelect: () => void loadMembers() }}
+          />
         ) : members.length === 0 ? (
           <EmptyState
             kind="nothing-yet"

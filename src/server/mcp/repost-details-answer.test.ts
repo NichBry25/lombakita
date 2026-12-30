@@ -3,7 +3,11 @@
 import { describe, expect, it } from "vitest";
 
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
-import { REGISTRATION_NOTES, toRepostDetailsAnswer } from "@/server/mcp/repost-details-answer";
+import {
+  type ContactsOutcome,
+  REGISTRATION_NOTES,
+  toRepostDetailsAnswer,
+} from "@/server/mcp/repost-details-answer";
 import type { PublicRepostDetail, RepostCabangView } from "@/server/reposts/repost-public-read";
 
 const NOW = new Date("2027-03-01T00:00:00.000Z");
@@ -33,7 +37,7 @@ const answerFor = (...categories: RepostCabangView[]) =>
     competition,
     { categories, contacts: [] } as unknown as PublicRepostDetail,
     {
-      includeContacts: false,
+      contactsOutcome: "not_asked",
       now: NOW,
     },
   );
@@ -145,17 +149,37 @@ describe("the contact list", () => {
     { id: "2", name: "Budi", phone: "", roleLabel: "" },
     { id: "3", name: "Dewi", phone: null, roleLabel: null },
   ];
-  const contactsOf = (includeContacts: boolean) => {
+  const answerWith = (contactsOutcome: ContactsOutcome) => {
     const repost = { categories: [cabangOf()], contacts } as unknown as PublicRepostDetail;
-    return toRepostDetailsAnswer(competition, repost, { includeContacts, now: NOW }).contacts;
+    return toRepostDetailsAnswer(competition, repost, { contactsOutcome, now: NOW });
   };
 
-  it("is null when it was not asked for", () => {
-    expect(contactsOf(false)).toBeNull();
+  it("is null with no note when it was not asked for", () => {
+    const answer = answerWith("not_asked");
+
+    expect(answer.contacts).toBeNull();
+    expect(answer).not.toHaveProperty("contactsNote");
+  });
+
+  it.each([
+    [
+      "limit_reached" as const,
+      "This account has received 50 contact lists in 24 hours, which is the limit. The page at " +
+        "url shows the contacts.",
+    ],
+    [
+      "unavailable" as const,
+      "The contact list cannot be given right now. The page at url shows the contacts.",
+    ],
+  ])("is null and says why when the outcome is %s", (outcome, note) => {
+    expect(answerWith(outcome)).toMatchObject({ contacts: null, contactsNote: note });
   });
 
   it("comes in the order of the page, with an empty phone or role as null", () => {
-    expect(contactsOf(true)).toEqual([
+    const answer = answerWith("given");
+
+    expect(answer).not.toHaveProperty("contactsNote");
+    expect(answer.contacts).toEqual([
       {
         name: { listingText: "Sari" },
         phone: { listingText: "6281234567890" },
