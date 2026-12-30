@@ -7,9 +7,9 @@
 // while the suspension commits is never stored after the freeze, that a publish never adds a
 // competition the freeze has passed, or that a suspension and a role change of one institution do not
 // deadlock. This file COMMITS, on four connections: a control that seeds and reads, a barrier that
-// holds a lock, and two racers. Each racer is confirmed PARKED behind the barrier by polling
-// `pg_blocking_pids`, never by a timer, before the barrier is released. Everything it writes carries
-// MARKER and is deleted again in a finally, and what survived is asserted.
+// holds a lock, and two racers. A racer meant to wait is confirmed PARKED behind the barrier or the
+// other racer by polling `pg_blocking_pids`, never by a timer, before the holder lets go. Everything
+// it writes carries MARKER and is deleted again in a finally, and what survived is asserted.
 //
 // The accounts, the workspace, the competitions and the payable registration are planted directly,
 // because a committed fixture cannot go through the rolled-back services. The suspension, the
@@ -205,6 +205,58 @@ const withBarrierHolding = async <T>(
   } finally {
     allowRelease();
     await holding.catch(() => undefined);
+    await Promise.all(inFlight);
+  }
+};
+
+// Runs the whole transaction of a suspension on `racerOne` and keeps it from committing for the
+// duration of `body`, then lets it commit.
+const withSuspensionUncommitted = async <T>(
+  workspace: Workspace,
+  body: (track: TrackRacer) => Promise<T>,
+) => {
+  let markWritten!: () => void;
+  const written = new Promise<void>((resolve) => (markWritten = resolve));
+  let allowCommit!: () => void;
+  const commitAllowed = new Promise<void>((resolve) => (allowCommit = resolve));
+
+  const heldBeforeCommit = {
+    transaction: <R>(run: (tx: never) => Promise<R>): Promise<R> =>
+      racerOne.db.transaction(async (tx) => {
+        const result = await run(tx as never);
+        markWritten();
+        await commitAllowed;
+        return result;
+      }) as Promise<R>,
+  };
+  const suspending = settle(
+    suspendInstitution(
+      workspace.staffId,
+      workspace.institutionId,
+      SUSPENSION_REASON,
+      heldBeforeCommit as never,
+    ),
+  );
+
+  await Promise.race([
+    written,
+    suspending.then(() => {
+      throw new Error("the suspension ended before it had written everything");
+    }),
+  ]);
+
+  const inFlight: Promise<unknown>[] = [suspending];
+  const track: TrackRacer = (work) => {
+    const settled = settle(work);
+    inFlight.push(settled);
+    return settled;
+  };
+
+  try {
+    const seen = await body(track);
+    return { seen, suspending };
+  } finally {
+    allowCommit();
     await Promise.all(inFlight);
   }
 };
@@ -683,6 +735,33 @@ describe.skipIf(skipWithoutDatabase)(
         expect(await run.suspending).toMatchObject({ ok: true });
         const published = await run.publishing;
         expect(await statusOf(draft.competitionId)).toBe("draft");
+        expect(published).toMatchObject({
+          ok: false,
+          error: { code: "institution_suspended", httpStatus: 403 },
+        });
+      });
+    }, 60_000);
+
+    it("a draft created while a suspension is uncommitted is not published beside it", async () => {
+      await withCommittedRowsDeleted(async () => {
+        const workspace = await seedWorkspace();
+
+        // The draft does not exist when the suspension takes its competition locks, so only the
+        // institution row stands between its publish and the uncommitted suspension.
+        const run = await withSuspensionUncommitted(workspace, async (track) => {
+          const draft = await seedPublishableDraft(workspace.institutionId);
+          const publishing = track(publishOn(racerTwo, draft));
+          await awaitParkedOrEnded(racerTwoPid, racerOnePid, publishing, "the publish");
+          const publishBlockers = await transitiveBlockersOf(racerTwoPid);
+
+          return { draft, publishing, publishBlockers };
+        });
+
+        const { draft, publishing, publishBlockers } = run.seen;
+        expect(await run.suspending).toMatchObject({ ok: true });
+        const published = await publishing;
+        expect(await statusOf(draft.competitionId)).toBe("draft");
+        expect(publishBlockers).toContain(racerOnePid);
         expect(published).toMatchObject({
           ok: false,
           error: { code: "institution_suspended", httpStatus: 403 },

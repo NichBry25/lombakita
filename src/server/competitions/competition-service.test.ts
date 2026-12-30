@@ -12,6 +12,7 @@ const {
   assertCompetitionAccess,
   assertPublishTrustSatisfied,
   assertInstitutionNotSuspended,
+  assertInstitutionNotSuspendedHoldingRow,
   assertCompetitionHasOrganizerContact,
   enqueueCompetitionSearchSync,
   enqueueCompetitionEdited,
@@ -22,6 +23,7 @@ const {
   assertCompetitionAccess: vi.fn(),
   assertPublishTrustSatisfied: vi.fn(),
   assertInstitutionNotSuspended: vi.fn(),
+  assertInstitutionNotSuspendedHoldingRow: vi.fn(),
   assertCompetitionHasOrganizerContact: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),
   enqueueCompetitionEdited: vi.fn(async () => ({})),
@@ -54,6 +56,7 @@ vi.mock("@/server/competitions/competition-access", async () => {
     assertCompetitionAccess,
     assertPublishTrustSatisfied,
     assertInstitutionNotSuspended,
+    assertInstitutionNotSuspendedHoldingRow,
     assertCompetitionHasOrganizerContact,
   };
 });

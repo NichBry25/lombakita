@@ -83,6 +83,7 @@ import {
   assertCompetitionRead,
   assertInstitutionNameChecked,
   assertInstitutionNotSuspended,
+  assertInstitutionNotSuspendedHoldingRow,
   assertInstitutionVerified,
   assertPublicFieldsUnchangedByRemovedHost,
   assertPublishedHostedHasContact,
@@ -1681,10 +1682,11 @@ export const transitionCompetitionStatus = async (
   // is judged here, and the fee acknowledgements land with the status or not at all.
   const row = await db.transaction(async (tx) => {
     // A suspension holds this lock while it freezes, so a publish that waited for it reads the
-    // suspension here and never adds a competition the freeze has already passed.
+    // suspension here and never adds a competition the freeze has already passed. A draft created
+    // after the suspension took its locks waits on the institution row instead.
     if (targetStatus === "published") {
       await acquireCompetitionParticipationLock(tx, competitionId);
-      await assertInstitutionNotSuspended(competition.institutionId, tx);
+      await assertInstitutionNotSuspendedHoldingRow(competition.institutionId, tx);
     }
 
     // CAS guard: WHERE also checks current status equals the snapshot status to prevent
