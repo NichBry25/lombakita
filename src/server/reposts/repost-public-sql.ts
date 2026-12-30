@@ -201,14 +201,40 @@ export const repostTodayAmountSql = (
 export const channelValueSql = <Value>(hosted: SQLWrapper, repost: SQLWrapper): SQL<Value> =>
   sql<Value>`case when ${competitions.channel} = 'hosted' then ${hosted} else ${repost} end`;
 
-/**
- * The price of today of a cabang under the rule of its competition's channel, the lowest of its
- * prices in force. For a query that can read the outer competitions row.
- */
+// The channel whose price rule a cabang is read by. A hosted cabang has one price in force, a repost
+// cabang can have several.
+export type PriceChannel = "hosted" | "repost";
+
+/** The price of today of a cabang by channel, the lowest of its prices in force. */
+export const TODAY_PRICE_SQL_BY_CHANNEL: Record<PriceChannel, typeof hostedTodayPriceSql> = {
+  hosted: hostedTodayPriceSql,
+  repost: (category) => repostTodayAmountSql(category, min),
+};
+
+/** TODAY_PRICE_SQL_BY_CHANNEL for a query that can read the outer competitions row. */
 export const cabangTodayPriceSql = (category: PricedCabangColumns): SQL<number | null> =>
   channelValueSql<number | null>(
-    hostedTodayPriceSql(category),
-    repostTodayAmountSql(category, min),
+    TODAY_PRICE_SQL_BY_CHANNEL.hosted(category),
+    TODAY_PRICE_SQL_BY_CHANNEL.repost(category),
+  );
+
+/**
+ * For a query that can read the outer competitions row: true when a price of today of the cabang
+ * meets the condition. A hosted cabang has one, and every row in force of a repost cabang counts.
+ */
+export const cabangAnyPriceTodayMeetsSql = (
+  category: PricedCabangColumns,
+  priceMeets: (price: SQLWrapper) => SQL,
+): SQL<boolean> =>
+  channelValueSql<boolean>(
+    priceMeets(TODAY_PRICE_SQL_BY_CHANNEL.hosted(category)),
+    sql`exists (
+      select 1
+      from ${competitionCategoryFeeWaves}
+      where ${competitionCategoryFeeWaves.categoryId} = ${category.id}
+        and ${repostWaveInForceSql(category.id, todayWibDateSql)}
+        and ${priceMeets(competitionCategoryFeeWaves.amount)}
+    )`,
   );
 
 // A hosted cabang has one price in force, so its highest is its price of today.
@@ -315,6 +341,14 @@ export const publicResultAnnouncementSql: SQL<Date | null> = sql`case
   else ${latestOfCabangSql(competitionCategories.resultAnnouncementAt)}
 end`.mapWith(competitions.resultAnnouncementAt);
 
+/**
+ * The result date a listing gives, NULL on a repost: its result date waits behind sign in, and it can
+ * be its last known day.
+ */
+export const listingResultAnnouncementSql: SQL<Date | null> = sql`case
+  when competitions.channel = 'hosted' then competitions.result_announcement_at
+end`.mapWith(competitions.resultAnnouncementAt);
+
 // The place every cabang states, NULL when one states none or they differ.
 const cabangSharedLocationSql = sql`(
   select case
@@ -326,13 +360,11 @@ const cabangSharedLocationSql = sql`(
   where ${competitionCategories.competitionId} = competitions.id
 )`;
 
-// The city every cabang states when they also share one place that holds a city, else NULL.
+// The place every cabang holds, else NULL. An online cabang holds none, and one with no known format
+// may hold one.
 const cabangSharedCitySql = sql`(
   select case
-    when count(*) = count(${competitionCategories.location})
-      and count(distinct ${competitionCategories.location}) = 1
-      and (array_agg(${competitionCategories.location}))[1] in ('offline', 'hybrid')
-      and count(*) = count(${competitionCategories.locationCity})
+    when count(*) = count(${competitionCategories.locationCity})
       and count(distinct ${competitionCategories.locationCity}) = 1
     then min(${competitionCategories.locationCity})
   end
@@ -346,11 +378,11 @@ export const publicLocationSql = sql<CompetitionLocation | null>`case
   else ${cabangSharedLocationSql}
 end`;
 
-/** The city a public read gives, NULL on a repost whose place holds no city. */
+/** The city a public read gives. A repost gives none while it is online or its cabang differ. */
 export const publicLocationCitySql = sql<string | null>`case
   when competitions.channel = 'hosted' then competitions.location_city
   when ${valuesStandOnRepostRowSql} then
-    case when competitions.location in ('offline', 'hybrid') then competitions.location_city end
+    case when competitions.location is distinct from 'online' then competitions.location_city end
   else ${cabangSharedCitySql}
 end`;
 
@@ -419,23 +451,55 @@ const repostLastKnownDaySql = (latest: { resultDate: SQL; eventDay: SQL }): SQL 
   ) as dated
 )`;
 
+// The last known day while the dates stand on the repost row, and once the cabang hold their own.
+const rowLastKnownDaySql = repostLastKnownDaySql({
+  resultDate: repostRowResultDateSql,
+  eventDay: sql`coalesce(competitions.event_end_at, competitions.event_start_at)`,
+});
+
+const cabangLastKnownDaySql = repostLastKnownDaySql({
+  resultDate: latestOfCabangSql(competitionCategories.resultAnnouncementAt),
+  eventDay: sql`(
+    select max(coalesce(${competitionCategories.eventEndAt}, ${competitionCategories.eventStartAt}))
+    from ${competitionCategories}
+    where ${competitionCategories.competitionId} = competitions.id
+  )`,
+});
+
+/** The end of the last known day of a repost, NULL on a hosted competition and when none is known. */
+export const repostLastKnownDayColumnSql: SQL<Date | null> = sql`case
+  when competitions.channel = 'hosted' then null
+  when ${valuesStandOnRepostRowSql} then ${rowLastKnownDaySql}
+  else ${cabangLastKnownDaySql}
+end`.mapWith(competitions.resultAnnouncementAt);
+
 // One entry per cabang of the outer repost in position order. The close is always the cabang's own.
+// The last known day is one for the whole repost, so it is worked out once, and each entry is told
+// only whether that day is over and lies after its close.
 const cabangDateEntriesSql = (sources: {
   registrationStartAt: SQLWrapper;
   lastKnownDayAt: SQL;
 }): SQL => sql`(
+  with last_known_day as materialized (select ${sources.lastKnownDayAt} as day_end)
   select coalesce(
     jsonb_agg(
       jsonb_build_object(
         'registrationStartAt', ${sources.registrationStartAt},
         'registrationEndAt', ${competitionCategories.registrationEndAt},
-        'lastKnownDayAt', ${sources.lastKnownDayAt}
+        'isAfterLastKnownDay', coalesce(
+          last_known_day.day_end < now() and (
+            ${competitionCategories.registrationEndAt} is null
+            or last_known_day.day_end > ${competitionCategories.registrationEndAt}
+          ),
+          false
+        )
       )
       order by ${competitionCategories.position}
     ),
     '[]'::jsonb
   )
   from ${competitionCategories}
+  cross join last_known_day
   where ${competitionCategories.competitionId} = competitions.id
 )`;
 
@@ -444,21 +508,11 @@ export const cabangPhaseDatesSql = sql<CabangPhaseDates[] | null>`case
   when competitions.channel = 'hosted' then null
   when ${valuesStandOnRepostRowSql} then ${cabangDateEntriesSql({
     registrationStartAt: sql`competitions.registration_start_at`,
-    lastKnownDayAt: repostLastKnownDaySql({
-      resultDate: repostRowResultDateSql,
-      eventDay: sql`coalesce(competitions.event_end_at, competitions.event_start_at)`,
-    }),
+    lastKnownDayAt: rowLastKnownDaySql,
   })}
   else ${cabangDateEntriesSql({
     registrationStartAt: competitionCategories.registrationStartAt,
-    lastKnownDayAt: repostLastKnownDaySql({
-      resultDate: latestOfCabangSql(competitionCategories.resultAnnouncementAt),
-      eventDay: sql`(
-        select max(coalesce(${competitionCategories.eventEndAt}, ${competitionCategories.eventStartAt}))
-        from ${competitionCategories}
-        where ${competitionCategories.competitionId} = competitions.id
-      )`,
-    }),
+    lastKnownDayAt: cabangLastKnownDaySql,
   })}
 end`;
 

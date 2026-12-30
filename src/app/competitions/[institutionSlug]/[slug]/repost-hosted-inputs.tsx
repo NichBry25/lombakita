@@ -254,7 +254,7 @@ export const signedInFactCellsOf = (
   const headline = feeHeadlineOf(competition.cabangFeeFacts, onlyCabang, language);
   const waves =
     onlyCabang && showsFeeWaves(onlyCabang) ? (
-      <FeeValue category={onlyCabang} kind="hosted" language={language} />
+      <FeeValue category={onlyCabang} kind="repost" showsPaymentNote={false} language={language} />
     ) : null;
   const teamSizeText = onlyCabang
     ? formatTeamSizeText(onlyCabang.minTeamSize, onlyCabang.maxTeamSize, language)
@@ -522,6 +522,7 @@ const todayFeeText = (category: RepostTeaserCategoryView, language: AppLanguage)
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   if (category.feeState === "free") return words.free;
   if (category.feeState !== "stated" || category.todayPrice === null) return words.notStated;
+  if (category.todayPrice === 0 && !category.hasOtherPricesToday) return words.free;
   const priceText = category.hasOtherPricesToday
     ? severalPricesTextOf(category.todayPrice, language)
     : formatRupiah(category.todayPrice, "IDR", language);

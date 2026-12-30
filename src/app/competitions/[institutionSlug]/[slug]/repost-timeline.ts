@@ -162,6 +162,15 @@ const byStandingDay = (first: LinimasaNode, second: LinimasaNode): number => {
 };
 
 /**
+ * The other dates of a repost and one point per stage, in the order of the day each stands at. On one
+ * day another date comes before a stage.
+ */
+export const withStageNodes = (
+  dateNodes: readonly LinimasaNode[],
+  stages: readonly RepostStageInput[],
+): LinimasaNode[] => [...dateNodes, ...stages.map(nodeOfStage)].sort(byStandingDay);
+
+/**
  * The Linimasa of a repost: one point per kind of shared date and one per stage, in the order of the
  * day each stands at. On one day a shared date comes before a stage.
  */
@@ -174,5 +183,5 @@ export const repostTimelineNodesOf = (
   const sharedDateNodes = pointsOf(cabang, language)
     .flatMap((point) => nodesOfPoint(point, state))
     .sort(byStandingDate);
-  return [...sharedDateNodes, ...stages.map(nodeOfStage)].sort(byStandingDay);
+  return withStageNodes(sharedDateNodes, stages);
 };

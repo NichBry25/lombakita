@@ -3,6 +3,10 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/saved-competitions/saved-competition-service");
 
 import { and, asc, desc, eq, ilike, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import {
+  deriveCompetitionPhaseByCabang,
+  type CabangPhaseDates,
+} from "@/lib/competitions/competition-phase";
 import { buildStatusCondition } from "@/server/competitions/competition-public-service";
 import { containsPattern } from "@/server/db/like-pattern";
 import { getDb, type Database } from "@/server/db/client";
@@ -14,6 +18,7 @@ import {
   type CompetitionTopic,
 } from "@/server/db/schema";
 import {
+  cabangPhaseDatesSql,
   channelValueSql,
   repostOrganizerLineSql,
   repostSharedModeSql,
@@ -45,6 +50,8 @@ export type SavedCompetitionItem = {
   topics: CompetitionTopic[];
   mode: CompetitionMode | null;
   registrationEndAt: Date | null;
+  // True for a repost whose last known day is over, false for every hosted competition.
+  isFinished: boolean;
   savedAt: Date;
   savedStatus: SavedCompetitionStatus;
   // A private storage key. A page that shows the logo turns it into a signed address.
@@ -85,6 +92,9 @@ const SAVED_COLUMNS = {
   topics: sql<CompetitionTopic[]>`${repostTopicTokensSql}`,
   mode: repostSharedModeSql,
   registrationEndAt: competitions.registrationEndAt,
+  cancelledAt: competitions.cancelledAt,
+  // NULL on a hosted competition.
+  cabangDates: cabangPhaseDatesSql,
   status: competitions.status,
   institutionSlug: institutions.slug,
   institutionDisplayName: shownOrganizerSql,
@@ -167,6 +177,25 @@ const textCondition = (text: string): SQL | undefined => {
   return or(ilike(competitions.title, pattern), ilike(shownOrganizerSql, pattern));
 };
 
+// Only a repost can be finished, and its cabang dates alone say so.
+const isFinishedRepost = (
+  cancelledAt: Date | null,
+  cabangDates: CabangPhaseDates[] | null,
+  now: Date,
+): boolean => {
+  const phaseInput = {
+    cancelledAt,
+    cabangDates,
+    registrationStartAt: null,
+    registrationEndAt: null,
+    eventStartAt: null,
+    eventEndAt: null,
+    resultAnnouncementAt: null,
+    hasPublishedResult: false,
+  };
+  return deriveCompetitionPhaseByCabang(phaseInput, now) === "finished";
+};
+
 export const listSavedCompetitions = async (
   userId: string,
   opts: {
@@ -223,6 +252,7 @@ export const listSavedCompetitions = async (
     topics: row.topics,
     mode: row.mode,
     registrationEndAt: row.registrationEndAt,
+    isFinished: isFinishedRepost(row.cancelledAt, row.cabangDates, now),
     savedAt: row.savedAt,
     institutionLogoR2Key: row.institutionLogoR2Key,
     savedStatus:

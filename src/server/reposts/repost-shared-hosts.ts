@@ -1,3 +1,5 @@
+import { hostsBeforeAPathIn } from "@/lib/reposts/repost-prize-text";
+
 // Link shorteners, link pages, form and file services, site builders and social networks. An address
 // on one of them does not tell whose it is.
 const SHARED_HOSTS = [
@@ -235,3 +237,7 @@ export const isSharedHost = (host: string): boolean => {
     (shared) => comparableHost === shared || comparableHost.endsWith(`.${shared}`),
   );
 };
+
+/** True when the text holds an address with a path on a host that many bodies share. */
+export const holdsSharedHostAddress = (text: string): boolean =>
+  hostsBeforeAPathIn(text).some((host) => isSharedHost(host));

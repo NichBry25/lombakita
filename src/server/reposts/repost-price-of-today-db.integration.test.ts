@@ -501,9 +501,51 @@ describeDb("the price of today of a repost, from stored rows", () => {
 
       const atThePrice = { feeMin: String(price), feeMax: String(price) };
       expect(await listedIdsOf(tx, atThePrice)).toContain(repost.id);
-      expect(await listedIdsOf(tx, { feeMin: String(price + 25000) })).not.toContain(repost.id);
+      const amountsInForce = rows.filter((_row, index) => inForce[index]).map(([amount]) => amount);
+      const aboveEveryPrice = { feeMin: String(Math.max(...amountsInForce) + 25000) };
+      expect(await listedIdsOf(tx, aboveEveryPrice)).not.toContain(repost.id);
     });
   });
+});
+
+// ── The price filter ─────────────────────────────────────────────────────────────────────────
+
+const TWO_PRICES_IN_FORCE: PriceRow[] = [
+  [50000, null, "Pelajar"],
+  [100000, null, "Umum"],
+];
+
+const A_PRICE_OF_ZERO_IN_FORCE: PriceRow[] = [
+  [0, null, "Pelajar"],
+  [100000, null, "Umum"],
+];
+
+const FILTER_CASES = [
+  { rows: TWO_PRICES_IN_FORCE, feeMin: "75000", feeMax: "150000", found: true },
+  { rows: TWO_PRICES_IN_FORCE, feeMin: "25000", feeMax: "50000", found: true },
+  { rows: TWO_PRICES_IN_FORCE, feeMin: "75000", feeMax: "75000", found: false },
+  { rows: TWO_PRICES_IN_FORCE, feeMin: "0", feeMax: "0", found: false },
+  { rows: A_PRICE_OF_ZERO_IN_FORCE, feeMin: "0", feeMax: "0", found: true },
+  { rows: A_PRICE_OF_ZERO_IN_FORCE, feeMin: "75000", feeMax: "150000", found: true },
+];
+
+describeDb("the price filter of the listing and the prices in force of a repost", () => {
+  it.each(FILTER_CASES)(
+    "from $feeMin to $feeMax finds it: $found",
+    async ({ rows, feeMin, feeMax, found }) => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const repost = await publishRepost(tx);
+        await plantCabang(tx, repost.categoryIds[0]!, {});
+        await plantPrices(tx, repost.categoryIds[0]!, rows);
+        await fixToday(tx, 15);
+
+        const listed = await listedIdsOf(tx, { feeMin, feeMax });
+
+        expect(listed.includes(repost.id)).toBe(found);
+      });
+    },
+  );
 });
 
 // ── The badge ────────────────────────────────────────────────────────────────────────────────
@@ -594,8 +636,10 @@ const BADGE_CASES: BadgeCase[] = [
 ];
 
 // The read derives the badge from the clock of the process, so that clock is set for the read alone.
+// The database says whether the last known day is over, by the same day.
 const detailOn = async (tx: Database, repost: PublishedRepost, day: number) => {
   const institutionSlug = await houseSlugOf(tx);
+  await fixToday(tx, day);
   vi.useFakeTimers({ toFake: ["Date"], now: noonOf(day) });
   try {
     const detail = await getPublicCompetitionDetail(institutionSlug, repost.slug, tx);
@@ -658,9 +702,10 @@ describeDb("the badge of a repost, from stored rows", () => {
 
 const PLACE_WITH_NUMBER = "Aula Utama, hubungi 081234567890";
 const PLACE_WITH_LINK = "Aula Utama, bit.ly/aulauji";
+const PLACE_WITH_SHORT_LINK = "goo.gl/maps/AbCd12";
 
 describeDb("the Tempat a visitor who is not signed in is given", () => {
-  it.each([PLACE_WITH_NUMBER, PLACE_WITH_LINK])(
+  it.each([PLACE_WITH_NUMBER, PLACE_WITH_LINK, PLACE_WITH_SHORT_LINK])(
     "a Tempat with a link or a phone number is not in the teaser: %s",
     async (place) => {
       await inRollback(async (tx) => {
@@ -683,6 +728,64 @@ describeDb("the Tempat a visitor who is not signed in is given", () => {
   );
 });
 
+// ── The Tempat on save ───────────────────────────────────────────────────────────────────────
+
+const competitionCountOf = async (tx: Database): Promise<number> => {
+  const [row] = await tx.select({ total: count() }).from(schema.competitions);
+  return row?.total ?? 0;
+};
+
+const offlineCabangAt = (place: string) => ({
+  ...cabangBody("Cabang Uji", [{ amount: 50000, endsOn: null }]),
+  location: "offline",
+  locationCity: place,
+});
+
+describeDb("the Tempat on save", () => {
+  it.each([
+    "goo.gl/maps/AbCd12",
+    "rb.gy/abc12",
+    "s.id/lomba",
+    "msha.ke/panitia",
+    "qrco.de/bf1",
+    "instagr.am/panitia",
+  ])("refuses a place with a short link and writes nothing: %s", async (place) => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const rowsBefore = await competitionCountOf(tx);
+
+      const reply = await createRepost([offlineCabangAt(place)]);
+
+      expect(reply.status).toBe(400);
+      expect(await competitionCountOf(tx)).toBe(rowsBefore);
+    });
+  });
+
+  it.each([
+    "Lt.II/Ruang 3",
+    "Gd.FT/UGM",
+    "Fak.Tek/UGM",
+    "Fak.Bio, UGM",
+    "Gd.ME lantai 2",
+    "Gd. AI Center, UGM",
+    "Gd.AI Center",
+  ])("stores a place: %s", async (place) => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+
+      const reply = await createRepost([offlineCabangAt(place)]);
+
+      expect(reply.status).toBe(201);
+      const { repost } = (await reply.json()) as { repost: { id: string } };
+      const [cabang] = await tx
+        .select({ place: schema.competitionCategories.locationCity })
+        .from(schema.competitionCategories)
+        .where(eq(schema.competitionCategories.competitionId, repost.id));
+      expect(cabang?.place).toBe(place);
+    });
+  });
+});
+
 // ── The name of a price on save ──────────────────────────────────────────────────────────────
 
 const feeWaveCountOf = async (tx: Database): Promise<number> => {
@@ -691,23 +794,40 @@ const feeWaveCountOf = async (tx: Database): Promise<number> => {
 };
 
 describeDb("the name of a price on save", () => {
-  it.each(["Hubungi 081234567890", "Daftar di bit.ly/lombauji"])(
-    "refuses a price name that holds a link or a phone number: %s",
-    async (name) => {
-      await inRollback(async (tx) => {
-        await stageStaff(tx);
-        const rowsBefore = await feeWaveCountOf(tx);
+  it.each(["Kat.SD/MI", "Per tim @peserta"])("stores a price name: %s", async (name) => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const rowsBefore = await feeWaveCountOf(tx);
 
-        const reply = await createRepost([
-          cabangBody("Cabang Uji", [{ amount: 50000, endsOn: null, name }]),
-        ]);
+      const reply = await createRepost([
+        cabangBody("Cabang Uji", [{ amount: 50000, endsOn: null, name }]),
+      ]);
 
-        expect(reply.status).toBe(400);
-        expect(JSON.stringify(await reply.json())).toContain("price_name_holds_contact");
-        expect(await feeWaveCountOf(tx)).toBe(rowsBefore);
-      });
-    },
-  );
+      expect(reply.status).toBe(201);
+      expect(await feeWaveCountOf(tx)).toBe(rowsBefore + 1);
+    });
+  });
+
+  it.each([
+    "Hubungi 081234567890",
+    "Daftar di bit.ly/lombauji",
+    "bit.ly/lomba",
+    "rb.gy/abc12",
+    "@peserta_lomba",
+  ])("refuses a price name that holds a link or a phone number: %s", async (name) => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const rowsBefore = await feeWaveCountOf(tx);
+
+      const reply = await createRepost([
+        cabangBody("Cabang Uji", [{ amount: 50000, endsOn: null, name }]),
+      ]);
+
+      expect(reply.status).toBe(400);
+      expect(JSON.stringify(await reply.json())).toContain("price_name_holds_contact");
+      expect(await feeWaveCountOf(tx)).toBe(rowsBefore);
+    });
+  });
 });
 
 // ── The hosted channel ───────────────────────────────────────────────────────────────────────

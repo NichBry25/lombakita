@@ -63,10 +63,16 @@ export type GuidebookCorrection = {
   change: { remove: true } | { remove: false; name: string };
 };
 
-/** What staff change on one stage, named by its place in the stored list and the title seen there. */
-export type StageCorrection = {
-  position: number;
+// The title and the days of a stage as staff saw them. A stage of one day has no last day.
+type SeenStage = {
   storedTitle: string;
+  storedStartDate: string;
+  storedEndDate: string | null;
+};
+
+/** What staff change on one stage, named by its place in the stored list and what was seen there. */
+export type StageCorrection = SeenStage & {
+  position: number;
   change: { remove: true } | { remove: false; title: unknown };
 };
 
@@ -168,19 +174,27 @@ export const parseGuidebookCorrections = (body: Body): GuidebookCorrection[] => 
 const invalidStageCorrection = (): RepostError =>
   invalidRepostValue("stages", INVALID_CORRECTION_MESSAGE);
 
+const readSeenStage = (raw: Body): SeenStage => {
+  const { storedTitle, storedStartDate, storedEndDate } = raw;
+  if (typeof storedTitle !== "string") throw invalidStageCorrection();
+  if (typeof storedStartDate !== "string") throw invalidStageCorrection();
+  if (storedEndDate !== null && typeof storedEndDate !== "string") throw invalidStageCorrection();
+  return { storedTitle, storedStartDate, storedEndDate };
+};
+
 const readStageCorrection = (raw: unknown): StageCorrection => {
   if (!isBody(raw)) throw invalidStageCorrection();
   const keys = Object.keys(raw);
-  const hasShape = keys.length === 3 && holdsOneOf(keys, STAGE_CHANGE_KEYS);
+  const hasShape = keys.length === 5 && holdsOneOf(keys, STAGE_CHANGE_KEYS);
   if (!hasShape) throw invalidStageCorrection();
-  const { position, storedTitle } = raw;
+  const { position } = raw;
   if (typeof position !== "number" || !Number.isInteger(position)) throw invalidStageCorrection();
-  if (typeof storedTitle !== "string") throw invalidStageCorrection();
+  const seen = readSeenStage(raw);
   if (!("remove" in raw)) {
-    return { position, storedTitle, change: { remove: false, title: raw.title } };
+    return { position, ...seen, change: { remove: false, title: raw.title } };
   }
   if (raw.remove !== true) throw invalidStageCorrection();
-  return { position, storedTitle, change: { remove: true } };
+  return { position, ...seen, change: { remove: true } };
 };
 
 /** The stage corrections of a decision, none when it sends no list. */
@@ -194,19 +208,25 @@ export const parseStageCorrections = (body: Body): StageCorrection[] => {
 const outdatedStageCorrection = (): RepostError =>
   invalidRepostValue("stages", OUTDATED_PAGE_MESSAGE);
 
+const isSeenStage = (stored: RepostStageInput, seen: SeenStage): boolean =>
+  stored.title === seen.storedTitle &&
+  stored.startDate === seen.storedStartDate &&
+  stored.endDate === seen.storedEndDate;
+
 // A save can move another stage to a position after staff read the list, so each correction must
-// still find the title staff saw there.
+// still find there the title and the days staff saw.
 const stageChangesByPosition = (
   stored: readonly RepostStageInput[],
   corrections: readonly StageCorrection[],
 ): Map<number, StageCorrection["change"]> => {
   const changeByPosition = new Map<number, StageCorrection["change"]>();
-  for (const { position, storedTitle, change } of corrections) {
+  for (const correction of corrections) {
+    const { position, change } = correction;
     const storedStage = stored[position];
     if (storedStage === undefined || changeByPosition.has(position)) {
       throw outdatedStageCorrection();
     }
-    if (storedStage.title !== storedTitle) throw outdatedStageCorrection();
+    if (!isSeenStage(storedStage, correction)) throw outdatedStageCorrection();
     changeByPosition.set(position, change);
   }
   return changeByPosition;
@@ -288,8 +308,11 @@ const isReadableCabang = (cabang: Body, position: number): boolean => {
   }
 };
 
+// The database holds no text with a NUL, so no price can hold this name.
+const nameNoPriceHolds = (index: number): string => `\u0000${index}`;
+
 // The price whose emptied name makes the list unreadable, or null when the list is unreadable for
-// another reason: keeping every emptied name would not make it readable either.
+// another reason: naming every emptied price would not make it readable either.
 const findPriceThatNeedsItsName = (
   current: RepostCabangInput,
   sent: Body,
@@ -299,14 +322,14 @@ const findPriceThatNeedsItsName = (
   const emptied = current.feeWaves.flatMap((wave, index) =>
     wave.name && isBlankFeeWaveName(names[index]) ? [index] : [],
   );
-  const readsWhenKeeping = (kept: readonly number[]): boolean => {
-    const keptNames = names.map((name, index) =>
-      kept.includes(index) ? current.feeWaves[index]?.name : name,
+  const readsWhenNaming = (named: readonly number[]): boolean => {
+    const filledNames = names.map((name, index) =>
+      named.includes(index) ? nameNoPriceHolds(index) : name,
     );
-    return isReadableCabang({ ...sent, ...priceListWithNames(current, keptNames) }, position);
+    return isReadableCabang({ ...sent, ...priceListWithNames(current, filledNames) }, position);
   };
-  if (emptied.length === 0 || !readsWhenKeeping(emptied)) return null;
-  return emptied.find((index) => readsWhenKeeping([index])) ?? emptied[0] ?? null;
+  if (emptied.length === 0 || !readsWhenNaming(emptied)) return null;
+  return emptied.find((index) => readsWhenNaming([index])) ?? emptied[0] ?? null;
 };
 
 const priceNeedsNameError = (position: number, wave: number): RepostError =>

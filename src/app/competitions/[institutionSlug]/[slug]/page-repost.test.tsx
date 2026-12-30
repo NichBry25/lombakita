@@ -727,7 +727,7 @@ describe("a repost page for a visitor who is not signed in", () => {
     const registerTags = anchorTagsNamed(html, "Masuk untuk mendaftar");
     expect(registerTags).toHaveLength(1);
     expect(registerTags[0]).toContain(`href="${SIGN_IN_PATH}"`);
-    expect(html).toContain("cara mendaftar, kontak, buku panduan, dan detail lengkap lomba ini.");
+    expect(html).toContain("cara mendaftar, kontak, dokumen lomba, dan detail lengkap lomba ini.");
     expect(anchorTagsNamed(html, "Masuk")).toHaveLength(1);
     expect(anchorTagsNamed(html, "Masuk untuk melihat")).toHaveLength(1);
   });
@@ -739,7 +739,7 @@ describe("a repost page for a visitor who is not signed in", () => {
 
     expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(0);
     expect(hasDisabledButtonNamed(html, "Pendaftaran ditutup")).toBe(true);
-    expect(html).toContain("kontak, buku panduan, dan detail lengkap lomba ini.");
+    expect(html).toContain("kontak, dokumen lomba, dan detail lengkap lomba ini.");
     expect(html).not.toContain("cara mendaftar, kontak");
   });
 
@@ -751,7 +751,7 @@ describe("a repost page for a visitor who is not signed in", () => {
     expect(anchorTagsNamed(html, "Masuk untuk mendaftar")).toHaveLength(0);
     expect(hasDisabledButtonNamed(html, "Pendaftaran ditutup")).toBe(false);
     expect(html).toContain(NO_LINK_LINE);
-    expect(html).toContain("kontak, buku panduan, dan detail lengkap lomba ini.");
+    expect(html).toContain("kontak, dokumen lomba, dan detail lengkap lomba ini.");
   });
 
   it("shows no disabled button while registration is open", async () => {
@@ -1936,7 +1936,7 @@ describe("the hosted layout of a repost page for a visitor who is not signed in"
     expect(promptAt).toBeGreaterThan(articleAt);
     expect(promptAt).toBeLessThan(firstPlaceholderInArticle);
     expect(html.slice(promptAt)).toContain(
-      "cara mendaftar, kontak, buku panduan, dan detail lengkap lomba ini.",
+      "cara mendaftar, kontak, dokumen lomba, dan detail lengkap lomba ini.",
     );
   });
 
@@ -2239,7 +2239,7 @@ describe("the repost page for a signed-out reader in English", () => {
     expect(anchorTagsNamed(html, "Sign in to register")).toHaveLength(1);
     expect(anchorTagsNamed(html, "Sign in to see")).toHaveLength(1);
     expect(html).toContain(
-      "how to register, contact details, guidebook and full details of this competition.",
+      "how to register, contact details, the competition documents and full details of this competition.",
     );
     expect(html).toContain('alt="Poster of Lomba Uji Cabang, blurred until you sign in"');
     expect(html).toContain('aria-hidden="true">Available after you sign in to Lombakita<');
@@ -2351,6 +2351,21 @@ describe("the stages, the place and the named prices of a repost page", () => {
     },
   );
 
+  it("shows a signed-in reader the last day of the last price of a repost, also without a name", async () => {
+    stagePricedRepost();
+    stageCabang([
+      {
+        ...PRICED_AT_VENUE,
+        feeWaves: [{ amount: 50000, endsOn: "2099-11-20", name: null, isCurrent: true }],
+        hasOtherPricesToday: false,
+      },
+    ]);
+
+    const html = await renderIn("id", SIGNED_IN);
+
+    expect(html).toContain(`<time dateTime="2099-11-20">`);
+  });
+
   it.each(LANGUAGE_WORDS)(
     "gives a signed-out reader in $language no price name, result date or submission deadline",
     async ({ language }) => {
@@ -2363,6 +2378,23 @@ describe("the stages, the place and the named prices of a repost page", () => {
       expect(html).not.toContain("2099-12-05");
     },
   );
+});
+
+describe("a price of 0 in the signed-out tab of a cabang", () => {
+  it.each([
+    { language: "id" as const, label: "Biaya", free: "Gratis" },
+    { language: "en" as const, label: "Fee", free: "Free" },
+  ])("reads $free in $language", async ({ language, label, free }) => {
+    const priced = { ...TEASER.categories[0]!, feeState: "stated" as const, todayPrice: 0 };
+    mocks.repostTeaser.mockResolvedValue({
+      ...TEASER,
+      categories: [priced, { ...priced, id: "cat_2", title: "Cabang Dua" }],
+    });
+
+    const html = await renderIn(language, null);
+
+    expect(countOf(html, `<dt>${label}</dt><dd>${free}</dd>`)).toBe(2);
+  });
 });
 
 const LAST_KNOWN_DAY_END = new Date("2021-03-09T16:59:00.000Z");

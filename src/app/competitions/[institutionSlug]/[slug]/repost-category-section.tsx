@@ -61,27 +61,29 @@ export function DescriptionOrNotStated({
   return <span className="detail-cabang-description">{description}</span>;
 }
 
-// A repost price carries a name or null, a hosted one carries neither. Every repost row says its own
-// last day. The last hosted price holds until registration closes (DEC-0354), whatever end date an
-// older save gave it.
-const shownLastDayOf = (wave: RepostFeeWaveView, isLast: boolean): string | null => {
-  const isRepostPrice = wave.name !== undefined;
-  return isRepostPrice || !isLast ? wave.endsOn : null;
-};
+// Every repost row says its own last day. The last hosted price holds until registration closes
+// (DEC-0354), whatever end date an older save gave it.
+const shownLastDayOf = (
+  wave: RepostFeeWaveView,
+  isLast: boolean,
+  kind: CategoryKind,
+): string | null => (kind === "repost" || !isLast ? wave.endsOn : null);
 
 function FeeWaveLine({
   wave,
   isLast,
+  kind,
   basisText,
   language,
 }: {
   wave: RepostFeeWaveView;
   isLast: boolean;
+  kind: CategoryKind;
   basisText: string | null;
   language: AppLanguage;
 }) {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
-  const untilDate = shownLastDayOf(wave, isLast);
+  const untilDate = shownLastDayOf(wave, isLast, kind);
   const basisPart = basisText ? ` ${basisText}` : "";
   const untilPart =
     untilDate === null ? null : (
@@ -107,10 +109,13 @@ function FeeWaveLine({
 export function FeeValue({
   category,
   kind,
+  showsPaymentNote = true,
   language,
 }: {
   category: RepostCategoryView;
   kind: CategoryKind;
+  // False where the caller writes the note on paying a repost itself.
+  showsPaymentNote?: boolean;
   language: AppLanguage;
 }) {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
@@ -125,12 +130,13 @@ export function FeeValue({
             key={index}
             wave={wave}
             isLast={index === category.feeWaves.length - 1}
+            kind={kind}
             basisText={basisText}
             language={language}
           />
         ))}
       </ul>
-      {kind === "repost" ? (
+      {kind === "repost" && showsPaymentNote ? (
         <p className="detail-rail-note">
           {wordsIn(COMPETITION_REPOST_WORDS, language).paymentOutside}
         </p>

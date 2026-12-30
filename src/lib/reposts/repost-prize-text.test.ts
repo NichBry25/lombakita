@@ -3,6 +3,7 @@ import { readRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import {
   holdsLinkOrPhoneNumber,
   holdsLinkOrPhoneNumberInPlace,
+  holdsLinkOrPhoneNumberInPriceName,
   isRefusedGuidebookName,
   withoutLinksAndPhoneNumbers,
   withoutUnseenNameCharacters,
@@ -244,6 +245,90 @@ describe("a contact in a place", () => {
     "Plaza @Senayan",
   ])("is still refused: %s", (place) => {
     expect(holdsLinkOrPhoneNumberInPlace(place)).toBe(true);
+  });
+});
+
+describe("a short word of an address in front of a dot", () => {
+  it.each(["Fak.Bio, UGM", "Gd.ME lantai 2", "Gd.AI Center"])(
+    "is no address in a place only: %s",
+    (place) => {
+      expect(holdsLinkOrPhoneNumberInPlace(place)).toBe(false);
+      expect(holdsLinkOrPhoneNumber(place)).toBe(true);
+    },
+  );
+
+  it.each(["Gd.AI.example.com", "Kampus.AI Center", "bit.ly/aulauji"])(
+    "does not excuse another address: %s",
+    (place) => {
+      expect(holdsLinkOrPhoneNumberInPlace(place)).toBe(true);
+    },
+  );
+});
+
+describe("a price name", () => {
+  it.each(["Kat.SD/MI", "Umum S.Pd/M.Pd", "Per tim @peserta", "Per @tim", "Per @orang @anak"])(
+    "holds no contact: %s",
+    (name) => {
+      expect(holdsLinkOrPhoneNumberInPriceName(name)).toBe(false);
+    },
+  );
+
+  it.each(["bit.ly/lomba", "forms.gle/abc123", "@peserta_lomba", "0812 3456 7890"])(
+    "holds a contact: %s",
+    (name) => {
+      expect(holdsLinkOrPhoneNumberInPriceName(name)).toBe(true);
+    },
+  );
+});
+
+describe("an amount or a time behind a plus", () => {
+  it.each([
+    "Hadiah +100 000 000 rupiah",
+    "Juara 1 +1000000000",
+    "Uang tunai +15000000 (2 orang)",
+    "Technical meeting 19.00 GMT+7 10-12-2026",
+    "Final GMT+7 10-12-2026",
+    "Bonus +500000 - 1000000",
+    "Final UTC+7 10-12-2026",
+    "Bonus Rp +15000000",
+  ])("is left whole: %s", (text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(false);
+    expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
+  });
+
+  it.each(["+65 8123 4567", "+60 12-345 6789"])("stays a phone number: %s", (text) => {
+    expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumber(withoutLinksAndPhoneNumbers(text))).toBe(false);
+  });
+});
+
+describe("a variation selector and a tag character", () => {
+  const WHITE_FLAG = "\u{1F3F3}\uFE0F";
+  const ENGLAND_FLAG = "\u{1F3F4}\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+
+  it.each([
+    "\uFE00",
+    "\uFE0E",
+    "\uFE0F",
+    "\u206A",
+    "\u206F",
+    "\u180B",
+    "\u180D",
+    "\u{E0020}",
+    "\u{E007F}",
+  ])("does not hide a number it splits: %j", (unseen) => {
+    const text = ["0812", "34567890"].join(unseen);
+
+    expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+    expect(holdsLinkOrPhoneNumberInPlace(text)).toBe(true);
+    expect(withoutUnseenNameCharacters(text)).toBe("081234567890");
+  });
+
+  it("stays where it belongs to an emoji", () => {
+    const text = `Lomba ${WHITE_FLAG} \u2764\uFE0F ${ENGLAND_FLAG}`;
+
+    expect(withoutUnseenNameCharacters(text)).toBe(text);
+    expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
   });
 });
 

@@ -489,7 +489,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
         registrationStartAt: wibMidnight(futureDate(-3)),
         eventStartAt: wibMidnight(futureDate(28)),
         eventEndAt: wibLastMinute(futureDate(33)),
-        resultAnnouncementAt: wibMidnight(futureDate(40)),
+        resultAnnouncementAt: null,
         location: "offline",
         categoryCount: 2,
       });
@@ -844,6 +844,58 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
       const saved = await listSavedCompetitions(candidateId, { registrationWindow: "open" }, tx);
 
       expect(saved.data.map((entry) => entry.competitionId)).toContain(competitionId);
+    });
+  });
+
+  it.each([
+    { place: "Aula Utama", given: "Aula Utama" },
+    { place: "goo.gl/maps/AbCd12", given: null },
+  ])("the open read of a place without a known format gives $given", async ({ place, given }) => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await publishLomba(
+        movedRepostBody([posterCabang(), debateCabang({ locationCity: "Bandung" })]),
+      );
+      // Planted directly: a save refuses a place with a link.
+      await tx
+        .update(schema.competitionCategories)
+        .set({ location: null, locationCity: place })
+        .where(eq(schema.competitionCategories.competitionId, competitionId));
+      const house = await houseWorkspaceOf(tx);
+
+      const answer = await readOpenCompetition(house.slug, await slugOf(tx, competitionId));
+
+      expect(answer).toMatchObject({ channel: "repost", location: null, city: given });
+    });
+  });
+
+  it("a saved repost is finished once its last known day lies behind it", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const open = await publishLomba(movedRepostBody([posterCabang(), debateCabang()]));
+      const over = await publishLomba(movedRepostBody([posterCabang(), debateCabang()]));
+      const daysAgo = (days: number): Date => wibMidnight(futureDate(-days));
+      await tx
+        .update(schema.competitionCategories)
+        .set({
+          registrationStartAt: daysAgo(30),
+          registrationEndAt: daysAgo(20),
+          eventStartAt: daysAgo(10),
+          eventEndAt: daysAgo(9),
+          resultAnnouncementAt: daysAgo(5),
+        })
+        .where(eq(schema.competitionCategories.competitionId, over));
+      const candidateId = await seedUser(tx, "candidate_saver", "candidate");
+      await saveCompetition(candidateId, open, tx);
+      await saveCompetition(candidateId, over, tx);
+
+      const saved = await listSavedCompetitions(candidateId, {}, tx);
+
+      const finishedById = new Map(
+        saved.data.map((entry) => [entry.competitionId, entry.isFinished]),
+      );
+      expect(finishedById.get(open)).toBe(false);
+      expect(finishedById.get(over)).toBe(true);
     });
   });
 

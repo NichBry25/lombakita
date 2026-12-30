@@ -2,9 +2,8 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-public-read");
 
-import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, min, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { prizeListTotals } from "@/lib/competitions/prize-list-totals";
-import { holdsLinkOrPhoneNumberInPlace } from "@/lib/reposts/repost-prize-text";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionAddressRedirects,
@@ -27,14 +26,15 @@ import {
   type CompetitionImageView,
 } from "@/server/competitions/competition-image-service";
 import {
-  hostedTodayPriceSql,
   hostedTodayWavePositionSql,
   publicLocationCitySql,
   repostOrganizerLineSql,
-  repostTodayAmountSql,
   repostWaveInForceSql,
+  TODAY_PRICE_SQL_BY_CHANNEL,
   todayWibDateSql,
+  type PriceChannel,
 } from "@/server/reposts/repost-public-sql";
+import { placeHoldsLinkOrPhoneNumber } from "@/server/reposts/repost-place-contact";
 import {
   cabangDateColumns,
   holdsSignUpPath,
@@ -213,15 +213,6 @@ const selectContacts = (db: Database, competitionId: string): Promise<RepostCont
     .from(competitionContacts)
     .where(eq(competitionContacts.competitionId, competitionId))
     .orderBy(asc(competitionContacts.sortOrder));
-
-// The channel whose price rule a cabang is read by. A hosted cabang has one price in force, a repost
-// cabang can have several.
-type PriceChannel = "hosted" | "repost";
-
-const TODAY_PRICE_SQL_BY_CHANNEL: Record<PriceChannel, typeof hostedTodayPriceSql> = {
-  hosted: hostedTodayPriceSql,
-  repost: (category) => repostTodayAmountSql(category, min),
-};
 
 // The price columns are nested in another template: a select that names one table strips the table
 // name from the columns of a top-level fragment (repost-public-sql.ts).
@@ -506,7 +497,7 @@ const selectTakedownContacts = (
 
 // A visitor who is not signed in gets no place that holds a link or a phone number.
 const signedOutPlaceOf = (place: string | null): string | null =>
-  place !== null && holdsLinkOrPhoneNumberInPlace(place) ? null : place;
+  place !== null && placeHoldsLinkOrPhoneNumber(place) ? null : place;
 
 const toTeaserCategoryView = (category: RepostCabangView): RepostTeaserCategoryView => ({
   id: category.id,

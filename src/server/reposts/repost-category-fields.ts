@@ -30,7 +30,7 @@ import {
 } from "@/lib/reposts/repost-limits";
 import {
   holdsLinkOrPhoneNumber,
-  holdsLinkOrPhoneNumberInPlace,
+  holdsLinkOrPhoneNumberInPriceName,
   withoutUnseenNameCharacters,
 } from "@/lib/reposts/repost-prize-text";
 import { BOTH_MODE_MIN_SIZE } from "@/server/competitions/competition-core";
@@ -59,6 +59,8 @@ import {
   type FieldRef,
 } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
+import { placeHoldsLinkOrPhoneNumber } from "@/server/reposts/repost-place-contact";
+import { holdsSharedHostAddress } from "@/server/reposts/repost-shared-hosts";
 import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 export const MAX_CATEGORY_TITLE_LENGTH = 200;
@@ -254,9 +256,12 @@ export const isBlankFeeWaveName = (raw: unknown): boolean => {
   return typeof raw === "string" && withoutUnseenNameCharacters(raw) === "";
 };
 
-// A price name is public, so it follows the rule of a place.
+// Signed-in visitors read the name of a price.
 const assertNoContactInFeeWaveName = (name: string, ref: FieldRef): void => {
-  if (!holdsLinkOrPhoneNumber(withoutUnseenNameCharacters(name))) return;
+  const visibleName = withoutUnseenNameCharacters(name);
+  const holdsContact =
+    holdsLinkOrPhoneNumberInPriceName(visibleName) || holdsSharedHostAddress(visibleName);
+  if (!holdsContact) return;
   throw invalidRepostValue(ref.key, SENTENCES.fixed.price_name_holds_contact, {
     reason: "price_name_holds_contact",
   });
@@ -600,7 +605,7 @@ const readSentInstructions = (
 };
 
 const assertNoContactInPlace = (place: string, ref: FieldRef): void => {
-  if (!holdsLinkOrPhoneNumberInPlace(place)) return;
+  if (!placeHoldsLinkOrPhoneNumber(place)) return;
   throw invalidRepostValue(ref.key, SENTENCES.fixed.place_holds_contact, {
     reason: "place_holds_contact",
   });

@@ -91,6 +91,7 @@ import {
   publicRegistrationStartSql,
   publicResultAnnouncementSql,
   publicSearchDescriptionSql,
+  repostLastKnownDayColumnSql,
 } from "@/server/reposts/repost-public-sql";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -404,15 +405,17 @@ const cardPrizesOf = async (tx: Database, competitionId: string) => ({
   amounts: await readBothWays(tx, cardPrizeAmountsSql, competitionId),
 });
 
-const PHASE_DATE_KEYS = ["lastKnownDayAt", "registrationEndAt", "registrationStartAt"];
+const PHASE_DATE_KEYS = ["isAfterLastKnownDay", "registrationEndAt", "registrationStartAt"];
 
 const instantsOf = (entries: CabangPhaseDates[] | null) => {
   if (!entries) throw new Error("No cabang dates");
   return entries.map((entry) => {
     expect(Object.keys(entry).sort()).toEqual(PHASE_DATE_KEYS);
-    return Object.fromEntries(
-      Object.entries(entry).map(([key, value]) => [key, new Date(value as string)]),
-    );
+    return {
+      registrationStartAt: new Date(entry.registrationStartAt!),
+      registrationEndAt: new Date(entry.registrationEndAt!),
+      isAfterLastKnownDay: entry.isAfterLastKnownDay,
+    };
   });
 };
 
@@ -482,7 +485,27 @@ describeDb("the public fragments of a repost, real database", () => {
         movedRepostBody([posterCabang(), debateCabang({ location: null })]),
       );
       const hosted = await createHostedDraft(tx);
+      const noFormat = await publishLomba(
+        movedRepostBody([
+          posterCabang({ location: null }),
+          debateCabang({ location: null, locationCity: "Bandung" }),
+        ]),
+      );
+      const formatsDiffer = await publishLomba(
+        movedRepostBody([
+          posterCabang(),
+          debateCabang({ location: "hybrid", locationCity: "Bandung" }),
+        ]),
+      );
+      const unmovedNoFormat = await publishUnmovedLomba(tx);
+      await tx
+        .update(schema.competitions)
+        .set({ location: null })
+        .where(eq(schema.competitions.id, unmovedNoFormat));
 
+      expect(await placeOf(tx, noFormat)).toEqual({ location: null, city: "Bandung" });
+      expect(await placeOf(tx, formatsDiffer)).toEqual({ location: null, city: "Bandung" });
+      expect(await placeOf(tx, unmovedNoFormat)).toEqual({ location: null, city: "Bandung" });
       expect(await placeOf(tx, old)).toEqual({ location: "offline", city: "Bandung" });
       expect(await placeOf(tx, twoCities)).toEqual({ location: "offline", city: null });
       expect(await placeOf(tx, oneCity)).toEqual({ location: "offline", city: "Bandung" });
@@ -587,7 +610,7 @@ describeDb("the public fragments of a repost, real database", () => {
 
       const rowDates = {
         registrationStartAt: wibMidnight(futureDate(-2)),
-        lastKnownDayAt: wibLastMinute(futureDate(41)),
+        isAfterLastKnownDay: false,
       };
       expect(instantsOf(oldEntries)).toEqual(
         [10, 20, 3].map((days) => ({
@@ -599,15 +622,19 @@ describeDb("the public fragments of a repost, real database", () => {
         {
           registrationStartAt: wibMidnight(futureDate(-1)),
           registrationEndAt: wibLastMinute(futureDate(20)),
-          lastKnownDayAt: wibLastMinute(futureDate(40)),
+          isAfterLastKnownDay: false,
         },
         {
           registrationStartAt: wibMidnight(futureDate(-3)),
           registrationEndAt: wibLastMinute(futureDate(25)),
-          lastKnownDayAt: wibLastMinute(futureDate(40)),
+          isAfterLastKnownDay: false,
         },
       ]);
       expect(await readBothWays(tx, cabangPhaseDatesSql, hosted)).toBeNull();
+      const lastDayOf = (id: string) => readBothWays(tx, repostLastKnownDayColumnSql, id);
+      expect(await lastDayOf(old)).toEqual(wibLastMinute(futureDate(41)));
+      expect(await lastDayOf(moved)).toEqual(wibLastMinute(futureDate(40)));
+      expect(await lastDayOf(hosted)).toBeNull();
     });
   });
 

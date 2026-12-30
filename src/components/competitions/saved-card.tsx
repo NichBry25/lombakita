@@ -19,32 +19,51 @@ import { CANDIDATE_DASHBOARD_WORDS } from "@/lib/language/words/candidate-dashbo
 import { SAVED_WORDS } from "@/lib/language/words/saved-words";
 import type { SavedCompetitionItem } from "@/server/saved-competitions/saved-competition-service";
 
+// The line of a competition that takes no more registrations: its close, when it has one, and where
+// it stands.
+function ClosedLine({
+  closesAt,
+  phase,
+  language,
+}: {
+  closesAt: Date | null;
+  phase: "registration_closed" | "finished";
+  language: AppLanguage;
+}) {
+  const words = wordsIn(SAVED_WORDS, language).card;
+  return (
+    <span className="record-meta">
+      {closesAt ? (
+        <>
+          {words.closedLead} <LocalDate value={closesAt} format="shortDate" />{" "}
+        </>
+      ) : null}
+      <span className="status-badge" data-status={getCompetitionPhaseBadgeStatus(phase)}>
+        {getCompetitionPhaseLabel(phase, language)}
+      </span>
+    </span>
+  );
+}
+
 function CloseLine({
   closesAt,
+  isFinished,
   now,
   language,
 }: {
   closesAt: Date | null;
+  isFinished: boolean;
   now: Date;
   language: AppLanguage;
 }) {
   const words = wordsIn(SAVED_WORDS, language).card;
+  if (isFinished) return <ClosedLine closesAt={closesAt} phase="finished" language={language} />;
   if (closesAt === null) {
     const { noActiveDeadline } = wordsIn(CANDIDATE_DASHBOARD_WORDS, language).days;
     return <span className="record-meta">{noActiveDeadline}</span>;
   }
   if (closesAt <= now) {
-    return (
-      <span className="record-meta">
-        {words.closedLead} <LocalDate value={closesAt} format="shortDate" />{" "}
-        <span
-          className="status-badge"
-          data-status={getCompetitionPhaseBadgeStatus("registration_closed")}
-        >
-          {getCompetitionPhaseLabel("registration_closed", language)}
-        </span>
-      </span>
-    );
+    return <ClosedLine closesAt={closesAt} phase="registration_closed" language={language} />;
   }
   const days = daysFromToday(closesAt, now);
   return (
@@ -77,7 +96,12 @@ export function SavedCard({
         <span className="saved-card-title">{item.title}</span>
         <span className="record-meta">{shownStoredText(item.institutionName, language)}</span>
         {item.savedStatus === "available" ? (
-          <CloseLine closesAt={item.registrationEndAt} now={now} language={language} />
+          <CloseLine
+            closesAt={item.registrationEndAt}
+            isFinished={item.isFinished}
+            now={now}
+            language={language}
+          />
         ) : (
           <span className="status-badge" data-status="closed">
             {wordsIn(SAVED_WORDS, language).card.unavailable}

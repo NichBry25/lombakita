@@ -207,31 +207,31 @@ describe("deriveCompetitionPhase", () => {
 const cabangDates = (overrides: Partial<CabangPhaseDates> = {}): CabangPhaseDates => ({
   registrationStartAt: offsetFromNow(-30),
   registrationEndAt: offsetFromNow(-20),
-  lastKnownDayAt: offsetFromNow(-5),
+  isAfterLastKnownDay: true,
   ...overrides,
 });
 
-const IN_PROGRESS_CABANG = cabangDates({ lastKnownDayAt: offsetFromNow(1) });
+const IN_PROGRESS_CABANG = cabangDates({ isAfterLastKnownDay: false });
 const OPEN_CABANG = cabangDates({
   registrationStartAt: offsetFromNow(-1),
   registrationEndAt: offsetFromNow(20),
-  lastKnownDayAt: offsetFromNow(31),
+  isAfterLastKnownDay: false,
 });
 const CLOSING_CABANG = cabangDates({
   registrationStartAt: offsetFromNow(-1),
   registrationEndAt: offsetFromNow(3),
-  lastKnownDayAt: offsetFromNow(31),
+  isAfterLastKnownDay: false,
 });
 const UPCOMING_CABANG = cabangDates({
   registrationStartAt: offsetFromNow(5),
   registrationEndAt: offsetFromNow(20),
-  lastKnownDayAt: offsetFromNow(31),
+  isAfterLastKnownDay: false,
 });
 const CLOSED_CABANG = cabangDates({
   registrationEndAt: offsetFromNow(-2),
-  lastKnownDayAt: offsetFromNow(11),
+  isAfterLastKnownDay: false,
 });
-const PAST_LAST_DAY_CABANG = cabangDates({ lastKnownDayAt: offsetFromNow(-1) });
+const PAST_LAST_DAY_CABANG = cabangDates();
 
 describe("deriveCompetitionPhaseByCabang", () => {
   it("gives the phase of the most open cabang", () => {
@@ -298,7 +298,7 @@ describe("deriveCompetitionPhaseByCabang", () => {
     const asText: CabangPhaseDates = {
       registrationStartAt: offsetFromNow(-1).toISOString(),
       registrationEndAt: offsetFromNow(20).toISOString(),
-      lastKnownDayAt: offsetFromNow(31).toISOString(),
+      isAfterLastKnownDay: false,
     };
     const phase = deriveCompetitionPhaseByCabang({ ...input(), cabangDates: [asText] }, NOW);
     expect(phase).toBe("registration_open");
@@ -313,7 +313,7 @@ describe("the phase of a repost cabang", () => {
     );
 
   it("follows registration until the last known day is over", () => {
-    const lastDayAhead = { lastKnownDayAt: offsetFromNow(1) };
+    const lastDayAhead = { isAfterLastKnownDay: false };
 
     const opensLater = {
       registrationStartAt: offsetFromNow(1),
@@ -330,27 +330,26 @@ describe("the phase of a repost cabang", () => {
   });
 
   it("is finished once a last known day after the close is over", () => {
-    expect(phaseOf({ lastKnownDayAt: offsetFromNow(-1) })).toBe("finished");
-    expect(phaseOf({ lastKnownDayAt: offsetFromNow(-25) })).toBe("registration_closed");
-    expect(phaseOf({ lastKnownDayAt: null })).toBe("registration_closed");
+    expect(phaseOf({ isAfterLastKnownDay: true })).toBe("finished");
+    expect(phaseOf({ isAfterLastKnownDay: false })).toBe("registration_closed");
   });
 
   it("is finished without a close once the last known day is over", () => {
-    expect(phaseOf({ registrationEndAt: null, lastKnownDayAt: offsetFromNow(-1) })).toBe(
-      "finished",
+    expect(phaseOf({ registrationEndAt: null, isAfterLastKnownDay: true })).toBe("finished");
+    expect(phaseOf({ registrationEndAt: null, isAfterLastKnownDay: false })).toBe(
+      "registration_open",
     );
-    expect(phaseOf({ registrationEndAt: null, lastKnownDayAt: null })).toBe("registration_open");
     expect(
       phaseOf({
         registrationStartAt: offsetFromNow(1),
         registrationEndAt: null,
-        lastKnownDayAt: offsetFromNow(-1),
+        isAfterLastKnownDay: true,
       }),
     ).toBe("upcoming");
   });
 
   it("stays cancelled", () => {
-    expect(phaseOf({ lastKnownDayAt: offsetFromNow(-1) }, offsetFromNow(-1))).toBe("cancelled");
+    expect(phaseOf({ isAfterLastKnownDay: true }, offsetFromNow(-1))).toBe("cancelled");
   });
 });
 

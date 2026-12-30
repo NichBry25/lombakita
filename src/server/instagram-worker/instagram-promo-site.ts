@@ -161,10 +161,24 @@ export const holdsAtSignOutsidePath = (link: string): boolean => {
   return atSignCountOf(link) > atSignCountOf(url.pathname);
 };
 
+// Builders that give each customer a host and are no private suffix, so they are named.
+const NAMED_SITE_BUILDERS = [
+  "wordpress.com",
+  "godaddysites.com",
+  "blogspot.sg",
+  "surge.sh",
+  "neocities.org",
+  "000webhostapp.com",
+  "visme.co",
+];
+// visme.co serves its own shared pages under these.
+const SHARED_VISME_HOSTS = /^(?:my|forms)\.(?:.+\.)?visme\.co$/;
+
 // A name of its own on a site builder, as in "name.vercel.app", is the site of one body. The builder
-// itself, as "vercel.app", is not such a name. wordpress.com is no private suffix, so it is named.
+// itself, as "vercel.app", is not such a name.
 const isOwnSiteOnBuilder = (host: string): boolean => {
-  if (host.endsWith(".wordpress.com")) return true;
+  if (SHARED_VISME_HOSTS.test(host)) return false;
+  if (NAMED_SITE_BUILDERS.some((builder) => host.endsWith(`.${builder}`))) return true;
   return isUnderPrivateSuffix(host) && getDomain(host) !== host;
 };
 

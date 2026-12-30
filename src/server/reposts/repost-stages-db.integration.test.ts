@@ -225,6 +225,17 @@ const STAGES = [
   { title: "Technical meeting", startDate: futureDate(25), endDate: null },
 ];
 
+/** A stage as a correction names it: its position and the values it was read with. */
+const seenStage = (
+  position: number,
+  stage: { title: string; startDate: string; endDate: string | null },
+): Body => ({
+  position,
+  storedTitle: stage.title,
+  storedStartDate: stage.startDate,
+  storedEndDate: stage.endDate,
+});
+
 const cabangFields = (): Body => ({
   title: "Cabang Satu",
   registrationEnd: { date: futureDate(20), time: null },
@@ -441,8 +452,8 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
           [category!.id]: { locationCity: "Gedung Serbaguna", feeWaveNames: ["Mahasiswa", null] },
         },
         stages: [
-          { position: 0, storedTitle: "Final", remove: true },
-          { position: 1, storedTitle: "Technical meeting", title: "Pertemuan teknis" },
+          { ...seenStage(0, STAGES[0]!), remove: true },
+          { ...seenStage(1, STAGES[1]!), title: "Pertemuan teknis" },
         ],
       });
 
@@ -492,12 +503,12 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
           "categories",
         ],
         [
-          { stages: [{ position: 2, storedTitle: "Final", remove: true }] },
+          { stages: [{ ...seenStage(2, STAGES[0]!), remove: true }] },
           OUTDATED_PAGE_MESSAGE,
           "stages",
         ],
         [
-          { stages: [{ position: 0, storedTitle: "Final", title: "Hubungi 0812-3456-7890" }] },
+          { stages: [{ ...seenStage(0, STAGES[0]!), title: "Hubungi 0812-3456-7890" }] },
           STAGE_CONTACT_MESSAGE,
           "stages.0.title",
         ],
@@ -523,7 +534,7 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
       await seedStaff(tx);
 
       const refused = await removeContact(request.requestId, {
-        stages: [{ position: 0, storedTitle: "Final", remove: true }],
+        stages: [{ ...seenStage(0, STAGES[0]!), remove: true }],
       });
 
       expect(refusalOf(refused)).toEqual({
@@ -535,12 +546,76 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
     });
   });
 
+  it("a stage correction whose days differ from the stored ones is refused", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const competitionId = await createPublished(staffLane, lombaFields());
+      const request = await requestContactRemoval(tx, competitionId);
+      const [final, meeting] = [seenStage(0, STAGES[0]!), seenStage(1, STAGES[1]!)];
+      const corrections: Body[] = [
+        { ...final, storedStartDate: futureDate(39) },
+        { ...final, storedEndDate: futureDate(43) },
+        { ...final, storedEndDate: null },
+        { ...meeting, storedEndDate: futureDate(25) },
+      ];
+
+      for (const correction of corrections) {
+        const refused = await removeContact(request.requestId, {
+          stages: [{ ...correction, remove: true }],
+        });
+        expect(refusalOf(refused), JSON.stringify(correction)).toEqual({
+          status: 400,
+          message: OUTDATED_PAGE_MESSAGE,
+          fields: ["stages"],
+        });
+      }
+      expect(await loadRepostStages(tx, competitionId)).toEqual(STAGES);
+    });
+  });
+
+  const firstFinal = { title: "Final", startDate: futureDate(40), endDate: null };
+  const secondFinal = { title: "Final", startDate: futureDate(50), endDate: null };
+
+  it.each([
+    {
+      name: "two stages of one title that changed places",
+      seen: [firstFinal, secondFinal],
+      saved: [secondFinal, firstFinal],
+    },
+    {
+      name: "a new stage of the same title in front",
+      seen: [firstFinal],
+      saved: [secondFinal, firstFinal],
+    },
+  ])("a stage correction is not applied to $name", async ({ seen, saved }) => {
+    await inRollback(async (tx) => {
+      const posterId = await seedPoster(tx);
+      const competitionId = await createPublished(manualLane, lombaFields());
+      expect((await patch(manualLane, competitionId, { stages: seen })).status).toBe(200);
+      const request = await requestContactRemoval(tx, competitionId);
+      actAs(posterId, "candidate");
+      expect((await patch(manualLane, competitionId, { stages: saved })).status).toBe(200);
+      await seedStaff(tx);
+
+      const refused = await removeContact(request.requestId, {
+        stages: [{ ...seenStage(0, firstFinal), remove: true }],
+      });
+
+      expect(refusalOf(refused)).toEqual({
+        status: 400,
+        message: OUTDATED_PAGE_MESSAGE,
+        fields: ["stages"],
+      });
+      expect(await loadRepostStages(tx, competitionId)).toEqual(saved);
+    });
+  });
+
   it("a stage named twice, a place before the list and the shape without a title are refused", async () => {
     await inRollback(async (tx) => {
       await seedStaff(tx);
       const competitionId = await createPublished(staffLane, lombaFields());
       const request = await requestContactRemoval(tx, competitionId);
-      const final = { position: 0, storedTitle: "Final" };
+      const final = seenStage(0, STAGES[0]!);
       const corrections: [Body[], string][] = [
         [
           [
@@ -549,7 +624,7 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
           ],
           OUTDATED_PAGE_MESSAGE,
         ],
-        [[{ position: -1, storedTitle: "Final", remove: true }], OUTDATED_PAGE_MESSAGE],
+        [[{ ...seenStage(-1, STAGES[0]!), remove: true }], OUTDATED_PAGE_MESSAGE],
         [[{ position: 0, remove: true }], INVALID_CORRECTION_MESSAGE],
         [[{ position: 0, title: "Final daring" }], INVALID_CORRECTION_MESSAGE],
       ];
@@ -648,6 +723,26 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
         fields: ["categories.0.feeWaves.1.name"],
       });
       expect(await priceNamesOf(tx, competitionId)).toEqual([null, "Pelajar"]);
+    });
+  });
+
+  it("an emptied price that needs its name is refused when another price takes the name", async () => {
+    await inRollback(async (tx) => {
+      const [dated, everyone, unnamed] = namedPrices();
+      const { competitionId, renamePrices } = await createPublishedWithPrices(tx, [
+        { ...dated, endsOn: null },
+        everyone!,
+        unnamed!,
+      ]);
+
+      const refused = await renamePrices(["", "Pelajar", null]);
+
+      expect(refusalOf(refused)).toEqual({
+        status: 400,
+        message: "Harga ini perlu nama. Ketik nama lain.",
+        fields: ["categories.0.feeWaves.0.name"],
+      });
+      expect(await priceNamesOf(tx, competitionId)).toEqual(["Pelajar", "Umum", null]);
     });
   });
 

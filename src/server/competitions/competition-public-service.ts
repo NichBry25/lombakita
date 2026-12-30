@@ -22,6 +22,7 @@ import {
   sql,
   type AnyColumn,
   type SQL,
+  type SQLWrapper,
 } from "drizzle-orm";
 import {
   listCompetitionImages,
@@ -96,6 +97,7 @@ import {
   type RepostCategoryView,
 } from "@/server/reposts/repost-public-read";
 import {
+  cabangAnyPriceTodayMeetsSql,
   cabangCountsForPriceSql,
   cabangPhaseDatesSql,
   cabangRegistrationStartSql,
@@ -103,12 +105,14 @@ import {
   cardPrizeAmountsSql,
   cardPrizeRowsSql,
   channelValueSql,
+  listingResultAnnouncementSql,
   publicEventEndSql,
   publicEventStartSql,
   publicLocationCitySql,
   publicLocationSql,
   publicRegistrationStartSql,
   publicResultAnnouncementSql,
+  repostLastKnownDayColumnSql,
   repostCategoryCountSql,
   coverImageKeySql,
   repostEveryCabangStatesPriceSql,
@@ -162,7 +166,7 @@ const PUBLIC_LISTING_COLUMNS = {
   registrationEndAt: competitions.registrationEndAt,
   eventStartAt: publicEventStartSql,
   eventEndAt: publicEventEndSql,
-  resultAnnouncementAt: publicResultAnnouncementSql,
+  resultAnnouncementAt: listingResultAnnouncementSql,
   cancelledAt: competitions.cancelledAt,
   hasPublishedResult: competitionHasPublishedResultSql,
   publishedAt: competitions.publishedAt,
@@ -637,29 +641,29 @@ export const buildFeeCondition = (filters: PublicListingFilters): SQL | undefine
   return buildPaidFeeRangeCondition(fee);
 };
 
-// A cabang's price is the one it charges today (cabangTodayPriceSql). A cabang with no price today
-// is in no fee range, free or paid, and so is one whose fee is not stated or whose price does not
-// count (cabangCountsForPriceSql).
-const CABANG_TODAY_PRICE_SQL = cabangTodayPriceSql({
+// A cabang charges what is in force today: one price on a hosted cabang, one or more rows on a repost
+// cabang. A cabang with no price today is in no fee range, free or paid, and so is one whose fee is
+// not stated or whose price does not count (cabangCountsForPriceSql).
+const PRICED_CABANG = {
   id: competitionCategories.id,
   feeState: competitionCategories.feeState,
-});
+};
 
+// The lowest price of today is 0 for a free cabang and for one with a row of 0 in force.
 const buildCabangFreeCondition = (): SQL =>
-  anyCabangMeets(and(cabangCountsForPriceSql, sql`${CABANG_TODAY_PRICE_SQL} = 0`)!);
+  anyCabangMeets(and(cabangCountsForPriceSql, sql`${cabangTodayPriceSql(PRICED_CABANG)} = 0`)!);
 
 const buildCabangPaidRangeCondition = (fee: FeeRange): SQL => {
-  const startsAtLowerEnd =
-    fee.min > FEE_LOWEST ? sql`${CABANG_TODAY_PRICE_SQL} >= ${fee.min}` : undefined;
-  const endsAtUpperEnd =
-    fee.max < FEE_HIGHEST ? sql`${CABANG_TODAY_PRICE_SQL} <= ${fee.max}` : undefined;
+  const liesInRange = (price: SQLWrapper): SQL => {
+    const startsAtLowerEnd = fee.min > FEE_LOWEST ? sql`${price} >= ${fee.min}` : undefined;
+    const endsAtUpperEnd = fee.max < FEE_HIGHEST ? sql`${price} <= ${fee.max}` : undefined;
+    return and(sql`${price} > 0`, startsAtLowerEnd, endsAtUpperEnd)!;
+  };
   return anyCabangMeets(
     and(
       cabangCountsForPriceSql,
       eq(competitionCategories.feeState, "stated"),
-      sql`${CABANG_TODAY_PRICE_SQL} > 0`,
-      startsAtLowerEnd,
-      endsAtUpperEnd,
+      cabangAnyPriceTodayMeetsSql(PRICED_CABANG, liesInRange),
     )!,
   );
 };
@@ -1164,6 +1168,8 @@ const PUBLIC_DETAIL_COLUMNS = {
   resultAnnouncementAt: publicResultAnnouncementSql,
   // Read for the phase and not returned.
   cabangDates: cabangPhaseDatesSql,
+  // The day itself, for the page of a signed-in visitor. No listing read selects it.
+  lastKnownDayAt: repostLastKnownDayColumnSql,
   minimumParticipantEntries: competitions.minimumParticipantEntries,
   participationConfirmedAt: competitions.participationConfirmedAt,
   cancelledAt: competitions.cancelledAt,
@@ -1233,7 +1239,8 @@ export type PublicCompetitionDetail = {
   eventEndAt: Date | null;
   // The date the organizer committed to announcing results, if they set one.
   resultAnnouncementAt: Date | null;
-  // A repost only: the end of its last known day, which its phase reads, null when none is known.
+  // A repost only: the end of its last known day, for the page of a signed-in visitor. Null when
+  // none is known.
   lastKnownDayAt?: Date | null;
   minimumParticipantEntries: number | null;
   participationConfirmedAt: Date | null;
@@ -1329,14 +1336,12 @@ export const hasPublishedCompetitionResult = async (
   return row !== undefined;
 };
 
-// Every entry holds the same last known day, the one of the whole repost.
+// A hosted competition has no last known day, so its detail carries no such key.
 const lastKnownDayFieldOf = (
-  cabangDates: CabangPhaseDates[] | null,
-): Pick<PublicCompetitionDetail, "lastKnownDayAt"> => {
-  if (cabangDates === null) return {};
-  const lastKnownDay = cabangDates[0]?.lastKnownDayAt;
-  return { lastKnownDayAt: lastKnownDay ? new Date(lastKnownDay) : null };
-};
+  channel: PublicCompetitionChannel,
+  lastKnownDayAt: Date | null,
+): Pick<PublicCompetitionDetail, "lastKnownDayAt"> =>
+  channel === "hosted" ? {} : { lastKnownDayAt };
 
 export const getPublicCompetitionDetail = async (
   institutionSlug: string,
@@ -1439,7 +1444,7 @@ export const getPublicCompetitionDetail = async (
     eventStartAt: row.eventStartAt,
     eventEndAt: row.eventEndAt,
     resultAnnouncementAt: row.resultAnnouncementAt,
-    ...lastKnownDayFieldOf(row.cabangDates),
+    ...lastKnownDayFieldOf(row.channel, row.lastKnownDayAt),
     minimumParticipantEntries: row.minimumParticipantEntries,
     participationConfirmedAt: row.participationConfirmedAt,
     cancelledAt: row.cancelledAt,

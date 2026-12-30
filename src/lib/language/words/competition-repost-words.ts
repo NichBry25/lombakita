@@ -60,8 +60,8 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     signInToRegister: "Masuk untuk mendaftar",
     signInToSeeLink: "Masuk untuk melihat",
     seenAfterSignInWithRegistrationLink:
-      "cara mendaftar, kontak, buku panduan, dan detail lengkap lomba ini.",
-    seenAfterSignInWithoutRegistrationLink: "kontak, buku panduan, dan detail lengkap lomba ini.",
+      "cara mendaftar, kontak, dokumen lomba, dan detail lengkap lomba ini.",
+    seenAfterSignInWithoutRegistrationLink: "kontak, dokumen lomba, dan detail lengkap lomba ini.",
     afterSignInToSave: " untuk menyimpan lomba ini.",
     blurredPosterName: (title) => `Poster ${title}, disamarkan sampai Anda masuk`,
     placeholderFiller: "Tersedia setelah masuk ke Lombakita",
@@ -97,9 +97,9 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     signInToRegister: "Sign in to register",
     signInToSeeLink: "Sign in to see",
     seenAfterSignInWithRegistrationLink:
-      "how to register, contact details, guidebook and full details of this competition.",
+      "how to register, contact details, the competition documents and full details of this competition.",
     seenAfterSignInWithoutRegistrationLink:
-      "the contact details, guidebook and full details of this competition.",
+      "the contact details, the competition documents and full details of this competition.",
     afterSignInToSave: " to save this competition.",
     blurredPosterName: (title) => `Poster of ${title}, blurred until you sign in`,
     placeholderFiller: "Available after you sign in to Lombakita",

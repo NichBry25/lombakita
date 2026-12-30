@@ -146,8 +146,9 @@ export type CabangPhaseDates = Pick<
   CompetitionPhaseInput,
   "registrationStartAt" | "registrationEndAt"
 > & {
-  // The end of the last known day of the whole repost, null when no date that counts is known.
-  lastKnownDayAt: Date | string | null;
+  // True once the last known day of the whole repost is over and lies after the close of this
+  // cabang, or the cabang has no close. The database answers it, so the day stays on the server.
+  isAfterLastKnownDay: boolean;
 };
 
 // A repost says where its registration stands and, after its last known day, that it is finished.
@@ -172,13 +173,7 @@ const deriveRepostCabangPhase = (
     return registrationPhase;
   }
 
-  const lastKnownDay = toTime(dates.lastKnownDayAt);
-  if (lastKnownDay === null || now.getTime() <= lastKnownDay) return registrationPhase;
-
-  const registrationEnd = toTime(dates.registrationEndAt);
-  if (registrationEnd !== null && lastKnownDay <= registrationEnd) return registrationPhase;
-
-  return "finished";
+  return dates.isAfterLastKnownDay ? "finished" : registrationPhase;
 };
 
 const PHASES_MOST_OPEN_FIRST: readonly CompetitionPhase[] = [
