@@ -251,6 +251,21 @@ describe("parseSubmissionFileMetadata", () => {
     });
   });
 
+  it.each([
+    ["the description", { description: "a\u0000b", shownDescription: null }],
+    ["the file name", { fileName: "a\u0000b.pdf" }],
+  ])("refuses a NUL character in %s", (_case, field) => {
+    const result = parseSubmissionFileMetadata({
+      fileKey: "submissions/comp_1/reg_1/abc",
+      fileName: "report.pdf",
+      ...field,
+    });
+
+    expect(result).toBeInstanceOf(SubmissionError);
+    expect((result as SubmissionError).code).toBe("submission_invalid_payload");
+    expect((result as SubmissionError).status).toBe(400);
+  });
+
   it("an upload without a text names none", () => {
     const result = parseSubmissionFileMetadata({
       fileKey: "submissions/comp_1/reg_1/abc",
@@ -321,6 +336,14 @@ describe("parseSubmissionDescriptionEdit", () => {
       description: null,
       ...parsedSeen,
     });
+  });
+
+  it("refuses a NUL character in the description", () => {
+    const result = parseSubmissionDescriptionEdit({ description: "a\u0000b", ...seen });
+
+    expect(result).toBeInstanceOf(SubmissionError);
+    expect((result as SubmissionError).code).toBe("submission_invalid_payload");
+    expect((result as SubmissionError).status).toBe(400);
   });
 
   it("refuses a body that does not name a description", () => {

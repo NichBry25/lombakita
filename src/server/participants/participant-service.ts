@@ -40,10 +40,12 @@ assertServerOnly("server/participants/participant-service");
 
 export const PARTICIPANTS_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
+// A far larger page gives an offset that the database cannot read.
+const MAX_PAGE_NUMBER = 999_999_999;
 
 const resolvePage = (raw: number | undefined): number => {
   if (!raw || !Number.isFinite(raw) || raw < 1) return 1;
-  return Math.floor(raw);
+  return Math.min(Math.floor(raw), MAX_PAGE_NUMBER);
 };
 
 const resolveLimit = (raw: number | undefined): number => {

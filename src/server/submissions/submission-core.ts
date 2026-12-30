@@ -181,7 +181,8 @@ export const parseSubmissionDescription = (value: unknown): string | null | Subm
     return null;
   }
 
-  if (typeof value !== "string") {
+  // Postgres text cannot hold a NUL.
+  if (typeof value !== "string" || value.includes("\u0000")) {
     return new SubmissionError(
       "submission_invalid_payload",
       "description must be a string or null",
@@ -290,7 +291,8 @@ export const parseSubmissionFileMetadata = (
     return new SubmissionError("submission_invalid_file_key", "fileKey is required");
   }
 
-  if (typeof fileName !== "string" || fileName.trim().length === 0) {
+  // Postgres text cannot hold a NUL.
+  if (typeof fileName !== "string" || fileName.trim().length === 0 || fileName.includes("\u0000")) {
     return new SubmissionError("submission_invalid_payload", "fileName is required");
   }
 

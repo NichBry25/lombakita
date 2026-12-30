@@ -339,6 +339,26 @@ describe("listCompetitionParticipants", () => {
       expect(result.pagination).toEqual({ page: 2, limit: 5, totalPages: 3, totalCount: 12 });
     });
 
+    it("reads a page above 999,999,999 as 999,999,999", async () => {
+      const { db } = createDbMock([
+        [{ id: "comp_1" }],
+        [],
+        [{ count: 12 }],
+        [{ ...fiveItemsAgg, total: 12 }],
+      ]);
+
+      const result = await listCompetitionParticipants(
+        "inst_1",
+        "host_1",
+        "comp_1",
+        { ...defaultFilters, page: 1e30, limit: 5 },
+        db,
+      );
+
+      expect(pageQueryOf(db).offset.mock.calls).toEqual([[999_999_998 * 5]]);
+      expect(result.pagination.page).toBe(999_999_999);
+    });
+
     it("a page past the end gives the total of the whole list", async () => {
       const { db } = createDbMock([
         [{ id: "comp_1" }],
