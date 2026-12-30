@@ -23,10 +23,6 @@ import {
 } from "@/server/db/schema";
 import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import {
-  participantConfirmedEntryCountSql,
-  participantEntryCountSql,
-} from "@/server/competitions/competition-participation-service";
-import {
   isPublishedAndNotCancelledOrDeleted,
   registeredTeamCondition,
 } from "@/server/teams/registered-team";
@@ -34,8 +30,9 @@ import { teamCabangIsPaidSql } from "@/server/teams/team-cabang";
 import {
   entryHasRequestedDocumentSql,
   entryHasSucceededPaymentSql,
-  registrationIsReplacedSql,
+  registrationStandsForEntrySql,
 } from "@/server/participants/entry-status-sql";
+import { currentSubmissionIdSql } from "@/server/submissions/current-submission-sql";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { holdsEntryInCompetition } from "@/server/participants/competition-entry-reads";
 
@@ -43,10 +40,12 @@ assertServerOnly("server/participants/participant-service");
 
 export const PARTICIPANTS_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
+// A far larger page gives an offset that the database cannot read.
+const MAX_PAGE_NUMBER = 999_999_999;
 
 const resolvePage = (raw: number | undefined): number => {
   if (!raw || !Number.isFinite(raw) || raw < 1) return 1;
-  return Math.floor(raw);
+  return Math.min(Math.floor(raw), MAX_PAGE_NUMBER);
 };
 
 const resolveLimit = (raw: number | undefined): number => {
@@ -109,8 +108,6 @@ export type ParticipantListFilters = {
   documents?: "all" | "missing";
   reviewStatus?: "all" | CompetitionRegistrationReviewStatus;
   cabangIsPaid?: boolean;
-  // Leaves out a cancelled row that a later registration of the same entry stands for.
-  leaveOutReplaced?: boolean;
   page?: number;
   limit?: number;
 };
@@ -121,7 +118,8 @@ export type ParticipantCounts = {
   // Cancelled rows the host did not remove. Removed rows are counted apart.
   cancelled: number;
   removed: number;
-  withSubmissions: number;
+  // Absent for a reader who holds an entry in the competition.
+  withSubmissions?: number;
 };
 
 export type ParticipantListResult = {
@@ -279,14 +277,7 @@ export const listCompetitionParticipants = async (
   if (filters.type && filters.type !== "all") {
     conditions.push(eq(competitionRegistrations.registrationType, filters.type));
   }
-  // For team registrations, surface only the captain's row so each team appears once.
-  // Individual rows are always included; team rows only when student_id = teams.captain_id.
-  const captainOnlyForTeams = or(
-    eq(competitionRegistrations.registrationType, "individual"),
-    eq(competitionRegistrations.studentId, teams.captainId),
-  );
-  if (captainOnlyForTeams) conditions.push(captainOnlyForTeams);
-  if (filters.leaveOutReplaced) conditions.push(not(registrationIsReplacedSql()));
+  conditions.push(registrationStandsForEntrySql());
   const searchTerm = filters.q?.trim();
   if (searchTerm) {
     const term = `%${searchTerm}%`;
@@ -331,7 +322,7 @@ export const listCompetitionParticipants = async (
             teamName: teams.name,
             entryPaid: entryHasSucceededPaymentSql(),
             captainDisplayName: captainProfile.displayName,
-            submissionRegistrationId: competitionSubmissions.registrationId,
+            submissionId: competitionSubmissions.id,
             submissionSubmittedAt: competitionSubmissions.submittedAt,
           })
           .from(competitionRegistrations)
@@ -340,10 +331,7 @@ export const listCompetitionParticipants = async (
           .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
           .leftJoin(captainUser, eq(captainUser.id, teams.captainId))
           .leftJoin(captainProfile, eq(captainProfile.userId, captainUser.id))
-          .leftJoin(
-            competitionSubmissions,
-            eq(competitionSubmissions.registrationId, competitionRegistrations.id),
-          )
+          .leftJoin(competitionSubmissions, eq(competitionSubmissions.id, currentSubmissionIdSql()))
           .where(whereClause)
           .orderBy(desc(competitionRegistrations.registeredAt), asc(competitionRegistrations.id))
           .limit(limit)
@@ -357,24 +345,21 @@ export const listCompetitionParticipants = async (
           .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
           .where(whereClause),
       ]);
-      return { dataRows, totalCount: dataRows.length > 0 ? (countRows[0]?.count ?? 0) : 0 };
+      return { dataRows, totalCount: countRows[0]?.count ?? 0 };
     })(),
 
-    // Aggregate counts — always full competition, no filter params applied.
+    // The counts of the entries the list shows with no filter besides the cabang.
     db
       .select({
-        total: participantEntryCountSql,
-        confirmed: participantConfirmedEntryCountSql,
+        total: sql<number>`COUNT(*)::int`,
+        confirmed: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'confirmed')::int`,
         cancelled: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'cancelled' AND ${competitionRegistrations.cancellationReason} IS DISTINCT FROM ${REMOVED_BY_HOST_CANCELLATION_REASON})::int`,
         removed: sql<number>`COUNT(*) FILTER (WHERE ${competitionRegistrations.status} = 'cancelled' AND ${competitionRegistrations.cancellationReason} = ${REMOVED_BY_HOST_CANCELLATION_REASON})::int`,
-        withSubmissions: sql<number>`COUNT(DISTINCT ${competitionSubmissions.registrationId})::int`,
+        withSubmissions: sql<number>`COUNT(*) FILTER (WHERE ${currentSubmissionIdSql()} IS NOT NULL)::int`,
       })
       .from(competitionRegistrations)
-      .leftJoin(
-        competitionSubmissions,
-        eq(competitionSubmissions.registrationId, competitionRegistrations.id),
-      )
-      .where(and(...scopeConditions)),
+      .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
+      .where(and(...scopeConditions, registrationStandsForEntrySql())),
   ]);
 
   const { dataRows, totalCount } = pageResult;
@@ -437,7 +422,7 @@ export const listCompetitionParticipants = async (
   const participants: ParticipantRecord[] = dataRows.map((row) => {
     const paymentState = paymentStateOf(row.entryPaid);
     const submission: SubmissionView | null =
-      row.submissionRegistrationId != null
+      row.submissionId != null
         ? {
             exists: true,
             submittedAt: toISOOrNull(row.submissionSubmittedAt),
@@ -487,7 +472,15 @@ export const listCompetitionParticipants = async (
     };
   });
 
-  const totalCountNum = Number(totalCount ?? 0);
+  const totalCountNum = Number(totalCount);
+  const counts: ParticipantCounts = {
+    total: countsRow?.total ?? 0,
+    confirmed: countsRow?.confirmed ?? 0,
+    cancelled: countsRow?.cancelled ?? 0,
+    removed: countsRow?.removed ?? 0,
+  };
+  // The number of entries with a submission is judging information, kept from an entrant.
+  if (!readerIsEntrant) counts.withSubmissions = countsRow?.withSubmissions ?? 0;
 
   return {
     participants: readerIsEntrant ? participants.map(toEntrantHostRecord) : participants,
@@ -497,12 +490,6 @@ export const listCompetitionParticipants = async (
       totalPages: totalCountNum > 0 ? Math.ceil(totalCountNum / limit) : 0,
       totalCount: totalCountNum,
     },
-    counts: {
-      total: countsRow?.total ?? 0,
-      confirmed: countsRow?.confirmed ?? 0,
-      cancelled: countsRow?.cancelled ?? 0,
-      removed: countsRow?.removed ?? 0,
-      withSubmissions: countsRow?.withSubmissions ?? 0,
-    },
+    counts,
   };
 };

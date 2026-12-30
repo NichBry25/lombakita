@@ -10,7 +10,12 @@ import { SubmissionShell } from "./submission-shell";
 
 const PUT_URL = "https://storage.example.test/put";
 const OPEN_URL = "https://storage.example.test/signed-link";
-const ENTRY = { fileName: "karya.pdf", fileKey: "entry-key-1", version: 1, description: null };
+const ENTRY = {
+  fileName: "karya.pdf",
+  version: 1,
+  submittedAt: "2026-11-02T10:00:00.000Z",
+  description: null,
+};
 
 type ShellOverrides = {
   windowOpen?: boolean;
@@ -196,6 +201,12 @@ describe("every refusal in both languages", () => {
         ] as const,
     ),
     [
+      "description",
+      "submission_changed_since_seen",
+      "Karya ini sudah berubah. Salin deskripsi Anda, lalu muat ulang halaman.",
+      "This submission has changed. Copy your description, then reload the page.",
+    ],
+    [
       "upload address",
       "rate_limited",
       "Terlalu banyak permintaan unggah. Coba lagi dalam beberapa menit.",
@@ -266,7 +277,7 @@ describe("the submission card in English", () => {
     expect(screen.getByRole("heading", { name: "Submission status" })).toBeTruthy();
     expect(
       screen.getByText(
-        "Upload your submission while submissions are open. The last one you upload is the one that is judged.",
+        "Upload your submission while submissions are open. The last one uploaded is the one that is judged.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("No submission yet.")).toBeTruthy();

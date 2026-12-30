@@ -288,7 +288,7 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
         expect(readsCalled(LIST_DOCUMENT_SERVICES)).toEqual([]);
         expect(html).toContain(HOST_IS_ENTRANT_MESSAGE);
         expect(html).toContain(RIVAL_NAME);
-        expect(html).toContain("Ada karya");
+        expect(html).not.toContain("Ada karya");
         expect(html).not.toContain("/export/");
         expect(html).not.toContain('data-stub="batch-form"');
         expect(html).not.toContain('data-stub="publish-all"');
@@ -382,6 +382,7 @@ describe.skipIf(skipWithoutDatabase)("the participant pages of a host with an en
         expect(list).toContain('data-stub="batch-form"');
         expect(list).toContain('data-stub="publish-all"');
         expect(list).toContain(">Catatan<");
+        expect(list).toContain("<dt>Ada karya</dt>");
         expect(list).toContain(REVIEW_LINE);
         expect(list).toContain("participant-summary-actions");
       });
