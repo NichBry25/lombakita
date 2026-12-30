@@ -98,6 +98,7 @@ export type InstitutionSubmissionView = {
 };
 
 type SubmissionRow = {
+  submissionId: string;
   fileKey: string;
   fileName: string;
   description: string | null;
@@ -121,6 +122,7 @@ const loadOwnedSubmission = async (
 ): Promise<SubmissionRow | null> => {
   const [row] = await db
     .select({
+      submissionId: competitionSubmissions.id,
       fileKey: competitionSubmissions.fileKey,
       fileName: competitionSubmissions.fileName,
       description: competitionSubmissions.description,
@@ -270,6 +272,7 @@ export const resolveSubmissionFileUrlForInstitution = async (
     metadata: {
       competitionId,
       registrationId,
+      submissionId: row.submissionId,
       fileName: row.fileName,
       version: row.version,
       disposition,

@@ -35,13 +35,9 @@ import {
   SUBMISSION_FORMAT_HINT,
   SUBMISSION_MAX_BYTES,
 } from "@/lib/submissions/submission-file";
+import type { CandidateSubmission } from "@/server/submissions/submission-core";
 
-type ClientSubmission = {
-  fileName: string;
-  version: number;
-  submittedAt: string;
-  description: string | null;
-} | null;
+type ClientSubmission = CandidateSubmission | null;
 
 type SubmissionShellProps = {
   // The place of this card among the steps of the page.

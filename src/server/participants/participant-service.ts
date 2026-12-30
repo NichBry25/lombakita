@@ -322,7 +322,7 @@ export const listCompetitionParticipants = async (
             teamName: teams.name,
             entryPaid: entryHasSucceededPaymentSql(),
             captainDisplayName: captainProfile.displayName,
-            submissionRegistrationId: competitionSubmissions.registrationId,
+            submissionId: competitionSubmissions.id,
             submissionSubmittedAt: competitionSubmissions.submittedAt,
           })
           .from(competitionRegistrations)
@@ -422,7 +422,7 @@ export const listCompetitionParticipants = async (
   const participants: ParticipantRecord[] = dataRows.map((row) => {
     const paymentState = paymentStateOf(row.entryPaid);
     const submission: SubmissionView | null =
-      row.submissionRegistrationId != null
+      row.submissionId != null
         ? {
             exists: true,
             submittedAt: toISOOrNull(row.submissionSubmittedAt),

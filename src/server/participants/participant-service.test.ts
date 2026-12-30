@@ -59,7 +59,7 @@ const individualRow = {
   captainDisplayName: null,
   internalReviewStatus: "pending_review",
   internalNotes: null,
-  submissionRegistrationId: null,
+  submissionId: null,
   submissionSubmittedAt: null,
 };
 
@@ -76,7 +76,7 @@ const teamRow = {
   captainDisplayName: "Budi Santoso",
   internalReviewStatus: "pending_review",
   internalNotes: null,
-  submissionRegistrationId: null,
+  submissionId: null,
   submissionSubmittedAt: null,
 };
 
@@ -272,7 +272,7 @@ describe("listCompetitionParticipants", () => {
   it("(h) a submission present is reflected correctly", async () => {
     const submittedRow = {
       ...individualRow,
-      submissionRegistrationId: "reg_1",
+      submissionId: "sub_1",
       submissionSubmittedAt: new Date("2026-05-30T00:00:00.000Z"),
     };
     const { db } = createDbMock([

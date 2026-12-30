@@ -226,7 +226,7 @@ export const exportRegistrantsAsCsv = async (
       participantName: participantProfile.displayName,
       participantUsername: participantUser.username,
       participantEmail: participantUser.email,
-      submissionRegistrationId: competitionSubmissions.registrationId,
+      submissionId: competitionSubmissions.id,
       entryPaid: entryHasSucceededPaymentSql(),
       entryHasRequestedDocument: entryHasRequestedDocumentSql(),
       entryHoldsDocumentRequest: entryHoldsDocumentRequestSql(),
@@ -257,7 +257,7 @@ export const exportRegistrantsAsCsv = async (
     const name = r.participantName ?? r.participantUsername ?? "";
     const isCaptain =
       r.registrationType === "team" && r.teamId != null ? r.studentId === r.captainId : null;
-    const hasSubmission = r.submissionRegistrationId != null;
+    const hasSubmission = r.submissionId != null;
 
     return {
       registration_id: r.registrationId,
