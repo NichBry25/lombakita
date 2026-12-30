@@ -77,8 +77,15 @@ const repostCabangSchema = z.strictObject({
   price: z.strictObject({
     ...cabangPriceFields,
     basis: z.enum(REPOST_FEE_BASES).nullable(),
+    hasOtherPricesToday: z.boolean(),
   }),
   prizes: z.array(prizeSchema),
+});
+
+const repostStageSchema = z.strictObject({
+  title: listingTextSchema,
+  startsOn: z.string(),
+  endsOn: z.string().nullable(),
 });
 
 const hostedCabangSchema = z.strictObject({
@@ -137,6 +144,7 @@ const repostSchema = z.strictObject({
   signInUrl: z.string(),
   signInNote: z.string(),
   cabang: z.array(repostCabangSchema),
+  stages: z.array(repostStageSchema),
 });
 
 const hostedSchema = z.strictObject({

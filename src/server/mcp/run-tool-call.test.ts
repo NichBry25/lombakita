@@ -125,6 +125,7 @@ const repost: OpenRepostCompetition = {
   description: null,
   descriptionNeedsSignIn: true,
   cabang: [],
+  stages: [],
 };
 
 const setDisabledTools = (value: string | undefined): void => {

@@ -17,6 +17,8 @@ type CompetitionRepostWords = {
   seeOtherCompetitions: string;
   organizerWebsite: string;
   openOrganizerWebsite: string;
+  competitionDocuments: string;
+  place: string;
   infoSource: string;
   sourceLine: (platform: string, account: string, takenOn: string) => string;
   sourceLineWithoutAccount: (platform: string, takenOn: string) => string;
@@ -49,6 +51,8 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     seeOtherCompetitions: "Lihat lomba lain",
     organizerWebsite: "Situs penyelenggara",
     openOrganizerWebsite: "Buka situs penyelenggara",
+    competitionDocuments: "Dokumen lomba",
+    place: "Tempat",
     infoSource: "Sumber info",
     sourceLine: (platform, account, takenOn) =>
       `Info dari ${platform} ${account}, diambil ${takenOn}`,
@@ -83,6 +87,8 @@ export const COMPETITION_REPOST_WORDS: WordsByLanguage<CompetitionRepostWords> =
     seeOtherCompetitions: "See other competitions",
     organizerWebsite: "Organizer's website",
     openOrganizerWebsite: "Open the organizer's website",
+    competitionDocuments: "Competition documents",
+    place: "Venue",
     infoSource: "Info source",
     sourceLine: (platform, account, takenOn) =>
       `Info from ${platform} ${account}, retrieved on ${takenOn}`,

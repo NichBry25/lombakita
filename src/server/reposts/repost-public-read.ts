@@ -2,8 +2,9 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-public-read");
 
-import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, inArray, isNotNull, isNull, min, sql } from "drizzle-orm";
 import { prizeListTotals } from "@/lib/competitions/prize-list-totals";
+import { holdsLinkOrPhoneNumberInPlace } from "@/lib/reposts/repost-prize-text";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionAddressRedirects,
@@ -26,10 +27,13 @@ import {
   type CompetitionImageView,
 } from "@/server/competitions/competition-image-service";
 import {
+  hostedTodayPriceSql,
+  hostedTodayWavePositionSql,
   publicLocationCitySql,
   repostOrganizerLineSql,
-  repostTodayPriceSql,
-  repostTodayWavePositionSql,
+  repostTodayAmountSql,
+  repostWaveInForceSql,
+  todayWibDateSql,
 } from "@/server/reposts/repost-public-sql";
 import {
   cabangDateColumns,
@@ -42,6 +46,7 @@ import {
   loadRepostGuidebooks,
   type RepostGuidebookInput,
 } from "@/server/reposts/repost-guidebook-list";
+import { loadRepostStages, type RepostStageInput } from "@/server/reposts/repost-stages";
 
 type FeeState = (typeof competitionCategories.$inferSelect)["feeState"];
 type FeeBasis = (typeof competitionCategories.$inferSelect)["feeBasis"];
@@ -51,7 +56,10 @@ export type RepostFeeWaveView = {
   amount: number;
   // The last WIB calendar day of this price as YYYY-MM-DD, null for the open-ended wave.
   endsOn: string | null;
+  // In force today, which can be true for several rows of a repost cabang.
   isCurrent: boolean;
+  // Only a repost price holds one.
+  name?: string | null;
 };
 
 export type PublicPrizeView = {
@@ -98,6 +106,8 @@ export type RepostCabangView = RepostCategoryView & {
   eventEndAt: Date | null;
   location: CompetitionLocation | null;
   locationCity: string | null;
+  // True when the rows in force today hold different amounts.
+  hasOtherPricesToday: boolean;
 };
 
 export type RepostContactView = {
@@ -122,6 +132,7 @@ export type PublicRepostDetail = {
   images: CompetitionImageView[];
   contacts: RepostContactView[];
   categories: RepostCabangView[];
+  stages: RepostStageInput[];
   guidebooks: PublicGuidebookView[];
 };
 
@@ -149,6 +160,7 @@ export type RepostTeaserCategoryView = Pick<
   | "eventEndAt"
   | "location"
   | "locationCity"
+  | "hasOtherPricesToday"
 >;
 
 export type RepostTakedownContactView = Pick<RepostContactView, "id" | "name" | "roleLabel">;
@@ -169,6 +181,7 @@ export type PublicRepostTeaser = {
   firstPosterId: string | null;
   takedownContacts: RepostTakedownContactView[];
   categories: RepostTeaserCategoryView[];
+  stages: RepostStageInput[];
 };
 
 // IS DISTINCT FROM, because a repost that a person started has no origin.
@@ -201,16 +214,25 @@ const selectContacts = (db: Database, competitionId: string): Promise<RepostCont
     .where(eq(competitionContacts.competitionId, competitionId))
     .orderBy(asc(competitionContacts.sortOrder));
 
+// The channel whose price rule a cabang is read by. A hosted cabang has one price in force, a repost
+// cabang can have several.
+type PriceChannel = "hosted" | "repost";
+
+const TODAY_PRICE_SQL_BY_CHANNEL: Record<PriceChannel, typeof hostedTodayPriceSql> = {
+  hosted: hostedTodayPriceSql,
+  repost: (category) => repostTodayAmountSql(category, min),
+};
+
 // The price columns are nested in another template: a select that names one table strips the table
 // name from the columns of a top-level fragment (repost-public-sql.ts).
-const selectCategoryRows = (db: Database, competitionId: string) =>
+const selectCategoryRows = (db: Database, competitionId: string, channel: PriceChannel) =>
   db
     .select({
       ...getTableColumns(competitionCategories),
       todayWavePosition: sql<
         number | null
-      >`${repostTodayWavePositionSql(competitionCategories.id)}`,
-      todayPrice: sql<number | null>`${repostTodayPriceSql({
+      >`${hostedTodayWavePositionSql(competitionCategories.id)}`,
+      todayPrice: sql<number | null>`${TODAY_PRICE_SQL_BY_CHANNEL[channel]({
         id: competitionCategories.id,
         feeState: competitionCategories.feeState,
       })}`.mapWith((value) => (value === null ? null : Number(value))),
@@ -221,10 +243,35 @@ const selectCategoryRows = (db: Database, competitionId: string) =>
 
 type CategoryRow = Awaited<ReturnType<typeof selectCategoryRows>>[number];
 
+const selectFeeWaveRows = (db: Database, categoryIds: string[]) =>
+  db
+    .select({
+      ...getTableColumns(competitionCategoryFeeWaves),
+      isInForceOnRepost: sql<boolean>`${repostWaveInForceSql(
+        competitionCategoryFeeWaves.categoryId,
+        todayWibDateSql,
+      )}`,
+    })
+    .from(competitionCategoryFeeWaves)
+    .where(inArray(competitionCategoryFeeWaves.categoryId, categoryIds))
+    .orderBy(asc(competitionCategoryFeeWaves.position));
+
+type FeeWaveRow = Awaited<ReturnType<typeof selectFeeWaveRows>>[number];
+
+const toFeeWaveView = (
+  row: CategoryRow,
+  wave: FeeWaveRow,
+  channel: PriceChannel,
+): RepostFeeWaveView => {
+  const { amount, endsOn, name, position, isInForceOnRepost } = wave;
+  if (channel === "repost") return { amount, endsOn, name, isCurrent: isInForceOnRepost };
+  return { amount, endsOn, isCurrent: position === row.todayWavePosition };
+};
+
 const toCategoryView = (
   row: CategoryRow,
   topics: CompetitionTopic[],
-  waves: { position: number; amount: number; endsOn: string | null }[],
+  feeWaves: RepostFeeWaveView[],
   prizes: PublicPrizeView[],
 ): RepostCategoryView => {
   const prizeTotals = prizeListTotals(prizes);
@@ -242,11 +289,7 @@ const toCategoryView = (
     maxTeamSize: row.maxTeamSize,
     feeState: row.feeState,
     feeBasis: row.feeBasis,
-    feeWaves: waves.map((wave) => ({
-      amount: wave.amount,
-      endsOn: wave.endsOn,
-      isCurrent: wave.position === row.todayWavePosition,
-    })),
+    feeWaves,
     todayPrice: row.todayPrice,
     prizeTotalAmount: hasPrizeRows ? prizeTotals.totalAmount : row.prizeTotalAmount,
     prizeFirstAmount: hasPrizeRows ? prizeTotals.firstAmount : row.prizeFirstAmount,
@@ -268,11 +311,12 @@ const toPublicPrizeView = (prize: PublicPrizeView): PublicPrizeView => ({
   isCertificate: prize.isCertificate,
 });
 
-export const loadPublicCategoryViews = async (
+const loadCategoryViews = async (
   db: Database,
   competitionId: string,
+  channel: PriceChannel,
 ): Promise<RepostCategoryView[]> => {
-  const rows = await selectCategoryRows(db, competitionId);
+  const rows = await selectCategoryRows(db, competitionId, channel);
   if (rows.length === 0) return [];
 
   const categoryIds = rows.map((row) => row.id);
@@ -281,11 +325,7 @@ export const loadPublicCategoryViews = async (
     .from(competitionCategoryTopics)
     .where(inArray(competitionCategoryTopics.categoryId, categoryIds))
     .orderBy(asc(competitionCategoryTopics.position));
-  const waveRows = await db
-    .select()
-    .from(competitionCategoryFeeWaves)
-    .where(inArray(competitionCategoryFeeWaves.categoryId, categoryIds))
-    .orderBy(asc(competitionCategoryFeeWaves.position));
+  const waveRows = await selectFeeWaveRows(db, categoryIds);
   const prizeRows = await db
     .select({
       categoryId: competitionPrizes.categoryId,
@@ -308,11 +348,19 @@ export const loadPublicCategoryViews = async (
     toCategoryView(
       row,
       topicRows.filter((topic) => topic.categoryId === row.id).map((topic) => topic.topic),
-      waveRows.filter((wave) => wave.categoryId === row.id),
+      waveRows
+        .filter((wave) => wave.categoryId === row.id)
+        .map((wave) => toFeeWaveView(row, wave, channel)),
       prizeRows.filter((prize) => prize.categoryId === row.id).map(toPublicPrizeView),
     ),
   );
 };
+
+/** The cabang of a hosted competition in position order. */
+export const loadPublicCategoryViews = (
+  db: Database,
+  competitionId: string,
+): Promise<RepostCategoryView[]> => loadCategoryViews(db, competitionId, "hosted");
 
 const selectGuidebookFiles = (db: Database, competitionId: string) =>
   db
@@ -343,7 +391,13 @@ const toRepostCabangView = (
   prizes: (viewed.prizes ?? []).map(toTextPrizeView),
   prizeTotalAmount: null,
   prizeFirstAmount: null,
+  hasOtherPricesToday: holdsOtherPricesToday(category.feeWaves),
 });
+
+const holdsOtherPricesToday = (feeWaves: readonly RepostFeeWaveView[]): boolean => {
+  const amountsInForce = feeWaves.filter((wave) => wave.isCurrent).map((wave) => wave.amount);
+  return new Set(amountsInForce).size > 1;
+};
 
 // Every cabang of a repost with the values that hold for it, whether they stand on the repost row or
 // on the cabang (repost-cabang-view.ts).
@@ -355,7 +409,7 @@ const loadPublicRepostCabang = async (
   if (!repost) return [];
 
   const [categories, storedCabang] = await Promise.all([
-    loadPublicCategoryViews(db, competitionId),
+    loadCategoryViews(db, competitionId, "repost"),
     loadRepostCategories(db, competitionId),
   ]);
   const viewedCabang = viewRepostCabang(repost, storedCabang);
@@ -383,6 +437,15 @@ const loadPublicGuidebooks = async (
   return guidebooks.map(toView);
 };
 
+// In order of the first day, and for one day in the stored order.
+const loadPublicRepostStages = async (
+  db: Database,
+  competitionId: string,
+): Promise<RepostStageInput[]> => {
+  const stages = await loadRepostStages(db, competitionId);
+  return [...stages].sort((first, second) => first.startDate.localeCompare(second.startDate));
+};
+
 /**
  * Everything the page of a published repost shows beyond the competition row: the shared values, the
  * images, the contacts, every cabang and the guidebooks. The caller has already shown the repost is
@@ -395,13 +458,14 @@ export const getPublicRepostDetail = async (
   const [row] = await selectRepostColumns(db, competitionId);
   if (!row) return null;
 
-  const [images, contacts, categories, guidebooks] = await Promise.all([
+  const [images, contacts, categories, stages, guidebooks] = await Promise.all([
     listCompetitionImages(competitionId, db),
     selectContacts(db, competitionId),
     loadPublicRepostCabang(db, competitionId),
+    loadPublicRepostStages(db, competitionId),
     loadPublicGuidebooks(db, competitionId),
   ]);
-  return { ...row, images, contacts, categories, guidebooks };
+  return { ...row, images, contacts, categories, stages, guidebooks };
 };
 
 const selectTeaserColumns = (db: Database, competitionId: string) =>
@@ -440,6 +504,10 @@ const selectTakedownContacts = (
     .where(eq(competitionContacts.competitionId, competitionId))
     .orderBy(asc(competitionContacts.sortOrder));
 
+// A visitor who is not signed in gets no place that holds a link or a phone number.
+const signedOutPlaceOf = (place: string | null): string | null =>
+  place !== null && holdsLinkOrPhoneNumberInPlace(place) ? null : place;
+
 const toTeaserCategoryView = (category: RepostCabangView): RepostTeaserCategoryView => ({
   id: category.id,
   title: category.title,
@@ -456,7 +524,8 @@ const toTeaserCategoryView = (category: RepostCabangView): RepostTeaserCategoryV
   eventStartAt: category.eventStartAt,
   eventEndAt: category.eventEndAt,
   location: category.location,
-  locationCity: category.locationCity,
+  locationCity: signedOutPlaceOf(category.locationCity),
+  hasOtherPricesToday: category.hasOtherPricesToday,
 });
 
 /**
@@ -470,17 +539,20 @@ export const getPublicRepostTeaser = async (
   const [row] = await selectTeaserColumns(db, competitionId);
   if (!row) return null;
 
-  const [firstPosterId, takedownContacts, categories] = await Promise.all([
+  const [firstPosterId, takedownContacts, categories, stages] = await Promise.all([
     selectFirstPosterId(db, competitionId),
     selectTakedownContacts(db, competitionId),
     loadPublicRepostCabang(db, competitionId),
+    loadPublicRepostStages(db, competitionId),
   ]);
   return {
     ...row,
+    locationCity: signedOutPlaceOf(row.locationCity),
     hasRegistration: categories.some(holdsSignUpPath),
     firstPosterId,
     takedownContacts,
     categories: categories.map(toTeaserCategoryView),
+    stages,
   };
 };
 

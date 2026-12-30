@@ -404,13 +404,7 @@ const cardPrizesOf = async (tx: Database, competitionId: string) => ({
   amounts: await readBothWays(tx, cardPrizeAmountsSql, competitionId),
 });
 
-const PHASE_DATE_KEYS = [
-  "eventEndAt",
-  "eventStartAt",
-  "registrationEndAt",
-  "registrationStartAt",
-  "resultAnnouncementAt",
-];
+const PHASE_DATE_KEYS = ["lastKnownDayAt", "registrationEndAt", "registrationStartAt"];
 
 const instantsOf = (entries: CabangPhaseDates[] | null) => {
   if (!entries) throw new Error("No cabang dates");
@@ -593,9 +587,7 @@ describeDb("the public fragments of a repost, real database", () => {
 
       const rowDates = {
         registrationStartAt: wibMidnight(futureDate(-2)),
-        eventStartAt: wibMidnight(futureDate(30)),
-        eventEndAt: wibLastMinute(futureDate(32)),
-        resultAnnouncementAt: wibMidnight(futureDate(41)),
+        lastKnownDayAt: wibLastMinute(futureDate(41)),
       };
       expect(instantsOf(oldEntries)).toEqual(
         [10, 20, 3].map((days) => ({
@@ -607,16 +599,12 @@ describeDb("the public fragments of a repost, real database", () => {
         {
           registrationStartAt: wibMidnight(futureDate(-1)),
           registrationEndAt: wibLastMinute(futureDate(20)),
-          eventStartAt: wibMidnight(futureDate(30)),
-          eventEndAt: wibLastMinute(futureDate(31)),
-          resultAnnouncementAt: wibMidnight(futureDate(40)),
+          lastKnownDayAt: wibLastMinute(futureDate(40)),
         },
         {
           registrationStartAt: wibMidnight(futureDate(-3)),
           registrationEndAt: wibLastMinute(futureDate(25)),
-          eventStartAt: wibMidnight(futureDate(28)),
-          eventEndAt: wibLastMinute(futureDate(33)),
-          resultAnnouncementAt: wibMidnight(futureDate(39)),
+          lastKnownDayAt: wibLastMinute(futureDate(40)),
         },
       ]);
       expect(await readBothWays(tx, cabangPhaseDatesSql, hosted)).toBeNull();

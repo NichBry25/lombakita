@@ -1,5 +1,6 @@
-// The points of the Linimasa of a repost, five at most, each for a date every cabang shares. A plain
-// module, so the page of either visitor builds its points from the dates it is allowed to hold.
+// The points of the Linimasa of a repost: five at most that each stand for a date every cabang
+// shares, and one per dated stage. A plain module, so the page of either visitor builds its points
+// from the dates it is allowed to hold.
 
 import type { CompetitionPhase } from "@/lib/competitions/competition-phase";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
@@ -8,7 +9,8 @@ import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { COMPETITION_TIMELINE_WORDS } from "@/lib/language/words/competition-timeline-words";
 import type { RepostCabangView } from "@/server/reposts/repost-public-read";
-import { END_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
+import type { RepostStageInput } from "@/server/reposts/repost-stages";
+import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 import type { LinimasaNode } from "./linimasa-nodes";
 
 type OpeningDates = Pick<
@@ -125,20 +127,52 @@ const nodesOfPoint = (
       badge: null,
       note: null,
       isKeyDate: isCloseAhead && state.phase !== "cancelled",
-      isLate: key === "results" && state.phase === "results_overdue",
+      isLate: false,
     },
   ];
+};
+
+// A stage of one day stands at the end of that day, so it has not passed while the day runs.
+const nodeOfStage = (
+  { title, startDate, endDate }: RepostStageInput,
+  position: number,
+): LinimasaNode => {
+  const firstDay = wibInstant(startDate, START_OF_DAY_WIB).toISOString();
+  const lastDayEnd = wibInstant(endDate ?? startDate, END_OF_DAY_WIB).toISOString();
+  return {
+    key: `stage-${position}`,
+    label: title,
+    at: endDate === null ? lastDayEnd : firstDay,
+    endsAt: endDate === null ? null : lastDayEnd,
+    hasTime: false,
+    badge: null,
+    note: null,
+    isKeyDate: false,
+    isLate: false,
+  };
 };
 
 const byStandingDate = (first: LinimasaNode, second: LinimasaNode): number =>
   Date.parse(first.at!) - Date.parse(second.at!);
 
-/** The Linimasa of a repost: one point per kind of date, in the order of the date each stands at. */
+const byStandingDay = (first: LinimasaNode, second: LinimasaNode): number => {
+  const firstDay = formatWibDateStamp(new Date(first.at!));
+  const secondDay = formatWibDateStamp(new Date(second.at!));
+  return firstDay.localeCompare(secondDay);
+};
+
+/**
+ * The Linimasa of a repost: one point per kind of shared date and one per stage, in the order of the
+ * day each stands at. On one day a shared date comes before a stage.
+ */
 export const repostTimelineNodesOf = (
   cabang: readonly TimelineCabang[],
   state: TimelineState,
   language: AppLanguage,
-): LinimasaNode[] =>
-  pointsOf(cabang, language)
+  stages: readonly RepostStageInput[] = [],
+): LinimasaNode[] => {
+  const sharedDateNodes = pointsOf(cabang, language)
     .flatMap((point) => nodesOfPoint(point, state))
     .sort(byStandingDate);
+  return [...sharedDateNodes, ...stages.map(nodeOfStage)].sort(byStandingDay);
+};

@@ -207,40 +207,31 @@ describe("deriveCompetitionPhase", () => {
 const cabangDates = (overrides: Partial<CabangPhaseDates> = {}): CabangPhaseDates => ({
   registrationStartAt: offsetFromNow(-30),
   registrationEndAt: offsetFromNow(-20),
-  eventStartAt: offsetFromNow(-10),
-  eventEndAt: offsetFromNow(-5),
-  resultAnnouncementAt: null,
+  lastKnownDayAt: offsetFromNow(-5),
   ...overrides,
 });
 
-const IN_PROGRESS_CABANG = cabangDates({
-  eventStartAt: offsetFromNow(-1),
-  eventEndAt: offsetFromNow(1),
-});
+const IN_PROGRESS_CABANG = cabangDates({ lastKnownDayAt: offsetFromNow(1) });
 const OPEN_CABANG = cabangDates({
   registrationStartAt: offsetFromNow(-1),
   registrationEndAt: offsetFromNow(20),
-  eventStartAt: offsetFromNow(30),
-  eventEndAt: offsetFromNow(31),
+  lastKnownDayAt: offsetFromNow(31),
 });
 const CLOSING_CABANG = cabangDates({
   registrationStartAt: offsetFromNow(-1),
   registrationEndAt: offsetFromNow(3),
-  eventStartAt: offsetFromNow(30),
-  eventEndAt: offsetFromNow(31),
+  lastKnownDayAt: offsetFromNow(31),
 });
 const UPCOMING_CABANG = cabangDates({
   registrationStartAt: offsetFromNow(5),
   registrationEndAt: offsetFromNow(20),
-  eventStartAt: offsetFromNow(30),
-  eventEndAt: offsetFromNow(31),
+  lastKnownDayAt: offsetFromNow(31),
 });
 const CLOSED_CABANG = cabangDates({
   registrationEndAt: offsetFromNow(-2),
-  eventStartAt: offsetFromNow(10),
-  eventEndAt: offsetFromNow(11),
+  lastKnownDayAt: offsetFromNow(11),
 });
-const PAST_RESULT_DATE_CABANG = cabangDates({ resultAnnouncementAt: offsetFromNow(-1) });
+const PAST_LAST_DAY_CABANG = cabangDates({ lastKnownDayAt: offsetFromNow(-1) });
 
 describe("deriveCompetitionPhaseByCabang", () => {
   it("gives the phase of the most open cabang", () => {
@@ -249,19 +240,36 @@ describe("deriveCompetitionPhaseByCabang", () => {
 
     expect(phaseOf([IN_PROGRESS_CABANG, OPEN_CABANG])).toBe("registration_open");
     expect(phaseOf([CLOSING_CABANG, UPCOMING_CABANG])).toBe("registration_closing");
-    expect(phaseOf([PAST_RESULT_DATE_CABANG, CLOSED_CABANG])).toBe("registration_closed");
+    expect(phaseOf([PAST_LAST_DAY_CABANG, CLOSED_CABANG])).toBe("registration_closed");
   });
 
   it("is deriveCompetitionPhase when no cabang dates are given", () => {
     const overdue = input({
       resultAnnouncementAt: offsetFromNow(-(RESULT_ANNOUNCEMENT_GRACE_DAYS + 1)),
     });
+    const eventLater = { eventStartAt: offsetFromNow(30), eventEndAt: offsetFromNow(31) };
     const competitions = [
-      input(UPCOMING_CABANG),
-      input(OPEN_CABANG),
-      input(CLOSING_CABANG),
-      input(CLOSED_CABANG),
-      input(IN_PROGRESS_CABANG),
+      input({
+        registrationStartAt: offsetFromNow(5),
+        registrationEndAt: offsetFromNow(20),
+        ...eventLater,
+      }),
+      input({
+        registrationStartAt: offsetFromNow(-1),
+        registrationEndAt: offsetFromNow(20),
+        ...eventLater,
+      }),
+      input({
+        registrationStartAt: offsetFromNow(-1),
+        registrationEndAt: offsetFromNow(3),
+        ...eventLater,
+      }),
+      input({
+        registrationEndAt: offsetFromNow(-2),
+        eventStartAt: offsetFromNow(10),
+        eventEndAt: offsetFromNow(11),
+      }),
+      input({ eventStartAt: offsetFromNow(-1), eventEndAt: offsetFromNow(1) }),
       input(),
       overdue,
     ];
@@ -290,12 +298,59 @@ describe("deriveCompetitionPhaseByCabang", () => {
     const asText: CabangPhaseDates = {
       registrationStartAt: offsetFromNow(-1).toISOString(),
       registrationEndAt: offsetFromNow(20).toISOString(),
-      eventStartAt: offsetFromNow(30).toISOString(),
-      eventEndAt: offsetFromNow(31).toISOString(),
-      resultAnnouncementAt: null,
+      lastKnownDayAt: offsetFromNow(31).toISOString(),
     };
     const phase = deriveCompetitionPhaseByCabang({ ...input(), cabangDates: [asText] }, NOW);
     expect(phase).toBe("registration_open");
+  });
+});
+
+describe("the phase of a repost cabang", () => {
+  const phaseOf = (overrides: Partial<CabangPhaseDates>, cancelledAt: Date | null = null) =>
+    deriveCompetitionPhaseByCabang(
+      { ...input({ cancelledAt }), cabangDates: [cabangDates(overrides)] },
+      NOW,
+    );
+
+  it("follows registration until the last known day is over", () => {
+    const lastDayAhead = { lastKnownDayAt: offsetFromNow(1) };
+
+    const opensLater = {
+      registrationStartAt: offsetFromNow(1),
+      registrationEndAt: offsetFromNow(20),
+    };
+    expect(phaseOf({ ...lastDayAhead, ...opensLater })).toBe("upcoming");
+    expect(phaseOf({ ...lastDayAhead, registrationEndAt: offsetFromNow(20) })).toBe(
+      "registration_open",
+    );
+    expect(phaseOf({ ...lastDayAhead, registrationEndAt: offsetFromNow(3) })).toBe(
+      "registration_closing",
+    );
+    expect(phaseOf(lastDayAhead)).toBe("registration_closed");
+  });
+
+  it("is finished once a last known day after the close is over", () => {
+    expect(phaseOf({ lastKnownDayAt: offsetFromNow(-1) })).toBe("finished");
+    expect(phaseOf({ lastKnownDayAt: offsetFromNow(-25) })).toBe("registration_closed");
+    expect(phaseOf({ lastKnownDayAt: null })).toBe("registration_closed");
+  });
+
+  it("is finished without a close once the last known day is over", () => {
+    expect(phaseOf({ registrationEndAt: null, lastKnownDayAt: offsetFromNow(-1) })).toBe(
+      "finished",
+    );
+    expect(phaseOf({ registrationEndAt: null, lastKnownDayAt: null })).toBe("registration_open");
+    expect(
+      phaseOf({
+        registrationStartAt: offsetFromNow(1),
+        registrationEndAt: null,
+        lastKnownDayAt: offsetFromNow(-1),
+      }),
+    ).toBe("upcoming");
+  });
+
+  it("stays cancelled", () => {
+    expect(phaseOf({ lastKnownDayAt: offsetFromNow(-1) }, offsetFromNow(-1))).toBe("cancelled");
   });
 });
 
@@ -346,6 +401,7 @@ describe("phase presentation", () => {
       "registration_open",
       "registration_closing",
       "registration_closed",
+      "finished",
       "in_progress",
       "awaiting_results",
       "results_overdue",
@@ -369,6 +425,7 @@ describe("phase presentation", () => {
       registration_open: "Dibuka",
       registration_closing: "Segera ditutup",
       registration_closed: "Ditutup",
+      finished: "Selesai",
       in_progress: "Berlangsung",
       awaiting_results: "Menunggu hasil",
       results_overdue: "Hasil tertunda",

@@ -500,6 +500,12 @@ const CASES: Case[] = [
     message: "Harga ini perlu nama. Ketik nama lain.",
   },
   {
+    reason: "price_name_holds_contact",
+    provoke: statedFees([{ amount: 1, name: "Hubungi 0812 3456 7890" }]),
+    field: "categories.0.feeWaves.0.name",
+    message: "Nama harga tidak boleh memuat tautan atau nomor telepon.",
+  },
+  {
     reason: "place_holds_contact",
     provoke: branch({ locationCity: "Hubungi 0812 3456 7890" }),
     field: "categories.0.locationCity",

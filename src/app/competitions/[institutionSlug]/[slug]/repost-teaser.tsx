@@ -106,7 +106,7 @@ function TeaserSideStack({
           <SideCardDate
             date={signedOutSideDateOf(competition, teaser, now, language)}
             now={now}
-            isLate={competition.phase === "results_overdue"}
+            isLate={false}
             language={language}
           />
           <div className="detail-primary-actions" id="register-actions">

@@ -186,7 +186,7 @@ function RepostSideStack({
           <SideCardDate
             date={signedInSideDateOf(competition, repost, now, language)}
             now={now}
-            isLate={competition.phase === "results_overdue"}
+            isLate={false}
             language={language}
           />
           <div className="detail-primary-actions" id="register-actions">

@@ -5,6 +5,7 @@ import { daysFromToday } from "@/app/candidate-dashboard/dashboard-dates";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import { getCompetitionCancellationReasonLabel } from "@/lib/competitions/competition-participation";
 import {
+  getCompetitionPhaseLabel,
   resolveResultAnnouncement,
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
@@ -66,6 +67,16 @@ const eventNodesOf = (competition: Detail, language: AppLanguage): DatedNode[] =
   ];
 };
 
+// A repost's rounds are dated stages that stand beside its event dates. A hosted competition shows
+// its rounds in place of the event dates.
+const roundAndEventNodesOf = (competition: Detail, language: AppLanguage): DatedNode[] => {
+  const roundNodes = roundNodesOf(competition);
+  if (competition.channel !== "hosted") {
+    return [...eventNodesOf(competition, language), ...roundNodes];
+  }
+  return roundNodes.length > 0 ? roundNodes : eventNodesOf(competition, language);
+};
+
 const closeNodeOf = (
   competition: Detail,
   onlyCabang: RepostCategoryView | null,
@@ -108,9 +119,7 @@ export function linimasaNodesOf(
       hasTime: true,
     }),
     closeNodeOf(competition, onlyCabang, nearestClose, now, language),
-    ...(competition.rounds.length > 0
-      ? roundNodesOf(competition)
-      : eventNodesOf(competition, language)),
+    ...roundAndEventNodesOf(competition, language),
     node("submission", words.submissionDeadline, onlyCabang?.submissionDeadlineAt ?? null, {
       hasTime: onlyCabang?.submissionDeadlineHasTime === true,
     }),
@@ -163,11 +172,13 @@ export function getCompetitionPhaseDate(
     | "eventStartAt"
     | "eventEndAt"
     | "resultAnnouncementAt"
+    | "lastKnownDayAt"
     | "cancelledAt"
     | "cabang"
   >,
   now: Date,
 ) {
+  if (phase === "finished") return competition.lastKnownDayAt ?? null;
   if (phase === "cancelled") return competition.cancelledAt;
   if (phase === "upcoming") return competition.registrationStartAt;
   if (isRegistrationOpenPhase(phase)) {
@@ -429,6 +440,10 @@ export function sideDateOf(
   }
   if (phase === "registration_closed") {
     return { label: words.nodes.registrationClose, at: phaseMoment, hasTime: true };
+  }
+  if (phase === "finished") {
+    const label = getCompetitionPhaseLabel("finished", language);
+    return { label, at: phaseMoment, hasTime: false };
   }
   if (phase === "results_announced") {
     const at = competition.resultAnnouncementAt ?? competition.eventEndAt;

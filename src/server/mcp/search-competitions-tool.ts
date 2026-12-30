@@ -60,7 +60,9 @@ export const sharedCompetitionFields = {
   registrationEndAt: dateSchema,
   eventStartAt: dateSchema,
   eventEndAt: dateSchema,
-  phase: z.enum(PHASES),
+  phase: z
+    .enum(PHASES)
+    .describe("finished means the last known date has passed. Only a repost has it."),
   cancelledAt: dateSchema,
   price: z.strictObject({
     state: priceStateSchema,
@@ -125,7 +127,8 @@ const inputSchema = z
       .describe(
         "Leave out to get everything whose registration has not closed. upcoming: registration has " +
           "not started. open: registration stays open for at least 7 more days. closing: " +
-          "registration closes within 7 days. closed: registration has closed. all: no limit on date.",
+          "registration closes within 7 days. closed: registration has closed. all: no limit on date. " +
+          "A repost whose phase is finished is one of the closed ones. Only a repost has that phase.",
       )
       .optional(),
     teamMin: teamSizeSchema.optional(),

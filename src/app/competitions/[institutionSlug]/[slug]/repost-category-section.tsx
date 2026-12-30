@@ -61,7 +61,14 @@ export function DescriptionOrNotStated({
   return <span className="detail-cabang-description">{description}</span>;
 }
 
-// The last price holds until registration closes (DEC-0354), whatever end date an older save gave it.
+// A repost price carries a name or null, a hosted one carries neither. Every repost row says its own
+// last day. The last hosted price holds until registration closes (DEC-0354), whatever end date an
+// older save gave it.
+const shownLastDayOf = (wave: RepostFeeWaveView, isLast: boolean): string | null => {
+  const isRepostPrice = wave.name !== undefined;
+  return isRepostPrice || !isLast ? wave.endsOn : null;
+};
+
 function FeeWaveLine({
   wave,
   isLast,
@@ -74,7 +81,7 @@ function FeeWaveLine({
   language: AppLanguage;
 }) {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
-  const untilDate = isLast ? null : wave.endsOn;
+  const untilDate = shownLastDayOf(wave, isLast);
   const basisPart = basisText ? ` ${basisText}` : "";
   const untilPart =
     untilDate === null ? null : (
@@ -85,6 +92,7 @@ function FeeWaveLine({
     );
   return (
     <li className="cluster">
+      {wave.name ? <strong>{wave.name}</strong> : null}
       <span className="data-text">
         {formatRupiah(wave.amount, "IDR", language)}
         {words.feeBasisPlace === "before_the_date" ? basisPart : null}

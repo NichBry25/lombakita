@@ -76,7 +76,7 @@ function resolvePhaseDate(
   if (phase === "awaiting_results" || phase === "results_overdue") {
     return resolveResultAnnouncement(competition).at;
   }
-  if (phase === "results_announced" || phase === "in_progress") return null;
+  if (phase === "results_announced" || phase === "in_progress" || phase === "finished") return null;
   return competition.registrationEndAt;
 }
 

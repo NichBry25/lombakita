@@ -99,6 +99,7 @@ import {
   cabangCountsForPriceSql,
   cabangPhaseDatesSql,
   cabangRegistrationStartSql,
+  cabangTodayPriceSql,
   cardPrizeAmountsSql,
   cardPrizeRowsSql,
   channelValueSql,
@@ -116,7 +117,6 @@ import {
   repostOrganizerLineSql,
   repostSharedModeSql,
   repostStatedPricesAllEqualSql,
-  repostTodayPriceSql,
   repostTopicTokensSql,
   searchableDescriptionSql,
   valuesStandOnRepostRowSql,
@@ -637,10 +637,10 @@ export const buildFeeCondition = (filters: PublicListingFilters): SQL | undefine
   return buildPaidFeeRangeCondition(fee);
 };
 
-// A cabang's price is the one it charges today (repostTodayPriceSql). A cabang with no price today
+// A cabang's price is the one it charges today (cabangTodayPriceSql). A cabang with no price today
 // is in no fee range, free or paid, and so is one whose fee is not stated or whose price does not
 // count (cabangCountsForPriceSql).
-const CABANG_TODAY_PRICE_SQL = repostTodayPriceSql({
+const CABANG_TODAY_PRICE_SQL = cabangTodayPriceSql({
   id: competitionCategories.id,
   feeState: competitionCategories.feeState,
 });
@@ -1233,6 +1233,8 @@ export type PublicCompetitionDetail = {
   eventEndAt: Date | null;
   // The date the organizer committed to announcing results, if they set one.
   resultAnnouncementAt: Date | null;
+  // A repost only: the end of its last known day, which its phase reads, null when none is known.
+  lastKnownDayAt?: Date | null;
   minimumParticipantEntries: number | null;
   participationConfirmedAt: Date | null;
   cancelledAt: Date | null;
@@ -1325,6 +1327,15 @@ export const hasPublishedCompetitionResult = async (
     )
     .limit(1);
   return row !== undefined;
+};
+
+// Every entry holds the same last known day, the one of the whole repost.
+const lastKnownDayFieldOf = (
+  cabangDates: CabangPhaseDates[] | null,
+): Pick<PublicCompetitionDetail, "lastKnownDayAt"> => {
+  if (cabangDates === null) return {};
+  const lastKnownDay = cabangDates[0]?.lastKnownDayAt;
+  return { lastKnownDayAt: lastKnownDay ? new Date(lastKnownDay) : null };
 };
 
 export const getPublicCompetitionDetail = async (
@@ -1428,6 +1439,7 @@ export const getPublicCompetitionDetail = async (
     eventStartAt: row.eventStartAt,
     eventEndAt: row.eventEndAt,
     resultAnnouncementAt: row.resultAnnouncementAt,
+    ...lastKnownDayFieldOf(row.cabangDates),
     minimumParticipantEntries: row.minimumParticipantEntries,
     participationConfirmedAt: row.participationConfirmedAt,
     cancelledAt: row.cancelledAt,

@@ -21,6 +21,8 @@ export type CompetitionPhase =
   | "registration_open"
   | "registration_closing"
   | "registration_closed"
+  // Only a repost has this one.
+  | "finished"
   | "in_progress"
   | "awaiting_results"
   | "results_overdue"
@@ -139,13 +141,52 @@ export const deriveCompetitionPhase = (
   return "registration_open";
 };
 
-export type CabangPhaseDates = Omit<CompetitionPhaseInput, "cancelledAt" | "hasPublishedResult">;
+/** The dates one cabang of a repost derives its phase from. */
+export type CabangPhaseDates = Pick<
+  CompetitionPhaseInput,
+  "registrationStartAt" | "registrationEndAt"
+> & {
+  // The end of the last known day of the whole repost, null when no date that counts is known.
+  lastKnownDayAt: Date | string | null;
+};
+
+// A repost says where its registration stands and, after its last known day, that it is finished.
+const deriveRepostCabangPhase = (
+  dates: CabangPhaseDates,
+  cancelledAt: CompetitionPhaseInput["cancelledAt"],
+  now: Date,
+): CompetitionPhase => {
+  const registrationPhase = deriveCompetitionPhase(
+    {
+      cancelledAt,
+      registrationStartAt: dates.registrationStartAt,
+      registrationEndAt: dates.registrationEndAt,
+      eventStartAt: null,
+      eventEndAt: null,
+      resultAnnouncementAt: null,
+      hasPublishedResult: false,
+    },
+    now,
+  );
+  if (registrationPhase === "cancelled" || registrationPhase === "upcoming") {
+    return registrationPhase;
+  }
+
+  const lastKnownDay = toTime(dates.lastKnownDayAt);
+  if (lastKnownDay === null || now.getTime() <= lastKnownDay) return registrationPhase;
+
+  const registrationEnd = toTime(dates.registrationEndAt);
+  if (registrationEnd !== null && lastKnownDay <= registrationEnd) return registrationPhase;
+
+  return "finished";
+};
 
 const PHASES_MOST_OPEN_FIRST: readonly CompetitionPhase[] = [
   "registration_open",
   "registration_closing",
   "upcoming",
   "registration_closed",
+  "finished",
   "in_progress",
   "awaiting_results",
   "results_overdue",
@@ -156,7 +197,7 @@ const PHASES_MOST_OPEN_FIRST: readonly CompetitionPhase[] = [
 const moreOpenPhase = (first: CompetitionPhase, second: CompetitionPhase): CompetitionPhase =>
   PHASES_MOST_OPEN_FIRST.indexOf(second) < PHASES_MOST_OPEN_FIRST.indexOf(first) ? second : first;
 
-// A competition whose cabang keep their own dates is as open as its most open cabang, so one cabang
+// Cabang dates come with a repost only. A repost is as open as its most open cabang, so one cabang
 // that is over does not hide another that still takes registrations. With no cabang dates the
 // competition's own dates decide.
 export const deriveCompetitionPhaseByCabang = (
@@ -166,9 +207,8 @@ export const deriveCompetitionPhaseByCabang = (
   const cabangDates = input.cabangDates ?? [];
   if (cabangDates.length === 0) return deriveCompetitionPhase(input, now);
 
-  const { cancelledAt, hasPublishedResult } = input;
   const cabangPhases = cabangDates.map((dates) =>
-    deriveCompetitionPhase({ ...dates, cancelledAt, hasPublishedResult }, now),
+    deriveRepostCabangPhase(dates, input.cancelledAt, now),
   );
   return cabangPhases.reduce(moreOpenPhase);
 };
@@ -184,6 +224,7 @@ const PHASE_BADGE_STATUS: Record<CompetitionPhase, StatusBadgeTone> = {
   registration_open: "open",
   registration_closing: "closing",
   registration_closed: "closed",
+  finished: "closed",
   in_progress: "ongoing",
   awaiting_results: "awaiting",
   results_overdue: "overdue",

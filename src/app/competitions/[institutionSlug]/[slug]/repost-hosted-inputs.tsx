@@ -15,7 +15,6 @@ import { COMPETITION_REPOST_WORDS } from "@/lib/language/words/competition-repos
 import { COMPETITION_TIMELINE_WORDS } from "@/lib/language/words/competition-timeline-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { separatorBefore } from "@/lib/text/indonesian-list";
-import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import type { PublicCompetitionDetail } from "@/server/competitions/competition-public-service";
 import type {
   PublicRepostDetail,
@@ -200,8 +199,9 @@ const factCellsOf = (
   if (parts.teamSizeValue !== null) {
     more.push({ label: words.teamSizeLabel, value: parts.teamSizeValue });
   }
-  if (place.kind === "same" && isPhysicalLocation(place.value)) {
-    more.push({ label: words.city, value: sharedCityTextOf(parts.cabang, language) });
+  if (place.kind === "same" && place.value !== "online") {
+    const { place: placeLabel } = wordsIn(COMPETITION_REPOST_WORDS, language);
+    more.push({ label: placeLabel, value: sharedCityTextOf(parts.cabang, language) });
   }
   return { main, more };
 };
@@ -236,10 +236,13 @@ const blurredPosterPathOf = (competitionId: string, posterId: string): string =>
 
 // ------------------------------------------------------------------------------ Signed in
 
-// A cabang with several price waves, or a price per person or per team, lists its waves under the
-// price so none of them is lost.
-const showsFeeWaves = (cabang: RepostCategoryView): boolean =>
-  cabang.feeState === "stated" && (cabang.feeWaves.length > 1 || Boolean(cabang.feeBasis));
+// A cabang lists its price rows under the price when the price alone would lose one of them, a name,
+// a last day, or whether it is per person or per team.
+const showsFeeWaves = (cabang: RepostCategoryView): boolean => {
+  if (cabang.feeState !== "stated") return false;
+  if (cabang.feeWaves.length > 1 || cabang.feeBasis) return true;
+  return cabang.feeWaves.some((wave) => Boolean(wave.name) || wave.endsOn !== null);
+};
 
 export const signedInFactCellsOf = (
   competition: Detail,
@@ -272,7 +275,12 @@ export const signedInLinimasaNodesOf = (
   now: Date,
   language: AppLanguage,
 ): LinimasaNode[] =>
-  repostTimelineNodesOf(repost.categories, { now, phase: competition.phase }, language);
+  repostTimelineNodesOf(
+    repost.categories,
+    { now, phase: competition.phase },
+    language,
+    repost.stages,
+  );
 
 // The lomba's own opening is the earliest of all its cabang, so it has passed while a later cabang
 // is still to open.
@@ -370,7 +378,7 @@ export const signedInKetentuanRowsOf = (
     },
     ...infoSourceRows,
     {
-      label: words.guidebook,
+      label: repostWords.competitionDocuments,
       value: (
         <GuidebookValue
           competitionId={competitionId}
@@ -438,7 +446,12 @@ export const signedOutLinimasaNodesOf = (
     eventStartAt: category.eventStartAt,
     eventEndAt: category.eventEndAt,
   }));
-  return repostTimelineNodesOf(openingDates, { now, phase: competition.phase }, language);
+  return repostTimelineNodesOf(
+    openingDates,
+    { now, phase: competition.phase },
+    language,
+    teaser.stages,
+  );
 };
 
 export const signedOutSideDateOf = (
@@ -448,6 +461,9 @@ export const signedOutSideDateOf = (
   language: AppLanguage,
 ) => {
   const nextOpening = earliestOpeningAhead(teaser.categories, now);
+  // The last known day can be a result date or a submission deadline, which wait behind sign in, so
+  // a finished repost shows its close here.
+  const datedPhase = competition.phase === "finished" ? "registration_closed" : competition.phase;
   const datesOnly = {
     registrationStartAt: nextOpening ?? competition.registrationStartAt,
     registrationEndAt: competition.registrationEndAt,
@@ -457,8 +473,8 @@ export const signedOutSideDateOf = (
     cancelledAt: null,
     cabang: [],
   };
-  const phaseDate = getCompetitionPhaseDate(competition.phase, datesOnly, now);
-  const sideDate = sideDateOf(datesOnly, competition.phase, phaseDate, false, language);
+  const phaseDate = getCompetitionPhaseDate(datedPhase, datesOnly, now);
+  const sideDate = sideDateOf(datesOnly, datedPhase, phaseDate, false, language);
   return sideDateWithStatedClockTimeOnly(sideDate, teaser.categories, language);
 };
 
@@ -484,19 +500,51 @@ export const signedOutKetentuanRowsOf = (
   rows.push(
     placeholderRow(repostWords.organizerWebsite, language),
     ...infoSourceRows,
-    placeholderRow(words.guidebook, language),
+    placeholderRow(repostWords.competitionDocuments, language),
     placeholderRow(words.contact, language),
   );
   return rows;
 };
 
+// The line a listing card writes for a cabang whose prices in force today differ.
+const severalPricesTextOf = (lowestAmount: number, language: AppLanguage): string =>
+  competitionCardFeeText(
+    {
+      kind: "cabang",
+      lowestPriceToday: lowestAmount,
+      everyCabangStatesPrice: true,
+      statedPricesAllEqual: false,
+    },
+    language,
+  );
+
 const todayFeeText = (category: RepostTeaserCategoryView, language: AppLanguage): string => {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   if (category.feeState === "free") return words.free;
   if (category.feeState !== "stated" || category.todayPrice === null) return words.notStated;
-  const priceText = formatRupiah(category.todayPrice, "IDR", language);
+  const priceText = category.hasOtherPricesToday
+    ? severalPricesTextOf(category.todayPrice, language)
+    : formatRupiah(category.todayPrice, "IDR", language);
   return category.feeBasis ? `${priceText} ${words.feeBasis[category.feeBasis]}` : priceText;
 };
+
+// Every price row of a cabang, under the lowest one when the rows in force today differ.
+function SignedInFeeValue({
+  cabang,
+  language,
+}: {
+  cabang: RepostCabangView;
+  language: AppLanguage;
+}) {
+  const rows = <FeeValue category={cabang} kind="repost" language={language} />;
+  if (!cabang.hasOtherPricesToday) return rows;
+  return (
+    <div className="stack-xs">
+      <p>{todayFeeText(cabang, language)}</p>
+      {rows}
+    </div>
+  );
+}
 
 // --------------------------------------------------------------------------------- Cabang tabs
 
@@ -544,7 +592,23 @@ const cabangTabRowsOf = (
 ): Row[] => {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
   const { nodes } = wordsIn(COMPETITION_TIMELINE_WORDS, language);
+  const { place: placeLabel } = wordsIn(COMPETITION_REPOST_WORDS, language);
   const audienceText = formatAudienceLabels(cabang.audience, language);
+  const eventDateRows: Row[] =
+    cabang.eventStartAt || cabang.eventEndAt
+      ? [
+          {
+            label: words.eventDates,
+            value: (
+              <EventDates
+                startAt={cabang.eventStartAt}
+                endAt={cabang.eventEndAt}
+                language={language}
+              />
+            ),
+          },
+        ]
+      : [];
   const rows: Row[] = [
     {
       label: nodes.registrationStart,
@@ -566,17 +630,12 @@ const cabangTabRowsOf = (
       ),
     },
     { label: words.submissionDeadline, value: values.submissionDeadline },
-    {
-      label: words.eventDates,
-      value: (
-        <EventDates startAt={cabang.eventStartAt} endAt={cabang.eventEndAt} language={language} />
-      ),
-    },
+    ...eventDateRows,
     { label: words.resultsAnnouncement, value: values.results },
     { label: words.location, value: locationTextOf(cabang.location, language) },
   ];
-  if (isPhysicalLocation(cabang.location)) {
-    rows.push({ label: words.city, value: cabang.locationCity || words.notStated });
+  if (cabang.location !== "online") {
+    rows.push({ label: placeLabel, value: cabang.locationCity || words.notStated });
   }
   rows.push(
     { label: words.participants, value: audienceText || words.notStated },
@@ -614,7 +673,7 @@ export const signedInCabangTabRowsOf = (
       <DateOrNotStated at={cabang.resultAnnouncementAt} hasTime={false} language={language} />
     ),
     teamSize: teamSizeText || words.notStated,
-    fee: <FeeValue category={cabang} kind="repost" language={language} />,
+    fee: <SignedInFeeValue cabang={cabang} language={language} />,
     description: <DescriptionOrNotStated description={cabang.description} language={language} />,
   };
   return cabangTabRowsOf(cabang, closeBadge, values, language);

@@ -229,6 +229,7 @@ const CATEGORY: RepostCabangView = {
   eventEndAt: null,
   location: "online",
   locationCity: null,
+  hasOtherPricesToday: false,
 };
 
 const REPOST: PublicRepostDetail = {
@@ -243,6 +244,7 @@ const REPOST: PublicRepostDetail = {
   images: [{ id: "image-1", position: 0, previewUrl: "https://files.test/poster.png" }],
   contacts: [{ id: "contact-1", name: "Sari Panitia", phone: "081234567890", roleLabel: "Humas" }],
   categories: [CATEGORY],
+  stages: [],
   guidebooks: [],
 };
 
@@ -272,8 +274,10 @@ const TEASER: PublicRepostTeaser = {
       eventEndAt: null,
       location: "online",
       locationCity: null,
+      hasOtherPricesToday: false,
     },
   ],
+  stages: [],
 };
 
 const SIGNED_IN = { user: { id: "user-42", role: "candidate", verifiedRoles: ["candidate"] } };
@@ -504,8 +508,8 @@ describe("the info source of a repost page", () => {
 
     expect(signedInHtml).not.toContain("<dt>Sumber info</dt>");
     expect(signedOutHtml).not.toContain("<dt>Sumber info</dt>");
-    expectInOrder(signedInHtml, ["<dt>Situs penyelenggara</dt>", "<dt>Buku panduan</dt>"]);
-    expectInOrder(signedOutHtml, ["<dt>Situs penyelenggara</dt>", "<dt>Buku panduan</dt>"]);
+    expectInOrder(signedInHtml, ["<dt>Situs penyelenggara</dt>", "<dt>Dokumen lomba</dt>"]);
+    expectInOrder(signedOutHtml, ["<dt>Situs penyelenggara</dt>", "<dt>Dokumen lomba</dt>"]);
   });
 
   it("a repost staff typed keeps its info source, signed in or not", async () => {
@@ -571,7 +575,7 @@ describe("a repost page for a visitor who is not signed in", () => {
   const PLACEHOLDER_LABELS = [
     "Situs penyelenggara",
     "Sumber info",
-    "Buku panduan",
+    "Dokumen lomba",
     "Kontak",
     "Batas pengumpulan karya",
   ];
@@ -639,7 +643,7 @@ describe("a repost page for a visitor who is not signed in", () => {
     expect(html).toContain("Cabang lomba");
     expect(html).not.toContain("Detail lomba");
     expect(html.indexOf("Cabang Dua")).toBeGreaterThan(html.indexOf("Cabang Satu"));
-    expect(html).toMatch(/Kota<\/dt><dd>Bandung<\/dd>/);
+    expect(html).toMatch(/Tempat<\/dt><dd>Bandung<\/dd>/);
   });
 
   it("shows the empty poster card for a repost with no poster", async () => {
@@ -914,6 +918,7 @@ const teaserCategoryOf = (cabang: RepostCabangView): PublicRepostTeaser["categor
   eventEndAt: cabang.eventEndAt,
   location: cabang.location,
   locationCity: cabang.locationCity,
+  hasOtherPricesToday: cabang.hasOtherPricesToday,
 });
 
 const stageCabang = (
@@ -1153,7 +1158,6 @@ describe("the values each cabang of a repost shows", () => {
       "Pendaftaran dibuka",
       "Pendaftaran ditutup",
       "Batas pengumpulan karya",
-      "Pelaksanaan",
       "Pengumuman hasil",
       "Lokasi",
       "Peserta",
@@ -1165,8 +1169,8 @@ describe("the values each cabang of a repost shows", () => {
     ]);
     expect(countOf(html, "<dt>Lokasi</dt><dd>Online dan Bandung</dd>")).toBe(1);
     expect(countOf(html, "Online dan Bandung")).toBe(1);
-    expect(second).toContain("<dt>Kota</dt><dd>Bandung</dd>");
-    expect(first).not.toContain("<dt>Kota</dt>");
+    expect(second).toContain("<dt>Tempat</dt><dd>Bandung</dd>");
+    expect(first).not.toContain("<dt>Tempat</dt>");
   });
 
   it("marks only a closing date with a time as one that can break across lines", async () => {
@@ -1218,10 +1222,10 @@ describe("the values each cabang of a repost shows", () => {
     const html = await renderPage();
 
     for (const panel of panelsOf(html)) {
-      expect(rowLabelsOf(panel)).not.toContain("Buku panduan");
+      expect(rowLabelsOf(panel)).not.toContain("Dokumen lomba");
     }
-    expect(countOf(html, "<dt>Buku panduan</dt>")).toBe(1);
-    const cell = ddAfterLabel(ketentuanOf(html), "Buku panduan");
+    expect(countOf(html, "<dt>Dokumen lomba</dt>")).toBe(1);
+    const cell = ddAfterLabel(ketentuanOf(html), "Dokumen lomba");
     expect(countOf(cell, "<li>")).toBe(3);
     expectInOrder(cell, ["Panduan umum", "Panduan esai", "Panduan debat"]);
     for (const name of ["Panduan umum", "Panduan esai", "Panduan debat"]) {
@@ -1232,9 +1236,9 @@ describe("the values each cabang of a repost shows", () => {
 
   it("shows one guidebook as one line without a list, and none as Tidak disebut", async () => {
     stageCabang([FIRST_CABANG], [LINK_GUIDEBOOK]);
-    const one = ddAfterLabel(await renderPage(), "Buku panduan");
+    const one = ddAfterLabel(await renderPage(), "Dokumen lomba");
     stageCabang([FIRST_CABANG]);
-    const none = ddAfterLabel(await renderPage(), "Buku panduan");
+    const none = ddAfterLabel(await renderPage(), "Dokumen lomba");
 
     expect(one).not.toContain("<li");
     expect(anchorTagsNamed(one, "Panduan umum")[0]).toContain(`href="${GUIDEBOOK_URL}"`);
@@ -1448,7 +1452,7 @@ describe("the places a repost page names", () => {
 
     for (const html of [await renderPage(), await renderPage(null)]) {
       expect(html).toContain("<dt>Lokasi</dt><dd>Offline</dd>");
-      expect(html).toContain("<dt>Kota</dt><dd>Bandung dan Medan</dd>");
+      expect(html).toContain("<dt>Tempat</dt><dd>Bandung dan Medan</dd>");
     }
   });
 
@@ -1562,7 +1566,7 @@ describe("the hosted layout of a repost page for a signed-in viewer", () => {
       "<dt>Peserta</dt>",
       "<dt>Situs penyelenggara</dt>",
       "<dt>Sumber info</dt>",
-      "<dt>Buku panduan</dt>",
+      "<dt>Dokumen lomba</dt>",
       "<dt>Kontak</dt>",
     ]);
     expect(html).toContain("<dt>Situs penyelenggara</dt><dd>Tidak disebut</dd>");
@@ -1912,7 +1916,7 @@ describe("the hosted layout of a repost page for a visitor who is not signed in"
       "Batas pengumpulan karya",
       "Situs penyelenggara",
       "Sumber info",
-      "Buku panduan",
+      "Dokumen lomba",
       "Kontak",
     ];
     for (const label of rowLabels) {
@@ -2251,4 +2255,157 @@ describe("the repost page for a signed-out reader in English", () => {
       'href="/auth/login?callbackUrl=%2Fen%2Fcompetitions%2Flombakita%2Flomba-uji&amp;sendiri=1"',
     );
   });
+});
+
+const renderIn = (language: "id" | "en", session: unknown): Promise<string> =>
+  language === "id" ? renderPage(session) : renderEnglishPage(session);
+
+const sideDateBoxOf = (html: string): string =>
+  html.match(/class="detail-side-date">([\s\S]*?)<\/div>/)?.[1] ?? "";
+
+const VISITORS = [
+  { visitor: "signed in", session: SIGNED_IN },
+  { visitor: "signed out", session: null },
+];
+
+const LANGUAGE_WORDS = [
+  { language: "id" as const, place: "Tempat", from: "Mulai", finished: "Selesai" },
+  { language: "en" as const, place: "Venue", from: "From", finished: "Finished" },
+];
+
+const PAGE_CASES = LANGUAGE_WORDS.flatMap((words) =>
+  VISITORS.map((visitor) => ({ ...words, ...visitor })),
+);
+
+const VENUE = "Aula Utama Kampus Uji";
+const STAGE = { title: "Babak Penyisihan", startDate: "2099-12-08", endDate: "2099-12-09" };
+
+const PRICED_AT_VENUE: RepostCabangView = {
+  ...CATEGORY,
+  feeState: "stated",
+  feeWaves: [
+    { amount: 50000, endsOn: "2099-11-05", name: "Early Bird", isCurrent: true },
+    { amount: 100000, endsOn: "2099-11-20", name: "Normal", isCurrent: true },
+  ],
+  todayPrice: 50000,
+  hasOtherPricesToday: true,
+  location: "offline",
+  locationCity: VENUE,
+  submissionDeadlineAt: new Date("2099-12-05T16:59:00.000Z"),
+  submissionDeadlineHasTime: false,
+  resultAnnouncementAt: new Date("2099-12-24T17:00:00.000Z"),
+};
+
+const stagePricedRepost = (): void => {
+  mocks.competition.mockResolvedValue({
+    ...COMPETITION,
+    description: "",
+    location: "offline",
+    locationCity: VENUE,
+    resultAnnouncementAt: PRICED_AT_VENUE.resultAnnouncementAt,
+    cabangFeeFacts: {
+      lowestPriceToday: 50000,
+      everyCabangStatesPrice: true,
+      statedPricesAllEqual: false,
+    },
+  });
+  mocks.repostDetail.mockResolvedValue({
+    ...REPOST,
+    categories: [PRICED_AT_VENUE],
+    stages: [STAGE],
+  });
+  mocks.repostTeaser.mockResolvedValue({
+    ...TEASER,
+    categories: [teaserCategoryOf(PRICED_AT_VENUE)],
+    stages: [STAGE],
+  });
+};
+
+describe("the stages, the place and the named prices of a repost page", () => {
+  it.each(PAGE_CASES)(
+    "shows the stage, the place and the from-word to a $visitor visitor in $language",
+    async ({ language, session, place, from }) => {
+      stagePricedRepost();
+
+      const html = await renderIn(language, session);
+
+      expect(html).toContain(`<span class="detail-linimasa-label">${STAGE.title}</span>`);
+      expect(html).toContain(`<dt>${place}</dt><dd>${VENUE}</dd>`);
+      expect(html).toContain(`${from} ${formatRupiah(50000, "IDR", language)}`);
+    },
+  );
+
+  it.each(LANGUAGE_WORDS)(
+    "lists every price with its name and its last day to a signed-in reader in $language",
+    async ({ language }) => {
+      stagePricedRepost();
+
+      const html = await renderIn(language, SIGNED_IN);
+
+      expect(html).toContain("<strong>Early Bird</strong>");
+      expect(html).toContain("<strong>Normal</strong>");
+      expect(html).toContain(`<time dateTime="2099-11-05">`);
+      expect(html).toContain(`<time dateTime="2099-11-20">`);
+      expect(html).toContain("2099-12-24T17:00:00.000Z");
+      expect(html).toContain("2099-12-05T16:59:00.000Z");
+    },
+  );
+
+  it.each(LANGUAGE_WORDS)(
+    "gives a signed-out reader in $language no price name, result date or submission deadline",
+    async ({ language }) => {
+      stagePricedRepost();
+
+      const html = await renderIn(language, null);
+
+      expect(html).not.toContain("Early Bird");
+      expect(html).not.toContain("2099-12-24");
+      expect(html).not.toContain("2099-12-05");
+    },
+  );
+});
+
+const LAST_KNOWN_DAY_END = new Date("2021-03-09T16:59:00.000Z");
+
+const stageFinishedRepost = (): void => {
+  const over: RepostCabangView = {
+    ...CATEGORY,
+    registrationEndAt: PAST_CLOSE,
+    resultAnnouncementAt: new Date("2021-03-08T17:00:00.000Z"),
+  };
+  mocks.competition.mockResolvedValue({
+    ...COMPETITION,
+    registrationEndAt: PAST_CLOSE,
+    resultAnnouncementAt: over.resultAnnouncementAt,
+    lastKnownDayAt: LAST_KNOWN_DAY_END,
+    phase: "finished",
+    ctaState: "closed",
+  });
+  stageCabang([over]);
+};
+
+describe("the side card of a finished repost", () => {
+  it.each(LANGUAGE_WORDS)(
+    "shows a signed-in reader in $language the last known day",
+    async ({ language, finished }) => {
+      stageFinishedRepost();
+
+      const sideDate = sideDateBoxOf(await renderIn(language, SIGNED_IN));
+
+      expect(sideDate).toContain(`<p class="detail-side-label">${finished}</p>`);
+      expect(sideDate).toContain(`dateTime="${LAST_KNOWN_DAY_END.toISOString()}"`);
+    },
+  );
+
+  it.each(LANGUAGE_WORDS)(
+    "shows a signed-out reader in $language the close date and never the later dates",
+    async ({ language }) => {
+      stageFinishedRepost();
+
+      const html = await renderIn(language, null);
+
+      expect(sideDateBoxOf(html)).toContain(`dateTime="${PAST_CLOSE.toISOString()}"`);
+      expect(html).not.toContain("2021-03-0");
+    },
+  );
 });

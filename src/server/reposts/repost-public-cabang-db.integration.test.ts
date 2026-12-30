@@ -732,6 +732,7 @@ describeDb("the public reads of a repost whose cabang hold their own values", ()
         "eventStartAt",
         "feeBasis",
         "feeState",
+        "hasOtherPricesToday",
         "id",
         "location",
         "locationCity",

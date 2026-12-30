@@ -254,6 +254,14 @@ export const isBlankFeeWaveName = (raw: unknown): boolean => {
   return typeof raw === "string" && withoutUnseenNameCharacters(raw) === "";
 };
 
+// A price name is public, so it follows the rule of a place.
+const assertNoContactInFeeWaveName = (name: string, ref: FieldRef): void => {
+  if (!holdsLinkOrPhoneNumber(withoutUnseenNameCharacters(name))) return;
+  throw invalidRepostValue(ref.key, SENTENCES.fixed.price_name_holds_contact, {
+    reason: "price_name_holds_contact",
+  });
+};
+
 // The hosted reader refuses any name, also one nobody sees, so names are cleaned after that check.
 const withVisibleName = (wave: SentFeeWave): SentFeeWave => {
   if (wave.name === null) return wave;
@@ -294,11 +302,11 @@ const readFeeWave = (
       reason: "fee_amount_missing",
     });
   }
-  return {
-    amount,
-    endsOn: readDate(raw, "endsOn", endsOnRef),
-    name: readText(raw, "name", nameRef, MAX_FEE_WAVE_NAME_LENGTH),
-  };
+  const endsOn = readDate(raw, "endsOn", endsOnRef);
+  const name = readText(raw, "name", nameRef, MAX_FEE_WAVE_NAME_LENGTH);
+  // A hosted price takes no name at all and is refused for that instead.
+  if (rules.takesFeeWaveNames && name !== null) assertNoContactInFeeWaveName(name, nameRef);
+  return { amount, endsOn, name };
 };
 
 // The prices without a name are one price over time: the last of them is open-ended, so they cover
