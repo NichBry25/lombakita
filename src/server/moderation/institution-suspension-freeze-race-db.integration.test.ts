@@ -40,6 +40,14 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => {
   return { ...actual, ...spiedEnqueues };
 });
 import * as schema from "@/server/db/schema";
+import {
+  freezeCompetition,
+  liftCompetitionFreeze,
+} from "@/server/competitions/competition-freeze-service";
+import {
+  getOrganizerFreezeNotice,
+  listReportQueue,
+} from "@/server/competitions/competition-report-service";
 import { transitionCompetitionStatus } from "@/server/competitions/competition-service";
 import {
   ManualProofError,
@@ -705,6 +713,62 @@ describe.skipIf(skipWithoutDatabase)(
         expect(await run.suspending).toMatchObject({ ok: true });
         expect(await statusOf(draft.competitionId)).toBe("published");
         expect(await frozenAtOf(draft.competitionId)).not.toBeNull();
+      });
+    }, 60_000);
+
+    it("a report freeze lifted while the suspension waits leaves the organizer no note and no date", async () => {
+      await withCommittedRowsDeleted(async () => {
+        const workspace = await seedWorkspace();
+        const [firstId, secondId] = [
+          (await seedCompetition(workspace.institutionId)).competitionId,
+          (await seedCompetition(workspace.institutionId)).competitionId,
+        ].sort();
+        const ownerId = await seedUser("owner", { isRecruiter: true });
+        await control.db.insert(schema.institutionMemberships).values({
+          institutionId: workspace.institutionId,
+          userId: ownerId,
+          membershipRole: "institution_owner",
+          status: "active",
+        });
+        const reporterId = await seedUser("reporter");
+        const [report] = await control.db
+          .insert(schema.competitionReports)
+          .values({ competitionId: secondId!, reporterUserId: reporterId, reason: "penipuan" })
+          .returning({ id: schema.competitionReports.id });
+
+        // The suspension parks on the lowest lock, so the second competition's lock is free while
+        // staff freeze it for the report and lift that freeze.
+        const run = await withBarrierHolding(participationLockOf(firstId!), async (track) => {
+          const suspending = track(suspendOn(racerOne, workspace));
+          await awaitBlockedBy(racerOnePid, barrierPid, "the suspension");
+
+          await freezeCompetition(
+            workspace.staffId,
+            secondId!,
+            {
+              reportIds: [report!.id],
+              guidelineItem: "identitas-benar",
+              note: "Laporan sedang kami periksa.",
+            },
+            racerTwo.db as never,
+          );
+          await liftCompetitionFreeze(
+            workspace.staffId,
+            secondId!,
+            { note: "Tidak terbukti." },
+            racerTwo.db as never,
+          );
+
+          return { suspending };
+        });
+
+        expect(await run.suspending).toMatchObject({ ok: true });
+        const notice = await getOrganizerFreezeNotice(ownerId, secondId!, control.db as never);
+        expect(notice).toMatchObject({ staffNote: null, decisionDueAt: null });
+        const queue = await listReportQueue(workspace.staffId, control.db as never);
+        expect(queue.frozen.find((entry) => entry.competitionId === secondId)).toMatchObject({
+          frozenWithSuspension: true,
+        });
       });
     }, 60_000);
 

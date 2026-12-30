@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { sql } from "drizzle-orm";
 import { describe, expect, it, vi } from "vitest";
 import * as operatorActor from "./operator-actor";
 import type { OperatorActorTransaction, ResolvedPlatformOpsActor } from "./operator-actor";
@@ -114,6 +115,7 @@ describe("recordOperatorAuditEntry transaction binding", () => {
     expect(values).toHaveBeenCalledExactlyOnceWith({
       eventType: "test",
       actorUserId: "database-ops",
+      createdAt: sql`clock_timestamp()`,
     });
   });
 });

@@ -188,8 +188,7 @@ export const suspendInstitution = async (
 ): Promise<InstitutionModerationResult> => {
   const cleanReason = assertReasonProvided(reason);
 
-  const now = new Date();
-  const frozenCompetitionIds = await db.transaction(async (tx) => {
+  const { frozenCompetitionIds, suspendedAt } = await db.transaction(async (tx) => {
     const actor = await resolveOperatorActor(tx, actorUserId, ["platform_ops"]);
 
     await assertOperatorHasNoInstitutionRelationship(
@@ -218,6 +217,8 @@ export const suspendInstitution = async (
 
     await lockInstitutionCompetitionsForPlaceCheck(tx, targetInstitutionId, suspensionRetryError);
 
+    // Read after the locks, so a suspension that waited is not dated before what it waited for.
+    const now = new Date();
     const suspended = await markInstitutionSuspended(tx, targetInstitutionId, cleanReason, now);
     if (!suspended) {
       const [current] = await tx
@@ -254,15 +255,15 @@ export const suspendInstitution = async (
       cause: { kind: "institution_suspension" },
     });
 
-    return frozenIds;
+    return { frozenCompetitionIds: frozenIds, suspendedAt: now };
   });
 
-  dispatchSuspensionFreezeEffects(frozenCompetitionIds, now.getTime());
+  dispatchSuspensionFreezeEffects(frozenCompetitionIds, suspendedAt.getTime());
 
   logger.info("moderation.institution_suspended", { actorUserId, targetInstitutionId });
   return {
     institutionId: targetInstitutionId,
-    suspendedAt: now.toISOString(),
+    suspendedAt: suspendedAt.toISOString(),
     suspensionReason: cleanReason,
   };
 };
