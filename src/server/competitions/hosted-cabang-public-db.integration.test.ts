@@ -869,13 +869,13 @@ describe.skipIf(skipWithoutDatabase)("a public search that holds a control chara
     ["a location with a NUL", { location: "onl\u0000ine" }],
   ])("answers %s on the route and in the service", async (_case, filters) => {
     await inRollback(async (tx) => {
-      const pair = await publishedPair(tx);
+      await publishedPair(tx);
       routeState.transaction = tx;
 
+      await expect(listPublicCompetitions(filters, tx)).resolves.toHaveProperty("data");
       const response = await searchRoute(filters);
 
       expect(response.status).toBe(200);
-      await expect(listPublicCompetitions(filters, tx)).resolves.toHaveProperty("data");
     });
   });
 
