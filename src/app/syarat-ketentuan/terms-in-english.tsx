@@ -520,7 +520,8 @@ export function TermsInEnglish() {
           </h2>
           <p>
             These terms can change as the product changes. The version and the date they took effect
-            are at the top of this page.
+            are at the top of this page. This document is available in Indonesian and in English.
+            Both texts are equally binding.
           </p>
           <p>
             For questions, complaints or disputes about these terms, contact{" "}

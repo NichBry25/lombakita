@@ -43,6 +43,6 @@ export const LEGAL_DOCUMENT = {
   effectiveDateLabel: "16 Desember 2026",
   // When the text last changed, which is not the same event as taking effect: a correction to a
   // live document leaves `effectiveDate` where it was and moves this one.
-  updatedDate: "2026-12-30",
-  updatedDateLabel: "30 Desember 2026",
+  updatedDate: "2026-12-31",
+  updatedDateLabel: "31 Desember 2026",
 } as const;

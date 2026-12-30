@@ -7,7 +7,6 @@ import { MAIN_CONTENT_ID } from "@/components/ui/main-content-id";
 import { publicEnv } from "@/config/env";
 import { NON_INDEXABLE_ROBOTS } from "@/config/indexable-routes";
 import { resolveSiteOrigin } from "@/config/site-url";
-import { areEnglishAddressesOpen } from "@/lib/language/english-address-gate";
 import { wordsIn } from "@/lib/language/words";
 import { SITE_WORDS } from "@/lib/language/words/site-words";
 import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
@@ -50,8 +49,6 @@ export default async function RootLayout({
 }>) {
   const language = await readRequestLanguage();
   const siteWords = wordsIn(SITE_WORDS, language);
-  // Production holds the switch back while the pages it would change are worded in Indonesian only.
-  const showsLanguageSwitch = areEnglishAddressesOpen();
 
   return (
     <html
@@ -62,13 +59,13 @@ export default async function RootLayout({
     >
       <body className="min-h-full">
         <AppProviders language={language}>
-          {showsLanguageSwitch ? <PageLanguageFollower /> : null}
-          {showsLanguageSwitch ? <AccountLanguageSender /> : null}
+          <PageLanguageFollower />
+          <AccountLanguageSender />
           <a className="skip-link" href={`#${MAIN_CONTENT_ID}`}>
             {siteWords.skipLink}
           </a>
           <div className="site-layout">
-            <ApplicationHeader showsLanguageSwitch={showsLanguageSwitch} />
+            <ApplicationHeader />
             <div id={MAIN_CONTENT_ID} className="site-main" tabIndex={-1}>
               {children}
             </div>

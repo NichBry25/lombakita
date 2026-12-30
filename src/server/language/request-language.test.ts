@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const cookieStore = vi.hoisted(() => ({ get: vi.fn() }));
 const requestHeaders = vi.hoisted(() => ({ get: vi.fn() }));
@@ -19,10 +19,6 @@ function bringMark(mark: string) {
     name === "x-lombakita-language" ? mark : null,
   );
 }
-
-beforeEach(() => {
-  vi.stubEnv("APP_ENV", "preview");
-});
 
 afterEach(() => {
   cookieStore.get.mockReset();
@@ -56,12 +52,12 @@ describe("readRequestLanguage", () => {
   });
 });
 
-describe("readRequestLanguage with English closed", () => {
-  it("answers id for a cookie en", async () => {
+describe("readRequestLanguage in production", () => {
+  it("answers en for a cookie en", async () => {
     vi.stubEnv("APP_ENV", "production");
     cookieStore.get.mockReturnValue({ value: "en" });
 
-    await expect(readRequestLanguage()).resolves.toBe("id");
+    await expect(readRequestLanguage()).resolves.toBe("en");
   });
 });
 
