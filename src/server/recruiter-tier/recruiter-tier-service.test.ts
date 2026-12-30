@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { sql } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const {
@@ -209,6 +210,7 @@ describe("elevateRecruiterTier", () => {
     expect(insertChain.values).toHaveBeenCalledWith({
       actorUserId: "ops_1",
       targetUserId: "u1",
+      createdAt: sql`clock_timestamp()`,
       eventType: RECRUITER_TIER_ELEVATED_EVENT,
       metadata: {
         from: "minimal",
