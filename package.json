@@ -78,29 +78,29 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.16.0",
-    "@auth/drizzle-adapter": "^1.11.1",
+    "@auth/drizzle-adapter": "^1.11.3",
     "@aws-sdk/client-s3": "^3.894.0",
     "@aws-sdk/s3-request-presigner": "^3.1024.0",
     "@modelcontextprotocol/server": "2.6.0",
-    "@sentry/nextjs": "^10.56.0",
-    "@sentry/node": "^10.56.0",
+    "@sentry/nextjs": "^10.78.3",
+    "@sentry/node": "^10.78.3",
     "bullmq": "^5.73.5",
-    "drizzle-orm": "^0.44.6",
+    "drizzle-orm": "^0.45.4",
     "fflate": "0.8.3",
     "ioredis": "^5.8.1",
     "meilisearch": "^0.54.0",
     "next": "16.4.6",
-    "next-auth": "^4.24.13",
-    "nodemailer": "^7.0.13",
+    "next-auth": "^4.24.15",
+    "nodemailer": "^10.1.7",
     "postgres": "^3.4.7",
     "qrcode": "^1.5.4",
     "react": "19.2.4",
     "react-dom": "19.2.4",
-    "resend": "^6.12.2",
+    "resend": "^6.51.2",
     "sharp": "0.35.6",
     "tldts": "6.1.86",
     "unpdf": "1.8.1",
-    "zod": "4.3.6",
+    "zod": "4.6.7",
     "zxing-wasm": "3.1.9"
   },
   "devDependencies": {
@@ -124,5 +124,9 @@
     "typescript": "^5",
     "vite-tsconfig-paths": "^5.1.4",
     "vitest": "^3.2.4"
+  },
+  "overrides": {
+    "nodemailer": "^10.1.7",
+    "@auth/core": "0.41.3"
   }
 }
