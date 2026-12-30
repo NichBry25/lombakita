@@ -54,9 +54,10 @@ export type DraftWriteTarget = {
 /** Calls the site's service with tx as its db and gives the names of the fields it changed. */
 export type DraftWrite = (tx: DraftTransaction, competition: CompetitionRow) => Promise<string[]>;
 
-// A write that waits keeps one of the 5 connections of the instance.
+// A write that waits keeps one of the 5 connections of the instance, and the route ends after 30
+// seconds.
 export const limitLockWait = async (tx: DraftTransaction): Promise<void> => {
-  await tx.execute(sql`SET LOCAL lock_timeout = '10s'`);
+  await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
 };
 
 /** Refuses a connection that ended, or lost the permission to write, before this moment. */

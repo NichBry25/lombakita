@@ -957,7 +957,7 @@ describeDb("writes at the same moment", () => {
   );
 
   it(
-    "a write that waits more than 10 seconds for a lock is given up",
+    "a write that waits more than 5 seconds for a lock is given up",
     async () => {
       const { host, competitionId, person } = await seedConnectedDraft();
       const editedAt = await editedAtOf(competitionId, "main_fields");
@@ -983,7 +983,7 @@ describeDb("writes at the same moment", () => {
         const before = await storedRows();
         const held = await hold();
         try {
-          const given = await within(send(), "the write that waits", 20_000);
+          const given = await within(send(), "the write that waits", 10_000);
 
           expect(given.code).toBe("temporarily_unavailable");
           expect(await storedRows()).toEqual(before);

@@ -47,6 +47,9 @@ const sentChangeSchema = z.strictObject({
     .string()
     .min(1)
     .max(200)
+    // The save keeps a title of spaces alone as an empty name. Not .regex(), because not every
+    // reader of a JSON Schema knows the classes of the pattern.
+    .refine((title) => title.trim() !== "", "A title cannot be spaces alone.")
     .describe("Name of the cabang, up to 200 characters. A new cabang needs one.")
     .optional(),
   registrationEnd: cabangDateSchema
@@ -98,18 +101,7 @@ const sentChangeSchema = z.strictObject({
     .optional(),
 });
 
-// The save keeps a title of spaces alone as an empty name, so it counts as no title.
-const toChangeWithoutBlankTitle = (
-  sent: z.infer<typeof sentChangeSchema>,
-): z.infer<typeof sentChangeSchema> => {
-  if (sent.title?.trim() !== "") return sent;
-  const change = { ...sent };
-  delete change.title;
-  return change;
-};
-
 const changeSchema = sentChangeSchema
-  .transform(toChangeWithoutBlankTitle)
   .refine(
     (change) => change.cabangId !== undefined || change.title !== undefined,
     "A change without a cabangId adds a cabang and needs a title.",

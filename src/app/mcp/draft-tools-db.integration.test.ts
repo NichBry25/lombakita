@@ -1063,6 +1063,7 @@ describeDb("set_draft_cabang", () => {
         newWithoutTitle,
         { ...NEW_CABANG, title: "   " },
         { cabangId: firstId, title: "   " },
+        { cabangId: firstId, title: "   ", description: "Teks baru." },
       ];
 
       for (const [sent, change] of nameless.entries()) {
@@ -1071,6 +1072,8 @@ describeDb("set_draft_cabang", () => {
         const expected = { before, userId: person.userId, tool: TOOL, rows: sent + 1 };
         await expectRefused(tx, refused, { ...expected, code: "invalid_input" });
       }
+      const [first] = await categoryRowsOf(tx, competitionId);
+      expect(first!.title).toBe("Esai");
     });
   });
 

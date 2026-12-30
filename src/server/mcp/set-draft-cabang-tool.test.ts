@@ -153,24 +153,20 @@ describe("set_draft_cabang", () => {
     expect(sentencesOf(inputOf(...changes))).toHaveLength(1);
   });
 
-  it.each([
-    ["no title", { mode: "individual" }],
-    ["a title of spaces alone", { title: "   ", mode: "individual" }],
-  ])("refuses a new cabang with %s", (_case, change) => {
-    expect(sentencesOf(inputOf(change))).toEqual([
+  it("refuses a new cabang with no title", () => {
+    expect(sentencesOf(inputOf({ mode: "individual" }))).toEqual([
       "A change without a cabangId adds a cabang and needs a title.",
     ]);
   });
 
-  it("takes a stored cabang without a title in the change", () => {
-    expect(sentencesOf(inputOf({ cabangId: CABANG_ID, mode: "individual" }))).toEqual([]);
+  it.each([
+    ["new", { title: "   ", mode: "individual" }],
+    ["stored", { cabangId: CABANG_ID, title: "   ", mode: "individual" }],
+  ])("refuses a title of spaces alone for a %s cabang", (_case, change) => {
+    expect(sentencesOf(inputOf(change))).toEqual(["A title cannot be spaces alone."]);
   });
 
-  it("leaves a title of spaces alone out of a stored cabang", () => {
-    const sent = inputOf({ cabangId: CABANG_ID, title: "   ", mode: "individual" });
-
-    const parsed = setDraftCabangTool.inputSchema.parse(sent);
-
-    expect(parsed.changes).toEqual([{ cabangId: CABANG_ID, mode: "individual" }]);
+  it("takes a stored cabang without a title in the change", () => {
+    expect(sentencesOf(inputOf({ cabangId: CABANG_ID, mode: "individual" }))).toEqual([]);
   });
 });
