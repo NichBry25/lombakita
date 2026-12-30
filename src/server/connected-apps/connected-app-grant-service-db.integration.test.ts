@@ -353,7 +353,7 @@ describe.skipIf(skipWithoutDatabase)("a connected app, from the code to the MCP 
       expect(await grantOf(tx, userId)).toEqual(grantBefore);
       const deleted = await mcpDELETE(new Request(address, { method: "DELETE", headers }));
       expect(await grantOf(tx, userId)).toEqual(grantBefore);
-      const tooLarge = await mcpPOST(searchCallRequest(authorization, "x".repeat(20_000)));
+      const tooLarge = await mcpPOST(searchCallRequest(authorization, "x".repeat(70_000)));
       expect(await grantOf(tx, userId)).toEqual(grantBefore);
       const notJson = await mcpPOST(searchCallRequest(authorization, "{"));
       expect(await grantOf(tx, userId)).toEqual(grantBefore);
@@ -988,7 +988,7 @@ describe.skipIf(skipWithoutDatabase)("a token the MCP address refuses", () => {
     await inRollback(async (tx) => {
       const userId = await seedUser(tx, "app", "candidate");
       const first = await connect(userId);
-      const tooLarge = "x".repeat(20_000);
+      const tooLarge = "x".repeat(70_000);
       const grantBefore = await grantOf(tx, userId);
 
       await expectInvalidToken(

@@ -490,8 +490,14 @@ describe("the MCP address", () => {
     }
   });
 
-  it("a body over 16 KB, a body that is no JSON and a held-open request are refused", async () => {
-    const tooLarge = JSON.stringify(modernMessage("tools/list", { padding: "a".repeat(16384) }));
+  it("a body over 64 KB, a body that is no JSON and a held-open request are refused", async () => {
+    const tooLarge = JSON.stringify(modernMessage("tools/list", { padding: "a".repeat(65536) }));
+    const long = JSON.stringify(modernMessage("tools/list", { padding: "a".repeat(20000) }));
+    const answered = await readReply(
+      await POST(postRequest(long, "203.0.113.47", modernHeaders("tools/list"))),
+    );
+    expect(answered.status).toBe(200);
+    expect(answered.body.result.tools).not.toHaveLength(0);
 
     const large = await readReply(await POST(postRequest(tooLarge, "203.0.113.47")));
     const broken = await readReply(await POST(postRequest("bukan json", "203.0.113.47")));

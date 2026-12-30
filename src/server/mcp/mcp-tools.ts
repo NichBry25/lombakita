@@ -14,7 +14,8 @@ import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import type { ToolError } from "@/server/mcp/tool-error";
 
-export type ToolRunResult = { answer: unknown } | { error: ToolError };
+// isRecorded: the run has checked its answer against outputSchema and written its own call row.
+export type ToolRunResult = { answer: unknown; isRecorded?: true } | { error: ToolError };
 
 export type McpTool<Input = unknown> = {
   name: string;
@@ -28,6 +29,8 @@ export type McpTool<Input = unknown> = {
   isAnswerCopied: boolean;
   // What a connected app must hold to call the tool. Null for a tool that needs no person.
   requiredScope: ConnectedAppScope | null;
+  // What the listing says about the effects of a call. Left out for a tool that only reads.
+  annotations?: Tool["annotations"];
   // `input` has passed inputSchema. `person` is given to a tool that needs one.
   run(input: Input, person?: ToolPerson | null): Promise<ToolRunResult>;
 };
@@ -64,7 +67,7 @@ const toToolListing = (tool: McpTool): Tool => {
     inputSchema: tool.inputJsonSchema as Tool["inputSchema"],
     // Clients of the older protocol need "object" at the root, also on a union of shapes.
     outputSchema: { ...outputJsonSchema, type: "object" } as Tool["outputSchema"],
-    annotations: READ_ONLY_ANNOTATIONS,
+    annotations: tool.annotations ?? READ_ONLY_ANNOTATIONS,
   };
 };
 
