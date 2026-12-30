@@ -173,8 +173,9 @@ describe("the privacy policy in English", () => {
   it("names the language of the page among what a fee consent stores", () => {
     expect(english).toContain(
       "<li>the consent to the Lombakita service fee when the registration fee of a competition " +
-        "is turned on, which is the account that gave it, its role in the institution, the fee " +
-        "details, the language of the page at that moment and the time,</li>",
+        "is turned on or when a changed service fee is approved, which is the account that gave " +
+        "it, its role in the institution, the fee details, the language of the page at that " +
+        "moment and the time,</li>",
     );
   });
 
