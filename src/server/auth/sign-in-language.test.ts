@@ -1,9 +1,8 @@
 // @vitest-environment node
 //
-// The language the browser of a sign-in is given. The account read is replaced, the English gate is
-// real.
+// The language the browser of a sign-in is given. The account read is replaced.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 const { readAccountLanguageMock, reportUnexpectedErrorMock } = vi.hoisted(() => ({
   readAccountLanguageMock: vi.fn(),
@@ -18,10 +17,6 @@ vi.mock("@/server/observability/report-unexpected-error", () => ({
 }));
 
 import { readSavedLanguageForBrowser } from "@/server/auth/sign-in-language";
-
-beforeEach(() => {
-  vi.stubEnv("APP_ENV", "preview");
-});
 
 afterEach(() => {
   vi.clearAllMocks();
@@ -38,13 +33,13 @@ describe("the saved language for the browser", () => {
     expect(reportUnexpectedErrorMock).not.toHaveBeenCalled();
   });
 
-  it("is none, and the account is not read, while English is closed", async () => {
+  it("is the account's language in production", async () => {
     vi.stubEnv("APP_ENV", "production");
     readAccountLanguageMock.mockResolvedValue("en");
 
-    await expect(readSavedLanguageForBrowser("user_1")).resolves.toBeUndefined();
+    await expect(readSavedLanguageForBrowser("user_1")).resolves.toBe("en");
 
-    expect(readAccountLanguageMock).not.toHaveBeenCalled();
+    expect(readAccountLanguageMock.mock.calls).toEqual([["user_1"]]);
   });
 
   it("is none for an account that does not exist", async () => {

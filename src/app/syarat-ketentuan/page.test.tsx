@@ -96,11 +96,20 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 2.13 and the effective date as published", () => {
+  it("states version 2.15 and the effective date as published", () => {
     const html = pageMarkup;
 
-    expect(html).toContain("<span>Versi 2.13</span>");
+    expect(html).toContain("<span>Versi 2.15</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
+  });
+
+  it("§16 says that the Indonesian and the English text are equally binding", () => {
+    const html = pageMarkup;
+
+    expect(html).toContain(
+      "Versi dan tanggal berlaku tercantum di bagian atas halaman ini. Dokumen ini tersedia " +
+        "dalam bahasa Indonesia dan bahasa Inggris. Kedua teks sama-sama mengikat.</p>",
+    );
   });
 
   it("§4 says a host can mark winners who are named publicly after the results are announced", () => {
@@ -154,7 +163,8 @@ describe("TermsPage", () => {
 
     expect(html).toContain(
       "Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan " +
-        "berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Setelah pendaftaran " +
+        "berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Pendaftaran yang belum " +
+        "dibayar sampai batas waktu pembayarannya tidak ikut dihitung. Setelah pendaftaran " +
         "ditutup, Anda tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat " +
         "lagi menarik lomba dari penayangan.",
     );

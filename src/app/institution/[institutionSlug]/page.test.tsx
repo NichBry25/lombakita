@@ -669,8 +669,7 @@ describe("the organizer's public page in English", () => {
   });
 });
 
-const metadataIn = async (language: AppLanguage, appEnv: string, slug?: string) => {
-  vi.stubEnv("APP_ENV", appEnv);
+const metadataIn = async (language: AppLanguage, slug?: string) => {
   vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
   return generateMetadata(metadataProps(slug));
 };
@@ -688,7 +687,7 @@ describe("the organizer page's addresses for search engines", () => {
   it("names its English address as canonical in English, with all three languages", async () => {
     mockGetPublicInstitution.mockResolvedValue(INSTITUTION);
 
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata.alternates).toStrictEqual({ canonical: english, languages });
     expect(metadata.openGraph?.url).toBe(english);
@@ -697,18 +696,20 @@ describe("the organizer page's addresses for search engines", () => {
   it("names its plain address as canonical in Indonesian, with the same languages", async () => {
     mockGetPublicInstitution.mockResolvedValue(INSTITUTION);
 
-    const metadata = await metadataIn("id", "preview");
+    const metadata = await metadataIn("id");
 
     expect(metadata.alternates).toStrictEqual({ canonical: plain, languages });
     expect(metadata.openGraph?.url).toBe(plain);
   });
 
-  it("names its plain address alone with English closed", async () => {
+  it("names both addresses in production", async () => {
     mockGetPublicInstitution.mockResolvedValue(INSTITUTION);
 
-    const metadata = await metadataIn("id", "production");
+    vi.stubEnv("APP_ENV", "production");
 
-    expect(metadata.alternates).toStrictEqual({ canonical: plain });
+    const metadata = await metadataIn("id");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: plain, languages });
     expect(metadata.openGraph?.url).toBe(plain);
   });
 });
@@ -722,13 +723,13 @@ describe("the organizer page's titles and descriptions in English", () => {
   it("describes an organizer that wrote no description", async () => {
     mockGetPublicInstitution.mockResolvedValue(INSTITUTION);
 
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata.description).toBe("Competitions organized by Seed Academy on Lombakita.");
   });
 
   it("titles a slug that is not usable as not found", async () => {
-    const metadata = await metadataIn("en", "preview", "!!!");
+    const metadata = await metadataIn("en", "!!!");
 
     expect(metadata).toStrictEqual({ title: "Page not found · Lombakita" });
   });
@@ -737,7 +738,7 @@ describe("the organizer page's titles and descriptions in English", () => {
     mockGetPublicInstitution.mockResolvedValue(null);
     mockGetCurrentSession.mockResolvedValue(null);
 
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata).toStrictEqual({ title: "Page not found · Lombakita" });
   });

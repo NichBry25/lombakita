@@ -1051,6 +1051,21 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     expect(screen.getByRole("button", { name: "Batalkan" })).toBeTruthy();
     expect(screen.queryByText(OWNER_ONLY_NOTE)).toBeNull();
   });
+
+  it("names no team and no money in the cancel dialog of a competition without a branch", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED, PUBLISHED_COMPETITION)]);
+    mount();
+    await screen.findByRole("button", { name: "Batalkan" });
+
+    fireEvent.click(cancelButton());
+
+    const dialog = await screen.findByRole("alertdialog", { name: "Batalkan lomba?" });
+    expect(
+      within(dialog).getByText(
+        "Minimum peserta belum tercapai. Lomba akan tetap terlihat dengan status Dibatalkan, semua pendaftaran aktif dibatalkan, dan peserta diberi tahu. Tindakan ini tidak dapat dibatalkan.",
+      ),
+    ).toBeTruthy();
+  });
 });
 
 describe("InstitutionCompetitionDetailShell fee consent banner", () => {

@@ -90,17 +90,86 @@ describe("the terms in both languages", () => {
     expect(linkedPages).toEqual(pageAddresses);
   });
 
+  const sectionBetween = (markup: string, id: string, nextId: string): string =>
+    markup.slice(markup.indexOf(`id="${id}"`), markup.indexOf(`id="${nextId}"`));
+
+  it.each([
+    [
+      "id",
+      indonesian,
+      "Penyelenggara tidak dapat menarik atau membatalkan sendiri sebuah lomba yang sudah memiliki pendaftaran berbayar. Sistem menolak tindakan itu. Terdapat suatu pengecualian, yaitu jika jumlah peserta berada di bawah minimum setelah pendaftaran ditutup, penyelenggara dapat membatalkan lomba atau cabang itu sebelum acara dimulai.",
+      "Di luar pengecualian itu, lomba semacam itu hanya dapat dihentikan melalui tim operasional Lombakita, supaya ada pihak yang mencatat dan menangani peserta yang sudah membayar.",
+    ],
+    [
+      "en",
+      english,
+      "An organizer cannot by themselves unpublish or cancel a competition that already has paid registrations. The system refuses that action. There is one exception, which is that the organizer can cancel the competition or the branch before the event starts if the number of participants is below the minimum after registration closes.",
+      "Apart from that exception, such a competition can only be stopped through the Lombakita operations team, so that someone records and deals with the participants who have paid.",
+    ],
+  ])(
+    "name the one cancellation an organizer can make of a paid competition in %s",
+    (_, markup, refusal, operationsTeam) => {
+      const section = sectionBetween(markup, "pembatalan-kompetisi", "dokumen-peserta");
+
+      expect(section).toContain(`<p>${refusal}</p><p>${operationsTeam}</p>`);
+    },
+  );
+
+  it.each([
+    [
+      "id",
+      indonesian,
+      "Jika penyelenggara menetapkan jumlah peserta minimum, lomba hanya dipastikan berjalan jika jumlah itu tercapai saat pendaftaran ditutup. Pendaftaran yang belum dibayar sampai batas waktu pembayarannya tidak ikut dihitung. Setelah pendaftaran ditutup, Anda tidak dapat membatalkan pendaftaran sendiri dan penyelenggara tidak dapat lagi menarik lomba dari penayangan.",
+    ],
+    [
+      "en",
+      english,
+      "If the organizer sets a minimum number of participants, the competition is only certain to go ahead if that number is reached when registration closes. Registrations that are not paid by their payment deadline do not count. After registration closes, you cannot cancel your registration yourself and the organizer can no longer unpublish the competition.",
+    ],
+  ])("say which registrations count towards the minimum in %s", (_, markup, rule) => {
+    const section = sectionBetween(markup, "pembatalan-kompetisi", "dokumen-peserta");
+
+    expect(section).toContain(`<p>${rule}</p>`);
+  });
+
+  it.each([
+    [
+      "id",
+      indonesian,
+      "Selama dibekukan, batas hari pembatalan sebelum acara tidak berlaku, sehingga pendaftaran dapat dibatalkan sampai pendaftaran lomba ditutup. Aturan pembatalan lain tetap berlaku, termasuk bagian 6 dan bagian 7.",
+    ],
+    [
+      "en",
+      english,
+      "While a competition is frozen, the rule that canceling closes a set number of days before the event does not apply, so a registration can be canceled until registration closes. The other cancellation rules still apply, including sections 6 and 7.",
+    ],
+  ])("say until when a registration can be canceled during a freeze in %s", (_, markup, rule) => {
+    const section = sectionBetween(
+      markup,
+      "laporan-pemeriksaan-pembatalan-penipuan",
+      "info-lomba-pihak-lain",
+    );
+
+    expect(section).toContain(`<p>${rule}</p>`);
+  });
+
   it("state the version and the effective date in English", () => {
-    expect(english).toContain("<span>Version 2.13</span>");
+    expect(english).toContain("<span>Version 2.15</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
+  });
+
+  it("say in English that both texts are equally binding", () => {
+    expect(english).toContain(
+      "The version and the date they took effect are at the top of this page. This document is " +
+        "available in Indonesian and in English. Both texts are equally binding.</p>",
+    );
   });
 });
 
 describe("the terms' addresses for search engines", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  const metadataIn = async (language: AppLanguage, appEnv: string) => {
-    vi.stubEnv("APP_ENV", appEnv);
+  const metadataIn = async (language: AppLanguage) => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
     return generateMetadata();
   };
@@ -125,7 +194,7 @@ describe("the terms' addresses for search engines", () => {
       "The terms for using Lombakita: who can sign up, how registration fees work and what competition organizers are responsible for.",
     ],
   ] as const)("names the page in %s", async (language, canonical, title, description) => {
-    const metadata = await metadataIn(language, "preview");
+    const metadata = await metadataIn(language);
 
     expect(metadata.title).toBe(title);
     expect(metadata.description).toBe(description);
@@ -134,10 +203,12 @@ describe("the terms' addresses for search engines", () => {
     expect(metadata.openGraph).toMatchObject({ title, description, url: canonical });
   });
 
-  it("names its plain address alone with English closed", async () => {
-    const metadata = await metadataIn("id", "production");
+  it("names both addresses in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
 
-    expect(metadata.alternates).toStrictEqual({ canonical: "/syarat-ketentuan" });
+    const metadata = await metadataIn("id");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/syarat-ketentuan", languages });
     expect(metadata.openGraph?.url).toBe("/syarat-ketentuan");
   });
 });

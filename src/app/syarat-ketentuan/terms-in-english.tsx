@@ -243,11 +243,13 @@ export function TermsInEnglish() {
           </h2>
           <p>
             An organizer cannot by themselves unpublish or cancel a competition that already has
-            paid registrations. The system refuses that action.
+            paid registrations. The system refuses that action. There is one exception, which is
+            that the organizer can cancel the competition or the branch before the event starts if
+            the number of participants is below the minimum after registration closes.
           </p>
           <p>
-            Such a competition can only be stopped through the Lombakita operations team, so that
-            someone records and deals with the participants who have paid.
+            Apart from that exception, such a competition can only be stopped through the Lombakita
+            operations team, so that someone records and deals with the participants who have paid.
           </p>
           <p>
             This situation is different from section 6 and is not governed by it. Section 6 applies
@@ -263,9 +265,10 @@ export function TermsInEnglish() {
           </p>
           <p>
             If the organizer sets a minimum number of participants, the competition is only certain
-            to go ahead if that number is reached when registration closes. After registration
-            closes, you cannot cancel your registration yourself and the organizer can no longer
-            unpublish the competition.
+            to go ahead if that number is reached when registration closes. Registrations that are
+            not paid by their payment deadline do not count. After registration closes, you cannot
+            cancel your registration yourself and the organizer can no longer unpublish the
+            competition.
           </p>
         </section>
 
@@ -451,8 +454,8 @@ export function TermsInEnglish() {
           </p>
           <p>
             While a competition is frozen, the rule that canceling closes a set number of days
-            before the event does not apply, so a registration can be canceled until the event
-            starts. The other cancellation rules still apply, including section 6.
+            before the event does not apply, so a registration can be canceled until registration
+            closes. The other cancellation rules still apply, including sections 6 and 7.
           </p>
           <p>
             Staff aim to decide within 7 days of the freeze: to lift the freeze, or to cancel the
@@ -514,7 +517,8 @@ export function TermsInEnglish() {
           </h2>
           <p>
             These terms can change as the product changes. The version and the date they took effect
-            are at the top of this page.
+            are at the top of this page. This document is available in Indonesian and in English.
+            Both texts are equally binding.
           </p>
           <p>
             For questions, complaints or disputes about these terms, contact{" "}

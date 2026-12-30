@@ -103,8 +103,7 @@ describe("the contact page in English", () => {
 describe("the contact page's addresses for search engines", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  const metadataIn = async (language: AppLanguage, appEnv: string) => {
-    vi.stubEnv("APP_ENV", appEnv);
+  const metadataIn = async (language: AppLanguage) => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
     return generateMetadata();
   };
@@ -112,7 +111,7 @@ describe("the contact page's addresses for search engines", () => {
   const languages = { id: "/kontak", en: "/en/kontak", "x-default": "/kontak" };
 
   it("names its English address as canonical in English, with all three languages", async () => {
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata.alternates).toStrictEqual({ canonical: "/en/kontak", languages });
     expect(metadata.openGraph?.url).toBe("/en/kontak");
@@ -128,16 +127,18 @@ describe("the contact page's addresses for search engines", () => {
   });
 
   it("names its plain address as canonical in Indonesian, with the same languages", async () => {
-    const metadata = await metadataIn("id", "preview");
+    const metadata = await metadataIn("id");
 
     expect(metadata.alternates).toStrictEqual({ canonical: "/kontak", languages });
     expect(metadata.openGraph?.url).toBe("/kontak");
   });
 
-  it("names its plain address alone with English closed", async () => {
-    const metadata = await metadataIn("id", "production");
+  it("names both addresses in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
 
-    expect(metadata.alternates).toStrictEqual({ canonical: "/kontak" });
+    const metadata = await metadataIn("id");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/kontak", languages });
     expect(metadata.openGraph?.url).toBe("/kontak");
   });
 });

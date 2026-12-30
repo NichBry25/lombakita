@@ -167,7 +167,7 @@ describe("the pop-up that voids a proof on an Indonesian page", () => {
 
     expect(
       within(screen.getByRole("dialog")).getByText(
-        "Bukti transfer ini akan dibatalkan tanpa keputusan apa pun mengenai dananya. Peserta dapat mengirim bukti baru sampai pendaftarannya dibatalkan, tetapi tidak selama lomba dibekukan. Jika batas waktu pembayaran sudah lewat dan tidak ada bukti baru yang menunggu pemeriksaan, pendaftaran dibatalkan otomatis dalam waktu sekitar satu jam, meskipun peserta sudah membayar. Pembatalan otomatis tidak terjadi selama lomba dibekukan. Tidak ada catatan keuangan yang ditulis. Bukti ini tidak lagi menghalangi penyelenggara menarik lomba.",
+        "Bukti transfer ini akan dibatalkan tanpa keputusan apa pun mengenai dananya. Selama pendaftarannya masih aktif, peserta mendapat waktu paling sedikit 24 jam untuk mengirim bukti baru. Selama lomba dibekukan, bukti tidak dapat dikirim dan batas waktu pembayaran tidak berjalan. Jika tidak ada bukti baru yang dikirim sampai batas waktu pembayaran, pendaftaran dibatalkan otomatis dalam waktu sekitar satu jam, meskipun peserta sudah membayar. Tidak ada catatan keuangan yang ditulis. Bukti ini tidak lagi menghalangi penyelenggara menarik lomba.",
       ),
     ).toBeTruthy();
   });
@@ -183,7 +183,7 @@ describe("the pop-up that voids a proof on an Indonesian page", () => {
 
     expect(
       within(screen.getByRole("dialog")).getByText(
-        "Penyelenggara menolak bukti ini dan melarang pengiriman ulang, sehingga peserta tidak dapat berbuat apa pun. Jika bukti ini dibatalkan, peserta dapat mengirim bukti baru sampai pendaftarannya dibatalkan, tetapi tidak selama lomba dibekukan. Jika batas waktu pembayaran sudah lewat dan tidak ada bukti baru yang menunggu pemeriksaan, pendaftaran dibatalkan otomatis dalam waktu sekitar satu jam, meskipun peserta sudah membayar. Pembatalan otomatis tidak terjadi selama lomba dibekukan. Tidak ada catatan keuangan yang ditulis dan tidak ada keputusan atas dananya.",
+        "Penyelenggara menolak bukti ini dan melarang pengiriman ulang, sehingga peserta tidak dapat berbuat apa pun. Jika bukti ini dibatalkan dan pendaftarannya masih aktif, peserta mendapat waktu paling sedikit 24 jam untuk mengirim bukti baru. Selama lomba dibekukan, bukti tidak dapat dikirim dan batas waktu pembayaran tidak berjalan. Jika tidak ada bukti baru yang dikirim sampai batas waktu pembayaran, pendaftaran dibatalkan otomatis dalam waktu sekitar satu jam, meskipun peserta sudah membayar. Tidak ada catatan keuangan yang ditulis dan tidak ada keputusan atas dananya.",
       ),
     ).toBeTruthy();
   });

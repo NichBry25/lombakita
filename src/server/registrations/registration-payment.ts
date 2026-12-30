@@ -131,8 +131,8 @@ const organiserRefusalCodeOf = (error: unknown): string | null => {
  * The deadline is resolved HERE, at the moment of registration, and clamped to the registration
  * close of the registration's cabang.
  * It is snapshotted onto the payment, so an organiser who later shortens the window does not move a
- * deadline this candidate was already given. The one later change is the lift of a freeze, which
- * moves a running deadline later by the length of the freeze (payment-deadline-extension.ts).
+ * deadline this candidate was already given. The later changes are the lift of a freeze and a void
+ * of a proof, which both move a deadline only later (payment-deadline-extension.ts).
  *
  * The four refusals that mean the organiser cannot take money (the institution is unverified, it
  * has published no account, no fee rule is in force, or the organiser has not consented to the fee

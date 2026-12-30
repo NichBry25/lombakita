@@ -21,8 +21,11 @@ export const revalidate = 300;
  * publication state in SQL, so an unpublished, archived, soft-deleted or suspended entity is never
  * a row this function has to remember to drop.
  *
- * What is here is exactly what `@/config/indexable-routes` says may be indexed. Nothing else
- * belongs, and `indexable-routes.test.ts` fails if anything listed here is also disallowed.
+ * What is here is exactly what `@/config/indexable-routes` says may be indexed, and a page of the
+ * public family is listed under its English address too. Nothing else belongs.
+ * `indexable-routes.test.ts` fails if a static page or a sample plain address of a database page is
+ * disallowed, and `src/app/robots-sitemap.test.ts` fails if an address of its sample sitemap,
+ * English ones included, falls under a rule of robots.txt.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [competitions, institutions] = await Promise.all([
