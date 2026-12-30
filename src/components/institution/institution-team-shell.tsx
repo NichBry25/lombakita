@@ -94,6 +94,21 @@ const membersUrl = (institutionSlug: string) =>
 const invitationsUrl = (institutionSlug: string) =>
   `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/invitations`;
 
+// Answers null when the list could not be read.
+const fetchMembers = async (institutionSlug: string): Promise<Member[] | null> => {
+  try {
+    const response = await fetch(membersUrl(institutionSlug), {
+      cache: "no-store",
+      credentials: "include",
+    });
+    if (!response.ok) return null;
+    const data = (await response.json()) as { members: Member[] };
+    return data.members;
+  } catch {
+    return null;
+  }
+};
+
 type Props = {
   institutionSlug: string;
   actorUserId: string;
@@ -113,7 +128,9 @@ export const InstitutionTeamShell = ({
   const offeredRoles = actorIsOwner
     ? ROLE_OPTIONS
     : ROLE_OPTIONS.filter((role) => role !== "institution_owner");
-  const [members, setMembers] = useState<Member[]>([]);
+  // Null until a list was read, so a failed first load is not taken for an empty team.
+  const [loadedMembers, setLoadedMembers] = useState<Member[] | null>(null);
+  const members = loadedMembers ?? [];
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [isLoadingMembers, setIsLoadingMembers] = useState(true);
   const [isLoadingInvitations, setIsLoadingInvitations] = useState(true);
@@ -130,18 +147,9 @@ export const InstitutionTeamShell = ({
 
   const loadMembers = useCallback(async () => {
     setIsLoadingMembers(true);
-    const response = await fetch(membersUrl(institutionSlug), {
-      cache: "no-store",
-      credentials: "include",
-    });
-
-    if (!response.ok) {
-      setIsLoadingMembers(false);
-      return;
-    }
-
-    const data = (await response.json()) as { members: Member[] };
-    setMembers(data.members);
+    const listed = await fetchMembers(institutionSlug);
+    // A list that is on screen stays when a later read fails.
+    if (listed) setLoadedMembers(listed);
     setIsLoadingMembers(false);
   }, [institutionSlug]);
 
@@ -466,6 +474,14 @@ export const InstitutionTeamShell = ({
             <Skeleton variant="media" />
             <Skeleton variant="media" />
           </div>
+        ) : loadedMembers === null ? (
+          <EmptyState
+            kind="not-found"
+            size="compact"
+            title={words.membersFailedTitle}
+            description={words.membersFailedDescription}
+            action={{ label: words.membersReloadButton, onSelect: () => void loadMembers() }}
+          />
         ) : members.length === 0 ? (
           <EmptyState
             kind="nothing-yet"

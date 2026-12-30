@@ -29,6 +29,9 @@ describe("the Indonesian side", () => {
     expect(words.connectedAppsNote).toBe(
       "Aplikasi yang terhubung dapat membaca lomba institusi ini dan nama pesertanya selama orangnya menjadi pemilik atau staf di sini.",
     );
+    expect(words.membersFailedTitle).toBe("Daftar anggota belum dapat dimuat");
+    expect(words.membersFailedDescription).toBe("Muat ulang untuk mencoba lagi.");
+    expect(words.membersReloadButton).toBe("Muat ulang");
     expect(words.makeRole("pemilik")).toBe("Jadikan pemilik");
     expect(words.removeDialog.body("Dina")).toBe(
       "Dina akan dihapus dari institusi. Tindakan ini tidak dapat dibatalkan.",

@@ -217,6 +217,21 @@ describe("the members in English", () => {
     expect(screen.queryByText(/connected/i)).toBeNull();
   });
 
+  it("says that the member list could not be loaded, and offers to reload it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input) === MEMBERS_URL ? jsonResponse(500, {}) : answer(input, init),
+      ),
+    );
+
+    await renderTeam();
+
+    expect(await screen.findByText("The member list cannot be loaded yet")).toBeTruthy();
+    expect(screen.getByText("Reload to try again.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Reload" })).toBeTruthy();
+  });
+
   it("names the paging of both tables", async () => {
     members = Array.from({ length: 11 }, (_, index) => ({
       ...MEMBERS[1]!,

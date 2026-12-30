@@ -20,9 +20,23 @@ const routeState = vi.hoisted(() => ({
   scheduled: [] as Array<() => unknown>,
 }));
 
+const appListState = vi.hoisted(() => ({ failure: null as Error | null }));
+
 vi.mock("@/server/db/client", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/db/client")>();
   return { ...actual, getDb: () => routeState.transaction ?? actual.getDb() };
+});
+
+vi.mock("@/server/connected-apps/connected-app-list-service", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/connected-apps/connected-app-list-service")>();
+  const listAppsReadingCompetitions: typeof actual.listAppsReadingCompetitions = async (
+    ...args
+  ) => {
+    if (appListState.failure) throw appListState.failure;
+    return actual.listAppsReadingCompetitions(...args);
+  };
+  return { ...actual, listAppsReadingCompetitions };
 });
 
 import { logger } from "@/lib/logger";
@@ -46,6 +60,7 @@ bindRouteState(routeState);
 afterAll(closeFixtureDatabase);
 
 beforeEach(() => {
+  appListState.failure = null;
   vi.spyOn(logger, "warn").mockImplementation(() => {});
 });
 
@@ -148,6 +163,26 @@ describe.skipIf(skipWithoutDatabase)("the connected apps in the list of members"
 
       expect(members).toHaveLength(4);
       for (const member of members) expect(member).not.toHaveProperty("connectedApps");
+    });
+  });
+
+  it("fails the list for an owner when the connected apps cannot be read", async () => {
+    await inRollback(async (tx) => {
+      const { here, owner } = await seedTeam(tx);
+      appListState.failure = new Error("The connected apps cannot be read");
+
+      await expect(listActiveMembers(owner, here.slug)).rejects.toBe(appListState.failure);
+    });
+  });
+
+  it("still gives a staff caller the list when the connected apps cannot be read", async () => {
+    await inRollback(async (tx) => {
+      const { here, staff } = await seedTeam(tx);
+      appListState.failure = new Error("The connected apps cannot be read");
+
+      const members = await listActiveMembers(staff, here.slug);
+
+      expect(members).toHaveLength(4);
     });
   });
 

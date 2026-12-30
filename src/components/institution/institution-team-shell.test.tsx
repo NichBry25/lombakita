@@ -626,3 +626,78 @@ describe("the connected apps on the team page", () => {
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 });
+
+describe("a member list that could not be loaded", () => {
+  const FAILED_TITLE = "Daftar anggota belum dapat dimuat";
+
+  // Each read of the members takes the next answer, and the last answer stays.
+  const answerMemberReads = (...answers: (() => Response)[]) => {
+    let reads = 0;
+    fetchMock.mockImplementation(async (input, init) => {
+      const isMemberRead = String(input) === MEMBERS_URL && !init?.method;
+      if (!isMemberRead) return answerByUrlAndMethod(input, init);
+      const answer = answers[Math.min(reads, answers.length - 1)]!;
+      reads += 1;
+      return answer();
+    });
+  };
+
+  const serverError = () => jsonResponse(500, { error: { code: "internal", message: "x" } });
+  const droppedConnection = (): Response => {
+    throw new TypeError("Failed to fetch");
+  };
+  const listOfMembers = () => jsonResponse(200, { members: MEMBERS });
+
+  afterEach(() => {
+    fetchMock.mockImplementation(answerByUrlAndMethod);
+  });
+
+  it.each([
+    ["answers 500", serverError],
+    ["throws", droppedConnection],
+  ])("says so, and not that the team is empty, when the read %s", async (_, failure) => {
+    answerMemberReads(failure);
+
+    await renderTeamPageAsOwner();
+
+    const title = await screen.findByText(FAILED_TITLE);
+    const state = title.closest(".empty-state")!;
+    expect(state.getAttribute("data-kind")).toBe("not-found");
+    expect(state.getAttribute("data-size")).toBe("compact");
+    expect(screen.getByText("Muat ulang untuk mencoba lagi.")).toBeTruthy();
+    expect(screen.queryByText("Belum ada anggota aktif")).toBeNull();
+    expect(screen.queryByLabelText("Memuat anggota")).toBeNull();
+  });
+
+  it("loads the list on Muat ulang, and shows that it is loading", async () => {
+    answerMemberReads(serverError, listOfMembers);
+    await renderTeamPageAsOwner();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Muat ulang" }));
+
+    expect(screen.getByLabelText("Memuat anggota")).toBeTruthy();
+    expect(await screen.findByText("Dina Kusuma")).toBeTruthy();
+    expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+  });
+
+  it("keeps the list on screen when the read after a change of a role fails", async () => {
+    answerMemberReads(listOfMembers, serverError);
+    await renderTeamPageAsOwner();
+
+    await makeStaffAMember();
+    await screen.findByText("Peran berhasil diperbarui.");
+
+    await waitFor(() => expect(screen.queryByLabelText("Memuat anggota")).toBeNull());
+    expect(screen.getByText("Dina Kusuma")).toBeTruthy();
+    expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+  });
+
+  it("still says that the team is empty when the list was read and holds nobody", async () => {
+    listedMembers = [];
+
+    await renderTeamPageAsOwner();
+
+    expect(await screen.findByText("Belum ada anggota aktif")).toBeTruthy();
+    expect(screen.queryByText(FAILED_TITLE)).toBeNull();
+  });
+});
