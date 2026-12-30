@@ -64,6 +64,13 @@ describe("isSharedHost", () => {
     expect(isSharedHost(host)).toBe(true);
   });
 
+  it.each(["bitly.ws", "shorturl.asia", "gform.id"])(
+    "is true for a short link or form host: %s",
+    (host) => {
+      expect(isSharedHost(host)).toBe(true);
+    },
+  );
+
   it("is false for a host that only looks like a listed one", () => {
     expect(isSharedHost("mybit.ly.example.com")).toBe(false);
     expect(isSharedHost("habit.ly")).toBe(false);

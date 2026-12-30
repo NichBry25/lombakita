@@ -200,6 +200,9 @@ const SHARED_HOSTS = [
   "site123.me",
   "jimdosite.com",
   "s.lazada.co.id",
+  "bitly.ws",
+  "shorturl.asia",
+  "gform.id",
 ];
 
 /** True for a host that many bodies share, by itself or as the end of a longer host at a dot. */

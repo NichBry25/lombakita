@@ -19,6 +19,7 @@ import {
 import {
   objectsOf,
   openingDateForClose,
+  positiveIntegerOf,
   textOf,
   tidyText,
   withWebScheme,
@@ -221,13 +222,22 @@ const PARTICIPANT_ROW_TITLE = "semua peserta";
 export const isPrizeForWinners = (title: string, reward: string): boolean =>
   reward !== "" && tidyText(title) !== PARTICIPANT_ROW_TITLE;
 
-/** True for a cabang of the answer that says a price is stated. */
-export const isPriceStated = (cabang: JsonObject): boolean => textOf(cabang.fee_state) === "stated";
+const isPriceStated = (cabang: JsonObject): boolean => textOf(cabang.fee_state) === "stated";
 
 /** True for a cabang of the answer that says a price is stated and gives no amount. */
 export const isPriceWithoutAmount = (cabang: JsonObject): boolean => {
   if (!isPriceStated(cabang)) return false;
   return !objectsOf(cabang.fee_waves).some((wave) => Number.isInteger(wave.amount_idr));
+};
+
+/**
+ * True for a cabang of the answer that says a price is stated and has at least one price, each with
+ * a whole amount above 0.
+ */
+export const isPriceReadInFull = (cabang: JsonObject): boolean => {
+  if (!isPriceStated(cabang)) return false;
+  const waves = objectsOf(cabang.fee_waves);
+  return waves.length > 0 && waves.every((wave) => positiveIntegerOf(wave.amount_idr) !== null);
 };
 
 const isAfterOwnClose = (wibDate: string, category: RepostCabangInput): boolean => {

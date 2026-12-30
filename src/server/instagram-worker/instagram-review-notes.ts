@@ -29,6 +29,8 @@ export const UNREAD_FEE_AMOUNT_NOTE =
 export const IGNORED_NOT_LOMBA_NOTE = "Isian AI menilai postingan ini bukan lomba. Periksa dulu.";
 export const UNPROVEN_COLLECTION_NOTE =
   "Isian AI menilai postingan ini berisi beberapa lomba berbeda. Periksa dulu.";
+export const EVERY_IMAGE_MARKED_NOTE =
+  "Isian AI melihat tanda akun info lomba di semua gambar. Periksa gambarnya.";
 
 export const removedLinkCabangNote = (name: string): string =>
   `${name} tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan`;

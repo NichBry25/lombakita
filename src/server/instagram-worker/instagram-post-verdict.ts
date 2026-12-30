@@ -5,7 +5,7 @@ assertServerOnly("server/instagram-worker/instagram-post-verdict");
 import { logger } from "@/lib/logger";
 import type { Database } from "@/server/db/client";
 import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
-import { registrableDomainOf } from "@/server/host-trust/email-domain";
+import { isUnderPrivateSuffix, registrableDomainOf } from "@/server/host-trust/email-domain";
 import {
   findDuplicateMatch,
   loadDuplicateTargets,
@@ -16,7 +16,7 @@ import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
 import { readingOfOpenCabang } from "@/server/instagram-worker/instagram-open-cabang";
 import {
   collectionNamesOf,
-  isPriceStated,
+  isPriceReadInFull,
   isPriceWithoutAmount,
   isPrizeForWinners,
   latestCloseOf,
@@ -29,17 +29,25 @@ import {
 } from "@/server/instagram-worker/instagram-post-checks";
 import {
   markedImagePositionsOf,
+  provenImagePositionsOf,
   unprovenWatermarkLineCountOf,
 } from "@/server/instagram-worker/instagram-promo-accounts";
 import { holdsAtSignOutsidePath, hostOfLink } from "@/server/instagram-worker/instagram-promo-site";
 import {
+  EVERY_IMAGE_MARKED_NOTE,
   IGNORED_NOT_LOMBA_NOTE,
   UNPROVEN_COLLECTION_NOTE,
 } from "@/server/instagram-worker/instagram-review-notes";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import { RepostError } from "@/server/reposts/repost-error";
 import type { RepostInput } from "@/server/reposts/repost-fields";
-import type { CheckedRepostReading, ReadingSource } from "@/server/reposts/repost-reading-checks";
+import {
+  cabangIndexOf,
+  checkedReadingOfAnswer,
+  parseReadingCheckLine,
+  type CheckedRepostReading,
+  type ReadingSource,
+} from "@/server/reposts/repost-reading-checks";
 import {
   objectsOf,
   textOf,
@@ -70,7 +78,7 @@ export type DraftReading = {
   withPosterDefaults: RepostInput;
   // The positions of the sent images the draft leaves out.
   markedPositions: ReadonlySet<number>;
-  // What staff are told of each line of the answer that did not end the post.
+  // What staff are told of the verdict lines and the marks that did not end the post.
   ignoredVerdictNotes: string[];
   keys: PostKeys;
   possibleDuplicateOfId: string | null;
@@ -127,21 +135,23 @@ const notLombaReasonOf = (
   return null;
 };
 
-// The registrable domain of a site of its own. A page on a shared host or an email address can be
-// anyone's, so it is no site.
+// The registrable domain of a site of its own. A page on a shared host, a name under a private
+// suffix or an email address can be anyone's, so it is no site.
 const signUpSiteOf = (cabang: JsonObject): string | null => {
   const link = textOf(cabang.registration_link);
   if (holdsAtSignOutsidePath(link)) return null;
   const host = hostOfLink(link);
-  if (host === null || isSharedHost(host)) return null;
+  if (host === null || isSharedHost(host) || isUnderPrivateSuffix(host)) return null;
   return registrableDomainOf(host);
 };
+
+const namesSeveralCompetitions = (names: readonly string[]): boolean => names.length >= 2;
 
 // One event can list many cabang, so the names alone prove no collection.
 const isProvenCollection = (names: readonly string[], answer: unknown): boolean => {
   const sites = cabangOfAnswer(answer).map(signUpSiteOf);
   const distinctSites = new Set(sites.filter((site) => site !== null));
-  return names.length >= 2 && distinctSites.size >= 2;
+  return namesSeveralCompetitions(names) && distinctSites.size >= 2;
 };
 
 // "several_lomba" for a proven collection line, or null. A line without proof is logged.
@@ -164,15 +174,16 @@ const endingReasonOf = (
   return collectionReasonOf(postId, answer) ?? notLombaReason;
 };
 
-// For an answer no line has ended, so each such line it holds was ignored. A missing prize has a note
-// of its own, and a reason that cannot be read says nothing.
+// For an answer whose lines do not end the post, so staff are told of each. A missing prize has a
+// note of its own, and a reason that cannot be read says nothing.
 const ignoredVerdictNotesOf = (answer: unknown): string[] => {
   const notes: string[] = [];
   const line = notLombaLineOf(answer);
   if (line !== null && line !== "unreadable_reason" && line.reason !== "no_prize") {
     notes.push(IGNORED_NOT_LOMBA_NOTE);
   }
-  if (collectionNamesOf(answer) !== null) notes.push(UNPROVEN_COLLECTION_NOTE);
+  const names = collectionNamesOf(answer) ?? [];
+  if (namesSeveralCompetitions(names)) notes.push(UNPROVEN_COLLECTION_NOTE);
   return notes;
 };
 
@@ -196,6 +207,19 @@ type Judging = { post: JudgedPost; db: Database; now: Date };
 // What the whole answer says of its draft, beside what its cabang give.
 type AnswerFindings = Pick<DraftReading, "markedPositions" | "ignoredVerdictNotes">;
 
+type DraftValues = Pick<DraftReading, "answer" | "reading" | "withPosterDefaults">;
+
+// The values of a draft that rest on the reading of its answer.
+const draftValuesOf = (
+  openReading: CheckedRepostReading,
+  answer: unknown,
+  postedAt: Date,
+): DraftValues => {
+  const reading = withPostDayAsRegistrationStart(openReading, answer, postedAt);
+  const withPosterDefaults = withPosterValuesAsDefault(reading);
+  return { answer, reading, withPosterDefaults };
+};
+
 // What the open cabang of the answer make of the post: a skip, a duplicate or a draft.
 const verdictOfOpenCabang = async (
   read: PostReading,
@@ -203,9 +227,8 @@ const verdictOfOpenCabang = async (
   { post, db, now }: Judging,
 ): Promise<PostVerdict> => {
   const openCabang = readingOfOpenCabang(read, now);
-  const { answer } = openCabang;
-  const reading = withPostDayAsRegistrationStart(openCabang.reading, answer, post.timestamp);
-  const withPosterDefaults = withPosterValuesAsDefault(reading);
+  const values = draftValuesOf(openCabang.reading, openCabang.answer, post.timestamp);
+  const { answer, withPosterDefaults } = values;
   const skipReason = skipReasonOf(withPosterDefaults, now);
   if (skipReason !== null) {
     return { kind: "skipped", reason: skipReason, answer, proposal: withPosterDefaults };
@@ -218,14 +241,7 @@ const verdictOfOpenCabang = async (
   }
 
   const possibleDuplicateOfId = duplicate === null ? null : duplicate.targetId;
-  const draft = {
-    answer,
-    reading,
-    withPosterDefaults,
-    ...findings,
-    keys,
-    possibleDuplicateOfId,
-  };
+  const draft = { ...values, ...findings, keys, possibleDuplicateOfId };
   return { kind: "draft", draft };
 };
 
@@ -255,49 +271,129 @@ export const verdictOfReading = async (
   return { kind: "not_lomba", reason };
 };
 
-const countOf = (cabang: JsonObject[], holds: (one: JsonObject) => boolean): number =>
-  cabang.filter(holds).length;
+const nameKeyOf = (cabang: JsonObject): string => toMatchKey(textOf(cabang.competition_title));
 
-const holdsSignUpLink = (cabang: JsonObject): boolean => textOf(cabang.registration_link) !== "";
+const namesakesOf = (name: string, cabang: JsonObject[]): JsonObject[] =>
+  cabang.filter((one) => nameKeyOf(one) === name);
 
-// Compares the open cabang of the two answers by count: the cabang, the stated prices, the sign-up
-// links and the prizes for winners. A price of the second without its amount counts as lost.
-const losesNothingOfFirstAnswer = (second: DraftReading, first: DraftReading): boolean => {
-  const secondCabang = cabangOfAnswer(second.answer);
-  const firstCabang = cabangOfAnswer(first.answer);
-  if (secondCabang.length < firstCabang.length) return false;
-  if (secondCabang.some(isPriceWithoutAmount)) return false;
-  if (countOf(secondCabang, isPriceStated) < countOf(firstCabang, isPriceStated)) return false;
-  if (countOf(secondCabang, holdsSignUpLink) < countOf(firstCabang, holdsSignUpLink)) return false;
-  return countOf(secondCabang, holdsPrize) >= countOf(firstCabang, holdsPrize);
+// The cabang of the second answer that is this cabang of the first, or null. Answers of one cabang
+// each speak of the same one. Else a name pairs two cabang only when it stands once in each answer.
+const sameCabangOf = (
+  cabang: JsonObject,
+  firstCabang: JsonObject[],
+  secondCabang: JsonObject[],
+): JsonObject | null => {
+  if (firstCabang.length === 1 && secondCabang.length === 1) return secondCabang[0] ?? null;
+  const name = nameKeyOf(cabang);
+  if (name === "" || namesakesOf(name, firstCabang).length !== 1) return null;
+  const [match, ...otherMatches] = namesakesOf(name, secondCabang);
+  return otherMatches.length === 0 ? (match ?? null) : null;
+};
+
+const readingCheckLinesOf = (answer: unknown): unknown[] =>
+  isBody(answer) && Array.isArray(answer.reading_checks) ? answer.reading_checks : [];
+
+// True when a fee line of the answer names this cabang or no cabang.
+const hasFeeCheckLine = (answer: unknown, cabang: JsonObject): boolean => {
+  const allCabang = cabangOfAnswer(answer);
+  const titles = allCabang.map((one) => textOf(one.competition_title));
+  const position = allCabang.indexOf(cabang);
+  return readingCheckLinesOf(answer).some((line) => {
+    const parsed = typeof line === "string" ? parseReadingCheckLine(line) : null;
+    if (parsed?.field !== "fee") return false;
+    const namedPosition = cabangIndexOf(titles, parsed.cabang);
+    return namedPosition === null || namedPosition === position;
+  });
+};
+
+// The cabang of the second answer whose price this cabang of the first can take, or null.
+const priceSourceOf = (
+  cabang: JsonObject,
+  firstAnswer: unknown,
+  secondAnswer: unknown,
+): JsonObject | null => {
+  const firstCabang = cabangOfAnswer(firstAnswer);
+  const secondCabang = cabangOfAnswer(secondAnswer);
+  const match = sameCabangOf(cabang, firstCabang, secondCabang);
+  if (match === null || !isPriceReadInFull(match)) return null;
+  return hasFeeCheckLine(secondAnswer, match) ? null : match;
+};
+
+const withPriceOf = (cabang: JsonObject, source: JsonObject): JsonObject => {
+  const { fee_state, fee_waves } = source;
+  const fee_basis = textOf(source.fee_basis) === "" ? cabang.fee_basis : source.fee_basis;
+  return { ...cabang, fee_state, fee_waves, fee_basis };
 };
 
 type AnswerSource = { read: PostReading; draft: DraftReading };
 
-type SecondAnswer = { read: PostReading; verdict: PostVerdict };
+type DraftWithPriceCounts = { draft: DraftReading; filled: number; notFilled: number };
 
-type SecondAnswerRefusal = "no_draft" | "loses_content" | "other_images" | "every_image_marked";
+// The draft of the first answer with each missing price the second answer read, and the number of
+// open cabang that got one and that did not.
+const withMissingPricesFrom = (
+  first: AnswerSource,
+  second: PostReading,
+  postedAt: Date,
+): DraftWithPriceCounts => {
+  const { read, draft } = first;
+  const openCabang = cabangOfAnswer(draft.answer);
+  const missing = openCabang.filter(isPriceWithoutAmount);
+  const sources = new Map(
+    missing.flatMap((cabang) => {
+      const source = priceSourceOf(cabang, read.answer, second.answer);
+      return source === null ? [] : [[cabang, source] as const];
+    }),
+  );
+  const counts = { filled: sources.size, notFilled: missing.length - sources.size };
+  if (sources.size === 0) return { draft, ...counts };
+
+  const cabang = openCabang.map((one) => {
+    const source = sources.get(one);
+    return source === undefined ? one : withPriceOf(one, source);
+  });
+  const answer = { ...(draft.answer as JsonObject), cabang };
+  const reading = checkedReadingOfAnswer(answer, read.sentSources, read.yearReference);
+  const values = draftValuesOf(reading, answer, postedAt);
+  return { draft: { ...draft, ...values }, ...counts };
+};
 
 // The number of an image names the same picture in both readings only when both saw the same ones.
 const sawSameImages = (second: PostReading, first: PostReading): boolean =>
   second.sentImages.length === first.sentImages.length &&
   second.sentImages.every((image, position) => image === first.sentImages[position]);
 
-// The second answer as the source of the draft, leaving out what either reading marked, or why the
-// first answer makes the draft.
-const sourceFromSecondAnswer = (
-  { read, verdict }: SecondAnswer,
-  first: AnswerSource,
-): AnswerSource | SecondAnswerRefusal => {
-  if (verdict.kind !== "draft") return "no_draft";
-  const { draft } = verdict;
-  if (!losesNothingOfFirstAnswer(draft, first.draft)) return "loses_content";
-  if (!sawSameImages(read, first.read)) return "other_images";
-  const markedPositions = new Set([...first.draft.markedPositions, ...draft.markedPositions]);
+const withVerdictNotes = (draft: DraftReading, notes: string[]): DraftReading => {
+  const ignoredVerdictNotes = [...new Set([...draft.ignoredVerdictNotes, ...notes])];
+  return { ...draft, ignoredVerdictNotes };
+};
+
+// The draft also leaves out what the second reading marked. When the marks of both would leave no
+// picture, it keeps those of the first answer and tells staff.
+const withMarksFrom = (
+  draft: DraftReading,
+  first: PostReading,
+  second: PostReading,
+): DraftReading => {
+  if (!sawSameImages(second, first)) return draft;
+  const ofSecond = provenImagePositionsOf(second.answer, second.sentImages.length);
+  const markedPositions = new Set([...draft.markedPositions, ...ofSecond]);
   const isEveryImageMarked =
-    markedPositions.size > 0 && markedPositions.size === read.sentImages.length;
-  if (isEveryImageMarked) return "every_image_marked";
-  return { read, draft: { ...draft, markedPositions } };
+    markedPositions.size > 0 && markedPositions.size === second.sentImages.length;
+  if (isEveryImageMarked) return withVerdictNotes(draft, [EVERY_IMAGE_MARKED_NOTE]);
+  return { ...draft, markedPositions };
+};
+
+// The prices, marks and notes a second reading gives the draft of the first answer.
+const withAdditionsFrom = (
+  first: AnswerSource,
+  second: PostReading,
+  postedAt: Date,
+): DraftWithPriceCounts => {
+  const priced = withMissingPricesFrom(first, second, postedAt);
+  const marked = withMarksFrom(priced.draft, first.read, second);
+  const draft = withVerdictNotes(marked, ignoredVerdictNotesOf(second.answer));
+  return { ...priced, draft };
 };
 
 // Never the message, which can print the values of a database statement.
@@ -308,39 +404,27 @@ const errorNameOrCodeOf = (error: unknown): string => {
   return error instanceof Error ? error.name : "unknown";
 };
 
-// Null when the second reading fails in any way, so that it never costs the post its first answer.
-const secondAnswerOf = async (
-  readAgain: () => Promise<PostReading>,
-  judging: Judging,
-): Promise<SecondAnswer | null> => {
-  try {
-    const read = await readAgain();
-    const verdict = await verdictOfReading(read, judging);
-    return { read, verdict };
-  } catch (error) {
-    const details = { postId: judging.post.id, error: errorNameOrCodeOf(error) };
-    logger.warn("instagram.worker.second_reading_failed", details);
-    return null;
-  }
-};
-
 /**
- * The reading the draft is made from. readAgain is called, once, only when an open cabang of the
- * first answer states a price without an amount, and throws when no second reading is made. The
- * second answer is chosen when it makes a draft that loses nothing of the first, from the same images
- * and with an image left that neither reading marked.
+ * The draft of the first answer with the missing prices, the marks and the notes a second reading
+ * gives. readAgain is called, once, only when an open cabang of the first answer states a price
+ * without an amount, and throws when no second reading is made. A second reading that fails in any
+ * way leaves the draft as it was. Logs one line about the second reading.
  */
-export const chosenAnswerOf = async (
+export const draftWithSecondReading = async (
   first: AnswerSource,
   readAgain: () => Promise<PostReading>,
-  judging: Judging,
-): Promise<AnswerSource> => {
-  if (!cabangOfAnswer(first.draft.answer).some(isPriceWithoutAmount)) return first;
-  const second = await secondAnswerOf(readAgain, judging);
-  if (second === null) return first;
-  const source = sourceFromSecondAnswer(second, first);
-  if (typeof source !== "string") return source;
-  const details = { postId: judging.post.id, cause: source };
-  logger.info("instagram.worker.second_answer_not_chosen", details);
-  return first;
+  post: JudgedPost,
+): Promise<DraftReading> => {
+  if (!cabangOfAnswer(first.draft.answer).some(isPriceWithoutAmount)) return first.draft;
+  try {
+    const second = await readAgain();
+    const { draft, filled, notFilled } = withAdditionsFrom(first, second, post.timestamp);
+    const details = { postId: post.id, filled, notFilled };
+    logger.info("instagram.worker.second_reading_prices", details);
+    return draft;
+  } catch (error) {
+    const details = { postId: post.id, error: errorNameOrCodeOf(error) };
+    logger.warn("instagram.worker.second_reading_failed", details);
+    return first.draft;
+  }
 };

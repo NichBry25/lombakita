@@ -1,13 +1,13 @@
 // @vitest-environment node
 
-// The verdicts and the choice between two answers, with no listing to compare a draft against. The
-// rest of the module is tested through readAndRecordPromoPost.
+// The verdicts and what a second reading gives a draft, with no listing to compare a draft against.
+// The rest of the module is tested through readAndRecordPromoPost.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { logger } from "@/lib/logger";
 import type { Database } from "@/server/db/client";
 import {
-  chosenAnswerOf,
+  draftWithSecondReading,
   verdictOfReading,
   type PostReading,
 } from "@/server/instagram-worker/instagram-post-verdict";
@@ -109,6 +109,10 @@ describe("verdictOfReading on a collection line", () => {
     ["an email address and forms.gle", ["panitia@example.com", "forms.gle/a"]],
     ["one site of its own and bit.ly", ["https://uji.example.ac.id/daftar", "bit.ly/a"]],
     ["two subdomains of vercel.app", ["cerpen.vercel.app", "pidato.vercel.app"]],
+    ["two subdomains of lovable.app", ["cerpen.lovable.app", "pidato.lovable.app"]],
+    ["two subdomains of streamlit.app", ["cerpen.streamlit.app", "pidato.streamlit.app"]],
+    ["two subdomains of herokuapp.com", ["cerpen.herokuapp.com", "pidato.herokuapp.com"]],
+    ["two subdomains of eu.org", ["cerpen.eu.org", "pidato.eu.org"]],
   ])("takes %s as no proof of a collection", async (_case, links) => {
     const answer = {
       ...collectionOf("Lomba Cerpen ; Lomba Pidato", links),
@@ -125,6 +129,14 @@ describe("verdictOfReading on a collection line", () => {
 
   it("takes two sites of their own as proof of a collection", async () => {
     const links = ["https://globalyouthaction.com/a", "gongbuindonesia.com/b"];
+
+    const verdict = await verdictOf(collectionOf("Lomba Cerpen ; Lomba Pidato", links));
+
+    expect(verdict).toEqual({ kind: "not_lomba", reason: "several_lomba" });
+  });
+
+  it("takes two sites under or.id and my.id as proof of a collection", async () => {
+    const links = ["https://uji.or.id/a", "https://uji.my.id/b"];
 
     const verdict = await verdictOf(collectionOf("Lomba Cerpen ; Lomba Pidato", links));
 
@@ -166,6 +178,8 @@ describe("verdictOfReading on a line that does not end the post", () => {
       ["not_lomba | | | no_entry", "collection | | | Lomba Esai ; Lomba Pidato"],
       [NOT_LOMBA, COLLECTION],
     ],
+    ["a collection line that names none", ["collection | | | none"], []],
+    ["a collection line with one name", ["collection | | | Lomba Esai"], []],
   ])("notes for the staff what %s leaves", async (_case, reading_checks, notes) => {
     const answer = { competition_name: "Lomba Uji", cabang, reading_checks };
 
@@ -175,36 +189,68 @@ describe("verdictOfReading on a line that does not end the post", () => {
   });
 });
 
-describe("chosenAnswerOf", () => {
-  const answerWith = (waves: unknown[]) => ({
+describe("draftWithSecondReading", () => {
+  const OTHER_IMAGE = { ...IMAGE };
+  const answerWith = (waves: unknown[], reading_checks: string[] = []) => ({
     competition_name: "Lomba Uji",
     cabang: [{ fee_state: "stated", fee_waves: waves }],
-    reading_checks: [],
+    reading_checks,
   });
+  const PRICED = [{ amount_idr: 50_000 }];
 
-  const chosenBetween = async (secondImages: PostReading["sentImages"]) => {
-    const firstRead = readOf(answerWith([]));
-    const verdict = await verdictOfReading(firstRead, JUDGING);
+  const firstOf = async (sentImages: PostReading["sentImages"]) => {
+    const read = readOf(answerWith([]), sentImages);
+    const verdict = await verdictOfReading(read, JUDGING);
     if (verdict.kind !== "draft") throw new Error("No first draft");
-    const first = { read: firstRead, draft: verdict.draft };
-    const second = readOf(answerWith([{ amount_idr: 50_000 }]), secondImages);
-    const chosen = await chosenAnswerOf(first, async () => second, JUDGING);
-    return { chosen, first, second };
+    return { read, draft: verdict.draft };
   };
 
-  it("takes the second answer of a reading that saw the same images", async () => {
-    const { chosen, second } = await chosenBetween([IMAGE]);
+  const supplemented = async (second: PostReading) => {
+    const first = await firstOf([IMAGE, OTHER_IMAGE]);
+    const draft = await draftWithSecondReading(first, async () => second, POST);
+    return { draft, first };
+  };
 
-    expect(chosen.read).toBe(second);
+  const MARK = "watermark | | | image 2: @infolomba";
+
+  it("takes the price and the mark of a reading that saw the same images", async () => {
+    const second = readOf(answerWith(PRICED, [MARK]), [IMAGE, OTHER_IMAGE]);
+
+    const { draft } = await supplemented(second);
+
+    expect(draft.reading.proposal.categories?.[0]?.feeWaves).toMatchObject([{ amount: 50_000 }]);
+    expect(draft.markedPositions).toEqual(new Set([1]));
+    expect(logger.info).toHaveBeenCalledWith("instagram.worker.second_reading_prices", {
+      postId: POST.id,
+      filled: 1,
+      notFilled: 0,
+    });
   });
 
-  it("keeps the first answer when the second reading saw other images", async () => {
-    const { chosen, first } = await chosenBetween([{ ...IMAGE }]);
+  it("takes the price and no mark when the second reading saw other images", async () => {
+    const second = readOf(answerWith(PRICED, [MARK]), [IMAGE, { ...IMAGE }]);
 
-    expect(chosen).toBe(first);
-    expect(logger.info).toHaveBeenCalledWith("instagram.worker.second_answer_not_chosen", {
+    const { draft } = await supplemented(second);
+
+    expect(draft.reading.proposal.categories?.[0]?.feeWaves).toMatchObject([{ amount: 50_000 }]);
+    expect(draft.markedPositions).toEqual(new Set());
+  });
+
+  it("leaves the draft as it was when taking from the second answer throws", async () => {
+    const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
+    const unreadableAnswer = {
+      get cabang(): never {
+        throw new TypeError("unreadable");
+      },
+    };
+    const second = { ...readOf(answerWith(PRICED)), answer: unreadableAnswer };
+
+    const { draft, first } = await supplemented(second);
+
+    expect(draft).toBe(first.draft);
+    expect(warn).toHaveBeenCalledWith("instagram.worker.second_reading_failed", {
       postId: POST.id,
-      cause: "other_images",
+      error: "TypeError",
     });
   });
 });

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   latestCloseOf,
   collectionNamesOf,
+  isPriceReadInFull,
   isPriceWithoutAmount,
   isPrizeForWinners,
   notLombaLineOf,
@@ -413,5 +414,18 @@ describe("isPriceWithoutAmount", () => {
     expect(isPriceWithoutAmount(stated({ amount_idr: null }, { amount_idr: 5000 }))).toBe(false);
     expect(isPriceWithoutAmount({ fee_state: "not_stated", fee_waves: [] })).toBe(false);
     expect(isPriceWithoutAmount({ fee_state: "free", fee_waves: [] })).toBe(false);
+  });
+});
+
+describe("isPriceReadInFull", () => {
+  it("is true only for a stated price whose every wave has a whole amount above 0", () => {
+    const stated = (...waves: unknown[]) => ({ fee_state: "stated", fee_waves: waves });
+
+    expect(isPriceReadInFull(stated({ amount_idr: 5000 }, { amount_idr: 7000 }))).toBe(true);
+    expect(isPriceReadInFull(stated())).toBe(false);
+    expect(isPriceReadInFull(stated({ amount_idr: 0 }))).toBe(false);
+    expect(isPriceReadInFull(stated({ amount_idr: 5000.5 }))).toBe(false);
+    expect(isPriceReadInFull(stated({ amount_idr: 5000 }, { amount_idr: null }))).toBe(false);
+    expect(isPriceReadInFull({ fee_state: "free", fee_waves: [{ amount_idr: 5000 }] })).toBe(false);
   });
 });

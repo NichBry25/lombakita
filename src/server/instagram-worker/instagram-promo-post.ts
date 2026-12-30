@@ -25,7 +25,7 @@ import { organiserWebsiteOf } from "@/server/instagram-worker/instagram-organise
 import { logClosedByCompletedYear } from "@/server/instagram-worker/instagram-open-cabang";
 import { isPriceWithoutAmount } from "@/server/instagram-worker/instagram-post-checks";
 import {
-  chosenAnswerOf,
+  draftWithSecondReading,
   verdictOfReading,
   type DraftReading,
   type PostKeys,
@@ -958,9 +958,9 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
 
   const first = { read, draft: verdict.draft };
   const readAgain = () => askReaderAgain(run, read.downloadedImages);
-  const chosen = await chosenAnswerOf(first, readAgain, judging);
-  const plan = draftPlanOf(run, chosen.read, chosen.draft);
-  return makeDraftAndFinish(run, chosen.draft.keys, plan);
+  const draft = await draftWithSecondReading(first, readAgain, run.post);
+  const plan = draftPlanOf(run, read, draft);
+  return makeDraftAndFinish(run, draft.keys, plan);
 };
 
 const endClaimedPost = async (run: PostRun): Promise<PromoPostResult> => {

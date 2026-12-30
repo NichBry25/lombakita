@@ -100,6 +100,9 @@ describe("markedImagePositionsOf", () => {
     "@infolomba*",
     "\uFF20infolomba",
     "@info\u200Blomba",
+    "@lomba_ mahasiswa",
+    "@infolomba #lombanasional",
+    "@infolomba/www.infolomba.id",
   ])("counts a mark for the printed words %s", (words) => {
     const answer = answerWithChecks(markOn("image 1", words));
 
@@ -119,6 +122,13 @@ describe("markedImagePositionsOf", () => {
     "info@beasiswa.example.com",
     "panitia@infolomba.example.com",
     `${"a ".repeat(150)}@infolomba`,
+    "unair.ac.id/infolomba",
+    "sentralolimpiade.com/infolomba",
+    "#infolomba",
+    "#LombaMahasiswa",
+    "#infobeasiswa #info_lomba",
+    "@lomba: mahasiswa umum",
+    "@info / lomba",
   ])("counts no mark for the printed words %s", (words) => {
     const answer = answerWithChecks(markOn("image 1", words), markOn("image", words));
 
@@ -143,19 +153,45 @@ describe("markedImagePositionsOf", () => {
     expect(positionsOf("image 1 and 2 @infolomba")).toEqual(new Set([0, 1]));
   });
 
-  it.each([
-    ["a run of dots", `watermark | | | image 1: ${".".repeat(8800)}a`],
-    ["a run of dots without a colon", `watermark | | | image 1 ${".".repeat(8800)}a`],
-    ["a run of spaces before the number", `watermark${" ".repeat(8800)}a`],
-    ["a run of numbers", `watermark | | | image ${"1 ".repeat(4400)}a`],
-    ["a run of at signs", `watermark | | | image 1: ${"@".repeat(8800)}a`],
-  ])("reads a line of 8,800 characters with %s in under 100 ms", (_case, line) => {
-    const startedAt = performance.now();
+  it.each<[string, number[]]>([
+    ["image 1 2 Januari @infolomba", [0]],
+    ["image 1 @infolomba 10:00", [0]],
+    ["image 1 @infolomba, info: 0812", [0]],
+    ["image 1 @infolomba | WA: 08", [0]],
+    ["image 1 dan 2 @infolomba", [0, 1]],
+    ["image 1, 2: @infolomba", [0, 1]],
+    ["images 1 & gambar 2 @infolomba", [0, 1]],
+  ])("reads the image numbers of the line %s", (line, positions) => {
+    const answer = answerWithChecks(`watermark | | | ${line}`);
 
-    markedImagePositionsOf(answerWithChecks(line), 2);
-
-    expect(performance.now() - startedAt).toBeLessThan(100);
+    expect(markedImagePositionsOf(answer, 4)).toEqual(new Set(positions));
   });
+
+  const timedLinesOf = (length: number): [string, string][] => [
+    ["a run of dots", `watermark | | | image 1: ${".".repeat(length)}a`],
+    ["a run of dots without a colon", `watermark | | | image 1 ${".".repeat(length)}a`],
+    ["a run of spaces before the number", `watermark${" ".repeat(length)}a`],
+    ["a run of numbers", `watermark | | | image ${"1 ".repeat(length / 2)}a`],
+    ["a run of tied numbers", `watermark | | | image ${"1, ".repeat(length / 3)}a`],
+    ["a run of commas after a number", `watermark | | | image 1${" ,".repeat(length / 2)}a`],
+    ["a run of at signs", `watermark | | | image 1: ${"@".repeat(length)}a`],
+    ["a run of hash signs", `watermark | | | image 1: ${"#".repeat(length)}a`],
+    [
+      "a run of alternating combining marks",
+      `watermark | | | image 1: a${"\u0300\u0316".repeat(length / 2)}`,
+    ],
+  ];
+
+  it.each([...timedLinesOf(8800), ...timedLinesOf(60_000)])(
+    "reads a long line with %s in under 100 ms (%#)",
+    (_case, line) => {
+      const startedAt = performance.now();
+
+      markedImagePositionsOf(answerWithChecks(line), 2);
+
+      expect(performance.now() - startedAt).toBeLessThan(100);
+    },
+  );
 });
 
 describe("isPromoLink", () => {

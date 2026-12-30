@@ -30,8 +30,6 @@ const state = vi.hoisted(() => ({
   failsQrReader: false,
   // Thrown in place of a reservation made after the first request was sent.
   secondReservationError: null as Error | null,
-  // Thrown in place of the duplicate targets read after the second request was sent.
-  duplicateLoadError: null as Error | null,
   // How far one read of a code moves the clock on.
   msPerQrImage: 0,
   clockOffsetMs: 0,
@@ -63,18 +61,6 @@ vi.mock("@/server/instagram-worker/instagram-worker-call-cap", async (importOrig
     return actual.reserveWorkerModelCall(...args);
   };
   return { ...actual, reserveWorkerModelCall };
-});
-
-// The real targets are read unless a case asks a later read to fail.
-vi.mock("@/server/instagram-worker/instagram-duplicate-check", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@/server/instagram-worker/instagram-duplicate-check")>();
-  const loadDuplicateTargets: typeof actual.loadDuplicateTargets = async (...args) => {
-    const isAfterSecond = state.create.mock.calls.length > 1;
-    if (isAfterSecond && state.duplicateLoadError) throw state.duplicateLoadError;
-    return actual.loadDuplicateTargets(...args);
-  };
-  return { ...actual, loadDuplicateTargets };
 });
 
 // The SDK's own classes stay real, so an error built in a test is an error the service recognises.
@@ -187,6 +173,8 @@ const UNREAD_FEE_NOTE_TEXT =
 const IGNORED_NOT_LOMBA_NOTE_TEXT = "Isian AI menilai postingan ini bukan lomba. Periksa dulu.";
 const UNPROVEN_COLLECTION_NOTE_TEXT =
   "Isian AI menilai postingan ini berisi beberapa lomba berbeda. Periksa dulu.";
+const EVERY_IMAGE_MARKED_NOTE_TEXT =
+  "Isian AI melihat tanda akun info lomba di semua gambar. Periksa gambarnya.";
 const OPEN_NOW_LINE = "open_now | registration_open | Cabang Olimpiade |";
 const INSTAGRAM_LINK = "https://www.instagram.com/p/UJI1/";
 const FOREIGN_LINK = "https://example.test/p/UJI1/";
@@ -244,7 +232,6 @@ beforeEach(() => {
   state.failsPut = false;
   state.failsQrReader = false;
   state.secondReservationError = null;
-  state.duplicateLoadError = null;
   state.msPerQrImage = 0;
   state.clockOffsetMs = 0;
   for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
@@ -469,6 +456,16 @@ const categoryRowsOf = (tx: Database, competitionId: string) =>
 
 const cabangRowsInOrder = (tx: Database, competitionId: string) =>
   categoryRowsOf(tx, competitionId).orderBy(schema.competitionCategories.position);
+
+const feeAmountsOf = async (tx: Database, categoryId: string | undefined): Promise<number[]> => {
+  if (!categoryId) throw new Error("No cabang row");
+  const waves = await tx
+    .select({ amount: schema.competitionCategoryFeeWaves.amount })
+    .from(schema.competitionCategoryFeeWaves)
+    .where(eq(schema.competitionCategoryFeeWaves.categoryId, categoryId))
+    .orderBy(schema.competitionCategoryFeeWaves.position);
+  return waves.map((wave) => wave.amount);
+};
 
 const notesOf = (row: { workerReviewNotes: unknown }) =>
   row.workerReviewNotes as { checks: Array<Record<string, unknown>>; notes: string[] };
@@ -4683,7 +4680,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     });
   });
 
-  it("reads a post once more for a missing price and uses the second answer", async () => {
+  it("reads a post once more for a missing price and takes it from the second answer", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
@@ -4703,7 +4700,8 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       expect((await seenRowOf(tx, post.id))?.modelCalls).toBe(2);
       const draftId = recordedDraftIdOf(result);
       const rows = await cabangRowsInOrder(tx, draftId);
-      expect(rows.map((entry) => entry.title)).toEqual(["A", "B"]);
+      expect(rows.map((entry) => entry.title)).toEqual(["A"]);
+      expect(await feeAmountsOf(tx, rows[0]?.id)).toEqual([50_000]);
       const row = await competitionOf(tx, draftId);
       expect(notesOf(row).notes.join("\n")).not.toContain(UNREAD_FEE_NOTE_TEXT);
     });
@@ -4714,12 +4712,12 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     stageSecond: (suffix: string) => void;
     modelCalls: number;
     // The log line on the second reading, beside the post id.
-    logged: [string, Record<string, string>];
+    logged: [string, Record<string, string | number>];
   };
 
-  const notChosen = (cause: string): SecondReading["logged"] => [
-    "instagram.worker.second_answer_not_chosen",
-    { cause },
+  const prices = (filled: number, notFilled: number): SecondReading["logged"] => [
+    "instagram.worker.second_reading_prices",
+    { filled, notFilled },
   ];
   const failed = (error: string): SecondReading["logged"] => [
     "instagram.worker.second_reading_failed",
@@ -4757,16 +4755,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
             namedCabang(suffix, "B", MISSING_AMOUNT),
           ),
         modelCalls: 2,
-        logged: notChosen("loses_content"),
-      },
-    ],
-    [
-      "holds fewer cabang",
-      {
-        first: (suffix) => [...oneMissing(suffix), namedCabang(suffix, "B", {})],
-        stageSecond: (suffix) => answersSecond(suffix, namedCabang(suffix, "A", PRINTED_AMOUNT)),
-        modelCalls: 2,
-        logged: notChosen("loses_content"),
+        logged: prices(0, 1),
       },
     ],
     [
@@ -4775,7 +4764,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
         first: oneMissing,
         stageSecond: (suffix) => answersSecond(suffix, namedCabang(suffix, "A", {})),
         modelCalls: 2,
-        logged: notChosen("loses_content"),
+        logged: prices(0, 1),
       },
     ],
     [
@@ -4785,7 +4774,64 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
         stageSecond: (suffix) =>
           answersSecond(suffix, namedCabang(suffix, "A", { fee_state: "not_stated" })),
         modelCalls: 2,
-        logged: notChosen("loses_content"),
+        logged: prices(0, 1),
+      },
+    ],
+    [
+      "gives no price state",
+      {
+        first: oneMissing,
+        stageSecond: (suffix) =>
+          answersSecond(suffix, namedCabang(suffix, "A", { ...PRINTED_AMOUNT, fee_state: "" })),
+        modelCalls: 2,
+        logged: prices(0, 1),
+      },
+    ],
+    [
+      "gives an amount of 0",
+      {
+        first: oneMissing,
+        stageSecond: (suffix) =>
+          answersSecond(
+            suffix,
+            namedCabang(suffix, "A", {
+              fee_state: "stated",
+              fee_waves: [{ amount_idr: 0, until: DATE_NOT_PRINTED }],
+            }),
+          ),
+        modelCalls: 2,
+        logged: prices(0, 1),
+      },
+    ],
+    [
+      "holds a fee line that names the cabang",
+      {
+        first: oneMissing,
+        stageSecond: (suffix) => {
+          const cabang = [namedCabang(suffix, "A", PRINTED_AMOUNT)];
+          const readingChecks = ["differ | fee | A | poster: Rp50.000; caption: Rp60.000"];
+          const answer = answerOf(suffix, { cabang, readingChecks });
+          state.create.mockResolvedValueOnce(replyWithAnswer(answer));
+        },
+        modelCalls: 2,
+        logged: prices(0, 1),
+      },
+    ],
+    [
+      "holds a fee line that names no cabang",
+      {
+        first: bothMissing,
+        stageSecond: (suffix) => {
+          const cabang = [
+            namedCabang(suffix, "A", PRINTED_AMOUNT),
+            namedCabang(suffix, "B", PRINTED_AMOUNT),
+          ];
+          const readingChecks = ["differ | fee |  | poster: Rp50.000; caption: Rp60.000"];
+          const answer = answerOf(suffix, { cabang, readingChecks });
+          state.create.mockResolvedValueOnce(replyWithAnswer(answer));
+        },
+        modelCalls: 2,
+        logged: prices(0, 2),
       },
     ],
     [
@@ -4799,39 +4845,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
             namedCabang(suffix, "B", { fee_state: "not_stated" }),
           ),
         modelCalls: 2,
-        logged: notChosen("loses_content"),
-      },
-    ],
-    [
-      "loses the sign-up link of the first",
-      {
-        first: oneMissing,
-        stageSecond: (suffix) =>
-          answersSecond(
-            suffix,
-            namedCabang(suffix, "A", { ...PRINTED_AMOUNT, registration_link: "" }),
-          ),
-        modelCalls: 2,
-        logged: notChosen("loses_content"),
-      },
-    ],
-    [
-      "loses the prize of the first",
-      {
-        first: oneMissingWithPrize,
-        stageSecond: (suffix) => answersSecond(suffix, namedCabang(suffix, "A", PRINTED_AMOUNT)),
-        modelCalls: 2,
-        logged: notChosen("loses_content"),
-      },
-    ],
-    [
-      "would end the post as closed",
-      {
-        first: oneMissing,
-        stageSecond: (suffix) =>
-          answersSecond(suffix, namedCabang(suffix, "A", { ...PRINTED_AMOUNT, ...PAST_CLOSE })),
-        modelCalls: 2,
-        logged: notChosen("no_draft"),
+        logged: prices(1, 1),
       },
     ],
     [
@@ -4894,39 +4908,210 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     });
   });
 
-  type FailedSecond = { stageFailure: (suffix: string) => void; code: string; modelCalls: number };
+  it.each<[string, Omit<SecondReading, "modelCalls" | "logged">]>([
+    [
+      "holds fewer cabang",
+      {
+        first: (suffix) => [...oneMissing(suffix), namedCabang(suffix, "B", {})],
+        stageSecond: (suffix) => answersSecond(suffix, namedCabang(suffix, "A", PRINTED_AMOUNT)),
+      },
+    ],
+    [
+      "loses the sign-up link of the first",
+      {
+        first: oneMissing,
+        stageSecond: (suffix) =>
+          answersSecond(
+            suffix,
+            namedCabang(suffix, "A", { ...PRINTED_AMOUNT, registration_link: "" }),
+          ),
+      },
+    ],
+    [
+      "loses the prize of the first",
+      {
+        first: oneMissingWithPrize,
+        stageSecond: (suffix) => answersSecond(suffix, namedCabang(suffix, "A", PRINTED_AMOUNT)),
+      },
+    ],
+    [
+      "would end the post as closed",
+      {
+        first: oneMissing,
+        stageSecond: (suffix) =>
+          answersSecond(suffix, namedCabang(suffix, "A", { ...PRINTED_AMOUNT, ...PAST_CLOSE })),
+      },
+    ],
+  ])("takes only the price when the second one %s", async (_case, reading) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const first = reading.first(suffix);
+      state.create.mockResolvedValueOnce(replyWithCabang(suffix, ...first));
+      reading.stageSecond(suffix);
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      const draftId = recordedDraftIdOf(result);
+      const rows = await cabangRowsInOrder(tx, draftId);
+      expect(rows).toHaveLength(first.length);
+      expect(await feeAmountsOf(tx, rows[0]?.id)).toEqual([50_000]);
+      const row = await competitionOf(tx, draftId);
+      expect(notesOf(row).notes.join("\n")).not.toContain(UNREAD_FEE_NOTE_TEXT);
+      expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.second_reading_prices", {
+        postId: post.id,
+        filled: 1,
+        notFilled: 0,
+      });
+    });
+  });
+
+  it("fills the price of one cabang and keeps the close date, the prizes, the way to register and the link of the first answer", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const prizes = [
+        { title: "Juara 1", text: "Rp500.000" },
+        { title: "Juara 2", text: "Rp300.000" },
+        { title: "Juara 3", text: "Rp200.000" },
+      ];
+      const instructions = "Isi formulir lalu kirim berkas.";
+      const first = namedCabang(suffix, "A", {
+        ...MISSING_AMOUNT,
+        prizes,
+        registration_instructions: instructions,
+      });
+      const second = namedCabang(suffix, "A", {
+        ...PRINTED_AMOUNT,
+        registration_close: closeOn(10, 12, 2026),
+        prizes: prizes.slice(0, 1),
+        registration_instructions: "",
+        registration_link: linkOf(`lain-${suffix}`),
+      });
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      state.create
+        .mockResolvedValueOnce(replyWithCabang(suffix, first))
+        .mockResolvedValueOnce(replyWithCabang(suffix, second));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      const draftId = recordedDraftIdOf(result);
+      const [row] = await cabangRowsInOrder(tx, draftId);
+      expect(row).toMatchObject({
+        feeState: "stated",
+        registrationEndAt: new Date("2026-12-20T23:59:00+07:00"),
+        registrationInstructions: instructions,
+        registrationUrl: linkOf(`${suffix}-A`),
+      });
+      expect(await feeAmountsOf(tx, row?.id)).toEqual([50_000]);
+      const storedPrizes = await tx
+        .select()
+        .from(schema.competitionPrizes)
+        .where(eq(schema.competitionPrizes.competitionId, draftId));
+      expect(storedPrizes.map((prize) => prize.title).sort()).toEqual([
+        "Juara 1",
+        "Juara 2",
+        "Juara 3",
+      ]);
+    });
+  });
+
+  it("keeps the note on the cabang whose price the second answer does not state and leaves a free cabang free", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const first = [namedCabang(suffix, "A", MISSING_AMOUNT), namedCabang(suffix, "B", {})];
+      const second = [namedCabang(suffix, "A", {}), namedCabang(suffix, "B", PRINTED_AMOUNT)];
+      state.create
+        .mockResolvedValueOnce(replyWithCabang(suffix, ...first))
+        .mockResolvedValueOnce(replyWithCabang(suffix, ...second));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      const draftId = recordedDraftIdOf(result);
+      const [a, b] = await cabangRowsInOrder(tx, draftId);
+      expect(a?.feeState).not.toBe("free");
+      expect(b?.feeState).toBe("free");
+      expect(await feeAmountsOf(tx, a?.id)).toEqual([]);
+      expect(await feeAmountsOf(tx, b?.id)).toEqual([]);
+      const { notes } = notesOf(await competitionOf(tx, draftId));
+      const feeNotes = notes.filter((note) => note.includes(UNREAD_FEE_NOTE_TEXT));
+      expect(feeNotes).toEqual([`Cabang "A": ${UNREAD_FEE_NOTE_TEXT}`]);
+    });
+  });
+
+  it("gives each of two cabang its own price when the second answer holds them in another order", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const priceOf = (amount: number) => ({
+        fee_state: "stated",
+        fee_waves: [{ amount_idr: amount, until: DATE_NOT_PRINTED }],
+      });
+      const second = [
+        namedCabang(suffix, "B", priceOf(70_000)),
+        namedCabang(suffix, "A", priceOf(50_000)),
+      ];
+      state.create
+        .mockResolvedValueOnce(replyWithCabang(suffix, ...bothMissing(suffix)))
+        .mockResolvedValueOnce(replyWithCabang(suffix, ...second));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      const [a, b] = await cabangRowsInOrder(tx, recordedDraftIdOf(result));
+      expect([a?.title, b?.title]).toEqual(["A", "B"]);
+      expect(await feeAmountsOf(tx, a?.id)).toEqual([50_000]);
+      expect(await feeAmountsOf(tx, b?.id)).toEqual([70_000]);
+    });
+  });
+
+  it.each<[string, string]>([
+    ["no_entry", "not_lomba | | | no_entry"],
+    ["a collection", "collection | | | Lomba Esai ; Lomba Pidato"],
+  ])("leaves the note of a second answer that ends in %s on the draft", async (kind, line) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const second = answerOf(suffix, { cabang: oneMissing(suffix), readingChecks: [line] });
+      state.create
+        .mockResolvedValueOnce(replyWithCabang(suffix, ...oneMissing(suffix)))
+        .mockResolvedValueOnce(replyWithAnswer(second));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      const { notes } = notesOf(await competitionOf(tx, recordedDraftIdOf(result)));
+      const expected =
+        kind === "no_entry" ? IGNORED_NOT_LOMBA_NOTE_TEXT : UNPROVEN_COLLECTION_NOTE_TEXT;
+      expect(notes.filter((note) => note === expected)).toHaveLength(1);
+    });
+  });
+
+  it("leaves a note once when both answers hold its line", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const cabang = [namedCabang(suffix, "A", { ...MISSING_AMOUNT, prizes: WINNER_PRIZES })];
+      const readingChecks = ["not_lomba | | | no_entry"];
+      const answer = answerOf(suffix, { cabang, readingChecks });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(state.create).toHaveBeenCalledTimes(2);
+      const { notes } = notesOf(await competitionOf(tx, recordedDraftIdOf(result)));
+      expect(notes.filter((note) => note === IGNORED_NOT_LOMBA_NOTE_TEXT)).toHaveLength(1);
+    });
+  });
 
   const databaseError = () =>
     new DrizzleQueryError("insert", [], Object.assign(new Error("down"), { code: "57014" }));
 
-  it.each<[string, FailedSecond]>([
-    [
-      "the reservation of the second request throws a database error",
-      {
-        stageFailure: () => {
-          state.secondReservationError = databaseError();
-        },
-        code: "57014",
-        modelCalls: 1,
-      },
-    ],
-    [
-      "the judging of the second answer throws a database error",
-      {
-        stageFailure: (suffix) => {
-          answersSecond(suffix, namedCabang(suffix, "A", PRINTED_AMOUNT));
-          state.duplicateLoadError = databaseError();
-        },
-        code: "57014",
-        modelCalls: 2,
-      },
-    ],
-  ])("makes the draft of the first answer when %s", async (_case, failure) => {
+  it("makes the draft of the first answer when the reservation of the second request throws a database error", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
       state.create.mockResolvedValueOnce(replyWithCabang(suffix, ...oneMissing(suffix)));
-      failure.stageFailure(suffix);
+      state.secondReservationError = databaseError();
       const post = promoPostOf(suffix);
 
       // A draft without its price is one below the bar.
@@ -4934,24 +5119,26 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
 
       const seen = await seenRowOf(tx, post.id);
       expect(seen?.attempts).toBe(0);
-      expect(seen?.modelCalls).toBe(failure.modelCalls);
+      expect(seen?.modelCalls).toBe(1);
       expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.second_reading_failed", {
         postId: post.id,
-        error: failure.code,
+        error: "57014",
       });
     });
   });
 
-  // A post of two slides whose first answer misses the amount and whose second gives it.
+  // A post of two slides whose first answer misses the amount and whose second gives it, unless a
+  // case gives the second another price.
   const draftFromTwoSlideReadings = async (
     tx: Database,
     suffix: string,
     marks: { first: string[]; second: string[] },
+    secondPrice: Record<string, unknown> = PRINTED_AMOUNT,
   ) => {
     const slides = await twoDifferentSlides();
     stageSlides(slides);
     const first = { cabang: oneMissing(suffix), readingChecks: marks.first };
-    const cabang = [namedCabang(suffix, "A", PRINTED_AMOUNT)];
+    const cabang = [namedCabang(suffix, "A", secondPrice)];
     const second = { cabang, readingChecks: marks.second };
     state.create
       .mockResolvedValueOnce(replyWithAnswer(answerOf(suffix, first)))
@@ -4964,7 +5151,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     return { slides, storedSlides, notes };
   };
 
-  it("leaves out a picture the first answer marked when the second one is drafted", async () => {
+  it("leaves out a picture the first answer marked and takes the price of the second", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       const marks = { first: [MARK_ON_IMAGE_2], second: [] };
@@ -4985,11 +5172,38 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       const { slides, storedSlides, notes } = await draftFromTwoSlideReadings(tx, suffix, marks);
 
       expect(storedSlides).toEqual([slides[0]?.bytes]);
-      expect(notes.join("\n")).toContain(UNREAD_FEE_NOTE_TEXT);
-      expect(loggerSpies.info).toHaveBeenCalledWith(
-        "instagram.worker.second_answer_not_chosen",
-        expect.objectContaining({ cause: "every_image_marked" }),
+      expect(notes).toContain(EVERY_IMAGE_MARKED_NOTE_TEXT);
+      expect(notes.join("\n")).not.toContain(UNREAD_FEE_NOTE_TEXT);
+    });
+  });
+
+  it("leaves out a picture only the second answer marked, also when it gives no price", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const marks = { first: [], second: [MARK_ON_IMAGE_2] };
+
+      const { slides, storedSlides, notes } = await draftFromTwoSlideReadings(
+        tx,
+        suffix,
+        marks,
+        MISSING_AMOUNT,
       );
+
+      expect(storedSlides).toEqual([slides[0]?.bytes]);
+      expect(notes).toContain("Perlu dicek: 1 gambar bertanda akun promosi tidak dipakai");
+      expect(notes.join("\n")).toContain(UNREAD_FEE_NOTE_TEXT);
+    });
+  });
+
+  it("keeps the pictures of the first answer and tells staff when the second one marks every image", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const marks = { first: [], second: [MARK_ON_IMAGE_1, MARK_ON_IMAGE_2] };
+
+      const { slides, storedSlides, notes } = await draftFromTwoSlideReadings(tx, suffix, marks);
+
+      expect(storedSlides).toEqual(slides.map((slide) => slide.bytes));
+      expect(notes).toContain(EVERY_IMAGE_MARKED_NOTE_TEXT);
     });
   });
 
@@ -5084,11 +5298,11 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     });
   });
 
-  it("ends a post as duplicate when the link of the second answer is held by another listing", async () => {
+  it("drafts the link of the first answer when only the second holds a listed link", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       const heldLink = linkOf(`held-${suffix}`);
-      const listing = await listLink(tx, suffix, heldLink);
+      await listLink(tx, suffix, heldLink);
       state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
       const second = cabangOf(suffix, { ...PRINTED_AMOUNT, registration_link: heldLink });
       state.create
@@ -5099,9 +5313,9 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       const result = await runPost(tx, post);
 
       expect(state.create).toHaveBeenCalledTimes(2);
-      expect(result).toEqual({ kind: "recorded", outcome: "duplicate", draftId: null });
-      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBe(listing.id);
-      expect(await workerDraftsOf(tx)).toHaveLength(0);
+      const [row] = await categoryRowsOf(tx, recordedDraftIdOf(result));
+      expect(row?.registrationUrl).toBe(linkOf(suffix));
+      expect((await seenRowOf(tx, post.id))?.duplicateOfId).toBeNull();
     });
   });
 
