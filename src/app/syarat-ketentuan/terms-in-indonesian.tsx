@@ -514,7 +514,8 @@ export function TermsInIndonesian() {
           </h2>
           <p>
             Ketentuan ini dapat berubah seiring perubahan produk. Versi dan tanggal berlaku
-            tercantum di bagian atas halaman ini.
+            tercantum di bagian atas halaman ini. Dokumen ini tersedia dalam bahasa Indonesia dan
+            bahasa Inggris. Kedua teks sama-sama mengikat.
           </p>
           <p>
             Untuk pertanyaan, keluhan, atau sengketa yang berkaitan dengan ketentuan ini, hubungi{" "}

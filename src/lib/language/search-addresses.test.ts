@@ -4,11 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AppLanguage } from "./app-languages";
 import { searchAlternatesOf } from "./search-addresses";
 
-function openEnglish() {
-  vi.stubEnv("APP_ENV", "preview");
-}
-
-function closeEnglish() {
+function runAsProduction() {
   vi.stubEnv("APP_ENV", "production");
 }
 
@@ -16,20 +12,21 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("the alternates of a page with English closed", () => {
-  it.each<AppLanguage>(["id", "en"])(
-    "names the plain address alone for a page drawn in %s",
-    (language) => {
-      closeEnglish();
+describe("the alternates of a public page in production", () => {
+  it.each<{ language: AppLanguage; canonical: string }>([
+    { language: "id", canonical: "/competitions" },
+    { language: "en", canonical: "/en/competitions" },
+  ])("names both addresses for a page drawn in $language", ({ language, canonical }) => {
+    runAsProduction();
 
-      expect(searchAlternatesOf("/competitions", language)).toStrictEqual({
-        canonical: "/competitions",
-      });
-    },
-  );
+    expect(searchAlternatesOf("/competitions", language)).toStrictEqual({
+      canonical,
+      languages: { id: "/competitions", en: "/en/competitions", "x-default": "/competitions" },
+    });
+  });
 });
 
-describe("the alternates of a public page with English open", () => {
+describe("the alternates of a public page", () => {
   it.each<{ language: AppLanguage; plainPath: string; canonical: string; english: string }>([
     { language: "id", plainPath: "/", canonical: "/", english: "/en" },
     { language: "en", plainPath: "/", canonical: "/en", english: "/en" },
@@ -66,8 +63,6 @@ describe("the alternates of a public page with English open", () => {
   ])(
     "names both addresses of $plainPath for a page drawn in $language",
     ({ language, plainPath, canonical, english }) => {
-      openEnglish();
-
       expect(searchAlternatesOf(plainPath, language)).toStrictEqual({
         canonical,
         languages: { id: plainPath, en: english, "x-default": plainPath },
@@ -76,12 +71,10 @@ describe("the alternates of a public page with English open", () => {
   );
 });
 
-describe("the alternates of a page that is not public, with English open", () => {
+describe("the alternates of a page that is not public", () => {
   it.each<AppLanguage>(["id", "en"])(
     "names the plain address alone for a page drawn in %s",
     (language) => {
-      openEnglish();
-
       expect(searchAlternatesOf("/saved", language)).toStrictEqual({ canonical: "/saved" });
     },
   );

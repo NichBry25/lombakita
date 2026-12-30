@@ -154,16 +154,22 @@ describe("the terms in both languages", () => {
   });
 
   it("state the version and the effective date in English", () => {
-    expect(english).toContain("<span>Version 2.14</span>");
+    expect(english).toContain("<span>Version 2.15</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
+  });
+
+  it("say in English that both texts are equally binding", () => {
+    expect(english).toContain(
+      "The version and the date they took effect are at the top of this page. This document is " +
+        "available in Indonesian and in English. Both texts are equally binding.</p>",
+    );
   });
 });
 
 describe("the terms' addresses for search engines", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  const metadataIn = async (language: AppLanguage, appEnv: string) => {
-    vi.stubEnv("APP_ENV", appEnv);
+  const metadataIn = async (language: AppLanguage) => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
     return generateMetadata();
   };
@@ -188,7 +194,7 @@ describe("the terms' addresses for search engines", () => {
       "The terms for using Lombakita: who can sign up, how registration fees work and what competition organizers are responsible for.",
     ],
   ] as const)("names the page in %s", async (language, canonical, title, description) => {
-    const metadata = await metadataIn(language, "preview");
+    const metadata = await metadataIn(language);
 
     expect(metadata.title).toBe(title);
     expect(metadata.description).toBe(description);
@@ -197,10 +203,12 @@ describe("the terms' addresses for search engines", () => {
     expect(metadata.openGraph).toMatchObject({ title, description, url: canonical });
   });
 
-  it("names its plain address alone with English closed", async () => {
-    const metadata = await metadataIn("id", "production");
+  it("names both addresses in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
 
-    expect(metadata.alternates).toStrictEqual({ canonical: "/syarat-ketentuan" });
+    const metadata = await metadataIn("id");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/syarat-ketentuan", languages });
     expect(metadata.openGraph?.url).toBe("/syarat-ketentuan");
   });
 });

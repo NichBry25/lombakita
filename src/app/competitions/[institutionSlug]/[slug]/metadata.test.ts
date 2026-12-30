@@ -252,8 +252,7 @@ describe("competition detail metadata", () => {
   });
 });
 
-const metadataIn = async (language: AppLanguage, appEnv: string) => {
-  vi.stubEnv("APP_ENV", appEnv);
+const metadataIn = async (language: AppLanguage) => {
   vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
   return generateMetadata({ params: params("seed-academy", "seed-open") });
 };
@@ -272,23 +271,25 @@ describe.each([
   afterEach(() => vi.unstubAllEnvs());
 
   it("names its English address as canonical in English, with all three languages", async () => {
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata.alternates).toStrictEqual({ canonical: english, languages });
     expect(metadata.openGraph?.url).toBe(english);
   });
 
   it("names its plain address as canonical in Indonesian, with the same languages", async () => {
-    const metadata = await metadataIn("id", "preview");
+    const metadata = await metadataIn("id");
 
     expect(metadata.alternates).toStrictEqual({ canonical: plain, languages });
     expect(metadata.openGraph?.url).toBe(plain);
   });
 
-  it("names its plain address alone with English closed", async () => {
-    const metadata = await metadataIn("id", "production");
+  it("names both addresses in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
 
-    expect(metadata.alternates).toStrictEqual({ canonical: plain });
+    const metadata = await metadataIn("id");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: plain, languages });
     expect(metadata.openGraph?.url).toBe(plain);
   });
 });
@@ -299,7 +300,7 @@ describe("the competition page's titles and descriptions in English", () => {
   it("describes a competition that has no description", async () => {
     getPublicCompetitionDetail.mockResolvedValue(competition({ description: "   " }));
 
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata.description).toBe(
       "Hackathon Nusantara, organized by Seed Academy on Lombakita.",
@@ -309,7 +310,7 @@ describe("the competition page's titles and descriptions in English", () => {
   it("describes a repost by its organizer line", async () => {
     getPublicCompetitionDetail.mockResolvedValue(competition({ channel: "staff_repost" }));
 
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata.description).toBe("Competition info from Himpunan Uji.");
   });
@@ -317,7 +318,7 @@ describe("the competition page's titles and descriptions in English", () => {
   it("titles a missing competition as not found", async () => {
     getPublicCompetitionDetail.mockResolvedValue(null);
 
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata).toStrictEqual({ title: "Page not found · Lombakita" });
   });
@@ -326,7 +327,7 @@ describe("the competition page's titles and descriptions in English", () => {
     getPublicCompetitionDetail.mockResolvedValue(null);
     isTakenDownRepostAt.mockResolvedValue(true);
 
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata.title).toBe("This competition info has been taken down · Lombakita");
   });

@@ -85,8 +85,7 @@ export function isPublicFamilyAddress(plainPath: string): boolean {
   return PUBLIC_FAMILY_FIRST_PARTS.includes(firstPart) || !isNamedFirstPart(firstPart);
 }
 
-// What a page drawn in `language` writes for a link, form, redirect or return to `address`. No gate
-// is asked: a page is drawn in English only where English addresses are open.
+// What a page drawn in `language` writes for a link, form, redirect or return to `address`.
 export function addressInLanguage(language: AppLanguage, address: string): string {
   const startsWithOneSlash = address.startsWith("/") && !address.startsWith("//");
   if (language !== "en" || !startsWithOneSlash) return address;

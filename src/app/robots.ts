@@ -2,7 +2,6 @@ import type { MetadataRoute } from "next";
 import { DISALLOWED_PATH_PREFIXES } from "@/config/indexable-routes";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { toEnglishAddress } from "@/lib/language/english-address";
-import { areEnglishAddressesOpen } from "@/lib/language/english-address-gate";
 
 /**
  * `/robots.txt`, generated rather than kept as a static file so its disallow list and the sitemap
@@ -27,7 +26,5 @@ export default function robots(): MetadataRoute.Robots {
 // A rule matches the start of a path, so the English form of each path needs a rule of its own.
 function disallowedRules(): string[] {
   const plainRules = [...DISALLOWED_PATH_PREFIXES];
-  if (!areEnglishAddressesOpen()) return plainRules;
-
   return [...plainRules, ...plainRules.map(toEnglishAddress)];
 }

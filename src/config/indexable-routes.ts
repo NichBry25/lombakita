@@ -6,7 +6,9 @@
  * directive is what actually removes a page from an index. Declared separately they drift, and the
  * gap is silent — a route missing from the sitemap but not disallowed is still perfectly
  * indexable, and neither file is wrong on its own. Both `app/robots.ts` and `app/sitemap.ts` read
- * this module, and `indexable-routes.test.ts` proves they cannot disagree.
+ * this module. `indexable-routes.test.ts` proves that the plain addresses it names as indexable are
+ * not disallowed, and `src/app/robots-sitemap.test.ts` proves that no address of its sample
+ * sitemap, English ones included, falls under a rule of robots.txt.
  *
  * INDEXING IS OPT-IN. The root layout marks the entire app `noindex`, and only the pages listed
  * here override it. A surface added later is therefore withheld until someone deliberately opens

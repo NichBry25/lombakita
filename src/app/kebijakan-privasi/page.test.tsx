@@ -78,9 +78,32 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.14</span>");
+    expect(html).toContain("<span>Versi 2.15</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 30 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 31 Desember 2026</span>");
+  });
+
+  it("says that the Indonesian and the English text are equally binding", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "Versi dan tanggal berlaku tercantum di bagian atas halaman ini. Dokumen ini tersedia " +
+        "dalam bahasa Indonesia dan bahasa Inggris. Kedua teks sama-sama mengikat.",
+    );
+  });
+
+  it("says how long the language cookie stays, when it is set and what else the browser keeps", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "Selain cookie sesi yang dijelaskan pada bagian 7, kami memakai cookie yang mengamankan " +
+        "proses masuk dan cookie yang mengingat bahasa Anda paling lama satu tahun sejak " +
+        "kunjungan terakhir Anda. Cookie bahasa itu dipasang saat Anda memilih bahasa, saat " +
+        "Anda masuk atau saat Anda pertama kali membuka halaman berbahasa Inggris. Bila Anda " +
+        "memilih bahasa saat sudah masuk, peramban Anda juga menyimpan pilihan itu bersama " +
+        "pengenal akun Anda sampai pilihan tersebut tercatat di akun atau Anda keluar dari " +
+        "akun.</p>",
+    );
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {
@@ -531,7 +554,8 @@ describe("PrivacyPage", () => {
     it("names the session cookie, the sign-in cookies and the language cookie", () => {
       expect(renderPage()).toContain(
         "Selain cookie sesi yang dijelaskan pada bagian 7, kami memakai cookie yang mengamankan " +
-          "proses masuk dan cookie yang mengingat pilihan bahasa Anda selama satu tahun.",
+          "proses masuk dan cookie yang mengingat bahasa Anda paling lama satu tahun sejak " +
+          "kunjungan terakhir Anda.",
       );
     });
 
