@@ -4,6 +4,11 @@ assertServerOnly("server/mcp/competition-answers");
 
 import { z } from "zod";
 import { signInLinkOf } from "@/lib/auth/signInLinkOf";
+import {
+  hidePhoneNumbers,
+  NUMBER_ON_LISTING_PAGE,
+  NUMBER_ON_ORGANIZER_PAGE,
+} from "@/server/mcp/hide-phone-numbers";
 import type {
   OpenCompetitionPrice,
   OpenHostedCabang,
@@ -18,7 +23,8 @@ import type {
 
 // Every piece of text another person wrote leaves as a ListingText, so a reader can tell it from
 // what Lombakita says. Each answer is built field by field, so a field added to the public read does
-// not reach a tool by itself.
+// not reach a tool by itself. A phone number in such a text is left out of the public answers. The
+// tools of a connected person use toListingText for the full text.
 
 export const listingTextSchema = z.strictObject({ listingText: z.string() });
 
@@ -26,6 +32,21 @@ export type ListingText = z.infer<typeof listingTextSchema>;
 
 export const toListingText = (text: string | null): ListingText | null =>
   text === null ? null : { listingText: text };
+
+const toPublicListingText = (
+  text: string | null,
+  phrase: string = NUMBER_ON_LISTING_PAGE,
+): ListingText | null => {
+  if (text === null) return null;
+  return toListingText(hidePhoneNumbers(text, phrase));
+};
+
+// A link with a phrase in it leads nowhere, so a link that holds a number is left out whole.
+const toPublicLinkText = (link: string | null): ListingText | null => {
+  if (link === null) return null;
+  const holdsNumber = hidePhoneNumbers(link, NUMBER_ON_LISTING_PAGE) !== link;
+  return holdsNumber ? null : toListingText(link);
+};
 
 export const REPOST_SIGN_IN_NOTE =
   "A repost's own page shows people who sign in its description, how to register and " +
@@ -52,8 +73,8 @@ export const toSearchItemAnswer = (item: OpenSearchItem) => ({
   institutionSlug: item.institutionSlug,
   slug: item.slug,
   channel: item.channel,
-  title: toListingText(item.title),
-  organizerName: toListingText(item.organizerName),
+  title: toPublicListingText(item.title),
+  organizerName: toPublicListingText(item.organizerName),
   location: item.location,
   registrationStartAt: item.registrationStartAt,
   registrationEndAt: item.registrationEndAt,
@@ -65,20 +86,20 @@ export const toSearchItemAnswer = (item: OpenSearchItem) => ({
   mode: item.mode,
   primaryTopic: item.primaryTopic,
   price: toPriceAnswer(item.price),
-  description: toListingText(item.description),
+  description: toPublicListingText(item.description),
   descriptionNeedsSignIn: item.descriptionNeedsSignIn,
 });
 
 const toPrizeAnswer = (prize: OpenPrize) => ({
-  rankLabel: toListingText(prize.rankLabel),
-  title: toListingText(prize.title),
-  description: toListingText(prize.description),
-  cashAmount: toListingText(prize.cashAmount),
+  rankLabel: toPublicListingText(prize.rankLabel),
+  title: toPublicListingText(prize.title),
+  description: toPublicListingText(prize.description),
+  cashAmount: toPublicListingText(prize.cashAmount),
   isCertificate: prize.isCertificate,
 });
 
 const toRepostCabangAnswer = (cabang: OpenRepostCabang) => ({
-  title: toListingText(cabang.title),
+  title: toPublicListingText(cabang.title),
   registrationEndAt: cabang.registrationEndAt,
   registrationEndHasTime: cabang.registrationEndHasTime,
   audience: cabang.audience,
@@ -99,10 +120,10 @@ export const toRepostCompetitionAnswer = (competition: OpenRepostCompetition) =>
   institutionSlug: competition.institutionSlug,
   slug: competition.slug,
   channel: competition.channel,
-  title: toListingText(competition.title),
-  organizerName: toListingText(competition.organizerName),
+  title: toPublicListingText(competition.title),
+  organizerName: toPublicListingText(competition.organizerName),
   location: competition.location,
-  city: toListingText(competition.city),
+  city: toPublicListingText(competition.city),
   registrationStartAt: competition.registrationStartAt,
   registrationEndAt: competition.registrationEndAt,
   eventStartAt: competition.eventStartAt,
@@ -110,7 +131,7 @@ export const toRepostCompetitionAnswer = (competition: OpenRepostCompetition) =>
   phase: competition.phase,
   cancelledAt: competition.cancelledAt,
   price: toPriceAnswer(competition.price),
-  description: toListingText(competition.description),
+  description: toPublicListingText(competition.description),
   descriptionNeedsSignIn: competition.descriptionNeedsSignIn,
   signInUrl: toSignInUrl(competition.url),
   signInNote: REPOST_SIGN_IN_NOTE,
@@ -130,7 +151,7 @@ const toHostedCabangPriceAnswer = (price: OpenHostedCabang["price"]) => ({
 });
 
 const toHostedCabangAnswer = (cabang: OpenHostedCabang) => ({
-  title: toListingText(cabang.title),
+  title: toPublicListingText(cabang.title),
   registrationEndAt: cabang.registrationEndAt,
   registrationEndHasTime: cabang.registrationEndHasTime,
   audience: cabang.audience,
@@ -144,7 +165,7 @@ const toHostedCabangAnswer = (cabang: OpenHostedCabang) => ({
   maxTeamSize: cabang.maxTeamSize,
   prizeFirstAmount: cabang.prizeFirstAmount,
   prizes: cabang.prizes.map(toPrizeAnswer),
-  description: toListingText(cabang.description),
+  description: toPublicListingText(cabang.description),
   minimumParticipantEntries: cabang.minimumParticipantEntries,
   resultAnnouncementAt: cabang.resultAnnouncementAt,
   cancelledAt: cabang.cancelledAt,
@@ -152,20 +173,21 @@ const toHostedCabangAnswer = (cabang: OpenHostedCabang) => ({
 
 const toOrganizerAnswer = (organizer: OpenOrganizer) => ({
   slug: organizer.slug,
-  about: toListingText(organizer.about),
-  websiteUrl: toListingText(organizer.websiteUrl),
-  socialLinks: organizer.socialLinks.map((link) => ({
-    platform: link.platform,
-    url: toListingText(link.url),
-  })),
+  // The page at url does not show this text, and the page of the organizer does.
+  about: toPublicListingText(organizer.about, NUMBER_ON_ORGANIZER_PAGE),
+  websiteUrl: toPublicLinkText(organizer.websiteUrl),
+  socialLinks: organizer.socialLinks.flatMap((link) => {
+    const url = toPublicLinkText(link.url);
+    return url === null ? [] : [{ platform: link.platform, url }];
+  }),
 });
 
 const toRoundAnswer = (round: OpenRound) => ({
-  title: toListingText(round.title),
-  description: toListingText(round.description),
+  title: toPublicListingText(round.title),
+  description: toPublicListingText(round.description),
   startsAt: round.startsAt,
   endsAt: round.endsAt,
-  platformLabel: toListingText(round.platformLabel),
+  platformLabel: toPublicListingText(round.platformLabel),
 });
 
 export const toHostedCompetitionAnswer = (competition: OpenHostedCompetition) => ({
@@ -173,10 +195,10 @@ export const toHostedCompetitionAnswer = (competition: OpenHostedCompetition) =>
   institutionSlug: competition.institutionSlug,
   slug: competition.slug,
   channel: competition.channel,
-  title: toListingText(competition.title),
-  organizerName: toListingText(competition.organizerName),
+  title: toPublicListingText(competition.title),
+  organizerName: toPublicListingText(competition.organizerName),
   location: competition.location,
-  city: toListingText(competition.city),
+  city: toPublicListingText(competition.city),
   registrationStartAt: competition.registrationStartAt,
   registrationEndAt: competition.registrationEndAt,
   eventStartAt: competition.eventStartAt,
@@ -184,12 +206,12 @@ export const toHostedCompetitionAnswer = (competition: OpenHostedCompetition) =>
   phase: competition.phase,
   cancelledAt: competition.cancelledAt,
   price: toPriceAnswer(competition.price),
-  description: toListingText(competition.description),
+  description: toPublicListingText(competition.description),
   descriptionNeedsSignIn: competition.descriptionNeedsSignIn,
   cabang: competition.cabang.map(toHostedCabangAnswer),
   resultAnnouncementAt: competition.resultAnnouncementAt,
-  guidebookUrl: toListingText(competition.guidebookUrl),
-  eligibilityNote: toListingText(competition.eligibilityNote),
+  guidebookUrl: toPublicLinkText(competition.guidebookUrl),
+  eligibilityNote: toPublicListingText(competition.eligibilityNote),
   registrationState: competition.registrationState,
   underReview: competition.underReview,
   registrationPaused: competition.registrationPaused,

@@ -30,7 +30,14 @@ const LINK_WRAPPER_HOSTS = new Set(["l.instagram.com", "l.wl.co"]);
 // A stored link key has no scheme, so it is read with one added.
 const parseAddressOrKey = (link: string): URL | null => {
   const key = repostLinkKey(link) ?? repostLinkKey(`https://${link}`);
-  return key === null ? null : new URL(`https://${key}`);
+  if (key === null) return null;
+
+  // The key of "https://www./" names no site, so it cannot be read as an address again.
+  try {
+    return new URL(`https://${key}`);
+  } catch {
+    return null;
+  }
 };
 
 // A part with a broken escape is read as it stands.
@@ -143,15 +150,32 @@ const leadsToPerson = (url: URL): boolean => {
   );
 };
 
+// A wrapper link of Instagram or WhatsApp is read by the address it carries.
+const readLinkTarget = (link: string): URL | null => {
+  const url = parseAddressOrKey(link);
+  if (url === null) return null;
+
+  const carriedAddress = addressBehindWrapper(url);
+  return carriedAddress ?? url;
+};
+
 /**
  * True for a web address or a stored link key that leads to a person or a profile and not to one
  * lomba. Such a link can hold a phone number or a name, and two lomba can share it. A wrapper link
  * of Instagram or WhatsApp is judged by the address it carries.
  */
 export const isPersonLink = (link: string): boolean => {
-  const url = parseAddressOrKey(link);
-  if (url === null) return false;
+  const target = readLinkTarget(link);
+  return target !== null && leadsToPerson(target);
+};
 
-  const carriedAddress = addressBehindWrapper(url);
-  return leadsToPerson(carriedAddress ?? url);
+/**
+ * True for a web address or a stored link key that opens a WhatsApp chat. A wrapper link is judged
+ * by the address it carries.
+ */
+export const isWhatsAppChatLink = (link: string): boolean => {
+  const target = readLinkTarget(link);
+  if (target === null) return false;
+
+  return isWhatsAppChat(target, hostOf(target), comparablePathParts(target));
 };
