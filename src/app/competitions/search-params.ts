@@ -67,7 +67,7 @@ const firstValue = (value: string | string[] | undefined): string | undefined =>
 // Each word of the search for programs adds a condition to the query.
 export const SEARCH_TEXT_MAX_LENGTH = 100;
 
-const readSearchTextParam = (value: string | string[] | undefined): string | undefined => {
+export const readSearchTextParam = (value: string | string[] | undefined): string | undefined => {
   const text = firstValue(value);
   if (text === undefined || text.length <= SEARCH_TEXT_MAX_LENGTH) return text;
   const cutText = text.slice(0, SEARCH_TEXT_MAX_LENGTH);

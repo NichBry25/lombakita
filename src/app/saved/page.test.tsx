@@ -3,6 +3,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { drizzle } from "drizzle-orm/pg-proxy";
+import type { Database } from "@/server/db/client";
 import { formatWib } from "@/lib/dates/date-format";
 
 const {
@@ -37,6 +39,11 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("@/server/auth/page-guard", () => ({
   requireSelfServicePage: mockRequireSelfServicePage,
+}));
+// This file draws the page in a browser environment. One test reads through the real saved
+// service, whose modules refuse to load beside a window.
+vi.mock("@/server/runtime/assert-server-only", () => ({
+  assertServerOnly: () => {},
 }));
 vi.mock("@/server/saved-competitions/saved-competition-service", () => ({
   listSavedCompetitions: mockListSavedCompetitions,
@@ -419,5 +426,57 @@ describe("a deleted institution among the organizers of the saved list", () => {
     fireEvent.submit(screen.getByRole("search"));
 
     expect(mockRouterPush).toHaveBeenCalledWith("/saved?q=Lembaga+Uji");
+  });
+});
+
+describe("the search text the saved page sends to the database", () => {
+  afterEach(() => vi.clearAllMocks());
+
+  // The page reads through the real service, on a database that records what it is sent.
+  const valuesSentFor = async (q: string): Promise<unknown[]> => {
+    const actual = await vi.importActual<
+      typeof import("@/server/saved-competitions/saved-competition-service")
+    >("@/server/saved-competitions/saved-competition-service");
+    const sent: unknown[] = [];
+    const recordingDb = drizzle(async (_query, params) => {
+      sent.push(...params);
+      return { rows: [] };
+    }) as unknown as Database;
+    mockRequireSelfServicePage.mockResolvedValue({ user: { id: "user_1" } });
+    mockListSavedCompetitions.mockImplementation((userId, opts) =>
+      actual.listSavedCompetitions(userId, opts, recordingDb),
+    );
+    mockListSavedCompetitionNames.mockResolvedValue({ titles: ["Lomba Uji"], organizers: [] });
+    renderToStaticMarkup(await SavedCompetitionsPage({ searchParams: Promise.resolve({ q }) }));
+    return sent;
+  };
+
+  it("carries a NUL of the address as a space", async () => {
+    const sent = await valuesSentFor("kopi\u0000susu");
+
+    expect(sent).toContain("%kopi susu%");
+  });
+
+  it("is cut to 100 characters", async () => {
+    const sent = await valuesSentFor("k".repeat(150));
+
+    expect(sent).toContain(`%${"k".repeat(100)}%`);
+  });
+
+  it("is limited to 100 characters in the search field", async () => {
+    const { SavedControls } =
+      await vi.importActual<typeof import("./saved-controls")>("./saved-controls");
+
+    const html = renderToStaticMarkup(
+      <LanguageProvider language="id">
+        <SavedControls
+          filters={{ q: "", status: "", pageSize: 20, defaultPageSize: 20 }}
+          names={{ titles: [], organizers: [] }}
+          matchCount={0}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(html).toContain('maxLength="100"');
   });
 });

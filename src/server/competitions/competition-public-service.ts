@@ -28,7 +28,7 @@ import {
   type CompetitionImageView,
 } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
-import { containsPattern } from "@/server/db/like-pattern";
+import { containsPattern, controlCharactersAsSpaces } from "@/server/db/like-pattern";
 import { isUnshapedInstitutionFilter } from "@/server/competitions/public-listing-query";
 import {
   competitionCategories,
@@ -1055,14 +1055,11 @@ const listFromMeilisearch = async (
   };
 };
 
-const CONTROL_CHARACTER_PATTERN = /\p{Cc}/gu;
-
-// The database takes no NUL in a text, so no text filter carries a control character to it.
 const withControlCharactersAsSpaces = (filters: PublicListingFilters): PublicListingFilters => ({
   ...filters,
-  q: filters.q?.replace(CONTROL_CHARACTER_PATTERN, " "),
-  location: filters.location?.replace(CONTROL_CHARACTER_PATTERN, " "),
-  institutionSlug: filters.institutionSlug?.replace(CONTROL_CHARACTER_PATTERN, " "),
+  q: filters.q && controlCharactersAsSpaces(filters.q),
+  location: filters.location && controlCharactersAsSpaces(filters.location),
+  institutionSlug: filters.institutionSlug && controlCharactersAsSpaces(filters.institutionSlug),
 });
 
 const emptyListingOf = (filters: PublicListingFilters): PublicListingResult => ({
