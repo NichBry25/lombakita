@@ -10,7 +10,7 @@
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, eq } from "drizzle-orm";
+import { TransactionRollbackError, eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
@@ -340,6 +340,15 @@ const fileUrlForOrganizer = async (tx: Tx, world: World, entrant: Entrant): Prom
   return url;
 };
 
+const storedRowOf = async (tx: Tx, entrant: Entrant) => {
+  const [row] = await tx
+    .select()
+    .from(competitionSubmissions)
+    .where(eq(competitionSubmissions.registrationId, entrant.registrationId));
+  if (!row) throw new Error("no submission on the registration row");
+  return row;
+};
+
 // What each of the three candidate readers answers to a member about their own registration.
 const filesForCandidate = async (tx: Tx, world: World, entrant: Entrant) => {
   const read = await getSubmission(
@@ -506,6 +515,76 @@ describe.skipIf(skipWithoutDatabase)("the current submission of an entry", () =>
       expect(again.registrationId).not.toBe(older.registrationId);
       expect(await fileNameForCandidate(tx, world, again)).toBeNull();
       expect(await fileNameForOrganizer(tx, world, again)).toBeNull();
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a file that is sent for an entry", () => {
+  it("the first file of a second member gets the next version of the team", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+
+      const first = await upload(tx, world, team.first, "satu.pdf");
+      const second = await upload(tx, world, team.second, "dua.pdf");
+      const third = await upload(tx, world, team.first, "tiga.pdf");
+
+      expect([first.version, second.version, third.version]).toEqual([1, 2, 3]);
+    });
+  });
+
+  it("a replacement gets a new date", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      const older = await upload(tx, world, team.first, "lama.pdf");
+      await dateByHand(tx, older.id, { submittedAt: yesterday() });
+
+      const replaced = await upload(tx, world, team.first, "baru.pdf");
+
+      const [stored] = await tx
+        .select({ sentNow: sql<boolean>`${competitionSubmissions.submittedAt} = now()` })
+        .from(competitionSubmissions)
+        .where(eq(competitionSubmissions.id, replaced.id));
+      expect(stored!.sentNow).toBe(true);
+    });
+  });
+
+  it("a text that a teammate sends along unchanged keeps its writer and goes with the writer's account", async () => {
+    // The teammate sends the new file from their own row, then from the writer's row.
+    for (const sendsFromOwnRow of [true, false]) {
+      await inRollback(async (tx) => {
+        const world = await seedWorld(tx);
+        const team = await registerTeamOfThree(tx, world);
+        const writer = team.first;
+        const teammate = team.second;
+        const addressed = sendsFromOwnRow
+          ? teammate
+          : { person: teammate.person, registrationId: writer.registrationId };
+        await upload(tx, world, writer, "satu.pdf", "Tautan karya");
+        await upload(tx, world, addressed, "dua.pdf", "Tautan karya");
+
+        await deleteAccount(asDb(tx), MARKER, writer.person);
+
+        const stored = await storedRowOf(tx, addressed);
+        expect(stored.description).toBeNull();
+        expect(stored.fileName).toBe("dua.pdf");
+        expect(stored.fileKey).not.toBe(DEIDENTIFIED_TEXT);
+      });
+    }
+  });
+
+  it("a changed text belongs to the uploader", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      await upload(tx, world, team.first, "satu.pdf", "Tautan lama");
+      await upload(tx, world, team.second, "dua.pdf", "Tautan baru");
+
+      await deleteAccount(asDb(tx), MARKER, team.first.person);
+
+      const stored = await storedRowOf(tx, team.second);
+      expect(stored.description).toBe("Tautan baru");
     });
   });
 });

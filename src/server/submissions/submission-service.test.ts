@@ -326,8 +326,9 @@ describe("createOrReplaceSubmission", () => {
     expect(result.version).toBe(2);
     // The entry window is the only time rule: the conflict update carries no row-level guard.
     expect(calls.upsert?.setWhere).toBeUndefined();
-    // version increment is expressed as SQL in the conflict-update set clause.
+    // The version and the date of a replacement are expressed as SQL in the conflict-update set.
     expect((calls.upsert?.set as Record<string, unknown>)?.version).toBeDefined();
+    expect((calls.upsert?.set as Record<string, unknown>)?.submittedAt).toBeDefined();
   });
 
   // ── Content validation ────────────────────────────────────────────────────

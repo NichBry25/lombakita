@@ -43,7 +43,11 @@ import {
   registrationCabangJoinOn,
   registrationSubmissionClosesAtSql,
 } from "@/server/submissions/submission-window-sql";
-import { currentSubmissionIdSql } from "@/server/submissions/current-submission-sql";
+import {
+  currentSubmissionIdSql,
+  highestReadVersionOfRegistrationSql,
+  writerOfUploadedTextSql,
+} from "@/server/submissions/current-submission-sql";
 import { registrationCabangTitleSql } from "@/server/candidate-registrations/registration-cabang-facts-sql";
 import {
   familyMatchesFileName,
@@ -525,8 +529,12 @@ const confirmStoredFile = async (fileKey: string, fileName: string): Promise<Con
 
 // Record (create) or replace submission metadata after the file has been uploaded to R2.
 // Replace semantics: an UPSERT on registration_id, open for the whole entry window and refused
-// outside it by isSubmissionWindowOpen. On insert, version starts at 1; on replace, version
-// increments by 1.
+// outside it by isSubmissionWindowOpen.
+//
+// A first upload takes the highest version among the submissions the entry reads, plus one. A
+// replacement takes the higher of that and the stored version of the locked row, plus one, so two
+// uploads at once on one row never get the same number, which would drop a notice. A version is not
+// unique within a team.
 //
 // The stored file is confirmed against its own bytes before anything is written, and the size and
 // content type persisted are the ones read back from R2 — the client's reported values are used
@@ -585,9 +593,11 @@ export const createOrReplaceSubmission = async (
   // reclaimed afterwards.
   const previous = await getOwnSubmissionRow(registrationId, db);
 
-  // The uploader writes the description the upload carries; an upload without one clears both.
+  // An upload without a description clears the text and its writer. A text that equals the current
+  // one keeps its writer, and account deletion removes a text by its writer (DEC-0344).
   const description = metadata.description ?? null;
-  const descriptionById = description === null ? null : userId;
+  const descriptionById =
+    description === null ? null : writerOfUploadedTextSql(registrationId, description, userId);
 
   const [row] = await db
     .insert(competitionSubmissions)
@@ -600,6 +610,7 @@ export const createOrReplaceSubmission = async (
       fileMimeType: confirmed.contentType,
       description,
       descriptionById,
+      version: sql`${highestReadVersionOfRegistrationSql(registrationId)} + 1`,
     })
     .onConflictDoUpdate({
       target: competitionSubmissions.registrationId,
@@ -610,8 +621,10 @@ export const createOrReplaceSubmission = async (
         fileSizeBytes: confirmed.sizeBytes,
         fileMimeType: confirmed.contentType,
         description,
-        descriptionById,
-        version: sql`${competitionSubmissions.version} + 1`,
+        descriptionById: sql`excluded.description_by_id`,
+        // The locked row can be newer than what the values read.
+        version: sql`greatest(${competitionSubmissions.version} + 1, excluded.version)`,
+        submittedAt: sql`now()`,
         updatedAt: sql`now()`,
       },
     })
