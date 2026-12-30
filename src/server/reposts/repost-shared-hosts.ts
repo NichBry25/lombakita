@@ -203,6 +203,10 @@ const SHARED_HOSTS = [
   "bitly.ws",
   "shorturl.asia",
   "gform.id",
+  "ugm.id",
+  "canva.link",
+  "fillout.com",
+  "qualtrics.com",
 ];
 
 /** True for a host that many bodies share, by itself or as the end of a longer host at a dot. */

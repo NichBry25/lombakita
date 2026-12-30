@@ -7,7 +7,11 @@ import type { RepostCabangInput } from "@/server/reposts/repost-category-fields"
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
-import type { LeftOutEntry, LeftOutKind } from "@/server/reposts/repost-reading-left-out";
+import {
+  rupiahOf,
+  type LeftOutEntry,
+  type LeftOutKind,
+} from "@/server/reposts/repost-reading-left-out";
 import {
   positiveIntegerOf,
   statesOnlyZeroFee,
@@ -31,6 +35,19 @@ export const UNPROVEN_COLLECTION_NOTE =
   "Isian AI menilai postingan ini berisi beberapa lomba berbeda. Periksa dulu.";
 export const EVERY_IMAGE_MARKED_NOTE =
   "Isian AI melihat tanda akun info lomba di semua gambar. Periksa gambarnya.";
+export const UNPLACED_MARK_NOTE =
+  "Isian AI melihat tanda akun info lomba di salah satu gambar. Periksa gambarnya.";
+
+export type CabangPrice = { name: string; amounts: readonly number[] };
+
+const cabangPriceText = ({ name, amounts }: CabangPrice): string =>
+  `${name} ${amounts.map(rupiahOf).join(" dan ")}`;
+
+/** What staff are told of the prices a second reading gives that the draft does not hold. */
+export const otherPricesNote = (prices: readonly CabangPrice[]): string => {
+  const list = prices.map(cabangPriceText).join(", ");
+  return `Isian AI membaca ulang postingan ini dan menemukan biaya lain: ${list}. Periksa postingannya.`;
+};
 
 export const removedLinkCabangNote = (name: string): string =>
   `${name} tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan`;

@@ -2,16 +2,18 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/instagram-worker/instagram-promo-accounts");
 
+import { registrableDomainOf } from "@/server/host-trust/email-domain";
 import {
   cleanAccountText,
   comparableFormOf,
+  hostOfLink,
   isPromoLink,
   isPromoName,
-  isPromoWebsite,
   PROMO_INSTAGRAM_ACCOUNTS,
 } from "@/server/instagram-worker/instagram-promo-site";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import { textOf } from "@/server/reposts/repost-reading-proposal";
+import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
 export { isPromoLink, isPromoName, PROMO_INSTAGRAM_ACCOUNTS };
 
@@ -27,10 +29,13 @@ const CLEANED_HOUSE_ACCOUNT = cleanAccountText(HOUSE_INSTAGRAM_ACCOUNT);
 const WATERMARK_LINE_KIND = "watermark";
 // Bounds the work on a line, some of which takes time with the square of its length.
 const LINE_LIMIT = 1000;
-const WHOLE_NUMBER_PATTERN = /\d+/g;
-// No broken name is joined over one of these signs.
-const WORD_RUN_BREAK = /[,;|]+/;
+// A number of the image list, or a range as "1-3".
+const NUMBER_OR_RANGE_PATTERN = /(\d+)(?:-(\d+))?/g;
+// No broken name is joined over one of these signs. A ":" before "//" belongs to a link.
+const WORD_RUN_BREAK = /(?:[,;|]|:(?!\/\/))+/;
 const SPACE_BREAK = /\s+/;
+// A "#" printed on its own is read as the start of the word behind it.
+const LONE_HASH_GAP = /(?<![\p{L}\p{N}])#\s+/gu;
 // A handle can touch the sign before it, as in "IG.@name", while an email address has a letter or a
 // digit before its @.
 const HANDLE_BREAK = /(?<=[^\p{L}\p{N}])(?=@)/u;
@@ -41,9 +46,16 @@ const JOINABLE_END = /[\p{L}\p{N}._]$/u;
 const JOINABLE_START = /^[\p{L}\p{N}._]/u;
 // Bounds the work on the words of a line, whose edge signs take time with the square of their number.
 const PRINTED_WORDS_LIMIT = 300;
-// The image numbers of a head: the first number and each further one that a comma, a sign or a word
-// of a list ties to it. A number behind a space alone is a printed word.
-const HEAD_OF_NUMBERS_PATTERN = /^\D*\d+(?:\s*(?:(?:[,&-]|and|dan|images?|gambar)\s*)+\d+)*/;
+// The list of image numbers at the start of a line, which no ":" and no "@" stands before. A further
+// number joins it behind a comma, "&" or a word of a list, and only when such a link, a ":", an "@"
+// or the end of the line follows it, so that a number that opens the printed words stays one of them.
+const LIST_LINK = String.raw`(?:[,&]|(?:and|dan|images?|gambar)(?!\p{L}))`;
+const LIST_NUMBER = String.raw`\d+(?:-\d+)?`;
+const FURTHER_NUMBER = String.raw`(?:\s*${LIST_LINK})+\s*${LIST_NUMBER}(?=\s*(?:${LIST_LINK}|[:@]|$))`;
+const IMAGE_LIST_PATTERN = new RegExp(
+  String.raw`^[^\d:@]*${LIST_NUMBER}(?:${FURTHER_NUMBER})*`,
+  "u",
+);
 const LONGEST_PROMO_NAME_LENGTH = Math.max(
   ...PROMO_INSTAGRAM_ACCOUNTS.map((account) => cleanAccountText(account).length),
 );
@@ -56,25 +68,20 @@ const watermarkLinesOf = (answer: unknown): string[] => {
   return loweredLines.filter((line) => line.startsWith(WATERMARK_LINE_KIND));
 };
 
-// A line reads "image N: printed words". The first colon ends the image numbers, unless there is
-// none or an @ stands before it, where the numbers end at the last one of their list.
-const partsOfLine = (line: string): { head: string; printedText: string } => {
-  const colon = line.indexOf(":");
-  const isEndedByColon = colon !== -1 && !line.slice(0, colon).includes("@");
-  if (isEndedByColon) return { head: line.slice(0, colon), printedText: line.slice(colon + 1) };
-  const head = HEAD_OF_NUMBERS_PATTERN.exec(line)?.[0] ?? line;
-  return { head, printedText: line.slice(head.length) };
+// A line reads "image N: printed words". Everything behind the image list is printed words, the whole
+// line when it has no list.
+const partsOfLine = (line: string): { imageList: string; printedText: string } => {
+  const imageList = IMAGE_LIST_PATTERN.exec(line)?.[0] ?? "";
+  return { imageList, printedText: line.slice(imageList.length) };
 };
 
-// Every whole number of the head is an image number, and a digit of the printed words is none.
-const imageNumbersOf = (line: string): number[] => {
-  const { head } = partsOfLine(line);
-  return Array.from(head.match(WHOLE_NUMBER_PATTERN) ?? [], Number);
+// A "/" splits only a word that starts with an @, so that a printed link stays one word. A hashtag is
+// not cut, so that "#@name" stays one.
+const wordsOfChunk = (chunk: string): string[] => {
+  if (HASHTAG_START.test(chunk)) return [chunk];
+  const words = chunk.split(HANDLE_BREAK);
+  return words.flatMap((word) => (word.startsWith("@") ? word.split("/") : [word]));
 };
-
-// A "/" splits only a word that starts with an @, so that a printed link stays one word.
-const wordsOfChunk = (chunk: string): string[] =>
-  chunk.split(HANDLE_BREAK).flatMap((word) => (word.startsWith("@") ? word.split("/") : [word]));
 
 const isJoinedOverSpace = (left: string, right: string): boolean =>
   JOINABLE_END.test(left) && JOINABLE_START.test(right);
@@ -100,12 +107,23 @@ const nameInWord = (word: string): string =>
 
 const printedWordRunsOf = (line: string): string[][] => {
   const { printedText } = partsOfLine(line);
-  const segments = printedText.slice(0, PRINTED_WORDS_LIMIT).split(WORD_RUN_BREAK);
+  const readText = printedText.slice(0, PRINTED_WORDS_LIMIT).replace(LONE_HASH_GAP, "#");
+  const segments = readText.split(WORD_RUN_BREAK);
   return segments.flatMap(wordRunsOf).map((run) => run.map(nameInWord));
 };
 
+// A site marks a picture when a promo account registered its domain or the shared host rule names
+// one. A label further left is its domain owner's to choose, as in "infolomba.unair.ac.id".
+const isPromoMarkSite = (website: string): boolean => {
+  const host = hostOfLink(website);
+  if (host === null) return false;
+  const [registeredLabel = ""] = (registrableDomainOf(host) ?? "").split(".");
+  if (isPromoName(registeredLabel)) return true;
+  return isSharedHost(host) && isPromoLink(website);
+};
+
 // A word with an @ is a handle or an email address, so it is no site.
-const isPromoSiteWord = (word: string): boolean => !word.includes("@") && isPromoWebsite(word);
+const isPromoSiteWord = (word: string): boolean => !word.includes("@") && isPromoMarkSite(word);
 
 // A handle printed with a space in it, as "@lomba_ mahasiswa". A name has no more words than
 // letters, which bounds the words that are joined.
@@ -128,15 +146,34 @@ const runNamesPromoAccount = (words: string[]): boolean =>
 const provesPromoMark = (line: string): boolean =>
   printedWordRunsOf(line).some(runNamesPromoAccount);
 
-const sentImagePositionsOf = (line: string, sentImageCount: number): number[] =>
-  imageNumbersOf(line)
-    .filter((imageNumber) => imageNumber >= 1 && imageNumber <= sentImageCount)
-    .map((imageNumber) => imageNumber - 1);
+// The zero based positions of the sent images from one number of a range to the other. A single
+// number is a range of one.
+const positionsInRange = (
+  [, from = "", to = from]: RegExpMatchArray,
+  sentImageCount: number,
+): number[] => {
+  const ends = [Number(from), Number(to)];
+  const lowest = Math.max(Math.min(...ends), 1);
+  const highest = Math.min(Math.max(...ends), sentImageCount);
+  const length = Math.max(highest - lowest + 1, 0);
+  return Array.from({ length }, (_, step) => lowest + step - 1);
+};
+
+// Only the image list numbers images, so a digit of the printed words is no image number.
+const sentImagePositionsOf = (line: string, sentImageCount: number): number[] => {
+  const { imageList } = partsOfLine(line);
+  const ranges = Array.from(imageList.matchAll(NUMBER_OR_RANGE_PATTERN));
+  return ranges.flatMap((range) => positionsInRange(range, sentImageCount));
+};
 
 const positionsOfProvenLines = (answer: unknown, sentImageCount: number): number[][] =>
   watermarkLinesOf(answer)
     .filter(provesPromoMark)
     .map((line) => sentImagePositionsOf(line, sentImageCount));
+
+/** True when a watermark line of the answer has proof, whatever image it numbers. */
+export const provesAnyMark = (answer: unknown): boolean =>
+  watermarkLinesOf(answer).some(provesPromoMark);
 
 /**
  * The zero based positions of every sent image that a watermark line with proof numbers, also

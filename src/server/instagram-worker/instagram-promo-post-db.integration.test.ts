@@ -5103,6 +5103,181 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     });
   });
 
+  const pricedAt = (...amounts: number[]) => ({
+    fee_state: "stated",
+    fee_waves: amounts.map((amount_idr) => ({ amount_idr, until: DATE_NOT_PRINTED })),
+  });
+  const otherPriceNoteOf = (list: string): string =>
+    `Isian AI membaca ulang postingan ini dan menemukan biaya lain: ${list}. Periksa postingannya.`;
+  const otherPriceNotesOf = (notes: string[]): string[] =>
+    notes.filter((note) => note.includes("menemukan biaya lain"));
+
+  // The draft of a post whose two readings give these answers.
+  const draftFromTwoAnswers = async (
+    tx: Database,
+    suffix: string,
+    first: AnswerParts,
+    second: AnswerParts,
+  ) => {
+    state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+    state.create
+      .mockResolvedValueOnce(replyWithAnswer(answerOf(suffix, first)))
+      .mockResolvedValueOnce(replyWithAnswer(answerOf(suffix, second)));
+    const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+    const rows = await cabangRowsInOrder(tx, draftId);
+    const amounts = await Promise.all(rows.map((row) => feeAmountsOf(tx, row.id)));
+    const { notes } = notesOf(await competitionOf(tx, draftId));
+    return { rows, amounts, notes };
+  };
+
+  it.each<[string, Record<string, unknown>, string, number[]]>([
+    ["free", {}, "free", []],
+    ["not stated", { fee_state: "not_stated" }, "not_stated", []],
+    ["another amount", pricedAt(40_000), "stated", [40_000]],
+  ])(
+    "tells staff of a price only the second reading holds when the first says %s",
+    async (_case, firstPrice, feeState, firstAmounts) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        const first = [...oneMissing(suffix), namedCabang(suffix, "Poster", firstPrice)];
+        const second = [
+          namedCabang(suffix, "A", pricedAt(25_000)),
+          namedCabang(suffix, "Poster", PRINTED_AMOUNT),
+        ];
+
+        const draft = await draftFromTwoAnswers(tx, suffix, { cabang: first }, { cabang: second });
+
+        expect(draft.rows[1]?.feeState).toBe(feeState);
+        expect(draft.amounts).toEqual([[25_000], firstAmounts]);
+        expect(otherPriceNotesOf(draft.notes)).toEqual([otherPriceNoteOf("Poster Rp 50.000")]);
+      });
+    },
+  );
+
+  it("tells the prices of every cabang the draft does not hold in one note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const second = [
+        namedCabang(suffix, "A", pricedAt(25_000)),
+        namedCabang(suffix, "Poster", PRINTED_AMOUNT),
+        namedCabang(suffix, "Puisi", pricedAt(20_000, 30_000)),
+      ];
+
+      const draft = await draftFromTwoAnswers(
+        tx,
+        suffix,
+        { cabang: oneMissing(suffix) },
+        { cabang: second },
+      );
+
+      expect(draft.amounts).toEqual([[25_000]]);
+      expect(otherPriceNotesOf(draft.notes)).toEqual([
+        otherPriceNoteOf("Poster Rp 50.000, Puisi Rp 20.000 dan Rp 30.000"),
+      ]);
+    });
+  });
+
+  it("gives no price to the single cabang of another name and tells staff", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const first = [namedCabang(suffix, "Lomba Esai", MISSING_AMOUNT)];
+      const second = [namedCabang(suffix, "Lomba Poster", PRINTED_AMOUNT)];
+
+      const draft = await draftFromTwoAnswers(tx, suffix, { cabang: first }, { cabang: second });
+
+      expect(draft.amounts).toEqual([[]]);
+      expect(draft.notes.join("\n")).toContain(UNREAD_FEE_NOTE_TEXT);
+      expect(otherPriceNotesOf(draft.notes)).toEqual([otherPriceNoteOf("Lomba Poster Rp 50.000")]);
+    });
+  });
+
+  it.each<[string, string, string]>([
+    ["holds the first name", "Poster", "Lomba Poster Nasional"],
+    ["is held by the first name", "Lomba Poster Nasional", "Poster"],
+    ["is empty", "Poster", ""],
+    ["fills an empty first name", "", "Poster"],
+  ])(
+    "gives the single cabang its price when the second name %s",
+    async (_case, firstName, secondName) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        const first = [namedCabang(suffix, firstName, MISSING_AMOUNT)];
+        const second = [namedCabang(suffix, secondName, PRINTED_AMOUNT)];
+
+        const draft = await draftFromTwoAnswers(tx, suffix, { cabang: first }, { cabang: second });
+
+        expect(draft.amounts).toEqual([[50_000]]);
+        expect(otherPriceNotesOf(draft.notes)).toEqual([]);
+      });
+    },
+  );
+
+  it.each<[string, string]>([
+    ["names the cabang", "differ | fee | A | poster: Rp50.000; caption: Rp60.000"],
+    ["names no cabang", "differ | fee |  | poster: Rp50.000; caption: Rp60.000"],
+  ])(
+    "leaves the price empty and tells staff when a fee line of the first answer %s",
+    async (_case, line) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        const first = { cabang: oneMissing(suffix), readingChecks: [line] };
+        const second = { cabang: [namedCabang(suffix, "A", pricedAt(25_000))] };
+
+        const draft = await draftFromTwoAnswers(tx, suffix, first, second);
+
+        expect(draft.amounts).toEqual([[]]);
+        expect(otherPriceNotesOf(draft.notes)).toEqual([otherPriceNoteOf("A Rp 25.000")]);
+        expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.second_reading_prices", {
+          postId: expect.any(String),
+          filled: 0,
+          notFilled: 1,
+        });
+      });
+    },
+  );
+
+  it("tells no other price when the draft holds every amount of the second reading", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const poster = namedCabang(suffix, "Poster", pricedAt(40_000));
+      const first = [...oneMissing(suffix), poster];
+      const second = [namedCabang(suffix, "A", pricedAt(25_000)), poster];
+
+      const draft = await draftFromTwoAnswers(tx, suffix, { cabang: first }, { cabang: second });
+
+      expect(draft.amounts).toEqual([[25_000], [40_000]]);
+      expect(otherPriceNotesOf(draft.notes)).toEqual([]);
+    });
+  });
+
+  it("tells no price of a cabang that has closed", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const closed = namedCabang(suffix, "B", { ...pricedAt(40_000), ...PAST_CLOSE });
+      const first = [...oneMissing(suffix), closed];
+      const second = [
+        namedCabang(suffix, "A", pricedAt(25_000)),
+        namedCabang(suffix, "B", PRINTED_AMOUNT),
+      ];
+
+      const draft = await draftFromTwoAnswers(tx, suffix, { cabang: first }, { cabang: second });
+
+      expect(draft.rows.map((row) => row.title)).toEqual(["A"]);
+      expect(otherPriceNotesOf(draft.notes)).toEqual([]);
+    });
+  });
+
+  it("leaves the note of a second answer whose not_lomba reason cannot be read", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const second = { cabang: oneMissing(suffix), readingChecks: ["not_lomba | | | entah"] };
+
+      const draft = await draftFromTwoAnswers(tx, suffix, { cabang: oneMissing(suffix) }, second);
+
+      expect(draft.notes.filter((note) => note === IGNORED_NOT_LOMBA_NOTE_TEXT)).toHaveLength(1);
+    });
+  });
+
   const databaseError = () =>
     new DrizzleQueryError("insert", [], Object.assign(new Error("down"), { code: "57014" }));
 
@@ -5204,6 +5379,36 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
 
       expect(storedSlides).toEqual(slides.map((slide) => slide.bytes));
       expect(notes).toContain(EVERY_IMAGE_MARKED_NOTE_TEXT);
+    });
+  });
+
+  const UNPLACED_MARK_NOTE_TEXT =
+    "Isian AI melihat tanda akun info lomba di salah satu gambar. Periksa gambarnya.";
+
+  it.each(["semua gambar: @infolomba", "image 9: @infolomba"])(
+    "keeps the pictures and tells staff of a second mark it cannot place: %s",
+    async (mark) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        const marks = { first: [], second: [`watermark | | | ${mark}`] };
+
+        const { slides, storedSlides, notes } = await draftFromTwoSlideReadings(tx, suffix, marks);
+
+        expect(storedSlides).toEqual(slides.map((slide) => slide.bytes));
+        expect(notes.filter((note) => note === UNPLACED_MARK_NOTE_TEXT)).toHaveLength(1);
+      });
+    },
+  );
+
+  it("leaves only the note on every image when a second reading also marks an image it cannot place", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const second = [MARK_ON_IMAGE_1, MARK_ON_IMAGE_2, "watermark | | | image 9: @infolomba"];
+
+      const { notes } = await draftFromTwoSlideReadings(tx, suffix, { first: [], second });
+
+      expect(notes).toContain(EVERY_IMAGE_MARKED_NOTE_TEXT);
+      expect(notes).not.toContain(UNPLACED_MARK_NOTE_TEXT);
     });
   });
 

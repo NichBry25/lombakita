@@ -240,6 +240,14 @@ export const isPriceReadInFull = (cabang: JsonObject): boolean => {
   return waves.length > 0 && waves.every((wave) => positiveIntegerOf(wave.amount_idr) !== null);
 };
 
+/** The different whole amounts above 0 among the prices of a cabang of the answer. */
+export const priceAmountsOf = (cabang: JsonObject): number[] => {
+  const amounts = objectsOf(cabang.fee_waves).flatMap(
+    (wave) => positiveIntegerOf(wave.amount_idr) ?? [],
+  );
+  return [...new Set(amounts)];
+};
+
 const isAfterOwnClose = (wibDate: string, category: RepostCabangInput): boolean => {
   if (category.registrationEnd === null) return false;
   return wibDate > category.registrationEnd.date;

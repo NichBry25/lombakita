@@ -71,6 +71,13 @@ describe("isSharedHost", () => {
     },
   );
 
+  it.each(["ugm.id", "canva.link", "fillout.com", "qualtrics.com"])(
+    "is true for a link, design or form host: %s",
+    (host) => {
+      expect(isSharedHost(host)).toBe(true);
+    },
+  );
+
   it("is false for a host that only looks like a listed one", () => {
     expect(isSharedHost("mybit.ly.example.com")).toBe(false);
     expect(isSharedHost("habit.ly")).toBe(false);

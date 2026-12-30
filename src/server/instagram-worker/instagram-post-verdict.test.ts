@@ -236,6 +236,21 @@ describe("draftWithSecondReading", () => {
     expect(draft.markedPositions).toEqual(new Set());
   });
 
+  it.each<[string, string[], string[]]>([
+    [
+      "a proven mark",
+      [MARK],
+      ["Isian AI melihat tanda akun info lomba di salah satu gambar. Periksa gambarnya."],
+    ],
+    ["no mark", [], []],
+  ])("tells staff of what a reading of other images saw: %s", async (_case, lines, notes) => {
+    const second = readOf(answerWith(PRICED, lines), [IMAGE, { ...IMAGE }]);
+
+    const { draft } = await supplemented(second);
+
+    expect(draft.ignoredVerdictNotes).toEqual(notes);
+  });
+
   it("leaves the draft as it was when taking from the second answer throws", async () => {
     const warn = vi.spyOn(logger, "warn").mockImplementation(() => undefined);
     const unreadableAnswer = {

@@ -167,6 +167,63 @@ describe("markedImagePositionsOf", () => {
     expect(markedImagePositionsOf(answer, 4)).toEqual(new Set(positions));
   });
 
+  it.each<[string, number[]]>([
+    ["image 1 2 Januari 10:00 @infolomba", [0]],
+    ["image 1, 2 Januari @infolomba", [0]],
+    ["image 1 of 2: @infolomba", [0]],
+    ["image 1 - 2 Januari @infolomba", [0]],
+    ["images 1-3: @infolomba", [0, 1, 2]],
+    ["image 1 infolomba.id | WA: 08", [0]],
+    ["image 1 www.infolomba.id, info: 0812", [0]],
+    ["image 1, 2: @infolomba", [0, 1]],
+    ["image 1 and image 2: @infolomba", [0, 1]],
+    ["image 1, 3-4: @infolomba", [0, 2, 3]],
+  ])("ends the image list before the printed words of the line %s", (line, positions) => {
+    const answer = answerWithChecks(`watermark | | | ${line}`);
+
+    expect(markedImagePositionsOf(answer, 4)).toEqual(new Set(positions));
+  });
+
+  it("takes a range no further than the images that were sent", () => {
+    const answer = answerWithChecks(markOn("images 2-999999999999"));
+
+    expect(markedImagePositionsOf(answer, 3)).toEqual(new Set([1, 2]));
+  });
+
+  it.each(["semua gambar: @infolomba", "poster: 2 Januari @infolomba", "@infolomba, 2"])(
+    "finds no image number in the line %s",
+    (line) => {
+      const answer = answerWithChecks(`watermark | | | ${line}`);
+
+      expect(markedImagePositionsOf(answer, 4)).toBe("mark_without_image");
+    },
+  );
+
+  it.each([
+    "IG:lomba_mahasiswa",
+    "Instagram:infolomba",
+    "@infolomba:www.infolomba.id",
+    "daftar.infolomba.id",
+    "infolomba.blogspot.com",
+  ])("counts a mark behind a colon or on an account's site: %s", (words) => {
+    const answer = answerWithChecks(markOn("image 1", words));
+
+    expect(markedImagePositionsOf(answer, 2)).toEqual(new Set([0]));
+  });
+
+  it.each([
+    "@lomba:mahasiswa",
+    "# infolomba",
+    "#@infolomba",
+    "# @infolomba",
+    "infolomba.unair.ac.id",
+  ])("counts no mark for a split name, a topic or another's site: %s", (words) => {
+    const answer = answerWithChecks(markOn("image 1", words));
+
+    expect(markedImagePositionsOf(answer, 2)).toEqual(new Set());
+    expect(unprovenWatermarkLineCountOf(answer)).toBe(1);
+  });
+
   const timedLinesOf = (length: number): [string, string][] => [
     ["a run of dots", `watermark | | | image 1: ${".".repeat(length)}a`],
     ["a run of dots without a colon", `watermark | | | image 1 ${".".repeat(length)}a`],
@@ -176,6 +233,10 @@ describe("markedImagePositionsOf", () => {
     ["a run of commas after a number", `watermark | | | image 1${" ,".repeat(length / 2)}a`],
     ["a run of at signs", `watermark | | | image 1: ${"@".repeat(length)}a`],
     ["a run of hash signs", `watermark | | | image 1: ${"#".repeat(length)}a`],
+    ["a run of lone hash signs", `watermark | | | image 1: ${"# ".repeat(length / 2)}a`],
+    ["a run of colons", `watermark | | | image 1: ${":".repeat(length)}a`],
+    ["a run of links between numbers", `watermark | | | image 1 ${"dan ".repeat(length / 4)}a`],
+    ["a run of ranges", `watermark | | | images ${"1-2, ".repeat(length / 5)}a`],
     [
       "a run of alternating combining marks",
       `watermark | | | image 1: a${"\u0300\u0316".repeat(length / 2)}`,
