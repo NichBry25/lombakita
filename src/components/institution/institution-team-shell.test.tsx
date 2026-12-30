@@ -61,6 +61,7 @@ const jsonResponse = (status: number, body: unknown) =>
 let cancelAnswer: () => Response;
 let inviteAnswer: () => Response;
 let roleAnswer: () => Response;
+let removeAnswer: () => Response;
 
 const answerByUrlAndMethod = async (input: RequestInfo | URL, init?: RequestInit) => {
   const request = `${init?.method ?? "GET"} ${String(input)}`;
@@ -71,6 +72,7 @@ const answerByUrlAndMethod = async (input: RequestInfo | URL, init?: RequestInit
   if (request === `PATCH ${INVITATION_CANCEL_URL}`) return cancelAnswer();
   if (request === `PATCH ${STAFF_ROLE_URL}`) return roleAnswer();
   if (request === `POST ${INVITATIONS_URL}`) return inviteAnswer();
+  if (request === `DELETE ${MEMBERS_URL}/mem_staff`) return removeAnswer();
   throw new Error(`unexpected request: ${request}`);
 };
 
@@ -113,6 +115,7 @@ beforeEach(() => {
   cancelAnswer = () => jsonResponse(200, {});
   inviteAnswer = () => jsonResponse(201, { invitation: { id: "inv_2" } });
   roleAnswer = () => jsonResponse(200, {});
+  removeAnswer = () => new Response(null, { status: 204 });
   vi.stubGlobal("fetch", fetchMock);
 });
 
@@ -525,5 +528,73 @@ describe("the paging of the team page", () => {
     expect(screen.queryByRole("navigation", { name: "Halaman anggota" })).toBeNull();
     expect(screen.queryByRole("navigation", { name: "Halaman undangan" })).toBeNull();
     expect(screen.queryByText(/ dari /)).toBeNull();
+  });
+});
+
+const sendInvitationToRudi = async () => {
+  fireEvent.change(screen.getByPlaceholderText("Username atau Email"), {
+    target: { value: "rudi@contoh.example" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Undang" }));
+};
+
+const makeStaffAMember = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Ubah peran Dina Kusuma" }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Jadikan anggota" }));
+};
+
+const removeStaffMember = async () => {
+  fireEvent.click(await screen.findByRole("button", { name: "Hapus anggota Dina Kusuma" }));
+  const dialog = await screen.findByRole("alertdialog");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Hapus anggota" }));
+};
+
+const cancelPendingInvitation = async () => {
+  const dialog = await pressInviteTrash();
+  fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan undangan" }));
+};
+
+describe("the account a write of the team page is sent for", () => {
+  it("sends every write with the account the page was drawn for", async () => {
+    await renderTeamPageAsOwner();
+
+    await sendInvitationToRudi();
+    await screen.findByText("Undangan berhasil dikirim.");
+    await makeStaffAMember();
+    await screen.findByText("Peran berhasil diperbarui.");
+    await removeStaffMember();
+    await screen.findByText("Anggota berhasil dihapus.");
+    await cancelPendingInvitation();
+    await screen.findByText("Undangan dibatalkan.");
+
+    const accounts = writeRequests().map(([, init]) =>
+      new Headers(init?.headers).get("X-Expected-User-Id"),
+    );
+    expect(accounts).toEqual(["user_owner", "user_owner", "user_owner", "user_owner"]);
+  });
+});
+
+describe.each([
+  { write: "the invitation", send: sendInvitationToRudi, isShownInPopUp: false },
+  { write: "the role change", send: makeStaffAMember, isShownInPopUp: false },
+  { write: "the removal", send: removeStaffMember, isShownInPopUp: true },
+  { write: "the cancel", send: cancelPendingInvitation, isShownInPopUp: true },
+])("$write refused for another account", ({ send, isShownInPopUp }) => {
+  it("says that the account changed", async () => {
+    const refusal = () =>
+      jsonResponse(409, { error: { code: "session_user_mismatch", message: "x" } });
+    inviteAnswer = refusal;
+    roleAnswer = refusal;
+    removeAnswer = refusal;
+    cancelAnswer = refusal;
+    await renderTeamPageAsOwner();
+
+    await send();
+
+    const sentence = await screen.findByText(
+      "Sesi telah berubah ke akun lain. Muat ulang halaman dan coba lagi.",
+    );
+    const isInPopUp = sentence.closest('[role="alertdialog"]') !== null;
+    expect(isInPopUp).toBe(isShownInPopUp);
   });
 });

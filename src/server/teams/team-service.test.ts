@@ -75,7 +75,7 @@ vi.mock("@/server/notifications/organizer-activity-batch", () => ({
 
 import {
   acceptTeamInvitationForUser,
-  cancelTeamInvitationByToken,
+  cancelTeamInvitation,
   createTeam,
   declineTeamInvitationForUser,
   disbandTeam,
@@ -764,35 +764,34 @@ describe("disbandTeam invariants", () => {
   });
 });
 
-// G6 — cancelTeamInvitationByToken (token-keyed cancel, Step 6.5b)
-describe("cancelTeamInvitationByToken", () => {
-  it("cancels a pending invitation looked up by tokenHash", async () => {
+describe("cancelTeamInvitation", () => {
+  it("cancels a pending invitation looked up by its id", async () => {
     const { db } = makeDb([[baseTeam()], [baseInvitation()]], {
       updateReturning: [{ id: "inv_1" }],
     });
     await expect(
-      cancelTeamInvitationByToken("cand_captain", "team_1", TOKEN_HASH, db as never),
+      cancelTeamInvitation("cand_captain", "team_1", "inv_1", db as never),
     ).resolves.toBeUndefined();
   });
 
-  it("rejects with team_invite_not_found when tokenHash has no match", async () => {
+  it("rejects with team_invite_not_found when the id has no match", async () => {
     const { db } = makeDb([[baseTeam()], []]);
     await expect(
-      cancelTeamInvitationByToken("cand_captain", "team_1", "no-match-hash", db as never),
+      cancelTeamInvitation("cand_captain", "team_1", "no-match-id", db as never),
     ).rejects.toMatchObject({ code: "team_invite_not_found" });
   });
 
   it("rejects with team_invite_not_actionable when invitation is already accepted", async () => {
     const { db } = makeDb([[baseTeam()], [baseInvitation({ status: "accepted" })]]);
     await expect(
-      cancelTeamInvitationByToken("cand_captain", "team_1", TOKEN_HASH, db as never),
+      cancelTeamInvitation("cand_captain", "team_1", "inv_1", db as never),
     ).rejects.toMatchObject({ code: "team_invite_not_actionable" });
   });
 
   it("rejects with team_not_forming when team is cancelled", async () => {
     const { db } = makeDb([[baseTeam({ status: "cancelled" })]]);
     await expect(
-      cancelTeamInvitationByToken("cand_captain", "team_1", TOKEN_HASH, db as never),
+      cancelTeamInvitation("cand_captain", "team_1", "inv_1", db as never),
     ).rejects.toMatchObject({ code: "team_not_forming" });
   });
 });

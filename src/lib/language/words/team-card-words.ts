@@ -153,7 +153,7 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
       `Tim melebihi maksimum ${maximum} orang, dihitung dari anggota dan undangan yang masih berlaku`,
     aboveMaximumJoined: (maximum) => `Tim melebihi maksimum ${maximum} anggota aktif`,
     disbandDialogTitle: "Bubarkan tim ini?",
-    disbandDialogBody: "Bubarkan tim? Tindakan ini tidak dapat dibatalkan.",
+    disbandDialogBody: "Tindakan ini tidak dapat dibatalkan.",
     leaveDialogTitle: "Tinggalkan tim ini?",
     leaveDialogBody: "Tinggalkan tim?",
     keepTeam: "Batal",
@@ -265,7 +265,7 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     aboveMaximumJoined: (maximum) =>
       `The team is over the maximum of ${englishActiveMembers(maximum)}`,
     disbandDialogTitle: "Disband this team?",
-    disbandDialogBody: "Disband the team? This cannot be undone.",
+    disbandDialogBody: "This cannot be undone.",
     leaveDialogTitle: "Leave this team?",
     leaveDialogBody: "Leave the team?",
     keepTeam: "Go back",

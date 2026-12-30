@@ -20,16 +20,22 @@ export const UNCLOSED_WORKER_DRAFT_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
 export const DELETED_WORKER_DRAFT_KEEP_MS = 7 * 24 * 60 * 60 * 1000;
 export const SEEN_POST_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 
+export type WorkerDraftExpiryOutcome = {
+  draftsDeleted: number;
+  filesNotDeleted: number;
+};
+
 /**
  * Deletes the Instagram worker's drafts that staff never published, once their last close has
  * passed or, with no close, 30 days after they were made, as a staff delete does, their guidebook
- * files, texts on how to register and person links included, and returns how many it deleted. It
- * never touches a listing without the worker's mark or one that is not a draft.
+ * files, texts on how to register and person links included, and returns how many drafts it deleted
+ * and how many of their guidebook files it could not delete from storage. It never touches a listing
+ * without the worker's mark or one that is not a draft.
  */
 export const expireUnreviewedInstagramWorkerDrafts = async (
   db: Database,
   now: Date,
-): Promise<number> => {
+): Promise<WorkerDraftExpiryOutcome> => {
   const unclosedCutoff = new Date(now.getTime() - UNCLOSED_WORKER_DRAFT_MAX_AGE_MS);
   const outcome = await db.transaction(async (tx) => {
     const deleted = await tx
@@ -56,8 +62,8 @@ export const expireUnreviewedInstagramWorkerDrafts = async (
     await removeRegistrationContacts(tx, ids);
     return { draftsDeleted: ids.length, removedFiles };
   });
-  await deleteGuidebookObjectsAfterCommit(outcome.removedFiles);
-  return outcome.draftsDeleted;
+  const filesNotDeleted = await deleteGuidebookObjectsAfterCommit(outcome.removedFiles);
+  return { draftsDeleted: outcome.draftsDeleted, filesNotDeleted };
 };
 
 // One condition for the list, the check before the posters and the row delete, so none of them can reach a row the others would not.

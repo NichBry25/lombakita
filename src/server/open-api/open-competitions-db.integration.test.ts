@@ -95,7 +95,10 @@ import { POST as manualAttachImageRoute } from "@/app/api/v1/reposts/[competitio
 import { POST as reportRoute } from "@/app/api/v1/competitions/[competitionId]/reports/route";
 import { POST as freezeRoute } from "@/app/api/platform-ops/competitions/[competitionId]/freeze/route";
 import { POST as suspendRoute } from "@/app/api/platform-ops/institutions/[institutionId]/suspend/route";
-import { cancelCompetitionForInsufficientParticipation } from "@/server/competitions/competition-participation-service";
+import {
+  cancelCabangForInsufficientParticipation,
+  cancelCompetitionForInsufficientParticipation,
+} from "@/server/competitions/competition-participation-service";
 import {
   type Body,
   type Host,
@@ -103,8 +106,10 @@ import {
   actAs,
   attachPoster,
   bindRouteState,
+  categoryRowsOf,
   closeFixtureDatabase,
   competitionRowOf,
+  dateAfter,
   createHostedDraft,
   createStaffRepostDraft,
   expectAbsent,
@@ -740,6 +745,33 @@ describeDb("the open single read of a hosted competition", () => {
       const mixedPrice = { state: "stated", lowestAmount: 0, samePriceInEveryCabang: false };
       expect(item.price).toMatchObject(mixedPrice);
       expect(answer.body.price).toMatchObject(mixedPrice);
+    });
+  });
+
+  it("the price of a competition with a cancelled cabang is the one of the open cabang", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId } = await publishedHosted(tx, [
+        hostedCabang("Gratis", {
+          registrationEnd: { date: dateAfter(10), time: null },
+          minimumParticipantEntries: 3,
+        }),
+        paidCabang("Berbayar", { feeWaves: [{ amount: 100_000, endsOn: null }] }),
+      ]);
+      const [freeCabang] = await categoryRowsOf(tx, competitionId);
+      await cancelCabangForInsufficientParticipation(
+        host.ownerId,
+        competitionId,
+        freeCabang!.id,
+        tx,
+        wibInstantOf(11, "10:00"),
+      );
+
+      const item = await searchItemOf(tx, competitionId);
+      const answer = await openReadOf(tx, competitionId);
+
+      const openPrice = { state: "stated", lowestAmount: 100000, samePriceInEveryCabang: true };
+      expect(item.price).toMatchObject(openPrice);
+      expect(answer.body.price).toMatchObject(openPrice);
     });
   });
 

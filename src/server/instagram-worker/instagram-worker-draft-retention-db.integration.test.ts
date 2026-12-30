@@ -279,13 +279,13 @@ describe.skipIf(skipWithoutDatabase)("the expiry of the Instagram worker's draft
         tx,
       );
 
-      const deletedCount = await expireUnreviewedInstagramWorkerDrafts(tx, NOW);
+      const outcome = await expireUnreviewedInstagramWorkerDrafts(tx, NOW);
 
       const [expired] = await tx
         .select({ total: count() })
         .from(schema.competitions)
         .where(eq(schema.competitions.deletedAt, NOW));
-      expect(deletedCount).toBe(expired?.total);
+      expect(outcome).toEqual({ draftsDeleted: expired?.total, filesNotDeleted: 0 });
       expect((await competitionOf(tx, closed.id))?.deletedAt).toEqual(NOW);
       const fileRows = await tx
         .select()
@@ -293,6 +293,27 @@ describe.skipIf(skipWithoutDatabase)("the expiry of the Instagram worker's draft
         .where(eq(schema.repostGuidebookFiles.competitionId, closed.id));
       expect(fileRows).toEqual([]);
       expect(state.storedObjects.has(fileKey)).toBe(false);
+    });
+  });
+
+  it("counts a guidebook file whose delete fails and still deletes the expired worker draft", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const closed = await makeWorkerDraft(tx, "2026-12-20");
+      const fileKey = await storeGuidebookObject(closed.id);
+      await attachGuidebookFile(
+        { kind: "staff", userId: staffId },
+        closed.id,
+        { fileKey, fileName: "panduan.pdf" },
+        tx,
+      );
+      state.deleteObject.mockRejectedValueOnce(new Error("r2_down"));
+
+      const outcome = await expireUnreviewedInstagramWorkerDrafts(tx, NOW);
+
+      expect(outcome.filesNotDeleted).toBe(1);
+      expect((await competitionOf(tx, closed.id))?.deletedAt).toEqual(NOW);
+      expect(state.storedObjects.has(fileKey)).toBe(true);
     });
   });
 

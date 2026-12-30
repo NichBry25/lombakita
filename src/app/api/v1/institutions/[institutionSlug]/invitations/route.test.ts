@@ -181,6 +181,39 @@ describe("POST /api/v1/institutions/[institutionSlug]/invitations", () => {
     expect(response.status).toBe(401);
   });
 
+  const inviteFor = (expectedUserId: string) =>
+    POST(
+      new Request("http://localhost", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-expected-user-id": expectedUserId },
+        body: JSON.stringify({
+          invitedIdentifier: "staff@example.com",
+          invitedRole: "institution_staff",
+        }),
+      }),
+      { params: Promise.resolve({ institutionSlug: "universitas-nusantara" }) },
+    );
+
+  it("refuses a request sent for another account", async () => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+
+    const response = await inviteFor("admin_2");
+    expect(createInstitutionInvitation).not.toHaveBeenCalled();
+    expect(checkFixedWindowLimit).not.toHaveBeenCalled();
+    const body = await response.json();
+    expect(response.status).toBe(409);
+    expect(body.error.code).toBe("session_user_mismatch");
+  });
+
+  it("accepts a request sent for the signed-in account", async () => {
+    requireAuthenticatedSession.mockResolvedValue(adminSession);
+    createInstitutionInvitation.mockResolvedValue(invitationFixture);
+
+    await inviteFor("admin_1");
+
+    expect(createInstitutionInvitation).toHaveBeenCalledOnce();
+  });
+
   it("creates invitation with institution_owner role", async () => {
     requireAuthenticatedSession.mockResolvedValue(adminSession);
     createInstitutionInvitation.mockResolvedValue(invitationFixture);

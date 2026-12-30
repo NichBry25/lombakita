@@ -20,6 +20,7 @@ const POSTERS_ROOT = R2_PREFIX_REPOST_POSTERS.slice(0, R2_PREFIX_REPOST_POSTERS.
 export type PosterImagePurgeOutcome = {
   imageRowsRemoved: number;
   filesDeleted: number;
+  filesNotDeleted: number;
   filesUnknown: number;
 };
 
@@ -80,6 +81,7 @@ const deleteUnreferencedPosterFiles = async (
   const cutoff = now.getTime() - UNREFERENCED_POSTER_MIN_AGE_MS;
   const objects = await listObjects(POSTERS_ROOT);
   let filesDeleted = 0;
+  let filesNotDeleted = 0;
   let filesUnknown = 0;
 
   for (const { key, lastModified } of objects) {
@@ -94,19 +96,20 @@ const deleteUnreferencedPosterFiles = async (
       await deleteObject(key);
       filesDeleted += 1;
     } catch (error) {
+      filesNotDeleted += 1;
       logger.error("repost.poster.purge-delete-failed", {
         fileKey: key,
         error: error instanceof Error ? error.message : String(error),
       });
     }
   }
-  return { filesDeleted, filesUnknown };
+  return { filesDeleted, filesNotDeleted, filesUnknown };
 };
 
 /**
  * Removes the image rows of deleted repost drafts, then deletes every poster file older than a day
  * that no image row names, of any repost or hosted competition. A failed delete is logged with the
- * key and skipped, and the next run tries it again.
+ * key, counted and skipped, and the next run tries it again.
  */
 export const purgeUnusedPosterImages = async (
   db: Database,
