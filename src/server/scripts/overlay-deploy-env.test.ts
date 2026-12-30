@@ -717,6 +717,25 @@ describe("pulled-file line forms", () => {
     );
   });
 
+  it.each(["FOO: bar", "REDIS_URL : plain"])(
+    "leaves the line `%s`, which names no overlay key, as it was when a key follows it",
+    (line) => {
+      const original = `A=1\n${line}\nB=2\n`;
+
+      expect(overlayEnvFileText(original, { REDIS_URL: "r" }).text).toBe(
+        `${original}REDIS_URL='r'\n`,
+      );
+    },
+  );
+
+  it("refuses an overlay key's `NAME: value` line that comes after another such line", () => {
+    const original = "A=1\nFOO: bar\nREDIS_URL: plain\nB=2\n";
+
+    expect(() => overlayEnvFileText(original, { REDIS_URL: "r" })).toThrow(
+      "an overlay key uses the NAME: value form before another key",
+    );
+  });
+
   it("replaces a `NAME: value` line in place when no key follows it, leaving no duplicate", () => {
     const { text, report } = overlayEnvFileText("A=1\nREDIS_URL: plain\n", { REDIS_URL: "r" });
 
