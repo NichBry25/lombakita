@@ -2558,6 +2558,48 @@ describe.skipIf(skipWithoutDatabase)("a void leaves time to send again (real dat
     });
   });
 
+  const voidAuditMetadataOf = async (tx: Tx, fixture: Fixture): Promise<unknown[]> => {
+    const rows = await tx
+      .select({ metadata: platformOpsAuditLogs.metadata })
+      .from(platformOpsAuditLogs)
+      .where(eq(platformOpsAuditLogs.actorUserId, fixture.financeOpsUserId));
+    return rows.map((row) => row.metadata);
+  };
+
+  it("the audit row of a void that moved the deadline holds the deadline before and after", async () => {
+    await inRollback(async (tx) => {
+      const { fixture, paymentId, proofId } = await seedSentProof(tx);
+      const voidedAt = fromDue(-30 * MINUTE_MS);
+
+      const voided = await voidAt(tx, fixture, proofId, voidedAt);
+
+      // The route answers with this value, so the moved deadline stays out of it.
+      expect(voided).not.toHaveProperty("movedDeadline");
+      expect(await voidAuditMetadataOf(tx, fixture)).toEqual([
+        {
+          proofId,
+          paymentId,
+          competitionId: fixture.competitionId,
+          attempt: 0,
+          previousDueAt: DUE.toISOString(),
+          dueAt: new Date(voidedAt.getTime() + DAY_MS).toISOString(),
+        },
+      ]);
+    });
+  });
+
+  it("the audit row of a void that left the deadline holds neither time", async () => {
+    await inRollback(async (tx) => {
+      const { fixture, paymentId, proofId } = await seedSentProof(tx);
+
+      await voidAt(tx, fixture, proofId, fromDue(-3 * DAY_MS));
+
+      expect(await voidAuditMetadataOf(tx, fixture)).toEqual([
+        { proofId, paymentId, competitionId: fixture.competitionId, attempt: 0 },
+      ]);
+    });
+  });
+
   it("a void on a payment that has expired leaves the deadline as it was", async () => {
     await inRollback(async (tx) => {
       const { fixture, paymentId, proofId } = await seedSentProof(tx);

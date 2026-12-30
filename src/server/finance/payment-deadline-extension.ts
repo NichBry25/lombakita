@@ -62,14 +62,27 @@ export const extendRunningManualPaymentDeadlines = async (
   return [...moved].map((row) => row.id);
 };
 
+export type MovedPaymentDeadline = { previousDueAt: Date; dueAt: Date };
+
+const readDueAtUnderRowLock = async (tx: TransactionClient, paymentId: string): Promise<Date> => {
+  const [payment] = await tx
+    .select({ dueAt: financePayments.dueAt })
+    .from(financePayments)
+    .where(eq(financePayments.id, paymentId))
+    .for("no key update");
+  // A payment with a proof is on the manual lane, where the table requires a deadline.
+  return payment!.dueAt!;
+};
+
 // The other exception: a payer whose proof finance voided has at least 24 hours to send a new one.
 // A later deadline stays, and nothing moves on a settled payment or a canceled registration. The
 // caller holds the lock of the payment's registration row, so neither changes before the write.
+// Returns both deadlines when it moved the deadline, and null when it did not.
 export const extendManualPaymentDeadlineAfterVoid = async (
   tx: TransactionClient,
   paymentId: string,
   voidedAt: Date,
-): Promise<void> => {
+): Promise<MovedPaymentDeadline | null> => {
   const [registration] = await tx
     .select({ status: competitionRegistrations.status })
     .from(financePayments)
@@ -79,16 +92,21 @@ export const extendManualPaymentDeadlineAfterVoid = async (
     )
     .where(eq(financePayments.id, paymentId))
     .limit(1);
-  if (!registration || registration.status === "cancelled") return;
+  if (!registration || registration.status === "cancelled") return null;
 
   const events = await tx
     .select()
     .from(financePaymentEvents)
     .where(eq(financePaymentEvents.paymentId, paymentId));
-  if (SETTLED_STATUSES.includes(foldPaymentEvents(events).status)) return;
+  if (SETTLED_STATUSES.includes(foldPaymentEvents(events).status)) return null;
 
+  const previousDueAt = await readDueAtUnderRowLock(tx, paymentId);
   const earliestDueAt = new Date(voidedAt.getTime() + MINIMUM_TIME_AFTER_VOID_MS);
   await tx.execute(
     sql`update finance_payments set due_at = greatest(due_at, ${earliestDueAt.toISOString()}::timestamptz) where ${eq(financePayments.id, paymentId)}`,
   );
+  const dueAt = await readDueAtUnderRowLock(tx, paymentId);
+
+  if (dueAt.getTime() === previousDueAt.getTime()) return null;
+  return { previousDueAt, dueAt };
 };

@@ -299,7 +299,13 @@ export const voidPaymentProofAsOps = async (
       );
     }
 
-    const proof = await voidManualPaymentProof(actor.userId, proofId, auditReason, tx, now);
+    const { movedDeadline, ...proof } = await voidManualPaymentProof(
+      actor.userId,
+      proofId,
+      auditReason,
+      tx,
+      now,
+    );
 
     const [competition] = await tx
       .select({ institutionId: competitions.institutionId })
@@ -320,6 +326,12 @@ export const voidPaymentProofAsOps = async (
         paymentId: proof.paymentId,
         competitionId: proof.competitionId,
         attempt: proof.resubmissionCount,
+        ...(movedDeadline
+          ? {
+              previousDueAt: movedDeadline.previousDueAt.toISOString(),
+              dueAt: movedDeadline.dueAt.toISOString(),
+            }
+          : {}),
       },
     });
 

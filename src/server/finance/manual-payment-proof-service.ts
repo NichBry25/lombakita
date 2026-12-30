@@ -21,7 +21,10 @@ import { teamProofAlreadySentMessage } from "@/lib/finance/team-payment-copy";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { loadCabangWavePriceAt } from "@/server/competitions/cabang-wave-price";
 import { loadPaymentOwedAmount } from "@/server/finance/payment-owed-amount";
-import { extendManualPaymentDeadlineAfterVoid } from "@/server/finance/payment-deadline-extension";
+import {
+  extendManualPaymentDeadlineAfterVoid,
+  type MovedPaymentDeadline,
+} from "@/server/finance/payment-deadline-extension";
 import { appendPaymentEvent } from "@/server/finance/payment-service";
 import { foldPaymentEvents } from "@/lib/finance/payment-state";
 import { recordFeeAccrual, recordFeeAccrualReversal } from "@/server/finance/fee-accrual-service";
@@ -1469,7 +1472,7 @@ export const voidManualPaymentProof = async (
   reason: string,
   db: Database = getDb(),
   now: Date = new Date(),
-): Promise<FinanceManualPaymentProofRecord> => {
+): Promise<FinanceManualPaymentProofRecord & { movedDeadline: MovedPaymentDeadline | null }> => {
   if (reason.trim().length === 0) {
     throw new ManualProofError(
       "manual_proof_reason_required",
@@ -1533,9 +1536,9 @@ export const voidManualPaymentProof = async (
     }
 
     await recordProofAttempt(tx as unknown as Database, proof, "voided", trimmedReason);
-    await extendManualPaymentDeadlineAfterVoid(tx, proof.paymentId, now);
+    const movedDeadline = await extendManualPaymentDeadlineAfterVoid(tx, proof.paymentId, now);
 
-    return proof;
+    return { ...proof, movedDeadline };
   });
 };
 
