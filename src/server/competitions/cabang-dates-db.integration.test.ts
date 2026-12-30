@@ -1517,6 +1517,7 @@ describe.skipIf(skipWithoutDatabase)("a submission carries a description", () =>
 
       const view = await getSubmissionForInstitution(
         host.institutionId,
+        host.ownerId,
         competitionId,
         entrant.registrationId,
         tx,

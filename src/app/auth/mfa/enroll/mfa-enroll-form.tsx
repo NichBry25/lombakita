@@ -93,6 +93,18 @@ export function MfaEnrollForm({
     return () => clearTimeout(handle);
   }, [lockoutSeconds]);
 
+  // The recovery codes are shown once, so the browser asks before a reload or a closed tab drops
+  // codes that are not yet marked as saved.
+  const codesAreUnsaved = stage === "recovery-codes" && !savedAcknowledged;
+  useEffect(() => {
+    if (!codesAreUnsaved) return;
+    const handler = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [codesAreUnsaved]);
+
   const copySecret = async () => {
     try {
       await navigator.clipboard.writeText(secretBase32);

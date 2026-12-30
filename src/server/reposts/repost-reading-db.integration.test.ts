@@ -946,7 +946,7 @@ describeDb("the staff reading route (real database)", () => {
 });
 
 describeDb("the family check of the poster routes (real database)", () => {
-  it("refuses a platform_ops account on the v1 reading route for a staff repost, deletes the key it was given and never calls the model", async () => {
+  it("refuses a platform_ops account on the v1 reading route for a staff repost, leaves the key it was given and never calls the model", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
       const competitionId = await createStaffDraft();
@@ -958,11 +958,26 @@ describeDb("the family check of the poster routes (real database)", () => {
       expect(refused.status).toBe(404);
       expect(refused.body.error.code).toBe("repost_not_found");
       expect(state.create).not.toHaveBeenCalled();
-      expect(state.deleteAttempts).toEqual([documentKey]);
+      expect(state.deleteAttempts).toEqual([]);
       const readEntries = (await operatorAuditRowsOf(tx, competitionId)).filter(
         (row) => row.eventType === REPOST_AUDIT_EVENTS.readByReader,
       );
       expect(readEntries).toHaveLength(0);
+    });
+  });
+
+  it("a repost of another channel reads as not found before the edit right is asked", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "ops_baca", "platform_ops"), "platform_ops");
+      const competitionId = await createStaffDraft();
+      const documentKey = `${readingDocumentKeyPrefix(competitionId)}${randomUUID()}.pdf`;
+      stageAs(await seedUser(tx, "kandidat"));
+
+      const refused = await readManual(competitionId, { caption: CAPTION, documentKey });
+
+      expect(refused.status).toBe(404);
+      expect(refused.body.error.code).toBe("repost_not_found");
+      expect(state.deleteAttempts).toEqual([]);
     });
   });
 

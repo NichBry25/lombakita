@@ -973,10 +973,31 @@ describe.skipIf(skipWithoutDatabase)("guidebook files of a repost, real database
         .set({ updatedAt: new Date(Date.now() - 2 * DAY_MS) })
         .where(eq(schema.competitions.id, competitionId));
 
-      const deleted = await purgeAbandonedUnnamedRepostDrafts(tx, new Date());
+      const outcome = await purgeAbandonedUnnamedRepostDrafts(tx, new Date());
 
-      expect(deleted).toBe(1);
+      expect(outcome).toEqual({ draftsDeleted: 1, filesNotDeleted: 0 });
       await expectNoFileLeft(tx, competitionId, [file.fileKey]);
+    });
+  });
+
+  it("an abandoned unnamed draft whose file delete fails is still deleted and the file is counted", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const competitionId = await createDraft(staffLane, {});
+      const file = await uploadGuidebook(staffLane, competitionId);
+      // Planted directly: no route sets when a row last changed.
+      await tx
+        .update(schema.competitions)
+        .set({ updatedAt: new Date(Date.now() - 2 * DAY_MS) })
+        .where(eq(schema.competitions.id, competitionId));
+      routeState.deleteObject.mockRejectedValueOnce(new Error("r2_down"));
+
+      const outcome = await purgeAbandonedUnnamedRepostDrafts(tx, new Date());
+
+      expect(outcome).toEqual({ draftsDeleted: 1, filesNotDeleted: 1 });
+      expect((await rowOf(tx, competitionId)).deletedAt).not.toBeNull();
+      expect(await fileRowsOf(tx, competitionId)).toEqual([]);
+      expect(routeState.objects.has(file.fileKey)).toBe(true);
     });
   });
 

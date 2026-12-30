@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import {
   InstitutionInvitationError,
@@ -8,11 +11,12 @@ import {
 import { cancelInvitation } from "@/server/institution-invitations/invitation-service";
 
 export async function PATCH(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ institutionSlug: string; id: string }> },
 ): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, id } = await context.params;
     await cancelInvitation(session.user.id, institutionSlug, id);
 

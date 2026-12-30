@@ -3,7 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/participants/participant-removal-service");
 
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import { foldPaymentEvents } from "@/lib/finance/payment-state";
@@ -33,6 +33,8 @@ import {
 import { enqueueQuietly } from "@/server/async/enqueue-quietly";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { isCompetitionHost } from "@/server/competitions/competition-access";
+import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
+import { ownsCompetition } from "@/server/participants/export-service";
 import { loadEntryCabang, type EntryCabang } from "@/server/competitions/hosted-cabang-store";
 import {
   hasSubmittedPaymentProof,
@@ -666,6 +668,22 @@ const buildCaptainChange = async (
   };
 };
 
+// The account rows a removal or its undo names. A deletion holds its account row FOR UPDATE before it
+// writes the registrations, so taking these first makes one side wait while it holds no row the
+// other needs. Never FOR UPDATE here: every join holds the participation lock and then waits for
+// the account row.
+const lockAccountRowsAgainstDeletion = async (
+  tx: TransactionClient,
+  userIds: string[],
+): Promise<void> => {
+  await tx
+    .select({ id: users.id })
+    .from(users)
+    .where(inArray(users.id, userIds))
+    .orderBy(asc(users.id))
+    .for("key share");
+};
+
 const writeRemovalAudit = async (
   tx: TransactionClient,
   input: { actorUserId: string; institutionId: string; competitionId: string },
@@ -687,12 +705,18 @@ const removeInsideTransaction = async (
 ): Promise<RemovalOutcome> => {
   const target = await loadRemovalTarget(tx, input);
 
-  // Lock order of cancelRegistration: the competition's participation lock, then the payment's
-  // anchor row. A self-cancel, a payment verdict, the expiry sweep or the close check that took
-  // them first has committed before the reads below.
+  // Lock order: the competition's participation lock, the account rows, the team row, then the
+  // payment's anchor row. A self-cancel, a payment verdict, the expiry sweep or the close check
+  // that took the participation lock or the anchor row first has committed before the reads below.
   await acquireCompetitionParticipationLock(tx, input.competitionId);
-  // Between the two: a captain offer or a captain-only write that took the team row first has
-  // committed before the plan below reads who the captain is.
+  const members = target.teamId === null ? [] : await loadActiveMemberships(tx, target.teamId);
+  await lockAccountRowsAgainstDeletion(tx, [
+    input.actorUserId,
+    target.studentId,
+    ...members.map((member) => member.userId),
+  ]);
+  // A captain offer or a captain-only write that took the team row first has committed before the
+  // plan below reads who the captain is.
   if (target.teamId !== null) await lockTeamRow(tx, target.teamId);
   const anchorRegistrationId = await lockPaymentGroupAnchorRow(target.id, tx);
 
@@ -1190,7 +1214,8 @@ const undoInsideTransaction = async (
 ): Promise<UndoOutcome> => {
   const removalGroupId = await findNewestOpenRemovalGroupId(tx, input);
 
-  // Same lock order as the removal: the participation lock, then the payment's anchor row.
+  // Same lock order as the removal: the participation lock, the account rows, then the payment's
+  // anchor row.
   await acquireCompetitionParticipationLock(tx, input.competitionId);
   // DEC-0287 shape: a host who holds a place in the competition restores no one to it.
   if (await holdsPlaceInCompetition(tx, input.actorUserId, input.competitionId)) {
@@ -1198,6 +1223,8 @@ const undoInsideTransaction = async (
   }
 
   const rows = await loadOpenGroupRows(tx, removalGroupId);
+  const restoredUserIds = rows.flatMap((row) => (row.removedUserId ? [row.removedUserId] : []));
+  await lockAccountRowsAgainstDeletion(tx, [input.actorUserId, ...restoredUserIds]);
   await lockPaymentAnchorOfRestoredRows(
     tx,
     rows.flatMap((row) => (row.registrationId ? [row.registrationId] : [])),
@@ -1328,12 +1355,28 @@ const describeRemovableRegistration = async (
 /**
  * What the host's participant page offers for one registration: the removal action while a removal
  * is allowed, the reason and the undo while a removal stands, nothing otherwise. The page only
- * offers what the service would accept, and the service still decides.
+ * offers what the service would accept, and the service still decides. Refuses an actor who holds
+ * an entry in the competition.
  */
 export const getParticipantRemovalPanelData = async (
-  input: { institutionId: string; competitionId: string; registrationId: string; now: Date },
+  input: {
+    institutionId: string;
+    actorUserId: string;
+    competitionId: string;
+    registrationId: string;
+    now: Date;
+  },
   db: Database = getDb(),
 ): Promise<ParticipantRemovalPanelData> => {
+  const ownCompetition = await ownsCompetition(input.institutionId, input.competitionId, db);
+  if (!ownCompetition) return { kind: "hidden" };
+  await assertHostHoldsNoEntry(
+    db,
+    input.actorUserId,
+    input.competitionId,
+    (code) => new ParticipantRemovalError(code),
+  );
+
   return db.transaction(async (tx) => {
     const registration = await loadPanelRegistration(tx, input);
     if (!registration) return { kind: "hidden" } as const;

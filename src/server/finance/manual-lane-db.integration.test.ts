@@ -1646,7 +1646,7 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
    * THE SIZE COMES FROM THE OBJECT. The request used to declare it, which bounded what the row
    * claimed and nothing about what had actually been written to the bucket.
    */
-  it("refuses an object larger than the limit and removes it", async () => {
+  it("refuses an object larger than the limit and deletes nothing", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedFixture(tx);
       const paymentId = await seedManualPayment(tx, fixture);
@@ -1660,10 +1660,7 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
         code: "manual_proof_file_too_large",
       });
 
-      // A file refused for its size can never be sent, so it does not wait for the daily clean-up.
-      expect(mockDeleteObject).toHaveBeenCalledWith(
-        `payment-proofs/${fixture.competitionId}/${paymentId}/${FIRST_PROOF_FILE_ID}`,
-      );
+      expect(mockDeleteObject).not.toHaveBeenCalled();
     });
   });
 
@@ -1680,6 +1677,7 @@ describe.skipIf(skipWithoutDatabase)("what the row records about the uploaded fi
       await expect(submit(tx, fixture, paymentId, "bukti.jpg")).rejects.toMatchObject({
         code: "manual_proof_file_size_invalid",
       });
+      expect(mockDeleteObject).not.toHaveBeenCalled();
     });
   });
 

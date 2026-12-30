@@ -446,15 +446,15 @@ const cancelInviteViaRoute = async (
   tx: Tx,
   captainId: string,
   teamId: string,
-  tokenHash: string,
+  invitationId: string,
 ): Promise<RouteAnswer> => {
   stageActor(tx, captainId);
   const response = await cancelInviteRoute(
-    new Request(`https://lombakita.test/api/v1/teams/${teamId}/invitations/${tokenHash}`, {
+    new Request(`https://lombakita.test/api/v1/teams/${teamId}/invitations/${invitationId}`, {
       method: "DELETE",
       headers: { "X-Expected-User-Id": captainId },
     }),
-    { params: Promise.resolve({ teamId, token: tokenHash }) },
+    { params: Promise.resolve({ teamId, token: invitationId }) },
   );
   return readAnswer(response);
 };
@@ -810,7 +810,7 @@ describe.skipIf(skipWithoutDatabase)("inviting and cancelling on a registered fr
       const ekoInvite = await openInviteToUser(tx, teamId, rina.id, eko, registrationEndAt);
 
       const declined = await declineViaRoute(tx, sari.id, sariInvite.id);
-      const cancelled = await cancelInviteViaRoute(tx, rina.id, teamId, ekoInvite.tokenHash);
+      const cancelled = await cancelInviteViaRoute(tx, rina.id, teamId, ekoInvite.id);
 
       expect(declined.status).toBe(200);
       expect(cancelled.status).toBe(200);
@@ -894,7 +894,7 @@ describe.skipIf(skipWithoutDatabase)("inviting and cancelling on a registered fr
     await inRollback(async (tx) => {
       const { teamId, rina, sariInvite } = await seedPaidTeamWithOpenInvite(tx);
 
-      const answer = await cancelInviteViaRoute(tx, rina.id, teamId, sariInvite.tokenHash);
+      const answer = await cancelInviteViaRoute(tx, rina.id, teamId, sariInvite.id);
 
       expect(answer.status).toBe(200);
       expect((await invitationOf(tx, sariInvite.id)).status).toBe("cancelled");
@@ -920,7 +920,7 @@ describe.skipIf(skipWithoutDatabase)("inviting and cancelling on a registered fr
       const { competitionId, teamId, rina, sariInvite } = await seedPaidTeamWithOpenInvite(tx);
       await passTheClose(tx, competitionId);
 
-      const answer = await cancelInviteViaRoute(tx, rina.id, teamId, sariInvite.tokenHash);
+      const answer = await cancelInviteViaRoute(tx, rina.id, teamId, sariInvite.id);
 
       expect(answer.status).toBe(422);
       expect(errorCodeOf(answer)).toBe("team_competition_registration_closed");

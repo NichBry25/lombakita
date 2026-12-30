@@ -148,16 +148,19 @@ export const removeUnnamedGuidebookFiles = async (
 
 // A failed delete never undoes the change that already committed. The daily purge of guidebook files
 // deletes what is left.
+/** Deletes the objects and returns how many it could not delete. */
 export const deleteGuidebookObjectsAfterCommit = async (
   objects: readonly StoredGuidebookObject[],
-): Promise<void> => {
+): Promise<number> => {
   // Returns before the storage client is touched, so a caller with nothing to delete needs none.
-  if (objects.length === 0) return;
-  if (!isR2Available()) return;
+  if (objects.length === 0) return 0;
+  if (!isR2Available()) return objects.length;
+  let objectsNotDeleted = 0;
   for (const { competitionId, r2Key } of objects) {
     try {
       await deleteObject(r2Key);
     } catch (error) {
+      objectsNotDeleted += 1;
       logger.error("repost.guidebook.object-delete-failed", {
         competitionId,
         r2Key,
@@ -165,4 +168,5 @@ export const deleteGuidebookObjectsAfterCommit = async (
       });
     }
   }
+  return objectsNotDeleted;
 };

@@ -45,6 +45,14 @@ describe("the finance payments list", () => {
     expect(markup).toContain('Acme Studio<span class="ui-table-sub data-text">acme</span>');
   });
 
+  it("writes the amount with its currency code", async () => {
+    mockLoadDisputePayments.mockResolvedValue([paymentOf({})]);
+
+    const markup = await renderPage();
+
+    expect(markup).toContain("IDR\u00a0150.000");
+  });
+
   it("draws a rejected and a waiting proof in different tones", async () => {
     mockLoadDisputePayments.mockResolvedValue([
       paymentOf({ paymentId: "pay-1", proofStatus: "pending_review" }),

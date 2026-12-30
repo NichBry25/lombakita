@@ -32,6 +32,7 @@ import {
   skipWithoutDatabase,
 } from "@/server/testing/database-url";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
+import { membershipIdOf } from "@/server/testing/team-seed";
 import {
   accounts,
   candidateProfiles,
@@ -142,6 +143,26 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   },
 }));
 
+const institutionLock = vi.hoisted(() => ({
+  /** Awaited after each institution lock the service takes, so a test can act while a run waits. */
+  afterTaking: null as ((tx: unknown) => Promise<void>) | null,
+}));
+
+vi.mock("@/server/institution-members/owner-membership-lock", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("@/server/institution-members/owner-membership-lock")>();
+
+  return {
+    ...actual,
+    lockInstitutionOwnership: async (
+      ...args: Parameters<typeof actual.lockInstitutionOwnership>
+    ) => {
+      await actual.lockInstitutionOwnership(...args);
+      await institutionLock.afterTaking?.(args[0]);
+    },
+  };
+});
+
 const enqueueSpies = vi.hoisted(() => ({
   enqueueRegistrationConfirmed: vi.fn(),
   enqueuePaymentProofSubmitted: vi.fn(),
@@ -162,6 +183,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
 }));
 
 import {
+  DEIDENTIFY_RETRY_MESSAGE,
   deidentificationObjectPrefixes,
   deidentifyAccount,
   DeidentificationError,
@@ -278,6 +300,9 @@ const rejection = async (promise: Promise<unknown>): Promise<unknown> => {
 
   throw new Error("expected the action to refuse, but it resolved");
 };
+
+const COMMIT_RETRY_SENTENCE =
+  "Berkas sudah dihapus tetapi data akun belum diubah. Jalankan lagi untuk menyelesaikan.";
 
 const expectCode = async (promise: Promise<unknown>, code: string, status: number) => {
   const error = await rejection(promise);
@@ -1362,6 +1387,7 @@ beforeEach(() => {
   r2.modifiedAt = {};
   r2.failFrom = null;
   r2.beforeReadingObjectHead = null;
+  institutionLock.afterTaking = null;
 
   for (const spy of Object.values(enqueueSpies)) {
     spy.mockReset();
@@ -3461,7 +3487,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           const offer = await offerCaptainRole(
             t.f.target,
             t.team,
-            { userId: t.teammate },
+            { membershipId: await membershipIdOf(asDatabase(tx), t.team, t.teammate) },
             asDatabase(tx),
           );
           if (!offer.ok) throw new Error("the captain offer was refused");
@@ -3941,6 +3967,60 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
     });
   });
 
+  describe("a membership that appears while the writing transaction waits", () => {
+    // The institution lock is taken once by the rehearsal and once by the committing run, so the
+    // count says which of the two the membership appears in.
+    const refusalWhenMembershipAppears = async (tx: Tx, writingRun: 1 | 2) => {
+      const operator = await plantPerson(tx, "ops", "operator");
+      const target = await plantPerson(tx, "target", "host");
+      const host = await plantPerson(tx, "host", "host");
+      const workspace = await createWorkspace(tx, host, `Tim Acara ${uniqueSuffix()}`, "company");
+      let locksTaken = 0;
+
+      institutionLock.afterTaking = async (lockedTx) => {
+        locksTaken += 1;
+        if (locksTaken !== writingRun) return;
+
+        await (lockedTx as Tx).insert(institutionMemberships).values({
+          id: randomUUID(),
+          institutionId: workspace.id,
+          userId: target.id,
+          membershipRole: "institution_staff",
+          status: "active",
+        });
+      };
+
+      const refusal = await expectCode(
+        deleteAccountOf(tx, operator, target),
+        "deidentify_retry",
+        503,
+      );
+
+      expect((await readUser(tx, target.id))!.status).toBe("active");
+
+      return refusal;
+    };
+
+    it("says in the committing run that the files are deleted", async () => {
+      await inRollback(async (tx) => {
+        const refusal = await refusalWhenMembershipAppears(tx, 2);
+
+        expect(refusal.message).toBe(COMMIT_RETRY_SENTENCE);
+        expect(refusal.details).toEqual({ filesDeleted: true });
+      });
+    });
+
+    it("says nothing about deleted files in the rehearsal", async () => {
+      await inRollback(async (tx) => {
+        const refusal = await refusalWhenMembershipAppears(tx, 1);
+
+        expect(refusal.message).toBe(DEIDENTIFY_RETRY_MESSAGE);
+        expect(refusal.details).toBeUndefined();
+        expect(r2.deleted).toEqual([]);
+      });
+    });
+  });
+
   describe("ordering", () => {
     it("answers 502 with the count so far and changes no row when a list fails", async () => {
       await inRollback(async (tx) => {
@@ -4127,7 +4207,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
         // The other owner steps down and is removed after the files stage and before the commit,
         // through the member service, so the commit finds a workspace owned alone that no stage
         // listed.
-        await expectCode(
+        const refusal = await expectCode(
           run(
             tx,
             operator.id,
@@ -4158,6 +4238,8 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount", () => {
           503,
         );
 
+        expect(refusal.message).toBe(COMMIT_RETRY_SENTENCE);
+        expect(refusal.details).toEqual({ filesDeleted: true });
         expect((await readUser(tx, target.id))!.status).toBe("active");
         const row = await readWorkspaceRow(tx, workspace.id);
         expect(row.displayName).toBe(before.displayName);

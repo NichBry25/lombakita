@@ -96,6 +96,7 @@ import {
   type RepostCategoryView,
 } from "@/server/reposts/repost-public-read";
 import {
+  cabangCountsForPriceSql,
   cabangPhaseDatesSql,
   cabangRegistrationStartSql,
   cardPrizeAmountsSql,
@@ -637,13 +638,15 @@ export const buildFeeCondition = (filters: PublicListingFilters): SQL | undefine
 };
 
 // A cabang's price is the one it charges today (repostTodayPriceSql). A cabang with no price today
-// is in no fee range, free or paid, and so is one whose fee is not stated.
+// is in no fee range, free or paid, and so is one whose fee is not stated or whose price does not
+// count (cabangCountsForPriceSql).
 const CABANG_TODAY_PRICE_SQL = repostTodayPriceSql({
   id: competitionCategories.id,
   feeState: competitionCategories.feeState,
 });
 
-const buildCabangFreeCondition = (): SQL => anyCabangMeets(sql`${CABANG_TODAY_PRICE_SQL} = 0`);
+const buildCabangFreeCondition = (): SQL =>
+  anyCabangMeets(and(cabangCountsForPriceSql, sql`${CABANG_TODAY_PRICE_SQL} = 0`)!);
 
 const buildCabangPaidRangeCondition = (fee: FeeRange): SQL => {
   const startsAtLowerEnd =
@@ -652,6 +655,7 @@ const buildCabangPaidRangeCondition = (fee: FeeRange): SQL => {
     fee.max < FEE_HIGHEST ? sql`${CABANG_TODAY_PRICE_SQL} <= ${fee.max}` : undefined;
   return anyCabangMeets(
     and(
+      cabangCountsForPriceSql,
       eq(competitionCategories.feeState, "stated"),
       sql`${CABANG_TODAY_PRICE_SQL} > 0`,
       startsAtLowerEnd,

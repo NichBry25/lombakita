@@ -350,6 +350,7 @@ const fileNameForOrganizer = async (
 ): Promise<string | null> => {
   const view = await getSubmissionForInstitution(
     world.institutionId,
+    world.organiserId,
     world.competitionId,
     entrant.registrationId,
     asDb(tx),
