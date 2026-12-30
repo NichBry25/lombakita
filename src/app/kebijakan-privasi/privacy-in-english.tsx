@@ -239,6 +239,11 @@ export function PrivacyInEnglish() {
             replaced with a note that the account has been deleted.
           </p>
           <p>
+            <strong>Count of contact lists.</strong> We count how often a list of committee contacts
+            is asked for through Claude for your account, because the limit is 50 a day. The count
+            does not name the competitions and lasts 24 hours.
+          </p>
+          <p>
             <strong>Backups.</strong> Our database keeps a history of changes for 6 hours so that
             the service can be restored after a mistake or a failure. Data that has been deleted can
             remain in that history until that time has passed. We do not use this history for any
@@ -301,6 +306,12 @@ export function PrivacyInEnglish() {
             or the name of your team and its number of members, the time and status of your
             registration, and the status of your submission and files in that competition, and they
             are sent to Anthropic.
+          </p>
+          <p>
+            If you manage an institution and let Claude see the competitions you manage, the owners
+            of each institution you manage, now or later, see on the team page that Claude is
+            connected to your account. They do not see what Claude reads. The mark goes away when
+            the connection ends, for example after 30 days without use.
           </p>
         </section>
 

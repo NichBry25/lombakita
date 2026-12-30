@@ -78,9 +78,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.13</span>");
+    expect(html).toContain("<span>Versi 2.15</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 30 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 31 Desember 2026</span>");
   });
 
   it("says that the Indonesian and the English text are equally binding", () => {
@@ -144,7 +144,16 @@ describe("PrivacyPage", () => {
     expect(sectionOf("penerima-data")).toContain(
       "<p>Jika penyelenggara lomba yang Anda ikuti menghubungkan Claude, nama Anda atau nama " +
         "dan jumlah anggota tim Anda, waktu dan status pendaftaran, serta status karya dan " +
-        "berkas Anda pada lomba itu dapat dibaca Claude dan dikirim ke Anthropic.</p>",
+        "berkas Anda pada lomba itu dapat dibaca Claude dan dikirim ke Anthropic.</p>" +
+        "<p>Jika Anda mengelola institusi dan mengizinkan Claude melihat lomba yang Anda kelola, " +
+        "pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat di halaman tim " +
+        "bahwa Claude terhubung ke akun Anda. Pemilik tidak melihat apa yang dibaca Claude. " +
+        "Tanda itu hilang saat hubungan berakhir, misalnya setelah 30 hari tidak dipakai.</p>",
+    );
+    expect(sectionOf("lama-penyimpanan-data")).toContain(
+      "<p><strong>Hitungan daftar kontak.</strong> Kami menghitung berapa kali daftar kontak " +
+        "panitia diminta lewat Claude untuk akun Anda, karena batasnya 50 sehari. Hitungan itu " +
+        "tidak menyebut info lombanya dan berlaku 24 jam.</p><p><strong>Cadangan.</strong>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin " +

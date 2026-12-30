@@ -21,22 +21,25 @@ export type ConnectedAppGrantState = {
 export const isConnectableRole = (role: string | null): boolean =>
   role === "candidate" || role === "recruiter";
 
-/**
- * Whether an app may still act on a grant. An account read that does not answer is `unavailable`,
- * never `live`.
- */
-export const checkConnectedAppGrantLive = async (
+export type ConnectedAppAccount = {
+  role: string | null;
+  suspendedAt: Date | null;
+  sessionsInvalidBefore: Date | null;
+};
+
+const isEndedOrLapsed = ({ endedAt, lastUsedAt, createdAt }: ConnectedAppGrantState): boolean => {
+  if (endedAt !== null) return true;
+  const lastActivityAt = lastUsedAt ?? createdAt;
+  return Date.now() - lastActivityAt.getTime() >= CONNECTED_APP_UNUSED_LAPSE_MS;
+};
+
+/** Whether a grant gives access to this account. Null is an account that is missing or deactivated. */
+export const judgeConnectedAppGrant = (
   grant: ConnectedAppGrantState,
-): Promise<ConnectedAppLiveness> => {
-  if (grant.endedAt !== null) return "not_live";
-
-  const lastActivityAt = grant.lastUsedAt ?? grant.createdAt;
-  const unusedMs = Date.now() - lastActivityAt.getTime();
-  if (unusedMs >= CONNECTED_APP_UNUSED_LAPSE_MS) return "not_live";
-
-  const account = await loadLiveAccountState(grant.userId);
-  if (account.status === "unavailable") return "unavailable";
-  if (account.status === "missing") return "not_live";
+  account: ConnectedAppAccount | null,
+): "live" | "not_live" => {
+  if (isEndedOrLapsed(grant)) return "not_live";
+  if (account === null) return "not_live";
   if (account.suspendedAt !== null) return "not_live";
   if (!isConnectableRole(account.role)) return "not_live";
 
@@ -45,4 +48,19 @@ export const checkConnectedAppGrantLive = async (
     tokenSignedInAtMs: grant.sessionSignedInAt.getTime(),
   });
   return isRevoked ? "not_live" : "live";
+};
+
+/**
+ * Whether an app may still act on a grant. An account read that does not answer is `unavailable`,
+ * never `live`.
+ */
+export const checkConnectedAppGrantLive = async (
+  grant: ConnectedAppGrantState,
+): Promise<ConnectedAppLiveness> => {
+  // A grant that ended or lapsed costs no account read.
+  if (isEndedOrLapsed(grant)) return "not_live";
+
+  const account = await loadLiveAccountState(grant.userId);
+  if (account.status === "unavailable") return "unavailable";
+  return judgeConnectedAppGrant(grant, account.status === "missing" ? null : account);
 };

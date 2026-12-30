@@ -57,7 +57,7 @@ describe("the Indonesian side", () => {
     [
       "the sentence after a void",
       voided.sendNewProof,
-      "Anda dapat mengirim bukti transfer baru sebelum batas waktu pembayaran.",
+      "Selama pendaftaran Anda masih aktif, Anda punya waktu paling sedikit 24 jam untuk mengirim bukti transfer baru.",
     ],
     [
       "the sentence of nobody deciding",

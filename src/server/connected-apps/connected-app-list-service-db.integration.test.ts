@@ -35,6 +35,7 @@ import {
 } from "@/server/connected-apps/connected-app-grant-service";
 import {
   disconnectConnectedApp,
+  listAppsReadingCompetitions,
   listConnectedApps,
   readConnectionEndedByReuse,
 } from "@/server/connected-apps/connected-app-list-service";
@@ -61,11 +62,13 @@ const DAY_MS = 24 * HOUR_MS;
 
 const ago = (milliseconds: number): Date => new Date(Date.now() - milliseconds);
 
-const allowFor = async (userId: string): Promise<string> => {
+type Scopes = Parameters<typeof allowConnectedApp>[0]["scopes"];
+
+const allowFor = async (userId: string, scopes: Scopes = ["repost_details"]): Promise<string> => {
   const result = await allowConnectedApp({
     userId,
     client: CLIENT,
-    scopes: ["repost_details"],
+    scopes,
     codeChallenge: CHALLENGE,
     sessionSignedInAt: ago(HOUR_MS),
   });
@@ -73,8 +76,8 @@ const allowFor = async (userId: string): Promise<string> => {
   return result.code;
 };
 
-const connect = async (userId: string) => {
-  const code = await allowFor(userId);
+const connect = async (userId: string, scopes?: Scopes) => {
+  const code = await allowFor(userId, scopes);
   const found = await findConnectedAppCode(code);
   const result = await exchangeConnectedAppCode(found!, {
     clientId: CLIENT.clientId,
@@ -446,5 +449,105 @@ describe.skipIf(skipWithoutDatabase)("a connection that ended by reuse", () => {
       const otherClientId = `https://other.example/${randomUUID()}`;
       expect(await readConnectionEndedByReuse(userId, otherClientId)).toBeNull();
     });
+  });
+});
+
+const VIEW: Scopes = ["competitions_view"];
+
+const appsOf = (tx: Database, ...userIds: string[]) => listAppsReadingCompetitions(userIds, tx);
+
+describe.skipIf(skipWithoutDatabase)("the apps that can read competitions", () => {
+  it("lists a live connection that may see competitions", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "view_live", "recruiter");
+      await connect(userId, ["competitions_view", "repost_details"]);
+
+      expect(await appsOf(tx, userId)).toEqual(new Map([[userId, [CLIENT.name]]]));
+    });
+  });
+
+  it("does not list a connection that may read reposts only", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "view_reposts", "candidate");
+      await connect(userId, ["repost_details"]);
+
+      expect(await appsOf(tx, userId)).toEqual(new Map());
+    });
+  });
+
+  it("does not list a connection whose code was never exchanged", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "view_code", "candidate");
+      await allowFor(userId, VIEW);
+
+      expect(await appsOf(tx, userId)).toEqual(new Map());
+    });
+  });
+
+  it.each([
+    [
+      "it was disconnected",
+      async (_tx: Database, userId: string) => disconnectConnectedApp(userId, CLIENT.clientId),
+    ],
+    [
+      "30 unused days",
+      async (tx: Database, userId: string) => {
+        const [grant] = await grantsOf(tx, userId);
+        await changeGrant(tx, grant!.id, { createdAt: ago(30 * DAY_MS) });
+      },
+    ],
+    [
+      "a suspension",
+      async (tx: Database, userId: string) => changeUser(tx, userId, { suspendedAt: new Date() }),
+    ],
+    [
+      "a deactivation",
+      async (tx: Database, userId: string) => changeUser(tx, userId, { status: "deactivated" }),
+    ],
+    [
+      "a password change",
+      async (tx: Database, userId: string) =>
+        changeUser(tx, userId, { sessionsInvalidBefore: new Date() }),
+    ],
+  ])("does not list a connection after %s", async (_case, endAccess) => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "view_ended", "candidate");
+      await connect(userId, VIEW);
+      expect(await appsOf(tx, userId)).toHaveProperty("size", 1);
+
+      await endAccess(tx, userId);
+
+      expect(await appsOf(tx, userId)).toEqual(new Map());
+    });
+  });
+
+  it("answers for each person of one call", async () => {
+    await inRollback(async (tx) => {
+      const viewerId = await seedUser(tx, "view_one", "recruiter");
+      const readerId = await seedUser(tx, "view_two", "candidate");
+      const absentId = await seedUser(tx, "view_three", "candidate");
+      await connect(viewerId, VIEW);
+      await connect(readerId, ["repost_details"]);
+
+      const apps = await appsOf(tx, viewerId, readerId, absentId);
+
+      expect(apps).toEqual(new Map([[viewerId, [CLIENT.name]]]));
+    });
+  });
+
+  it("gives one name for two live connections of one app", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "view_twice", "candidate");
+      await connect(userId, VIEW);
+      await connect(userId, VIEW);
+
+      expect(await appsOf(tx, userId)).toEqual(new Map([[userId, [CLIENT.name]]]));
+    });
+  });
+
+  it("makes no query for an empty list of people", async () => {
+    const noDatabase = {} as Database;
+
+    expect(await listAppsReadingCompetitions([], noDatabase)).toEqual(new Map());
   });
 });
