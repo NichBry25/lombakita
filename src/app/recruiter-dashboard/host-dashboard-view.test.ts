@@ -25,6 +25,7 @@ const institutionOf = (
   isOwner: true,
   staffCount: 3,
   isSuspended: false,
+  hasFrozenCompetition: false,
   nameProofDueAt: null,
   logoUrl: "https://signed.example/logo-1",
   bannerUrl: null,

@@ -152,6 +152,7 @@ import { markRoleAsVerified } from "@/server/auth/role-verification";
 import {
   createInstitutionWorkspaceForUser,
   updateInstitutionProfileForOwnerBySlug,
+  listUserInstitutionMemberships,
 } from "@/server/institution-workspace/institution-service";
 import {
   confirmOrganizationEmailCode,
@@ -803,6 +804,45 @@ describe.skipIf(skipWithoutDatabase)("an institution suspension freezes its comp
       expect(await auditRowsOf(tx, owner.institutionId, SUSPENDED_EVENT)).toHaveLength(0);
       expect(await auditRowsOf(tx, owner.institutionId, FROZEN_EVENT)).toHaveLength(0);
       expect(outcome.ok).toBe(false);
+    });
+  }, 300_000);
+
+  it("tells the organizer's dashboard of a freeze on a competition neither canceled nor deleted", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const owner = await buildUntickedOwner(tx);
+      const competitionId = await buildFreeCompetition(tx, owner, "Lomba Esai");
+      const draftOnlyOwner = await buildUntickedOwner(tx);
+      await createPublishableDraft(tx, draftOnlyOwner, "Draf Lomba");
+      const hasFrozenCompetitionOf = async (member: Owner): Promise<boolean | undefined> => {
+        const memberships = await listUserInstitutionMemberships(member.ownerId, tx);
+        return memberships.find((each) => each.institutionId === member.institutionId)
+          ?.hasFrozenCompetition;
+      };
+      // Planted: a cancellation clears a freeze and no published competition is deleted, so no
+      // service leaves either state on a frozen row.
+      const plant = async (fields: { cancelledAt: Date | null; deletedAt: Date | null }) => {
+        await tx
+          .update(schema.competitions)
+          .set(fields)
+          .where(eq(schema.competitions.id, competitionId));
+      };
+
+      expect(await hasFrozenCompetitionOf(owner)).toBe(false);
+
+      await suspendInstitution(staffId, owner.institutionId, SUSPENSION_REASON, tx);
+      await suspendInstitution(staffId, draftOnlyOwner.institutionId, SUSPENSION_REASON, tx);
+      expect(await hasFrozenCompetitionOf(owner)).toBe(true);
+      expect(await hasFrozenCompetitionOf(draftOnlyOwner)).toBe(false);
+
+      await reinstateInstitution(staffId, owner.institutionId, "Sudah diperiksa.", tx);
+      expect(await hasFrozenCompetitionOf(owner)).toBe(true);
+
+      await plant({ cancelledAt: new Date(), deletedAt: null });
+      expect(await hasFrozenCompetitionOf(owner)).toBe(false);
+
+      await plant({ cancelledAt: null, deletedAt: new Date() });
+      expect(await hasFrozenCompetitionOf(owner)).toBe(false);
     });
   }, 300_000);
 

@@ -91,6 +91,9 @@ function InstitutionCard({
           {words.suspendedStatus}
         </span>
       ) : null}
+      {institution.hasFrozenCompetition ? (
+        <span className="record-meta">{words.frozenCompetitionsStay}</span>
+      ) : null}
     </LinkCard>
   );
 }

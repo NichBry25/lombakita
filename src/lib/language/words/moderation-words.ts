@@ -73,6 +73,9 @@ type SuspensionActionWords = {
   fallback: string;
 };
 
+// What a suspension or a restore of an institution does to its competitions, said above the field.
+type InstitutionSuspensionActionWords = SuspensionActionWords & { effectLine: string };
+
 type ModerationWords = {
   page: { title: string; description: string };
   refusals: Record<OperatorRefusalCode, string>;
@@ -116,7 +119,7 @@ type ModerationWords = {
     noReason: string;
   };
   userActions: Record<"suspend" | "unsuspend", SuspensionActionWords>;
-  institutionActions: Record<"suspend" | "reinstate", SuspensionActionWords>;
+  institutionActions: Record<"suspend" | "reinstate", InstitutionSuspensionActionWords>;
   notes: {
     heading: string;
     newPlaceholder: string;
@@ -311,6 +314,8 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         reasonPlaceholder: "Alasan penangguhan…",
         done: "Institusi ditangguhkan.",
         fallback: "Institusi gagal ditangguhkan. Coba lagi.",
+        effectLine:
+          "Semua lomba institusi ini yang masih berjalan ikut dibekukan. Peserta diminta untuk tidak transfer dulu.",
       },
       reinstate: {
         button: "Pulihkan",
@@ -318,6 +323,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         reasonPlaceholder: "Alasan…",
         done: "Institusi dipulihkan.",
         fallback: "Institusi gagal dipulihkan. Coba lagi.",
+        effectLine: "Lomba yang dibekukan tetap beku sampai staf membukanya satu per satu.",
       },
     },
     notes: {
@@ -531,6 +537,8 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         reasonPlaceholder: "Reason for the suspension…",
         done: "Institution suspended.",
         fallback: "Could not suspend the institution. Try again.",
+        effectLine:
+          "All running competitions of this institution are frozen too. Participants are asked not to transfer yet.",
       },
       reinstate: {
         button: "Restore",
@@ -538,6 +546,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         reasonPlaceholder: "Reason…",
         done: "Institution restored.",
         fallback: "Could not restore the institution. Try again.",
+        effectLine: "Frozen competitions stay frozen until staff lift each one.",
       },
     },
     notes: {
