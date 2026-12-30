@@ -343,3 +343,10 @@ export const CONNECTED_APP_GRANT_TOKEN_LIMIT = {
   windowSeconds: 60,
   keyPrefix: "rl:connected-app-grant:",
 } as const;
+
+/** Language saves of one account, keyed by the user id. FAIL OPEN. */
+export const ACCOUNT_LANGUAGE_RATE_LIMIT = {
+  limit: 30,
+  windowSeconds: 60,
+  keyPrefix: "rl:account-language:",
+} as const;

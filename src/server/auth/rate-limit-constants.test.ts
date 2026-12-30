@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  ACCOUNT_LANGUAGE_RATE_LIMIT,
   MCP_CLAUDE_ALERT,
   MCP_CLAUDE_CALL_LIMIT,
   MCP_CLAUDE_HALF_LIMIT,
@@ -39,5 +40,15 @@ describe("the MCP call limits", () => {
       keyPrefix: "rl:mcp-claude-half:",
     });
     expect(MCP_CLAUDE_ALERT).toEqual({ windowSeconds: 3600, keyPrefix: "mcp-claude-alert:" });
+  });
+});
+
+describe("the language save limit", () => {
+  it("allows 30 saves in 60 seconds per account", () => {
+    expect(ACCOUNT_LANGUAGE_RATE_LIMIT).toEqual({
+      limit: 30,
+      windowSeconds: 60,
+      keyPrefix: "rl:account-language:",
+    });
   });
 });
