@@ -85,10 +85,16 @@ import {
 } from "@/server/registrations/registration-service";
 import { buildSubmissionRegistrationPrefix } from "@/server/submissions/submission-constants";
 import {
+  parseSubmissionDescriptionEdit,
+  SubmissionError,
+  toCandidateSubmission,
+} from "@/server/submissions/submission-core";
+import {
   createOrReplaceSubmission,
   getSubmission,
   getSubmissionViewForRegistration,
   resolveSubmissionFileUrlForCandidate,
+  updateSubmissionDescription,
 } from "@/server/submissions/submission-service";
 import {
   cancelTeamRegistration,
@@ -349,6 +355,29 @@ const storedRowOf = async (tx: Tx, entrant: Entrant) => {
   return row;
 };
 
+// The edit a page sends: its new text with the version and the date of the submission it shows.
+const editFrom = (shown: Parameters<typeof toCandidateSubmission>[0], description: string) => {
+  const { version, submittedAt } = toCandidateSubmission(shown);
+  const edit = parseSubmissionDescriptionEdit({ description, version, submittedAt });
+  if (edit instanceof SubmissionError) throw edit;
+  return edit;
+};
+
+const editDescription = (
+  tx: Tx,
+  world: World,
+  entrant: Entrant,
+  edit: ReturnType<typeof editFrom>,
+) =>
+  updateSubmissionDescription(
+    world.competitionId,
+    entrant.registrationId,
+    entrant.person.id,
+    edit,
+    asDb(tx),
+    world.uploadAt,
+  );
+
 // What each of the three candidate readers answers to a member about their own registration.
 const filesForCandidate = async (tx: Tx, world: World, entrant: Entrant) => {
   const read = await getSubmission(
@@ -585,6 +614,76 @@ describe.skipIf(skipWithoutDatabase)("a file that is sent for an entry", () => {
 
       const stored = await storedRowOf(tx, team.second);
       expect(stored.description).toBe("Tautan baru");
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("an edit of the description of an entry", () => {
+  it("an edit writes the current file of a teammate and names the editor as writer", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      const sent = await upload(tx, world, team.first, "anggota.pdf", "Tautan lama");
+
+      await editDescription(tx, world, team.captain, editFrom(sent, "Tautan baru"));
+
+      const stored = await storedRowOf(tx, team.first);
+      expect({
+        description: stored.description,
+        descriptionById: stored.descriptionById,
+        submittedById: stored.submittedById,
+      }).toEqual({
+        description: "Tautan baru",
+        descriptionById: team.captain.person.id,
+        submittedById: team.first.person.id,
+      });
+    });
+  });
+
+  it("an edit of a file that was replaced in between is refused and changes nothing", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      const shown = await upload(tx, world, team.first, "satu.pdf", "Tautan satu");
+      await upload(tx, world, team.first, "dua.pdf", "Tautan dua");
+
+      await expect(
+        editDescription(tx, world, team.captain, editFrom(shown, "Tautan kapten")),
+      ).rejects.toMatchObject({ code: "submission_changed_since_seen" });
+
+      expect((await storedRowOf(tx, team.first)).description).toBe("Tautan dua");
+    });
+  });
+
+  it("an edit of a file with the same version and another date is refused", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      // Planted directly: an upload gives the second row of a team the next version.
+      const plant = async (entrant: Entrant, description: string, submittedAt: Date) => {
+        const [row] = await tx
+          .insert(competitionSubmissions)
+          .values({
+            registrationId: entrant.registrationId,
+            submittedById: entrant.person.id,
+            fileKey: `planted/${randomUUID()}`,
+            fileName: "karya.pdf",
+            description,
+            version: 1,
+            submittedAt,
+          })
+          .returning();
+        return row!;
+      };
+      const shown = await plant(team.captain, "Tautan kapten", yesterday());
+      await plant(team.first, "Tautan anggota", new Date());
+
+      await expect(
+        editDescription(tx, world, team.captain, editFrom(shown, "Tautan baru")),
+      ).rejects.toMatchObject({ code: "submission_changed_since_seen" });
+
+      expect((await storedRowOf(tx, team.captain)).description).toBe("Tautan kapten");
+      expect((await storedRowOf(tx, team.first)).description).toBe("Tautan anggota");
     });
   });
 });

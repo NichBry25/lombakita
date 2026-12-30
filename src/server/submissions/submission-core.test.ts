@@ -5,6 +5,7 @@ import { formatWib } from "@/lib/dates/date-format";
 import {
   isSubmissionWindowOpen,
   parseSubmissionDescriptionEdit,
+  toCandidateSubmission,
   parseSubmissionFileMetadata,
   submissionWindowClosedMessageOf,
   SubmissionError,
@@ -257,9 +258,18 @@ describe("parseSubmissionFileMetadata", () => {
 });
 
 describe("parseSubmissionDescriptionEdit", () => {
+  const seen = { version: 2, submittedAt: "2026-11-02T10:00:00.123Z" };
+  const parsedSeen = { seenVersion: 2, seenSubmittedAt: new Date(seen.submittedAt) };
+
   it("returns the description the body sets and null when it clears", () => {
-    expect(parseSubmissionDescriptionEdit({ description: "Versi baru" })).toBe("Versi baru");
-    expect(parseSubmissionDescriptionEdit({ description: null })).toBeNull();
+    expect(parseSubmissionDescriptionEdit({ description: "Versi baru", ...seen })).toEqual({
+      description: "Versi baru",
+      ...parsedSeen,
+    });
+    expect(parseSubmissionDescriptionEdit({ description: null, ...seen })).toEqual({
+      description: null,
+      ...parsedSeen,
+    });
   });
 
   it("refuses a body that does not name a description", () => {
@@ -276,5 +286,49 @@ describe("parseSubmissionDescriptionEdit", () => {
     const result = parseSubmissionDescriptionEdit({ description: "x".repeat(2001) });
     expect(result).toBeInstanceOf(SubmissionError);
     expect((result as SubmissionError).code).toBe("submission_description_too_long");
+  });
+
+  it.each([
+    ["no version", { submittedAt: seen.submittedAt }],
+    ["no date", { version: 2 }],
+    ["a version of zero", { ...seen, version: 0 }],
+    ["a version that is no whole number", { ...seen, version: 1.5 }],
+    ["a version past the column", { ...seen, version: 2147483648 }],
+    ["a version written as text", { ...seen, version: "2" }],
+    ["a date that is none", { ...seen, submittedAt: "kemarin" }],
+    ["a date that is no text", { ...seen, submittedAt: 1 }],
+  ])("a body without the version or the date asks for a reload: %s", (_case, pair) => {
+    const result = parseSubmissionDescriptionEdit({ description: "Versi baru", ...pair });
+
+    expect(result).toBeInstanceOf(SubmissionError);
+    expect((result as SubmissionError).code).toBe("submission_changed_since_seen");
+    expect((result as SubmissionError).status).toBe(409);
+  });
+});
+
+describe("toCandidateSubmission", () => {
+  it("the candidate's answer holds no key and no account", () => {
+    const answer = toCandidateSubmission({
+      id: "sub_1",
+      registrationId: "reg_1",
+      submittedById: "stud_1",
+      fileKey: "submissions/comp_1/reg_1/abc",
+      fileName: "report.pdf",
+      fileSizeBytes: 1024,
+      fileMimeType: "application/pdf",
+      description: "Catatan",
+      descriptionById: "stud_2",
+      version: 3,
+      submittedAt: new Date("2026-11-02T10:00:00.123Z"),
+      updatedAt: new Date("2026-11-03T10:00:00.000Z"),
+    });
+
+    expect(Object.keys(answer).sort()).toEqual([
+      "description",
+      "fileName",
+      "submittedAt",
+      "version",
+    ]);
+    expect(answer.submittedAt).toBe("2026-11-02T10:00:00.123Z");
   });
 });

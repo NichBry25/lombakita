@@ -7,6 +7,7 @@ import {
   SUBMISSION_DESCRIPTION_MAX_LENGTH,
   SUBMISSIONS_MAX_FILE_SIZE_BYTES,
 } from "@/server/submissions/submission-constants";
+import type { SubmissionRecord } from "@/server/db/schema";
 
 // Competition submission intake error codes.
 // Each maps to a specific failure in the upload-url / record / read chain.
@@ -33,6 +34,7 @@ import {
 // `submission_description_too_long`: the description is longer than 2,000 characters after trimming. Body-level 400.
 // `submission_not_found`: a description edit or a file view reached a registration that has no submission yet. 404.
 // `submission_download_unavailable`: file storage is not configured, so no file view can be minted. 503.
+// `submission_changed_since_seen`: a description edit names a version or a date that the current submission does not have. 409.
 export type SubmissionErrorCode =
   | "submission_window_closed"
   | "submission_registration_cancelled"
@@ -46,6 +48,7 @@ export type SubmissionErrorCode =
   | "submission_description_too_long"
   | "submission_not_found"
   | "submission_download_unavailable"
+  | "submission_changed_since_seen"
   | "competition_frozen";
 
 // Default HTTP status per code. `SubmissionError` accepts a per-throw status override.
@@ -62,6 +65,7 @@ const STATUS_BY_CODE: Record<SubmissionErrorCode, number> = {
   submission_description_too_long: 400,
   submission_not_found: 404,
   submission_download_unavailable: 503,
+  submission_changed_since_seen: 409,
   competition_frozen: 409,
 };
 
@@ -92,6 +96,28 @@ export const toSubmissionErrorResponse = (error: SubmissionError): NextResponse 
     { status: error.status },
   );
 };
+
+export const submissionChangedSinceSeenError = (): SubmissionError =>
+  new SubmissionError(
+    "submission_changed_since_seen",
+    "The submission has changed since it was read",
+  );
+
+// What a candidate is told about a submission. The row can be a teammate's, so the answer names no
+// storage key and no account.
+export type CandidateSubmission = {
+  fileName: string;
+  version: number;
+  submittedAt: string;
+  description: string | null;
+};
+
+export const toCandidateSubmission = (record: SubmissionRecord): CandidateSubmission => ({
+  fileName: record.fileName,
+  version: record.version,
+  submittedAt: record.submittedAt.toISOString(),
+  description: record.description,
+});
 
 // Validated, normalized file metadata accepted by the record/replace path.
 //
@@ -172,8 +198,21 @@ export const parseSubmissionDescription = (value: unknown): string | null | Subm
   return trimmed;
 };
 
-// The body of a description edit names the description it sets, and null clears it.
-export const parseSubmissionDescriptionEdit = (input: unknown): string | null | SubmissionError => {
+export type SubmissionDescriptionEdit = {
+  description: string | null;
+  // The version and the date of the submission the page showed.
+  seenVersion: number;
+  seenSubmittedAt: Date;
+};
+
+// The largest number the version column holds.
+const MAX_VERSION = 2147483647;
+
+// The body of a description edit names the description it sets, where null clears it, and the
+// version and the date of the submission the page showed.
+export const parseSubmissionDescriptionEdit = (
+  input: unknown,
+): SubmissionDescriptionEdit | SubmissionError => {
   if (!isRecord(input) || !("description" in input)) {
     return new SubmissionError(
       "submission_invalid_payload",
@@ -181,7 +220,25 @@ export const parseSubmissionDescriptionEdit = (input: unknown): string | null | 
     );
   }
 
-  return parseSubmissionDescription(input.description);
+  const description = parseSubmissionDescription(input.description);
+  if (description instanceof SubmissionError) {
+    return description;
+  }
+
+  const { version, submittedAt } = input;
+  if (typeof version !== "number" || !Number.isInteger(version)) {
+    return submissionChangedSinceSeenError();
+  }
+  if (version < 1 || version > MAX_VERSION || typeof submittedAt !== "string") {
+    return submissionChangedSinceSeenError();
+  }
+
+  const seenSubmittedAt = new Date(submittedAt);
+  if (Number.isNaN(seenSubmittedAt.getTime())) {
+    return submissionChangedSinceSeenError();
+  }
+
+  return { description, seenVersion: version, seenSubmittedAt };
 };
 
 // Parse and normalize the client-supplied file metadata. Returns a SubmissionError (not throws)

@@ -8,6 +8,7 @@ import {
   parseSubmissionDescriptionEdit,
   parseSubmissionFileMetadata,
   SubmissionError,
+  toCandidateSubmission,
   toSubmissionErrorResponse,
 } from "@/server/submissions/submission-core";
 import {
@@ -21,14 +22,15 @@ type RouteContext = {
 };
 
 // GET — current submission for a registration the caller can access. Returns
-// { submission: SubmissionRecord | null }. 404 when the access resolver returns null (missing
+// { submission: CandidateSubmission | null }. 404 when the access resolver returns null (missing
 // registration, cross-competition IDOR, or caller not authorized).
 export async function GET(_request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);
     const { competitionId, registrationId } = await context.params;
     const submission = await getSubmission(competitionId, registrationId, session.user.id);
-    return NextResponse.json({ submission });
+    const answer = submission === null ? null : toCandidateSubmission(submission);
+    return NextResponse.json({ submission: answer });
   } catch (error) {
     if (error instanceof SubmissionError) return toSubmissionErrorResponse(error);
     return toAccessDeniedResponse(error);
@@ -63,14 +65,15 @@ export async function PUT(request: Request, context: RouteContext): Promise<Resp
       session.user.id,
       parsed,
     );
-    return NextResponse.json({ submission });
+    return NextResponse.json({ submission: toCandidateSubmission(submission) });
   } catch (error) {
     if (error instanceof SubmissionError) return toSubmissionErrorResponse(error);
     return toAccessDeniedResponse(error);
   }
 }
 
-// PATCH: edit the description of the current submission until the window closes. Body: { description: string | null }.
+// PATCH: edit the description of the current submission until the window closes. Body:
+// { description: string | null, version, submittedAt }, the pair of the submission the page showed.
 export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireSessionRole(["candidate"]);
@@ -84,18 +87,18 @@ export async function PATCH(request: Request, context: RouteContext): Promise<Re
       throw new SubmissionError("submission_invalid_payload", "Request body must be valid JSON");
     }
 
-    const description = parseSubmissionDescriptionEdit(payload);
-    if (description instanceof SubmissionError) {
-      throw description;
+    const edit = parseSubmissionDescriptionEdit(payload);
+    if (edit instanceof SubmissionError) {
+      throw edit;
     }
 
     const submission = await updateSubmissionDescription(
       competitionId,
       registrationId,
       session.user.id,
-      description,
+      edit,
     );
-    return NextResponse.json({ submission });
+    return NextResponse.json({ submission: toCandidateSubmission(submission) });
   } catch (error) {
     if (error instanceof SubmissionError) return toSubmissionErrorResponse(error);
     return toAccessDeniedResponse(error);

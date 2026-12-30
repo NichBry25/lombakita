@@ -31,7 +31,9 @@ import { buildContentDisposition } from "@/lib/recruiter-verification/verificati
 import { detectFileFamily } from "@/server/storage/file-signature";
 import {
   isSubmissionWindowOpen,
+  submissionChangedSinceSeenError,
   SubmissionError,
+  type SubmissionDescriptionEdit,
   type ValidatedFileMetadata,
 } from "@/server/submissions/submission-core";
 import {
@@ -44,6 +46,7 @@ import {
   registrationSubmissionClosesAtSql,
 } from "@/server/submissions/submission-window-sql";
 import {
+  currentSubmissionIdOfRegistrationSql,
   currentSubmissionIdSql,
   highestReadVersionOfRegistrationSql,
   writerOfUploadedTextSql,
@@ -660,12 +663,13 @@ export const createOrReplaceSubmission = async (
 // An edit of the current file's note: same access, window, cancellation and freeze checks as the
 // upload, and no new version, uploader or notice. An edit that changes the text records the
 // editor as the note's writer, so de-identifying that account clears the note. A save of the same
-// text keeps the writer.
+// text keeps the writer. The UPDATE writes the current submission of the entry, which can lie on a
+// teammate's row, and only while it has the version and the date the page showed.
 export const updateSubmissionDescription = async (
   competitionId: string,
   registrationId: string,
   userId: string,
-  description: string | null,
+  edit: SubmissionDescriptionEdit,
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<SubmissionRecord> => {
@@ -690,6 +694,7 @@ export const updateSubmissionDescription = async (
     (code, message) => new SubmissionError(code, message),
   );
 
+  const { description, seenVersion, seenSubmittedAt } = edit;
   const descriptionById = description === null ? null : userId;
   // SET reads the row as stored before this update, so the comparison is with the stored text.
   const descriptionByIdAfterSave = sql`CASE WHEN ${competitionSubmissions.description} IS DISTINCT FROM ${description} THEN ${descriptionById} ELSE ${competitionSubmissions.descriptionById} END`;
@@ -697,17 +702,28 @@ export const updateSubmissionDescription = async (
   const [row] = await db
     .update(competitionSubmissions)
     .set({ description, descriptionById: descriptionByIdAfterSave, updatedAt: sql`now()` })
-    .where(eq(competitionSubmissions.registrationId, registration.id))
+    .where(
+      and(
+        eq(competitionSubmissions.id, currentSubmissionIdOfRegistrationSql(registration.id)),
+        eq(competitionSubmissions.version, seenVersion),
+        // The page holds milliseconds and the column holds microseconds.
+        sql`date_trunc('milliseconds', ${competitionSubmissions.submittedAt}) = ${seenSubmittedAt.toISOString()}::timestamptz`,
+      ),
+    )
     .returning();
 
-  if (!row) {
+  if (row) {
+    return row;
+  }
+
+  const current = await getCurrentSubmission(registration.id, db);
+  if (!current) {
     throw new SubmissionError(
       "submission_not_found",
       "No submission has been recorded for this registration",
     );
   }
-
-  return row;
+  throw submissionChangedSinceSeenError();
 };
 
 // The people told about an upload: the uploader for an individual entry, every active member for a

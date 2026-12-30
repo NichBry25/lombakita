@@ -34,13 +34,28 @@ const makeContext = () => ({
   params: Promise.resolve({ competitionId: "comp_1", registrationId: "reg_1" }),
 });
 
+const SENT_AT = "2026-06-15T00:00:00.000Z";
+
 const submissionRecord = {
   id: "sub_1",
   registrationId: "reg_1",
+  submittedById: "stud_2",
   fileName: "report.pdf",
   fileKey: "submissions/reg_1/abc",
+  fileSizeBytes: 1024,
+  fileMimeType: "application/pdf",
+  description: "Catatan",
+  descriptionById: "stud_3",
   version: 1,
+  submittedAt: new Date(SENT_AT),
+  updatedAt: new Date(SENT_AT),
 };
+
+// The keys a candidate is told of a submission.
+const ANSWER_KEYS = ["description", "fileName", "submittedAt", "version"];
+
+// The pair a page sends back with an edit.
+const seen = { version: 1, submittedAt: SENT_AT };
 
 const getRequest = () =>
   new Request("http://localhost/api/v1/competitions/comp_1/registrations/reg_1/submission");
@@ -68,7 +83,7 @@ describe("GET submission", () => {
     const res = await GET(getRequest() as never, makeContext());
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body.submission.id).toBe("sub_1");
+    expect(Object.keys(body.submission).sort()).toEqual(ANSWER_KEYS);
   });
 
   it("returns 200 with null when no submission exists", async () => {
@@ -125,7 +140,7 @@ describe("PUT submission", () => {
     );
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(body.submission.id).toBe("sub_1");
+    expect(Object.keys(body.submission).sort()).toEqual(ANSWER_KEYS);
     expect(createOrReplaceSubmission).toHaveBeenCalled();
   });
 
@@ -197,7 +212,10 @@ describe("PATCH submission", () => {
   it("PATCH refuses a mismatched X-Expected-User-Id before the service", async () => {
     requireSessionRole.mockResolvedValue(candidateSession);
     const res = await PATCH(
-      patchRequest({ description: "Versi baru" }, { "x-expected-user-id": "stud_2" }) as never,
+      patchRequest(
+        { description: "Versi baru", ...seen },
+        { "x-expected-user-id": "stud_2" },
+      ) as never,
       makeContext(),
     );
     const body = await res.json();
@@ -213,24 +231,30 @@ describe("PATCH submission", () => {
       description: "Versi baru",
     });
     const res = await PATCH(
-      patchRequest({ description: "  Versi baru  " }, { "x-expected-user-id": "stud_1" }) as never,
+      patchRequest(
+        { description: "  Versi baru  ", ...seen },
+        { "x-expected-user-id": "stud_1" },
+      ) as never,
       makeContext(),
     );
     const body = await res.json();
     expect(res.status).toBe(200);
-    expect(updateSubmissionDescription).toHaveBeenCalledWith(
-      "comp_1",
-      "reg_1",
-      "stud_1",
-      "Versi baru",
-    );
+    expect(updateSubmissionDescription).toHaveBeenCalledWith("comp_1", "reg_1", "stud_1", {
+      description: "Versi baru",
+      seenVersion: 1,
+      seenSubmittedAt: new Date(SENT_AT),
+    });
+    expect(Object.keys(body.submission).sort()).toEqual(ANSWER_KEYS);
     expect(body.submission.description).toBe("Versi baru");
   });
 
   it("PATCH refuses a description over 2,000 characters before the service", async () => {
     requireSessionRole.mockResolvedValue(candidateSession);
     const res = await PATCH(
-      patchRequest({ description: "x".repeat(2001) }, { "x-expected-user-id": "stud_1" }) as never,
+      patchRequest(
+        { description: "x".repeat(2001), ...seen },
+        { "x-expected-user-id": "stud_1" },
+      ) as never,
       makeContext(),
     );
     const body = await res.json();
@@ -248,20 +272,38 @@ describe("PATCH submission", () => {
     expect(updateSubmissionDescription).not.toHaveBeenCalled();
   });
 
+  it("PATCH answers 409 for a submission that changed since it was read", async () => {
+    requireSessionRole.mockResolvedValue(candidateSession);
+    updateSubmissionDescription.mockRejectedValue(
+      new SubmissionError("submission_changed_since_seen", "changed"),
+    );
+
+    const res = await PATCH(patchRequest({ description: "Baru", ...seen }) as never, makeContext());
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("submission_changed_since_seen");
+  });
+
   it("PATCH keeps the service's refusal", async () => {
     requireSessionRole.mockResolvedValue(candidateSession);
 
     updateSubmissionDescription.mockRejectedValueOnce(
       new SubmissionError("submission_not_found", "No submission has been recorded"),
     );
-    const notFound = await PATCH(patchRequest({ description: "Baru" }) as never, makeContext());
+    const notFound = await PATCH(
+      patchRequest({ description: "Baru", ...seen }) as never,
+      makeContext(),
+    );
     expect(notFound.status).toBe(404);
     expect((await notFound.json()).error.code).toBe("submission_not_found");
 
     updateSubmissionDescription.mockRejectedValueOnce(
       new SubmissionError("submission_window_closed", "closed"),
     );
-    const closed = await PATCH(patchRequest({ description: "Baru" }) as never, makeContext());
+    const closed = await PATCH(
+      patchRequest({ description: "Baru", ...seen }) as never,
+      makeContext(),
+    );
     expect(closed.status).toBe(422);
     expect((await closed.json()).error.code).toBe("submission_window_closed");
   });

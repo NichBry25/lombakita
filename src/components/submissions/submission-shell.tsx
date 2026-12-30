@@ -38,8 +38,8 @@ import {
 
 type ClientSubmission = {
   fileName: string;
-  fileKey: string;
   version: number;
+  submittedAt: string;
   description: string | null;
 } | null;
 
@@ -107,8 +107,8 @@ const toClientSubmission = (raw: unknown): ClientSubmission => {
   const r = raw as Record<string, unknown>;
   return {
     fileName: String(r.fileName ?? ""),
-    fileKey: String(r.fileKey ?? ""),
     version: typeof r.version === "number" ? r.version : Number(r.version ?? 1),
+    submittedAt: String(r.submittedAt ?? ""),
     description: typeof r.description === "string" ? r.description : null,
   };
 };
@@ -243,13 +243,17 @@ export const SubmissionShell = ({
   };
 
   const saveDescription = async () => {
-    if (savingDescription) return;
+    if (savingDescription || submission === null) return;
     setSavingDescription(true);
     try {
       const response = await sessionFetch(expectedUserId, url, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ description: trimmedDescription || null }),
+        body: JSON.stringify({
+          description: trimmedDescription || null,
+          version: submission.version,
+          submittedAt: submission.submittedAt,
+        }),
       });
       if (!response.ok) {
         const recordRefusals = recordErrorCopyOf(refusalSources);

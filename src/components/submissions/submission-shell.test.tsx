@@ -19,6 +19,8 @@ afterEach(() => {
 const ENTRY_LOCKED_MESSAGE = "Pengumpulan karya sudah ditutup.";
 const WINDOW_CLOSED_MESSAGE = "Jendela pengumpulan karya belum dibuka atau sudah ditutup.";
 
+const SENT_AT = "2026-11-02T10:00:00.000Z";
+
 type ShellOverrides = {
   uploadsPaused?: boolean;
   registrationCancelled?: boolean;
@@ -48,9 +50,7 @@ const renderShell = ({
         registrationCancelled={registrationCancelled}
         uploadsPaused={uploadsPaused}
         initialSubmission={
-          hasEntry
-            ? { fileName: "karya.pdf", fileKey: "entry-key-1", version: 1, description }
-            : null
+          hasEntry ? { fileName: "karya.pdf", version: 1, submittedAt: SENT_AT, description } : null
         }
       />
     </UIPrimitivesProvider>,
@@ -182,8 +182,8 @@ describe("the submission description", () => {
       jsonResponse(200, {
         submission: {
           fileName: "karya.pdf",
-          fileKey: "entry-key-1",
           version: 1,
+          submittedAt: SENT_AT,
           description: "Video demo: https://contoh.id/demo",
         },
       }),
@@ -203,13 +203,15 @@ describe("the submission description", () => {
     expect(init.method).toBe("PATCH");
     expect(JSON.parse(String(init.body))).toEqual({
       description: "Video demo: https://contoh.id/demo",
+      version: 1,
+      submittedAt: SENT_AT,
     });
   });
 
   it("sends a cleared description as null", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse(200, {
-        submission: { fileName: "karya.pdf", fileKey: "entry-key-1", version: 1 },
+        submission: { fileName: "karya.pdf", version: 1, submittedAt: SENT_AT },
       }),
     );
     vi.stubGlobal("fetch", fetchMock);
@@ -220,7 +222,28 @@ describe("the submission description", () => {
 
     await screen.findByText("Deskripsi tersimpan.");
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
-    expect(JSON.parse(String(init.body))).toEqual({ description: null });
+    expect(JSON.parse(String(init.body))).toEqual({
+      description: null,
+      version: 1,
+      submittedAt: SENT_AT,
+    });
+  });
+
+  it("keeps the typed description when the submission has changed", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => jsonResponse(409, { error: { code: "submission_changed_since_seen" } })),
+    );
+    renderShell({ description: "Lama" });
+    const box = screen.getByLabelText(/Deskripsi/) as HTMLTextAreaElement;
+
+    fireEvent.change(box, { target: { value: "Catatan saya" } });
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await screen.findByText(
+      "Karya ini sudah berubah. Salin deskripsi Anda, lalu muat ulang halaman.",
+    );
+    expect(box.value).toBe("Catatan saya");
   });
 
   it("shows the description with its http link and markup as text once the window is closed", () => {
@@ -282,7 +305,7 @@ describe("the progress of sending a karya", () => {
               contentType: "application/pdf",
             })
           : jsonAnswer({
-              submission: { fileName: "karya-baru.pdf", fileKey: "entry-key-2", version: 2 },
+              submission: { fileName: "karya-baru.pdf", version: 2, submittedAt: SENT_AT },
             }),
       ),
     );
