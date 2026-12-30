@@ -518,7 +518,9 @@ describeDb("a write beside another transaction", () => {
     async () => {
       const { competitionId, person } = await seedConnectedDraft();
       const editedAt = await editedAtOf(competitionId, "main_fields");
-      const held = await holdMainFieldsEdit(competitionId);
+      const held = await holdLock((tx) =>
+        tx.execute(sql`lock table recruiter_verification_submissions in access exclusive mode`),
+      );
       const order: string[] = [];
       let writing: Promise<CallReply>;
       let disconnecting: Promise<number>;
@@ -538,6 +540,58 @@ describeDb("a write beside another transaction", () => {
       expect(await within(disconnecting, "the disconnect")).toBe(204);
       expect(order).toEqual(["write", "disconnect"]);
       expect((await competitionOf(competitionId)).title).toBe("Judul Sebelum Putus");
+      const next = retitle(person, competitionId, editedAt, "Judul Sesudah Putus");
+      expect((await within(next, "the next write")).status).toBe(401);
+      expect((await competitionOf(competitionId)).title).toBe("Judul Sebelum Putus");
+    },
+    TEST_LIMIT_MS,
+  );
+
+  it(
+    "a disconnect waits for a new draft that has judged the account",
+    async () => {
+      const host = await seedHost();
+      const person = await connect(host.ownerId);
+      const draftOf = (title: string) =>
+        call(
+          "create_competition_draft",
+          { title, description: "Deskripsi.", topics: ["essay"] },
+          person,
+        );
+      const storedTitles = async () => {
+        const rows = await poolDb
+          .select({ title: schema.competitions.title })
+          .from(schema.competitions)
+          .where(eq(schema.competitions.institutionId, host.institutionId));
+        return rows.map((row) => row.title);
+      };
+      // Only the address check of a new draft reads this table, before the insert of the draft takes
+      // the users row through its foreign key.
+      const held = await holdLock((tx) =>
+        tx.execute(sql`lock table competition_address_redirects in access exclusive mode`),
+      );
+      const order: string[] = [];
+      let writing: Promise<CallReply>;
+      let disconnecting: Promise<number>;
+      try {
+        writing = draftOf("Lomba Sebelum Putus");
+        void writing.then(() => order.push("write"));
+        await waitForBlockedBy(held.pid);
+        disconnecting = disconnect(person.userId);
+        void disconnecting.then(() => order.push("disconnect"));
+        await sleep(500);
+        expect(order).toEqual([]);
+      } finally {
+        await held.release();
+      }
+
+      expect((await within(writing, "the write")).code).toBeNull();
+      expect(await within(disconnecting, "the disconnect")).toBe(204);
+      expect(order).toEqual(["write", "disconnect"]);
+      expect(await storedTitles()).toEqual(["Lomba Sebelum Putus"]);
+      const next = draftOf("Lomba Sesudah Putus");
+      expect((await within(next, "the next write")).status).toBe(401);
+      expect(await storedTitles()).toEqual(["Lomba Sebelum Putus"]);
     },
     TEST_LIMIT_MS,
   );
