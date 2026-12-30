@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const services = vi.hoisted(() => ({
   cancelTeamInvitation: vi.fn(async () => undefined),
-  cancelTeamInvitationByToken: vi.fn(async () => undefined),
 }));
 
 vi.mock("@/server/teams/team-service", () => services);
@@ -28,10 +27,9 @@ const cancel = async (reference: string): Promise<Response> => {
 
 beforeEach(() => {
   services.cancelTeamInvitation.mockClear();
-  services.cancelTeamInvitationByToken.mockClear();
 });
 
-describe("the two shapes the cancel address of an invitation takes", () => {
+describe("what the cancel address of an invitation takes", () => {
   it("cancels by the id when the address holds a uuid", async () => {
     const response = await cancel(INVITATION_ID);
 
@@ -41,27 +39,16 @@ describe("the two shapes the cancel address of an invitation takes", () => {
       "team-1",
       INVITATION_ID,
     );
-    expect(services.cancelTeamInvitationByToken).not.toHaveBeenCalled();
   });
 
-  it("cancels by the hash when the address holds 64 hexadecimal characters", async () => {
-    const response = await cancel(TOKEN_HASH);
-
-    expect(response.status).toBe(200);
-    expect(services.cancelTeamInvitationByToken).toHaveBeenCalledWith(
-      "user-captain",
-      "team-1",
-      TOKEN_HASH,
-    );
-    expect(services.cancelTeamInvitation).not.toHaveBeenCalled();
-  });
-
-  it("refuses any other address before a service is asked", async () => {
-    const response = await cancel("seed-teaminv-1");
+  it.each([
+    ["a token hash", TOKEN_HASH],
+    ["any other address", "seed-teaminv-1"],
+  ])("refuses %s before a service is asked", async (_name, reference) => {
+    const response = await cancel(reference);
 
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ error: { code: "team_invite_not_found" } });
     expect(services.cancelTeamInvitation).not.toHaveBeenCalled();
-    expect(services.cancelTeamInvitationByToken).not.toHaveBeenCalled();
   });
 });

@@ -68,6 +68,35 @@ describe("PATCH /api/v1/institutions/[institutionSlug]/members/[membershipId]/ro
     );
   });
 
+  const changeRoleFor = (expectedUserId: string) =>
+    PATCH(
+      new Request("http://localhost", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", "x-expected-user-id": expectedUserId },
+        body: JSON.stringify({ role: "institution_staff" }),
+      }),
+      makeParams("test-org", "m2"),
+    );
+
+  it("refuses a request sent for another account", async () => {
+    requireAuthenticatedSession.mockResolvedValue(ownerSession);
+
+    const response = await changeRoleFor("actor_2");
+    expect(changeMemberRole).not.toHaveBeenCalled();
+    const body = await response.json();
+    expect(response.status).toBe(409);
+    expect(body.error.code).toBe("session_user_mismatch");
+  });
+
+  it("accepts a request sent for the signed-in account", async () => {
+    requireAuthenticatedSession.mockResolvedValue(ownerSession);
+    changeMemberRole.mockResolvedValue(undefined);
+
+    await changeRoleFor("actor_1");
+
+    expect(changeMemberRole).toHaveBeenCalledOnce();
+  });
+
   it("returns 401 when unauthenticated", async () => {
     requireAuthenticatedSession.mockRejectedValue(
       new AccessError("unauthenticated", 401, "Authentication required"),

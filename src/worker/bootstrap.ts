@@ -3,6 +3,25 @@ import { logger } from "@/lib/logger";
 import { createAsyncWorkerRuntime } from "@/server/async/worker-runtime";
 import { initializeWorkerSentry } from "@/server/observability/worker-sentry";
 import { runWorkerSelfCheck } from "@/worker/worker-self-check";
+import { isLoopbackUrl } from "../../scripts/lib/local-database-host";
+
+// A local or test worker on a shared queue takes the jobs of that environment and runs them against
+// its own database and settings.
+const assertLocalWorkerQueueIsOnThisMachine = (): void => {
+  const { appEnv, redisUrl } = serverEnv;
+
+  if (appEnv !== "local" && appEnv !== "test") {
+    return;
+  }
+
+  if (!redisUrl || isLoopbackUrl(redisUrl)) {
+    return;
+  }
+
+  throw new Error(
+    "REDIS_URL names a queue on another machine while APP_ENV is local or test. Set REDIS_URL to a Redis on this machine, or set APP_ENV to the environment this worker serves.",
+  );
+};
 
 const bindSignalHandlers = (shutdown: (signal: NodeJS.Signals) => Promise<void>): void => {
   const supportedSignals: NodeJS.Signals[] = ["SIGINT", "SIGTERM"];
@@ -16,6 +35,8 @@ const bindSignalHandlers = (shutdown: (signal: NodeJS.Signals) => Promise<void>)
 
 export const runWorkerBootstrap = async (): Promise<void> => {
   assertRuntimeEnv("worker");
+  // Before the runtime is made, because its queue workers take jobs as soon as they are made.
+  assertLocalWorkerQueueIsOnThisMachine();
   initializeWorkerSentry();
 
   const runtime = createAsyncWorkerRuntime();

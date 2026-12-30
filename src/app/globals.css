@@ -15157,6 +15157,13 @@ form.competition-edit-form {
   height: var(--space-4);
 }
 
+/* This select is only as wide as its chosen row, so its list takes the width of its own rows, where
+   the chosen one also holds a check mark. */
+.registration-table-page-size .select-field-menu {
+  width: max-content;
+  min-width: 100%;
+}
+
 .registration-table-none {
   margin: var(--space-0);
   padding: var(--space-5);

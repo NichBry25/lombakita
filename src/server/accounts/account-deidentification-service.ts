@@ -207,16 +207,22 @@ export class DeidentificationError extends Error {
 // suspended", because only the first is irreversible.
 export const ACCOUNT_DEIDENTIFIED_EVENT = "account_deidentified";
 
-// The one sentence the action says when it cannot get a consistent view: a rollback it did not cause
-// (a deadlock or a serialization failure, both of which Postgres raises as a transient abort) and a
-// membership set that grew under it are the same answer to the operator — no row was changed, and
-// running it again is the next step. A transient abort of the committing writes says
+// The one sentence the action says when it cannot get a consistent view before any file is deleted:
+// a rollback it did not cause (a deadlock or a serialization failure, both of which Postgres raises
+// as a transient abort) and a membership set that grew under it are the same answer to the operator,
+// no row was changed, and running it again is the next step. A retry of the committing writes says
 // DEIDENTIFY_COMMIT_FAILED_MESSAGE instead, because the files are deleted by then.
 export const DEIDENTIFY_RETRY_MESSAGE =
   "Sedang ada perubahan lain pada akun atau institusi ini. Coba lagi.";
 
 const DEIDENTIFY_COMMIT_FAILED_MESSAGE =
   "Berkas sudah dihapus tetapi data akun belum diubah. Jalankan lagi untuk menyelesaikan.";
+
+// The retry of a committing run, which starts after the storage stage has deleted the files.
+const retryAfterFilesWereDeleted = (): DeidentificationError =>
+  new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_COMMIT_FAILED_MESSAGE, {
+    filesDeleted: true,
+  });
 
 export type DeidentifyAccountInput = {
   confirmUsername: string;
@@ -1008,7 +1014,7 @@ const assertSoleOwnedSetUnchangedSinceRehearsal = (
     return;
   }
 
-  throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_RETRY_MESSAGE);
+  throw retryAfterFilesWereDeleted();
 };
 
 // The objects under the account's claim prefix are deleted by the storage stage, so the keys that
@@ -1264,7 +1270,11 @@ const runDeidentificationWrites = async (
   );
 
   if (appearedWhileWaiting) {
-    throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_RETRY_MESSAGE);
+    const isRehearsal = rehearsedSoleOwnedInstitutionIds === null;
+    if (isRehearsal) {
+      throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_RETRY_MESSAGE);
+    }
+    throw retryAfterFilesWereDeleted();
   }
 
   // The pre-read's values are not reused: this transaction answers every question itself, from its
@@ -2302,9 +2312,7 @@ export const deidentifyAccount = async (
     });
 
     if (isTransientTransactionAbort(error)) {
-      throw new DeidentificationError("deidentify_retry", 503, DEIDENTIFY_COMMIT_FAILED_MESSAGE, {
-        filesDeleted: true,
-      });
+      throw retryAfterFilesWereDeleted();
     }
 
     throw new DeidentificationError(

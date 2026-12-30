@@ -27,6 +27,7 @@ import {
 } from "@/lib/recruiter-verification/verification-document";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
+import { ownsCompetition } from "@/server/participants/export-service";
 import { hasRegistrationInCompetition } from "@/server/participants/participant-service";
 import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 
@@ -177,14 +178,23 @@ export const decideSubmissionFileServing = (
  * Reads the submission attached to one registration, for an organizer who owns the competition.
  *
  * Returns null when the institution does not own the registration or when nothing has been
- * submitted yet — the review page renders the same "no submission" state for both.
+ * submitted yet — the review page renders the same "no submission" state for both. Refuses an actor
+ * who holds an entry in the competition.
  */
 export const getSubmissionForInstitution = async (
   institutionId: string,
+  actorUserId: string,
   competitionId: string,
   registrationId: string,
   db: Database = getDb(),
 ): Promise<InstitutionSubmissionView | null> => {
+  if (!(await ownsCompetition(institutionId, competitionId, db))) return null;
+  await assertHostHoldsNoEntry(
+    db,
+    actorUserId,
+    competitionId,
+    (code, message) => new SubmissionFileError(code, 403, message),
+  );
   const row = await loadOwnedSubmission(institutionId, competitionId, registrationId, db);
   if (!row) return null;
 

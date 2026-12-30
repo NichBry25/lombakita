@@ -18,7 +18,11 @@ import {
   withDatabaseRefusalsMapped,
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
-import { assertEditorMayEditRepost, loadRepostForUpdate } from "@/server/reposts/repost-store";
+import {
+  assertEditorMayEditRepost,
+  assertRepostWorkspaceNotSuspended,
+  loadRepostForUpdate,
+} from "@/server/reposts/repost-store";
 
 export const MANUAL_REPOST_AUDIT_ACTIONS = {
   created: "repost.created",
@@ -130,34 +134,37 @@ export type ManualMutation = {
 };
 
 export type ManualMutationOptions = {
-  // False for the writes that take a repost down or discard a draft, which a poster whose host
-  // trust staff removed may still do. The confirmed email is checked either way.
-  requireHostTrust: boolean;
+  // True for the writes that take a repost down or discard a draft, which a poster whose host
+  // trust staff removed may still do, also on a repost whose workspace is suspended. False refuses
+  // both. The confirmed email is checked either way.
+  onlyRemovesRepost: boolean;
 };
 
-const REQUIRE_HOST_TRUST: ManualMutationOptions = { requireHostTrust: true };
+const MAY_CHANGE_REPOST: ManualMutationOptions = { onlyRemovesRepost: false };
 
 // Every poster write runs here: the poster is confirmed as allowed to post, the row is locked, a row
-// of another channel reads as not found, and canEditRepost has the last word before the change. The
-// transaction keeps the default isolation, because the deferred check of the cabang refuses to run
-// under a higher one.
+// of another channel reads as not found, canEditRepost decides who may write and onlyRemovesRepost
+// decides whether removed host trust or a suspended workspace refuses the change. The transaction
+// keeps the default isolation, because the deferred check of the cabang refuses to run under a higher
+// one.
 export const runManualRepostMutation = <T>(
   poster: RepostEditor,
   competitionId: string,
   db: Database,
   mutate: (mutation: ManualMutation) => Promise<T>,
-  options: ManualMutationOptions = REQUIRE_HOST_TRUST,
+  options: ManualMutationOptions = MAY_CHANGE_REPOST,
 ): Promise<T> =>
   withDatabaseRefusalsMapped(async () => {
-    if (options.requireHostTrust) {
-      await assertAccountMayActOnReposts(poster.userId, db);
-    } else {
+    if (options.onlyRemovesRepost) {
       await assertAccountEmailConfirmed(poster.userId, db);
+    } else {
+      await assertAccountMayActOnReposts(poster.userId, db);
     }
     return db.transaction(async (tx) => {
       const repost = await loadRepostForUpdate(tx, competitionId);
       assertRepostIsManual(repost);
       await assertEditorMayEditRepost(tx, poster, repost);
+      if (!options.onlyRemovesRepost) await assertRepostWorkspaceNotSuspended(tx, repost);
       return mutate({ tx, poster, repost });
     });
   });

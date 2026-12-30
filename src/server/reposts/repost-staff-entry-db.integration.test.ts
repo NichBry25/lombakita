@@ -654,9 +654,9 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
         .set({ updatedAt: twoDaysAgo })
         .where(inArray(schema.competitions.id, [old.body.repost.id, named.body.repost.id]));
 
-      const deleted = await purgeAbandonedUnnamedRepostDrafts(tx, new Date());
+      const outcome = await purgeAbandonedUnnamedRepostDrafts(tx, new Date());
 
-      expect(deleted).toBe(1);
+      expect(outcome).toEqual({ draftsDeleted: 1, filesNotDeleted: 0 });
       expect((await rowOf(tx, old.body.repost.id)).deletedAt).not.toBeNull();
       expect((await rowOf(tx, recent.body.repost.id)).deletedAt).toBeNull();
       expect((await rowOf(tx, named.body.repost.id)).deletedAt).toBeNull();

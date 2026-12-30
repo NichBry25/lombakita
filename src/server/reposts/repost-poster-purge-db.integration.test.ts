@@ -375,6 +375,20 @@ describe.skipIf(skipWithoutDatabase)("the daily removal of unused poster images"
     });
   });
 
+  it("counts a file it could not delete and goes on", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedUser(tx, "platform_ops");
+      const draft = await makeStaffDraft(tx, staffId);
+      const stuck = storeOldPosterFile(draft.id);
+      storeOldPosterFile(draft.id);
+      state.failingKeys.add(stuck);
+
+      await processRetentionPurgeJob(job);
+
+      expect(posterPurgeOutcome()).toMatchObject({ filesNotDeleted: 1, filesDeleted: 1 });
+    });
+  });
+
   it("logs a failed delete and handles the next file", async () => {
     await inRollback(async (tx) => {
       const staffId = await seedUser(tx, "platform_ops");

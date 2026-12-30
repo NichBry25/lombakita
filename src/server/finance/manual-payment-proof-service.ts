@@ -33,7 +33,6 @@ import { acquireCompetitionParticipationLock } from "@/server/competitions/compe
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { isActiveTeamMember } from "@/server/teams/team-membership-reads";
 import {
-  deleteObject,
   generatePresignedGetUrl,
   generatePresignedPutUrl,
   headObject,
@@ -182,7 +181,8 @@ type ConfirmedProofObject = { contentType: DetectedFileType; fileSizeBytes: numb
  * THE CONTENT TYPE is what the first bytes of the stored file are. It is handed to R2 as
  * `ResponseContentType` on an `inline` presigned GET, so whoever controls it chooses what the
  * reviewing organiser's browser renders. Neither the file name nor storage's reported type decides
- * it, because the uploader chose both. A file of no accepted type is refused and kept.
+ * it, because the uploader chose both. A refusal here deletes nothing: the daily clean-up collects a
+ * file that was never sent.
  *
  * THE SIZE, and the object's existence, come from storage too. A key under the right prefix with
  * nothing behind it would file an attempt that every later "view" records a read of, and a name and
@@ -211,11 +211,8 @@ const confirmUploadedProofObject = async (
 
   assertProofWasStoredRecently(head.lastModified);
 
-  if (head.sizeBytes <= 0 || head.sizeBytes > PAYMENT_PROOF_MAX_BYTES) {
-    // Removed at once: this file can never be sent, so it does not wait for the daily clean-up.
-    await deleteObject(r2Key);
-    throw head.sizeBytes <= 0 ? proofFileSizeInvalidError() : proofFileTooLargeError();
-  }
+  if (head.sizeBytes <= 0) throw proofFileSizeInvalidError();
+  if (head.sizeBytes > PAYMENT_PROOF_MAX_BYTES) throw proofFileTooLargeError();
 
   const firstBytes = await readObjectHead(r2Key, PROOF_SIGNATURE_READ_BYTES);
   const contentType = detectFileType(firstBytes);

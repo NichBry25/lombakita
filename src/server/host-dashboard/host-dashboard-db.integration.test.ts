@@ -58,6 +58,14 @@ const plantUser = async (tx: Database, label: string): Promise<string> => {
 
 type MembershipRole = "institution_owner" | "institution_staff" | "institution_member";
 
+// One transaction gives every row the same default createdAt, which would leave the order of the
+// institution list to their random ids.
+let plantedInstitutionCount = 0;
+const nextInstitutionCreatedAt = (): Date => {
+  plantedInstitutionCount += 1;
+  return new Date(CONFIRMED_AT.getTime() + plantedInstitutionCount * 1000);
+};
+
 const plantInstitution = async (
   tx: Database,
   displayName: string,
@@ -65,7 +73,12 @@ const plantInstitution = async (
 ): Promise<string> => {
   const [institution] = await tx
     .insert(schema.institutions)
-    .values({ slug: `dash-inst-${freshPart()}`, displayName, institutionType: "company" })
+    .values({
+      slug: `dash-inst-${freshPart()}`,
+      displayName,
+      institutionType: "company",
+      createdAt: nextInstitutionCreatedAt(),
+    })
     .returning({ id: schema.institutions.id });
   if (!institution) throw new Error("No institution row");
   for (const member of members) {

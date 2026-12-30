@@ -37,6 +37,7 @@ export type GuidebookFilePurgeOutcome = {
   filesOfFinalTakedownsRemoved: number;
   fileRowsRemoved: number;
   filesDeleted: number;
+  filesNotDeleted: number;
   filesUnknown: number;
 };
 
@@ -92,7 +93,7 @@ const emptyRepostIfTakedownStillFinal = (
 
 type FinalTakedownCounts = Pick<
   GuidebookFilePurgeOutcome,
-  "finalTakedownRepostsEmptied" | "filesOfFinalTakedownsRemoved"
+  "finalTakedownRepostsEmptied" | "filesOfFinalTakedownsRemoved" | "filesNotDeleted"
 >;
 
 // An organiser's takedown past the time a claim takedown can be undone has no restore left that could
@@ -105,13 +106,16 @@ const emptyRepostsOfFinalTakedowns = async (
   const competitionIds = await listFinalTakedownRepostIds(db, cutoff);
   let repostsEmptied = 0;
   let filesRemoved = 0;
+  let filesNotDeleted = 0;
   for (const competitionId of competitionIds) {
     try {
       const emptied = await emptyRepostIfTakedownStillFinal(db, competitionId, cutoff);
-      await deleteGuidebookObjectsAfterCommit(emptied.removedFiles);
+      filesNotDeleted += await deleteGuidebookObjectsAfterCommit(emptied.removedFiles);
       repostsEmptied += emptied.removedSomething ? 1 : 0;
       filesRemoved += emptied.removedFiles.length;
     } catch (error) {
+      // A repost that could not be emptied keeps what it holds, and counts as one.
+      filesNotDeleted += 1;
       logger.error("repost.guidebook.takedown-purge-failed", {
         competitionId,
         error: error instanceof Error ? error.message : String(error),
@@ -121,6 +125,7 @@ const emptyRepostsOfFinalTakedowns = async (
   return {
     finalTakedownRepostsEmptied: repostsEmptied,
     filesOfFinalTakedownsRemoved: filesRemoved,
+    filesNotDeleted,
   };
 };
 
@@ -141,9 +146,13 @@ const listOldUnnamedFileIdsByRepost = async (
 };
 
 // The repost row is locked, whatever its state, so a save cannot name a file beside this delete.
-const removeUnusedFileRows = async (db: Database, cutoff: Date): Promise<number> => {
+const removeUnusedFileRows = async (
+  db: Database,
+  cutoff: Date,
+): Promise<Pick<GuidebookFilePurgeOutcome, "fileRowsRemoved" | "filesNotDeleted">> => {
   const idsByRepost = await listOldUnnamedFileIdsByRepost(db, cutoff);
   let fileRowsRemoved = 0;
+  let filesNotDeleted = 0;
   for (const [competitionId, fileIds] of idsByRepost) {
     const removed = await db.transaction(async (tx) => {
       await tx
@@ -153,10 +162,10 @@ const removeUnusedFileRows = async (db: Database, cutoff: Date): Promise<number>
         .for("update");
       return removeUnnamedGuidebookFiles(tx, competitionId, fileIds);
     });
-    await deleteGuidebookObjectsAfterCommit(removed);
+    filesNotDeleted += await deleteGuidebookObjectsAfterCommit(removed);
     fileRowsRemoved += removed.length;
   }
-  return fileRowsRemoved;
+  return { fileRowsRemoved, filesNotDeleted };
 };
 
 // Null for a key that is not one file directly under one repost's folder.
@@ -191,9 +200,12 @@ const isNamedByAFileRow = async (db: Database, fileKey: string): Promise<boolean
 const deleteUnreferencedGuidebookObjects = async (
   db: Database,
   cutoff: Date,
-): Promise<Pick<GuidebookFilePurgeOutcome, "filesDeleted" | "filesUnknown">> => {
+): Promise<
+  Pick<GuidebookFilePurgeOutcome, "filesDeleted" | "filesNotDeleted" | "filesUnknown">
+> => {
   const objects = await listObjects(GUIDEBOOKS_ROOT);
   let filesDeleted = 0;
+  let filesNotDeleted = 0;
   let filesUnknown = 0;
 
   for (const { key, lastModified } of objects) {
@@ -208,20 +220,21 @@ const deleteUnreferencedGuidebookObjects = async (
       await deleteObject(key);
       filesDeleted += 1;
     } catch (error) {
+      filesNotDeleted += 1;
       logger.error("repost.guidebook.purge-delete-failed", {
         fileKey: key,
         error: error instanceof Error ? error.message : String(error),
       });
     }
   }
-  return { filesDeleted, filesUnknown };
+  return { filesDeleted, filesNotDeleted, filesUnknown };
 };
 
 /**
  * Deletes every guidebook file, text on how to register and person link of a repost whose takedown
  * for the organiser can no longer be undone, then the guidebook file rows older than a day that
  * nothing names, with their objects, and then every stored guidebook file older than a day that no
- * row names. A failed delete is logged and skipped, and the next run tries it again.
+ * row names. A failed delete is logged, counted and skipped, and the next run tries it again.
  */
 export const purgeUnusedGuidebookFiles = async (
   db: Database,
@@ -229,7 +242,9 @@ export const purgeUnusedGuidebookFiles = async (
 ): Promise<GuidebookFilePurgeOutcome> => {
   const finalTakedowns = await emptyRepostsOfFinalTakedowns(db, now);
   const cutoff = new Date(now.getTime() - UNUSED_GUIDEBOOK_MIN_AGE_MS);
-  const fileRowsRemoved = await removeUnusedFileRows(db, cutoff);
+  const unusedRows = await removeUnusedFileRows(db, cutoff);
   const files = await deleteUnreferencedGuidebookObjects(db, cutoff);
-  return { ...finalTakedowns, fileRowsRemoved, ...files };
+  const filesNotDeleted =
+    finalTakedowns.filesNotDeleted + unusedRows.filesNotDeleted + files.filesNotDeleted;
+  return { ...finalTakedowns, ...unusedRows, ...files, filesNotDeleted };
 };

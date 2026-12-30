@@ -70,7 +70,7 @@ import {
   type RepostEditDetail,
 } from "@/server/reposts/repost-write-steps";
 
-const WITHOUT_HOST_TRUST_CHECK = { requireHostTrust: false } as const;
+const ONLY_REMOVES_REPOST = { onlyRemovesRepost: true } as const;
 
 const ORGANIZER_NAME_FIELD = "organizerDisplayName";
 
@@ -584,7 +584,7 @@ export const takedownManualRepost = async (
       await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.takenDown, { kind });
       return { taken, removedFiles };
     },
-    WITHOUT_HOST_TRUST_CHECK,
+    ONLY_REMOVES_REPOST,
   );
   await deleteGuidebookObjectsAfterCommit(outcome.removedFiles);
   return outcome.taken;
@@ -620,7 +620,7 @@ export const deleteManualRepostDraft = async (
       await writeManualAuditRow(mutation, MANUAL_REPOST_AUDIT_ACTIONS.draftDeleted);
       return removed;
     },
-    WITHOUT_HOST_TRUST_CHECK,
+    ONLY_REMOVES_REPOST,
   );
   await deleteGuidebookObjectsAfterCommit(removedFiles);
 };

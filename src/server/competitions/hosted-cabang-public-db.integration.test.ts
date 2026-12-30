@@ -9,7 +9,7 @@
 // back, so nothing it seeds survives it.
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, eq } from "drizzle-orm";
+import { TransactionRollbackError, eq, inArray, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { AuthenticatedSession } from "@/server/auth/access-core";
@@ -99,6 +99,7 @@ import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
 } from "@/server/competitions/competition-public-service";
+import { cancelCabangForInsufficientParticipation } from "@/server/competitions/competition-participation-service";
 import { setCompetitionEligibilityForEditor } from "@/server/competitions/competition-eligibility-service";
 import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import {
@@ -523,6 +524,97 @@ describe.skipIf(skipWithoutDatabase)("the public reads of a hosted competition w
       expect(atLater).not.toContain(pair.competitionId);
       expect(free).toContain(pair.competitionId);
       expect(free).toContain(pair.oneCabangId);
+    });
+  });
+
+  it("leaves a cancelled cabang out of the fee filters and in the other filters", async () => {
+    await inRollback(async (tx) => {
+      const pair = await publishedPair(tx);
+      // Planted directly: the columns the minimum participants check writes when it cancels a cabang.
+      await tx
+        .update(competitionCategories)
+        .set({
+          minimumParticipantEntries: 1,
+          cancelledAt: sql`${competitionCategories.registrationEndAt}`,
+          cancellationReason: "insufficient_participants",
+        })
+        .where(inArray(competitionCategories.id, [pair.biologi, pair.kimia]));
+
+      const free = await listedIds(tx, pair, { feeMax: "0" });
+      const paid = await listedIds(tx, pair, { feeMin: "50000", feeMax: "50000" });
+      const olympiad = await listedIds(tx, pair, { topics: ["olympiad"] });
+      const smaSmk = await listedIds(tx, pair, { audience: "sma_smk" });
+
+      expect(free).not.toContain(pair.competitionId);
+      expect(free).toContain(pair.oneCabangId);
+      expect(paid).toContain(pair.competitionId);
+      expect(olympiad).toContain(pair.competitionId);
+      expect(smaSmk).toContain(pair.competitionId);
+    });
+  });
+
+  it("takes the price of a competition from the cabang that are not cancelled", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const firstId = await firstCabangIdOf(tx, competitionId);
+      const saved = await saveCabang(tx, host, competitionId, [
+        {
+          id: firstId,
+          ...newCabang("Gratis", {
+            registrationEnd: { date: dateAfter(10), time: null },
+            minimumParticipantEntries: 3,
+          }),
+        },
+        newCabang("Berbayar", {
+          feeState: "stated",
+          feeWaves: [{ amount: 100_000, endsOn: null }],
+        }),
+      ]);
+      await publishOk(tx, host, competitionId);
+      const freeCabangId = saved.find((cabang) => cabang.title === "Gratis")!.id;
+      const listedItem = async () => {
+        const result = await listPublicCompetitions(
+          { institutionSlug: host.institutionSlug, limit: 50 },
+          tx,
+        );
+        return result.data.find((item) => item.id === competitionId);
+      };
+      const listedIdsFor = async (filters: PublicListingFilters) => {
+        const result = await listPublicCompetitions(
+          { ...filters, institutionSlug: host.institutionSlug, limit: 50 },
+          tx,
+        );
+        return result.data.map((item) => item.id);
+      };
+
+      expect(await listedItem()).toMatchObject({ repostLowestPriceToday: 0 });
+
+      await cancelCabangForInsufficientParticipation(
+        host.ownerId,
+        competitionId,
+        freeCabangId,
+        tx,
+        wibInstantOf(11, "10:00"),
+      );
+
+      expect(await listedItem()).toMatchObject({
+        repostLowestPriceToday: 100000,
+        repostEveryCabangStatesPrice: true,
+        repostStatedPricesAllEqual: true,
+      });
+      expect(await listedIdsFor({ feeMax: "0" })).not.toContain(competitionId);
+      expect(await listedIdsFor({ feeMin: "100000", feeMax: "100000" })).toContain(competitionId);
+      const detail = await getPublicCompetitionDetail(
+        host.institutionSlug,
+        await slugOf(tx, competitionId),
+        tx,
+      );
+      expect(detail!.cabangFeeFacts).toEqual({
+        lowestPriceToday: 100000,
+        everyCabangStatesPrice: true,
+        statedPricesAllEqual: true,
+      });
     });
   });
 
