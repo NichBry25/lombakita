@@ -2404,8 +2404,8 @@ describe("the side card of a finished repost", () => {
 
       const html = await renderIn(language, null);
 
-      expect(sideDateBoxOf(html)).toContain(`dateTime="${PAST_CLOSE.toISOString()}"`);
       expect(html).not.toContain("2021-03-0");
+      expect(sideDateBoxOf(html)).toContain(`dateTime="${PAST_CLOSE.toISOString()}"`);
     },
   );
 });
