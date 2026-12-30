@@ -83,9 +83,9 @@ const isPromoPiece = (piece: string): boolean => {
 };
 
 /**
- * True when isPromoLink is, or when a piece of any decoded part of the path, of any name or value of
+ * True when isPromoLink is, when a piece of any decoded part of the path, of any name or value of
  * the query or of the fragment is a promo account, or holds no @ and has one among its dot-separated
- * labels.
+ * labels, or when one of those parts holds the address of a promo website.
  */
 export const holdsPromoName = (link: string): boolean => {
   const comparableLink = comparableFormOf(link).trim();
@@ -95,7 +95,9 @@ export const holdsPromoName = (link: string): boolean => {
   const writtenParts = [...url.pathname.split("/"), url.hash.slice(1)];
   const decodedParts = writtenParts.map(decodedPart);
   const queryNamesAndValues = [...url.searchParams].flat();
-  return [...decodedParts, ...queryNamesAndValues].flatMap(piecesOf).some(isPromoPiece);
+  const pieces = [...decodedParts, ...queryNamesAndValues].flatMap(piecesOf);
+  // A value such as the text of a message holds spaces, so no piece of it is a name.
+  return pieces.some(isPromoPiece) || holdsPromoWebsiteInside(comparableLink);
 };
 
 // The segments an address needs to say whose site it is, as in "t.me/s/name".
@@ -119,6 +121,13 @@ const searchedFormsOf = (part: string): string[] => {
   return [address, address.replaceAll("_", "")];
 };
 
+// The address of a promo website holds the account's name. The search for an address takes long on
+// a long run of marks, so it runs only on a part that holds such a name.
+const mayHoldPromoAddress = (part: string): boolean => {
+  const cleanedPart = cleanAccountText(comparableFormOf(part));
+  return CLEANED_PROMO_ACCOUNTS.some((account) => cleanedPart.includes(account));
+};
+
 // True when the path, the query or the fragment of the link holds the address of a promo website.
 const holdsPromoWebsiteInside = (link: string): boolean => {
   const comparableLink = comparableFormOf(link).trim();
@@ -129,7 +138,8 @@ const holdsPromoWebsiteInside = (link: string): boolean => {
   const partsDecodedOnce = [...writtenParts.map(decodedPart), ...queryNamesAndValues];
   // An address can be encoded twice.
   const decodedParts = partsDecodedOnce.map(decodedPart);
-  const windows = decodedParts.flatMap(searchedFormsOf).flatMap(addressWindowsOf);
+  const namingParts = decodedParts.filter(mayHoldPromoAddress);
+  const windows = namingParts.flatMap(searchedFormsOf).flatMap(addressWindowsOf);
   return windows.flatMap(printedLinksOf).some(isPromoSiteOrPage);
 };
 
@@ -161,7 +171,17 @@ export const isPromoWebsite = (website: string): boolean => {
 
 // On a shared host a page of an account can also stand behind one of these, as in
 // "facebook.com/groups/name".
-const SHARED_HOST_PAGE_PREFIXES = new Set(["_u", "stories", "groups"]);
+const SHARED_HOST_PAGE_PREFIXES = new Set([
+  "_u",
+  "stories",
+  "groups",
+  "company",
+  "user",
+  "pg",
+  "pages",
+  "people",
+  "add",
+]);
 
 const isPromoPageBehindPrefix = (link: string): boolean => {
   const url = parsedLinkOf(link);
@@ -173,12 +193,64 @@ const isPromoPageBehindPrefix = (link: string): boolean => {
 const isPromoSiteOrPage = (link: string): boolean =>
   isPromoWebsite(link) || isPromoPageBehindPrefix(link);
 
+// The query parameters in which a redirect names its target.
+const REDIRECT_TARGET_PARAMETERS = [
+  "u",
+  "url",
+  "q",
+  "link",
+  "to",
+  "target",
+  "dest",
+  "destination",
+  "redirect",
+  "redirect_url",
+  "redirect_uri",
+  "next",
+];
+// A redirect can give a further redirect as its target.
+const MAX_REDIRECTS_FOLLOWED = 2;
+const WEB_SCHEME = /^https?:\/\//i;
+
+// True for one web address alone. Without a scheme its host needs a dot, and an @ before its path
+// makes it an email address.
+const isOneWebAddress = (text: string): boolean => {
+  if (/\s/.test(text)) return false;
+  if (!WEB_SCHEME.test(text)) {
+    const [authority = ""] = text.split(/[/?#]/);
+    if (!authority.includes(".") || authority.includes("@")) return false;
+  }
+  return parsedLinkOf(text) !== null;
+};
+
+// The query gives a value decoded once, and an address can be encoded twice.
+const redirectTargetOf = (value: string): string | null => {
+  const decodedForms = [value, decodedPart(value)];
+  const comparableForms = decodedForms.map((form) => comparableFormOf(form).trim());
+  return comparableForms.find(isOneWebAddress) ?? null;
+};
+
+const redirectTargetsOf = (link: string): string[] => {
+  const url = parsedLinkOf(link);
+  if (url === null) return [];
+  const values = REDIRECT_TARGET_PARAMETERS.flatMap((name) => url.searchParams.getAll(name));
+  return values.flatMap((value) => redirectTargetOf(value) ?? []);
+};
+
+const leadsToPromoAccountWithin = (link: string, redirectsLeft: number): boolean => {
+  const comparableLink = comparableFormOf(link).trim();
+  if (isPromoSiteOrPage(comparableLink)) return true;
+  if (redirectsLeft === 0) return false;
+  const targets = redirectTargetsOf(comparableLink);
+  return targets.some((target) => leadsToPromoAccountWithin(target, redirectsLeft - 1));
+};
+
 /**
- * True when the link is the site or page of a promo account, or holds the address of one inside it.
- * A promo name behind the host of another site does not count.
+ * True when the link is the site or page of a promo account, or redirects to one. A promo account
+ * that is only mentioned in the link does not count.
  */
 export const leadsToPromoAccount = (link: string): boolean =>
-  isPromoSiteOrPage(link) || holdsPromoWebsiteInside(link);
+  leadsToPromoAccountWithin(link, MAX_REDIRECTS_FOLLOWED);
 
 /** True when a promo account is named anywhere in the link, or the link is the account's site. */
 export const namesPromoAccount = (link: string): boolean =>

@@ -198,53 +198,58 @@ const postWideTextOf = (item: unknown, lineKind: string): string | null => {
   return parts.slice(3).join("|").trim();
 };
 
-const firstPostWideTextOf = (answer: unknown, lineKind: string): string | null => {
-  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
+const postWideTextsOf = (answer: unknown, lineKind: string): string[] => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return [];
   const texts = answer.reading_checks.map((item) => postWideTextOf(item, lineKind));
-  return texts.find((text): text is string => text !== null) ?? null;
+  return texts.filter((text): text is string => text !== null);
 };
+
+const firstPostWideTextOf = (answer: unknown, lineKind: string): string | null =>
+  postWideTextsOf(answer, lineKind)[0] ?? null;
 
 const ONE_SCHOOL_LINE_KIND = "one_school";
 
-const SCHOOL_KIND_WORDS = new Set([
+const SCHOOL_KINDS = [
   "sd",
   "sdn",
   "sdit",
+  "sdk",
   "mi",
   "min",
   "smp",
   "smpn",
   "smpit",
+  "smpk",
+  "smps",
   "mts",
   "mtsn",
   "sma",
   "sman",
   "smait",
+  "smak",
+  "smas",
   "smk",
   "smkn",
   "ma",
   "man",
+  "slb",
+  "tk",
   "sekolah",
   "madrasah",
   "pesantren",
   "school",
-]);
-// A kind of school written together with the number of the school, as in "sman1".
-const NUMBERED_SCHOOL_KIND = /^(?:sdn|smpn|sman|smkn|mtsn|min|man)\d+$/;
-const SCHOOL_LIST_SIGN = /[;,/&]/;
-// "se-" before a place or a level means every school of it.
-const GROUP_PREFIX = /(?<![\p{L}\p{N}])se\p{Pd}/u;
-// Words that join several schools, speak of a group or of a place, or stand where a name was not
-// filled in.
+];
+const SCHOOL_KIND_WORDS = new Set(SCHOOL_KINDS);
+// The start of a text about one school: a kind of school, at most one of negeri and swasta, and the
+// number of the school, which may stand in the same word as the kind, as in "sman1".
+const NUMBERED_SCHOOL_START = new RegExp(
+  `^(?:${SCHOOL_KINDS.join("|")})(?:(?: (?:negeri|swasta))? )?\\d{1,3}(?![^ ])`,
+);
+// A list sign, a plus or a dash, which joins schools or stands behind "se".
+const SEVERAL_SCHOOLS_SIGN = /[;,/&+]|\p{Pd}/u;
+// Words that join several schools, speak of a group, or stand where a name was not filled in.
 const WORDS_AGAINST_ONE_SCHOOL = new Set([
-  "di",
-  "in",
   "se",
-  "kota",
-  "kabupaten",
-  "kecamatan",
-  "provinsi",
-  "wilayah",
   "dan",
   "and",
   "atau",
@@ -262,123 +267,56 @@ const WORDS_AGAINST_ONE_SCHOOL = new Set([
   "nama",
   "name",
 ]);
-// Words that say what sort of school it is and name none.
-const SCHOOL_SORT_WORDS = new Set(["negeri", "swasta", "umum", "kejuruan"]);
-// A state or a private school, written out or inside the kind of school, as in "sman". Many schools
-// of a place are one, so without a number it names none of them.
-const STATE_OR_PRIVATE_WORD = /^(?:negeri|swasta|(?:sdn|smpn|sman|smkn|mtsn|min|man)\d*)$/;
 const DIGIT = /\p{N}/u;
+const LETTER = /\p{L}/u;
 
-const PROVINCE_NAMES = [
-  "aceh",
-  "sumatera utara",
-  "sumatera barat",
-  "riau",
-  "kepulauan riau",
-  "jambi",
-  "sumatera selatan",
-  "bangka belitung",
-  "kepulauan bangka belitung",
-  "bengkulu",
-  "lampung",
-  "jakarta",
-  "dki jakarta",
-  "jawa barat",
-  "banten",
-  "jawa tengah",
-  "yogyakarta",
-  "daerah istimewa yogyakarta",
-  "jawa timur",
-  "bali",
-  "nusa tenggara barat",
-  "nusa tenggara timur",
-  "kalimantan barat",
-  "kalimantan tengah",
-  "kalimantan selatan",
-  "kalimantan timur",
-  "kalimantan utara",
-  "sulawesi utara",
-  "gorontalo",
-  "sulawesi tengah",
-  "sulawesi barat",
-  "sulawesi selatan",
-  "sulawesi tenggara",
-  "maluku",
-  "maluku utara",
-  "papua",
-  "papua barat",
-  "papua selatan",
-  "papua tengah",
-  "papua pegunungan",
-  "papua barat daya",
-];
-// The longer names come first, so "papua barat daya" is not read as "papua" and two further words.
-const PROVINCE_NAMES_LONGEST_FIRST = [...PROVINCE_NAMES].sort(
-  (name, otherName) => otherName.length - name.length,
-);
-const PROVINCE_NAME_IN_WORDS = new RegExp(
-  `(?<![^ ])(?:${PROVINCE_NAMES_LONGEST_FIRST.join("|")})(?![^ ])`,
-  "g",
+// The form a school text is judged in: without unseen characters, in lower case and as words.
+const schoolMatchKeyOf = (text: string): string => toMatchKey(withoutInvisibleCharacters(text));
+
+// What an answer writes where it names no school.
+const NO_SCHOOL_KEYS = new Set(
+  ["none", "no", "null", "n/a", "tidak ada", "nama sekolah", "name of the school"].map(toMatchKey),
 );
 
-const isSchoolKindWord = (word: string): boolean =>
-  SCHOOL_KIND_WORDS.has(word) || NUMBERED_SCHOOL_KIND.test(word);
+// True for a word behind the number of a school that can make the text speak of a second school.
+const speaksOfAnotherSchool = (word: string): boolean =>
+  DIGIT.test(word) || SCHOOL_KIND_WORDS.has(word) || WORDS_AGAINST_ONE_SCHOOL.has(word);
 
-// The form a school text is judged in: without unseen characters and in lower case.
-const comparableSchoolTextOf = (text: string): string =>
-  withoutInvisibleCharacters(text).toLowerCase();
-
-const wordsOfSchoolText = (text: string): string[] =>
-  toMatchKey(comparableSchoolTextOf(text)).split(" ");
-
-const holdsSchoolKind = (text: string): boolean => wordsOfSchoolText(text).some(isSchoolKindWord);
-
-// True when a further word or number is more than the sort of the school or a province.
-const namesMoreThanSortAndProvince = (furtherWords: string[]): boolean => {
-  const textWithoutProvinces = furtherWords.join(" ").replace(PROVINCE_NAME_IN_WORDS, "");
-  const remainingWords = textWithoutProvinces.split(" ").filter((word) => word !== "");
-  return remainingWords.some((word) => !SCHOOL_SORT_WORDS.has(word));
-};
-
-// A kind of school alone names no school, also with a number inside it. Beside a further word that
-// number counts as any other does.
-const namesSchoolByNumberOrName = (words: string[]): boolean => {
-  const furtherWords = words.filter((word) => !isSchoolKindWord(word));
-  if (furtherWords.length === 0) return false;
-  const holdsNumberedKind = words.some((word) => NUMBERED_SCHOOL_KIND.test(word));
-  return holdsNumberedKind || namesMoreThanSortAndProvince(furtherWords);
-};
-
-const isStateOrPrivateWithoutNumber = (words: string[]): boolean =>
-  words.some((word) => STATE_OR_PRIVATE_WORD.test(word)) && !words.some((word) => DIGIT.test(word));
-
-// True when the text holds a kind of school and a number or a name of its own, and nothing that
-// speaks of more than one school.
+// True when the text starts with a kind of school and its number, and nothing speaks of more than
+// one school.
 const provesOneSchool = (text: string): boolean => {
-  const comparableText = comparableSchoolTextOf(text);
-  if (SCHOOL_LIST_SIGN.test(comparableText) || GROUP_PREFIX.test(comparableText)) return false;
-  const words = wordsOfSchoolText(text).filter((word) => word !== "");
-  if (words.some((word) => WORDS_AGAINST_ONE_SCHOOL.has(word))) return false;
-  if (isStateOrPrivateWithoutNumber(words)) return false;
-  return words.some(isSchoolKindWord) && namesSchoolByNumberOrName(words);
+  const visibleText = withoutInvisibleCharacters(text);
+  if (SEVERAL_SCHOOLS_SIGN.test(visibleText)) return false;
+  const matchKey = schoolMatchKeyOf(text);
+  const numberedStart = NUMBERED_SCHOOL_START.exec(matchKey)?.[0];
+  if (numberedStart === undefined) return false;
+  const furtherWords = matchKey.slice(numberedStart.length).split(" ");
+  return !furtherWords.some(speaksOfAnotherSchool);
 };
 
-// True when the text of the answer's one_school line for the whole post proves one school.
-const namesOneSchool = (answer: unknown): boolean =>
-  provesOneSchool(firstPostWideTextOf(answer, ONE_SCHOOL_LINE_KIND) ?? "");
+// True when the answer holds exactly one one_school line for the whole post with a text, and that
+// text proves one school.
+const namesOneSchool = (answer: unknown): boolean => {
+  const lineTexts = postWideTextsOf(answer, ONE_SCHOOL_LINE_KIND);
+  const [text, ...otherTexts] = lineTexts.filter((lineText) => lineText !== "");
+  return text !== undefined && otherTexts.length === 0 && provesOneSchool(text);
+};
+
+const namesSomeSchool = (text: string): boolean =>
+  LETTER.test(withoutInvisibleCharacters(text)) && !NO_SCHOOL_KEYS.has(schoolMatchKeyOf(text));
 
 // The school a one_school line gives, behind its third bar or else in its cabang slot, or null when
-// neither text holds a kind of school.
+// neither text names one.
 const schoolTextOfLine = (item: unknown): string | null => {
   if (typeof item !== "string") return null;
   const parts = item.split("|");
   const kind = (parts[0] ?? "").trim().toLowerCase();
   if (kind !== ONE_SCHOOL_LINE_KIND) return null;
   const texts = [parts.slice(3).join("|"), parts[2] ?? ""].map((text) => text.trim());
-  return texts.find(holdsSchoolKind) ?? null;
+  return texts.find(namesSomeSchool) ?? null;
 };
 
-/** The school the first one_school line with a kind of school gives, or null. */
+/** The school the first one_school line that names one gives, or null. */
 export const oneSchoolTextOf = (answer: unknown): string | null => {
   if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
   const texts = answer.reading_checks.map(schoolTextOfLine);
@@ -405,22 +343,26 @@ export const collectionNamesOf = (answer: unknown): string[] | null => {
     .filter((name) => name !== "");
 };
 
-// The titles of the row of what every participant receives: "peserta", also behind "semua",
-// "seluruh" or "setiap" and also with one word behind it, or "fasilitas" or "benefit". A best, a
-// favourite or a chosen participant is a winner.
+// The titles of the row of what every participant receives. Any other word behind the one for a
+// participant, as in "peserta terbaik", speaks of a winner.
 const PARTICIPANT_ROW_TITLE =
-  /^(?:(?:(?:semua|seluruh|setiap) )?peserta(?: (?!(?:terbaik|favorit|terpilih)$)\S+)?|fasilitas|benefit)$/;
+  /^(?:untuk )?(?:(?:semua|seluruh|setiap|all) )?(?:peserta|pendaftar|partisipan|participants?)(?: (?:webinar|seminar|workshop|pelatihan|lomba|kegiatan|acara|esai|gratis)){0,2}$/;
+// A row of this title can also list what a winner gets.
+const BENEFIT_ROW_TITLE = /^(?:fasilitas|benefits?|keuntungan)$/;
+// A word for money or a trophy, also with an ending, as in "uangnya". "rp" may touch its amount.
+const MONEY_OR_TROPHY = /(?<!\p{L})(?:rp(?!\p{L})|rupiah|uang|juta|trofi|trophy|piala|medal)/iu;
 // The lookbehind lets a match start only where a run of marks starts, so a long run is read once.
 const TITLE_END_MARKS = /(?<![^\p{L}\p{N}])[^\p{L}\p{N}]+$/u;
 
-const isParticipantRowTitle = (title: string): boolean => {
+const isParticipantRow = (title: string, reward: string): boolean => {
   const bareTitle = tidyText(title).replace(TITLE_END_MARKS, "");
-  return PARTICIPANT_ROW_TITLE.test(bareTitle);
+  if (PARTICIPANT_ROW_TITLE.test(bareTitle)) return true;
+  return BENEFIT_ROW_TITLE.test(bareTitle) && !MONEY_OR_TROPHY.test(reward);
 };
 
 /** True for a prize row that names a reward and is not the row of what every participant gets. */
 export const isPrizeForWinners = (title: string, reward: string): boolean =>
-  reward !== "" && !isParticipantRowTitle(title);
+  reward !== "" && !isParticipantRow(title, reward);
 
 const isPriceStated = (cabang: JsonObject): boolean => textOf(cabang.fee_state) === "stated";
 

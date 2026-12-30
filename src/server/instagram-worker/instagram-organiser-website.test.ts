@@ -70,10 +70,21 @@ describe("organiserWebsiteOf", () => {
     "https://halamanlink.id/?u=infolomba",
     "https://halamanlink.id/#infolomba",
     "https://halamanlink.id/info%6Comba",
+    "https://halamanlink.id/#linktr.ee/infolomba",
+    "https://halamanlink.id/go/https://infolomba.id",
   ])("fills the site alone for a promo name behind the host: %s", (link) => {
     expect(organiserWebsiteOf({}, link)).toEqual({
       website: "https://halamanlink.id",
       note: takenWebsiteNote(link),
+    });
+  });
+
+  it("fills the site with a note for a held website whose query text names a promo site", () => {
+    const held = "https://himadkv.ac.id/daftar?pesan=dari%20infolomba.id";
+
+    expect(organiserWebsiteOf({ organizerWebsiteUrl: held }, "")).toEqual({
+      website: "https://himadkv.ac.id",
+      note: takenWebsiteNote(held),
     });
   });
 
@@ -85,8 +96,6 @@ describe("organiserWebsiteOf", () => {
     "https://example.id/?u=https://infolomba.id",
     "https://example.id/?u=https%3A%2F%2Fwww.infolomba.id%2Fdaftar",
     "https://example.id/?u=infolomba.id",
-    "https://example.id/#linktr.ee/infolomba",
-    "https://example.id/go/https://infolomba.id",
     "infolomba.id",
   ])("reads no site from %s", (link) => {
     expect(organiserWebsiteOf({}, link)).toEqual(NOTHING);

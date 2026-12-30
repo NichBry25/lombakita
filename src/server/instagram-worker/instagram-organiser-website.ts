@@ -117,7 +117,7 @@ const isTakenFrom = ({ sites, isFromPromoName }: PostSites, link: string): boole
  * a promo name or is the site of a promo account. Otherwise the caption, the sign-up links, the
  * guidebook links and a held website with a promo name must name exactly one site that can be the
  * organiser's own, and a note names the sites when they name several. A link with a promo name in
- * its host, or with a promo website inside it, names none. One with a promo name behind its host
+ * its host, or that redirects to a promo account, names none. One with a promo name behind its host
  * counts only when no link without one names a site, and a note gives its address. A note also gives
  * the address of a held website with a promo name that the site was not taken from, unless it is a
  * promo website itself.

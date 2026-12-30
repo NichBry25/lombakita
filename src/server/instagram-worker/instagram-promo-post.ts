@@ -38,7 +38,7 @@ import {
   organiserHandleOf,
   type PromoInstagramAccount,
 } from "@/server/instagram-worker/instagram-promo-accounts";
-import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
+import { leadsToPromoAccount } from "@/server/instagram-worker/instagram-promo-site";
 import {
   CABANG_LINK_FIELDS,
   promoGuidebookNotesOf,
@@ -330,7 +330,7 @@ const withoutCabangPromoLinks = (category: RepostCabangInput): RepostCabangInput
   const cabang = { ...category };
   for (const field of CABANG_LINK_FIELDS) {
     const link = cabang[field];
-    if (link && isPromoWebsite(link)) cabang[field] = null;
+    if (link && leadsToPromoAccount(link)) cabang[field] = null;
   }
   return cabang;
 };
@@ -339,7 +339,7 @@ const guidebooksWithoutPromoDetails = (
   guidebooks: RepostGuidebookInput[],
 ): RepostGuidebookInput[] =>
   guidebooks
-    .filter((guidebook) => guidebook.url === null || !isPromoWebsite(guidebook.url))
+    .filter((guidebook) => guidebook.url === null || !leadsToPromoAccount(guidebook.url))
     .map((guidebook) =>
       isPromoName(guidebook.name) ? { ...guidebook, name: UNNAMED_GUIDEBOOK } : guidebook,
     );
@@ -348,7 +348,7 @@ const guidebooksWithoutPromoDetails = (
 const withoutPromoDetails = (base: RepostInput): RepostInput => {
   const input: RepostInput = { ...base };
   const website = input.organizerWebsiteUrl;
-  if (typeof website === "string" && isPromoWebsite(website)) delete input.organizerWebsiteUrl;
+  if (typeof website === "string" && leadsToPromoAccount(website)) delete input.organizerWebsiteUrl;
   if (input.categories !== undefined) {
     input.categories = input.categories.map(withoutCabangPromoLinks);
   }

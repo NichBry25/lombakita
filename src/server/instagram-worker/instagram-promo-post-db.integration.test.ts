@@ -4431,7 +4431,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     ["https://halamanlink.id/?u=infolomba", "https://halamanlink.id"],
     ["https://halamanlink.id/#infolomba", "https://halamanlink.id"],
     ["https://halamanlink.id/info%6Comba", "https://halamanlink.id"],
-    ["https://facebook.com/groups/infolomba", null],
   ])("tells a sign-up link with a promo name: %s gives the website %j", async (link, website) => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -4442,6 +4441,56 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(made.cabang?.registrationUrl).toBe(link);
       expect(made.row.organizerWebsiteUrl).toBe(website);
       expect(notesOf(made.row).notes).toContain(PROMO_NAME_NOTE_TEXT);
+    });
+  });
+
+  it.each([
+    "https://facebook.com/groups/infolomba",
+    "https://www.google.com/url?q=https://infolomba.id",
+    "https://l.instagram.com/?u=https%3A%2F%2Finstagram.com%2Finfolomba",
+  ])("removes a sign-up link that leads to a promo account and tells it: %s", async (link) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, { registration_link: link });
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang] });
+
+      expect(made.cabang?.registrationUrl).toBeNull();
+      expect(notesOf(made.row).notes).toContain(REMOVED_PROMO_NOTE_TEXT);
+    });
+  });
+
+  it("removes a guidebook link that redirects to a promo account and tells it", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, { registration_link: "https://forms.gle/abc" });
+      const lomba = { guidebooks: ["Panduan | https://www.google.com/url?q=https://infolomba.id"] };
+
+      const made = await runWithAnswer(tx, suffix, { cabang: [cabang], lomba });
+
+      expect(await guidebookEntriesOf(tx, made.row.id)).toEqual([]);
+      expect(notesOf(made.row).notes).toContain(REMOVED_PROMO_NOTE_TEXT);
+    });
+  });
+
+  it.each([
+    "daftar?utm_source=infolomba.id",
+    "daftar?ref=infolomba.id",
+    "files/Info_Lomba.zip",
+    "partner/infolomba.id",
+    "daftar?pesan=dari%20infolomba.id",
+  ])("fills an organiser's QR code that only mentions a promo site: %s", async (page) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      const link = `https://himadkv.ac.id/${suffix}/${page}`;
+      state.downloadImage.mockResolvedValue(await qrImageOf(link));
+
+      const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
+
+      expect(cabang?.registrationUrl).toBe(link);
+      expect(notesOf(row).notes).toContain(PROMO_NAME_NOTE_TEXT);
+      expect(notesOf(row).notes).not.toContain(REMOVED_PROMO_NOTE_TEXT);
     });
   });
 
@@ -4457,20 +4506,21 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
-  it.each(["https://linktr.ee/infolomba", "infolomba.id/daftar"])(
-    "tells that a promo account's website was not used: %s",
-    async (answered) => {
-      const suffix = freshPart();
-      await inRollback(async (tx) => {
-        stageWebsite(suffix, answered);
+  it.each([
+    "https://linktr.ee/infolomba",
+    "infolomba.id/daftar",
+    "https://www.google.com/url?q=https://infolomba.id",
+  ])("tells that a promo account's website was not used: %s", async (answered) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWebsite(suffix, answered);
 
-        const { row } = await runToDraft(tx, promoPostOf(suffix));
+      const { row } = await runToDraft(tx, promoPostOf(suffix));
 
-        expect(row.organizerWebsiteUrl).toBeNull();
-        expect(notesOf(row).notes).toContain(REMOVED_PROMO_NOTE_TEXT);
-      });
-    },
-  );
+      expect(row.organizerWebsiteUrl).toBeNull();
+      expect(notesOf(row).notes).toContain(REMOVED_PROMO_NOTE_TEXT);
+    });
+  });
 
   it("gives no note for an empty website", async () => {
     const suffix = freshPart();
@@ -4751,6 +4801,19 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     });
   });
 
+  it("makes a draft for no_entry beside a benefit row with money and a trophy", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const prizes = [{ title: "Benefit", text: "Uang tunai Rp 5.000.000 dan trofi" }];
+      const cabang = [cabangOf(suffix, { prizes })];
+      stageAnswer(suffix, { cabang, readingChecks: ["not_lomba | | | no_entry"] });
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ outcome: "draft_created" });
+    });
+  });
+
   it("still ends a webinar whose only reward is for every participant", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -4779,6 +4842,11 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       { readingChecks: ["one_school | | | "] },
       "draft_created",
     ],
+    [
+      "a post for pupils with two lines on one school",
+      { readingChecks: [ONE_SCHOOL_LINE, "one_school | | | SMAN 2 Malang"] },
+      "draft_created",
+    ],
   ])("ends %s as %s", async (_case, parts, outcome) => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -4803,6 +4871,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     ["SMAN 1 Malang", "school_only"],
     ["SMA/SMK se-Kota Malang", "draft_created"],
     ["SMA di Kota Malang", "draft_created"],
+    ["SMA SMK Malang", "draft_created"],
     ["none", "draft_created"],
   ])("ends a post for pupils whose line says %s as %s", async (text, outcome) => {
     const suffix = freshPart();
@@ -4857,6 +4926,13 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       "SMA/SMK se-Kota Malang",
     ],
     ["a school in a city", oneSchoolLine("SMA di Kota Malang"), PUPILS, "SMA di Kota Malang"],
+    ["a list of schools without a sign", oneSchoolLine("SMA SMK Malang"), PUPILS, "SMA SMK Malang"],
+    [
+      "a name without a kind of school",
+      oneSchoolLine("Taruna Nusantara"),
+      PUPILS,
+      "Taruna Nusantara",
+    ],
   ])("tells staff once of %s on the draft", async (_case, line, overrides, school) => {
     const suffix = freshPart();
     await inRollback(async (tx) => {

@@ -158,9 +158,62 @@ it.each([
   "https://example.id/?u=https://user@infolomba.id",
   "https://example.id/?u=https://a@b:c@infolomba.id/daftar",
   "https://example.id/?u=https%253A%252F%252Finfolomba.id",
-  "https://example.id/https%253A%252F%252Finfolomba.id",
+  "https://example.id/?u=infolomba.id",
+  "https://example.id/?url=infolomba.id",
+  "https://example.id/?q=infolomba.id",
+  "https://example.id/?link=infolomba.id",
+  "https://example.id/?to=infolomba.id",
+  "https://example.id/?target=infolomba.id",
+  "https://example.id/?dest=infolomba.id",
+  "https://example.id/?destination=infolomba.id",
+  "https://example.id/?redirect=infolomba.id",
+  "https://example.id/?redirect_url=infolomba.id",
+  "https://example.id/?redirect_uri=infolomba.id",
+  "https://example.id/?next=infolomba.id",
+  "https://example.id/?u=https%3A%2F%2Fexample.org%2F%3Fnext%3Dinfolomba.id",
+  "https://linkedin.com/company/infolomba",
+  "https://youtube.com/user/infolomba",
+  "https://facebook.com/pg/infolomba",
+  "https://facebook.com/pages/infolomba/123",
+  "https://facebook.com/people/infolomba/1000",
+  "https://snapchat.com/add/infolomba",
 ])("leads to a promo account: %s", (link) => {
   expect(leadsToPromoAccount(link)).toBe(true);
+});
+
+const LINKS_THAT_ONLY_MENTION_A_PROMO_SITE = [
+  "https://himadkv.ac.id/daftar?utm_source=infolomba.id",
+  "https://forms.gle/abc?ref=infolomba.id",
+  "https://himadkv.ac.id/files/Info_Lomba.zip",
+  "https://himadkv.ac.id/partner/infolomba.id",
+  "https://wa.me/6281234567890?text=infolomba.id",
+  "https://wa.me/6281234567890?text=Halo%2C%20saya%20dari%20infolomba.id",
+  "https://himadkv.ac.id/#info dari infolomba.id",
+];
+
+it.each([
+  ...LINKS_THAT_ONLY_MENTION_A_PROMO_SITE,
+  "https://example.id/https%253A%252F%252Finfolomba.id",
+  "https://example.id/?u=info%20dari%20infolomba.id",
+  "https://example.id/?u=panitia@infolomba.test",
+  "https://example.id/?u=info_beasiswa",
+  "https://example.id/?U=infolomba.id",
+  "https://example.id/?u=a.id%3Fu%3Db.id%253Fu%253Dc.id%25253Fu%25253Dinfolomba.id",
+])("does not lead to a promo account that it only mentions: %s", (link) => {
+  expect(leadsToPromoAccount(link)).toBe(false);
+});
+
+it.each(LINKS_THAT_ONLY_MENTION_A_PROMO_SITE)("names the promo account it mentions: %s", (link) => {
+  expect(namesPromoAccount(link)).toBe(true);
+});
+
+it.each([
+  "https://linkedin.com/company/himadkv",
+  "https://facebook.com/pages/himadkv/123",
+  "https://himadkv.ac.id/company/infolomba",
+  "https://wa.me/6281234567890?text=Halo%20dari%20himadkv.ac.id",
+])("leads to no promo account on a page of another account: %s", (link) => {
+  expect(leadsToPromoAccount(link)).toBe(false);
 });
 
 it.each([
@@ -174,14 +227,16 @@ it.each([
   expect(leadsToPromoAccount(link)).toBe(false);
 });
 
-it.each(["a.", "a-", "a_", "a/", "//", "//a@", "@", "%25", "a.id/"])(
+it.each(["a.", "a-", "a_", "a/", "//", "//a@", "@", "%25", "a.id/", "&u=a.id", "?u=a.id/"])(
   "searches a link of 2,048 characters for a promo site inside it in under 100 ms: %s",
   (unit) => {
     const words = unit.repeat(Math.ceil(2_048 / unit.length)).slice(0, 2_000);
     const startedAt = performance.now();
 
-    leadsToPromoAccount(`https://halamanlink.id/${words}`);
+    namesPromoAccount(`https://halamanlink.id/${words}`);
+    namesPromoAccount(`https://halamanlink.id/?u=${words}b`);
     leadsToPromoAccount(`https://halamanlink.id/?u=${words}b`);
+    leadsToPromoAccount(`https://halamanlink.id/?u=a.id/?${words}`);
 
     expect(performance.now() - startedAt).toBeLessThan(100);
   },
