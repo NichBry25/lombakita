@@ -3,13 +3,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/connected-apps/connected-app-authorize-request");
 
 import { absoluteSiteUrl, resolveSiteOrigin } from "@/config/site-url";
+import { READING_CONNECTED_APP_SCOPES } from "@/lib/connected-apps/connected-app-scope-needs";
 import { logger } from "@/lib/logger";
 import { MAX_RETURN_PATH_LENGTH } from "@/lib/session/return-path";
 import {
   type ConnectedAppClient,
   findConnectedAppClient,
 } from "@/server/connected-apps/connected-app-clients";
-import type { connectedAppScopeEnum } from "@/server/db/schema";
+import { connectedAppScopeEnum } from "@/server/db/schema";
 
 const AUTHORIZE_PATH = "/oauth/authorize";
 const MAX_STATE_LENGTH = 1024;
@@ -20,12 +21,6 @@ const CLAUDE_HOST = "claude.ai";
 const CLAUDE_CLIENT_DOCUMENT_PATH = /^\/oauth\/[a-z0-9-]{1,80}$/;
 
 export type ConnectedAppScope = (typeof connectedAppScopeEnum.enumValues)[number];
-
-// What an app can ask for and is told of. The enum also holds a permission that is not offered.
-export const OFFERED_CONNECTED_APP_SCOPES: readonly ConnectedAppScope[] = [
-  "repost_details",
-  "competitions_view",
-];
 
 export type AuthorizeError =
   | "access_denied"
@@ -110,9 +105,10 @@ const hasRepeatedName = (params: URLSearchParams): boolean => {
 // Null for a scope that this site does not give.
 const readScopes = (scope: string | null): ConnectedAppScope[] | null => {
   const asked = new Set((scope ?? "").split(" ").filter(Boolean));
-  // Every permission, so that one consent can cover them all.
-  if (asked.size === 0) return [...OFFERED_CONNECTED_APP_SCOPES];
-  const known = OFFERED_CONNECTED_APP_SCOPES.filter((value) => asked.has(value));
+  // A request that names no scope asks for every permission that only reads, so that one consent
+  // can cover them. A permission that writes is asked for by name.
+  if (asked.size === 0) return [...READING_CONNECTED_APP_SCOPES];
+  const known = connectedAppScopeEnum.enumValues.filter((value) => asked.has(value));
   return known.length === asked.size ? known : null;
 };
 

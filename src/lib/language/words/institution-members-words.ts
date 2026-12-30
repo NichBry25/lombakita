@@ -121,7 +121,7 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
     selfMarker: " (Anda)",
     connectedApp: (appName) => `${appName} terhubung`,
     connectedAppsNote:
-      "Aplikasi yang terhubung dapat membaca lomba institusi ini dan nama pesertanya selama orangnya menjadi pemilik atau staf di sini.",
+      "Aplikasi yang terhubung dapat membaca lomba institusi ini dan nama pesertanya, dan dengan izin orangnya juga membuat dan mengubah draf, selama orangnya menjadi pemilik atau staf di sini.",
     changeRoleName: (memberName) => `Ubah peran ${memberName}`,
     changeRoleTooltip: "Ubah peran",
     makeRole: (lowercasedRoleName) => `Jadikan ${lowercasedRoleName}`,
@@ -217,7 +217,7 @@ export const INSTITUTION_MEMBERS_WORDS: WordsByLanguage<InstitutionMembersWords>
     selfMarker: " (You)",
     connectedApp: (appName) => `${appName} connected`,
     connectedAppsNote:
-      "A connected app can read this institution's competitions and the names of their participants for as long as its person is an owner or staff member here.",
+      "A connected app can read this institution's competitions and the names of their participants, and with its person's permission also make and change drafts, for as long as its person is an owner or staff member here.",
     changeRoleName: (memberName) => `Change role of ${memberName}`,
     changeRoleTooltip: "Change role",
     makeRole: (lowercasedRoleName) => `Change to ${lowercasedRoleName}`,

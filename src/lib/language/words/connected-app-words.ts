@@ -10,8 +10,13 @@ type ConnectedAppWords = {
     canHeading: string;
     cannotHeading: string;
     cannotDo: readonly string[];
-    // Said only when the permission to see one's own competitions is shown.
+    // Said when the permission to see one's own competitions is shown without the draft one.
     cannotChangeCompetitions: string;
+    // Said in its place when the draft permission is shown.
+    cannotPublishCompetitions: string;
+    // Both said below the checkboxes when the draft permission is shown.
+    draftStartsEmpty: string;
+    needsView: string;
     // Said only where the permission to see one's own competitions is shown or held.
     ownersSeeConnection: string;
     chooseOne: string;
@@ -64,6 +69,12 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       cannotHeading: "Claude tidak dapat:",
       cannotDo: ["melihat password Anda", "mendaftar lomba atau membayar atas nama Anda"],
       cannotChangeCompetitions: "menerbitkan, mengubah, atau membatalkan lomba Anda",
+      cannotPublishCompetitions:
+        "menerbitkan, membatalkan, atau menghapus lomba Anda, menentukan biaya pendaftaran, atau mengubah lomba yang sudah tayang",
+      draftStartsEmpty:
+        "Izin membuat dan mengubah draf tidak dicentang dari awal. Centang sendiri jika Anda ingin Claude menulis draf.",
+      needsView:
+        "Izin membuat dan mengubah draf hanya dapat diberikan bersama izin melihat lomba yang Anda kelola.",
       ownersSeeConnection:
         "Jika Claude boleh melihat lomba yang Anda kelola, pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
       chooseOne: "Pilih paling sedikit satu izin.",
@@ -131,6 +142,12 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       cannotHeading: "Claude cannot:",
       cannotDo: ["see your password", "register for a competition or pay for you"],
       cannotChangeCompetitions: "publish, change or cancel your competitions",
+      cannotPublishCompetitions:
+        "publish, cancel or delete your competitions, set a registration fee, or change a competition that is already published",
+      draftStartsEmpty:
+        "The permission to create and change drafts starts unticked. Tick it yourself if you want Claude to write drafts.",
+      needsView:
+        "The permission to create and change drafts can only be given together with the permission to see the competitions you manage.",
       ownersSeeConnection:
         "If Claude may see the competitions you manage, the owners of each institution you manage, now or later, see that Claude is connected to your account, but not what Claude reads.",
       chooseOne: "Choose at least one permission.",

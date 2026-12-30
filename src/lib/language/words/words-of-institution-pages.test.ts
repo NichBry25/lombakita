@@ -27,7 +27,7 @@ describe("the Indonesian side", () => {
     expect(words.selfMarker).toBe(" (Anda)");
     expect(words.connectedApp("Claude")).toBe("Claude terhubung");
     expect(words.connectedAppsNote).toBe(
-      "Aplikasi yang terhubung dapat membaca lomba institusi ini dan nama pesertanya selama orangnya menjadi pemilik atau staf di sini.",
+      "Aplikasi yang terhubung dapat membaca lomba institusi ini dan nama pesertanya, dan dengan izin orangnya juga membuat dan mengubah draf, selama orangnya menjadi pemilik atau staf di sini.",
     );
     expect(words.membersFailedTitle).toBe("Daftar anggota belum dapat dimuat");
     expect(words.membersFailedDescription).toBe("Muat ulang untuk mencoba lagi.");
