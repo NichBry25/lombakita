@@ -119,7 +119,7 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.12</span>");
+    expect(english).toContain("<span>Version 2.13</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
     expect(english).toContain("<span>Updated 30 December 2026</span>");
   });
