@@ -79,6 +79,7 @@ describe("read_repost_details", () => {
       ["read_my_competition", "competitions_view"],
       ["list_participants", "competitions_view"],
       ["update_competition_draft", "competitions_draft"],
+      ["set_draft_cabang", "competitions_draft"],
     ]);
   });
 

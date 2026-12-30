@@ -5,7 +5,7 @@
 // that keeps real counts. Every test runs in a transaction that is rolled back.
 
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
@@ -115,7 +115,9 @@ vi.mock("@/server/connected-apps/connected-app-call-record", async (importOrigin
   return { ...actual, writeConnectedAppCall: vi.fn(actual.writeConnectedAppCall) };
 });
 
+import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitionId]/categories/route";
 import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
+import { POST as publishHostedRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
 import { POST as allowPOST } from "@/app/api/v1/me/connected-apps/route";
 import { POST as mcpPOST } from "@/app/mcp/route";
 import { POST as tokenPOST } from "@/app/oauth/token/route";
@@ -126,6 +128,7 @@ import { assertCompetitionAccess } from "@/server/competitions/competition-acces
 import { updateCompetitionDraft } from "@/server/competitions/competition-service";
 import { writeConnectedAppCall } from "@/server/connected-apps/connected-app-call-record";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
+import { setDraftCabangTool } from "@/server/mcp/set-draft-cabang-tool";
 import { updateCompetitionDraftTool } from "@/server/mcp/update-competition-draft-tool";
 import {
   actAs,
@@ -139,15 +142,19 @@ import {
   inRollback,
   institutionSlugOf,
   jsonRequest,
+  paidCabang,
   paramsOf,
   publishHosted,
   reply,
+  saveRoundsAndPrizes,
   seedHost,
   seedUser,
   wibInstantOf,
+  yesterdayInWib,
   type Body,
   type Host,
 } from "@/server/testing/open-competition-fixtures";
+import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 
 bindRouteState(routeState);
 afterAll(closeFixtureDatabase);
@@ -708,8 +715,10 @@ describeDb("update_competition_draft", () => {
       });
 
       const answer = await updateOf(person, input);
+      const added = await setCabangOf(tx, person, competitionId, [{ title: "Poster" }]);
 
       expect(answerOf(answer).changedFields).toEqual(["title"]);
+      expect(answerOf(added).changedFields).toEqual(["changes.0.title"]);
     });
   });
 
@@ -792,6 +801,403 @@ describeDb("update_competition_draft", () => {
       expect(JSON.stringify({ ...read, description: null })).not.toContain(order);
       expect(JSON.stringify(answerOf(written))).not.toContain(order);
       expect((await competitionRowOf(tx, competitionId)).status).toBe("draft");
+    });
+  });
+});
+
+const setCabangOf = async (
+  tx: Database,
+  person: Person,
+  competitionId: string,
+  changes: Body[],
+) => {
+  const editedAt = (await storedEditTimes(tx, competitionId)).cabang;
+  return call("set_draft_cabang", { competitionId, editedAt, changes }, person);
+};
+
+const saveCabangThroughSite = async (userId: string, competitionId: string, body: Body) => {
+  actAs(userId, "recruiter");
+  const saved = await reply(
+    await putCategoriesRoute(jsonRequest("PUT", body), paramsOf(competitionId)),
+  );
+  routeState.actorUserId = null;
+  return saved;
+};
+
+const WAVE_END_DAY = 5;
+
+// A draft with two cabang, the first with two price waves and two group links, and with a round and
+// a prize, all saved through the site's routes.
+const draftWithTwoCabang = async (tx: Database) => {
+  const draft = await draftOfPerson(tx);
+  const { host, competitionId } = draft;
+  const [first] = await categoryRowsOf(tx, competitionId);
+  const paid = paidCabang("Esai", {
+    id: first!.id,
+    description: "Cabang berbayar.",
+    minimumParticipantEntries: 3,
+    feeWaves: [
+      { amount: 40_000, endsOn: dateAfter(WAVE_END_DAY) },
+      { amount: 50_000, endsOn: null },
+    ],
+    groupLinks: [
+      { url: "https://chat.example/satu", description: "Grup satu" },
+      { url: "https://chat.example/dua", description: null },
+    ],
+  });
+  const categories = [paid, hostedCabang("Debat")];
+  const saved = await saveCabangThroughSite(host.ownerId, competitionId, { categories });
+  expect(saved.status).toBe(200);
+  const round = {
+    title: "Penyisihan",
+    description: "Babak pertama.",
+    startsAt: wibInstantOf(21, "10:00").toISOString(),
+    endsAt: wibInstantOf(22, "10:00").toISOString(),
+    platformLabel: "Zoom",
+  };
+  const prize = {
+    rankLabel: "1",
+    title: "Juara 1",
+    description: "Uang tunai.",
+    cashAmount: 1_000_000,
+    isCertificate: true,
+  };
+  await saveRoundsAndPrizes(tx, host, competitionId, [round], [prize]);
+  routeState.actorUserId = null;
+  const cabangIds = (await categoryRowsOf(tx, competitionId)).map((cabang) => cabang.id);
+  return { ...draft, firstId: cabangIds[0]!, secondId: cabangIds[1]! };
+};
+
+// Every column of the rows that hang on the competition's cabang.
+const childRowsOf = async (tx: Database, competitionId: string) => {
+  const cabangIds = (await categoryRowsOf(tx, competitionId)).map((cabang) => cabang.id);
+  const waves = schema.competitionCategoryFeeWaves;
+  const links = schema.competitionCategoryGroupLinks;
+  const topics = schema.competitionCategoryTopics;
+  return {
+    waves: await tx
+      .select()
+      .from(waves)
+      .where(inArray(waves.categoryId, cabangIds))
+      .orderBy(waves.categoryId, waves.position),
+    groupLinks: await tx
+      .select()
+      .from(links)
+      .where(inArray(links.categoryId, cabangIds))
+      .orderBy(links.categoryId, links.position),
+    topics: await tx
+      .select()
+      .from(topics)
+      .where(inArray(topics.categoryId, cabangIds))
+      .orderBy(topics.categoryId, topics.topic),
+    prizes: await tx
+      .select()
+      .from(schema.competitionPrizes)
+      .where(eq(schema.competitionPrizes.competitionId, competitionId)),
+    rounds: await tx
+      .select()
+      .from(schema.competitionRounds)
+      .where(eq(schema.competitionRounds.competitionId, competitionId)),
+  };
+};
+
+const NEW_CABANG = {
+  title: "Poster",
+  registrationEnd: { date: dateAfter(15) },
+  submissionDeadline: { date: dateAfter(24) },
+  audience: ["umum"],
+  mode: "individual",
+  topics: ["poster"],
+  resultAnnouncement: { date: dateAfter(27) },
+};
+
+describeDb("set_draft_cabang", () => {
+  const TOOL = "set_draft_cabang";
+
+  it("keeps every field that was not sent", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, person, firstId, secondId } = await draftWithTwoCabang(tx);
+      const before = await stateOf(tx, competitionId);
+      const childrenBefore = await childRowsOf(tx, competitionId);
+      expect(childrenBefore.waves).toHaveLength(2);
+      expect(childrenBefore.groupLinks).toHaveLength(2);
+      expect(childrenBefore.prizes).toHaveLength(1);
+      expect(childrenBefore.rounds).toHaveLength(1);
+
+      const answer = answerOf(
+        await setCabangOf(tx, person, competitionId, [
+          { cabangId: firstId, title: "Esai Ilmiah" },
+          { cabangId: secondId, description: "Debat dua babak." },
+        ]),
+      );
+
+      const after = await stateOf(tx, competitionId);
+      const [first, second] = before.cabang;
+      expect(after.cabang).toEqual([
+        { ...first, title: "Esai Ilmiah", updatedAt: expect.any(Date) },
+        { ...second, description: "Debat dua babak.", updatedAt: expect.any(Date) },
+      ]);
+      expect(await childRowsOf(tx, competitionId)).toEqual(childrenBefore);
+      expect(after.competition).toEqual({ ...before.competition, updatedAt: expect.any(Date) });
+      expect(answer.changedFields).toEqual(["changes.0.title", "changes.1.description"]);
+      expect(answer.cabang).toEqual([
+        { cabangId: firstId, title: { listingText: "Esai Ilmiah" } },
+        { cabangId: secondId, title: { listingText: "Debat" } },
+      ]);
+      expect(answer.editedAt).toEqual(after.editedAt);
+      expect(await callRowsOf(tx, person.userId, TOOL)).toEqual([{ outcome: "answered" }]);
+    });
+  });
+
+  it("corrects two cabang with old dates in one call", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, person, firstId, secondId } = await draftWithTwoCabang(tx);
+      answerOf(
+        await updateOf(person, {
+          competitionId,
+          editedAt: (await storedEditTimes(tx, competitionId)).mainFields,
+          eventStartAt: { date: dateAfter(25), time: "08:00" },
+          eventEndAt: { date: dateAfter(26), time: "17:00" },
+        }),
+      );
+      const before = await stateOf(tx, competitionId);
+      const changeOf = (cabangId: string) => ({
+        cabangId,
+        submissionDeadline: { date: dateAfter(26), time: "12:00" },
+      });
+
+      const firstAlone = await setCabangOf(tx, person, competitionId, [changeOf(firstId)]);
+      const secondAlone = await setCabangOf(tx, person, competitionId, [changeOf(secondId)]);
+
+      const expected = { before, userId: person.userId, tool: TOOL, code: "value_refused" };
+      await expectRefused(tx, firstAlone, { ...expected, rows: 2 });
+      await expectRefused(tx, secondAlone, { ...expected, rows: 2 });
+      expect(errorOf(firstAlone)?.fields).toEqual([`cabang.${secondId}.submissionDeadline`]);
+      expect(errorOf(secondAlone)?.fields).toEqual([`cabang.${firstId}.submissionDeadline`]);
+
+      const together = [changeOf(firstId), changeOf(secondId)];
+      const answer = answerOf(await setCabangOf(tx, person, competitionId, together));
+
+      expect(answer.changedFields).toEqual([
+        "changes.0.submissionDeadline",
+        "changes.1.submissionDeadline",
+      ]);
+      const after = await categoryRowsOf(tx, competitionId);
+      expect(after.map((cabang) => cabang.submissionDeadlineAt)).toEqual([
+        wibInstantOf(26, "12:00"),
+        wibInstantOf(26, "12:00"),
+      ]);
+    });
+  });
+
+  it("adds a cabang without a price", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId, person } = await draftWithTwoCabang(tx);
+
+      const answer = answerOf(await setCabangOf(tx, person, competitionId, [NEW_CABANG]));
+
+      const cabang = await categoryRowsOf(tx, competitionId);
+      expect(cabang).toHaveLength(3);
+      expect(cabang[2]).toMatchObject({ title: "Poster", feeState: null });
+      const { waves } = await childRowsOf(tx, competitionId);
+      expect(waves.filter((wave) => wave.categoryId === cabang[2]!.id)).toEqual([]);
+      expect(answer.changedFields).toEqual(
+        Object.keys(NEW_CABANG).map((field) => `changes.0.${field}`),
+      );
+      expect(answer.cabang[2]).toEqual({
+        cabangId: cabang[2]!.id,
+        title: { listingText: "Poster" },
+      });
+
+      actAs(host.ownerId, "recruiter");
+      const shownTerms = await shownFeeTermsOf(tx, host.institutionId, competitionId);
+      const published = await reply(
+        await publishHostedRoute(
+          jsonRequest("POST", { feeDisclosureAcknowledged: true, ...shownTerms }),
+          {
+            params: Promise.resolve({ institutionSlug: host.institutionSlug, competitionId }),
+          },
+        ),
+      );
+      expect(published.status).toBe(422);
+      expect(published.body.error.details.fields).toEqual(["categories.2.feeState"]);
+      expect((await competitionRowOf(tx, competitionId)).status).toBe("draft");
+    });
+  });
+
+  it("names the wave that ends after the new close", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, person, firstId } = await draftWithTwoCabang(tx);
+      const read = answerOf(await readOf(person, competitionId));
+      const before = await stateOf(tx, competitionId);
+
+      const refused = await setCabangOf(tx, person, competitionId, [
+        { cabangId: firstId, registrationEnd: { date: dateAfter(WAVE_END_DAY) } },
+      ]);
+
+      const expected = { before, userId: person.userId, tool: TOOL };
+      await expectRefused(tx, refused, { ...expected, code: "value_refused" });
+      expect(errorOf(refused)).toMatchObject({
+        reason: "wave_end_not_before_close",
+        fields: ["changes.0.feeWaves.0.endsOn"],
+      });
+      expect(errorOf(refused)?.nextStep).toContain(read.links.price);
+    });
+  });
+
+  it("saves all changes or none", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, person, firstId, secondId } = await draftWithTwoCabang(tx);
+      const before = await stateOf(tx, competitionId);
+
+      const refused = await setCabangOf(tx, person, competitionId, [
+        { cabangId: firstId, title: "Esai Ilmiah" },
+        { cabangId: secondId, registrationEnd: { date: yesterdayInWib() } },
+      ]);
+
+      const expected = { before, userId: person.userId, tool: TOOL };
+      await expectRefused(tx, refused, { ...expected, code: "value_refused" });
+      expect(errorOf(refused)).toMatchObject({
+        reason: "close_not_after_today",
+        fields: ["changes.1.registrationEnd"],
+      });
+    });
+  });
+
+  it("names no cabang of another competition", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, person, firstId, secondId } = await draftWithTwoCabang(tx);
+      const other = await createHostedDraft(tx, await seedHost(tx));
+      const [foreign] = await categoryRowsOf(tx, other);
+      const before = await stateOf(tx, competitionId);
+      const otherBefore = await stateOf(tx, other);
+
+      const refused = await setCabangOf(tx, person, competitionId, [
+        { cabangId: foreign!.id, title: "Milik Orang" },
+      ]);
+
+      const expected = { before, userId: person.userId, tool: TOOL };
+      await expectRefused(tx, refused, { ...expected, code: "invalid_input" });
+      expect(errorOf(refused)?.nextStep).toContain(firstId);
+      expect(errorOf(refused)?.nextStep).toContain(secondId);
+      expect(errorOf(refused)?.nextStep).not.toContain(foreign!.id);
+      expect(await stateOf(tx, other)).toEqual(otherBefore);
+    });
+  });
+
+  it("keeps the cabang Claude added when an older page saves", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId, person } = await draftOfPerson(tx);
+      const [first] = await categoryRowsOf(tx, competitionId);
+      const categories = [{ id: first!.id, ...hostedCabang("Esai") }];
+      const firstSave = await saveCabangThroughSite(host.ownerId, competitionId, { categories });
+      expect(firstSave.status).toBe(200);
+      const pageTime = (await storedEditTimes(tx, competitionId)).cabang;
+
+      const added = [{ title: "Poster" }, { title: "Debat" }];
+      answerOf(await setCabangOf(tx, person, competitionId, added));
+      const saved = await saveCabangThroughSite(host.ownerId, competitionId, {
+        categories,
+        seenEditedAt: pageTime,
+      });
+
+      expect(saved.status).toBe(409);
+      expect(saved.body.error.code).toBe("competition_changed_by_other");
+      const stored = await categoryRowsOf(tx, competitionId);
+      expect(stored.map((cabang) => cabang.title)).toEqual(["Esai", "Poster", "Debat"]);
+    });
+  });
+
+  it("refuses an old time of the cabang", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, person, firstId } = await draftWithTwoCabang(tx);
+      const before = await stateOf(tx, competitionId);
+
+      const refused = await call(
+        TOOL,
+        { competitionId, editedAt: null, changes: [{ cabangId: firstId, title: "Baru" }] },
+        person,
+      );
+
+      const expected = { before, userId: person.userId, tool: TOOL };
+      await expectRefused(tx, refused, { ...expected, code: "changed_since_read" });
+    });
+  });
+
+  it("leaves the cabang of a published competition as they are", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId, person } = await draftOfPerson(tx);
+      await publishHosted(tx, host, competitionId, [hostedCabang("Esai")]);
+      routeState.actorUserId = null;
+      const before = await stateOf(tx, competitionId);
+
+      const refused = await setCabangOf(tx, person, competitionId, [{ title: "Poster" }]);
+
+      const expected = { before, userId: person.userId, tool: TOOL };
+      await expectRefused(tx, refused, { ...expected, code: "not_a_draft" });
+    });
+  });
+
+  it("refuses the cabang of a draft that staff are checking", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId, person } = await draftOfPerson(tx);
+      await tx.insert(schema.recruiterVerificationSubmissions).values({
+        userId: host.ownerId,
+        fullName: "Rina Pratama",
+        mobileNumber: "0812345678",
+        competitionId,
+      });
+      const before = await stateOf(tx, competitionId);
+
+      const refused = await setCabangOf(tx, person, competitionId, [{ title: "Poster" }]);
+
+      const expected = { before, userId: person.userId, tool: TOOL };
+      await expectRefused(tx, refused, { ...expected, code: "staff_check_pending" });
+    });
+  });
+
+  it("is not refused by a main field that was saved since", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId, person, firstId } = await draftWithTwoCabang(tx);
+      const read = answerOf(await readOf(person, competitionId));
+      await saveTitle(host.ownerId, competitionId, "Judul Dari Halaman");
+
+      const answer = answerOf(
+        await call(
+          TOOL,
+          {
+            competitionId,
+            editedAt: read.editedAt.cabang,
+            changes: [{ cabangId: firstId, title: "Baru" }],
+          },
+          person,
+        ),
+      );
+
+      expect(answer.changedFields).toEqual(["changes.0.title"]);
+    });
+  });
+
+  it("refuses feeState, feeWaves, groupLinks and prizes in a change", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, person, firstId } = await draftWithTwoCabang(tx);
+      const before = await stateOf(tx, competitionId);
+      const run = vi.spyOn(setDraftCabangTool, "run");
+      const unknownFields = [
+        { feeState: "free" },
+        { feeWaves: [{ amount: 1000, endsOn: null }] },
+        { groupLinks: [] },
+        { prizes: [] },
+      ];
+
+      for (const [sent, unknown] of unknownFields.entries()) {
+        const change = { cabangId: firstId, title: "Baru", ...unknown };
+        const refused = await setCabangOf(tx, person, competitionId, [change]);
+
+        const expected = { before, userId: person.userId, tool: TOOL, rows: sent + 1 };
+        await expectRefused(tx, refused, { ...expected, code: "invalid_input" });
+      }
+      expect(run).not.toHaveBeenCalled();
     });
   });
 });

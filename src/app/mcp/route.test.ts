@@ -240,6 +240,7 @@ describe("the MCP address", () => {
         ["read_my_competition", "Baca lomba saya", readsOnly],
         ["list_participants", "Daftar peserta lomba saya", readsOnly],
         ["update_competition_draft", "Ubah draf lomba", changesADraft],
+        ["set_draft_cabang", "Isi cabang draf lomba", changesADraft],
       ]);
       for (const tool of tools) {
         expect(tool.inputSchema.type).toBe("object");
@@ -414,11 +415,11 @@ describe("the MCP address", () => {
     const listed = await readReply(await POST(request));
 
     const tools = listed.body.result.tools;
-    expect(tools).toHaveLength(7);
+    expect(tools).toHaveLength(8);
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
-    expect(text.length).toBeLessThan(46966);
+    expect(text.length).toBeLessThan(56129);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });
