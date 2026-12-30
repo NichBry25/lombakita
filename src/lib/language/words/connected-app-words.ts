@@ -90,6 +90,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "membaca keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info lomba",
       competitions_view:
         "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
+      competitions_draft:
+        "membuat draf lomba di institusi yang Anda kelola, serta mengisi dan mengubah lomba yang masih berupa draf",
     },
     refusedAddress: {
       heading: "Aplikasi ini tidak dapat dihubungkan",
@@ -155,6 +157,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "read the description, how to register, the registration link and the organizer's contacts of reposted competitions",
       competitions_view:
         "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
+      competitions_draft:
+        "create competition drafts in the institutions you manage, and fill in and change competitions that are still drafts",
     },
     refusedAddress: {
       heading: "This app cannot be connected",

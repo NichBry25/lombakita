@@ -9,7 +9,7 @@ import {
   type ConnectedAppClient,
   findConnectedAppClient,
 } from "@/server/connected-apps/connected-app-clients";
-import { connectedAppScopeEnum } from "@/server/db/schema";
+import type { connectedAppScopeEnum } from "@/server/db/schema";
 
 const AUTHORIZE_PATH = "/oauth/authorize";
 const MAX_STATE_LENGTH = 1024;
@@ -20,6 +20,12 @@ const CLAUDE_HOST = "claude.ai";
 const CLAUDE_CLIENT_DOCUMENT_PATH = /^\/oauth\/[a-z0-9-]{1,80}$/;
 
 export type ConnectedAppScope = (typeof connectedAppScopeEnum.enumValues)[number];
+
+// What an app can ask for and is told of. The enum also holds a permission that is not offered.
+export const OFFERED_CONNECTED_APP_SCOPES: readonly ConnectedAppScope[] = [
+  "repost_details",
+  "competitions_view",
+];
 
 export type AuthorizeError =
   | "access_denied"
@@ -105,8 +111,8 @@ const hasRepeatedName = (params: URLSearchParams): boolean => {
 const readScopes = (scope: string | null): ConnectedAppScope[] | null => {
   const asked = new Set((scope ?? "").split(" ").filter(Boolean));
   // Every permission, so that one consent can cover them all.
-  if (asked.size === 0) return [...connectedAppScopeEnum.enumValues];
-  const known = connectedAppScopeEnum.enumValues.filter((value) => asked.has(value));
+  if (asked.size === 0) return [...OFFERED_CONNECTED_APP_SCOPES];
+  const known = OFFERED_CONNECTED_APP_SCOPES.filter((value) => asked.has(value));
   return known.length === asked.size ? known : null;
 };
 

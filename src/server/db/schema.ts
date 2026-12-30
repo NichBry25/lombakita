@@ -4306,6 +4306,7 @@ export type MfaRecoveryCodeRecord = typeof mfaRecoveryCodes.$inferSelect;
 export const connectedAppScopeEnum = pgEnum("connected_app_scope", [
   "repost_details",
   "competitions_view",
+  "competitions_draft",
 ]);
 
 export const connectedAppEndReasonEnum = pgEnum("connected_app_end_reason", [
