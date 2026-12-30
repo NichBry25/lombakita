@@ -7,7 +7,9 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { InstitutionTeamShell } from "./institution-team-shell";
 
 const refreshPage = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshPage }) }));
+// One router object for every render, as the router of Next.js is.
+const router = { refresh: refreshPage };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const motifTileHtml = (seedText: string): string => {
   const { container, unmount } = render(<MotifTile seedText={seedText} />);
@@ -625,6 +627,26 @@ describe("the connected apps on the team page", () => {
     expect(screen.queryByText(/terhubung/)).toBeNull();
     expect(screen.queryByText(NOTE)).toBeNull();
   });
+
+  it("shows no line and no sentence to a person who is not an owner", async () => {
+    listedMembers = [MEMBERS[0]!, { ...MEMBERS[1]!, connectedApps: ["Claude"] }];
+
+    render(
+      <UIPrimitivesProvider>
+        <InstitutionTeamShell
+          institutionSlug="academy"
+          actorUserId="user_staff"
+          institutionName="Akademi Lama"
+          logoUrl={null}
+          actorIsOwner={false}
+        />
+      </UIPrimitivesProvider>,
+    );
+
+    await screen.findByText("Dina Kusuma");
+    expect(screen.queryByText(/terhubung/)).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
 });
 
 describe("a member list that could not be loaded", () => {
@@ -647,9 +669,23 @@ describe("a member list that could not be loaded", () => {
     throw new TypeError("Failed to fetch");
   };
   const listOfMembers = () => jsonResponse(200, { members: MEMBERS });
+  const refusal = (status: number, code: string) => () =>
+    jsonResponse(status, { error: { code, message: "x" } });
 
   afterEach(() => {
     fetchMock.mockImplementation(answerByUrlAndMethod);
+  });
+
+  it.each([
+    ["401", refusal(401, "unauthenticated")],
+    ["403", refusal(403, "forbidden")],
+  ])("reads the page's rights again, once, when the read answers %s", async (_, answer) => {
+    answerMemberReads(answer);
+
+    await renderTeamPageAsOwner();
+
+    await screen.findByText(FAILED_TITLE);
+    expect(refreshPage).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -667,6 +703,7 @@ describe("a member list that could not be loaded", () => {
     expect(screen.getByText("Muat ulang untuk mencoba lagi.")).toBeTruthy();
     expect(screen.queryByText("Belum ada anggota aktif")).toBeNull();
     expect(screen.queryByLabelText("Memuat anggota")).toBeNull();
+    expect(refreshPage).not.toHaveBeenCalled();
   });
 
   it("loads the list on Muat ulang, and shows that it is loading", async () => {

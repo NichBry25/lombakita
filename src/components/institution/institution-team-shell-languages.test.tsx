@@ -7,7 +7,9 @@ import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { InstitutionTeamShell } from "./institution-team-shell";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+// One router object for every render, as the router of Next.js is.
+const router = { refresh: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const MEMBERS_URL = "/api/v1/institutions/academy/members";
 const INVITATIONS_URL = "/api/v1/institutions/academy/invitations";

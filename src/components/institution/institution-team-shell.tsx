@@ -94,13 +94,14 @@ const membersUrl = (institutionSlug: string) =>
 const invitationsUrl = (institutionSlug: string) =>
   `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/invitations`;
 
-// Answers null when the list could not be read.
-const fetchMembers = async (institutionSlug: string): Promise<Member[] | null> => {
+// Answers "refused" when the reader may not have the list, and null when it could not be read.
+const fetchMembers = async (institutionSlug: string): Promise<Member[] | "refused" | null> => {
   try {
     const response = await fetch(membersUrl(institutionSlug), {
       cache: "no-store",
       credentials: "include",
     });
+    if (response.status === 401 || response.status === 403) return "refused";
     if (!response.ok) return null;
     const data = (await response.json()) as { members: Member[] };
     return data.members;
@@ -148,10 +149,15 @@ export const InstitutionTeamShell = ({
   const loadMembers = useCallback(async () => {
     setIsLoadingMembers(true);
     const listed = await fetchMembers(institutionSlug);
-    // A list that is on screen stays when a later read fails.
-    if (listed) setLoadedMembers(listed);
+    if (listed === "refused") {
+      // The guard of the page decides where a reader without access goes.
+      router.refresh();
+    } else if (listed) {
+      // A list that is on screen stays when a later read fails.
+      setLoadedMembers(listed);
+    }
     setIsLoadingMembers(false);
-  }, [institutionSlug]);
+  }, [institutionSlug, router]);
 
   const loadInvitations = useCallback(async () => {
     setIsLoadingInvitations(true);
@@ -403,6 +409,10 @@ export const InstitutionTeamShell = ({
     return buildOtherMemberActions(member);
   };
 
+  // A list an owner read stays on screen after the step down, and only an owner is told of the apps.
+  const connectedAppsToShow = (member: Member) =>
+    actorIsOwner ? (member.connectedApps ?? []) : [];
+
   const buildMemberRow = (member: Member): TableRowData => {
     const isSelf = member.userId === actorUserId;
 
@@ -413,7 +423,7 @@ export const InstitutionTeamShell = ({
           <>
             {member.name ?? "—"}
             {isSelf ? <span className="record-meta">{words.selfMarker}</span> : null}
-            {member.connectedApps?.map((appName) => (
+            {connectedAppsToShow(member).map((appName) => (
               <div key={appName} className="record-meta">
                 {words.connectedApp(appName)}
               </div>
@@ -447,7 +457,7 @@ export const InstitutionTeamShell = ({
     },
   });
 
-  const hasConnectedApp = members.some((member) => member.connectedApps?.length);
+  const hasConnectedApp = members.some((member) => connectedAppsToShow(member).length > 0);
   const memberRows = members.map(buildMemberRow);
   const invitationRows = invitations.map(buildInvitationRow);
   const memberPaging = usePagedRows(memberRows);

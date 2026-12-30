@@ -239,9 +239,9 @@ export function PrivacyInIndonesian() {
             dengan keterangan bahwa akun telah dihapus.
           </p>
           <p>
-            <strong>Hitungan daftar kontak.</strong> Kami menghitung berapa daftar kontak panitia
-            yang diterima Claude untuk akun Anda, karena batasnya 50 sehari. Hitungan itu tidak
-            menyebut info lombanya dan berlaku 24 jam.
+            <strong>Hitungan daftar kontak.</strong> Kami menghitung berapa kali daftar kontak
+            panitia diminta lewat Claude untuk akun Anda, karena batasnya 50 sehari. Hitungan itu
+            tidak menyebut info lombanya dan berlaku 24 jam.
           </p>
           <p>
             <strong>Cadangan.</strong> Basis data kami menyimpan riwayat perubahan selama 6 jam

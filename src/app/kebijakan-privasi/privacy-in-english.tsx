@@ -239,9 +239,9 @@ export function PrivacyInEnglish() {
             replaced with a note that the account has been deleted.
           </p>
           <p>
-            <strong>Count of contact lists.</strong> We count how many lists of committee contacts
-            Claude receives for your account, because the limit is 50 a day. The count does not name
-            the competitions and lasts 24 hours.
+            <strong>Count of contact lists.</strong> We count how often a list of committee contacts
+            is asked for through Claude for your account, because the limit is 50 a day. The count
+            does not name the competitions and lasts 24 hours.
           </p>
           <p>
             <strong>Backups.</strong> Our database keeps a history of changes for 6 hours so that

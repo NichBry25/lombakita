@@ -128,9 +128,9 @@ describe("PrivacyPage", () => {
         "Tanda itu hilang saat hubungan berakhir, misalnya setelah 30 hari tidak dipakai.</p>",
     );
     expect(sectionOf("lama-penyimpanan-data")).toContain(
-      "<p><strong>Hitungan daftar kontak.</strong> Kami menghitung berapa daftar kontak panitia " +
-        "yang diterima Claude untuk akun Anda, karena batasnya 50 sehari. Hitungan itu tidak " +
-        "menyebut info lombanya dan berlaku 24 jam.</p><p><strong>Cadangan.</strong>",
+      "<p><strong>Hitungan daftar kontak.</strong> Kami menghitung berapa kali daftar kontak " +
+        "panitia diminta lewat Claude untuk akun Anda, karena batasnya 50 sehari. Hitungan itu " +
+        "tidak menyebut info lombanya dan berlaku 24 jam.</p><p><strong>Cadangan.</strong>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin " +

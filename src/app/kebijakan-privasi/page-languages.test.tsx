@@ -154,9 +154,10 @@ describe("the privacy policy in English", () => {
         "when the connection ends, for example after 30 days without use.</p>",
     );
     expect(sectionOf("lama-penyimpanan-data")).toContain(
-      "<p><strong>Count of contact lists.</strong> We count how many lists of committee " +
-        "contacts Claude receives for your account, because the limit is 50 a day. The count " +
-        "does not name the competitions and lasts 24 hours.</p><p><strong>Backups.</strong>",
+      "<p><strong>Count of contact lists.</strong> We count how often a list of committee " +
+        "contacts is asked for through Claude for your account, because the limit is 50 a day. " +
+        "The count does not name the competitions and lasts 24 hours.</p>" +
+        "<p><strong>Backups.</strong>",
     );
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>The apps you connect use a permission of their own, not your browser session. That " +
