@@ -95,6 +95,7 @@ export type ReportQueueFrozen = {
   nameCheckPending: boolean;
   workspaceSuspended: boolean;
   frozenWithFraudOf: { competitionId: string; title: string } | null;
+  frozenWithSuspension: boolean;
   viewerConflicted: boolean;
   contacts: ReportQueueContact[];
   reports: ReportQueueReport[];
@@ -618,7 +619,8 @@ function FrozenCompetitionActions({
 
 const frozenMetaOf = (item: ReportQueueFrozen, language: AppLanguage): string => {
   const institutionName = shownStoredText(item.institutionDisplayName, language);
-  if (item.frozenWithFraudOf === null) return institutionName;
+  const wasFrozenAutomatically = item.frozenWithFraudOf !== null || item.frozenWithSuspension;
+  if (!wasFrozenAutomatically) return institutionName;
   return `${institutionName} · ${reportWordsIn(language).frozenAutomatically}`;
 };
 

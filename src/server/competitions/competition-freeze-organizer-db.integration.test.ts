@@ -224,7 +224,9 @@ import {
 import {
   createCompetitionReport,
   getOrganizerFreezeNotice,
+  listReportQueue,
 } from "@/server/competitions/competition-report-service";
+import { suspendInstitution } from "@/server/moderation/moderation-service";
 import { cancelCompetitionAsOps } from "@/server/finance/ops-payment-service";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 import { RegistrationDocumentError } from "@/server/registration-documents/registration-document-core";
@@ -1552,6 +1554,36 @@ describe.skipIf(skipWithoutDatabase)(
         expect(await getOrganizerFreezeNotice(workspaceStaff, competitionId, tx)).toEqual(
           expectedNotice,
         );
+      });
+    }, 300_000);
+
+    it("the owner and staff read neither a note nor a date of a freeze that came with a suspension", async () => {
+      await inRollback(async (tx) => {
+        const suspensionReason = "Akun penyelenggara sedang kami periksa.";
+        const { owner, competitionId } = await buildPublishedCompetition(
+          tx,
+          "Lomba Esai Nasional 2027",
+        );
+        const workspaceStaff = await addMember(tx, owner, "institution_staff");
+        const staffId = await seedStaff(tx);
+        await suspendInstitution(staffId, owner.institutionId, suspensionReason, tx);
+
+        const expectedNotice = { decisionDueAt: null, guidelineItem: null, staffNote: null };
+
+        expect(await getOrganizerFreezeNotice(owner.ownerId, competitionId, tx)).toEqual(
+          expectedNotice,
+        );
+        expect(await getOrganizerFreezeNotice(workspaceStaff, competitionId, tx)).toEqual(
+          expectedNotice,
+        );
+
+        const queue = await listReportQueue(staffId, tx);
+        const entry = queue.frozen.find((frozen) => frozen.competitionId === competitionId);
+        expect(entry).toMatchObject({
+          frozenWithSuspension: true,
+          frozenWithFraudOf: null,
+          frozenReason: suspensionReason,
+        });
       });
     }, 300_000);
 

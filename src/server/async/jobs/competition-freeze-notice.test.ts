@@ -171,6 +171,57 @@ describe("processCompetitionFreezeNoticeJob", () => {
     }
   });
 
+  it("words the organizer's notice of a suspension freeze in each language, with no staff note", async () => {
+    const recipients = [
+      { userId: "u_1", email: "satu@seed.lombakita.local", language: "id" },
+      { userId: "u_2", email: "two@seed.lombakita.local", language: "en" },
+    ];
+    stageReads([[COMPETITION_ROW], recipients]);
+    mockWriteNotification.mockResolvedValue(undefined);
+    mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
+
+    // The note is handed in on purpose: no wording of this kind may show one.
+    await processCompetitionFreezeNoticeJob(
+      noticeJob({
+        competitionId: "comp_1",
+        kind: "frozen_with_suspension",
+        audience: "organizer",
+        note: FREEZE_NOTE,
+        epoch: EPOCH,
+      }),
+    );
+
+    const expected = [
+      {
+        title: "Lomba Anda dibekukan",
+        body: `"${TITLE}" dibekukan karena institusi Anda ditangguhkan. Transfer yang sudah masuk tetap bisa Anda terima atau tolak.`,
+      },
+      {
+        title: "Your competition is frozen",
+        body: `"${TITLE}" is frozen because your institution is suspended. You can still accept or reject transfers already sent.`,
+      },
+    ];
+    const inboxNotices = mockWriteNotification.mock.calls.map((call) => ({
+      title: call[3],
+      body: call[4],
+    }));
+    expect(inboxNotices).toEqual(expected);
+
+    const emails = mockSendCompetitionFreezeNoticeEmail.mock.calls.map((call) => call[0]);
+    expect(emails).toEqual(
+      expected.map((notice, index) => ({
+        ...notice,
+        toEmail: recipients[index]!.email,
+        recipientId: recipients[index]!.userId,
+        audience: "organizer",
+        institutionSlug: "komunitas-pena",
+        competitionSlug: "lomba-esai",
+        language: recipients[index]!.language,
+      })),
+    );
+    expect(JSON.stringify([inboxNotices, emails])).not.toContain(FREEZE_NOTE);
+  });
+
   it("words the organizer's fraud notice with the competitions frozen with it", async () => {
     stageReads(organizerReads);
     mockWriteNotification.mockResolvedValue(undefined);

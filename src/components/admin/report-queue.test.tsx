@@ -188,6 +188,7 @@ const FROZEN: ReportQueueFrozen = {
   nameCheckPending: false,
   workspaceSuspended: false,
   frozenWithFraudOf: null,
+  frozenWithSuspension: false,
   viewerConflicted: false,
   contacts: [],
   reports: [R3, R4],
@@ -719,6 +720,19 @@ describe("the cards", () => {
     const followMeta = cardOf("Lomba Ikutan").querySelector(".queue-card-meta");
     expect(plainMeta?.textContent).toBe("Komunitas Pena");
     expect(followMeta?.textContent).toBe("Komunitas Pena \u00B7 Dibekukan otomatis");
+  });
+
+  it("says a freeze of a suspension was automatic and names no other competition", async () => {
+    await showQueue({
+      groups: [],
+      frozen: [{ ...FROZEN, title: "Lomba Ditangguhkan", reports: [], frozenWithSuspension: true }],
+    });
+
+    const card = cardOf("Lomba Ditangguhkan");
+    expect(card.querySelector(".queue-card-meta")?.textContent).toBe(
+      "Komunitas Pena \u00B7 Dibekukan otomatis",
+    );
+    expect(card.textContent).not.toContain("Ikut dibekukan karena penipuan");
   });
 
   it("shows the deadline in the pill", async () => {

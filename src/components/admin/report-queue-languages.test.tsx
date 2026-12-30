@@ -67,6 +67,7 @@ const frozenFixture = (overrides: Partial<ReportQueueFrozen> = {}): ReportQueueF
   nameCheckPending: false,
   workspaceSuspended: false,
   frozenWithFraudOf: null,
+  frozenWithSuspension: false,
   viewerConflicted: false,
   contacts: [],
   reports: [report({ id: "rep_3", reason: "informasi_palsu" })],
@@ -418,6 +419,14 @@ describe("the entries of the report queue on an English page", () => {
     for (const name of ["Lift freeze", "Cancel because of fraud"]) {
       expect(within(card).getByRole("button", { name })).toBeTruthy();
     }
+  });
+
+  it("says a freeze of a suspension was automatic and names no other competition", async () => {
+    await showQueue("en", { frozen: [frozenFixture({ frozenWithSuspension: true })] });
+
+    const card = cardOf("Lomba Puisi");
+    expect(textsOf(".queue-card-meta", card)).toEqual(["Komunitas Pena · Frozen automatically"]);
+    expect(card.textContent).not.toContain("Also frozen because of fraud");
   });
 
   it("says why a suspended institution offers no lift", async () => {

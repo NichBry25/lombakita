@@ -635,6 +635,19 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
     expect(screen.queryByRole("button", { name: "Tampilkan lagi" })).toBeNull();
   });
 
+  it("leaves out the decision sentence of a freeze that has no decision date", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED, FROZEN_PUBLISHED)]);
+
+    mount("institusi-contoh", { decisionDueAt: null, guidelineItem: null, staffNote: null });
+
+    await screen.findByText(ORGANIZER_FREEZE_BANNER_TITLE);
+    const frozenBanner = banner(ORGANIZER_FREEZE_BANNER_TITLE);
+    const undated = paragraphStartingWith(frozenBanner, ORGANIZER_FREEZE_BANNER_BODY);
+    expect(undated.textContent).toBe(ORGANIZER_FREEZE_BANNER_BODY);
+    expect(frozenBanner.querySelector("time")).toBeNull();
+    expect(frozenBanner.textContent).not.toContain("Catatan staf:");
+  });
+
   it("links the guide's review section from the frozen banner", async () => {
     stubFetchSequence([() => loadOk(BLOCKED, FROZEN_PUBLISHED)]);
 
