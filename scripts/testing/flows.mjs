@@ -54,6 +54,17 @@ const clickText = async (page, text, opts = {}) => {
   await el.click({ timeout: 10000, ...opts });
 };
 
+// Only the last step of the editor publishes. Its button opens once the page has read what a press
+// would make public, and a click waits for that.
+const openLastStep = async (page, competitionPath) => {
+  await visit(page, `${competitionPath}/edit?langkah=5`);
+  const press = page.getByRole("button", {
+    name: /^(Terbitkan|Kirim untuk diperiksa|Sedang diperiksa)$/,
+  });
+  await press.waitFor({ timeout: 20000 });
+  return press;
+};
+
 const main = async () => {
   mkdirSync(OUT, { recursive: true });
   const browser = await launch();
@@ -208,13 +219,12 @@ const main = async () => {
       "dashboard-pending",
       "host dashboard: Status penyelenggara names the draft waiting for its host check",
     );
-    await visit(page, "/institution/seed-rec-min/competitions/seed-personal-draft");
-    await capture("draft-detail", "the draft its host check names, with the control it offers");
-    const sendForCheck = page.getByRole("button", { name: "Kirim untuk diperiksa", exact: true });
-    const publish = page.getByRole("button", { name: "Terbitkan", exact: true });
-    const press = (await sendForCheck.count()) > 0 ? sendForCheck.first() : publish.first();
-    if (await press.count()) {
-      await press.click();
+    const draftPath = "/institution/seed-rec-min/competitions/seed-personal-draft";
+    await visit(page, draftPath);
+    await capture("draft-detail", "the draft its host check names, with its link to the last step");
+    const press = await openLastStep(page, draftPath);
+    if ((await press.innerText()).trim() !== "Sedang diperiksa") {
+      await press.click({ timeout: 20000 });
       await page.waitForTimeout(800);
       await capture(
         "after-press",
@@ -226,20 +236,20 @@ const main = async () => {
   });
 
   await runFlow(browser, "publish-success-elevated", "recElev", async (page, capture) => {
-    await visit(page, "/institution/seed-ventures/competitions/seed-b-draft");
+    const draftPath = "/institution/seed-ventures/competitions/seed-b-draft";
+    await visit(page, draftPath);
     await capture("draft-detail", "complete draft under Seed Ventures");
-    const publish = page.getByRole("button", { name: /^terbitkan$/i }).first();
-    if (await publish.count()) {
-      await publish.click();
-      await page.waitForTimeout(1200);
-      await capture("after-publish", "reaction after a successful publish (Trusted recruiter)");
-      const unpublish = page
-        .getByRole("button", { name: /tarik ke draf|batalkan publikasi/i })
-        .first();
-      if (await unpublish.count()) {
-        await unpublish.click();
-        await capture("unpublish-modal", "unpublish confirmation (cancels registrations)");
-      }
+    const publish = await openLastStep(page, draftPath);
+    await publish.click({ timeout: 20000 });
+    await page.waitForURL((url) => url.pathname === draftPath, { timeout: 20000 });
+    await page.waitForTimeout(1200);
+    await capture("after-publish", "reaction after a successful publish (Trusted recruiter)");
+    const unpublish = page
+      .getByRole("button", { name: /tarik ke draf|batalkan publikasi/i })
+      .first();
+    if (await unpublish.count()) {
+      await unpublish.click();
+      await capture("unpublish-modal", "unpublish confirmation (cancels registrations)");
     }
   });
 

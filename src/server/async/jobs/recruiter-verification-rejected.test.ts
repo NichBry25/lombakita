@@ -30,7 +30,7 @@ const USER_ROW = { email: "host@seed.lombakita.local", language: "id" };
 const TURN_DOWN_TITLE = "Lomba Anda belum dapat tayang";
 const KONTAK_TEXT = "Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta.";
 const NOTE = "Nomor kontak tidak aktif.";
-const TURN_DOWN_BODY = `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.`;
+const TURN_DOWN_BODY = `Pedoman: ${KONTAK_TEXT} Catatan staf: ${NOTE} Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.`;
 
 const rejectedJob = (data: Record<string, unknown>): RecruiterVerificationRejectedJob =>
   ({ id: "job_r", data }) as unknown as RecruiterVerificationRejectedJob;
@@ -141,7 +141,7 @@ describe("processRecruiterVerificationRejectedJob", () => {
       "u_1",
       "recruiter_verification_rejected",
       TURN_DOWN_TITLE,
-      "Pedoman: bukan-pedoman Catatan staf: Nomor kontak tidak aktif. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.",
+      "Pedoman: bukan-pedoman Catatan staf: Nomor kontak tidak aktif. Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.",
     );
   });
 

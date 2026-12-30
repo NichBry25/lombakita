@@ -21,6 +21,7 @@ import * as schema from "@/server/db/schema";
 import {
   competitionCategories,
   competitionCategoryFeeWaves,
+  competitionPartEdits,
   competitions,
   financeFeeDisclosureAcknowledgements,
   financeFeeRuleConsents,
@@ -119,6 +120,7 @@ import {
   updateCompetitionDraft,
 } from "@/server/competitions/competition-service";
 import { CompetitionError } from "@/server/competitions/competition-core";
+import { readCompetitionLastEditedAt } from "@/server/competitions/competition-part-edits";
 import { setCompetitionTopicsForEditor } from "@/server/competitions/competition-topics-service";
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import {
@@ -1497,6 +1499,153 @@ describe.skipIf(skipWithoutDatabase)("the submission window of the event", () =>
         stored: "draft",
       });
       expect((await cabangRowsOf(tx, competitionId)).length).toBe(1);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the publish of content the page has read", () => {
+  // A rule the institution is asked about, so a paid publish that goes through queues a notice.
+  const plantRuleAwaitingConsent = async (tx: Database, host: Host): Promise<void> => {
+    await tx.insert(financeFeeRules).values({
+      institutionId: host.institutionId,
+      currency: "IDR",
+      basisPoints: 500,
+      flatAmount: 0,
+      asksConsent: true,
+      effectiveFrom: new Date(Date.now() + 20 * DAY_MS),
+    });
+  };
+
+  const saveTitle = async (
+    tx: Database,
+    actorUserId: string,
+    competitionId: string,
+    title: string,
+  ): Promise<void> => {
+    const saved = await patchCompetition(tx, actorUserId, competitionId, { title });
+    expect(saved.status).toBe(200);
+  };
+
+  const expectRefusedForSaveBy = async (
+    savedBy: (host: Host) => string,
+    tx: Database,
+  ): Promise<void> => {
+    const host = await seedHost(tx);
+    await plantRuleAwaitingConsent(tx, host);
+    const competitionId = await createPaidDraft(tx, host);
+    const body = await ownerAcknowledges(tx, host, competitionId);
+    const seenLastEditedAt = await readCompetitionLastEditedAt(tx, competitionId);
+    await saveTitle(tx, savedBy(host), competitionId, "Judul setelah halaman dibaca");
+
+    const answer = await publishAs(tx, host, host.ownerId, competitionId, {
+      ...body,
+      seenLastEditedAt,
+    });
+
+    expect({
+      ...(await refusalOf(tx, answer, competitionId)),
+      details: errorOf(answer).details,
+      searchSyncs: enqueueSpies.enqueueCompetitionSearchSync.mock.calls.length,
+      feeNotices: enqueueSpies.enqueueFeeRuleNoticeAfterLombaChange.mock.calls.length,
+    }).toEqual({
+      status: 409,
+      code: "competition_changed_since_seen",
+      state: DRAFT_WITHOUT_ACKNOWLEDGEMENT,
+      details: { changedParts: ["main_fields"] },
+      searchSyncs: 0,
+      feeNotices: 0,
+    });
+  };
+
+  it("a publish refuses content saved after the page was read", async () => {
+    await inRollback((tx) => expectRefusedForSaveBy((host) => host.staffId, tx));
+  });
+
+  it("a publish refuses content the publishing account itself saved after the page was read", async () => {
+    await inRollback((tx) => expectRefusedForSaveBy((host) => host.ownerId, tx));
+  });
+
+  it("a save that lands while the publish waits for the row is refused", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createFreeDraft(tx, host);
+      const seenLastEditedAt = await readCompetitionLastEditedAt(tx, competitionId);
+      const injections: number[] = [];
+      const racingTx = withWriteBeforeFirstUpdateInTransaction(tx, async () => {
+        injections.push(1);
+        await updateCompetitionDraft(
+          host.staffId,
+          competitionId,
+          { title: "Judul saat menunggu" },
+          tx,
+        );
+      });
+
+      const error = await refusalOfService(
+        transitionCompetitionStatus(host.ownerId, competitionId, "published", racingTx, {
+          seenLastEditedAt,
+        }),
+      );
+
+      expect({
+        status: error.httpStatus,
+        code: error.code,
+        changedParts: error.details?.changedParts,
+        stored: await statusOf(tx, competitionId),
+        injections: injections.length,
+      }).toEqual({
+        status: 409,
+        code: "competition_changed_since_seen",
+        changedParts: ["main_fields"],
+        stored: "draft",
+        injections: 1,
+      });
+    });
+  });
+
+  it("a press with the current time publishes", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createFreeDraft(tx, host);
+      await saveTitle(tx, host.staffId, competitionId, "Judul yang sudah dibaca");
+      const seenLastEditedAt = await readCompetitionLastEditedAt(tx, competitionId);
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId, { seenLastEditedAt });
+
+      expect(seenLastEditedAt).toEqual(expect.any(String));
+      expect(answer.status).toBe(200);
+      expect(await statusOf(tx, competitionId)).toBe("published");
+    });
+  });
+
+  it("a press with null on a lomba never edited publishes", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createFreeDraft(tx, host);
+      // The seeding saves stamp their parts, so their rows go for a competition nobody edited.
+      await tx
+        .delete(competitionPartEdits)
+        .where(eq(competitionPartEdits.competitionId, competitionId));
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId, {
+        seenLastEditedAt: null,
+      });
+
+      expect(answer.status).toBe(200);
+      expect(await statusOf(tx, competitionId)).toBe("published");
+    });
+  });
+
+  it("a press without the field publishes", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createFreeDraft(tx, host);
+      await saveTitle(tx, host.staffId, competitionId, "Judul yang tidak dibaca");
+
+      const answer = await publishAs(tx, host, host.ownerId, competitionId, {});
+
+      expect(answer.status).toBe(200);
+      expect(await statusOf(tx, competitionId)).toBe("published");
     });
   });
 });

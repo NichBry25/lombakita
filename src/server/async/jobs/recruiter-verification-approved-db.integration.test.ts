@@ -207,7 +207,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(mockSendApproved).toHaveBeenCalledOnce();
         expect(mockSendApproved).toHaveBeenCalledWith(
           expect.objectContaining({
-            path: `/institution/${institutionSlug}/competitions/draf-baru`,
+            path: `/institution/${institutionSlug}/competitions/draf-baru/edit?langkah=5`,
           }),
         );
 

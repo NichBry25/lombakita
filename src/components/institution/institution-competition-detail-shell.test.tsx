@@ -1,20 +1,16 @@
 // @vitest-environment jsdom
 //
 // WHAT THIS FILE EXISTS TO PIN (C2.2, A3): a readiness answer the detail shell could not REFRESH must
-// not keep Terbitkan disabled. The edit shell got this rule at F5; this shell asked the same server
-// question and never learned it, so a failed refetch left the last answer standing and the control
-// disabled on a reason nobody had been shown.
+// not keep its reasons on screen, because a reason is a claim about what the server will do.
 //
-// WHY THE SEQUENCE IS DRIVEN BY "Batalkan lomba" RATHER THAN BY Terbitkan. The refetch this test
-// has to fail runs after a successful lifecycle action, and the only other readiness-gated control on
-// a draft is Terbitkan itself — which is DISABLED while the readiness is blocked, by the very rule
-// under test. A blocked draft therefore has no clickable path to a refetch except the participation
-// decision, whose buttons are gated on the competition's minimum-participant state and not on
+// WHY THE SEQUENCE IS DRIVEN BY "Batalkan lomba". The refetch this test has to fail runs after a
+// successful lifecycle action, and a blocked draft has no clickable path to one except the
+// participation decision, whose buttons follow the competition's minimum-participant state and not
 // readiness.
 //
 // The sequence is known-blocked → unknown → known-blocked, and the MIDDLE state is what makes the
 // test able to fail: the readiness held at that moment is BLOCKED, so an implementation that ignored
-// `readinessIsKnown` would leave the control disabled with the reason still on screen.
+// `readinessIsKnown` would leave the reason on screen.
 
 import { describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -156,7 +152,17 @@ const mount = (
     </UIPrimitivesProvider>,
   );
 
-const publishButton = () => screen.getByRole("button", { name: "Terbitkan" });
+const LAST_STEP_HREF =
+  "/institution/institusi-contoh/competitions/lomba-contoh-2026/edit?langkah=5";
+const lastStepLink = () => screen.getByRole("link", { name: "Tinjau dan terbitkan" });
+const expectOnlyALinkToTheLastStep = (requests: readonly string[]) => {
+  expect(lastStepLink().getAttribute("href")).toBe(LAST_STEP_HREF);
+  expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Kirim untuk diperiksa" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Sedang diperiksa" })).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(requests.filter((request) => request.includes("/publish"))).toEqual([]);
+};
 const cancelButton = () => screen.getByRole("button", { name: "Batalkan" });
 
 // The participation decision is behind a confirmation modal, and the page control and the modal's
@@ -185,27 +191,23 @@ describe("InstitutionCompetitionDetailShell publish readiness", () => {
 
     mount();
 
-    // 1. KNOWN-BLOCKED. The server refused; Terbitkan is hidden and the page prints the server's
-    // reason.
+    // 1. KNOWN-BLOCKED. The server refused, and the page prints the server's reason.
     expect(await screen.findByText(UNVERIFIED_REASON)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
 
     // 2. UNKNOWN. A lifecycle action succeeds and the refetch behind it fails. The readiness that
-    // provoked this must go with it: Terbitkan is offered again and no reason is shown. The error
-    // toast is what tells the user the read failed.
+    // provoked this must go with it: no reason is shown. The error toast is what tells the user the
+    // read failed.
     await decideToCancel();
 
-    await waitFor(() => expect(publishButton().hasAttribute("disabled")).toBe(false));
-    expect(screen.queryByText(UNVERIFIED_REASON)).toBeNull();
     expect(await screen.findByText(LOAD_FAILED_MESSAGE)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText(UNVERIFIED_REASON)).toBeNull());
     expect(screen.queryByText(SERVER_LOAD_FAILED_MESSAGE)).toBeNull();
 
     // 3. KNOWN-BLOCKED AGAIN. A second action whose refetch succeeds restores the refusal, which is
     // what proves the unknown state is not sticky.
     await decideToCancel();
 
-    await waitFor(() => expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull());
-    expect(screen.getByText(UNVERIFIED_REASON)).toBeTruthy();
+    expect(await screen.findByText(UNVERIFIED_REASON)).toBeTruthy();
 
     expect(calls).toEqual([
       "GET /api/v1/competitions/comp_1",
@@ -216,13 +218,22 @@ describe("InstitutionCompetitionDetailShell publish readiness", () => {
     ]);
   });
 
-  it("hides Terbitkan and keeps the reason visible while the server still refuses", async () => {
+  it("keeps the reason visible while the server still refuses", async () => {
     stubFetchSequence([() => loadOk(BLOCKED)]);
 
     mount();
 
     expect(await screen.findByText(UNVERIFIED_REASON)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Terbitkan" })).toBeNull();
+    expect(lastStepLink().getAttribute("aria-describedby")).toBe("publish-blocked-reason");
+  });
+
+  it("links a blocked draft to its last step and publishes nothing itself", async () => {
+    const calls = stubFetchSequence([() => loadOk(BLOCKED)]);
+
+    mount();
+
+    await screen.findByText(UNVERIFIED_REASON);
+    expectOnlyALinkToTheLastStep(calls);
   });
 
   it("stands a reason that ends in a link inside an element with the class publish-reason", async () => {
@@ -355,84 +366,47 @@ describe("InstitutionCompetitionDetailShell host check", () => {
   const WAIT_SENTENCE = "Perkiraan 1x24 jam pada hari kerja.";
   const NEEDED_SENTENCE = `Lomba pertama Anda diperiksa staf sebelum tayang. ${WAIT_SENTENCE}`;
   const PENDING_SENTENCE = `Staf Lombakita sedang memeriksa lomba ini. ${WAIT_SENTENCE}`;
-  const SENT_TOAST = `Lomba dikirim untuk diperiksa. ${WAIT_SENTENCE}`;
   const OTHER_DRAFT_SENTENCE =
     'Lomba "Lomba Poster Digital" masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.';
   const TURNED_DOWN_SENTENCE =
-    "Belum dapat tayang. Pedoman: Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta. Catatan staf: Nomor kontak tidak aktif. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.";
+    "Belum dapat tayang. Pedoman: Penyelenggara mencantumkan kontak yang benar-benar bisa dihubungi peserta. Catatan staf: Nomor kontak tidak aktif. Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.";
   const GET_COMPETITION = "GET /api/v1/competitions/comp_1";
-  const PUBLISH_POST = "POST /api/v1/institutions/institusi-contoh/competitions/comp_1/publish";
-
   const readinessWith = (hostCheck: unknown) => ({ canPublish: true, blockers: [], hostCheck });
 
-  const acceptedAsHostCheck = {
-    ok: true,
-    status: 202,
-    json: async () => ({
-      hostCheck: {
-        id: "check_1",
-        status: "pending_review",
-        submittedAt: "2026-11-25T08:00:00.000Z",
-      },
-    }),
-  } as unknown as Response;
-
-  const sendButton = () => screen.getByRole("button", { name: "Kirim untuk diperiksa" });
-
-  it("sends a draft that needs a host check and says it went for checking", async () => {
-    const calls = stubFetchSequence([
-      () => loadOk(readinessWith({ state: "needed" })),
-      () => acceptedAsHostCheck,
-      () => loadOk(readinessWith({ state: "pending" })),
-    ]);
+  it("links a draft to its last step and publishes nothing itself", async () => {
+    const calls = stubFetchSequence([() => loadOk(readinessWith({ state: "needed" }))]);
 
     mount();
 
-    expect(await screen.findByRole("button", { name: "Kirim untuk diperiksa" })).toBeTruthy();
-    expect(screen.getByText(NEEDED_SENTENCE)).toBeTruthy();
-
-    fireEvent.click(sendButton());
-
-    expect(await screen.findByText(SENT_TOAST)).toBeTruthy();
-    expect(screen.queryByText("Lomba diterbitkan.")).toBeNull();
-    await waitFor(() =>
-      expect(
-        screen.getByRole("button", { name: "Sedang diperiksa" }).hasAttribute("disabled"),
-      ).toBe(true),
-    );
-    expect(calls).toEqual([GET_COMPETITION, PUBLISH_POST, GET_COMPETITION]);
+    expect(await screen.findByText(NEEDED_SENTENCE)).toBeTruthy();
+    expect(lastStepLink().getAttribute("aria-describedby")).toBe("publish-host-check-note");
+    expectOnlyALinkToTheLastStep(calls);
   });
 
-  it("shows a waiting draft as Sedang diperiksa and sends nothing when it is pressed", async () => {
+  it("links a draft in a check to its last step and publishes nothing itself", async () => {
     const calls = stubFetchSequence([() => loadOk(readinessWith({ state: "pending" }))]);
 
     mount();
 
-    const waitingButton = await screen.findByRole("button", { name: "Sedang diperiksa" });
-    expect(waitingButton.hasAttribute("disabled")).toBe(true);
-    expect(waitingButton.getAttribute("aria-describedby")).toBe("publish-host-check-note");
-    expect(screen.getByText(PENDING_SENTENCE)).toBeTruthy();
-
-    fireEvent.click(waitingButton);
-
-    expect(calls).toEqual([GET_COMPETITION]);
+    expect(await screen.findByText(PENDING_SENTENCE)).toBeTruthy();
+    expectOnlyALinkToTheLastStep(calls);
   });
 
-  it("withdraws a waiting draft from the publish control, then reads the draft as needing a check again", async () => {
+  it("withdraws a waiting draft, then reads the draft as needing a check again", async () => {
     const calls = stubFetchSequence([
       () => loadOk(readinessWith({ state: "pending" })),
       () => okJson({ withdrawn: true }),
       () => loadOk(readinessWith({ state: "needed" })),
     ]);
     mount();
-    await screen.findByRole("button", { name: "Sedang diperiksa" });
+    await screen.findByText(PENDING_SENTENCE);
 
     fireEvent.click(screen.getByRole("button", { name: "Tarik Permintaan" }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "Tarik Permintaan" }));
 
     expect(await screen.findByText("Permintaan ditarik. Draf bisa diubah lagi.")).toBeTruthy();
-    await screen.findByRole("button", { name: "Kirim untuk diperiksa" });
+    expect(await screen.findByText(NEEDED_SENTENCE)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Tarik Permintaan" })).toBeNull();
     expect(calls).toEqual([
       GET_COMPETITION,
@@ -444,11 +418,11 @@ describe("InstitutionCompetitionDetailShell host check", () => {
   it("offers no withdraw for a draft that only needs a check", async () => {
     stubFetchSequence([() => loadOk(readinessWith({ state: "needed" }))]);
     mount();
-    await screen.findByRole("button", { name: "Kirim untuk diperiksa" });
+    await screen.findByText(NEEDED_SENTENCE);
     expect(screen.queryByRole("button", { name: "Tarik Permintaan" })).toBeNull();
   });
 
-  it("names the draft that holds the host check and keeps the button shut", async () => {
+  it("names the draft that holds the host check", async () => {
     stubFetchSequence([
       () =>
         loadOk(
@@ -458,15 +432,10 @@ describe("InstitutionCompetitionDetailShell host check", () => {
 
     mount();
 
-    expect(
-      (await screen.findByRole("button", { name: "Kirim untuk diperiksa" })).hasAttribute(
-        "disabled",
-      ),
-    ).toBe(true);
-    expect(screen.getByText(OTHER_DRAFT_SENTENCE)).toBeTruthy();
+    expect(await screen.findByText(OTHER_DRAFT_SENTENCE)).toBeTruthy();
   });
 
-  it("shows the guideline and the staff note of a turned-down draft and lets it be sent again", async () => {
+  it("shows the guideline and the staff note of a turned-down draft", async () => {
     stubFetchSequence([
       () =>
         loadOk(
@@ -481,29 +450,7 @@ describe("InstitutionCompetitionDetailShell host check", () => {
     mount();
 
     expect(await screen.findByText(TURNED_DOWN_SENTENCE)).toBeTruthy();
-    expect(sendButton().hasAttribute("disabled")).toBe(false);
-  });
-
-  it("names the waiting draft when the press is refused for another draft's host check", async () => {
-    stubFetchSequence([
-      () => loadOk(readinessWith({ state: "needed" })),
-      () =>
-        ({
-          ok: false,
-          status: 409,
-          json: async () => ({
-            error: {
-              code: "host_check_pending_other_draft",
-              details: { pendingCompetitionTitle: "Lomba Poster Digital" },
-            },
-          }),
-        }) as unknown as Response,
-    ]);
-
-    mount();
-    fireEvent.click(await screen.findByRole("button", { name: "Kirim untuk diperiksa" }));
-
-    expect(await screen.findByText(OTHER_DRAFT_SENTENCE)).toBeTruthy();
+    expect(lastStepLink().getAttribute("href")).toBe(LAST_STEP_HREF);
   });
 });
 
@@ -869,11 +816,7 @@ describe("InstitutionCompetitionDetailShell freeze", () => {
 describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
   const GET_COMPETITION = "/api/v1/competitions/comp_1";
   const FEE_URL = "/api/v1/competitions/comp_1/fee";
-  const PUBLISH_URL = "/api/v1/institutions/institusi-contoh/competitions/comp_1/publish";
   const READY = { canPublish: true, blockers: [] };
-  const CONSENT_LABEL = "Saya menyetujui rincian biaya layanan di atas.";
-  const CONSENT_REASON =
-    "Setujui rincian biaya layanan Lombakita sebelum menerbitkan lomba berbayar.";
 
   const cardOf = (overrides: Record<string, unknown>) => ({
     id: "cat_1",
@@ -1059,7 +1002,6 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
             },
           });
         }
-        if (url === PUBLISH_URL) return okJson({});
         if (url === GET_COMPETITION) {
           return loadWithCabang(COMPETITION, [
             cardOf({
@@ -1079,62 +1021,13 @@ describe("InstitutionCompetitionDetailShell cabang dashboard", () => {
     return calls;
   };
 
-  it("asks the owner to agree before publishing a paid draft from the dashboard", async () => {
+  it("links a paid draft to its last step and publishes nothing itself", async () => {
     const calls = stubPaidDraft();
 
     mount();
 
-    const publish = (await screen.findByRole("button", { name: "Terbitkan" })) as HTMLButtonElement;
-    expect(publish.disabled).toBe(true);
-    expect(publish.getAttribute("aria-describedby")).toBe("publish-fee-consent-reason");
-    expect(document.getElementById("publish-fee-consent-reason")?.textContent).toBe(CONSENT_REASON);
-    fireEvent.click(publish);
-    expect(calls.filter((call) => call.url === PUBLISH_URL)).toHaveLength(0);
-
-    fireEvent.click(await screen.findByRole("checkbox", { name: CONSENT_LABEL }));
-
-    await waitFor(() => expect(publish.disabled).toBe(false));
-    fireEvent.click(publish);
-
-    await waitFor(() => expect(calls.filter((call) => call.url === PUBLISH_URL)).toHaveLength(1));
-    const publishCall = calls.find((call) => call.url === PUBLISH_URL)!;
-    expect(publishCall.method).toBe("POST");
-    expect(publishCall.headers.get("content-type")).toBe("application/json");
-    expect(publishCall.headers.get(SESSION_USER_HEADER)).toBe("org_1");
-    expect(JSON.parse(String(publishCall.body))).toEqual({
-      feeDisclosureAcknowledged: true,
-      feeRuleId: "rule_1",
-      shownWaves: [
-        { categoryId: "cat_1", wavePosition: 0, amount: 50000, endsOn: "2027-02-02" },
-        { categoryId: "cat_1", wavePosition: 1, amount: 75000, endsOn: null },
-      ],
-    });
-  });
-
-  it("shows every wave of a paid cabang in the consent on the dashboard", async () => {
-    stubPaidDraft();
-
-    mount();
-
-    await screen.findByRole("checkbox", { name: CONSENT_LABEL });
-    expect(screen.getByText("Gelombang 1")).toBeTruthy();
-    expect(screen.getByText("Gelombang 2")).toBeTruthy();
-    expect(screen.getByText("sampai pendaftaran ditutup")).toBeTruthy();
-  });
-
-  it("a staff member sees the fee consent on a paid draft", async () => {
-    stubPaidDraft();
-
-    mount("institusi-contoh", null);
-
-    const consent = await screen.findByRole("checkbox", { name: CONSENT_LABEL });
-    expect(consent).toBeTruthy();
-    const publish = screen.getByRole("button", { name: "Terbitkan" }) as HTMLButtonElement;
-    expect(publish.disabled).toBe(true);
-
-    fireEvent.click(consent);
-
-    await waitFor(() => expect(publish.disabled).toBe(false));
+    await screen.findByRole("heading", { level: 2, name: "Aksi status" });
+    expectOnlyALinkToTheLastStep(calls.map((call) => call.url));
   });
 
   it("shows the participation decision buttons and no owner-only sentence", async () => {

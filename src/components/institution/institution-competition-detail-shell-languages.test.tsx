@@ -151,6 +151,18 @@ const mount = async ({
 
 const press = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
+const LAST_STEP_HREF = "/institution/seed-academy/competitions/lomba-1/edit?langkah=5";
+const expectOnlyALinkToTheLastStep = () => {
+  const link = screen.getByRole("link", { name: "Review and publish" });
+  expect(link.getAttribute("href")).toBe(LAST_STEP_HREF);
+  expect(screen.queryByRole("button", { name: "Publish" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Send for a check" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Under review" })).toBeNull();
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  const requested = vi.mocked(fetch).mock.calls.map(([input]) => String(input));
+  expect(requested.filter((url) => url.includes("/publish"))).toEqual([]);
+};
+
 const askedBy = async (button: string, role: "alertdialog" | "dialog" = "alertdialog") => {
   press(button);
   return screen.findByRole(role);
@@ -178,7 +190,7 @@ describe("a draft competition page in English", () => {
       screen.getByText("One individual participant or one team counts as one registration."),
     ).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Status actions" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Publish" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Review and publish" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Competition guidelines" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Read the full guide" }).getAttribute("href")).toBe(
       "/en/panduan#pedoman",
@@ -241,24 +253,29 @@ describe("a draft competition page in English", () => {
     expect(await screen.findByText("Competition canceled.")).toBeTruthy();
   });
 
-  it("says that it was published", async () => {
+  it("links a draft to its last step and publishes nothing itself", async () => {
     await mount();
 
-    press("Publish");
-
-    expect(await screen.findByText("Competition published.")).toBeTruthy();
+    expectOnlyALinkToTheLastStep();
   });
 
-  it("says why a publish press was refused", async () => {
-    await mount({ write: () => refusal("competition_audience_missing") });
+  it("links a paid draft to its last step and publishes nothing itself", async () => {
+    const paidBranch = {
+      ...BRANCH,
+      isPaid: true,
+      feeWaves: [{ position: 0, amount: 50000, endDate: null }],
+    };
+    await mount({ cabang: [paidBranch] });
 
-    press("Publish");
+    expectOnlyALinkToTheLastStep();
+  });
 
-    expect(
-      await screen.findByText(
-        "Who this competition is for is not filled in yet. Choose at least one option under “For” in the “Eligibility” section.",
-      ),
-    ).toBeTruthy();
+  it("links a blocked draft to its last step and publishes nothing itself", async () => {
+    await mount({
+      readiness: { canPublish: false, blockers: ["competition_institution_not_verified"] },
+    });
+
+    expectOnlyALinkToTheLastStep();
   });
 });
 
@@ -455,33 +472,16 @@ describe("a competition page that waits for its date to be moved, in English", (
 });
 
 describe("a draft in a staff check, in English", () => {
-  it("shuts the publish button and offers to withdraw", async () => {
+  it("links a draft in a check to its last step and offers to withdraw", async () => {
     await mount({ readiness: { ...READY, hostCheck: { state: "pending" } } });
 
-    expect(screen.getByRole("button", { name: "Under review" }).hasAttribute("disabled")).toBe(
-      true,
-    );
+    expectOnlyALinkToTheLastStep();
     expect(
       screen.getByText(
         "Lombakita staff are checking this competition. This takes about 24 hours on a working day.",
       ),
     ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Withdraw request" })).toBeTruthy();
-  });
-
-  it("says that a press sent the draft to be checked", async () => {
-    await mount({
-      readiness: { ...READY, hostCheck: { state: "needed" } },
-      write: () => jsonResponse(202, {}),
-    });
-
-    press("Send for a check");
-
-    expect(
-      await screen.findByText(
-        "Competition sent for a check. This takes about 24 hours on a working day.",
-      ),
-    ).toBeTruthy();
   });
 });
 
@@ -541,42 +541,6 @@ const PUBLISH_REFUSALS: [CompetitionPublishBlockerCode, string, string][] = [
     "fee_rule_not_in_force",
     "Tarif layanan Lombakita belum dikonfigurasi, sehingga pendaftaran berbayar belum dapat diaktifkan. Hubungi tim Lombakita.",
     "The Lombakita service fee rate is not set up yet, so paid registration cannot be turned on yet. Contact Lombakita staff.",
-  ],
-];
-
-// A press answers two of the readiness codes with a sentence about that attempt.
-const PRESS_SENTENCES: Partial<Record<string, [string, string]>> = {
-  competition_publish_validation_failed: [
-    "Data lomba belum lengkap.",
-    "The competition details are incomplete.",
-  ],
-  competition_invalid_transition: [
-    "Status lomba sudah berubah. Muat ulang halaman lalu coba lagi.",
-    "The competition status has changed. Reload the page, then try again.",
-  ],
-};
-
-const PRESS_ONLY_REFUSALS: [string, string, string][] = [
-  ["competition_not_found", "Lomba tidak ditemukan.", "Competition not found."],
-  [
-    "competition_changed_during_edit",
-    "Biaya pendaftaran atau tarif layanan berubah. Muat ulang halaman, periksa rinciannya, lalu setujui lagi.",
-    "The registration fee or the service fee rate has changed. Reload the page, check the details, then approve again.",
-  ],
-  [
-    "host_check_pending_other_draft",
-    "Lomba lain Anda masih diperiksa staf. Tunggu hasilnya sebelum mengirim lomba lain.",
-    "Staff are still checking another competition of yours. Wait for the result before you send another competition.",
-  ],
-  [
-    "host_check_contact_missing",
-    "Lengkapi nama dan nomor ponsel di profil Anda sebelum mengirim lomba.",
-    "Add your name and mobile number to your profile before you send the competition.",
-  ],
-  [
-    "a_code_without_a_sentence",
-    "Lomba gagal diterbitkan. Coba lagi atau hubungi dukungan Lombakita.",
-    "Could not publish the competition. Try again or contact Lombakita support.",
   ],
 ];
 
@@ -803,25 +767,6 @@ describe("every refusal in both languages", () => {
       expect(screen.getByText(sentence)).toBeTruthy();
     },
   );
-
-  const PRESS_REFUSALS = [
-    ...PUBLISH_REFUSALS.map(([code, indonesian, english]): [string, string, string] => [
-      code,
-      ...(PRESS_SENTENCES[code] ?? [indonesian, english]),
-    ]),
-    ...PRESS_ONLY_REFUSALS,
-  ];
-
-  it.each(inBothLanguages(PRESS_REFUSALS))(
-    "publishing: $code in $language",
-    async ({ code, language, sentence }) => {
-      await mount({ language, write: () => refusal(code) });
-
-      press(language === "id" ? "Terbitkan" : "Publish");
-
-      expect(await screen.findByText(sentence)).toBeTruthy();
-    },
-  );
 });
 
 describe("the words of the participation decision in both languages", () => {
@@ -849,43 +794,22 @@ describe("the words of the participation decision in both languages", () => {
   });
 });
 
-describe("a change of the language of a paid draft page", () => {
-  const COMPETITION_URL = "/api/v1/competitions/comp_1";
+describe("a change of the language of the competition page", () => {
   const READ_DELAY_MS = 40;
-  const PAID_BRANCH = {
-    ...BRANCH,
-    isPaid: true,
-    feeWaves: [{ position: 0, amount: 50000, endDate: null }],
-  };
-  const FEE_RULE = {
-    id: "rule_1",
-    basisPoints: 250,
-    flatAmount: 0,
-    minimumFeeAmount: null,
-    maximumFeeAmount: null,
-    currency: "IDR",
-  };
-
   const wait = (milliseconds: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, milliseconds));
 
-  const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-    if (String(input) !== COMPETITION_URL) {
-      return jsonResponse(200, { feeRule: FEE_RULE, scheduledFeeRule: null });
-    }
+  const fetchMock = vi.fn(async () => {
     await wait(READ_DELAY_MS);
     return jsonResponse(200, {
       competition: DRAFT,
-      cabang: [PAID_BRANCH],
+      cabang: [BRANCH],
       withdrawalClosesAt: DRAFT.registrationEndAt,
       hasActiveRegistrations: false,
       participation: PARTICIPATION,
       publishReadiness: READY,
     });
   });
-
-  const readsOfTheCompetition = () =>
-    fetchMock.mock.calls.filter(([input]) => String(input) === COMPETITION_URL).length;
 
   const pageIn = (language: AppLanguage) => (
     <LanguageProvider language={language}>
@@ -895,42 +819,17 @@ describe("a change of the language of a paid draft page", () => {
     </LanguageProvider>
   );
 
-  const pageWithTickedApprovalInIndonesian = async () => {
+  it("does not read the competition again", async () => {
     vi.stubGlobal("fetch", fetchMock);
     const view = render(pageIn("id"));
-    const approval = await screen.findByRole("checkbox", {
-      name: "Saya menyetujui rincian biaya layanan di atas.",
-    });
-    fireEvent.click(approval);
-    return view;
-  };
-
-  const approvalInEnglish = () =>
-    screen.getByRole("checkbox", {
-      name: "I approve the service fee details above.",
-    }) as HTMLInputElement;
-
-  it("does not read the competition again and keeps the ticked fee approval", async () => {
-    const view = await pageWithTickedApprovalInIndonesian();
-    const readsBefore = readsOfTheCompetition();
+    await screen.findByRole("link", { name: "Tinjau dan terbitkan" });
+    const readsBefore = fetchMock.mock.calls.length;
 
     view.rerender(pageIn("en"));
     await act(() => wait(READ_DELAY_MS * 4));
 
-    expect(readsOfTheCompetition()).toBe(readsBefore);
-    expect(approvalInEnglish().checked).toBe(true);
-  });
-
-  it("keeps the ticked fee approval standing", async () => {
-    const view = await pageWithTickedApprovalInIndonesian();
-
-    view.rerender(pageIn("en"));
-    // React draws at the end of an act. This first one ends before a second read could answer,
-    // so a loading state that such a read starts is drawn and takes the tick with it.
-    await act(() => wait(0));
-    await act(() => wait(READ_DELAY_MS * 4));
-
-    expect(approvalInEnglish().checked).toBe(true);
+    expect(fetchMock.mock.calls.length).toBe(readsBefore);
+    expect(screen.getByRole("link", { name: "Review and publish" })).toBeTruthy();
   });
 
   it("says in English why the waiting first read was refused", async () => {
@@ -988,17 +887,5 @@ describe("a sentence any route can send, on the competition page in English", ()
     press("Show again");
 
     expect(await screen.findByText(SENTENCE)).toBeTruthy();
-  });
-
-  it("says a changed session in English when publishing is refused", async () => {
-    await mount({ write: () => refusal("session_user_mismatch") });
-
-    press("Publish");
-
-    expect(
-      await screen.findByText(
-        "The session has changed to another account. Reload the page and try again.",
-      ),
-    ).toBeTruthy();
   });
 });

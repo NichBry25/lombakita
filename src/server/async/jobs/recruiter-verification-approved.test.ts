@@ -69,7 +69,7 @@ describe("processRecruiterVerificationApprovedJob", () => {
       recipientId: "u_1",
       title: "Akun Anda kini penyelenggara tepercaya",
       body: 'Anda sekarang dapat menerbitkan lomba. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
-      path: "/institution/budi/competitions/lomba-esai",
+      path: "/institution/budi/competitions/lomba-esai/edit?langkah=5",
       language: "id",
     });
   });
@@ -143,7 +143,7 @@ describe("processRecruiterVerificationApprovedJob", () => {
       recipientId: "u_1",
       title: "Lomba Anda lolos pemeriksaan",
       body: 'Akun Anda kini tepercaya. Buka draf "Lomba Esai" lalu tekan Terbitkan.',
-      path: "/institution/budi/competitions/lomba-esai",
+      path: "/institution/budi/competitions/lomba-esai/edit?langkah=5",
       language: "id",
     });
   });
