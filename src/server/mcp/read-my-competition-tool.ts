@@ -4,6 +4,7 @@ assertServerOnly("server/mcp/read-my-competition-tool");
 
 import { z } from "zod";
 import { listCabangDashboardCards } from "@/server/competitions/cabang-dashboard-service";
+import { readPartEditedAt } from "@/server/competitions/competition-part-edits";
 import {
   COMPETITION_PUBLISH_BLOCKER_CODES,
   type CompetitionPublishReadinessWithFailures,
@@ -47,9 +48,13 @@ const STAFF_CHECK_STATES = [
   "turned_down",
 ] as const;
 
-const cabangSchema = z.strictObject({
+export const cabangTitleSchema = z.strictObject({
   cabangId: z.string(),
   title: listingTextSchema,
+});
+
+const cabangSchema = z.strictObject({
+  ...cabangTitleSchema.shape,
   description: listingTextSchema.nullable(),
   audience: z.array(z.enum(competitionAudienceEnum.enumValues)),
   mode: modeSchema,
@@ -70,7 +75,7 @@ const cabangSchema = z.strictObject({
   entriesWithMissingDocumentCount: z.number(),
 });
 
-const publishingSchema = z.strictObject({
+export const publishingSchema = z.strictObject({
   canPublish: z.boolean(),
   blockers: z.array(z.enum(COMPETITION_PUBLISH_BLOCKER_CODES)),
   missing: z.array(
@@ -84,6 +89,17 @@ const publishingSchema = z.strictObject({
   staffCheckState: z.enum(STAFF_CHECK_STATES),
   publishNote: z.enum(PUBLISH_NOTES),
 });
+
+export const linksSchema = z.strictObject({
+  manage: z.string(),
+  edit: z.string(),
+  price: z.string(),
+  contactPersons: z.string(),
+  participants: z.array(z.strictObject({ cabangId: z.string(), url: z.string() })),
+  publish: z.string().nullable(),
+});
+
+const editedAtSchema = z.strictObject({ mainFields: dateSchema, cabang: dateSchema });
 
 const inputSchema = z.strictObject({ competitionId: z.uuid() });
 
@@ -104,14 +120,8 @@ const outputSchema = z.strictObject({
   resultAnnouncementAt: dateSchema,
   cabang: z.array(cabangSchema),
   publishing: publishingSchema.nullable(),
-  links: z.strictObject({
-    manage: z.string(),
-    edit: z.string(),
-    price: z.string(),
-    contactPersons: z.string(),
-    participants: z.array(z.strictObject({ cabangId: z.string(), url: z.string() })),
-    publish: z.string().nullable(),
-  }),
+  links: linksSchema,
+  editedAt: editedAtSchema,
 });
 
 type ReadInput = z.infer<typeof inputSchema>;
@@ -136,6 +146,14 @@ export const readDraftReadiness = async (
   }
 };
 
+// When the parts that a write changes were last saved, null for a part that never was.
+const readEditedAt = async (db: Database, competitionId: string) => {
+  const partOf = { competitionId, scopeId: competitionId };
+  const mainFields = await readPartEditedAt(db, { ...partOf, part: "main_fields" });
+  const cabang = await readPartEditedAt(db, { ...partOf, part: "cabang" });
+  return { mainFields, cabang };
+};
+
 export const readMyCompetitionTool: McpTool<ReadInput> = {
   name: "read_my_competition",
   title: "Baca lomba saya",
@@ -151,6 +169,12 @@ export const readMyCompetitionTool: McpTool<ReadInput> = {
   requiredScope: "competitions_view",
   async run({ competitionId }, person) {
     const userId = userIdOf(person);
+    const managed = await findManagedCompetition(userId, competitionId);
+    if (!managed) return { error: managedCompetitionNotFoundError() };
+
+    // The times are read before the content, so that a save in between leaves them older than what
+    // is read. The competition is read again for the same reason.
+    const editedAt = await readEditedAt(getDb(), managed.id);
     const competition = await findManagedCompetition(userId, competitionId);
     if (!competition) return { error: managedCompetitionNotFoundError() };
 
@@ -171,6 +195,7 @@ export const readMyCompetitionTool: McpTool<ReadInput> = {
       categories,
       cards,
       publishRead: draft?.read ?? null,
+      editedAt,
     });
     return { answer };
   },
