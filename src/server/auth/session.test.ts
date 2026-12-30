@@ -78,6 +78,7 @@ vi.mock("@/server/db/client", () => ({
 }));
 vi.mock("@/server/competitions/competition-part-edits", () => ({
   readPartEditedAt: vi.fn(async () => null),
+  readCompetitionLastEditedAt: vi.fn(async () => null),
   readSeenEditedAt: () => undefined,
 }));
 vi.mock("@/server/competitions/competition-service", () => ({

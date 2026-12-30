@@ -549,7 +549,7 @@ describe.skipIf(skipWithoutDatabase)("the poster id of a repost (real database)"
       expect(approvedEmailSpy).toHaveBeenCalledOnce();
       expect(approvedEmailSpy).toHaveBeenCalledWith(
         expect.objectContaining({
-          path: `/institution/${host.slug}/competitions/${hostedRow.slug}`,
+          path: `/institution/${host.slug}/competitions/${hostedRow.slug}/edit?langkah=5`,
         }),
       );
     });

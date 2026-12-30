@@ -24,6 +24,7 @@ import {
 import { AccessError } from "@/server/auth/access-core";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { listCompetitionContacts } from "@/server/competitions/competition-contacts-service";
+import { readCompetitionLastEditedAt } from "@/server/competitions/competition-part-edits";
 import {
   listCompetitionImages,
   type CompetitionImageView,
@@ -807,11 +808,14 @@ export const publishApprovedDraftAsHost = async (
   hostUserId: string,
   competitionId: string,
   checkId: string,
+  // The latest edit of the draft at the decision, so a later save keeps it a draft.
+  seenLastEditedAt: string | null,
   db: Database,
 ): Promise<ApprovalPublishOutcome> => {
   try {
     const carriedConsent = await readCarriedConsentOfCheck(checkId, db);
-    const options = carriedConsent.length > 0 ? { carriedConsent } : {};
+    const consent = carriedConsent.length > 0 ? { carriedConsent } : {};
+    const options = { ...consent, seenLastEditedAt };
     await transitionCompetitionStatus(hostUserId, competitionId, "published", db, options);
     return { published: true, consentCarried: carriedConsent.length > 0 };
   } catch (error) {
@@ -926,7 +930,12 @@ export const decideHostCheck = async (
         ? await trustApprovedHost(tx, closed.userId)
         : false;
     await recordHostCheckDecisionAudit(tx, actor, checkId, closed, decision, clearedTrustRemoval);
-    return closed;
+    // The pending check locked the draft until this transaction, so this is what staff could read.
+    const lastEditedAt =
+      decision.decision === "approve" && !closed.draftGone
+        ? await readCompetitionLastEditedAt(tx, closed.competitionId)
+        : null;
+    return { ...closed, lastEditedAt };
   });
 
   if (check.draftGone) {
@@ -937,7 +946,13 @@ export const decideHostCheck = async (
     return { id: checkId, userId: check.userId, status: "rejected", published: false };
   }
 
-  const outcome = await publishApprovedDraftAsHost(check.userId, check.competitionId, checkId, db);
+  const outcome = await publishApprovedDraftAsHost(
+    check.userId,
+    check.competitionId,
+    checkId,
+    check.lastEditedAt,
+    db,
+  );
   await recordApprovalPublishAudit(staffUserId, checkId, check, outcome, db);
   await enqueueApprovalNotice(check.userId, check.competitionId);
   return { id: checkId, userId: check.userId, status: "approved", published: outcome.published };

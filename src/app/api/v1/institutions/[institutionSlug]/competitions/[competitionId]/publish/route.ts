@@ -8,13 +8,17 @@ import {
   CompetitionError,
   toCompetitionErrorResponse,
 } from "@/server/competitions/competition-core";
-import { assertCompetitionInInstitution } from "@/server/competitions/competition-service";
+import { readSeenLastEditedAt } from "@/server/competitions/competition-part-edits";
+import {
+  assertCompetitionInInstitution,
+  type PublishOptions,
+} from "@/server/competitions/competition-service";
 import {
   parseShownFeeWaves,
   shownLanguageOf,
-  type PaidPublishOptions,
   type ShownFeeTerms,
 } from "@/server/competitions/paid-consent-terms";
+import { logger } from "@/lib/logger";
 import { FeeRuleError } from "@/server/finance/fee-rule-service";
 import { publishOrOpenHostCheck } from "@/server/host-trust/host-check-service";
 
@@ -57,7 +61,7 @@ const readShownFeeTerms = (body: Record<string, unknown>): ShownFeeTerms | undef
   return { feeRuleId, waves, language: shownLanguageOf(body.shownLanguage) };
 };
 
-const readPaidPublishOptions = async (request: Request): Promise<PaidPublishOptions> => {
+const readPublishOptions = async (request: Request): Promise<PublishOptions> => {
   const body: unknown = await request.json().catch(() => null);
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
     return { feeDisclosureAcknowledged: false };
@@ -66,6 +70,7 @@ const readPaidPublishOptions = async (request: Request): Promise<PaidPublishOpti
   return {
     feeDisclosureAcknowledged: fields.feeDisclosureAcknowledged === true,
     shownFeeTerms: readShownFeeTerms(fields),
+    seenLastEditedAt: readSeenLastEditedAt(fields),
   };
 };
 
@@ -81,7 +86,11 @@ export async function POST(
     assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId } = await context.params;
     await assertCompetitionInInstitution(institutionSlug.trim().toLowerCase(), competitionId);
-    const options = await readPaidPublishOptions(request);
+    const options = await readPublishOptions(request);
+    // A page from before the field still publishes, and this line says how often that happens.
+    if (options.seenLastEditedAt === undefined) {
+      logger.warn("competition.publish.seen_time_missing", { competitionId });
+    }
     const result = await publishOrOpenHostCheck(session.user.id, competitionId, undefined, options);
     if (result.outcome === "host_check_opened") {
       return NextResponse.json(

@@ -166,7 +166,13 @@ const approvalCase = (name: string, path: string, addresses: Record<AppLanguage,
   },
 });
 
+const LAST_STEP_PATH = "/institution/kampus-uji/competitions/lomba-esai/edit?langkah=5";
+
 const hostCases: EmailCase[] = [
+  approvalCase("an approval that leads to the last step of a draft", LAST_STEP_PATH, {
+    id: `${base}${LAST_STEP_PATH}`,
+    en: `${base}${LAST_STEP_PATH}`,
+  }),
   {
     name: "a removed trust",
     send: (language) =>
@@ -201,7 +207,7 @@ const hostCases: EmailCase[] = [
       id: {
         subject: "Lomba Anda belum dapat tayang",
         lines: [
-          "Pedoman: Tidak ada taruhan atau perjudian dalam bentuk apa pun. Catatan staf: Ada taruhan. Perbaiki draf lalu tekan Kirim untuk diperiksa lagi.",
+          "Pedoman: Tidak ada taruhan atau perjudian dalam bentuk apa pun. Catatan staf: Ada taruhan. Perbaiki draf, lalu kirim lagi di langkah Tinjau dan terbitkan.",
           "",
           dashboardLines.id,
         ],
@@ -209,7 +215,7 @@ const hostCases: EmailCase[] = [
       en: {
         subject: "Your competition cannot go live yet",
         lines: [
-          "Guideline: There is no betting or gambling in any form. Staff note: Ada taruhan. Fix the draft, then press “Send for a check” again.",
+          "Guideline: There is no betting or gambling in any form. Staff note: Ada taruhan. Fix the draft, then send it again in the step “Review and publish”.",
           "",
           dashboardLines.en,
         ],
