@@ -75,6 +75,18 @@ const batchSpies = vi.hoisted(() => ({
 vi.mock("@/server/competitions/cabang-edit-notice-batch", () => batchSpies);
 import * as schema from "@/server/db/schema";
 import { CompetitionError } from "@/server/competitions/competition-core";
+// The helpers import these again on their first call. Loading a module takes a noticeable part of the
+// wait of awaitBlockedBy, so they are loaded with this file, before any test holds a row.
+import "@/server/competitions/hosted-cabang-service";
+import "@/server/competitions/hosted-cabang-store";
+import "@/server/finance/manual-payment-proof-service";
+import "@/server/finance/payment-expiry-service";
+import "@/server/institution-invitations/invitation-service";
+import "@/server/participants/participant-removal-service";
+import "@/server/registrations/registration-service";
+import "@/server/reposts/repost-category-store";
+import "@/server/teams/team-registration-service";
+import "@/server/teams/team-service";
 
 // Every row this file creates carries this marker in a slug, a username or an email.
 //
