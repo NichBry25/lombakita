@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import {
+  CONNECTED_APP_CONTACTS_LIMIT,
   MCP_CLAUDE_ALERT,
   MCP_CLAUDE_CALL_LIMIT,
   MCP_CLAUDE_HALF_LIMIT,
@@ -15,6 +16,16 @@ describe("the public competition read limit", () => {
   it("the public competition reads allow 60 requests in 60 seconds per address", () => {
     expect(PUBLIC_COMPETITION_READ_IP_LIMIT.limit).toBe(60);
     expect(PUBLIC_COMPETITION_READ_IP_LIMIT.windowSeconds).toBe(60);
+  });
+});
+
+describe("the contact list limit of a connected app", () => {
+  it("allows 50 contact lists in 24 hours per account", () => {
+    expect(CONNECTED_APP_CONTACTS_LIMIT).toEqual({
+      limit: 50,
+      windowSeconds: 86400,
+      keyPrefix: "rl:connected-app-contacts:",
+    });
   });
 });
 
