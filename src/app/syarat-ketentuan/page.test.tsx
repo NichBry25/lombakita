@@ -96,11 +96,19 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 2.13 and the effective date as published", () => {
+  it("states version 2.16 and the effective date as published", () => {
     const html = pageMarkup;
 
-    expect(html).toContain("<span>Versi 2.13</span>");
+    expect(html).toContain("<span>Versi 2.16</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
+  });
+
+  it("says that what a connected app does counts as done from the account", () => {
+    expect(pageMarkup).toContain(
+      "<p>Jika Anda menghubungkan aplikasi seperti Claude ke akun Anda, yang dilakukan " +
+        "aplikasi itu dengan izin Anda dianggap dilakukan dari akun Anda. Anda dapat memutuskan " +
+        "hubungannya kapan saja di menu akun, Aplikasi terhubung.</p></section>",
+    );
   });
 
   it("§4 says a host can mark winners who are named publicly after the results are announced", () => {

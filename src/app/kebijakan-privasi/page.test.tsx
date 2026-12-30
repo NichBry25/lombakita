@@ -78,9 +78,19 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.13</span>");
+    expect(html).toContain("<span>Versi 2.16</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 30 Desember 2026</span>");
+  });
+
+  it("says after the recipients what a connected app may write", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "</ul><p>Jika Anda memberi izin untuk itu, Claude juga dapat membuat dan mengubah draf " +
+        "lomba di institusi yang Anda kelola. Claude tidak dapat menerbitkan lomba. Isi yang " +
+        "ditulis Claude disimpan di draf itu.</p>",
+    );
   });
 
   it("names Anthropic as a recipient and says what the Isian AI button of the repost form sends and keeps", () => {

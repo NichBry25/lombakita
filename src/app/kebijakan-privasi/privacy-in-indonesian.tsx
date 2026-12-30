@@ -291,6 +291,11 @@ export function PrivacyInIndonesian() {
             </li>
           </ul>
           <p>
+            Jika Anda memberi izin untuk itu, Claude juga dapat membuat dan mengubah draf lomba di
+            institusi yang Anda kelola. Claude tidak dapat menerbitkan lomba. Isi yang ditulis
+            Claude disimpan di draf itu.
+          </p>
+          <p>
             Pada pendaftaran tim, nama anggota yang mengirim bukti transfer ditampilkan kepada
             anggota tim lainnya dan kepada penyelenggara. Berkas dokumen tim dapat dilihat, diganti,
             dan dihapus oleh setiap anggota tim. Nama anggota yang mengunggah dokumen ditampilkan

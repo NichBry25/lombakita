@@ -135,6 +135,11 @@ export function TermsInIndonesian() {
             situs ini, misalnya nama yang sama dengan alamat halaman sistem. Nama pengguna yang
             dicadangkan tidak dapat dipakai.
           </p>
+          <p>
+            Jika Anda menghubungkan aplikasi seperti Claude ke akun Anda, yang dilakukan aplikasi
+            itu dengan izin Anda dianggap dilakukan dari akun Anda. Anda dapat memutuskan
+            hubungannya kapan saja di menu akun, Aplikasi terhubung.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
