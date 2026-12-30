@@ -127,7 +127,10 @@ import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitio
 import { POST as registerRoute } from "@/app/api/v1/competitions/[competitionId]/registrations/route";
 import { DELETE as cancelRegistrationRoute } from "@/app/api/v1/competitions/[competitionId]/registrations/[registrationId]/route";
 import { POST as createTeamRoute } from "@/app/api/v1/competitions/[competitionId]/teams/route";
-import { POST as submitTeamRoute } from "@/app/api/v1/competitions/[competitionId]/teams/[teamId]/registrations/route";
+import {
+  DELETE as cancelTeamRoute,
+  POST as submitTeamRoute,
+} from "@/app/api/v1/competitions/[competitionId]/teams/[teamId]/registrations/route";
 import { POST as acceptRoute } from "@/app/api/v1/me/invitations/team/[invitationId]/accept/route";
 import { POST as inviteRoute } from "@/app/api/v1/teams/[teamId]/invitations/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
@@ -152,13 +155,16 @@ import {
 } from "@/server/finance/manual-payment-proof-service";
 import { loadOrganiserPaymentQueue } from "@/server/finance/organiser-payment-review";
 import { listCompetitionParticipants } from "@/server/participants/participant-service";
+import { removeParticipant } from "@/server/participants/participant-removal-service";
 import { updateRegistrationReview } from "@/server/participants/review-service";
 import {
   cancelDocumentRequest,
   createDocumentRequestsForRegistrations,
+  finalizeRequestDocumentUpload,
   listDocumentRequestsForCompetition,
   listDocumentRequestTargets,
   listUnmetDocumentRegistrations,
+  prepareRequestDocumentUpload,
   type DocumentRequestTarget,
 } from "@/server/registration-documents/registration-document-service";
 import {
@@ -427,6 +433,27 @@ const submitViaRoute = async (
       {
         method: "POST",
         headers: { "content-type": "application/json", "X-Expected-User-Id": captainId },
+      },
+    ),
+    { params: Promise.resolve({ competitionId, teamId }) },
+  );
+  return answerOf(response);
+};
+
+const cancelTeamViaRoute = async (
+  tx: Database,
+  captainId: string,
+  competitionId: string,
+  teamId: string,
+): Promise<Answer> => {
+  stageActor(tx, captainId);
+  const response = await cancelTeamRoute(
+    new Request(
+      `https://lombakita.test/api/v1/competitions/${competitionId}/teams/${teamId}/registrations`,
+      {
+        method: "DELETE",
+        headers: { "content-type": "application/json", "X-Expected-User-Id": captainId },
+        body: JSON.stringify({ cancellationReason: "Berhalangan hadir" }),
       },
     ),
     { params: Promise.resolve({ competitionId, teamId }) },
@@ -991,6 +1018,65 @@ const expectRefusal = (answer: ExportAnswer, status: number, body: unknown): voi
   expect(JSON.parse(answer.text)).toEqual(body);
 };
 
+// ── Readers of the document tests ────────────────────────────────────────────────────────────
+
+const askDocumentOf = async (
+  tx: Database,
+  organizer: Organizer,
+  registrationId: string,
+): Promise<string> => {
+  const asked = await createDocumentRequestsForRegistrations(
+    organizer.host.institutionId,
+    organizer.competitionId,
+    organizer.host.ownerId,
+    [registrationId],
+    { title: "Surat izin", instructions: null, dueAt: wibInstantOf(19, "10:00") },
+    tx,
+  );
+  expect(asked.created).toHaveLength(1);
+  return asked.created[0]!.requestId;
+};
+
+const missingIdsIn = async (
+  tx: Database,
+  organizer: Organizer,
+  categoryId?: string,
+): Promise<string[]> => {
+  const listed = await listCompetitionParticipants(
+    organizer.host.institutionId,
+    organizer.host.ownerId,
+    organizer.competitionId,
+    { categoryId, documents: "missing" },
+    tx,
+  );
+  return listed.participants.map((participant) => participant.registrationId);
+};
+
+const missingCountsOfCards = async (tx: Database, organizer: Organizer): Promise<number[]> => {
+  const cards = await listCabangDashboardCards(organizer.competitionId, tx);
+  return cards.map((card) => card.missingDocumentCount);
+};
+
+// The has_submission and document_status cells of the line of each registration named.
+const registrantCellsOf = async (
+  tx: Database,
+  organizer: Organizer,
+  categoryId: string,
+  registrationIds: string[],
+): Promise<string[][]> => {
+  const answer = await exportOf(tx, organizer, "registrants", categoryId);
+  const [header, ...dataLines] = linesOf(answer);
+  const columns = cellsOf(header!);
+  const submissionColumn = columns.indexOf("has_submission");
+  const documentColumn = columns.indexOf("document_status");
+  const rows = dataLines.map(cellsOf);
+  return registrationIds.map((registrationId) => {
+    const cells = rows.find((row) => row[0] === registrationId);
+    expect(cells, registrationId).toBeDefined();
+    return [cells![submissionColumn]!, cells![documentColumn]!];
+  });
+};
+
 // ── The tests ────────────────────────────────────────────────────────────────────────────────
 
 describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time", () => {
@@ -1167,6 +1253,135 @@ describe.skipIf(skipWithoutDatabase)("the organizer reads one cabang at a time",
 
       expect(missing.participants.map((participant) => participant.registrationId)).toEqual([
         organizer.teamT.captainRowId,
+      ]);
+    });
+  });
+
+  it("a team that registered again is not missing a file for a request on its older row", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { competitionId, cabang, teamT } = organizer;
+      expect(await missingIdsIn(tx, organizer, cabang.fisika)).toEqual([teamT.captainRowId]);
+      const cancelled = await cancelTeamViaRoute(tx, teamT.captain.id, competitionId, teamT.teamId);
+      expect(cancelled.status, JSON.stringify(cancelled.body)).toBe(200);
+      const again = await submitViaRoute(tx, teamT.captain.id, competitionId, teamT.teamId);
+      expect(again.status, JSON.stringify(again.body)).toBe(201);
+      const rows = await registrationRowsOfTeam(tx, teamT.teamId);
+      const liveIds = rows.filter((row) => row.status !== "cancelled").map((row) => row.id);
+      expect(liveIds).toHaveLength(3);
+
+      expect(await missingIdsIn(tx, organizer, cabang.fisika)).toEqual([]);
+      expect(await missingCountsOfCards(tx, organizer)).toEqual([0, 0, 0, 0]);
+      expect(await registrantCellsOf(tx, organizer, cabang.fisika, liveIds)).toEqual([
+        ["false", "none"],
+        ["false", "none"],
+        ["false", "none"],
+      ]);
+    });
+  });
+
+  it("a cancelled entry is neither missing a file nor complete", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang, teamT } = organizer;
+      const answered = await registerIndividual(tx, competitionId, cabang.biologi, "cici");
+      const requestId = await askDocumentOf(tx, organizer, answered.registrationId);
+      await cancelDocumentRequest(host.institutionId, host.ownerId, requestId, tx);
+      expect(
+        await registrantCellsOf(tx, organizer, cabang.biologi, [answered.registrationId]),
+      ).toEqual([["false", "complete"]]);
+
+      const personCancelled = await cancelRegistrationViaRoute(
+        tx,
+        answered.candidate.id,
+        competitionId,
+        answered.registrationId,
+      );
+      expect(personCancelled.status, JSON.stringify(personCancelled.body)).toBe(200);
+      const teamCancelled = await cancelTeamViaRoute(
+        tx,
+        teamT.captain.id,
+        competitionId,
+        teamT.teamId,
+      );
+      expect(teamCancelled.status, JSON.stringify(teamCancelled.body)).toBe(200);
+
+      expect(await missingIdsIn(tx, organizer)).toEqual([]);
+      expect(await missingCountsOfCards(tx, organizer)).toEqual([0, 0, 0, 0]);
+      expect(
+        await registrantCellsOf(tx, organizer, cabang.biologi, [answered.registrationId]),
+      ).toEqual([["false", "none"]]);
+      expect(await registrantCellsOf(tx, organizer, cabang.fisika, teamT.rowIds)).toEqual([
+        ["false", "none"],
+        ["false", "none"],
+        ["false", "none"],
+      ]);
+    });
+  });
+
+  it("a removed member's line says nothing on files", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang } = organizer;
+      const team = await submitTeamOfThree(tx, competitionId, cabang.kimia, "Tim Elang", "elang");
+      await askDocumentOf(tx, organizer, team.captainRowId);
+      const removedRowId = team.rowIdOf(team.members[0]!);
+      await removeParticipant(
+        {
+          actorUserId: host.ownerId,
+          institutionId: host.institutionId,
+          competitionId,
+          registrationId: removedRowId,
+          reason: "Data tidak sesuai ketentuan lomba.",
+          confirmWholeTeam: false,
+          newCaptainUserId: null,
+          now: new Date(),
+        },
+        tx,
+      );
+
+      expect(await missingIdsIn(tx, organizer, cabang.kimia)).toEqual([team.captainRowId]);
+      expect(
+        await registrantCellsOf(tx, organizer, cabang.kimia, [removedRowId, team.captainRowId]),
+      ).toEqual([
+        ["false", "none"],
+        ["false", "missing"],
+      ]);
+    });
+  });
+
+  it("an answered request on a live row stays complete", async () => {
+    await inRollback(async (tx) => {
+      const organizer = await buildOrganizer(tx);
+      const { host, competitionId, cabang, teamT } = organizer;
+      const member = teamT.members[0]!;
+      const requests = await listDocumentRequestsForCompetition(
+        host.institutionId,
+        host.ownerId,
+        competitionId,
+        { registrationIds: [teamT.rowIdOf(member)] },
+        tx,
+      );
+      const requestId = requests[0]!.id;
+      const grant = await prepareRequestDocumentUpload(
+        member.id,
+        requestId,
+        { originalFileName: "kartu.jpg", contentType: "image/jpeg", fileSizeBytes: 1024 },
+        tx,
+      );
+      await finalizeRequestDocumentUpload(
+        member.id,
+        requestId,
+        { r2Key: grant.r2Key, originalFileName: "kartu.jpg" },
+        tx,
+      );
+
+      expect(await missingIdsIn(tx, organizer, cabang.fisika)).toEqual([]);
+      expect(await missingCountsOfCards(tx, organizer)).toEqual([0, 0, 0, 0]);
+      expect(await registrantCellsOf(tx, organizer, cabang.fisika, teamT.rowIds)).toEqual([
+        ["false", "complete"],
+        ["false", "complete"],
+        ["false", "complete"],
       ]);
     });
   });
