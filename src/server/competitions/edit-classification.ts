@@ -176,7 +176,7 @@ export const classifyCompetitionEdit = (
   // paymentWindowDays: NOTIFY, never blocked. Shortening the window cannot harm anyone already
   // paying: a deadline is snapshotted onto each payment at creation and never recomputed from the
   // window, so an existing pending payment keeps the deadline it was given. Only the lift of a staff
-  // freeze moves a running payment's deadline, later by the length of the freeze. It is
+  // freeze and a void of a proof move a running payment's deadline, and only later. It is
   // participant-relevant for everyone who registers AFTER the change, which is what notify is for.
   if (oldRow.paymentWindowDays !== newRow.paymentWindowDays) {
     notify.push("paymentWindowDays");
@@ -217,7 +217,7 @@ export const classifyCompetitionEdit = (
   // a later close WAITS while a transfer awaits verification: that payment's deadline was clamped
   // to the old close at creation and does not follow the close (@/lib/finance/payment-window), so
   // the host decides the transfer before the close moves past it. Only the lift of a staff freeze
-  // moves a running payment's deadline, later by the length of the freeze. A verified transfer is
+  // and a void of a proof move a running payment's deadline, and only later. A verified transfer is
   // settled and holds nothing back.
   if (timeOf(oldRow.registrationEndAt) !== timeOf(newRow.registrationEndAt)) {
     const mayMoveLater =

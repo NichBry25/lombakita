@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
 import {
+  competitionRegistrations,
   competitions,
   financeFeeRules,
   financePayments,
@@ -32,6 +33,8 @@ import {
   verifyManualPaymentProof,
   voidManualPaymentProof,
 } from "@/server/finance/manual-payment-proof-service";
+import { voidPaymentProofAsOps } from "@/server/finance/ops-payment-service";
+import { sweepExpiredPayments } from "@/server/finance/payment-expiry-service";
 
 const enqueueSpies = vi.hoisted(() => ({
   enqueueRegistrationConfirmed: vi.fn(),
@@ -362,3 +365,59 @@ describe.skipIf(skipWithoutDatabase)(
     });
   },
 );
+
+const dueAtOf = async (tx: Tx, paymentId: string): Promise<Date> => {
+  const [payment] = await tx
+    .select({ dueAt: financePayments.dueAt })
+    .from(financePayments)
+    .where(eq(financePayments.id, paymentId));
+  return payment!.dueAt!;
+};
+
+const seedFinanceOps = async (tx: Tx): Promise<string> => {
+  const suffix = uniqueSuffix();
+  const [operator] = await tx
+    .insert(users)
+    .values({
+      email: `anchor_rule_finance_${suffix}@example.test`,
+      username: `anchor_rule_finance_${suffix}`,
+      role: "finance_ops",
+      candidateVerifiedAt: T0,
+    })
+    .returning({ id: users.id });
+  return operator!.id;
+};
+
+describe.skipIf(skipWithoutDatabase)("a void of the proof of a team payment", () => {
+  it("gives the team 24 hours, and a sweep one hour after the old deadline cancels no member", async () => {
+    await inRollback(async (tx) => {
+      const HOUR_MS = 60 * 60 * 1000;
+      const seed = await seedFormingPricedTeam(tx);
+      const paymentId = await registerTeam(tx, seed, T0);
+      const proofId = await sendProof(tx, seed, paymentId);
+      const oldDueAt = await dueAtOf(tx, paymentId);
+      const voidedAt = new Date(oldDueAt.getTime() - HOUR_MS / 2);
+      const financeOpsUserId = await seedFinanceOps(tx);
+
+      await voidPaymentProofAsOps(
+        financeOpsUserId,
+        proofId,
+        "bukti salah unggah",
+        tx as never,
+        voidedAt,
+      );
+      const sweep = await sweepExpiredPayments(new Date(oldDueAt.getTime() + HOUR_MS), tx as never);
+
+      expect(await dueAtOf(tx, paymentId)).toEqual(new Date(voidedAt.getTime() + 24 * HOUR_MS));
+      expect(sweep.expired.map((outcome) => outcome.paymentId)).not.toContain(paymentId);
+      const registrations = await tx
+        .select({ status: competitionRegistrations.status })
+        .from(competitionRegistrations)
+        .where(eq(competitionRegistrations.competitionId, seed.competitionId));
+      expect(registrations.map((registration) => registration.status)).toEqual([
+        "confirmed",
+        "confirmed",
+      ]);
+    });
+  });
+});

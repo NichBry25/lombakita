@@ -401,9 +401,9 @@ describe("the payment verdict notice", () => {
     expect(body).not.toContain("Penyelenggara menolak");
   });
 
-  it("tells a voided payer they may resend, with no condition attached", async () => {
-    // R9/R20 in copy. The voided arm of the reopen CAS ignores the organiser's bar, so a hedged
-    // sentence here would print a restriction the write path does not apply.
+  it("tells a voided payer they may resend, also one whom the organizer had barred", async () => {
+    // R9/R20 in copy. The voided arm of the reopen CAS ignores the organiser's bar, so a sentence
+    // hedged on that bar would print a restriction the write path does not apply.
     mockResolvePaymentGroupMemberUserIds.mockResolvedValue(["u_1"]);
     mockGetDb.mockReturnValue(makeDb([[{ id: "u_1", email: "a@test.com", language: "id" }]]));
 
@@ -412,7 +412,7 @@ describe("the payment verdict notice", () => {
     );
 
     const [, , , , body] = mockWriteNotification.mock.calls[0]!;
-    expect(body).toContain("Anda dapat mengirim bukti transfer baru");
+    expect(body).toContain("untuk mengirim bukti transfer baru");
     expect(body).not.toContain("tidak dapat mengirim bukti baru");
   });
 
