@@ -342,6 +342,21 @@ describe("the tasks that wait on an organizer", () => {
     ]);
   });
 
+  it("gives no transfer task of a canceled lomba of a suspended institution", () => {
+    const suspended = institutionOf({ isSuspended: true });
+    const lomba = lombaOf({ awaitingProofCount: 4, cancelledAt: daysFromNow(-1) });
+
+    expect(hostTasksOf(dashboardOf([lomba], [suspended]), TRUSTED, NOW, "id")).toEqual([]);
+  });
+
+  it("keeps the transfer task of a canceled lomba of an institution that is not suspended", () => {
+    const lomba = lombaOf({ awaitingProofCount: 4, cancelledAt: daysFromNow(-1) });
+
+    expect(hostTasksOf(dashboardOf([lomba]), TRUSTED, NOW, "id")).toEqual([
+      expect.objectContaining({ kind: "transfer_proofs" }),
+    ]);
+  });
+
   it("gives a suspended institution nothing when no transfer waits", () => {
     const suspended = institutionOf({ isSuspended: true, nameProofDueAt: daysFromNow(5) });
     const lomba = lombaOf({ submittedDocumentCount: 2 });

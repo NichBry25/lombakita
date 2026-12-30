@@ -246,7 +246,8 @@ const institutionsByIdOf = (dashboard: HostDashboard): Map<string, UserInstituti
 /**
  * What waits on the organizer, most urgent first. A suspended institution gives one kind of task,
  * the transfers of its lomba, because an organizer can still accept or reject a transfer that was
- * already sent.
+ * already sent. A canceled lomba of it gives none, because the server refuses to accept a transfer
+ * of a canceled registration.
  */
 export const hostTasksOf = (
   dashboard: HostDashboard,
@@ -268,7 +269,7 @@ export const hostTasksOf = (
     if (institution === undefined) continue;
     const lombaTasks = tasksOfLomba(lomba, institution, hostStatus, now, language);
     const openTasks = institution.isSuspended
-      ? lombaTasks.filter((task) => task.kind === "transfer_proofs")
+      ? lombaTasks.filter((task) => task.kind === "transfer_proofs" && lomba.cancelledAt === null)
       : lombaTasks;
     tasks.push(...openTasks);
   }
