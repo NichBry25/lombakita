@@ -78,6 +78,21 @@ describe("isSharedHost", () => {
     },
   );
 
+  it.each([
+    "snapchat.com",
+    "soundcloud.com",
+    "open.spotify.com",
+    "behance.net",
+    "vk.com",
+    "lemon8-app.com",
+    "himadkv.substack.com",
+    "shor.by",
+    "bitly.cx",
+    "linkr.id",
+  ])("is true for a social, audio, design or short link host: %s", (host) => {
+    expect(isSharedHost(host)).toBe(true);
+  });
+
   it("is false for a host that only looks like a listed one", () => {
     expect(isSharedHost("mybit.ly.example.com")).toBe(false);
     expect(isSharedHost("habit.ly")).toBe(false);

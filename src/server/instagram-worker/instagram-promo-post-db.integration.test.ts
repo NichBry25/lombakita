@@ -3659,6 +3659,30 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it.each([
+    "https://l.instagram.com/?u=https%3A%2F%2Finstagram.com%2Finfolomba",
+    "https://instagram.com/_u/infolomba",
+    "https://www.google.com/url?q=https://infolomba.id",
+    "https://example.id/?u=https://infolomba.id",
+    "https://facebook.com/groups/infolomba",
+  ])("fills the organiser's link beside a wrapped promo code: %s", async (wrapped) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageWays(suffix, "qr_code");
+      const other = linkOf(`qr-${suffix}`);
+      stageSlides([await qrImageOf(wrapped), await qrImageOf(other)]);
+
+      const { row, cabang } = await runToDraft(tx, carouselOf(suffix, 2));
+
+      expect(cabang?.registrationUrl).toBe(other);
+      expect(notesOf(row).notes).toEqual([
+        NO_PRIZE_NOTE_TEXT,
+        QR_LINK_NOTE_TEXT,
+        REMOVED_PROMO_NOTE_TEXT,
+      ]);
+    });
+  });
+
   it("the time running out beside a promo account's QR code keeps the unread note", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -3964,6 +3988,27 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       stageGuidebookCode(suffix);
       stageSlides([
         await qrImageOf("https://linktr.ee/infolomba"),
+        await qrImageOf("https://s.id/gbpc2"),
+      ]);
+
+      const { row } = await runToDraft(tx, carouselOf(suffix, 2));
+
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([
+        { name: "Buku panduan", url: "https://s.id/gbpc2" },
+      ]);
+      expect(notesOf(row)).toEqual({
+        checks: [],
+        notes: [NO_PRIZE_NOTE_TEXT, QR_LINK_NOTE_TEXT, REMOVED_PROMO_NOTE_TEXT],
+      });
+    });
+  });
+
+  it("fills the organiser's guidebook link beside a wrapped promo code", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageGuidebookCode(suffix);
+      stageSlides([
+        await qrImageOf("https://www.google.com/url?q=https://infolomba.id"),
         await qrImageOf("https://s.id/gbpc2"),
       ]);
 
@@ -4743,6 +4788,185 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       const result = await runPost(tx, promoPostOf(suffix));
 
       expect(result).toMatchObject({ kind: "recorded", outcome });
+    });
+  });
+
+  const oneSchoolLine = (text: string): string => `one_school | | | ${text}`;
+
+  const oneSchoolNoteText = (school: string): string =>
+    `Isian AI menilai lomba ini hanya untuk siswa satu sekolah: ${school}. Periksa dulu.`;
+
+  const oneSchoolNotesIn = (notes: string[]): string[] =>
+    notes.filter((note) => note.includes("hanya untuk siswa satu sekolah"));
+
+  it.each<[string, string]>([
+    ["SMAN 1 Malang", "school_only"],
+    ["SMA/SMK se-Kota Malang", "draft_created"],
+    ["none", "draft_created"],
+  ])("ends a post for pupils whose line says %s as %s", async (text, outcome) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = [cabangOf(suffix, PUPILS)];
+      stageAnswer(suffix, { cabang, readingChecks: [oneSchoolLine(text)] });
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ kind: "recorded", outcome });
+    });
+  });
+
+  it("reads a post for one school again later when a picture was not seen", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageSlides([DOWNLOADED_PNG]);
+      const cabang = [cabangOf(suffix, PUPILS)];
+      const readingChecks = [oneSchoolLine("SMAN 1 Malang")];
+      const answer = answerOf(suffix, { cabang, readingChecks });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+      const post = carouselOf(suffix, 2);
+
+      const result = await runPost(tx, post);
+
+      await expectEndedAsReadingFailed(tx, post, result);
+      expect(loggerSpies.warn).toHaveBeenCalledWith("instagram.worker.not_lomba_unsettled", {
+        postId: post.id,
+        cause: "images_not_seen",
+      });
+    });
+  });
+
+  it.each<[string, string, Record<string, unknown>, string]>([
+    [
+      "a school beside a cabang with no audience",
+      oneSchoolLine("SMAN 1 Malang"),
+      { audience: [] },
+      "SMAN 1 Malang",
+    ],
+    [
+      "a school beside a cabang for anyone",
+      oneSchoolLine("SMAN 1 Malang"),
+      { audience: ["sma_smk", "umum"] },
+      "SMAN 1 Malang",
+    ],
+    ["a school in the cabang slot", "one_school | | SMAN 1 Malang |", PUPILS, "SMAN 1 Malang"],
+    [
+      "a group of schools",
+      oneSchoolLine("SMA/SMK se-Kota Malang"),
+      PUPILS,
+      "SMA/SMK se-Kota Malang",
+    ],
+  ])("tells staff once of %s on the draft", async (_case, line, overrides, school) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = [cabangOf(suffix, overrides)];
+      stageAnswer(suffix, { cabang, readingChecks: [line] });
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toMatchObject({ kind: "recorded" });
+      const row = await competitionOf(tx, recordedDraftIdOf(result));
+      expect(oneSchoolNotesIn(notesOf(row).notes)).toEqual([oneSchoolNoteText(school)]);
+    });
+  });
+
+  it.each(["one_school | | |", "one_school | | | tidak ada"])(
+    "gives no note on one school for the line %j",
+    async (line) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageAnswer(suffix, { readingChecks: [line] });
+
+        const result = await runPost(tx, promoPostOf(suffix));
+
+        const row = await competitionOf(tx, recordedDraftIdOf(result));
+        expect(oneSchoolNotesIn(notesOf(row).notes)).toEqual([]);
+      });
+    },
+  );
+
+  it.each<[string, string[], string]>([
+    ["only the second answer holds the line", [], "SMAN 2 Malang"],
+    ["both answers hold one", [oneSchoolLine("SMAN 1 Malang")], "SMAN 1 Malang"],
+  ])("gives one note on one school when %s", async (_case, firstChecks, school) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const first = answerOf(suffix, {
+        cabang: [namedCabang(suffix, "A", MISSING_AMOUNT)],
+        readingChecks: firstChecks,
+      });
+      const second = answerOf(suffix, {
+        cabang: [namedCabang(suffix, "A", PRINTED_AMOUNT)],
+        readingChecks: [oneSchoolLine("SMAN 2\u0000 Malang")],
+      });
+      state.create
+        .mockResolvedValueOnce(replyWithAnswer(first))
+        .mockResolvedValueOnce(replyWithAnswer(second));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(state.create).toHaveBeenCalledTimes(2);
+      const { notes } = notesOf(await competitionOf(tx, recordedDraftIdOf(result)));
+      expect(oneSchoolNotesIn(notes)).toEqual([oneSchoolNoteText(school)]);
+    });
+  });
+
+  const posterAndWebinar = (suffix: string, posterClose: Record<string, unknown>) => [
+    namedCabang(suffix, "Poster", { prizes: WINNER_PRIZES, ...posterClose }),
+    namedCabang(suffix, "Webinar", {
+      prizes: [{ title: "Semua Peserta:", text: "E-sertifikat" }],
+    }),
+  ];
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ["has closed", PAST_CLOSE, "not_lomba"],
+    ["is open", {}, "draft_created"],
+  ])(
+    "ends a webinar beside a Poster with a prize that %s as %s",
+    async (_case, posterClose, outcome) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        const cabang = posterAndWebinar(suffix, posterClose);
+        stageAnswer(suffix, { cabang, readingChecks: ["not_lomba | | | no_entry"] });
+
+        const result = await runPost(tx, promoPostOf(suffix));
+
+        expect(result).toMatchObject({ kind: "recorded", outcome });
+      });
+    },
+  );
+
+  it("ends a post whose cabang have all closed as closed beside a not_lomba line", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = [cabangOf(suffix, { prizes: WINNER_PRIZES, ...PAST_CLOSE })];
+      stageAnswer(suffix, { cabang, readingChecks: ["not_lomba | | | no_entry"] });
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      expect(result).toEqual({ kind: "recorded", outcome: "closed", draftId: null });
+    });
+  });
+
+  it("tells the not_lomba line of a second answer when only a closed cabang shows a prize", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const [poster] = posterAndWebinar(suffix, PAST_CLOSE);
+      const webinarOf = (price: Record<string, unknown>) => namedCabang(suffix, "Webinar", price);
+      const first = [poster ?? {}, webinarOf(MISSING_AMOUNT)];
+      const second = answerOf(suffix, {
+        cabang: [poster ?? {}, webinarOf(PRINTED_AMOUNT)],
+        readingChecks: ["not_lomba | | | no_entry"],
+      });
+      state.create
+        .mockResolvedValueOnce(replyWithCabang(suffix, ...first))
+        .mockResolvedValueOnce(replyWithAnswer(second));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      const { notes } = notesOf(await competitionOf(tx, recordedDraftIdOf(result)));
+      expect(notes.filter((note) => note === IGNORED_NOT_LOMBA_NOTE_TEXT)).toHaveLength(1);
     });
   });
 

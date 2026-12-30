@@ -14,7 +14,10 @@ import {
 } from "@/server/instagram-worker/instagram-duplicate-check";
 import type { DownloadedImage } from "@/server/instagram-worker/instagram-graph-client";
 import { containsMatchKey, toMatchKey } from "@/server/instagram-worker/instagram-match-key";
-import { readingOfOpenCabang } from "@/server/instagram-worker/instagram-open-cabang";
+import {
+  readingOfOpenCabang,
+  type OpenCabangReading,
+} from "@/server/instagram-worker/instagram-open-cabang";
 import {
   collectionNamesOf,
   isPriceReadInFull,
@@ -22,6 +25,7 @@ import {
   isPrizeForWinners,
   latestCloseOf,
   notLombaLineOf,
+  oneSchoolTextOf,
   priceAmountsOf,
   skipReasonOf,
   withPostDayAsRegistrationStart,
@@ -41,6 +45,7 @@ import {
   differingFeesNote,
   EVERY_IMAGE_MARKED_NOTE,
   IGNORED_NOT_LOMBA_NOTE,
+  oneSchoolNote,
   otherPricesNote,
   UNPLACED_MARK_NOTE,
   UNPROVEN_COLLECTION_NOTE,
@@ -124,25 +129,27 @@ const holdsPrizeAndWayToRegister = (cabang: JsonObject): boolean =>
   holdsPrize(cabang) && holdsWayToRegister(cabang);
 
 // A missing prize never drops a post with a cabang, and no reason stands against a cabang that shows
-// a prize and a way to register.
+// a prize and a way to register. openAnswer holds the cabang the draft would hold.
 const isContradictedByAnswer = (
   reason: NotLombaReason | "unreadable_reason",
-  answer: unknown,
+  openAnswer: unknown,
 ): boolean => {
-  const cabang = cabangOfAnswer(answer);
+  const cabang = cabangOfAnswer(openAnswer);
   if (reason === "no_prize" && cabang.length > 0) return true;
   return cabang.some(holdsPrizeAndWayToRegister);
 };
 
-// The reason of the not_lomba line that counts, or null. A line the answer speaks against is logged.
+// The reason of the not_lomba line that counts, or null. A line the open cabang speak against is
+// logged.
 const notLombaReasonOf = (
   postId: string,
   answer: unknown,
+  openAnswer: unknown,
 ): NotLombaReason | "unreadable_reason" | null => {
   const line = notLombaLineOf(answer);
   if (line === null) return null;
   const reason = line === "unreadable_reason" ? line : line.reason;
-  if (!isContradictedByAnswer(reason, answer)) return reason;
+  if (!isContradictedByAnswer(reason, openAnswer)) return reason;
   logger.info("instagram.worker.not_lomba_ignored", { postId, reason });
   return null;
 };
@@ -180,8 +187,9 @@ const collectionReasonOf = (postId: string, answer: unknown): "several_lomba" | 
 const endingReasonOf = (
   postId: string,
   answer: unknown,
+  openAnswer: unknown,
 ): NotLombaReason | "several_lomba" | "unreadable_reason" | null => {
-  const notLombaReason = notLombaReasonOf(postId, answer);
+  const notLombaReason = notLombaReasonOf(postId, answer, openAnswer);
   if (notLombaReason !== null && notLombaReason !== "unreadable_reason") return notLombaReason;
   return collectionReasonOf(postId, answer) ?? notLombaReason;
 };
@@ -190,6 +198,22 @@ const endingReasonOf = (
 const unprovenCollectionNotesOf = (answer: unknown): string[] => {
   const names = collectionNamesOf(answer) ?? [];
   return namesSeveralCompetitions(names) ? [UNPROVEN_COLLECTION_NOTE] : [];
+};
+
+const UNSAVABLE_CHARACTERS = /[\p{Cc}\p{Cs}]/gu;
+const SPACE_RUN = /\s+/g;
+
+// A text of an answer goes into a note the database saves, so it becomes one line that can be saved,
+// no longer than a cabang title.
+const noteTextOf = (text: string): string => {
+  const oneLine = text.replace(UNSAVABLE_CHARACTERS, " ").replace(SPACE_RUN, " ").trim();
+  return cutToWholeCharacters(oneLine, MAX_CATEGORY_TITLE_LENGTH);
+};
+
+// For an answer that makes a draft, which its one_school line did not end.
+const oneSchoolNotesOf = (answer: unknown): string[] => {
+  const school = oneSchoolTextOf(answer);
+  return school === null ? [] : [oneSchoolNote(noteTextOf(school))];
 };
 
 // For an answer whose marks do not end the post.
@@ -229,16 +253,24 @@ const draftValuesOf = (
   return { answer, reading, withPosterDefaults };
 };
 
-// What the open cabang of the answer make of the post: a skip, a duplicate or a draft.
+// A verdict on a post the reader did not see in full is not final.
+const sawEveryImage = ({ sentImages }: PostReading, post: JudgedPost): boolean =>
+  sentImages.length >= post.imageCount;
+
+// What the open cabang of the answer make of the post: a skip, a duplicate or a draft. A school_only
+// skip is a verdict on the post, so it waits for every picture to be seen.
 const verdictOfOpenCabang = async (
   read: PostReading,
+  openCabang: OpenCabangReading,
   findings: AnswerFindings,
   { post, db, now }: Judging,
 ): Promise<PostVerdict> => {
-  const openCabang = readingOfOpenCabang(read, now);
   const values = draftValuesOf(openCabang.reading, openCabang.answer, post.timestamp);
   const { answer, withPosterDefaults } = values;
   const skipReason = skipReasonOf(withPosterDefaults, answer, now);
+  if (skipReason === "school_only" && !sawEveryImage(read, post)) {
+    return { kind: "unsettled", cause: "images_not_seen" };
+  }
   if (skipReason !== null) {
     return { kind: "skipped", reason: skipReason, answer, proposal: withPosterDefaults };
   }
@@ -262,22 +294,23 @@ export const verdictOfReading = async (
   read: PostReading,
   judging: Judging,
 ): Promise<PostVerdict> => {
-  const { post } = judging;
+  const { post, now } = judging;
   const markedPositions = markedImagePositionsOf(read.answer, read.sentImages.length);
   logUnprovenWatermarkLines(post.id, read.answer);
   if (typeof markedPositions === "string") return { kind: markedPositions };
 
-  const reason = endingReasonOf(post.id, read.answer);
+  const openCabang = readingOfOpenCabang(read, now);
+  const reason = endingReasonOf(post.id, read.answer, openCabang.answer);
   if (reason === null) {
     const collectionNotes = unprovenCollectionNotesOf(read.answer);
-    const answerNotes = [...collectionNotes, ...outsideListNotesOf(read.answer)];
-    return verdictOfOpenCabang(read, { markedPositions, answerNotes }, judging);
+    const schoolNotes = oneSchoolNotesOf(read.answer);
+    const outsideNotes = outsideListNotesOf(read.answer);
+    const answerNotes = [...collectionNotes, ...schoolNotes, ...outsideNotes];
+    const findings = { markedPositions, answerNotes };
+    return verdictOfOpenCabang(read, openCabang, findings, judging);
   }
   if (reason === "unreadable_reason") return { kind: "unsettled", cause: reason };
-  // A verdict on a post the reader did not see in full is not final.
-  if (read.sentImages.length < post.imageCount) {
-    return { kind: "unsettled", cause: "images_not_seen" };
-  }
+  if (!sawEveryImage(read, post)) return { kind: "unsettled", cause: "images_not_seen" };
   return { kind: "not_lomba", reason };
 };
 
@@ -381,16 +414,6 @@ const withMissingPricesFrom = (
   const reading = checkedReadingOfAnswer(answer, read.sentSources, read.yearReference);
   const values = draftValuesOf(reading, answer, postedAt);
   return { draft: { ...draft, ...values }, ...counts };
-};
-
-const UNSAVABLE_CHARACTERS = /[\p{Cc}\p{Cs}]/gu;
-const SPACE_RUN = /\s+/g;
-
-// A text of a second answer goes into a note the database saves, so it becomes one line that can be
-// saved, no longer than a cabang title.
-const noteTextOf = (text: string): string => {
-  const oneLine = text.replace(UNSAVABLE_CHARACTERS, " ").replace(SPACE_RUN, " ").trim();
-  return cutToWholeCharacters(oneLine, MAX_CATEGORY_TITLE_LENGTH);
 };
 
 const noteCabangNameOf = (cabang: JsonObject, position: number): string => {
@@ -519,15 +542,19 @@ const withMarksFrom = (
 };
 
 // A not_lomba line of a second answer is told also when its reason cannot be read, because no
-// verdict waits on that answer. No line is told against a first answer that shows a prize and a way
-// to register.
-const secondNotLombaNotesOf = (secondAnswer: unknown, firstAnswer: unknown): string[] => {
-  if (cabangOfAnswer(firstAnswer).some(holdsPrizeAndWayToRegister)) return [];
+// verdict waits on that answer. No line is told against open cabang of the first answer that show a
+// prize and a way to register.
+const secondNotLombaNotesOf = (secondAnswer: unknown, firstOpenAnswer: unknown): string[] => {
+  if (cabangOfAnswer(firstOpenAnswer).some(holdsPrizeAndWayToRegister)) return [];
   const line = notLombaLineOf(secondAnswer);
   if (line === null) return [];
   const isForNoPrize = line !== "unreadable_reason" && line.reason === "no_prize";
   return isForNoPrize ? [] : [IGNORED_NOT_LOMBA_NOTE];
 };
+
+// The note on one school is told once, from the first answer that gives it.
+const secondOneSchoolNotesOf = (secondAnswer: unknown, firstAnswer: unknown): string[] =>
+  oneSchoolNotesOf(firstAnswer).length > 0 ? [] : oneSchoolNotesOf(secondAnswer);
 
 // The prices, marks and notes a second reading gives the draft of the first answer.
 const withAdditionsFrom = (
@@ -539,9 +566,11 @@ const withAdditionsFrom = (
   const marked = withMarksFrom(priced.draft, first.read, second);
   const priceNotes = otherPriceNotesOf(first, priced.draft, second);
   const feeNotes = differingFeeNotesOf(first, second);
-  const notLombaNotes = secondNotLombaNotesOf(second.answer, first.read.answer);
+  const notLombaNotes = secondNotLombaNotesOf(second.answer, first.draft.answer);
   const collectionNotes = unprovenCollectionNotesOf(second.answer);
-  const notes = [...priceNotes, ...feeNotes, ...notLombaNotes, ...collectionNotes];
+  const schoolNotes = secondOneSchoolNotesOf(second.answer, first.read.answer);
+  const verdictNotes = [...notLombaNotes, ...collectionNotes, ...schoolNotes];
+  const notes = [...priceNotes, ...feeNotes, ...verdictNotes];
   const draft = withAnswerNotes(marked, notes);
   return { ...priced, draft };
 };

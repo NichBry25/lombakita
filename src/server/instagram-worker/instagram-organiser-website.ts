@@ -9,9 +9,9 @@ import {
 } from "@/server/host-trust/email-domain";
 import {
   holdsPromoName,
-  holdsPromoWebsiteInside,
   hostOfLink,
   isPromoWebsite,
+  leadsToPromoAccount,
 } from "@/server/instagram-worker/instagram-promo-site";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
@@ -69,7 +69,7 @@ const candidateHostOf = (link: string): string | null => {
   const host = hostOfLink(link);
   if (host === null || isSharedHost(host) || isFreeOrThrowawayEmailDomain(host)) return null;
   if (!isWrittenWithPlainHost(link) || isPersonLink(link)) return null;
-  if (isPromoWebsite(link) || holdsPromoWebsiteInside(link)) return null;
+  if (leadsToPromoAccount(link)) return null;
   return host;
 };
 

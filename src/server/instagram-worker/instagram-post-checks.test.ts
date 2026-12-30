@@ -8,6 +8,7 @@ import {
   isPriceWithoutAmount,
   isPrizeForWinners,
   notLombaLineOf,
+  oneSchoolTextOf,
   skipReasonOf,
   withPostDayAsRegistrationStart,
   withPosterValuesAsDefault,
@@ -95,6 +96,65 @@ describe("skipReasonOf", () => {
 
     expect(skipReasonOf(forPupils, { reading_checks }, NOW)).toBeNull();
   });
+
+  const forPupilsWith = (text: string) => {
+    const proposal = proposalOf([cabang({ audience: ["sma_smk"] })]);
+    return skipReasonOf(proposal, { reading_checks: [`one_school | | | ${text}`] }, NOW);
+  };
+
+  it.each([
+    "SMAN 1 Malang",
+    "SMA Negeri 1 Contoh",
+    "sman1 malang",
+    "MAN 2",
+    "Pondok Pesantren Gontor",
+    "SMA Taruna Nusantara",
+    "SM\u200BAN 1 Malang",
+  ])("ends a post for pupils whose line names one school: %s", (text) => {
+    expect(forPupilsWith(text)).toBe("school_only");
+  });
+
+  it.each([
+    "SMA/SMK se-Kota Malang",
+    "SMAN 1 Malang; SMAN 2 Malang",
+    "SMAN 1 Malang, SMAN 2 Malang",
+    "SMAN 1 & 2 Malang",
+    "SMAN 1 Malang dan SMAN 2 Malang",
+    "SMA sederajat",
+    "siswa SMA kelas 10",
+    "SMA se-Jawa Timur",
+    "SMA se\u200B-Kota Malang",
+    "Antar SMA Kota Malang",
+    "SMA",
+    "SMAN1",
+    "Universitas Contoh 1",
+    "-",
+    "tidak ada",
+    "none",
+    "N/A",
+    "no",
+    "bukan",
+    '""',
+    "\u200B",
+    "name of the school",
+  ])("keeps a post for pupils whose line proves no single school: %j", (text) => {
+    expect(forPupilsWith(text)).toBeNull();
+  });
+
+  it.each(["sma ", "a.", "se", "se-", ".", "\u0301\u0316", "\u200B"])(
+    "judges a line of 8,800 and of 60,000 characters in under 100 ms: %j",
+    (unit) => {
+      for (const length of [8_800, 60_000]) {
+        const text = `${unit.repeat(Math.ceil(length / unit.length)).slice(0, length)}a`;
+        const startedAt = performance.now();
+
+        forPupilsWith(text);
+        oneSchoolTextOf({ reading_checks: [`one_school | | | ${text}`] });
+
+        expect(performance.now() - startedAt).toBeLessThan(100);
+      }
+    },
+  );
 
   it("keeps a post open on one cabang, a post with a cabang that states no audience, and a post for students", () => {
     const oneOpen = proposalOf([cabang(closing("2026-12-02")), cabang(closing("2026-12-20"))]);
@@ -408,7 +468,65 @@ describe("collectionNamesOf", () => {
   });
 });
 
+describe("oneSchoolTextOf", () => {
+  const textOfLines = (...reading_checks: string[]) => oneSchoolTextOf({ reading_checks });
+
+  it("gives the text behind the third bar, or else the name in the cabang slot", () => {
+    expect(textOfLines("one_school | | | SMAN 1 Malang")).toBe("SMAN 1 Malang");
+    expect(textOfLines("one_school | | SMAN 1 Malang |")).toBe("SMAN 1 Malang");
+    expect(textOfLines("one_school | | SMAN 1 Malang")).toBe("SMAN 1 Malang");
+    expect(textOfLines("one_school | | Cabang Uji | SMAN 1 Malang")).toBe("SMAN 1 Malang");
+    expect(textOfLines("one_school | | |", "one_school | | | SMAN 1 Malang")).toBe("SMAN 1 Malang");
+  });
+
+  it("gives null for a line with no name, no kind of school or another kind", () => {
+    expect(textOfLines("one_school | | |  ")).toBeNull();
+    expect(textOfLines("one_school | | | none")).toBeNull();
+    expect(textOfLines("one_school | SMAN 1 Malang")).toBeNull();
+    expect(textOfLines("collection | | | SMAN 1 Malang")).toBeNull();
+    expect(oneSchoolTextOf(null)).toBeNull();
+  });
+});
+
 describe("isPrizeForWinners", () => {
+  it.each([
+    "Peserta",
+    "peserta.",
+    "Semua peserta",
+    "Semua Peserta:",
+    "Seluruh peserta",
+    "Setiap peserta",
+    "Semua peserta webinar",
+    "Peserta lomba",
+    "Fasilitas",
+    "Benefit :",
+  ])("takes no reward of the row of every participant: %s", (title) => {
+    expect(isPrizeForWinners(title, "E-sertifikat")).toBe(false);
+  });
+
+  it.each([
+    "Peserta terbaik",
+    "Peserta favorit",
+    "Peserta Terpilih:",
+    "10 peserta",
+    "Juara peserta",
+    "Semua peserta yang juara",
+  ])("takes the reward of a row for winners: %s", (title) => {
+    expect(isPrizeForWinners(title, "Piala")).toBe(true);
+  });
+
+  it.each(["!", "peserta ", "a ", "\u0301\u0316"])(
+    "judges a title of 60,000 characters in under 100 ms: %j",
+    (unit) => {
+      const title = `${unit.repeat(Math.ceil(60_000 / unit.length))}a`;
+      const startedAt = performance.now();
+
+      isPrizeForWinners(title, "Piala");
+
+      expect(performance.now() - startedAt).toBeLessThan(100);
+    },
+  );
+
   it("takes every row with a reward except the row of every participant", () => {
     expect(isPrizeForWinners("Juara 1", "Piala")).toBe(true);
     expect(isPrizeForWinners("Total hadiah", "Rp 1.000.000")).toBe(true);

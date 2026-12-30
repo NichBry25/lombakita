@@ -8,7 +8,10 @@ import sharp from "sharp";
 import { logger } from "@/lib/logger";
 import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
-import { isPromoWebsite, namesPromoAccount } from "@/server/instagram-worker/instagram-promo-site";
+import {
+  leadsToPromoAccount,
+  namesPromoAccount,
+} from "@/server/instagram-worker/instagram-promo-site";
 import {
   PROMO_LINK_REMOVED_NOTE,
   PROMO_NAME_IN_LINK_NOTE,
@@ -122,7 +125,7 @@ export const readQrWebAddresses = async (
 };
 
 // The addresses of the codes that may stand as a link of a listing. isPromoCodeLeftOut is true when
-// a code that leads to a promo account is not among them.
+// a code that leads to a promo account, directly or through another address, is not among them.
 export type QrLinks = { links: string[]; isTimeOver: boolean; isPromoCodeLeftOut: boolean };
 
 /** The addresses in the QR codes of the images of one post that may stand as a link of a listing. */
@@ -133,7 +136,7 @@ export const qrLinksOfImages = async (
   const { addresses, isTimeOver } = await readQrWebAddresses(images, postId);
   const visibleAddresses = addresses.map(withoutInvisibleCharacters);
   const accepted = visibleAddresses.map(acceptedLinkOf).filter((link) => link !== null);
-  const links = accepted.filter((link) => !isPromoWebsite(link));
+  const links = accepted.filter((link) => !leadsToPromoAccount(link));
   const isPromoCodeLeftOut = links.length < accepted.length;
   return { links: [...new Set(links)], isTimeOver, isPromoCodeLeftOut };
 };

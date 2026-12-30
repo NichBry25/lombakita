@@ -109,16 +109,28 @@ const addressWindowsOf = (part: string): string[] => {
   );
 };
 
-/** True when the path, the query or the fragment of the link holds the address of a promo website. */
-export const holdsPromoWebsiteInside = (link: string): boolean => {
+// The user name part of an address, which stands between "//" and the last @ before its host.
+const USER_NAME_PART = /\/\/[^/?#\s]*@/g;
+
+// The forms in which an address inside a link is searched: in lower case without a user name part,
+// and also without underscores, which a promo name ignores and no printed host can hold.
+const searchedFormsOf = (part: string): string[] => {
+  const address = part.toLowerCase().replace(USER_NAME_PART, "//");
+  return [address, address.replaceAll("_", "")];
+};
+
+// True when the path, the query or the fragment of the link holds the address of a promo website.
+const holdsPromoWebsiteInside = (link: string): boolean => {
   const comparableLink = comparableFormOf(link).trim();
   const url = parsedLinkOf(comparableLink);
   if (url === null) return false;
   const writtenParts = [url.pathname, url.hash.slice(1)];
-  const decodedParts = writtenParts.map(decodedPart);
   const queryNamesAndValues = [...url.searchParams].flat();
-  const windows = [...decodedParts, ...queryNamesAndValues].flatMap(addressWindowsOf);
-  return windows.flatMap(printedLinksOf).some(isPromoWebsite);
+  const partsDecodedOnce = [...writtenParts.map(decodedPart), ...queryNamesAndValues];
+  // An address can be encoded twice.
+  const decodedParts = partsDecodedOnce.map(decodedPart);
+  const windows = decodedParts.flatMap(searchedFormsOf).flatMap(addressWindowsOf);
+  return windows.flatMap(printedLinksOf).some(isPromoSiteOrPage);
 };
 
 /** The host in lower case without a leading www, or null when the link is no web address. */
@@ -146,6 +158,27 @@ export const isPromoWebsite = (website: string): boolean => {
   if (host === null) return false;
   return holdsPromoHostLabel(host) || (isSharedHost(host) && isPromoLink(website));
 };
+
+// On a shared host a page of an account can also stand behind one of these, as in
+// "facebook.com/groups/name".
+const SHARED_HOST_PAGE_PREFIXES = new Set(["_u", "stories", "groups"]);
+
+const isPromoPageBehindPrefix = (link: string): boolean => {
+  const url = parsedLinkOf(link);
+  if (url === null || !isSharedHost(url.hostname)) return false;
+  const [prefix = "", account = ""] = url.pathname.split("/").filter((segment) => segment !== "");
+  return SHARED_HOST_PAGE_PREFIXES.has(prefix.toLowerCase()) && isPromoName(account);
+};
+
+const isPromoSiteOrPage = (link: string): boolean =>
+  isPromoWebsite(link) || isPromoPageBehindPrefix(link);
+
+/**
+ * True when the link is the site or page of a promo account, or holds the address of one inside it.
+ * A promo name behind the host of another site does not count.
+ */
+export const leadsToPromoAccount = (link: string): boolean =>
+  isPromoSiteOrPage(link) || holdsPromoWebsiteInside(link);
 
 /** True when a promo account is named anywhere in the link, or the link is the account's site. */
 export const namesPromoAccount = (link: string): boolean =>

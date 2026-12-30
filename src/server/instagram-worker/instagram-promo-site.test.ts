@@ -6,6 +6,7 @@ import {
   holdsPromoName,
   hostOfLink,
   isPromoWebsite,
+  leadsToPromoAccount,
   namesPromoAccount,
 } from "@/server/instagram-worker/instagram-promo-site";
 
@@ -135,6 +136,54 @@ it.each(["https://lombaesai.com/@himadkv/daftar", "lombaesai.com/daftar", "bukan
   "holds no @ outside its path: %s",
   (link) => {
     expect(holdsAtSignOutsidePath(link)).toBe(false);
+  },
+);
+
+it.each([
+  "https://l.instagram.com/?u=https%3A%2F%2Finstagram.com%2Finfolomba",
+  "https://l.instagram.com/?u=instagram.com/infolomba",
+  "https://instagram.com/_u/infolomba",
+  "https://www.instagram.com/_U/infolomba",
+  "https://instagram.com/stories/infolomba/123",
+  "https://facebook.com/groups/infolomba",
+  "https://m.facebook.com/groups/infolomba",
+  "https://www.google.com/url?q=https://infolomba.id",
+  "https://example.id/?u=https://infolomba.id",
+  "https://example.id/?u=Infolomba.Id",
+  "https://example.id/?u=lomba_mahasiswa.com",
+  "https://example.id/?u=info_beasiswa.id",
+  "https://example.id/?u=instagram.com/_u/infolomba",
+  "https://example.id/?u=instagram.com/_u/lomba_mahasiswa",
+  "https://example.id/?u=https://facebook.com/groups/infolomba",
+  "https://example.id/?u=https://user@infolomba.id",
+  "https://example.id/?u=https://a@b:c@infolomba.id/daftar",
+  "https://example.id/?u=https%253A%252F%252Finfolomba.id",
+  "https://example.id/https%253A%252F%252Finfolomba.id",
+])("leads to a promo account: %s", (link) => {
+  expect(leadsToPromoAccount(link)).toBe(true);
+});
+
+it.each([
+  "https://himadkv.ac.id/infolomba",
+  "https://example.id/daftar?ref=infolomba",
+  "https://himadkv.ac.id/groups/infolomba",
+  "https://himadkv.ac.id/_u/infolomba",
+  "https://instagram.com/p/infolomba",
+  "https://example.id/?u=https://panitia@himadkv.ac.id/infolomba",
+])("does not lead to a promo account: %s", (link) => {
+  expect(leadsToPromoAccount(link)).toBe(false);
+});
+
+it.each(["a.", "a-", "a_", "a/", "//", "//a@", "@", "%25", "a.id/"])(
+  "searches a link of 2,048 characters for a promo site inside it in under 100 ms: %s",
+  (unit) => {
+    const words = unit.repeat(Math.ceil(2_048 / unit.length)).slice(0, 2_000);
+    const startedAt = performance.now();
+
+    leadsToPromoAccount(`https://halamanlink.id/${words}`);
+    leadsToPromoAccount(`https://halamanlink.id/?u=${words}b`);
+
+    expect(performance.now() - startedAt).toBeLessThan(100);
   },
 );
 

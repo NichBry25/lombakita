@@ -207,6 +207,16 @@ const SHARED_HOSTS = [
   "canva.link",
   "fillout.com",
   "qualtrics.com",
+  "snapchat.com",
+  "soundcloud.com",
+  "spotify.com",
+  "behance.net",
+  "vk.com",
+  "lemon8-app.com",
+  "substack.com",
+  "shor.by",
+  "bitly.cx",
+  "linkr.id",
 ];
 
 /** True for a host that many bodies share, by itself or as the end of a longer host at a dot. */
