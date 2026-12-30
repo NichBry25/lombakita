@@ -124,6 +124,7 @@ const EXPECTED_PAGE_BLOCKS = [
   "Jika penipuan terbukti, staf membatalkan lomba tersebut. Semua pendaftaran dibatalkan, tim dibubarkan, institusi penyelenggaranya ditangguhkan, dan lomba lain dari institusi itu yang masih berjalan ikut dibekukan.",
   "Halaman lomba kemudian menyatakan bahwa lomba tersebut dibatalkan oleh Lombakita karena melanggar pedoman lomba.",
   "Uang yang sudah ditransfer berada pada penyelenggara, bukan pada Lombakita. Peserta yang sudah membayar sebaiknya menyimpan bukti transfer, melaporkan transfer tersebut ke bank masing-masing, dan menghubungi staf Lombakita melalui halaman Kontak jika membutuhkan bantuan.",
+  "Jika sebuah institusi ditangguhkan, lombanya yang masih berjalan ikut dibekukan. Target 7 hari tidak berlaku, dan staf mencabut pembekuan tiap lomba satu per satu setelah institusi dipulihkan.",
   "Bantuan",
   "Pertanyaan tentang sebuah lomba, seperti jadwal, biaya, penilaian, atau hasil, dijawab oleh penyelenggaranya melalui kontak di halaman lomba.",
   `Untuk pertanyaan kepada Lombakita, kirim email ke ${COMPANY.supportEmail} atau buka halaman Kontak.`,
@@ -316,6 +317,12 @@ describe("the guide in English", () => {
       "There is no content with hatred, harassment, violence or pornography.",
       "The organizer does not pose as an institution or another party without permission.",
     ]);
+  });
+
+  it("says what a suspension does to running competitions", () => {
+    expect(englishBlocksOf(/<h2 id="pemeriksaan"[\s\S]*?<h2 id="bantuan"/)).toContain(
+      "If an institution is suspended, its running competitions are frozen too. The 7-day target does not apply, and staff lift the freeze of each competition one by one after the institution is restored.",
+    );
   });
 
   it("links the contact page at its English address", () => {

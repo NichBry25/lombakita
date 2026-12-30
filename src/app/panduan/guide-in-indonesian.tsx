@@ -408,6 +408,11 @@ export function GuideInIndonesian() {
               ke bank masing-masing, dan menghubungi staf Lombakita melalui halaman Kontak jika
               membutuhkan bantuan.
             </li>
+            <li>
+              Jika sebuah institusi ditangguhkan, lombanya yang masih berjalan ikut dibekukan.
+              Target 7 hari tidak berlaku, dan staf mencabut pembekuan tiap lomba satu per satu
+              setelah institusi dipulihkan.
+            </li>
           </ul>
         </section>
 

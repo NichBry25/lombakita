@@ -308,7 +308,9 @@ export function TermsInEnglish() {
             The Lombakita team can also suspend an institution, with a reason that is recorded. The
             page of a suspended institution and its competitions are not shown to the public, its
             competitions cannot be published and the data of its participants cannot be exported.
-            The organizer can still see the names and statuses of participants.
+            The organizer can still see the names and statuses of participants. Competitions of that
+            institution that are still running are frozen too and stay frozen until staff lift each
+            freeze, also after the institution is restored.
           </p>
         </section>
 
@@ -456,11 +458,12 @@ export function TermsInEnglish() {
           </p>
           <p>
             Staff aim to decide within 7 days of the freeze: to lift the freeze, or to cancel the
-            competition because of fraud. If the freeze is lifted, the competition returns to how it
-            was. If a date passed during the freeze, the competition stays published but is not
-            shown in lists and does not accept new registrations until the organizer updates the
-            schedule and then presses Show again. Payment deadlines that were running are extended
-            by the number of days of the freeze.
+            competition because of fraud. This target does not apply to a competition that is frozen
+            because its institution is suspended. If the freeze is lifted, the competition returns
+            to how it was. If a date passed during the freeze, the competition stays published but
+            is not shown in lists and does not accept new registrations until the organizer updates
+            the schedule and then presses Show again. Payment deadlines that were running are
+            extended by the number of days of the freeze.
           </p>
           <p>
             If fraud is proven, staff can cancel the competition, also when there are proofs of
