@@ -14,6 +14,7 @@ import { eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import type { Database } from "@/server/db/client";
+import { DEIDENTIFIED_TEXT } from "@/server/accounts/deidentified-identity";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 
 const spies = vi.hoisted(() => ({
@@ -265,8 +266,12 @@ type HeldTransaction = { locked: Promise<void>; release: () => void; done: Promi
 
 type Tx = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-// Runs the statements in a transaction of the holder, which stays open until it is released.
-const holdTransaction = (statements: (tx: Tx) => Promise<void>): HeldTransaction => {
+// Runs the statements in a transaction of the holder, which stays open until it is released. The
+// statements for the release run once it is, before the holder commits.
+const holdTransaction = (
+  statements: (tx: Tx) => Promise<void>,
+  statementsAtRelease: (tx: Tx) => Promise<void> = async () => undefined,
+): HeldTransaction => {
   let markLocked!: () => void;
   const locked = new Promise<void>((resolve) => (markLocked = resolve));
   let release!: () => void;
@@ -275,10 +280,24 @@ const holdTransaction = (statements: (tx: Tx) => Promise<void>): HeldTransaction
     await statements(tx);
     markLocked();
     await released;
+    await statementsAtRelease(tx);
   });
 
   return { locked, release, done };
 };
+
+// The first statements of an account deletion: the row of the account is held and set inactive.
+const deactivateAccount = async (tx: Tx, userId: string): Promise<void> => {
+  await tx
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(eq(schema.users.id, userId))
+    .for("update");
+  await tx.update(schema.users).set({ status: "deactivated" }).where(eq(schema.users.id, userId));
+};
+
+const refusalCodeOf = (outcome: PromiseSettledResult<unknown>): string =>
+  outcome.status === "rejected" ? (outcome.reason as SubmissionError).code : outcome.status;
 
 const holdSubmissionRow = (registrationId: string): HeldTransaction =>
   holdTransaction(async (tx) => {
@@ -320,6 +339,46 @@ const storedTextsOf = async (seeded: Seeded): Promise<Array<string | null>> => {
       ]),
     );
   return rows.map((row) => row.description);
+};
+
+// Every column of the stored rows of the team.
+const storedRowsOf = async (seeded: Seeded) =>
+  control.db
+    .select()
+    .from(schema.competitionSubmissions)
+    .where(
+      inArray(schema.competitionSubmissions.registrationId, [
+        seeded.registrationId,
+        seeded.memberRegistrationId,
+      ]),
+    )
+    .orderBy(schema.competitionSubmissions.id);
+
+// The edit of a page that shows the captain's row as it is stored now.
+const editOfShownRow = async (seeded: Seeded) => {
+  const [row] = await control.db
+    .select()
+    .from(schema.competitionSubmissions)
+    .where(eq(schema.competitionSubmissions.registrationId, seeded.registrationId));
+  const { version, submittedAt, description } = toCandidateSubmission(row!);
+
+  return (db: Database, userId: string, text: string) => {
+    const edit = parseSubmissionDescriptionEdit({
+      description: text,
+      version,
+      submittedAt,
+      shownDescription: description,
+    });
+    if (edit instanceof SubmissionError) throw edit;
+    return updateSubmissionDescription(
+      seeded.competitionId,
+      seeded.registrationId,
+      userId,
+      edit,
+      db,
+      seeded.uploadAt,
+    );
+  };
 };
 
 // Runs one test on committed rows and asserts that none of them survived it.
@@ -441,15 +500,7 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
         const seeded = await seedEntryWithOneFile(control.db, "Tautan terhapus");
         // The statements of the account deletion that an upload can run into.
         const deletion = holdTransaction(async (tx) => {
-          await tx
-            .select({ id: schema.users.id })
-            .from(schema.users)
-            .where(eq(schema.users.id, seeded.captainId))
-            .for("update");
-          await tx
-            .update(schema.users)
-            .set({ status: "deactivated" })
-            .where(eq(schema.users.id, seeded.captainId));
+          await deactivateAccount(tx, seeded.captainId);
           await tx
             .update(schema.competitionSubmissions)
             .set({ description: null, descriptionById: null })
@@ -480,28 +531,7 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
       await withPurgedRows(async () => {
         const seeded = await seedEntryWithOneFile(control.db, "Tautan lama");
         await Promise.all(afterAnswer.splice(0));
-        const [row] = await control.db
-          .select()
-          .from(schema.competitionSubmissions)
-          .where(eq(schema.competitionSubmissions.registrationId, seeded.registrationId));
-        const { version, submittedAt, description } = toCandidateSubmission(row!);
-        const editOnto = (db: Database, userId: string, text: string) => {
-          const edit = parseSubmissionDescriptionEdit({
-            description: text,
-            version,
-            submittedAt,
-            shownDescription: description,
-          });
-          if (edit instanceof SubmissionError) throw edit;
-          return updateSubmissionDescription(
-            seeded.competitionId,
-            seeded.registrationId,
-            userId,
-            edit,
-            db,
-            seeded.uploadAt,
-          );
-        };
+        const editOnto = await editOfShownRow(seeded);
 
         const outcomes = await runAgainstHolder(holdSubmissionRow(seeded.registrationId), [
           {
@@ -525,6 +555,69 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
           refused: ["submission_changed_since_seen"],
         });
         expect(await storedTextsOf(seeded)).toEqual(saved);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "an upload of a person whose account is deleted meanwhile stores nothing",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        await Promise.all(afterAnswer.splice(0));
+        const before = await storedRowsOf(seeded);
+        const deletion = holdTransaction((tx) => deactivateAccount(tx, seeded.memberId));
+
+        const [outcome] = await runAgainstHolder(deletion, [
+          {
+            connection: firstUploader,
+            write: () =>
+              sendFile(firstUploader.db, seeded, seeded.memberId, {
+                registrationId: seeded.memberRegistrationId,
+                text: { description: "Tautan baru", shownDescription: null },
+              }),
+          },
+        ]);
+
+        await Promise.all(afterAnswer.splice(0));
+        expect(refusalCodeOf(outcome!)).toBe("submission_registration_not_found");
+        expect(await storedRowsOf(seeded)).toEqual(before);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "an edit of a person whose account is deleted meanwhile stores nothing",
+    async () => {
+      await withPurgedRows(async () => {
+        // The captain sent the file and the member wrote its text.
+        const seeded = await seedEntryWithOneFile(control.db);
+        const writeAsTeammate = await editOfShownRow(seeded);
+        await writeAsTeammate(control.db, seeded.memberId, "Tautan rekan");
+        await Promise.all(afterAnswer.splice(0));
+        const editOnto = await editOfShownRow(seeded);
+        const deletion = holdTransaction(
+          (tx) => deactivateAccount(tx, seeded.captainId),
+          // The account deletion empties the file of the rows this account sent.
+          async (tx) => {
+            await tx
+              .update(schema.competitionSubmissions)
+              .set({ fileKey: DEIDENTIFIED_TEXT, fileName: DEIDENTIFIED_TEXT })
+              .where(eq(schema.competitionSubmissions.submittedById, seeded.captainId));
+          },
+        );
+
+        const [outcome] = await runAgainstHolder(deletion, [
+          {
+            connection: firstUploader,
+            write: () => editOnto(firstUploader.db, seeded.captainId, "Tautan kapten"),
+          },
+        ]);
+
+        expect(refusalCodeOf(outcome!)).toBe("submission_registration_not_found");
+        expect(await storedTextsOf(seeded)).toEqual(["Tautan rekan"]);
       });
     },
     TEST_TIMEOUT_MS,

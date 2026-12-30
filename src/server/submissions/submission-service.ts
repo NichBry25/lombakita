@@ -100,7 +100,7 @@ export type SubmissionAccess = {
 // Soft-deleted competitions are excluded — their registration surface returns null (→ 404).
 const loadRegistrationWithCompetition = async (
   registrationId: string,
-  db: Database,
+  db: DbOrTx,
 ): Promise<SubmissionAccess | null> => {
   const [row] = await db
     .select({
@@ -158,7 +158,7 @@ const loadRegistrationWithCompetition = async (
 export const canAccessRegistration = async (
   registration: AccessRegistration,
   userId: string,
-  db: Database,
+  db: DbOrTx,
 ): Promise<boolean> => {
   if (registration.registrationType === "individual") {
     return registration.studentId === userId;
@@ -191,7 +191,7 @@ export const resolveSubmissionAccess = async (
   competitionId: string,
   registrationId: string,
   userId: string,
-  db: Database = getDb(),
+  db: DbOrTx = getDb(),
 ): Promise<SubmissionAccess | null> => {
   const loaded = await loadRegistrationWithCompetition(registrationId, db);
 
@@ -217,7 +217,7 @@ const requireAccess = async (
   competitionId: string,
   registrationId: string,
   userId: string,
-  db: Database,
+  db: DbOrTx,
 ): Promise<SubmissionAccess> => {
   const access = await resolveSubmissionAccess(competitionId, registrationId, userId, db);
 
@@ -236,6 +236,27 @@ const assertNotCancelled = (registration: AccessRegistration): void => {
       "Registration has been cancelled — submissions are closed",
     );
   }
+};
+
+// Asked again under the entry lock: storage and other writers are waited for between the first
+// check and this one, and account deletion holds the row of the account until it is done.
+const requireWriterUnderLock = async (
+  tx: TransactionClient,
+  competitionId: string,
+  registrationId: string,
+  userId: string,
+): Promise<void> => {
+  const [writer] = await tx
+    .select({ status: users.status })
+    .from(users)
+    .where(eq(users.id, userId))
+    .for("key share");
+  if (!writer || writer.status === "deactivated") {
+    throw new SubmissionError("submission_registration_not_found", "Registration not found");
+  }
+
+  const { registration } = await requireAccess(competitionId, registrationId, userId, tx);
+  assertNotCancelled(registration);
 };
 
 const getOwnSubmissionRow = async (
@@ -650,6 +671,7 @@ export const createOrReplaceSubmission = async (
 
   const { previous, row } = await db.transaction(async (tx) => {
     await acquireEntrySubmissionLock(tx, registration);
+    await requireWriterUnderLock(tx, competitionId, registrationId, userId);
 
     // The key this upload replaces, if any, read before the upsert so the superseded object can be
     // reclaimed afterwards.
@@ -761,6 +783,7 @@ export const updateSubmissionDescription = async (
 
   return db.transaction(async (tx) => {
     await acquireEntrySubmissionLock(tx, registration);
+    await requireWriterUnderLock(tx, competitionId, registrationId, userId);
 
     const current = await getCurrentSubmission(registration.id, tx);
     if (!current) {

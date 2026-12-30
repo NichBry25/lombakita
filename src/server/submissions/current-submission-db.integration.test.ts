@@ -273,6 +273,13 @@ const upload = async (
   return record;
 };
 
+// The code a refused call answers, or that it was taken.
+const refusalOf = (call: Promise<unknown>): Promise<string> =>
+  call.then(
+    () => "accepted",
+    (error: unknown) => (error as SubmissionError).code,
+  );
+
 const dateByHand = async (
   tx: Tx,
   submissionId: string,
@@ -504,11 +511,6 @@ describe.skipIf(skipWithoutDatabase)("the current submission of an entry", () =>
       const team = await registerTeamOfThree(tx, world);
       await upload(tx, world, team.first, "anggota.pdf");
       await deleteAccount(asDb(tx), MARKER, team.first.person);
-      const refusalOf = (opening: Promise<unknown>) =>
-        opening.then(
-          () => "opened",
-          (error: unknown) => (error as { code: string }).code,
-        );
 
       const forCandidate = await refusalOf(
         resolveSubmissionFileUrlForCandidate(
@@ -744,12 +746,11 @@ describe.skipIf(skipWithoutDatabase)("a file that is sent for an entry", () => {
       await editDescription(tx, world, team.second, editFrom(shown, "Tautan rekan"));
       const before = await storedRowsOfTeam(tx, team);
 
-      const outcome = await upload(tx, world, team.captain, "dua.pdf", {
-        description: "Tautan kapten",
-        shownDescription: "Tautan lama",
-      }).then(
-        () => "accepted",
-        (error: unknown) => (error as SubmissionError).code,
+      const outcome = await refusalOf(
+        upload(tx, world, team.captain, "dua.pdf", {
+          description: "Tautan kapten",
+          shownDescription: "Tautan lama",
+        }),
       );
 
       expect({ outcome, rows: await storedRowsOfTeam(tx, team) }).toEqual({
@@ -783,6 +784,54 @@ describe.skipIf(skipWithoutDatabase)("a file that is sent for an entry", () => {
       expect({ changed, cleared }).toEqual({
         changed: { description: "Tautan baru", descriptionById: team.captain.person.id },
         cleared: { description: null, descriptionById: null },
+      });
+    });
+  });
+
+  it("a member who is removed while the file is checked does not become the sender", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const team = await registerTeamOfThree(tx, world);
+      await upload(tx, world, team.captain, "kapten.pdf");
+      const before = await storedRowsOfTeam(tx, team);
+      storage.headObject.mockImplementationOnce(async () => {
+        await remove(tx, world, team.first);
+        return { sizeBytes: 100 };
+      });
+      const sender = { person: team.first.person, registrationId: team.captain.registrationId };
+
+      const outcome = await refusalOf(upload(tx, world, sender, "anggota.pdf"));
+
+      expect({ outcome, rows: await storedRowsOfTeam(tx, team) }).toEqual({
+        outcome: "submission_registration_not_found",
+        rows: before,
+      });
+    });
+  });
+
+  it("a registration that is cancelled while the file is checked takes no file", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const person = await seedPerson(tx, MARKER);
+      const entrant = await registerPerson(tx, world, person);
+      await upload(tx, world, entrant, "lama.pdf");
+      const before = await storedRowOf(tx, entrant);
+      storage.headObject.mockImplementationOnce(async () => {
+        await cancelRegistration(
+          person.id,
+          world.competitionId,
+          entrant.registrationId,
+          "Berhalangan hadir",
+          asDb(tx),
+        );
+        return { sizeBytes: 100 };
+      });
+
+      const outcome = await refusalOf(upload(tx, world, entrant, "baru.pdf"));
+
+      expect({ outcome, row: await storedRowOf(tx, entrant) }).toEqual({
+        outcome: "submission_registration_cancelled",
+        row: before,
       });
     });
   });

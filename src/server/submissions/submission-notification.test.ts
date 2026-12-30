@@ -114,6 +114,11 @@ const teamRegistrationRow = {
   teamId: "team_1",
 };
 
+// What the check under the lock reads: the account, the registration and, for a team, the
+// membership.
+const individualWriterCheck = [[{ status: "active" }], [individualRegistrationRow]];
+const teamWriterCheck = [[{ status: "active" }], [teamRegistrationRow], [{ id: "membership_1" }]];
+
 const submissionRow = {
   id: "sub_1",
   registrationId: "reg_1",
@@ -147,7 +152,9 @@ describe("createOrReplaceSubmission — submission.received enqueue", () => {
   afterEach(() => vi.clearAllMocks());
 
   it("enqueues one job for the uploader when an individual entry is recorded", async () => {
-    const db = makeDb([[individualRegistrationRow], []], { insertReturn: [submissionRow] });
+    const db = makeDb([[individualRegistrationRow], ...individualWriterCheck, []], {
+      insertReturn: [submissionRow],
+    });
     mockGetDb.mockReturnValue(db);
 
     await createOrReplaceSubmission("comp_1", "reg_1", "stud_1", metadata, db as never, NOW);
@@ -171,6 +178,7 @@ describe("createOrReplaceSubmission — submission.received enqueue", () => {
       [
         [teamRegistrationRow], // loadRegistrationWithCompetition
         [{ id: "membership_1" }], // canAccessRegistration: the uploader is an active member
+        ...teamWriterCheck,
         [], // getOwnSubmissionRow: no earlier entry
         [], // getCurrentSubmission: the team has none
         activeMembers, // the recipients: active members only, the removed member is filtered by SQL
@@ -205,9 +213,10 @@ describe("createOrReplaceSubmission — submission.received enqueue", () => {
       .mockRejectedValueOnce(new Error("second_failed"))
       .mockReturnValueOnce(lastSend);
     const activeMembers = [{ userId: "stud_1" }, { userId: "mate_2" }, { userId: "mate_3" }];
-    const db = makeDb([[teamRegistrationRow], [{ id: "membership_1" }], [], [], activeMembers], {
-      insertReturn: [submissionRow],
-    });
+    const db = makeDb(
+      [[teamRegistrationRow], [{ id: "membership_1" }], ...teamWriterCheck, [], [], activeMembers],
+      { insertReturn: [submissionRow] },
+    );
     mockGetDb.mockReturnValue(db);
 
     await createOrReplaceSubmission("comp_1", "reg_1", "stud_1", metadata, db as never, NOW);
@@ -229,7 +238,9 @@ describe("createOrReplaceSubmission — submission.received enqueue", () => {
 
   it("returns the recorded submission even when enqueue throws (fire-and-forget)", async () => {
     enqueueSubmissionReceived.mockRejectedValue(new Error("redis_down"));
-    const db = makeDb([[individualRegistrationRow], []], { insertReturn: [submissionRow] });
+    const db = makeDb([[individualRegistrationRow], ...individualWriterCheck, []], {
+      insertReturn: [submissionRow],
+    });
     mockGetDb.mockReturnValue(db);
 
     const result = await createOrReplaceSubmission(
