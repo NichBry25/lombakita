@@ -97,6 +97,29 @@ describe("a connected app in the list", () => {
   });
 
   it.each([
+    [
+      "id" as const,
+      "Jika Claude boleh melihat lomba yang Anda kelola, pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
+    ],
+    [
+      "en" as const,
+      "If Claude may see the competitions you manage, the owners of each institution you manage, now or later, see that Claude is connected to your account, but not what Claude reads.",
+    ],
+  ])("says in %s who sees a connection that may see competitions", (language, sentence) => {
+    renderList([{ ...APP, scopes: ["competitions_view"] }], language);
+
+    const note = screen.getByText(sentence);
+    expect(note.className).toBe("connected-app-fact");
+    expect(note.previousElementSibling?.className).toBe("consent-list");
+  });
+
+  it("says nothing about owners for a connection that reads reposts only", () => {
+    renderList([APP]);
+
+    expect(screen.queryByText(/pemilik setiap institusi/)).toBeNull();
+  });
+
+  it.each([
     ["id" as const, "Belum dipakai"],
     ["en" as const, "Not used yet"],
   ])("says in %s that an app was never used", (language, text) => {
