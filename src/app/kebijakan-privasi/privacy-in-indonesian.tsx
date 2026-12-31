@@ -282,7 +282,8 @@ export function PrivacyInIndonesian() {
               Anda dikirim ke Anthropic, yaitu keterangan, cara mendaftar, link pendaftaran, dan
               kontak panitia info lomba, serta, jika Anda penyelenggara, lomba yang Anda kelola
               serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan
-              status karya dan berkas di lomba itu.
+              status karya dan berkas di lomba itu. Jika Anda mengizinkannya, data lomba tersimpan
+              dan pendaftaran Anda juga dikirim, seperti dijelaskan di bawah daftar ini.
             </li>
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
@@ -297,12 +298,13 @@ export function PrivacyInIndonesian() {
           </p>
           <p>
             Jika Anda mengizinkan Claude melihat lomba tersimpan dan pendaftaran Anda, Claude dapat
-            membaca lomba yang Anda simpan, lomba dan cabang yang Anda ikuti, nama tim Anda,
-            undangan tim yang belum Anda jawab, waktu dan status pendaftaran, serta status dan batas
-            waktu karya, dokumen, dan pembayaran Anda. Data itu dikirim ke Anthropic. Claude tidak
-            menerima isi berkas, jumlah pembayaran, nomor rekening, alasan penolakan, atau daftar
-            anggota tim Anda. Ini berlaku untuk setiap akun, termasuk akun orang yang belum berusia
-            18 tahun.
+            membaca lomba yang Anda simpan, lomba dan cabang yang Anda ikuti, nama tim Anda dan
+            apakah Anda kaptennya, undangan tim dan tawaran menjadi kapten yang belum Anda jawab,
+            waktu dan status pendaftaran serta sampai kapan pendaftaran itu dapat dibatalkan, nama
+            dokumen yang diminta penyelenggara, serta status dan batas waktu karya, dokumen, dan
+            pembayaran Anda. Data itu dikirim ke Anthropic. Claude tidak menerima isi berkas, jumlah
+            pembayaran, nomor rekening, alasan penolakan, atau daftar anggota tim Anda. Ini berlaku
+            untuk setiap akun, termasuk akun orang yang belum berusia 18 tahun.
           </p>
           <p>
             Pada pendaftaran tim, nama anggota yang mengirim bukti transfer ditampilkan kepada

@@ -127,12 +127,12 @@ describe("a connected app in the list", () => {
   it.each([
     [
       "id" as const,
-      "melihat lomba yang Anda simpan, pendaftaran dan tim Anda, undangan yang belum Anda jawab, serta status dan batas waktu karya, dokumen, dan pembayaran Anda",
+      "melihat lomba yang Anda simpan, pendaftaran dan tim Anda, undangan dan tawaran menjadi kapten yang belum Anda jawab, nama dokumen yang diminta, serta status dan batas waktu karya, dokumen, dan pembayaran Anda",
       /pemilik setiap institusi/,
     ],
     [
       "en" as const,
-      "see the competitions you saved, your registrations and teams, the invitations you have not answered, and the status and last dates of your submissions, documents and payments",
+      "see the competitions you saved, your registrations and teams, the invitations and offers to become captain you have not answered, the names of the documents asked for, and the status and last dates of your submissions, documents and payments",
       /owners of each institution/,
     ],
   ])(

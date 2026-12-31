@@ -249,20 +249,21 @@ describe("who is asked to consent", () => {
 const CANDIDATE_WORDS = {
   id: {
     permission:
-      "melihat lomba yang Anda simpan, pendaftaran dan tim Anda, undangan yang belum Anda jawab, serta status dan batas waktu karya, dokumen, dan pembayaran Anda",
+      "melihat lomba yang Anda simpan, pendaftaran dan tim Anda, undangan dan tawaran menjadi kapten yang belum Anda jawab, nama dokumen yang diminta, serta status dan batas waktu karya, dokumen, dan pembayaran Anda",
     limit: "menjawab undangan, mengunggah berkas, atau membatalkan pendaftaran Anda",
     note:
       "Jika Anda mengizinkan Claude melihat lomba tersimpan dan pendaftaran Anda, data itu serta " +
-      "status dokumen dan pembayaran Anda dikirim ke Anthropic. Ini juga berlaku jika Anda belum " +
-      "berusia 18 tahun.",
+      "nama dokumen yang diminta dan status dokumen dan pembayaran Anda dikirim ke Anthropic. Ini " +
+      "juga berlaku jika Anda belum berusia 18 tahun.",
   },
   en: {
     permission:
-      "see the competitions you saved, your registrations and teams, the invitations you have not answered, and the status and last dates of your submissions, documents and payments",
+      "see the competitions you saved, your registrations and teams, the invitations and offers to become captain you have not answered, the names of the documents asked for, and the status and last dates of your submissions, documents and payments",
     limit: "answer invitations, upload files or cancel your registration",
     note:
-      "If you let Claude see your saved competitions and registrations, that data and the status " +
-      "of your documents and payments are sent to Anthropic. This also applies if you are under 18.",
+      "If you let Claude see your saved competitions and registrations, that data, the names of " +
+      "the documents asked for and the status of your documents and payments are sent to " +
+      "Anthropic. This also applies if you are under 18.",
   },
 } as const;
 

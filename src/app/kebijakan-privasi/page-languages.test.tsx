@@ -154,9 +154,11 @@ describe("the privacy policy in English", () => {
     expect(english).toContain(
       "Claude writes is stored in that draft.</p><p>If you let Claude see your saved " +
         "competitions and registrations, Claude can read the competitions you saved, the " +
-        "competitions and branches you joined, the name of your team, the team invitations " +
-        "you have not answered, the time and status of your registrations, and the status " +
-        "and last dates of your submissions, documents and payments. That data is sent to " +
+        "competitions and branches you joined, the name of your team and whether you are its " +
+        "captain, the team invitations and offers to become captain you have not answered, " +
+        "the time and status of your registrations and until when you can cancel them, the " +
+        "names of the documents the organizer asks for, and the status and last dates of " +
+        "your submissions, documents and payments. That data is sent to " +
         "Anthropic. Claude does not receive the content of files, payment amounts, bank " +
         "account numbers, the reason of a rejection or the list of your team&#x27;s members. " +
         "This applies to every account, also to the account of a person under 18.</p>",
@@ -180,7 +182,9 @@ describe("the privacy policy in English", () => {
         "description, how to register, the registration link and the committee contacts of " +
         "competition information, and, if you are an organizer, the competitions you manage " +
         "and, for each of them, the names of participants and teams, team sizes, the time and " +
-        "status of registrations, and the status of submissions and files,</li>",
+        "status of registrations, and the status of submissions and files. If you allow it, " +
+        "the data on your saved competitions and registrations is sent too, as described " +
+        "below this list,</li>",
     );
     expect(sectionOf("penerima-data")).toContain(
       "<p>If the organizer of a competition you joined connects Claude, Claude can read your " +
