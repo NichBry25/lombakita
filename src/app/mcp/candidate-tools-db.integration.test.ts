@@ -610,6 +610,28 @@ describe.skipIf(skipWithoutDatabase)("the open invitations of a connected person
       });
     });
   });
+
+  it("takes links and phone numbers out of what others typed", async () => {
+    await inRollback(async (tx) => {
+      const invitee = await seedMember(tx);
+      const typed = "Tim Elang https://wa.me/6281234567890 081234567890";
+      const team = await seedInvitingTeam(tx, { team: typed });
+      await invite(tx, team, invitee);
+      const host = await seedHost(tx);
+      const saved = await plantCompetition(tx, host, { title: "Lomba Esai 081234567890" });
+      await plantSaves(tx, invitee.id, [saved.id]);
+      const person = await connect(invitee.id);
+
+      const invitations = await call(person, INVITATIONS_TOOL);
+      const saves = await call(person, SAVED_TOOL);
+
+      expect(invitations.structuredContent.invitations[0].teamName).toEqual({
+        listingText: "Tim Elang",
+      });
+      expect(saves.structuredContent.competitions[0].title).toEqual({ listingText: "Lomba Esai" });
+      expect(JSON.stringify([invitations, saves])).not.toContain("81234567890");
+    });
+  });
 });
 
 describe.skipIf(skipWithoutDatabase)("the gate of the tools on a candidate's own rows", () => {
