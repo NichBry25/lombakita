@@ -51,6 +51,7 @@ vi.mock("@/server/notifications/organizer-activity-batch", () => ({
 // fixtures below, which all use a .pdf filename.
 const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
 
+import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { SubmissionError } from "./submission-core";
 import { SUBMISSIONS_MAX_FILE_SIZE_BYTES } from "./submission-constants";
 import {
@@ -490,6 +491,92 @@ describe("createOrReplaceSubmission", () => {
     ]);
 
     await createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, NOW_IN_WINDOW);
+
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+  });
+});
+
+describe("createOrReplaceSubmission refusing an upload before the file is confirmed", () => {
+  beforeEach(() => {
+    mockIsR2Available.mockReturnValue(true);
+    mockDeleteObject.mockResolvedValue(undefined);
+  });
+  afterEach(() => vi.clearAllMocks());
+
+  // The real freeze check, so that the refusal is raised by the code that raises it in production.
+  const useRealFreezeCheck = async (): Promise<void> => {
+    const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
+      "@/server/competitions/competition-access",
+    );
+    vi.mocked(assertCompetitionNotFrozen).mockImplementationOnce(actual.assertCompetitionNotFrozen);
+  };
+
+  const refusals = [
+    {
+      name: "a closed window",
+      code: "submission_window_closed",
+      now: NOW_AFTER_WINDOW,
+      registrationRow: individualRegRow,
+      freezeRows: [],
+    },
+    {
+      name: "a cancelled registration",
+      code: "submission_registration_cancelled",
+      now: NOW_IN_WINDOW,
+      registrationRow: cancelledRegRow,
+      freezeRows: [],
+    },
+    {
+      name: "a frozen competition",
+      code: "competition_frozen",
+      now: NOW_IN_WINDOW,
+      registrationRow: individualRegRow,
+      freezeRows: [[{ frozenAt: NOW_IN_WINDOW }]],
+    },
+  ];
+
+  const prepare = async (refusal: (typeof refusals)[number], ownRows: unknown[]) => {
+    if (refusal.freezeRows.length > 0) await useRealFreezeCheck();
+    const { db } = createDbMock([[refusal.registrationRow], ...refusal.freezeRows, ownRows]);
+    const upload = () =>
+      createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, refusal.now);
+    return { db, upload };
+  };
+
+  it.each(refusals)("deletes the uploaded file once on $name", async (refusal) => {
+    const { db, upload } = await prepare(refusal, []);
+
+    await expect(upload()).rejects.toMatchObject({ code: refusal.code });
+
+    expect(mockDeleteObject).toHaveBeenCalledTimes(1);
+    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey);
+    expect((db as { insert: unknown }).insert).not.toHaveBeenCalled();
+  });
+
+  it.each(refusals)("keeps the file the row already names on $name", async (refusal) => {
+    const { upload } = await prepare(refusal, [submissionRecord]);
+
+    await expect(upload()).rejects.toMatchObject({ code: refusal.code });
+
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+  });
+
+  it.each(refusals)("deletes nothing on $name without storage", async (refusal) => {
+    mockIsR2Available.mockReturnValue(false);
+    const { upload } = await prepare(refusal, []);
+
+    await expect(upload()).rejects.toMatchObject({ code: refusal.code });
+
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+  });
+
+  it("refuses a key of another registration and deletes nothing", async () => {
+    const { db } = createDbMock([[individualRegRow], []]);
+    const metadata = { ...validMetadata, fileKey: "submissions/comp_1/reg_OTHER/abc" };
+
+    await expect(
+      createOrReplaceSubmission("comp_1", "reg_1", "stud_1", metadata, db, NOW_AFTER_WINDOW),
+    ).rejects.toMatchObject({ code: "submission_invalid_file_key" });
 
     expect(mockDeleteObject).not.toHaveBeenCalled();
   });

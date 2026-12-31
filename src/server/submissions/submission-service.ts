@@ -662,19 +662,31 @@ export const createOrReplaceSubmission = async (
     );
   }
 
-  if (!isSubmissionWindowOpen(competition, now)) {
-    throw new SubmissionError(
-      "submission_window_closed",
-      "The submission window for this competition is not open",
-    );
-  }
+  // The key is this registration's from here on, so a refused upload leaves no file behind.
+  const discardRefusedUpload = async (error: unknown): Promise<never> => {
+    if (error instanceof SubmissionError && isR2Available()) {
+      await deleteUnrecordedObject(registrationId, metadata.fileKey, db);
+    }
+    throw error;
+  };
 
-  assertNotCancelled(registration);
-  await assertCompetitionNotFrozen(
-    db,
-    competitionId,
-    (code, message) => new SubmissionError(code, message),
-  );
+  const assertEntryStillTakesFiles = async (): Promise<void> => {
+    if (!isSubmissionWindowOpen(competition, now)) {
+      throw new SubmissionError(
+        "submission_window_closed",
+        "The submission window for this competition is not open",
+      );
+    }
+
+    assertNotCancelled(registration);
+    await assertCompetitionNotFrozen(
+      db,
+      competitionId,
+      (code, message) => new SubmissionError(code, message),
+    );
+  };
+
+  await assertEntryStillTakesFiles().catch(discardRefusedUpload);
 
   if (!isR2Available()) {
     throw new SubmissionError(
@@ -744,12 +756,7 @@ export const createOrReplaceSubmission = async (
 
     return { previous, row };
   });
-  const { previous, row } = await recording.catch(async (error: unknown) => {
-    if (error instanceof SubmissionError) {
-      await deleteUnrecordedObject(registrationId, metadata.fileKey, db);
-    }
-    throw error;
-  });
+  const { previous, row } = await recording.catch(discardRefusedUpload);
 
   // The row now points at the new object, so the one it replaced is unreachable. Best-effort: a
   // failure here leaks one object and must not fail a submission that has already been recorded.
