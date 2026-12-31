@@ -496,16 +496,21 @@ type ConfirmedFile = {
 };
 
 // Deletes the file of a refused upload unless the registration's row names it, because a request can
-// be sent again with the key of the current file. Never throws, so the refusal reaches the caller.
+// be sent again with the key of the current file. The entry lock is held over the read and the
+// delete, so no recording comes between them, and the caller must not already hold it. Never throws,
+// so the refusal reaches the caller.
 const deleteUnrecordedObject = async (
-  registrationId: string,
+  registration: AccessRegistration,
   fileKey: string,
   db: Database,
 ): Promise<void> => {
   try {
-    const ownRow = await getOwnSubmissionRow(registrationId, db);
-    if (ownRow?.fileKey === fileKey) return;
-    await deleteObject(fileKey);
+    await db.transaction(async (tx) => {
+      await acquireEntrySubmissionLock(tx, registration);
+      const ownRow = await getOwnSubmissionRow(registration.id, tx);
+      if (ownRow?.fileKey === fileKey) return;
+      await deleteObject(fileKey);
+    });
   } catch (err: unknown) {
     logger.warn("submission.rejected_file.delete_failed", {
       fileKey,
@@ -528,13 +533,13 @@ const deleteUnrecordedObject = async (
  * the bytes have already confirmed.
  */
 const confirmStoredFile = async (
-  registrationId: string,
+  registration: AccessRegistration,
   fileKey: string,
   fileName: string,
   db: Database,
 ): Promise<ConfirmedFile> => {
   const rejectFile = async (message: string): Promise<never> => {
-    await deleteUnrecordedObject(registrationId, fileKey, db);
+    await deleteUnrecordedObject(registration, fileKey, db);
     throw new SubmissionError("submission_invalid_file_type", message, {
       details: { allowedFormats: SUBMISSION_FORMAT_HINT },
     });
@@ -665,7 +670,7 @@ export const createOrReplaceSubmission = async (
   // The key is this registration's from here on, so a refused upload leaves no file behind.
   const discardRefusedUpload = async (error: unknown): Promise<never> => {
     if (error instanceof SubmissionError && isR2Available()) {
-      await deleteUnrecordedObject(registrationId, metadata.fileKey, db);
+      await deleteUnrecordedObject(registration, metadata.fileKey, db);
     }
     throw error;
   };
@@ -698,7 +703,7 @@ export const createOrReplaceSubmission = async (
   // Authoritative validation, before any DB write. Throws (and deletes the offending object) when
   // the stored bytes are not an accepted format or the real size is over the ceiling.
   const confirmed = await confirmStoredFile(
-    registrationId,
+    registration,
     metadata.fileKey,
     metadata.fileName,
     db,

@@ -37,16 +37,22 @@ vi.mock("@/server/async/finish-after-response", () => ({
   },
 }));
 
-const storage = vi.hoisted(() => ({
-  headObject: vi.fn(async (_key: string) => ({ sizeBytes: 100 })),
-  deleteObject: vi.fn(async (_key: string) => undefined),
-}));
+// A deleted key has no object behind it any more.
+const storage = vi.hoisted(() => {
+  const deletedKeys = new Set<string>();
+  return {
+    headObject: vi.fn(async (key: string) => (deletedKeys.has(key) ? null : { sizeBytes: 100 })),
+    deleteObject: vi.fn(async (key: string) => {
+      deletedKeys.add(key);
+    }),
+    readObjectHead: vi.fn(async (_key: string) => new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])),
+  };
+});
 
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   ...storage,
   isR2Available: () => true,
-  readObjectHead: async () => new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]),
   listObjects: async () => [],
 }));
 
@@ -112,12 +118,14 @@ const sendFile = (
   options: {
     registrationId?: string;
     text?: { description: string | null; shownDescription: string | null };
+    // For a request that is sent twice. A request without one names a new key.
+    fileKey?: string;
   } = {},
 ): ReturnType<typeof createOrReplaceSubmission> => {
   const registrationId = options.registrationId ?? seeded.registrationId;
   const prefix = buildSubmissionRegistrationPrefix(seeded.competitionId, registrationId);
   const metadata = parseSubmissionFileMetadata({
-    fileKey: `${prefix}${randomUUID()}`,
+    fileKey: options.fileKey ?? `${prefix}${randomUUID()}`,
     fileName: "karya.pdf",
     fileSizeBytes: 100,
     ...options.text,
@@ -343,6 +351,33 @@ const storedTextsOf = async (seeded: Seeded): Promise<Array<string | null>> => {
       ]),
     );
   return rows.map((row) => row.description);
+};
+
+const newFileKeyOf = (seeded: Seeded): string =>
+  `${buildSubmissionRegistrationPrefix(seeded.competitionId, seeded.registrationId)}${randomUUID()}`;
+
+const freezeCompetition = async (competitionId: string): Promise<void> => {
+  await control.db
+    .update(schema.competitions)
+    .set({ frozenAt: new Date(), frozenReason: "Dibekukan untuk pemeriksaan" })
+    .where(eq(schema.competitions.id, competitionId));
+};
+
+// Ends once the writer is blocked, or has ended without ever being blocked.
+const awaitWriterBlockedOrEnded = async (writerPid: number, write: Promise<unknown>) => {
+  let ended = false;
+  const markEnded = () => {
+    ended = true;
+  };
+  void write.then(markEnded, markEnded);
+  const deadline = Date.now() + WAIT_TIMEOUT_MS;
+
+  while (!ended && Date.now() < deadline) {
+    const blockers = await control.sql<{ pid: number }[]>`
+      select unnest(pg_blocking_pids(${writerPid})) as pid`;
+    if (blockers.length > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS));
+  }
 };
 
 // Every column of the stored rows of the team.
@@ -590,6 +625,71 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
         expect(await storedRowsOf(seeded)).toEqual(before);
         const [refusedKey] = storage.headObject.mock.lastCall!;
         expect(storage.deleteObject.mock.calls).toEqual([[refusedKey]]);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "a request refused after the file of its key was recorded deletes nothing",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        const fileKey = newFileKeyOf(seeded);
+        await sendFile(control.db, seeded, seeded.captainId, { fileKey });
+        await Promise.all(afterAnswer.splice(0));
+        const recorded = await storedRowsOf(seeded);
+        await freezeCompetition(seeded.competitionId);
+        storage.deleteObject.mockClear();
+
+        const second = sendFile(control.db, seeded, seeded.captainId, { fileKey });
+
+        await expect(second).rejects.toMatchObject({ code: "competition_frozen" });
+        expect(storage.deleteObject).not.toHaveBeenCalled();
+        expect(await storedRowsOf(seeded)).toEqual(recorded);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "a refusal that arrives while the file of its key is being recorded deletes nothing",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        await Promise.all(afterAnswer.splice(0));
+        const fileKey = newFileKeyOf(seeded);
+        const firstPid = await backendPidOf(firstUploader);
+        const secondPid = await backendPidOf(secondUploader);
+        storage.deleteObject.mockClear();
+        const rowLock = holdSubmissionRow(seeded.registrationId);
+        await rowLock.locked;
+
+        // The first request holds the lock of the entry and waits for the row.
+        const first = sendFile(firstUploader.db, seeded, seeded.captainId, { fileKey });
+        const firstSettled = Promise.allSettled([first]);
+        let secondSettled: Promise<PromiseSettledResult<unknown>[]> | undefined;
+        try {
+          await awaitEachWriterBlocked([firstPid]);
+          await freezeCompetition(seeded.competitionId);
+          const second = sendFile(secondUploader.db, seeded, seeded.captainId, { fileKey });
+          secondSettled = Promise.allSettled([second]);
+          await awaitWriterBlockedOrEnded(secondPid, second);
+        } finally {
+          rowLock.release();
+          await rowLock.done;
+          await firstSettled;
+          await secondSettled;
+        }
+
+        await Promise.all(afterAnswer.splice(0));
+        const [firstOutcome] = await firstSettled;
+        const [secondOutcome] = await secondSettled!;
+        expect(firstOutcome!.status).toBe("fulfilled");
+        expect(refusalCodeOf(secondOutcome!)).toBe("competition_frozen");
+        expect(storage.deleteObject.mock.calls.flat()).not.toContain(fileKey);
+        const rows = await storedRowsOf(seeded);
+        expect(rows.map((row) => row.fileKey)).toEqual([fileKey]);
       });
     },
     TEST_TIMEOUT_MS,
