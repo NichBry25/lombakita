@@ -495,6 +495,12 @@ type ConfirmedFile = {
   sizeBytes: number;
 };
 
+const uploadedFileMissingError = (): SubmissionError =>
+  new SubmissionError(
+    "submission_file_missing",
+    "No uploaded file was found for this key. Upload the file before saving it.",
+  );
+
 // Deletes the file of a refused upload unless the registration's row names it, because a request can
 // be sent again with the key of the current file. The entry lock is held over the read and the
 // delete, so no recording comes between them, and the caller must not already hold it. Never throws,
@@ -548,10 +554,7 @@ const confirmStoredFile = async (
   const head = await headObject(fileKey);
   if (!head) {
     // Nothing to delete — the PUT never landed.
-    throw new SubmissionError(
-      "submission_file_missing",
-      "No uploaded file was found for this key. Upload the file before saving it.",
-    );
+    throw uploadedFileMissingError();
   }
 
   if (head.sizeBytes === 0) {
@@ -712,6 +715,12 @@ export const createOrReplaceSubmission = async (
   const recording = db.transaction(async (tx) => {
     await acquireEntrySubmissionLock(tx, registration);
     await requireWriterUnderLock(tx, competitionId, registrationId, userId);
+
+    // A refused request with the same key can have deleted the file since it was confirmed.
+    const stored = await headObject(metadata.fileKey);
+    if (!stored) {
+      throw uploadedFileMissingError();
+    }
 
     // The key this upload replaces, if any, read before the upsert so the superseded object can be
     // reclaimed afterwards.

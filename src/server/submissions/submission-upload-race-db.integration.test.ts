@@ -631,6 +631,48 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
   );
 
   it(
+    "an upload whose file a refused request deletes before the recording writes no row",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        await Promise.all(afterAnswer.splice(0));
+        const before = await storedRowsOf(seeded);
+        const fileKey = newFileKeyOf(seeded);
+        storage.deleteObject.mockClear();
+
+        // Holds the first request once it has confirmed its file and before it records it.
+        let markConfirmed!: () => void;
+        const confirmed = new Promise<void>((resolve) => (markConfirmed = resolve));
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+        storage.readObjectHead.mockImplementationOnce(async () => {
+          markConfirmed();
+          await released;
+          return new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
+        });
+        const first = sendFile(firstUploader.db, seeded, seeded.captainId, { fileKey });
+        const firstSettled = Promise.allSettled([first]);
+
+        try {
+          await confirmed;
+          await freezeCompetition(seeded.competitionId);
+          const second = sendFile(secondUploader.db, seeded, seeded.captainId, { fileKey });
+          await expect(second).rejects.toMatchObject({ code: "competition_frozen" });
+          expect(storage.deleteObject.mock.calls).toEqual([[fileKey]]);
+        } finally {
+          release();
+          await firstSettled;
+        }
+
+        const [firstOutcome] = await firstSettled;
+        expect(refusalCodeOf(firstOutcome!)).toBe("submission_file_missing");
+        expect(await storedRowsOf(seeded)).toEqual(before);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     "a request refused after the file of its key was recorded deletes nothing",
     async () => {
       await withPurgedRows(async () => {

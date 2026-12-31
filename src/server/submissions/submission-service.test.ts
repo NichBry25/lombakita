@@ -467,6 +467,20 @@ describe("createOrReplaceSubmission", () => {
     expect(mockDeleteObject).not.toHaveBeenCalled();
   });
 
+  it("writes no row when the file is gone by the time of the recording", async () => {
+    mockHeadObject
+      .mockResolvedValueOnce({ sizeBytes: 1024, contentType: "application/pdf" })
+      .mockResolvedValueOnce(null);
+    const { db } = createDbMock([[individualRegRow], ...writerCheckRows]);
+
+    await expectCode(
+      createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, NOW_IN_WINDOW),
+      "submission_file_missing",
+      422,
+    );
+    expect((db as { insert: unknown }).insert).not.toHaveBeenCalled();
+  });
+
   it("reclaims the object a replacement supersedes", async () => {
     const { db } = createDbMock([
       [individualRegRow],
