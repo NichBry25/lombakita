@@ -143,6 +143,7 @@ describe("a section of the staff queue", () => {
   });
 
   it.each([
+    ["no character", ""],
     ["a NUL character", "komunitas\u0000lama"],
     ["a space", "komunitas lama"],
     ["a repeated parameter", ["komunitas-lama", "komunitas-lama"]],
