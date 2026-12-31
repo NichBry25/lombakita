@@ -1026,7 +1026,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
     await inRollback(async (tx) => {
       const world = await seedWorld(tx, { paid: true, submit: true });
       const paymentId = await paymentIdOfTeam(tx, world);
-      await sendProof(tx, world, paymentId, world.memberCId);
+      const proof = await sendProof(tx, world, paymentId, world.memberCId);
 
       const group = await loadCompetitionPaymentGroupUserIds(world.competitionId, tx as never);
       expect([...group].sort()).toEqual([world.captainId, world.memberBId, world.memberCId].sort());
@@ -1057,7 +1057,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
         expect(notice?.body, userId).toContain("dana tersebut ada di rekening penyelenggara");
       }
 
-      // The freeze lifts: every member of the running payment gets the new deadline.
+      // The freeze lifts while the proof waits for a decision, so the notice names no deadline.
       await tx
         .update(competitionRegistrations)
         .set({ status: "confirmed", cancellationReason: null, cancelledAt: null })
@@ -1067,22 +1067,43 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
         .set({ cancelledAt: null, status: "published" })
         .where(eq(competitions.id, world.competitionId));
       await copyCompetitionSettingsToCabang(tx, world.competitionId);
-      await tx.delete(notifications);
-      await withDelivery(tx, () =>
-        processCompetitionFreezeNoticeJob({
-          id: "job-freeze",
-          data: {
-            competitionId: world.competitionId,
-            kind: "lifted",
-            audience: "participants",
-            dateCheckRequired: false,
-            epoch: Date.now(),
-          },
-        } as never),
-      );
+      const sendLiftNotice = async (): Promise<void> => {
+        await tx.delete(notifications);
+        await withDelivery(tx, () =>
+          processCompetitionFreezeNoticeJob({
+            id: "job-freeze",
+            data: {
+              competitionId: world.competitionId,
+              kind: "lifted",
+              audience: "participants",
+              dateCheckRequired: false,
+              epoch: Date.now(),
+            },
+          } as never),
+        );
+      };
+      await sendLiftNotice();
       for (const userId of [world.captainId, world.memberBId, world.memberCId]) {
         const [notice] = await inboxOf(tx, userId);
-        expect(notice?.body, userId).toContain("Anda bisa melanjutkan pembayaran sampai");
+        expect(notice?.body, userId).toContain("Pendaftaran Anda tetap tersimpan.");
+        expect(notice?.body, userId).not.toContain("Anda bisa melanjutkan pembayaran sampai");
+        expect(notice?.body, userId).not.toContain("Kirim bukti transfer baru sebelum");
+      }
+
+      // The rejected proof starts a new deadline, and any member of the team may send the next
+      // proof, so every member is told it.
+      await rejectManualPaymentProof(
+        world.institutionId,
+        world.organiserId,
+        proof.id,
+        "Bukti tidak terbaca",
+        true,
+        tx as never,
+      );
+      await sendLiftNotice();
+      for (const userId of [world.captainId, world.memberBId, world.memberCId]) {
+        const [notice] = await inboxOf(tx, userId);
+        expect(notice?.body, userId).toContain("Kirim bukti transfer baru sebelum");
       }
     });
   });
