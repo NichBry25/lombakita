@@ -12,6 +12,7 @@ import { listMyRegistrationsTool } from "@/server/mcp/list-my-registrations-tool
 import { listMySavedCompetitionsTool } from "@/server/mcp/list-my-saved-competitions-tool";
 import { listParticipantsTool } from "@/server/mcp/list-participants-tool";
 import { readCompetitionTool } from "@/server/mcp/read-competition-tool";
+import { readMyRegistrationTool } from "@/server/mcp/read-my-registration-tool";
 import { readMyCompetitionTool } from "@/server/mcp/read-my-competition-tool";
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
@@ -53,6 +54,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   setDraftCabangTool,
   listMySavedCompetitionsTool,
   listMyRegistrationsTool,
+  readMyRegistrationTool,
   listMyOpenInvitationsTool,
 ];
 
