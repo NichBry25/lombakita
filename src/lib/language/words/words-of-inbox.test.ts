@@ -35,6 +35,11 @@ describe("the Indonesian side", () => {
       inbox.answer.invitationConfirm.decline.body,
       "Undangan ini akan ditolak dan tidak dapat dibatalkan.",
     ],
+    [
+      "the text before an accept that joins a registered team",
+      inbox.answer.registeredTeamAcceptBody,
+      "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim.",
+    ],
     ["the message after an accept", inbox.answer.invitationDone.accept, "Undangan diterima."],
     ["the failed decline", inbox.answer.failed.decline, "Gagal menolak undangan. Coba lagi."],
     [

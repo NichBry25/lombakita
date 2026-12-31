@@ -346,6 +346,87 @@ describe("the inbox actions in English", () => {
   });
 });
 
+const TEAM_POP_UP_BODIES: Array<
+  [AppLanguage, InviteAction, string, { registered: string; notRegistered: string }]
+> = [
+  [
+    "id",
+    "accept",
+    "Terima undangan?",
+    {
+      registered:
+        "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim.",
+      notRegistered: "Anda akan bergabung sesuai undangan ini.",
+    },
+  ],
+  [
+    "en",
+    "accept",
+    "Accept the invitation?",
+    {
+      registered:
+        "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away.",
+      notRegistered: "You will join as described in this invitation.",
+    },
+  ],
+  [
+    "id",
+    "decline",
+    "Tolak undangan?",
+    {
+      registered: "Undangan ini akan ditolak dan tidak dapat dibatalkan.",
+      notRegistered: "Undangan ini akan ditolak dan tidak dapat dibatalkan.",
+    },
+  ],
+  [
+    "en",
+    "decline",
+    "Decline the invitation?",
+    {
+      registered: "This invitation will be declined, and this cannot be undone.",
+      notRegistered: "This invitation will be declined, and this cannot be undone.",
+    },
+  ],
+];
+
+describe("the pop-up of a team invitation", () => {
+  const readPopUp = async (
+    language: AppLanguage,
+    action: InviteAction,
+    joinsRegisteredTeam: boolean,
+  ) => {
+    const { unmount } = render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <InboxInviteActions
+            kind="team"
+            invitationId="inv-1"
+            expectedUserId="user-1"
+            joinsRegisteredTeam={joinsRegisteredTeam}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    openPopUp(language, action);
+    await screen.findByRole(action === "decline" ? "alertdialog" : "dialog");
+    const title = document.querySelector(".modal-title")?.textContent;
+    const body = document.querySelector(".modal-body")?.textContent;
+    unmount();
+    return { title, body };
+  };
+
+  it.each(TEAM_POP_UP_BODIES)(
+    "in %s on %s asks the same question and says what the team's registration means",
+    async (language, action, title, bodies) => {
+      const registered = await readPopUp(language, action, true);
+      const notRegistered = await readPopUp(language, action, false);
+
+      expect(registered).toEqual({ title, body: bodies.registered });
+      expect(notRegistered).toEqual({ title, body: bodies.notRegistered });
+    },
+  );
+});
+
 describe("a refusal that any route can send", () => {
   it("is said in the language of the page", async () => {
     stubRefusal("unauthenticated");

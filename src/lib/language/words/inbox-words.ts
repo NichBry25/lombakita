@@ -36,6 +36,7 @@ type InboxWords = {
     declineButton: string;
     cancelButton: string;
     invitationConfirm: ConfirmWords;
+    registeredTeamAcceptBody: string;
     captainOfferConfirm: ConfirmWords;
     invitationDone: AnswerSentences;
     captainOfferDone: AnswerSentences;
@@ -97,6 +98,8 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
           body: "Undangan ini akan ditolak dan tidak dapat dibatalkan.",
         },
       },
+      registeredTeamAcceptBody:
+        "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim.",
       captainOfferConfirm: {
         accept: {
           title: "Terima peran kapten?",
@@ -180,6 +183,8 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
           body: "This invitation will be declined, and this cannot be undone.",
         },
       },
+      registeredTeamAcceptBody:
+        "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away.",
       captainOfferConfirm: {
         accept: {
           title: "Accept the captain role?",

@@ -98,10 +98,12 @@ export function InboxInviteActions({
   kind,
   invitationId,
   expectedUserId,
+  joinsRegisteredTeam = false,
 }: {
   kind: InviteKind;
   invitationId: string;
   expectedUserId: string;
+  joinsRegisteredTeam?: boolean;
 }) {
   const router = useRouter();
   const { openModal } = useModal();
@@ -135,9 +137,10 @@ export function InboxInviteActions({
 
   const confirm = (action: InviteAction) => {
     const copy = confirmCopyOf(words)[kind][action];
+    const saysRegisteredTeam = action === "accept" && joinsRegisteredTeam;
     openModal({
       title: copy.title,
-      body: copy.body,
+      body: saysRegisteredTeam ? words.registeredTeamAcceptBody : copy.body,
       alert: action === "decline",
       actions: [
         { label: words.cancelButton },
