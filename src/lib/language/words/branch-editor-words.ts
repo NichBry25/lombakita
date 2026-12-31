@@ -67,7 +67,8 @@ type BranchFixedReason =
   | "close_not_after_today"
   | "registration_end_not_after_start"
   | "event_start_not_after_registration_end"
-  | "minimum_only_lowered_before_close";
+  | "minimum_only_lowered_before_close"
+  | "implausible_year";
 
 type BranchLimitedReason = "team_size_below_minimum" | "too_many_group_links";
 
@@ -213,6 +214,7 @@ const SAVE_REFUSALS_EN: BranchSaveRefusals = {
     event_start_not_after_registration_end:
       PUBLISH_LOCK_WORDS.en.timeline.eventStartNotAfterRegistrationEnd,
     minimum_only_lowered_before_close: PUBLISH_LOCK_WORDS.en.minimumLowerBeforeClose,
+    implausible_year: PUBLISH_LOCK_WORDS.en.timeline.implausibleYear,
   },
   limitedReasons: {
     team_size_below_minimum: (limit) =>

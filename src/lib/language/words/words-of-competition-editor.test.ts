@@ -61,3 +61,21 @@ describe("the Indonesian side", () => {
     expect(actual).toBe(expected);
   });
 });
+
+describe("the sentences of an impossible year", () => {
+  it.each([
+    ["id", "Periksa tahunnya. Isi tahun antara 2000 dan 2100."],
+    ["en", "Check the year. Enter a year between 2000 and 2100."],
+  ] as const)("reads under a field in %s", (language, sentence) => {
+    expect(PUBLISH_LOCK_WORDS[language].timeline.implausibleYear).toBe(sentence);
+  });
+
+  it.each([
+    ["id", "Periksa tahun pada Acara mulai, Acara berakhir. Isi tahun antara 2000 dan 2100."],
+    ["en", "Check the year of Acara mulai, Acara berakhir. Enter a year between 2000 and 2100."],
+  ] as const)("names the fields in %s", (language, sentence) => {
+    const names = ["Acara mulai", "Acara berakhir"].join(", ");
+
+    expect(PUBLISH_LOCK_WORDS[language].timeline.implausibleYearOf(names)).toBe(sentence);
+  });
+});

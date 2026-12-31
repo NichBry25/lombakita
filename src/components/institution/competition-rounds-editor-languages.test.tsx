@@ -145,6 +145,25 @@ describe("the stages in English", () => {
   });
 });
 
+describe("a stage with an impossible year", () => {
+  const misdated = [
+    { ...STORED_ROUND, title: "Babak penyisihan", startsAt: "0202-03-10T10:00:00.000Z" },
+    { ...STORED_ROUND, endsAt: "0202-03-12T10:00:00.000Z" },
+  ];
+
+  it.each([
+    ["id", "Periksa tahun pada Babak penyisihan, Babak final. Isi tahun antara 2000 dan 2100."],
+    ["en", "Check the year of Babak penyisihan, Babak final. Enter a year between 2000 and 2100."],
+  ] as const)("is not sent, and the sentence names its title in %s", async (language, sentence) => {
+    stubRoutes({ list: () => okJson({ rounds: misdated }) });
+    await mountEditor(language);
+
+    expect(await save()).toEqual({ ok: false, errorMessage: sentence });
+    const sends = vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === "PUT");
+    expect(sends).toHaveLength(0);
+  });
+});
+
 describe("every refusal in both languages", () => {
   it.each([
     [

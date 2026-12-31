@@ -83,6 +83,7 @@ import {
   stepOfMissingField,
   type CompetitionStep,
 } from "@/components/institution/competition-steps";
+import { CompetitionLoadFailure } from "@/components/institution/competition-load-failure";
 import {
   CompetitionEditHeader,
   DraftStepNav,
@@ -111,6 +112,8 @@ import {
   formatContactPhone,
   type CompetitionContactView,
 } from "@/lib/competitions/competition-contacts";
+import { hasImplausibleTypedYear } from "@/lib/competitions/plausible-year";
+import { toDateTimeLocalValue } from "@/lib/dates/date-time-local";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 import { separatorBefore } from "@/lib/text/indonesian-list";
@@ -298,16 +301,6 @@ const cutoffOrNull = (value: string): number | null => {
   return Number.isInteger(n) && n >= 0 ? n : null;
 };
 
-const toDateTimeInput = (iso: string | null): string => {
-  if (!iso) return "";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "";
-  // datetime-local input expects YYYY-MM-DDTHH:mm without timezone.
-  const pad = (n: number) => n.toString().padStart(2, "0");
-  const year = d.getFullYear().toString().padStart(4, "0");
-  return `${year}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-};
-
 const fromDateTimeInput = (value: string): string | null => {
   if (!value) return null;
   const d = new Date(value);
@@ -321,9 +314,9 @@ const formSnapshotOf = (competition: Competition): FormSnapshot => ({
   guidebookUrl: competition.guidebookUrl ?? "",
   location: competition.location ?? "",
   locationCity: competition.locationCity ?? "",
-  regStart: toDateTimeInput(competition.registrationStartAt),
-  evtStart: toDateTimeInput(competition.eventStartAt),
-  evtEnd: toDateTimeInput(competition.eventEndAt),
+  regStart: toDateTimeLocalValue(competition.registrationStartAt),
+  evtStart: toDateTimeLocalValue(competition.eventStartAt),
+  evtEnd: toDateTimeLocalValue(competition.eventEndAt),
   allowCancellation: competition.allowCancellation ?? false,
   cutoffDays: competition.cancellationCutoffDays?.toString() ?? "",
 });
@@ -341,6 +334,9 @@ const withStoredWhereUntouched = (
   ]);
   return Object.fromEntries(entries) as FormSnapshot;
 };
+
+// A date with an impossible year is judged for its year alone, never for its order.
+const orderedValueOf = (value: string): string => (hasImplausibleTypedYear(value) ? "" : value);
 
 const getTimelineFieldError = (
   errors: CompetitionTimelineError[],
@@ -548,7 +544,6 @@ const summaryReadsOf = (
   return readsOfThisLoad.length === followingReads.length ? "shown" : "running";
 };
 
-const LOAD_FAILURE_ID = "competition-load-failure";
 const READ_FAILURE_ID = "publish-reads-failure";
 
 // What stands above the summary of step 5 while nothing can be published from it.
@@ -844,7 +839,7 @@ export const InstitutionCompetitionEditShell = ({
   const publishWords = useWords(PUBLISH_WORDS);
   const consentRequiredReason = useWords(SERVICE_FEE_WORDS).publish.consentRequired;
   const uiWords = useWords(UI_WORDS);
-  const { heading: unexpectedHeading, retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
+  const { retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
   const sectionLoadingLine = useWords(COMPETITION_SECTION_WORDS).loading;
   // The reads of the competition take their sentences from here and not from their dependencies,
   // so a change of language reads nothing again and keeps what is typed.
@@ -1049,18 +1044,46 @@ export const InstitutionCompetitionEditShell = ({
   };
   const missingPublishFields = getMissingCompetitionPublishFieldKeys(publishFormValues);
   const missingFieldLabels = getMissingCompetitionPublishFields(publishFormValues, language);
+  // A published competition says nothing about a stored date with an impossible year, because a
+  // save sends only what changed. A draft names it, because publishing reads every date.
+  const isYearReported = (value: string, savedValue: string | undefined): boolean =>
+    hasImplausibleTypedYear(value) && (competition?.status !== "published" || value !== savedValue);
+  const mainDates = [
+    { label: fieldWords.registrationStartAt, value: regStart, savedValue: savedSnapshot?.regStart },
+    { label: fieldWords.eventStartAt, value: evtStart, savedValue: savedSnapshot?.evtStart },
+    { label: fieldWords.eventEndAt, value: evtEnd, savedValue: savedSnapshot?.evtEnd },
+  ];
+  const implausibleDateNames = mainDates
+    .filter(({ value, savedValue }) => isYearReported(value, savedValue))
+    .map(({ label }) => label);
+  const implausibleYearSentence =
+    implausibleDateNames.length > 0
+      ? lockWords.timeline.implausibleYearOf(implausibleDateNames.join(", "))
+      : null;
+  // The server judges only the fields a save sends, so only a changed date holds a save.
+  const changedDateHasImplausibleYear = mainDates.some(
+    ({ value, savedValue }) => value !== savedValue && hasImplausibleTypedYear(value),
+  );
+  const yearSentenceHoldingSave = changedDateHasImplausibleYear ? implausibleYearSentence : null;
+  const yearErrorOf = (value: string, savedValue: string | undefined): string | null =>
+    isYearReported(value, savedValue) ? lockWords.timeline.implausibleYear : null;
   const timelineErrors = validateCompetitionTimeline(
     {
-      registrationStartAt: regStart,
+      registrationStartAt: orderedValueOf(regStart),
       registrationEndAt: null,
-      eventStartAt: evtStart,
-      eventEndAt: evtEnd,
+      eventStartAt: orderedValueOf(evtStart),
+      eventEndAt: orderedValueOf(evtEnd),
       resultAnnouncementAt: null,
     },
     language,
   );
-  const eventStartError = getTimelineFieldError(timelineErrors, "eventStartAt");
-  const eventEndError = getTimelineFieldError(timelineErrors, "eventEndAt");
+  const regStartError = yearErrorOf(regStart, savedSnapshot?.regStart);
+  const eventStartError =
+    yearErrorOf(evtStart, savedSnapshot?.evtStart) ??
+    getTimelineFieldError(timelineErrors, "eventStartAt");
+  const eventEndError =
+    yearErrorOf(evtEnd, savedSnapshot?.evtEnd) ??
+    getTimelineFieldError(timelineErrors, "eventEndAt");
   const timelineIsInvalid = timelineErrors.length > 0;
   const dateCheckRequiredAt = competition?.dateCheckRequiredAt
     ? new Date(competition.dateCheckRequiredAt)
@@ -1088,13 +1111,15 @@ export const InstitutionCompetitionEditShell = ({
   const clientPublishIsBlocked =
     hasUnsavedChanges ||
     missingPublishFields.length > 0 ||
+    implausibleYearSentence !== null ||
     timelineIsInvalid ||
     feeConsentIsMissing;
 
   // Whether `editorStatusMessage` below is about to say, in this form's own terms, what the
-  // checklist reason would say. The two overlap on missing fields and out-of-order dates and
+  // checklist reason would say. The two overlap on missing fields and refused dates and
   // nowhere else, which is why they cannot simply be deduplicated by code.
-  const clientChecklistReasonIsRendered = timelineIsInvalid || missingPublishFields.length > 0;
+  const clientChecklistReasonIsRendered =
+    implausibleYearSentence !== null || timelineIsInvalid || missingPublishFields.length > 0;
 
   // The server's reasons for refusing a publish, in the publish path's order. No reasons are shown
   // against an unknown answer: a reason is a claim about what the server will do, and the shell has
@@ -1129,6 +1154,9 @@ export const InstitutionCompetitionEditShell = ({
   // Every reason publishing is blocked, one item each, for the notice on step 5: the server's
   // first, then this form's own.
   const clientPublishReasons: PublishReason[] = [
+    ...(implausibleYearSentence !== null
+      ? [{ key: "implausible-year", text: implausibleYearSentence, link: null }]
+      : []),
     ...timelineErrors.map(({ message }, index) => ({
       key: `timeline-${index}`,
       text: words.fixScheduleOrder(message),
@@ -1168,7 +1196,9 @@ export const InstitutionCompetitionEditShell = ({
     publishIsBlocked || publishControl.note !== null || questions.hasRestingPart
       ? null
       : words.readyStatus;
-  if (timelineIsInvalid) {
+  if (implausibleYearSentence !== null) {
+    editorStatusMessage = implausibleYearSentence;
+  } else if (timelineIsInvalid) {
     editorStatusMessage = words.fixScheduleOrder(timelineErrors[0]?.message ?? "");
   } else if (hasUnsavedChanges) {
     editorStatusMessage = words.saveBeforePublishing;
@@ -1545,6 +1575,10 @@ export const InstitutionCompetitionEditShell = ({
   // Sends the main fields this editor changed, and nothing when there is none. A refusal is shown
   // here. A request that throws escapes to the caller.
   const saveMainFields = async (): Promise<MainFieldsSaveOutcome> => {
+    if (yearSentenceHoldingSave !== null) {
+      addToast({ type: "error", message: yearSentenceHoldingSave });
+      return { status: "failed" };
+    }
     if (timelineIsInvalid) {
       addToast({
         type: "error",
@@ -1726,7 +1760,8 @@ export const InstitutionCompetitionEditShell = ({
   // the skeleton and would drop what is typed while it runs. A step that cannot save yet is
   // skipped, and Lanjut or Keluar names why.
   const autosaveCurrentStep = async (): Promise<AutosaveOutcome> => {
-    if (isSubmitting || timelineIsInvalid || partsBlockSave) return "skipped";
+    const datesAreRefused = yearSentenceHoldingSave !== null || timelineIsInvalid;
+    if (isSubmitting || datesAreRefused || partsBlockSave) return "skipped";
     if (stepFormRef.current && !stepFormRef.current.checkValidity()) return "skipped";
     try {
       if (!questions.isResting("main_fields")) {
@@ -1843,13 +1878,14 @@ export const InstitutionCompetitionEditShell = ({
       addToast({
         type: "error",
         message: clientPublishIsBlocked
-          ? timelineIsInvalid
-            ? words.fixScheduleOrder(timelineErrors.map(({ message }) => message).join(" "))
-            : hasUnsavedChanges
-              ? words.unsavedPublishReason
-              : missingPublishFields.length > 0
-                ? words.missingFieldsPublishReason(missingFieldLabels.join(", "))
-                : consentRequiredReason
+          ? (implausibleYearSentence ??
+            (timelineIsInvalid
+              ? words.fixScheduleOrder(timelineErrors.map(({ message }) => message).join(" "))
+              : hasUnsavedChanges
+                ? words.unsavedPublishReason
+                : missingPublishFields.length > 0
+                  ? words.missingFieldsPublishReason(missingFieldLabels.join(", "))
+                  : consentRequiredReason))
           : (serverPublishReasons[0]?.text ?? words.publishUnavailable),
       });
       return false;
@@ -1998,28 +2034,12 @@ export const InstitutionCompetitionEditShell = ({
       language,
     );
     return (
-      <main className="page-shell app-page competition-form-page">
-        <div className="stack-md">
-          <h1>{unexpectedHeading}</h1>
-          <Feedback
-            tone="error"
-            action={
-              <Button
-                type="button"
-                variant="outline"
-                aria-describedby={LOAD_FAILURE_ID}
-                loading={isLoading}
-                keepFocusWhileLoading
-                onClick={tryFirstLoadAgain}
-              >
-                {retryButton}
-              </Button>
-            }
-          >
-            <p id={LOAD_FAILURE_ID}>{failureText}</p>
-          </Feedback>
-        </div>
-      </main>
+      <CompetitionLoadFailure
+        institutionSlug={institutionSlug}
+        failureText={failureText}
+        isRetrying={isLoading}
+        onRetry={tryFirstLoadAgain}
+      />
     );
   }
 
@@ -2454,8 +2474,8 @@ export const InstitutionCompetitionEditShell = ({
       value: regStart,
       onChange: setRegStart,
       required: true,
-      error: null,
-      isInvalid: false,
+      error: regStartError,
+      isInvalid: Boolean(regStartError),
       lockHint: null,
       lockError: null,
       lockId: null,
@@ -2466,8 +2486,8 @@ export const InstitutionCompetitionEditShell = ({
       value: evtStart,
       onChange: setEvtStart,
       required: true,
-      min: eventStartFloor || undefined,
-      max: evtEnd || undefined,
+      min: orderedValueOf(eventStartFloor ?? "") || undefined,
+      max: orderedValueOf(evtEnd) || undefined,
       error: eventStartError,
       isInvalid: Boolean(eventStartError) || brokenPublishLocks.includes("eventStartAt"),
       lockHint: isPublished ? (
@@ -2492,7 +2512,7 @@ export const InstitutionCompetitionEditShell = ({
       value: evtEnd,
       onChange: setEvtEnd,
       required: true,
-      min: evtStart || undefined,
+      min: orderedValueOf(evtStart) || undefined,
       error: eventEndError,
       isInvalid: Boolean(eventEndError) || brokenPublishLocks.includes("eventEndAt"),
       lockHint: isPublished ? (

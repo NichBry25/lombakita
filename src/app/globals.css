@@ -13898,9 +13898,12 @@ form.competition-edit-form {
   gap: var(--space-5) var(--space-8);
 }
 
+/* A fact is stretched to its row's height. Without align-content its label and value share the
+   spare height, so a short value beside a long one drops below the long one's first line. */
 .queue-card-facts .ui-detail-row {
   flex: 0 1 auto;
   max-width: 100%;
+  align-content: start;
   gap: var(--space-1);
 }
 
@@ -13909,6 +13912,15 @@ form.competition-edit-form {
   font-size: var(--text-body);
   line-height: normal;
   overflow-wrap: break-word;
+}
+
+/* A typed web address shown as its own link: one touch target that wraps inside the card. */
+.queue-card-address {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: var(--touch-target);
+  align-items: center;
+  overflow-wrap: anywhere;
 }
 
 /* Pairs in the header aside: each as wide as its content, at most a third of the header, and a long
@@ -13946,11 +13958,8 @@ form.competition-edit-form {
   gap: var(--space-5) var(--space-4);
 }
 
-/* A fact is stretched to its row's height. Without align-content its label and value share the
-   spare height, so a short value beside a long one drops below the long one's first line. */
 .queue-card-facts-wide .ui-detail-row {
   min-width: 0;
-  align-content: start;
 }
 
 @media (max-width: 940px) {
