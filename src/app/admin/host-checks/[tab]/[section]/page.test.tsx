@@ -45,7 +45,7 @@ vi.mock("@/components/admin/repost-claim-queue", () => ({
   RepostClaimQueue: ({ section }: { section: string }) => <p>{`RepostClaimQueue ${section}`}</p>,
 }));
 
-const renderSection = async (tab: string, section: string, institusi?: string) =>
+const renderSection = async (tab: string, section: string, institusi?: string | string[]) =>
   render(
     await AdminHostChecksSectionPage({
       params: Promise.resolve({ tab, section }),
@@ -141,6 +141,23 @@ describe("a section of the staff queue", () => {
     await renderSection("laporan", "baru", "komunitas-lama");
     expect(screen.getByText(/^ReportQueue/).textContent).toBe("ReportQueue groups");
   });
+
+  it.each([
+    ["a NUL character", "komunitas\u0000lama"],
+    ["a space", "komunitas lama"],
+    ["a repeated parameter", ["komunitas-lama", "komunitas-lama"]],
+  ])(
+    "answers an institution that holds %s with not found and renders no queue",
+    async (_, institusi) => {
+      for (const [tab, section] of [
+        ["laporan", "dibekukan"],
+        ["centang", "permintaan"],
+      ] as const) {
+        await expect(renderSection(tab, section, institusi)).rejects.toThrow("not found");
+      }
+      expect(screen.queryByText(/Queue/)).toBeNull();
+    },
+  );
 
   it("answers an unknown tab or section with not found", async () => {
     await expect(renderSection("centang", "lain")).rejects.toThrow("not found");
