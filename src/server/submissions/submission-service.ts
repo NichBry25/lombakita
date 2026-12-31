@@ -496,6 +496,10 @@ type ConfirmedFile = {
   sizeBytes: number;
 };
 
+// A storage call made under the entry lock ends after this long, so storage that does not answer
+// does not keep the lock.
+const LOCKED_STORAGE_CALL_TIME_LIMIT_MS = 5000;
+
 const uploadedFileMissingError = (): SubmissionError =>
   new SubmissionError(
     "submission_file_missing",
@@ -516,7 +520,7 @@ const deleteUnrecordedObject = async (
       await acquireEntrySubmissionLock(tx, registration);
       const ownRow = await getOwnSubmissionRow(registration.id, tx);
       if (ownRow?.fileKey === fileKey) return;
-      await deleteObject(fileKey);
+      await deleteObject(fileKey, LOCKED_STORAGE_CALL_TIME_LIMIT_MS);
     });
   } catch (err: unknown) {
     logger.warn("submission.unrecorded_file.delete_failed", {
@@ -713,7 +717,7 @@ export const createOrReplaceSubmission = async (
     await requireWriterUnderLock(tx, competitionId, registrationId, userId);
 
     // A refused request with the same key can have deleted the file since it was confirmed.
-    const stored = await headObject(metadata.fileKey);
+    const stored = await headObject(metadata.fileKey, LOCKED_STORAGE_CALL_TIME_LIMIT_MS);
     if (!stored) {
       throw uploadedFileMissingError();
     }

@@ -417,7 +417,7 @@ describe("createOrReplaceSubmission", () => {
       "submission_invalid_file_type",
       422,
     );
-    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey);
+    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey, 5000);
   });
 
   it("rejects a file with no recognised signature, and deletes it", async () => {
@@ -429,7 +429,7 @@ describe("createOrReplaceSubmission", () => {
       "submission_invalid_file_type",
       422,
     );
-    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey);
+    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey, 5000);
   });
 
   it("rejects an object over the size ceiling even when the client under-reported it", async () => {
@@ -451,7 +451,7 @@ describe("createOrReplaceSubmission", () => {
       "submission_invalid_file_type",
       422,
     );
-    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey);
+    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey, 5000);
   });
 
   it("reports a key with no object behind it rather than writing a row", async () => {
@@ -481,6 +481,22 @@ describe("createOrReplaceSubmission", () => {
     expect((db as { insert: unknown }).insert).not.toHaveBeenCalled();
   });
 
+  it("writes no row and deletes nothing when the look of the recording ends by its limit", async () => {
+    const aborted = Object.assign(new Error("Request aborted"), { name: "AbortError" });
+    mockHeadObject
+      .mockResolvedValueOnce({ sizeBytes: 1024, contentType: "application/pdf" })
+      .mockRejectedValueOnce(aborted);
+    const { db } = createDbMock([[individualRegRow], ...writerCheckRows]);
+
+    await expect(
+      createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, NOW_IN_WINDOW),
+    ).rejects.toBe(aborted);
+
+    expect(mockHeadObject).toHaveBeenLastCalledWith(validMetadata.fileKey, 5000);
+    expect((db as { insert: unknown }).insert).not.toHaveBeenCalled();
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+  });
+
   it("reclaims the object a replacement supersedes", async () => {
     const { db } = createDbMock([
       [individualRegRow],
@@ -492,7 +508,7 @@ describe("createOrReplaceSubmission", () => {
 
     await createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, NOW_IN_WINDOW);
 
-    expect(mockDeleteObject).toHaveBeenCalledWith("submissions/comp_1/reg_1/OLD");
+    expect(mockDeleteObject).toHaveBeenCalledWith("submissions/comp_1/reg_1/OLD", 5000);
   });
 
   it("does not delete anything when a replacement reuses the same key", async () => {
@@ -563,7 +579,7 @@ describe("createOrReplaceSubmission refusing an upload before the file is confir
     await expect(upload()).rejects.toMatchObject({ code: refusal.code });
 
     expect(mockDeleteObject).toHaveBeenCalledTimes(1);
-    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey);
+    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey, 5000);
     expect((db as { insert: unknown }).insert).not.toHaveBeenCalled();
   });
 
@@ -719,7 +735,7 @@ describe("sweepOrphanedObjectsForRegistration", () => {
 
     await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
-    expect(mockDeleteObject).toHaveBeenCalledWith("submissions/comp_1/reg_1/ORPHAN");
+    expect(mockDeleteObject).toHaveBeenCalledWith("submissions/comp_1/reg_1/ORPHAN", 5000);
   });
 
   it("keeps the object the current submission references", async () => {

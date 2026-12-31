@@ -649,7 +649,7 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
         expect(refusalCodeOf(outcome!)).toBe("submission_registration_not_found");
         expect(await storedRowsOf(seeded)).toEqual(before);
         const [refusedKey] = storage.headObject.mock.lastCall!;
-        expect(storage.deleteObject.mock.calls).toEqual([[refusedKey]]);
+        expect(storage.deleteObject.mock.calls).toEqual([[refusedKey, 5000]]);
       });
     },
     TEST_TIMEOUT_MS,
@@ -683,7 +683,7 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
           await freezeCompetition(seeded.competitionId);
           const second = sendFile(secondUploader.db, seeded, seeded.captainId, { fileKey });
           await expect(second).rejects.toMatchObject({ code: "competition_frozen" });
-          expect(storage.deleteObject.mock.calls).toEqual([[fileKey]]);
+          expect(storage.deleteObject.mock.calls).toEqual([[fileKey, 5000]]);
         } finally {
           release();
           await firstSettled;
