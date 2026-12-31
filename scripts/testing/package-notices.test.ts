@@ -1,0 +1,191 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { judgeReports, outputOf, type KnownNotice } from "./package-notices";
+
+type AuditReport = { vulnerabilities: Record<string, { via: unknown[] }> };
+type Fixture = { live: AuditReport; all: AuditReport };
+
+const FIXTURE = JSON.parse(
+  readFileSync(resolve(process.cwd(), "scripts/testing/fixtures/package-notices.json"), "utf8"),
+) as Fixture;
+
+const knownNotice = (advisory: string, packageName: string): KnownNotice => ({
+  advisory,
+  packageName,
+  reason: "Known in this test.",
+});
+
+// Every notice of the live cut, and every high or critical one of the cut of all packages.
+const KNOWN: readonly KnownNotice[] = [
+  knownNotice("GHSA-r9w7-75q6-r884", "cron-parser"),
+  knownNotice("GHSA-rfgr-cjwv-66j6", "semver"),
+  knownNotice("GHSA-wp8c-jm64-5g84", "parse5"),
+  knownNotice("GHSA-5gmw-xhrv-c9v3", "tinypool"),
+  knownNotice("GHSA-85c8-ppgw-ccpr", "tinypool"),
+];
+
+const NEW_URL = "https://github.com/advisories/GHSA-2222-3333-4444";
+
+const newNotice = (severity: string) => ({
+  name: "left-pad",
+  title: "A notice that nobody has read",
+  url: NEW_URL,
+  severity,
+});
+
+const withNotice = (report: AuditReport, notice: unknown): AuditReport => ({
+  ...report,
+  vulnerabilities: { ...report.vulnerabilities, "left-pad": { via: [notice] } },
+});
+
+const judge = (fixture: Fixture, known: readonly KnownNotice[] = KNOWN) => {
+  const reports = { live: JSON.stringify(fixture.live), all: JSON.stringify(fixture.all) };
+  return outputOf(judgeReports(reports, known));
+};
+
+describe("a report with only known notices", () => {
+  it("passes", () => {
+    const { exitCode, lines } = judge(FIXTURE);
+
+    expect(lines).toEqual(["PASS: every counted notice is known."]);
+    expect(exitCode).toBe(0);
+  });
+});
+
+describe("a notice that is not known", () => {
+  it("fails at moderate on a live package and is named", () => {
+    const live = withNotice(FIXTURE.live, newNotice("moderate"));
+    const all = withNotice(FIXTURE.all, newNotice("moderate"));
+
+    const { exitCode, lines } = judge({ live, all });
+
+    expect(exitCode).toBe(1);
+    expect(lines).toEqual([
+      "FAIL: 1 notice(s) that the known list does not hold.",
+      "  left-pad, moderate, on the live site",
+      "    A notice that nobody has read",
+      `    ${NEW_URL}`,
+    ]);
+  });
+
+  it("passes at moderate outside the live packages", () => {
+    const all = withNotice(FIXTURE.all, newNotice("moderate"));
+
+    expect(judge({ live: FIXTURE.live, all }).exitCode).toBe(0);
+  });
+
+  it.each(["high", "critical"])("fails at %s outside the live packages", (severity) => {
+    const all = withNotice(FIXTURE.all, newNotice(severity));
+
+    const { exitCode, lines } = judge({ live: FIXTURE.live, all });
+
+    expect(exitCode).toBe(1);
+    expect(lines).toContain(`  left-pad, ${severity}, not on the live site`);
+    expect(lines).toContain(`    ${NEW_URL}`);
+  });
+
+  it.each(["info", "low"])("fails at %s on a live package", (severity) => {
+    const live = withNotice(FIXTURE.live, newNotice(severity));
+
+    expect(judge({ live, all: FIXTURE.all }).exitCode).toBe(1);
+  });
+
+  it("fails when its advisory id is known under another package name", () => {
+    const known = KNOWN.map((entry) =>
+      entry.packageName === "semver" ? { ...entry, packageName: "semver-fork" } : entry,
+    );
+
+    const { exitCode, lines } = judge(FIXTURE, known);
+
+    expect(exitCode).toBe(1);
+    expect(lines).toContain("  semver, moderate, on the live site");
+  });
+});
+
+describe("a known entry that no report holds", () => {
+  it("is named as one to remove and the check passes", () => {
+    const known = [...KNOWN, knownNotice("GHSA-5555-6666-7777", "gone-package")];
+
+    const { exitCode, lines } = judge(FIXTURE, known);
+
+    expect(lines).toContain("Remove from the known list: GHSA-5555-6666-7777 gone-package");
+    expect(exitCode).toBe(0);
+  });
+
+  it("is not named while a report holds it at an uncounted severity", () => {
+    const known = [...KNOWN, knownNotice("GHSA-82fw-gwwq-j7x9", "@vitest/mocker")];
+
+    expect(judge(FIXTURE, known).lines).toEqual(["PASS: every counted notice is known."]);
+  });
+});
+
+describe("a report that cannot be read", () => {
+  const readable = JSON.stringify({ vulnerabilities: {} });
+  const holding = (notice: unknown): string =>
+    JSON.stringify({ vulnerabilities: { "left-pad": { via: [notice] } } });
+  const usable = newNotice("moderate");
+
+  const unreadable: [string, string | undefined, string][] = [
+    ["no text at all", undefined, "is missing"],
+    ["empty text", "", "is missing"],
+    ["text that is no JSON", "npm error audit endpoint", "is no JSON"],
+    ["the key error", '{"error":{"code":"ENOTFOUND"}}', "holds the key error"],
+    [
+      "the key error beside vulnerabilities",
+      '{"error":{},"vulnerabilities":{}}',
+      "holds the key error",
+    ],
+    ["no vulnerabilities", '{"auditReportVersion":2}', "holds no vulnerabilities object"],
+    ["a list", "[]", "holds no vulnerabilities object"],
+    [
+      "a package without a via list",
+      '{"vulnerabilities":{"left-pad":{}}}',
+      "holds a package without a via list",
+    ],
+    ["a notice that is a number", holding(7), "holds a notice that is not an object"],
+    [
+      "a notice without a url",
+      holding({ ...usable, url: undefined }),
+      "holds a notice without an advisory id",
+    ],
+    [
+      "a url without an advisory id",
+      holding({ ...usable, url: "https://github.com/advisories/" }),
+      "holds a notice without an advisory id",
+    ],
+    [
+      "a notice without a package name",
+      holding({ ...usable, name: undefined }),
+      "holds a notice without a package name: GHSA-2222-3333-4444",
+    ],
+    [
+      "a notice without a severity",
+      holding({ ...usable, severity: undefined }),
+      "holds a notice without a known severity: GHSA-2222-3333-4444",
+    ],
+    [
+      "an unknown severity",
+      holding({ ...usable, severity: "severe" }),
+      "holds a notice without a known severity: GHSA-2222-3333-4444",
+    ],
+  ];
+
+  it.each(unreadable)("is refused when the live report has %s", (_case, live, reason) => {
+    const output = outputOf(judgeReports({ live, all: readable }, KNOWN));
+
+    expect(output).toEqual({
+      exitCode: 2,
+      lines: [`REFUSED: The report of the live packages ${reason}.`],
+    });
+  });
+
+  it.each(unreadable)("is refused when the report of all packages has %s", (_case, all, reason) => {
+    const output = outputOf(judgeReports({ live: readable, all }, KNOWN));
+
+    expect(output).toEqual({
+      exitCode: 2,
+      lines: [`REFUSED: The report of all packages ${reason}.`],
+    });
+  });
+});

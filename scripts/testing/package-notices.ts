@@ -1,0 +1,194 @@
+/**
+ * Fails when npm holds a security notice that the known list does not.
+ *
+ *   npm run verify:package-notices
+ *
+ * The packages the site and the worker run on are judged at every severity. All other packages are
+ * judged at high and critical only. Exit code 1 is a notice that is not known. Exit code 2 is a
+ * report that cannot be read, which is never a pass.
+ */
+import { spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
+
+export type KnownNotice = {
+  readonly advisory: string;
+  readonly packageName: string;
+  readonly reason: string;
+};
+
+/** The text npm printed for each of the two readings, absent when it printed nothing. */
+export type AuditReports = {
+  readonly live: string | undefined;
+  readonly all: string | undefined;
+};
+
+type Severity = "info" | "low" | "moderate" | "high" | "critical";
+
+type Notice = {
+  readonly advisory: string;
+  readonly packageName: string;
+  readonly severity: Severity;
+  readonly title: string;
+  readonly url: string;
+};
+
+type UnknownNotice = Notice & { readonly onLiveSite: boolean };
+
+export type Verdict =
+  | { readonly outcome: "refused"; readonly refusal: string }
+  | {
+      readonly outcome: "judged";
+      readonly unknown: readonly UnknownNotice[];
+      readonly toRemove: readonly KnownNotice[];
+    };
+
+const SEVERITIES: readonly Severity[] = ["info", "low", "moderate", "high", "critical"];
+const SEVERITIES_COUNTED_OFF_THE_LIVE_SITE: readonly Severity[] = ["high", "critical"];
+const ADVISORY_AT_END_OF_URL = /GHSA(-[0-9a-z]{4}){3}$/;
+
+class UnreadableReport extends Error {}
+
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const identityOf = (notice: { advisory: string; packageName: string }): string =>
+  `${notice.advisory} ${notice.packageName}`;
+
+const noticeOf = (entry: unknown): Notice => {
+  if (!isObject(entry)) throw new UnreadableReport("holds a notice that is not an object");
+
+  const { url, name, severity, title } = entry;
+  const advisory = typeof url === "string" ? ADVISORY_AT_END_OF_URL.exec(url)?.[0] : undefined;
+  if (typeof url !== "string" || advisory === undefined) {
+    throw new UnreadableReport("holds a notice without an advisory id");
+  }
+  if (typeof name !== "string" || name === "") {
+    throw new UnreadableReport(`holds a notice without a package name: ${advisory}`);
+  }
+  const knownSeverity = SEVERITIES.find((candidate) => candidate === severity);
+  if (knownSeverity === undefined) {
+    throw new UnreadableReport(`holds a notice without a known severity: ${advisory}`);
+  }
+
+  return {
+    advisory,
+    packageName: name,
+    severity: knownSeverity,
+    title: typeof title === "string" ? title : "",
+    url,
+  };
+};
+
+const parsedReport = (text: string | undefined): unknown => {
+  if (text === undefined || text.trim() === "") throw new UnreadableReport("is missing");
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new UnreadableReport("is no JSON");
+  }
+};
+
+/** A string in a via list points at another package of the report, so it is not a notice. */
+const noticesOfPackage = (vulnerability: unknown): Notice[] => {
+  if (!isObject(vulnerability) || !Array.isArray(vulnerability.via)) {
+    throw new UnreadableReport("holds a package without a via list");
+  }
+
+  return vulnerability.via.filter((entry) => typeof entry !== "string").map(noticeOf);
+};
+
+const noticesOfReport = (text: string | undefined): Notice[] => {
+  const report = parsedReport(text);
+  if (isObject(report) && "error" in report) throw new UnreadableReport("holds the key error");
+  if (!isObject(report) || !isObject(report.vulnerabilities)) {
+    throw new UnreadableReport("holds no vulnerabilities object");
+  }
+
+  return Object.values(report.vulnerabilities).flatMap(noticesOfPackage);
+};
+
+const readNotices = (reportName: string, text: string | undefined): Notice[] => {
+  try {
+    return noticesOfReport(text);
+  } catch (error) {
+    if (!(error instanceof UnreadableReport)) throw error;
+    throw new UnreadableReport(`The report of ${reportName} ${error.message}.`);
+  }
+};
+
+const compareReports = (
+  liveNotices: readonly Notice[],
+  allNotices: readonly Notice[],
+  known: readonly KnownNotice[],
+): Verdict => {
+  const liveIdentities = new Set(liveNotices.map(identityOf));
+  const knownIdentities = new Set(known.map(identityOf));
+  const heldIdentities = new Set([...liveNotices, ...allNotices].map(identityOf));
+
+  const countedOffTheLiveSite = allNotices.filter(
+    (notice) =>
+      !liveIdentities.has(identityOf(notice)) &&
+      SEVERITIES_COUNTED_OFF_THE_LIVE_SITE.includes(notice.severity),
+  );
+  const counted = [...liveNotices, ...countedOffTheLiveSite];
+  const countedOnce = new Map(counted.map((notice) => [identityOf(notice), notice]));
+
+  const unknown = [...countedOnce.values()]
+    .filter((notice) => !knownIdentities.has(identityOf(notice)))
+    .map((notice) => ({ ...notice, onLiveSite: liveIdentities.has(identityOf(notice)) }));
+  const toRemove = known.filter((entry) => !heldIdentities.has(identityOf(entry)));
+
+  return { outcome: "judged", unknown, toRemove };
+};
+
+export const judgeReports = (reports: AuditReports, known: readonly KnownNotice[]): Verdict => {
+  try {
+    const liveNotices = readNotices("the live packages", reports.live);
+    const allNotices = readNotices("all packages", reports.all);
+    return compareReports(liveNotices, allNotices, known);
+  } catch (error) {
+    if (!(error instanceof UnreadableReport)) throw error;
+    return { outcome: "refused", refusal: error.message };
+  }
+};
+
+const linesOfUnknownNotice = (notice: UnknownNotice): string[] => [
+  `  ${notice.packageName}, ${notice.severity}, ${notice.onLiveSite ? "on the live site" : "not on the live site"}`,
+  `    ${notice.title}`,
+  `    ${notice.url}`,
+];
+
+export const outputOf = (verdict: Verdict): { exitCode: 0 | 1 | 2; lines: string[] } => {
+  if (verdict.outcome === "refused") {
+    return { exitCode: 2, lines: [`REFUSED: ${verdict.refusal}`] };
+  }
+
+  const removalLines = verdict.toRemove.map(
+    (entry) => `Remove from the known list: ${entry.advisory} ${entry.packageName}`,
+  );
+  if (verdict.unknown.length === 0) {
+    return { exitCode: 0, lines: [...removalLines, "PASS: every counted notice is known."] };
+  }
+
+  const unknownLines = verdict.unknown.flatMap(linesOfUnknownNotice);
+  const heading = `FAIL: ${verdict.unknown.length} notice(s) that the known list does not hold.`;
+  return { exitCode: 1, lines: [...removalLines, heading, ...unknownLines] };
+};
+
+/** npm ends with code 1 when notices exist, so only the text it prints is read. */
+const readNpmAudit = (extraArguments: readonly string[]): string | undefined => {
+  const run = spawnSync("npm", ["audit", ...extraArguments, "--json"], { encoding: "utf8" });
+  return run.stdout ?? undefined;
+};
+
+const main = (): void => {
+  const reports = { live: readNpmAudit(["--omit=dev"]), all: readNpmAudit([]) };
+  const known: readonly KnownNotice[] = [];
+  const { exitCode, lines } = outputOf(judgeReports(reports, known));
+
+  for (const line of lines) console.log(line);
+  process.exitCode = exitCode;
+};
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) main();
