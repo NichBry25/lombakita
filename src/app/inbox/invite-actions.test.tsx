@@ -99,12 +99,12 @@ describe("the text before an accept", () => {
     [
       "of a registered team",
       true,
-      "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim. Penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+      "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim. Penyelenggara menerima nama, username, dan email Anda, serta karya dan berkas yang Anda kirim.",
     ],
     [
       "of a team that is not registered yet",
       false,
-      "Anda akan bergabung sesuai undangan ini. Saat kapten mendaftarkan tim, penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+      "Anda akan bergabung sesuai undangan ini. Saat kapten mendaftarkan tim, penyelenggara menerima nama, username, dan email Anda, serta karya dan berkas yang Anda kirim. Jika Anda mengirim bukti transfer, penyelenggara juga menerima nama lengkap Anda.",
     ],
   ])("says what the organizer receives %s", async (_name, joinsRegisteredTeam, expected) => {
     const body = await bodyOfTheAcceptPopUp(

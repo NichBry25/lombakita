@@ -251,12 +251,12 @@ describe("the ticked permissions", () => {
     [
       "id" as const,
       "Izinkan",
-      "Izin menyimpan lomba tidak dicentang dari awal. Untuk setiap lomba yang disimpan Claude, Anda mendapat pengingat lewat email dan kotak masuk sebelum batas waktunya, sama seperti saat Anda menyimpannya sendiri.",
+      "Izin menyimpan lomba tidak dicentang dari awal. Untuk lomba yang disimpan Claude, Anda mendapat pengingat lewat email dan kotak masuk sebelum batas waktu yang belum lewat, sama seperti saat Anda menyimpannya sendiri.",
     ],
     [
       "en" as const,
       "Allow",
-      "The permission to save competitions starts unticked. For each competition Claude saves, you get reminders by email and in your inbox before its deadlines, the same as when you save it yourself.",
+      "The permission to save competitions starts unticked. For a competition Claude saves, you get reminders by email and in your inbox before the deadlines that are still ahead, the same as when you save it yourself.",
     ],
   ])(
     "starts the save box empty in %s, describes it with its note and leaves it out of a press",

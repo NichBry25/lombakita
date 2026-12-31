@@ -139,8 +139,9 @@ describe("PrivacyPage", () => {
     expect(html).toContain(
       "akun orang yang belum berusia 18 tahun.</p><p>Jika Anda memberi izin untuk itu, Claude " +
         "juga dapat menyimpan lomba ke daftar lomba tersimpan Anda dan menghapusnya dari daftar " +
-        "itu. Untuk lomba yang disimpan Claude, Anda mendapat pengingat yang sama seperti saat " +
-        "Anda menyimpannya sendiri.</p><p>Pada pendaftaran tim,",
+        "itu. Claude lalu mengetahui apakah lomba itu sudah ada di daftar Anda. Untuk lomba yang " +
+        "disimpan Claude, Anda mendapat pengingat yang sama seperti saat Anda menyimpannya " +
+        "sendiri.</p><p>Pada pendaftaran tim,",
     );
   });
 
@@ -197,9 +198,9 @@ describe("PrivacyPage", () => {
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin " +
         "itu berakhir ketika Anda memutuskannya, setelah 30 hari tidak dipakai, atau ketika Anda " +
-        "mengganti password. Catatan pemakaian memuat fitur yang dipakai, lomba yang dibuat " +
-        "atau diubah lewat aplikasi itu, hasilnya, dan waktunya, bukan isi pertanyaan " +
-        "Anda.</p>",
+        "mengganti password. Catatan pemakaian memuat fitur yang dipakai, lomba yang dibuat, " +
+        "diubah, disimpan, atau dihapus dari daftar tersimpan lewat aplikasi itu, hasilnya, dan " +
+        "waktunya, bukan isi pertanyaan Anda.</p>",
     );
   });
 

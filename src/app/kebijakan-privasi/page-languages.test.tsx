@@ -169,8 +169,9 @@ describe("the privacy policy in English", () => {
   it("says after what Claude reads for a candidate what Claude saves", () => {
     expect(english).toContain(
       "also to the account of a person under 18.</p><p>If you give permission for it, Claude can " +
-        "also save competitions to your list of saved competitions and remove them from it. For a " +
-        "competition Claude saved, you get the same reminders as when you save it yourself.</p>" +
+        "also save competitions to your list of saved competitions and remove them from it. " +
+        "Claude then learns whether that competition was already in your list. For a competition " +
+        "Claude saved, you get the same reminders as when you save it yourself.</p>" +
         "<p>In a team registration,",
     );
   });
@@ -216,8 +217,8 @@ describe("the privacy policy in English", () => {
       "<p>The apps you connect use a permission of their own, not your browser session. That " +
         "permission ends when you disconnect the app, after 30 days without use or when you " +
         "change your password. The records of use hold the feature that was used, the " +
-        "competition that was made or changed through the app, its result and its time, not " +
-        "the content of your questions.</p>",
+        "competition that was made, changed, saved or removed from your saved list through the " +
+        "app, its result and its time, not the content of your questions.</p>",
     );
     expect(sectionOf("info-lomba-pihak-lain")).toContain(
       "When a user has connected Claude to their account, Claude can read that contact, and its " +

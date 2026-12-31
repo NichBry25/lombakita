@@ -395,12 +395,12 @@ describe("the consent", () => {
   const SAVE_WORDS = {
     id: {
       permission: "menyimpan lomba ke daftar lomba tersimpan Anda dan menghapusnya dari daftar itu",
-      note: "Izin menyimpan lomba tidak dicentang dari awal. Untuk setiap lomba yang disimpan Claude, Anda mendapat pengingat lewat email dan kotak masuk sebelum batas waktunya, sama seperti saat Anda menyimpannya sendiri.",
+      note: "Izin menyimpan lomba tidak dicentang dari awal. Untuk lomba yang disimpan Claude, Anda mendapat pengingat lewat email dan kotak masuk sebelum batas waktu yang belum lewat, sama seperti saat Anda menyimpannya sendiri.",
       allow: "Izinkan",
     },
     en: {
       permission: "save competitions to your list of saved competitions and remove them from it",
-      note: "The permission to save competitions starts unticked. For each competition Claude saves, you get reminders by email and in your inbox before its deadlines, the same as when you save it yourself.",
+      note: "The permission to save competitions starts unticked. For a competition Claude saves, you get reminders by email and in your inbox before the deadlines that are still ahead, the same as when you save it yourself.",
       allow: "Allow",
     },
   } as const;

@@ -72,9 +72,9 @@ export const REGISTRATION_PAGE_WORDS: WordsByLanguage<RegistrationPageWords> = {
     minimumParticipantsWarning:
       "Lomba ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.",
     organizerReceivesFree:
-      "Penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+      "Jika Anda mendaftar, penyelenggara menerima nama, username, dan email Anda, serta karya dan berkas yang Anda kirim.",
     organizerReceivesPaid:
-      "Penyelenggara menerima nama lengkap, username, dan email Anda, serta berkas yang Anda kirim.",
+      "Jika Anda mendaftar, penyelenggara menerima nama lengkap, username, dan email Anda, serta karya dan berkas yang Anda kirim.",
     chooseBranch: "Pilih cabang",
     chooseBranchName: (branchTitle) => `Pilih cabang ${branchTitle}`,
     closeDateNotStated: "Pendaftaran ditutup Tidak disebut",
@@ -145,9 +145,9 @@ export const REGISTRATION_PAGE_WORDS: WordsByLanguage<RegistrationPageWords> = {
     minimumParticipantsWarning:
       "This competition is only certain to go ahead if the minimum number of participants is reached when registration closes.",
     organizerReceivesFree:
-      "The organizer receives your name, username and email, and the files you send.",
+      "If you register, the organizer receives your name, username and email, and the submission and files you send.",
     organizerReceivesPaid:
-      "The organizer receives your full name, username and email, and the files you send.",
+      "If you register, the organizer receives your full name, username and email, and the submission and files you send.",
     chooseBranch: "Choose branch",
     chooseBranchName: (branchTitle) => `Choose branch ${branchTitle}`,
     closeDateNotStated: "Registration close date not stated",

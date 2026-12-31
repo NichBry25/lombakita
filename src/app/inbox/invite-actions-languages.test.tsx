@@ -291,7 +291,7 @@ const FORMING_TEAM_ANSWERS = INVITATION_ANSWERS.map(
     action,
     question,
     action === "accept"
-      ? "You will join as described in this invitation. When the captain registers the team, the organizer receives your name, username and email, and the files you send."
+      ? "You will join as described in this invitation. When the captain registers the team, the organizer receives your name, username and email, and the submission and files you send. If you send a proof of transfer, the organizer also receives your full name."
       : body,
     done,
   ],
@@ -371,9 +371,9 @@ const TEAM_POP_UP_BODIES: Array<
     "Terima undangan?",
     {
       registered:
-        "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim. Penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+        "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim. Penyelenggara menerima nama, username, dan email Anda, serta karya dan berkas yang Anda kirim.",
       notRegistered:
-        "Anda akan bergabung sesuai undangan ini. Saat kapten mendaftarkan tim, penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+        "Anda akan bergabung sesuai undangan ini. Saat kapten mendaftarkan tim, penyelenggara menerima nama, username, dan email Anda, serta karya dan berkas yang Anda kirim. Jika Anda mengirim bukti transfer, penyelenggara juga menerima nama lengkap Anda.",
     },
   ],
   [
@@ -382,9 +382,9 @@ const TEAM_POP_UP_BODIES: Array<
     "Accept the invitation?",
     {
       registered:
-        "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away. The organizer receives your name, username and email, and the files you send.",
+        "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away. The organizer receives your name, username and email, and the submission and files you send.",
       notRegistered:
-        "You will join as described in this invitation. When the captain registers the team, the organizer receives your name, username and email, and the files you send.",
+        "You will join as described in this invitation. When the captain registers the team, the organizer receives your name, username and email, and the submission and files you send. If you send a proof of transfer, the organizer also receives your full name.",
     },
   ],
   [
@@ -494,12 +494,12 @@ describe("the message after a team invitation is answered", () => {
   it.each<[AppLanguage, string, string]>([
     [
       "id",
-      "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim. Penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+      "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim. Penyelenggara menerima nama, username, dan email Anda, serta karya dan berkas yang Anda kirim.",
       "Undangan diterima, tetapi tim ini belum terdaftar di lomba.",
     ],
     [
       "en",
-      "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away. The organizer receives your name, username and email, and the files you send.",
+      "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away. The organizer receives your name, username and email, and the submission and files you send.",
       "Invitation accepted, but this team is not registered for the competition yet.",
     ],
   ])(

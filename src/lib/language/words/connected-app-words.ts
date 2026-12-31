@@ -81,7 +81,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       needsView:
         "Izin membuat dan mengubah draf hanya dapat diberikan bersama izin melihat lomba yang Anda kelola.",
       savesNote:
-        "Izin menyimpan lomba tidak dicentang dari awal. Untuk setiap lomba yang disimpan Claude, Anda mendapat pengingat lewat email dan kotak masuk sebelum batas waktunya, sama seperti saat Anda menyimpannya sendiri.",
+        "Izin menyimpan lomba tidak dicentang dari awal. Untuk lomba yang disimpan Claude, Anda mendapat pengingat lewat email dan kotak masuk sebelum batas waktu yang belum lewat, sama seperti saat Anda menyimpannya sendiri.",
       ownersSeeConnection:
         "Jika Claude boleh melihat lomba yang Anda kelola, pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
       cannotActForCandidate:
@@ -164,7 +164,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       needsView:
         "The permission to create and change drafts can only be given together with the permission to see the competitions you manage.",
       savesNote:
-        "The permission to save competitions starts unticked. For each competition Claude saves, you get reminders by email and in your inbox before its deadlines, the same as when you save it yourself.",
+        "The permission to save competitions starts unticked. For a competition Claude saves, you get reminders by email and in your inbox before the deadlines that are still ahead, the same as when you save it yourself.",
       ownersSeeConnection:
         "If Claude may see the competitions you manage, the owners of each institution you manage, now or later, see that Claude is connected to your account, but not what Claude reads.",
       cannotActForCandidate: "answer invitations, upload files or cancel your registration",

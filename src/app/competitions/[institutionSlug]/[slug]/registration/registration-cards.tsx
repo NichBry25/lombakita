@@ -240,6 +240,10 @@ export function RegistrationAdvisories({
     state.heldRegistrationId === null &&
     state.removedByHostReason === null &&
     !state.paidRegistrationUnavailable;
+  // A proof of transfer already sent can close registering again for one way and not the other.
+  const hasOpenWayToRegister =
+    (state.supportsIndividual && !state.registerAgainClosedByPaymentProof) ||
+    (state.supportsTeams && !state.teamRegisterAgainClosedByPaymentProof);
   const organizerReceives = state.isPaid
     ? words.organizerReceivesPaid
     : words.organizerReceivesFree;
@@ -251,7 +255,9 @@ export function RegistrationAdvisories({
         </div>
       )}
 
-      {canStillRegister ? <Feedback tone="info">{organizerReceives}</Feedback> : null}
+      {canStillRegister && hasOpenWayToRegister ? (
+        <Feedback tone="info">{organizerReceives}</Feedback>
+      ) : null}
 
       {state.ctaState === "open" && hasMinimum ? (
         <Feedback tone="info">{words.minimumParticipantsWarning}</Feedback>

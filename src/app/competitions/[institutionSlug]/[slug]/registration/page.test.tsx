@@ -24,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   findOpenRemovalReason: vi.fn(),
   getStudentRegistration: vi.fn(async (): Promise<{ id: string; status: string } | null> => null),
   getTeam: vi.fn(async (): Promise<unknown> => null),
+  cancelledProofSent: vi.fn(async () => false),
+  formingTeamProofSent: vi.fn(async () => false),
   chargingReady: { ready: true },
   individualSectionProps: vi.fn(),
   teamSectionProps: vi.fn(),
@@ -73,13 +75,13 @@ vi.mock("@/server/competitions/competition-public-service", async (importOrigina
 }));
 vi.mock("@/server/registrations/registration-service", () => ({
   getStudentRegistration: mocks.getStudentRegistration,
-  hasPaymentProofOnCancelledIndividualRegistrations: async () => false,
+  hasPaymentProofOnCancelledIndividualRegistrations: mocks.cancelledProofSent,
 }));
 vi.mock("@/server/teams/team-service", () => ({
   getTeamForCompetitionAndCandidate: mocks.getTeam,
 }));
 vi.mock("@/server/teams/team-registration-service", () => ({
-  hasFormingTeamSentPaymentProof: async () => false,
+  hasFormingTeamSentPaymentProof: mocks.formingTeamProofSent,
 }));
 vi.mock("@/server/finance/cancel-affordance", () => ({
   resolveCancelAffordanceState: async () => ({
@@ -968,12 +970,12 @@ describe("whether the registration page tells the team card that registration is
 describe("the sentence on what the organizer receives", () => {
   const SENTENCES = {
     id: {
-      free: "Penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
-      paid: "Penyelenggara menerima nama lengkap, username, dan email Anda, serta berkas yang Anda kirim.",
+      free: "Jika Anda mendaftar, penyelenggara menerima nama, username, dan email Anda, serta karya dan berkas yang Anda kirim.",
+      paid: "Jika Anda mendaftar, penyelenggara menerima nama lengkap, username, dan email Anda, serta karya dan berkas yang Anda kirim.",
     },
     en: {
-      free: "The organizer receives your name, username and email, and the files you send.",
-      paid: "The organizer receives your full name, username and email, and the files you send.",
+      free: "If you register, the organizer receives your name, username and email, and the submission and files you send.",
+      paid: "If you register, the organizer receives your full name, username and email, and the submission and files you send.",
     },
   };
   const LANGUAGES = ["id", "en"] as const;
@@ -1025,6 +1027,56 @@ describe("the sentence on what the organizer receives", () => {
 
     expectNoSentence(html, language);
   });
+
+  // Registering again is closed for one person once a proof of transfer was sent for a canceled
+  // registration, and for a team once the forming team sent one.
+  const sentProofForOnePerson = () => {
+    mocks.getStudentRegistration.mockResolvedValueOnce({
+      id: "registration-1",
+      status: "cancelled",
+    });
+    mocks.cancelledProofSent.mockResolvedValueOnce(true);
+  };
+  const sentProofForTheTeam = () => {
+    mocks.getTeam.mockResolvedValueOnce({
+      team: { id: "team-1", name: "Tim Uji", captainId: "user-other", status: "forming" },
+      roster: [],
+      pendingInvitations: [],
+    });
+    mocks.formingTeamProofSent.mockResolvedValueOnce(true);
+  };
+
+  it.each(
+    LANGUAGES.flatMap((language) => [
+      { language, mode: "individual" as const, closeTheOnlyWay: sentProofForOnePerson },
+      { language, mode: "team" as const, closeTheOnlyWay: sentProofForTheTeam },
+    ]),
+  )(
+    "says nothing in $language when the only way of a $mode lomba is closed by a sent proof",
+    async ({ language, mode, closeTheOnlyWay }) => {
+      closeTheOnlyWay();
+
+      const html = await RENDERERS[language]({ ...COMPETITION, ...PAID, mode });
+
+      expectNoSentence(html, language);
+    },
+  );
+
+  it.each(
+    LANGUAGES.flatMap((language) => [
+      { language, closedWay: "one person", closeOneWay: sentProofForOnePerson },
+      { language, closedWay: "a team", closeOneWay: sentProofForTheTeam },
+    ]),
+  )(
+    "says it in $language when a lomba takes both and only the way of $closedWay is closed",
+    async ({ language, closeOneWay }) => {
+      closeOneWay();
+
+      const html = await RENDERERS[language]({ ...COMPETITION, ...PAID, mode: "both" });
+
+      expect(occurrencesOf(html, SENTENCES[language].paid)).toBe(1);
+    },
+  );
 
   // The page sends a person with a registration on, so the advisories are rendered by themselves.
   it.each(LANGUAGES)(
