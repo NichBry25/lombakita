@@ -83,7 +83,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       cannotActForCandidate:
         "menjawab undangan, mengunggah berkas, atau membatalkan pendaftaran Anda",
       candidateDataNote:
-        "Jika Anda mengizinkan Claude melihat lomba tersimpan dan pendaftaran Anda, data itu serta nama dokumen yang diminta dan status dokumen dan pembayaran Anda dikirim ke Anthropic. Ini juga berlaku jika Anda belum berusia 18 tahun.",
+        "Jika Anda mengizinkan Claude melihat lomba tersimpan dan pendaftaran Anda, data itu, undangan dan tawaran menjadi kapten yang belum Anda jawab, nama dokumen yang diminta, serta status karya, dokumen, dan pembayaran Anda dikirim ke Anthropic. Ini juga berlaku jika Anda belum berusia 18 tahun.",
       chooseOne: "Pilih paling sedikit satu izin.",
       processedLine:
         "Yang dibaca Claude diproses oleh Anthropic. Anda dapat memutuskan hubungan kapan saja di menu akun, Aplikasi terhubung.",
@@ -163,7 +163,7 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "If Claude may see the competitions you manage, the owners of each institution you manage, now or later, see that Claude is connected to your account, but not what Claude reads.",
       cannotActForCandidate: "answer invitations, upload files or cancel your registration",
       candidateDataNote:
-        "If you let Claude see your saved competitions and registrations, that data, the names of the documents asked for and the status of your documents and payments are sent to Anthropic. This also applies if you are under 18.",
+        "If you let Claude see your saved competitions and registrations, that data, the invitations and offers to become captain you have not answered, the names of the documents asked for and the status of your submissions, documents and payments are sent to Anthropic. This also applies if you are under 18.",
       chooseOne: "Choose at least one permission.",
       processedLine:
         "What Claude reads is processed by Anthropic. You can disconnect at any time in the account menu, under Connected apps.",

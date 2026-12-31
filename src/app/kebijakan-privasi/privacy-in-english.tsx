@@ -303,14 +303,15 @@ export function PrivacyInEnglish() {
           </p>
           <p>
             If you let Claude see your saved competitions and registrations, Claude can read the
-            competitions you saved, the competitions and branches you joined, the name of your team
-            and whether you are its captain, the team invitations and offers to become captain you
-            have not answered, the time and status of your registrations and until when you can
-            cancel them, the names of the documents the organizer asks for, and the status and last
-            dates of your submissions, documents and payments. That data is sent to Anthropic.
-            Claude does not receive the content of files, payment amounts, bank account numbers, the
-            reason of a rejection or the list of your team&apos;s members. This applies to every
-            account, also to the account of a person under 18.
+            competitions you saved and when you saved them, the competitions and branches you
+            joined, the name of your team and whether you are its captain, the team invitations and
+            offers to become captain you have not answered, the time and status of your
+            registrations, why a registration ended, until when a registration can be cancelled, the
+            names of the documents the organizer asks for, and the status and last dates of your
+            submissions, documents and payments. That data is sent to Anthropic. Claude does not
+            receive the content of files, payment amounts, bank account numbers, the reason written
+            when a file or a payment is rejected, or the list of your team&apos;s members. This
+            applies to every account, also to the account of a person under 18.
           </p>
           <p>
             In a team registration, the name of the member who sent the proof of transfer is shown

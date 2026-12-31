@@ -298,13 +298,14 @@ export function PrivacyInIndonesian() {
           </p>
           <p>
             Jika Anda mengizinkan Claude melihat lomba tersimpan dan pendaftaran Anda, Claude dapat
-            membaca lomba yang Anda simpan, lomba dan cabang yang Anda ikuti, nama tim Anda dan
-            apakah Anda kaptennya, undangan tim dan tawaran menjadi kapten yang belum Anda jawab,
-            waktu dan status pendaftaran serta sampai kapan pendaftaran itu dapat dibatalkan, nama
-            dokumen yang diminta penyelenggara, serta status dan batas waktu karya, dokumen, dan
-            pembayaran Anda. Data itu dikirim ke Anthropic. Claude tidak menerima isi berkas, jumlah
-            pembayaran, nomor rekening, alasan penolakan, atau daftar anggota tim Anda. Ini berlaku
-            untuk setiap akun, termasuk akun orang yang belum berusia 18 tahun.
+            membaca lomba yang Anda simpan dan kapan Anda menyimpannya, lomba dan cabang yang Anda
+            ikuti, nama tim Anda dan apakah Anda kaptennya, undangan tim dan tawaran menjadi kapten
+            yang belum Anda jawab, waktu dan status pendaftaran, sebab pendaftaran berakhir, sampai
+            kapan pendaftaran dapat dibatalkan, nama dokumen yang diminta penyelenggara, serta
+            status dan batas waktu karya, dokumen, dan pembayaran Anda. Data itu dikirim ke
+            Anthropic. Claude tidak menerima isi berkas, jumlah pembayaran, nomor rekening, alasan
+            yang ditulis saat berkas atau pembayaran ditolak, atau daftar anggota tim Anda. Ini
+            berlaku untuk setiap akun, termasuk akun orang yang belum berusia 18 tahun.
           </p>
           <p>
             Pada pendaftaran tim, nama anggota yang mengirim bukti transfer ditampilkan kepada
