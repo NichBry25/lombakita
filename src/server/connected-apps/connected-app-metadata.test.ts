@@ -24,12 +24,7 @@ const askWithForgedHost = async (route: Route, path: string): Promise<unknown> =
 const RESOURCE = {
   resource: "https://lombakita.local/mcp",
   authorization_servers: ["https://lombakita.local"],
-  scopes_supported: [
-    "repost_details",
-    "competitions_view",
-    "competitions_draft",
-    "candidate_view",
-  ],
+  scopes_supported: ["repost_details", "competitions_view", "competitions_draft", "candidate_view"],
   bearer_methods_supported: ["header"],
   resource_name: "Lombakita",
 };
