@@ -77,6 +77,15 @@ vi.mock("@/server/registration-documents/registration-document-service", async (
   };
 });
 
+// The access check of the registration's page, passed through to the real function and watched.
+vi.mock("@/server/submissions/submission-service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/submissions/submission-service")>();
+  return {
+    ...actual,
+    getSubmissionViewForRegistration: vi.fn(actual.getSubmissionViewForRegistration),
+  };
+});
+
 vi.mock("@/server/registrations/own-registration-cancellation", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/server/registrations/own-registration-cancellation")>();
@@ -170,6 +179,7 @@ import {
   cancelRegistration,
   createIndividualRegistration,
 } from "@/server/registrations/registration-service";
+import { getSubmissionViewForRegistration } from "@/server/submissions/submission-service";
 import { offerCaptainRole } from "@/server/teams/team-captain-offer-service";
 import {
   cancelTeamRegistration,
@@ -1414,6 +1424,12 @@ describe.skipIf(skipWithoutDatabase)("one registration of a connected person", (
       ];
 
       expectNoReadBehindTheCheck();
+      // Only the former member's own id has a row of the caller, so only it reaches the check.
+      expect(getSubmissionViewForRegistration).toHaveBeenCalledTimes(1);
+      expect(getSubmissionViewForRegistration).toHaveBeenCalledWith(
+        leaverRegistrationId,
+        leaver.id,
+      );
       expect(errorOf(replies[0]!)).toEqual(NOT_FOUND);
       const bytes = replies.map((reply) => JSON.stringify(reply));
       expect(new Set(bytes).size).toBe(1);
@@ -1434,6 +1450,7 @@ describe.skipIf(skipWithoutDatabase)("one registration of a connected person", (
         "invalid_input",
       ]);
       expect(readOwnRegistration).not.toHaveBeenCalled();
+      expect(sentryCapture).not.toHaveBeenCalled();
     });
   });
 
@@ -1633,13 +1650,11 @@ describe.skipIf(skipWithoutDatabase)("one registration of a connected person", (
         .where(eq(schema.competitions.id, priced.competition.id));
       const frozen = await readOf(person, priced.registrationId);
 
-      // The payment of the cancelled solo registration was never settled, so it waits out the
-      // review.
       expect(frozen.structuredContent).toMatchObject({
         status: "cancelled",
         submission: { state: "closed" },
         documents: [{ state: "closed" }],
-        payment: { state: "paused" },
+        payment: { state: "closed" },
       });
     });
   });

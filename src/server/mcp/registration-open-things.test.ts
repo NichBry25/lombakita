@@ -16,6 +16,7 @@ describe("submissionStateOf", () => {
     competitionUnderReview: false,
     isCancelled: false,
     eventStartAt: BEFORE_NOW,
+    submissionClosesAt: AFTER_NOW,
     windowOpen: true,
   };
 
@@ -35,6 +36,16 @@ describe("submissionStateOf", () => {
     ["open in its window", open, "open"],
     ["closed after its window", { ...open, windowOpen: false }, "closed"],
     ["closed without an event start", { ...open, eventStartAt: null, windowOpen: false }, "closed"],
+    [
+      "closed after the last date",
+      { ...open, submissionClosesAt: BEFORE_NOW, windowOpen: false },
+      "closed",
+    ],
+    [
+      "closed after the last date of a lomba under review",
+      { ...open, submissionClosesAt: BEFORE_NOW, windowOpen: false, competitionUnderReview: true },
+      "closed",
+    ],
   ])("is %s", (_name, submission, state) => {
     expect(submissionStateOf(submission, NOW)).toBe(state);
   });
@@ -63,6 +74,11 @@ describe("documentStandingOf", () => {
     ["closed for a cancelled registration", { isCancelled: true }, "closed"],
     ["closed by the event start", { uploadsClosedAtStart: true }, "closed"],
     [
+      "closed by the event start of a lomba under review",
+      { uploadsClosedAtStart: true, competitionUnderReview: true },
+      "closed",
+    ],
+    [
       "closed for a cancelled registration of a lomba under review",
       { isCancelled: true, competitionUnderReview: true },
       "closed",
@@ -87,6 +103,8 @@ describe("paymentStandingOf", () => {
   const unpaid = {
     status: "pending" as const,
     proofStatus: null,
+    resubmissionAllowed: true,
+    isCancelled: false,
     competitionUnderReview: false,
     canSubmitProof: true,
     canResubmitProof: false,
@@ -109,9 +127,33 @@ describe("paymentStandingOf", () => {
     ],
     [
       "a rejected proof that may not be replaced",
-      { ...unpaid, ...closed, proofStatus: "rejected" as const },
+      { ...unpaid, ...closed, resubmissionAllowed: false, proofStatus: "rejected" as const },
       "closed",
       "proof_rejected",
+    ],
+    [
+      "a rejected proof that may not be replaced in a lomba under review",
+      {
+        ...unpaid,
+        ...closed,
+        resubmissionAllowed: false,
+        proofStatus: "rejected" as const,
+        competitionUnderReview: true,
+      },
+      "closed",
+      "proof_rejected",
+    ],
+    [
+      "a cancelled registration",
+      { ...unpaid, ...closed, isCancelled: true },
+      "closed",
+      "no_proof_sent",
+    ],
+    [
+      "a cancelled registration of a lomba under review",
+      { ...unpaid, ...closed, isCancelled: true, competitionUnderReview: true },
+      "closed",
+      "no_proof_sent",
     ],
     [
       "a voided proof",

@@ -42,12 +42,16 @@ export const submissionStateOf = (
     competitionUnderReview: boolean;
     isCancelled: boolean;
     eventStartAt: Date | null;
+    submissionClosesAt: Date | null;
     windowOpen: boolean;
   },
   now: Date,
 ): SubmissionState => {
-  const { competitionUnderReview, isCancelled, eventStartAt, windowOpen } = submission;
-  if (isCancelled) return "closed";
+  const { competitionUnderReview, isCancelled, eventStartAt, submissionClosesAt, windowOpen } =
+    submission;
+  const isPastLastDate =
+    submissionClosesAt !== null && now.getTime() > submissionClosesAt.getTime();
+  if (isCancelled || isPastLastDate) return "closed";
   if (competitionUnderReview) return "paused";
   if (eventStartAt !== null && now.getTime() < eventStartAt.getTime()) return "not_open_yet";
   return windowOpen ? "open" : "closed";
@@ -70,9 +74,10 @@ export const documentStandingOf = (document: {
 }): { state: AskedThingState; progress: DocumentProgress } => {
   const { status, competitionUnderReview, isCancelled, uploadsClosedAtStart } = document;
   const progress = DOCUMENT_PROGRESS_OF_STATUS[status];
-  if (isCancelled || !isOpenRequestStatus(status)) return { state: "closed", progress };
-  if (competitionUnderReview) return { state: "paused", progress };
-  return { state: uploadsClosedAtStart ? "closed" : "open", progress };
+  if (isCancelled || !isOpenRequestStatus(status) || uploadsClosedAtStart) {
+    return { state: "closed", progress };
+  }
+  return { state: competitionUnderReview ? "paused" : "open", progress };
 };
 
 // A verification writes the success of the payment with it, so a verified proof is a paid one.
@@ -104,13 +109,19 @@ const paymentProgressOf = (
 export const paymentStandingOf = (payment: {
   status: PaymentDerivedStatus;
   proofStatus: ManualPaymentProofStatus | null;
+  resubmissionAllowed: boolean;
+  isCancelled: boolean;
   competitionUnderReview: boolean;
   canSubmitProof: boolean;
   canResubmitProof: boolean;
 }): { state: AskedThingState; progress: PaymentProgress } => {
-  const { status, proofStatus, competitionUnderReview } = payment;
+  const { status, proofStatus, isCancelled, competitionUnderReview } = payment;
   const progress = paymentProgressOf(status, proofStatus);
-  if (SETTLED_PAYMENT_STATUSES.includes(status)) return { state: "closed", progress };
+  // A void reopens a proof whatever the organizer barred, so only a rejection can be final.
+  const isResendBarred = proofStatus === "rejected" && !payment.resubmissionAllowed;
+  if (isCancelled || isResendBarred || SETTLED_PAYMENT_STATUSES.includes(status)) {
+    return { state: "closed", progress };
+  }
   if (competitionUnderReview) return { state: "paused", progress };
   const takesAProof = payment.canSubmitProof || payment.canResubmitProof;
   return { state: takesAProof ? "open" : "closed", progress };
