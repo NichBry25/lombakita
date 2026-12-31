@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/notifications/inbox-service");
 
 import { and, count, desc, eq, gt, isNull, ne, not, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -105,9 +106,31 @@ const openTeamInvitationCondition = (userId: string, now: Date) =>
     gt(teamInvitations.expiresAt, now),
   );
 
-// A registered team of a cabang that charges takes no new member, so the accept refuses.
-const notRegisteredPaidTeamCondition = () =>
-  or(ne(teams.status, "submitted"), not(teamCabangIsPaidSql()));
+const heldTeam = alias(teams, "held_team");
+const heldMembership = alias(teamMemberships, "held_membership");
+
+// The person is an active member of a team in the cabang of the inviting team, which the
+// enclosing read joins as teams.
+const holdsTeamInInvitingCabangSql = (userId: string) =>
+  sql<boolean>`exists (
+    select 1
+    from ${teamMemberships} as ${heldMembership}
+    inner join ${teams} as ${heldTeam} on ${heldTeam.id} = ${heldMembership.teamId}
+    where ${heldMembership.userId} = ${userId}
+      and ${heldMembership.status} = 'active'
+      and ${heldTeam.competitionId} = ${teams.competitionId}
+      and ${heldTeam.categoryId} = ${teams.categoryId}
+  )`;
+
+// The accept refuses each of these and waiting does not open it: a registered team of a cabang
+// that charges takes no new member, a person holds one team in a cabang, and a cancelled lomba
+// takes nobody. The read must join teams and competitions.
+const invitationNotRuledOutCondition = (userId: string) =>
+  and(
+    or(ne(teams.status, "submitted"), not(teamCabangIsPaidSql())),
+    not(holdsTeamInInvitingCabangSql(userId)),
+    isNull(competitions.cancelledAt),
+  );
 
 // The offered person is still on the team of the offer.
 const activeMembershipOfOfferJoinOn = (userId: string) =>
@@ -349,7 +372,7 @@ const matchingRowCountSql = () => sql<number>`count(*) over()::int`;
 
 /**
  * The team invitations and captain offers that wait for this person's answer, newest first. It
- * names no other person, and leaves out the invitation of a registered team that charges.
+ * names no other person, and leaves out the team invitations that the site will never take.
  */
 export const listOpenTeamRequests = async (
   userId: string,
@@ -370,7 +393,7 @@ export const listOpenTeamRequests = async (
       .from(teamInvitations)
       .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
       .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-      .where(and(openTeamInvitationCondition(userId, now), notRegisteredPaidTeamCondition()))
+      .where(and(openTeamInvitationCondition(userId, now), invitationNotRuledOutCondition(userId)))
       .orderBy(desc(teamInvitations.createdAt))
       .limit(OPEN_TEAM_REQUEST_LIMIT),
     db

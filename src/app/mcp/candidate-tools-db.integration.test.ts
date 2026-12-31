@@ -154,6 +154,7 @@ import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { registrationTabHrefOf } from "@/app/candidate-dashboard/registrations/[registrationId]/registration-tabs";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
+import { cancelCompetitionForInsufficientParticipation } from "@/server/competitions/competition-participation-service";
 import { unpublishCompetition } from "@/server/competitions/competition-service";
 import { readOwnRegistration } from "@/server/candidate-registrations/own-registrations-read";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
@@ -648,16 +649,87 @@ describe.skipIf(skipWithoutDatabase)("the open invitations of a connected person
     });
   });
 
+  it("leaves out the invitation of a second team in the same cabang", async () => {
+    await inRollback(async (tx) => {
+      const invitee = await seedMember(tx);
+      const first = await seedInvitingTeam(tx);
+      const secondCaptain = await seedMember(tx);
+      const secondTeamId = await seedTeam(tx, first.competition, secondCaptain, []);
+      const [secondTeam] = await tx
+        .select({ name: schema.teams.name })
+        .from(schema.teams)
+        .where(eq(schema.teams.id, secondTeamId));
+      const second = {
+        ...first,
+        captain: secondCaptain,
+        teamId: secondTeamId,
+        teamName: secondTeam!.name,
+      };
+      const toFirst = await invite(tx, first, invitee);
+      await invite(tx, second, invitee);
+      const person = await connect(invitee.id);
+
+      const before = await call(person, INVITATIONS_TOOL);
+      await acceptTeamInvitationForUser(toFirst.id, invitee.id, tx);
+      const after = await call(person, INVITATIONS_TOOL);
+      const elsewhere = await seedInvitingTeam(tx);
+      await invite(tx, elsewhere, invitee);
+      const withAnotherLomba = await call(person, INVITATIONS_TOOL);
+
+      expect(before.structuredContent.total).toBe(2);
+      expect(rowOfTeam(before, first.teamName)).toBeDefined();
+      expect(rowOfTeam(before, second.teamName)).toBeDefined();
+      expect(after.structuredContent).toMatchObject({ invitations: [], total: 0 });
+      expect(withAnotherLomba.structuredContent.total).toBe(1);
+      expect(rowOfTeam(withAnotherLomba, elsewhere.teamName)).toBeDefined();
+    });
+  });
+
+  // This cancel keeps the teams, so the invitation itself stays pending.
+  it("leaves out the invitation of a cancelled lomba", async () => {
+    await inRollback(async (tx) => {
+      const invitee = await seedMember(tx);
+      const team = await seedInvitingTeam(tx);
+      const invitation = await invite(tx, team, invitee);
+      const { competitionId, organiserId } = team.competition;
+      // The minimum of the competition is planted: the cabang save does not write one.
+      await tx
+        .update(schema.competitions)
+        .set({ minimumParticipantEntries: 3 })
+        .where(eq(schema.competitions.id, competitionId));
+      const person = await connect(invitee.id);
+
+      const before = await call(person, INVITATIONS_TOOL);
+      await cancelCompetitionForInsufficientParticipation(
+        organiserId,
+        competitionId,
+        tx,
+        daysFromNow(31),
+      );
+      const after = await call(person, INVITATIONS_TOOL);
+
+      const [stored] = await tx
+        .select({ status: schema.teamInvitations.status })
+        .from(schema.teamInvitations)
+        .where(eq(schema.teamInvitations.id, invitation.id));
+      expect(stored).toEqual({ status: "pending" });
+      expect(before.structuredContent.total).toBe(1);
+      expect(after.structuredContent).toMatchObject({ invitations: [], total: 0 });
+    });
+  });
+
   it("lists both kinds newest first, 50 at most, with the full total", async () => {
     await inRollback(async (tx) => {
       const invitee = await seedMember(tx);
-      const competition = await seedTeamCompetition(tx, MARKER, {
-        minTeamSize: 1,
-        maxTeamSize: 4,
-      });
+      const size = { minTeamSize: 1, maxTeamSize: 4 };
+      // The person is on the teams that offer the role, so the teams that invite are of another
+      // lomba.
+      const inviting = await seedTeamCompetition(tx, MARKER, size);
+      const offering = await seedTeamCompetition(tx, MARKER, size);
       const planted = [];
       for (let minute = 0; minute < 52; minute += 1) {
         const captain = await seedMember(tx);
+        const competition = minute % 2 === 0 ? inviting : offering;
         const teamId = await seedTeam(tx, competition, captain, []);
         const teamName = `Tim urut ${minute}`;
         await tx.update(schema.teams).set({ name: teamName }).where(eq(schema.teams.id, teamId));
