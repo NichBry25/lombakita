@@ -308,6 +308,11 @@ export function PrivacyInIndonesian() {
             berlaku untuk setiap akun, termasuk akun orang yang belum berusia 18 tahun.
           </p>
           <p>
+            Jika Anda memberi izin untuk itu, Claude juga dapat menyimpan lomba ke daftar lomba
+            tersimpan Anda dan menghapusnya dari daftar itu. Untuk lomba yang disimpan Claude, Anda
+            mendapat pengingat yang sama seperti saat Anda menyimpannya sendiri.
+          </p>
+          <p>
             Pada pendaftaran tim, nama anggota yang mengirim bukti transfer ditampilkan kepada
             anggota tim lainnya dan kepada penyelenggara. Berkas dokumen tim dapat dilihat, diganti,
             dan dihapus oleh setiap anggota tim. Nama anggota yang mengunggah dokumen ditampilkan

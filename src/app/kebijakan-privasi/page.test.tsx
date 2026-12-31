@@ -78,7 +78,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.19</span>");
+    expect(html).toContain("<span>Versi 2.20</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 1 Januari 2027</span>");
   });
@@ -130,6 +130,17 @@ describe("PrivacyPage", () => {
         "berkas, jumlah pembayaran, nomor rekening, alasan yang ditulis saat berkas atau " +
         "pembayaran ditolak, atau daftar anggota tim Anda. Ini berlaku untuk setiap akun, termasuk " +
         "akun orang yang belum berusia 18 tahun.</p>",
+    );
+  });
+
+  it("says after what Claude reads for a candidate what Claude saves", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "akun orang yang belum berusia 18 tahun.</p><p>Jika Anda memberi izin untuk itu, Claude " +
+        "juga dapat menyimpan lomba ke daftar lomba tersimpan Anda dan menghapusnya dari daftar " +
+        "itu. Untuk lomba yang disimpan Claude, Anda mendapat pengingat yang sama seperti saat " +
+        "Anda menyimpannya sendiri.</p><p>Pada pendaftaran tim,",
     );
   });
 

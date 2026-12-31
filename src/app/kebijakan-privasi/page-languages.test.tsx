@@ -119,7 +119,7 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.19</span>");
+    expect(english).toContain("<span>Version 2.20</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
     expect(english).toContain("<span>Updated 1 January 2027</span>");
   });
@@ -163,6 +163,15 @@ describe("the privacy policy in English", () => {
         "numbers, the reason written when a file or a payment is rejected, or the list of your " +
         "team&#x27;s members. This applies to every account, also to the account of a person under " +
         "18.</p>",
+    );
+  });
+
+  it("says after what Claude reads for a candidate what Claude saves", () => {
+    expect(english).toContain(
+      "also to the account of a person under 18.</p><p>If you give permission for it, Claude can " +
+        "also save competitions to your list of saved competitions and remove them from it. For a " +
+        "competition Claude saved, you get the same reminders as when you save it yourself.</p>" +
+        "<p>In a team registration,",
     );
   });
 

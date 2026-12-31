@@ -314,6 +314,11 @@ export function PrivacyInEnglish() {
             applies to every account, also to the account of a person under 18.
           </p>
           <p>
+            If you give permission for it, Claude can also save competitions to your list of saved
+            competitions and remove them from it. For a competition Claude saved, you get the same
+            reminders as when you save it yourself.
+          </p>
+          <p>
             In a team registration, the name of the member who sent the proof of transfer is shown
             to the other team members and to the organizer. Every team member can view, replace and
             delete the files of the team&apos;s documents. The name of the member who uploaded a
