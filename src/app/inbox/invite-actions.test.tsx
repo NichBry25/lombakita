@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import type { ReactElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
@@ -83,6 +84,47 @@ describe("the inbox actions of a captain offer", () => {
     expect(
       await screen.findByText("Pendaftaran sudah ditutup. Kapten tetap seperti semula."),
     ).toBeTruthy();
+  });
+});
+
+describe("the text before an accept", () => {
+  const bodyOfTheAcceptPopUp = async (actions: ReactElement) => {
+    render(<UIPrimitivesProvider>{actions}</UIPrimitivesProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "Terima" }));
+    await screen.findByRole("dialog");
+    return document.querySelector(".modal-body")?.textContent;
+  };
+
+  it.each([
+    [
+      "of a registered team",
+      true,
+      "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim. Penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+    ],
+    [
+      "of a team that is not registered yet",
+      false,
+      "Anda akan bergabung sesuai undangan ini. Saat kapten mendaftarkan tim, penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+    ],
+  ])("says what the organizer receives %s", async (_name, joinsRegisteredTeam, expected) => {
+    const body = await bodyOfTheAcceptPopUp(
+      <InboxInviteActions
+        kind="team"
+        invitationId="inv-1"
+        expectedUserId="user-1"
+        joinsRegisteredTeam={joinsRegisteredTeam}
+      />,
+    );
+
+    expect(body).toBe(expected);
+  });
+
+  it("says nothing about an organizer on an invitation to an institution", async () => {
+    const body = await bodyOfTheAcceptPopUp(
+      <InboxInviteActions kind="institution" invitationId="inv-1" expectedUserId="user-1" />,
+    );
+
+    expect(body).toBe("Anda akan bergabung sesuai undangan ini.");
   });
 });
 

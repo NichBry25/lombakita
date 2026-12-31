@@ -114,6 +114,19 @@ type InboxInviteActionsProps = {
   expectedUserId: string;
 } & ({ kind: "team"; joinsRegisteredTeam: boolean } | { kind: "institution" | "captain_offer" });
 
+// Accepting a team invitation says what the organizer receives: now for a registered team, and at
+// the captain's registration for the others.
+const confirmBodyOf = (
+  words: AnswerWords,
+  props: InboxInviteActionsProps,
+  action: InviteAction,
+): string => {
+  if (props.kind !== "team" || action !== "accept") {
+    return confirmCopyOf(words)[props.kind][action].body;
+  }
+  return props.joinsRegisteredTeam ? words.registeredTeamAcceptBody : words.formingTeamAcceptBody;
+};
+
 export function InboxInviteActions(props: InboxInviteActionsProps) {
   const { kind, invitationId, expectedUserId } = props;
   const router = useRouter();
@@ -147,12 +160,9 @@ export function InboxInviteActions(props: InboxInviteActionsProps) {
   };
 
   const confirm = (action: InviteAction) => {
-    const copy = confirmCopyOf(words)[kind][action];
-    const saysRegisteredTeam =
-      action === "accept" && props.kind === "team" && props.joinsRegisteredTeam;
     openModal({
-      title: copy.title,
-      body: saysRegisteredTeam ? words.registeredTeamAcceptBody : copy.body,
+      title: confirmCopyOf(words)[kind][action].title,
+      body: confirmBodyOf(words, props, action),
       alert: action === "decline",
       actions: [
         { label: words.cancelButton },

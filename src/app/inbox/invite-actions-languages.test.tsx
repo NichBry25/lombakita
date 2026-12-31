@@ -285,6 +285,18 @@ const INVITATION_ANSWERS: Array<[InviteAction, string, string, string]> = [
   ],
 ];
 
+// A team that is not registered yet says what the organizer receives before the accept.
+const FORMING_TEAM_ANSWERS = INVITATION_ANSWERS.map(
+  ([action, question, body, done]): [InviteAction, string, string, string] => [
+    action,
+    question,
+    action === "accept"
+      ? "You will join as described in this invitation. When the captain registers the team, the organizer receives your name, username and email, and the files you send."
+      : body,
+    done,
+  ],
+);
+
 const CAPTAIN_ANSWERS: Array<[InviteAction, string, string, string]> = [
   [
     "accept",
@@ -302,7 +314,7 @@ const CAPTAIN_ANSWERS: Array<[InviteAction, string, string, string]> = [
 
 const ANSWERS = [
   ...INVITATION_ANSWERS.map((answer) => ["institution" as const, ...answer] as const),
-  ...INVITATION_ANSWERS.map((answer) => ["team" as const, ...answer] as const),
+  ...FORMING_TEAM_ANSWERS.map((answer) => ["team" as const, ...answer] as const),
   ...CAPTAIN_ANSWERS.map((answer) => ["captain_offer" as const, ...answer] as const),
 ];
 
@@ -359,8 +371,9 @@ const TEAM_POP_UP_BODIES: Array<
     "Terima undangan?",
     {
       registered:
-        "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim.",
-      notRegistered: "Anda akan bergabung sesuai undangan ini.",
+        "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim. Penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+      notRegistered:
+        "Anda akan bergabung sesuai undangan ini. Saat kapten mendaftarkan tim, penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
     },
   ],
   [
@@ -369,8 +382,9 @@ const TEAM_POP_UP_BODIES: Array<
     "Accept the invitation?",
     {
       registered:
-        "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away.",
-      notRegistered: "You will join as described in this invitation.",
+        "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away. The organizer receives your name, username and email, and the files you send.",
+      notRegistered:
+        "You will join as described in this invitation. When the captain registers the team, the organizer receives your name, username and email, and the files you send.",
     },
   ],
   [
@@ -480,12 +494,12 @@ describe("the message after a team invitation is answered", () => {
   it.each<[AppLanguage, string, string]>([
     [
       "id",
-      "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim.",
+      "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim. Penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
       "Undangan diterima, tetapi tim ini belum terdaftar di lomba.",
     ],
     [
       "en",
-      "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away.",
+      "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away. The organizer receives your name, username and email, and the files you send.",
       "Invitation accepted, but this team is not registered for the competition yet.",
     ],
   ])(
