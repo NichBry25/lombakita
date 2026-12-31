@@ -760,9 +760,9 @@ describe.skipIf(skipWithoutDatabase)("who a team's expiry notice reaches", () =>
 const NEXT_STEPS = {
   newProof: {
     id: (time: string) =>
-      `Kirim bukti transfer baru sebelum ${time} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis. Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.`,
+      `Kirim bukti transfer baru sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis. Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.`,
     en: (time: string) =>
-      `Send a new proof of transfer before ${time} WIB. The fee stays the same. If this time passes, the registration is canceled automatically. If the correct amount has already been transferred to the organizer, do not transfer it again. Just upload a new proof.`,
+      `Send a new proof of transfer before ${time} WIB. If this time passes, the registration is canceled automatically. If the correct amount has already been transferred to the organizer, do not transfer it again. Just upload a new proof.`,
   },
   barred: {
     id: (time: string) =>
@@ -979,8 +979,8 @@ describe.skipIf(skipWithoutDatabase)("what a verdict's notice says about the nex
 
   const FROZEN_STEPS = {
     later: {
-      id: "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Jangan transfer dulu. Biayanya tetap sama. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
-      en: "Lombakita staff are checking this competition, so no new proof can be sent yet. Do not transfer money for now. The fee stays the same. When the check is finished, see the deadline on your registration page.",
+      id: "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Disarankan untuk tidak transfer terlebih dahulu. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
+      en: "Lombakita staff are checking this competition, so no new proof can be sent yet. We recommend that you do not transfer yet. When the check is finished, see the deadline on your registration page.",
     },
     contact: {
       id: "Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak.",
@@ -1364,9 +1364,9 @@ describe.skipIf(skipWithoutDatabase)("what the notice of a lift says about a dea
 
   const SEND_AGAIN_AT_LIFT = {
     id: (title: string, time: string) =>
-      `${SAVED_AT_LIFT.id(title)} Kirim bukti transfer baru sebelum ${time} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis. Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.`,
+      `${SAVED_AT_LIFT.id(title)} Kirim bukti transfer baru sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis. Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.`,
     en: (title: string, time: string) =>
-      `${SAVED_AT_LIFT.en(title)} Send a new proof of transfer before ${time} WIB. The fee stays the same. If this time passes, the registration is canceled automatically. If the correct amount has already been transferred to the organizer, do not transfer it again. Just upload a new proof.`,
+      `${SAVED_AT_LIFT.en(title)} Send a new proof of transfer before ${time} WIB. If this time passes, the registration is canceled automatically. If the correct amount has already been transferred to the organizer, do not transfer it again. Just upload a new proof.`,
   };
   const BARRED_AT_LIFT = {
     id: (title: string, time: string) =>

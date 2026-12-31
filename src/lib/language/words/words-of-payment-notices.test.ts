@@ -60,7 +60,7 @@ describe("the Indonesian side", () => {
     [
       "the sentence of a new proof by a named deadline",
       byNewDeadline.sendNewProofBefore("WAKTU"),
-      "Kirim bukti transfer baru sebelum WAKTU. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+      "Kirim bukti transfer baru sebelum WAKTU. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
     ],
     [
       "the sentence of no new proof with a named deadline",
@@ -70,7 +70,7 @@ describe("the Indonesian side", () => {
     [
       "the sentence of a new proof after a check",
       byNewDeadline.sendNewProofAfterCheck,
-      "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Jangan transfer dulu. Biayanya tetap sama. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
+      "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Disarankan untuk tidak transfer terlebih dahulu. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
     ],
     [
       "the sentence of no new proof during a check",

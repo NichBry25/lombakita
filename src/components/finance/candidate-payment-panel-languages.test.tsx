@@ -414,7 +414,7 @@ describe("the card in English", () => {
     expect(screen.getByText("Proof of transfer rejected.")).toBeTruthy();
     expect(
       screen.getByText(
-        "Reason: Buram. Send a new proof of transfer before the deadline above. The fee stays the same. If this time passes, the registration is canceled automatically.",
+        "Reason: Buram. Send a new proof of transfer before the deadline above. If this time passes, the registration is canceled automatically.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("Upload new proof of transfer", { exact: false })).toBeTruthy();
@@ -663,8 +663,8 @@ const PASSED_DUE = new Date(Date.now() - HOUR).toISOString();
 
 const RUNNING_STEPS = {
   allowed: {
-    id: "Kirim bukti transfer baru sebelum batas waktu di atas. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
-    en: "Send a new proof of transfer before the deadline above. The fee stays the same. If this time passes, the registration is canceled automatically.",
+    id: "Kirim bukti transfer baru sebelum batas waktu di atas. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+    en: "Send a new proof of transfer before the deadline above. If this time passes, the registration is canceled automatically.",
   },
   barred: {
     id: "Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum batas waktu di atas. Jika terlewat, pendaftaran dibatalkan secara otomatis.",

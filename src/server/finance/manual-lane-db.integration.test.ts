@@ -2977,7 +2977,8 @@ describe.skipIf(skipWithoutDatabase)(
     const FIRST_REJECTION_CANNOT_BAR = {
       code: "manual_proof_first_rejection_cannot_bar",
       status: 409,
-      message: "Penolakan pertama tidak dapat melarang bukti baru.",
+      message:
+        "Penolakan pertama harus mengizinkan bukti baru. Muat ulang halaman, lalu coba lagi.",
     };
 
     it("a first rejection that forbids a new proof is refused, and the proof stays pending and the deadline does not move", async () => {

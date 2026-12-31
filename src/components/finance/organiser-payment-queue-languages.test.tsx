@@ -464,4 +464,22 @@ describe("what the reject pop-up says the payer gets", () => {
       });
     },
   );
+
+  it.each([
+    ["id", "Penolakan pertama harus mengizinkan bukti baru. Muat ulang halaman, lalu coba lagi."],
+    ["en", "The first rejection must allow a new proof. Reload the page, then try again."],
+  ] as const)(
+    "shows in %s in the pop-up the refusal of a first rejection that forbids a new proof",
+    async (language, sentence) => {
+      const popUp = openRejectPopUp(language, true);
+      const refusal = { error: { code: "manual_proof_first_rejection_cannot_bar" } };
+      popUp.fetchSpy.mockResolvedValueOnce(new Response(JSON.stringify(refusal), { status: 409 }));
+
+      const tick = within(popUp.dialog).getByRole("checkbox", { name: POPUP_WORDS[language].tick });
+      fireEvent.click(tick);
+      await sendRejection(language, popUp);
+
+      expect(await within(popUp.dialog).findByText(sentence)).toBeTruthy();
+    },
+  );
 });

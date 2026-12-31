@@ -108,11 +108,11 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
     },
     byNewDeadline: {
       sendNewProofBefore: (deadlineName) =>
-        `Kirim bukti transfer baru sebelum ${deadlineName}. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+        `Kirim bukti transfer baru sebelum ${deadlineName}. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
       contactStaffBefore: (deadlineName) =>
         `Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum ${deadlineName}. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
       sendNewProofAfterCheck:
-        "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Jangan transfer dulu. Biayanya tetap sama. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
+        "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Disarankan untuk tidak transfer terlebih dahulu. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
       contactStaffDuringCheck:
         "Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak.",
       newProofTimePassed:
@@ -187,11 +187,11 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
     },
     byNewDeadline: {
       sendNewProofBefore: (deadlineName) =>
-        `Send a new proof of transfer before ${deadlineName}. The fee stays the same. If this time passes, the registration is canceled automatically.`,
+        `Send a new proof of transfer before ${deadlineName}. If this time passes, the registration is canceled automatically.`,
       contactStaffBefore: (deadlineName) =>
         `You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page before ${deadlineName}. If this time passes, the registration is canceled automatically.`,
       sendNewProofAfterCheck:
-        "Lombakita staff are checking this competition, so no new proof can be sent yet. Do not transfer money for now. The fee stays the same. When the check is finished, see the deadline on your registration page.",
+        "Lombakita staff are checking this competition, so no new proof can be sent yet. We recommend that you do not transfer yet. When the check is finished, see the deadline on your registration page.",
       contactStaffDuringCheck:
         "You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page.",
       newProofTimePassed:

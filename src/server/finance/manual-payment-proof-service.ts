@@ -1182,7 +1182,7 @@ const assertProofWasRejectedBefore = async (
   if (!earlierRejection) {
     throw new ManualProofError(
       "manual_proof_first_rejection_cannot_bar",
-      "Penolakan pertama tidak dapat melarang bukti baru.",
+      "Penolakan pertama harus mengizinkan bukti baru. Muat ulang halaman, lalu coba lagi.",
       409,
     );
   }

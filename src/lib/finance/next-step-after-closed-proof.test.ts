@@ -26,8 +26,8 @@ const CASES = [
   {
     name: "a time ahead and a new proof allowed",
     facts: { mayResubmit: true, deadline: AHEAD, competitionFrozen: false },
-    id: `Kirim bukti transfer baru sebelum ${time.id} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
-    en: `Send a new proof of transfer before ${time.en} WIB. The fee stays the same. If this time passes, the registration is canceled automatically.`,
+    id: `Kirim bukti transfer baru sebelum ${time.id} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+    en: `Send a new proof of transfer before ${time.en} WIB. If this time passes, the registration is canceled automatically.`,
     noticeWarns: true,
   },
   {
@@ -40,8 +40,8 @@ const CASES = [
   {
     name: "a frozen competition and a new proof allowed",
     facts: { mayResubmit: true, deadline: AHEAD, competitionFrozen: true },
-    id: "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Jangan transfer dulu. Biayanya tetap sama. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
-    en: "Lombakita staff are checking this competition, so no new proof can be sent yet. Do not transfer money for now. The fee stays the same. When the check is finished, see the deadline on your registration page.",
+    id: "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Disarankan untuk tidak transfer terlebih dahulu. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
+    en: "Lombakita staff are checking this competition, so no new proof can be sent yet. We recommend that you do not transfer yet. When the check is finished, see the deadline on your registration page.",
     noticeWarns: false,
   },
   {

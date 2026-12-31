@@ -250,7 +250,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
 
   const time = formatWib(EARLIER, "longDateTime");
   const DEADLINE_SENTENCE = `Anda bisa melanjutkan pembayaran sampai ${time} WIB.`;
-  const RESEND_SENTENCE = `Kirim bukti transfer baru sebelum ${time} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis. Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.`;
+  const RESEND_SENTENCE = `Kirim bukti transfer baru sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis. Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.`;
   const BARRED_SENTENCE = `Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`;
 
   it.each([
