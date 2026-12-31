@@ -636,14 +636,12 @@ describe.skipIf(skipWithoutDatabase)("the gate of the tools on a candidate's own
       const team = await seedInvitingTeam(tx);
       await invite(tx, team, invitee);
       const registered = await registeredInvitingTeam(tx);
-      await tx
-        .insert(schema.teamMemberships)
-        .values({
-          teamId: registered.teamId,
-          userId: invitee.id,
-          role: "member",
-          status: "active",
-        });
+      await tx.insert(schema.teamMemberships).values({
+        teamId: registered.teamId,
+        userId: invitee.id,
+        role: "member",
+        status: "active",
+      });
       await tx
         .insert(schema.notifications)
         .values({ userId: invitee.id, type: "test", title: "Judul", body: "Isi" });

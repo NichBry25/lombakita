@@ -388,16 +388,23 @@ export const listOpenTeamRequests = async (
   ]);
 
   const invitations = invitationRows.map(
-    ({ matchingRowCount: _count, ...row }): OpenTeamRequest => ({
+    (row): OpenTeamRequest => ({
       kind: "team_invitation",
-      ...row,
+      teamName: row.teamName,
+      competitionTitle: row.competitionTitle,
+      isTeamRegistered: row.isTeamRegistered,
+      lastDate: row.lastDate,
+      createdAt: row.createdAt,
     }),
   );
   const offers = offerRows.map(
-    ({ matchingRowCount: _count, ...row }): OpenTeamRequest => ({
+    (row): OpenTeamRequest => ({
       kind: "captain_offer",
+      teamName: row.teamName,
+      competitionTitle: row.competitionTitle,
       isTeamRegistered: null,
-      ...row,
+      lastDate: row.lastDate,
+      createdAt: row.createdAt,
     }),
   );
   const newestFirst = [...invitations, ...offers].sort(
