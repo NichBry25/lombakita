@@ -66,6 +66,11 @@ export const isNeverOrganizationEmailDomain = (domain: string): boolean =>
 export const registrableDomainOf = (domain: string): string | null =>
   getDomain(domain, { allowPrivateDomains: true });
 
+// True for a name under a suffix that a private body gives out, as a subdomain of herokuapp.com:
+// counting private suffixes then changes the registrable domain.
+export const isUnderPrivateSuffix = (domain: string): boolean =>
+  registrableDomainOf(domain) !== getDomain(domain);
+
 // The domain whose code tries count together for one organization, read from a domain that
 // extractEmailDomain returned. A domain that is itself a public suffix is returned unchanged.
 export const organizationDomainOf = (domain: string): string =>

@@ -15,21 +15,26 @@ import {
 } from "@/server/reposts/repost-reading-error";
 
 export const READING_REQUEST_TIMEOUT_MS = 60_000;
+// No page waits for the worker, whose longest answers come close to a form's time.
+export const WORKER_READING_REQUEST_TIMEOUT_MS = 120_000;
 
 export const isRepostReadingConfigured = (): boolean => serverEnv.anthropicApiKey !== undefined;
 
 // A request that outlives its timeout fails and is not retried: a retry would send the caption and
 // the images a second time and bill them again.
-export const buildAnthropicClient = (apiKey: string): Anthropic =>
-  new Anthropic({ apiKey, timeout: READING_REQUEST_TIMEOUT_MS, maxRetries: 0 });
+export const buildAnthropicClient = (
+  apiKey: string,
+  timeoutMs: number = READING_REQUEST_TIMEOUT_MS,
+): Anthropic => new Anthropic({ apiKey, timeout: timeoutMs, maxRetries: 0 });
 
 /** The only call that sends a post to the outside service. */
 export const sendReadingRequest = (
   params: Anthropic.MessageCreateParamsNonStreaming,
+  timeoutMs: number = READING_REQUEST_TIMEOUT_MS,
 ): Promise<Anthropic.Message> => {
   const apiKey = serverEnv.anthropicApiKey;
   if (apiKey === undefined) throw readingUnavailableError();
-  return buildAnthropicClient(apiKey).messages.create(params);
+  return buildAnthropicClient(apiKey, timeoutMs).messages.create(params);
 };
 
 /** The refusal a failed request answers with. The SDK's own message is not passed on, only its status and error type. */

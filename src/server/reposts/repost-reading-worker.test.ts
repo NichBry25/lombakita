@@ -9,6 +9,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   create: vi.fn(),
+  clientOptions: [] as unknown[],
   assertReadingWithinBounds: vi.fn(),
 }));
 
@@ -22,6 +23,7 @@ vi.mock("@anthropic-ai/sdk", async (importOriginal) => {
   class FakeAnthropic extends actual.default {
     constructor(options: ConstructorParameters<typeof actual.default>[0]) {
       super(options);
+      state.clientOptions.push(options);
       Object.assign(this, { messages: { create: state.create } });
     }
   }
@@ -133,12 +135,22 @@ const refusalOf = async (reading: Promise<unknown>): Promise<unknown> => {
 beforeEach(() => {
   vi.clearAllMocks();
   state.create.mockReset();
+  state.clientOptions.length = 0;
   for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
   setKey(FAKE_KEY);
 });
 
 describe("readPromoPostInMemory", () => {
-  it("reads a caption alone with thinking disabled and returns the checked proposal", async () => {
+  it("builds the client of a reading with 120 seconds and no retry", async () => {
+    state.create.mockResolvedValue(modelReply());
+
+    await readPromoPostInMemory(postInput(), YEAR_REFERENCE);
+
+    expect(state.clientOptions).toEqual([expect.objectContaining({ timeout: 120_000 })]);
+    expect(state.clientOptions[0]).toMatchObject({ maxRetries: 0 });
+  });
+
+  it("reads a caption alone with no thinking setting and returns the checked proposal", async () => {
     state.create.mockResolvedValue(modelReply());
 
     const result = await readPromoPostInMemory(postInput(), YEAR_REFERENCE);
@@ -147,7 +159,7 @@ describe("readPromoPostInMemory", () => {
     expect(result.sentSources).toEqual(["caption"]);
     expect(result.posterSent).toBe(false);
     expect(state.create).toHaveBeenCalledTimes(1);
-    expect(state.create.mock.calls[0]?.[0].thinking).toEqual({ type: "disabled" });
+    expect(state.create.mock.calls[0]?.[0]).not.toHaveProperty("thinking");
     expect(sentBlocksOf(0)[0]?.type).toBe("text");
   });
 

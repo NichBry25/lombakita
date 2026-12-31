@@ -8,7 +8,7 @@ import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { instagramSeenPosts, type instagramSeenPostOutcomeEnum } from "@/server/db/schema";
 
 export const MAX_READING_ATTEMPTS = 3;
-export const STALE_CLAIM_MS = 2 * 60 * 60 * 1000;
+export const STALE_CLAIM_MS = 4 * 60 * 60 * 1000;
 
 type SeenPostOutcome = (typeof instagramSeenPostOutcomeEnum.enumValues)[number];
 
