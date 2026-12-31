@@ -338,6 +338,73 @@ describe("the consent", () => {
     },
   );
 
+  const ALL_SCOPES = "repost_details competitions_view competitions_draft";
+
+  const DRAFT_WORDS = {
+    id: {
+      permission:
+        "membuat draf lomba di institusi yang Anda kelola, serta mengisi dan mengubah lomba yang masih berupa draf",
+      note:
+        "Izin membuat dan mengubah draf tidak dicentang dari awal. Centang sendiri jika Anda ingin Claude menulis draf. " +
+        "Izin membuat dan mengubah draf hanya dapat diberikan bersama izin melihat lomba yang Anda kelola.",
+      cannotPublish:
+        "menerbitkan, membatalkan, atau menghapus lomba Anda, menentukan biaya pendaftaran, atau mengubah lomba yang sudah tayang",
+      cannotChange: "menerbitkan, mengubah, atau membatalkan lomba Anda",
+    },
+    en: {
+      permission:
+        "create competition drafts in the institutions you manage, and fill in and change competitions that are still drafts",
+      note:
+        "The permission to create and change drafts starts unticked. Tick it yourself if you want Claude to write drafts. " +
+        "The permission to create and change drafts can only be given together with the permission to see the competitions you manage.",
+      cannotPublish:
+        "publish, cancel or delete your competitions, set a registration fee, or change a competition that is already published",
+      cannotChange: "publish, change or cancel your competitions",
+    },
+  } as const;
+
+  const limitTexts = (): (string | null)[] =>
+    screen.getAllByRole("listitem").map((row) => row.textContent);
+
+  describe.each(["id", "en"] as const)("the draft permission, in %s", (language) => {
+    const words = DRAFT_WORDS[language];
+
+    it("is a third, empty box with its note and the longer limit", async () => {
+      managesAnInstitution.mockResolvedValue(true);
+
+      const { container } = await renderPage({ ...REQUEST, scope: ALL_SCOPES }, language);
+
+      const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+      expect(boxes.map((box) => box.checked)).toEqual([true, true, false]);
+      expect(boxes[2]!.closest("label")?.textContent).toBe(words.permission);
+      const note = container.querySelector(".consent-note")!;
+      expect(note.textContent).toBe(words.note);
+      expect(note.previousElementSibling?.contains(boxes[2]!)).toBe(true);
+      expect(boxes[2]!.getAttribute("aria-describedby")).toBe(note.id);
+      expect(limitTexts()).toContain(words.cannotPublish);
+      expect(limitTexts()).not.toContain(words.cannotChange);
+    });
+
+    it("is not named for an app that asks to see competitions alone", async () => {
+      managesAnInstitution.mockResolvedValue(true);
+
+      await renderPage({ ...REQUEST, scope: "competitions_view" }, language);
+
+      expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+      expect(limitTexts()).toContain(words.cannotChange);
+      expect(screen.queryByText(words.note)).toBeNull();
+    });
+
+    it("is not offered to an account without an institution", async () => {
+      await renderPage({ ...REQUEST, scope: ALL_SCOPES }, language);
+
+      expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+      expect(limitTexts()).not.toContain(words.cannotPublish);
+      expect(limitTexts()).not.toContain(words.cannotChange);
+      expect(screen.queryByText(words.note)).toBeNull();
+    });
+  });
+
   it.each([
     [
       "id" as const,

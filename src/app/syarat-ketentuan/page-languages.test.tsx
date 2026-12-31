@@ -172,8 +172,16 @@ describe("the terms in both languages", () => {
   });
 
   it("state the version and the effective date in English", () => {
-    expect(english).toContain("<span>Version 2.16</span>");
+    expect(english).toContain("<span>Version 2.17</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
+  });
+
+  it("say in English that what a connected app does counts as done from the account", () => {
+    expect(english).toContain(
+      "<p>If you connect an app such as Claude to your account, what that app does with your " +
+        "permission counts as done from your account. You can disconnect it at any time in the " +
+        "account menu, under Connected apps.</p></section>",
+    );
   });
 
   it("say in English that both texts are equally binding", () => {

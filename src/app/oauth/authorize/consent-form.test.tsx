@@ -26,6 +26,7 @@ const REDIRECT_TO = "https://claude.ai/api/mcp/auth_callback?code=abc";
 const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
 
 const BOTH: ConnectedAppScope[] = ["repost_details", "competitions_view"];
+const ALL_THREE: ConnectedAppScope[] = [...BOTH, "competitions_draft"];
 
 const renderForm = (
   language: AppLanguage = "id",
@@ -140,6 +141,82 @@ describe("the ticked permissions", () => {
       expect(box.getAttribute("aria-describedby")).toBe(screen.getByRole("alert").id || null);
     }
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  const [REPOSTS_BOX, VIEW_BOX, DRAFT_BOX] = [0, 1, 2];
+
+  const tickedBoxes = (): boolean[] =>
+    (screen.getAllByRole("checkbox") as HTMLInputElement[]).map((box) => box.checked);
+
+  const postedScopes = async (): Promise<unknown> => {
+    pressAllow();
+    await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+    return sentScopes();
+  };
+
+  const renderThree = () => {
+    fetchMock.mockResolvedValue(Response.json({ redirectTo: REDIRECT_TO }));
+    renderForm("id", ALL_THREE);
+  };
+
+  it("ticking the draft permission ticks the view permission", async () => {
+    renderThree();
+    untick(VIEW_BOX);
+
+    untick(DRAFT_BOX);
+
+    expect(tickedBoxes()).toEqual([true, true, true]);
+    expect(await postedScopes()).toEqual(ALL_THREE);
+  });
+
+  it("unticking the view permission unticks the draft permission", async () => {
+    renderThree();
+    untick(DRAFT_BOX);
+
+    untick(VIEW_BOX);
+
+    expect(tickedBoxes()).toEqual([true, false, false]);
+    expect(await postedScopes()).toEqual(["repost_details"]);
+  });
+
+  it("sends all three when all are ticked", async () => {
+    renderThree();
+
+    untick(DRAFT_BOX);
+
+    expect(await postedScopes()).toEqual(ALL_THREE);
+  });
+
+  it("starts with the draft permission empty and the reading ones ticked", async () => {
+    renderThree();
+
+    expect(tickedBoxes()).toEqual([true, true, false]);
+    expect(await postedScopes()).toEqual(BOTH);
+  });
+
+  it("sends no draft permission when nobody ticked it", async () => {
+    renderThree();
+
+    untick(REPOSTS_BOX);
+
+    expect(await postedScopes()).toEqual(["competitions_view"]);
+  });
+
+  it("describes the draft box with the note, and with the error while it shows", () => {
+    renderThree();
+    const describedBy = (index: number) =>
+      screen.getAllByRole("checkbox")[index]!.getAttribute("aria-describedby");
+    const note = screen.getByText(/tidak dicentang dari awal/);
+    expect(describedBy(DRAFT_BOX)).toBe(note.id);
+    expect(describedBy(VIEW_BOX)).toBeNull();
+
+    untick(REPOSTS_BOX);
+    untick(VIEW_BOX);
+    pressAllow();
+
+    const errorId = screen.getByRole("alert").id;
+    expect(describedBy(DRAFT_BOX)).toBe(`${note.id} ${errorId}`);
+    expect(describedBy(VIEW_BOX)).toBe(errorId);
   });
 
   it("takes the message away with the next tick", () => {

@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/connected-apps/connected-app-bearer");
 
 import { absoluteSiteUrl } from "@/config/site-url";
+import { addNeededScopes } from "@/lib/connected-apps/connected-app-scope-needs";
 import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
 import {
   findConnectedAppGrant,
@@ -42,7 +43,8 @@ export const refuseMissingScope = (
   held: readonly ConnectedAppScope[],
   missing: ConnectedAppScope,
 ): Response => {
-  const scope = [...held, missing].join(" ");
+  const askedScopes = addNeededScopes([...held, missing]);
+  const scope = [...new Set(askedScopes)].join(" ");
   return refuseWithChallenge(403, `error="insufficient_scope", scope="${scope}"`);
 };
 

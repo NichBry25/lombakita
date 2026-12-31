@@ -27,11 +27,22 @@ import { MCP_TOOL_LISTING } from "@/server/mcp/mcp-tools";
 import { runToolCall } from "@/server/mcp/run-tool-call";
 import {
   cabangRequiredError,
+  changedSinceReadError,
+  competitionFrozenError,
+  connectionEndedError,
+  draftLimitError,
   hostHoldsEntryError,
+  institutionRequiredError,
   institutionSuspendedError,
+  institutionSuspendedForDraftError,
   managedCompetitionNotFoundError,
   noInstitutionError,
+  notADraftError,
+  organizerStepMissingError,
+  staffCheckPendingError,
   unknownCabangError,
+  valueRefusedError,
+  waveEndRefusedError,
 } from "@/server/mcp/tool-error";
 
 const search = (input: Record<string, unknown>) =>
@@ -100,5 +111,128 @@ describe("the errors of the tools of an organizer", () => {
     ],
   ])("%s says what happened and what to do", (code, error, message, nextStep) => {
     expect(error).toEqual({ code, message, nextStep, retryable: false });
+  });
+});
+
+const PAGE = "https://lomba.example/halaman";
+const VALUE_MESSAGE = "The draft cannot take these values, so nothing was saved.";
+
+describe("the refusals of the tools that write a draft", () => {
+  it.each([
+    [
+      "institution_required",
+      institutionRequiredError([{ slug: "ruang", displayName: "Ruang Lomba" }]),
+      {
+        message: "The institution for this draft is not clear.",
+        nextStep: "Send institutionSlug as the slug of one entry of institutions.",
+        institutions: [{ slug: "ruang", name: { listingText: "Ruang Lomba" } }],
+      },
+    ],
+    [
+      "organizer_step_missing",
+      organizerStepMissingError(),
+      {
+        message: "This account cannot make competitions yet.",
+        nextStep:
+          "The person completes the organizer step at " +
+          `${absoluteSiteUrl("/auth/verify-role?as=recruiter")}.`,
+      },
+    ],
+    [
+      "institution_suspended",
+      institutionSuspendedForDraftError(),
+      {
+        message: "Lombakita has suspended this institution.",
+        nextStep:
+          "Its drafts cannot be made or changed while it is suspended. The organizer pages are " +
+          `at ${absoluteSiteUrl("/recruiter-dashboard")}.`,
+      },
+    ],
+    [
+      "draft_limit_reached",
+      draftLimitError(),
+      {
+        message:
+          "Connected apps have asked for 50 drafts for this account in the last 24 hours, which " +
+          "is the limit.",
+        nextStep:
+          "The person can make more drafts on the site at " +
+          `${absoluteSiteUrl("/recruiter-dashboard")}.`,
+      },
+    ],
+    [
+      "not_a_draft",
+      notADraftError(PAGE),
+      {
+        message: "This competition is not a draft, so this tool cannot change it.",
+        nextStep: `The person can change it at ${PAGE}.`,
+      },
+    ],
+    [
+      "competition_frozen",
+      competitionFrozenError(PAGE),
+      {
+        message: "Lombakita staff have frozen this competition, so it cannot be changed.",
+        nextStep: `The page the person can open is ${PAGE}.`,
+      },
+    ],
+    [
+      "staff_check_pending",
+      staffCheckPendingError(PAGE),
+      {
+        message: "Lombakita staff are checking this draft, so it cannot be changed now.",
+        nextStep: `The person can withdraw the check at ${PAGE}. After that the draft can be changed.`,
+      },
+    ],
+    [
+      "changed_since_read",
+      changedSinceReadError(),
+      {
+        message: "This part of the draft was changed after it was read.",
+        nextStep: "Call read_my_competition and use the editedAt of its answer.",
+      },
+    ],
+    [
+      "value_refused",
+      valueRefusedError(["title"], "title_too_long"),
+      {
+        message: VALUE_MESSAGE,
+        nextStep: "Correct the values named in fields. read_my_competition gives the stored ones.",
+        fields: ["title"],
+        reason: "title_too_long",
+      },
+    ],
+    [
+      "value_refused",
+      valueRefusedError(["city"]),
+      {
+        message: VALUE_MESSAGE,
+        nextStep: "Correct the values named in fields. read_my_competition gives the stored ones.",
+        fields: ["city"],
+        reason: "not_valid",
+      },
+    ],
+    [
+      "value_refused",
+      waveEndRefusedError(["registrationEndAt"], "wave_end_after_close", PAGE),
+      {
+        message: VALUE_MESSAGE,
+        nextStep:
+          "A price of this cabang ends on or after the new close date. " +
+          `The person changes the price at ${PAGE}.`,
+        fields: ["registrationEndAt"],
+        reason: "wave_end_after_close",
+      },
+    ],
+    [
+      "connection_ended",
+      connectionEndedError(),
+      {
+        message: "This connection to Lombakita has ended, so nothing was saved.",
+        nextStep: "The person can connect Lombakita again in Claude.",
+      },
+    ],
+  ])("%s says what happened and what to do", (code, error, said) => {
+    expect(error).toEqual({ code, ...said, retryable: false });
   });
 });

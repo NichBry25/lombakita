@@ -22,7 +22,10 @@ vi.mock("@/server/db/client", async (importOriginal) => {
   return { ...actual, getDb: () => routeState.transaction ?? actual.getDb() };
 });
 
-import { managesAnInstitution } from "@/server/institution-workspace/managed-institution-check";
+import {
+  listManagedInstitutions,
+  managesAnInstitution,
+} from "@/server/institution-workspace/managed-institution-check";
 import {
   bindRouteState,
   closeFixtureDatabase,
@@ -36,23 +39,33 @@ afterAll(closeFixtureDatabase);
 type MembershipInsert = typeof schema.institutionMemberships.$inferInsert;
 type Membership = Pick<MembershipInsert, "membershipRole" | "status">;
 
+type InstitutionValues = { displayName?: string; suspendedAt?: Date };
+
 const seedMembership = async (
   tx: Database,
   userId: string,
   membership: Membership,
-): Promise<void> => {
+  { displayName, suspendedAt }: InstitutionValues = {},
+) => {
   const suffix = randomUUID().slice(0, 8);
   const [institution] = await tx
     .insert(schema.institutions)
     .values({
       slug: `managed-${suffix}`,
-      displayName: `Institusi ${suffix}`,
+      displayName: displayName ?? `Institusi ${suffix}`,
+      suspendedAt,
       institutionType: "company",
     })
-    .returning({ id: schema.institutions.id });
+    .returning({
+      id: schema.institutions.id,
+      slug: schema.institutions.slug,
+      displayName: schema.institutions.displayName,
+      suspendedAt: schema.institutions.suspendedAt,
+    });
   await tx
     .insert(schema.institutionMemberships)
     .values({ institutionId: institution!.id, userId, ...membership });
+  return institution!;
 };
 
 describe.skipIf(skipWithoutDatabase)("whether an account manages an institution", () => {
@@ -82,6 +95,44 @@ describe.skipIf(skipWithoutDatabase)("whether an account manages an institution"
       await seedMembership(tx, ownerId, { membershipRole: "institution_owner", status: "active" });
 
       expect(await managesAnInstitution(userId)).toBe(false);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the institutions an account manages", () => {
+  const OWNER = { membershipRole: "institution_owner", status: "active" } as const;
+  const STAFF = { membershipRole: "institution_staff", status: "active" } as const;
+
+  it("lists those of an owner and of a staff member by name, and no others", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "lists", "candidate");
+      const otherId = await seedUser(tx, "other", "candidate");
+      const staffed = await seedMembership(tx, userId, STAFF, { displayName: "Zeta" });
+      const owned = await seedMembership(tx, userId, OWNER, { displayName: "Alfa" });
+      await seedMembership(tx, userId, {
+        membershipRole: "institution_member",
+        status: "active",
+      });
+      await seedMembership(tx, userId, {
+        membershipRole: "institution_owner",
+        status: "revoked",
+      });
+      await seedMembership(tx, otherId, OWNER);
+
+      expect(await listManagedInstitutions(userId, tx)).toEqual([owned, staffed]);
+    });
+  });
+
+  it("lists a suspended institution with the time of its suspension", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "suspended", "candidate");
+      const suspendedAt = new Date("2026-12-01T03:00:00.000Z");
+      const institution = await seedMembership(tx, userId, OWNER, { suspendedAt });
+
+      const listed = await listManagedInstitutions(userId, tx);
+
+      expect(listed).toEqual([institution]);
+      expect(listed[0]!.suspendedAt).toEqual(suspendedAt);
     });
   });
 });

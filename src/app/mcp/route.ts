@@ -6,9 +6,9 @@ import {
 import { mcpHandler, refuseForeignOrigin, screenRequestBody } from "@/server/mcp/mcp-http";
 import { passPersonalToolGate } from "@/server/mcp/personal-tool-gate";
 
-// The public MCP address. Its tools only read. No session and no cookie is read. A token in the
-// Authorization header must be a live one of a connected app, and a tool that needs a person takes
-// the person from that token.
+// The public MCP address. A tool reads or writes a draft, and none publishes, unpublishes, cancels
+// or deletes. No session and no cookie is read. A token in the Authorization header must be a live
+// one of a connected app, and a tool that needs a person takes the person from that token.
 
 export const maxDuration = 30;
 

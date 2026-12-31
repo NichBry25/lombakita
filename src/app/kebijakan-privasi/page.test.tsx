@@ -78,7 +78,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.16</span>");
+    expect(html).toContain("<span>Versi 2.17</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 31 Desember 2026</span>");
   });
@@ -103,6 +103,16 @@ describe("PrivacyPage", () => {
         "memilih bahasa saat sudah masuk, peramban Anda juga menyimpan pilihan itu bersama " +
         "pengenal akun Anda sampai pilihan tersebut tercatat di akun atau Anda keluar dari " +
         "akun.</p>",
+    );
+  });
+
+  it("says after the recipients what a connected app may write", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "</ul><p>Jika Anda memberi izin untuk itu, Claude juga dapat membuat dan mengubah draf " +
+        "lomba di institusi yang Anda kelola. Claude tidak dapat menerbitkan lomba. Isi yang " +
+        "ditulis Claude disimpan di draf itu.</p>",
     );
   });
 
