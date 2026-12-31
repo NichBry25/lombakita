@@ -1,13 +1,30 @@
 // What the repost form holds while it is edited, and how it becomes a request body. Every input is a
 // string, as the browser gives it; an empty string means the field is empty.
 
+import { isTypedWebsiteSent, type TypedWebsite } from "@/components/reposts/repost-typed-website";
 import { cabangNameAddsNothing } from "@/lib/reposts/repost-cabang-name";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
+import { withoutUnseenNameCharacters } from "@/lib/reposts/repost-prize-text";
 
 export type RepostContactValues = { name: string; phone: string; roleLabel: string };
 
-// The last price of a cabang holds until its registration closes. Only the last row may say so.
-export type RepostFeeWaveValues = { amount: string; endsOn: string; untilClose: boolean };
+// The last price without a name holds until the registration of its cabang closes. Only a repost
+// price has a name.
+export type RepostFeeWaveValues = {
+  amount: string;
+  endsOn: string;
+  untilClose: boolean;
+  name?: string;
+};
+
+// One dated stage of the whole repost, besides the dates of its cabang.
+export type RepostStageValues = {
+  // Names the row for React while rows are added and removed. Never sent.
+  key: string;
+  title: string;
+  startDate: string;
+  endDate: string;
+};
 
 export type RepostCategoryValues = {
   // Names the card for React while cards are added, removed and moved. Never sent.
@@ -72,6 +89,7 @@ export type RepostFormValues = {
   title: string;
   organizerDisplayName: string;
   organizerWebsiteUrl: string;
+  organizerWebsiteTyped: boolean;
   originalPostUrl: string;
   sourcePlatform: string;
   sourcePlatformOther: string;
@@ -79,6 +97,7 @@ export type RepostFormValues = {
   sourceTakenOn: string;
   contacts: RepostContactValues[];
   categories: RepostCabangValues[];
+  stages: RepostStageValues[];
   guidebooks: RepostGuidebookValues[];
 };
 
@@ -95,6 +114,20 @@ export const newGuidebookKey = (): string => {
   nextGuidebookKey += 1;
   return `guidebook-${nextGuidebookKey}`;
 };
+
+let nextStageKey = 0;
+
+export const newStageKey = (): string => {
+  nextStageKey += 1;
+  return `stage-${nextStageKey}`;
+};
+
+export const isNamedPrice = ({ name = "" }: RepostFeeWaveValues): boolean =>
+  withoutUnseenNameCharacters(name) !== "";
+
+/** The position of the price that holds until the registration closes, or -1 when all have a name. */
+export const openEndedPricePositionOf = (waves: readonly RepostFeeWaveValues[]): number =>
+  waves.findLastIndex((wave) => !isNamedPrice(wave));
 
 export const emptyFeeWave = (): RepostFeeWaveValues => ({
   amount: "",
@@ -137,7 +170,10 @@ export const emptyRepostCabang = (title = ""): RepostCabangValues => ({
   prizes: [],
 });
 
-/** A new cabang that starts with how to register, the dates and the place of the first one. */
+/**
+ * A new cabang that starts with how to register, the dates and the place of the first one. The event
+ * dates are not copied, because the form types none.
+ */
 export const cabangStartingFrom = (first: RepostCabangValues | undefined): RepostCabangValues => {
   const empty = emptyRepostCabang();
   if (first === undefined) return empty;
@@ -150,8 +186,6 @@ export const cabangStartingFrom = (first: RepostCabangValues | undefined): Repos
     registrationEndTime: first.registrationEndTime,
     submissionDate: first.submissionDate,
     submissionTime: first.submissionTime,
-    eventStartDate: first.eventStartDate,
-    eventEndDate: first.eventEndDate,
     resultAnnouncementDate: first.resultAnnouncementDate,
     location: first.location,
     locationCity: first.locationCity,
@@ -162,6 +196,7 @@ export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
   title: "",
   organizerDisplayName: "",
   organizerWebsiteUrl: "",
+  organizerWebsiteTyped: false,
   originalPostUrl: "",
   sourcePlatform: "",
   sourcePlatformOther: "",
@@ -169,6 +204,7 @@ export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
   sourceTakenOn: "",
   contacts: [],
   categories: [],
+  stages: [],
   guidebooks: [],
 };
 
@@ -191,9 +227,6 @@ export const dateAndTimeOrNull = (date: string, time: string) => {
   return { date, time: textOrNull(time) };
 };
 
-export const placeHasCity = (location: string): boolean =>
-  location === "offline" || location === "hybrid";
-
 export const modeHasTeamSize = (mode: string): boolean => mode === "team" || mode === "both";
 
 // A cabang that also takes one participant alone has one as its smallest team size.
@@ -205,6 +238,17 @@ const feeWavesOf = (category: RepostCategoryValues) => {
   return category.feeWaves.map((wave, index) => ({
     amount: amountOrNull(wave.amount),
     endsOn: index === lastIndex ? null : textOrNull(wave.endsOn),
+  }));
+};
+
+// Every repost price says its name, null when it has none.
+const repostFeeWavesOf = (category: RepostCategoryValues) => {
+  if (category.feeState !== "stated") return [];
+  const openEndedPosition = openEndedPricePositionOf(category.feeWaves);
+  return category.feeWaves.map((wave, index) => ({
+    amount: amountOrNull(wave.amount),
+    endsOn: index === openEndedPosition ? null : textOrNull(wave.endsOn),
+    name: textOrNull(wave.name ?? ""),
   }));
 };
 
@@ -241,6 +285,7 @@ export const toRepostCabangRequest = (category: RepostCabangValues) => {
   } = toCategoryRequest(category);
   return {
     ...shared,
+    feeWaves: repostFeeWavesOf(category),
     minTeamSize: category.mode === "both" ? BOTH_MODE_SMALLEST_TEAM_SIZE : shared.minTeamSize,
     audienceNotStated: category.audienceNotStated,
     registrationUrl: textOrNull(category.registrationUrl),
@@ -250,7 +295,7 @@ export const toRepostCabangRequest = (category: RepostCabangValues) => {
     eventEndDate: textOrNull(category.eventEndDate),
     resultAnnouncementDate: textOrNull(category.resultAnnouncementDate),
     location: textOrNull(category.location),
-    locationCity: placeHasCity(category.location) ? textOrNull(category.locationCity) : null,
+    locationCity: textOrNull(category.locationCity),
     prizes: category.prizes.map(({ title, description }) => ({ title, description })),
   };
 };
@@ -262,6 +307,20 @@ const toRepostGuidebookRequest = ({ name, url, file }: RepostGuidebookValues) =>
   fileId: file?.id ?? null,
 });
 
+const isBlankStage = ({ title, startDate, endDate }: RepostStageValues): boolean =>
+  title.trim() === "" && startDate === "" && endDate === "";
+
+/** The form positions of the stage rows a save sends, in the order it sends them. */
+export const sentStagePositionsOf = (stages: readonly RepostStageValues[]): number[] =>
+  stages.flatMap((stage, position) => (isBlankStage(stage) ? [] : [position]));
+
+// A row with something in it is sent as it stands, so the server refuses it at its place.
+const toRepostStageRequest = ({ title, startDate, endDate }: RepostStageValues) => ({
+  title,
+  startDate: textOrNull(startDate),
+  endDate: textOrNull(endDate),
+});
+
 // An only cabang whose name adds nothing to the Judul is saved under the Judul.
 const cabangToSaveOf = ({ title, categories }: RepostFormValues): RepostCabangValues[] => {
   const [only] = categories;
@@ -270,11 +329,25 @@ const cabangToSaveOf = ({ title, categories }: RepostFormValues): RepostCabangVa
   return [{ ...only, title }];
 };
 
-/** The request body of a save: every field, so the saved repost mirrors the form. */
-export const toRepostRequestBody = (values: RepostFormValues) => ({
+export const typedWebsiteOfForm = (values: RepostFormValues): TypedWebsite => ({
+  url: values.organizerWebsiteUrl,
+  typed: values.organizerWebsiteTyped,
+});
+
+/**
+ * The request body of a save: every field, so the saved repost mirrors the form. Whether the website
+ * was typed is said only when it differs from `websiteStart`.
+ */
+export const toRepostRequestBody = (
+  values: RepostFormValues,
+  websiteStart: TypedWebsite = typedWebsiteOfForm(values),
+) => ({
   title: values.title,
   organizerDisplayName: textOrNull(values.organizerDisplayName),
   organizerWebsiteUrl: textOrNull(values.organizerWebsiteUrl),
+  ...(isTypedWebsiteSent(websiteStart, typedWebsiteOfForm(values))
+    ? { organizerWebsiteTyped: values.organizerWebsiteTyped }
+    : {}),
   originalPostUrl: textOrNull(values.originalPostUrl),
   sourcePlatform: textOrNull(values.sourcePlatform),
   sourcePlatformOther: textOrNull(values.sourcePlatformOther),
@@ -286,5 +359,8 @@ export const toRepostRequestBody = (values: RepostFormValues) => ({
     roleLabel: textOrNull(contact.roleLabel),
   })),
   categories: cabangToSaveOf(values).map(toRepostCabangRequest),
+  stages: sentStagePositionsOf(values.stages).map((position) =>
+    toRepostStageRequest(values.stages[position]!),
+  ),
   guidebooks: values.guidebooks.map(toRepostGuidebookRequest),
 });

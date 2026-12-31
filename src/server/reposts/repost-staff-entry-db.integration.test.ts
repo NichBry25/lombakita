@@ -18,7 +18,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
+import { asSentByRepostForm, plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 
 type StoredObject = { sizeBytes: number; contentType: string | null };
 
@@ -264,7 +264,7 @@ const jsonRequest = (method: string, body?: unknown): Request =>
   new Request("http://localhost/api/platform-ops/reposts", {
     method,
     headers: { "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });

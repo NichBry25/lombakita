@@ -44,6 +44,7 @@ import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
+import { loadRepostStages, type RepostStageInput } from "@/server/reposts/repost-stages";
 import {
   deleteGuidebookObjectsAfterCommit,
   removeEveryGuidebookFile,
@@ -119,6 +120,9 @@ export type TakedownQueueCabang = {
   registrationUrl: string | null;
   registrationInstructions: string | null;
   prizes: RepostPrizeRow[];
+  locationCity: string | null;
+  // One entry per price row, "" for a price without a name.
+  feeWaveNames: string[];
 };
 
 /** One entry of the guidebook list, a link or a file. */
@@ -132,6 +136,7 @@ export type TakedownQueueRepostContent = {
   images: CompetitionImageView[];
   categories: TakedownQueueCabang[];
   guidebooks: TakedownQueueGuidebook[];
+  stages: RepostStageInput[];
 };
 
 export type TakedownQueueRequest = {
@@ -828,7 +833,10 @@ const loadQueueGuidebooks = async (
   });
 };
 
-/** What staff may correct on a repost: its images, what each cabang holds and its guidebooks. */
+/**
+ * What staff may correct on a repost: its images, what each cabang holds, its guidebooks and its
+ * stages.
+ */
 export const loadRepostContent = async (
   tx: TransactionClient,
   competitionId: string,
@@ -842,10 +850,13 @@ export const loadRepostContent = async (
     registrationUrl: values.registrationUrl ?? null,
     registrationInstructions: values.registrationInstructions ?? null,
     prizes: values.prizes ?? [],
+    locationCity: values.locationCity ?? null,
+    feeWaveNames: values.feeWaves.map((wave) => wave.name ?? ""),
   }));
   const guidebooks = await loadQueueGuidebooks(tx, repost);
   const images = await listCompetitionImages(competitionId, tx);
-  return { images, categories, guidebooks };
+  const stages = await loadRepostStages(tx, competitionId);
+  return { images, categories, guidebooks, stages };
 };
 
 const contactOf = (row: OpenRequestRow): TakedownQueueContact | null => {

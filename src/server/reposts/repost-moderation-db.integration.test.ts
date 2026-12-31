@@ -19,7 +19,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { requestCabangOf } from "@/server/testing/repost-cabang-seed";
+import { asSentByRepostForm, requestCabangOf } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -358,7 +358,7 @@ const jsonRequest = (method: string, body?: unknown, headers: Record<string, str
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
       ...headers,
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });

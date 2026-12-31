@@ -81,8 +81,11 @@ import { PATCH as staffPatchRoute } from "@/app/api/platform-ops/reposts/[compet
 import { POST as staffPublishRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
 import { POST as requestTakedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown-requests/route";
 import { POST as decideRoute } from "@/app/api/platform-ops/reposts/takedown-requests/[requestId]/route";
+import { toRepostFormValues } from "@/components/reposts/repost-edit-form-values";
+import { toRepostRequestBody } from "@/components/reposts/repost-form-values";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
+import { getManualRepostDetail } from "@/server/reposts/repost-manual-service";
 import { loadRepostStages } from "@/server/reposts/repost-stages";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -296,7 +299,8 @@ const saveCabang = async (
   if (!stored) throw new Error("No cabang");
   // The page sends the guidebooks in the list of the repost and none on a cabang.
   const sent = { ...requestCabangOf(stored), guidebookUrl: null, guidebookFileId: null };
-  return patch(lane, competitionId, { categories: [{ ...sent, ...changes }] });
+  const stages = await loadRepostStages(tx, competitionId);
+  return patch(lane, competitionId, { categories: [{ ...sent, ...changes }], stages });
 };
 
 type ContactRequest = { competitionId: string; requestId: string };
@@ -431,6 +435,65 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
         expect(refused.body.error.details.fields).toEqual([lockedName]);
       }
       expect(amounts.status).toBe(200);
+      expect(await loadRepostStages(tx, competitionId)).toEqual(STAGES);
+    });
+  });
+
+  const eventDates = { eventStartDate: futureDate(60), eventEndDate: futureDate(61) };
+  const eventRow = {
+    title: "Pelaksanaan",
+    startDate: eventDates.eventStartDate,
+    endDate: eventDates.eventEndDate,
+  };
+
+  // A published repost of a poster whose one cabang holds event dates, after a contact removal, with
+  // the session back on the poster.
+  const createLockedWithEventDates = async (tx: Database) => {
+    const posterId = await seedPoster(tx);
+    const fields = lombaFields({ categories: [{ ...cabangFields(), ...eventDates }] });
+    const competitionId = await createPublished(manualLane, fields);
+    const request = await requestContactRemoval(tx, competitionId);
+    expect((await removeContact(request.requestId)).status).toBe(200);
+    actAs(posterId, "candidate");
+    const openedByTheForm = async () => {
+      const poster = { userId: posterId, role: "candidate" };
+      return toRepostFormValues(await getManualRepostDetail(poster, competitionId, tx));
+    };
+    return { competitionId, openedByTheForm };
+  };
+
+  it("after a contact removal the form can still save the event dates as their stage", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, openedByTheForm } = await createLockedWithEventDates(tx);
+      const opened = await openedByTheForm();
+
+      const saved = await patch(manualLane, competitionId, toRepostRequestBody(opened));
+
+      expect(saved.status).toBe(200);
+      expect(await loadRepostStages(tx, competitionId)).toEqual([...STAGES, eventRow]);
+      const [cabang] = await viewOf(tx, competitionId);
+      expect(cabang).toMatchObject({ eventStartDate: null, eventEndDate: null });
+    });
+  });
+
+  it("after a contact removal no other added stage passes as the event dates", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, openedByTheForm } = await createLockedWithEventDates(tx);
+      const body = toRepostRequestBody(await openedByTheForm());
+      const addedInstead = [
+        { ...eventRow, startDate: futureDate(70), endDate: futureDate(71) },
+        { ...eventRow, endDate: null },
+        { ...eventRow, title: "Pendaftaran ulang" },
+      ];
+
+      for (const added of addedInstead) {
+        const refused = await patch(manualLane, competitionId, {
+          ...body,
+          stages: [...STAGES, added],
+        });
+        expect(refused.status, JSON.stringify(added)).toBe(409);
+        expect(refused.body.error.details.fields, JSON.stringify(added)).toContain("stages");
+      }
       expect(await loadRepostStages(tx, competitionId)).toEqual(STAGES);
     });
   });

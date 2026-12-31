@@ -608,7 +608,7 @@ describe("the own values of a cabang", () => {
     expect(proposal.guidebooks).toEqual([
       { name: "Panduan Esai", url: "https://lomba.example/esai", fileId: null },
       { name: "Berkas Debat", url: null, fileId: "berkas-2" },
-      { name: "Buku panduan", url: "https://lomba.example/tanpa-nama", fileId: null },
+      { name: "Dokumen lomba", url: "https://lomba.example/tanpa-nama", fileId: null },
       { name: "a".repeat(80), url: "https://lomba.example/panjang", fileId: null },
     ]);
   });

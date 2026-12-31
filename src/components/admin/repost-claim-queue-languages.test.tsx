@@ -54,6 +54,8 @@ const cabangFixture = (
   registrationUrl: null,
   registrationInstructions: null,
   prizes: [],
+  locationCity: null,
+  feeWaveNames: [],
   ...overrides,
 });
 

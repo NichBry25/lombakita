@@ -15,7 +15,11 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { plantUnmovedRepost, requestCabangOf } from "@/server/testing/repost-cabang-seed";
+import {
+  asSentByRepostForm,
+  plantUnmovedRepost,
+  requestCabangOf,
+} from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -87,7 +91,7 @@ import { REPOST_AUDIT_EVENTS, getStaffRepostDetail } from "@/server/reposts/repo
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ORGANIZER_DOMAIN = "himti.org";
-const FOREIGN_FILE_MESSAGE = "Berkas buku panduan tidak ditemukan pada repost ini.";
+const FOREIGN_FILE_MESSAGE = "Berkas dokumen lomba tidak ditemukan pada repost ini.";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -343,7 +347,7 @@ const jsonRequest = (method: string, body?: unknown): Request =>
       "content-type": "application/json",
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });

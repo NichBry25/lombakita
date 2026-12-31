@@ -169,7 +169,7 @@ describe("the panel of a repost reading on an English page", () => {
     });
 
     expect(linesBelowRows()).toEqual([
-      "Guidebooks that could not be read: Branch 1 and Essay. Fill in their details yourself.",
+      "Competition documents that could not be read: Branch 1 and Essay. Fill in their details yourself.",
     ]);
   });
 

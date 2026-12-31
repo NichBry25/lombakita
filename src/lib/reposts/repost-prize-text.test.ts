@@ -374,7 +374,7 @@ describe("a guidebook name", () => {
     expect(isRefusedGuidebookName(`Panduan${ZERO_WIDTH_SPACE}resmi`)).toBe(false);
     expect(isRefusedGuidebookName(`kampus${ZERO_WIDTH_SPACE}.ac.id`)).toBe(true);
     const request = [{ name: unseen, url: "https://lomba.example/panduan" }];
-    expect(readRepostGuidebooks(request)[0]?.name).toBe("Buku panduan");
+    expect(readRepostGuidebooks(request)[0]?.name).toBe("Dokumen lomba");
     const hidden = [{ name: "Pan\u3164duan", url: "https://lomba.example/panduan" }];
     expect(readRepostGuidebooks(hidden)[0]?.name).toBe("Panduan");
   });

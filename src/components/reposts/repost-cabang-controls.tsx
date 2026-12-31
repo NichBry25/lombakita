@@ -1,5 +1,6 @@
 "use client";
 
+import { createContext, useContext } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { FormField, FormLabelText, IconButton, TagChoiceChip } from "@/components/ui";
@@ -12,17 +13,21 @@ import {
 } from "@/components/reposts/repost-field-controls";
 import {
   emptyFeeWave,
+  isNamedPrice,
+  openEndedPricePositionOf,
   type RepostCategoryValues,
   type RepostFeeWaveValues,
 } from "@/components/reposts/repost-form-values";
 import { competitionAudienceOptionsIn } from "@/lib/competitions/audiences";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import {
   categoryFieldKey,
   feeWaveFieldKey,
   type REPOST_CATEGORY_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
+import { MAX_FEE_WAVE_NAME_LENGTH } from "@/lib/reposts/repost-limits";
 
 // The controls of one cabang that a repost and a hosted competition both use.
 
@@ -93,10 +98,42 @@ export function AudiencePicker({
   );
 }
 
+/** Set around the price rows of a repost, where each price takes a name. */
+export const NamedPriceRows = createContext(false);
+
+// The name of one repost price, over the whole width on a narrow screen.
+function PriceNameField({
+  position,
+  wave,
+  value,
+  errors,
+  onChange,
+  locked,
+}: Pick<FeeWaveRowProps, "position" | "wave" | "value" | "errors" | "onChange" | "locked">) {
+  const waveLabels = useWords(COMPETITION_FIELD_WORDS).feeWave;
+  const { priceNamePlaceholder } = useWords(REPOST_FORM_WORDS).branches;
+  return (
+    <div className="fee-wave-name">
+      <RepostTextField
+        errorKey={feeWaveFieldKey(position, wave, "name")}
+        errors={errors}
+        label={`${waveLabels.name} ${wave + 1}`}
+        value={value.name ?? ""}
+        onChange={(name) => onChange({ name })}
+        placeholder={priceNamePlaceholder}
+        maxLength={MAX_FEE_WAVE_NAME_LENGTH}
+        disabled={locked}
+      />
+    </div>
+  );
+}
+
 type FeeWaveRowProps = {
   position: number;
   wave: number;
-  isLast: boolean;
+  takesName: boolean;
+  // True for the price that holds until the registration closes, which takes no end date.
+  isOpenEnded: boolean;
   value: RepostFeeWaveValues;
   errors: RepostFieldErrors;
   onChange: (patch: Partial<RepostFeeWaveValues>) => void;
@@ -107,7 +144,8 @@ type FeeWaveRowProps = {
 function FeeWaveRow({
   position,
   wave,
-  isLast,
+  takesName,
+  isOpenEnded,
   value,
   errors,
   onChange,
@@ -116,10 +154,21 @@ function FeeWaveRow({
 }: FeeWaveRowProps) {
   const words = useWords(BRANCH_EDITOR_WORDS);
   const waveLabels = useWords(COMPETITION_FIELD_WORDS).feeWave;
-  // One compact line: the amount, the end date (the last price holds until registration closes),
-  // and the bin beside them.
+  // A named price may stand without an end date.
+  const needsEndDate = !(takesName && isNamedPrice(value));
+  // One compact line: the amount, the end date or the sentence that stands for it, and the bin.
   return (
-    <div className="fee-wave-row fee-wave-fields">
+    <div className={`fee-wave-row fee-wave-fields${takesName ? " fee-wave-named" : ""}`}>
+      {takesName ? (
+        <PriceNameField
+          position={position}
+          wave={wave}
+          value={value}
+          errors={errors}
+          onChange={onChange}
+          locked={locked}
+        />
+      ) : null}
       <RepostTextField
         errorKey={feeWaveFieldKey(position, wave, "amount")}
         errors={errors}
@@ -132,7 +181,7 @@ function FeeWaveRow({
         disabled={locked}
         inputData={{ "data-fee-wave-amount": "" }}
       />
-      {isLast ? (
+      {isOpenEnded ? (
         <p className="fee-wave-until-close">{words.untilRegistrationCloses}</p>
       ) : (
         <RepostTextField
@@ -142,7 +191,7 @@ function FeeWaveRow({
           value={value.endsOn}
           onChange={(endsOn) => onChange({ endsOn })}
           type="date"
-          required
+          required={needsEndDate}
           disabled={locked}
         />
       )}
@@ -168,6 +217,10 @@ export function FeeWaveList({
   const words = useWords(BRANCH_EDITOR_WORDS);
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
   const wavesKey = keyOf(position, "feeWaves");
+  const takesName = useContext(NamedPriceRows);
+  const openEndedPosition = takesName
+    ? openEndedPricePositionOf(category.feeWaves)
+    : category.feeWaves.length - 1;
   const setWave = (index: number, patch: Partial<RepostFeeWaveValues>) => {
     onChange({
       feeWaves: category.feeWaves.map((wave, at) => (at === index ? { ...wave, ...patch } : wave)),
@@ -208,7 +261,8 @@ export function FeeWaveList({
           key={index}
           position={position}
           wave={index}
-          isLast={index === category.feeWaves.length - 1}
+          takesName={takesName}
+          isOpenEnded={index === openEndedPosition}
           value={wave}
           errors={errors}
           onChange={(patch) => setWave(index, patch)}

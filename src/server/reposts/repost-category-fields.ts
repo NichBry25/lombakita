@@ -7,6 +7,7 @@ import { COMPETITION_LOCATION_VALUES } from "@/lib/competitions/locations";
 import { COMPETITION_MODE_VALUES } from "@/lib/competitions/modes";
 import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import {
   categoryFieldKey,
@@ -617,7 +618,8 @@ const readPlace = (
   position: number,
   location: CompetitionLocation | null,
 ): string | null => {
-  const ref = fieldRef(position, "locationCity");
+  const { venueLabel } = REPOST_FORM_WORDS.id.branches;
+  const ref = { ...fieldRef(position, "locationCity"), label: venueLabel };
   const place = readText(source, "locationCity", ref, MAX_REPOST_PLACE_LENGTH);
   if (place === null) return null;
   if (!placeHoldsCity(location)) {

@@ -1530,7 +1530,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(row.organizerDisplayName).toBeNull();
       expect(await contactNamesOf(tx, draftId)).toEqual(["Panitia Uji"]);
       expect(await guidebookEntriesOf(tx, draftId)).toEqual([
-        { name: "Buku panduan", url: `https://lomba.example/panduan/${suffix}` },
+        { name: "Dokumen lomba", url: `https://lomba.example/panduan/${suffix}` },
       ]);
       expect(row.workerMissingFields).toEqual(["categories.0.registrationUrl"]);
     });
@@ -3932,7 +3932,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const { row } = await runToDraft(tx, promoPostOf(suffix));
 
       expect(await guidebookEntriesOf(tx, row.id)).toEqual([
-        { name: "Buku panduan", url: "https://s.id/gbpc2" },
+        { name: "Dokumen lomba", url: "https://s.id/gbpc2" },
       ]);
       expect(notesOf(row)).toEqual({ checks: [], notes: [NO_PRIZE_NOTE_TEXT, QR_LINK_NOTE_TEXT] });
     });
@@ -3948,7 +3948,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const { row, cabang } = await runToDraft(tx, promoPostOf(suffix));
 
       expect(cabang?.registrationUrl).toBe(link);
-      expect(await guidebookEntriesOf(tx, row.id)).toEqual([{ name: "Buku panduan", url: link }]);
+      expect(await guidebookEntriesOf(tx, row.id)).toEqual([{ name: "Dokumen lomba", url: link }]);
       expect(notesOf(row)).toEqual({ checks: [], notes: [NO_PRIZE_NOTE_TEXT, QR_LINK_NOTE_TEXT] });
     });
   });
@@ -3982,7 +3982,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const { row } = await runToDraft(tx, carouselOf(suffix, 2));
 
       expect(await guidebookEntriesOf(tx, row.id)).toEqual([
-        { name: "Buku panduan", url: "https://s.id/gbpc2" },
+        { name: "Dokumen lomba", url: "https://s.id/gbpc2" },
       ]);
       expect(notesOf(row)).toEqual({
         checks: [],
@@ -4003,7 +4003,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const { row } = await runToDraft(tx, carouselOf(suffix, 2));
 
       expect(await guidebookEntriesOf(tx, row.id)).toEqual([
-        { name: "Buku panduan", url: "https://s.id/gbpc2" },
+        { name: "Dokumen lomba", url: "https://s.id/gbpc2" },
       ]);
       expect(notesOf(row)).toEqual({
         checks: [],

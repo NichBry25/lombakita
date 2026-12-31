@@ -650,7 +650,7 @@ const CASES: Case[] = [
       return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
     },
     field: "guidebooks.0.fileId",
-    message: "Berkas buku panduan tidak ditemukan pada repost ini.",
+    message: "Berkas dokumen lomba tidak ditemukan pada repost ini.",
   },
   {
     reason: "guidebook_name_link",
@@ -660,19 +660,19 @@ const CASES: Case[] = [
       return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
     },
     field: "guidebooks.0.name",
-    message: "Nama buku panduan tidak boleh berisi tautan.",
+    message: "Nama dokumen lomba tidak boleh berisi tautan.",
   },
   {
     reason: "guidebook_link_or_file",
     provoke: input({ guidebooks: [{ name: "Panduan" }] }),
     field: "guidebooks.0.url",
-    message: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
+    message: "Setiap dokumen lomba diisi tautan atau berkas, salah satu saja.",
   },
   {
     reason: "guidebook_repeated",
     provoke: input({ guidebooks: [{ fileId: ID }, { fileId: ID }] }),
     field: "guidebooks.1.fileId",
-    message: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
+    message: "Dokumen lomba yang sama tidak boleh dicantumkan dua kali.",
   },
   {
     reason: "too_many_guidebooks",
@@ -684,7 +684,7 @@ const CASES: Case[] = [
       return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
     },
     field: "guidebooks",
-    message: "Maksimal 10 buku panduan.",
+    message: "Maksimal 10 dokumen lomba.",
     limit: 10,
   },
   {
@@ -698,7 +698,7 @@ const CASES: Case[] = [
       return storeCabangCorrections(databaseAnswering() as never, storedRepost(), {}, [unknown]);
     },
     field: "guidebooks",
-    message: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
+    message: "Dokumen lomba tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
   },
   {
     reason: "field_staff_only",

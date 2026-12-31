@@ -4,12 +4,13 @@ import { useId, useLayoutEffect, useRef, useState } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Button, CheckboxField, Panel } from "@/components/ui";
-import type {
-  RepostCabangValues,
-  RepostCategoryValues,
-  RepostFeeWaveValues,
-  RepostFormValues,
-  RepostGuidebookValues,
+import {
+  isNamedPrice,
+  type RepostCabangValues,
+  type RepostCategoryValues,
+  type RepostFeeWaveValues,
+  type RepostFormValues,
+  type RepostGuidebookValues,
 } from "@/components/reposts/repost-form-values";
 import {
   guidebookChangesOf,
@@ -40,7 +41,8 @@ import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website"
 
 export { joinParts, longDateOf } from "@/components/reposts/repost-reading-check-rows";
 
-type FieldKey = keyof RepostFormValues;
+// A reading proposes no stage row and says nothing on who typed the website.
+type FieldKey = Exclude<keyof RepostFormValues, "stages" | "organizerWebsiteTyped">;
 // The guidebook list is added to and never replaced, so its row is built apart from the others.
 type ReplaceableFieldKey = Exclude<FieldKey, "guidebooks">;
 
@@ -92,7 +94,7 @@ const fieldHoldsInput = (key: ReplaceableFieldKey, current: RepostFormValues): b
 const feeWaveLineOf = (wave: RepostFeeWaveValues, language: AppLanguage): string => {
   const words = wordsIn(AI_FILL_WORDS, language);
   const amount = formatRupiah(Number(wave.amount), "IDR", language);
-  if (wave.untilClose) {
+  if (wave.untilClose && !isNamedPrice(wave)) {
     return `${amount} ${wordsIn(BRANCH_EDITOR_WORDS, language).untilRegistrationCloses}`;
   }
   if (wave.endsOn !== "") return words.feeUntil(amount, longDateOf(wave.endsOn, language));

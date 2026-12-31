@@ -115,7 +115,7 @@ const REGISTRATION_WAY_WORDS: Record<RegistrationWayKind, string | null> = {
   organiser_post: "lewat postingan lain penyelenggara",
   organiser_profile: "tautan di bio atau pesan ke penyelenggara",
   whatsapp: "WhatsApp",
-  guidebook: "dijelaskan di buku panduan",
+  guidebook: "dijelaskan di dokumen lomba",
   email: "email",
   other: "cara lain",
   not_stated: null,

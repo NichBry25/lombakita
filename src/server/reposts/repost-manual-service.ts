@@ -5,6 +5,7 @@ assertServerOnly("server/reposts/repost-manual-service");
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
+import { eventDatesStageOf } from "@/lib/reposts/repost-field-labels";
 import {
   SOURCE_FIELDS_LOCKED_BY_CLAIM,
   SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE,
@@ -36,7 +37,7 @@ import {
 } from "@/server/reposts/repost-guidebook-store";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
-import { loadRepostStages } from "@/server/reposts/repost-stages";
+import { loadRepostStages, type RepostStageInput } from "@/server/reposts/repost-stages";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   areSourceFieldsLockedByClaim,
@@ -341,13 +342,36 @@ const isGuidebookChangedBySave = async (
   return !sameJson(stored, input.guidebooks);
 };
 
+// True when the only difference is one more row, made from the event dates that every stored cabang
+// holds, in a save that sends those dates empty. It moves the dates and adds nothing.
+const movesEventDatesToStage = (
+  stored: RepostStageInput[],
+  sent: RepostStageInput[],
+  { before, after }: CabangAroundSave,
+): boolean => {
+  if (before.length === 0 || after.length === 0) return false;
+  if (sent.length !== stored.length + 1) return false;
+  if (!sameJson(stored, sent.slice(0, -1))) return false;
+  const addedRow = sent[sent.length - 1];
+  const everyStoredCabangHoldsIt = before.every(({ eventStartDate, eventEndDate }) => {
+    const rowOfDates = eventDatesStageOf(eventStartDate ?? null, eventEndDate ?? null);
+    return sameJson(rowOfDates, addedRow);
+  });
+  const sendsDatesEmpty = after.every(
+    ({ eventStartDate, eventEndDate }) => !eventStartDate && !eventEndDate,
+  );
+  return everyStoredCabangHoldsIt && sendsDatesEmpty;
+};
+
 const areStagesChangedBySave = async (
   tx: TransactionClient,
   repost: RepostRow,
   input: RepostInput,
+  cabang: CabangAroundSave,
 ): Promise<boolean> => {
   if (input.stages === undefined) return false;
   const stored = await loadRepostStages(tx, repost.id);
+  if (movesEventDatesToStage(stored, input.stages, cabang)) return false;
   return !sameJson(stored, input.stages);
 };
 
@@ -367,7 +391,7 @@ const findFieldsChangedAgainstContactRemoval = async (
   const changedCabangValues = findCabangValuesChangedBySave(cabang);
   const changesGuidebooks = await isGuidebookChangedBySave(tx, repost, input);
   const changedGuidebooks = changesGuidebooks ? ["guidebooks"] : [];
-  const changesStages = await areStagesChangedBySave(tx, repost, input);
+  const changesStages = await areStagesChangedBySave(tx, repost, input, cabang);
   const changedStages = changesStages ? ["stages"] : [];
   return [...changed, ...changedCabangValues, ...changedGuidebooks, ...changedStages];
 };
@@ -708,6 +732,7 @@ export const getManualRepostDetail = async (
     images: await listCompetitionImages(competitionId, db),
     guidebookFiles: await listGuidebookFilesOfRepost(db, competitionId),
     guidebooks: await loadRepostGuidebooks(db, competitionId),
+    stages: await loadRepostStages(db, competitionId),
     workspaceDisplayName: workspace.displayName,
     isHouseWorkspace: workspace.isHouseWorkspace,
     sourceFieldsLocked: await areSourceFieldsLockedByClaim(db, repost),

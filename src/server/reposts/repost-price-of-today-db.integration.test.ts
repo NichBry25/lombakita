@@ -20,7 +20,7 @@ import {
   type CompetitionPhase,
 } from "@/lib/competitions/competition-phase";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
+import { asSentByRepostForm, plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 import { wibInstant } from "@/server/reposts/repost-wib";
 
 const routeState = vi.hoisted(() => ({
@@ -247,7 +247,7 @@ const jsonRequest = (body?: unknown): Request =>
   new Request("http://localhost/api/platform-ops/reposts", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const futureDate = (days: number): string =>

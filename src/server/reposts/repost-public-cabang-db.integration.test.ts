@@ -19,7 +19,11 @@ import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/acce
 import type { AppRole } from "@/lib/access/roles";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { plantUnmovedRepost, type UnmovedCabangAmounts } from "@/server/testing/repost-cabang-seed";
+import {
+  asSentByRepostForm,
+  plantUnmovedRepost,
+  type UnmovedCabangAmounts,
+} from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -228,7 +232,7 @@ const jsonRequest = (method: string, body?: unknown): Request =>
   new Request("http://localhost/api/platform-ops/reposts", {
     method,
     headers: { "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });

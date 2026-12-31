@@ -51,6 +51,8 @@ type RepostTextFieldProps = {
   disabled?: boolean;
   readOnly?: boolean;
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
+  placeholder?: string;
+  maxLength?: number;
   inputData?: Record<`data-${string}`, string>;
   // A mark after the label, and the id of the sentence that says what the mark means.
   mark?: { label: ReactNode; describedById: string };
@@ -80,6 +82,8 @@ export function RepostTextField({
   disabled,
   readOnly,
   onKeyDown,
+  placeholder,
+  maxLength,
   inputData,
   mark,
 }: RepostTextFieldProps) {
@@ -99,6 +103,8 @@ export function RepostTextField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
+        placeholder={placeholder}
+        maxLength={maxLength}
         disabled={disabled}
         readOnly={readOnly}
         aria-invalid={errors[errorKey] ? true : undefined}

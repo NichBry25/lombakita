@@ -135,6 +135,7 @@ export default async function EditRepostPage({
           marksOwnCheckFields={
             repost.status === "draft" && repost.repostOrigin === "instagram_worker"
           }
+          isReaderMade={repost.repostOrigin === "instagram_worker"}
         />
       )}
     </main>

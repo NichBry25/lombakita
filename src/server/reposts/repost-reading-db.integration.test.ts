@@ -2777,7 +2777,7 @@ describeDb("the saved guidebook file of a reading (real database)", () => {
       expect(refused.body.error.code).toBe("repost_guidebook_file_not_found");
       expect(refused.body.error.details).toEqual({ fields: ["guidebookFiles"] });
       expect(refused.body.error.message).toBe(
-        "Berkas buku panduan tidak ditemukan pada repost ini.",
+        "Berkas dokumen lomba tidak ditemukan pada repost ini.",
       );
       expect(state.create).not.toHaveBeenCalled();
       expect(state.storageReads).toBe(storageReadsBefore);

@@ -179,11 +179,14 @@ function OrganizerPart({
   isOrganizerNameLocked,
   areSourceFieldsLocked,
   marksOwnCheckFields,
+  saysWebsiteClaim,
   ...sectionProps
 }: RepostSectionProps & {
   isOrganizerNameLocked: boolean;
   areSourceFieldsLocked: boolean;
   marksOwnCheckFields: boolean;
+  // Says under the website that its email owners may claim the repost.
+  saysWebsiteClaim: boolean;
 }) {
   const { values } = sectionProps;
   const words = useWords(REPOST_FORM_WORDS).fields;
@@ -219,6 +222,11 @@ function OrganizerPart({
           marksOwnCheck={marksOwnCheckFields}
         />
       </div>
+      {saysWebsiteClaim ? (
+        <p className="form-help" data-tone="attention">
+          {words.typedWebsiteClaim}
+        </p>
+      ) : null}
     </section>
   );
 }
@@ -302,6 +310,7 @@ export function RepostLombaSection({
   isOrganizerNameLocked = false,
   areSourceFieldsLocked = false,
   marksOwnCheckFields = false,
+  saysWebsiteClaim = false,
   ...sectionProps
 }: RepostSectionProps & {
   // The row of the card's heading, drawn around the heading by whoever puts a control beside it.
@@ -312,6 +321,7 @@ export function RepostLombaSection({
   isOrganizerNameLocked?: boolean;
   areSourceFieldsLocked?: boolean;
   marksOwnCheckFields?: boolean;
+  saysWebsiteClaim?: boolean;
 }) {
   const { errors } = sectionProps;
   const words = useWords(REPOST_FORM_WORDS).fields;
@@ -338,6 +348,7 @@ export function RepostLombaSection({
           isOrganizerNameLocked={isOrganizerNameLocked}
           areSourceFieldsLocked={areSourceFieldsLocked}
           marksOwnCheckFields={marksOwnCheckFields}
+          saysWebsiteClaim={saysWebsiteClaim}
         />
         <SourcePostPart {...sectionProps} areSourceFieldsLocked={areSourceFieldsLocked} />
         <ContactsPart {...sectionProps} />

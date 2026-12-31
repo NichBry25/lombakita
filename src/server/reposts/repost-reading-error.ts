@@ -12,7 +12,7 @@ export const guidebookFileNotFoundError = (): RepostError =>
   new RepostError(
     "repost_guidebook_file_not_found",
     400,
-    "Berkas buku panduan tidak ditemukan pada repost ini.",
+    "Berkas dokumen lomba tidak ditemukan pada repost ini.",
     { fields: ["guidebookFiles"] },
   );
 

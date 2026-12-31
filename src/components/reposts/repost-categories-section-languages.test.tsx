@@ -109,8 +109,6 @@ describe("the branches of a repost in English", () => {
       "Registration opens",
       /^Registration closes/,
       "Submission deadline",
-      "Event start",
-      "Event end",
       "Results announcement",
     ]) {
       expect(screen.getByLabelText(label).getAttribute("type")).toBe("date");
@@ -128,7 +126,7 @@ describe("the branches of a repost in English", () => {
   it("names the places and the city", () => {
     renderSection([{ ...emptyRepostCabang(), location: "offline" }]);
 
-    expect(screen.getByLabelText(/^City/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Venue/)).toBeTruthy();
     fireEvent.click(screen.getByRole("combobox", { name: /^Location/ }));
     const places = screen.getAllByRole("option").map((option) => option.textContent);
     expect(places).toEqual(["Online", "Offline", "Hybrid"]);
@@ -136,7 +134,7 @@ describe("the branches of a repost in English", () => {
     cleanup();
     renderSection([{ ...emptyRepostCabang(), location: "online" }]);
 
-    expect(screen.queryByLabelText(/^City/)).toBeNull();
+    expect(screen.queryByLabelText(/^Venue/)).toBeNull();
   });
 
   it("says what a branch needs and what empty topics become", () => {

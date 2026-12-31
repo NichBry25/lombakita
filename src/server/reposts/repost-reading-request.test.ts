@@ -122,7 +122,7 @@ describe("parseReadingBody", () => {
       const refusal = refusalOf(() => parseReadingBody(body));
 
       expect(refusal?.code).toBe("repost_guidebook_file_not_found");
-      expect(refusal?.message).toBe("Berkas buku panduan tidak ditemukan pada repost ini.");
+      expect(refusal?.message).toBe("Berkas dokumen lomba tidak ditemukan pada repost ini.");
       expect(refusal?.details).toEqual({ fields: ["guidebookFiles"] });
     }
   });

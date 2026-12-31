@@ -392,7 +392,7 @@ describe("a merged cabang names a value the save refuses", () => {
       "printed_link; qr_code; this_post; organiser_post; organiser_profile; whatsapp 081234567890; guidebook; email; other; not_stated";
 
     expect(mergedOf({}, { registration_ways: ways })).toEqual([
-      "Poster (Cara/ketentuan mendaftar: tautan yang tercetak, kode QR, lewat postingan ini, lewat postingan lain penyelenggara, tautan di bio atau pesan ke penyelenggara, WhatsApp 081234567890, dijelaskan di buku panduan, email, cara lain)",
+      "Poster (Cara/ketentuan mendaftar: tautan yang tercetak, kode QR, lewat postingan ini, lewat postingan lain penyelenggara, tautan di bio atau pesan ke penyelenggara, WhatsApp 081234567890, dijelaskan di dokumen lomba, email, cara lain)",
     ]);
   });
 });

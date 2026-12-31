@@ -6,8 +6,8 @@ const placeSentFor = (location: string) =>
     .locationCity;
 
 describe("the place the repost form sends", () => {
-  it("is left out for an online lomba, which the save would refuse", () => {
-    expect(placeSentFor("online")).toBeNull();
+  it("is sent as typed for an online lomba, so the save says why it refuses it", () => {
+    expect(placeSentFor("online")).toBe("Bandung");
   });
 
   it("is sent for an offline or hybrid lomba", () => {

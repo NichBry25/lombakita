@@ -109,8 +109,8 @@ describe("proposalToFormValues", () => {
       feeState: "stated",
       feeBasis: "per_person",
       feeWaves: [
-        { amount: "150000", endsOn: "2027-01-05", untilClose: false },
-        { amount: "200000", endsOn: "", untilClose: true },
+        { name: "", amount: "150000", endsOn: "2027-01-05", untilClose: false },
+        { name: "", amount: "200000", endsOn: "", untilClose: true },
       ],
       prizeTotalAmount: "",
       prizeFirstAmount: "",

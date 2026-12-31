@@ -674,4 +674,5 @@ export type RepostEditDetail = {
   images: CompetitionImageView[];
   guidebookFiles: RepostGuidebookFileRow[];
   guidebooks: RepostGuidebookInput[];
+  stages: RepostStageInput[];
 };

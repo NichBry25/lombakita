@@ -607,7 +607,7 @@ describe("the guidebook row of the reading panel", () => {
       guidebookFiles: [debateFile],
     });
 
-    expect((rowCheckbox("Buku panduan (1)") as HTMLInputElement).checked).toBe(true);
+    expect((rowCheckbox("Dokumen lomba (1)") as HTMLInputElement).checked).toBe(true);
     expect(
       screen.getByText("Panduan Esai (domain lomba.example): https://lomba.example/esai"),
     ).toBeTruthy();
@@ -642,7 +642,7 @@ describe("the guidebook row of the reading panel", () => {
       guidebookFiles: files,
     });
 
-    expect(rowCheckbox("Buku panduan (2)")).toBeTruthy();
+    expect(rowCheckbox("Dokumen lomba (2)")).toBeTruthy();
     expect(screen.getByText("Panduan Esai · esai.pdf")).toBeTruthy();
     pressPakai();
 
@@ -663,7 +663,7 @@ describe("the guidebook row of the reading panel", () => {
     ]);
     const { onUse } = renderPanel({ proposal, current: currentValuesOf({ guidebooks: held }) });
 
-    expect(rowCheckbox("Buku panduan (1)")).toBeTruthy();
+    expect(rowCheckbox("Dokumen lomba (1)")).toBeTruthy();
     expect(screen.queryByText(/lomba\.example\/dua/)).toBeNull();
     pressPakai();
 
@@ -679,7 +679,7 @@ describe("the guidebook row of the reading panel", () => {
 
     renderPanel({ proposal, current: currentValuesOf({ guidebooks: held }) });
 
-    expect(screen.queryByRole("checkbox", { name: /^Buku panduan/ })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /^Dokumen lomba/ })).toBeNull();
   });
 });
 

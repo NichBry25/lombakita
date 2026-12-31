@@ -1,12 +1,14 @@
 "use client";
 
-// The fields of the staff dialogs that correct a repost: its guidebook list and what each cabang holds.
+// The fields of the staff dialogs that correct a repost: its guidebook list, its stage list and what
+// each cabang holds.
 
 import { useEffect, useId, useRef } from "react";
 import { StaffTextLanguageNote } from "@/components/admin/staff-text-language-note";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { joinIds } from "@/components/reposts/repost-field-controls";
+import { longDateOf } from "@/components/reposts/repost-reading-check-rows";
 import {
   CheckboxField,
   FormError,
@@ -23,10 +25,13 @@ import { LocalDate } from "@/components/ui/local-date";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { TAKEDOWN_QUEUE_WORDS } from "@/lib/language/words/takedown-queue-words";
 import {
+  MAX_FEE_WAVE_NAME_LENGTH,
   MAX_REGISTRATION_INSTRUCTIONS_LENGTH,
   MAX_REPOST_CABANG_DESCRIPTION_LENGTH,
   MAX_REPOST_GUIDEBOOK_NAME_LENGTH,
+  MAX_REPOST_PLACE_LENGTH,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
+  MAX_REPOST_STAGE_TITLE_LENGTH,
 } from "@/lib/reposts/repost-limits";
 import { holdsLinkOrPhoneNumber, isRefusedGuidebookName } from "@/lib/reposts/repost-prize-text";
 
@@ -40,7 +45,13 @@ export type CabangCorrectionContent = {
   registrationUrl: string | null;
   registrationInstructions: string | null;
   prizes: PrizeRow[];
+  locationCity: string | null;
+  // One entry per price row, "" for a price without a name.
+  feeWaveNames: string[];
 };
+
+// One stage as the queue routes answer it. A stage of one day has no last day.
+export type StageCorrectionContent = { title: string; startDate: string; endDate: string | null };
 
 type GuidebookFile = {
   id: string;
@@ -62,7 +73,23 @@ export type CabangCorrectionBody = {
   registrationUrl?: string;
   registrationInstructions?: string;
   prizes?: PrizeRow[];
+  locationCity?: string;
+  feeWaveNames?: string[];
 };
+
+// One stage a decision takes out, or gives another title, named by its place in the list and by what
+// staff saw there.
+export type StageCorrectionBody = {
+  position: number;
+  storedTitle: string;
+  storedStartDate: string;
+  storedEndDate: string | null;
+} & ({ remove: true } | { title: string });
+
+// What staff changed in the stage list, each stage known by its position.
+export type StageEdits = { removedPositions: number[]; titles: Record<number, string> };
+
+export const NO_STAGE_EDITS: StageEdits = { removedPositions: [], titles: {} };
 
 type GuidebookTarget = { url: string } | { fileId: string };
 
@@ -88,7 +115,12 @@ const useCorrectionsLanguageNoteId = (): string | undefined =>
 // The key of the sentence shown under a refused prize text.
 type PrizeTextError = "prizeNameMissing" | "prizeTextMissing" | "prizeWithContact";
 
-const TEXT_KEYS = ["registrationUrl", "registrationInstructions", "description"] as const;
+const TEXT_KEYS = [
+  "registrationUrl",
+  "registrationInstructions",
+  "description",
+  "locationCity",
+] as const;
 
 const correctionOfCabang = (
   category: CabangCorrectionContent,
@@ -99,10 +131,12 @@ const correctionOfCabang = (
     const value = edited[key];
     if (value !== undefined && value !== (category[key] ?? "")) body[key] = value;
   }
-  const { prizes } = edited;
+  const { prizes, feeWaveNames } = edited;
   if (prizes !== undefined && JSON.stringify(prizes) !== JSON.stringify(category.prizes)) {
     body.prizes = prizes;
   }
+  const namesChanged = JSON.stringify(feeWaveNames) !== JSON.stringify(category.feeWaveNames);
+  if (feeWaveNames !== undefined && namesChanged) body.feeWaveNames = feeWaveNames;
   return body;
 };
 
@@ -134,6 +168,24 @@ export const guidebookCorrectionBodyOf = (
     const name = names[position];
     if (name === undefined || name === guidebook.name) return [];
     return [{ ...target, name }];
+  });
+
+/** Only the stages staff changed. What staff saw goes back exactly as the queue answered it. */
+export const stageCorrectionBodyOf = (
+  stages: readonly StageCorrectionContent[],
+  { removedPositions, titles }: StageEdits,
+): StageCorrectionBody[] =>
+  stages.flatMap((stage, position): StageCorrectionBody[] => {
+    const seen = {
+      position,
+      storedTitle: stage.title,
+      storedStartDate: stage.startDate,
+      storedEndDate: stage.endDate,
+    };
+    if (removedPositions.includes(position)) return [{ ...seen, remove: true }];
+    const title = titles[position];
+    if (title === undefined || title === stage.title) return [];
+    return [{ ...seen, title }];
   });
 
 const prizeTextErrorOf = (
@@ -392,6 +444,88 @@ export function GuidebookCorrectionFields({
   );
 }
 
+type StageCorrectionRowProps = {
+  number: number;
+  stage: StageCorrectionContent;
+  editedTitle: string | undefined;
+  isRemoved: boolean;
+  onTitleChange: (title: string) => void;
+  onToggle: (isRemoved: boolean) => void;
+};
+
+function StageCorrectionRow({
+  number,
+  stage,
+  editedTitle,
+  isRemoved,
+  onTitleChange,
+  onToggle,
+}: StageCorrectionRowProps) {
+  const language = useLanguage();
+  const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
+  const languageNoteId = useCorrectionsLanguageNoteId();
+  const titleId = useId();
+  const firstDay = longDateOf(stage.startDate, language);
+  const lastDay = stage.endDate === null ? null : longDateOf(stage.endDate, language);
+  return (
+    <div className="stack-xs">
+      <FormField>
+        <FormLabel htmlFor={titleId}>{words.stageName(number)}</FormLabel>
+        <FormInputWithLimit
+          id={titleId}
+          value={editedTitle ?? stage.title}
+          maxLength={MAX_REPOST_STAGE_TITLE_LENGTH}
+          disabled={isRemoved}
+          aria-describedby={languageNoteId}
+          onChange={(event) => onTitleChange(event.target.value)}
+        />
+      </FormField>
+      <p className="repost-reading-file">{words.stageDays(firstDay, lastDay)}</p>
+      <CheckboxField checked={isRemoved} onChange={(event) => onToggle(event.target.checked)}>
+        {words.removeStage(number)}
+      </CheckboxField>
+    </div>
+  );
+}
+
+type StageCorrectionFieldsProps = {
+  stages: readonly StageCorrectionContent[];
+  edits: StageEdits;
+  onChange: (edits: StageEdits) => void;
+};
+
+export function StageCorrectionFields({ stages, edits, onChange }: StageCorrectionFieldsProps) {
+  const words = useWords(TAKEDOWN_QUEUE_WORDS).content;
+  const headingId = useId();
+  if (stages.length === 0) return null;
+
+  const retitle = (position: number, title: string) => {
+    onChange({ ...edits, titles: { ...edits.titles, [position]: title } });
+  };
+  const toggle = (position: number, isRemoved: boolean) => {
+    const others = edits.removedPositions.filter((removed) => removed !== position);
+    const removedPositions = isRemoved ? [...others, position] : others;
+    onChange({ ...edits, removedPositions });
+  };
+
+  return (
+    <div className="stack-md" role="group" aria-labelledby={headingId}>
+      <FormLabelText id={headingId}>{words.stagesHeading}</FormLabelText>
+      {stages.map((stage, position) => (
+        <StageCorrectionRow
+          key={position}
+          number={position + 1}
+          stage={stage}
+          editedTitle={edits.titles[position]}
+          isRemoved={edits.removedPositions.includes(position)}
+          onTitleChange={(title) => retitle(position, title)}
+          onToggle={(isRemoved) => toggle(position, isRemoved)}
+        />
+      ))}
+    </div>
+  );
+}
+
 type OneCabangFieldsProps = {
   category: CabangCorrectionContent;
   position: number;
@@ -421,8 +555,13 @@ function OneCabangFields({
   const registrationUrlId = `${idPrefix}-registration-url`;
   const instructionsId = `${idPrefix}-registration-instructions`;
   const descriptionId = `${idPrefix}-description`;
+  const venueId = `${idPrefix}-venue`;
   const removeButtonIdOf = (row: number): string => `${idPrefix}-prize-${row}-remove`;
   const prizes = edited.prizes ?? category.prizes;
+  const feeWaveNames = edited.feeWaveNames ?? category.feeWaveNames;
+
+  const changeFeeWaveName = (row: number, name: string) =>
+    onChange({ feeWaveNames: feeWaveNames.map((held, at) => (at === row ? name : held)) });
 
   // A removed row takes its own button with it, so focus is moved after the render without it.
   const focusAfterRender = useRef<string | null>(null);
@@ -467,6 +606,30 @@ function OneCabangFields({
           onChange={(event) => onChange({ registrationInstructions: event.target.value })}
         />
       </FormField>
+      <FormField>
+        <FormLabel htmlFor={venueId}>{labelOf(words.venue)}</FormLabel>
+        <FormInputWithLimit
+          id={venueId}
+          value={edited.locationCity ?? category.locationCity ?? ""}
+          maxLength={MAX_REPOST_PLACE_LENGTH}
+          aria-describedby={languageNoteId}
+          onChange={(event) => onChange({ locationCity: event.target.value })}
+        />
+      </FormField>
+      {feeWaveNames.map((name, index) => (
+        <FormField key={index}>
+          <FormLabel htmlFor={`${idPrefix}-price-${index}-name`}>
+            {labelOf(words.priceName(index + 1))}
+          </FormLabel>
+          <FormInputWithLimit
+            id={`${idPrefix}-price-${index}-name`}
+            value={name}
+            maxLength={MAX_FEE_WAVE_NAME_LENGTH}
+            aria-describedby={languageNoteId}
+            onChange={(event) => changeFeeWaveName(index, event.target.value)}
+          />
+        </FormField>
+      ))}
       {prizes.map((row, index) => (
         <PrizeRowFields
           key={index}

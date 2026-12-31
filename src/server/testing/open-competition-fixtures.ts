@@ -30,6 +30,7 @@ import {
 import type { Database } from "@/server/db/client";
 import * as schema from "@/server/db/schema";
 import { TEST_DATABASE_URL } from "@/server/testing/database-url";
+import { asSentByRepostForm } from "@/server/testing/repost-cabang-seed";
 import { shownFeeTermsOf } from "@/server/testing/shown-fee-terms";
 
 export type RouteState = {
@@ -211,7 +212,8 @@ export const stageStaff = async (tx: Database): Promise<string> => {
 
 export const createStaffRepostDraft = async (tx: Database, body: Body): Promise<string> => {
   await stageStaff(tx);
-  const created = await reply(await createStaffRepostRoute(jsonRequest("POST", body)));
+  const request = jsonRequest("POST", asSentByRepostForm(body));
+  const created = await reply(await createStaffRepostRoute(request));
   expect(created.status).toBe(201);
   return created.body.repost.id;
 };

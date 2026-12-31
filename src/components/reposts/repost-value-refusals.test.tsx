@@ -379,8 +379,8 @@ const ROWS: Row[] = [
   {
     reason: "guidebook_not_found",
     field: "categories.0.guidebookFileId",
-    indonesian: "Berkas buku panduan tidak ditemukan pada repost ini.",
-    english: "The guidebook file was not found on this repost.",
+    indonesian: "Berkas dokumen lomba tidak ditemukan pada repost ini.",
+    english: "The competition document file was not found on this repost.",
   },
   {
     reason: "too_many_branches",
@@ -590,33 +590,34 @@ const ROWS: Row[] = [
   {
     reason: "guidebook_link_or_file",
     field: "guidebooks.0.url",
-    indonesian: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
-    english: "Give each guidebook either a link or a file.",
+    indonesian: "Setiap dokumen lomba diisi tautan atau berkas, salah satu saja.",
+    english: "Give each competition document either a link or a file.",
   },
   {
     reason: "guidebook_repeated",
     field: "guidebooks.1.url",
-    indonesian: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
-    english: "The same guidebook cannot be listed twice.",
+    indonesian: "Dokumen lomba yang sama tidak boleh dicantumkan dua kali.",
+    english: "The same competition document cannot be listed twice.",
   },
   {
     reason: "guidebook_name_link",
     field: "guidebooks.0.name",
-    indonesian: "Nama buku panduan tidak boleh berisi tautan.",
-    english: "A guidebook name cannot hold a link.",
+    indonesian: "Nama dokumen lomba tidak boleh berisi tautan.",
+    english: "A competition document name cannot hold a link.",
   },
   {
     reason: "guidebook_entry_not_found",
     field: "guidebooks",
-    indonesian: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
-    english: "The guidebook was not found on this repost. Reload the page, then try again.",
+    indonesian: "Dokumen lomba tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
+    english:
+      "The competition document was not found on this repost. Reload the page, then try again.",
   },
   {
     reason: "too_many_guidebooks",
     field: "guidebooks",
     limit: 10,
-    indonesian: "Maksimal 10 buku panduan.",
-    english: "Max. 10 guidebooks.",
+    indonesian: "Maksimal 10 dokumen lomba.",
+    english: "Max. 10 competition documents.",
   },
 ];
 

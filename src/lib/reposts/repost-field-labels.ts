@@ -27,13 +27,37 @@ export const REPOST_STAGE_FIELD_LABELS = {
 } as const;
 
 // The name a guidebook is stored under when it was given none.
-export const UNNAMED_GUIDEBOOK = "Buku panduan";
+export const UNNAMED_GUIDEBOOK = "Dokumen lomba";
+
+// Stored entries also carry this name for "no name".
+const OTHER_UNNAMED_GUIDEBOOK = "Buku panduan";
+
+export const isUnnamedGuidebook = (name: string): boolean => {
+  const trimmedName = name.trim();
+  return ["", UNNAMED_GUIDEBOOK, OTHER_UNNAMED_GUIDEBOOK].includes(trimmedName);
+};
 
 export const REPOST_GUIDEBOOK_FIELD_LABELS = {
-  name: "Nama buku panduan",
-  url: "Tautan buku panduan",
-  fileId: "Berkas buku panduan",
+  name: "Nama dokumen lomba",
+  url: "Tautan dokumen lomba",
+  fileId: "Berkas dokumen lomba",
 } as const;
+
+/** The name of the stage that holds the event dates of the cabang. */
+export const EVENT_DATES_STAGE_TITLE = "Pelaksanaan";
+
+/**
+ * The stage of a pair of event dates, or null for a pair without a first day. A stage of a single
+ * day has no last day.
+ */
+export const eventDatesStageOf = (
+  startDate: string | null,
+  endDate: string | null,
+): { title: string; startDate: string; endDate: string | null } | null => {
+  if (!startDate) return null;
+  const lastDay = !endDate || endDate === startDate ? null : endDate;
+  return { title: EVENT_DATES_STAGE_TITLE, startDate, endDate: lastDay };
+};
 
 const CATEGORY_MISSING_KEY = /^categories\.(\d+)\.(\w+)$/;
 

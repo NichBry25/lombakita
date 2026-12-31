@@ -17,6 +17,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { asSentByRepostForm } from "@/server/testing/repost-cabang-seed";
 
 type StoredObject = {
   sizeBytes: number;
@@ -329,7 +330,7 @@ const jsonRequest = (method: string, body?: unknown, headers: Record<string, str
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
       ...headers,
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
@@ -616,7 +617,7 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
 
       const expected = [
         { name: "Panduan teknis", url: secondLink, fileId: null },
-        { name: "Buku panduan", url: null, fileId: file.id },
+        { name: "Dokumen lomba", url: null, fileId: file.id },
       ];
       expect(await listRowsOf(tx, competitionId)).toEqual(expected);
       expect(await editListOf(tx, competitionId)).toEqual(expected);
@@ -796,7 +797,7 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
       expect(corrected?.description).toBe("Deskripsi yang benar.");
       expect(corrected?.guidebookUrl).toBeNull();
       expect(await listRowsOf(tx, competitionId)).toEqual([
-        { name: "Buku panduan", url: guidebookUrl, fileId: null },
+        { name: "Dokumen lomba", url: guidebookUrl, fileId: null },
       ]);
       expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
 

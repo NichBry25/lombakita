@@ -10,7 +10,7 @@ import {
   type RepostGuidebookFileValues,
   type RepostGuidebookValues,
 } from "@/components/reposts/repost-form-values";
-import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
+import { isUnnamedGuidebook } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
@@ -77,19 +77,15 @@ const guidebookIdentityOf = ({ url, file }: RepostGuidebookValues): string => {
   return repostLinkKey(trimmedUrl) ?? trimmedUrl;
 };
 
-const isUnnamed = (name: string): boolean => {
-  const trimmedName = name.trim();
-  return trimmedName === "" || trimmedName === UNNAMED_GUIDEBOOK;
-};
-
 const withProposedName = (
   entry: RepostGuidebookValues,
   proposed: RepostGuidebookValues[],
 ): RepostGuidebookValues => {
-  if (!isUnnamed(entry.name)) return entry;
+  if (!isUnnamedGuidebook(entry.name)) return entry;
   const identity = guidebookIdentityOf(entry);
   const named = proposed.find(
-    (candidate) => guidebookIdentityOf(candidate) === identity && !isUnnamed(candidate.name),
+    (candidate) =>
+      guidebookIdentityOf(candidate) === identity && !isUnnamedGuidebook(candidate.name),
   );
   return named === undefined ? entry : { ...entry, name: named.name };
 };

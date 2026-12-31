@@ -18,6 +18,7 @@ import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/acce
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import {
+  asSentByRepostForm,
   plantUnmovedRepost,
   requestCabangOf,
   type UnmovedCabangAmounts,
@@ -309,7 +310,7 @@ const jsonRequest = (method: string, body?: unknown, headers: Record<string, str
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
       ...headers,
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
@@ -635,7 +636,7 @@ describe.skipIf(skipWithoutDatabase)(
         ]);
         expect(cabang.map((entry) => entry.guidebookUrl)).toEqual([null, null, null]);
         expect(await loadRepostGuidebooks(tx, request.competitionId)).toEqual([
-          { name: "Buku panduan", url: guidebookUrl, fileId: null },
+          { name: "Dokumen lomba", url: guidebookUrl, fileId: null },
         ]);
         await tx.execute(sql`set constraints all immediate`);
       });
@@ -1024,12 +1025,13 @@ describe.skipIf(skipWithoutDatabase)(
 
         expect(refusalOf(unknown)).toEqual({
           status: 400,
-          message: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
+          message:
+            "Dokumen lomba tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
           fields: ["guidebooks"],
         });
         expect(renamed.status).toBe(200);
         const [first] = await loadRepostGuidebooks(tx, request.competitionId);
-        expect(first?.name).toBe("Buku panduan");
+        expect(first?.name).toBe("Dokumen lomba");
       });
     });
 
@@ -1225,7 +1227,7 @@ describe.skipIf(skipWithoutDatabase)(
           "Lihat kampus.ac.id/panduan",
           "Panduan\tresmi",
         ];
-        const message = "Nama buku panduan tidak boleh berisi tautan.";
+        const message = "Nama dokumen lomba tidak boleh berisi tautan.";
 
         for (const name of names) {
           const refused = await patch(staffLane, competitionId, listOf(name));
