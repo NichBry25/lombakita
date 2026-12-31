@@ -602,6 +602,22 @@ describe.skipIf(skipWithoutDatabase)("the permissions a press gives", () => {
     });
   });
 
+  it.each([
+    ["ticked", ["repost_details", "candidate_saves"]],
+    ["not ticked", ["repost_details"]],
+  ])("holds candidate_saves only when it was ticked: %s", async (_case, ticked) => {
+    await inRollback(async (tx) => {
+      const userId = await signedInOwner(tx, "saves");
+      const scope = "repost_details candidate_saves";
+      const form = await formOfConsent({ ...AUTHORIZE_QUERY, scope });
+      expect(form.scopes).toEqual(["repost_details", "candidate_saves"]);
+
+      await codeOf(await press({ ...form, scopes: ticked }));
+
+      expect(await scopesOfGrants(tx, userId)).toEqual([ticked]);
+    });
+  });
+
   const ALL_THREE = ["repost_details", "competitions_view", "competitions_draft"];
   const ASKS_ALL_THREE = { ...AUTHORIZE_QUERY, scope: ALL_THREE.join(" ") };
 

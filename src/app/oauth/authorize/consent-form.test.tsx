@@ -247,6 +247,60 @@ describe("the ticked permissions", () => {
     expect(describedBy(VIEW_BOX)).toBe(errorId);
   });
 
+  it.each([
+    [
+      "id" as const,
+      "Izinkan",
+      "Izin menyimpan lomba tidak dicentang dari awal. Untuk setiap lomba yang disimpan Claude, Anda mendapat pengingat lewat email dan kotak masuk sebelum batas waktunya, sama seperti saat Anda menyimpannya sendiri.",
+    ],
+    [
+      "en" as const,
+      "Allow",
+      "The permission to save competitions starts unticked. For each competition Claude saves, you get reminders by email and in your inbox before its deadlines, the same as when you save it yourself.",
+    ],
+  ])(
+    "starts the save box empty in %s, describes it with its note and leaves it out of a press",
+    async (language, button, sentence) => {
+      fetchMock.mockResolvedValue(Response.json({ redirectTo: REDIRECT_TO }));
+      renderForm(language, ["candidate_view", "candidate_saves"]);
+      const saveBox = screen.getAllByRole("checkbox")[1] as HTMLInputElement;
+      const note = screen.getByText(sentence);
+
+      expect(saveBox.checked).toBe(false);
+      expect(note.className).toBe("consent-note");
+      expect(note.previousElementSibling?.contains(saveBox)).toBe(true);
+      expect(saveBox.getAttribute("aria-describedby")).toBe(note.id);
+
+      pressAllow(button);
+
+      await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+      expect(sentScopes()).toEqual(["candidate_view"]);
+    },
+  );
+
+  it("sends the save permission alone once it is ticked", async () => {
+    fetchMock.mockResolvedValue(Response.json({ redirectTo: REDIRECT_TO }));
+    renderForm("id", ["candidate_saves"]);
+
+    untick(0);
+
+    expect(await postedScopes()).toEqual(["candidate_saves"]);
+  });
+
+  it("puts the save note after the draft note", () => {
+    renderForm("id", [...ALL_THREE, "candidate_view", "candidate_saves"]);
+
+    const notes = [...document.querySelectorAll("p.consent-note")].map((note) => note.id);
+    expect(notes.slice(0, 2)).toEqual(["consent-draft-note", "consent-saves-note"]);
+  });
+
+  it.each(["id", "en"] as const)("shows no save note in %s without its box", (language) => {
+    renderForm(language, ["candidate_view"]);
+
+    expect(screen.queryByText(/pengingat|reminders/)).toBeNull();
+    expect(screen.getByRole("checkbox").getAttribute("aria-describedby")).toBeNull();
+  });
+
   it("takes the message away with the next tick", () => {
     renderForm("id", BOTH);
     untick(0);

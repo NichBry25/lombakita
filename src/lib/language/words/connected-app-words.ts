@@ -17,6 +17,8 @@ type ConnectedAppWords = {
     // Both said below the checkboxes when the draft permission is shown.
     draftStartsEmpty: string;
     needsView: string;
+    // Said below the checkboxes when the permission to save competitions is shown.
+    savesNote: string;
     // Said only where the permission to see one's own competitions is shown or held.
     ownersSeeConnection: string;
     // Both said when the candidate view permission is shown.
@@ -78,6 +80,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "Izin membuat dan mengubah draf tidak dicentang dari awal. Centang sendiri jika Anda ingin Claude menulis draf.",
       needsView:
         "Izin membuat dan mengubah draf hanya dapat diberikan bersama izin melihat lomba yang Anda kelola.",
+      savesNote:
+        "Izin menyimpan lomba tidak dicentang dari awal. Untuk setiap lomba yang disimpan Claude, Anda mendapat pengingat lewat email dan kotak masuk sebelum batas waktunya, sama seperti saat Anda menyimpannya sendiri.",
       ownersSeeConnection:
         "Jika Claude boleh melihat lomba yang Anda kelola, pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
       cannotActForCandidate:
@@ -159,6 +163,8 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "The permission to create and change drafts starts unticked. Tick it yourself if you want Claude to write drafts.",
       needsView:
         "The permission to create and change drafts can only be given together with the permission to see the competitions you manage.",
+      savesNote:
+        "The permission to save competitions starts unticked. For each competition Claude saves, you get reminders by email and in your inbox before its deadlines, the same as when you save it yourself.",
       ownersSeeConnection:
         "If Claude may see the competitions you manage, the owners of each institution you manage, now or later, see that Claude is connected to your account, but not what Claude reads.",
       cannotActForCandidate: "answer invitations, upload files or cancel your registration",
