@@ -351,7 +351,12 @@ export const voidPaymentProofAsOps = async (
   await notifyPaymentOutcome(
     voided.paymentId,
     "voided",
-    { rejectionReason: auditReason, newDeadline: movedDeadline?.dueAt, recipientUserIds },
+    {
+      rejectionReason: auditReason,
+      newDeadline: movedDeadline?.dueAt,
+      competitionFrozen: movedDeadline?.competitionFrozen,
+      recipientUserIds,
+    },
     db,
   );
 

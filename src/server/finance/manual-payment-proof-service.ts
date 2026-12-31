@@ -1329,6 +1329,7 @@ export const rejectManualPaymentProof = async (
       rejectionReason: trimmedReason,
       resubmissionAllowed,
       newDeadline: movedDeadline?.dueAt,
+      competitionFrozen: movedDeadline?.competitionFrozen,
       recipientUserIds,
     },
     db,

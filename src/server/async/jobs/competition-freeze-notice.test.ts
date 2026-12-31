@@ -50,7 +50,9 @@ const makeSequencedSelect = (reads: unknown[][]) => {
   return vi.fn(() => {
     const rows = reads[call++] ?? [];
     const chain: Record<string, unknown> = {};
-    for (const step of ["from", "innerJoin", "where", "orderBy"]) chain[step] = () => chain;
+    for (const step of ["from", "innerJoin", "leftJoin", "where", "orderBy"]) {
+      chain[step] = () => chain;
+    }
     chain.limit = () => Promise.resolve(rows);
     chain.then = (resolve: (value: unknown) => unknown, reject?: (error: unknown) => unknown) =>
       Promise.resolve(rows).then(resolve, reject);
@@ -169,6 +171,58 @@ describe("processCompetitionFreezeNoticeJob", () => {
         });
       }
     }
+  });
+
+  it("tells of a passed deadline only a person with no other payment still running", async () => {
+    const now = new Date("2027-01-10T03:00:00Z");
+    const passed = new Date("2027-01-09T03:00:00Z");
+    const ahead = new Date("2027-01-11T03:00:00Z");
+    const payment = (id: string, payerUserId: string, overrides: Record<string, unknown>) => ({
+      id,
+      payerUserId,
+      dueAt: passed,
+      anchorTeamId: null,
+      registrationStatus: "confirmed",
+      proofStatus: null,
+      ...overrides,
+    });
+    const recipients = ["u_1", "u_2", "u_3", "u_4"].map((userId) => ({
+      userId,
+      email: `${userId}@seed.lombakita.local`,
+      language: "id",
+    }));
+    const payments = [
+      payment("pay_1", "u_1", {}),
+      payment("pay_2", "u_1", { dueAt: ahead }),
+      payment("pay_3", "u_2", {}),
+      payment("pay_4", "u_2", { proofStatus: "pending_review" }),
+      payment("pay_5", "u_3", { registrationStatus: "cancelled" }),
+      payment("pay_6", "u_4", { proofStatus: "rejected" }),
+    ];
+    stageReads([[COMPETITION_ROW], recipients, [], payments, []]);
+    mockWriteNotification.mockResolvedValue(undefined);
+    mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
+
+    await processCompetitionFreezeNoticeJob(
+      noticeJob({
+        competitionId: "comp_1",
+        kind: "lifted",
+        audience: "participants",
+        dateCheckRequired: false,
+        epoch: EPOCH,
+      }),
+      now,
+    );
+
+    const saved = `"${TITLE}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`;
+    const running = `${saved} Anda bisa melanjutkan pembayaran sampai ${formatWib(ahead, "longDateTime")} WIB.`;
+    const over = `"${TITLE}" selesai diperiksa. Batas waktu pembayaran Anda sudah lewat, sehingga pendaftaran Anda akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.`;
+    expect(mockWriteNotification.mock.calls.map((call) => call[4])).toEqual([
+      running,
+      saved,
+      saved,
+      over,
+    ]);
   });
 
   it("words the organizer's notice of a suspension freeze in each language, with no staff note", async () => {

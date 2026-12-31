@@ -52,6 +52,7 @@ import {
   formatTimeRemaining,
   type PaymentDeadlineState,
 } from "@/lib/finance/payment-deadline";
+import { wordNextStepAfterClosedProof } from "@/lib/finance/next-step-after-closed-proof";
 
 type SurfaceCopy = Partial<Record<string, string>>;
 
@@ -750,6 +751,7 @@ function PaymentStateNotice({ payment }: { payment: CandidatePaymentPanelProps["
 
 function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps["payment"] }) {
   const words = useWords(CANDIDATE_PAYMENT_WORDS);
+  const language = useLanguage();
 
   // A payer who withdrew never reaches this branch, because the panel shows only the withdrawal
   // notice. Whether the person may register again is the registration card's answer, not this
@@ -783,14 +785,25 @@ function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps
     // organiser as the only action they have and the deadline as the only thing still moving.
     // Saying "hubungi penyelenggara" without saying by when is an instruction with no urgency
     // attached to the one state that has the most.
+    const { resubmissionAllowed, rejectionReason } = payment.proof;
+    const reasonSentence = words.rejectionReason(asSentence(rejectionReason ?? "—"));
+    // A canceled registration has nothing left to send or to meet.
+    const nextStep =
+      payment.registrationStatus === "cancelled"
+        ? null
+        : wordNextStepAfterClosedProof({
+            mayResubmit: resubmissionAllowed,
+            deadline: payment.dueAt,
+            competitionFrozen: payment.competitionUnderReview,
+            now: new Date(),
+            language,
+          });
     return (
       <Feedback
-        tone={payment.proof.resubmissionAllowed ? "warning" : "error"}
-        lead={payment.proof.resubmissionAllowed ? words.rejected : words.rejectedForGood}
+        tone={resubmissionAllowed ? "warning" : "error"}
+        lead={resubmissionAllowed ? words.rejected : words.rejectedForGood}
       >
-        {payment.proof.resubmissionAllowed
-          ? words.rejectionReasonThenUpload(asSentence(payment.proof.rejectionReason ?? "—"))
-          : words.rejectionReasonThenContact(asSentence(payment.proof.rejectionReason ?? "—"))}
+        {nextStep ? `${reasonSentence} ${nextStep}` : reasonSentence}
       </Feedback>
     );
   }

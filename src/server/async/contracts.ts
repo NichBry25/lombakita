@@ -298,9 +298,13 @@ export type PaymentOutcomePayload = {
   rejectionReason: string | null;
   // Present only for `rejected`: whether the candidate may send new evidence.
   resubmissionAllowed: boolean | null;
-  // The deadline for a new proof as ISO text, filled for `rejected` and `voided`. Null or absent
-  // when no deadline was written or the job was queued without one, and the notice then names none.
+  // The deadline for a new proof as ISO text, filled for `rejected` and `voided`. Null when no
+  // deadline was written, and the notice then names no next step. Absent on a job queued without
+  // the field, whose notice names a next step without a time.
   newDeadline?: string | null;
+  // Set for `rejected` and `voided` with a deadline. No proof can be sent while staff check the
+  // competition.
+  competitionFrozen?: boolean;
   // What the payer owes, read when the notice was queued.
   owedAmount: number;
   // Carried only by a job queued before owedAmount existed, which then carries no owedAmount.

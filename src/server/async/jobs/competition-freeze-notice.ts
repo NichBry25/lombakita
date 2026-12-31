@@ -8,6 +8,7 @@ import { getDb, type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
   competitions,
+  financeManualPaymentProofs,
   financePaymentEvents,
   financePayments,
   institutionMemberships,
@@ -118,6 +119,7 @@ const wordParticipantsNotice = (
   payload: CompetitionFreezeNoticePayload,
   competitionTitle: string,
   language: AppLanguage,
+  paymentDeadlinePassed: boolean,
 ): Notice => {
   const words = wordsIn(COMPETITION_NOTICE_WORDS, language).freeze;
 
@@ -128,9 +130,12 @@ const wordParticipantsNotice = (
     };
   }
 
+  const registrationSentence = paymentDeadlinePassed
+    ? words.participantsLifted.paymentDeadlinePassed
+    : words.participantsLifted.registrationStaysSaved;
   const nextSentence = payload.dateCheckRequired
     ? words.participantsLifted.scheduleWillChange
-    : words.participantsLifted.registrationStaysSaved;
+    : registrationSentence;
 
   return {
     title: words.checkFinishedTitle,
@@ -138,16 +143,18 @@ const wordParticipantsNotice = (
   };
 };
 
-type NoticeWriter = (language: AppLanguage) => Notice;
+type NoticeWriter = (language: AppLanguage, paymentDeadlinePassed?: boolean) => Notice;
 
-// The writer words the notice in the language of one recipient. Null when a freeze notice names a
-// guideline item whose text is not known, which no language changes.
+// The writer words the notice in the language of one recipient, and for a participant by whether
+// their payment deadline is over. Null when a freeze notice names a guideline item whose text is
+// not known, which no language changes.
 export const noticeWriterOf = (
   payload: CompetitionFreezeNoticePayload,
   competitionTitle: string,
 ): NoticeWriter | null => {
   if (payload.audience === "participants") {
-    return (language) => wordParticipantsNotice(payload, competitionTitle, language);
+    return (language, paymentDeadlinePassed = false) =>
+      wordParticipantsNotice(payload, competitionTitle, language, paymentDeadlinePassed);
   }
   if (payload.kind === "lifted") {
     return (language) => wordLiftedOrganizerNotice(payload, competitionTitle, language);
@@ -239,7 +246,7 @@ const readParticipantRecipients = async (
 const SETTLED_PAYMENT_STATUSES = ["succeeded", "refunded", "expired"];
 
 export const wordPaymentDeadlineSentence = (dueAt: Date, language: AppLanguage): string => {
-  const deadline = formatWib(dueAt, "longDate", language);
+  const deadline = formatWib(dueAt, "longDateTime", language);
   return wordsIn(COMPETITION_NOTICE_WORDS, language).freeze.paymentDeadline(deadline);
 };
 
@@ -266,37 +273,44 @@ const readActiveMemberUserIdsByTeam = async (
   return memberIdsByTeam;
 };
 
-// The earliest deadline still ahead of `now` among each person's running manual payments of the
-// competition, which the lift has just moved. A person is the payer or, for a team's payment, an
-// active member of the team. Nothing is read of the events when no payment is ahead of `now`.
-const readEarliestRunningDeadlineByPayer = async (
+type UnsettledManualPayment = {
+  // The payer and, for a team's payment, the active members of the team.
+  userIds: string[];
+  dueAt: Date;
+  registrationCanceled: boolean;
+  proofWaits: boolean;
+};
+
+const readUnsettledManualPayments = async (
   db: Database,
   competitionId: string,
-  now: Date,
-): Promise<Map<string, Date>> => {
-  const deadlineByPayer = new Map<string, Date>();
-
+): Promise<UnsettledManualPayment[]> => {
   const payments = await db
     .select({
       id: financePayments.id,
       payerUserId: financePayments.payerUserId,
       dueAt: financePayments.dueAt,
       anchorTeamId: competitionRegistrations.teamId,
+      registrationStatus: competitionRegistrations.status,
+      proofStatus: financeManualPaymentProofs.status,
     })
     .from(financePayments)
     .innerJoin(
       competitionRegistrations,
       eq(competitionRegistrations.id, financePayments.competitionRegistrationId),
     )
+    .leftJoin(
+      financeManualPaymentProofs,
+      eq(financeManualPaymentProofs.paymentId, financePayments.id),
+    )
     .where(
       and(
         eq(competitionRegistrations.competitionId, competitionId),
         eq(financePayments.origin, "manual_transfer"),
         gt(financePayments.grossAmount, 0),
-        gt(financePayments.dueAt, now),
       ),
     );
-  if (payments.length === 0) return deadlineByPayer;
+  if (payments.length === 0) return [];
 
   const events = await db
     .select()
@@ -313,21 +327,65 @@ const readEarliestRunningDeadlineByPayer = async (
     payments.flatMap((payment) => (payment.anchorTeamId === null ? [] : [payment.anchorTeamId])),
   );
 
-  for (const payment of payments) {
+  return payments.flatMap((payment) => {
     const paymentEvents = events.filter((event) => event.paymentId === payment.id);
-    if (SETTLED_PAYMENT_STATUSES.includes(foldPaymentEvents(paymentEvents).status)) continue;
-    if (!payment.dueAt) continue;
+    if (SETTLED_PAYMENT_STATUSES.includes(foldPaymentEvents(paymentEvents).status)) return [];
+    if (!payment.dueAt) return [];
 
     const memberIds =
       payment.anchorTeamId === null ? [] : (memberIdsByTeam.get(payment.anchorTeamId) ?? []);
-    for (const userId of new Set([payment.payerUserId, ...memberIds])) {
-      const earliest = deadlineByPayer.get(userId);
+    return [
+      {
+        userIds: [...new Set([payment.payerUserId, ...memberIds])],
+        dueAt: payment.dueAt,
+        registrationCanceled: payment.registrationStatus === "cancelled",
+        proofWaits: payment.proofStatus === "pending_review",
+      },
+    ];
+  });
+};
+
+// The earliest deadline still ahead of `now` among each person's payments, which the lift has just
+// moved.
+const findEarliestDeadlineAheadByUser = (
+  payments: UnsettledManualPayment[],
+  now: Date,
+): Map<string, Date> => {
+  const deadlineByUser = new Map<string, Date>();
+  for (const payment of payments) {
+    if (payment.dueAt.getTime() <= now.getTime()) continue;
+
+    for (const userId of payment.userIds) {
+      const earliest = deadlineByUser.get(userId);
       if (!earliest || payment.dueAt.getTime() < earliest.getTime()) {
-        deadlineByPayer.set(userId, payment.dueAt);
+        deadlineByUser.set(userId, payment.dueAt);
       }
     }
   }
-  return deadlineByPayer;
+  return deadlineByUser;
+};
+
+// The people whose registration the expiry sweep is about to cancel for a deadline that is over,
+// and who have no other payment still running. A payment runs while its deadline is ahead or while
+// its proof waits for a decision.
+const findUsersWithOnlyPassedDeadlines = (
+  payments: UnsettledManualPayment[],
+  now: Date,
+): Set<string> => {
+  const passedUserIds = new Set<string>();
+  const runningUserIds = new Set<string>();
+  for (const payment of payments) {
+    const isAhead = payment.dueAt.getTime() > now.getTime();
+    const waitsForDecision = payment.proofWaits && !payment.registrationCanceled;
+    const isRunning = isAhead || waitsForDecision;
+    const isPassed = !isRunning && !payment.registrationCanceled;
+
+    for (const userId of payment.userIds) {
+      if (isRunning) runningUserIds.add(userId);
+      if (isPassed) passedUserIds.add(userId);
+    }
+  }
+  return new Set([...passedUserIds].filter((userId) => !runningUserIds.has(userId)));
 };
 
 const isLiftedWithoutDateCheckForParticipants = (
@@ -340,7 +398,7 @@ const isLiftedWithoutDateCheckForParticipants = (
 // told. Each recipient gets the inbox row first and then the email. A failed email is logged and
 // never rethrown, so a retry cannot write a second inbox row to a recipient already reached. A
 // payer of a running payment is also told the new deadline when the lift returns the competition at
-// once.
+// once, and a person whose payment deadline is over is told that it passed.
 export const processCompetitionFreezeNoticeJob = async (
   job: CompetitionFreezeNoticeJob,
   now: Date = new Date(),
@@ -369,12 +427,14 @@ export const processCompetitionFreezeNoticeJob = async (
     return;
   }
 
-  const deadlineByPayer = isLiftedWithoutDateCheckForParticipants(job.data)
-    ? await readEarliestRunningDeadlineByPayer(db, competitionId, now)
-    : new Map<string, Date>();
+  const payments = isLiftedWithoutDateCheckForParticipants(job.data)
+    ? await readUnsettledManualPayments(db, competitionId)
+    : [];
+  const deadlineByPayer = findEarliestDeadlineAheadByUser(payments, now);
+  const passedUserIds = findUsersWithOnlyPassedDeadlines(payments, now);
 
   for (const recipient of recipients) {
-    const notice = writeNotice(recipient.language);
+    const notice = writeNotice(recipient.language, passedUserIds.has(recipient.userId));
     const newDeadline = deadlineByPayer.get(recipient.userId);
     const body = newDeadline
       ? `${notice.body} ${wordPaymentDeadlineSentence(newDeadline, recipient.language)}`

@@ -437,10 +437,10 @@ describe("the title and body of each notice about a competition", () => {
 
   it("words the new payment deadline in both languages", () => {
     expect(wordPaymentDeadlineSentence(CLOSE, "id")).toBe(
-      "Anda bisa melanjutkan pembayaran sampai 10 Januari 2027.",
+      "Anda bisa melanjutkan pembayaran sampai 10 Januari 2027 pukul 10.00 WIB.",
     );
     expect(wordPaymentDeadlineSentence(CLOSE, "en")).toBe(
-      "You can continue your payment until 10 January 2027.",
+      "You can continue your payment until 10 January 2027 at 10:00 WIB.",
     );
   });
 });
@@ -589,7 +589,9 @@ const stageReads = (reads: unknown[][]): void => {
         then: (resolve: (value: unknown) => unknown, reject?: (error: unknown) => unknown) =>
           Promise.resolve(rows).then(resolve, reject),
       };
-      for (const step of ["from", "innerJoin", "where", "orderBy"]) chain[step] = () => chain;
+      for (const step of ["from", "innerJoin", "leftJoin", "where", "orderBy"]) {
+        chain[step] = () => chain;
+      }
       return chain;
     },
   });
@@ -736,12 +738,12 @@ const jobCases: JobCase[] = [
     email: "sendCompetitionFreezeNoticeEmail",
     row: {
       title: "Pemeriksaan selesai",
-      body: '"Robot" selesai diperiksa. Pendaftaran Anda tetap tersimpan. Anda bisa melanjutkan pembayaran sampai 10 Januari 2027.',
+      body: '"Robot" selesai diperiksa. Pendaftaran Anda tetap tersimpan. Anda bisa melanjutkan pembayaran sampai 10 Januari 2027 pukul 10.00 WIB.',
     },
     sent: {
       ...emailTo,
       title: "Pemeriksaan selesai",
-      body: '"Robot" selesai diperiksa. Pendaftaran Anda tetap tersimpan. Anda bisa melanjutkan pembayaran sampai 10 Januari 2027.',
+      body: '"Robot" selesai diperiksa. Pendaftaran Anda tetap tersimpan. Anda bisa melanjutkan pembayaran sampai 10 Januari 2027 pukul 10.00 WIB.',
       audience: "participants",
       institutionSlug: "kampus",
       competitionSlug: "robot",
@@ -876,11 +878,11 @@ const branchSent = {
 };
 const liftedInIndonesian = {
   title: "Pemeriksaan selesai",
-  body: '"Robot" selesai diperiksa. Pendaftaran Anda tetap tersimpan. Anda bisa melanjutkan pembayaran sampai 10 Januari 2027.',
+  body: '"Robot" selesai diperiksa. Pendaftaran Anda tetap tersimpan. Anda bisa melanjutkan pembayaran sampai 10 Januari 2027 pukul 10.00 WIB.',
 };
 const liftedInEnglish = {
   title: "Check finished",
-  body: 'The check of "Robot" is finished. Your registration or team stays saved. You can continue your payment until 10 January 2027.',
+  body: 'The check of "Robot" is finished. Your registration or team stays saved. You can continue your payment until 10 January 2027 at 10:00 WIB.',
 };
 const liftedSent = {
   audience: "participants",

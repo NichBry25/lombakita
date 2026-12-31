@@ -87,6 +87,7 @@ type CompetitionNoticeWords = {
       body: (competitionTitle: string, nextSentence: string) => string;
       scheduleWillChange: string;
       registrationStaysSaved: string;
+      paymentDeadlinePassed: string;
     };
     paymentDeadline: (deadline: string) => string;
     emailOpenCompetitionLine: (address: string) => string;
@@ -208,8 +209,10 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
         scheduleWillChange:
           "Penyelenggara akan memperbarui jadwalnya sebelum pendaftaran dibuka kembali.",
         registrationStaysSaved: "Pendaftaran Anda tetap tersimpan.",
+        paymentDeadlinePassed:
+          "Batas waktu pembayaran Anda sudah lewat, sehingga pendaftaran Anda akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
       },
-      paymentDeadline: (deadline) => `Anda bisa melanjutkan pembayaran sampai ${deadline}.`,
+      paymentDeadline: (deadline) => `Anda bisa melanjutkan pembayaran sampai ${deadline} WIB.`,
       emailOpenCompetitionLine: (address) => `Buka lomba Anda di ${address}.`,
     },
     savedReminder: {
@@ -343,8 +346,10 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
         scheduleWillChange:
           "The organizer will update the schedule before registration opens again.",
         registrationStaysSaved: "Your registration or team stays saved.",
+        paymentDeadlinePassed:
+          "Your payment deadline has passed, so your registration will be canceled automatically. If you already made the transfer, contact the organizer.",
       },
-      paymentDeadline: (deadline) => `You can continue your payment until ${deadline}.`,
+      paymentDeadline: (deadline) => `You can continue your payment until ${deadline} WIB.`,
       emailOpenCompetitionLine: (address) => `Open your competition at ${address}.`,
     },
     savedReminder: {

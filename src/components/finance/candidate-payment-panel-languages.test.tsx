@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
-import { formatDateIn } from "@/lib/dates/date-format";
+import { formatDateIn, formatWib } from "@/lib/dates/date-format";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { answerStorageUploadsWithFetch } from "@/test/fake-storage-upload";
 import { CandidatePaymentPanel, type CandidatePaymentPanelProps } from "./candidate-payment-panel";
@@ -413,7 +413,9 @@ describe("the card in English", () => {
 
     expect(screen.getByText("Proof of transfer rejected.")).toBeTruthy();
     expect(
-      screen.getByText("Reason: Buram. Upload the new proof before the deadline."),
+      screen.getByText(
+        `Reason: Buram. Send a new proof of transfer before ${formatWib(DUE, "longDateTime", "en")} WIB. The fee stays the same. If this time passes, the registration is canceled automatically.`,
+      ),
     ).toBeTruthy();
     expect(screen.getByText("Upload new proof of transfer", { exact: false })).toBeTruthy();
     expect(
@@ -432,7 +434,7 @@ describe("the card in English", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "Reason: Buram. Contact the organizer before the deadline above. If it passes, this registration is canceled automatically.",
+        `Reason: Buram. You cannot send a new proof. Contact the organizer or Lombakita staff before ${formatWib(DUE, "longDateTime", "en")} WIB. If this time passes, the registration is canceled automatically.`,
       ),
     ).toBeTruthy();
     expectEnglishAmountAndDeadline();
@@ -654,5 +656,100 @@ describe("a deleted account that sent the team's proof", () => {
     sendReceipt(language);
 
     expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
+const PASSED_DUE = new Date(Date.now() - HOUR).toISOString();
+
+const runningStep = (language: AppLanguage, resubmissionAllowed: boolean): string => {
+  const time = formatWib(DUE, "longDateTime", language);
+  const allowed = {
+    id: `Kirim bukti transfer baru sebelum ${time} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+    en: `Send a new proof of transfer before ${time} WIB. The fee stays the same. If this time passes, the registration is canceled automatically.`,
+  };
+  const barred = {
+    id: `Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+    en: `You cannot send a new proof. Contact the organizer or Lombakita staff before ${time} WIB. If this time passes, the registration is canceled automatically.`,
+  };
+  return resubmissionAllowed ? allowed[language] : barred[language];
+};
+
+const PASSED_STEPS = {
+  allowed: {
+    id: "Batas waktu untuk mengirim bukti baru sudah lewat. Jika belum ada bukti baru, pendaftaran dibatalkan secara otomatis.",
+    en: "The time to send a new proof has passed. If no new proof has been sent, the registration is canceled automatically.",
+  },
+  barred: {
+    id: "Anda tidak dapat mengirim bukti baru. Batas waktunya sudah lewat, sehingga pendaftaran dibatalkan secara otomatis.",
+    en: "You cannot send a new proof. The deadline has passed, so the registration is canceled automatically.",
+  },
+};
+
+const REASONS = { id: "Alasan: Buram.", en: "Reason: Buram." };
+const LEADS = {
+  id: {
+    allowed: "Bukti transfer ditolak.",
+    barred: "Bukti transfer ditolak dan tidak dapat dikirim ulang.",
+  },
+  en: {
+    allowed: "Proof of transfer rejected.",
+    barred: "Proof of transfer rejected, and it cannot be sent again.",
+  },
+};
+
+const renderRejected = (
+  language: AppLanguage,
+  resubmissionAllowed: boolean,
+  overrides: Partial<Payment> = {},
+) =>
+  renderCard(language, {
+    proof: rejectedProof(resubmissionAllowed),
+    canSubmitProof: false,
+    canResubmitProof: resubmissionAllowed,
+    ...overrides,
+  });
+
+describe.each(["id", "en"] as const)("the next step after a rejection in %s", (language) => {
+  const reason = REASONS[language];
+
+  it.each([true, false])("names the time of a running deadline (new proof %s)", (allowed) => {
+    renderRejected(language, allowed);
+
+    expect(screen.getByText(`${reason} ${runningStep(language, allowed)}`)).toBeTruthy();
+  });
+
+  it.each(["allowed", "barred"] as const)("says that a deadline is over (%s)", (kind) => {
+    renderRejected(language, kind === "allowed", { dueAt: PASSED_DUE });
+
+    expect(screen.getByText(`${reason} ${PASSED_STEPS[kind][language]}`)).toBeTruthy();
+  });
+
+  it.each(["allowed", "barred"] as const)(
+    "shows the reason alone on a canceled registration (%s)",
+    (kind) => {
+      renderRejected(language, kind === "allowed", {
+        registrationStatus: "cancelled",
+        isPayer: false,
+      });
+
+      expect(screen.getByText(LEADS[language][kind])).toBeTruthy();
+      expect(screen.getByText(reason)).toBeTruthy();
+    },
+  );
+
+  it.each(["allowed", "barred"] as const)(
+    "shows the reason alone without a deadline (%s)",
+    (kind) => {
+      renderRejected(language, kind === "allowed", { dueAt: null });
+
+      expect(screen.getByText(reason)).toBeTruthy();
+    },
+  );
+
+  it("shows no rejection step while staff review the competition", () => {
+    renderRejected(language, true, { competitionUnderReview: true, canResubmitProof: false });
+
+    expect(screen.queryByText(LEADS[language].allowed)).toBeNull();
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
   });
 });

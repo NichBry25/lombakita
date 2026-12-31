@@ -105,7 +105,7 @@ const panelElement = (
 
 const renderPanel = (...args: Parameters<typeof panelElement>) => render(panelElement(...args));
 
-const DEADLINE_REFERENCE = /sebelum batas waktu/i;
+const DEADLINE_REFERENCE = /sebelum .+ WIB/;
 const AUTO_CANCEL = /dibatalkan secara otomatis/i;
 const SUSPENDED = /Tidak berlaku selama bukti transfer Anda ditinjau/i;
 
@@ -310,7 +310,7 @@ describe("a reason the organiser typed, however they punctuated it", () => {
       reason: "Bukti tidak terbaca.",
     });
 
-    expect(screen.getByText(/Bukti tidak terbaca\. Hubungi penyelenggara/)).toBeTruthy();
+    expect(screen.getByText(/Bukti tidak terbaca\. Anda tidak dapat mengirim/)).toBeTruthy();
     expect(screen.queryByText(/\.\./)).toBeNull();
   });
 
@@ -319,7 +319,7 @@ describe("a reason the organiser typed, however they punctuated it", () => {
       reason: "Nominal transfer tidak sesuai",
     });
 
-    expect(screen.getByText(/tidak sesuai\. Unggah bukti yang baru/)).toBeTruthy();
+    expect(screen.getByText(/tidak sesuai\. Kirim bukti transfer baru/)).toBeTruthy();
   });
 });
 

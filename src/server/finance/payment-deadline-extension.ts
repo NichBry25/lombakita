@@ -18,12 +18,17 @@ const SETTLED_STATUSES = ["succeeded", "refunded", "expired"];
 
 const TIME_FOR_A_NEW_PROOF_MS = 24 * 60 * 60 * 1000;
 
+type CompetitionDeadlineFacts = {
+  competitionFrozen: boolean;
+  limitingEventStartAt: Date | null;
+};
+
 // The event start is the latest a deadline may be. The stored start of a competition that is
 // frozen, or that waits for new dates, can be out of date, so it limits nothing then.
-const readEventStartThatLimitsDeadlines = async (
+const readCompetitionDeadlineFacts = async (
   tx: TransactionClient,
   competitionId: string,
-): Promise<Date | null> => {
+): Promise<CompetitionDeadlineFacts> => {
   const [competition] = await tx
     .select({
       eventStartAt: competitions.eventStartAt,
@@ -33,8 +38,12 @@ const readEventStartThatLimitsDeadlines = async (
     .from(competitions)
     .where(eq(competitions.id, competitionId))
     .limit(1);
-  if (!competition || competition.frozenAt || competition.dateCheckRequiredAt) return null;
-  return competition.eventStartAt;
+  if (!competition) return { competitionFrozen: false, limitingEventStartAt: null };
+
+  const competitionFrozen = competition.frozenAt !== null;
+  const startCanBeOutOfDate = competitionFrozen || competition.dateCheckRequiredAt !== null;
+  const limitingEventStartAt = startCanBeOutOfDate ? null : competition.eventStartAt;
+  return { competitionFrozen, limitingEventStartAt };
 };
 
 // An exception to the append-only ledger (DEC-0133): the lift of a freeze gives a payer who was
@@ -77,7 +86,10 @@ export const extendRunningManualPaymentDeadlines = async (
   });
   if (runningPaymentIds.length === 0) return [];
 
-  const eventStartAt = await readEventStartThatLimitsDeadlines(tx, competitionId);
+  const { limitingEventStartAt: eventStartAt } = await readCompetitionDeadlineFacts(
+    tx,
+    competitionId,
+  );
   // least() ignores a null, so a lift with no limit adds the whole length of the freeze.
   const moved = await tx.execute<{ id: string }>(
     sql`update finance_payments set due_at = least(due_at + (${liftedAt.toISOString()}::timestamptz - ${frozenAt.toISOString()}::timestamptz), ${eventStartAt?.toISOString() ?? null}::timestamptz) where ${inArray(financePayments.id, runningPaymentIds)} and due_at > ${frozenAt.toISOString()}::timestamptz returning id`,
@@ -85,7 +97,11 @@ export const extendRunningManualPaymentDeadlines = async (
   return [...moved].map((row) => row.id);
 };
 
-export type MovedPaymentDeadline = { previousDueAt: Date; dueAt: Date };
+export type MovedPaymentDeadline = {
+  previousDueAt: Date;
+  dueAt: Date;
+  competitionFrozen: boolean;
+};
 
 const readDueAtUnderRowLock = async (tx: TransactionClient, paymentId: string): Promise<Date> => {
   const [payment] = await tx
@@ -101,7 +117,7 @@ const readDueAtUnderRowLock = async (tx: TransactionClient, paymentId: string): 
 // to send a new one, at the latest until the event starts. The new deadline replaces the old one,
 // also a later one. Nothing is written on a settled payment or a canceled registration. The caller
 // holds the lock of the payment's registration row, so neither changes before the write. Returns
-// both deadlines, or null when it wrote nothing.
+// both deadlines and whether the competition was frozen at the write, or null when it wrote nothing.
 export const restartManualPaymentDeadlineAfterClosedProof = async (
   tx: TransactionClient,
   paymentId: string,
@@ -129,12 +145,18 @@ export const restartManualPaymentDeadlineAfterClosedProof = async (
 
   const previousDueAt = await readDueAtUnderRowLock(tx, paymentId);
   // Read after the payment's row lock, so a lift that held this row has committed.
-  const eventStartAt = await readEventStartThatLimitsDeadlines(tx, registration.competitionId);
+  const { competitionFrozen, limitingEventStartAt } = await readCompetitionDeadlineFacts(
+    tx,
+    registration.competitionId,
+  );
   const dayAfterDecision = new Date(decidedAt.getTime() + TIME_FOR_A_NEW_PROOF_MS);
-  const dueAt = eventStartAt && eventStartAt < dayAfterDecision ? eventStartAt : dayAfterDecision;
+  const dueAt =
+    limitingEventStartAt && limitingEventStartAt < dayAfterDecision
+      ? limitingEventStartAt
+      : dayAfterDecision;
   await tx.execute(
     sql`update finance_payments set due_at = ${dueAt.toISOString()}::timestamptz where ${eq(financePayments.id, paymentId)}`,
   );
 
-  return { previousDueAt, dueAt };
+  return { previousDueAt, dueAt, competitionFrozen };
 };

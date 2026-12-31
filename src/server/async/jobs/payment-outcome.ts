@@ -17,7 +17,7 @@ import { getGroupLinksForUserInCabang } from "@/server/registrations/group-link-
 import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
-import { formatWib } from "@/lib/dates/date-format";
+import { wordNoticeStepAfterClosedProof } from "@/lib/finance/next-step-after-closed-proof";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { EMAIL_WORDS } from "@/lib/language/words/email-words";
@@ -34,20 +34,25 @@ const readOwedAmount = (data: { owedAmount: number } | { grossAmount: number }):
   "owedAmount" in data ? data.owedAmount : data.grossAmount;
 
 const inboxCopy = (
-  outcome: PaymentOutcomePayload["outcome"],
-  competitionTitle: string,
+  data: PaymentOutcomeJob["data"],
   amount: string,
-  rejectionReason: string | null,
-  resubmissionAllowed: boolean | null,
-  newDeadline: string | null,
+  now: Date,
   language: AppLanguage,
 ): { title: string; body: string } => {
+  const { outcome, competitionTitle, rejectionReason, resubmissionAllowed, newDeadline } = data;
   const words = wordsIn(PAYMENT_NOTICE_WORDS, language);
   const title = words.outcomeTitles[outcome](competitionTitle);
   const reasonPart = rejectionReason
     ? ` ${wordsIn(EMAIL_WORDS, language).reasonLine(asSentence(rejectionReason))}`
     : "";
-  const deadline = newDeadline ? formatWib(newDeadline, "longDateTime", language) : null;
+  const wordStepByDeadline = (mayResubmit: boolean, deadline: string | null): string | null =>
+    wordNoticeStepAfterClosedProof({
+      mayResubmit,
+      deadline,
+      competitionFrozen: data.competitionFrozen === true,
+      now,
+      language,
+    });
 
   if (outcome === "verified") {
     return { title, body: words.verified.inboxBody(amount) };
@@ -58,17 +63,18 @@ const inboxCopy = (
     const stepWithoutDeadline = barred
       ? words.rejected.inboxNoNewProof
       : words.rejected.uploadNewProof;
-    const stepByDeadline = barred
-      ? words.byNewDeadline.contactOrganizerBefore
-      : words.byNewDeadline.sendNewProofBefore;
-    const nextStep = deadline ? stepByDeadline(deadline) : stepWithoutDeadline;
-    return { title, body: `${words.rejected.inboxOpening}${reasonPart} ${nextStep}` };
+    const nextStep =
+      newDeadline === undefined ? stepWithoutDeadline : wordStepByDeadline(!barred, newDeadline);
+    const stepPart = nextStep ? ` ${nextStep}` : "";
+    return { title, body: `${words.rejected.inboxOpening}${reasonPart}${stepPart}` };
   }
 
   if (outcome === "voided") {
     const { inboxOpening, sendNewProof } = words.voided;
-    const nextStep = deadline ? words.byNewDeadline.sendNewProofBefore(deadline) : sendNewProof;
-    return { title, body: `${inboxOpening}${reasonPart} ${nextStep}` };
+    const nextStep =
+      newDeadline === undefined ? sendNewProof : wordStepByDeadline(true, newDeadline);
+    const stepPart = nextStep ? ` ${nextStep}` : "";
+    return { title, body: `${inboxOpening}${reasonPart}${stepPart}` };
   }
 
   return { title, body: words.expired.inboxBody };
@@ -79,17 +85,10 @@ export const wordOutcomeInboxNotice = (
   groupLinks: readonly GroupLink[] | undefined,
   teamMayRegisterAgain: boolean,
   language: AppLanguage,
+  now: Date = new Date(),
 ): { title: string; body: string } => {
   const amount = formatRupiah(readOwedAmount(data), data.currency, language);
-  const { title, body } = inboxCopy(
-    data.outcome,
-    data.competitionTitle,
-    amount,
-    data.rejectionReason,
-    data.resubmissionAllowed,
-    data.newDeadline ?? null,
-    language,
-  );
+  const { title, body } = inboxCopy(data, amount, now, language);
   const registerAgain = wordsIn(PAYMENT_NOTICE_WORDS, language).teamMayRegisterAgain;
   const fullBody = teamMayRegisterAgain ? `${body} ${registerAgain}` : body;
   if (groupLinks === undefined) return { title, body: fullBody };
@@ -152,7 +151,10 @@ const readGroupLinksByRecipient = async (
  * cancelled by that expiry, so a teammate who joined after the payment keeps a live registration
  * and is not told otherwise.
  */
-export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<void> => {
+export const processPaymentOutcomeJob = async (
+  job: PaymentOutcomeJob,
+  now: Date = new Date(),
+): Promise<void> => {
   const { paymentId, competitionTitle, outcome } = job.data;
 
   const db = getDb();
@@ -175,8 +177,7 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
 
   const linksByRecipient = await readGroupLinksByRecipient(job.data, recipientIds, db);
   const teamMayRegisterAgain =
-    outcome === "expired" &&
-    (await mayExpiredTeamRegisterAgain(job.data.registrationId, new Date(), db));
+    outcome === "expired" && (await mayExpiredTeamRegisterAgain(job.data.registrationId, now, db));
 
   for (const recipient of recipients) {
     const { title, body } = wordOutcomeInboxNotice(
@@ -184,6 +185,7 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
       linksByRecipient.get(recipient.id),
       teamMayRegisterAgain,
       recipient.language,
+      now,
     );
     await writeRegistrationLinkedInboxNotificationSafely(
       db,
@@ -212,6 +214,8 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
         rejectionReason: job.data.rejectionReason,
         resubmissionAllowed: job.data.resubmissionAllowed,
         newDeadline: job.data.newDeadline,
+        competitionFrozen: job.data.competitionFrozen,
+        now,
         amount,
         groupLinks: linksByRecipient.get(recipient.id) ?? [],
         teamMayRegisterAgain,

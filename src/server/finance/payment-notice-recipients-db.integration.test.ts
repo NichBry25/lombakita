@@ -17,6 +17,7 @@ import {
   competitionRegistrations,
   competitions,
   financeFeeRules,
+  financeManualPaymentProofs,
   financePayments,
   institutionMemberships,
   institutionPaymentInstructions,
@@ -40,6 +41,16 @@ import {
   type PaymentOutcomeJob,
 } from "@/server/async/jobs/payment-outcome";
 import { formatWib } from "@/lib/dates/date-format";
+import {
+  processCompetitionFreezeNoticeJob,
+  type CompetitionFreezeNoticeJob,
+} from "@/server/async/jobs/competition-freeze-notice";
+import type { CompetitionFreezeNoticePayload } from "@/server/async/contracts";
+import {
+  freezeCompetition,
+  liftCompetitionFreeze,
+} from "@/server/competitions/competition-freeze-service";
+import { createCompetitionReport } from "@/server/competitions/competition-report-service";
 import {
   rejectManualPaymentProof,
   reopenManualPaymentProof,
@@ -66,6 +77,7 @@ const enqueueSpies = vi.hoisted(() => ({
   enqueuePaymentOutcome: vi.fn(),
   enqueueCompetitionCancelled: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(),
+  enqueueCompetitionFreezeNotice: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
@@ -150,6 +162,8 @@ const T0 = new Date("2026-09-01T03:00:00.000Z");
 const WITHDRAWN_AT = new Date("2026-09-01T04:00:00.000Z");
 const REGISTERED_AGAIN_AT = new Date("2026-09-02T03:00:00.000Z");
 const VERDICT_AT = new Date("2026-09-02T04:00:00.000Z");
+// Between the verdict and the deadline that the verdict writes.
+const VERDICT_NOTICE_AT = new Date("2026-09-02T05:00:00.000Z");
 const FIRST_SWEEP_AT = new Date("2026-09-04T04:00:00.000Z");
 const AFTER_FIRST_SWEEP = new Date("2026-09-04T05:00:00.000Z");
 const REGISTERED_AFTER_SWEEP_AT = new Date("2026-09-05T03:00:00.000Z");
@@ -410,10 +424,10 @@ const deliverNotice = async (tx: Tx, payload: PaymentOutcomePayload): Promise<st
   emailSpies.sendPaymentOutcomeEmail.mockClear();
   deliveryState.database = tx;
   try {
-    await processPaymentOutcomeJob({
-      id: "job-outcome",
-      data: payload,
-    } as unknown as PaymentOutcomeJob);
+    await processPaymentOutcomeJob(
+      { id: "job-outcome", data: payload } as unknown as PaymentOutcomeJob,
+      VERDICT_NOTICE_AT,
+    );
   } finally {
     deliveryState.database = null;
   }
@@ -746,20 +760,19 @@ describe.skipIf(skipWithoutDatabase)("who a team's expiry notice reaches", () =>
 const NEXT_STEPS = {
   newProof: {
     id: (time: string) =>
-      `Kirim bukti transfer baru sebelum ${time} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+      `Kirim bukti transfer baru sebelum ${time} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis. Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.`,
     en: (time: string) =>
-      `Send a new proof of transfer before ${time} WIB. The fee stays the same. If this time passes, the registration is canceled automatically.`,
+      `Send a new proof of transfer before ${time} WIB. The fee stays the same. If this time passes, the registration is canceled automatically. If the correct amount has already been transferred to the organizer, do not transfer it again. Just upload a new proof.`,
   },
   barred: {
     id: (time: string) =>
-      `Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+      `Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
     en: (time: string) =>
-      `You cannot send a new proof. Contact the organizer before ${time} WIB. If this time passes, the registration is canceled automatically.`,
+      `You cannot send a new proof. Contact the organizer or Lombakita staff before ${time} WIB. If this time passes, the registration is canceled automatically.`,
   },
 };
 
-const rejectThenBar = async (tx: Tx, seed: Seed, proofId: string, paymentId: string) => {
-  await organiserRejects(tx, seed, proofId);
+const resendProof = async (tx: Tx, seed: Seed, proofId: string, paymentId: string) => {
   await reopenManualPaymentProof(
     {
       proofId,
@@ -770,6 +783,9 @@ const rejectThenBar = async (tx: Tx, seed: Seed, proofId: string, paymentId: str
     tx as never,
     VERDICT_AT,
   );
+};
+
+const rejectForGood = async (tx: Tx, seed: Seed, proofId: string) => {
   await rejectManualPaymentProof(
     seed.institutionId,
     seed.organiserUserId,
@@ -779,6 +795,24 @@ const rejectThenBar = async (tx: Tx, seed: Seed, proofId: string, paymentId: str
     tx as never,
     VERDICT_AT,
   );
+};
+
+const rejectThenBar = async (tx: Tx, seed: Seed, proofId: string, paymentId: string) => {
+  await organiserRejects(tx, seed, proofId);
+  await resendProof(tx, seed, proofId, paymentId);
+  await rejectForGood(tx, seed, proofId);
+};
+
+// The one proof filed for a payment of the seeded competition.
+const liveProofOf = async (tx: Tx, seed: Seed) => {
+  const [proof] = await tx
+    .select({
+      proofId: financeManualPaymentProofs.id,
+      paymentId: financeManualPaymentProofs.paymentId,
+    })
+    .from(financeManualPaymentProofs)
+    .where(eq(financeManualPaymentProofs.competitionId, seed.competitionId));
+  return proof!;
 };
 
 const VERDICT_CASES = [
@@ -838,14 +872,18 @@ const VERDICT_CASES = [
   },
 ];
 
+type Decide = (tx: Tx, seed: Seed, proofId: string, paymentId: string) => Promise<void>;
+type BeforeDecision = (tx: Tx, seed: Seed, captainRegistrationId: string) => Promise<void>;
+
 describe.skipIf(skipWithoutDatabase)("what a verdict's notice says about the next step", () => {
   // The captain reads English and the member Indonesian, so one job words both.
-  const decideFor = async (tx: Tx, decide: (typeof VERDICT_CASES)[number]["decide"]) => {
+  const decideFor = async (tx: Tx, decide: Decide, beforeDecision?: BeforeDecision) => {
     const seed = await seedTeamOfThree(tx, "team");
     await tx.update(users).set({ language: "en" }).where(eq(users.id, seed.captainUserId));
     await tx.update(users).set({ language: "id" }).where(eq(users.id, seed.memberUserId));
-    const { paymentId } = await submitTeam(tx, seed, T0);
+    const { paymentId, captainRegistrationId } = await submitTeam(tx, seed, T0);
     const proofId = await sendProof(tx, seed, paymentId, seed.captainUserId);
+    await beforeDecision?.(tx, seed, captainRegistrationId);
     await decide(tx, seed, proofId, paymentId);
     const [payment] = await tx
       .select({ dueAt: financePayments.dueAt })
@@ -921,4 +959,355 @@ describe.skipIf(skipWithoutDatabase)("what a verdict's notice says about the nex
       });
     },
   );
+
+  const rejectAllowing: Decide = (tx, seed, proofId) => organiserRejects(tx, seed, proofId);
+
+  const rejectAndResend: BeforeDecision = async (tx, seed) => {
+    const { proofId, paymentId } = await liveProofOf(tx, seed);
+    await organiserRejects(tx, seed, proofId);
+    await resendProof(tx, seed, proofId, paymentId);
+  };
+
+  const freezeBeforeDecision: BeforeDecision = async (tx, seed) => {
+    await freezeOnReport(tx, seed, WITHDRAWN_AT);
+  };
+
+  const resendThenFreeze: BeforeDecision = async (tx, seed, registrationId) => {
+    await rejectAndResend(tx, seed, registrationId);
+    await freezeBeforeDecision(tx, seed, registrationId);
+  };
+
+  const FROZEN_STEPS = {
+    later: {
+      id: "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
+      en: "Lombakita staff are checking this competition, so no new proof can be sent yet. When the check is finished, see the deadline on your registration page.",
+    },
+    contact: {
+      id: "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita.",
+      en: "You cannot send a new proof. Contact the organizer or Lombakita staff.",
+    },
+  };
+
+  it.each([
+    {
+      name: "a rejection",
+      outcome: "rejected" as const,
+      decide: rejectAllowing,
+      beforeDecision: freezeBeforeDecision,
+      kind: "later",
+    },
+    {
+      name: "a rejection for good",
+      outcome: "rejected" as const,
+      decide: rejectForGood,
+      beforeDecision: resendThenFreeze,
+      kind: "contact",
+    },
+    {
+      name: "a void",
+      outcome: "voided" as const,
+      decide: (tx: Tx, seed: Seed, proofId: string) => opsVoids(tx, seed, proofId),
+      beforeDecision: freezeBeforeDecision,
+      kind: "later",
+    },
+  ])(
+    "names no time for $name while the competition is frozen",
+    async ({ outcome, decide, beforeDecision, kind }) => {
+      await inRollback(async (tx) => {
+        const { paymentId, readers } = await decideFor(tx, decide, beforeDecision);
+        const payload = enqueuedOutcome(paymentId, outcome);
+        expect(payload.competitionFrozen).toBe(true);
+
+        for (const { userId, language } of readers) {
+          const { inbox, emailLines } = await wordedNotices(tx, payload, userId);
+          const sentence = FROZEN_STEPS[kind as keyof typeof FROZEN_STEPS][language];
+          expect(inbox.endsWith(sentence), inbox).toBe(true);
+          expect(emailLines).toContain(sentence);
+          expect(inbox).not.toContain("WIB");
+        }
+      });
+    },
+  );
+
+  const PASSED_STEPS = {
+    later: {
+      id: "Batas waktu untuk mengirim bukti baru sudah lewat. Jika belum ada bukti baru, pendaftaran dibatalkan secara otomatis.",
+      en: "The time to send a new proof has passed. If no new proof has been sent, the registration is canceled automatically.",
+    },
+    contact: {
+      id: "Anda tidak dapat mengirim bukti baru. Batas waktunya sudah lewat, sehingga pendaftaran dibatalkan secara otomatis.",
+      en: "You cannot send a new proof. The deadline has passed, so the registration is canceled automatically.",
+    },
+  };
+
+  // Planted: the close of registration and the event start are moved to before the verdict, which
+  // is where the deadline then stops.
+  const startEventBeforeDecision: BeforeDecision = async (tx, seed) => {
+    await tx
+      .update(competitions)
+      .set({ registrationEndAt: T0, eventStartAt: WITHDRAWN_AT })
+      .where(eq(competitions.id, seed.competitionId));
+  };
+
+  const resendThenStartEvent: BeforeDecision = async (tx, seed, registrationId) => {
+    await rejectAndResend(tx, seed, registrationId);
+    await startEventBeforeDecision(tx, seed, registrationId);
+  };
+
+  it.each([
+    {
+      name: "a rejection",
+      decide: rejectAllowing,
+      beforeDecision: startEventBeforeDecision,
+      kind: "later" as const,
+    },
+    {
+      name: "a rejection for good",
+      decide: rejectForGood,
+      beforeDecision: resendThenStartEvent,
+      kind: "contact" as const,
+    },
+  ])("says that the time is over for $name after the event start", async (testCase) => {
+    const { decide, beforeDecision, kind } = testCase;
+    await inRollback(async (tx) => {
+      const { paymentId, readers } = await decideFor(tx, decide, beforeDecision);
+      const payload = enqueuedOutcome(paymentId, "rejected");
+
+      for (const { userId, language } of readers) {
+        const { inbox, emailLines } = await wordedNotices(tx, payload, userId);
+        const sentence = PASSED_STEPS[kind][language];
+        expect(inbox.endsWith(sentence), inbox).toBe(true);
+        expect(emailLines).toContain(sentence);
+      }
+    });
+  });
+
+  // Planted: the team's payment sits on the captain's row, and no service cancels that row alone
+  // while a proof waits.
+  const cancelPaymentRowBeforeDecision: BeforeDecision = async (tx, _seed, registrationId) => {
+    await tx
+      .update(competitionRegistrations)
+      .set({ status: "cancelled" })
+      .where(eq(competitionRegistrations.id, registrationId));
+  };
+
+  it("names no next step for a rejection on a canceled registration", async () => {
+    await inRollback(async (tx) => {
+      const { paymentId, readers } = await decideFor(
+        tx,
+        rejectAllowing,
+        cancelPaymentRowBeforeDecision,
+      );
+      const payload = enqueuedOutcome(paymentId, "rejected");
+      expect(payload.newDeadline).toBeNull();
+      const member = readers[1]!;
+
+      const { inbox, emailLines } = await wordedNotices(tx, payload, member.userId);
+
+      expect(inbox).toBe(
+        "Penyelenggara menolak bukti transfer Anda. Alasan: nominal tidak sesuai.",
+      );
+      expect(emailLines.slice(0, -1)).toEqual([
+        expect.stringMatching(/^Bukti transfer Anda untuk .+ ditolak oleh penyelenggara\.$/),
+        "",
+        "Alasan: nominal tidak sesuai.",
+        "",
+      ]);
+      expect(emailLines.at(-1)).toMatch(/^Buka pendaftaran Anda di .+\.$/);
+    });
+  });
+});
+
+const freezeOnReport = async (tx: Tx, seed: Seed, at: Date): Promise<string> => {
+  const suffix = uniqueSuffix();
+  const staffUserId = await seedUser(tx, "staff", suffix, "platform_ops");
+  const reporterUserId = await seedUser(tx, "reporter", suffix);
+  const report = await createCompetitionReport(
+    reporterUserId,
+    seed.competitionId,
+    { reason: "penipuan", note: "Panitia minta transfer ke rekening pribadi" },
+    tx as never,
+  );
+  await freezeCompetition(
+    staffUserId,
+    seed.competitionId,
+    { reportIds: [report.id], guidelineItem: "tanpa-kata-sandi", note: "Perlu diperiksa." },
+    tx as never,
+    at,
+  );
+  return staffUserId;
+};
+
+// The event of the seeded competition starts on 1 November.
+const LIFTED_AFTER_EVENT_START_AT = new Date("2026-11-02T03:00:00.000Z");
+const LIFTED_BEFORE_DEADLINE_AT = new Date("2026-09-02T03:00:00.000Z");
+
+const PASSED_AT_LIFT = {
+  id: (title: string) =>
+    `"${title}" selesai diperiksa. Batas waktu pembayaran Anda sudah lewat, sehingga pendaftaran Anda akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.`,
+  en: (title: string) =>
+    `The check of "${title}" is finished. Your payment deadline has passed, so your registration will be canceled automatically. If you already made the transfer, contact the organizer.`,
+};
+const SAVED_AT_LIFT = {
+  id: (title: string) => `"${title}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`,
+  en: (title: string) =>
+    `The check of "${title}" is finished. Your registration or team stays saved.`,
+};
+const RUNNING_AT_LIFT = {
+  id: (title: string, time: string) =>
+    `${SAVED_AT_LIFT.id(title)} Anda bisa melanjutkan pembayaran sampai ${time} WIB.`,
+  en: (title: string, time: string) =>
+    `${SAVED_AT_LIFT.en(title)} You can continue your payment until ${time} WIB.`,
+};
+
+describe.skipIf(skipWithoutDatabase)("what the notice of a lift says about a deadline", () => {
+  // Runs the participants job of a lift, and returns the inbox body and the email of one person.
+  const liftAndDeliver = async (tx: Tx, seed: Seed, staffUserId: string, liftedAt: Date) => {
+    await liftCompetitionFreeze(
+      staffUserId,
+      seed.competitionId,
+      { note: "Tidak terbukti." },
+      tx as never,
+      liftedAt,
+    );
+    const payload = enqueueSpies.enqueueCompetitionFreezeNotice.mock.calls
+      .map(([queued]) => queued as CompetitionFreezeNoticePayload)
+      .find((queued) => queued.kind === "lifted" && queued.audience === "participants")!;
+    sendSpy.mockReset();
+    sendSpy.mockResolvedValue({ error: null });
+    await tx.delete(notifications);
+    deliveryState.database = tx;
+    try {
+      await processCompetitionFreezeNoticeJob(
+        { id: "job-lift", data: payload } as unknown as CompetitionFreezeNoticeJob,
+        liftedAt,
+      );
+    } finally {
+      deliveryState.database = null;
+    }
+    return payload;
+  };
+
+  const readLiftNotice = async (tx: Tx, userId: string) => {
+    const [notice] = await tx
+      .select({ body: notifications.body })
+      .from(notifications)
+      .where(eq(notifications.userId, userId));
+    const [account] = await tx
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId));
+    const [sent] = sendSpy.mock.calls
+      .map(([email]) => email as { to: string; text: string })
+      .filter((email) => email.to === account!.email);
+    return { inbox: notice!.body, emailLines: sent!.text.split("\n") };
+  };
+
+  const titleOf = async (tx: Tx, seed: Seed): Promise<string> => {
+    const [competition] = await tx
+      .select({ title: competitions.title })
+      .from(competitions)
+      .where(eq(competitions.id, seed.competitionId));
+    return competition!.title;
+  };
+
+  const seedSolo = async (tx: Tx, seed: Seed, language: "id" | "en") => {
+    const userId = await seedUser(tx, "solo", uniqueSuffix());
+    await tx.update(users).set({ language }).where(eq(users.id, userId));
+    const registration = await createIndividualRegistration(
+      userId,
+      seed.competitionId,
+      tx as never,
+      T0,
+    );
+    const paymentId = await paymentIdAnchoredOn(tx, registration.id);
+    return { userId, paymentId };
+  };
+
+  // A submitted team of three, whose captain reads English and whose members read Indonesian.
+  const seedSubmittedTeam = async (tx: Tx) => {
+    const seed = await seedTeamOfThree(tx, "both");
+    await tx.update(users).set({ language: "en" }).where(eq(users.id, seed.captainUserId));
+    const { paymentId } = await submitTeam(tx, seed, T0);
+    const members = [
+      { userId: seed.captainUserId, language: "en" as const },
+      { userId: seed.memberUserId, language: "id" as const },
+      { userId: seed.thirdUserId, language: "id" as const },
+    ];
+    return { seed, paymentId, members };
+  };
+
+  it("tells every member of a team that the deadline passed, when the event started during the freeze", async () => {
+    await inRollback(async (tx) => {
+      const { seed, members } = await seedSubmittedTeam(tx);
+      const staffUserId = await freezeOnReport(tx, seed, WITHDRAWN_AT);
+
+      const payload = await liftAndDeliver(tx, seed, staffUserId, LIFTED_AFTER_EVENT_START_AT);
+
+      expect(payload.dateCheckRequired).toBe(false);
+      const title = await titleOf(tx, seed);
+      for (const { userId, language } of members) {
+        const { inbox, emailLines } = await readLiftNotice(tx, userId);
+        expect(inbox).toBe(PASSED_AT_LIFT[language](title));
+        expect(emailLines).toContain(PASSED_AT_LIFT[language](title));
+      }
+    });
+  });
+
+  it("tells each solo payer what is true for their payment, in both languages", async () => {
+    await inRollback(async (tx) => {
+      const seed = await seedTeamOfThree(tx, "both");
+      const people = [];
+      for (const language of ["id", "en"] as const) {
+        const unpaid = await seedSolo(tx, seed, language);
+        const waiting = await seedSolo(tx, seed, language);
+        await sendProof(tx, seed, waiting.paymentId, waiting.userId);
+        const verified = await seedSolo(tx, seed, language);
+        const proofId = await sendProof(tx, seed, verified.paymentId, verified.userId);
+        await organiserVerifies(tx, seed, proofId);
+        people.push({ language, unpaid, waiting, verified });
+      }
+      // The members of the seeded team have submitted nothing, so no payment concerns them.
+      await tx.update(users).set({ language: "en" }).where(eq(users.id, seed.memberUserId));
+      const staffUserId = await freezeOnReport(tx, seed, new Date("2026-09-02T10:00:00.000Z"));
+
+      await liftAndDeliver(tx, seed, staffUserId, LIFTED_AFTER_EVENT_START_AT);
+
+      const title = await titleOf(tx, seed);
+      for (const { language, unpaid, waiting, verified } of people) {
+        expect((await readLiftNotice(tx, unpaid.userId)).inbox).toBe(
+          PASSED_AT_LIFT[language](title),
+        );
+        expect((await readLiftNotice(tx, waiting.userId)).inbox).toBe(
+          SAVED_AT_LIFT[language](title),
+        );
+        expect((await readLiftNotice(tx, verified.userId)).inbox).toBe(
+          SAVED_AT_LIFT[language](title),
+        );
+      }
+      expect((await readLiftNotice(tx, seed.memberUserId)).inbox).toBe(SAVED_AT_LIFT.en(title));
+      expect((await readLiftNotice(tx, seed.thirdUserId)).inbox).toBe(SAVED_AT_LIFT.id(title));
+    });
+  });
+
+  it("names the hour of a running deadline to every member of a team", async () => {
+    await inRollback(async (tx) => {
+      const { seed, paymentId, members } = await seedSubmittedTeam(tx);
+      const staffUserId = await freezeOnReport(tx, seed, WITHDRAWN_AT);
+
+      await liftAndDeliver(tx, seed, staffUserId, LIFTED_BEFORE_DEADLINE_AT);
+
+      const [payment] = await tx
+        .select({ dueAt: financePayments.dueAt })
+        .from(financePayments)
+        .where(eq(financePayments.id, paymentId));
+      const title = await titleOf(tx, seed);
+      for (const { userId, language } of members) {
+        const time = formatWib(payment!.dueAt!, "longDateTime", language);
+        const { inbox, emailLines } = await readLiftNotice(tx, userId);
+        expect(inbox).toBe(RUNNING_AT_LIFT[language](title, time));
+        expect(emailLines).toContain(RUNNING_AT_LIFT[language](title, time));
+      }
+    });
+  });
 });

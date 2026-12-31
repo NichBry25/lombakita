@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/notifications/notification-email");
 
 import { Resend } from "resend";
+import { wordNoticeStepAfterClosedProof } from "@/lib/finance/next-step-after-closed-proof";
 import { asSentence } from "@/lib/finance/payment-display";
 import { publicEnv } from "@/config/env";
 import { serverEnv } from "@/config/env.server";
@@ -1069,6 +1070,8 @@ const paymentOutcomeBody = (options: {
   rejectionReason: string | null;
   resubmissionAllowed: boolean | null;
   newDeadline?: string | null;
+  competitionFrozen?: boolean;
+  now?: Date;
   amount: string;
   teamMayRegisterAgain?: boolean;
   language: AppLanguage;
@@ -1078,9 +1081,15 @@ const paymentOutcomeBody = (options: {
   const reasonLines = options.rejectionReason
     ? ["", reasonLine(asSentence(options.rejectionReason))]
     : [];
-  const deadline = options.newDeadline
-    ? formatEmailDate(options.newDeadline, options.language)
-    : null;
+  const now = options.now ?? new Date();
+  const wordStepByDeadline = (mayResubmit: boolean, deadline: string | null): string | null =>
+    wordNoticeStepAfterClosedProof({
+      mayResubmit,
+      deadline,
+      competitionFrozen: options.competitionFrozen === true,
+      now,
+      language: options.language,
+    });
 
   if (options.outcome === "verified") {
     return [
@@ -1095,24 +1104,25 @@ const paymentOutcomeBody = (options: {
     const stepWithoutDeadline = barred
       ? words.rejected.emailNoNewProof
       : words.rejected.uploadNewProof;
-    const stepByDeadline = barred
-      ? words.byNewDeadline.contactOrganizerBefore
-      : words.byNewDeadline.sendNewProofBefore;
+    const nextStep =
+      options.newDeadline === undefined
+        ? stepWithoutDeadline
+        : wordStepByDeadline(!barred, options.newDeadline);
+    const nextStepLines = nextStep ? ["", nextStep] : [];
     return [
       words.rejected.emailOpening(options.competitionTitle),
       ...reasonLines,
-      "",
-      deadline ? stepByDeadline(deadline) : stepWithoutDeadline,
+      ...nextStepLines,
     ];
   }
 
   if (options.outcome === "voided") {
-    return [
-      words.voided.emailOpening(options.competitionTitle),
-      ...reasonLines,
-      "",
-      deadline ? words.byNewDeadline.sendNewProofBefore(deadline) : words.voided.sendNewProof,
-    ];
+    const nextStep =
+      options.newDeadline === undefined
+        ? words.voided.sendNewProof
+        : wordStepByDeadline(true, options.newDeadline);
+    const nextStepLines = nextStep ? ["", nextStep] : [];
+    return [words.voided.emailOpening(options.competitionTitle), ...reasonLines, ...nextStepLines];
   }
 
   const registerAgainLines = options.teamMayRegisterAgain ? ["", words.teamMayRegisterAgain] : [];
@@ -1133,6 +1143,8 @@ export const sendPaymentOutcomeEmail = async (options: {
   rejectionReason: string | null;
   resubmissionAllowed: boolean | null;
   newDeadline?: string | null;
+  competitionFrozen?: boolean;
+  now?: Date;
   amount: string;
   groupLinks?: readonly GroupLink[];
   teamMayRegisterAgain?: boolean;

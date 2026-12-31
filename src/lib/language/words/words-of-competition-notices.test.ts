@@ -37,7 +37,12 @@ describe("the Indonesian side", () => {
     [
       "the sentence of a new deadline",
       freeze.paymentDeadline("BESOK"),
-      "Anda bisa melanjutkan pembayaran sampai BESOK.",
+      "Anda bisa melanjutkan pembayaran sampai BESOK WIB.",
+    ],
+    [
+      "the sentence of a passed deadline",
+      freeze.participantsLifted.paymentDeadlinePassed,
+      "Batas waktu pembayaran Anda sudah lewat, sehingga pendaftaran Anda akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
     ],
     ["the line of a close", savedReminder.closesLine("BESOK"), "Ditutup BESOK."],
     ["the line of two branches", savedReminder.branchLine(["A", "B"]), "Cabang: A, B."],
