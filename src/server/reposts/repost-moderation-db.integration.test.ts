@@ -1215,6 +1215,50 @@ describeDb("the staff decision on a takedown request (real database)", () => {
     });
   });
 
+  it("a final takedown gives every named price its neutral name and leaves no word of the old one", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const datedDay = futureDate(5);
+      const paidCabang = {
+        ...cabangTwo(),
+        feeWaves: [
+          { name: "Gelombang Budi", amount: 40000, endsOn: datedDay },
+          { name: "Transfer BCA 1234567890 a.n. Budi", amount: 50000, endsOn: null },
+          { name: "Tunai ke Budi", amount: 60000, endsOn: null },
+          { name: null, amount: 75000, endsOn: null },
+        ],
+      };
+      const fields = lombaFields({ categories: [paidCabang] });
+      const { competitionId } = await createPublishedBase(staffLane, fields);
+      const request = await requestTakedown(competitionId);
+
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      const [cabang] = await categoryRowsOf(tx, competitionId);
+      if (!cabang) throw new Error("No cabang row");
+      const prices = await tx
+        .select()
+        .from(schema.competitionCategoryFeeWaves)
+        .where(eq(schema.competitionCategoryFeeWaves.categoryId, cabang.id))
+        .orderBy(asc(schema.competitionCategoryFeeWaves.position));
+      expect(prices.map(({ name, amount, endsOn }) => [name, amount, endsOn])).toEqual([
+        ["Harga 1", 40000, datedDay],
+        ["Harga 2", 50000, null],
+        ["Harga 3", 60000, null],
+        [null, 75000, null],
+      ]);
+      const storedText = JSON.stringify(prices);
+      for (const word of ["Transfer", "BCA", "1234567890", "a.n.", "Budi"]) {
+        expect(storedText, word).not.toContain(word);
+      }
+    });
+  });
+
   it("a guidebook entry that is a chat link goes with a final takedown", async () => {
     await inRollback(async (tx) => {
       await seedStaff(tx);

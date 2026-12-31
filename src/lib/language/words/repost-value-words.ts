@@ -24,6 +24,7 @@ type FixedReason =
   | "wave_end_date_missing"
   | "wave_end_dates_not_rising"
   | "wave_end_after_close"
+  | "wave_end_date_on_last_price"
   | "fee_missing"
   | "fee_wave_repeated"
   | "fee_wave_needs_name"
@@ -169,6 +170,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       wave_end_date_missing: "Hanya gelombang terakhir yang boleh tanpa tanggal akhir.",
       wave_end_dates_not_rising: "Tanggal akhir gelombang harus makin lambat.",
       wave_end_after_close: "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
+      wave_end_date_on_last_price:
+        "Harga terakhir tanpa nama berlaku sampai pendaftaran tutup. Kosongkan tanggalnya atau beri harga ini nama.",
       fee_missing: "Isi minimal satu biaya.",
       fee_wave_repeated: "Dua harga dengan nama dan batas tanggal yang sama tidak bisa disimpan.",
       fee_wave_needs_name: "Harga ini perlu nama. Ketik nama lain.",
@@ -286,6 +289,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       wave_end_dates_not_rising:
         "The end date of a fee period must be later than the one before it.",
       wave_end_after_close: "The end date of a fee period cannot be after registration closes.",
+      wave_end_date_on_last_price:
+        "The last price without a name holds until registration closes. Empty its date or give this price a name.",
       fee_missing: "Enter at least one fee.",
       fee_wave_repeated: "Two prices cannot share one name and one last day.",
       fee_wave_needs_name: "This price needs a name. Type another one.",

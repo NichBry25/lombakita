@@ -4,6 +4,7 @@ import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CONTACTS } from "@/lib/reposts/repost-limits";
 import { competitions, repostSourcePlatformEnum } from "@/server/db/schema";
 import {
+  assertNoNulCharacter,
   isBody,
   readChoice,
   readDate,
@@ -95,6 +96,7 @@ const readTitle = (body: Body): string => {
   const ref = refOf("title");
   const raw = body.title;
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus teks.`);
+  assertNoNulCharacter(raw, ref);
   const trimmed = raw.trim();
   if (trimmed.length > MAX_TITLE_LENGTH) {
     const sentence = SENTENCES.limited.over_character_limit(ref.label, MAX_TITLE_LENGTH);

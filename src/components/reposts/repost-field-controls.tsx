@@ -51,6 +51,8 @@ type RepostTextFieldProps = {
   disabled?: boolean;
   readOnly?: boolean;
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
   placeholder?: string;
   maxLength?: number;
   inputData?: Record<`data-${string}`, string>;
@@ -82,6 +84,8 @@ export function RepostTextField({
   disabled,
   readOnly,
   onKeyDown,
+  onFocus,
+  onBlur,
   placeholder,
   maxLength,
   inputData,
@@ -103,6 +107,8 @@ export function RepostTextField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
+        onFocus={onFocus}
+        onBlur={onBlur}
         placeholder={placeholder}
         maxLength={maxLength}
         disabled={disabled}

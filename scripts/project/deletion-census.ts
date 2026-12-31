@@ -2441,7 +2441,8 @@ export const TABLE_RULINGS: readonly StoreRuling[] = Object.freeze([
     survival: "detached",
     reason:
       "child of `competition_categories`, which survives; nothing reaches it. Its `name` is what " +
-      "the post calls a price and stays on the row with the amount and the date",
+      "the post calls a price and stays on the row with the amount and the date until a removal of " +
+      "the repost's registration contacts puts `Harga` and the place of the price in its stead",
   },
   {
     store: "competition_category_group_links",

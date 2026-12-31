@@ -462,12 +462,17 @@ const NO_WEBSITE_PAGE: WebsiteReading = { text: "", websiteRead: false, websiteS
 const spaceForNul = (_key: string, value: unknown): unknown =>
   typeof value === "string" ? value.replaceAll("\u0000", " ") : value;
 
-// The reader of a save refuses a NUL, so a cabang named with one would lose its title and every
-// check that names it. The texts of the lomba itself stay as answered.
-const withCabangTextsReadable = (answer: unknown): unknown => {
+// The reader of a save refuses a NUL, so a lomba or a cabang named with one would lose its title and
+// a cabang every check that names it. The other texts of the lomba stay as answered.
+const withNameAndCabangTextsReadable = (answer: unknown): unknown => {
   if (!isBody(answer)) return answer;
   const spaced = JSON.parse(JSON.stringify(answer), spaceForNul) as Record<string, unknown>;
-  return { ...answer, cabang: spaced.cabang, reading_checks: spaced.reading_checks };
+  return {
+    ...answer,
+    competition_name: spaced.competition_name,
+    cabang: spaced.cabang,
+    reading_checks: spaced.reading_checks,
+  };
 };
 
 const readPromoPost = async (
@@ -497,7 +502,7 @@ const readPromoPost = async (
   usage.inputTokens = message.usage.input_tokens;
   usage.outputTokens = message.usage.output_tokens;
   const parsedAnswer = readAnswerJson(message);
-  const readableAnswer = withCabangTextsReadable(parsedAnswer);
+  const readableAnswer = withNameAndCabangTextsReadable(parsedAnswer);
   const answer = withCabangDescriptionsCut(readableAnswer);
 
   const material: ReadingMaterial = {

@@ -457,6 +457,13 @@ const CASES: Case[] = [
     message: "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
   },
   {
+    reason: "wave_end_date_on_last_price",
+    provoke: statedFees([{ amount: 1, endsOn: "2027-05-10" }]),
+    field: "categories.0.feeWaves.0.endsOn",
+    message:
+      "Harga terakhir tanpa nama berlaku sampai pendaftaran tutup. Kosongkan tanggalnya atau beri harga ini nama.",
+  },
+  {
     reason: "fee_missing",
     provoke: statedFees([]),
     field: "categories.0.feeWaves",

@@ -485,6 +485,55 @@ describe.skipIf(skipWithoutDatabase)("one approved claim per repost, under real 
     }
   }, 180_000);
 
+  it(`a claim filed while staff approve another claim is stored as disputed, ${REFUSAL_REPEATS} times`, async () => {
+    const houseId = await houseWorkspaceId();
+
+    for (let repeat = 0; repeat < REFUSAL_REPEATS; repeat += 1) {
+      const posterId = await seedUser("poster");
+      const staffId = await seedUser("staf", "platform_ops");
+      const first = await seedClaimant("pertama");
+      const second = await seedClaimant("kedua");
+      const competitionId = await plantPublishedStaffRepost(houseId, posterId);
+      const firstClaim = await fileRepostClaim(
+        { userId: first.userId },
+        competitionId,
+        moveInput(first),
+        control.db as never,
+      );
+
+      // This lock holds back a row lock and lets the key check of a claim insert pass, so only the
+      // row lock of the filing can make the filing wait.
+      const settled = await withBarrierStatementHeld(
+        "select id from competitions where id = $1 for no key update",
+        [competitionId],
+        async () => {
+          const approval = settle(
+            approveClaimAsStaff(staffId, firstClaim.claimId, null, racerA.db as never),
+          );
+          await awaitBlockedBy(racerAPid, barrierPid, "the approval");
+          const filing = settle(
+            fileRepostClaim(
+              { userId: second.userId },
+              competitionId,
+              moveInput(second),
+              racerB.db as never,
+            ),
+          );
+          await awaitBlockedBy(racerBPid, barrierPid, "the filing");
+          return [approval, filing];
+        },
+      ).then((racers) => Promise.all(racers));
+
+      expect(settled.map(describeOutcome)).toEqual(["moved", "disputed"]);
+      const stored = await control.sql<{ status: string }[]>`
+        select status from repost_claims
+        where competition_id = ${competitionId} and claimant_user_id = ${second.userId}`;
+      expect(stored).toEqual([{ status: "disputed" }]);
+
+      await purgeMarkedRows();
+    }
+  }, 180_000);
+
   it(`a claim filed while a five field save waits leaves the save refused, ${REFUSAL_REPEATS} times`, async () => {
     const houseId = await houseWorkspaceId();
     const changedWebsite = "https://situs.example/baru";

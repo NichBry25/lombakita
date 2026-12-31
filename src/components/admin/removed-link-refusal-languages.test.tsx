@@ -47,7 +47,7 @@ const disputedClaim: ClaimQueueItem = {
   },
   manualRepostMark: null,
   sourceChangedAfterPublishAt: null,
-  staffCheck: null,
+  staffCheck: "Pemeriksaan dasar uji.",
   approvedClaim: { id: "claim_first", claimantName: "Budi Pertama", claimAction: "move" },
   overturnContent: { images: [], categories: [], guidebooks: [] },
 };

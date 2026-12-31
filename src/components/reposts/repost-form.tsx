@@ -286,6 +286,9 @@ export function RepostForm({
     withAtLeastOneCategory(withLockedOrganizerName(initialValues, poster)),
   );
   const [values, setValues] = useState(startValues);
+  // A page drawn again brings a new number and leaves these values, so a save says the number they
+  // were read after.
+  const [mountedContactRemovals] = useState(finishedContactRemovals);
   // A form opened as new has no repost until its first save, image, reading or publish creates the
   // draft. The ref is what a handler reads, because a handler that awaits holds an earlier render.
   const [repostId, setRepostId] = useState(competitionId);
@@ -445,7 +448,10 @@ export function RepostForm({
       ...(canChoosePostAs && {
         postAsInstitutionId: postAsInstitutionId === "" ? null : postAsInstitutionId,
       }),
-      ...(!isNew && finishedContactRemovals !== undefined && { finishedContactRemovals }),
+      ...(!isNew &&
+        mountedContactRemovals !== undefined && {
+          finishedContactRemovals: mountedContactRemovals,
+        }),
     };
     try {
       const response = await repostApiFetch(

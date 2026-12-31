@@ -129,8 +129,9 @@ const WORKSPACE_NAME = "Himpunan Resmi";
 const INSTAGRAM_HANDLE = "himpunanuji";
 const CONTACT_NAME = "Panitia Uji Staf";
 const STAFF_NOTE = "Diperiksa staf lewat surel penyelenggara.";
-const MATCHING_WEBSITE_LINE =
-  "Email ini cocok dengan situs di repost. Pastikan situs itu milik penyelenggara sebelum menyetujui.";
+const MATCHING_EMAIL_PROOF_LINE =
+  "Email yang cocok hanya membuktikan pengaju ada di organisasi itu. Pastikan lewat kanal yang Anda temukan sendiri bahwa pengaju mewakili penyelenggara.";
+const MATCHING_WEBSITE_LINE = `Email ini cocok dengan situs di repost. Pastikan situs itu milik penyelenggara sebelum menyetujui. ${MATCHING_EMAIL_PROOF_LINE}`;
 const NEW_REGISTRATION_URL = "https://lomba.example/daftar-koreksi";
 const LOMBA_DESCRIPTION = "Deskripsi lomba uji klaim.";
 const REQUESTER_EMAIL = "penyelenggara.nyata@contoh.test";
@@ -2164,7 +2165,7 @@ describeDb("the documents of a claim (real database)", () => {
       const line = await staffLineFor(tx, "https://goers.co", "goers.co");
 
       expect(line).toBe(
-        "Situs penyelenggara ada di layanan yang dipakai banyak pihak. Email yang cocok belum membuktikan pemiliknya.",
+        `Situs penyelenggara ada di layanan yang dipakai banyak pihak. Email yang cocok belum membuktikan pemiliknya. ${MATCHING_EMAIL_PROOF_LINE}`,
       );
     });
   });
@@ -2220,7 +2221,7 @@ describeDb("the documents of a claim (real database)", () => {
 
       const readerClaim = queue.find((item) => item.id === onReaderRepost.claimId);
       expect(readerClaim?.staffCheck).toBe(
-        "Situs penyelenggara diisi pembaca Instagram dari postingan. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
+        `Situs penyelenggara diisi pembaca Instagram dari postingan. Pastikan situs itu milik penyelenggara sebelum menyetujui. ${MATCHING_EMAIL_PROOF_LINE}`,
       );
       const manualClaim = queue.find((item) => item.id === onManualRepost.claimId);
       expect(manualClaim?.staffCheck).toBe(MATCHING_WEBSITE_LINE);

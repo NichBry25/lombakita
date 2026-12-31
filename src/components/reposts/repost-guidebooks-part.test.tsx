@@ -302,6 +302,19 @@ describe("adding, naming and removing a guidebook", () => {
     await waitFor(() => expect(document.activeElement).toBe(nameInput(9)));
   });
 
+  it("leaves the focus in the field a person moved to while the upload filled the list", async () => {
+    answerByUrl(uploadAnswers());
+    renderForm({ guidebooks: links(9) });
+    chooseFile();
+    await sentUpload();
+    urlInput(0).focus();
+
+    await answerUpload(200);
+
+    await waitFor(() => expect(counterText()).toBe("10/10"));
+    expect(document.activeElement).toBe(urlInput(0));
+  });
+
   it("says nothing of the limit below it", () => {
     renderForm({ guidebooks: links(9) });
 

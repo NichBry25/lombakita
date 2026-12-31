@@ -41,8 +41,8 @@ export type GuidebookFilePurgeOutcome = {
   filesUnknown: number;
 };
 
-// The reposts that were taken down for the organiser at or before the cutoff and still hold a file,
-// a text on how to register or a person link.
+// The reposts that were taken down for the organiser at or before the cutoff and still hold a file or
+// a registration contact.
 const listFinalTakedownRepostIds = async (db: Database, cutoff: Date): Promise<string[]> => {
   const takenDown = await db
     .select({ id: competitions.id })
@@ -232,9 +232,10 @@ const deleteUnreferencedGuidebookObjects = async (
 
 /**
  * Deletes every guidebook file, text on how to register and person link of a repost whose takedown
- * for the organiser can no longer be undone, then the guidebook file rows older than a day that
- * nothing names, with their objects, and then every stored guidebook file older than a day that no
- * row names. A failed delete is logged, counted and skipped, and the next run tries it again.
+ * for the organiser can no longer be undone and gives its named prices their neutral names, then
+ * deletes the guidebook file rows older than a day that nothing names, with their objects, and then
+ * every stored guidebook file older than a day that no row names. A failed delete is logged, counted
+ * and skipped, and the next run tries it again.
  */
 export const purgeUnusedGuidebookFiles = async (
   db: Database,

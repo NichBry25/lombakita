@@ -114,6 +114,8 @@ const STAFF_CHECK_LINES = {
     "Situs penyelenggara ada di layanan yang dipakai banyak pihak. Email yang cocok belum membuktikan pemiliknya.",
   websiteMatchesEmail:
     "Email ini cocok dengan situs di repost. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
+  matchingEmailProvesMembershipOnly:
+    "Email yang cocok hanya membuktikan pengaju ada di organisasi itu. Pastikan lewat kanal yang Anda temukan sendiri bahwa pengaju mewakili penyelenggara.",
 } as const;
 
 type ClaimRow = typeof repostClaims.$inferSelect;
@@ -890,7 +892,7 @@ const websiteCheckLineOf = (row: OpenClaimRow): string => {
 const staffCheckLineOf = (row: OpenClaimRow): string => {
   if (row.method === "instagram_bio") return STAFF_CHECK_LINES.instagramBio;
   if (!holdsMatchingEmail(row)) return STAFF_CHECK_LINES.contactThroughOwnChannel;
-  return websiteCheckLineOf(row);
+  return `${websiteCheckLineOf(row)} ${STAFF_CHECK_LINES.matchingEmailProvesMembershipOnly}`;
 };
 
 const toClaimQueueItem = async (

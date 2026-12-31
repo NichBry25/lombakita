@@ -357,11 +357,57 @@ describe("the fields of one cabang of a repost", () => {
 
     fireEvent.click(card.getByRole("button", { name: /^Hapus gelombang.*2/ }));
 
-    const lastDay = card.getByLabelText(labelWithMarker("Sampai tanggal 1", "wajib"));
+    const lastDay = card.getByLabelText(labelWithMarker("Sampai tanggal 1", "opsional"));
     expect((lastDay as HTMLInputElement).value).toBe("2027-08-01");
     expect(card.queryByText("sampai pendaftaran ditutup")).toBeNull();
     const [cabang] = (await sentBody()).categories;
     expect(cabang?.feeWaves).toEqual([{ name: null, amount: 50000, endsOn: "2027-08-01" }]);
+  });
+
+  it("keeps an emptied last day while the focus is in it and drops it when the focus leaves", () => {
+    renderForm({
+      categories: [
+        cabangWith({
+          feeState: "stated",
+          feeBasis: "per_person",
+          feeWaves: [{ name: "", amount: "50000", endsOn: "2027-08-01", untilClose: true }],
+        }),
+      ],
+    });
+    const card = firstCard();
+    const lastDay = card.getByLabelText(labelWithMarker("Sampai tanggal 1", "opsional"));
+
+    fireEvent.focus(lastDay);
+    typeInto(lastDay, "");
+
+    expect(lastDay.isConnected).toBe(true);
+    expect(card.queryByText("sampai pendaftaran ditutup")).toBeNull();
+
+    fireEvent.blur(lastDay);
+
+    expect(card.queryByLabelText(/^Sampai tanggal 1/)).toBeNull();
+    expect(card.getByText("sampai pendaftaran ditutup")).toBeTruthy();
+  });
+
+  it("moves the focus to the name of the price whose add fills the list", () => {
+    const ninePrices = Array.from({ length: 9 }, (_, at) => ({
+      name: `Gelombang ${at + 1}`,
+      amount: "50000",
+      endsOn: "",
+      untilClose: false,
+    }));
+    renderForm({
+      categories: [
+        cabangWith({ feeState: "stated", feeBasis: "per_person", feeWaves: ninePrices }),
+      ],
+    });
+    const card = firstCard();
+
+    fireEvent.click(card.getByRole("button", { name: "Tambah gelombang" }));
+
+    expect(card.queryByRole("button", { name: "Tambah gelombang" })).toBeNull();
+    const newName = card.getByLabelText(labelWithMarker("Nama harga 10", "opsional"));
+    expect(document.activeElement).toBe(newName);
   });
 
   it("leaves the hosted editor's request for two prices without a price name", () => {

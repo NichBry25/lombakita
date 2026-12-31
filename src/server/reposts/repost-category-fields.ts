@@ -46,6 +46,7 @@ import {
   type CompetitionTopic,
 } from "@/server/db/schema";
 import {
+  assertNoNulCharacter,
   isBody,
   readChoice,
   readDate,
@@ -215,6 +216,7 @@ const readParagraph = (
   if (raw === null || raw === undefined) return null;
   const ref = fieldRef(position, field);
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus berupa teks.`);
+  assertNoNulCharacter(raw, ref);
   if (raw.length > maxLength) {
     const sentence = SENTENCES.limited.over_character_limit(ref.label, maxLength);
     throw invalidRepostValue(ref.key, sentence, {
@@ -299,12 +301,26 @@ const readFeeWave = (
   return { amount, endsOn, name };
 };
 
+// A repost has price names, so its refusal also offers one.
+const datedLastPriceError = (endKey: string, rules: CabangRules) => {
+  if (!rules.takesFeeWaveNames) {
+    return invalidRepostValue(
+      endKey,
+      "Gelombang terakhir tidak boleh punya tanggal akhir. Harga terakhir berlaku sampai pendaftaran cabang ditutup.",
+    );
+  }
+  return invalidRepostValue(endKey, SENTENCES.fixed.wave_end_date_on_last_price, {
+    reason: "wave_end_date_on_last_price",
+  });
+};
+
 // The prices without a name are one price over time: the last of them is open-ended, so they cover
 // the whole registration, end dates rise, and none falls after the cabang's close date.
 const assertUnnamedFeeWavesInOrder = (
   waves: readonly SentFeeWave[],
   position: number,
   closeDate: string | null,
+  rules: CabangRules,
 ): void => {
   const placed = waves.map((wave, index) => ({ ...wave, index }));
   const unnamed = placed.filter((wave) => wave.name === null);
@@ -312,10 +328,7 @@ const assertUnnamedFeeWavesInOrder = (
   unnamed.forEach((wave, order) => {
     const endKey = feeWaveFieldKey(position, wave.index, "endsOn");
     if (order === unnamed.length - 1 && wave.endsOn !== null) {
-      throw invalidRepostValue(
-        endKey,
-        "Gelombang terakhir tidak boleh punya tanggal akhir. Harga terakhir berlaku sampai pendaftaran cabang ditutup.",
-      );
+      throw datedLastPriceError(endKey, rules);
     }
     if (wave.endsOn === null) {
       if (order !== unnamed.length - 1) {
@@ -402,7 +415,7 @@ const readFeeWaves = (
   const sentWaves = raw.map((wave, index) => readFeeWave(wave, position, index, rules));
   if (!rules.takesFeeWaveNames) assertNoFeeWaveName(sentWaves, position);
   const waves = sentWaves.map(withVisibleName);
-  assertUnnamedFeeWavesInOrder(waves, position, closeDate);
+  assertUnnamedFeeWavesInOrder(waves, position, closeDate, rules);
   assertNamedFeeWavesEndByClose(waves, position, closeDate);
   assertNoRepeatedNamedFeeWave(waves, position);
   if (rules.takesFeeWaveNames) return waves;

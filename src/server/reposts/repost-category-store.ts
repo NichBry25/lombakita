@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-category-store");
 
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import type { Database } from "@/server/db/client";
 import {
@@ -248,13 +248,21 @@ type RegistrationContactHolders = {
   guidebookUrlCabangIds: string[];
   guidebookUrlRepostIds: string[];
   noteRepostIds: string[];
+  priceNameCabangIds: string[];
   // Every repost that appears in one of the lists above, each once.
   repostIds: string[];
 };
 
-// Where the given reposts hold a text on how to register, a person link or notes of the Instagram
-// reader, any of which can hold a phone number, an email address or a name. A person link can stand
-// as a registration link or as a guidebook link.
+// The name a price holds once its own name is removed: "Harga" and its place in the list from 1.
+const neutralPriceName = sql<string>`'Harga ' || (${competitionCategoryFeeWaves.position} + 1)`;
+
+// A price without a name has none to compare, so it is never one of these.
+const hasOwnPriceName = ne(competitionCategoryFeeWaves.name, neutralPriceName);
+
+// Where the given reposts hold a text on how to register, a person link, notes of the Instagram
+// reader or a price name other than the neutral one, any of which can hold a phone number, an email
+// address, an account number or a name. A person link can stand as a registration link or as a
+// guidebook link.
 const findRegistrationContactHolders = async (
   db: Pick<Database, "select">,
   competitionIds: readonly string[],
@@ -292,6 +300,15 @@ const findRegistrationContactHolders = async (
     .from(repostGuidebooks)
     .innerJoin(competitions, eq(competitions.id, repostGuidebooks.competitionId))
     .where(isGivenRepost);
+  const namedPrices = await db
+    .select({ categoryId: competitionCategories.id, competitionId: competitions.id })
+    .from(competitionCategoryFeeWaves)
+    .innerJoin(
+      competitionCategories,
+      eq(competitionCategories.id, competitionCategoryFeeWaves.categoryId),
+    )
+    .innerJoin(competitions, eq(competitions.id, competitionCategories.competitionId))
+    .where(and(isGivenRepost, hasOwnPriceName));
 
   const textCabang = cabang.filter((row) => row.registrationInstructions !== null);
   const linkCabang = cabang.filter(
@@ -316,6 +333,7 @@ const findRegistrationContactHolders = async (
     ...guidebookUrlCabang.map((row) => row.competitionId),
     ...guidebookUrlReposts.map((row) => row.id),
     ...noteReposts.map((row) => row.id),
+    ...namedPrices.map((row) => row.competitionId),
   ];
   return {
     textCabangIds: textCabang.map((row) => row.id),
@@ -325,6 +343,7 @@ const findRegistrationContactHolders = async (
     guidebookUrlCabangIds: guidebookUrlCabang.map((row) => row.id),
     guidebookUrlRepostIds: guidebookUrlReposts.map((row) => row.id),
     noteRepostIds: noteReposts.map((row) => row.id),
+    priceNameCabangIds: [...new Set(namedPrices.map((row) => row.categoryId))],
     repostIds: [...new Set(repostIds)],
   };
 };
@@ -341,8 +360,8 @@ export const removeReaderNotes = async (
 };
 
 /**
- * The ids among the given reposts that still hold a text on how to register, a person link or notes
- * of the Instagram reader.
+ * The ids among the given reposts that still hold a text on how to register, a person link, notes
+ * of the Instagram reader or a price name other than the neutral one.
  */
 export const listRepostsWithRegistrationContacts = async (
   db: Pick<Database, "select">,
@@ -355,8 +374,9 @@ export const listRepostsWithRegistrationContacts = async (
 /**
  * Empties the text on how to register of every cabang of the given reposts, every registration link
  * with its key and every guidebook link that is a person link, on a cabang or on the repost row, and
- * the notes of the Instagram reader, and deletes every guidebook of the list whose link is a person
- * link. Returns the ids of the reposts it removed something of. The caller holds the row locks.
+ * the notes of the Instagram reader, deletes every guidebook of the list whose link is a person
+ * link, and gives every named price its neutral name, its amount and day kept. Returns the ids of
+ * the reposts it removed something of. The caller holds the row locks.
  */
 export const removeRegistrationContacts = async (
   tx: Pick<Database, "select" | "update" | "delete">,
@@ -365,6 +385,7 @@ export const removeRegistrationContacts = async (
   const holders = await findRegistrationContactHolders(tx, competitionIds);
   const { textCabangIds, linkCabangIds, linkRepostIds, linkGuidebookIds } = holders;
   const { guidebookUrlCabangIds, guidebookUrlRepostIds, noteRepostIds, repostIds } = holders;
+  const { priceNameCabangIds } = holders;
   const emptiedLink = { registrationUrl: null, registrationUrlKey: null };
   if (textCabangIds.length > 0) {
     await tx
@@ -397,6 +418,14 @@ export const removeRegistrationContacts = async (
       .where(inArray(competitions.id, guidebookUrlRepostIds));
   }
   if (noteRepostIds.length > 0) await removeReaderNotes(tx, noteRepostIds);
+  if (priceNameCabangIds.length > 0) {
+    await tx
+      .update(competitionCategoryFeeWaves)
+      .set({ name: neutralPriceName })
+      .where(
+        and(inArray(competitionCategoryFeeWaves.categoryId, priceNameCabangIds), hasOwnPriceName),
+      );
+  }
   return repostIds;
 };
 

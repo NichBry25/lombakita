@@ -223,6 +223,14 @@ const ROWS: Row[] = [
     english: "The end date of a fee period cannot be after registration closes.",
   },
   {
+    reason: "wave_end_date_on_last_price",
+    field: "categories.0.feeWaves.0.endsOn",
+    indonesian:
+      "Harga terakhir tanpa nama berlaku sampai pendaftaran tutup. Kosongkan tanggalnya atau beri harga ini nama.",
+    english:
+      "The last price without a name holds until registration closes. Empty its date or give this price a name.",
+  },
+  {
     reason: "fee_missing",
     field: "categories.0.feeWaves",
     indonesian: "Isi minimal satu biaya.",

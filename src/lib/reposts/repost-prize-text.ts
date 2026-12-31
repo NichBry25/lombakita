@@ -105,9 +105,10 @@ const CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "i");
 const EVERY_CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "gi");
 // A venue writes "Gd.FT/UGM" for a building and a faculty, so a dot with a slash is no address there.
 const PLACE_CONTACT_PATTERN = new RegExp(contactSourceOf(PLACE_DOMAIN_NAME, []), "i");
-// A host ends at a slash, a question mark, a hash or a port. An underscore before it does not hide it.
+// A host ends at a slash, a question mark, a hash or a port. Neither a dot at its end nor an
+// underscore before it hides it.
 const EVERY_HOST_BEFORE_A_PATH_PATTERN =
-  /(?<![a-z0-9.-])((?:[a-z0-9-]+\.)+[a-z0-9-]+)(?::\d+|\/(?!\/)(?=\S)|[?#](?=\S))/gi;
+  /(?<![a-z0-9.-])((?:[a-z0-9-]+\.)+[a-z0-9-]+)\.?(?::\d+|\/(?!\/)(?=\S)|[?#](?=\S))/gi;
 /** The body of a character class of what nobody sees, the blank of Braille included. */
 export const UNSEEN_CHARACTER_CLASS = String.raw`\p{Default_Ignorable_Code_Point}\u2800`;
 // Characters nobody sees, which would otherwise split a number or a link apart or stand as a name.

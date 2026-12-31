@@ -59,6 +59,7 @@ import {
   processRetentionPurgeJob,
   type RetentionPurgeJob,
 } from "@/server/async/jobs/retention-purge";
+import { removeRegistrationContacts } from "@/server/reposts/repost-category-store";
 import { purgeUnusedGuidebookFiles } from "@/server/reposts/repost-guidebook-purge";
 import { guidebookKeyPrefix } from "@/server/reposts/repost-guidebook-store";
 import { attachGuidebookFile } from "@/server/reposts/repost-guidebook-upload";
@@ -138,7 +139,13 @@ const seedStaff = async (tx: Database): Promise<string> => {
 const makeStaffDraft = (
   tx: Database,
   staffId: string,
-  cabang: { registrationUrl?: string; registrationInstructions?: string } = {},
+  cabang: {
+    registrationUrl?: string;
+    registrationInstructions?: string;
+    feeState?: "stated";
+    feeBasis?: "per_person";
+    feeWaves?: { name: string; amount: number; endsOn: null }[];
+  } = {},
 ) =>
   createStaffRepostDraft(
     staffId,
@@ -424,6 +431,85 @@ describe.skipIf(skipWithoutDatabase)("the daily purge of guidebook files, real d
       await processRetentionPurgeJob(job);
 
       expect(guidebookPurgeOutcome()).toMatchObject({ finalTakedownRepostsEmptied: 0 });
+    });
+  });
+
+  const priceNamesOf = async (tx: Database, competitionId: string): Promise<unknown[]> => {
+    const rows = await tx
+      .select({ name: schema.competitionCategoryFeeWaves.name })
+      .from(schema.competitionCategoryFeeWaves)
+      .innerJoin(
+        schema.competitionCategories,
+        eq(schema.competitionCategories.id, schema.competitionCategoryFeeWaves.categoryId),
+      )
+      .where(eq(schema.competitionCategories.competitionId, competitionId));
+    return rows.map((row) => row.name);
+  };
+
+  it("gives the price name of a takedown that holds nothing else its neutral name, and finds nothing the next time", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const name = "Transfer BCA 1234567890 a.n. Budi";
+      const draft = await makeStaffDraft(tx, staffId, {
+        feeState: "stated",
+        feeBasis: "per_person",
+        feeWaves: [{ name, amount: 75000, endsOn: null }],
+      });
+      await plantStatusPublished(tx, draft.id);
+      // Planted directly: the takedown is old.
+      await tx
+        .update(schema.competitions)
+        .set({
+          takenDownAt: new Date(Date.now() - 30 * DAY_MS),
+          takenDownKind: "organizer_request",
+        })
+        .where(eq(schema.competitions.id, draft.id));
+
+      await processRetentionPurgeJob(job);
+
+      expect(await priceNamesOf(tx, draft.id)).toEqual(["Harga 1"]);
+      expect(guidebookPurgeOutcome()).toMatchObject({ finalTakedownRepostsEmptied: 1 });
+
+      loggerSpies.info.mockClear();
+      await processRetentionPurgeJob(job);
+
+      expect(guidebookPurgeOutcome()).toMatchObject({ finalTakedownRepostsEmptied: 0 });
+    });
+  });
+
+  it("leaves the price name of a hosted competition as it is", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const draft = await makeStaffDraft(tx, staffId);
+      const [repost] = await tx
+        .select({ institutionId: schema.competitions.institutionId })
+        .from(schema.competitions)
+        .where(eq(schema.competitions.id, draft.id));
+      // Planted directly: no hosted save stores a price name.
+      const [hosted] = await tx
+        .insert(schema.competitions)
+        .values({
+          institutionId: repost!.institutionId,
+          createdByUserId: staffId,
+          slug: `hosted-${randomUUID()}`,
+          title: "Lomba Hosted Uji",
+        })
+        .returning({ id: schema.competitions.id });
+      const [cabang] = await tx
+        .insert(schema.competitionCategories)
+        .values({ competitionId: hosted!.id, position: 0, title: "Cabang Hosted" })
+        .returning({ id: schema.competitionCategories.id });
+      await tx.insert(schema.competitionCategoryFeeWaves).values({
+        categoryId: cabang!.id,
+        position: 0,
+        amount: 75000,
+        name: "Harga panitia",
+      });
+
+      const emptied = await removeRegistrationContacts(tx as never, [hosted!.id]);
+
+      expect(emptied).toEqual([]);
+      expect(await priceNamesOf(tx, hosted!.id)).toEqual(["Harga panitia"]);
     });
   });
 

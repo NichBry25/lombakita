@@ -46,7 +46,7 @@ const baseClaim: ClaimQueueItem = {
   competition: baseCompetition,
   manualRepostMark: null,
   sourceChangedAfterPublishAt: null,
-  staffCheck: null,
+  staffCheck: "Pemeriksaan dasar uji.",
   approvedClaim: null,
   overturnContent: null,
 };

@@ -3268,3 +3268,41 @@ describe("the event dates of a reading", () => {
     expect(screen.queryByRole("button", { name: "Hapus tanggal pelaksanaan" })).toBeNull();
   });
 });
+
+describe("the number of contact removals", () => {
+  const contact = { name: "Sari Panitia", phone: "081234567890", roleLabel: "Humas" };
+
+  const savedPageHolding = (
+    finishedContactRemovals: number,
+    contacts: RepostFormValues["contacts"],
+  ) => (
+    <UIPrimitivesProvider>
+      <LanguageChangeQuestionProvider>
+        <PageTransitionProvider>
+          <RepostForm
+            heading="Repost tersimpan"
+            competitionId="repost-1"
+            status="draft"
+            initialValues={{ ...EMPTY_REPOST_FORM_VALUES, title: "Lomba Uji", contacts }}
+            apiBasePath={API_PATH}
+            finishedContactRemovals={finishedContactRemovals}
+            listHref="/admin/reposts"
+            editHrefBase="/admin/reposts"
+          />
+        </PageTransitionProvider>
+      </LanguageChangeQuestionProvider>
+    </UIPrimitivesProvider>
+  );
+
+  it("is sent as the form read it, also after the page is drawn again", async () => {
+    fetchMock.mockImplementation(async () => okResponse());
+    const { rerender } = render(savedPageHolding(0, [contact]));
+
+    rerender(savedPageHolding(1, []));
+    fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    expect(bodyOf(0).finishedContactRemovals).toBe(0);
+    expect(bodyOf(0).contacts).toHaveLength(1);
+  });
+});

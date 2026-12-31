@@ -39,7 +39,7 @@ const claimFixture = (overrides: Partial<ClaimQueueItem> = {}): ClaimQueueItem =
   },
   manualRepostMark: null,
   sourceChangedAfterPublishAt: null,
-  staffCheck: null,
+  staffCheck: "Pemeriksaan dasar uji.",
   approvedClaim: null,
   overturnContent: null,
   ...overrides,

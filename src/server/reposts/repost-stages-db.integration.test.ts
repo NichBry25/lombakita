@@ -477,23 +477,41 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
     });
   });
 
-  it("after a contact removal no other added stage passes as the event dates", async () => {
+  it("after a contact removal the days of the stages may move with the event dates", async () => {
     await inRollback(async (tx) => {
       const { competitionId, openedByTheForm } = await createLockedWithEventDates(tx);
       const body = toRepostRequestBody(await openedByTheForm());
-      const addedInstead = [
-        { ...eventRow, startDate: futureDate(70), endDate: futureDate(71) },
-        { ...eventRow, endDate: null },
-        { ...eventRow, title: "Pendaftaran ulang" },
+      const [final, meeting] = STAGES;
+      const moved = [
+        { ...final!, startDate: futureDate(47), endDate: futureDate(49) },
+        meeting!,
+        { ...eventRow, startDate: futureDate(70), endDate: null },
       ];
 
-      for (const added of addedInstead) {
-        const refused = await patch(manualLane, competitionId, {
-          ...body,
-          stages: [...STAGES, added],
-        });
-        expect(refused.status, JSON.stringify(added)).toBe(409);
-        expect(refused.body.error.details.fields, JSON.stringify(added)).toContain("stages");
+      const saved = await patch(manualLane, competitionId, { ...body, stages: moved });
+
+      expect(saved.status).toBe(200);
+      expect(await loadRepostStages(tx, competitionId)).toEqual(moved);
+    });
+  });
+
+  it("after a contact removal no other change of the stages passes as the event dates", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, openedByTheForm } = await createLockedWithEventDates(tx);
+      const body = toRepostRequestBody(await openedByTheForm());
+      const [final, meeting] = STAGES;
+      const sentInstead = [
+        [final!, meeting!, { ...eventRow, title: "Pendaftaran ulang" }],
+        [final!, meeting!, eventRow, eventRow],
+        [meeting!, final!, eventRow],
+        [{ ...final!, title: "Grand final" }, meeting!, eventRow],
+      ];
+
+      for (const stages of sentInstead) {
+        const refused = await patch(manualLane, competitionId, { ...body, stages });
+
+        expect(refused.status, JSON.stringify(stages)).toBe(409);
+        expect(refused.body.error.details.fields, JSON.stringify(stages)).toContain("stages");
       }
       expect(await loadRepostStages(tx, competitionId)).toEqual(STAGES);
     });
@@ -614,6 +632,36 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
             ],
           },
           "categories.0.feeWaves.0.name",
+        ],
+      ];
+
+      for (const [body, field] of bodies) {
+        const refused = await patch(staffLane, competitionId, body);
+
+        expect(refused.status, field).toBe(400);
+        expect(refused.body.error.details.fields).toEqual([field]);
+        expect(refused.body.error.message, field).toMatch(/ tidak valid\.$/);
+      }
+    });
+  });
+
+  it("a NUL character in a title, a description or a text on how to register is refused at its field", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const competitionId = await createDraft(staffLane, lombaFields());
+      const cabang = cabangFields();
+      const bodies: [Body, string][] = [
+        [{ title: "Olimpiade\u0000Sains" }, "title"],
+        [
+          { stages: STAGES, categories: [{ ...cabang, description: "Babak\u0000penyisihan" }] },
+          "categories.0.description",
+        ],
+        [
+          {
+            stages: STAGES,
+            categories: [{ ...cabang, registrationInstructions: "Isi\u0000formulir" }],
+          },
+          "categories.0.registrationInstructions",
         ],
       ];
 

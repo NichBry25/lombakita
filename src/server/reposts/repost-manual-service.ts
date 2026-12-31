@@ -341,8 +341,11 @@ const isGuidebookChangedBySave = async (
   return !sameJson(stored, input.guidebooks);
 };
 
-// True when the only difference is one more row, made from the event dates that every stored cabang
-// holds, in a save that sends those dates empty. It moves the dates and adds nothing.
+const stageTitlesOf = (stages: RepostStageInput[]): string[] => stages.map(({ title }) => title);
+
+// True when the stages keep their titles and order and gain one row at the end, named as the row of
+// the event dates, while every stored cabang holds event dates and the save sends them empty. The
+// days of the stages are free.
 const movesEventDatesToStage = (
   stored: RepostStageInput[],
   sent: RepostStageInput[],
@@ -350,19 +353,18 @@ const movesEventDatesToStage = (
 ): boolean => {
   if (before.length === 0 || after.length === 0) return false;
   if (sent.length !== stored.length + 1) return false;
-  if (!sameJson(stored, sent.slice(0, -1))) return false;
-  const addedRow = sent[sent.length - 1];
+  const keptRows = sent.slice(0, -1);
+  if (!sameJson(stageTitlesOf(stored), stageTitlesOf(keptRows))) return false;
+  const addedTitle = sent[sent.length - 1]?.title;
   const everyStoredCabangHoldsIt = before.every(({ eventStartDate, eventEndDate }) => {
     const rowOfDates = eventDatesStageOf(eventStartDate ?? null, eventEndDate ?? null);
-    return sameJson(rowOfDates, addedRow);
+    return rowOfDates !== null && rowOfDates.title === addedTitle;
   });
   const sendsDatesEmpty = after.every(
     ({ eventStartDate, eventEndDate }) => !eventStartDate && !eventEndDate,
   );
   return everyStoredCabangHoldsIt && sendsDatesEmpty;
 };
-
-const stageTitlesOf = (stages: RepostStageInput[]): string[] => stages.map(({ title }) => title);
 
 // The titles of the stages alone, in their order, so a date may still be moved.
 const areStagesChangedBySave = async (

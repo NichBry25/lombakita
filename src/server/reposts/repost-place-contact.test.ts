@@ -28,6 +28,9 @@ describe("a place that holds a way to reach the organiser", () => {
     "lt.me/abc",
     "gd.id/lomba",
     "ds.link/panitia",
+    "rb.gy./abc",
+    "goo.gl.?q=AbCd",
+    "rb.gy.:443/abc",
   ])("is refused: %s", (place) => {
     expect(placeHoldsLinkOrPhoneNumber(place)).toBe(true);
   });
@@ -43,6 +46,8 @@ describe("a place that holds a way to reach the organiser", () => {
     "Gd. AI Center, UGM",
     "Jl.Id No.2",
     "Aula Utama, Bandung",
+    "Gd.FT./UGM",
+    "Jl. Merdeka No.5/7",
   ])("holds none: %s", (place) => {
     expect(placeHoldsLinkOrPhoneNumber(place)).toBe(false);
   });

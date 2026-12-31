@@ -998,6 +998,20 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("drafts a lomba named with a NUL under its name, with a space in its place", async () => {
+    await inRollback(async (tx) => {
+      const suffix = freshPart();
+      stageStockCase(suffix);
+      const lomba = { competition_name: `Olimpiade\u0000Sains ${suffix}` };
+      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { lomba })));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      const row = await competitionOf(tx, recordedDraftIdOf(result));
+      expect(row.title).toBe(judulOf(suffix));
+    });
+  });
+
   it("drafts a post with one cabang still open, and a cabang that states no audience, with their notes", async () => {
     await inRollback(async (tx) => {
       const suffix = freshPart();
