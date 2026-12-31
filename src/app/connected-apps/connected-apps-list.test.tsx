@@ -124,6 +124,27 @@ describe("a connected app in the list", () => {
     expect(note.previousElementSibling?.className).toBe("consent-list");
   });
 
+  it.each([
+    [
+      "id" as const,
+      "melihat lomba yang Anda simpan, pendaftaran dan tim Anda, undangan yang belum Anda jawab, serta status dan batas waktu karya, dokumen, dan pembayaran Anda",
+      /pemilik setiap institusi/,
+    ],
+    [
+      "en" as const,
+      "see the competitions you saved, your registrations and teams, the invitations you have not answered, and the status and last dates of your submissions, documents and payments",
+      /owners of each institution/,
+    ],
+  ])(
+    "shows the candidate permission in %s and says nothing about owners",
+    (language, words, owners) => {
+      renderList([{ ...APP, scopes: ["candidate_view"] }], language);
+
+      expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toContain(words);
+      expect(screen.queryByText(owners)).toBeNull();
+    },
+  );
+
   it("says nothing about owners for a connection that reads reposts only", () => {
     renderList([APP]);
 

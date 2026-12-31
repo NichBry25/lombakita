@@ -22,6 +22,13 @@ describe("adding the permissions that are needed", () => {
       ["competitions_draft", "repost_details"],
       ["competitions_view", "competitions_draft", "repost_details"],
     ],
+    ["the candidate view alone", ["candidate_view"], ["candidate_view"]],
+    [
+      "the candidate view with the draft alone",
+      ["competitions_draft", "candidate_view"],
+      ["competitions_view", "competitions_draft", "candidate_view"],
+    ],
+    ["the candidate view with all three", [...ALL, "candidate_view"], [...ALL, "candidate_view"]],
   ])("answers for %s", (_case, scopes, needed) => {
     expect(addNeededScopes(scopes)).toEqual(needed);
   });
@@ -39,6 +46,13 @@ describe("dropping the permissions left without what they need", () => {
       ["competitions_draft", "repost_details", "competitions_view"],
       ["competitions_draft", "repost_details", "competitions_view"],
     ],
+    ["the candidate view alone", ["candidate_view"], ["candidate_view"]],
+    [
+      "the candidate view with the draft alone",
+      ["competitions_draft", "candidate_view"],
+      ["candidate_view"],
+    ],
+    ["the candidate view with all three", [...ALL, "candidate_view"], [...ALL, "candidate_view"]],
   ])("answers for %s", (_case, scopes, kept) => {
     expect(dropScopesLeftWithoutNeed(scopes)).toEqual(kept);
   });
@@ -49,6 +63,7 @@ describe("the permissions of an organizer", () => {
     ["repost_details", false],
     ["competitions_view", true],
     ["competitions_draft", true],
+    ["candidate_view", false],
   ])("answers for %s: %s", (scope, isOrganizers) => {
     expect(isOrganizerScope(scope)).toBe(isOrganizers);
   });

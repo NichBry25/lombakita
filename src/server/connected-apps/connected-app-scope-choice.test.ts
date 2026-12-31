@@ -20,6 +20,18 @@ describe("the permissions an account can be offered", () => {
     expect(managesAnInstitution).not.toHaveBeenCalled();
   });
 
+  it("shows an account without an institution the candidate view beside the reposts", async () => {
+    managesAnInstitution.mockResolvedValue(false);
+
+    const asked = ["repost_details", "competitions_view", "candidate_view"] as const;
+
+    expect(await listShowableScopes("user-1", asked)).toEqual([
+      "repost_details",
+      "candidate_view",
+    ]);
+    expect(managesAnInstitution).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     [true, ["repost_details", "competitions_view", "competitions_draft"]],
     [false, ["repost_details"]],

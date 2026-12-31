@@ -19,6 +19,9 @@ type ConnectedAppWords = {
     needsView: string;
     // Said only where the permission to see one's own competitions is shown or held.
     ownersSeeConnection: string;
+    // Both said when the candidate view permission is shown.
+    cannotActForCandidate: string;
+    candidateDataNote: string;
     chooseOne: string;
     processedLine: string;
     privacyLink: string;
@@ -77,6 +80,10 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "Izin membuat dan mengubah draf hanya dapat diberikan bersama izin melihat lomba yang Anda kelola.",
       ownersSeeConnection:
         "Jika Claude boleh melihat lomba yang Anda kelola, pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
+      cannotActForCandidate:
+        "menjawab undangan, mengunggah berkas, atau membatalkan pendaftaran Anda",
+      candidateDataNote:
+        "Jika Anda mengizinkan Claude melihat lomba tersimpan dan pendaftaran Anda, data itu serta status dokumen dan pembayaran Anda dikirim ke Anthropic. Ini juga berlaku jika Anda belum berusia 18 tahun.",
       chooseOne: "Pilih paling sedikit satu izin.",
       processedLine:
         "Yang dibaca Claude diproses oleh Anthropic. Anda dapat memutuskan hubungan kapan saja di menu akun, Aplikasi terhubung.",
@@ -154,6 +161,9 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "The permission to create and change drafts can only be given together with the permission to see the competitions you manage.",
       ownersSeeConnection:
         "If Claude may see the competitions you manage, the owners of each institution you manage, now or later, see that Claude is connected to your account, but not what Claude reads.",
+      cannotActForCandidate: "answer invitations, upload files or cancel your registration",
+      candidateDataNote:
+        "If you let Claude see your saved competitions and registrations, that data and the status of your documents and payments are sent to Anthropic. This also applies if you are under 18.",
       chooseOne: "Choose at least one permission.",
       processedLine:
         "What Claude reads is processed by Anthropic. You can disconnect at any time in the account menu, under Connected apps.",

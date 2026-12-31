@@ -470,7 +470,8 @@ describeDb("who may call the tool that needs a person", () => {
 
       expect(response.status).toBe(401);
       expect(response.headers.get("www-authenticate")).toBe(
-        `Bearer scope="repost_details competitions_view competitions_draft", resource_metadata="${metadataUrl()}"`,
+        `Bearer scope="repost_details competitions_view competitions_draft candidate_view", ` +
+          `resource_metadata="${metadataUrl()}"`,
       );
       expect(await response.text()).toBe("");
       expect(await tx.select().from(schema.connectedAppCalls)).toEqual(rowsBefore);
@@ -506,7 +507,8 @@ describeDb("who may call the tool that needs a person", () => {
       expect(disconnected).toBe(204);
       expect(response.status).toBe(401);
       expect(response.headers.get("www-authenticate")).toBe(
-        `Bearer error="invalid_token", scope="repost_details competitions_view competitions_draft", ` +
+        `Bearer error="invalid_token", ` +
+          `scope="repost_details competitions_view competitions_draft candidate_view", ` +
           `resource_metadata="${metadataUrl()}"`,
       );
       expect(await response.text()).toBe("");

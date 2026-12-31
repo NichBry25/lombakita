@@ -511,6 +511,8 @@ const seedMembership = async (
 };
 
 const BOTH = ["repost_details", "competitions_view"];
+// What a request that names no scope asks of an account that manages an institution.
+const EVERY_READING = [...BOTH, "candidate_view"];
 
 const signedInOwner = async (tx: Database, label: string): Promise<string> => {
   const userId = await seedUser(tx, label, "recruiter");
@@ -532,14 +534,14 @@ const scopesOfGrants = async (tx: Database, userId: string) =>
 
 describe.skipIf(skipWithoutDatabase)("who is offered the permission to see competitions", () => {
   it.each(["institution_owner", "institution_staff"] as const)(
-    "offers both to an active %s",
+    "offers every reading permission to an active %s",
     async (membershipRole) => {
       await inRollback(async (tx) => {
         const userId = await seedUser(tx, "offered", "candidate");
         await seedMembership(tx, userId, membershipRole);
         await signIn(userId, "candidate");
 
-        expect((await formOfConsent(AUTHORIZE_QUERY)).scopes).toEqual(BOTH);
+        expect((await formOfConsent(AUTHORIZE_QUERY)).scopes).toEqual(EVERY_READING);
       });
     },
   );
@@ -557,7 +559,10 @@ describe.skipIf(skipWithoutDatabase)("who is offered the permission to see compe
         await seedMembership(tx, userId, membershipRole, status);
         await signIn(userId, "candidate");
 
-        expect((await formOfConsent(AUTHORIZE_QUERY)).scopes).toEqual(["repost_details"]);
+        expect((await formOfConsent(AUTHORIZE_QUERY)).scopes).toEqual([
+          "repost_details",
+          "candidate_view",
+        ]);
       });
     },
   );
@@ -635,6 +640,19 @@ describe.skipIf(skipWithoutDatabase)("the permissions a press gives", () => {
     });
   });
 
+  it("gives a person without an institution the candidate view alone when only it is ticked", async () => {
+    await inRollback(async (tx) => {
+      const userId = await seedUser(tx, "candidate_view", "candidate");
+      await signIn(userId, "candidate");
+      const form = await formOfConsent(AUTHORIZE_QUERY);
+
+      const tokens = await tokensOf(await press({ ...form, scopes: ["candidate_view"] }));
+
+      expect(await scopesOfGrants(tx, userId)).toEqual([["candidate_view"]]);
+      expect(tokens.scope).toBe("candidate_view");
+    });
+  });
+
   it("writes no grant when nothing is ticked", async () => {
     await inRollback(async (tx) => {
       const userId = await signedInOwner(tx, "none");
@@ -695,7 +713,7 @@ describe.skipIf(skipWithoutDatabase)("a permission that a new consent leaves out
       const code = await codeOf(await press({ ...form, scopes: ["repost_details"] }));
 
       expect((await callSearchTool(older.access_token)).status).toBe(200);
-      expect((await listConnectedApps(userId))[0]!.scopes).toEqual(BOTH);
+      expect((await listConnectedApps(userId))[0]!.scopes).toEqual(EVERY_READING);
 
       expect((await exchange(code)).status).toBe(200);
 

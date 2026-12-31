@@ -27,6 +27,7 @@ export const OFFERED_CONNECTED_APP_SCOPES: readonly ConnectedAppScope[] = [
   "repost_details",
   "competitions_view",
   "competitions_draft",
+  "candidate_view",
 ];
 
 export type AuthorizeError =
