@@ -1337,7 +1337,8 @@ describe.skipIf(skipWithoutDatabase)("the save of a hosted cabang list", () => {
         ],
       });
       expect(priced.status).toBe(200);
-      await transitionCompetitionStatus(ownerId, competitionId, "published", tx);
+      const consent = { feeDisclosureAcknowledged: true };
+      await transitionCompetitionStatus(ownerId, competitionId, "published", tx, consent);
       // Planted directly: no save takes a fee period that ends in the year 0202.
       await tx
         .update(schema.competitionCategoryFeeWaves)
