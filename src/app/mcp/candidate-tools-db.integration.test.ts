@@ -163,7 +163,9 @@ import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { registrationTabHrefOf } from "@/app/candidate-dashboard/registrations/[registrationId]/registration-tabs";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
+import { freezeCompetition } from "@/server/competitions/competition-freeze-service";
 import { cancelCompetitionForInsufficientParticipation } from "@/server/competitions/competition-participation-service";
+import { createCompetitionReport } from "@/server/competitions/competition-report-service";
 import { unpublishCompetition } from "@/server/competitions/competition-service";
 import { readOwnRegistration } from "@/server/candidate-registrations/own-registrations-read";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
@@ -548,6 +550,35 @@ const registeredInvitingTeam = async (tx: Database) => {
   return team;
 };
 
+// Another team of the same lomba, in the cabang named, with a captain of its own.
+const seedSecondTeam = async (
+  tx: Database,
+  first: InvitingTeam,
+  categoryId: string = first.competition.categoryId,
+): Promise<InvitingTeam> => {
+  const competition = { ...first.competition, categoryId };
+  const captain = await seedMember(tx);
+  const teamId = await seedTeam(tx, competition, captain, []);
+  const [team] = await tx
+    .select({ name: schema.teams.name })
+    .from(schema.teams)
+    .where(eq(schema.teams.id, teamId));
+  return { ...first, competition, captain, teamId, teamName: team!.name };
+};
+
+// Planted: a published lomba keeps its list of cabang, so the site has no way to add one to it.
+const plantSecondCabang = async (tx: Database, competition: InvitingTeam["competition"]) => {
+  const [first] = await tx
+    .select()
+    .from(schema.competitionCategories)
+    .where(eq(schema.competitionCategories.id, competition.categoryId));
+  const [second] = await tx
+    .insert(schema.competitionCategories)
+    .values({ ...first!, id: randomUUID(), position: 1, title: "Cabang Kedua" })
+    .returning({ id: schema.competitionCategories.id });
+  return second!.id;
+};
+
 const inviteToWorkspace = async (tx: Database, person: SeededPerson) => {
   const host = await seedHost(tx);
   await tx.insert(schema.institutionInvitations).values({
@@ -663,18 +694,7 @@ describe.skipIf(skipWithoutDatabase)("the open invitations of a connected person
     await inRollback(async (tx) => {
       const invitee = await seedMember(tx);
       const first = await seedInvitingTeam(tx);
-      const secondCaptain = await seedMember(tx);
-      const secondTeamId = await seedTeam(tx, first.competition, secondCaptain, []);
-      const [secondTeam] = await tx
-        .select({ name: schema.teams.name })
-        .from(schema.teams)
-        .where(eq(schema.teams.id, secondTeamId));
-      const second = {
-        ...first,
-        captain: secondCaptain,
-        teamId: secondTeamId,
-        teamName: secondTeam!.name,
-      };
+      const second = await seedSecondTeam(tx, first);
       const toFirst = await invite(tx, first, invitee);
       await invite(tx, second, invitee);
       const person = await connect(invitee.id);
@@ -725,6 +745,42 @@ describe.skipIf(skipWithoutDatabase)("the open invitations of a connected person
       expect(stored).toEqual({ status: "pending" });
       expect(before.structuredContent.total).toBe(1);
       expect(after.structuredContent).toMatchObject({ invitations: [], total: 0 });
+    });
+  });
+
+  it("keeps the invitation for a person who has left their team", async () => {
+    await inRollback(async (tx) => {
+      const invitee = await seedMember(tx);
+      const first = await seedInvitingTeam(tx);
+      const second = await seedSecondTeam(tx, first);
+      const toFirst = await invite(tx, first, invitee);
+      await invite(tx, second, invitee);
+      await acceptTeamInvitationForUser(toFirst.id, invitee.id, tx);
+      const membershipId = await membershipIdOf(tx, first.teamId, invitee.id);
+      await removeTeamMember(invitee.id, first.teamId, membershipId, tx);
+      const person = await connect(invitee.id);
+
+      const answer = await call(person, INVITATIONS_TOOL);
+
+      expect(answer.structuredContent.total).toBe(1);
+      expect(rowOfTeam(answer, second.teamName)).toBeDefined();
+    });
+  });
+
+  it("keeps the invitation of another cabang of the same lomba", async () => {
+    await inRollback(async (tx) => {
+      const invitee = await seedMember(tx);
+      const first = await seedInvitingTeam(tx);
+      const otherCategoryId = await plantSecondCabang(tx, first.competition);
+      const other = await seedSecondTeam(tx, first, otherCategoryId);
+      await joinByInvitation(tx, first, invitee);
+      await invite(tx, other, invitee);
+      const person = await connect(invitee.id);
+
+      const answer = await call(person, INVITATIONS_TOOL);
+
+      expect(answer.structuredContent.total).toBe(1);
+      expect(rowOfTeam(answer, other.teamName)).toBeDefined();
     });
   });
 
@@ -1386,6 +1442,25 @@ const seedPricedPair = async (
   };
 };
 
+// The lomba is checked the way the site starts a check: a report of an account, then the freeze of
+// platform staff on that report.
+const freezeOnReport = async (tx: Database, competitionId: string): Promise<void> => {
+  const reporter = await seedMember(tx);
+  const staffId = await seedUser(tx, "staff", "platform_ops");
+  const report = await createCompetitionReport(
+    reporter.id,
+    competitionId,
+    { reason: "penipuan", note: "Panitia minta transfer ke rekening pribadi" },
+    tx,
+  );
+  await freezeCompetition(
+    staffId,
+    competitionId,
+    { reportIds: [report.id], guidelineItem: "tanpa-kata-sandi", note: "Sedang ditinjau" },
+    tx,
+  );
+};
+
 describe.skipIf(skipWithoutDatabase)("one registration of a connected person", () => {
   it("answers one and the same bytes for a registration of a stranger, of a teammate, of a former member and an unknown id", async () => {
     await inRollback(async (tx) => {
@@ -1656,6 +1731,40 @@ describe.skipIf(skipWithoutDatabase)("one registration of a connected person", (
         documents: [{ state: "closed" }],
         payment: { state: "closed" },
       });
+    });
+  });
+
+  it("a submission whose last date has passed stays closed while the lomba is checked", async () => {
+    await inRollback(async (tx) => {
+      const person = await connectedCandidate(tx);
+      const ended = await seedSoloCompetition(tx, {
+        registrationEndAt: daysFromNow(-12),
+        eventStartAt: daysFromNow(-10),
+        eventEndAt: daysFromNow(-5),
+      });
+      const registeredAt = daysFromNow(-20);
+      const row = await createIndividualRegistration(person.userId, ended.id, tx, registeredAt);
+      await freezeOnReport(tx, ended.id);
+
+      const answer = await readOf(person, row.id);
+
+      expect(answer.structuredContent.submission.state).toBe("closed");
+    });
+  });
+
+  it("a rejected proof that may not be sent again stays closed while the lomba is checked", async () => {
+    await inRollback(async (tx) => {
+      const person = await connectedCandidate(tx);
+      const priced = await seedPricedRegistration(tx, person.userId);
+      const { competition, payment, registrationId } = priced;
+      const proofId = await sendProof(tx, competition.id, payment.id, person.userId);
+      const { institutionId, ownerId } = competition.host;
+      await rejectManualPaymentProof(institutionId, ownerId, proofId, "Buram", false, tx);
+      await freezeOnReport(tx, competition.id);
+
+      const answer = await readOf(person, registrationId);
+
+      expect(answer.structuredContent.payment.state).toBe("closed");
     });
   });
 
