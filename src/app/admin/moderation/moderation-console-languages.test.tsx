@@ -685,20 +685,17 @@ describe("the server part of the page after an action on an institution", () => 
     },
   );
 
-  it.each(["id", "en"] as const)(
-    "is not read again after a suspension, %s page",
-    async (language) => {
-      await showInstitution(language);
-      answers.institutionLookup = () => json({ institution: institutionFixture(SUSPENDED) });
+  it.each(["id", "en"] as const)("is read again after a suspension, %s page", async (language) => {
+    await showInstitution(language);
+    answers.institutionLookup = () => json({ institution: institutionFixture(SUSPENDED) });
 
-      press(LABELS.suspend[language]);
+    press(LABELS.suspend[language]);
 
-      const { done } = MODERATION_WORDS[language].institutionActions.suspend;
-      await waitForToast("success", done);
-      await screen.findByRole("button", { name: LABELS.restore[language] });
-      expect(routerRefresh).not.toHaveBeenCalled();
-    },
-  );
+    const { done } = MODERATION_WORDS[language].institutionActions.suspend;
+    await waitForToast("success", done);
+    await screen.findByRole("button", { name: LABELS.restore[language] });
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+  });
 
   it.each(["id", "en"] as const)(
     "is not read again after a refused restore, %s page",

@@ -1,3 +1,4 @@
+import { FROZEN_LIST_PATH } from "@/app/admin/host-checks/queue-sections";
 import { LinkCard } from "@/components/ui";
 import { LocalDate } from "@/components/ui/local-date";
 import { shownStoredText } from "@/lib/accounts/shown-stored-text";
@@ -8,7 +9,7 @@ import { STAFF_FRAME_WORDS } from "@/lib/language/words/staff-frame-words";
 import type { StillFrozenCompetition } from "@/server/competitions/competition-report-service";
 
 const frozenListHrefOf = (institutionSlug: string): string =>
-  `/admin/host-checks/laporan/dibekukan?${new URLSearchParams({ institusi: institutionSlug })}`;
+  `${FROZEN_LIST_PATH}?${new URLSearchParams({ institusi: institutionSlug })}`;
 
 // The competitions that stay frozen after their institution is restored. With none it shows nothing.
 export function StillFrozenCompetitions({

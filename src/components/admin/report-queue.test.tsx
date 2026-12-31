@@ -18,6 +18,9 @@ import {
   type ReportQueueReport,
 } from "./report-queue";
 
+const routerRefresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh }) }));
+
 const QUEUE_URL = "/api/platform-ops/reports";
 const COMPETITIONS_URL = "/api/platform-ops/competitions";
 const GUIDELINE_TEXT =
@@ -1218,6 +1221,32 @@ describe("what staff read when a decision is refused", () => {
     });
     expect(successToasts()).toEqual([]);
     expect(queueReads()).toHaveLength(1);
+  });
+});
+
+describe("the pages the browser keeps after a decision", () => {
+  it("are read again after a lift the server took", async () => {
+    await showQueue(fixtureFor("lift"));
+
+    fillAndSend(openDialog("lift"), "lift");
+
+    await waitFor(() => expect(queueReads()).toHaveLength(2));
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("are left alone after a refused lift", async () => {
+    await showQueue(fixtureFor("lift"));
+    decisionResponse = () => jsonResponse({ error: { code: "competition_not_frozen" } }, 409);
+    const dialog = openDialog("lift");
+
+    fillAndSend(dialog, "lift");
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole("alert").textContent).toContain(
+        "Lomba ini tidak lagi dibekukan.",
+      );
+    });
+    expect(routerRefresh).not.toHaveBeenCalled();
   });
 });
 

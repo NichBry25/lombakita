@@ -17,6 +17,8 @@ import {
   type ReportQueueSection,
 } from "./report-queue";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 const QUEUE_URL = "/api/platform-ops/reports";
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;

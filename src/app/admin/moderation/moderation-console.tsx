@@ -1190,7 +1190,7 @@ function InstitutionResultCard({
       const { done } = moderationWordsIn(languageRef.current).institutionActions[action];
       addToast({ type: "success", message: done });
       // The page reads the list of competitions still frozen on the server.
-      if (action === "reinstate") router.refresh();
+      router.refresh();
       await onLookupAgain();
     } catch {
       const message = moderationWordsIn(languageRef.current).networkFailed;
