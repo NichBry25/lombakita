@@ -13858,9 +13858,12 @@ form.competition-edit-form {
   gap: var(--space-5) var(--space-8);
 }
 
+/* A fact is stretched to its row's height. Without align-content its label and value share the
+   spare height, so a short value beside a long one drops below the long one's first line. */
 .queue-card-facts .ui-detail-row {
   flex: 0 1 auto;
   max-width: 100%;
+  align-content: start;
   gap: var(--space-1);
 }
 
@@ -13915,11 +13918,8 @@ form.competition-edit-form {
   gap: var(--space-5) var(--space-4);
 }
 
-/* A fact is stretched to its row's height. Without align-content its label and value share the
-   spare height, so a short value beside a long one drops below the long one's first line. */
 .queue-card-facts-wide .ui-detail-row {
   min-width: 0;
-  align-content: start;
 }
 
 @media (max-width: 940px) {
