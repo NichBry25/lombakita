@@ -109,6 +109,7 @@ vi.mock("./team-section", () => ({
 }));
 
 import CompetitionRegistrationPage from "./page";
+import { loadRegistrationCardsState, RegistrationAdvisories } from "./registration-cards";
 
 const COMPETITION: PublicCompetitionDetail = {
   id: "competition-1",
@@ -962,4 +963,91 @@ describe("whether the registration page tells the team card that registration is
       expect.objectContaining({ registrationWindowOpen: false }),
     );
   });
+});
+
+describe("the sentence on what the organizer receives", () => {
+  const SENTENCES = {
+    id: {
+      free: "Penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+      paid: "Penyelenggara menerima nama lengkap, username, dan email Anda, serta berkas yang Anda kirim.",
+    },
+    en: {
+      free: "The organizer receives your name, username and email, and the files you send.",
+      paid: "The organizer receives your full name, username and email, and the files you send.",
+    },
+  };
+  const LANGUAGES = ["id", "en"] as const;
+  const PAID = { feeAmount: 150000, feeCurrency: "IDR" };
+  const RENDERERS = { id: renderPage, en: renderEnglishPage };
+
+  const occurrencesOf = (html: string, sentence: string): number => html.split(sentence).length - 1;
+
+  const expectNoSentence = (html: string, language: AppLanguage) => {
+    expect(html).not.toContain(SENTENCES[language].free);
+    expect(html).not.toContain(SENTENCES[language].paid);
+  };
+
+  // The individual section is a double, and it stands where the register button is.
+  it.each(
+    LANGUAGES.flatMap((language) => [
+      { language, price: "free" as const, fee: {} },
+      { language, price: "paid" as const, fee: PAID },
+    ]),
+  )(
+    "says it once, before the register button, in $language for a $price lomba",
+    async ({ language, price, fee }) => {
+      const html = await RENDERERS[language]({ ...COMPETITION, ...fee });
+      const sentence = SENTENCES[language][price];
+
+      expect(occurrencesOf(html, sentence)).toBe(1);
+      expect(html.indexOf(sentence)).toBeLessThan(html.indexOf("INDIVIDUAL SECTION"));
+    },
+  );
+
+  it.each(LANGUAGES)("says nothing in %s when registration is closed", async (language) => {
+    const html = await RENDERERS[language]({ ...COMPETITION, ctaState: "closed" });
+
+    expectNoSentence(html, language);
+  });
+
+  it.each(LANGUAGES)("says nothing in %s to a person the organizer removed", async (language) => {
+    mocks.findOpenRemovalReason.mockResolvedValue("Karya bukan buatan sendiri");
+
+    const html = await RENDERERS[language](COMPETITION);
+
+    expectNoSentence(html, language);
+  });
+
+  it.each(LANGUAGES)("says nothing in %s when the payment is not available", async (language) => {
+    mocks.chargingReady.ready = false;
+
+    const html = await RENDERERS[language]({ ...COMPETITION, ...PAID });
+
+    expectNoSentence(html, language);
+  });
+
+  // The page sends a person with a registration on, so the advisories are rendered by themselves.
+  it.each(LANGUAGES)(
+    "says nothing in %s to a person who holds a registration",
+    async (language) => {
+      mocks.getStudentRegistration.mockResolvedValueOnce({
+        id: "registration-1",
+        status: "confirmed",
+      });
+      const state = await loadRegistrationCardsState({
+        competition: COMPETITION,
+        cabang: null,
+        institutionSlug: "acme",
+        userId: "user-42",
+        now: new Date(),
+      });
+
+      const html = renderToStaticMarkup(
+        <RegistrationAdvisories state={state} language={language} />,
+      );
+
+      expect(state.heldRegistrationId).toBe("registration-1");
+      expectNoSentence(html, language);
+    },
+  );
 });

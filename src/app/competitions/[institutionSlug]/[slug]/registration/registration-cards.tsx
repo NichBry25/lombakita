@@ -222,7 +222,10 @@ export function RegistrationWindowNotice({
   );
 }
 
-/** What a candidate should know before registering: payment that cannot be taken, and the minimum. */
+/**
+ * What a candidate should know before registering: payment that cannot be taken, what the
+ * organizer receives, and the minimum.
+ */
 export function RegistrationAdvisories({
   state,
   language,
@@ -232,6 +235,14 @@ export function RegistrationAdvisories({
 }) {
   const words = wordsIn(REGISTRATION_PAGE_WORDS, language);
   const hasMinimum = (state.minimumParticipantEntries ?? 0) >= 1;
+  const canStillRegister =
+    state.ctaState === "open" &&
+    state.heldRegistrationId === null &&
+    state.removedByHostReason === null &&
+    !state.paidRegistrationUnavailable;
+  const organizerReceives = state.isPaid
+    ? words.organizerReceivesPaid
+    : words.organizerReceivesFree;
   return (
     <>
       {state.paidRegistrationUnavailable && (
@@ -239,6 +250,8 @@ export function RegistrationAdvisories({
           {words.paymentUnavailable}
         </div>
       )}
+
+      {canStillRegister ? <Feedback tone="info">{organizerReceives}</Feedback> : null}
 
       {state.ctaState === "open" && hasMinimum ? (
         <Feedback tone="info">{words.minimumParticipantsWarning}</Feedback>

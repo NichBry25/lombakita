@@ -30,6 +30,8 @@ type RegistrationPageWords = {
   alreadyClosed: string;
   paymentUnavailable: string;
   minimumParticipantsWarning: string;
+  organizerReceivesFree: string;
+  organizerReceivesPaid: string;
   chooseBranch: string;
   chooseBranchName: (branchTitle: string) => string;
   // The whole line of a branch that states no close date.
@@ -69,6 +71,10 @@ export const REGISTRATION_PAGE_WORDS: WordsByLanguage<RegistrationPageWords> = {
       "Lomba ini berbayar, tetapi penyelenggaranya belum dapat menerima pembayaran. Anda belum dapat mendaftar sekarang. Hubungi penyelenggara atau periksa kembali nanti.",
     minimumParticipantsWarning:
       "Lomba ini hanya dipastikan berjalan jika jumlah peserta minimum tercapai saat pendaftaran ditutup.",
+    organizerReceivesFree:
+      "Penyelenggara menerima nama, username, dan email Anda, serta berkas yang Anda kirim.",
+    organizerReceivesPaid:
+      "Penyelenggara menerima nama lengkap, username, dan email Anda, serta berkas yang Anda kirim.",
     chooseBranch: "Pilih cabang",
     chooseBranchName: (branchTitle) => `Pilih cabang ${branchTitle}`,
     closeDateNotStated: "Pendaftaran ditutup Tidak disebut",
@@ -138,6 +144,10 @@ export const REGISTRATION_PAGE_WORDS: WordsByLanguage<RegistrationPageWords> = {
       "This competition has a fee, but its organizer cannot receive payments yet. You cannot register right now. Contact the organizer or check back later.",
     minimumParticipantsWarning:
       "This competition is only certain to go ahead if the minimum number of participants is reached when registration closes.",
+    organizerReceivesFree:
+      "The organizer receives your name, username and email, and the files you send.",
+    organizerReceivesPaid:
+      "The organizer receives your full name, username and email, and the files you send.",
     chooseBranch: "Choose branch",
     chooseBranchName: (branchTitle) => `Choose branch ${branchTitle}`,
     closeDateNotStated: "Registration close date not stated",
