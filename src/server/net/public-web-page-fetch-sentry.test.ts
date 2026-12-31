@@ -1,7 +1,7 @@
 // @vitest-environment node
 
 // Runs in a child process: Sentry hooks node:http only when it is required after the client starts,
-// and vitest on Node 20 loads node:http before any test code runs.
+// and vitest on Node 24 loads node:http before any test code runs.
 
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
