@@ -673,6 +673,34 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
   );
 
   it(
+    "an upload whose file is deleted while it waits for the lock of the entry writes no row",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        await Promise.all(afterAnswer.splice(0));
+        const before = await storedRowsOf(seeded);
+        const fileKey = newFileKeyOf(seeded);
+        const refusedDelete = holdTransaction(
+          (tx) =>
+            acquireEntrySubmissionLock(tx, { id: seeded.registrationId, teamId: seeded.teamId }),
+          () => storage.deleteObject(fileKey),
+        );
+
+        const [outcome] = await runAgainstHolder(refusedDelete, [
+          {
+            connection: firstUploader,
+            write: () => sendFile(firstUploader.db, seeded, seeded.captainId, { fileKey }),
+          },
+        ]);
+
+        expect(refusalCodeOf(outcome!)).toBe("submission_file_missing");
+        expect(await storedRowsOf(seeded)).toEqual(before);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
     "a request refused after the file of its key was recorded deletes nothing",
     async () => {
       await withPurgedRows(async () => {
