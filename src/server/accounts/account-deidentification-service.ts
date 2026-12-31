@@ -80,6 +80,7 @@ import {
   resolvePlatformOpsActor,
   type OperatorActorTransaction,
 } from "@/server/platform-ops/operator-actor";
+import { reportUnexpectedErrorWithoutText } from "@/server/observability/report-unexpected-error";
 import { deleteObject, isR2Available, listObjects } from "@/server/storage/r2.client";
 import {
   R2_PREFIX_AVATARS,
@@ -933,6 +934,26 @@ const deleteTargetObjects = async (
   return objectsDeleted;
 };
 
+// Runs after the commit, when a rerun is refused. So every file is tried, and a failure is reported
+// and never thrown. Returns how many were deleted.
+const deleteFilesRecordedDuringDeletion = async (keys: readonly string[]): Promise<number> => {
+  const deletions = await Promise.allSettled(keys.map((key) => deleteObject(key)));
+  const failures = deletions.filter((deletion) => deletion.status === "rejected");
+  const [firstFailure] = failures;
+
+  if (firstFailure) {
+    logger.error("deidentify_late_file_delete_failed", { fileCount: failures.length });
+    // A storage error quotes the key, and a key holds ids of the deleted person.
+    reportUnexpectedErrorWithoutText(
+      "an account de-identification",
+      firstFailure.reason,
+      "storage deletion failed",
+    );
+  }
+
+  return keys.length - failures.length;
+};
+
 /**
  * The QRIS object keys named by a finance snapshot that has no complete bank account.
  *
@@ -1314,12 +1335,14 @@ const runDeidentificationWrites = async (
   // the storage stage has nothing to delete. Scoped by uploader and not by registration, so an entry
   // the target filed under a TEAMMATE's registration is reached while the teammate's own entries —
   // under that same registration — are not.
-  const submissionKeys = (
+  const storedSubmissionKeys = (
     await tx
       .select({ fileKey: competitionSubmissions.fileKey })
       .from(competitionSubmissions)
       .where(eq(competitionSubmissions.submittedById, accountId))
   ).map((row) => row.fileKey);
+  // The value of an emptied key names no object.
+  const submissionKeys = storedSubmissionKeys.filter((key) => key !== DEIDENTIFIED_TEXT);
 
   // Every request this transaction writes, locked once and in id order before any of them is
   // written. The set is read here and the lock taken here, so the file delete, the reset of a
@@ -2321,6 +2344,11 @@ export const deidentifyAccount = async (
       DEIDENTIFY_COMMIT_FAILED_MESSAGE,
     );
   }
+
+  // A file recorded after the rehearsal is named only by what the commit read.
+  const rehearsedKeys = new Set(rehearsal.submissionKeys);
+  const lateKeys = outcome.submissionKeys.filter((key) => !rehearsedKeys.has(key));
+  objectsDeleted += await deleteFilesRecordedDuringDeletion(lateKeys);
 
   logger.info(ACCOUNT_DEIDENTIFIED_EVENT, {
     accountId,
