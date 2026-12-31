@@ -1497,3 +1497,28 @@ describe("listPublicCompetitions — the filters reach the database query", () =
     expect(sql).toContain(withoutPlaceholderNumbers(onCabangColumns(range.sql)));
   });
 });
+
+describe("listPublicCompetitions — an institution filter that is no slug", () => {
+  it("gives an empty page and calls neither the search engine nor the database", async () => {
+    const { isMeilisearchAvailable } = await import("@/server/search/availability");
+    vi.mocked(isMeilisearchAvailable).mockReturnValue(true);
+    const { getMeilisearchClient } = await import("@/server/search/client");
+    const search = vi.fn(async () => ({ hits: [], estimatedTotalHits: 0 }));
+    vi.mocked(getMeilisearchClient).mockReturnValue({
+      index: () => ({ search }),
+    } as unknown as ReturnType<typeof getMeilisearchClient>);
+    const db = makeDb([], 0);
+
+    const result = await listPublicCompetitions(
+      { q: "robot", institutionSlug: 'kampus" OR status = "draft', page: 2, limit: 5 },
+      db,
+    );
+
+    expect(search).not.toHaveBeenCalled();
+    expect(db.select).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      data: [],
+      meta: { total: 0, page: 2, limit: 5, totalPages: 0, searchEngine: "db" },
+    });
+  });
+});

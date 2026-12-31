@@ -198,7 +198,13 @@ export type HostTrustRemovedPayload = {
 // notice carries the staff note and the participants' does not. Recipients are read when the job
 // runs. epoch makes each freeze and each lift its own notice. The fraud kind goes to the organizer
 // only, because participants get the cancelled notice, and it carries the titles the cascade froze.
-export type CompetitionFreezeNoticeKind = "frozen" | "lifted" | "cancelled_for_fraud";
+// The suspension kind goes to the organizer only and carries no note and no guideline, because
+// participants get the frozen notice.
+export type CompetitionFreezeNoticeKind =
+  | "frozen"
+  | "frozen_with_suspension"
+  | "lifted"
+  | "cancelled_for_fraud";
 export type CompetitionFreezeNoticeAudience = "organizer" | "participants";
 export type CompetitionFreezeNoticePayload = {
   competitionId: string;

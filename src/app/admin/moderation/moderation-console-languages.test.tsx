@@ -627,6 +627,39 @@ describe("an institution on an English page", () => {
   });
 });
 
+const describedTextOf = (button: HTMLElement): string | null => {
+  const describedBy = button.getAttribute("aria-describedby");
+  if (!describedBy) return null;
+  return document.getElementById(describedBy)?.textContent ?? null;
+};
+
+describe("what an English page says before an institution is suspended or restored", () => {
+  it.each([
+    [
+      "Suspend",
+      null,
+      "All running competitions of this institution are frozen too. Participants are asked not to transfer yet.",
+    ],
+    [
+      "Restore",
+      "2027-01-02T00:00:00.000Z",
+      "Frozen competitions stay frozen until staff lift each one.",
+    ],
+  ])("ties the line to %s", async (button, suspendedAt, line) => {
+    await showInstitution("en", { suspendedAt });
+
+    expect(describedTextOf(screen.getByRole("button", { name: button }))).toBe(line);
+  });
+
+  it("says nothing of it on the form of an account", async () => {
+    await showAccount("en");
+
+    const action = within(statusColumn()).getByRole("button", { name: "Suspend" });
+    expect(action.getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByText(/competitions of this institution are frozen/)).toBeNull();
+  });
+});
+
 const fillCompetitionSearch = (language: AppLanguage) => {
   openTab(TABS.competition[language]);
   typeInto(document.querySelector("#competition-lookup-institution") as HTMLElement, "seed");

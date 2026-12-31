@@ -414,6 +414,11 @@ export function GuideInEnglish() {
               their own bank, and contact Lombakita staff through the Contact page if they need
               help.
             </li>
+            <li>
+              If an institution is suspended, its running competitions are frozen too. The 7-day
+              target does not apply, and staff lift the freeze of each competition one by one after
+              the institution is restored.
+            </li>
           </ul>
         </section>
 

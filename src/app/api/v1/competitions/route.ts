@@ -16,7 +16,10 @@ import {
 } from "@/server/competitions/competition-topics-core";
 import { createCompetitionDraft } from "@/server/competitions/competition-service";
 import { listPublicCompetitions } from "@/server/competitions/competition-public-service";
-import { readPublicListingFilters } from "@/server/competitions/public-listing-query";
+import {
+  publicListingRefusalOf,
+  readPublicListingFilters,
+} from "@/server/competitions/public-listing-query";
 
 // GET — public listing, no auth required.
 // Returns only published competitions. Supports filters: q, topic (repeatable, any match), mode,
@@ -31,6 +34,9 @@ export async function GET(request: Request): Promise<Response> {
   try {
     const url = new URL(request.url);
     const filters = readPublicListingFilters(url);
+
+    const refusal = publicListingRefusalOf(filters);
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
 
     const result = await listPublicCompetitions(filters);
     return NextResponse.json(result);

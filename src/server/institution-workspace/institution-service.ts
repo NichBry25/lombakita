@@ -1,7 +1,8 @@
-import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { AccessError } from "@/server/auth/access-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitions,
   institutionMemberships,
   institutionSocialLinks,
   institutions,
@@ -201,6 +202,9 @@ export type UserInstitutionMembership = {
   staffCount: number;
   // A suspended institution keeps its board, and none of its lomba can be worked on.
   isSuspended: boolean;
+  // True while a lomba that is neither canceled nor deleted is frozen. A freeze outlives a
+  // suspension, so it can be true of a restored institution.
+  hasFrozenCompetition: boolean;
   // The date staff ask a proof of the institution's name by, or null while none is asked.
   nameProofDueAt: Date | null;
   // Presigned display URLs of the institution's own logo and banner, null when nothing is stored or
@@ -244,6 +248,11 @@ export const listUserInstitutionMemberships = async (
     db,
   );
 
+  const institutionIdsWithFreeze = await readInstitutionIdsWithFrozenCompetition(
+    rows.map((row) => row.institutionId),
+    db,
+  );
+
   return await Promise.all(
     rows.map(async (row) => {
       const { logoUrl, bannerUrl } = await resolveInstitutionMediaUrls({
@@ -261,6 +270,7 @@ export const listUserInstitutionMemberships = async (
         isOwner: row.membershipRole === OWNER_ROLE,
         staffCount: staffCountByInstitution.get(row.institutionId) ?? 0,
         isSuspended: row.suspendedAt !== null,
+        hasFrozenCompetition: institutionIdsWithFreeze.has(row.institutionId),
         nameProofDueAt: row.nameProofDueAt,
         logoUrl,
         bannerUrl,
@@ -296,6 +306,31 @@ const countActiveOperationalMembers = async (
     .groupBy(institutionMemberships.institutionId);
 
   return new Map(rows.map((row) => [row.institutionId, row.value]));
+};
+
+// The institutions of the set that have a frozen competition which is neither canceled nor deleted,
+// in one query.
+const readInstitutionIdsWithFrozenCompetition = async (
+  institutionIds: string[],
+  db: Database,
+): Promise<Set<string>> => {
+  if (institutionIds.length === 0) {
+    return new Set();
+  }
+
+  const rows = await db
+    .selectDistinct({ institutionId: competitions.institutionId })
+    .from(competitions)
+    .where(
+      and(
+        inArray(competitions.institutionId, institutionIds),
+        isNotNull(competitions.frozenAt),
+        isNull(competitions.cancelledAt),
+        isNull(competitions.deletedAt),
+      ),
+    );
+
+  return new Set(rows.map((row) => row.institutionId));
 };
 
 // Counts the institutions this user actively owns (active institution_owner membership), of every

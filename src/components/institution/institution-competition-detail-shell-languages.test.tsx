@@ -422,6 +422,18 @@ describe("a frozen competition page in English", () => {
     ).toBe("/en/panduan#pemeriksaan");
   });
 
+  it("leaves out the decision sentence of a freeze that has no decision date", async () => {
+    await mount({
+      competition: { ...PUBLISHED, frozenAt: daysFromNow(-1) },
+      freezeNotice: { decisionDueAt: null, guidelineItem: null, staffNote: null },
+    });
+
+    expect(screen.getByText(/^Lombakita staff froze/).textContent).toBe(
+      "Lombakita staff froze this competition. During the check you can only view the data and verify or reject proofs of transfer.",
+    );
+    expect(screen.queryByText("Staff note:")).toBeNull();
+  });
+
   it("shows no guideline line for a freeze without a listed guideline", async () => {
     await mount({
       competition: { ...PUBLISHED, frozenAt: daysFromNow(-1) },

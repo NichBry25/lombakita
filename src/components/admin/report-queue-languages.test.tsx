@@ -67,6 +67,7 @@ const frozenFixture = (overrides: Partial<ReportQueueFrozen> = {}): ReportQueueF
   nameCheckPending: false,
   workspaceSuspended: false,
   frozenWithFraudOf: null,
+  frozenWithSuspension: false,
   viewerConflicted: false,
   contacts: [],
   reports: [report({ id: "rep_3", reason: "informasi_palsu" })],
@@ -418,6 +419,28 @@ describe("the entries of the report queue on an English page", () => {
     for (const name of ["Lift freeze", "Cancel because of fraud"]) {
       expect(within(card).getByRole("button", { name })).toBeTruthy();
     }
+  });
+
+  it("says a freeze of a suspension was automatic and names no other competition", async () => {
+    await showQueue("en", { frozen: [frozenFixture({ frozenWithSuspension: true })] });
+
+    const card = cardOf("Lomba Puisi");
+    expect(textsOf(".queue-card-meta", card)).toEqual(["Komunitas Pena · Frozen automatically"]);
+    expect(card.textContent).not.toContain("Also frozen because of fraud");
+  });
+
+  it("shows a freeze of a suspension with the days it has waited and no decision date", async () => {
+    const frozenAt = daysAgo(8);
+    await showQueue("en", {
+      frozen: [frozenFixture({ frozenAt, decisionDueAt: null, frozenWithSuspension: true })],
+    });
+
+    const card = cardOf("Lomba Puisi");
+    expect(within(card).getAllByText("Waiting 8 days").length).toBeGreaterThan(0);
+    expect(card.querySelector("footer p")?.textContent).toMatch(/^Frozen \d{1,2} \w{3} \d{4}$/);
+    expect(card.querySelector("footer time")?.getAttribute("datetime")).toBe(frozenAt);
+    expect(card.textContent).not.toContain("decision due");
+    expect(card.querySelector(".deadline-bar-track")).toBeNull();
   });
 
   it("says why a suspended institution offers no lift", async () => {

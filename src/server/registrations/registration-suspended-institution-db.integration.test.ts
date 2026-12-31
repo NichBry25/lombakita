@@ -187,6 +187,12 @@ const suspendWorkspaceThroughModeration = async (tx: Tx, fixture: Fixture): Prom
     "Uji penangguhan pendaftaran",
     tx as never,
   );
+  // Planted: the suspension freezes the competition, and these tests are about the refusal of the
+  // suspension itself, which a competition of a suspended workspace without a freeze answers with.
+  await tx
+    .update(competitions)
+    .set({ frozenAt: null, frozenReason: null, frozenByUserId: null })
+    .where(eq(competitions.id, fixture.competitionId));
 };
 
 const rejectionOf = async (work: Promise<unknown>): Promise<unknown> => {

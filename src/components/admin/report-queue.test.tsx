@@ -188,6 +188,7 @@ const FROZEN: ReportQueueFrozen = {
   nameCheckPending: false,
   workspaceSuspended: false,
   frozenWithFraudOf: null,
+  frozenWithSuspension: false,
   viewerConflicted: false,
   contacts: [],
   reports: [R3, R4],
@@ -719,6 +720,43 @@ describe("the cards", () => {
     const followMeta = cardOf("Lomba Ikutan").querySelector(".queue-card-meta");
     expect(plainMeta?.textContent).toBe("Komunitas Pena");
     expect(followMeta?.textContent).toBe("Komunitas Pena \u00B7 Dibekukan otomatis");
+  });
+
+  it("says a freeze of a suspension was automatic and names no other competition", async () => {
+    await showQueue({
+      groups: [],
+      frozen: [{ ...FROZEN, title: "Lomba Ditangguhkan", reports: [], frozenWithSuspension: true }],
+    });
+
+    const card = cardOf("Lomba Ditangguhkan");
+    expect(card.querySelector(".queue-card-meta")?.textContent).toBe(
+      "Komunitas Pena \u00B7 Dibekukan otomatis",
+    );
+    expect(card.textContent).not.toContain("Ikut dibekukan karena penipuan");
+  });
+
+  it("shows a freeze of a suspension with the days it has waited and no decision date", async () => {
+    useFixedNow();
+    await showQueue({
+      groups: [],
+      frozen: [
+        {
+          ...FROZEN,
+          title: "Lomba Ditangguhkan",
+          reports: [],
+          frozenAt: "2026-11-29T10:00:00.000Z",
+          decisionDueAt: null,
+          frozenWithSuspension: true,
+        },
+      ],
+    });
+
+    const card = cardOf("Lomba Ditangguhkan");
+    expect(inFooter("Menunggu 8 hari").getAttribute("data-status")).toBe("awaiting");
+    expect(card.querySelector("footer p")?.textContent).toBe("Dibekukan 29 Nov 2026");
+    expect(card.textContent).not.toContain("batas keputusan");
+    expect(card.querySelector(".deadline-bar-track")).toBeNull();
+    expect(card.querySelector(".queue-card-header-aside")).toBeNull();
   });
 
   it("shows the deadline in the pill", async () => {

@@ -2273,7 +2273,7 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:institution-invitation: · rl:captain-offer: · rl:mcp-claude: · " +
       "rl:mcp-claude-half: · rl:mcp-answer-copy: · rl:connected-app-grant: · " +
       "rl:connected-app-consent: · rl:connected-app-person: · rl:connected-app-write: · " +
-      "rl:connected-app-contacts:",
+      "rl:connected-app-contacts: · rl:account-language:",
     scope: "user",
     reached: false,
     reason:
@@ -2284,12 +2284,14 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:register-code-day:, rl:password-change-fail:, rl:upload-url:, rl:repost-reading-hour:, " +
       "rl:repost-reading-day:, rl:registration:, rl:team-invitation:, " +
       "rl:institution-invitation:, rl:captain-offer:, rl:connected-app-consent:, " +
+      "rl:account-language:, " +
       "rl:connected-app-person:, rl:connected-app-write:, rl:connected-app-contacts:), " +
       "or by a code's row id " +
       "(rl:register-code:), or by the row id of a connection to an outside app " +
       "(rl:connected-app-grant:), or " +
       "by competition id and IP (rl:repost-takedown-competition:), or by an email domain " +
       "(rl:org-email-domain-try:). " +
+      "In every key that holds an IP, an IPv6 address stands as its first 64 bits. " +
       "rl:mcp-claude: and rl:mcp-claude-half: are each one counter shared by all Claude callers, " +
       "with no personal data, and expire in 60 seconds. " +
       "rl:mcp-answer-copy: is one counter of the stored MCP answers of all callers, with no " +

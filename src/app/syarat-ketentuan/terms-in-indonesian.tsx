@@ -321,7 +321,9 @@ export function TermsInIndonesian() {
             Tim Lombakita juga dapat menangguhkan sebuah institusi, dengan alasan yang dicatat.
             Halaman institusi yang ditangguhkan dan lombanya tidak tampil untuk umum, lombanya tidak
             dapat diterbitkan, dan data pesertanya tidak dapat diekspor. Penyelenggara tetap dapat
-            melihat nama dan status peserta.
+            melihat nama dan status peserta. Lomba institusi yang masih berjalan ikut dibekukan dan
+            tetap beku sampai staf mencabut pembekuannya satu per satu, juga setelah institusi
+            dipulihkan.
           </p>
         </section>
 
@@ -465,11 +467,12 @@ export function TermsInIndonesian() {
           </p>
           <p>
             Staf menargetkan keputusan paling lambat 7 hari setelah pembekuan: mencabut pembekuan,
-            atau membatalkan lomba karena penipuan. Jika pembekuan dicabut, lomba kembali seperti
-            semula. Jika ada tanggal yang terlewat selama pembekuan, lomba tetap terbit tetapi tidak
-            tampil di daftar dan tidak menerima pendaftaran baru sampai penyelenggara memperbarui
-            jadwal lalu menekan Tampilkan lagi. Batas waktu pembayaran yang sedang berjalan
-            diperpanjang sebanyak hari pembekuan.
+            atau membatalkan lomba karena penipuan. Jika lomba dibekukan karena staf menangguhkan
+            institusinya, target 7 hari ini tidak berlaku. Jika pembekuan dicabut, lomba kembali
+            seperti semula. Jika ada tanggal yang terlewat selama pembekuan, lomba tetap terbit
+            tetapi tidak tampil di daftar dan tidak menerima pendaftaran baru sampai penyelenggara
+            memperbarui jadwal lalu menekan Tampilkan lagi. Batas waktu pembayaran yang sedang
+            berjalan diperpanjang sebanyak hari pembekuan.
           </p>
           <p>
             Jika penipuan terbukti, staf dapat membatalkan lomba itu, juga jika sudah ada bukti

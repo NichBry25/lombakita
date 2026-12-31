@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
@@ -182,6 +183,7 @@ describe("editNote", () => {
       actorUserId: "ops2",
       targetUserId: "user_1",
       targetInstitutionId: null,
+      createdAt: sql`clock_timestamp()`,
       eventType: NOTE_EDITED_EVENT,
       metadata: {
         noteId: "n1",

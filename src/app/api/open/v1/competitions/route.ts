@@ -4,8 +4,7 @@ import { extractClientIp } from "@/server/auth/client-ip";
 import { PUBLIC_COMPETITION_READ_IP_LIMIT } from "@/server/auth/rate-limit-constants";
 import { checkClientIpBound, rateLimitedResponse } from "@/server/auth/rate-limit-response";
 import {
-  OPEN_SEARCH_TEXT_MAX_LENGTH,
-  isInstitutionSlugShaped,
+  publicListingRefusalOf,
   readPublicListingFilters,
 } from "@/server/competitions/public-listing-query";
 import { searchOpenCompetitions } from "@/server/open-api/open-competitions";
@@ -21,32 +20,8 @@ export async function GET(request: Request): Promise<Response> {
     const url = new URL(request.url);
     const filters = readPublicListingFilters(url);
 
-    // Only a slug can name an institution, and any other text, a NUL included, would reach the database.
-    const institutionSlug = filters.institutionSlug?.trim().toLowerCase();
-    if (institutionSlug && !isInstitutionSlugShaped(institutionSlug)) {
-      return NextResponse.json(
-        {
-          error: {
-            code: "institution_slug_invalid",
-            message:
-              "Parameter institutionSlug hanya boleh berisi huruf kecil, angka, dan tanda hubung.",
-          },
-        },
-        { status: 400 },
-      );
-    }
-
-    if (filters.q && filters.q.length > OPEN_SEARCH_TEXT_MAX_LENGTH) {
-      return NextResponse.json(
-        {
-          error: {
-            code: "search_text_too_long",
-            message: `Parameter q maksimal ${OPEN_SEARCH_TEXT_MAX_LENGTH} karakter.`,
-          },
-        },
-        { status: 400 },
-      );
-    }
+    const refusal = publicListingRefusalOf(filters);
+    if (refusal) return NextResponse.json({ error: refusal }, { status: 400 });
 
     const result = await searchOpenCompetitions(filters);
     return NextResponse.json(result);

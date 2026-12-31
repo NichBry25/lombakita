@@ -3,6 +3,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -601,34 +602,48 @@ function ActionForm({
   onSubmit,
 }: {
   indonesianLabel: "Tangguhkan" | "Cabut penangguhan" | "Pulihkan";
-  words: { button: string; reasonFieldName: string; reasonPlaceholder: string };
+  words: {
+    button: string;
+    reasonFieldName: string;
+    reasonPlaceholder: string;
+    effectLine?: string;
+  };
   onSubmit: (reason: string) => Promise<void>;
 }) {
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const effectLineId = useId();
   return (
-    <div className="moderation-inline-form">
-      <FormInput
-        placeholder={words.reasonPlaceholder}
-        aria-label={words.reasonFieldName}
-        value={reason}
-        onChange={(e) => setReason(e.target.value)}
-      />
-      <Button
-        variant={indonesianLabel === "Tangguhkan" ? "outline" : "primary"}
-        loading={busy}
-        onClick={async () => {
-          setBusy(true);
-          try {
-            await onSubmit(reason);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        {words.button}
-      </Button>
-    </div>
+    <>
+      {words.effectLine ? (
+        <p className="record-meta" id={effectLineId}>
+          {words.effectLine}
+        </p>
+      ) : null}
+      <div className="moderation-inline-form">
+        <FormInput
+          placeholder={words.reasonPlaceholder}
+          aria-label={words.reasonFieldName}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+        <Button
+          variant={indonesianLabel === "Tangguhkan" ? "outline" : "primary"}
+          loading={busy}
+          aria-describedby={words.effectLine ? effectLineId : undefined}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await onSubmit(reason);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {words.button}
+        </Button>
+      </div>
+    </>
   );
 }
 

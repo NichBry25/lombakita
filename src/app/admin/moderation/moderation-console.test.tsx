@@ -840,6 +840,58 @@ describe("what the console tells the operator when a lookup or an institution ac
   });
 });
 
+const describedTextOf = (button: HTMLElement): string | null => {
+  const describedBy = button.getAttribute("aria-describedby");
+  if (!describedBy) return null;
+  return document.getElementById(describedBy)?.textContent ?? null;
+};
+
+describe("what staff read before they suspend or restore an institution", () => {
+  const SUSPEND_LINE =
+    "Semua lomba institusi ini yang masih berjalan ikut dibekukan. Peserta diminta untuk tidak transfer dulu.";
+  const RESTORE_LINE = "Lomba yang dibekukan tetap beku sampai staf membukanya satu per satu.";
+
+  const openInstitution = async (institution: ConsoleInstitution) => {
+    lookedUpInstitution = institution;
+    renderConsole();
+    const panel = within(showInstitutionPanel());
+    fireEvent.change(panel.getByLabelText("Cari institusi berdasarkan slug atau nama"), {
+      target: { value: "universitas-contoh" },
+    });
+    fireEvent.click(panel.getByRole("button", { name: "Cari" }));
+    await screen.findByText("Universitas Contoh");
+    return panel;
+  };
+
+  it.each([
+    { button: "Tangguhkan", suspendedAt: null, line: SUSPEND_LINE, otherLine: RESTORE_LINE },
+    {
+      button: "Pulihkan",
+      suspendedAt: "2026-09-01T00:00:00.000Z",
+      line: RESTORE_LINE,
+      otherLine: SUSPEND_LINE,
+    },
+  ])("says it above the field of $button", async ({ button, suspendedAt, line, otherLine }) => {
+    const panel = await openInstitution(institutionFixture({ suspendedAt }));
+
+    const action = panel.getByRole("button", { name: button });
+    expect(describedTextOf(action)).toBe(line);
+    const field = panel.getByLabelText(`Alasan ${button}`);
+    const shownLine = panel.getByText(line);
+    expect(shownLine.compareDocumentPosition(field)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(panel.queryByText(otherLine)).toBeNull();
+  });
+
+  it("says nothing of it on the form of a user", async () => {
+    await lookUp(userFixture());
+
+    const action = screen.getByRole("button", { name: "Tangguhkan" });
+    expect(action.getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByText(SUSPEND_LINE)).toBeNull();
+    expect(screen.queryByText(RESTORE_LINE)).toBeNull();
+  });
+});
+
 // REMOVING A HOST'S TRUST. The removal is the one action of this panel whose reason the host reads,
 // in the inbox and by email, so the pop-up says so and the reason is sent trimmed.
 const REMOVAL_URL = "/api/platform-ops/accounts/user_target/host-trust-removal";
