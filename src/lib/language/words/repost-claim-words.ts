@@ -15,9 +15,7 @@ type RepostClaimWords = {
   sendButton: string;
   sendFailed: string;
   networkError: string;
-  outcomes: { moved: string; taken_down: string; pending: string; disputed: string };
-  openCompetition: string;
-  languageChangeBody: string;
+  outcomes: { pending: string; disputed: string };
   sendingLanguageTitle: string;
   sendingLanguageBody: string;
   documents: {
@@ -57,14 +55,9 @@ export const REPOST_CLAIM_WORDS: WordsByLanguage<RepostClaimWords> = {
     sendFailed: "Klaim gagal dikirim. Coba lagi.",
     networkError: NETWORK_ERROR_MESSAGE,
     outcomes: {
-      moved: "Lomba ini sudah dipindahkan ke institusi Anda.",
-      taken_down: "Lomba ini sudah diturunkan.",
       pending: "Klaim Anda menunggu pemeriksaan tim Lombakita.",
       disputed: "Repost ini sudah diklaim. Tim Lombakita akan memeriksa klaim Anda.",
     },
-    openCompetition: "Buka lomba",
-    languageChangeBody:
-      "Setelah bahasa diganti, konfirmasi ini tidak dapat dibuka lagi. Klaim Anda sudah tersimpan.",
     sendingLanguageTitle: "Klaim Anda sedang dikirim",
     sendingLanguageBody: "Tunggu sampai klaim terkirim, lalu ganti bahasa.",
     documents: {
@@ -101,14 +94,9 @@ export const REPOST_CLAIM_WORDS: WordsByLanguage<RepostClaimWords> = {
     sendFailed: "Could not send the claim. Try again.",
     networkError: "Could not send the request because of a connection problem.",
     outcomes: {
-      moved: "This competition has been moved to your institution.",
-      taken_down: "This competition has been taken down.",
       pending: "Your claim is waiting for a check by Lombakita staff.",
       disputed: "This repost has already been claimed. Lombakita staff will check your claim.",
     },
-    openCompetition: "Open competition",
-    languageChangeBody:
-      "After the change, this confirmation cannot be opened again. Your claim is already saved.",
     sendingLanguageTitle: "Your claim is being sent",
     sendingLanguageBody: "Wait until the claim has been sent, then change the language.",
     documents: {

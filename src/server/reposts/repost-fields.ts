@@ -43,8 +43,6 @@ export type RepostInput = {
   title?: string;
   organizerDisplayName?: string | null;
   organizerWebsiteUrl?: string | null;
-  // True when a person typed the website of this save.
-  organizerWebsiteTyped?: boolean;
   originalPostUrl?: string | null;
   sourcePlatform?: RepostRow["sourcePlatform"];
   sourcePlatformOther?: string | null;
@@ -108,14 +106,6 @@ const readTitle = (body: Body): string => {
   return trimmed;
 };
 
-const readWebsiteTyped = (body: Body): boolean => {
-  const raw = body.organizerWebsiteTyped;
-  const saysTypedWithoutWebsite = raw === true && !("organizerWebsiteUrl" in body);
-  if (typeof raw === "boolean" && !saysTypedWithoutWebsite) return raw;
-  const sentence = SENTENCES.notValid(SENTENCES.fieldNames.websiteUrl);
-  throw invalidRepostValue("organizerWebsiteTyped", sentence);
-};
-
 type FieldReader<K extends keyof RepostInput> = (body: Body) => RepostInput[K];
 
 // One reader per field. A key the body does not carry is left out of the input, so a save of a
@@ -126,7 +116,6 @@ const FIELD_READERS: { [K in keyof RepostInput]-?: FieldReader<K> } = {
     readText(body, "organizerDisplayName", refOf("organizerDisplayName"), MAX_SHORT_TEXT_LENGTH),
   organizerWebsiteUrl: (body) =>
     readLink(body, "organizerWebsiteUrl", refOf("organizerWebsiteUrl")),
-  organizerWebsiteTyped: readWebsiteTyped,
   originalPostUrl: (body) => readLink(body, "originalPostUrl", refOf("originalPostUrl")),
   sourcePlatform: (body) =>
     readChoice(
@@ -230,26 +219,6 @@ const settlePairedColumns = (merged: RepostRow): RepostPatch => {
   return settled;
 };
 
-// The website as a person typed it, on the merged row. Only a staff repost the reader did not make
-// holds one. A save that says nothing about typing keeps the stored address.
-const typedWebsiteOf = (merged: RepostRow, sentTyped: boolean | undefined): string | null => {
-  const mayHoldOne =
-    merged.channel === "staff_repost" && merged.repostOrigin !== "instagram_worker";
-  if (!mayHoldOne || merged.organizerWebsiteUrl === null) return null;
-  if (sentTyped === undefined) return merged.organizerWebsiteTypedUrl ?? null;
-  return sentTyped ? merged.organizerWebsiteUrl : null;
-};
-
-const typedWebsiteColumns = (
-  current: RepostRow,
-  merged: RepostRow,
-  input: RepostInput,
-): RepostPatch => {
-  const typedUrl = typedWebsiteOf(merged, input.organizerWebsiteTyped);
-  if (typedUrl === (current.organizerWebsiteTypedUrl ?? null)) return {};
-  return { organizerWebsiteTypedUrl: typedUrl };
-};
-
 /** The columns a save writes, with the pairs the table checks settled against the stored row. */
 export const buildRepostPatch = (current: RepostRow, input: RepostInput): RepostPatch => {
   const direct: RepostPatch = { ...plainColumns(input), ...linkColumns(input) };
@@ -257,7 +226,6 @@ export const buildRepostPatch = (current: RepostRow, input: RepostInput): Repost
   return {
     ...direct,
     ...settlePairedColumns(merged),
-    ...typedWebsiteColumns(current, merged, input),
     updatedAt: new Date(),
   };
 };

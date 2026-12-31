@@ -6,6 +6,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { selectImages } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
 import { withCabangDescriptionsCut } from "@/server/instagram-worker/instagram-cabang-description";
+import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
 import { findGuidebookFileKey } from "@/server/reposts/repost-guidebook-store";
 import {
@@ -458,6 +459,17 @@ export class ReadingCapReached extends Error {
 
 const NO_WEBSITE_PAGE: WebsiteReading = { text: "", websiteRead: false, websiteSkipReason: null };
 
+const spaceForNul = (_key: string, value: unknown): unknown =>
+  typeof value === "string" ? value.replaceAll("\u0000", " ") : value;
+
+// The reader of a save refuses a NUL, so a cabang named with one would lose its title and every
+// check that names it. The texts of the lomba itself stay as answered.
+const withCabangTextsReadable = (answer: unknown): unknown => {
+  if (!isBody(answer)) return answer;
+  const spaced = JSON.parse(JSON.stringify(answer), spaceForNul) as Record<string, unknown>;
+  return { ...answer, cabang: spaced.cabang, reading_checks: spaced.reading_checks };
+};
+
 const readPromoPost = async (
   input: PromoPostReadingInput,
   yearReference: CalendarMonth,
@@ -485,7 +497,8 @@ const readPromoPost = async (
   usage.inputTokens = message.usage.input_tokens;
   usage.outputTokens = message.usage.output_tokens;
   const parsedAnswer = readAnswerJson(message);
-  const answer = withCabangDescriptionsCut(parsedAnswer);
+  const readableAnswer = withCabangTextsReadable(parsedAnswer);
+  const answer = withCabangDescriptionsCut(readableAnswer);
 
   const material: ReadingMaterial = {
     documents: [],

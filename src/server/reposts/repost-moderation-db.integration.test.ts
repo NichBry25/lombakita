@@ -113,6 +113,7 @@ import { POST as decideRoute } from "@/app/api/platform-ops/reposts/takedown-req
 import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
 import { POST as moderationTakedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/moderation-takedown/route";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
+import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
@@ -323,6 +324,7 @@ const auditRowsOf = (tx: Database, competitionId: string, eventType: string) =>
 type ReplyBody = {
   id: string;
   outcome: string;
+  claimId: string;
   repost: { id: string; slug: string; status: string };
   request: { id: string; status: string };
   error: { code: string; message: string; details: { fields: string[]; listingPath?: string } };
@@ -364,6 +366,13 @@ const jsonRequest = (method: string, body?: unknown, headers: Record<string, str
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
 
 const requestParamsOf = (requestId: string) => ({ params: Promise.resolve({ requestId }) });
+
+const approveClaim = async (claimId: string): Promise<void> => {
+  const approved = await decideClaimRoute(jsonRequest("POST", { action: "approve", note: null }), {
+    params: Promise.resolve({ claimId }),
+  });
+  expect(approved.status).toBe(200);
+};
 
 const actAs = (user: { id: string }, role: AppRole): void => {
   routeState.actorUserId = user.id;
@@ -1839,7 +1848,6 @@ describeDb("the staff take down for reports, the release and the restore (real d
         lombaFields({
           originalPostUrl: sharedLink,
           organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
-          organizerWebsiteTyped: true,
         }),
       );
       const organizer = await seedOrganizer(tx);
@@ -1854,8 +1862,8 @@ describeDb("the staff take down for reports, the release and the restore (real d
           paramsOf(competitionId),
         ),
       );
-      expect(claimed.body.outcome).toBe("moved");
       actAs(staff, "platform_ops");
+      await approveClaim(claimed.body.claimId);
 
       const taken = await takeDownForReports(competitionId);
 
@@ -1934,7 +1942,6 @@ describeDb("the staff take down for reports, the release and the restore (real d
         lombaFields({
           originalPostUrl: sharedLink,
           organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
-          organizerWebsiteTyped: true,
         }),
       );
       const organizer = await seedOrganizer(tx);
@@ -1949,8 +1956,8 @@ describeDb("the staff take down for reports, the release and the restore (real d
           paramsOf(competitionId),
         ),
       );
-      expect(claimed.body.outcome).toBe("moved");
       actAs(staff, "platform_ops");
+      await approveClaim(claimed.body.claimId);
       expect((await takeDownForReports(competitionId)).status).toBe(200);
 
       const refused = await saveStaffDraftWithLink(sharedLink);
@@ -1972,7 +1979,6 @@ describeDb("the staff take down for reports, the release and the restore (real d
         lombaFields({
           originalPostUrl: sharedLink,
           organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
-          organizerWebsiteTyped: true,
         }),
       );
       const organizer = await seedOrganizer(tx);
@@ -1987,7 +1993,8 @@ describeDb("the staff take down for reports, the release and the restore (real d
           paramsOf(competitionId),
         ),
       );
-      expect(claimed.body.outcome).toBe("moved");
+      actAs(staff, "platform_ops");
+      await approveClaim(claimed.body.claimId);
       routeState.actorUserId = null;
       expect((await requestTakedown(competitionId)).status).toBe(201);
       actAs(staff, "platform_ops");

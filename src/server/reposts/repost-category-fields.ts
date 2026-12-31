@@ -7,7 +7,6 @@ import { COMPETITION_LOCATION_VALUES } from "@/lib/competitions/locations";
 import { COMPETITION_MODE_VALUES } from "@/lib/competitions/modes";
 import { MAX_COMPETITION_TOPICS } from "@/lib/competitions/topics";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
-import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import {
   categoryFieldKey,
@@ -31,7 +30,6 @@ import {
 } from "@/lib/reposts/repost-limits";
 import {
   holdsLinkOrPhoneNumber,
-  holdsLinkOrPhoneNumberInPriceName,
   withoutUnseenNameCharacters,
 } from "@/lib/reposts/repost-prize-text";
 import { BOTH_MODE_MIN_SIZE } from "@/server/competitions/competition-core";
@@ -61,7 +59,6 @@ import {
 } from "@/server/reposts/repost-body-readers";
 import { invalidRepostValue } from "@/server/reposts/repost-error";
 import { placeHoldsLinkOrPhoneNumber } from "@/server/reposts/repost-place-contact";
-import { holdsSharedHostAddress } from "@/server/reposts/repost-shared-hosts";
 import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 export const MAX_CATEGORY_TITLE_LENGTH = 200;
@@ -257,17 +254,6 @@ export const isBlankFeeWaveName = (raw: unknown): boolean => {
   return typeof raw === "string" && withoutUnseenNameCharacters(raw) === "";
 };
 
-// Signed-in visitors read the name of a price.
-const assertNoContactInFeeWaveName = (name: string, ref: FieldRef): void => {
-  const visibleName = withoutUnseenNameCharacters(name);
-  const holdsContact =
-    holdsLinkOrPhoneNumberInPriceName(visibleName) || holdsSharedHostAddress(visibleName);
-  if (!holdsContact) return;
-  throw invalidRepostValue(ref.key, SENTENCES.fixed.price_name_holds_contact, {
-    reason: "price_name_holds_contact",
-  });
-};
-
 // The hosted reader refuses any name, also one nobody sees, so names are cleaned after that check.
 const withVisibleName = (wave: SentFeeWave): SentFeeWave => {
   if (wave.name === null) return wave;
@@ -310,8 +296,6 @@ const readFeeWave = (
   }
   const endsOn = readDate(raw, "endsOn", endsOnRef);
   const name = readText(raw, "name", nameRef, MAX_FEE_WAVE_NAME_LENGTH);
-  // A hosted price takes no name at all and is refused for that instead.
-  if (rules.takesFeeWaveNames && name !== null) assertNoContactInFeeWaveName(name, nameRef);
   return { amount, endsOn, name };
 };
 
@@ -618,8 +602,7 @@ const readPlace = (
   position: number,
   location: CompetitionLocation | null,
 ): string | null => {
-  const { venueLabel } = REPOST_FORM_WORDS.id.branches;
-  const ref = { ...fieldRef(position, "locationCity"), label: venueLabel };
+  const ref = fieldRef(position, "locationCity");
   const place = readText(source, "locationCity", ref, MAX_REPOST_PLACE_LENGTH);
   if (place === null) return null;
   if (!placeHoldsCity(location)) {

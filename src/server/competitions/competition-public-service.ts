@@ -164,6 +164,8 @@ const PUBLIC_LISTING_COLUMNS = {
   maxTeamSize: sql<number | null>`null`.mapWith(numberOrNull),
   registrationStartAt: publicRegistrationStartSql,
   registrationEndAt: competitions.registrationEndAt,
+  // NULL on a hosted competition, whose item does not carry it.
+  registrationEndHasTime: competitions.registrationEndHasTime,
   eventStartAt: publicEventStartSql,
   eventEndAt: publicEventEndSql,
   resultAnnouncementAt: listingResultAnnouncementSql,
@@ -212,6 +214,7 @@ type PublicListingRow = {
   maxTeamSize: number | null;
   registrationStartAt: Date | null;
   registrationEndAt: Date | null;
+  registrationEndHasTime: boolean | null;
   eventStartAt: Date | null;
   eventEndAt: Date | null;
   resultAnnouncementAt: Date | null;
@@ -255,6 +258,7 @@ const mapPublicListingRow = (
     cabangDates,
     cardPrizeRows,
     cardPrizeAmounts,
+    registrationEndHasTime,
     ...rest
   } = row;
   const item = {
@@ -266,6 +270,7 @@ const mapPublicListingRow = (
   if (row.channel === "hosted") return item;
   return {
     ...item,
+    registrationEndHasTime,
     cabangDates: cabangDates ?? [],
     prizeRows: cardPrizeRowsOf(cardPrizeRows, cardPrizeAmounts),
   };
@@ -348,8 +353,9 @@ export type PublicCompetitionItem = {
   repostStatedPricesAllEqual: boolean;
   // A signed address for the first image of a repost, null on a hosted competition.
   coverImageUrl: string | null;
-  // The dates of each cabang and the first prize rows of a repost. A hosted competition carries
-  // neither key.
+  // Whether the close names a clock time, the dates of each cabang and the first prize rows of a
+  // repost. A hosted competition carries none of these keys.
+  registrationEndHasTime?: boolean | null;
   cabangDates?: CabangPhaseDates[];
   prizeRows?: RepostPrizeRow[];
 };

@@ -377,6 +377,13 @@ const takeDownAsStaff = async (competitionId: string): Promise<Reply> =>
 const fileClaim = async (competitionId: string, body: Body): Promise<Reply> =>
   reply(await claimRoute(jsonRequest("POST", body), paramsOf(competitionId)));
 
+const approve = async (claimId: string): Promise<Reply> =>
+  reply(
+    await decideClaimRoute(jsonRequest("POST", { action: "approve", note: null }), {
+      params: Promise.resolve({ claimId }),
+    }),
+  );
+
 const overturn = async (claimId: string): Promise<Reply> =>
   reply(
     await decideClaimRoute(jsonRequest("POST", { action: "overturn", note: "Diperiksa staf." }), {
@@ -1054,7 +1061,6 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
     const competitionId = await createPublished(
       lombaFields([newShapeCabang({ registrationUrl: signUpUrl })], {
         organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
-        organizerWebsiteTyped: true,
       }),
     );
     const first = await seedClaimant(tx);
@@ -1064,7 +1070,9 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       claimAction: firstClaimAction,
       ...(firstClaimAction === "move" ? { targetInstitutionId: first.workspaceId } : {}),
     });
-    expect(firstClaim.body.outcome).toBe(firstClaimAction === "move" ? "moved" : "taken_down");
+    actAs(staffId, "platform_ops");
+    const approved = await approve(firstClaim.body.claimId);
+    expect(approved.status).toBe(200);
     const second = await seedClaimant(tx);
     actAs(second.userId, "candidate");
     const secondClaim = await fileClaim(competitionId, {

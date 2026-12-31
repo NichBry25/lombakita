@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// The checks on price names, the typed website, the place of a cabang and the text on how to
+// The checks on price names, the place of a cabang and the text on how to
 // register, and the statement that empties stored review notes, against a real Postgres. Each case
 // runs inside a transaction that is always rolled back, on the DDL connection, and a refusal runs in
 // a nested transaction so the outer one stays usable. The database is the guard here, so the writes
@@ -182,24 +182,6 @@ describe.skipIf(skipWithoutDatabase)("looser repost data schema", () => {
       expect(await refusingConstraintOf(tx, insertWave(categoryId, 3))).toBe(
         "competition_category_fee_waves_one_open_ended_idx",
       );
-    });
-  });
-
-  it("only a staff repost holds a typed website", async () => {
-    await inRollback(async (tx) => {
-      const institutionId = await plantInstitution(tx);
-      const typed = { organizer_website_typed_url: "https://example.com" };
-      const staffRepost = competitionRow(institutionId, { channel: "staff_repost", ...typed });
-
-      await insertRow(tx, "competitions", staffRepost);
-
-      for (const channel of ["hosted", "manual_repost"]) {
-        const refused = (nested: Tx) =>
-          insertRow(nested, "competitions", competitionRow(institutionId, { channel, ...typed }));
-        expect(await refusingConstraintOf(tx, refused)).toBe(
-          "competitions_organizer_website_typed_url_chk",
-        );
-      }
     });
   });
 

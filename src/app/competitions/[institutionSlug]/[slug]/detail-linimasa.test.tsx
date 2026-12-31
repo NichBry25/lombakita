@@ -8,6 +8,10 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { detailLinimasaNodes, SideCardDate, sideDateOf } from "./detail-hosted-parts";
 import { DetailLinimasa } from "./detail-linimasa";
 import { fixedDateLinimasaNodes } from "./linimasa-nodes";
+import { DateOrNotStated } from "./repost-category-section";
+import { signedInSideDateOf, signedOutSideDateOf } from "./repost-hosted-inputs";
+import { CompetitionCard } from "@/components/competitions/competition-card";
+import { SavedCard } from "@/components/competitions/saved-card";
 
 const NOW = "2027-09-01T03:00:00.000Z";
 const CLOSE = "2027-09-22T16:59:00.000Z";
@@ -59,6 +63,132 @@ describe("the side date of a finished competition", () => {
     expect(textOf(container, ".detail-side-label")).toBe("Selesai");
     expect(container.textContent).toContain("1 Feb 2027");
     expect(container.textContent).not.toContain("2 Feb 2027");
+  });
+});
+
+describe("a date of a repost without a clock time", () => {
+  const timeZoneBefore = process.env.TZ;
+  afterEach(() => {
+    if (timeZoneBefore === undefined) delete process.env.TZ;
+    else process.env.TZ = timeZoneBefore;
+  });
+
+  const ZONES = ["Asia/Jayapura", "Asia/Jakarta"];
+  // The last minute of 1 February in WIB, which is already 2 February in Jayapura.
+  const DAY_END = new Date("2099-02-01T16:59:00.000Z");
+  const DAY_IN_WIB = /1 Feb(ruari)? 2099/;
+  const DAY_AFTER = /2 Feb(ruari)? 2099/;
+
+  const textInZone = (zone: string, element: React.ReactElement): string => {
+    process.env.TZ = zone;
+    const { container } = render(<LanguageProvider language="id">{element}</LanguageProvider>);
+    return container.textContent ?? "";
+  };
+
+  const expectDayInWib = (text: string): void => {
+    expect(text).toMatch(DAY_IN_WIB);
+    expect(text).not.toMatch(DAY_AFTER);
+  };
+
+  const openCompetition = {
+    phase: "registration_open",
+    registrationStartAt: null,
+    registrationEndAt: DAY_END,
+    eventStartAt: null,
+    eventEndAt: null,
+    resultAnnouncementAt: null,
+    cancelledAt: null,
+  };
+  const dayOnlyCabang = {
+    registrationStartAt: null,
+    registrationEndAt: DAY_END,
+    registrationEndHasTime: false,
+    cancelledAt: null,
+  };
+
+  it.each(ZONES)("is the day in WIB on the signed-in side card in %s", (zone) => {
+    const competition = openCompetition as unknown as Parameters<typeof signedInSideDateOf>[0];
+    const repost = { categories: [dayOnlyCabang] } as unknown as Parameters<
+      typeof signedInSideDateOf
+    >[1];
+    const date = signedInSideDateOf(competition, repost, new Date(NOW), "id");
+
+    const card = <SideCardDate date={date} now={new Date(NOW)} isLate={false} language="id" />;
+
+    expectDayInWib(textInZone(zone, card));
+  });
+
+  it.each(ZONES)("is the day in WIB on the signed-out side card in %s", (zone) => {
+    const competition = openCompetition as unknown as Parameters<typeof signedOutSideDateOf>[0];
+    const teaser = { categories: [dayOnlyCabang] } as unknown as Parameters<
+      typeof signedOutSideDateOf
+    >[1];
+    const date = signedOutSideDateOf(competition, teaser, new Date(NOW), "id");
+
+    const card = <SideCardDate date={date} now={new Date(NOW)} isLate={false} language="id" />;
+
+    expectDayInWib(textInZone(zone, card));
+  });
+
+  it.each(ZONES)("is the day in WIB in the cabang tabs in %s", (zone) => {
+    const dates = (
+      <>
+        <DateOrNotStated at={DAY_END} hasTime={false} language="id" />
+        <DateOrNotStated at={DAY_END} hasTime={null} language="id" />
+      </>
+    );
+
+    expectDayInWib(textInZone(zone, dates));
+  });
+
+  it("keeps the zone of the reader for a date with a clock time", () => {
+    const dates = <DateOrNotStated at={DAY_END} hasTime language="id" />;
+
+    expect(textInZone("Asia/Jayapura", dates)).toMatch(DAY_AFTER);
+  });
+
+  it.each(ZONES)("is the day in WIB in the saved list in %s", (zone) => {
+    const item = {
+      slug: "lomba-uji",
+      title: "Lomba Uji",
+      institutionSlug: "lombakita",
+      institutionName: "Himpunan Uji",
+      registrationEndAt: DAY_END,
+      registrationEndHasTime: false,
+      isFinished: false,
+      savedStatus: "available",
+    } as unknown as Parameters<typeof SavedCard>[0]["item"];
+
+    const card = <SavedCard item={item} logoUrl={null} now={new Date(NOW)} language="id" />;
+
+    expectDayInWib(textInZone(zone, card));
+  });
+
+  it.each(ZONES)("is the day in WIB on a listing card in %s", (zone) => {
+    const competition = {
+      ...openCompetition,
+      id: "competition-1",
+      slug: "lomba-uji",
+      title: "Lomba Uji",
+      institutionSlug: "lombakita",
+      institutionName: "Himpunan Uji",
+      institutionLogoUrl: null,
+      primaryTopic: null,
+      mode: "individual",
+      location: "online",
+      hasPublishedResult: false,
+      channel: "staff_repost",
+      categoryCount: 1,
+      coverImageUrl: null,
+      feeAmount: null,
+      feeCurrency: null,
+      repostLowestPriceToday: null,
+      repostEveryCabangStatesPrice: false,
+      repostStatedPricesAllEqual: false,
+      registrationEndHasTime: false,
+    } as unknown as Parameters<typeof CompetitionCard>[0]["competition"];
+
+    expectDayInWib(textInZone(zone, <CompetitionCard competition={competition} />));
   });
 });
 

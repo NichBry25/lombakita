@@ -6,6 +6,7 @@ import { useWords } from "@/components/language/use-words";
 import { Button, CheckboxField, Panel } from "@/components/ui";
 import {
   isNamedPrice,
+  openEndedPricePositionOf,
   type RepostCabangValues,
   type RepostCategoryValues,
   type RepostFeeWaveValues,
@@ -41,8 +42,8 @@ import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website"
 
 export { joinParts, longDateOf } from "@/components/reposts/repost-reading-check-rows";
 
-// A reading proposes no stage row and says nothing on who typed the website.
-type FieldKey = Exclude<keyof RepostFormValues, "stages" | "organizerWebsiteTyped">;
+// A reading proposes no stage row.
+type FieldKey = Exclude<keyof RepostFormValues, "stages">;
 // The guidebook list is added to and never replaced, so its row is built apart from the others.
 type ReplaceableFieldKey = Exclude<FieldKey, "guidebooks">;
 
@@ -91,14 +92,19 @@ const fieldHoldsInput = (key: ReplaceableFieldKey, current: RepostFormValues): b
   return current[key] !== "";
 };
 
-const feeWaveLineOf = (wave: RepostFeeWaveValues, language: AppLanguage): string => {
+const feeWaveLineOf = (
+  wave: RepostFeeWaveValues,
+  isOpenEnded: boolean,
+  language: AppLanguage,
+): string => {
   const words = wordsIn(AI_FILL_WORDS, language);
   const amount = formatRupiah(Number(wave.amount), "IDR", language);
-  if (wave.untilClose && !isNamedPrice(wave)) {
-    return `${amount} ${wordsIn(BRANCH_EDITOR_WORDS, language).untilRegistrationCloses}`;
+  const price = isNamedPrice(wave) ? `${wave.name} ${amount}` : amount;
+  if (isOpenEnded) {
+    return `${price} ${wordsIn(BRANCH_EDITOR_WORDS, language).untilRegistrationCloses}`;
   }
-  if (wave.endsOn !== "") return words.feeUntil(amount, longDateOf(wave.endsOn, language));
-  return amount;
+  if (wave.endsOn !== "") return words.feeUntil(price, longDateOf(wave.endsOn, language));
+  return price;
 };
 
 export const feeOf = (category: RepostCategoryValues, language: AppLanguage): string | null => {
@@ -106,7 +112,10 @@ export const feeOf = (category: RepostCategoryValues, language: AppLanguage): st
   const stateLabel = feeStateOptions.find((option) => option.value === category.feeState);
   if (category.feeState !== "stated") return stateLabel?.label ?? null;
   if (category.feeWaves.length === 0) return stateLabel?.label ?? null;
-  const periods = category.feeWaves.map((wave) => feeWaveLineOf(wave, language)).join(", ");
+  const openEndedPosition = openEndedPricePositionOf(category.feeWaves);
+  const periods = category.feeWaves
+    .map((wave, index) => feeWaveLineOf(wave, index === openEndedPosition, language))
+    .join(", ");
   return wordsIn(AI_FILL_WORDS, language).feePeriods(periods);
 };
 

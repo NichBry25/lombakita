@@ -95,11 +95,7 @@ import { POST as manualPublishRoute } from "@/app/api/v1/reposts/[competitionId]
 import { POST as manualImageUploadRoute } from "@/app/api/v1/reposts/[competitionId]/image-upload-url/route";
 import { POST as manualAttachImageRoute } from "@/app/api/v1/reposts/[competitionId]/images/route";
 import { POST as staffCreateRoute } from "@/app/api/platform-ops/reposts/route";
-import {
-  DELETE as staffDeleteRoute,
-  PATCH as staffPatchRoute,
-} from "@/app/api/platform-ops/reposts/[competitionId]/route";
-import { POST as staffRestoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
+import { DELETE as staffDeleteRoute } from "@/app/api/platform-ops/reposts/[competitionId]/route";
 import { POST as staffPublishRoute } from "@/app/api/platform-ops/reposts/[competitionId]/publish/route";
 import { POST as staffTakedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
 import { POST as staffImageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
@@ -387,7 +383,6 @@ const lombaFields = (overrides: Body = {}): Body => ({
   title: BASE_TITLE,
   organizerDisplayName: "Himpunan Uji",
   organizerWebsiteUrl: ORGANIZER_SITE,
-  organizerWebsiteTyped: true,
   sourcePlatform: "instagram",
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,
@@ -631,42 +626,41 @@ describeDb("what a claim may be filed on (real database)", () => {
 // ── The proof of a claim ─────────────────────────────────────────────────────────────────────
 
 describeDb("the proof of a claim (real database)", () => {
-  it("exact domain passes at once and moves", async () => {
+  it("a claim with a matching organisation email on a repost that staff posted waits for staff", async () => {
     await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
-      const before = await rowOf(tx, competitionId);
-      const house = await houseWorkspaceOf(tx);
+      const { competitionId: moveId } = await createStaffRepost(tx);
+      const { competitionId: takeDownId } = await createStaffRepost(tx);
+      const before = await rowOf(tx, moveId);
       const claimant = await seedClaimant(tx, "penyelenggara");
       actAs(claimant.user);
 
-      const filed = await fileClaim(
-        competitionId,
+      const move = await fileClaim(
+        moveId,
         moveClaimBody("organization_email", claimant.workspaceId),
       );
+      const takeDown = await fileClaim(takeDownId, takeDownClaimBody("organization_email"));
 
-      expect(filed.status).toBe(201);
-      expect(filed.body.outcome).toBe("moved");
-      const after = await rowOf(tx, competitionId);
-      expect(after.institutionId).toBe(claimant.workspaceId);
-      expect(after.claimedAt).not.toBeNull();
-      expect(after.claimedByUserId).toBe(claimant.user.id);
-      expect(after.channel).toBe("staff_repost");
-      expect(after.createdByUserId).toBe(before.createdByUserId);
-      const redirect = await findRedirectTarget(house.slug, before.slug, tx);
-      expect(redirect).toEqual({
-        institutionSlug: await workspaceSlugOf(tx, claimant.workspaceId),
-        competitionSlug: after.slug,
+      for (const filed of [move, takeDown]) {
+        expect(filed.status).toBe(201);
+        const claim = await claimRowOf(tx, filed.body.claimId);
+        expect(claim.status).toBe("pending");
+        expect(claim.proofValue).toBe(ORGANIZER_DOMAIN);
+        expect(claim.decidedByUserId).toBeNull();
+        expect(filed.body.outcome).toBe("pending");
+      }
+      for (const competitionId of [moveId, takeDownId]) {
+        const after = await rowOf(tx, competitionId);
+        expect(after.institutionId).toBe(before.institutionId);
+        expect(after.claimedByUserId).toBeNull();
+        expect(after.claimedAt).toBeNull();
+        expect(after.takenDownAt).toBeNull();
+        expect(await claimAuditRowsOf(tx, competitionId)).toHaveLength(0);
+      }
+      expect(enqueueCompetitionSearchSync).not.toHaveBeenCalledWith({
+        competitionId: takeDownId,
+        action: "remove",
       });
-      expect(await claimAuditRowsOf(tx, competitionId)).toHaveLength(1);
-      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
-        competitionId,
-        action: "upsert",
-      });
-      const claim = await claimRowOf(tx, filed.body.claimId);
-      expect(claim.status).toBe("approved");
-      expect(claim.proofValue).toBe(ORGANIZER_DOMAIN);
-      expect(claim.decidedByUserId).toBeNull();
-      await expectNoAtSignInProofs(tx, competitionId);
+      await expectNoAtSignInProofs(tx, moveId);
     });
   });
 
@@ -839,274 +833,19 @@ describeDb("the proof of a claim (real database)", () => {
   });
 });
 
-// ── The website a claim rests on ─────────────────────────────────────────────────────────────
-
-describeDb("the typed website of a claim (real database)", () => {
-  // Files a move by a claimant on the given domain and expects it to wait for staff.
-  const expectClaimWaits = async (
-    tx: Database,
-    competitionId: string,
-    organizationDomain: string = ORGANIZER_DOMAIN,
-  ): Promise<void> => {
-    const before = await rowOf(tx, competitionId);
-    const claimant = await seedClaimant(tx, "penyelenggara", organizationDomain);
-    actAs(claimant.user);
-
-    const filed = await fileClaim(
-      competitionId,
-      moveClaimBody("organization_email", claimant.workspaceId),
-    );
-
-    expect(filed.status).toBe(201);
-    expect(filed.body.outcome).toBe("pending");
-    expect((await claimRowOf(tx, filed.body.claimId)).status).toBe("pending");
-    const after = await rowOf(tx, competitionId);
-    expect(after.institutionId).toBe(before.institutionId);
-    expect(after.claimedByUserId).toBeNull();
-  };
-
-  const saveAsStaff = async (tx: Database, competitionId: string, body: Body): Promise<void> => {
-    const staff = await seedUser(tx, "staf", { role: "platform_ops" });
-    actAs(staff, "platform_ops");
-    const saved = await staffPatchRoute(jsonRequest("PATCH", body), paramsOf(competitionId));
-    expect(saved.status).toBe(200);
-  };
-
-  it("a website nobody typed does not pass a claim at once", async () => {
-    await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(
-        tx,
-        lombaFields({ organizerWebsiteTyped: false }),
-      );
-
-      expect((await rowOf(tx, competitionId)).organizerWebsiteTypedUrl).toBeNull();
-      await expectClaimWaits(tx, competitionId);
-    });
-  });
-
-  it("a repost that holds no typed value does not pass a claim at once", async () => {
-    await inRollback(async (tx) => {
-      // JSON drops an undefined value, so the request holds no such key.
-      const { competitionId } = await createStaffRepost(
-        tx,
-        lombaFields({ organizerWebsiteTyped: undefined }),
-      );
-
-      expect((await rowOf(tx, competitionId)).organizerWebsiteTypedUrl).toBeNull();
-      await expectClaimWaits(tx, competitionId);
-    });
-  });
-
-  it("a website changed by a save without the key does not pass a claim at once", async () => {
-    await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
-      await saveAsStaff(tx, competitionId, { organizerWebsiteUrl: "https://example.com" });
-
-      expect((await rowOf(tx, competitionId)).organizerWebsiteTypedUrl).toBe(ORGANIZER_SITE);
-      await expectClaimWaits(tx, competitionId, "example.com");
-    });
-  });
-
-  it("a typed website on a shared host does not pass a claim at once", async () => {
-    await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(
-        tx,
-        lombaFields({ organizerWebsiteUrl: "https://goers.co" }),
-      );
-
-      expect((await rowOf(tx, competitionId)).organizerWebsiteTypedUrl).toBe("https://goers.co");
-      await expectClaimWaits(tx, competitionId, "goers.co");
-    });
-  });
-
-  it("an undo of a claim empties the typed website and the next claim does not pass", async () => {
-    await inRollback(async (tx) => {
-      const { competitionId, staff } = await createStaffRepost(tx);
-      const first = await seedClaimant(tx, "penyelenggara");
-      actAs(first.user);
-      const filed = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
-      expect(filed.body.outcome).toBe("taken_down");
-      actAs(staff, "platform_ops");
-
-      const restored = await staffRestoreRoute(jsonRequest("POST"), paramsOf(competitionId));
-
-      expect(restored.status).toBe(200);
-      expect((await rowOf(tx, competitionId)).organizerWebsiteTypedUrl).toBeNull();
-      // The row of the first claim stays approved, so the next one is stored as a dispute.
-      const next = await seedClaimant(tx, "kedua");
-      actAs(next.user);
-      const later = await fileClaim(
-        competitionId,
-        moveClaimBody("organization_email", next.workspaceId),
-      );
-      expect(later.body.outcome).toBe("disputed");
-    });
-  });
-
-  const patchAsStaff = async (competitionId: string, body: Body): Promise<Reply> =>
-    reply(await staffPatchRoute(jsonRequest("PATCH", body), paramsOf(competitionId)));
-
-  it("a save that says typed and sends no website is refused", async () => {
-    await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(
-        tx,
-        lombaFields({ organizerWebsiteTyped: false }),
-      );
-
-      const refused = await patchAsStaff(competitionId, { organizerWebsiteTyped: true });
-
-      expect((await rowOf(tx, competitionId)).organizerWebsiteTypedUrl).toBeNull();
-      expect(refused.status).toBe(400);
-      expect(refused.body.error.details.fields).toEqual(["organizerWebsiteTyped"]);
-    });
-  });
-
-  it("a new repost that says typed and sends no website is refused and nothing is written", async () => {
-    await inRollback(async (tx) => {
-      const staff = await seedUser(tx, "staf", { role: "platform_ops" });
-      actAs(staff, "platform_ops");
-      const title = `${BASE_TITLE} ${freshPart()}`;
-
-      const refused = await reply(
-        await staffCreateRoute(
-          jsonRequest("POST", lombaFields({ title, organizerWebsiteUrl: undefined })),
-        ),
-      );
-
-      expect(refused.status).toBe(400);
-      expect(refused.body.error.details.fields).toEqual(["organizerWebsiteTyped"]);
-      const stored = await tx
-        .select({ id: schema.competitions.id })
-        .from(schema.competitions)
-        .where(eq(schema.competitions.title, title));
-      expect(stored).toHaveLength(0);
-    });
-  });
-
-  it("a save that says not typed and sends no website empties only the typed address", async () => {
-    await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
-      const before = await rowOf(tx, competitionId);
-
-      const saved = await patchAsStaff(competitionId, { organizerWebsiteTyped: false });
-
-      expect(saved.status).toBe(200);
-      const after = await rowOf(tx, competitionId);
-      expect(after.organizerWebsiteTypedUrl).toBeNull();
-      expect({ ...after, organizerWebsiteTypedUrl: ORGANIZER_SITE, updatedAt: null }).toEqual({
-        ...before,
-        updatedAt: null,
-      });
-    });
-  });
-});
-
-// ── The audit entries of the typed website ───────────────────────────────────────────────────
-
-describeDb("the audit entries of the typed website (real database)", () => {
-  const staffAuditOf = async (tx: Database, eventType: string, competitionId: string) => {
-    const [row] = await tx
-      .select({ metadata: schema.platformOpsAuditLogs.metadata })
-      .from(schema.platformOpsAuditLogs)
-      .where(
-        and(
-          eq(schema.platformOpsAuditLogs.eventType, eventType),
-          sql`${schema.platformOpsAuditLogs.metadata}->>'competitionId' = ${competitionId}`,
-        ),
-      );
-    if (!row) throw new Error("No staff audit row");
-    return row.metadata as { fields?: string[]; typedWebsiteEmptied?: boolean };
-  };
-
-  const posterAuditFieldsOf = async (tx: Database, competitionId: string): Promise<string[]> => {
-    const [row] = await tx
-      .select({ metadata: schema.institutionAuditLogs.metadata })
-      .from(schema.institutionAuditLogs)
-      .where(
-        and(
-          eq(schema.institutionAuditLogs.action, "repost.created"),
-          sql`${schema.institutionAuditLogs.metadata}->>'competitionId' = ${competitionId}`,
-        ),
-      );
-    if (!row) throw new Error("No poster audit row");
-    return (row.metadata as { fields: string[] }).fields;
-  };
-
-  it("a new staff repost lists the typed website only when one was stored", async () => {
-    await inRollback(async (tx) => {
-      const { competitionId: typedId } = await createStaffRepost(tx);
-      const { competitionId: untypedId } = await createStaffRepost(
-        tx,
-        lombaFields({ title: `${BASE_TITLE} Lain`, organizerWebsiteTyped: false }),
-      );
-
-      const typed = await staffAuditOf(tx, "platform_ops_repost_created", typedId);
-      const untyped = await staffAuditOf(tx, "platform_ops_repost_created", untypedId);
-
-      expect(typed.fields).toContain("organizerWebsiteTyped");
-      expect(untyped.fields).toContain("organizerWebsiteUrl");
-      expect(untyped.fields).not.toContain("organizerWebsiteTyped");
-    });
-  });
-
-  it("a new repost by hand stores no typed website and does not list one", async () => {
-    await inRollback(async (tx) => {
-      const poster = await seedUser(tx, "pengunggah");
-      actAs(poster);
-      const competitionId = await createDraft(manualLane, lombaFields());
-
-      const fields = await posterAuditFieldsOf(tx, competitionId);
-
-      expect((await rowOf(tx, competitionId)).organizerWebsiteTypedUrl).toBeNull();
-      expect(fields).toContain("organizerWebsiteUrl");
-      expect(fields).not.toContain("organizerWebsiteTyped");
-    });
-  });
-
-  it.each([
-    { name: "a typed address", organizerWebsiteTyped: true, emptied: true },
-    { name: "no typed address", organizerWebsiteTyped: false, emptied: undefined },
-  ])(
-    "the restore of a claim takedown with $name records whether one was emptied",
-    async ({ organizerWebsiteTyped, emptied }) => {
-      await inRollback(async (tx) => {
-        const { competitionId, staff } = await createStaffRepost(
-          tx,
-          lombaFields({ organizerWebsiteTyped }),
-        );
-        const claimant = await seedClaimant(tx, "penyelenggara");
-        actAs(claimant.user);
-        const filed = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
-        // A claim on a repost with no typed website waits for staff, who approve it here.
-        if (filed.body.outcome === "pending") {
-          await approveUnderLock(tx, filed.body.claimId, staff.id);
-        }
-        expect((await rowOf(tx, competitionId)).takenDownAt).not.toBeNull();
-        actAs(staff, "platform_ops");
-
-        const restored = await staffRestoreRoute(jsonRequest("POST"), paramsOf(competitionId));
-
-        expect(restored.status).toBe(200);
-        const metadata = await staffAuditOf(tx, "platform_ops_repost_restored", competitionId);
-        expect(metadata.typedWebsiteEmptied).toBe(emptied);
-      });
-    },
-  );
-});
-
 // ── Claims against a claimed or removed repost ───────────────────────────────────────────────
 
 describeDb("a second claim of a claimed repost (real database)", () => {
   it("claim on a claimed repost is stored disputed", async () => {
     await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
+      const { competitionId, staff } = await createStaffRepost(tx);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
       const moved = await fileClaim(
         competitionId,
         moveClaimBody("organization_email", first.workspaceId),
       );
-      expect(moved.body.outcome).toBe("moved");
+      expect(await approveUnderLock(tx, moved.body.claimId, staff.id)).toBe("moved");
       const second = await seedClaimant(tx, "kedua");
       actAs(second.user);
 
@@ -1124,7 +863,7 @@ describeDb("a second claim of a claimed repost (real database)", () => {
 
   it("take_down claim", async () => {
     await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
+      const { competitionId, staff } = await createStaffRepost(tx);
       const house = await houseWorkspaceOf(tx);
       const listedBefore = await listPublicCompetitions(
         { institutionSlug: house.slug, q: BASE_TITLE, status: "all" },
@@ -1133,12 +872,11 @@ describeDb("a second claim of a claimed repost (real database)", () => {
       expect(listedBefore.data.map((item) => item.id)).toContain(competitionId);
       const claimant = await seedClaimant(tx, "penyelenggara");
       actAs(claimant.user);
-      vi.mocked(enqueueCompetitionSearchSync).mockClear();
 
       const filed = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
 
       expect(filed.status).toBe(201);
-      expect(filed.body.outcome).toBe("taken_down");
+      expect(await approveUnderLock(tx, filed.body.claimId, staff.id)).toBe("taken_down");
       const row = await rowOf(tx, competitionId);
       expect(row.takenDownKind).toBe("organizer_request");
       expect(row.takenDownReason).toBe(TAKEDOWN_REASON);
@@ -1150,10 +888,6 @@ describeDb("a second claim of a claimed repost (real database)", () => {
         tx,
       );
       expect(listedAfter.data.map((item) => item.id)).not.toContain(competitionId);
-      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
-        competitionId,
-        action: "remove",
-      });
 
       const other = await seedClaimant(tx, "lain");
       actAs(other.user);
@@ -1166,11 +900,11 @@ describeDb("a second claim of a claimed repost (real database)", () => {
 
   it("a new claim 30 days after a take_down claim gets repost_not_found", async () => {
     await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
+      const { competitionId, staff } = await createStaffRepost(tx);
       const claimant = await seedClaimant(tx, "penyelenggara");
       actAs(claimant.user);
       const filed = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
-      expect(filed.body.outcome).toBe("taken_down");
+      expect(await approveUnderLock(tx, filed.body.claimId, staff.id)).toBe("taken_down");
       // Planted directly: the claim stamps both columns with one time, so both move together.
       const takenDownAt = new Date(Date.now() - 30 * DAY_MS);
       await tx
@@ -1188,16 +922,16 @@ describeDb("a second claim of a claimed repost (real database)", () => {
     });
   });
 
-  it("approved claimant deleted, new passing claim is disputed", async () => {
+  it("approved claimant deleted, a new claim with a matching email is disputed", async () => {
     await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
+      const { competitionId, staff } = await createStaffRepost(tx);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
       const moved = await fileClaim(
         competitionId,
         moveClaimBody("organization_email", first.workspaceId),
       );
-      expect(moved.body.outcome).toBe("moved");
+      expect(await approveUnderLock(tx, moved.body.claimId, staff.id)).toBe("moved");
       // Planted directly: the hand deletion of the approving claimant's user row.
       await tx.delete(schema.users).where(eq(schema.users.id, first.user.id));
       const second = await seedClaimant(tx, "kedua");
@@ -1345,7 +1079,7 @@ describeDb("the address of a moved repost (real database)", () => {
       await seedMembership(tx, deletedHoldWorkspaceId, claimant.id, "institution_owner");
       await seedMembership(tx, redirectHoldWorkspaceId, claimant.id, "institution_staff");
 
-      const { competitionId: heldByDeletedId } = await createStaffRepost(tx);
+      const { competitionId: heldByDeletedId, staff } = await createStaffRepost(tx);
       const { competitionId: heldByRedirectId } = await createStaffRepost(
         tx,
         lombaFields({ title: `${BASE_TITLE} Dua` }),
@@ -1377,8 +1111,8 @@ describeDb("the address of a moved repost (real database)", () => {
         moveClaimBody("organization_email", redirectHoldWorkspaceId),
       );
 
-      expect(first.body.outcome).toBe("moved");
-      expect(second.body.outcome).toBe("moved");
+      expect(await approveUnderLock(tx, first.body.claimId, staff.id)).toBe("moved");
+      expect(await approveUnderLock(tx, second.body.claimId, staff.id)).toBe("moved");
       const movedFirst = await rowOf(tx, heldByDeletedId);
       const movedSecond = await rowOf(tx, heldByRedirectId);
       expect(movedFirst.slug).not.toBe(heldByDeleted.slug);
@@ -1404,7 +1138,7 @@ describeDb("the address of a moved repost (real database)", () => {
         competitionId,
         moveClaimBody("organization_email", claimant.workspaceId),
       );
-      expect(moved.body.outcome).toBe("moved");
+      expect(await approveUnderLock(tx, moved.body.claimId, staff.id)).toBe("moved");
       const movedSlug = (await rowOf(tx, competitionId)).slug;
       actAs(staff, "platform_ops");
 

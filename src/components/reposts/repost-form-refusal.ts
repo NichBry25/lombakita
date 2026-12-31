@@ -13,6 +13,7 @@ import {
   type DraftOnlyAction,
 } from "@/lib/language/words/repost-refusal-words";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
+import { repostCabangFieldLabelsIn } from "@/lib/reposts/repost-field-labels";
 import { separatorBefore } from "@/lib/text/indonesian-list";
 
 type RefusalPayload = {
@@ -91,11 +92,9 @@ const fieldNameOf = (key: string, cabangCount: number, language: AppLanguage): s
   const match = CABANG_FIELD_KEY.exec(key);
   const field = match?.[2];
   if (match === null || field === undefined) return null;
-  if (!isLabelKey(fieldLabels.branch, field)) return null;
-  const label =
-    field === "locationCity"
-      ? wordsIn(REPOST_FORM_WORDS, language).branches.venueLabel
-      : fieldLabels.branch[field];
+  const cabangLabels = repostCabangFieldLabelsIn(language);
+  if (!isLabelKey(cabangLabels, field)) return null;
+  const label = cabangLabels[field];
   // The row of the only cabang's name is labelled by the lomba, not by the cabang.
   const onlyLabel =
     field === "title" ? wordsIn(REPOST_FORM_WORDS, language).branches.onlyName : label;

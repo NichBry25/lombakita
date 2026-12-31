@@ -228,6 +228,10 @@ const sideDateWithStatedClockTimeOnly = (
   return { ...date, label: registrationCloses, hasTime };
 };
 
+// A date with no clock time is the same day for a reader in every zone.
+const inWibWhenDayOnly = (date: SideDate): SideDate =>
+  date.hasTime ? date : { ...date, isWibDay: true };
+
 const shareImagePathOf = (competitionId: string, imageId: string): string =>
   `/api/v1/competitions/${competitionId}/share-image/${imageId}`;
 
@@ -309,7 +313,8 @@ export const signedInSideDateOf = (
   const phaseDate = getCompetitionPhaseDate(competition.phase, withCabang, now);
   const hasSeveralCloses = holdsCabangWithDifferentCloses(repost.categories);
   const sideDate = sideDateOf(withCabang, competition.phase, phaseDate, hasSeveralCloses, language);
-  return sideDateWithStatedClockTimeOnly(sideDate, repost.categories, language);
+  const statedDate = sideDateWithStatedClockTimeOnly(sideDate, repost.categories, language);
+  return inWibWhenDayOnly(statedDate);
 };
 
 const sourceLineOf = (repost: PublicRepostDetail, language: AppLanguage): string => {
@@ -475,7 +480,8 @@ export const signedOutSideDateOf = (
   };
   const phaseDate = getCompetitionPhaseDate(datedPhase, datesOnly, now);
   const sideDate = sideDateOf(datesOnly, datedPhase, phaseDate, false, language);
-  return sideDateWithStatedClockTimeOnly(sideDate, teaser.categories, language);
+  const statedDate = sideDateWithStatedClockTimeOnly(sideDate, teaser.categories, language);
+  return inWibWhenDayOnly(statedDate);
 };
 
 export const signedOutKetentuanRowsOf = (

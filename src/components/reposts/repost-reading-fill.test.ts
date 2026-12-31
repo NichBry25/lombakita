@@ -95,7 +95,7 @@ describe("proposalToFormValues", () => {
     const [cabang] = proposalToFormValues({ categories: [TEAM_CABANG] }).categories ?? [];
 
     expect(cabang).toEqual({
-      key: expect.stringMatching(/^cabang-\d+$/),
+      key: expect.stringMatching(/^[0-9a-f-]{36}$/),
       title: "Esai tim",
       titleEdited: true,
       registrationEndDate: "2027-01-10",

@@ -86,6 +86,7 @@ import { toRepostRequestBody } from "@/components/reposts/repost-form-values";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { getManualRepostDetail } from "@/server/reposts/repost-manual-service";
+import { getStaffRepostDetail } from "@/server/reposts/repost-staff-service";
 import { loadRepostStages } from "@/server/reposts/repost-stages";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -495,6 +496,134 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
         expect(refused.body.error.details.fields, JSON.stringify(added)).toContain("stages");
       }
       expect(await loadRepostStages(tx, competitionId)).toEqual(STAGES);
+    });
+  });
+
+  // A published repost of a poster after a contact removal, with the session back on the poster.
+  const createLockedRepost = async (tx: Database): Promise<string> => {
+    const posterId = await seedPoster(tx);
+    const competitionId = await createPublished(manualLane, lombaFields());
+    const request = await requestContactRemoval(tx, competitionId);
+    expect((await removeContact(request.requestId)).status).toBe(200);
+    actAs(posterId, "candidate");
+    return competitionId;
+  };
+
+  it("after a contact removal the poster can move the days of a stage", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createLockedRepost(tx);
+      const [final, meeting] = STAGES;
+      const moved = [{ ...final!, startDate: futureDate(47), endDate: futureDate(49) }, meeting!];
+
+      const saved = await patch(manualLane, competitionId, { stages: moved });
+
+      expect(saved.status).toBe(200);
+      expect(await loadRepostStages(tx, competitionId)).toEqual(moved);
+    });
+  });
+
+  it("after a contact removal the poster cannot retitle or reorder the stages", async () => {
+    await inRollback(async (tx) => {
+      const competitionId = await createLockedRepost(tx);
+      const [final, meeting] = STAGES;
+      const changes = [
+        [{ ...final!, title: "Grand final" }, meeting!],
+        [meeting!, final!],
+      ];
+
+      for (const stages of changes) {
+        const refused = await patch(manualLane, competitionId, { stages });
+
+        expect(refused.status, JSON.stringify(stages)).toBe(409);
+        expect(refused.body.error.details.fields).toEqual(["stages"]);
+      }
+      expect(await loadRepostStages(tx, competitionId)).toEqual(STAGES);
+    });
+  });
+
+  // The body the edit page of staff sends for what it holds, beside the number of contact removals
+  // it was opened after.
+  const openedByStaffPage = async (tx: Database, competitionId: string, removals: number) => {
+    const values = toRepostFormValues(await getStaffRepostDetail(competitionId, tx));
+    return { ...toRepostRequestBody(values), finishedContactRemovals: removals };
+  };
+
+  const storedContactNames = async (tx: Database, competitionId: string): Promise<string[]> => {
+    const rows = await tx
+      .select({ name: schema.competitionContacts.name })
+      .from(schema.competitionContacts)
+      .where(eq(schema.competitionContacts.competitionId, competitionId))
+      .orderBy(asc(schema.competitionContacts.sortOrder));
+    return rows.map((row) => row.name);
+  };
+
+  it("a staff page opened before a contact removal cannot put the removed rows back", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const competitionId = await createPublished(staffLane, lombaFields());
+      const stale = await openedByStaffPage(tx, competitionId, 0);
+      const request = await requestContactRemoval(tx, competitionId);
+      const removeMeeting = { stages: [{ ...seenStage(1, STAGES[1]!), remove: true }] };
+      expect((await removeContact(request.requestId, removeMeeting)).status).toBe(200);
+      const contactsAfter = await storedContactNames(tx, competitionId);
+      const withoutTheNumber = { ...stale, finishedContactRemovals: undefined };
+
+      for (const body of [stale, withoutTheNumber]) {
+        const refused = await patch(staffLane, competitionId, body);
+
+        expect(refused.status).toBe(400);
+        expect(refused.body.error.message).toBe(OUTDATED_PAGE_MESSAGE);
+      }
+      expect(await storedContactNames(tx, competitionId)).toEqual(contactsAfter);
+      expect(await loadRepostStages(tx, competitionId)).toEqual([STAGES[0]]);
+
+      const reloaded = await openedByStaffPage(tx, competitionId, 1);
+      expect((await patch(staffLane, competitionId, reloaded)).status).toBe(200);
+      expect(await storedContactNames(tx, competitionId)).toEqual(contactsAfter);
+    });
+  });
+
+  it("a staff repost without a contact removal is saved, with or without the number", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const competitionId = await createPublished(staffLane, lombaFields());
+      const opened = await openedByStaffPage(tx, competitionId, 0);
+      const withoutTheNumber = { ...opened, finishedContactRemovals: undefined };
+
+      expect((await patch(staffLane, competitionId, opened)).status).toBe(200);
+      expect((await patch(staffLane, competitionId, withoutTheNumber)).status).toBe(200);
+    });
+  });
+
+  it("a NUL character in a stage title, a place or a price name is refused at its field", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const competitionId = await createDraft(staffLane, lombaFields());
+      const cabang = cabangFields();
+      const bodies: [Body, string][] = [
+        [{ stages: [{ ...STAGES[0], title: "Fi\u0000nal" }] }, "stages.0.title"],
+        [
+          { stages: STAGES, categories: [{ ...cabang, locationCity: "Ban\u0000dung" }] },
+          "categories.0.locationCity",
+        ],
+        [
+          {
+            stages: STAGES,
+            categories: [
+              { ...cabang, feeWaves: [{ name: "Um\u0000um", amount: 25_000, endsOn: null }] },
+            ],
+          },
+          "categories.0.feeWaves.0.name",
+        ],
+      ];
+
+      for (const [body, field] of bodies) {
+        const refused = await patch(staffLane, competitionId, body);
+
+        expect(refused.status, field).toBe(400);
+        expect(refused.body.error.details.fields).toEqual([field]);
+        expect(refused.body.error.message, field).toMatch(/ tidak valid\.$/);
+      }
     });
   });
 

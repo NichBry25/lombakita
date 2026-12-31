@@ -40,7 +40,6 @@ import {
   EMPTY_REPOST_FORM_VALUES,
   emptyRepostCabang,
   toRepostRequestBody,
-  typedWebsiteOfForm,
   type RepostCabangValues,
   type RepostFormValues,
 } from "@/components/reposts/repost-form-values";
@@ -52,10 +51,6 @@ import { RepostReadingControl } from "@/components/reposts/repost-reading-contro
 import { RepostGuidebooksPart } from "@/components/reposts/repost-guidebooks-part";
 import { withRegistrationInstructionsKept } from "@/components/reposts/repost-reading-fill";
 import { RepostStagesPart } from "@/components/reposts/repost-stages-part";
-import {
-  isWebsiteTypedAfter,
-  type WebsiteChangedBy,
-} from "@/components/reposts/repost-typed-website";
 import {
   CompetitionImageSection,
   type CompetitionImageItem,
@@ -92,6 +87,9 @@ type RepostFormProps = {
   initialValues: RepostFormValues;
   initialImages?: CompetitionImageItem[];
   apiBasePath: string;
+  // The number of finished contact removals of a staff repost when its values were read. A save
+  // sends it, so the server can refuse a page that still holds what was removed since.
+  finishedContactRemovals?: number;
   listHref: string;
   editHrefBase: string;
   // Where the back button leads. Absent: the list.
@@ -104,8 +102,6 @@ type RepostFormProps = {
   reviewPart?: ReactNode;
   // Marks the fields that a person must compare with the post.
   marksOwnCheckFields?: boolean;
-  // True for a draft the reader made.
-  isReaderMade?: boolean;
 };
 
 export type RepostFormBack = { href: string; label: string };
@@ -263,6 +259,7 @@ export function RepostForm({
   initialValues,
   initialImages = [],
   apiBasePath,
+  finishedContactRemovals,
   listHref,
   editHrefBase,
   back,
@@ -271,7 +268,6 @@ export function RepostForm({
   titleMark,
   reviewPart,
   marksOwnCheckFields = false,
-  isReaderMade = false,
 }: RepostFormProps) {
   const router = useRouter();
   const { openModal } = useModal();
@@ -311,19 +307,11 @@ export function RepostForm({
     if (repostIdRef.current !== null) return;
     if (isDraftAddress(window.location.pathname, editHrefBase)) router.refresh();
   }, [editHrefBase, router]);
-  // What the server holds on who typed the website: as loaded, then as last saved.
-  const [websiteStart, setWebsiteStart] = useState(() => typedWebsiteOfForm(startValues));
   const [savedBodyText, setSavedBodyText] = useState(() =>
     JSON.stringify(toRepostRequestBody(startValues)),
   );
-  const bodyText = JSON.stringify(toRepostRequestBody(values, websiteStart));
+  const bodyText = JSON.stringify(toRepostRequestBody(values));
   const hasUnsavedChanges = bodyText !== savedBodyText;
-  // Staff are told that a website they typed lets its email owners claim the repost.
-  const saysWebsiteClaim =
-    poster === null &&
-    !isReaderMade &&
-    values.organizerWebsiteTyped &&
-    values.organizerWebsiteUrl.trim() !== "";
   const [postAsInstitutionId, setPostAsInstitutionId] = useState(poster?.postAsInstitutionId ?? "");
   const [today] = useState(() => formatWibDateStamp(new Date()));
   const [caption, setCaption] = useState("");
@@ -343,21 +331,13 @@ export function RepostForm({
     competitionId !== null && initialValues.title.trim() !== "",
   );
 
-  const changeValue = <K extends keyof RepostFormValues>(
-    key: K,
-    value: RepostFormValues[K],
-    changedBy: WebsiteChangedBy = "person",
-  ) => {
+  const changeValue = <K extends keyof RepostFormValues>(key: K, value: RepostFormValues[K]) => {
     if (key === "sourceAccount") {
       const { organizerNeeded } = wordsIn(REPOST_REFUSAL_WORDS, language);
       setErrors((previous) => withoutError(previous, "organizerDisplayName", organizerNeeded));
     }
     setValues((previous) => {
       const next = { ...previous, [key]: value };
-      if (key === "organizerWebsiteUrl") {
-        const before = typedWebsiteOfForm(previous);
-        next.organizerWebsiteTyped = isWebsiteTypedAfter(before, String(value), changedBy);
-      }
       const first = next.categories[0];
       if (key === "title" && first && !first.titleEdited) {
         next.categories = [{ ...first, title: String(value) }, ...next.categories.slice(1)];
@@ -428,7 +408,7 @@ export function RepostForm({
   const applyReadingValues = (chosen: Partial<RepostFormValues>, notes: RepostCheckNotes) => {
     const { categories, ...otherValues } = chosen;
     for (const key of Object.keys(otherValues) as (keyof typeof otherValues)[]) {
-      changeValue(key, otherValues[key] as RepostFormValues[typeof key], "pakai");
+      changeValue(key, otherValues[key] as RepostFormValues[typeof key]);
     }
     if (categories) {
       // The only cabang follows the Judul the form holds after this Pakai, not the proposed one.
@@ -459,13 +439,14 @@ export function RepostForm({
   const sendValues = async (savedUnderId: string | null): Promise<string | null> => {
     const isNew = savedUnderId === null;
     const url = isNew ? apiBasePath : `${apiBasePath}/${savedUnderId}`;
-    const requestBody = toRepostRequestBody(values, websiteStart);
-    const body = canChoosePostAs
-      ? {
-          ...requestBody,
-          postAsInstitutionId: postAsInstitutionId === "" ? null : postAsInstitutionId,
-        }
-      : requestBody;
+    const requestBody = toRepostRequestBody(values);
+    const body = {
+      ...requestBody,
+      ...(canChoosePostAs && {
+        postAsInstitutionId: postAsInstitutionId === "" ? null : postAsInstitutionId,
+      }),
+      ...(!isNew && finishedContactRemovals !== undefined && { finishedContactRemovals }),
+    };
     try {
       const response = await repostApiFetch(
         expectedUserId,
@@ -480,9 +461,7 @@ export function RepostForm({
         return null;
       }
       const payload = (await response.json()) as { repost: { id: string } };
-      const savedStart = typedWebsiteOfForm(values);
-      setWebsiteStart(savedStart);
-      setSavedBodyText(JSON.stringify(toRepostRequestBody(values, savedStart)));
+      setSavedBodyText(JSON.stringify(toRepostRequestBody(values)));
       const savedTitle = requestBody.title.trim();
       if (savedTitle !== "") {
         setSavedHeading(savedTitle);
@@ -813,7 +792,6 @@ export function RepostForm({
             isOrganizerNameLocked={isOrganizerNameLocked}
             areSourceFieldsLocked={areSourceFieldsLocked}
             marksOwnCheckFields={marksOwnCheckFields}
-            saysWebsiteClaim={saysWebsiteClaim}
           />
           <RepostCategoriesSection
             categories={values.categories}

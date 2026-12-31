@@ -248,12 +248,6 @@ const ROWS: Row[] = [
     english: "Price name is too long. Max. 80 characters.",
   },
   {
-    reason: "price_name_holds_contact",
-    field: "categories.0.feeWaves.1.name",
-    indonesian: "Nama harga tidak boleh memuat tautan atau nomor telepon.",
-    english: "A price name cannot hold a link or a phone number.",
-  },
-  {
     reason: "place_holds_contact",
     field: "categories.0.locationCity",
     indonesian: "Tempat tidak boleh memuat tautan atau nomor telepon.",

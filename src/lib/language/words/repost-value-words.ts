@@ -27,7 +27,6 @@ type FixedReason =
   | "fee_missing"
   | "fee_wave_repeated"
   | "fee_wave_needs_name"
-  | "price_name_holds_contact"
   | "place_holds_contact"
   | "online_has_no_place"
   | "stage_title_missing"
@@ -173,7 +172,6 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       fee_missing: "Isi minimal satu biaya.",
       fee_wave_repeated: "Dua harga dengan nama dan batas tanggal yang sama tidak bisa disimpan.",
       fee_wave_needs_name: "Harga ini perlu nama. Ketik nama lain.",
-      price_name_holds_contact: "Nama harga tidak boleh memuat tautan atau nomor telepon.",
       place_holds_contact: "Tempat tidak boleh memuat tautan atau nomor telepon.",
       online_has_no_place: "Lomba daring tidak punya tempat. Kosongkan Tempat atau ubah formatnya.",
       stage_title_missing: "Isi nama jadwal.",
@@ -291,7 +289,6 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       fee_missing: "Enter at least one fee.",
       fee_wave_repeated: "Two prices cannot share one name and one last day.",
       fee_wave_needs_name: "This price needs a name. Type another one.",
-      price_name_holds_contact: "A price name cannot hold a link or a phone number.",
       place_holds_contact: "The venue cannot hold a link or a phone number.",
       online_has_no_place:
         "An online competition has no venue. Empty the venue or change the format.",

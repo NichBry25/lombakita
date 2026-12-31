@@ -388,7 +388,6 @@ const lombaFields = (categories: Body[] = [cabangBody("Cabang Satu")]): Body => 
   title: `Lomba Uji Daftar Panduan ${freshPart()}`,
   organizerDisplayName: "Himpunan Uji",
   organizerWebsiteUrl: `https://${ORGANIZER_DOMAIN}`,
-  organizerWebsiteTyped: true,
   sourcePlatform: "instagram",
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,
@@ -531,14 +530,24 @@ const fileClaim = async (
   );
 };
 
-// The first claim passes at once and moves the repost. The second is stored disputed.
+const approveAsStaff = async (tx: Database, claimId: string): Promise<void> => {
+  await seedStaff(tx);
+  const approved = await reply(
+    await decideClaimRoute(jsonRequest("POST", { action: "approve", note: null }), {
+      params: Promise.resolve({ claimId }),
+    }),
+  );
+  expect(approved.status).toBe(200);
+};
+
+// Staff approve the first claim, which moves the repost. The second is stored disputed.
 const claimTwice = async (
   tx: Database,
   competitionId: string,
   secondAction: "move" | "take_down" = "move",
 ): Promise<string> => {
   const first = await fileClaim(tx, competitionId, "organization_email", "move");
-  expect(first.body.outcome).toBe("moved");
+  await approveAsStaff(tx, first.body.claimId);
   const second = await fileClaim(tx, competitionId, "staff_check", secondAction);
   expect(second.body.outcome).toBe("disputed");
   return second.body.claimId;

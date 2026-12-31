@@ -3134,8 +3134,8 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
-      // Postgres refuses a NUL character in a text value, so the write of the draft fails, and the
-      // refused statement holds the post address.
+      // Postgres refuses a NUL character, so the write of the draft fails, and the refused statement
+      // holds the post address.
       const answer = answerOf(suffix, { lomba: { organizer_name: "Himpunan\u0000Uji" } });
       state.create.mockResolvedValue(replyWithAnswer(answer));
       const post = promoPostOf(suffix);
@@ -3150,7 +3150,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const everything = `${error.message} ${JSON.stringify(error)}`;
       expect(everything).not.toContain(post.permalink);
       expect(everything).not.toContain(repostLinkKey(post.permalink!));
-      expect(error.message).toBe(`The reading of Instagram post ${post.id} failed (22021)`);
+      expect(error.message).toBe(`The reading of Instagram post ${post.id} failed (22P05)`);
       expect(error.cause).toBeUndefined();
       expect((await seenRowOf(tx, post.id))?.outcome).toBe("reading_failed");
     });
@@ -3180,7 +3180,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(thrown).toBeInstanceOf(Error);
       const error = thrown as Error;
       expect(error.message).toBe(
-        `The failure mark of Instagram post ${post.id} failed (22003), after the reading failed (22021)`,
+        `The failure mark of Instagram post ${post.id} failed (22003), after the reading failed (22P05)`,
       );
       expect(`${error.message} ${JSON.stringify(error)}`).not.toContain(post.permalink);
       expect(error.cause).toBeUndefined();

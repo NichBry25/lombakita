@@ -30,7 +30,7 @@ import {
   type ApprovalChecks,
   type ClaimApprovalOutcome,
 } from "@/server/reposts/repost-claim-approval";
-import { isWebsiteHostTyped, organizationEmailMatch } from "@/server/reposts/repost-claim-proof";
+import { organizationEmailMatch } from "@/server/reposts/repost-claim-proof";
 import { canStillUndoClaimTakedown } from "@/server/reposts/repost-claim-undo";
 import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
@@ -110,10 +110,10 @@ const STAFF_CHECK_LINES = {
     "Hubungi penyelenggara hanya lewat kanal yang Anda temukan sendiri, bukan yang disebut di listing atau di dokumen klaim.",
   websiteFromReader:
     "Situs penyelenggara diisi pembaca Instagram dari postingan. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
-  websiteNotTyped:
-    "Situs penyelenggara belum tercatat diketik orang, bisa saja diisi Isian AI. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
   websiteOnSharedHost:
     "Situs penyelenggara ada di layanan yang dipakai banyak pihak. Email yang cocok belum membuktikan pemiliknya.",
+  websiteMatchesEmail:
+    "Email ini cocok dengan situs di repost. Pastikan situs itu milik penyelenggara sebelum menyetujui.",
 } as const;
 
 type ClaimRow = typeof repostClaims.$inferSelect;
@@ -169,10 +169,8 @@ export type ClaimQueueItem = {
   manualRepostMark: string | null;
   // When one of the source facts of the repost last changed after its first publish, or null.
   sourceChangedAfterPublishAt: Date | null;
-  // What staff confirm for this method. Null for organization_email whose domain matches the website
-  // of a manual repost, or of a staff repost the reader did not make whose website a person typed and
-  // is on no shared host. Such a claim shows the matched domain.
-  staffCheck: string | null;
+  // What staff confirm before they approve this claim.
+  staffCheck: string;
   // Only for a disputed claim: the claim that was approved first.
   approvedClaim: {
     id: string;
@@ -388,8 +386,9 @@ const refusedResult = ({ claim, repost }: ClaimContext, note: string | null): De
 });
 
 /**
- * Approves a waiting claim under the checks an approval at once runs. When another claim of the
- * competition was approved already, this one is stored as disputed and nothing moves.
+ * Approves a waiting claim after it checks the claimant, the repost and the target again. When
+ * another claim of the competition was approved already, this one is stored as disputed and nothing
+ * moves.
  */
 export const approveClaimAsStaff = (
   actorUserId: string,
@@ -515,18 +514,6 @@ const clearClaimColumns = async (
   await tx
     .update(competitions)
     .set({ claimedAt: null, claimedByUserId: null, updatedAt: now })
-    .where(eq(competitions.id, repostId));
-};
-
-// After an overturned claim no email claim passes at once until a person types the website again.
-const emptyTypedWebsite = async (
-  tx: TransactionClient,
-  repostId: string,
-  now: Date,
-): Promise<void> => {
-  await tx
-    .update(competitions)
-    .set({ organizerWebsiteTypedUrl: null, updatedAt: now })
     .where(eq(competitions.id, repostId));
 };
 
@@ -659,8 +646,6 @@ export const overturnFirstClaim = (
       .delete(competitionContacts)
       .where(eq(competitionContacts.competitionId, context.repost.id));
     await removeReaderNotes(context.tx, [context.repost.id]);
-    await emptyTypedWebsite(context.tx, context.repost.id, now);
-    const emptiedTypedWebsite = context.repost.organizerWebsiteTypedUrl !== null;
     const corrected = await applyOverturnCorrections(context, corrections, now);
 
     await writeClaimAuditRow(context, CLAIM_STAFF_AUDIT_EVENTS.overturned, {
@@ -671,7 +656,6 @@ export const overturnFirstClaim = (
         previousInstitutionId,
         cabangFields: corrected.cabangFields,
         ...(corrected.isGuidebookListChanged ? { guidebookListChanged: true } : {}),
-        ...(emptiedTypedWebsite ? { typedWebsiteEmptied: true } : {}),
       },
     });
     return {
@@ -779,7 +763,6 @@ type OpenClaimRow = {
   sourceAccount: string | null;
   originalPostUrl: string | null;
   organizerWebsiteUrl: string | null;
-  organizerWebsiteTypedUrl: string | null;
 };
 
 const selectOpenClaims = (tx: TransactionClient): Promise<OpenClaimRow[]> =>
@@ -806,7 +789,6 @@ const selectOpenClaims = (tx: TransactionClient): Promise<OpenClaimRow[]> =>
       sourceAccount: competitions.sourceAccount,
       originalPostUrl: competitions.originalPostUrl,
       organizerWebsiteUrl: competitions.organizerWebsiteUrl,
-      organizerWebsiteTypedUrl: competitions.organizerWebsiteTypedUrl,
     })
     .from(repostClaims)
     .innerJoin(users, eq(users.id, repostClaims.claimantUserId))
@@ -889,23 +871,26 @@ const holdsMatchingEmail = ({ method, proofValue, organizerWebsiteUrl }: OpenCla
   return organizationEmailMatch(proofValue, organizerWebsiteUrl) !== null;
 };
 
-// The line about the website of a claim with a matching email: where it came from, or that its host
-// is shared. Null when neither says anything.
-const websiteOriginLineOf = (row: OpenClaimRow): string | null => {
-  if (row.repostOrigin === "instagram_worker") return STAFF_CHECK_LINES.websiteFromReader;
-  if (row.channel !== "staff_repost" || row.organizerWebsiteUrl === null) return null;
-  if (!isWebsiteHostTyped(row.organizerWebsiteUrl, row.organizerWebsiteTypedUrl)) {
-    return STAFF_CHECK_LINES.websiteNotTyped;
-  }
-  const host = normalizedWebsiteHostOf(row.organizerWebsiteUrl);
-  if (host !== null && isSharedHost(host)) return STAFF_CHECK_LINES.websiteOnSharedHost;
-  return null;
+const isOnSharedHost = (websiteUrl: string): boolean => {
+  const host = normalizedWebsiteHostOf(websiteUrl);
+  return host !== null && isSharedHost(host);
 };
 
-const staffCheckLineOf = (row: OpenClaimRow): string | null => {
+// The line about the website of a claim with a matching email: where the website came from, that its
+// host is shared, or else that staff confirm it is the organiser's.
+const websiteCheckLineOf = (row: OpenClaimRow): string => {
+  if (row.repostOrigin === "instagram_worker") return STAFF_CHECK_LINES.websiteFromReader;
+  const websiteUrl = row.organizerWebsiteUrl;
+  if (row.channel === "staff_repost" && websiteUrl !== null && isOnSharedHost(websiteUrl)) {
+    return STAFF_CHECK_LINES.websiteOnSharedHost;
+  }
+  return STAFF_CHECK_LINES.websiteMatchesEmail;
+};
+
+const staffCheckLineOf = (row: OpenClaimRow): string => {
   if (row.method === "instagram_bio") return STAFF_CHECK_LINES.instagramBio;
   if (!holdsMatchingEmail(row)) return STAFF_CHECK_LINES.contactThroughOwnChannel;
-  return websiteOriginLineOf(row);
+  return websiteCheckLineOf(row);
 };
 
 const toClaimQueueItem = async (

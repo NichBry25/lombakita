@@ -14,7 +14,8 @@ import {
   removeRegistrationContacts,
 } from "@/server/reposts/repost-category-store";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
-import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
+import { invalidRepostValue, outdatedPageError, RepostError } from "@/server/reposts/repost-error";
+import { countContactRemovals } from "@/server/reposts/repost-manual-mutation";
 import {
   deleteGuidebookObjectsAfterCommit,
   listGuidebookFilesOfRepost,
@@ -41,7 +42,6 @@ import { loadHouseWorkspaceId, loadRepost } from "@/server/reposts/repost-store"
 import { planStaffTakedown } from "@/server/reposts/repost-takedown-kind";
 import {
   createDraftWithFreeSlug,
-  fieldsListedForNewRepost,
   loadRepostContacts,
   publishRepostDraft,
   writeRepostInput,
@@ -150,7 +150,7 @@ export const createStaffRepostDraft = async (
         const draft =
           workerColumns === null ? saved : await writeWorkerMissingFields(tx, saved, now);
         await writeAuditRow({ tx, actor, repost: draft }, REPOST_AUDIT_EVENTS.created, {
-          metadata: { fields: fieldsListedForNewRepost(input, draft) },
+          metadata: { fields: Object.keys(input) },
         });
         return draft;
       }),
@@ -184,9 +184,22 @@ export const clearWorkerMissingImages = (
     return workerMissingFields;
   });
 
+// A page built before a contact was removed still holds what was removed, and saving it would put
+// that back.
+const assertPageBuiltAfterContactRemovals = async (
+  tx: TransactionClient,
+  competitionId: string,
+  removalsOfPage: number,
+): Promise<void> => {
+  const removals = await countContactRemovals(tx, competitionId);
+  if (removals !== removalsOfPage) throw outdatedPageError();
+};
+
 /**
  * Saves fields of a draft or a published repost, and the whole cabang list when the request has one.
  * A guidebook file the new list drops is deleted from storage once the save has committed.
+ * The save is refused when `removalsOfPage`, the number of finished contact removals the sending
+ * page was built with, is no longer that number.
  * The caller asks for the search update after this returns.
  */
 export const updateRepost = async (
@@ -194,9 +207,11 @@ export const updateRepost = async (
   competitionId: string,
   input: RepostInput,
   db: Database = getDb(),
+  removalsOfPage = 0,
 ): Promise<RepostRow> => {
   const outcome = await runStaffRepostMutation(actorUserId, competitionId, db, async (context) => {
     assertRepostNotTakenDown(context.repost);
+    await assertPageBuiltAfterContactRemovals(context.tx, competitionId, removalsOfPage);
     const { saved, auditMetadata, removedGuidebookFiles } = await writeRepostInput(
       context.tx,
       context.repost,
@@ -450,7 +465,10 @@ export type WorkerDraftReview = {
   possibleDuplicate: PossibleDuplicate | null;
 };
 
-export type StaffRepostDetail = RepostEditDetail & { workerReview: WorkerDraftReview | null };
+export type StaffRepostDetail = RepostEditDetail & {
+  workerReview: WorkerDraftReview | null;
+  finishedContactRemovals: number;
+};
 
 // The column is written only by the Instagram worker. Anything else reads as no notes rather than breaking the staff page.
 const storedReviewNotesOf = (stored: unknown): WorkerReviewNotes => {
@@ -516,6 +534,8 @@ export const getStaffRepostDetail = async (
   competitionId: string,
   db: Database = getDb(),
 ): Promise<StaffRepostDetail> => {
+  // Counted before the values are read, so a removal that finishes in between refuses the save.
+  const finishedContactRemovals = await countContactRemovals(db, competitionId);
   const repost = await loadRepost(db, competitionId);
   if (repost.channel !== "staff_repost") {
     throw new RepostError("repost_not_found", 404, "Repost tidak ditemukan.");
@@ -530,5 +550,6 @@ export const getStaffRepostDetail = async (
     stages: await loadRepostStages(db, competitionId),
     workerReview:
       repost.repostOrigin === "instagram_worker" ? await loadWorkerReview(db, repost) : null,
+    finishedContactRemovals,
   };
 };

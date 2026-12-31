@@ -22,6 +22,14 @@ export function LocalDate({ value, format }: { value: Date | string; format: Dat
   return <time dateTime={date.toISOString()}>{text}</time>;
 }
 
+// A day with no clock time, shown as that day in WIB for every reader.
+export function WibDate({ value, format }: { value: Date | string; format: DateFormatName }) {
+  const language = useLanguage();
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return <>—</>;
+  return <time dateTime={date.toISOString()}>{formatWib(date, format, language)}</time>;
+}
+
 // "30 Sep 2026 pukul 19.46", as the competition detail page writes a date and its time.
 export function ShortDateWithTime({ value }: { value: Date | string }) {
   return (

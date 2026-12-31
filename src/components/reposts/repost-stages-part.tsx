@@ -116,6 +116,15 @@ export function RepostStagesPart({
     target?.focus();
   }, [removal]);
 
+  // The add that fills the list takes its own button away, so focus goes to the row it made.
+  const [fillingAdd, setFillingAdd] = useState<{ row: number } | null>(null);
+  useEffect(() => {
+    if (fillingAdd === null) return;
+    const rows = sectionRef.current?.querySelectorAll(".edit-contact-entry");
+    const firstField = rows?.[fillingAdd.row]?.querySelector("input");
+    firstField?.focus();
+  }, [fillingAdd]);
+
   const changeRow = (row: number, patch: Partial<RepostStageValues>) => {
     onChange(stages.map((stage, at) => (at === row ? { ...stage, ...patch } : stage)));
   };
@@ -125,6 +134,7 @@ export function RepostStagesPart({
   };
   const addRow = () => {
     onChange([...stages, { key: newStageKey(), title: "", startDate: "", endDate: "" }]);
+    if (stages.length + 1 >= MAX_REPOST_STAGES) setFillingAdd({ row: stages.length });
   };
 
   return (

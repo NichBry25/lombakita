@@ -5,7 +5,6 @@ assertServerOnly("server/reposts/repost-claim-service");
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { isRepostIdShaped } from "@/lib/reposts/repost-id";
-import { MAX_SLUG_ATTEMPTS } from "@/server/competitions/competition-service";
 import { getDb, type Database } from "@/server/db/client";
 import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import {
@@ -20,7 +19,6 @@ import { readUsableOrganizationEmailDomain } from "@/server/host-trust/host-trus
 import { ATTACHABLE_CLAIM_DOCUMENT_MAX_AGE_MS } from "@/server/reposts/claim-document-age";
 import {
   anApprovedClaimExists,
-  approveClaimInTransaction,
   assertRepostStillOpenToClaims,
   claimNotFoundError,
   claimNotOpenError,
@@ -28,12 +26,8 @@ import {
   readRepostRow,
   repostNotFoundError,
   requireUsableClaimTarget,
-  targetSlugUnavailableError,
 } from "@/server/reposts/repost-claim-approval";
-import {
-  organizationEmailMatch,
-  organizationEmailPassesAtOnce,
-} from "@/server/reposts/repost-claim-proof";
+import { organizationEmailMatch } from "@/server/reposts/repost-claim-proof";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
@@ -45,7 +39,6 @@ import {
   type ClaimApprovalNoticeFacts,
 } from "@/server/reposts/repost-notice-enqueue";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
-import { isSlugCollision } from "@/server/reposts/repost-write-steps";
 import { generatePresignedPutUrl, headObject, isR2Available } from "@/server/storage/r2.client";
 import { R2_PREFIX_REPOST_CLAIMS } from "@/server/storage/r2-key-prefixes";
 
@@ -53,7 +46,7 @@ type Reader = Pick<Database, "select">;
 type ClaimMethod = (typeof repostClaimMethodEnum.enumValues)[number];
 type ClaimAction = (typeof repostClaimActionEnum.enumValues)[number];
 
-export type ClaimFilingOutcome = "moved" | "taken_down" | "pending" | "disputed";
+export type ClaimFilingOutcome = "pending" | "disputed";
 
 export type RepostClaimant = { userId: string };
 
@@ -192,13 +185,6 @@ const assertRepostClaimable = async (
 
 // ── The proof of a claim ─────────────────────────────────────────────────────────────────────
 
-type ClaimProof = {
-  // The domain or handle the server matched, never text the claimant typed.
-  proofValue: string | null;
-  // Set only for organization_email.
-  emailDomain: string | null;
-};
-
 const instagramHandleOf = (repost: RepostRow): string | null => {
   if (repost.sourcePlatform !== "instagram") return null;
   const handle = repost.sourceAccount?.trim().toLowerCase().replace(/^@/, "");
@@ -206,18 +192,19 @@ const instagramHandleOf = (repost: RepostRow): string | null => {
   return handle;
 };
 
-const resolveClaimProof = async (
+// The domain or handle the server matched, never text the claimant typed. Null for staff_check.
+const resolveProofValue = async (
   tx: TransactionClient,
   claimantUserId: string,
   repost: RepostRow,
   method: ClaimMethod,
-): Promise<ClaimProof> => {
-  if (method === "staff_check") return { proofValue: null, emailDomain: null };
+): Promise<string | null> => {
+  if (method === "staff_check") return null;
 
   if (method === "instagram_bio") {
     const handle = instagramHandleOf(repost);
     if (handle === null) throw methodUnavailableError();
-    return { proofValue: handle, emailDomain: null };
+    return handle;
   }
 
   const emailDomain = await readUsableOrganizationEmailDomain(tx, claimantUserId);
@@ -226,21 +213,7 @@ const resolveClaimProof = async (
   const matchedDomain =
     websiteUrl === null ? null : organizationEmailMatch(emailDomain, websiteUrl);
   if (matchedDomain === null) throw emailMismatchError();
-  return { proofValue: matchedDomain.trim().toLowerCase(), emailDomain };
-};
-
-const passesAtOnce = (claimantUserId: string, repost: RepostRow, proof: ClaimProof): boolean => {
-  if (proof.emailDomain === null) return false;
-  const matchedDomain = organizationEmailPassesAtOnce({
-    channel: repost.channel,
-    repostOrigin: repost.repostOrigin,
-    websiteUrl: repost.organizerWebsiteUrl,
-    typedWebsiteUrl: repost.organizerWebsiteTypedUrl,
-    claimantUserId,
-    createdByUserId: repost.createdByUserId,
-    emailDomain: proof.emailDomain,
-  });
-  return matchedDomain !== null;
+  return matchedDomain.trim().toLowerCase();
 };
 
 // ── Filing a claim ───────────────────────────────────────────────────────────────────────────
@@ -280,7 +253,7 @@ const insertPendingClaim = async (
   claimantUserId: string,
   repost: RepostRow,
   filing: ParsedFiling,
-  proof: ClaimProof,
+  proofValue: string | null,
 ): Promise<string> => {
   const [row] = await tx
     .insert(repostClaims)
@@ -289,7 +262,7 @@ const insertPendingClaim = async (
       claimantUserId,
       method: filing.method,
       claimAction: filing.claimAction,
-      proofValue: proof.proofValue,
+      proofValue,
       status: "pending",
       targetInstitutionId: filing.targetInstitutionId,
     })
@@ -298,17 +271,12 @@ const insertPendingClaim = async (
   return row.id;
 };
 
-const decideFiledClaim = async (
+// A claim of a repost another claim already won is stored as disputed.
+const settleFiledStatus = async (
   tx: TransactionClient,
   claimId: string,
-  claimantUserId: string,
   repost: RepostRow,
-  proof: ClaimProof,
-  now: Date,
 ): Promise<ClaimFilingOutcome> => {
-  if (passesAtOnce(claimantUserId, repost, proof)) {
-    return approveClaimInTransaction(tx, claimId, null, now);
-  }
   if (await anApprovedClaimExists(tx, repost)) {
     await markClaimDisputed(tx, claimId);
     return "disputed";
@@ -316,7 +284,7 @@ const decideFiledClaim = async (
   return "pending";
 };
 
-// The row lock orders two claims of one repost, so the second one reads the first one's approval.
+// The row lock orders a filing against the approval of another claim of the same repost.
 const fileUnderRepostLock = (
   db: Database,
   claimant: RepostClaimant,
@@ -327,9 +295,9 @@ const fileUnderRepostLock = (
   db.transaction(async (tx) => {
     const lockedRow = await lockRepostRow(tx, competitionId);
     const repost = await assertRepostClaimable(tx, lockedRow, now);
-    const proof = await resolveClaimProof(tx, claimant.userId, repost, filing.method);
-    const claimId = await insertPendingClaim(tx, claimant.userId, repost, filing, proof);
-    const outcome = await decideFiledClaim(tx, claimId, claimant.userId, repost, proof, now);
+    const proofValue = await resolveProofValue(tx, claimant.userId, repost, filing.method);
+    const claimId = await insertPendingClaim(tx, claimant.userId, repost, filing, proofValue);
+    const outcome = await settleFiledStatus(tx, claimId, repost);
     return {
       filed: { claimId, outcome },
       noticeFacts: {
@@ -351,31 +319,25 @@ const isOpenClaimViolation = (error: unknown): boolean => {
   return (driverError.detail ?? "").includes("(competition_id, claimant_user_id)");
 };
 
-// A slug taken by a competition that committed after the pick is read by the next attempt.
-const fileWithSlugRetry = async (
+const fileUnlessAlreadyOpen = async (
   db: Database,
   claimant: RepostClaimant,
   competitionId: string,
   filing: ParsedFiling,
   now: Date,
 ): Promise<FilingResult> => {
-  for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt += 1) {
-    try {
-      return await fileUnderRepostLock(db, claimant, competitionId, filing, now);
-    } catch (error) {
-      if (isSlugCollision(error)) continue;
-      if (isOpenClaimViolation(error)) throw openClaimExistsError();
-      throw error;
-    }
+  try {
+    return await fileUnderRepostLock(db, claimant, competitionId, filing, now);
+  } catch (error) {
+    if (isOpenClaimViolation(error)) throw openClaimExistsError();
+    throw error;
   }
-  throw targetSlugUnavailableError();
 };
 
 /**
  * Files a claim of a repost as its organiser, to move it into a workspace the claimant runs or to
- * take it down. An organisation email on the repost's own website passes at once, except on a repost
- * the reader made. Every other claim waits for staff, and a claim on a repost already claimed is
- * stored as disputed. The caller asks for the search update of the outcome after this returns.
+ * take it down. Staff check every claim, so it is stored as pending, or as disputed when the repost
+ * is already claimed. Nothing of the repost changes here.
  */
 export const fileRepostClaim = async (
   claimant: RepostClaimant,
@@ -388,12 +350,18 @@ export const fileRepostClaim = async (
   await assertAccountMayActOnReposts(claimant.userId, db);
   const storedRow = await readRepostRow(db, competitionId);
   const repost = await assertRepostClaimable(db, storedRow, now);
-  await db.transaction((tx) => resolveClaimProof(tx, claimant.userId, repost, filing.method));
+  await db.transaction((tx) => resolveProofValue(tx, claimant.userId, repost, filing.method));
   if (filing.claimAction === "move") {
     await requireUsableClaimTarget(db, claimant.userId, filing.targetInstitutionId);
   }
 
-  const { filed, noticeFacts } = await fileWithSlugRetry(db, claimant, competitionId, filing, now);
+  const { filed, noticeFacts } = await fileUnlessAlreadyOpen(
+    db,
+    claimant,
+    competitionId,
+    filing,
+    now,
+  );
   await enqueueClaimApprovalNotices(noticeFacts);
   return filed;
 };

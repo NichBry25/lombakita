@@ -439,25 +439,11 @@ const isSameValue = (before: unknown, after: unknown): boolean => {
 // Columns the server sets for itself, which no one typed.
 const SERVER_SET_COLUMNS = new Set(["updatedAt"]);
 
-// A column that is listed under the name of the request key that settles it.
-const LISTED_FIELD_NAMES: Partial<Record<string, string>> = {
-  organizerWebsiteTypedUrl: "organizerWebsiteTyped",
-};
-
 export const changedLombaFields = (repost: RepostRow, patch: RepostPatch): string[] =>
   Object.entries(patch)
     .filter(([field]) => !SERVER_SET_COLUMNS.has(field))
     .filter(([field, value]) => !isSameValue(repost[field as keyof RepostRow], value))
-    .map(([field]) => LISTED_FIELD_NAMES[field] ?? field);
-
-/**
- * The fields the audit entry of a new repost lists: the keys of the request, with the typed website
- * flag only when a typed address was stored.
- */
-export const fieldsListedForNewRepost = (input: RepostInput, saved: RepostRow): string[] =>
-  Object.keys(input).filter(
-    (field) => field !== "organizerWebsiteTyped" || saved.organizerWebsiteTypedUrl !== null,
-  );
+    .map(([field]) => field);
 
 // A cabang with no topic is stored as one whose post states none. The request reader reads the flag
 // as false, because the reading proposal reads its cabang through the same reader.

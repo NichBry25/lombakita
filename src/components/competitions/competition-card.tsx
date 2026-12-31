@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Icon, LinkPendingSlot } from "@/components/ui";
-import { LocalDate } from "@/components/ui/local-date";
+import { LocalDate, WibDate } from "@/components/ui/local-date";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
@@ -49,6 +49,8 @@ export type CompetitionCardItem = {
   // On a repost, the organiser line it names.
   institutionName: string;
   institutionLogoUrl: string | null;
+  // False for a repost whose close names no clock time, absent on a hosted competition.
+  registrationEndHasTime?: boolean | null;
   // Absent on an item that predates reposts, which is a hosted competition.
   channel?: string;
   categoryCount?: number;
@@ -175,6 +177,10 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
   );
   const phase = deriveCompetitionPhaseByCabang(competition);
   const phaseDate = resolvePhaseDate(phase, competition);
+  // A close with no clock time is the same day for a reader in every zone.
+  const isDayOnlyClose =
+    phaseDate === competition.registrationEndAt && competition.registrationEndHasTime === false;
+  const PhaseDateText = isDayOnlyClose ? WibDate : LocalDate;
   const locationLabel = getCompetitionLocationLabel(competition.location, language);
   const isRepost = isRepostChannel(competition.channel);
   const coverImageUrl =
@@ -264,7 +270,7 @@ export function CompetitionCard({ competition }: { competition: CompetitionCardI
             {phaseDate ? (
               <>
                 {" "}
-                · <LocalDate value={phaseDate} format="shortDate" />
+                · <PhaseDateText value={phaseDate} format="shortDate" />
               </>
             ) : (
               ""

@@ -262,7 +262,8 @@ export function FeeWaveList({
           position={position}
           wave={index}
           takesName={takesName}
-          isOpenEnded={index === openEndedPosition}
+          // A day typed on a repost keeps its field, so it is sent and refused there.
+          isOpenEnded={index === openEndedPosition && !(takesName && wave.endsOn !== "")}
           value={wave}
           errors={errors}
           onChange={(patch) => setWave(index, patch)}

@@ -339,6 +339,31 @@ describe("the fields of one cabang of a repost", () => {
     expect(cabang?.feeWaves).toEqual([{ name: "Early Bird", amount: 50000, endsOn: "2027-08-01" }]);
   });
 
+  it("keeps and sends the last day of a price that becomes the last one without a name", async () => {
+    answerEverySaveWithOk();
+    renderForm({
+      categories: [
+        cabangWith({
+          feeState: "stated",
+          feeBasis: "per_person",
+          feeWaves: [
+            { name: "", amount: "50000", endsOn: "2027-08-01", untilClose: false },
+            { name: "", amount: "75000", endsOn: "", untilClose: true },
+          ],
+        }),
+      ],
+    });
+    const card = firstCard();
+
+    fireEvent.click(card.getByRole("button", { name: /^Hapus gelombang.*2/ }));
+
+    const lastDay = card.getByLabelText(labelWithMarker("Sampai tanggal 1", "wajib"));
+    expect((lastDay as HTMLInputElement).value).toBe("2027-08-01");
+    expect(card.queryByText("sampai pendaftaran ditutup")).toBeNull();
+    const [cabang] = (await sentBody()).categories;
+    expect(cabang?.feeWaves).toEqual([{ name: null, amount: 50000, endsOn: "2027-08-01" }]);
+  });
+
   it("leaves the hosted editor's request for two prices without a price name", () => {
     const stored = fromHostedCategoryResponse({
       id: "cat_1",

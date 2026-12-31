@@ -14,6 +14,20 @@ describe("a place that holds a way to reach the organiser", () => {
     "Aula Utama, hubungi 081234567890",
     "Gd.AI Center, rb.gy/abc12",
     "lombaku.com",
+    "x.gd/abc12",
+    "kutt.it/abc12",
+    "clck.ru/abc12",
+    "soo.gd/abc12",
+    "da.gd/abc12",
+    "han.gl/abc12",
+    "goo.gl?q=AbCd",
+    "rb.gy:443/abc12",
+    "rb.gy#abc12",
+    "_rb.gy/abc12",
+    "Gd.ME/panitia",
+    "lt.me/abc",
+    "gd.id/lomba",
+    "ds.link/panitia",
   ])("is refused: %s", (place) => {
     expect(placeHoldsLinkOrPhoneNumber(place)).toBe(true);
   });
@@ -22,6 +36,7 @@ describe("a place that holds a way to reach the organiser", () => {
     "Lt.II/Ruang 3",
     "Gd.FT/UGM",
     "Fak.Tek/UGM",
+    "Fak.Bio/UGM",
     "Fak.Bio, UGM",
     "Gd.ME lantai 2",
     "Gd.AI Center",

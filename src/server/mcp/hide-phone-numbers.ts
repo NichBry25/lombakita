@@ -2,6 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/mcp/hide-phone-numbers");
 
+import { UNSEEN_CHARACTER_CLASS } from "@/lib/reposts/repost-prize-text";
 import { isWhatsAppChatLink } from "@/server/reposts/repost-person-link";
 
 export const NUMBER_ON_LISTING_PAGE = "[number on the page at url]";
@@ -13,7 +14,7 @@ type Span = { start: number; end: number };
 type ReadableText = { text: string; starts: number[]; ends: number[] };
 
 // Characters nobody sees, the blank of Braille, and what turns a digit into its emoji.
-const UNSEEN_CHARACTER = /^[\p{Default_Ignorable_Code_Point}\u2800\u20E3]$/u;
+const UNSEEN_CHARACTER = new RegExp(String.raw`^[${UNSEEN_CHARACTER_CLASS}\u20E3]$`, "u");
 
 // Bold, full-width and other look-alike characters as their plain ones.
 const readableFormOf = (character: string): string => {

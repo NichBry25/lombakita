@@ -50,6 +50,7 @@ import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { cabangNameAddsNothing } from "@/lib/reposts/repost-cabang-name";
 import {
   categoryFieldKey,
+  repostCabangFieldLabelsIn,
   type REPOST_CATEGORY_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import {
@@ -238,8 +239,7 @@ function PlaceFields({
   checkNote,
 }: CabangFieldsProps & { checkNote: string | undefined }) {
   const language = useLanguage();
-  const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
-  const { venueLabel } = useWords(REPOST_FORM_WORDS).branches;
+  const fieldLabels = repostCabangFieldLabelsIn(language);
   const { online_has_no_place: onlineSentence } = useWords(REPOST_VALUE_WORDS).fixed;
   const venueKey = keyOf(position, "locationCity");
   const venueNoteId = `${fieldIdOf(venueKey)}-online`;
@@ -273,7 +273,7 @@ function PlaceFields({
       {showsVenue ? (
         <FormField>
           <FormLabel htmlFor={fieldIdOf(venueKey)} optional>
-            {venueLabel}
+            {fieldLabels.locationCity}
           </FormLabel>
           <FormInputWithLimit
             id={fieldIdOf(venueKey)}

@@ -2,7 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { RepostReadingPanel } from "@/components/reposts/repost-reading-panel";
+import { feeOf, RepostReadingPanel } from "@/components/reposts/repost-reading-panel";
+import { formatRupiah } from "@/lib/finance/payment-display";
 import { EMPTY_CHECK_NOTES, longDateOf } from "@/components/reposts/repost-reading-check-rows";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import {
@@ -162,6 +163,28 @@ const proposalOfOneCabang = (): RepostInput => ({
       topicsNotStated: false,
     },
   ],
+});
+
+describe("a price line of the comparison", () => {
+  const feeWith = (feeWaves: ReturnType<typeof emptyRepostCabang>["feeWaves"]): string | null =>
+    feeOf({ ...emptyRepostCabang(), feeState: "stated", feeWaves }, "id");
+
+  it("starts with the name of the price", () => {
+    const early = { name: "Pelajar", amount: "50000", endsOn: "2027-08-01", untilClose: false };
+
+    expect(feeWith([early])).toContain(`Pelajar ${formatRupiah(50000, "IDR", "id")}`);
+  });
+
+  it("holds until the registration closes by where the price stands, not by the stored flag", () => {
+    const price = { name: "", endsOn: "", untilClose: false };
+    const named = { name: "Umum", amount: "90000", endsOn: "", untilClose: true };
+
+    const line = feeWith([{ ...price, amount: "75000" }, named]);
+
+    const heldUntilClose = `${formatRupiah(75000, "IDR", "id")} sampai pendaftaran ditutup`;
+    expect(line).toContain(heldUntilClose);
+    expect(line).not.toContain(`${formatRupiah(90000, "IDR", "id")} sampai`);
+  });
 });
 
 describe("the website line of the reading panel", () => {

@@ -316,6 +316,18 @@ export function RepostGuidebooksPart({
     target?.focus();
   }, [removal]);
 
+  // The add that fills the list disables both actions, so focus goes to the row it made.
+  const [fillingAdd, setFillingAdd] = useState<{ row: number } | null>(null);
+  useEffect(() => {
+    if (fillingAdd === null) return;
+    const rows = sectionRef.current?.querySelectorAll(".edit-contact-entry");
+    const firstField = rows?.[fillingAdd.row]?.querySelector("input");
+    firstField?.focus();
+  }, [fillingAdd]);
+  const focusRowThatFillsList = (row: number) => {
+    if (row + 1 >= MAX_REPOST_GUIDEBOOKS) setFillingAdd({ row });
+  };
+
   const changeRow = (row: number, patch: Partial<RepostGuidebookValues>) => {
     onChange(guidebooks.map((entry, at) => (at === row ? { ...entry, ...patch } : entry)));
   };
@@ -325,6 +337,7 @@ export function RepostGuidebooksPart({
   };
   const addLink = () => {
     onChange([...guidebooks, { key: newGuidebookKey(), name: "", url: "", file: null }]);
+    focusRowThatFillsList(guidebooks.length);
   };
   const addUploadedFile = (file: RepostGuidebookFileValues) => {
     const current = guidebooksRef.current;
@@ -334,6 +347,7 @@ export function RepostGuidebooksPart({
       return;
     }
     onChange([...current, { key: newGuidebookKey(), name: "", url: "", file }]);
+    focusRowThatFillsList(current.length);
   };
 
   return (

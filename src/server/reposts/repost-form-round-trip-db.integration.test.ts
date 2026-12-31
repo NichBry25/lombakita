@@ -422,27 +422,6 @@ describe.skipIf(skipWithoutDatabase)("a repost through the form and back, real d
     });
   });
 
-  it("a website a person typed opens as typed and stays so through a save", async () => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const competitionId = await createDraft(
-        lombaFields([newShapeCabang()], {
-          organizerWebsiteUrl: "https://himpunan.example",
-          organizerWebsiteTyped: true,
-        }),
-      );
-      const opened = await openedValues(tx, competitionId);
-      expect(opened.organizerWebsiteTyped).toBe(true);
-
-      const body = toRepostRequestBody(opened);
-      const saved = await patchRepost(competitionId, body);
-
-      expect(body).not.toHaveProperty("organizerWebsiteTyped");
-      expect(saved.status).toBe(200);
-      expect((await openedValues(tx, competitionId)).organizerWebsiteTyped).toBe(true);
-    });
-  });
-
   it("a guidebook file stays through a save that changes the Judul", async () => {
     await inRollback(async (tx) => {
       await stageStaff(tx);

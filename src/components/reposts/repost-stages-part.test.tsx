@@ -138,6 +138,16 @@ describe("the other dates of a repost", () => {
     expect(queryButton("Jadwal")).toBeNull();
   });
 
+  it("moves the focus to the name of the row that fills the list", () => {
+    renderForm({ stages: stageRows(13) });
+
+    press("Jadwal");
+    expect(document.activeElement).not.toBe(fieldById("repost-stages-13-title"));
+
+    press("Jadwal");
+    expect(document.activeElement).toBe(fieldById("repost-stages-14-title"));
+  });
+
   it("removes a row and moves the focus", () => {
     renderForm({ stages: stageRows(3) });
 

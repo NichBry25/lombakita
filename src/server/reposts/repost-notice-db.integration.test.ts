@@ -347,7 +347,6 @@ const lombaFields = (): Body => ({
   title: BASE_TITLE,
   organizerDisplayName: "Himpunan Uji",
   organizerWebsiteUrl: ORGANIZER_SITE,
-  organizerWebsiteTyped: true,
   sourcePlatform: "instagram",
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,
@@ -448,6 +447,12 @@ const fileWaitingMove = async (
 
 const actAsNewStaff = async (tx: Database): Promise<void> => {
   actAs(await seedStaff(tx), "platform_ops");
+};
+
+const approveMoveAsNewStaff = async (tx: Database, claimId: string): Promise<void> => {
+  await actAsNewStaff(tx);
+  const approved = await decideClaim(claimId, { action: "approve", note: null });
+  expect(approved.body.claim.outcome).toBe("moved");
 };
 
 const noticeCalls = () => vi.mocked(enqueueRepostNotice).mock.calls.map(([payload]) => payload);
@@ -597,7 +602,7 @@ describeDb("the saved listing reminder of a repost (real database)", () => {
 // ── Claims ───────────────────────────────────────────────────────────────────────────────────
 
 describeDb("the notices of a claim (real database)", () => {
-  it("a move that passes at once tells the claimant and, on a staff repost, no poster", async () => {
+  it("a move approved by staff tells the claimant and, on a staff repost, no poster", async () => {
     await inRollback(async (tx) => {
       const competitionId = await createStaffRepost(tx);
       const claimant = await seedClaimant(tx, "penyelenggara");
@@ -607,8 +612,8 @@ describeDb("the notices of a claim (real database)", () => {
         competitionId,
         moveClaimBody("organization_email", claimant.workspaceId),
       );
+      await approveMoveAsNewStaff(tx, filed.body.claimId);
 
-      expect(filed.body.outcome).toBe("moved");
       expect(noticeCalls()).toEqual([
         noticeTo(claimant.user.id, competitionId, "claimant_approved_move"),
       ]);
@@ -700,7 +705,11 @@ describeDb("the notices of a claim (real database)", () => {
       const competitionId = await createStaffRepost(tx);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
-      await fileClaim(competitionId, moveClaimBody("organization_email", first.workspaceId));
+      const firstFiled = await fileClaim(
+        competitionId,
+        moveClaimBody("organization_email", first.workspaceId),
+      );
+      await approveMoveAsNewStaff(tx, firstFiled.body.claimId);
       vi.mocked(enqueueRepostNotice).mockClear();
       const second = await seedClaimant(tx, "kedua");
       actAs(second.user);
@@ -752,7 +761,11 @@ describeDb("the notices of a claim (real database)", () => {
       const competitionId = await createStaffRepost(tx);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
-      await fileClaim(competitionId, moveClaimBody("organization_email", first.workspaceId));
+      const firstFiled = await fileClaim(
+        competitionId,
+        moveClaimBody("organization_email", first.workspaceId),
+      );
+      await approveMoveAsNewStaff(tx, firstFiled.body.claimId);
       const second = await seedClaimant(tx, "kedua");
       actAs(second.user);
       const disputed = await fileClaim(

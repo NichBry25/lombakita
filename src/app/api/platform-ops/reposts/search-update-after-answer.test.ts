@@ -1,8 +1,8 @@
 // @vitest-environment node
 
-// The routes of the staff takedown, the restore, the two queues' decisions and the claim filing hand
-// the search update to after() and answer without it. after() keeps its task here, so a test can
-// see that nothing was enqueued before the answer.
+// The routes of the staff takedown, the restore and the two queues' decisions hand the search update
+// to after() and answer without it. after() keeps its task here, so a test can see that nothing was
+// enqueued before the answer. Filing a claim changes no listing, so it asks for no search update.
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -101,21 +101,6 @@ const ROUTES = [
     call: () => claimDecisionRoute(post(), { params: Promise.resolve({ claimId: REQUEST_ID }) }),
     answer: { claim: { id: REQUEST_ID, outcome: "moved" } },
     enqueued: [COMPETITION_ID, "upsert"],
-  },
-  {
-    name: "a claim that passes at once and moves the repost",
-    stage: () => mocks.fileRepostClaim.mockResolvedValue({ claimId: "claim-1", outcome: "moved" }),
-    call: () => claimFilingRoute(post(), competitionParams),
-    answer: { claimId: "claim-1", outcome: "moved" },
-    enqueued: [COMPETITION_ID, "upsert"],
-  },
-  {
-    name: "a claim that passes at once and takes the repost down",
-    stage: () =>
-      mocks.fileRepostClaim.mockResolvedValue({ claimId: "claim-1", outcome: "taken_down" }),
-    call: () => claimFilingRoute(post(), competitionParams),
-    answer: { claimId: "claim-1", outcome: "taken_down" },
-    enqueued: [COMPETITION_ID, "remove"],
   },
 ];
 

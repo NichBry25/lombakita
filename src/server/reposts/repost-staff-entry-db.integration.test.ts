@@ -111,6 +111,7 @@ import { POST as publishRoute } from "@/app/api/platform-ops/reposts/[competitio
 import { POST as takedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
 import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
+import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { POST as imageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { POST as attachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
 import { PUT as reorderImagesRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/order/route";
@@ -1775,7 +1776,6 @@ describe.skipIf(skipWithoutDatabase)(
         const competitionId = await createCompleteDraft(tx, {
           originalPostUrl: link,
           organizerWebsiteUrl: `https://${CLAIMANT_DOMAIN}`,
-          organizerWebsiteTyped: true,
         });
         await publishRepost(competitionId);
         const claimant = await seedClaimantWithWorkspace(tx);
@@ -1798,9 +1798,18 @@ describe.skipIf(skipWithoutDatabase)(
             paramsOf(competitionId),
           ),
         );
-        expect((claimed.body as unknown as { outcome: string }).outcome).toBe("moved");
+        const { claimId } = claimed.body as unknown as { claimId: string };
         routeState.actorUserId = staffId;
         routeState.actorRole = "platform_ops";
+        const approved = await decideClaimRoute(
+          new Request("http://localhost/api/platform-ops/reposts/claims", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-expected-user-id": staffId },
+            body: JSON.stringify({ action: "approve", note: null }),
+          }),
+          { params: Promise.resolve({ claimId }) },
+        );
+        expect(approved.status).toBe(200);
 
         const taken = await takedownRepost(competitionId, { reason: "Setelah klaim." });
 

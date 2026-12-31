@@ -1,7 +1,6 @@
 // What the repost form holds while it is edited, and how it becomes a request body. Every input is a
 // string, as the browser gives it; an empty string means the field is empty.
 
-import { isTypedWebsiteSent, type TypedWebsite } from "@/components/reposts/repost-typed-website";
 import { cabangNameAddsNothing } from "@/lib/reposts/repost-cabang-name";
 import { MAX_REPOST_CATEGORIES } from "@/lib/reposts/repost-limits";
 import { withoutUnseenNameCharacters } from "@/lib/reposts/repost-prize-text";
@@ -89,7 +88,6 @@ export type RepostFormValues = {
   title: string;
   organizerDisplayName: string;
   organizerWebsiteUrl: string;
-  organizerWebsiteTyped: boolean;
   originalPostUrl: string;
   sourcePlatform: string;
   sourcePlatformOther: string;
@@ -101,26 +99,14 @@ export type RepostFormValues = {
   guidebooks: RepostGuidebookValues[];
 };
 
-let nextCategoryKey = 0;
+// A row made while the server renders must not share its name with one the browser adds.
+const newRowKey = (): string => crypto.randomUUID();
 
-export const newCategoryKey = (): string => {
-  nextCategoryKey += 1;
-  return `cabang-${nextCategoryKey}`;
-};
+export const newCategoryKey = newRowKey;
 
-let nextGuidebookKey = 0;
+export const newGuidebookKey = newRowKey;
 
-export const newGuidebookKey = (): string => {
-  nextGuidebookKey += 1;
-  return `guidebook-${nextGuidebookKey}`;
-};
-
-let nextStageKey = 0;
-
-export const newStageKey = (): string => {
-  nextStageKey += 1;
-  return `stage-${nextStageKey}`;
-};
+export const newStageKey = newRowKey;
 
 export const isNamedPrice = ({ name = "" }: RepostFeeWaveValues): boolean =>
   withoutUnseenNameCharacters(name) !== "";
@@ -196,7 +182,6 @@ export const EMPTY_REPOST_FORM_VALUES: RepostFormValues = {
   title: "",
   organizerDisplayName: "",
   organizerWebsiteUrl: "",
-  organizerWebsiteTyped: false,
   originalPostUrl: "",
   sourcePlatform: "",
   sourcePlatformOther: "",
@@ -244,10 +229,9 @@ const feeWavesOf = (category: RepostCategoryValues) => {
 // Every repost price says its name, null when it has none.
 const repostFeeWavesOf = (category: RepostCategoryValues) => {
   if (category.feeState !== "stated") return [];
-  const openEndedPosition = openEndedPricePositionOf(category.feeWaves);
-  return category.feeWaves.map((wave, index) => ({
+  return category.feeWaves.map((wave) => ({
     amount: amountOrNull(wave.amount),
-    endsOn: index === openEndedPosition ? null : textOrNull(wave.endsOn),
+    endsOn: textOrNull(wave.endsOn),
     name: textOrNull(wave.name ?? ""),
   }));
 };
@@ -329,25 +313,11 @@ const cabangToSaveOf = ({ title, categories }: RepostFormValues): RepostCabangVa
   return [{ ...only, title }];
 };
 
-export const typedWebsiteOfForm = (values: RepostFormValues): TypedWebsite => ({
-  url: values.organizerWebsiteUrl,
-  typed: values.organizerWebsiteTyped,
-});
-
-/**
- * The request body of a save: every field, so the saved repost mirrors the form. Whether the website
- * was typed is said only when it differs from `websiteStart`.
- */
-export const toRepostRequestBody = (
-  values: RepostFormValues,
-  websiteStart: TypedWebsite = typedWebsiteOfForm(values),
-) => ({
+/** The request body of a save: every field, so the saved repost mirrors the form. */
+export const toRepostRequestBody = (values: RepostFormValues) => ({
   title: values.title,
   organizerDisplayName: textOrNull(values.organizerDisplayName),
   organizerWebsiteUrl: textOrNull(values.organizerWebsiteUrl),
-  ...(isTypedWebsiteSent(websiteStart, typedWebsiteOfForm(values))
-    ? { organizerWebsiteTyped: values.organizerWebsiteTyped }
-    : {}),
   originalPostUrl: textOrNull(values.originalPostUrl),
   sourcePlatform: textOrNull(values.sourcePlatform),
   sourcePlatformOther: textOrNull(values.sourcePlatformOther),

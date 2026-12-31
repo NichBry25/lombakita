@@ -249,7 +249,6 @@ export const PERSONAL_COLUMNS: readonly string[] = Object.freeze([
   "competitions.frozen_reason",
   "competitions.organizer_display_name",
   "competitions.organizer_website_url",
-  "competitions.organizer_website_typed_url",
   "competitions.source_platform_other",
   "competitions.source_account",
   "competitions.original_post_url",

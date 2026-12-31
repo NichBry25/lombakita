@@ -26,6 +26,10 @@ export const readText = (
   const raw = source[property];
   if (raw === null || raw === undefined) return null;
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus berupa teks.`);
+  // The database cannot store this character in a text.
+  if (raw.includes("\u0000")) {
+    throw invalidRepostValue(ref.key, SENTENCES.notValid(ref.label));
+  }
   const trimmed = raw.trim();
   if (trimmed.length > maxLength) {
     throw invalidRepostValue(ref.key, SENTENCES.limited.too_long(ref.label, maxLength), {

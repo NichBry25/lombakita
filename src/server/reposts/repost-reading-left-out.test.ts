@@ -235,6 +235,15 @@ it("a refused cabang and a twenty-first prize are named", () => {
   expect(textsOfKind(entries, "refused_cabang")).toEqual([REFUSED_TITLE]);
 });
 
+it("a refused city is named Tempat, as the form names the field", () => {
+  const refusedCity = cabang({ location_type: "offline", city: "Aula, 0812 3456 7890" });
+
+  const entries = leftOutOf([refusedCity]);
+
+  const [text] = textsOfKind(entries, "refused_field");
+  expect(text).toMatch(/^Tempat: /);
+});
+
 it("a cabang beyond the limit is named", () => {
   const many = Array.from({ length: 21 }, (_, index) =>
     cabang({ competition_title: `Cabang lomba ${index + 1}` }),

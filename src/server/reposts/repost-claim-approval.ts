@@ -169,7 +169,7 @@ export const markClaimDisputed = async (tx: TransactionClient, claimId: string):
 const markClaimApproved = async (
   tx: TransactionClient,
   claimId: string,
-  decidedByUserId: string | null,
+  decidedByUserId: string,
   now: Date,
 ): Promise<void> => {
   const [approved] = await tx
@@ -336,12 +336,11 @@ const takeRepostDownForOrganizer = async (
  * so no other claim of it is decided at the same time. When a claim of the competition was approved
  * already, this one is stored as disputed and nothing else changes. Otherwise it is approved, the
  * other pending claims become disputed, and the repost is moved or taken down as the claim chose.
- * `decidedByUserId` is null for an approval that needed no staff.
  */
 export const approveClaimInTransaction = async (
   tx: TransactionClient,
   claimId: string,
-  decidedByUserId: string | null,
+  decidedByUserId: string,
   now: Date,
   checks: ApprovalChecks = {},
 ): Promise<ClaimApprovalOutcome> => {

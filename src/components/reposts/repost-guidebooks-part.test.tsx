@@ -284,6 +284,24 @@ describe("adding, naming and removing a guidebook", () => {
     }
   });
 
+  it("moves the focus to the name of the row whose link fills the list", () => {
+    renderForm({ guidebooks: links(9) });
+
+    press("Tautan");
+
+    expect(document.activeElement).toBe(nameInput(9));
+  });
+
+  it("moves the focus to the name of the row whose upload fills the list", async () => {
+    answerByUrl(uploadAnswers());
+    renderForm({ guidebooks: links(9) });
+
+    chooseFile();
+    await answerUpload(200);
+
+    await waitFor(() => expect(document.activeElement).toBe(nameInput(9)));
+  });
+
   it("says nothing of the limit below it", () => {
     renderForm({ guidebooks: links(9) });
 
@@ -687,7 +705,7 @@ describe("the guidebooks in English", () => {
     expect(part().getByRole("heading", { level: 3, name: "Competition documents" })).toBeTruthy();
     expect(
       part().getByText(
-        "These hold for the whole competition, for example a guidebook, an A3 poster or a twibbon. Name each document when there is more than one, for example after its branch.",
+        "These hold for the whole competition, for example a guidebook, technical guidelines or a twibbon. Name each document when there is more than one, for example after its branch.",
       ),
     ).toBeTruthy();
     expect(button("Link").textContent).toBe("Link");

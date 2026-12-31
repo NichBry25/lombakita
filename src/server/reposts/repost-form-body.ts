@@ -21,6 +21,16 @@ const isFromOutdatedForm = (body: Body): boolean => {
   return sendsCabangWithoutStages || holdsUnnamablePriceRow(body);
 };
 
+/**
+ * The number of finished contact removals the page of a staff save was built with, 0 for a body
+ * that names none.
+ */
+export const finishedContactRemovalsOf = (body: unknown): number => {
+  if (!isBody(body)) return 0;
+  const { finishedContactRemovals } = body;
+  return typeof finishedContactRemovals === "number" ? finishedContactRemovals : 0;
+};
+
 /** The input of a body the form sent. A single field the reading proposes has no such body. */
 export const parseRepostFormBody = (value: unknown): RepostInput => {
   if (isBody(value) && isFromOutdatedForm(value)) throw outdatedPageError();

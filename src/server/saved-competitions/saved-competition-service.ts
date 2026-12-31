@@ -50,6 +50,8 @@ export type SavedCompetitionItem = {
   topics: CompetitionTopic[];
   mode: CompetitionMode | null;
   registrationEndAt: Date | null;
+  // False for a repost whose close names no clock time, absent on a hosted competition.
+  registrationEndHasTime?: boolean | null;
   // True for a repost whose last known day is over, false for every hosted competition.
   isFinished: boolean;
   savedAt: Date;
@@ -92,6 +94,8 @@ const SAVED_COLUMNS = {
   topics: sql<CompetitionTopic[]>`${repostTopicTokensSql}`,
   mode: repostSharedModeSql,
   registrationEndAt: competitions.registrationEndAt,
+  // NULL on a hosted competition.
+  registrationEndHasTime: competitions.registrationEndHasTime,
   cancelledAt: competitions.cancelledAt,
   // NULL on a hosted competition.
   cabangDates: cabangPhaseDatesSql,
@@ -252,6 +256,9 @@ export const listSavedCompetitions = async (
     topics: row.topics,
     mode: row.mode,
     registrationEndAt: row.registrationEndAt,
+    ...(row.registrationEndHasTime === null
+      ? {}
+      : { registrationEndHasTime: row.registrationEndHasTime }),
     isFinished: isFinishedRepost(row.cancelledAt, row.cabangDates, now),
     savedAt: row.savedAt,
     institutionLogoR2Key: row.institutionLogoR2Key,

@@ -3388,12 +3388,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "organizer_website_typed_url": {
-          "name": "organizer_website_typed_url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "source_platform": {
           "name": "source_platform",
           "type": "repost_source_platform",
@@ -3916,10 +3910,6 @@
         "competitions_repost_published_city_chk": {
           "name": "competitions_repost_published_city_chk",
           "value": "\"competitions\".\"channel\" = 'hosted' OR \"competitions\".\"status\" <> 'published' OR \"competitions\".\"location_city\" IS NULL OR \"competitions\".\"location\" IS NULL OR \"competitions\".\"location\" IN ('offline', 'hybrid')"
-        },
-        "competitions_organizer_website_typed_url_chk": {
-          "name": "competitions_organizer_website_typed_url_chk",
-          "value": "\"competitions\".\"organizer_website_typed_url\" IS NULL OR \"competitions\".\"channel\" = 'staff_repost'"
         },
         "competitions_source_platform_other_chk": {
           "name": "competitions_source_platform_other_chk",

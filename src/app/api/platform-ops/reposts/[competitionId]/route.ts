@@ -1,6 +1,6 @@
 import { after, NextResponse } from "next/server";
 import { requireSessionRole } from "@/server/auth/session";
-import { parseRepostFormBody } from "@/server/reposts/repost-form-body";
+import { finishedContactRemovalsOf, parseRepostFormBody } from "@/server/reposts/repost-form-body";
 import {
   assertRepostIdShaped,
   readRepostRequestBody,
@@ -19,8 +19,16 @@ export async function PATCH(request: Request, { params }: RouteParams): Promise<
     const session = await requireSessionRole(["platform_ops"]);
     const { competitionId } = await params;
     assertRepostIdShaped(competitionId);
-    const input = parseRepostFormBody(await readRepostRequestBody(request));
-    const repost = await updateRepost(session.user.id, competitionId, input);
+    const body = await readRepostRequestBody(request);
+    const input = parseRepostFormBody(body);
+    const removalsOfPage = finishedContactRemovalsOf(body);
+    const repost = await updateRepost(
+      session.user.id,
+      competitionId,
+      input,
+      undefined,
+      removalsOfPage,
+    );
     if (repost.status === "published") after(() => requestSearchSync(repost.id, "upsert"));
     return NextResponse.json({ repost: toRepostSummary(repost) }, { status: 200 });
   } catch (error) {

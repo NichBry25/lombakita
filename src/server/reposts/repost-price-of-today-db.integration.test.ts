@@ -808,26 +808,22 @@ describeDb("the name of a price on save", () => {
     });
   });
 
-  it.each([
-    "Hubungi 081234567890",
-    "Daftar di bit.ly/lombauji",
-    "bit.ly/lomba",
-    "rb.gy/abc12",
-    "@peserta_lomba",
-  ])("refuses a price name that holds a link or a phone number: %s", async (name) => {
-    await inRollback(async (tx) => {
-      await stageStaff(tx);
-      const rowsBefore = await feeWaveCountOf(tx);
+  it.each(["Hubungi 081234567890", "bit.ly/lomba", "@peserta_lomba"])(
+    "saves a price name that holds a link, an account name or a number: %s",
+    async (name) => {
+      await inRollback(async (tx) => {
+        await stageStaff(tx);
+        const rowsBefore = await feeWaveCountOf(tx);
 
-      const reply = await createRepost([
-        cabangBody("Cabang Uji", [{ amount: 50000, endsOn: null, name }]),
-      ]);
+        const reply = await createRepost([
+          cabangBody("Cabang Uji", [{ amount: 50000, endsOn: null, name }]),
+        ]);
 
-      expect(reply.status).toBe(400);
-      expect(JSON.stringify(await reply.json())).toContain("price_name_holds_contact");
-      expect(await feeWaveCountOf(tx)).toBe(rowsBefore);
-    });
-  });
+        expect(reply.status).toBe(201);
+        expect(await feeWaveCountOf(tx)).toBe(rowsBefore + 1);
+      });
+    },
+  );
 });
 
 // ── The hosted channel ───────────────────────────────────────────────────────────────────────

@@ -6,7 +6,7 @@ import {
 } from "@/app/candidate-dashboard/dashboard-dates";
 import { InstitutionLogoTile } from "@/components/institution/institution-logo-tile";
 import { Card } from "@/components/ui";
-import { LocalDate } from "@/components/ui/local-date";
+import { LocalDate, WibDate } from "@/components/ui/local-date";
 import {
   getCompetitionPhaseBadgeStatus,
   getCompetitionPhaseLabel,
@@ -19,14 +19,22 @@ import { CANDIDATE_DASHBOARD_WORDS } from "@/lib/language/words/candidate-dashbo
 import { SAVED_WORDS } from "@/lib/language/words/saved-words";
 import type { SavedCompetitionItem } from "@/server/saved-competitions/saved-competition-service";
 
+// A close with no clock time is the same day for a reader in every zone.
+function CloseDay({ closesAt, isDayOnly }: { closesAt: Date; isDayOnly: boolean }) {
+  const DateText = isDayOnly ? WibDate : LocalDate;
+  return <DateText value={closesAt} format="shortDate" />;
+}
+
 // The line of a competition that takes no more registrations: its close, when it has one, and where
 // it stands.
 function ClosedLine({
   closesAt,
+  isDayOnly,
   phase,
   language,
 }: {
   closesAt: Date | null;
+  isDayOnly: boolean;
   phase: "registration_closed" | "finished";
   language: AppLanguage;
 }) {
@@ -35,7 +43,7 @@ function ClosedLine({
     <span className="record-meta">
       {closesAt ? (
         <>
-          {words.closedLead} <LocalDate value={closesAt} format="shortDate" />{" "}
+          {words.closedLead} <CloseDay closesAt={closesAt} isDayOnly={isDayOnly} />{" "}
         </>
       ) : null}
       <span className="status-badge" data-status={getCompetitionPhaseBadgeStatus(phase)}>
@@ -47,28 +55,41 @@ function ClosedLine({
 
 function CloseLine({
   closesAt,
+  isDayOnly,
   isFinished,
   now,
   language,
 }: {
   closesAt: Date | null;
+  isDayOnly: boolean;
   isFinished: boolean;
   now: Date;
   language: AppLanguage;
 }) {
   const words = wordsIn(SAVED_WORDS, language).card;
-  if (isFinished) return <ClosedLine closesAt={closesAt} phase="finished" language={language} />;
+  if (isFinished) {
+    return (
+      <ClosedLine closesAt={closesAt} isDayOnly={isDayOnly} phase="finished" language={language} />
+    );
+  }
   if (closesAt === null) {
     const { noActiveDeadline } = wordsIn(CANDIDATE_DASHBOARD_WORDS, language).days;
     return <span className="record-meta">{noActiveDeadline}</span>;
   }
   if (closesAt <= now) {
-    return <ClosedLine closesAt={closesAt} phase="registration_closed" language={language} />;
+    return (
+      <ClosedLine
+        closesAt={closesAt}
+        isDayOnly={isDayOnly}
+        phase="registration_closed"
+        language={language}
+      />
+    );
   }
   const days = daysFromToday(closesAt, now);
   return (
     <span className="record-meta">
-      {words.closesLead} <LocalDate value={closesAt} format="shortDate" />
+      {words.closesLead} <CloseDay closesAt={closesAt} isDayOnly={isDayOnly} />
       {" · "}
       <strong className="saved-card-countdown" data-near={isNearDeadline(days) || undefined}>
         {countdownLabelOf(days, language)}
@@ -98,6 +119,7 @@ export function SavedCard({
         {item.savedStatus === "available" ? (
           <CloseLine
             closesAt={item.registrationEndAt}
+            isDayOnly={item.registrationEndHasTime === false}
             isFinished={item.isFinished}
             now={now}
             language={language}

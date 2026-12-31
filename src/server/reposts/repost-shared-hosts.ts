@@ -228,6 +228,12 @@ const SHARED_HOSTS = [
   "shor.by",
   "bitly.cx",
   "linkr.id",
+  "x.gd",
+  "kutt.it",
+  "clck.ru",
+  "soo.gd",
+  "da.gd",
+  "han.gl",
 ];
 
 /** True for a host that many bodies share, by itself or as the end of a longer host at a dot. */

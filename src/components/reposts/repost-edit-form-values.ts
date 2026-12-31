@@ -15,7 +15,6 @@ import {
   type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
 import { viewRepostCabang } from "@/server/reposts/repost-cabang-view";
-import { isWebsiteHostTyped } from "@/server/reposts/repost-claim-proof";
 import type { RepostEditDetail } from "@/server/reposts/repost-write-steps";
 
 // A named file with no row is an error, because the next save would delete a file read as absent.
@@ -57,13 +56,11 @@ export const toRepostFormValues = (detail: RepostEditDetail): RepostFormValues =
     withOnlyCabangFollowingTitle(cabang, repost.title),
     storedStages,
   );
-  const organizerWebsiteUrl = textOrEmpty(repost.organizerWebsiteUrl);
 
   return {
     title: repost.title,
     organizerDisplayName: textOrEmpty(repost.organizerDisplayName),
-    organizerWebsiteUrl,
-    organizerWebsiteTyped: isWebsiteHostTyped(organizerWebsiteUrl, repost.organizerWebsiteTypedUrl),
+    organizerWebsiteUrl: textOrEmpty(repost.organizerWebsiteUrl),
     originalPostUrl: textOrEmpty(repost.originalPostUrl),
     sourcePlatform: textOrEmpty(repost.sourcePlatform),
     sourcePlatformOther: textOrEmpty(repost.sourcePlatformOther),

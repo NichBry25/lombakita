@@ -63,7 +63,7 @@ describe("the Indonesian side", () => {
     [
       "the guidebooks hint",
       words.guidebooks.hint,
-      "Berlaku untuk seluruh lomba, misalnya buku panduan, poster A3 atau twibbon. Beri nama setiap dokumen jika ada lebih dari satu, misalnya nama cabangnya.",
+      "Berlaku untuk seluruh lomba, misalnya buku panduan, juknis atau twibbon. Beri nama setiap dokumen jika ada lebih dari satu, misalnya nama cabangnya.",
     ],
     ["the guidebook limit", words.guidebooks.limit(10), "Paling banyak 10 dokumen lomba"],
     ["the guidebook name label", words.guidebooks.nameLabel, "Nama"],

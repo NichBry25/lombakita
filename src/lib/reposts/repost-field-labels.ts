@@ -3,10 +3,17 @@
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 
 export const REPOST_FIELD_LABELS = COMPETITION_FIELD_WORDS.id.repost;
 
-export const REPOST_CATEGORY_FIELD_LABELS = COMPETITION_FIELD_WORDS.id.branch;
+/** The names of the fields of one cabang of a repost, which calls the city of a cabang Tempat. */
+export const repostCabangFieldLabelsIn = (language: AppLanguage) => ({
+  ...wordsIn(COMPETITION_FIELD_WORDS, language).branch,
+  locationCity: wordsIn(REPOST_FORM_WORDS, language).branches.venueLabel,
+});
+
+export const REPOST_CATEGORY_FIELD_LABELS = repostCabangFieldLabelsIn("id");
 
 export const REPOST_FEE_WAVE_FIELD_LABELS = COMPETITION_FIELD_WORDS.id.feeWave;
 
@@ -77,7 +84,8 @@ export const workerMissingFieldLabelOf = (key: string, language: AppLanguage): s
   if (field === "registrationEndPast") {
     return words.ofBranch(branchNumber, words.workerMissing.registrationPast);
   }
-  if (isKeyOf(words.branch, field)) return words.ofBranch(branchNumber, words.branch[field]);
+  const cabangLabels = repostCabangFieldLabelsIn(language);
+  if (isKeyOf(cabangLabels, field)) return words.ofBranch(branchNumber, cabangLabels[field]);
   return words.workerMissing.otherField;
 };
 

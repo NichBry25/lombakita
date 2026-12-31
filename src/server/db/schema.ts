@@ -1166,9 +1166,6 @@ export const competitions = pgTable(
     // The organiser's own website when the listing names one. The email claim proof is bound to
     // its domain.
     organizerWebsiteUrl: text("organizer_website_url"),
-    // The website as a person typed it. An email claim passes without staff only while its host is
-    // the host of organizer_website_url.
-    organizerWebsiteTypedUrl: text("organizer_website_typed_url"),
     sourcePlatform: repostSourcePlatformEnum("source_platform"),
     sourcePlatformOther: text("source_platform_other"),
     // A group or channel name for WhatsApp, never a personal number.
@@ -1336,10 +1333,6 @@ export const competitions = pgTable(
     check(
       "competitions_repost_published_city_chk",
       sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ${table.locationCity} IS NULL OR ${table.location} IS NULL OR ${table.location} IN ('offline', 'hybrid')`,
-    ),
-    check(
-      "competitions_organizer_website_typed_url_chk",
-      sql`${table.organizerWebsiteTypedUrl} IS NULL OR ${table.channel} = 'staff_repost'`,
     ),
     check(
       "competitions_source_platform_other_chk",

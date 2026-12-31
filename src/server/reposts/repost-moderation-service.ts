@@ -732,10 +732,8 @@ export const restoreRepost = async (
     await assertRepostWorkspaceNotSuspended(tx, repost);
     await assertStoredRepostLinksFree(tx, repost, { isStaffWrite: true });
     const claimColumnsToClear = isTakenDownByClaim(repost)
-      ? { claimedAt: null, claimedByUserId: null, organizerWebsiteTypedUrl: null }
+      ? { claimedAt: null, claimedByUserId: null }
       : {};
-    const emptiesTypedWebsite =
-      isTakenDownByClaim(repost) && repost.organizerWebsiteTypedUrl !== null;
     await tx
       .update(competitions)
       .set({
@@ -750,10 +748,7 @@ export const restoreRepost = async (
       })
       .where(and(eq(competitions.id, repost.id), isNotNull(competitions.takenDownAt)));
     await writeAuditRow(context, REPOST_MODERATION_AUDIT_EVENTS.restored, {
-      metadata: {
-        decision: "restore",
-        ...(emptiesTypedWebsite ? { typedWebsiteEmptied: true } : {}),
-      },
+      metadata: { decision: "restore" },
     });
   });
   return { competitionId, action: "upsert" };

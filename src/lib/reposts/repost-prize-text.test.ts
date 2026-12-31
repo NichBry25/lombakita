@@ -3,7 +3,6 @@ import { readRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
 import {
   holdsLinkOrPhoneNumber,
   holdsLinkOrPhoneNumberInPlace,
-  holdsLinkOrPhoneNumberInPriceName,
   isRefusedGuidebookName,
   withoutLinksAndPhoneNumbers,
   withoutUnseenNameCharacters,
@@ -265,22 +264,6 @@ describe("a short word of an address in front of a dot", () => {
   );
 });
 
-describe("a price name", () => {
-  it.each(["Kat.SD/MI", "Umum S.Pd/M.Pd", "Per tim @peserta", "Per @tim", "Per @orang @anak"])(
-    "holds no contact: %s",
-    (name) => {
-      expect(holdsLinkOrPhoneNumberInPriceName(name)).toBe(false);
-    },
-  );
-
-  it.each(["bit.ly/lomba", "forms.gle/abc123", "@peserta_lomba", "0812 3456 7890"])(
-    "holds a contact: %s",
-    (name) => {
-      expect(holdsLinkOrPhoneNumberInPriceName(name)).toBe(true);
-    },
-  );
-});
-
 describe("an amount or a time behind a plus", () => {
   it.each([
     "Hadiah +100 000 000 rupiah",
@@ -296,7 +279,13 @@ describe("an amount or a time behind a plus", () => {
     expect(withoutLinksAndPhoneNumbers(text)).toBe(text);
   });
 
-  it.each(["+65 8123 4567", "+60 12-345 6789"])("stays a phone number: %s", (text) => {
+  it.each([
+    "+65 8123 4567",
+    "+60 12-345 6789",
+    "Juara 1 Rp 5 juta +65 8123 4567",
+    "Info +6581234567 Rp 50.000",
+    "WA +65 8123 4567 - 5000000",
+  ])("stays a phone number: %s", (text) => {
     expect(holdsLinkOrPhoneNumber(text)).toBe(true);
     expect(holdsLinkOrPhoneNumber(withoutLinksAndPhoneNumbers(text))).toBe(false);
   });
@@ -322,6 +311,27 @@ describe("a variation selector and a tag character", () => {
     expect(holdsLinkOrPhoneNumber(text)).toBe(true);
     expect(holdsLinkOrPhoneNumberInPlace(text)).toBe(true);
     expect(withoutUnseenNameCharacters(text)).toBe("081234567890");
+  });
+
+  it.each(["\u{E0100}", "\u17B4", "\u{1D173}", "\u{E0001}", "\uFFF9"])(
+    "does not hide a number it splits, also outside the older lists: %j",
+    (unseen) => {
+      const text = ["0812", "34567890"].join(unseen);
+
+      expect(holdsLinkOrPhoneNumber(text)).toBe(true);
+      expect(holdsLinkOrPhoneNumberInPlace(text)).toBe(true);
+      expect(withoutUnseenNameCharacters(text)).toBe("081234567890");
+    },
+  );
+
+  it("leaves a flag and a keycap emoji as before", () => {
+    const flag = "\u{1F1EE}\u{1F1E9}";
+    const keycap = "1\uFE0F\u20E3";
+
+    expect(withoutUnseenNameCharacters(`Lomba ${flag} ${ENGLAND_FLAG}`)).toBe(
+      `Lomba ${flag} ${ENGLAND_FLAG}`,
+    );
+    expect(withoutUnseenNameCharacters(`Juara ${keycap}`)).toBe("Juara 1\u20E3");
   });
 
   it("stays where it belongs to an emoji", () => {

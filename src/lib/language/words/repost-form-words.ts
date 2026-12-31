@@ -72,7 +72,6 @@ type RepostFormWords = {
     captionHint: string;
     postAsLabel: string;
     organizerNeededHelp: string;
-    typedWebsiteClaim: string;
     contactsHint: (limit: number) => string;
     contactLimit: (limit: number) => string;
     contactLabels: ContactRowLabels;
@@ -214,7 +213,6 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       captionHint: "Tempel keterangan dari postingan di sini. Teks ini tidak disimpan di listing.",
       postAsLabel: "Posting sebagai",
       organizerNeededHelp: "Isi nama atau akun penyelenggara sebelum menayangkan.",
-      typedWebsiteClaim: "Pemilik email di alamat ini bisa langsung mengklaim repost ini.",
       contactsHint: (limit) => `Orang yang bisa dihubungi, sebanyak-banyaknya ${limit}.`,
       contactLimit: (limit) => `Paling banyak ${limit} kontak`,
       contactLabels: {
@@ -271,7 +269,7 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
     },
     guidebooks: {
       heading: "Dokumen lomba",
-      hint: "Berlaku untuk seluruh lomba, misalnya buku panduan, poster A3 atau twibbon. Beri nama setiap dokumen jika ada lebih dari satu, misalnya nama cabangnya.",
+      hint: "Berlaku untuk seluruh lomba, misalnya buku panduan, juknis atau twibbon. Beri nama setiap dokumen jika ada lebih dari satu, misalnya nama cabangnya.",
       limit: (limit) => `Paling banyak ${limit} dokumen lomba`,
       nameLabel: "Nama",
       namePlaceholder: "Dokumen lomba",
@@ -367,7 +365,6 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       captionHint: "Paste the caption of the post here. This text is not saved in the listing.",
       postAsLabel: "Post as",
       organizerNeededHelp: "Fill in the organizer name or account before you publish.",
-      typedWebsiteClaim: "Someone with an email at this address can claim this repost at once.",
       contactsHint: (limit) =>
         limit === 1
           ? "One person who can be contacted."
@@ -429,7 +426,7 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
     },
     guidebooks: {
       heading: "Competition documents",
-      hint: "These hold for the whole competition, for example a guidebook, an A3 poster or a twibbon. Name each document when there is more than one, for example after its branch.",
+      hint: "These hold for the whole competition, for example a guidebook, technical guidelines or a twibbon. Name each document when there is more than one, for example after its branch.",
       limit: (limit) => `Up to ${limit} competition documents`,
       nameLabel: "Name",
       namePlaceholder: "Competition document",

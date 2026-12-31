@@ -311,6 +311,7 @@ export const hiddenRepostBody = (
       sourceAccount: texts.sourceAccount,
       contacts: [{ name: texts.contactName, phone: contactPhone, roleLabel: "Ketua" }],
       guidebooks: [{ name: texts.guidebookName, url: texts.guidebookUrl, fileId: null }],
+      stages: [],
       categories: [
         repostCabang("Cabang Rahasia", {
           description: texts.cabangDescription,
@@ -319,8 +320,8 @@ export const hiddenRepostBody = (
           minTeamSize: numbers.minTeamSize,
           maxTeamSize: numbers.maxTeamSize,
           feeWaves: [
-            { amount: numbers.offDayFee, endsOn: yesterdayInWib() },
-            { amount: 75000, endsOn: null },
+            { amount: numbers.offDayFee, endsOn: yesterdayInWib(), name: null },
+            { amount: 75000, endsOn: null, name: null },
           ],
           prizes: [
             { title: "Juara 1", description: formatRupiah(numbers.firstPrize, "IDR") },

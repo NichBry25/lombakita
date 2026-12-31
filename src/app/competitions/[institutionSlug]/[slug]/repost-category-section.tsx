@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { DetailList } from "@/components/ui";
-import { LocalDate } from "@/components/ui/local-date";
+import { LocalDate, WibDate } from "@/components/ui/local-date";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import {
   getCompetitionCancellationReasonLabel,
@@ -42,7 +42,7 @@ export function DateOrNotStated({
   language: AppLanguage;
 }) {
   if (at === null) return <>{wordsIn(COMPETITION_PAGE_WORDS, language).notStated}</>;
-  if (hasTime !== true) return <LocalDate value={at} format="longDate" />;
+  if (hasTime !== true) return <WibDate value={at} format="longDate" />;
   return (
     <span className="detail-date-with-time">
       <LocalDate value={at} format="longDateTime" />

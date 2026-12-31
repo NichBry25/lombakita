@@ -2,6 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/reposts/repost-cabang-corrections");
 
+import { randomUUID } from "node:crypto";
 import { asc, eq } from "drizzle-orm";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import {
@@ -308,8 +309,8 @@ const isReadableCabang = (cabang: Body, position: number): boolean => {
   }
 };
 
-// The database holds no text with a NUL, so no price can hold this name.
-const nameNoPriceHolds = (index: number): string => `\u0000${index}`;
+// Random, so no other price of the list holds it.
+const nameNoPriceHolds = (): string => randomUUID();
 
 // The price whose emptied name makes the list unreadable, or null when the list is unreadable for
 // another reason: naming every emptied price would not make it readable either.
@@ -324,7 +325,7 @@ const findPriceThatNeedsItsName = (
   );
   const readsWhenNaming = (named: readonly number[]): boolean => {
     const filledNames = names.map((name, index) =>
-      named.includes(index) ? nameNoPriceHolds(index) : name,
+      named.includes(index) ? nameNoPriceHolds() : name,
     );
     return isReadableCabang({ ...sent, ...priceListWithNames(current, filledNames) }, position);
   };

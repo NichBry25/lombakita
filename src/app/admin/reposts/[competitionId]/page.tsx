@@ -128,6 +128,7 @@ export default async function EditRepostPage({
           initialValues={toRepostFormValues(detail)}
           initialImages={detail.images}
           apiBasePath={REPOST_API_PATH}
+          finishedContactRemovals={detail.finishedContactRemovals}
           listHref={LIST_HREF}
           editHrefBase={LIST_HREF}
           titleMark={workerMark}
@@ -135,7 +136,6 @@ export default async function EditRepostPage({
           marksOwnCheckFields={
             repost.status === "draft" && repost.repostOrigin === "instagram_worker"
           }
-          isReaderMade={repost.repostOrigin === "instagram_worker"}
         />
       )}
     </main>

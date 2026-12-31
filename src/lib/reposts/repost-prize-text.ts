@@ -15,10 +15,14 @@ const HOST_WITH_A_KNOWN_ENDING = String.raw`(?:[a-z0-9-]+\.)+(?:${LINK_ENDINGS})
 const domainNameSource = (exemption: string): string =>
   String.raw`(?<![a-z0-9.-])${exemption}${HOST_WITH_A_KNOWN_ENDING}(?![a-z0-9])(?:[/?#]${LINK_TAIL}*)?`;
 const DOMAIN_NAME = domainNameSource("");
-// A venue writes "Gd.AI Center" or "Fak.Bio": a short word of an address and one more name.
+// A venue writes "Gd.AI Center": a short word of an address and one more name, with no path or port.
+// It writes "Fak.Bio/UGM" for a faculty and its university, the one such name a path may follow.
 const ADDRESS_WORDS = "fak|gd|lt|jl|kec|kab|kel|ds|no|km|blok";
-const NOT_AN_ADDRESS_WORD_AND_A_NAME = String.raw`(?!(?:${ADDRESS_WORDS})\.(?:${LINK_ENDINGS})(?![a-z0-9]|\.[a-z0-9]))`;
-const PLACE_DOMAIN_NAME = domainNameSource(NOT_AN_ADDRESS_WORD_AND_A_NAME);
+const ADDRESS_WORD_AND_A_NAME = String.raw`(?:${ADDRESS_WORDS})\.(?:${LINK_ENDINGS})(?![a-z0-9]|\.[a-z0-9]|[/?#]${LINK_TAIL}|:\d)`;
+const FACULTY_AND_UNIVERSITY = String.raw`fak\.(?:${LINK_ENDINGS})\/[a-z0-9-]+(?![a-z0-9_/?#-]|\.[a-z0-9])`;
+const PLACE_DOMAIN_NAME = domainNameSource(
+  String.raw`(?!${ADDRESS_WORD_AND_A_NAME}|${FACULTY_AND_UNIVERSITY})`,
+);
 // Any ending of two to four letters counts once a path follows it, but not the .js of a library name.
 const DOTTED_NAME_WITH_PATH = String.raw`(?<![\w.-])(?:[a-z0-9-]+\.)*[a-z0-9-]{2,}\.(?!js\/)[a-z]{2,4}\/(?!\/)(?=\S)${LINK_TAIL}*`;
 // An @ before an amount or before one of these words means "each", as in a number of winners.
@@ -53,19 +57,21 @@ const AREA_CODE_WITHOUT_0 = String.raw`[2-79]\d{1,2}`;
 const BARE_COUNTRY_CODE = String.raw`${NOT_AFTER_A_NUMBER_OR_CURRENCY}62(?= )`;
 const COUNTRY_CODE = String.raw`(?:\(\+?62\)|\+62|${BARE_COUNTRY_CODE})`;
 const INTERNATIONAL_LANDLINE_NUMBER = String.raw`${NOT_AFTER_A_NUMBER}${COUNTRY_CODE}[\s.\/${DASHES}]*(?:\(${AREA_CODE_WITHOUT_0}\)|${AREA_CODE_WITHOUT_0})[\s.\/${DASHES}]*\d{3,4}[\s.\/${DASHES}]*\d{2,4}(?!\d)`;
-// A plus beside money marks an amount, and a plus right behind a time zone marks a time.
+// A plus beside money marks an amount when the digits behind it end in 000, and a plus right behind
+// a time zone marks a time.
 const MONEY_WORDS = "rupiah|juta|ribu|rp|idr|usd";
-const NOT_BEHIND_MONEY = String.raw`(?<!(?:(?<![a-z])(?:${MONEY_WORDS})\.?(?: ?:)?|\$)\s?)`;
+const ROUND_AMOUNT = String.raw`\d+(?:\s\d{3})*(?<=000)(?!\d)`;
+const NOT_A_ROUND_AMOUNT_BEHIND_MONEY = String.raw`(?!(?<=(?:(?<![a-z])(?:${MONEY_WORDS})\.?(?: ?:)?|\$)\s?\+)${ROUND_AMOUNT})`;
 const NOT_RIGHT_BEHIND_A_ZONE = String.raw`(?<!gmt|utc)`;
-const NOT_BEFORE_MONEY = String.raw`(?!\d+(?:\s\d{3})*\s?(?:(?:${MONEY_WORDS})(?![a-z])|\$))`;
+const NOT_A_ROUND_AMOUNT_BEFORE_MONEY = String.raw`(?!${ROUND_AMOUNT}\s?(?:(?:${MONEY_WORDS})(?![a-z])|\$))`;
 // Groups of digits that end in two or more groups of 000.
 const AMOUNT_GROUP_GAP = String.raw`[\s${DASHES}]+`;
 const NOT_GROUPS_OF_AN_AMOUNT = String.raw`(?!\d{1,3}(?:${AMOUNT_GROUP_GAP}\d{3})*?(?:${AMOUNT_GROUP_GAP}000){2}(?!${AMOUNT_GROUP_GAP}\d{3}(?!\d)))`;
-// No run of digits in the number ends in 000000.
-const NO_RUN_OF_AN_AMOUNT = String.raw`(?!(?:\d+[\s()${DASHES}]+){0,14}?\d*000000(?!\d))`;
+// A digit that does not begin a run ending in 000000.
+const PHONE_DIGIT = String.raw`(?!\d*000000(?!\d))\d`;
 // A plus and a country code other than 62, then 9 to 15 digits in all. No dot joins its groups, so
 // an amount written with dots is never read as one.
-const FOREIGN_NUMBER = String.raw`(?<!\d)${NOT_BEHIND_MONEY}${NOT_RIGHT_BEHIND_A_ZONE}\+(?!62)${NOT_BEFORE_MONEY}${NOT_GROUPS_OF_AN_AMOUNT}${NO_RUN_OF_AN_AMOUNT}(?:\d[\s()${DASHES}]*){8,14}\d(?!\d)`;
+const FOREIGN_NUMBER = String.raw`(?<!\d)${NOT_RIGHT_BEHIND_A_ZONE}\+(?!62)${NOT_A_ROUND_AMOUNT_BEHIND_MONEY}${NOT_A_ROUND_AMOUNT_BEFORE_MONEY}${NOT_GROUPS_OF_AN_AMOUNT}(?:${PHONE_DIGIT}[\s()${DASHES}]*){8,14}${PHONE_DIGIT}(?!\d)`;
 
 const contactSourceOf = (domainName: string, dottedNamePatterns: readonly string[]): string =>
   [
@@ -99,13 +105,17 @@ const CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "i");
 const EVERY_CONTACT_PATTERN = new RegExp(CONTACT_SOURCE, "gi");
 // A venue writes "Gd.FT/UGM" for a building and a faculty, so a dot with a slash is no address there.
 const PLACE_CONTACT_PATTERN = new RegExp(contactSourceOf(PLACE_DOMAIN_NAME, []), "i");
-// A price name writes "Kat.SD/MI" for a category, so the same holds there.
-const PRICE_NAME_CONTACT_PATTERN = new RegExp(contactSourceOf(DOMAIN_NAME, []), "i");
-const EVERY_HOST_BEFORE_A_PATH_PATTERN = /(?<![\w.-])((?:[a-z0-9-]+\.)+[a-z0-9-]+)\/(?!\/)(?=\S)/gi;
+// A host ends at a slash, a question mark, a hash or a port. An underscore before it does not hide it.
+const EVERY_HOST_BEFORE_A_PATH_PATTERN =
+  /(?<![a-z0-9.-])((?:[a-z0-9-]+\.)+[a-z0-9-]+)(?::\d+|\/(?!\/)(?=\S)|[?#](?=\S))/gi;
+/** The body of a character class of what nobody sees, the blank of Braille included. */
+export const UNSEEN_CHARACTER_CLASS = String.raw`\p{Default_Ignorable_Code_Point}\u2800`;
 // Characters nobody sees, which would otherwise split a number or a link apart or stand as a name.
 // U+200D, U+FE0F and U+E0020 to U+E007F are judged apart, because emoji are made with them.
-const UNSEEN_NAME_PATTERN =
-  /[\u00AD\u034F\u061C\u115F\u1160\u180B-\u180E\u200B\u200C\u200E\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\u2800\u3164\uFE00-\uFE0E\uFEFF\uFFA0]/g;
+const UNSEEN_NAME_PATTERN = new RegExp(
+  String.raw`(?![\u200D\uFE0F\u{E0020}-\u{E007F}])[${UNSEEN_CHARACTER_CLASS}\uFFF9-\uFFFB]`,
+  "gu",
+);
 const SELECTOR_OUTSIDE_EMOJI_PATTERN = /(?<![\p{Extended_Pictographic}\p{Emoji_Modifier}])\uFE0F/gu;
 // The first group is the emoji a flag is written behind.
 const TAG_RUN_PATTERN = /(\p{Extended_Pictographic}\uFE0F?)?[\u{E0020}-\u{E007F}]+/gu;
@@ -142,11 +152,7 @@ export const holdsLinkOrPhoneNumber = (text: string): boolean =>
 export const holdsLinkOrPhoneNumberInPlace = (place: string): boolean =>
   PLACE_CONTACT_PATTERN.test(judgedFormOf(visibleTextOf(place)));
 
-/** The same judgement for a price name, where a dotted name with a path passes. */
-export const holdsLinkOrPhoneNumberInPriceName = (name: string): boolean =>
-  PRICE_NAME_CONTACT_PATTERN.test(judgedFormOf(visibleTextOf(name)));
-
-/** The dotted names that a path follows, each as it would be read as a host. */
+/** The dotted names that a path, a query, a fragment or a port follows, each read as a host. */
 export const hostsBeforeAPathIn = (text: string): string[] => {
   const matches = judgedFormOf(visibleTextOf(text)).matchAll(EVERY_HOST_BEFORE_A_PATH_PATTERN);
   return Array.from(matches, (match) => match[1]!);

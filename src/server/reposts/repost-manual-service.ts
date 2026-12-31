@@ -63,7 +63,6 @@ import { hasOpenWholeListingRequest } from "@/server/reposts/repost-takedown-kin
 import {
   changedLombaFields,
   createDraftWithFreeSlug,
-  fieldsListedForNewRepost,
   findFreeDraftAddressIn,
   isSlugCollision,
   loadRepostContacts,
@@ -209,7 +208,7 @@ export const createManualRepostDraft = async (
         await writeManualAuditRow(
           { tx, poster, repost: saved },
           MANUAL_REPOST_AUDIT_ACTIONS.created,
-          { fields: fieldsListedForNewRepost(savedInput, saved) },
+          { fields: Object.keys(savedInput) },
         );
         return saved;
       }),
@@ -363,6 +362,9 @@ const movesEventDatesToStage = (
   return everyStoredCabangHoldsIt && sendsDatesEmpty;
 };
 
+const stageTitlesOf = (stages: RepostStageInput[]): string[] => stages.map(({ title }) => title);
+
+// The titles of the stages alone, in their order, so a date may still be moved.
 const areStagesChangedBySave = async (
   tx: TransactionClient,
   repost: RepostRow,
@@ -372,7 +374,7 @@ const areStagesChangedBySave = async (
   if (input.stages === undefined) return false;
   const stored = await loadRepostStages(tx, repost.id);
   if (movesEventDatesToStage(stored, input.stages, cabang)) return false;
-  return !sameJson(stored, input.stages);
+  return !sameJson(stageTitlesOf(stored), stageTitlesOf(input.stages));
 };
 
 // The fields of a save that differ from what is stored among those staff alone may change once they
