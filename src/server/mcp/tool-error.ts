@@ -4,6 +4,7 @@ assertServerOnly("server/mcp/tool-error");
 
 import type { z } from "zod";
 import { absoluteSiteUrl } from "@/config/site-url";
+import type { ListingText } from "@/server/mcp/competition-answers";
 
 export type ToolErrorCode =
   | "rate_limited"
@@ -15,6 +16,15 @@ export type ToolErrorCode =
   | "cabang_required"
   | "host_holds_entry"
   | "institution_suspended"
+  | "institution_required"
+  | "organizer_step_missing"
+  | "not_a_draft"
+  | "competition_frozen"
+  | "staff_check_pending"
+  | "changed_since_read"
+  | "value_refused"
+  | "draft_limit_reached"
+  | "connection_ended"
   | "temporarily_unavailable";
 
 export type ToolError = {
@@ -22,6 +32,10 @@ export type ToolError = {
   message: string;
   retryable: boolean;
   nextStep: string;
+  // Names of input fields, never their values.
+  fields?: string[];
+  reason?: string;
+  institutions?: { slug: string; name: ListingText }[];
 };
 
 export const rateLimitedError = (retryAfterSeconds: number): ToolError => ({
@@ -129,6 +143,118 @@ export const institutionSuspendedError = (participantsPageUrl: string): ToolErro
   nextStep:
     "Claude cannot read its participants while it is suspended. " +
     `The page the person can open is ${participantsPageUrl}.`,
+});
+
+export const institutionRequiredError = (
+  institutions: readonly { slug: string; displayName: string }[],
+): ToolError => ({
+  code: "institution_required",
+  message: "The institution for this draft is not clear.",
+  retryable: false,
+  nextStep: "Send institutionSlug as the slug of one entry of institutions.",
+  institutions: institutions.map(({ slug, displayName }) => ({
+    slug,
+    name: { listingText: displayName },
+  })),
+});
+
+export const organizerStepMissingError = (): ToolError => ({
+  code: "organizer_step_missing",
+  message: "This account cannot make competitions yet.",
+  retryable: false,
+  nextStep:
+    "The person completes the organizer step at " +
+    `${absoluteSiteUrl("/auth/verify-role?as=recruiter")}.`,
+});
+
+/** For a tool that makes or changes a draft of a suspended institution. */
+export const institutionSuspendedForDraftError = (): ToolError => ({
+  code: "institution_suspended",
+  message: "Lombakita has suspended this institution.",
+  retryable: false,
+  nextStep:
+    "Its drafts cannot be made or changed while it is suspended. " +
+    `The organizer pages are at ${absoluteSiteUrl("/recruiter-dashboard")}.`,
+});
+
+export const draftLimitError = (): ToolError => ({
+  code: "draft_limit_reached",
+  message:
+    "Connected apps have asked for 50 drafts for this account in the last 24 hours, which is " +
+    "the limit.",
+  retryable: false,
+  nextStep:
+    "The person can make more drafts on the site at " +
+    `${absoluteSiteUrl("/recruiter-dashboard")}.`,
+});
+
+export const notADraftError = (editPageUrl: string): ToolError => ({
+  code: "not_a_draft",
+  message: "This competition is not a draft, so this tool cannot change it.",
+  retryable: false,
+  nextStep: `The person can change it at ${editPageUrl}.`,
+});
+
+export const competitionFrozenError = (managePageUrl: string): ToolError => ({
+  code: "competition_frozen",
+  message: "Lombakita staff have frozen this competition, so it cannot be changed.",
+  retryable: false,
+  nextStep: `The page the person can open is ${managePageUrl}.`,
+});
+
+export const staffCheckPendingError = (managePageUrl: string): ToolError => ({
+  code: "staff_check_pending",
+  message: "Lombakita staff are checking this draft, so it cannot be changed now.",
+  retryable: false,
+  nextStep:
+    `The person can withdraw the check at ${managePageUrl}. ` +
+    "After that the draft can be changed.",
+});
+
+export const changedSinceReadError = (): ToolError => ({
+  code: "changed_since_read",
+  message: "This part of the draft was changed after it was read.",
+  retryable: false,
+  nextStep: "Call read_my_competition and use the editedAt of its answer.",
+});
+
+const valueRefused = (fields: readonly string[], reason: string, nextStep: string): ToolError => ({
+  code: "value_refused",
+  message: "The draft cannot take these values, so nothing was saved.",
+  retryable: false,
+  nextStep,
+  fields: [...fields],
+  reason,
+});
+
+/** `reason` is the code of the service that refused. Its sentence is not handed on. */
+export const valueRefusedError = (
+  fields: readonly string[],
+  reason: string = "not_valid",
+): ToolError =>
+  valueRefused(
+    fields,
+    reason,
+    "Correct the values named in fields. read_my_competition gives the stored ones.",
+  );
+
+export const waveEndRefusedError = (
+  fields: readonly string[],
+  reason: "wave_end_not_before_close" | "wave_end_after_close",
+  pricePageUrl: string,
+): ToolError =>
+  valueRefused(
+    fields,
+    reason,
+    "A price of this cabang ends on or after the new close date. " +
+      `The person changes the price at ${pricePageUrl}.`,
+  );
+
+export const connectionEndedError = (): ToolError => ({
+  code: "connection_ended",
+  message: "This connection to Lombakita has ended, so nothing was saved.",
+  retryable: false,
+  nextStep: "The person can connect Lombakita again in Claude.",
 });
 
 export const temporarilyUnavailableError = (): ToolError => ({

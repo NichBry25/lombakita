@@ -2272,7 +2272,7 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:public-competition-read: · rl:registration: · rl:team-invitation: · " +
       "rl:institution-invitation: · rl:captain-offer: · rl:mcp-claude: · " +
       "rl:mcp-claude-half: · rl:mcp-answer-copy: · rl:connected-app-grant: · " +
-      "rl:connected-app-consent: · rl:connected-app-person: · " +
+      "rl:connected-app-consent: · rl:connected-app-person: · rl:connected-app-write: · " +
       "rl:connected-app-contacts: · rl:account-language:",
     scope: "user",
     reached: false,
@@ -2285,7 +2285,8 @@ export const EXTERNAL_STORES: readonly ExternalStore[] = Object.freeze([
       "rl:repost-reading-day:, rl:registration:, rl:team-invitation:, " +
       "rl:institution-invitation:, rl:captain-offer:, rl:connected-app-consent:, " +
       "rl:account-language:, " +
-      "rl:connected-app-person:, rl:connected-app-contacts:), or by a code's row id " +
+      "rl:connected-app-person:, rl:connected-app-write:, rl:connected-app-contacts:), " +
+      "or by a code's row id " +
       "(rl:register-code:), or by the row id of a connection to an outside app " +
       "(rl:connected-app-grant:), or " +
       "by competition id and IP (rl:repost-takedown-competition:), or by an email domain " +

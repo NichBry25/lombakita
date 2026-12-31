@@ -94,6 +94,12 @@ vi.mock("next-auth", () => ({
         },
 }));
 
+// The access check runs as it is, and a test may save the competition just before one of its calls.
+vi.mock("@/server/competitions/competition-access", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/competitions/competition-access")>();
+  return { ...actual, assertCompetitionAccess: vi.fn(actual.assertCompetitionAccess) };
+});
+
 // The readiness read runs as it is, and a test may change the competition just before it.
 vi.mock("@/server/competitions/competition-publish-readiness", async (importOriginal) => {
   const actual =
@@ -106,13 +112,17 @@ vi.mock("@/server/competitions/competition-publish-readiness", async (importOrig
   };
 });
 
+import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitionId]/categories/route";
+import { PATCH as patchCompetitionRoute } from "@/app/api/v1/competitions/[competitionId]/route";
 import { POST as allowPOST } from "@/app/api/v1/me/connected-apps/route";
 import { DELETE as disconnectDELETE } from "@/app/api/v1/me/connected-apps/[appKey]/route";
 import { POST as mcpPOST } from "@/app/mcp/route";
 import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
+import { assertCompetitionAccess } from "@/server/competitions/competition-access";
 import { resolveCompetitionPublishReadinessWithFailures } from "@/server/competitions/competition-publish-readiness";
+import { createCompetitionDraft } from "@/server/competitions/competition-service";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { listMyCompetitionsTool } from "@/server/mcp/list-my-competitions-tool";
 import { PUBLISH_NOTES } from "@/server/mcp/my-competition-answer";
@@ -124,6 +134,8 @@ import {
   closeFixtureDatabase,
   competitionRowOf,
   createHostedDraft,
+  jsonRequest,
+  paramsOf,
   freshLetters,
   hostedCabang,
   inRollback,
@@ -343,6 +355,57 @@ const seedUntrustedHost = async (tx: Database, part: string): Promise<Host> => {
 };
 
 const describeDb = describe.skipIf(skipWithoutDatabase);
+
+const storedEditTimes = async (tx: Database, competitionId: string) => {
+  const edits = await tx
+    .select({
+      part: schema.competitionPartEdits.part,
+      editedAt: schema.competitionPartEdits.editedAt,
+    })
+    .from(schema.competitionPartEdits)
+    .where(eq(schema.competitionPartEdits.competitionId, competitionId));
+  const timeOf = (part: string) =>
+    edits.find((edit) => edit.part === part)?.editedAt.toISOString() ?? null;
+  return { mainFields: timeOf("main_fields"), cabang: timeOf("cabang") };
+};
+
+// The saves of the site's own pages, by the owner.
+const savingThroughSite = async (ownerId: string, save: () => Promise<Response>) => {
+  actAs(ownerId, "recruiter");
+  const saved = await save();
+  expect(saved.status).toBe(200);
+  routeState.actorUserId = null;
+};
+
+const saveTitle = (ownerId: string, competitionId: string, title: string) =>
+  savingThroughSite(ownerId, () =>
+    patchCompetitionRoute(jsonRequest("PATCH", { title }), paramsOf(competitionId)),
+  );
+
+const saveCabang = (ownerId: string, competitionId: string) =>
+  savingThroughSite(ownerId, () =>
+    putCategoriesRoute(
+      jsonRequest("PUT", { categories: [hostedCabang("Esai")] }),
+      paramsOf(competitionId),
+    ),
+  );
+
+// A draft that no page has saved since it was made.
+const hostWithUnsavedDraft = async (tx: Database) => {
+  const host = await seedHost(tx);
+  const draft = await createCompetitionDraft(
+    host.ownerId,
+    {
+      institutionSlug: host.institutionSlug,
+      title: "Lomba Belum Disimpan",
+      description: "Deskripsi lomba untuk pengujian.",
+      slug: null,
+      topics: ["essay"],
+    },
+    tx,
+  );
+  return { host, competitionId: draft.id };
+};
 
 describeDb("the list of the competitions a person manages", () => {
   it("lists those of every institution the person runs, newest first, with its page address", async () => {
@@ -582,6 +645,7 @@ describeDb("the read of one competition a person manages", () => {
         eventStartAt: row.eventStartAt!.toISOString(),
         eventEndAt: row.eventEndAt!.toISOString(),
         resultAnnouncementAt: row.resultAnnouncementAt!.toISOString(),
+        editedAt: await storedEditTimes(tx, competitionId),
       });
       expect(cabang[0]).toEqual({
         cabangId: first!.id,
@@ -615,6 +679,55 @@ describeDb("the read of one competition a person manages", () => {
         { cabangId: first!.id, url: `${participants}${first!.id}` },
         { cabangId: second!.id, url: `${participants}${second!.id}` },
       ]);
+    });
+  });
+
+  it("holds null for a part of a draft never saved, and the stored time after a save", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId } = await hostWithUnsavedDraft(tx);
+      const person = await connect(host.ownerId);
+
+      const unsaved = await readOf(person, competitionId);
+      await saveTitle(host.ownerId, competitionId, "Lomba Disimpan");
+      const afterFields = await readOf(person, competitionId);
+      const fieldsTimes = await storedEditTimes(tx, competitionId);
+      await saveCabang(host.ownerId, competitionId);
+      const afterCabang = await readOf(person, competitionId);
+
+      expect(unsaved.structuredContent.editedAt).toEqual({ mainFields: null, cabang: null });
+      expect(fieldsTimes.mainFields).not.toBeNull();
+      expect(afterFields.structuredContent.editedAt).toEqual({
+        mainFields: fieldsTimes.mainFields,
+        cabang: null,
+      });
+      const bothTimes = await storedEditTimes(tx, competitionId);
+      expect(bothTimes.cabang).not.toBeNull();
+      expect(afterCabang.structuredContent.editedAt).toEqual(bothTimes);
+    });
+  });
+
+  it("reads the times before the content", async () => {
+    await inRollback(async (tx) => {
+      const { host, competitionId } = await hostWithUnsavedDraft(tx);
+      await saveTitle(host.ownerId, competitionId, "Judul Lama");
+      const oldTimes = await storedEditTimes(tx, competitionId);
+      const person = await connect(host.ownerId);
+      const { assertCompetitionAccess: asItIs } = await vi.importActual<
+        typeof import("@/server/competitions/competition-access")
+      >("@/server/competitions/competition-access");
+      vi.mocked(assertCompetitionAccess)
+        .mockImplementationOnce(asItIs)
+        .mockImplementationOnce(async (...args) => {
+          await saveTitle(host.ownerId, competitionId, "Judul Baru");
+          return asItIs(...args);
+        });
+
+      const answer = await readOf(person, competitionId);
+
+      expect(answer.isError, answer.content[0].text).toBe(false);
+      expect(answer.structuredContent.title).toEqual({ listingText: "Judul Baru" });
+      expect(answer.structuredContent.editedAt).toEqual(oldTimes);
+      expect((await storedEditTimes(tx, competitionId)).mainFields).not.toBe(oldTimes.mainFields);
     });
   });
 

@@ -337,6 +337,13 @@ export const CONNECTED_APP_PERSON_LIMIT = {
   keyPrefix: "rl:connected-app-person:",
 } as const;
 
+/** Calls of tools that write for a person, keyed by the user id of that person. FAIL OPEN. */
+export const CONNECTED_APP_WRITE_LIMIT = {
+  limit: 20,
+  windowSeconds: 60,
+  keyPrefix: "rl:connected-app-write:",
+} as const;
+
 /**
  * Contact lists of reposts that Claude gives one account, keyed by the user id. FAIL CLOSED: a
  * person still sees the contacts on the page, and the limit of calls a minute opens when Redis is

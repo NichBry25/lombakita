@@ -296,6 +296,11 @@ export function PrivacyInEnglish() {
             </li>
           </ul>
           <p>
+            If you give permission for it, Claude can also create and change competition drafts in
+            the institutions you manage. Claude cannot publish a competition. What Claude writes is
+            stored in that draft.
+          </p>
+          <p>
             In a team registration, the name of the member who sent the proof of transfer is shown
             to the other team members and to the organizer. Every team member can view, replace and
             delete the files of the team&apos;s documents. The name of the member who uploaded a

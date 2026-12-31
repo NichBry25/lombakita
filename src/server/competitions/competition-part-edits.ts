@@ -23,7 +23,7 @@ import {
 } from "@/server/host-trust/host-check-drafts";
 
 const CHANGED_BY_OTHER_MESSAGE =
-  "Bagian ini diubah orang lain setelah Anda membuka halaman ini. Isian Anda belum disimpan.";
+  "Bagian ini berubah setelah Anda membuka halaman ini. Isian Anda belum disimpan.";
 
 const CHANGED_SINCE_SEEN_MESSAGE =
   "Isi lomba berubah setelah Anda membuka halaman ini. Lomba masih berupa draf.";
@@ -54,6 +54,13 @@ export const readSeenLastEditedAt = (body: unknown): string | null | undefined =
   return typeof body.seenLastEditedAt === "string" ? body.seenLastEditedAt : null;
 };
 
+const partEditOf = (key: CompetitionPartKey) =>
+  and(
+    eq(competitionPartEdits.competitionId, key.competitionId),
+    eq(competitionPartEdits.part, key.part),
+    eq(competitionPartEdits.scopeId, key.scopeId),
+  );
+
 const readPartEdit = async (db: Database, key: CompetitionPartKey) => {
   const [edit] = await db
     .select({
@@ -61,13 +68,7 @@ const readPartEdit = async (db: Database, key: CompetitionPartKey) => {
       editedAt: competitionPartEdits.editedAt,
     })
     .from(competitionPartEdits)
-    .where(
-      and(
-        eq(competitionPartEdits.competitionId, key.competitionId),
-        eq(competitionPartEdits.part, key.part),
-        eq(competitionPartEdits.scopeId, key.scopeId),
-      ),
-    );
+    .where(partEditOf(key));
   return edit ?? null;
 };
 
@@ -149,8 +150,16 @@ const readEditorName = async (
 };
 
 /**
- * Refuses a save over an edit of another account that the caller has not seen. It takes no lock, so
- * only saveUnlessColleagueChangedPart makes the answer hold until the write.
+ * Leaves the part's last edit without an editor and keeps its time, so that a save of any account is
+ * asked about it. For a write that the person's own open page has not seen.
+ */
+export const clearEditorOfPart = async (tx: Database, key: CompetitionPartKey): Promise<void> => {
+  await tx.update(competitionPartEdits).set({ editorUserId: null }).where(partEditOf(key));
+};
+
+/**
+ * Refuses a save over an edit that the caller has not seen, unless its own account made it. It takes
+ * no lock, so only saveUnlessColleagueChangedPart makes the answer hold until the write.
  *
  * Throws CompetitionError 409 competition_changed_by_other.
  */

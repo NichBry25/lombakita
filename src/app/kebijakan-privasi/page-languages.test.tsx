@@ -119,7 +119,7 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.16</span>");
+    expect(english).toContain("<span>Version 2.17</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
     expect(english).toContain("<span>Updated 31 December 2026</span>");
   });
@@ -139,6 +139,14 @@ describe("the privacy policy in English", () => {
         "sign in or when you first open an English page. If you choose a language while you " +
         "are signed in, your browser also keeps that choice together with your account " +
         "identifier until the choice is saved on the account or you sign out.</p>",
+    );
+  });
+
+  it("says after the recipients what a connected app may write", () => {
+    expect(english).toContain(
+      "</ul><p>If you give permission for it, Claude can also create and change competition " +
+        "drafts in the institutions you manage. Claude cannot publish a competition. What " +
+        "Claude writes is stored in that draft.</p>",
     );
   });
 

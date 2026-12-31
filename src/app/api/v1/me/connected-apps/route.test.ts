@@ -292,6 +292,35 @@ describe("the ticked permissions", () => {
     expect(managesAnInstitution).toHaveBeenCalledWith("user-1");
   });
 
+  const ALL_THREE = ["repost_details", "competitions_view", "competitions_draft"];
+  const asksAllThree = queryOf({ scope: ALL_THREE.join(" ") });
+
+  it("gives no draft permission sent without the view permission", async () => {
+    managesAnInstitution.mockResolvedValue(true);
+
+    await press({ body: bodyOf(asksAllThree, ["repost_details", "competitions_draft"]) });
+
+    expect(grantedScopes()).toEqual(["repost_details"]);
+  });
+
+  it("refuses the draft permission sent alone and writes nothing", async () => {
+    managesAnInstitution.mockResolvedValue(true);
+
+    const response = await press({ body: bodyOf(asksAllThree, ["competitions_draft"]) });
+
+    expect(response.status).toBe(400);
+    expect(await errorCodeOf(response)).toBe("invalid_request");
+    expect(allowConnectedApp).not.toHaveBeenCalled();
+  });
+
+  it("leaves out a permission that was shown and not ticked", async () => {
+    managesAnInstitution.mockResolvedValue(true);
+
+    await press({ body: bodyOf(asksAllThree, ["repost_details", "competitions_view"]) });
+
+    expect(grantedScopes()).toEqual(["repost_details", "competitions_view"]);
+  });
+
   it("gives no permission that was not asked", async () => {
     managesAnInstitution.mockResolvedValue(true);
     const query = queryOf({ scope: "repost_details" });

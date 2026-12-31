@@ -8,7 +8,7 @@ const {
   requireAuthenticatedSession,
   createCompetitionDraft,
   listPublicCompetitions,
-  assertRecruiterTier,
+  assertMayCreateCompetitions,
   RecruiterTierError,
 } = vi.hoisted(() => {
   class RecruiterTierError extends Error {
@@ -25,7 +25,7 @@ const {
     requireAuthenticatedSession: vi.fn(),
     createCompetitionDraft: vi.fn(),
     listPublicCompetitions: vi.fn(),
-    assertRecruiterTier: vi.fn(),
+    assertMayCreateCompetitions: vi.fn(),
     RecruiterTierError,
   };
 });
@@ -34,13 +34,12 @@ vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
 vi.mock("@/server/competitions/competition-service", () => ({ createCompetitionDraft }));
 vi.mock("@/server/competitions/competition-public-service", () => ({ listPublicCompetitions }));
 vi.mock("@/server/auth/recruiter-tier", () => ({
-  assertRecruiterTier,
-  OPPORTUNITY_CREATION_MIN_TIER: "minimal",
+  assertMayCreateCompetitions,
   RecruiterTierError,
 }));
 
 beforeEach(() => {
-  assertRecruiterTier.mockResolvedValue(undefined);
+  assertMayCreateCompetitions.mockResolvedValue(undefined);
 });
 
 import { GET, POST } from "@/app/api/v1/competitions/route";
@@ -198,7 +197,7 @@ describe("POST /api/v1/competitions", () => {
 
   it("returns 403 when recruiter tier is unverified (Step 4.0c gate)", async () => {
     requireAuthenticatedSession.mockResolvedValue(adminSession);
-    assertRecruiterTier.mockRejectedValue(
+    assertMayCreateCompetitions.mockRejectedValue(
       new RecruiterTierError(
         "recruiter_role_not_verified",
         403,
@@ -215,7 +214,7 @@ describe("POST /api/v1/competitions", () => {
 
   it("returns 403 when recruiter tier is below threshold", async () => {
     requireAuthenticatedSession.mockResolvedValue(adminSession);
-    assertRecruiterTier.mockRejectedValue(
+    assertMayCreateCompetitions.mockRejectedValue(
       new RecruiterTierError(
         "recruiter_tier_insufficient",
         403,
@@ -231,7 +230,7 @@ describe("POST /api/v1/competitions", () => {
     expect(createCompetitionDraft).not.toHaveBeenCalled();
   });
 
-  it("calls assertRecruiterTier with OPPORTUNITY_CREATION_MIN_TIER (minimal)", async () => {
+  it("asks whether the account may create competitions", async () => {
     requireAuthenticatedSession.mockResolvedValue(adminSession);
     createCompetitionDraft.mockResolvedValue({
       id: "comp_1",
@@ -241,7 +240,7 @@ describe("POST /api/v1/competitions", () => {
       status: "draft",
     });
     await POST(makePost({ institutionSlug: "lk", title: "Lomba Coding 2026" }));
-    expect(assertRecruiterTier).toHaveBeenCalledWith(adminSession, "minimal");
+    expect(assertMayCreateCompetitions).toHaveBeenCalledWith(adminSession.user.id);
   });
 });
 

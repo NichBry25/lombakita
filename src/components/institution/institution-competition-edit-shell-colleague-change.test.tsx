@@ -674,7 +674,7 @@ describe("the words of the question", () => {
 
   it.each([
     ["Dewi", "Dewi"],
-    [undefined, "Someone"],
+    [undefined, "Someone or a connected app"],
   ])("asks in English about a change by %s", async (editorName, shownName) => {
     stubServer({ "PUT /eligibility": [refusedFor("eligibility", editorName)] });
     mountAt(2, "en");
@@ -694,14 +694,16 @@ describe("the words of the question", () => {
     }
   });
 
-  it("calls a colleague without a name Seseorang", async () => {
+  it("names nobody for a change without an editor", async () => {
     stubServer({ "PUT /eligibility": [refusedFor("eligibility", undefined)] });
     mountAt(2);
     await type(NOTE, "Catatan saya");
 
     press("Lanjut");
 
-    expect(await question("Seseorang baru saja mengubah bagian ini")).toBeTruthy();
+    expect(
+      await question("Seseorang atau aplikasi terhubung baru saja mengubah bagian ini"),
+    ).toBeTruthy();
   });
 });
 
