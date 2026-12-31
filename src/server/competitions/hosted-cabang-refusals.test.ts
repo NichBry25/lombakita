@@ -1324,31 +1324,18 @@ describe.skipIf(skipWithoutDatabase)("the save of a hosted cabang list", () => {
 
   it("keeps an odd fee period that a published cabang already stores", async () => {
     await inRollback(async (tx) => {
-      const fixture = await seedDraft(tx);
+      const fixture = await seedPublished(tx);
       const { ownerId, competitionId } = fixture;
-      const priced = await save(tx, ownerId, competitionId, {
-        categories: [
-          {
-            ...fixture.biologi,
-            feeState: "stated",
-            feeWaves: [wave(50_000, dateAfter(1)), wave(75_000)],
-          },
-          fixture.fisika,
-        ],
-      });
-      expect(priced.status).toBe(200);
-      const consent = { feeDisclosureAcknowledged: true };
-      await transitionCompetitionStatus(ownerId, competitionId, "published", tx, consent);
+      const categoryId = fixture.biologi.id;
       // Planted directly: no save takes a fee period that ends in the year 0202.
       await tx
-        .update(schema.competitionCategoryFeeWaves)
-        .set({ endsOn: "0202-02-01" })
-        .where(
-          and(
-            eq(schema.competitionCategoryFeeWaves.categoryId, fixture.biologi.id),
-            eq(schema.competitionCategoryFeeWaves.position, 0),
-          ),
-        );
+        .update(schema.competitionCategories)
+        .set({ feeState: "stated" })
+        .where(eq(schema.competitionCategories.id, categoryId));
+      await tx.insert(schema.competitionCategoryFeeWaves).values([
+        { categoryId, position: 0, amount: 50_000, endsOn: "0202-02-01" },
+        { categoryId, position: 1, amount: 75_000, endsOn: null },
+      ]);
       const storedBefore = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
       const [biologi, fisika] = storedBefore.categories;
       const described = { ...biologi!, description: "Deskripsi cabang yang baru." };
