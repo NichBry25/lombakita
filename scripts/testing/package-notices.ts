@@ -9,6 +9,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { KNOWN_PACKAGE_NOTICES } from "./known-package-notices";
 
 export type KnownNotice = {
   readonly advisory: string;
@@ -184,8 +185,7 @@ const readNpmAudit = (extraArguments: readonly string[]): string | undefined => 
 
 const main = (): void => {
   const reports = { live: readNpmAudit(["--omit=dev"]), all: readNpmAudit([]) };
-  const known: readonly KnownNotice[] = [];
-  const { exitCode, lines } = outputOf(judgeReports(reports, known));
+  const { exitCode, lines } = outputOf(judgeReports(reports, KNOWN_PACKAGE_NOTICES));
 
   for (const line of lines) console.log(line);
   process.exitCode = exitCode;
