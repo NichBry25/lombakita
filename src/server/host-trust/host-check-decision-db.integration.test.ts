@@ -1520,6 +1520,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         draft: {
           competitionId: draftA,
           title: FIRST_TITLE,
+          slug: await competitionSlugOf(tx, draftA),
           description: "Deskripsi lomba untuk pengujian.",
           cabang: [
             {
