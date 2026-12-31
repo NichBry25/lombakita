@@ -13,7 +13,7 @@ type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 // wait while it holds no row the other needs. Never FOR UPDATE here: every join holds the
 // participation lock and then waits for the account row.
 export const lockAccountRowsAgainstDeletion = async (
-  tx: TransactionClient,
+  tx: Database | TransactionClient,
   userIds: string[],
 ): Promise<void> => {
   await tx
