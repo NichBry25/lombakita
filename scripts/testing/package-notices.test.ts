@@ -120,6 +120,32 @@ describe("a known entry that no report holds", () => {
   });
 });
 
+describe("the nightly job", () => {
+  const workflow = readFileSync(
+    resolve(process.cwd(), ".github/workflows/nightly-probes.yml"),
+    "utf8",
+  );
+
+  /** The lines of one job: everything under its key that is indented deeper than the key. */
+  const jobLines = (jobKey: string): string[] => {
+    const lines = workflow.split("\n");
+    const start = lines.indexOf(`  ${jobKey}:`);
+    if (start === -1) return [];
+
+    const rest = lines.slice(start + 1);
+    const end = rest.findIndex((line) => /^ {0,2}\S/.test(line));
+    const body = end === -1 ? rest : rest.slice(0, end);
+    return body.map((line) => line.trim());
+  };
+
+  it("holds the job and its command", () => {
+    const job = jobLines("package-notices");
+
+    expect(job).toContain("name: package notices");
+    expect(job).toContain("run: npm run verify:package-notices");
+  });
+});
+
 describe("a report that cannot be read", () => {
   const readable = JSON.stringify({ vulnerabilities: {} });
   const holding = (notice: unknown): string =>

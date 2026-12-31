@@ -289,3 +289,26 @@ jobs:
       - name: "Probe suite: upload-rate-limit"
         if: ${{ !cancelled() && steps.database-ready.outcome == 'success' }}
         run: node scripts/testing/probes/upload-rate-limit.mjs
+
+  # Not on the pull request path: a notice that came out today would stop an unrelated pull request.
+  package-notices:
+    name: package notices
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check for package notices that are not known
+        run: npm run verify:package-notices
