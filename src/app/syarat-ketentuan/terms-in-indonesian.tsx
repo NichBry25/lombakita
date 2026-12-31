@@ -213,9 +213,11 @@ export function TermsInIndonesian() {
             sama, paling lambat sampai acara dimulai. Waktu itu menggantikan batas waktu pembayaran
             sebelumnya. Jika tidak ada bukti baru yang dikirim sampai waktu itu habis, pendaftaran
             dibatalkan secara otomatis. Sejak penolakan kedua, penyelenggara dapat memutuskan bahwa
-            bukti baru tidak dapat dikirim lagi. Setelah itu, hanya tim Lombakita yang dapat memberi
-            Anda kesempatan lagi. Jika tim Lombakita membatalkan bukti transfer Anda, Anda juga
-            mendapat waktu 24 jam itu.
+            bukti baru tidak dapat dikirim lagi. Jika demikian, hanya tim Lombakita yang dapat
+            memberi Anda kesempatan lagi. Hubungi tim Lombakita lewat halaman Kontak sebelum waktu
+            24 jam itu habis dan sebelum acara dimulai. Jika tim Lombakita membatalkan bukti
+            transfer Anda, Anda mendapat waktu 24 jam sejak pembatalan itu untuk mengirim bukti baru
+            dengan biaya yang sama, paling lambat sampai acara dimulai.
           </p>
           <p>
             Setiap pembayaran memiliki batas waktu. Selama bukti transfer Anda sedang ditinjau,
@@ -478,7 +480,9 @@ export function TermsInIndonesian() {
             seperti semula. Jika ada tanggal yang terlewat selama pembekuan, lomba tetap terbit
             tetapi tidak tampil di daftar dan tidak menerima pendaftaran baru sampai penyelenggara
             memperbarui jadwal lalu menekan Tampilkan lagi. Batas waktu pembayaran yang sedang
-            berjalan diperpanjang sebanyak hari pembekuan, paling lambat sampai acara dimulai.
+            berjalan diperpanjang sebanyak hari pembekuan, paling lambat sampai acara dimulai. Jika
+            acara sudah dimulai saat pembekuan dicabut, pendaftaran tanpa pembayaran yang
+            diverifikasi dan tanpa bukti yang menunggu pemeriksaan dibatalkan secara otomatis.
           </p>
           <p>
             Jika penipuan terbukti, staf dapat membatalkan lomba itu, juga jika sudah ada bukti

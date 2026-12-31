@@ -50,7 +50,8 @@ const readCompetitionDeadlineFacts = async (
 // told not to transfer the days the freeze took, at the latest until the event starts. A deadline
 // already passed at the freeze is not moved, and only this one column of a payment of the lifted
 // competition is written. Returns the ids of the payments it wrote, from the rows the update
-// returned.
+// returned. The caller clears the freeze before it calls, because the event start limits nothing
+// while the competition is frozen.
 export const extendRunningManualPaymentDeadlines = async (
   tx: TransactionClient,
   competitionId: string,

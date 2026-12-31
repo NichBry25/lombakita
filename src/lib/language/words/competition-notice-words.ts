@@ -210,7 +210,7 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
           "Penyelenggara akan memperbarui jadwalnya sebelum pendaftaran dibuka kembali.",
         registrationStaysSaved: "Pendaftaran Anda tetap tersimpan.",
         paymentDeadlinePassed:
-          "Batas waktu pembayaran Anda sudah lewat, sehingga pendaftaran Anda akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
+          "Batas waktu pembayaran sudah lewat, sehingga pendaftaran yang pembayarannya belum diverifikasi akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
       },
       paymentDeadline: (deadline) => `Anda bisa melanjutkan pembayaran sampai ${deadline} WIB.`,
       emailOpenCompetitionLine: (address) => `Buka lomba Anda di ${address}.`,
@@ -347,7 +347,7 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
           "The organizer will update the schedule before registration opens again.",
         registrationStaysSaved: "Your registration or team stays saved.",
         paymentDeadlinePassed:
-          "Your payment deadline has passed, so your registration will be canceled automatically. If you already made the transfer, contact the organizer.",
+          "A payment deadline has passed, so the registration whose payment is not verified will be canceled automatically. If you already made the transfer, contact the organizer.",
       },
       paymentDeadline: (deadline) => `You can continue your payment until ${deadline} WIB.`,
       emailOpenCompetitionLine: (address) => `Open your competition at ${address}.`,

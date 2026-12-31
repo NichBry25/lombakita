@@ -766,9 +766,9 @@ const NEXT_STEPS = {
   },
   barred: {
     id: (time: string) =>
-      `Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+      `Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
     en: (time: string) =>
-      `You cannot send a new proof. Contact the organizer or Lombakita staff before ${time} WIB. If this time passes, the registration is canceled automatically.`,
+      `You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page before ${time} WIB. If this time passes, the registration is canceled automatically.`,
   },
 };
 
@@ -979,12 +979,12 @@ describe.skipIf(skipWithoutDatabase)("what a verdict's notice says about the nex
 
   const FROZEN_STEPS = {
     later: {
-      id: "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
-      en: "Lombakita staff are checking this competition, so no new proof can be sent yet. When the check is finished, see the deadline on your registration page.",
+      id: "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Jangan transfer dulu. Biayanya tetap sama. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
+      en: "Lombakita staff are checking this competition, so no new proof can be sent yet. Do not transfer money for now. The fee stays the same. When the check is finished, see the deadline on your registration page.",
     },
     contact: {
-      id: "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita.",
-      en: "You cannot send a new proof. Contact the organizer or Lombakita staff.",
+      id: "Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak.",
+      en: "You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page.",
     },
   };
 
@@ -1031,12 +1031,12 @@ describe.skipIf(skipWithoutDatabase)("what a verdict's notice says about the nex
 
   const PASSED_STEPS = {
     later: {
-      id: "Batas waktu untuk mengirim bukti baru sudah lewat. Jika belum ada bukti baru, pendaftaran dibatalkan secara otomatis.",
-      en: "The time to send a new proof has passed. If no new proof has been sent, the registration is canceled automatically.",
+      id: "Batas waktu untuk mengirim bukti baru sudah lewat. Jika belum ada bukti baru, pendaftaran dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
+      en: "The time to send a new proof has passed. If no new proof has been sent, the registration is canceled automatically. If you already made the transfer, contact the organizer.",
     },
     contact: {
-      id: "Anda tidak dapat mengirim bukti baru. Batas waktunya sudah lewat, sehingga pendaftaran dibatalkan secara otomatis.",
-      en: "You cannot send a new proof. The deadline has passed, so the registration is canceled automatically.",
+      id: "Anda tidak dapat mengirim bukti baru. Batas waktunya sudah lewat, sehingga pendaftaran dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
+      en: "You cannot send a new proof. The deadline has passed, so the registration is canceled automatically. If you already made the transfer, contact the organizer.",
     },
   };
 
@@ -1163,9 +1163,9 @@ const LIFTED_BEFORE_DEADLINE_AT = new Date("2026-09-02T03:00:00.000Z");
 
 const PASSED_AT_LIFT = {
   id: (title: string) =>
-    `"${title}" selesai diperiksa. Batas waktu pembayaran Anda sudah lewat, sehingga pendaftaran Anda akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.`,
+    `"${title}" selesai diperiksa. Batas waktu pembayaran sudah lewat, sehingga pendaftaran yang pembayarannya belum diverifikasi akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.`,
   en: (title: string) =>
-    `The check of "${title}" is finished. Your payment deadline has passed, so your registration will be canceled automatically. If you already made the transfer, contact the organizer.`,
+    `The check of "${title}" is finished. A payment deadline has passed, so the registration whose payment is not verified will be canceled automatically. If you already made the transfer, contact the organizer.`,
 };
 const SAVED_AT_LIFT = {
   id: (title: string) => `"${title}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`,
@@ -1370,9 +1370,9 @@ describe.skipIf(skipWithoutDatabase)("what the notice of a lift says about a dea
   };
   const BARRED_AT_LIFT = {
     id: (title: string, time: string) =>
-      `${SAVED_AT_LIFT.id(title)} Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+      `${SAVED_AT_LIFT.id(title)} Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
     en: (title: string, time: string) =>
-      `${SAVED_AT_LIFT.en(title)} You cannot send a new proof. Contact the organizer or Lombakita staff before ${time} WIB. If this time passes, the registration is canceled automatically.`,
+      `${SAVED_AT_LIFT.en(title)} You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page before ${time} WIB. If this time passes, the registration is canceled automatically.`,
   };
 
   const CLOSED_PROOFS = [

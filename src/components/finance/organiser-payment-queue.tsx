@@ -311,7 +311,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                   <p className="proof-card-note">
                     <Icon name="info" aria-hidden="true" />
                     {priorAttemptsLine}
-                    {firstProofSentAt ? ` ${words.feeFollowsFirstProof}` : null}
+                    {firstProofSentAt ? ` ${words.feeIsPriceAtFirstProof}` : null}
                   </p>
                 ) : null}
                 {reviewable ? (

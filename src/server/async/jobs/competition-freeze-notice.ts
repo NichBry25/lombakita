@@ -349,8 +349,25 @@ const readUnsettledManualPayments = async (
   });
 };
 
+// A voided proof may always be sent again.
+const maySendProofAgain = ({ proofStatus, resubmissionAllowed }: UnsettledManualPayment): boolean =>
+  proofStatus === "voided" || resubmissionAllowed === true;
+
+// The lower the rank, the more the person can still do about the payment.
+const rankByWhatRemains = (payment: UnsettledManualPayment): number => {
+  if (payment.proofStatus === null) return 0;
+  return maySendProofAgain(payment) ? 1 : 2;
+};
+
+const decidesBefore = (payment: UnsettledManualPayment, other: UnsettledManualPayment): boolean => {
+  const millisecondsApart = payment.dueAt.getTime() - other.dueAt.getTime();
+  if (millisecondsApart !== 0) return millisecondsApart < 0;
+  return rankByWhatRemains(payment) < rankByWhatRemains(other);
+};
+
 // Each person's payment with the earliest deadline still ahead of `now`, which the lift has just
-// moved. A payment whose proof waits for a decision names no deadline.
+// moved. Of two with one deadline, the one the person can still act on decides. A payment whose
+// proof waits for a decision names no deadline.
 const findEarliestPaymentAheadByUser = (
   payments: UnsettledManualPayment[],
   now: Date,
@@ -362,7 +379,7 @@ const findEarliestPaymentAheadByUser = (
 
     for (const userId of payment.userIds) {
       const earliest = paymentByUser.get(userId);
-      if (!earliest || payment.dueAt.getTime() < earliest.dueAt.getTime()) {
+      if (!earliest || decidesBefore(payment, earliest)) {
         paymentByUser.set(userId, payment);
       }
     }
@@ -370,18 +387,17 @@ const findEarliestPaymentAheadByUser = (
   return paymentByUser;
 };
 
-// What a person may still do by the deadline of a running payment. A voided proof may always be sent
-// again.
+// What a person may still do by the deadline of a running payment.
 const wordRunningPaymentSentence = (
   payment: UnsettledManualPayment,
   now: Date,
   language: AppLanguage,
 ): string | null => {
-  const { dueAt, proofStatus, resubmissionAllowed } = payment;
+  const { dueAt, proofStatus } = payment;
   if (proofStatus === null) return wordPaymentDeadlineSentence(dueAt, language);
 
   return wordNoticeStepAfterClosedProof({
-    mayResubmit: proofStatus === "voided" || resubmissionAllowed === true,
+    mayResubmit: maySendProofAgain(payment),
     deadline: dueAt.toISOString(),
     competitionFrozen: false,
     now,

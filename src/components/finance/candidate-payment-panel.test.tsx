@@ -2,12 +2,12 @@
 //
 // THE DEADLINE IS NAMED IN EVERY STATE THAT IS STILL RUNNING AGAINST ONE.
 //
-// A rejection resumes the clock (only `pending_review` suspends it) so both rejection branches
-// are racing a deadline. The barred branch is the harshest state on the lane: the candidate cannot
-// cancel (a proof exists, so surface 5 withholds it), cannot resubmit (the organiser barred it),
-// and will be cancelled automatically when the clock runs out. That combination only became
-// reachable once the cancel affordance, the deadline surfacing and the verdict path were all in
-// place, so no single surface owned it.
+// A rejection gives the payer 24 hours from the decision, at the latest until the event starts, so
+// both rejection branches are racing a deadline. The barred branch is the harshest state on the
+// lane: the candidate cannot cancel (a proof exists, so surface 5 withholds it), cannot resubmit
+// (the organiser barred it), can only ask Lombakita staff, and will be cancelled automatically when
+// the time runs out. That combination only became reachable once the cancel affordance, the
+// deadline surfacing and the verdict path were all in place, so no single surface owned it.
 //
 // The suspended state is asserted alongside as the counter-case: it must NOT carry deadline
 // urgency, because expiry cannot reach that candidate at all.
@@ -117,8 +117,8 @@ describe("the rejection notice and the clock", () => {
   });
 
   it("tells a BARRED candidate the deadline still runs and what happens when it passes", () => {
-    // The state with no action available. Without this the notice reads "hubungi penyelenggara"
-    // with no urgency attached to the one state that has the most.
+    // The state with no action available on the page. Without the deadline the notice sends the
+    // payer to Lombakita staff with no urgency attached to the one state that has the most.
     renderPanel({ status: "rejected", resubmissionAllowed: false }, false);
 
     expect(screen.getAllByText(DEADLINE_REFERENCE).length).toBeGreaterThan(0);

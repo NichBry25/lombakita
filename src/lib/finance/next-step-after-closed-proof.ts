@@ -31,7 +31,7 @@ export const wordNextStepAfterClosedProof = (
   if (competitionFrozen) {
     return mayResubmit
       ? byNewDeadline.sendNewProofAfterCheck
-      : byNewDeadline.contactOrganizerOrStaffDuringCheck;
+      : byNewDeadline.contactStaffDuringCheck;
   }
   if (hasPassed(deadline, now)) {
     return mayResubmit ? byNewDeadline.newProofTimePassed : byNewDeadline.noNewProofTimePassed;
@@ -40,7 +40,7 @@ export const wordNextStepAfterClosedProof = (
   const deadlineName = nameDeadline(deadline);
   return mayResubmit
     ? byNewDeadline.sendNewProofBefore(deadlineName)
-    : byNewDeadline.contactOrganizerOrStaffBefore(deadlineName);
+    : byNewDeadline.contactStaffBefore(deadlineName);
 };
 
 // A notice has no deadline row or payment instructions beside it, so it names the time with its

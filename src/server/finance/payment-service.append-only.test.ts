@@ -74,10 +74,11 @@ const HARNESS_FILES = [
  *     write cannot change address without something saying so.
  *
  *   src/server/finance/payment-deadline-extension.ts, finance_payments: the lift of a freeze moves
- *     each running manual payment's deadline later by the length of the freeze, which the developer
- *     ruled as an edit of the stored due_at. A rejection or void of a proof sets the one payment's
- *     deadline to 24 hours after the decision, at the latest the event start. It is one file, one
- *     table and one column, and a test below holds its two finance statements exactly.
+ *     each running manual payment's deadline later by the length of the freeze, at the latest to
+ *     the event start, which the developer ruled as an edit of the stored due_at. A rejection or
+ *     void of a proof sets the one payment's deadline to 24 hours after the decision, at the latest
+ *     the event start. It is one file, one table and one column, and a test below holds its two
+ *     finance statements exactly.
  *
  * The attempts table stays OUT of `MUTABLE_FINANCE_TABLES`: it is append-only everywhere in the
  * application, and nothing under `src/` may delete from it.

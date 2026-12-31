@@ -64,28 +64,28 @@ describe("the Indonesian side", () => {
     ],
     [
       "the sentence of no new proof with a named deadline",
-      byNewDeadline.contactOrganizerOrStaffBefore("WAKTU"),
-      "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum WAKTU. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+      byNewDeadline.contactStaffBefore("WAKTU"),
+      "Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum WAKTU. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
     ],
     [
       "the sentence of a new proof after a check",
       byNewDeadline.sendNewProofAfterCheck,
-      "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
+      "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Jangan transfer dulu. Biayanya tetap sama. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
     ],
     [
       "the sentence of no new proof during a check",
-      byNewDeadline.contactOrganizerOrStaffDuringCheck,
-      "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita.",
+      byNewDeadline.contactStaffDuringCheck,
+      "Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak.",
     ],
     [
       "the sentence of a passed time for a new proof",
       byNewDeadline.newProofTimePassed,
-      "Batas waktu untuk mengirim bukti baru sudah lewat. Jika belum ada bukti baru, pendaftaran dibatalkan secara otomatis.",
+      "Batas waktu untuk mengirim bukti baru sudah lewat. Jika belum ada bukti baru, pendaftaran dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
     ],
     [
       "the sentence of a passed time without a new proof",
       byNewDeadline.noNewProofTimePassed,
-      "Anda tidak dapat mengirim bukti baru. Batas waktunya sudah lewat, sehingga pendaftaran dibatalkan secara otomatis.",
+      "Anda tidak dapat mengirim bukti baru. Batas waktunya sudah lewat, sehingga pendaftaran dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
     ],
     [
       "the opening of a void",

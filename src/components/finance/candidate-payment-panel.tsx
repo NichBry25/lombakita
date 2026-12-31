@@ -26,6 +26,7 @@ import {
   type CandidatePaymentWords,
 } from "@/lib/language/words/candidate-payment-words";
 import { COMPETITION_REFUSAL_WORDS } from "@/lib/language/words/competition-refusal-words";
+import { PAYMENT_NOTICE_WORDS } from "@/lib/language/words/payment-notice-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
 import { sessionFetch } from "@/lib/session/session-fetch";
@@ -751,6 +752,7 @@ function PaymentStateNotice({ payment }: { payment: CandidatePaymentPanelProps["
 
 function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps["payment"] }) {
   const words = useWords(CANDIDATE_PAYMENT_WORDS);
+  const noticeWords = useWords(PAYMENT_NOTICE_WORDS);
   const language = useLanguage();
 
   // A payer who withdrew never reaches this branch, because the panel shows only the withdrawal
@@ -772,44 +774,50 @@ function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps
     return <Feedback tone="info">{words.proofUnderReview}</Feedback>;
   }
 
-  if (payment.proof.status === "rejected") {
-    // While staff review the competition the panel's frozen sentence replaces the rejection
-    // guidance, which points at a deadline and an upload the panel no longer shows.
-    if (payment.competitionUnderReview) return null;
+  if (payment.proof.status === "verified") return null;
 
-    // BOTH BRANCHES NAME THE DEADLINE, and the barred one needs it more.
-    //
-    // A rejection resumes the clock, because only `pending_review` suspends it. A candidate here is
-    // running out of time in either branch. In the barred branch they also cannot cancel (a proof
-    // exists, so that affordance is withheld) and cannot resubmit, which leaves contacting the
-    // organiser as the only action they have and the deadline as the only thing still moving.
-    // Saying "hubungi penyelenggara" without saying by when is an instruction with no urgency
-    // attached to the one state that has the most.
-    const { resubmissionAllowed, rejectionReason } = payment.proof;
-    const reasonSentence = words.rejectionReason(asSentence(rejectionReason ?? "—"));
-    // A canceled registration has nothing left to send or to meet.
-    const nextStep =
-      payment.registrationStatus === "cancelled"
-        ? null
-        : wordNextStepAfterClosedProof(
-            {
-              mayResubmit: resubmissionAllowed,
-              deadline: payment.dueAt,
-              competitionFrozen: payment.competitionUnderReview,
-              now: new Date(),
-              language,
-            },
-            () => words.deadlineAbove,
-          );
+  // While staff review the competition the panel's frozen sentence replaces the guidance after a
+  // rejection or a void, which points at a deadline and an upload the panel no longer shows.
+  if (payment.competitionUnderReview) return null;
+
+  const registrationCanceled = payment.registrationStatus === "cancelled";
+  const wordNextStep = (mayResubmit: boolean): string | null =>
+    wordNextStepAfterClosedProof(
+      {
+        mayResubmit,
+        deadline: payment.dueAt,
+        competitionFrozen: payment.competitionUnderReview,
+        now: new Date(),
+        language,
+      },
+      () => words.deadlineAbove,
+    );
+
+  // A void is not a ruling on the evidence, so no reason is shown and a new proof is always allowed.
+  if (payment.proof.status === "voided") {
+    if (registrationCanceled) return null;
     return (
-      <Feedback
-        tone={resubmissionAllowed ? "warning" : "error"}
-        lead={resubmissionAllowed ? words.rejected : words.rejectedForGood}
-      >
-        {nextStep ? `${reasonSentence} ${nextStep}` : reasonSentence}
+      <Feedback tone="warning" lead={noticeWords.voided.inboxOpening}>
+        {wordNextStep(true)}
       </Feedback>
     );
   }
 
-  return null;
+  // BOTH BRANCHES OF A REJECTION NAME THE DEADLINE, and the barred one needs it more.
+  //
+  // A rejection gives 24 hours from the decision, at the latest until the event starts. A payer who
+  // may not send again also cannot cancel (a proof exists, so that affordance is withheld), which
+  // leaves asking Lombakita staff as the only action and the deadline as the only thing moving.
+  const { resubmissionAllowed, rejectionReason } = payment.proof;
+  const reasonSentence = words.rejectionReason(asSentence(rejectionReason ?? "—"));
+  // A canceled registration has nothing left to send or to meet.
+  const nextStep = registrationCanceled ? null : wordNextStep(resubmissionAllowed);
+  return (
+    <Feedback
+      tone={resubmissionAllowed ? "warning" : "error"}
+      lead={resubmissionAllowed ? words.rejected : words.rejectedForGood}
+    >
+      {nextStep ? `${reasonSentence} ${nextStep}` : reasonSentence}
+    </Feedback>
+  );
 }

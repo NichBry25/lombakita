@@ -339,13 +339,13 @@ describe("the first proof on a card", () => {
       label: "Bukti pertama",
       sentAtLabel: "Dikirim",
       note: "1 bukti sebelumnya sudah ditinjau untuk pembayaran ini.",
-      fee: "Biaya mengikuti waktu bukti pertama.",
+      fee: "Biayanya adalah harga saat bukti pertama dikirim.",
     },
     en: {
       label: "First proof",
       sentAtLabel: "Sent",
       note: "1 earlier proof has been reviewed for this payment.",
-      fee: "The fee follows the time of the first proof.",
+      fee: "The fee is the price when the first proof was sent.",
     },
   } as const;
 
@@ -375,22 +375,34 @@ describe("the first proof on a card", () => {
       expect(document.body.textContent).not.toContain(words.fee);
     },
   );
+
+  it.each(["id", "en"] as const)(
+    "shows in %s no first proof and no sentence on the fee when its time is the present one",
+    (language) => {
+      const words = FIRST_PROOF_WORDS[language];
+      const present = proof({ priorAttempts: 1 });
+      drawQueue(language, [{ ...present, firstProofSubmittedAt: present.submittedAt }]);
+
+      expect(screen.queryByText(words.label)).toBeNull();
+      expect(textOf(document.querySelector(".proof-card-note"))).toBe(words.note);
+    },
+  );
 });
 
 describe("what the reject pop-up says the payer gets", () => {
   const POPUP_WORDS = {
     id: {
       window:
-        "Peserta mendapat waktu 24 jam untuk mengirim bukti baru dengan biaya yang sama, paling lambat sampai acara dimulai. Jika tidak ada bukti baru sampai saat itu, pendaftaran dibatalkan secara otomatis. Jika acara sudah dimulai, pendaftaran dibatalkan dalam waktu sekitar satu jam. Selama lomba dibekukan, bukti tidak dapat dikirim dan batas waktu tidak berjalan.",
+        "Selama pendaftarannya masih aktif, peserta mendapat waktu 24 jam untuk mengirim bukti baru dengan biaya yang sama, paling lambat sampai acara dimulai. Jika tidak ada bukti baru sampai saat itu, pendaftaran dibatalkan secara otomatis. Jika acara sudah dimulai, pendaftaran dibatalkan dalam waktu sekitar satu jam. Selama lomba dibekukan, bukti tidak dapat dikirim dan batas waktu tidak berjalan.",
       barred:
-        "Peserta tidak dapat mengirim bukti baru. Setelah 24 jam, atau saat acara dimulai jika lebih cepat, pendaftaran dibatalkan secara otomatis. Selama lomba dibekukan, batas waktu tidak berjalan. Hanya tim Lombakita yang dapat memberi kesempatan lagi.",
+        "Peserta tidak dapat mengirim bukti baru. Setelah 24 jam, atau saat acara dimulai jika lebih cepat, pendaftaran dibatalkan secara otomatis. Jika acara sudah dimulai, pendaftaran dibatalkan dalam waktu sekitar satu jam. Sebelum itu, hanya tim Lombakita yang dapat memberi kesempatan lagi. Selama lomba dibekukan, batas waktu tidak berjalan.",
       tick: "Peserta tidak boleh mengirim bukti baru",
     },
     en: {
       window:
-        "The participant has 24 hours to send a new proof at the same fee, and no later than the start of the event. If no new proof is sent by then, the registration is canceled automatically. If the event has already started, the registration is canceled within about an hour. While the competition is frozen, no proof can be sent and the deadline does not run.",
+        "As long as the registration is still active, the participant has 24 hours to send a new proof at the same fee, but never past the start of the event. If no new proof is sent by then, the registration is canceled automatically. If the event has already started, the registration is canceled within about an hour. While the competition is frozen, no proof can be sent and the deadline does not run.",
       barred:
-        "The participant cannot send a new proof. After 24 hours, or at the start of the event if that is sooner, the registration is canceled automatically. While the competition is frozen, the deadline does not run. Only Lombakita staff can give another chance.",
+        "The participant cannot send a new proof. After 24 hours, or at the start of the event if that is sooner, the registration is canceled automatically. If the event has already started, the registration is canceled within about an hour. Before that, only Lombakita staff can give another chance. While the competition is frozen, the deadline does not run.",
       tick: "The participant cannot send a new proof",
     },
   } as const;

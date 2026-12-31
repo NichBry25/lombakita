@@ -7335,8 +7335,9 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
         (call) => call[0] as { outcome: string; attempt: number; rejectionReason: string | null },
       );
 
-      // Two refusals, two announcements, distinguishable by attempt. The second is the one that
-      // matters most: it lands with less of the deadline left than the first.
+      // Two refusals, two announcements, distinguishable by attempt. Each rejection gives the payer
+      // 24 hours from its own decision, at the latest until the event starts, so the second one
+      // names a time of its own.
       expect(outcomes).toHaveLength(2);
       expect(outcomes[0]).toMatchObject({ outcome: "rejected", attempt: 0 });
       expect(outcomes[1]).toMatchObject({

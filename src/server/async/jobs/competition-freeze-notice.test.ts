@@ -216,13 +216,94 @@ describe("processCompetitionFreezeNoticeJob", () => {
 
     const saved = `"${TITLE}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`;
     const running = `${saved} Anda bisa melanjutkan pembayaran sampai ${formatWib(ahead, "longDateTime")} WIB.`;
-    const over = `"${TITLE}" selesai diperiksa. Batas waktu pembayaran Anda sudah lewat, sehingga pendaftaran Anda akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.`;
+    const over = `"${TITLE}" selesai diperiksa. Batas waktu pembayaran sudah lewat, sehingga pendaftaran yang pembayarannya belum diverifikasi akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.`;
     expect(mockWriteNotification.mock.calls.map((call) => call[4])).toEqual([
       running,
       saved,
       saved,
       over,
     ]);
+  });
+
+  const LIFT_NOW = new Date("2027-01-10T03:00:00Z");
+  const EARLIER = new Date("2027-01-11T03:00:00Z");
+  const LATER = new Date("2027-01-12T03:00:00Z");
+
+  const runningPayment = (
+    id: string,
+    dueAt: Date,
+    proofStatus: string | null,
+    resubmissionAllowed: boolean | null,
+  ) => ({
+    id,
+    payerUserId: "u_1",
+    dueAt,
+    anchorTeamId: null,
+    proofStatus,
+    resubmissionAllowed,
+  });
+
+  const noProof = (dueAt: Date) => runningPayment("pay_no_proof", dueAt, null, null);
+  const mayResend = (dueAt: Date) => runningPayment("pay_may_resend", dueAt, "rejected", true);
+  const voidedProof = (dueAt: Date) => runningPayment("pay_voided", dueAt, "voided", false);
+  const barred = (dueAt: Date) => runningPayment("pay_barred", dueAt, "rejected", false);
+
+  const time = formatWib(EARLIER, "longDateTime");
+  const DEADLINE_SENTENCE = `Anda bisa melanjutkan pembayaran sampai ${time} WIB.`;
+  const RESEND_SENTENCE = `Kirim bukti transfer baru sebelum ${time} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis. Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.`;
+  const BARRED_SENTENCE = `Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`;
+
+  it.each([
+    {
+      name: "the earlier one of two deadlines",
+      payments: [barred(EARLIER), noProof(LATER)],
+      sentence: BARRED_SENTENCE,
+    },
+    {
+      name: "no proof over a proof that may be sent again, at one deadline",
+      payments: [noProof(EARLIER), mayResend(EARLIER)],
+      sentence: DEADLINE_SENTENCE,
+    },
+    {
+      name: "a proof that may be sent again over a barred one, at one deadline",
+      payments: [mayResend(EARLIER), barred(EARLIER)],
+      sentence: RESEND_SENTENCE,
+    },
+    {
+      name: "a voided proof over a barred one, at one deadline",
+      payments: [voidedProof(EARLIER), barred(EARLIER)],
+      sentence: RESEND_SENTENCE,
+    },
+    {
+      name: "no proof over a barred one, at one deadline",
+      payments: [noProof(EARLIER), barred(EARLIER)],
+      sentence: DEADLINE_SENTENCE,
+    },
+  ])("words $name, whichever row comes first", async ({ payments, sentence }) => {
+    const recipients = [{ userId: "u_1", email: "u_1@seed.lombakita.local", language: "id" }];
+    const saved = `"${TITLE}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`;
+    mockWriteNotification.mockResolvedValue(undefined);
+    mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
+
+    for (const rows of [payments, [...payments].reverse()]) {
+      mockWriteNotification.mockClear();
+      stageReads([[COMPETITION_ROW], recipients, [], rows, []]);
+
+      await processCompetitionFreezeNoticeJob(
+        noticeJob({
+          competitionId: "comp_1",
+          kind: "lifted",
+          audience: "participants",
+          dateCheckRequired: false,
+          epoch: EPOCH,
+        }),
+        LIFT_NOW,
+      );
+
+      expect(mockWriteNotification.mock.calls.map((call) => call[4])).toEqual([
+        `${saved} ${sentence}`,
+      ]);
+    }
   });
 
   it("words the organizer's notice of a suspension freeze in each language, with no staff note", async () => {

@@ -434,7 +434,7 @@ describe("the card in English", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "Reason: Buram. You cannot send a new proof. Contact the organizer or Lombakita staff before the deadline above. If this time passes, the registration is canceled automatically.",
+        "Reason: Buram. You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page before the deadline above. If this time passes, the registration is canceled automatically.",
       ),
     ).toBeTruthy();
     expectEnglishAmountAndDeadline();
@@ -667,19 +667,19 @@ const RUNNING_STEPS = {
     en: "Send a new proof of transfer before the deadline above. The fee stays the same. If this time passes, the registration is canceled automatically.",
   },
   barred: {
-    id: "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum batas waktu di atas. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
-    en: "You cannot send a new proof. Contact the organizer or Lombakita staff before the deadline above. If this time passes, the registration is canceled automatically.",
+    id: "Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum batas waktu di atas. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+    en: "You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page before the deadline above. If this time passes, the registration is canceled automatically.",
   },
 };
 
 const PASSED_STEPS = {
   allowed: {
-    id: "Batas waktu untuk mengirim bukti baru sudah lewat. Jika belum ada bukti baru, pendaftaran dibatalkan secara otomatis.",
-    en: "The time to send a new proof has passed. If no new proof has been sent, the registration is canceled automatically.",
+    id: "Batas waktu untuk mengirim bukti baru sudah lewat. Jika belum ada bukti baru, pendaftaran dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
+    en: "The time to send a new proof has passed. If no new proof has been sent, the registration is canceled automatically. If you already made the transfer, contact the organizer.",
   },
   barred: {
-    id: "Anda tidak dapat mengirim bukti baru. Batas waktunya sudah lewat, sehingga pendaftaran dibatalkan secara otomatis.",
-    en: "You cannot send a new proof. The deadline has passed, so the registration is canceled automatically.",
+    id: "Anda tidak dapat mengirim bukti baru. Batas waktunya sudah lewat, sehingga pendaftaran dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
+    en: "You cannot send a new proof. The deadline has passed, so the registration is canceled automatically. If you already made the transfer, contact the organizer.",
   },
 };
 
@@ -753,5 +753,65 @@ describe.each(["id", "en"] as const)("the next step after a rejection in %s", (l
 
     expect(screen.queryByText(LEADS[language].allowed)).toBeNull();
     expect(screen.queryByText(new RegExp(reason))).toBeNull();
+  });
+});
+
+const VOID_REASON = "Salah unggah";
+const VOIDED_PROOF: Payment["proof"] = {
+  ...PENDING_PROOF,
+  status: "voided",
+  rejectionReason: VOID_REASON,
+  resubmissionAllowed: false,
+};
+const VOID_LEADS = {
+  id: "Tim Lombakita membatalkan bukti transfer Anda, bukan penyelenggara.",
+  en: "Lombakita staff, not the organizer, canceled the proof of transfer for your registration.",
+};
+
+const renderVoided = (language: AppLanguage, overrides: Partial<Payment> = {}) =>
+  renderCard(language, {
+    proof: VOIDED_PROOF,
+    canSubmitProof: false,
+    canResubmitProof: true,
+    ...overrides,
+  });
+
+const voidNotice = (language: AppLanguage) =>
+  screen.queryByText(VOID_LEADS[language])?.closest(".feedback") ?? null;
+
+describe.each(["id", "en"] as const)("the message after a void in %s", (language) => {
+  it("warns with the lead and the step by the deadline above, and no reason", () => {
+    renderVoided(language);
+
+    const notice = voidNotice(language);
+    expect(notice?.getAttribute("data-tone")).toBe("warning");
+    expect(notice?.textContent).toBe(`${VOID_LEADS[language]} ${RUNNING_STEPS.allowed[language]}`);
+    expect(document.body.textContent).not.toContain(VOID_REASON);
+  });
+
+  it("says that a deadline is over", () => {
+    renderVoided(language, { dueAt: PASSED_DUE });
+
+    expect(voidNotice(language)?.textContent).toBe(
+      `${VOID_LEADS[language]} ${PASSED_STEPS.allowed[language]}`,
+    );
+  });
+
+  it("shows no message on a canceled registration", () => {
+    renderVoided(language, {
+      registrationStatus: "cancelled",
+      isPayer: false,
+      canResubmitProof: false,
+    });
+
+    expect(voidNotice(language)).toBeNull();
+    expect(document.body.textContent).not.toContain(RUNNING_STEPS.allowed[language]);
+  });
+
+  it("shows no message while staff review the competition", () => {
+    renderVoided(language, { competitionUnderReview: true, canResubmitProof: false });
+
+    expect(voidNotice(language)).toBeNull();
+    expect(document.body.textContent).not.toContain(RUNNING_STEPS.allowed[language]);
   });
 });
