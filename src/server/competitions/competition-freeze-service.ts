@@ -32,13 +32,15 @@ import {
   CompetitionReportError,
 } from "@/server/competitions/competition-report-core";
 import {
+  dispatchFreezeEffects,
+  freezeLiveCompetitionsOfInstitution,
+  recordCascadeFreezes,
+} from "@/server/competitions/competition-freeze-cascade";
+import {
   assertOperatorHasNoInstitutionRelationship,
   OPERATOR_ACTOR_CONFLICTED_ACTION_MESSAGE,
 } from "@/server/institution-verification/operator-institution-conflict";
-import {
-  isLiveCompetitionOfInstitution,
-  lockInstitutionCompetitionsForPlaceCheck,
-} from "@/server/institution-members/live-place";
+import { lockInstitutionCompetitionsForPlaceCheck } from "@/server/institution-members/live-place";
 import { markInstitutionSuspended } from "@/server/moderation/moderation-service";
 import { MODERATION_EVENT } from "@/server/moderation/moderation-core";
 import {
@@ -47,12 +49,7 @@ import {
   type ResolvedPlatformOpsActor,
 } from "@/server/platform-ops/operator-actor";
 import { disbandEveryTeamOfCompetition } from "@/server/teams/team-service";
-import type { CompetitionFreezeNoticePayload } from "@/server/async/contracts";
-import {
-  enqueueCompetitionCancelled,
-  enqueueCompetitionFreezeNotice,
-  enqueueCompetitionSearchSync,
-} from "@/server/async/enqueue";
+import { enqueueCompetitionCancelled, enqueueCompetitionSearchSync } from "@/server/async/enqueue";
 import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { FRAUD_CANCELLATION_REASON } from "@/lib/competitions/competition-participation";
 import { logger } from "@/lib/logger";
@@ -61,36 +58,6 @@ type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 const errorMessageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
-
-// Fire-and-forget after the commit, as the sibling staff actions do: an enqueue failure is logged
-// and never undoes a freeze or a lift that has already committed.
-const dispatchFreezeEffects = (
-  competitionId: string,
-  notices: CompetitionFreezeNoticePayload[],
-): void => {
-  finishAfterResponse(
-    enqueueCompetitionSearchSync({ competitionId, action: "upsert" }).catch((error) => {
-      logger.error("competition.search-sync.enqueue-failed", {
-        competitionId,
-        action: "upsert",
-        error: errorMessageOf(error),
-      });
-    }),
-  );
-
-  for (const notice of notices) {
-    finishAfterResponse(
-      enqueueCompetitionFreezeNotice(notice).catch((error) => {
-        logger.warn("competition.freeze-notice.enqueue-failed", {
-          competitionId,
-          kind: notice.kind,
-          audience: notice.audience,
-          error: errorMessageOf(error),
-        });
-      }),
-    );
-  }
-};
 
 const refuseNotHosted = (code: "competition_not_hosted", message: string): CompetitionFreezeError =>
   new CompetitionFreezeError(code, 409, message);
@@ -311,9 +278,9 @@ const notFrozenError = (): CompetitionFreezeError =>
  * Staff lift a freeze. The competition returns at once, unless its registration close fell inside
  * the freeze while the event start is still ahead: then
  * it waits off the list, closed to new registrations, until the organizer moves the close and
- * presses Tampilkan lagi. Each running manual payment deadline moves later by the length of the
- * freeze. Refused while the workspace is suspended, because a lift would reopen transfers to the
- * account of a workspace staff suspended.
+ * presses Tampilkan lagi. Each running manual payment deadline gains the length of the freeze,
+ * limited by the event start unless the competition then waits. Refused while the workspace is
+ * suspended, because a lift would reopen transfers to the account of a workspace staff suspended.
  */
 export const liftCompetitionFreeze = async (
   actorUserId: string,
@@ -581,56 +548,6 @@ const suspendInstitutionForFraud = async (
   });
 };
 
-// The returned rows are the only source of the cascade's audit rows, notices and ids, so a
-// competition frozen before it is never reported as frozen by it.
-const freezeLiveCompetitionsOfInstitution = async (
-  tx: TransactionClient,
-  institutionId: string,
-  freeze: { actorUserId: string; note: string; now: Date },
-): Promise<Array<{ id: string; title: string }>> => {
-  const frozenRows = await tx
-    .update(competitions)
-    .set({
-      frozenAt: freeze.now,
-      frozenReason: freeze.note,
-      frozenByUserId: freeze.actorUserId,
-      updatedAt: freeze.now,
-    })
-    .where(
-      and(
-        isLiveCompetitionOfInstitution(institutionId, freeze.now),
-        eq(competitions.channel, "hosted"),
-        eq(competitions.status, "published"),
-        isNull(competitions.cancelledAt),
-        isNull(competitions.frozenAt),
-      ),
-    )
-    .returning({ id: competitions.id, title: competitions.title });
-
-  return frozenRows.sort((left, right) => (left.id < right.id ? -1 : 1));
-};
-
-const recordCascadeFreezes = async (
-  tx: TransactionClient,
-  actor: ResolvedPlatformOpsActor,
-  institutionId: string,
-  cascade: { frozenIds: string[]; guidelineItem: string; note: string; fraudCompetitionId: string },
-): Promise<void> => {
-  for (const frozenId of cascade.frozenIds) {
-    await recordOperatorAuditEntry(tx, actor, {
-      targetInstitutionId: institutionId,
-      eventType: COMPETITION_FROZEN_EVENT,
-      reason: cascade.note,
-      metadata: {
-        competitionId: frozenId,
-        guidelineItem: cascade.guidelineItem,
-        reportIds: [],
-        fraudCompetitionId: cascade.fraudCompetitionId,
-      },
-    });
-  }
-};
-
 const dispatchFraudCancellationEffects = (
   competitionId: string,
   frozenCompetitions: Array<{ id: string; title: string }>,
@@ -724,9 +641,8 @@ export const cancelCompetitionForFraud = async (
 
     await recordCascadeFreezes(tx, actor, institutionId, {
       frozenIds: frozenCompetitionIds,
-      guidelineItem,
       note,
-      fraudCompetitionId: competitionId,
+      cause: { kind: "fraud_cancellation", guidelineItem, fraudCompetitionId: competitionId },
     });
 
     await recordOperatorAuditEntry(tx, actor, {

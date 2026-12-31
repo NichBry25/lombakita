@@ -7494,8 +7494,28 @@ input.form-input[type="file"]::file-selector-button {
   font-size: var(--text-body-sm);
 }
 
-.consent-switch {
+.consent-switch,
+.consent-note[data-align="center"] {
   text-align: center;
+}
+
+/* A permission runs over several lines, so its box stands at the first line and not at the middle of
+   the row. Each part is placed so that one line of text still gives a row of the touch target. */
+.consent-choices .checkbox-field {
+  align-items: flex-start;
+}
+
+.consent-choices .checkbox-field > span {
+  padding-block: calc((var(--touch-target) - 1lh) / 2);
+}
+
+.consent-choices .checkbox-field input {
+  margin-block-start: calc((var(--touch-target) - var(--space-6)) / 2);
+}
+
+.consent-choices .checkbox-field-check {
+  inset-block: calc((var(--touch-target) - var(--space-4)) / 2) auto;
+  margin-block: 0;
 }
 
 .consent-link {

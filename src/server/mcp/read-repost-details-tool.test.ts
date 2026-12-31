@@ -78,6 +78,13 @@ describe("read_repost_details", () => {
       ["list_my_competitions", "competitions_view"],
       ["read_my_competition", "competitions_view"],
       ["list_participants", "competitions_view"],
+      ["create_competition_draft", "competitions_draft"],
+      ["update_competition_draft", "competitions_draft"],
+      ["set_draft_cabang", "competitions_draft"],
+      ["list_my_saved_competitions", "candidate_view"],
+      ["list_my_registrations", "candidate_view"],
+      ["read_my_registration", "candidate_view"],
+      ["list_my_open_invitations", "candidate_view"],
     ]);
   });
 

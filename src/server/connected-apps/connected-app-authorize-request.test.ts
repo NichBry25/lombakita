@@ -68,6 +68,7 @@ describe("the answers of a request that fails a check", () => {
     ["the plain method", paramsWith({ code_challenge_method: "plain" }), "invalid_request"],
     ["another resource", paramsWith({ resource: "https://evil.example/mcp" }), "invalid_target"],
     ["an unknown scope", paramsWith({ scope: "everything" }), "invalid_scope"],
+    ["a permission that is not offered", paramsWith({ scope: "candidate_saves" }), "invalid_scope"],
     [
       "an unknown scope beside a known one",
       paramsWith({ scope: "repost_details write" }),
@@ -126,12 +127,18 @@ describe("the answers of a request that fails a check", () => {
 describe("a request that passes", () => {
   const BOTH = ["repost_details", "competitions_view"];
   const REPOSTS = ["repost_details"];
+  const EVERY_READING = [...BOTH, "candidate_view"];
 
   it.each([
-    ["no resource", paramsWith(), BOTH],
-    ["the address of the tools", paramsWith({ resource: "https://lombakita.local/mcp" }), BOTH],
-    ["no scope", paramsWith({ scope: undefined }), BOTH],
-    ["an empty scope", paramsWith({ scope: "" }), BOTH],
+    ["no resource", paramsWith(), EVERY_READING],
+    [
+      "the address of the tools",
+      paramsWith({ resource: "https://lombakita.local/mcp" }),
+      EVERY_READING,
+    ],
+    ["no scope", paramsWith({ scope: undefined }), EVERY_READING],
+    ["an empty scope", paramsWith({ scope: "" }), EVERY_READING],
+    ["the candidate view scope", paramsWith({ scope: "candidate_view" }), ["candidate_view"]],
     ["a repeated scope", paramsWith({ scope: "repost_details repost_details" }), REPOSTS],
     [
       "the organizer scope alone",
@@ -139,7 +146,13 @@ describe("a request that passes", () => {
       ["competitions_view"],
     ],
     ["both scopes", paramsWith({ scope: "competitions_view repost_details" }), BOTH],
-    ["no state", without("state"), BOTH],
+    ["the draft scope", paramsWith({ scope: "competitions_draft" }), ["competitions_draft"]],
+    [
+      "all three scopes",
+      paramsWith({ scope: "competitions_draft competitions_view repost_details" }),
+      [...BOTH, "competitions_draft"],
+    ],
+    ["no state", without("state"), EVERY_READING],
   ])("is accepted with %s", (_case, params, scopes) => {
     const request = accepted(params);
 

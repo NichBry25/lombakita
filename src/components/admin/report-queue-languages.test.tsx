@@ -17,6 +17,8 @@ import {
   type ReportQueueSection,
 } from "./report-queue";
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+
 const QUEUE_URL = "/api/platform-ops/reports";
 const DAY = 24 * 60 * 60 * 1000;
 const HOUR = 60 * 60 * 1000;
@@ -67,6 +69,7 @@ const frozenFixture = (overrides: Partial<ReportQueueFrozen> = {}): ReportQueueF
   nameCheckPending: false,
   workspaceSuspended: false,
   frozenWithFraudOf: null,
+  frozenWithSuspension: false,
   viewerConflicted: false,
   contacts: [],
   reports: [report({ id: "rep_3", reason: "informasi_palsu" })],
@@ -420,6 +423,28 @@ describe("the entries of the report queue on an English page", () => {
     }
   });
 
+  it("says a freeze of a suspension was automatic and names no other competition", async () => {
+    await showQueue("en", { frozen: [frozenFixture({ frozenWithSuspension: true })] });
+
+    const card = cardOf("Lomba Puisi");
+    expect(textsOf(".queue-card-meta", card)).toEqual(["Komunitas Pena · Frozen automatically"]);
+    expect(card.textContent).not.toContain("Also frozen because of fraud");
+  });
+
+  it("shows a freeze of a suspension with the days it has waited and no decision date", async () => {
+    const frozenAt = daysAgo(8);
+    await showQueue("en", {
+      frozen: [frozenFixture({ frozenAt, decisionDueAt: null, frozenWithSuspension: true })],
+    });
+
+    const card = cardOf("Lomba Puisi");
+    expect(within(card).getAllByText("Waiting 8 days").length).toBeGreaterThan(0);
+    expect(card.querySelector("footer p")?.textContent).toMatch(/^Frozen \d{1,2} \w{3} \d{4}$/);
+    expect(card.querySelector("footer time")?.getAttribute("datetime")).toBe(frozenAt);
+    expect(card.textContent).not.toContain("decision due");
+    expect(card.querySelector(".deadline-bar-track")).toBeNull();
+  });
+
   it("says why a suspended institution offers no lift", async () => {
     await showQueue("en", { frozen: [frozenFixture({ workspaceSuspended: true })] });
 
@@ -658,6 +683,30 @@ const REFUSALS: [string, ControlName, string, string][] = [
     CONTROLS[name].fallback.en,
   ]),
 ];
+
+describe("the frozen list of one institution in both languages", () => {
+  it.each([
+    ["id", "Lomba yang dibekukan dari komunitas-pena", "Tampilkan semua"],
+    ["en", "Frozen competitions of komunitas-pena", "Show all"],
+  ] as const)("says whose it is and how to show all, %s page", async (language, line, showAll) => {
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <ReportQueue section="frozen" institutionSlug="komunitas-pena" />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+    const link = await screen.findByRole("link", { name: showAll });
+    expect({
+      line: link.closest("p")?.textContent,
+      href: link.getAttribute("href"),
+    }).toEqual({
+      line: `${line}${showAll}`,
+      href: "/admin/host-checks/laporan/dibekukan",
+    });
+  });
+});
 
 describe("every refusal in both languages", () => {
   it.each(REFUSALS)("%s on %s", async (code, name, indonesian, english) => {

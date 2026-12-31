@@ -5,8 +5,10 @@
 // deadline already promised to someone who is mid-transfer, so the resolved instant is written
 // onto the payment row at creation and never recomputed from the competition again, the same
 // reasoning that makes the payment's fee snapshot structural rather than an optimisation.
-// The later changes are the lift of a staff freeze, which moves a running payment's deadline later
-// by the length of the freeze, and a void of a proof, which leaves at least 24 hours.
+// The later changes are the lift of a staff freeze, which adds the length of the freeze to a
+// running payment's deadline, and the rejection or void of a proof, which gives 24 hours from the
+// decision. Neither goes past the event start, unless the competition is frozen or waits for new
+// dates.
 //
 // Client-safe: pure, no server-only imports, no I/O.
 
@@ -34,8 +36,8 @@ export const isValidPaymentWindowDays = (value: number): boolean =>
  * The configured window is a MAXIMUM, not a promise: a deadline is never resolved after
  * registration closes, because a payment that is still legitimately open after the competition
  * stopped accepting entries is a registration nobody can honour. `registrationEndAt` therefore
- * clamps the result whenever it lands first. The lift of a freeze can later move a running
- * deadline past the close by the length of the freeze, after this function has run.
+ * clamps the result whenever it lands first. The lift of a freeze, a rejected proof and a voided
+ * proof can later move a running deadline past the close, after this function has run.
  *
  * A null `registrationEndAt` means no clamp: an open-ended registration window has nothing to
  * clamp against, and MAX_PAYMENT_WINDOW_DAYS is what bounds the configured value in that case.

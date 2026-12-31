@@ -40,12 +40,21 @@ export type OrganiserProofView = {
   payerDisplayName: string;
   sentByDisplayName: string;
   priorAttempts: number;
+  firstProofSubmittedAt: string | null;
+  wasRejectedBefore: boolean;
   rejectionReason: string | null;
   resubmissionAllowed: boolean;
 };
 
 const wasSentAfterDeadline = (proof: OrganiserProofView): boolean =>
   proof.dueAt !== null && Date.parse(proof.submittedAt) > Date.parse(proof.dueAt);
+
+// Null unless an earlier proof was sent before the one on the card.
+const earlierFirstProofTime = (proof: OrganiserProofView): string | null => {
+  const { firstProofSubmittedAt, submittedAt } = proof;
+  if (firstProofSubmittedAt === null) return null;
+  return Date.parse(firstProofSubmittedAt) < Date.parse(submittedAt) ? firstProofSubmittedAt : null;
+};
 
 type Props = {
   institutionSlug: string;
@@ -206,6 +215,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
           proof.sentByDisplayName !== null && proof.sentByDisplayName !== proof.payerDisplayName;
         const priorAttemptsLine =
           proof.priorAttempts > 0 ? words.priorAttempts(proof.priorAttempts) : null;
+        const firstProofSentAt = earlierFirstProofTime(proof);
 
         return (
           <li key={proof.proofId} className="page-card proof-card">
@@ -237,6 +247,14 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                   ) : null}
                 </dd>
               </div>
+              {firstProofSentAt ? (
+                <div>
+                  <dt>{words.firstProofLabel}</dt>
+                  <dd className="stat-columns-date">
+                    <ShortDateWithTime value={firstProofSentAt} />
+                  </dd>
+                </div>
+              ) : null}
               {proof.dueAt ? (
                 <div>
                   <dt>{words.deadlineLabel}</dt>
@@ -293,6 +311,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
                   <p className="proof-card-note">
                     <Icon name="info" aria-hidden="true" />
                     {priorAttemptsLine}
+                    {firstProofSentAt ? ` ${words.feeIsPriceAtFirstProof}` : null}
                   </p>
                 ) : null}
                 {reviewable ? (
@@ -323,7 +342,8 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
 const rejectFormId = (proofId: string) => `reject-form-${proofId}`;
 
 /**
- * The rejection reason, and the organiser's decision about whether the candidate may try again.
+ * The rejection reason, what the rejection gives the payer and, from the second rejection on, the
+ * organiser's decision to forbid a new proof. The server refuses that at the first rejection.
  *
  * Resubmission defaults to ALLOWED. Barring it strands the payer until finance_ops intervenes, so
  * it is opt-in: a reviewer who simply wants a clearer photograph must not have to notice a checkbox
@@ -376,6 +396,8 @@ function RejectForm({
     >
       <DetailList rows={[{ label: words.participantLabel, value: proof.payerDisplayName }]} />
 
+      <p aria-live="polite">{barred ? words.barredWindow : words.newProofWindow}</p>
+
       <FormField>
         <FormLabel htmlFor={reasonId} required>
           {words.rejectionReasonLabel}
@@ -394,13 +416,15 @@ function RejectForm({
         ) : null}
       </FormField>
 
-      <CheckboxField
-        id={barredId}
-        checked={barred}
-        onChange={(event) => setBarred(event.target.checked)}
-      >
-        {words.barTick}
-      </CheckboxField>
+      {proof.wasRejectedBefore ? (
+        <CheckboxField
+          id={barredId}
+          checked={barred}
+          onChange={(event) => setBarred(event.target.checked)}
+        >
+          {words.barTick}
+        </CheckboxField>
+      ) : null}
     </form>
   );
 }

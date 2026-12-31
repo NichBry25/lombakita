@@ -694,7 +694,7 @@ describe.skipIf(skipWithoutDatabase)("the free and paid team rules read the team
       const accepted = await acceptViaRoute(tx, kimia.invitee!.id, kimia.invitationId!);
 
       expect(accepted.status).toBe(200);
-      expect(accepted.body).toEqual({ accepted: true, teamId: kimia.teamId });
+      expect(accepted.body).toEqual({ accepted: true, teamId: kimia.teamId, isRegistered: true });
       const inviteeRows = (await registrationRowsOfTeam(tx, kimia.teamId)).filter(
         (row) => row.studentId === kimia.invitee!.id,
       );

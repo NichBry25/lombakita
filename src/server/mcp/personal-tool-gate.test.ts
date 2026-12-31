@@ -44,6 +44,22 @@ vi.mock("@/server/connected-apps/connected-app-live-check", () => ({
 
 vi.mock("@/server/connected-apps/connected-app-call-record", () => ({ recordConnectedAppCall }));
 
+vi.mock("@/server/institution-workspace/managed-institution-check", () => ({
+  managesAnInstitution: async () => true,
+}));
+
+// A tool that stands in for one that asks for the draft permission.
+vi.mock("@/server/mcp/mcp-tools", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/mcp/mcp-tools")>();
+  const standIn = { ...actual.MCP_TOOLS[0]!, name: "write_a_draft" };
+  const draftTool = { ...standIn, requiredScope: "competitions_draft" as const };
+  return {
+    ...actual,
+    MCP_TOOLS: [...actual.MCP_TOOLS, draftTool],
+    MCP_TOOL_NAMES: [...actual.MCP_TOOL_NAMES, draftTool.name],
+  };
+});
+
 import { POST } from "@/app/mcp/route";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
@@ -123,13 +139,26 @@ describe("a call of a tool that needs a person", () => {
     );
   });
 
+  it("with a grant of the reposts alone for a draft tool is answered 403 naming all three", async () => {
+    const response = await postCall("write_a_draft", ACCESS_TOKEN);
+
+    const metadata = absoluteSiteUrl("/.well-known/oauth-protected-resource/mcp");
+    expect(response.status).toBe(403);
+    expect(response.headers.get("www-authenticate")).toBe(
+      `Bearer error="insufficient_scope", ` +
+        `scope="repost_details competitions_view competitions_draft", ` +
+        `resource_metadata="${metadata}"`,
+    );
+  });
+
   it("asks a call with no token for every permission", async () => {
     const response = await postCall(TOOL, null);
 
     const metadata = absoluteSiteUrl("/.well-known/oauth-protected-resource/mcp");
     expect(response.status).toBe(401);
     expect(response.headers.get("www-authenticate")).toBe(
-      `Bearer scope="repost_details competitions_view", resource_metadata="${metadata}"`,
+      `Bearer scope="repost_details competitions_view competitions_draft candidate_view", ` +
+        `resource_metadata="${metadata}"`,
     );
   });
 

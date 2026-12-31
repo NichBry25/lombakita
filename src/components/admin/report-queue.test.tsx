@@ -18,6 +18,9 @@ import {
   type ReportQueueReport,
 } from "./report-queue";
 
+const routerRefresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: routerRefresh }) }));
+
 const QUEUE_URL = "/api/platform-ops/reports";
 const COMPETITIONS_URL = "/api/platform-ops/competitions";
 const GUIDELINE_TEXT =
@@ -188,6 +191,7 @@ const FROZEN: ReportQueueFrozen = {
   nameCheckPending: false,
   workspaceSuspended: false,
   frozenWithFraudOf: null,
+  frozenWithSuspension: false,
   viewerConflicted: false,
   contacts: [],
   reports: [R3, R4],
@@ -721,6 +725,43 @@ describe("the cards", () => {
     expect(followMeta?.textContent).toBe("Komunitas Pena \u00B7 Dibekukan otomatis");
   });
 
+  it("says a freeze of a suspension was automatic and names no other competition", async () => {
+    await showQueue({
+      groups: [],
+      frozen: [{ ...FROZEN, title: "Lomba Ditangguhkan", reports: [], frozenWithSuspension: true }],
+    });
+
+    const card = cardOf("Lomba Ditangguhkan");
+    expect(card.querySelector(".queue-card-meta")?.textContent).toBe(
+      "Komunitas Pena \u00B7 Dibekukan otomatis",
+    );
+    expect(card.textContent).not.toContain("Ikut dibekukan karena penipuan");
+  });
+
+  it("shows a freeze of a suspension with the days it has waited and no decision date", async () => {
+    useFixedNow();
+    await showQueue({
+      groups: [],
+      frozen: [
+        {
+          ...FROZEN,
+          title: "Lomba Ditangguhkan",
+          reports: [],
+          frozenAt: "2026-11-29T10:00:00.000Z",
+          decisionDueAt: null,
+          frozenWithSuspension: true,
+        },
+      ],
+    });
+
+    const card = cardOf("Lomba Ditangguhkan");
+    expect(inFooter("Menunggu 8 hari").getAttribute("data-status")).toBe("awaiting");
+    expect(card.querySelector("footer p")?.textContent).toBe("Dibekukan 29 Nov 2026");
+    expect(card.textContent).not.toContain("batas keputusan");
+    expect(card.querySelector(".deadline-bar-track")).toBeNull();
+    expect(card.querySelector(".queue-card-header-aside")).toBeNull();
+  });
+
   it("shows the deadline in the pill", async () => {
     useFixedNow();
     await showQueue({
@@ -1183,6 +1224,32 @@ describe("what staff read when a decision is refused", () => {
   });
 });
 
+describe("the pages the browser keeps after a decision", () => {
+  it("are read again after a lift the server took", async () => {
+    await showQueue(fixtureFor("lift"));
+
+    fillAndSend(openDialog("lift"), "lift");
+
+    await waitFor(() => expect(queueReads()).toHaveLength(2));
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it("are left alone after a refused lift", async () => {
+    await showQueue(fixtureFor("lift"));
+    decisionResponse = () => jsonResponse({ error: { code: "competition_not_frozen" } }, 409);
+    const dialog = openDialog("lift");
+
+    fillAndSend(dialog, "lift");
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole("alert").textContent).toContain(
+        "Lomba ini tidak lagi dibekukan.",
+      );
+    });
+    expect(routerRefresh).not.toHaveBeenCalled();
+  });
+});
+
 describe("the press and the load", () => {
   it("shows the press as waiting until the server answers", async () => {
     await showQueue({ groups: [GROUP], frozen: [] });
@@ -1257,6 +1324,30 @@ describe("one list of the report queue on its own page", () => {
     expect({ shownLists, firstRead: sent[0]?.url }).toEqual({
       shownLists: ["Sedang dibekukan"],
       firstRead: `${QUEUE_URL}?section=frozen&page=1`,
+    });
+  });
+
+  it("reads the frozen list of one institution, says so and links back to the whole list", async () => {
+    decisionResponse = () => jsonResponse({ reportQueue: EMPTY_QUEUE, total: 0 });
+    render(
+      <UIPrimitivesProvider>
+        <ReportQueue section="frozen" institutionSlug="komunitas-pena" />
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("heading", { level: 2, name: "Sedang dibekukan" });
+
+    const line = screen.getByRole("status");
+    const showAll = within(line).getByRole("link", { name: "Tampilkan semua" });
+    expect({
+      firstRead: sent[0]?.url,
+      line: line.textContent,
+      showAllHref: showAll.getAttribute("href"),
+      emptySentence: screen.getByText(NO_FROZEN_MESSAGE).textContent,
+    }).toEqual({
+      firstRead: `${QUEUE_URL}?section=frozen&page=1&institution=komunitas-pena`,
+      line: "Lomba yang dibekukan dari komunitas-penaTampilkan semua",
+      showAllHref: "/admin/host-checks/laporan/dibekukan",
+      emptySentence: NO_FROZEN_MESSAGE,
     });
   });
 });

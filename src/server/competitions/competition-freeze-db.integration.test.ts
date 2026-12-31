@@ -1390,6 +1390,12 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
       const { owner, competitionId } = await buildPublishedCompetition(tx, "Lomba Esai");
       const staffId = await seedStaff(tx);
       await suspendInstitution(staffId, owner.institutionId, "Uji penangguhan", tx);
+      // Planted: the suspension freezes the competition, and this case is a lift of a competition of
+      // a suspended workspace that holds no freeze.
+      await tx
+        .update(schema.competitions)
+        .set({ frozenAt: null, frozenReason: null, frozenByUserId: null })
+        .where(eq(schema.competitions.id, competitionId));
 
       const error = await refusalOf(lift(tx, staffId, competitionId));
 

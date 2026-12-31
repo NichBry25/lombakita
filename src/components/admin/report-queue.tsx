@@ -9,10 +9,13 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
+import { FROZEN_LIST_PATH } from "@/app/admin/host-checks/queue-sections";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
   Button,
+  ButtonLink,
   DetailList,
   EmptyState,
   Feedback,
@@ -38,6 +41,7 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
 import { REPORT_QUEUE_WORDS } from "@/lib/language/words/report-queue-words";
+import { STAFF_FRAME_WORDS } from "@/lib/language/words/staff-frame-words";
 import type { CompetitionReportReason } from "@/server/competitions/competition-report-core";
 import { DeadlineDates, DeadlineProgressBar } from "./deadline-bar";
 import { EmptyValue } from "./empty-value";
@@ -88,13 +92,14 @@ export type ReportQueueFrozen = {
   institutionSlug: string;
   institutionDisplayName: string;
   frozenAt: string;
-  decisionDueAt: string;
+  decisionDueAt: string | null;
   overdue: boolean;
   frozenReason: string | null;
   transferInFlight: boolean;
   nameCheckPending: boolean;
   workspaceSuspended: boolean;
   frozenWithFraudOf: { competitionId: string; title: string } | null;
+  frozenWithSuspension: boolean;
   viewerConflicted: boolean;
   contacts: ReportQueueContact[];
   reports: ReportQueueReport[];
@@ -618,9 +623,36 @@ function FrozenCompetitionActions({
 
 const frozenMetaOf = (item: ReportQueueFrozen, language: AppLanguage): string => {
   const institutionName = shownStoredText(item.institutionDisplayName, language);
-  if (item.frozenWithFraudOf === null) return institutionName;
+  const wasFrozenAutomatically = item.frozenWithFraudOf !== null || item.frozenWithSuspension;
+  if (!wasFrozenAutomatically) return institutionName;
   return `${institutionName} · ${reportWordsIn(language).frozenAutomatically}`;
 };
+
+// A freeze with no decision date reads as the other waiting entries do: the days it has waited and
+// the date it began.
+function FrozenCompetitionStatus({ item, now }: { item: ReportQueueFrozen; now: Date }) {
+  const language = useLanguage();
+  const deadlineWords = useWords(STAFF_FRAME_WORDS).deadline;
+  if (item.decisionDueAt !== null) {
+    const label = deadlineLabelOf(item.decisionDueAt, now, language);
+    return <WaitingBadge overdue={item.overdue} label={label} />;
+  }
+  const waitingDays = waitingDaysOf(item.frozenAt, now);
+  return (
+    <>
+      <WaitingBadge
+        overdue={item.overdue}
+        label={waitingLabelOf(item.overdue, waitingDays, language)}
+      />
+      <p>
+        {deadlineWords.frozenLead}
+        <strong>
+          <LocalDate value={item.frozenAt} format="shortDate" />
+        </strong>
+      </p>
+    </>
+  );
+}
 
 function FrozenCompetitionCard({
   item,
@@ -646,10 +678,16 @@ function FrozenCompetitionCard({
           ? null
           : words.frozenWithFraudOf(item.frozenWithFraudOf.title)
       }
-      headerAside={<DeadlineDates startedAt={item.frozenAt} dueAt={item.decisionDueAt} />}
+      headerAside={
+        item.decisionDueAt === null ? null : (
+          <DeadlineDates startedAt={item.frozenAt} dueAt={item.decisionDueAt} />
+        )
+      }
       main={
         <>
-          <DeadlineProgressBar startedAt={item.frozenAt} dueAt={item.decisionDueAt} now={now} />
+          {item.decisionDueAt === null ? null : (
+            <DeadlineProgressBar startedAt={item.frozenAt} dueAt={item.decisionDueAt} now={now} />
+          )}
           {staffNoteRows.length === 0 && item.reports.length === 0 ? null : (
             <div className="queue-card-parts">
               {staffNoteRows.length === 0 ? null : (
@@ -677,10 +715,7 @@ function FrozenCompetitionCard({
       }
       status={
         <>
-          <WaitingBadge
-            overdue={item.overdue}
-            label={deadlineLabelOf(item.decisionDueAt, now, language)}
-          />
+          <FrozenCompetitionStatus item={item} now={now} />
           {item.nameCheckPending ? (
             <span className="status-badge" data-status="closing">
               {words.nameCheckPending}
@@ -725,14 +760,34 @@ function ReportSection({
   );
 }
 
+const queueUrlOf = (
+  section: ReportQueueSection | undefined,
+  page: number,
+  pageSize: number,
+  institutionSlug: string | undefined,
+): string => {
+  if (section === undefined) return QUEUE_URL;
+  const params = new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) });
+  if (institutionSlug !== undefined) params.set("institution", institutionSlug);
+  return `${QUEUE_URL}?${params}`;
+};
+
 // The staff Laporan queue: open reports grouped by competition and the frozen competitions, each
 // decided through its own route.
 // The two lists of the Laporan queue, each on its own page.
 export type ReportQueueSection = "groups" | "frozen";
 
-export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) {
+export function ReportQueue({
+  section,
+  institutionSlug,
+}: {
+  section?: ReportQueueSection;
+  // Narrows the list of frozen competitions to those of this institution.
+  institutionSlug?: string;
+} = {}) {
   const { addToast } = useToast();
   const { openModal } = useModal();
+  const router = useRouter();
   const language = useLanguage();
   const words = useWords(REPORT_QUEUE_WORDS);
   // The loader reads the language from here, so a change of language does not load the queue again.
@@ -745,10 +800,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
     QUEUE_PAGE_SIZE,
     queue.status === "ready" ? queue.total : null,
   );
-  const queueUrl =
-    section === undefined
-      ? QUEUE_URL
-      : `${QUEUE_URL}?${new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) })}`;
+  const queueUrl = queueUrlOf(section, page, pageSize, institutionSlug);
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
   const fetchReportQueue = useCallback(async (): Promise<ReportQueuePage | null> => {
@@ -803,12 +855,14 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
         const answer: unknown = await response.json().catch(() => null);
         addToast({ type: "success", message: decision.successMessageOf(answer) });
         void reload();
+        // Other staff pages read what a decision changes on the server, and the browser keeps them.
+        router.refresh();
         return { ok: true };
       } catch {
         return { ok: false, message: reportWordsIn(languageRef.current).networkFailed };
       }
     },
-    [addToast, reload],
+    [addToast, reload, router],
   );
 
   const openClose = (group: ReportQueueGroup) => {
@@ -988,6 +1042,14 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
 
   return (
     <div className="stack-md">
+      {institutionSlug === undefined ? null : (
+        <p className="search-result-line" role="status">
+          {words.frozenOfInstitution(institutionSlug)}
+          <ButtonLink href={FROZEN_LIST_PATH} variant="link" size="sm">
+            {words.showAll}
+          </ButtonLink>
+        </p>
+      )}
       {shows("groups") ? (
         <ReportSection
           title={words.newHeading}

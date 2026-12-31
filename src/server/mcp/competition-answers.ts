@@ -4,6 +4,7 @@ assertServerOnly("server/mcp/competition-answers");
 
 import { z } from "zod";
 import { signInLinkOf } from "@/lib/auth/signInLinkOf";
+import { withoutLinksAndPhoneNumbers } from "@/lib/reposts/repost-prize-text";
 import {
   hidePhoneNumbers,
   NUMBER_ON_LISTING_PAGE,
@@ -25,7 +26,8 @@ import type {
 // Every piece of text another person wrote leaves as a ListingText, so a reader can tell it from
 // what Lombakita says. Each answer is built field by field, so a field added to the public read does
 // not reach a tool by itself. A phone number in such a text is left out of the public answers. The
-// tools of a connected person use toListingText for the full text.
+// tools of a connected person use toListingText for the full text, and toContactFreeListingText for
+// text that another person typed without knowing that an assistant reads it.
 
 export const listingTextSchema = z.strictObject({ listingText: z.string() });
 
@@ -33,6 +35,16 @@ export type ListingText = z.infer<typeof listingTextSchema>;
 
 export const toListingText = (text: string | null): ListingText | null =>
   text === null ? null : { listingText: text };
+
+/**
+ * For text that another person typed and who does not know that an assistant reads it. Links and
+ * phone numbers are taken out, and a text with nothing left is null.
+ */
+export const toContactFreeListingText = (text: string | null): ListingText | null => {
+  if (text === null) return null;
+  const remainingText = withoutLinksAndPhoneNumbers(text);
+  return remainingText === "" ? null : toListingText(remainingText);
+};
 
 const toPublicListingText = (
   text: string | null,

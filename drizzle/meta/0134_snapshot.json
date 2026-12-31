@@ -1,5 +1,5 @@
 {
-  "id": "02ac9047-25a0-47ea-b642-8f3d3958d431",
+  "id": "e259e89a-a3a6-4182-8012-0a44ab007c4f",
   "prevId": "203a7439-61bf-4385-a720-96d07bc1f4d0",
   "version": "7",
   "dialect": "postgresql",
@@ -81,8 +81,12 @@
           "name": "accounts_user_id_users_id_fk",
           "tableFrom": "accounts",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -90,7 +94,10 @@
       "compositePrimaryKeys": {
         "accounts_provider_provider_account_id_pk": {
           "name": "accounts_provider_provider_account_id_pk",
-          "columns": ["provider", "provider_account_id"]
+          "columns": [
+            "provider",
+            "provider_account_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -154,8 +161,12 @@
           "name": "candidate_profiles_user_id_users_id_fk",
           "tableFrom": "candidate_profiles",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -218,8 +229,12 @@
           "name": "competition_address_redirects_competition_id_competitions_id_fk",
           "tableFrom": "competition_address_redirects",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -227,7 +242,10 @@
       "compositePrimaryKeys": {
         "competition_address_redirects_pk": {
           "name": "competition_address_redirects_pk",
-          "columns": ["old_institution_slug", "old_competition_slug"]
+          "columns": [
+            "old_institution_slug",
+            "old_competition_slug"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -551,8 +569,12 @@
           "name": "competition_categories_competition_id_competitions_id_fk",
           "tableFrom": "competition_categories",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -560,8 +582,14 @@
           "name": "competition_categories_guidebook_file_fk",
           "tableFrom": "competition_categories",
           "tableTo": "repost_guidebook_files",
-          "columnsFrom": ["competition_id", "guidebook_file_id"],
-          "columnsTo": ["competition_id", "id"],
+          "columnsFrom": [
+            "competition_id",
+            "guidebook_file_id"
+          ],
+          "columnsTo": [
+            "competition_id",
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -652,11 +680,11 @@
         },
         "competition_categories_city_chk": {
           "name": "competition_categories_city_chk",
-          "value": "\"competition_categories\".\"location_city\" IS NULL OR \"competition_categories\".\"location\" IS NULL OR \"competition_categories\".\"location\" IN ('offline', 'hybrid')"
+          "value": "\"competition_categories\".\"location_city\" IS NULL OR (\"competition_categories\".\"location\" IS NOT NULL AND \"competition_categories\".\"location\" IN ('offline', 'hybrid'))"
         },
         "competition_categories_registration_instructions_chk": {
           "name": "competition_categories_registration_instructions_chk",
-          "value": "\"competition_categories\".\"registration_instructions\" IS NULL OR (\"competition_categories\".\"registration_instructions\" ~ '[^[:space:]]' AND char_length(\"competition_categories\".\"registration_instructions\") <= 2000)"
+          "value": "\"competition_categories\".\"registration_instructions\" IS NULL OR (\"competition_categories\".\"registration_instructions\" ~ '[^[:space:]]' AND char_length(\"competition_categories\".\"registration_instructions\") <= 1000)"
         }
       },
       "isRLSEnabled": false
@@ -688,12 +716,6 @@
           "type": "date",
           "primaryKey": false,
           "notNull": false
-        },
-        "name": {
-          "name": "name",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
         }
       },
       "indexes": {
@@ -708,7 +730,7 @@
             }
           ],
           "isUnique": true,
-          "where": "\"competition_category_fee_waves\".\"ends_on\" IS NULL AND \"competition_category_fee_waves\".\"name\" IS NULL",
+          "where": "\"competition_category_fee_waves\".\"ends_on\" IS NULL",
           "concurrently": false,
           "method": "btree",
           "with": {}
@@ -719,8 +741,12 @@
           "name": "competition_category_fee_waves_category_id_competition_categories_id_fk",
           "tableFrom": "competition_category_fee_waves",
           "tableTo": "competition_categories",
-          "columnsFrom": ["category_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -728,7 +754,10 @@
       "compositePrimaryKeys": {
         "competition_category_fee_waves_category_id_position_pk": {
           "name": "competition_category_fee_waves_category_id_position_pk",
-          "columns": ["category_id", "position"]
+          "columns": [
+            "category_id",
+            "position"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -736,15 +765,11 @@
       "checkConstraints": {
         "competition_category_fee_waves_position_chk": {
           "name": "competition_category_fee_waves_position_chk",
-          "value": "\"competition_category_fee_waves\".\"position\" BETWEEN 0 AND 9"
+          "value": "\"competition_category_fee_waves\".\"position\" BETWEEN 0 AND 4"
         },
         "competition_category_fee_waves_amount_chk": {
           "name": "competition_category_fee_waves_amount_chk",
           "value": "\"competition_category_fee_waves\".\"amount\" >= 0"
-        },
-        "competition_category_fee_waves_name_chk": {
-          "name": "competition_category_fee_waves_name_chk",
-          "value": "\"competition_category_fee_waves\".\"name\" IS NULL OR (\"competition_category_fee_waves\".\"name\" ~ '[^[:space:]]' AND char_length(\"competition_category_fee_waves\".\"name\") <= 80)"
         }
       },
       "isRLSEnabled": false
@@ -784,8 +809,12 @@
           "name": "competition_category_group_links_category_id_competition_categories_id_fk",
           "tableFrom": "competition_category_group_links",
           "tableTo": "competition_categories",
-          "columnsFrom": ["category_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -793,7 +822,10 @@
       "compositePrimaryKeys": {
         "competition_category_group_links_category_id_position_pk": {
           "name": "competition_category_group_links_category_id_position_pk",
-          "columns": ["category_id", "position"]
+          "columns": [
+            "category_id",
+            "position"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -885,8 +917,12 @@
           "name": "competition_category_topics_category_id_competition_categories_id_fk",
           "tableFrom": "competition_category_topics",
           "tableTo": "competition_categories",
-          "columnsFrom": ["category_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -894,7 +930,10 @@
       "compositePrimaryKeys": {
         "competition_category_topics_category_id_topic_pk": {
           "name": "competition_category_topics_category_id_topic_pk",
-          "columns": ["category_id", "topic"]
+          "columns": [
+            "category_id",
+            "topic"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -979,8 +1018,12 @@
           "name": "competition_contacts_competition_id_competitions_id_fk",
           "tableFrom": "competition_contacts",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1083,8 +1126,12 @@
           "name": "competition_document_request_files_request_id_fk",
           "tableFrom": "competition_document_request_files",
           "tableTo": "competition_document_requests",
-          "columnsFrom": ["request_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "request_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1092,8 +1139,12 @@
           "name": "competition_document_request_files_uploaded_by_fk",
           "tableFrom": "competition_document_request_files",
           "tableTo": "users",
-          "columnsFrom": ["uploaded_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "uploaded_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1272,8 +1323,12 @@
           "name": "competition_document_requests_registration_id_fk",
           "tableFrom": "competition_document_requests",
           "tableTo": "competition_registrations",
-          "columnsFrom": ["registration_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "registration_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1281,8 +1336,12 @@
           "name": "competition_document_requests_requested_by_fk",
           "tableFrom": "competition_document_requests",
           "tableTo": "users",
-          "columnsFrom": ["requested_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "requested_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1290,8 +1349,12 @@
           "name": "competition_document_requests_reviewed_by_fk",
           "tableFrom": "competition_document_requests",
           "tableTo": "users",
-          "columnsFrom": ["reviewed_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "reviewed_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1299,8 +1362,12 @@
           "name": "competition_document_requests_required_document_id_fk",
           "tableFrom": "competition_document_requests",
           "tableTo": "competition_required_documents",
-          "columnsFrom": ["required_document_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "required_document_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -1391,8 +1458,12 @@
           "name": "competition_images_competition_id_competitions_id_fk",
           "tableFrom": "competition_images",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -1454,8 +1525,12 @@
           "name": "competition_part_edits_competition_id_competitions_id_fk",
           "tableFrom": "competition_part_edits",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1463,8 +1538,12 @@
           "name": "competition_part_edits_editor_user_id_users_id_fk",
           "tableFrom": "competition_part_edits",
           "tableTo": "users",
-          "columnsFrom": ["editor_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "editor_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1472,7 +1551,11 @@
       "compositePrimaryKeys": {
         "competition_part_edits_competition_id_part_scope_id_pk": {
           "name": "competition_part_edits_competition_id_part_scope_id_pk",
-          "columns": ["competition_id", "part", "scope_id"]
+          "columns": [
+            "competition_id",
+            "part",
+            "scope_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -1651,8 +1734,12 @@
           "name": "competition_participant_removals_competition_fk",
           "tableFrom": "competition_participant_removals",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1660,8 +1747,12 @@
           "name": "competition_participant_removals_team_fk",
           "tableFrom": "competition_participant_removals",
           "tableTo": "teams",
-          "columnsFrom": ["team_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1669,8 +1760,12 @@
           "name": "competition_participant_removals_registration_fk",
           "tableFrom": "competition_participant_removals",
           "tableTo": "competition_registrations",
-          "columnsFrom": ["registration_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "registration_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1678,8 +1773,12 @@
           "name": "competition_participant_removals_removed_user_fk",
           "tableFrom": "competition_participant_removals",
           "tableTo": "users",
-          "columnsFrom": ["removed_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "removed_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1687,8 +1786,12 @@
           "name": "competition_participant_removals_removed_by_fk",
           "tableFrom": "competition_participant_removals",
           "tableTo": "users",
-          "columnsFrom": ["removed_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "removed_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1696,8 +1799,12 @@
           "name": "competition_participant_removals_new_captain_fk",
           "tableFrom": "competition_participant_removals",
           "tableTo": "users",
-          "columnsFrom": ["new_captain_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "new_captain_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -1705,8 +1812,12 @@
           "name": "competition_participant_removals_undone_by_fk",
           "tableFrom": "competition_participant_removals",
           "tableTo": "users",
-          "columnsFrom": ["undone_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "undone_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -1835,8 +1946,12 @@
           "name": "competition_prizes_competition_id_competitions_id_fk",
           "tableFrom": "competition_prizes",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -1844,8 +1959,14 @@
           "name": "competition_prizes_category_fk",
           "tableFrom": "competition_prizes",
           "tableTo": "competition_categories",
-          "columnsFrom": ["competition_id", "category_id"],
-          "columnsTo": ["competition_id", "id"],
+          "columnsFrom": [
+            "competition_id",
+            "category_id"
+          ],
+          "columnsTo": [
+            "competition_id",
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2061,8 +2182,12 @@
           "name": "competition_registrations_competition_id_competitions_id_fk",
           "tableFrom": "competition_registrations",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2070,8 +2195,12 @@
           "name": "competition_registrations_student_id_users_id_fk",
           "tableFrom": "competition_registrations",
           "tableTo": "users",
-          "columnsFrom": ["student_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "student_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2079,8 +2208,12 @@
           "name": "competition_registrations_team_id_teams_id_fk",
           "tableFrom": "competition_registrations",
           "tableTo": "teams",
-          "columnsFrom": ["team_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2088,8 +2221,16 @@
           "name": "competition_registrations_cabang_team_fk",
           "tableFrom": "competition_registrations",
           "tableTo": "teams",
-          "columnsFrom": ["competition_id", "category_id", "team_id"],
-          "columnsTo": ["competition_id", "category_id", "id"],
+          "columnsFrom": [
+            "competition_id",
+            "category_id",
+            "team_id"
+          ],
+          "columnsTo": [
+            "competition_id",
+            "category_id",
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2097,8 +2238,14 @@
           "name": "competition_registrations_category_fk",
           "tableFrom": "competition_registrations",
           "tableTo": "competition_categories",
-          "columnsFrom": ["competition_id", "category_id"],
-          "columnsTo": ["competition_id", "id"],
+          "columnsFrom": [
+            "competition_id",
+            "category_id"
+          ],
+          "columnsTo": [
+            "competition_id",
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -2217,8 +2364,12 @@
           "name": "competition_reports_competition_id_competitions_id_fk",
           "tableFrom": "competition_reports",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2226,8 +2377,12 @@
           "name": "competition_reports_reporter_user_id_users_id_fk",
           "tableFrom": "competition_reports",
           "tableTo": "users",
-          "columnsFrom": ["reporter_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "reporter_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -2235,8 +2390,12 @@
           "name": "competition_reports_handled_by_user_id_users_id_fk",
           "tableFrom": "competition_reports",
           "tableTo": "users",
-          "columnsFrom": ["handled_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "handled_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -2338,8 +2497,12 @@
           "name": "competition_required_documents_competition_id_fk",
           "tableFrom": "competition_required_documents",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2475,8 +2638,12 @@
           "name": "competition_results_registration_id_competition_registrations_id_fk",
           "tableFrom": "competition_results",
           "tableTo": "competition_registrations",
-          "columnsFrom": ["registration_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "registration_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2484,8 +2651,12 @@
           "name": "competition_results_competition_id_competitions_id_fk",
           "tableFrom": "competition_results",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2547,8 +2718,12 @@
           "name": "competition_review_upvotes_review_id_competition_reviews_id_fk",
           "tableFrom": "competition_review_upvotes",
           "tableTo": "competition_reviews",
-          "columnsFrom": ["review_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "review_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2556,8 +2731,12 @@
           "name": "competition_review_upvotes_user_id_users_id_fk",
           "tableFrom": "competition_review_upvotes",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2565,7 +2744,10 @@
       "compositePrimaryKeys": {
         "competition_review_upvotes_review_id_user_id_pk": {
           "name": "competition_review_upvotes_review_id_user_id_pk",
-          "columns": ["review_id", "user_id"]
+          "columns": [
+            "review_id",
+            "user_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -2680,8 +2862,12 @@
           "name": "competition_reviews_competition_id_competitions_id_fk",
           "tableFrom": "competition_reviews",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2689,8 +2875,12 @@
           "name": "competition_reviews_author_user_id_users_id_fk",
           "tableFrom": "competition_reviews",
           "tableTo": "users",
-          "columnsFrom": ["author_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "author_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2797,8 +2987,12 @@
           "name": "competition_rounds_competition_id_competitions_id_fk",
           "tableFrom": "competition_rounds",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2855,8 +3049,12 @@
           "name": "competition_saves_user_id_users_id_fk",
           "tableFrom": "competition_saves",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -2864,8 +3062,12 @@
           "name": "competition_saves_competition_id_competitions_id_fk",
           "tableFrom": "competition_saves",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -2873,7 +3075,10 @@
       "compositePrimaryKeys": {
         "competition_saves_user_id_competition_id_pk": {
           "name": "competition_saves_user_id_competition_id_pk",
-          "columns": ["user_id", "competition_id"]
+          "columns": [
+            "user_id",
+            "competition_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -3014,8 +3219,12 @@
           "name": "competition_submissions_registration_id_competition_registrations_id_fk",
           "tableFrom": "competition_submissions",
           "tableTo": "competition_registrations",
-          "columnsFrom": ["registration_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "registration_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3023,8 +3232,12 @@
           "name": "competition_submissions_submitted_by_id_users_id_fk",
           "tableFrom": "competition_submissions",
           "tableTo": "users",
-          "columnsFrom": ["submitted_by_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "submitted_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3032,8 +3245,12 @@
           "name": "competition_submissions_description_by_id_users_id_fk",
           "tableFrom": "competition_submissions",
           "tableTo": "users",
-          "columnsFrom": ["description_by_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "description_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -3116,8 +3333,12 @@
           "name": "competition_topics_competition_id_competitions_id_fk",
           "tableFrom": "competition_topics",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -3125,7 +3346,10 @@
       "compositePrimaryKeys": {
         "competition_topics_competition_id_topic_pk": {
           "name": "competition_topics_competition_id_topic_pk",
-          "columns": ["competition_id", "topic"]
+          "columns": [
+            "competition_id",
+            "topic"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -3759,8 +3983,12 @@
           "name": "competitions_institution_id_institutions_id_fk",
           "tableFrom": "competitions",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -3768,8 +3996,12 @@
           "name": "competitions_created_by_user_id_users_id_fk",
           "tableFrom": "competitions",
           "tableTo": "users",
-          "columnsFrom": ["created_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -3777,8 +4009,12 @@
           "name": "competitions_frozen_by_user_id_users_id_fk",
           "tableFrom": "competitions",
           "tableTo": "users",
-          "columnsFrom": ["frozen_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "frozen_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -3786,8 +4022,12 @@
           "name": "competitions_claimed_by_user_id_users_id_fk",
           "tableFrom": "competitions",
           "tableTo": "users",
-          "columnsFrom": ["claimed_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "claimed_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -3795,8 +4035,12 @@
           "name": "competitions_taken_down_by_user_id_users_id_fk",
           "tableFrom": "competitions",
           "tableTo": "users",
-          "columnsFrom": ["taken_down_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "taken_down_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -3804,8 +4048,12 @@
           "name": "competitions_links_released_by_user_id_users_id_fk",
           "tableFrom": "competitions",
           "tableTo": "users",
-          "columnsFrom": ["links_released_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "links_released_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -3813,8 +4061,12 @@
           "name": "competitions_possible_duplicate_of_id_fk",
           "tableFrom": "competitions",
           "tableTo": "competitions",
-          "columnsFrom": ["possible_duplicate_of_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "possible_duplicate_of_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -3909,7 +4161,7 @@
         },
         "competitions_repost_published_city_chk": {
           "name": "competitions_repost_published_city_chk",
-          "value": "\"competitions\".\"channel\" = 'hosted' OR \"competitions\".\"status\" <> 'published' OR \"competitions\".\"location_city\" IS NULL OR \"competitions\".\"location\" IS NULL OR \"competitions\".\"location\" IN ('offline', 'hybrid')"
+          "value": "\"competitions\".\"channel\" = 'hosted' OR \"competitions\".\"status\" <> 'published' OR \"competitions\".\"location_city\" IS NULL OR (\"competitions\".\"location\" IS NOT NULL AND \"competitions\".\"location\" IN ('offline', 'hybrid'))"
         },
         "competitions_source_platform_other_chk": {
           "name": "competitions_source_platform_other_chk",
@@ -4041,8 +4293,12 @@
           "name": "connected_app_calls_grant_id_connected_app_grants_id_fk",
           "tableFrom": "connected_app_calls",
           "tableTo": "connected_app_grants",
-          "columnsFrom": ["grant_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "grant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4160,8 +4416,12 @@
           "name": "connected_app_codes_grant_id_connected_app_grants_id_fk",
           "tableFrom": "connected_app_codes",
           "tableTo": "connected_app_grants",
-          "columnsFrom": ["grant_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "grant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4257,8 +4517,12 @@
           "name": "connected_app_grants_user_id_users_id_fk",
           "tableFrom": "connected_app_grants",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4398,8 +4662,12 @@
           "name": "connected_app_tokens_grant_id_connected_app_grants_id_fk",
           "tableFrom": "connected_app_tokens",
           "tableTo": "connected_app_grants",
-          "columnsFrom": ["grant_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "grant_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -4557,8 +4825,12 @@
           "name": "finance_fee_accruals_payment_id_fk",
           "tableFrom": "finance_fee_accruals",
           "tableTo": "finance_payments",
-          "columnsFrom": ["payment_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4566,8 +4838,12 @@
           "name": "finance_fee_accruals_owing_institution_id_fk",
           "tableFrom": "finance_fee_accruals",
           "tableTo": "institutions",
-          "columnsFrom": ["owing_institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "owing_institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4575,8 +4851,12 @@
           "name": "finance_fee_accruals_fee_rule_id_fk",
           "tableFrom": "finance_fee_accruals",
           "tableTo": "finance_fee_rules",
-          "columnsFrom": ["fee_rule_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "fee_rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4750,8 +5030,12 @@
           "name": "finance_fee_disclosure_acknowledgements_competition_id_fk",
           "tableFrom": "finance_fee_disclosure_acknowledgements",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4759,8 +5043,12 @@
           "name": "finance_fee_disclosure_acknowledgements_institution_id_fk",
           "tableFrom": "finance_fee_disclosure_acknowledgements",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4768,8 +5056,12 @@
           "name": "finance_fee_disclosure_acknowledgements_user_id_fk",
           "tableFrom": "finance_fee_disclosure_acknowledgements",
           "tableTo": "users",
-          "columnsFrom": ["acknowledged_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "acknowledged_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4777,8 +5069,12 @@
           "name": "finance_fee_disclosure_acknowledgements_fee_rule_id_fk",
           "tableFrom": "finance_fee_disclosure_acknowledgements",
           "tableTo": "finance_fee_rules",
-          "columnsFrom": ["fee_rule_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "fee_rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4786,8 +5082,14 @@
           "name": "finance_fee_disclosure_acknowledgements_category_fk",
           "tableFrom": "finance_fee_disclosure_acknowledgements",
           "tableTo": "competition_categories",
-          "columnsFrom": ["competition_id", "category_id"],
-          "columnsTo": ["competition_id", "id"],
+          "columnsFrom": [
+            "competition_id",
+            "category_id"
+          ],
+          "columnsTo": [
+            "competition_id",
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4849,8 +5151,12 @@
           "name": "finance_fee_rule_cancellations_fee_rule_id_finance_fee_rules_id_fk",
           "tableFrom": "finance_fee_rule_cancellations",
           "tableTo": "finance_fee_rules",
-          "columnsFrom": ["fee_rule_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "fee_rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -4858,8 +5164,12 @@
           "name": "finance_fee_rule_cancellations_cancelled_by_user_id_users_id_fk",
           "tableFrom": "finance_fee_rule_cancellations",
           "tableTo": "users",
-          "columnsFrom": ["cancelled_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "cancelled_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -4994,8 +5304,12 @@
           "name": "finance_fee_rule_consents_institution_id_institutions_id_fk",
           "tableFrom": "finance_fee_rule_consents",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5003,8 +5317,12 @@
           "name": "finance_fee_rule_consents_fee_rule_id_finance_fee_rules_id_fk",
           "tableFrom": "finance_fee_rule_consents",
           "tableTo": "finance_fee_rules",
-          "columnsFrom": ["fee_rule_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "fee_rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5012,8 +5330,12 @@
           "name": "finance_fee_rule_consents_consented_by_user_id_users_id_fk",
           "tableFrom": "finance_fee_rule_consents",
           "tableTo": "users",
-          "columnsFrom": ["consented_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "consented_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "restrict",
           "onUpdate": "no action"
         }
@@ -5069,8 +5391,12 @@
           "name": "finance_fee_rule_notices_fee_rule_id_finance_fee_rules_id_fk",
           "tableFrom": "finance_fee_rule_notices",
           "tableTo": "finance_fee_rules",
-          "columnsFrom": ["fee_rule_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "fee_rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5078,8 +5404,12 @@
           "name": "finance_fee_rule_notices_institution_id_institutions_id_fk",
           "tableFrom": "finance_fee_rule_notices",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5087,7 +5417,11 @@
       "compositePrimaryKeys": {
         "finance_fee_rule_notices_fee_rule_id_institution_id_kind_pk": {
           "name": "finance_fee_rule_notices_fee_rule_id_institution_id_kind_pk",
-          "columns": ["fee_rule_id", "institution_id", "kind"]
+          "columns": [
+            "fee_rule_id",
+            "institution_id",
+            "kind"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -5203,8 +5537,12 @@
           "name": "finance_fee_rules_institution_id_institutions_id_fk",
           "tableFrom": "finance_fee_rules",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5368,8 +5706,12 @@
           "name": "finance_manual_payment_proof_attempts_proof_id_fk",
           "tableFrom": "finance_manual_payment_proof_attempts",
           "tableTo": "finance_manual_payment_proofs",
-          "columnsFrom": ["proof_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "proof_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5377,8 +5719,12 @@
           "name": "finance_manual_payment_proof_attempts_payment_id_fk",
           "tableFrom": "finance_manual_payment_proof_attempts",
           "tableTo": "finance_payments",
-          "columnsFrom": ["payment_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5386,8 +5732,12 @@
           "name": "finance_manual_payment_proof_attempts_competition_id_fk",
           "tableFrom": "finance_manual_payment_proof_attempts",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5395,8 +5745,12 @@
           "name": "finance_manual_payment_proof_attempts_submitted_by_user_id_fk",
           "tableFrom": "finance_manual_payment_proof_attempts",
           "tableTo": "users",
-          "columnsFrom": ["submitted_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "submitted_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5404,8 +5758,12 @@
           "name": "finance_manual_payment_proof_attempts_reviewer_user_id_fk",
           "tableFrom": "finance_manual_payment_proof_attempts",
           "tableTo": "users",
-          "columnsFrom": ["reviewer_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "reviewer_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5591,8 +5949,12 @@
           "name": "finance_manual_payment_proofs_payment_id_fk",
           "tableFrom": "finance_manual_payment_proofs",
           "tableTo": "finance_payments",
-          "columnsFrom": ["payment_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5600,8 +5962,12 @@
           "name": "finance_manual_payment_proofs_competition_id_fk",
           "tableFrom": "finance_manual_payment_proofs",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5609,8 +5975,12 @@
           "name": "finance_manual_payment_proofs_submitted_by_user_id_fk",
           "tableFrom": "finance_manual_payment_proofs",
           "tableTo": "users",
-          "columnsFrom": ["submitted_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "submitted_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5618,8 +5988,12 @@
           "name": "finance_manual_payment_proofs_reviewer_user_id_fk",
           "tableFrom": "finance_manual_payment_proofs",
           "tableTo": "users",
-          "columnsFrom": ["reviewer_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "reviewer_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5771,8 +6145,12 @@
           "name": "finance_payment_events_payment_id_fk",
           "tableFrom": "finance_payment_events",
           "tableTo": "finance_payments",
-          "columnsFrom": ["payment_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -5780,8 +6158,12 @@
           "name": "finance_payment_events_actor_user_id_fk",
           "tableFrom": "finance_payment_events",
           "tableTo": "users",
-          "columnsFrom": ["actor_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "actor_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -5886,8 +6268,12 @@
           "name": "finance_payment_instruction_snapshots_payment_id_fk",
           "tableFrom": "finance_payment_instruction_snapshots",
           "tableTo": "finance_payments",
-          "columnsFrom": ["payment_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "payment_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6054,8 +6440,12 @@
           "name": "finance_payments_payer_user_id_fk",
           "tableFrom": "finance_payments",
           "tableTo": "users",
-          "columnsFrom": ["payer_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "payer_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6063,8 +6453,12 @@
           "name": "finance_payments_receiving_institution_id_fk",
           "tableFrom": "finance_payments",
           "tableTo": "institutions",
-          "columnsFrom": ["receiving_institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "receiving_institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6072,8 +6466,12 @@
           "name": "finance_payments_competition_registration_id_fk",
           "tableFrom": "finance_payments",
           "tableTo": "competition_registrations",
-          "columnsFrom": ["competition_registration_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_registration_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6081,8 +6479,12 @@
           "name": "finance_payments_fee_rule_id_fk",
           "tableFrom": "finance_payments",
           "tableTo": "finance_fee_rules",
-          "columnsFrom": ["fee_rule_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "fee_rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -6259,8 +6661,12 @@
           "name": "host_check_fee_consents_check_id_recruiter_verification_submissions_id_fk",
           "tableFrom": "host_check_fee_consents",
           "tableTo": "recruiter_verification_submissions",
-          "columnsFrom": ["check_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "check_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6268,8 +6674,12 @@
           "name": "host_check_fee_consents_fee_rule_id_finance_fee_rules_id_fk",
           "tableFrom": "host_check_fee_consents",
           "tableTo": "finance_fee_rules",
-          "columnsFrom": ["fee_rule_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "fee_rule_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -6277,8 +6687,12 @@
           "name": "host_check_fee_consents_consented_by_user_id_users_id_fk",
           "tableFrom": "host_check_fee_consents",
           "tableTo": "users",
-          "columnsFrom": ["consented_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "consented_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "restrict",
           "onUpdate": "no action"
         },
@@ -6286,8 +6700,14 @@
           "name": "host_check_fee_consents_category_fk",
           "tableFrom": "host_check_fee_consents",
           "tableTo": "competition_categories",
-          "columnsFrom": ["competition_id", "category_id"],
-          "columnsTo": ["competition_id", "id"],
+          "columnsFrom": [
+            "competition_id",
+            "category_id"
+          ],
+          "columnsTo": [
+            "competition_id",
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6369,8 +6789,12 @@
           "name": "host_organization_emails_user_id_users_id_fk",
           "tableFrom": "host_organization_emails",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -6485,8 +6909,12 @@
           "name": "host_trust_removals_user_id_users_id_fk",
           "tableFrom": "host_trust_removals",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -6545,7 +6973,9 @@
         "infrastructure_probe_key_unique": {
           "name": "infrastructure_probe_key_unique",
           "nullsNotDistinct": false,
-          "columns": ["key"]
+          "columns": [
+            "key"
+          ]
         }
       },
       "policies": {},
@@ -6646,8 +7076,12 @@
           "name": "instagram_seen_posts_draft_id_competitions_id_fk",
           "tableFrom": "instagram_seen_posts",
           "tableTo": "competitions",
-          "columnsFrom": ["draft_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "draft_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -6655,8 +7089,12 @@
           "name": "instagram_seen_posts_duplicate_of_id_competitions_id_fk",
           "tableFrom": "instagram_seen_posts",
           "tableTo": "competitions",
-          "columnsFrom": ["duplicate_of_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "duplicate_of_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -6882,8 +7320,12 @@
           "name": "institution_audit_logs_institution_id_institutions_id_fk",
           "tableFrom": "institution_audit_logs",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -6891,8 +7333,12 @@
           "name": "institution_audit_logs_actor_user_id_users_id_fk",
           "tableFrom": "institution_audit_logs",
           "tableTo": "users",
-          "columnsFrom": ["actor_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "actor_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -6900,8 +7346,12 @@
           "name": "institution_audit_logs_target_membership_id_institution_memberships_id_fk",
           "tableFrom": "institution_audit_logs",
           "tableTo": "institution_memberships",
-          "columnsFrom": ["target_membership_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "target_membership_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -7055,8 +7505,12 @@
           "name": "institution_invitations_institution_id_institutions_id_fk",
           "tableFrom": "institution_invitations",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -7064,8 +7518,12 @@
           "name": "institution_invitations_invited_by_user_id_users_id_fk",
           "tableFrom": "institution_invitations",
           "tableTo": "users",
-          "columnsFrom": ["invited_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "invited_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -7073,8 +7531,12 @@
           "name": "institution_invitations_target_user_id_users_id_fk",
           "tableFrom": "institution_invitations",
           "tableTo": "users",
-          "columnsFrom": ["target_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "target_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -7179,8 +7641,12 @@
           "name": "institution_memberships_institution_id_institutions_id_fk",
           "tableFrom": "institution_memberships",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -7188,8 +7654,12 @@
           "name": "institution_memberships_user_id_users_id_fk",
           "tableFrom": "institution_memberships",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -7197,8 +7667,12 @@
           "name": "institution_memberships_invited_by_user_id_users_id_fk",
           "tableFrom": "institution_memberships",
           "tableTo": "users",
-          "columnsFrom": ["invited_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "invited_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -7293,8 +7767,12 @@
           "name": "institution_payment_instructions_institution_id_fk",
           "tableFrom": "institution_payment_instructions",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -7398,8 +7876,12 @@
           "name": "institution_social_links_institution_id_institutions_id_fk",
           "tableFrom": "institution_social_links",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -7498,8 +7980,12 @@
           "name": "institution_verification_audit_institution_id_institutions_id_fk",
           "tableFrom": "institution_verification_audit",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -7507,8 +7993,12 @@
           "name": "institution_verification_audit_actor_user_id_users_id_fk",
           "tableFrom": "institution_verification_audit",
           "tableTo": "users",
-          "columnsFrom": ["actor_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "actor_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -7596,8 +8086,12 @@
           "name": "institution_verification_documents_submission_id_institution_verification_submissions_id_fk",
           "tableFrom": "institution_verification_documents",
           "tableTo": "institution_verification_submissions",
-          "columnsFrom": ["submission_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "submission_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -7742,8 +8236,12 @@
           "name": "institution_verification_submissions_institution_id_institutions_id_fk",
           "tableFrom": "institution_verification_submissions",
           "tableTo": "institutions",
-          "columnsFrom": ["institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -7751,8 +8249,12 @@
           "name": "institution_verification_submissions_submitted_by_user_id_users_id_fk",
           "tableFrom": "institution_verification_submissions",
           "tableTo": "users",
-          "columnsFrom": ["submitted_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "submitted_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -7760,8 +8262,12 @@
           "name": "institution_verification_submissions_reviewer_user_id_users_id_fk",
           "tableFrom": "institution_verification_submissions",
           "tableTo": "users",
-          "columnsFrom": ["reviewer_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "reviewer_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -8116,8 +8622,12 @@
           "name": "mfa_factors_user_id_users_id_fk",
           "tableFrom": "mfa_factors",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -8207,8 +8717,12 @@
           "name": "mfa_recovery_codes_user_id_users_id_fk",
           "tableFrom": "mfa_recovery_codes",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -8333,8 +8847,12 @@
           "name": "notifications_user_id_users_id_fk",
           "tableFrom": "notifications",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -8342,8 +8860,12 @@
           "name": "notifications_registration_id_competition_registrations_id_fk",
           "tableFrom": "notifications",
           "tableTo": "competition_registrations",
-          "columnsFrom": ["registration_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "registration_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -8459,8 +8981,12 @@
           "name": "organization_email_challenges_user_id_users_id_fk",
           "tableFrom": "organization_email_challenges",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -8521,8 +9047,14 @@
           "name": "pending_cabang_edit_notices_cabang_fk",
           "tableFrom": "pending_cabang_edit_notices",
           "tableTo": "competition_categories",
-          "columnsFrom": ["competition_id", "category_id"],
-          "columnsTo": ["competition_id", "id"],
+          "columnsFrom": [
+            "competition_id",
+            "category_id"
+          ],
+          "columnsTo": [
+            "competition_id",
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -8530,7 +9062,9 @@
       "compositePrimaryKeys": {
         "pending_cabang_edit_notices_pk": {
           "name": "pending_cabang_edit_notices_pk",
-          "columns": ["category_id"]
+          "columns": [
+            "category_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -8580,8 +9114,12 @@
           "name": "pending_organizer_activity_category_id_fk",
           "tableFrom": "pending_organizer_activity",
           "tableTo": "competition_categories",
-          "columnsFrom": ["category_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -8589,7 +9127,10 @@
       "compositePrimaryKeys": {
         "pending_organizer_activity_pk": {
           "name": "pending_organizer_activity_pk",
-          "columns": ["category_id", "activity_kind"]
+          "columns": [
+            "category_id",
+            "activity_kind"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -8689,8 +9230,12 @@
           "name": "platform_ops_audit_logs_actor_user_id_users_id_fk",
           "tableFrom": "platform_ops_audit_logs",
           "tableTo": "users",
-          "columnsFrom": ["actor_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "actor_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8698,8 +9243,12 @@
           "name": "platform_ops_audit_logs_target_user_id_users_id_fk",
           "tableFrom": "platform_ops_audit_logs",
           "tableTo": "users",
-          "columnsFrom": ["target_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "target_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         },
@@ -8707,8 +9256,12 @@
           "name": "platform_ops_audit_logs_target_institution_id_institutions_id_fk",
           "tableFrom": "platform_ops_audit_logs",
           "tableTo": "institutions",
-          "columnsFrom": ["target_institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "target_institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -8804,8 +9357,12 @@
           "name": "platform_ops_notes_target_user_id_users_id_fk",
           "tableFrom": "platform_ops_notes",
           "tableTo": "users",
-          "columnsFrom": ["target_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "target_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -8813,8 +9370,12 @@
           "name": "platform_ops_notes_target_institution_id_institutions_id_fk",
           "tableFrom": "platform_ops_notes",
           "tableTo": "institutions",
-          "columnsFrom": ["target_institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "target_institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -8822,8 +9383,12 @@
           "name": "platform_ops_notes_created_by_id_users_id_fk",
           "tableFrom": "platform_ops_notes",
           "tableTo": "users",
-          "columnsFrom": ["created_by_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "created_by_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -8974,8 +9539,12 @@
           "name": "profile_certifications_user_id_users_id_fk",
           "tableFrom": "profile_certifications",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9076,8 +9645,12 @@
           "name": "profile_educations_user_id_users_id_fk",
           "tableFrom": "profile_educations",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9211,8 +9784,12 @@
           "name": "profile_experiences_user_id_users_id_fk",
           "tableFrom": "profile_experiences",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9369,8 +9946,12 @@
           "name": "profile_skill_links_user_id_users_id_fk",
           "tableFrom": "profile_skill_links",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -9378,8 +9959,14 @@
           "name": "profile_skill_links_skill_fk",
           "tableFrom": "profile_skill_links",
           "tableTo": "profile_skills",
-          "columnsFrom": ["skill_id", "user_id"],
-          "columnsTo": ["id", "user_id"],
+          "columnsFrom": [
+            "skill_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "id",
+            "user_id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -9387,8 +9974,14 @@
           "name": "profile_skill_links_experience_fk",
           "tableFrom": "profile_skill_links",
           "tableTo": "profile_experiences",
-          "columnsFrom": ["experience_id", "user_id"],
-          "columnsTo": ["id", "user_id"],
+          "columnsFrom": [
+            "experience_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "id",
+            "user_id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -9396,8 +9989,14 @@
           "name": "profile_skill_links_certification_fk",
           "tableFrom": "profile_skill_links",
           "tableTo": "profile_certifications",
-          "columnsFrom": ["certification_id", "user_id"],
-          "columnsTo": ["id", "user_id"],
+          "columnsFrom": [
+            "certification_id",
+            "user_id"
+          ],
+          "columnsTo": [
+            "id",
+            "user_id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9514,8 +10113,12 @@
           "name": "profile_skills_user_id_users_id_fk",
           "tableFrom": "profile_skills",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9614,8 +10217,12 @@
           "name": "profile_social_links_user_id_users_id_fk",
           "tableFrom": "profile_social_links",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9697,8 +10304,12 @@
           "name": "recruiter_verification_documents_submission_id_recruiter_verification_submissions_id_fk",
           "tableFrom": "recruiter_verification_documents",
           "tableTo": "recruiter_verification_submissions",
-          "columnsFrom": ["submission_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "submission_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9877,8 +10488,12 @@
           "name": "recruiter_verification_submissions_user_id_users_id_fk",
           "tableFrom": "recruiter_verification_submissions",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -9886,8 +10501,12 @@
           "name": "recruiter_verification_submissions_reviewer_user_id_users_id_fk",
           "tableFrom": "recruiter_verification_submissions",
           "tableTo": "users",
-          "columnsFrom": ["reviewer_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "reviewer_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -9895,8 +10514,12 @@
           "name": "recruiter_verification_submissions_competition_id_competitions_id_fk",
           "tableFrom": "recruiter_verification_submissions",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -9965,8 +10588,12 @@
           "name": "registrant_reminders_category_id_fk",
           "tableFrom": "registrant_reminders",
           "tableTo": "competition_categories",
-          "columnsFrom": ["category_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -9974,8 +10601,12 @@
           "name": "registrant_reminders_user_id_fk",
           "tableFrom": "registrant_reminders",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -9983,7 +10614,12 @@
       "compositePrimaryKeys": {
         "registrant_reminders_pk": {
           "name": "registrant_reminders_pk",
-          "columns": ["category_id", "user_id", "reminder_kind", "due_for"]
+          "columns": [
+            "category_id",
+            "user_id",
+            "reminder_kind",
+            "due_for"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -10037,8 +10673,12 @@
           "name": "registration_seen_marks_user_id_users_id_fk",
           "tableFrom": "registration_seen_marks",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -10046,8 +10686,12 @@
           "name": "registration_seen_marks_registration_id_fk",
           "tableFrom": "registration_seen_marks",
           "tableTo": "competition_registrations",
-          "columnsFrom": ["registration_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "registration_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -10055,7 +10699,10 @@
       "compositePrimaryKeys": {
         "registration_seen_marks_user_id_registration_id_pk": {
           "name": "registration_seen_marks_user_id_registration_id_pk",
-          "columns": ["user_id", "registration_id"]
+          "columns": [
+            "user_id",
+            "registration_id"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -10207,8 +10854,12 @@
           "name": "repost_claims_competition_id_competitions_id_fk",
           "tableFrom": "repost_claims",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -10216,8 +10867,12 @@
           "name": "repost_claims_claimant_user_id_users_id_fk",
           "tableFrom": "repost_claims",
           "tableTo": "users",
-          "columnsFrom": ["claimant_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "claimant_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -10225,8 +10880,12 @@
           "name": "repost_claims_target_institution_id_institutions_id_fk",
           "tableFrom": "repost_claims",
           "tableTo": "institutions",
-          "columnsFrom": ["target_institution_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "target_institution_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -10234,8 +10893,12 @@
           "name": "repost_claims_decided_by_user_id_users_id_fk",
           "tableFrom": "repost_claims",
           "tableTo": "users",
-          "columnsFrom": ["decided_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "decided_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -10355,8 +11018,12 @@
           "name": "repost_guidebook_files_competition_id_competitions_id_fk",
           "tableFrom": "repost_guidebook_files",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -10457,8 +11124,12 @@
           "name": "repost_guidebooks_competition_id_competitions_id_fk",
           "tableFrom": "repost_guidebooks",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -10466,8 +11137,14 @@
           "name": "repost_guidebooks_file_fk",
           "tableFrom": "repost_guidebooks",
           "tableTo": "repost_guidebook_files",
-          "columnsFrom": ["competition_id", "file_id"],
-          "columnsTo": ["competition_id", "id"],
+          "columnsFrom": [
+            "competition_id",
+            "file_id"
+          ],
+          "columnsTo": [
+            "competition_id",
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -10587,8 +11264,12 @@
           "name": "repost_takedown_requests_competition_id_competitions_id_fk",
           "tableFrom": "repost_takedown_requests",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -10596,8 +11277,12 @@
           "name": "repost_takedown_requests_contact_id_competition_contacts_id_fk",
           "tableFrom": "repost_takedown_requests",
           "tableTo": "competition_contacts",
-          "columnsFrom": ["contact_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "contact_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -10605,8 +11290,12 @@
           "name": "repost_takedown_requests_decided_by_user_id_users_id_fk",
           "tableFrom": "repost_takedown_requests",
           "tableTo": "users",
-          "columnsFrom": ["decided_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "decided_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -10692,8 +11381,12 @@
           "name": "saved_listing_reminders_competition_id_competitions_id_fk",
           "tableFrom": "saved_listing_reminders",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -10701,8 +11394,12 @@
           "name": "saved_listing_reminders_user_id_users_id_fk",
           "tableFrom": "saved_listing_reminders",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -10710,7 +11407,13 @@
       "compositePrimaryKeys": {
         "saved_listing_reminders_pk": {
           "name": "saved_listing_reminders_pk",
-          "columns": ["competition_id", "user_id", "deadline_kind", "reminder_kind", "close_at"]
+          "columns": [
+            "competition_id",
+            "user_id",
+            "deadline_kind",
+            "reminder_kind",
+            "close_at"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -10747,8 +11450,12 @@
           "name": "sessions_user_id_users_id_fk",
           "tableFrom": "sessions",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -10863,8 +11570,12 @@
           "name": "team_captain_offers_team_id_teams_id_fk",
           "tableFrom": "team_captain_offers",
           "tableTo": "teams",
-          "columnsFrom": ["team_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -10872,8 +11583,12 @@
           "name": "team_captain_offers_from_user_id_users_id_fk",
           "tableFrom": "team_captain_offers",
           "tableTo": "users",
-          "columnsFrom": ["from_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "from_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -10881,8 +11596,12 @@
           "name": "team_captain_offers_to_user_id_users_id_fk",
           "tableFrom": "team_captain_offers",
           "tableTo": "users",
-          "columnsFrom": ["to_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "to_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -11029,8 +11748,12 @@
           "name": "team_invitations_team_id_teams_id_fk",
           "tableFrom": "team_invitations",
           "tableTo": "teams",
-          "columnsFrom": ["team_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -11038,8 +11761,12 @@
           "name": "team_invitations_invited_by_user_id_users_id_fk",
           "tableFrom": "team_invitations",
           "tableTo": "users",
-          "columnsFrom": ["invited_by_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "invited_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         },
@@ -11047,8 +11774,12 @@
           "name": "team_invitations_target_user_id_users_id_fk",
           "tableFrom": "team_invitations",
           "tableTo": "users",
-          "columnsFrom": ["target_user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "target_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "set null",
           "onUpdate": "no action"
         }
@@ -11193,8 +11924,12 @@
           "name": "team_memberships_team_id_teams_id_fk",
           "tableFrom": "team_memberships",
           "tableTo": "teams",
-          "columnsFrom": ["team_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "team_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -11202,8 +11937,12 @@
           "name": "team_memberships_user_id_users_id_fk",
           "tableFrom": "team_memberships",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -11379,8 +12118,12 @@
           "name": "teams_competition_id_competitions_id_fk",
           "tableFrom": "teams",
           "tableTo": "competitions",
-          "columnsFrom": ["competition_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "competition_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -11388,8 +12131,12 @@
           "name": "teams_captain_id_users_id_fk",
           "tableFrom": "teams",
           "tableTo": "users",
-          "columnsFrom": ["captain_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "captain_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
@@ -11397,8 +12144,14 @@
           "name": "teams_category_fk",
           "tableFrom": "teams",
           "tableTo": "competition_categories",
-          "columnsFrom": ["competition_id", "category_id"],
-          "columnsTo": ["competition_id", "id"],
+          "columnsFrom": [
+            "competition_id",
+            "category_id"
+          ],
+          "columnsTo": [
+            "competition_id",
+            "id"
+          ],
           "onDelete": "no action",
           "onUpdate": "no action"
         }
@@ -11474,8 +12227,12 @@
           "name": "user_email_verification_tokens_user_id_users_id_fk",
           "tableFrom": "user_email_verification_tokens",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -11523,8 +12280,12 @@
           "name": "user_password_credentials_user_id_users_id_fk",
           "tableFrom": "user_password_credentials",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -11600,8 +12361,12 @@
           "name": "user_password_reset_tokens_user_id_users_id_fk",
           "tableFrom": "user_password_reset_tokens",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -11643,8 +12408,12 @@
           "name": "user_platform_roles_user_id_users_id_fk",
           "tableFrom": "user_platform_roles",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -11652,7 +12421,10 @@
       "compositePrimaryKeys": {
         "user_platform_roles_user_id_role_pk": {
           "name": "user_platform_roles_user_id_role_pk",
-          "columns": ["user_id", "role"]
+          "columns": [
+            "user_id",
+            "role"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -11770,8 +12542,12 @@
           "name": "user_profiles_user_id_users_id_fk",
           "tableFrom": "user_profiles",
           "tableTo": "users",
-          "columnsFrom": ["user_id"],
-          "columnsTo": ["id"],
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
           "onDelete": "cascade",
           "onUpdate": "no action"
         }
@@ -11965,7 +12741,9 @@
         "users_email_unique": {
           "name": "users_email_unique",
           "nullsNotDistinct": false,
-          "columns": ["email"]
+          "columns": [
+            "email"
+          ]
         }
       },
       "policies": {},
@@ -12009,7 +12787,10 @@
       "compositePrimaryKeys": {
         "verification_tokens_identifier_token_pk": {
           "name": "verification_tokens_identifier_token_pk",
-          "columns": ["identifier", "token"]
+          "columns": [
+            "identifier",
+            "token"
+          ]
         }
       },
       "uniqueConstraints": {},
@@ -12022,47 +12803,88 @@
     "public.app_language": {
       "name": "app_language",
       "schema": "public",
-      "values": ["id", "en"]
+      "values": [
+        "id",
+        "en"
+      ]
     },
     "public.app_role": {
       "name": "app_role",
       "schema": "public",
-      "values": ["candidate", "recruiter", "reviewer_or_judge", "platform_ops", "finance_ops"]
+      "values": [
+        "candidate",
+        "recruiter",
+        "reviewer_or_judge",
+        "platform_ops",
+        "finance_ops"
+      ]
     },
     "public.app_user_status": {
       "name": "app_user_status",
       "schema": "public",
-      "values": ["active", "suspended", "deactivated"]
+      "values": [
+        "active",
+        "suspended",
+        "deactivated"
+      ]
     },
     "public.candidate_occupation": {
       "name": "candidate_occupation",
       "schema": "public",
-      "values": ["school_student", "college_student", "new_graduate", "professional", "other"]
+      "values": [
+        "school_student",
+        "college_student",
+        "new_graduate",
+        "professional",
+        "other"
+      ]
     },
     "public.competition_audience": {
       "name": "competition_audience",
       "schema": "public",
-      "values": ["umum", "mahasiswa", "sma_smk", "smp", "sd", "tk"]
+      "values": [
+        "umum",
+        "mahasiswa",
+        "sma_smk",
+        "smp",
+        "sd",
+        "tk"
+      ]
     },
     "public.competition_channel": {
       "name": "competition_channel",
       "schema": "public",
-      "values": ["hosted", "staff_repost", "manual_repost"]
+      "values": [
+        "hosted",
+        "staff_repost",
+        "manual_repost"
+      ]
     },
     "public.competition_document_scope": {
       "name": "competition_document_scope",
       "schema": "public",
-      "values": ["each_member", "once_per_team"]
+      "values": [
+        "each_member",
+        "once_per_team"
+      ]
     },
     "public.competition_location": {
       "name": "competition_location",
       "schema": "public",
-      "values": ["online", "offline", "hybrid"]
+      "values": [
+        "online",
+        "offline",
+        "hybrid"
+      ]
     },
     "public.competition_mode": {
       "name": "competition_mode",
       "schema": "public",
-      "values": ["individual", "team", "both"]
+      "values": [
+        "individual",
+        "team",
+        "both"
+      ]
     },
     "public.competition_part": {
       "name": "competition_part",
@@ -12081,37 +12903,63 @@
     "public.competition_registration_review_status": {
       "name": "competition_registration_review_status",
       "schema": "public",
-      "values": ["pending_review", "under_review", "shortlisted", "rejected"]
+      "values": [
+        "pending_review",
+        "under_review",
+        "shortlisted",
+        "rejected"
+      ]
     },
     "public.competition_registration_status": {
       "name": "competition_registration_status",
       "schema": "public",
-      "values": ["confirmed", "cancelled", "pending_payment"]
+      "values": [
+        "confirmed",
+        "cancelled",
+        "pending_payment"
+      ]
     },
     "public.competition_registration_type": {
       "name": "competition_registration_type",
       "schema": "public",
-      "values": ["individual", "team"]
+      "values": [
+        "individual",
+        "team"
+      ]
     },
     "public.competition_report_status": {
       "name": "competition_report_status",
       "schema": "public",
-      "values": ["open", "closed", "actioned"]
+      "values": [
+        "open",
+        "closed",
+        "actioned"
+      ]
     },
     "public.competition_result_status": {
       "name": "competition_result_status",
       "schema": "public",
-      "values": ["draft", "published"]
+      "values": [
+        "draft",
+        "published"
+      ]
     },
     "public.competition_review_status": {
       "name": "competition_review_status",
       "schema": "public",
-      "values": ["visible", "hidden"]
+      "values": [
+        "visible",
+        "hidden"
+      ]
     },
     "public.competition_status": {
       "name": "competition_status",
       "schema": "public",
-      "values": ["draft", "published", "archived"]
+      "values": [
+        "draft",
+        "published",
+        "archived"
+      ]
     },
     "public.competition_topic": {
       "name": "competition_topic",
@@ -12154,52 +13002,92 @@
     "public.connected_app_call_outcome": {
       "name": "connected_app_call_outcome",
       "schema": "public",
-      "values": ["answered", "refused", "failed"]
+      "values": [
+        "answered",
+        "refused",
+        "failed"
+      ]
     },
     "public.connected_app_end_reason": {
       "name": "connected_app_end_reason",
       "schema": "public",
-      "values": ["disconnected", "token_reused", "code_reused"]
+      "values": [
+        "disconnected",
+        "token_reused",
+        "code_reused"
+      ]
     },
     "public.connected_app_scope": {
       "name": "connected_app_scope",
       "schema": "public",
-      "values": ["repost_details", "competitions_view"]
+      "values": [
+        "repost_details",
+        "competitions_view",
+        "competitions_draft"
+      ]
     },
     "public.connected_app_token_kind": {
       "name": "connected_app_token_kind",
       "schema": "public",
-      "values": ["access", "refresh"]
+      "values": [
+        "access",
+        "refresh"
+      ]
     },
     "public.finance_fee_accrual_entry": {
       "name": "finance_fee_accrual_entry",
       "schema": "public",
-      "values": ["accrued", "reversed"]
+      "values": [
+        "accrued",
+        "reversed"
+      ]
     },
     "public.finance_manual_proof_status": {
       "name": "finance_manual_proof_status",
       "schema": "public",
-      "values": ["pending_review", "verified", "rejected", "voided"]
+      "values": [
+        "pending_review",
+        "verified",
+        "rejected",
+        "voided"
+      ]
     },
     "public.finance_payment_event_actor": {
       "name": "finance_payment_event_actor",
       "schema": "public",
-      "values": ["system", "gateway", "user"]
+      "values": [
+        "system",
+        "gateway",
+        "user"
+      ]
     },
     "public.finance_payment_event_type": {
       "name": "finance_payment_event_type",
       "schema": "public",
-      "values": ["initiated", "succeeded", "failed", "expired", "refunded", "corrected", "repriced"]
+      "values": [
+        "initiated",
+        "succeeded",
+        "failed",
+        "expired",
+        "refunded",
+        "corrected",
+        "repriced"
+      ]
     },
     "public.finance_payment_origin": {
       "name": "finance_payment_origin",
       "schema": "public",
-      "values": ["manual_transfer", "gateway"]
+      "values": [
+        "manual_transfer",
+        "gateway"
+      ]
     },
     "public.finance_payment_subject": {
       "name": "finance_payment_subject",
       "schema": "public",
-      "values": ["competition_registration"]
+      "values": [
+        "competition_registration"
+      ]
     },
     "public.instagram_seen_post_outcome": {
       "name": "instagram_seen_post_outcome",
@@ -12236,167 +13124,318 @@
     "public.instagram_worker_run_outcome": {
       "name": "instagram_worker_run_outcome",
       "schema": "public",
-      "values": ["running", "completed", "failed", "token_refused", "key_refused", "config_missing"]
+      "values": [
+        "running",
+        "completed",
+        "failed",
+        "token_refused",
+        "key_refused",
+        "config_missing"
+      ]
     },
     "public.institution_invitation_status": {
       "name": "institution_invitation_status",
       "schema": "public",
-      "values": ["pending", "accepted", "declined", "expired", "cancelled", "pending_claim"]
+      "values": [
+        "pending",
+        "accepted",
+        "declined",
+        "expired",
+        "cancelled",
+        "pending_claim"
+      ]
     },
     "public.institution_membership_role": {
       "name": "institution_membership_role",
       "schema": "public",
-      "values": ["institution_owner", "institution_staff", "institution_member"]
+      "values": [
+        "institution_owner",
+        "institution_staff",
+        "institution_member"
+      ]
     },
     "public.institution_membership_status": {
       "name": "institution_membership_status",
       "schema": "public",
-      "values": ["invited", "active", "inactive", "revoked"]
+      "values": [
+        "invited",
+        "active",
+        "inactive",
+        "revoked"
+      ]
     },
     "public.institution_status": {
       "name": "institution_status",
       "schema": "public",
-      "values": ["active", "inactive", "suspended"]
+      "values": [
+        "active",
+        "inactive",
+        "suspended"
+      ]
     },
     "public.institution_tick_path": {
       "name": "institution_tick_path",
       "schema": "public",
-      "values": ["domain", "instagram", "documents", "staff"]
+      "values": [
+        "domain",
+        "instagram",
+        "documents",
+        "staff"
+      ]
     },
     "public.institution_type": {
       "name": "institution_type",
       "schema": "public",
-      "values": ["personal", "company", "foundation", "university", "campus_organization"]
+      "values": [
+        "personal",
+        "company",
+        "foundation",
+        "university",
+        "campus_organization"
+      ]
     },
     "public.institution_verification_status": {
       "name": "institution_verification_status",
       "schema": "public",
-      "values": ["pending_verification", "under_review", "verified", "rejected"]
+      "values": [
+        "pending_verification",
+        "under_review",
+        "verified",
+        "rejected"
+      ]
     },
     "public.organizer_activity_kind": {
       "name": "organizer_activity_kind",
       "schema": "public",
-      "values": ["registration", "document", "submission"]
+      "values": [
+        "registration",
+        "document",
+        "submission"
+      ]
     },
     "public.participant_removal_scope": {
       "name": "participant_removal_scope",
       "schema": "public",
-      "values": ["participant", "team_member", "team"]
+      "values": [
+        "participant",
+        "team_member",
+        "team"
+      ]
     },
     "public.platform_user_role": {
       "name": "platform_user_role",
       "schema": "public",
-      "values": ["candidate", "platform_ops", "finance_ops"]
+      "values": [
+        "candidate",
+        "platform_ops",
+        "finance_ops"
+      ]
     },
     "public.profile_social_platform": {
       "name": "profile_social_platform",
       "schema": "public",
-      "values": ["linkedin", "github", "instagram", "x", "website"]
+      "values": [
+        "linkedin",
+        "github",
+        "instagram",
+        "x",
+        "website"
+      ]
     },
     "public.recruiter_verification_tier": {
       "name": "recruiter_verification_tier",
       "schema": "public",
-      "values": ["unverified", "minimal", "elevated"]
+      "values": [
+        "unverified",
+        "minimal",
+        "elevated"
+      ]
     },
     "public.registrant_reminder_kind": {
       "name": "registrant_reminder_kind",
       "schema": "public",
-      "values": ["submission_three_days", "submission_one_day", "event_start_one_day"]
+      "values": [
+        "submission_three_days",
+        "submission_one_day",
+        "event_start_one_day"
+      ]
     },
     "public.registration_document_request_status": {
       "name": "registration_document_request_status",
       "schema": "public",
-      "values": ["requested", "submitted", "accepted", "rejected", "cancelled"]
+      "values": [
+        "requested",
+        "submitted",
+        "accepted",
+        "rejected",
+        "cancelled"
+      ]
     },
     "public.repost_claim_action": {
       "name": "repost_claim_action",
       "schema": "public",
-      "values": ["move", "take_down"]
+      "values": [
+        "move",
+        "take_down"
+      ]
     },
     "public.repost_claim_method": {
       "name": "repost_claim_method",
       "schema": "public",
-      "values": ["instagram_bio", "organization_email", "staff_check"]
+      "values": [
+        "instagram_bio",
+        "organization_email",
+        "staff_check"
+      ]
     },
     "public.repost_claim_status": {
       "name": "repost_claim_status",
       "schema": "public",
-      "values": ["pending", "approved", "refused", "disputed", "overturned"]
+      "values": [
+        "pending",
+        "approved",
+        "refused",
+        "disputed",
+        "overturned"
+      ]
     },
     "public.repost_fee_basis": {
       "name": "repost_fee_basis",
       "schema": "public",
-      "values": ["per_person", "per_team"]
+      "values": [
+        "per_person",
+        "per_team"
+      ]
     },
     "public.repost_fee_state": {
       "name": "repost_fee_state",
       "schema": "public",
-      "values": ["free", "stated", "not_stated"]
+      "values": [
+        "free",
+        "stated",
+        "not_stated"
+      ]
     },
     "public.repost_origin": {
       "name": "repost_origin",
       "schema": "public",
-      "values": ["instagram_worker"]
+      "values": [
+        "instagram_worker"
+      ]
     },
     "public.repost_request_status": {
       "name": "repost_request_status",
       "schema": "public",
-      "values": ["open", "done", "dismissed"]
+      "values": [
+        "open",
+        "done",
+        "dismissed"
+      ]
     },
     "public.repost_source_platform": {
       "name": "repost_source_platform",
       "schema": "public",
-      "values": ["instagram", "tiktok", "x", "linkedin", "whatsapp", "facebook", "other"]
+      "values": [
+        "instagram",
+        "tiktok",
+        "x",
+        "linkedin",
+        "whatsapp",
+        "facebook",
+        "other"
+      ]
     },
     "public.repost_takedown_kind": {
       "name": "repost_takedown_kind",
       "schema": "public",
-      "values": ["organizer_request", "staff", "poster"]
+      "values": [
+        "organizer_request",
+        "staff",
+        "poster"
+      ]
     },
     "public.repost_takedown_scope": {
       "name": "repost_takedown_scope",
       "schema": "public",
-      "values": ["whole_listing", "own_contact_only"]
+      "values": [
+        "whole_listing",
+        "own_contact_only"
+      ]
     },
     "public.saved_listing_deadline_kind": {
       "name": "saved_listing_deadline_kind",
       "schema": "public",
-      "values": ["registration_close", "submission_deadline"]
+      "values": [
+        "registration_close",
+        "submission_deadline"
+      ]
     },
     "public.saved_listing_reminder_kind": {
       "name": "saved_listing_reminder_kind",
       "schema": "public",
-      "values": ["three_days", "one_day"]
+      "values": [
+        "three_days",
+        "one_day"
+      ]
     },
     "public.team_captain_offer_status": {
       "name": "team_captain_offer_status",
       "schema": "public",
-      "values": ["open", "accepted", "declined", "withdrawn", "lapsed", "superseded", "expired"]
+      "values": [
+        "open",
+        "accepted",
+        "declined",
+        "withdrawn",
+        "lapsed",
+        "superseded",
+        "expired"
+      ]
     },
     "public.team_invitation_status": {
       "name": "team_invitation_status",
       "schema": "public",
-      "values": ["pending", "accepted", "declined", "cancelled", "pending_claim"]
+      "values": [
+        "pending",
+        "accepted",
+        "declined",
+        "cancelled",
+        "pending_claim"
+      ]
     },
     "public.team_membership_role": {
       "name": "team_membership_role",
       "schema": "public",
-      "values": ["captain", "member"]
+      "values": [
+        "captain",
+        "member"
+      ]
     },
     "public.team_membership_status": {
       "name": "team_membership_status",
       "schema": "public",
-      "values": ["active", "removed"]
+      "values": [
+        "active",
+        "removed"
+      ]
     },
     "public.team_status": {
       "name": "team_status",
       "schema": "public",
-      "values": ["forming", "submitted", "cancelled"]
+      "values": [
+        "forming",
+        "submitted",
+        "cancelled"
+      ]
     },
     "public.verification_submission_status": {
       "name": "verification_submission_status",
       "schema": "public",
-      "values": ["draft", "pending_review", "approved", "rejected"]
+      "values": [
+        "draft",
+        "pending_review",
+        "approved",
+        "rejected"
+      ]
     }
   },
   "schemas": {},

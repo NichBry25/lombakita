@@ -73,8 +73,12 @@ type SuspensionActionWords = {
   fallback: string;
 };
 
+// What a suspension or a restore of an institution does to its competitions, said above the field.
+type InstitutionSuspensionActionWords = SuspensionActionWords & { effectLine: string };
+
 type ModerationWords = {
   page: { title: string; description: string };
+  stillFrozen: { heading: string; sentence: string };
   refusals: Record<OperatorRefusalCode, string>;
   networkFailed: string;
   search: { tabListName: string; button: string };
@@ -116,7 +120,7 @@ type ModerationWords = {
     noReason: string;
   };
   userActions: Record<"suspend" | "unsuspend", SuspensionActionWords>;
-  institutionActions: Record<"suspend" | "reinstate", SuspensionActionWords>;
+  institutionActions: Record<"suspend" | "reinstate", InstitutionSuspensionActionWords>;
   notes: {
     heading: string;
     newPlaceholder: string;
@@ -207,6 +211,11 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       title: "Moderasi & dukungan",
       description:
         "Cari pengguna atau institusi untuk menangguhkan, memulihkan, dan menambah catatan internal. Cari lomba untuk membaca log penghapusan pesertanya.",
+    },
+    stillFrozen: {
+      heading: "Lomba yang masih beku",
+      sentence:
+        "Institusinya sudah dipulihkan, tetapi lomba ini tetap beku sampai staf membukanya satu per satu.",
     },
     refusals: {
       account_deactivated: HOST_CHECK_QUEUE_WORDS.id.refusals.account_deactivated,
@@ -311,6 +320,8 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         reasonPlaceholder: "Alasan penangguhan…",
         done: "Institusi ditangguhkan.",
         fallback: "Institusi gagal ditangguhkan. Coba lagi.",
+        effectLine:
+          "Semua lomba institusi ini yang masih berjalan ikut dibekukan. Peserta diminta untuk tidak transfer dulu.",
       },
       reinstate: {
         button: "Pulihkan",
@@ -318,6 +329,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         reasonPlaceholder: "Alasan…",
         done: "Institusi dipulihkan.",
         fallback: "Institusi gagal dipulihkan. Coba lagi.",
+        effectLine: "Lomba yang dibekukan tetap beku sampai staf membukanya satu per satu.",
       },
     },
     notes: {
@@ -429,6 +441,11 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       description:
         "Search for a user or an institution to suspend, restore and add internal notes. Search for a competition to read its participant removal log.",
     },
+    stillFrozen: {
+      heading: "Competitions still frozen",
+      sentence:
+        "Their institution is restored, but these competitions stay frozen until staff lift each one.",
+    },
     refusals: {
       account_deactivated: HOST_CHECK_QUEUE_WORDS.en.refusals.account_deactivated,
       institution_has_no_owner: "This institution has no active owner, so it cannot be restored.",
@@ -531,6 +548,8 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         reasonPlaceholder: "Reason for the suspension…",
         done: "Institution suspended.",
         fallback: "Could not suspend the institution. Try again.",
+        effectLine:
+          "All running competitions of this institution are frozen too. Participants are asked not to transfer yet.",
       },
       reinstate: {
         button: "Restore",
@@ -538,6 +557,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         reasonPlaceholder: "Reason…",
         done: "Institution restored.",
         fallback: "Could not restore the institution. Try again.",
+        effectLine: "Frozen competitions stay frozen until staff lift each one.",
       },
     },
     notes: {

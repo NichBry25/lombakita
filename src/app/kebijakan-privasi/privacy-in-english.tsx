@@ -287,7 +287,8 @@ export function PrivacyInEnglish() {
               registration link and the committee contacts of competition information, and, if you
               are an organizer, the competitions you manage and, for each of them, the names of
               participants and teams, team sizes, the time and status of registrations, and the
-              status of submissions and files,
+              status of submissions and files. If you allow it, the data on your saved competitions
+              and registrations is sent too, as described below this list,
             </li>
             <li>
               Google, if you choose to sign in with a Google account. In that case we receive from
@@ -295,6 +296,23 @@ export function PrivacyInEnglish() {
               the identifier of your account, plus tokens, which we do not store.
             </li>
           </ul>
+          <p>
+            If you give permission for it, Claude can also create and change competition drafts in
+            the institutions you manage. Claude cannot publish a competition. What Claude writes is
+            stored in that draft.
+          </p>
+          <p>
+            If you let Claude see your saved competitions and registrations, Claude can read the
+            competitions you saved and when you saved them, the competitions and branches you
+            joined, the name of your team and whether you are its captain, the team invitations and
+            offers to become captain you have not answered, the time and status of your
+            registrations, why a registration ended, until when a registration can be cancelled, the
+            names of the documents the organizer asks for, and the status and last dates of your
+            submissions, documents and payments. That data is sent to Anthropic. Claude does not
+            receive the content of files, payment amounts, bank account numbers, the reason written
+            when a file or a payment is rejected, or the list of your team&apos;s members. This
+            applies to every account, also to the account of a person under 18.
+          </p>
           <p>
             In a team registration, the name of the member who sent the proof of transfer is shown
             to the other team members and to the organizer. Every team member can view, replace and
@@ -333,8 +351,9 @@ export function PrivacyInEnglish() {
           <p>
             The apps you connect use a permission of their own, not your browser session. That
             permission ends when you disconnect the app, after 30 days without use or when you
-            change your password. The records of use hold the feature that was used, its result and
-            its time, not the content of your questions.
+            change your password. The records of use hold the feature that was used, the competition
+            that was made or changed through the app, its result and its time, not the content of
+            your questions.
           </p>
         </section>
 

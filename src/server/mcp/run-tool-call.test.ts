@@ -10,18 +10,49 @@ const {
   readOpenCompetition,
   toSearchItemAnswer,
   reportUnexpectedErrorWithoutText,
+  runDraftTool,
+  recordConnectedAppCall,
 } = vi.hoisted(() => ({
-  redisState: { counts: new Map<string, number>(), texts: new Map<string, string>() },
+  redisState: {
+    counts: new Map<string, number>(),
+    texts: new Map<string, string>(),
+    isDown: false,
+  },
   searchOpenCompetitions: vi.fn(),
   readOpenCompetition: vi.fn(),
   toSearchItemAnswer: vi.fn(),
   reportUnexpectedErrorWithoutText: vi.fn(),
+  runDraftTool: vi.fn(),
+  recordConnectedAppCall: vi.fn(),
 }));
+
+vi.mock("@/server/connected-apps/connected-app-call-record", () => ({ recordConnectedAppCall }));
+
+// A tool that stands in for one that writes a draft.
+vi.mock("@/server/mcp/mcp-tools", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/mcp/mcp-tools")>();
+  const { z } = await import("zod");
+  const draftTool = {
+    ...actual.MCP_TOOLS[0]!,
+    name: "write_a_draft",
+    requiredScope: "competitions_draft" as const,
+    isAnswerCopied: false,
+    inputSchema: z.strictObject({}),
+    outputSchema: z.strictObject({ saved: z.boolean() }),
+    run: runDraftTool,
+  };
+  return {
+    ...actual,
+    MCP_TOOLS: [...actual.MCP_TOOLS, draftTool],
+    MCP_TOOL_NAMES: [...actual.MCP_TOOL_NAMES, draftTool.name],
+  };
+});
 
 vi.mock("@/server/redis/client", () => ({
   getRedisClient: () => ({
     status: "ready",
     incr: async (key: string) => {
+      if (redisState.isDown) throw new Error("Redis does not answer");
       const count = (redisState.counts.get(key) ?? 0) + 1;
       redisState.counts.set(key, count);
       return count;
@@ -61,6 +92,7 @@ vi.mock("@/server/observability/report-unexpected-error", async (importOriginal)
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
 import { runToolCall } from "@/server/mcp/run-tool-call";
+import { changedSinceReadError } from "@/server/mcp/tool-error";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import type { OpenRepostCompetition, OpenSearchItem } from "@/server/open-api/open-competitions";
 
@@ -136,6 +168,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   redisState.counts.clear();
   redisState.texts.clear();
+  redisState.isDown = false;
+  recordConnectedAppCall.mockResolvedValue(true);
+  runDraftTool.mockResolvedValue({ answer: { saved: true } });
   setDisabledTools(undefined);
   vi.spyOn(logger, "info").mockImplementation(() => {});
   vi.spyOn(logger, "warn").mockImplementation(() => {});
@@ -366,5 +401,61 @@ describe("one tool call", () => {
 
     expect(errorCodeOf(result)).toBe("competition_not_found");
     expect(readOpenCompetition.mock.calls).toEqual([["ruang", "lomba"]]);
+  });
+});
+
+const person = { grantId: "grant-id", userId: "user-id" };
+const writeDraft = () => runToolCall("write_a_draft", {}, ADDRESS, person);
+
+describe("a call of a tool that writes", () => {
+  it("writes no row for a run that wrote its own", async () => {
+    runDraftTool.mockResolvedValue({ answer: { saved: true }, isRecorded: true });
+
+    const result = await writeDraft();
+
+    expect(result.structuredContent).toEqual({ saved: true });
+    expect(recordConnectedAppCall).not.toHaveBeenCalled();
+  });
+
+  it("writes one row for a refused run", async () => {
+    runDraftTool.mockResolvedValue({ error: changedSinceReadError() });
+
+    const result = await writeDraft();
+
+    expect(errorCodeOf(result)).toBe("changed_since_read");
+    expect(recordConnectedAppCall.mock.calls).toEqual([
+      [{ grantId: "grant-id", tool: "write_a_draft", outcome: "refused" }],
+    ]);
+  });
+
+  it("does not parse a recorded answer again", async () => {
+    const answer = { savedAt: new Date("2027-01-01T00:00:00.000Z") };
+    runDraftTool.mockResolvedValue({ answer, isRecorded: true });
+
+    const result = await writeDraft();
+
+    expect(result.isError).toBe(false);
+    expect(result.structuredContent).toEqual({ savedAt: "2027-01-01T00:00:00.000Z" });
+  });
+
+  it("refuses the 21st call of a writing tool in a minute and still answers a reading one", async () => {
+    for (let call = 0; call < 20; call += 1) expect((await writeDraft()).isError).toBe(false);
+
+    const refusedCall = await writeDraft();
+    const read = await runToolCall("search_competitions", {}, ADDRESS, person);
+
+    expect(errorCodeOf(refusedCall)).toBe("rate_limited");
+    expect(runDraftTool).toHaveBeenCalledTimes(20);
+    expect(read.isError).toBe(false);
+    expect(redisState.counts.get("rl:connected-app-write:user-id")).toBe(21);
+  });
+
+  it("lets a writing call through when Redis does not answer", async () => {
+    redisState.isDown = true;
+
+    const result = await writeDraft();
+
+    expect(result.isError).toBe(false);
+    expect(runDraftTool).toHaveBeenCalledTimes(1);
   });
 });

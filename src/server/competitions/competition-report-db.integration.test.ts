@@ -1022,6 +1022,7 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
           competitionId: competitionTwo.competitionId,
           title: "Lomba Beku Dua",
         },
+        frozenWithSuspension: false,
         viewerConflicted: false,
       });
       expect(sortedIds(entryOne.reports.map((report) => report.id))).toEqual(
@@ -1268,6 +1269,44 @@ describe.skipIf(skipWithoutDatabase)(
           whole.groups.length,
           whole.frozen.length,
         ]);
+      });
+    });
+
+    it("narrows the frozen list to one institution before it cuts the page and counts", async () => {
+      await inRollback(async (tx) => {
+        const staffId = await seedStaff(tx);
+        const other = await buildPublishedCompetition(tx, "Lomba Institusi Lain");
+        const asked = await buildPublishedCompetition(tx, "Lomba Institusi Dicari");
+        await suspendInstitution(staffId, other.owner.institutionId, "Uji saring.", tx);
+        await suspendInstitution(staffId, asked.owner.institutionId, "Uji saring.", tx);
+
+        const narrowedQuery = `?section=frozen&page=1&institution=${asked.owner.slug}`;
+        const narrowed = await readQueueThroughRoute(tx, staffId, narrowedQuery);
+        const firstOfOne = await listReportQueueSection(
+          staffId,
+          "frozen",
+          1,
+          tx,
+          new Date(),
+          1,
+          asked.owner.slug,
+        );
+        const unknown = await readQueueThroughRoute(
+          tx,
+          staffId,
+          "?section=frozen&page=1&institution=tidak-ada-institusi-ini",
+        );
+
+        const idsOf = (queue: ReportQueue) => queue.frozen.map((entry) => entry.competitionId);
+        expect({
+          narrowed: [idsOf(narrowed.reportQueue), narrowed.total],
+          firstOfOne: [idsOf(firstOfOne.reportQueue), firstOfOne.total],
+          unknown: [idsOf(unknown.reportQueue), unknown.total],
+        }).toEqual({
+          narrowed: [[asked.competitionId], 1],
+          firstOfOne: [[asked.competitionId], 1],
+          unknown: [[], 0],
+        });
       });
     });
   },

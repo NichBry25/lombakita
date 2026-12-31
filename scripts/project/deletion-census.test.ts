@@ -49,7 +49,10 @@ import {
   unruledTables,
 } from "./deletion-census";
 import { renderEnumeration } from "./emit-deletion-enumeration";
-import { ORGANIZATION_EMAIL_DOMAIN_TRY_LIMIT } from "@/server/auth/rate-limit-constants";
+import {
+  CONNECTED_APP_WRITE_LIMIT,
+  ORGANIZATION_EMAIL_DOMAIN_TRY_LIMIT,
+} from "@/server/auth/rate-limit-constants";
 
 // A quoted or backticked text that starts with rl:, up to its closing mark or its first `$`.
 const RATE_LIMIT_KEY_TEXT = /["'`](rl:[^"'`$]*)/g;
@@ -725,7 +728,15 @@ describe("the stores outside Postgres", () => {
     const entry = EXTERNAL_STORES.find((store) => store.store === "Redis rate-limit counters");
     if (!entry) throw new Error("The Redis rate-limit entry is missing");
 
-    expect(entry.reason).toContain("rl:connected-app-person:, rl:connected-app-contacts:)");
+    expect(entry.reason).toContain("rl:connected-app-write:, rl:connected-app-contacts:)");
+  });
+
+  it("names the write counter of connected apps among the keys by user id", () => {
+    const entry = EXTERNAL_STORES.find((store) => store.store === "Redis rate-limit counters");
+    if (!entry) throw new Error("The Redis rate-limit entry is missing");
+
+    expect(entry.address).toContain(CONNECTED_APP_WRITE_LIMIT.keyPrefix);
+    expect(entry.reason).toContain("rl:connected-app-person:, rl:connected-app-write:");
   });
 
   it("names every rate-limit key prefix written under src in the Redis rate-limit entry", () => {

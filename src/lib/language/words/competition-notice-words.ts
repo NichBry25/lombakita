@@ -68,6 +68,7 @@ type CompetitionNoticeWords = {
         decisionDate: string;
       }) => string;
     };
+    organizerFrozenWithSuspension: { title: string; body: (competitionTitle: string) => string };
     organizerLifted: {
       body: (competitionTitle: string, staffNote: string) => string;
       dateCheck: string;
@@ -86,6 +87,7 @@ type CompetitionNoticeWords = {
       body: (competitionTitle: string, nextSentence: string) => string;
       scheduleWillChange: string;
       registrationStaysSaved: string;
+      paymentDeadlinePassed: string;
     };
     paymentDeadline: (deadline: string) => string;
     emailOpenCompetitionLine: (address: string) => string;
@@ -175,6 +177,11 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
         body: ({ competitionTitle, guidelineText, staffNote, decisionDate }) =>
           `"${competitionTitle}" dibekukan untuk diperiksa. ${PUBLISH_WORDS.id.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.id.staffNoteLead} ${staffNote} ${PUBLISH_WORDS.id.staffDecidesBy} ${decisionDate}. Selama pemeriksaan Anda tetap dapat memverifikasi atau menolak bukti transfer.`,
       },
+      organizerFrozenWithSuspension: {
+        title: "Lomba Anda dibekukan",
+        body: (competitionTitle) =>
+          `"${competitionTitle}" dibekukan karena institusi Anda ditangguhkan. Transfer yang sudah masuk tetap bisa Anda terima atau tolak.`,
+      },
       organizerLifted: {
         body: (competitionTitle, staffNote) =>
           `"${competitionTitle}" tidak lagi dibekukan. ${PUBLISH_WORDS.id.staffNoteLead} ${staffNote}`,
@@ -202,8 +209,10 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
         scheduleWillChange:
           "Penyelenggara akan memperbarui jadwalnya sebelum pendaftaran dibuka kembali.",
         registrationStaysSaved: "Pendaftaran Anda tetap tersimpan.",
+        paymentDeadlinePassed:
+          "Ada pembayaran yang batas waktunya sudah lewat, sehingga pendaftaran untuk pembayaran itu akan dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
       },
-      paymentDeadline: (deadline) => `Anda bisa melanjutkan pembayaran sampai ${deadline}.`,
+      paymentDeadline: (deadline) => `Anda bisa melanjutkan pembayaran sampai ${deadline} WIB.`,
       emailOpenCompetitionLine: (address) => `Buka lomba Anda di ${address}.`,
     },
     savedReminder: {
@@ -304,6 +313,11 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
         body: ({ competitionTitle, guidelineText, staffNote, decisionDate }) =>
           `"${competitionTitle}" was frozen for a check. ${PUBLISH_WORDS.en.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.en.staffNoteLead} ${staffNote} ${PUBLISH_WORDS.en.staffDecidesBy} ${decisionDate}. If the competition is paid, you can still verify or reject proofs of transfer during the check.`,
       },
+      organizerFrozenWithSuspension: {
+        title: "Your competition is frozen",
+        body: (competitionTitle) =>
+          `"${competitionTitle}" is frozen because your institution is suspended. You can still accept or reject transfers already sent.`,
+      },
       organizerLifted: {
         body: (competitionTitle, staffNote) =>
           `"${competitionTitle}" is no longer frozen. ${PUBLISH_WORDS.en.staffNoteLead} ${staffNote}`,
@@ -332,8 +346,10 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
         scheduleWillChange:
           "The organizer will update the schedule before registration opens again.",
         registrationStaysSaved: "Your registration or team stays saved.",
+        paymentDeadlinePassed:
+          "The deadline of a payment has passed, so the registration for that payment will be canceled automatically. If you already made the transfer, contact the organizer.",
       },
-      paymentDeadline: (deadline) => `You can continue your payment until ${deadline}.`,
+      paymentDeadline: (deadline) => `You can continue your payment until ${deadline} WIB.`,
       emailOpenCompetitionLine: (address) => `Open your competition at ${address}.`,
     },
     savedReminder: {

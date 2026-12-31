@@ -943,8 +943,22 @@
     {
       "idx": 134,
       "version": "7",
-      "when": 1798650875044,
-      "tag": "0134_repost_looser_data",
+      "when": 1798632875946,
+      "tag": "0134_connected_app_competitions_draft",
+      "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1798703421400,
+      "tag": "0135_connected_app_candidate_scopes",
+      "breakpoints": true
+    },
+    {
+      "idx": 136,
+      "version": "7",
+      "when": 1798743982793,
+      "tag": "0136_repost_looser_data",
       "breakpoints": true
     }
   ]

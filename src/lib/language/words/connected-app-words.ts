@@ -10,10 +10,18 @@ type ConnectedAppWords = {
     canHeading: string;
     cannotHeading: string;
     cannotDo: readonly string[];
-    // Said only when the permission to see one's own competitions is shown.
+    // Said when the permission to see one's own competitions is shown without the draft one.
     cannotChangeCompetitions: string;
+    // Said in its place when the draft permission is shown.
+    cannotPublishCompetitions: string;
+    // Both said below the checkboxes when the draft permission is shown.
+    draftStartsEmpty: string;
+    needsView: string;
     // Said only where the permission to see one's own competitions is shown or held.
     ownersSeeConnection: string;
+    // Both said when the candidate view permission is shown.
+    cannotActForCandidate: string;
+    candidateDataNote: string;
     chooseOne: string;
     processedLine: string;
     privacyLink: string;
@@ -64,8 +72,18 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       cannotHeading: "Claude tidak dapat:",
       cannotDo: ["melihat password Anda", "mendaftar lomba atau membayar atas nama Anda"],
       cannotChangeCompetitions: "menerbitkan, mengubah, atau membatalkan lomba Anda",
+      cannotPublishCompetitions:
+        "menerbitkan, membatalkan, atau menghapus lomba Anda, menentukan biaya pendaftaran, atau mengubah lomba yang sudah tayang",
+      draftStartsEmpty:
+        "Izin membuat dan mengubah draf tidak dicentang dari awal. Centang sendiri jika Anda ingin Claude menulis draf.",
+      needsView:
+        "Izin membuat dan mengubah draf hanya dapat diberikan bersama izin melihat lomba yang Anda kelola.",
       ownersSeeConnection:
         "Jika Claude boleh melihat lomba yang Anda kelola, pemilik setiap institusi yang Anda kelola, sekarang atau nanti, melihat bahwa Claude terhubung ke akun Anda, tetapi tidak melihat apa yang dibaca Claude.",
+      cannotActForCandidate:
+        "menjawab undangan, mengunggah berkas, atau membatalkan pendaftaran Anda",
+      candidateDataNote:
+        "Jika Anda mengizinkan Claude melihat lomba tersimpan dan pendaftaran Anda, data itu, undangan dan tawaran menjadi kapten yang belum Anda jawab, nama dokumen yang diminta, serta status karya, dokumen, dan pembayaran Anda dikirim ke Anthropic. Ini juga berlaku jika Anda belum berusia 18 tahun.",
       chooseOne: "Pilih paling sedikit satu izin.",
       processedLine:
         "Yang dibaca Claude diproses oleh Anthropic. Anda dapat memutuskan hubungan kapan saja di menu akun, Aplikasi terhubung.",
@@ -90,6 +108,12 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "membaca keterangan, cara mendaftar, link pendaftaran, dan kontak panitia info lomba",
       competitions_view:
         "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
+      competitions_draft:
+        "membuat draf lomba di institusi yang Anda kelola, serta mengisi dan mengubah lomba yang masih berupa draf",
+      candidate_view:
+        "melihat lomba yang Anda simpan, pendaftaran dan tim Anda, undangan dan tawaran menjadi kapten yang belum Anda jawab, nama dokumen yang diminta, serta status dan batas waktu karya, dokumen, dan pembayaran Anda",
+      candidate_saves:
+        "menyimpan lomba ke daftar lomba tersimpan Anda dan menghapusnya dari daftar itu",
     },
     refusedAddress: {
       heading: "Aplikasi ini tidak dapat dihubungkan",
@@ -129,8 +153,17 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
       cannotHeading: "Claude cannot:",
       cannotDo: ["see your password", "register for a competition or pay for you"],
       cannotChangeCompetitions: "publish, change or cancel your competitions",
+      cannotPublishCompetitions:
+        "publish, cancel or delete your competitions, set a registration fee, or change a competition that is already published",
+      draftStartsEmpty:
+        "The permission to create and change drafts starts unticked. Tick it yourself if you want Claude to write drafts.",
+      needsView:
+        "The permission to create and change drafts can only be given together with the permission to see the competitions you manage.",
       ownersSeeConnection:
         "If Claude may see the competitions you manage, the owners of each institution you manage, now or later, see that Claude is connected to your account, but not what Claude reads.",
+      cannotActForCandidate: "answer invitations, upload files or cancel your registration",
+      candidateDataNote:
+        "If you let Claude see your saved competitions and registrations, that data, the invitations and offers to become captain you have not answered, the names of the documents asked for and the status of your submissions, documents and payments are sent to Anthropic. This also applies if you are under 18.",
       chooseOne: "Choose at least one permission.",
       processedLine:
         "What Claude reads is processed by Anthropic. You can disconnect at any time in the account menu, under Connected apps.",
@@ -155,6 +188,12 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "read the description, how to register, the registration link and the organizer's contacts of reposted competitions",
       competitions_view:
         "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
+      competitions_draft:
+        "create competition drafts in the institutions you manage, and fill in and change competitions that are still drafts",
+      candidate_view:
+        "see the competitions you saved, your registrations and teams, the invitations and offers to become captain you have not answered, the names of the documents asked for, and the status and last dates of your submissions, documents and payments",
+      candidate_saves:
+        "save competitions to your list of saved competitions and remove them from it",
     },
     refusedAddress: {
       heading: "This app cannot be connected",

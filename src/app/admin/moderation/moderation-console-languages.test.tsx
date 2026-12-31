@@ -13,10 +13,20 @@ import { readRequestLanguage } from "@/server/language/request-language";
 import { ModerationConsole } from "./moderation-console";
 import AdminModerationPage from "./page";
 
-vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: vi.fn() }));
+const routerRefresh = vi.hoisted(() => vi.fn());
+
+vi.mock("@/server/auth/page-guard", () => ({
+  requireRolePage: vi.fn(),
+}));
+vi.mock("@/server/auth/session", () => ({
+  requireSessionRole: vi.fn(async () => ({ user: { id: "ops_1" } })),
+}));
+vi.mock("@/server/competitions/competition-report-service", () => ({
+  listStillFrozenCompetitions: vi.fn(async () => []),
+}));
 vi.mock("@/server/language/request-language", () => ({ readRequestLanguage: vi.fn() }));
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), refresh: routerRefresh }),
   usePathname: () => "/admin/moderation",
   useSearchParams: () => new URLSearchParams(),
 }));
@@ -142,6 +152,7 @@ vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
 
 const reset = () => {
   cleanup();
+  routerRefresh.mockClear();
   sent.length = 0;
   answers = defaultAnswers();
 };
@@ -625,6 +636,83 @@ describe("an institution on an English page", () => {
     expect(screen.getByText("Reason for the suspension: no reason")).toBeTruthy();
     expect(textsOf(".moderation-status-header-aside")).toEqual(["Suspended"]);
   });
+});
+
+const describedTextOf = (button: HTMLElement): string | null => {
+  const describedBy = button.getAttribute("aria-describedby");
+  if (!describedBy) return null;
+  return document.getElementById(describedBy)?.textContent ?? null;
+};
+
+describe("what an English page says before an institution is suspended or restored", () => {
+  it.each([
+    [
+      "Suspend",
+      null,
+      "All running competitions of this institution are frozen too. Participants are asked not to transfer yet.",
+    ],
+    [
+      "Restore",
+      "2027-01-02T00:00:00.000Z",
+      "Frozen competitions stay frozen until staff lift each one.",
+    ],
+  ])("ties the line to %s", async (button, suspendedAt, line) => {
+    await showInstitution("en", { suspendedAt });
+
+    expect(describedTextOf(screen.getByRole("button", { name: button }))).toBe(line);
+  });
+
+  it("says nothing of it on the form of an account", async () => {
+    await showAccount("en");
+
+    const action = within(statusColumn()).getByRole("button", { name: "Suspend" });
+    expect(action.getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByText(/competitions of this institution are frozen/)).toBeNull();
+  });
+});
+
+describe("the server part of the page after an action on an institution", () => {
+  it.each(["id", "en"] as const)(
+    "is read again after a restore and the institution stays shown, %s page",
+    async (language) => {
+      await showInstitution(language, SUSPENDED);
+      answers.institutionLookup = () => json({ institution: institutionFixture() });
+
+      press(LABELS.restore[language]);
+
+      const { done } = MODERATION_WORDS[language].institutionActions.reinstate;
+      await waitForToast("success", done);
+      await screen.findByRole("button", { name: LABELS.suspend[language] });
+      expect(screen.getByText("Universitas Contoh")).toBeTruthy();
+      expect(routerRefresh).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each(["id", "en"] as const)("is read again after a suspension, %s page", async (language) => {
+    await showInstitution(language);
+    answers.institutionLookup = () => json({ institution: institutionFixture(SUSPENDED) });
+
+    press(LABELS.suspend[language]);
+
+    const { done } = MODERATION_WORDS[language].institutionActions.suspend;
+    await waitForToast("success", done);
+    await screen.findByRole("button", { name: LABELS.restore[language] });
+    expect(routerRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["id", "en"] as const)(
+    "is not read again after a refused restore, %s page",
+    async (language) => {
+      await showInstitution(language, SUSPENDED);
+      answers.action = () => refused("institution_has_no_owner");
+
+      press(LABELS.restore[language]);
+
+      const sentence = MODERATION_WORDS[language].refusals.institution_has_no_owner;
+      await waitForToast("error", sentence);
+      expect(routerRefresh).not.toHaveBeenCalled();
+    },
+  );
 });
 
 const fillCompetitionSearch = (language: AppLanguage) => {

@@ -2,13 +2,13 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/saved-competitions/saved-competition-service");
 
-import { and, asc, desc, eq, ilike, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import {
   deriveCompetitionPhaseByCabang,
   type CabangPhaseDates,
 } from "@/lib/competitions/competition-phase";
 import { buildStatusCondition } from "@/server/competitions/competition-public-service";
-import { containsPattern } from "@/server/db/like-pattern";
+import { containsPattern, controlCharactersAsSpaces } from "@/server/db/like-pattern";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -216,6 +216,7 @@ export const listSavedCompetitions = async (
   const limit = resolveLimit(opts.limit);
   const offset = (page - 1) * limit;
   const now = opts.now ?? new Date();
+  const text = controlCharactersAsSpaces(opts.text ?? "").trim();
 
   // Include draft (unpublished) with a flag. The archived exclusion guards a value no live row
   // can hold; see the visibility note at the top of this file.
@@ -224,7 +225,7 @@ export const listSavedCompetitions = async (
     isNull(competitions.deletedAt),
     isNull(competitions.takenDownAt),
     ne(competitions.status, "archived"),
-    opts.text ? textCondition(opts.text) : undefined,
+    text ? textCondition(text) : undefined,
     opts.registrationWindow ? registrationWindowCondition(opts.registrationWindow, now) : undefined,
   );
 
@@ -272,6 +273,30 @@ export const listSavedCompetitions = async (
     data,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   };
+};
+
+export type SavedCompetitionDates = {
+  cancelledAt: Date | null;
+  eventStartAt: Date | null;
+  eventEndAt: Date | null;
+};
+
+/** The dates of the named competitions that the saved list does not hold, by competition id. */
+export const listSavedCompetitionDates = async (
+  competitionIds: readonly string[],
+  db: Database = getDb(),
+): Promise<Map<string, SavedCompetitionDates>> => {
+  const rows = await db
+    .select({
+      competitionId: competitions.id,
+      cancelledAt: competitions.cancelledAt,
+      eventStartAt: competitions.eventStartAt,
+      eventEndAt: competitions.eventEndAt,
+    })
+    .from(competitions)
+    .where(inArray(competitions.id, [...competitionIds]));
+
+  return new Map(rows.map(({ competitionId, ...dates }) => [competitionId, dates]));
 };
 
 /** The titles and organizers of a candidate's saved competitions, for the search suggestions. */

@@ -14,6 +14,7 @@ import {
   teamInvitations,
   teams,
   type CompetitionStatus,
+  type TeamStatus,
 } from "@/server/db/schema";
 import { TeamError } from "@/server/teams/team-core";
 import {
@@ -30,6 +31,13 @@ type DbOrTx = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 // goes into must have teams in its FROM.
 export const registeredTeamCondition = (): SQL =>
   sql`${eq(teams.status, "submitted")} and exists (select 1 from ${competitionRegistrations} where ${eq(competitionRegistrations.teamId, teams.id)} and ${eq(competitionRegistrations.status, "confirmed")})`;
+
+// Tells what an accept does if it succeeds. The accept itself checks the team's registration and
+// the close.
+export const acceptJoinsRegisteredTeam = (team: {
+  status: TeamStatus;
+  cabangIsPaid: boolean;
+}): boolean => team.status === "submitted" && !team.cabangIsPaid;
 
 export type RegisteredFreeTeamLimits = { closesAt: Date; maxTeamSize: number | null };
 

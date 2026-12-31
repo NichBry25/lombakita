@@ -471,6 +471,7 @@ const rejectProof = (
   fixture: PricedCabang,
   proofId: string,
   resubmissionAllowed = true,
+  rejectedAt = new Date(),
 ) =>
   rejectManualPaymentProof(
     fixture.host.institutionId,
@@ -479,6 +480,7 @@ const rejectProof = (
     "Nominal tidak sesuai",
     resubmissionAllowed,
     tx,
+    rejectedAt,
   );
 
 const reopenProof = (
@@ -629,7 +631,8 @@ describe.skipIf(skipWithoutDatabase)(
         expect(afterFirstUpload).toHaveLength(1);
         expect(afterFirstUpload[0]!.amount).toBe(60_000);
 
-        await rejectProof(tx, fixture, proof.id);
+        const rejectedAt = new Date();
+        await rejectProof(tx, fixture, proof.id, true, rejectedAt);
         await reopenProof(
           tx,
           fixture,
@@ -643,7 +646,7 @@ describe.skipIf(skipWithoutDatabase)(
         expect(await loadPaymentOwedAmount(tx, registrant.paymentId)).toBe(60_000);
         const after = await paymentRow(tx, registrant.paymentId);
         expect(after.grossAmount).toBe(50_000);
-        expect(after.dueAt?.getTime()).toBe(before.dueAt?.getTime());
+        expect(after.dueAt?.getTime()).toBe(rejectedAt.getTime() + DAY_MS);
 
         await voidManualPaymentProof(fixture.host.ownerId, proof.id, "Salah kirim", tx);
         await reopenProof(
@@ -802,6 +805,10 @@ describe.skipIf(skipWithoutDatabase)(
           entry?.proofs.find((blockedProof) => blockedProof.proofId === proof.id)?.owedAmount,
         ).toBe(75_000);
 
+        // The first rejection cannot forbid a new proof, so this proof is rejected and sent again.
+        await rejectProof(tx, fixture, proof.id);
+        await reopenProof(tx, fixture, registrant, proof.id, "bukti-ulang.jpg", new Date());
+        enqueueSpies.enqueuePaymentOutcome.mockClear();
         await rejectProof(tx, fixture, proof.id, false);
 
         const barred = await loadOpsBarredProofs(tx);
@@ -895,6 +902,15 @@ describe.skipIf(skipWithoutDatabase)("one page of each held payments list (real 
         const held = await registeredBeforeWaveEndedWithProof(tx);
         blockedCompetitionIds.push(held.fixture.competitionId);
         const barred = await registeredBeforeWaveEndedWithProof(tx);
+        await rejectProof(tx, barred.fixture, barred.proof.id);
+        await reopenProof(
+          tx,
+          barred.fixture,
+          barred.registrant,
+          barred.proof.id,
+          "bukti-ulang.jpg",
+          new Date(),
+        );
         await rejectProof(tx, barred.fixture, barred.proof.id, false);
         barredProofIds.push(barred.proof.id);
       }

@@ -50,8 +50,21 @@ describe("GET platform-ops reports", () => {
       undefined,
       undefined,
       20,
+      undefined,
     );
     expect(listReportQueue).not.toHaveBeenCalled();
+  });
+
+  it("narrows the list to the institution named in the address, and to none without a name", async () => {
+    await GET(requestFor("?section=frozen&page=1&institution=komunitas-pena"));
+    await GET(requestFor("?section=frozen&page=1"));
+    await GET(requestFor("?section=frozen&page=1&institution="));
+
+    expect(listReportQueueSection.mock.calls.map((call) => call[6])).toEqual([
+      "komunitas-pena",
+      undefined,
+      undefined,
+    ]);
   });
 
   it("reads the chosen number of rows, and the default for a number that is not one of the four choices", async () => {
@@ -59,8 +72,8 @@ describe("GET platform-ops reports", () => {
     await GET(requestFor("?section=groups&page=1&baris=100000"));
 
     expect(listReportQueueSection.mock.calls).toEqual([
-      ["ops1", "groups", 1, undefined, undefined, 50],
-      ["ops1", "groups", 1, undefined, undefined, 20],
+      ["ops1", "groups", 1, undefined, undefined, 50, undefined],
+      ["ops1", "groups", 1, undefined, undefined, 20, undefined],
     ]);
   });
 

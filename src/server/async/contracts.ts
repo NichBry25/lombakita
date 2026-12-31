@@ -198,7 +198,13 @@ export type HostTrustRemovedPayload = {
 // notice carries the staff note and the participants' does not. Recipients are read when the job
 // runs. epoch makes each freeze and each lift its own notice. The fraud kind goes to the organizer
 // only, because participants get the cancelled notice, and it carries the titles the cascade froze.
-export type CompetitionFreezeNoticeKind = "frozen" | "lifted" | "cancelled_for_fraud";
+// The suspension kind goes to the organizer only and carries no note and no guideline, because
+// participants get the frozen notice.
+export type CompetitionFreezeNoticeKind =
+  | "frozen"
+  | "frozen_with_suspension"
+  | "lifted"
+  | "cancelled_for_fraud";
 export type CompetitionFreezeNoticeAudience = "organizer" | "participants";
 export type CompetitionFreezeNoticePayload = {
   competitionId: string;
@@ -292,6 +298,13 @@ export type PaymentOutcomePayload = {
   rejectionReason: string | null;
   // Present only for `rejected`: whether the candidate may send new evidence.
   resubmissionAllowed: boolean | null;
+  // The deadline for a new proof as ISO text, filled for `rejected` and `voided`. Null when no
+  // deadline was written, and the notice then names no next step. Absent on a job queued without
+  // the field, whose notice names a next step without a time.
+  newDeadline?: string | null;
+  // Set for `rejected` and `voided` with a deadline. No proof can be sent while staff check the
+  // competition.
+  competitionFrozen?: boolean;
   // What the payer owes, read when the notice was queued.
   owedAmount: number;
   // Carried only by a job queued before owedAmount existed, which then carries no owedAmount.

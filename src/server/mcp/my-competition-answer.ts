@@ -80,7 +80,7 @@ export const toPublishingAnswer = ({
   };
 };
 
-const toLinks = (
+export const toLinks = (
   institutionSlug: string,
   competition: Pick<CompetitionRow, "slug" | "status">,
   cabangIds: readonly string[],
@@ -142,12 +142,18 @@ export type ManagedCompetitionReading = {
   cards: CabangDashboardCard[];
   // Null for a competition that is not a draft.
   publishRead: CompetitionPublishReadinessWithFailures | null;
+  editedAt: { mainFields: string | null; cabang: string | null };
 };
 
 export const toManagedCompetitionAnswer = (reading: ManagedCompetitionReading) => {
   const { competition, categories, cards, publishRead } = reading;
   const cardById = new Map(cards.map((card) => [card.id, card]));
-  const cabangIds = categories.map((cabang) => cabang.id);
+  // The cards are read after the cabang, so a cabang removed between the two reads has none.
+  const cabangWithCards = categories.flatMap((cabang) => {
+    const card = cardById.get(cabang.id);
+    return card ? [{ cabang, card }] : [];
+  });
+  const cabangIds = cabangWithCards.map(({ cabang }) => cabang.id);
 
   return {
     title: toListingText(competition.title),
@@ -164,9 +170,10 @@ export const toManagedCompetitionAnswer = (reading: ManagedCompetitionReading) =
     eventStartAt: competition.eventStartAt,
     eventEndAt: competition.eventEndAt,
     resultAnnouncementAt: competition.resultAnnouncementAt,
-    cabang: categories.map((cabang) => toCabangAnswer(cabang, cardById.get(cabang.id)!)),
+    cabang: cabangWithCards.map(({ cabang, card }) => toCabangAnswer(cabang, card)),
     // Readiness has no staff check when the competition stopped being a draft before it was read.
     publishing: publishRead?.readiness.hostCheck ? toPublishingAnswer(publishRead) : null,
     links: toLinks(reading.institutionSlug, competition, cabangIds),
+    editedAt: reading.editedAt,
   };
 };

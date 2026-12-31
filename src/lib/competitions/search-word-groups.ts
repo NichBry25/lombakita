@@ -117,7 +117,7 @@ export type SearchTerm = {
 
 // Each term adds conditions to the database query, and the search of the site takes any number of
 // words. A general word beside another word adds none, so it is not counted.
-const MAX_EXPANDED_SPECIFIC_WORD_COUNT = 8;
+const MAX_EXPANDED_SPECIFIC_WORD_COUNT = 5;
 
 // A control character separates words too, because Postgres text cannot hold a NUL.
 const WORD_SEPARATOR_PATTERN = /[\s\p{Cc}]+/u;

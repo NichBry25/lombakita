@@ -78,6 +78,7 @@ describe("the inbox page", () => {
         competitionTitle: "Lomba Uji",
         expiresAt: CLOSE,
         createdAt: CLOSE,
+        joinsRegisteredTeam: false,
       },
     ]);
 

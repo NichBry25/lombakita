@@ -135,6 +135,11 @@ export function TermsInIndonesian() {
             situs ini, misalnya nama yang sama dengan alamat halaman sistem. Nama pengguna yang
             dicadangkan tidak dapat dipakai.
           </p>
+          <p>
+            Jika Anda menghubungkan aplikasi seperti Claude ke akun Anda, yang dilakukan aplikasi
+            itu dengan izin Anda dianggap dilakukan dari akun Anda. Anda dapat memutuskan
+            hubungannya kapan saja di menu akun, Aplikasi terhubung.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
@@ -204,7 +209,15 @@ export function TermsInIndonesian() {
           </ol>
           <p>
             Jika bukti transfer ditolak, alasan penolakan ditampilkan pada halaman pendaftaran Anda.
-            Penyelenggara dapat mengizinkan Anda mengirim ulang bukti yang baru.
+            Anda mendapat waktu 24 jam sejak penolakan untuk mengirim bukti baru dengan biaya yang
+            sama, paling lambat sampai acara dimulai. Waktu itu menggantikan batas waktu pembayaran
+            sebelumnya. Jika tidak ada bukti baru yang dikirim sampai waktu itu habis, pendaftaran
+            dibatalkan secara otomatis. Sejak penolakan kedua, penyelenggara dapat memutuskan bahwa
+            bukti baru tidak dapat dikirim lagi. Jika demikian, hanya tim Lombakita yang dapat
+            memberi Anda kesempatan lagi. Hubungi tim Lombakita lewat halaman Kontak sebelum waktu
+            24 jam itu habis dan sebelum acara dimulai. Jika tim Lombakita membatalkan bukti
+            transfer Anda, Anda mendapat waktu 24 jam sejak pembatalan itu untuk mengirim bukti baru
+            dengan biaya yang sama, paling lambat sampai acara dimulai.
           </p>
           <p>
             Setiap pembayaran memiliki batas waktu. Selama bukti transfer Anda sedang ditinjau,
@@ -316,7 +329,9 @@ export function TermsInIndonesian() {
             Tim Lombakita juga dapat menangguhkan sebuah institusi, dengan alasan yang dicatat.
             Halaman institusi yang ditangguhkan dan lombanya tidak tampil untuk umum, lombanya tidak
             dapat diterbitkan, dan data pesertanya tidak dapat diekspor. Penyelenggara tetap dapat
-            melihat nama dan status peserta.
+            melihat nama dan status peserta. Lomba institusi yang masih berjalan ikut dibekukan dan
+            tetap beku sampai staf mencabut pembekuannya satu per satu, juga setelah institusi
+            dipulihkan.
           </p>
         </section>
 
@@ -460,11 +475,14 @@ export function TermsInIndonesian() {
           </p>
           <p>
             Staf menargetkan keputusan paling lambat 7 hari setelah pembekuan: mencabut pembekuan,
-            atau membatalkan lomba karena penipuan. Jika pembekuan dicabut, lomba kembali seperti
-            semula. Jika ada tanggal yang terlewat selama pembekuan, lomba tetap terbit tetapi tidak
-            tampil di daftar dan tidak menerima pendaftaran baru sampai penyelenggara memperbarui
-            jadwal lalu menekan Tampilkan lagi. Batas waktu pembayaran yang sedang berjalan
-            diperpanjang sebanyak hari pembekuan.
+            atau membatalkan lomba karena penipuan. Jika lomba dibekukan karena staf menangguhkan
+            institusinya, target 7 hari ini tidak berlaku. Jika pembekuan dicabut, lomba kembali
+            seperti semula. Jika ada tanggal yang terlewat selama pembekuan, lomba tetap terbit
+            tetapi tidak tampil di daftar dan tidak menerima pendaftaran baru sampai penyelenggara
+            memperbarui jadwal lalu menekan Tampilkan lagi. Batas waktu pembayaran yang sedang
+            berjalan diperpanjang sebanyak hari pembekuan, paling lambat sampai acara dimulai. Jika
+            acara sudah dimulai saat pembekuan dicabut, pendaftaran berbayar tanpa pembayaran yang
+            diverifikasi dan tanpa bukti yang menunggu pemeriksaan dibatalkan secara otomatis.
           </p>
           <p>
             Jika penipuan terbukti, staf dapat membatalkan lomba itu, juga jika sudah ada bukti

@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   REPOST_SIGN_IN_NOTE,
+  toContactFreeListingText,
   toHostedCompetitionAnswer,
   toRepostCompetitionAnswer,
   toSearchItemAnswer,
@@ -272,5 +273,20 @@ describe("the sign-in address of a repost answer", () => {
       "https://lombakita.example/auth/login?callbackUrl=%2Fcompetitions%2Fruang%2Flomba&sendiri=1",
     );
     expect(answer.signInNote).toBe(REPOST_SIGN_IN_NOTE);
+  });
+});
+
+describe("the text of a person who does not know that an assistant reads it", () => {
+  it.each([
+    ["a plain name", "Tim Elang", { listingText: "Tim Elang" }],
+    [
+      "a name with a link and a phone number",
+      "Tim Elang https://wa.me/6281234567890 081234567890",
+      { listingText: "Tim Elang" },
+    ],
+    ["a name that is only a phone number", "081234567890", null],
+    ["no text", null, null],
+  ])("answers for %s", (_case, text, answered) => {
+    expect(toContactFreeListingText(text)).toEqual(answered);
   });
 });

@@ -31,7 +31,10 @@ import {
   setOpenTeamInvitationsExpiryToClose,
 } from "@/server/teams/registered-team";
 import { MAX_CANCELLATION_REASON_LENGTH } from "@/server/registrations/registration-core";
-import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/competitions/competition-participation";
+import {
+  readCancellationWindow,
+  type CancellationWindowClosedReason,
+} from "@/server/registrations/cancellation-window";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import {
   assertCompetitionTakesNewParticipantsUnderLock,
@@ -55,8 +58,6 @@ import {
   notifyRegistrantsOfRequiredDocuments,
   type AskRequiredDocumentsResult,
 } from "@/server/registration-documents/registration-document-service";
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 type CompetitionSnapshot = {
   id: string;
@@ -187,28 +188,21 @@ const assertInstitutionTakesNewTeamRegistrations = async (
   }
 };
 
+const CLOSED_CANCELLATION_SENTENCES: Record<CancellationWindowClosedReason, string> = {
+  registration_closed: "The cancellation window closed when registration closed",
+  no_window: "The cancellation window is closed",
+  cutoff_passed: "The cancellation window has closed",
+};
+
 const assertTeamCancellationWindowOpen = (
   competition: CompetitionSnapshot,
   cabangClose: Date | null,
   now: Date,
 ): void => {
-  if (isParticipantCancellationClosedByRegistrationClose(cabangClose, now)) {
-    throw new TeamError(
-      "cancellation_window_closed",
-      "The cancellation window closed when registration closed",
-    );
-  }
-
-  const cutoffDays = competition.cancellationCutoffDays;
-  if (!competition.eventStartAt || cutoffDays === null) {
-    throw new TeamError("cancellation_window_closed", "The cancellation window is closed");
-  }
-  // During a freeze only the days-before-the-event cutoff is lifted, so the window ends at the
-  // event start. The arms above still refuse.
-  const effectiveCutoffDays = competition.frozenAt === null ? cutoffDays : 0;
-  if (now.getTime() > competition.eventStartAt.getTime() - effectiveCutoffDays * DAY_MS) {
-    throw new TeamError("cancellation_window_closed", "The cancellation window has closed");
-  }
+  const window = readCancellationWindow(competition, cabangClose, now);
+  if (window.isOpen) return;
+  const sentence = CLOSED_CANCELLATION_SENTENCES[window.reason];
+  throw new TeamError("cancellation_window_closed", sentence);
 };
 
 // A deleted account keeps its membership, so a deletion that has committed is left out here: that

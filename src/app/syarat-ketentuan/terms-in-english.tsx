@@ -134,6 +134,11 @@ export function TermsInEnglish() {
             site, for example a name that is the same as the address of a system page. Reserved
             usernames cannot be used.
           </p>
+          <p>
+            If you connect an app such as Claude to your account, what that app does with your
+            permission counts as done from your account. You can disconnect it at any time in the
+            account menu, under Connected apps.
+          </p>
         </section>
 
         <section className="stack-md document-clause">
@@ -201,8 +206,15 @@ export function TermsInEnglish() {
             </li>
           </ol>
           <p>
-            If the proof of transfer is rejected, the reason is shown on your registration page. The
-            organizer can allow you to send a new proof.
+            If the proof of transfer is rejected, the reason is shown on your registration page. You
+            have 24 hours from the rejection to send a new proof at the same fee, but never past the
+            start of the event. This time replaces the earlier payment deadline. If no new proof is
+            sent by then, the registration is canceled automatically. From the second rejection on,
+            the organizer can decide that no new proof can be sent. In that case, only Lombakita
+            staff can give you another chance. Contact Lombakita staff through the Contact page
+            before these 24 hours end and before the event starts. If Lombakita staff void your
+            proof of transfer, you have 24 hours from that moment to send a new proof at the same
+            fee, but never past the start of the event.
           </p>
           <p>
             Every payment has a deadline. While your proof of transfer is being reviewed, that
@@ -311,7 +323,9 @@ export function TermsInEnglish() {
             The Lombakita team can also suspend an institution, with a reason that is recorded. The
             page of a suspended institution and its competitions are not shown to the public, its
             competitions cannot be published and the data of its participants cannot be exported.
-            The organizer can still see the names and statuses of participants.
+            The organizer can still see the names and statuses of participants. Competitions of that
+            institution that are still running are frozen too and stay frozen until staff lift each
+            freeze, also after the institution is restored.
           </p>
         </section>
 
@@ -459,11 +473,15 @@ export function TermsInEnglish() {
           </p>
           <p>
             Staff aim to decide within 7 days of the freeze: to lift the freeze, or to cancel the
-            competition because of fraud. If the freeze is lifted, the competition returns to how it
-            was. If a date passed during the freeze, the competition stays published but is not
-            shown in lists and does not accept new registrations until the organizer updates the
-            schedule and then presses Show again. Payment deadlines that were running are extended
-            by the number of days of the freeze.
+            competition because of fraud. If a competition is frozen because staff suspended its
+            institution, this 7-day target does not apply. If the freeze is lifted, the competition
+            returns to how it was. If a date passed during the freeze, the competition stays
+            published but is not shown in lists and does not accept new registrations until the
+            organizer updates the schedule and then presses Show again. Payment deadlines that were
+            running are extended by the number of days of the freeze, but never past the start of
+            the event. If the event has already started when the freeze is lifted, a paid
+            registration without a verified payment and without a proof waiting for a check is
+            canceled automatically.
           </p>
           <p>
             If fraud is proven, staff can cancel the competition, also when there are proofs of

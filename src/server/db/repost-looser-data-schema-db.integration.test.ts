@@ -137,7 +137,7 @@ const insertWave =
     insertRow(tx, "competition_category_fee_waves", waveRow(categoryId, position, extra));
 
 const notesMigrationStatement = (): string => {
-  const file = resolve(process.cwd(), "drizzle/0134_repost_looser_data.sql");
+  const file = resolve(process.cwd(), "drizzle/0136_repost_looser_data.sql");
   const statements = readFileSync(file, "utf8").split("--> statement-breakpoint");
   const statement = statements.find((entry) => entry.includes('SET "worker_review_notes" = NULL'));
   if (!statement) throw new Error("The migration holds no statement that empties review notes");

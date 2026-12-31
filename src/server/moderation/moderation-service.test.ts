@@ -24,6 +24,7 @@ import {
 } from "./moderation-service";
 import { ModerationError } from "./moderation-core";
 import type { Database } from "@/server/db/client";
+import { competitions } from "@/server/db/schema";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
 import {
   assertOperatorHasNoInstitutionRelationship,
@@ -72,15 +73,18 @@ const makeDb = (
       const filtered = Object.assign(selected, { limit: vi.fn().mockReturnValue(limited) });
       return { from: vi.fn().mockReturnValue({ where: vi.fn().mockReturnValue(filtered) }) };
     }),
-    update: vi.fn().mockReturnValue({
+    // The double holds no live competition, so the freeze of a suspension matches no row and is not
+    // recorded as an update.
+    update: vi.fn((table: unknown) => ({
       set: vi.fn((vals: Record<string, unknown>) => {
-        updated.push(vals);
+        const isFreeze = table === competitions;
+        if (!isFreeze) updated.push(vals);
         const result = Object.assign(Promise.resolve(undefined), {
-          returning: vi.fn().mockResolvedValue(changedRows),
+          returning: vi.fn().mockResolvedValue(isFreeze ? [] : changedRows),
         });
         return { where: vi.fn().mockReturnValue(result) };
       }),
-    }),
+    })),
     insert: vi.fn().mockReturnValue({
       values: vi.fn((vals: Record<string, unknown>) => {
         inserted.push(vals);

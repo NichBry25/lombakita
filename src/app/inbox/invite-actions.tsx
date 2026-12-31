@@ -94,15 +94,28 @@ const readErrorMessage = async (
   return errorMessageFor(code, inviteErrorCopyOf(language), fallback, language);
 };
 
-export function InboxInviteActions({
-  kind,
-  invitationId,
-  expectedUserId,
-}: {
-  kind: InviteKind;
+const readSuccessMessage = async (
+  response: Response,
+  kind: InviteKind,
+  action: InviteAction,
+  words: AnswerWords,
+): Promise<string> => {
+  const plainMessage = successToastOf(words)[kind][action];
+  if (kind !== "team" || action !== "accept") return plainMessage;
+  // The accept has already succeeded, so an unreadable answer is not reported as a failure.
+  const answer = (await response.json().catch(() => null)) as { isRegistered?: unknown } | null;
+  if (answer?.isRegistered === true) return words.teamAcceptDone.registered;
+  if (answer?.isRegistered === false) return words.teamAcceptDone.notRegistered;
+  return plainMessage;
+};
+
+type InboxInviteActionsProps = {
   invitationId: string;
   expectedUserId: string;
-}) {
+} & ({ kind: "team"; joinsRegisteredTeam: boolean } | { kind: "institution" | "captain_offer" });
+
+export function InboxInviteActions(props: InboxInviteActionsProps) {
+  const { kind, invitationId, expectedUserId } = props;
   const router = useRouter();
   const { openModal } = useModal();
   const { addToast } = useToast();
@@ -124,7 +137,7 @@ export function InboxInviteActions({
       }
       addToast({
         type: "success",
-        message: successToastOf(words)[kind][action],
+        message: await readSuccessMessage(res, kind, action, words),
       });
       router.refresh();
       return { ok: true };
@@ -135,9 +148,11 @@ export function InboxInviteActions({
 
   const confirm = (action: InviteAction) => {
     const copy = confirmCopyOf(words)[kind][action];
+    const saysRegisteredTeam =
+      action === "accept" && props.kind === "team" && props.joinsRegisteredTeam;
     openModal({
       title: copy.title,
-      body: copy.body,
+      body: saysRegisteredTeam ? words.registeredTeamAcceptBody : copy.body,
       alert: action === "decline",
       actions: [
         { label: words.cancelButton },

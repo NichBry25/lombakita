@@ -56,7 +56,7 @@ const EXPECTED_PAGE_BLOCKS = [
   "Anda dapat mendaftar sebagai individu atau sebagai tim, sesuai ketentuan penyelenggara. Untuk tim, kapten membuat tim, mengundang anggota, lalu mendaftarkan tim tersebut. Kapten dapat menyerahkan peran kapten kepada anggota tim sampai pendaftaran ditutup. Anggota itu menjadi kapten setelah menerima tawaran di kotak masuk.",
   "Untuk lomba berbayar, transfer biaya langsung ke rekening penyelenggara atau bayar melalui QRIS, lalu unggah bukti transfer di halaman pendaftaran. Bukti tersebut diperiksa oleh penyelenggara, bukan oleh Lombakita. Lombakita tidak menampung uang pendaftaran.",
   "Untuk tim, biaya dibayar satu kali untuk seluruh tim. Anggota tim mana pun dapat mengirim bukti transfer, dan seluruh anggota dapat melihat siapa yang mengirimnya.",
-  "Setiap pembayaran memiliki batas waktu. Batas waktu tidak berjalan selama bukti transfer Anda diperiksa. Jika batas waktu terlewati tanpa pembayaran yang diterima, pendaftaran dibatalkan secara otomatis.",
+  "Setiap pembayaran memiliki batas waktu. Batas waktu tidak berjalan selama bukti transfer Anda diperiksa. Jika bukti ditolak atau dibatalkan, batas waktu lama diganti dengan 24 jam yang baru, paling lambat sampai acara dimulai. Jika batas waktu terlewati tanpa pembayaran yang diterima, pendaftaran dibatalkan secara otomatis.",
   "Baca ketentuan lengkap pembayaran di Syarat & Ketentuan bagian 5 sampai 7.",
   "Anda dapat membatalkan pendaftaran sendiri jika penyelenggara mengizinkannya, sampai batas hari sebelum acara yang ditentukan penyelenggara. Pendaftaran berbayar tidak dapat dibatalkan sendiri setelah bukti transfer terkirim.",
   "Penyelenggara dapat meminta dokumen pendukung sesuai persyaratan lomba. Unggahan dokumen ditutup saat acara dimulai.",
@@ -120,10 +120,11 @@ const EXPECTED_PAGE_BLOCKS = [
   "Staf menargetkan keputusan paling lambat 7 hari: mencabut pembekuan atau membatalkan lomba karena penipuan.",
   "Jika pembekuan dicabut, lomba langsung kembali seperti semula.",
   "Jika ada tanggal yang terlewat selama pemeriksaan, lomba tetap terbit tetapi tidak tampil di daftar dan belum menerima pendaftaran baru sampai penyelenggara memperbarui jadwal lalu menekan Tampilkan lagi.",
-  "Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak jumlah hari pembekuan.",
+  "Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak jumlah hari pembekuan, paling lambat sampai acara dimulai. Jika acara sudah dimulai saat pembekuan dicabut, pendaftaran berbayar tanpa pembayaran yang diverifikasi dan tanpa bukti yang menunggu pemeriksaan dibatalkan secara otomatis.",
   "Jika penipuan terbukti, staf membatalkan lomba tersebut. Semua pendaftaran dibatalkan, tim dibubarkan, institusi penyelenggaranya ditangguhkan, dan lomba lain dari institusi itu yang masih berjalan ikut dibekukan.",
   "Halaman lomba kemudian menyatakan bahwa lomba tersebut dibatalkan oleh Lombakita karena melanggar pedoman lomba.",
   "Uang yang sudah ditransfer berada pada penyelenggara, bukan pada Lombakita. Peserta yang sudah membayar sebaiknya menyimpan bukti transfer, melaporkan transfer tersebut ke bank masing-masing, dan menghubungi staf Lombakita melalui halaman Kontak jika membutuhkan bantuan.",
+  "Jika sebuah institusi ditangguhkan, lombanya yang masih berjalan ikut dibekukan. Target 7 hari tidak berlaku, dan staf mencabut pembekuan tiap lomba satu per satu setelah institusi dipulihkan.",
   "Bantuan",
   "Pertanyaan tentang sebuah lomba, seperti jadwal, biaya, penilaian, atau hasil, dijawab oleh penyelenggaranya melalui kontak di halaman lomba.",
   `Untuk pertanyaan kepada Lombakita, kirim email ke ${COMPANY.supportEmail} atau buka halaman Kontak.`,
@@ -322,6 +323,24 @@ describe("the guide in English", () => {
       "There is no content with hatred, harassment, violence or pornography.",
       "The organizer does not pose as an institution or another party without permission.",
     ]);
+  });
+
+  it("says what a suspension does to running competitions", () => {
+    expect(englishBlocksOf(/<h2 id="pemeriksaan"[\s\S]*?<h2 id="bantuan"/)).toContain(
+      "If an institution is suspended, its running competitions are frozen too. The 7-day target does not apply, and staff lift the freeze of each competition one by one after the institution is restored.",
+    );
+  });
+
+  it("says how far a freeze extends a running payment time limit", () => {
+    expect(englishBlocksOf(/<h2 id="pemeriksaan"[\s\S]*?<h2 id="bantuan"/)).toContain(
+      "A payment time limit that is running is extended by the number of days of the freeze, but never past the start of the event. If the event has already started when the freeze is lifted, a paid registration without a verified payment and without a proof waiting for a check is canceled automatically.",
+    );
+  });
+
+  it("says that a rejected or voided proof replaces the payment time limit", () => {
+    expect(englishBlocksOf(/<h2 id="peserta"[\s\S]*?<\/ul>/)).toContain(
+      "Every payment has a time limit. The time limit does not run while your proof of transfer is being checked. If your proof is rejected or voided, the earlier time limit is replaced by a new one of 24 hours, but never past the start of the event. If the time limit passes without an accepted payment, the registration is canceled automatically.",
+    );
   });
 
   it("links the contact page at its English address", () => {

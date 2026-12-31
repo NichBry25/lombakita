@@ -117,6 +117,20 @@ describe("checkFixedWindowLimit — fixed-window request limiter", () => {
     expect(captureExceptionMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["reconnecting", "close", "end"])(
+    "runs the command at once, without a wait, in the state %s",
+    async (status) => {
+      redis.status = status;
+      redis.incr.mockResolvedValue(1);
+
+      await checkFixedWindowLimit({ key: "rl:x", limit: 3, windowSeconds: 60 });
+
+      // The fake client takes no listener, so a wait for it would fail before the command.
+      expect(redis.incr).toHaveBeenCalledWith("rl:x");
+      expect(redis.connect).not.toHaveBeenCalled();
+    },
+  );
+
   it("allows without touching Redis when REDIS_URL is not configured (no alert)", async () => {
     serverEnvMock.redisUrl = undefined;
 

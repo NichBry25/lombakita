@@ -403,3 +403,43 @@ describe("a guidebook name", () => {
     expect(addresses.filter(isRefusedGuidebookName)).toEqual(addresses);
   });
 });
+
+describe("the end of a text a contact was taken out of", () => {
+  const cleanedEndOf = (end: string): string =>
+    withoutLinksAndPhoneNumbers(`Juara 1${end} 081234567890`);
+
+  it.each([
+    ["a space", " "],
+    ["a tab and a line break", "\t\n"],
+    ["a no-break space", "\u00A0"],
+    ["a colon", ":"],
+    ["a semicolon", ";"],
+    ["a comma", ","],
+    ["a hyphen", "-"],
+    ["several of them", " ,-; : "],
+  ])("loses %s", (_case, end) => {
+    expect(cleanedEndOf(end)).toBe("Juara 1");
+  });
+
+  it.each([".", "!", "/", "_", "+", "&", "\u2013"])("keeps %j", (end) => {
+    expect(cleanedEndOf(end)).toBe(`Juara 1${end}`);
+  });
+
+  it("keeps the same characters inside the text", () => {
+    expect(cleanedEndOf(", piala - trofi: medali;")).toBe("Juara 1, piala - trofi: medali");
+  });
+
+  it("leaves nothing of a text that holds only a contact and such characters", () => {
+    expect(withoutLinksAndPhoneNumbers(": 081234567890 ,-")).toBe("");
+  });
+
+  it("tidies 200,000 such signs before a letter within 1 second", () => {
+    const signs = ",:;-".repeat(50_000);
+    const startedAt = performance.now();
+
+    const cleanedText = withoutLinksAndPhoneNumbers(`081234567890 ${signs}a`);
+
+    expect(performance.now() - startedAt).toBeLessThan(1000);
+    expect(cleanedText).toBe(`${signs}a`);
+  });
+});

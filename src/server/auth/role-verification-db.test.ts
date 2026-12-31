@@ -13,6 +13,7 @@ vi.mock("@/server/host-trust/host-trust-service", () => ({
 }));
 
 import {
+  accountHasCandidateRole,
   getUnverifiedRoles,
   isSecondRoleVerificationPromptDue,
   markRoleAsVerified,
@@ -69,6 +70,38 @@ describe("getUnverifiedRoles", () => {
   it("returns [] when the user row does not exist (deleted account)", async () => {
     const db = buildSelectDb(null);
     await expect(getUnverifiedRoles("u1", db as never)).resolves.toEqual([]);
+  });
+});
+
+describe("accountHasCandidateRole", () => {
+  const VERIFIED = new Date();
+
+  it.each([
+    [
+      "a candidate account",
+      { role: "candidate", candidateVerifiedAt: VERIFIED, recruiterVerifiedAt: null },
+      true,
+    ],
+    [
+      "a recruiter without the verified candidate role",
+      { role: "recruiter", candidateVerifiedAt: null, recruiterVerifiedAt: VERIFIED },
+      false,
+    ],
+    [
+      "a recruiter with the verified candidate role",
+      { role: "recruiter", candidateVerifiedAt: VERIFIED, recruiterVerifiedAt: VERIFIED },
+      true,
+    ],
+    [
+      "a finance_ops account that holds a candidate verification time",
+      { role: "finance_ops", candidateVerifiedAt: VERIFIED, recruiterVerifiedAt: null },
+      false,
+    ],
+    ["an unknown id", null, false],
+  ])("answers for %s", async (_case, row, hasRole) => {
+    const db = buildSelectDb(row);
+
+    await expect(accountHasCandidateRole("u1", db as never)).resolves.toBe(hasRole);
   });
 });
 

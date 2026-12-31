@@ -2,7 +2,8 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/notifications/inbox-service");
 
-import { and, count, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, ne, not, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -17,7 +18,13 @@ import {
   users,
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
-import { teamCabang, teamCabangJoinOn, teamRegistrationCloseSql } from "@/server/teams/team-cabang";
+import { acceptJoinsRegisteredTeam } from "@/server/teams/registered-team";
+import {
+  teamCabang,
+  teamCabangIsPaidSql,
+  teamCabangJoinOn,
+  teamRegistrationCloseSql,
+} from "@/server/teams/team-cabang";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { registrationTabHrefOf } from "@/app/candidate-dashboard/registrations/[registrationId]/registration-tabs";
 
@@ -58,6 +65,7 @@ export type InboxTeamInviteItem = {
   competitionTitle: string;
   expiresAt: Date;
   createdAt: Date;
+  joinsRegisteredTeam: boolean;
 };
 
 export type InboxCaptainOfferItem = {
@@ -88,6 +96,48 @@ const openCaptainOfferCondition = (userId: string, now: Date) =>
       isNull(teamRegistrationCloseSql()),
       gt(teamRegistrationCloseSql(), sql`${now.toISOString()}::timestamptz`),
     ),
+  );
+
+// An invitation waits for an answer while it is pending and not past its date.
+const openTeamInvitationCondition = (userId: string, now: Date) =>
+  and(
+    eq(teamInvitations.targetUserId, userId),
+    eq(teamInvitations.status, "pending"),
+    gt(teamInvitations.expiresAt, now),
+  );
+
+const heldTeam = alias(teams, "held_team");
+const heldMembership = alias(teamMemberships, "held_membership");
+
+// The person is an active member of a team in the cabang of the inviting team, which the
+// enclosing read joins as teams.
+const holdsTeamInInvitingCabangSql = (userId: string) =>
+  sql<boolean>`exists (
+    select 1
+    from ${teamMemberships} as ${heldMembership}
+    inner join ${teams} as ${heldTeam} on ${heldTeam.id} = ${heldMembership.teamId}
+    where ${heldMembership.userId} = ${userId}
+      and ${heldMembership.status} = 'active'
+      and ${heldTeam.competitionId} = ${teams.competitionId}
+      and ${heldTeam.categoryId} = ${teams.categoryId}
+  )`;
+
+// None of these can be taken as things stand: a registered team of a cabang that charges takes no
+// new member, a person holds one team in a cabang at a time, and a cancelled lomba takes nobody.
+// The read must join teams and competitions.
+const invitationNotRuledOutCondition = (userId: string) =>
+  and(
+    or(ne(teams.status, "submitted"), not(teamCabangIsPaidSql())),
+    not(holdsTeamInInvitingCabangSql(userId)),
+    isNull(competitions.cancelledAt),
+  );
+
+// The offered person is still on the team of the offer.
+const activeMembershipOfOfferJoinOn = (userId: string) =>
+  and(
+    eq(teamMemberships.teamId, teamCaptainOffers.teamId),
+    eq(teamMemberships.userId, userId),
+    eq(teamMemberships.status, "active"),
   );
 
 const DOCUMENT_NOTICE_TYPES: readonly string[] = [
@@ -177,17 +227,13 @@ export const listUserInbox = async (
           competitionTitle: competitions.title,
           expiresAt: teamInvitations.expiresAt,
           createdAt: teamInvitations.createdAt,
+          teamStatus: teams.status,
+          teamCabangIsPaid: teamCabangIsPaidSql(),
         })
         .from(teamInvitations)
         .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
         .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-        .where(
-          and(
-            eq(teamInvitations.targetUserId, userId),
-            eq(teamInvitations.status, "pending"),
-            gt(teamInvitations.expiresAt, now),
-          ),
-        ),
+        .where(openTeamInvitationCondition(userId, now)),
       db
         .select({
           id: teamCaptainOffers.id,
@@ -200,14 +246,7 @@ export const listUserInbox = async (
         .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
         .leftJoin(teamCabang, teamCabangJoinOn())
         .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-        .innerJoin(
-          teamMemberships,
-          and(
-            eq(teamMemberships.teamId, teamCaptainOffers.teamId),
-            eq(teamMemberships.userId, userId),
-            eq(teamMemberships.status, "active"),
-          ),
-        )
+        .innerJoin(teamMemberships, activeMembershipOfOfferJoinOn(userId))
         .innerJoin(users, eq(users.id, teamCaptainOffers.fromUserId))
         .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
         .where(openCaptainOfferCondition(userId, now)),
@@ -244,6 +283,10 @@ export const listUserInbox = async (
         competitionTitle: row.competitionTitle,
         expiresAt: row.expiresAt,
         createdAt: row.createdAt,
+        joinsRegisteredTeam: acceptJoinsRegisteredTeam({
+          status: row.teamStatus,
+          cabangIsPaid: row.teamCabangIsPaid,
+        }),
       }),
     ),
     ...captainOfferRows.map(
@@ -290,27 +333,14 @@ export const countUnreadInboxItems = async (
       db
         .select({ value: count() })
         .from(teamInvitations)
-        .where(
-          and(
-            eq(teamInvitations.targetUserId, userId),
-            eq(teamInvitations.status, "pending"),
-            gt(teamInvitations.expiresAt, now),
-          ),
-        ),
+        .where(openTeamInvitationCondition(userId, now)),
       db
         .select({ value: count() })
         .from(teamCaptainOffers)
         .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
         .leftJoin(teamCabang, teamCabangJoinOn())
         .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-        .innerJoin(
-          teamMemberships,
-          and(
-            eq(teamMemberships.teamId, teamCaptainOffers.teamId),
-            eq(teamMemberships.userId, userId),
-            eq(teamMemberships.status, "active"),
-          ),
-        )
+        .innerJoin(teamMemberships, activeMembershipOfOfferJoinOn(userId))
         .where(openCaptainOfferCondition(userId, now)),
     ]);
 
@@ -320,4 +350,101 @@ export const countUnreadInboxItems = async (
     Number(teamInviteRows[0]?.value ?? 0) +
     Number(captainOfferRows[0]?.value ?? 0)
   );
+};
+
+export type OpenTeamRequest = {
+  kind: "team_invitation" | "captain_offer";
+  teamName: string;
+  competitionTitle: string;
+  // Null for a captain offer, which goes to a person who is on the team.
+  isTeamRegistered: boolean | null;
+  // When a team invitation expires, or the registration close of the team of a captain offer.
+  lastDate: Date | null;
+  createdAt: Date;
+};
+
+export type OpenTeamRequests = { requests: OpenTeamRequest[]; total: number };
+
+const OPEN_TEAM_REQUEST_LIMIT = 50;
+
+// Counted before the limit applies, so the read that gives the rows also gives their number.
+const matchingRowCountSql = () => sql<number>`count(*) over()::int`;
+
+/**
+ * The team invitations and captain offers that wait for this person's answer, newest first. It
+ * names no other person, and leaves out the team invitations that cannot be taken as things stand.
+ */
+export const listOpenTeamRequests = async (
+  userId: string,
+  db: Database = getDb(),
+  now: Date = new Date(),
+): Promise<OpenTeamRequests> => {
+  const [invitationRows, offerRows] = await Promise.all([
+    db
+      .select({
+        teamName: teams.name,
+        competitionTitle: competitions.title,
+        teamStatus: teams.status,
+        teamCabangIsPaid: teamCabangIsPaidSql(),
+        lastDate: teamInvitations.expiresAt,
+        createdAt: teamInvitations.createdAt,
+        matchingRowCount: matchingRowCountSql(),
+      })
+      .from(teamInvitations)
+      .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
+      .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+      .where(and(openTeamInvitationCondition(userId, now), invitationNotRuledOutCondition(userId)))
+      .orderBy(desc(teamInvitations.createdAt))
+      .limit(OPEN_TEAM_REQUEST_LIMIT),
+    db
+      .select({
+        teamName: teams.name,
+        competitionTitle: competitions.title,
+        lastDate: teamRegistrationCloseSql(),
+        createdAt: teamCaptainOffers.createdAt,
+        matchingRowCount: matchingRowCountSql(),
+      })
+      .from(teamCaptainOffers)
+      .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
+      .leftJoin(teamCabang, teamCabangJoinOn())
+      .innerJoin(competitions, eq(competitions.id, teams.competitionId))
+      .innerJoin(teamMemberships, activeMembershipOfOfferJoinOn(userId))
+      .where(openCaptainOfferCondition(userId, now))
+      .orderBy(desc(teamCaptainOffers.createdAt))
+      .limit(OPEN_TEAM_REQUEST_LIMIT),
+  ]);
+
+  const invitations = invitationRows.map(
+    (row): OpenTeamRequest => ({
+      kind: "team_invitation",
+      teamName: row.teamName,
+      competitionTitle: row.competitionTitle,
+      isTeamRegistered: acceptJoinsRegisteredTeam({
+        status: row.teamStatus,
+        cabangIsPaid: row.teamCabangIsPaid,
+      }),
+      lastDate: row.lastDate,
+      createdAt: row.createdAt,
+    }),
+  );
+  const offers = offerRows.map(
+    (row): OpenTeamRequest => ({
+      kind: "captain_offer",
+      teamName: row.teamName,
+      competitionTitle: row.competitionTitle,
+      isTeamRegistered: null,
+      lastDate: row.lastDate,
+      createdAt: row.createdAt,
+    }),
+  );
+  const newestFirst = [...invitations, ...offers].sort(
+    (a, b) => b.createdAt.getTime() - a.createdAt.getTime(),
+  );
+  const invitationTotal = invitationRows[0]?.matchingRowCount ?? 0;
+  const offerTotal = offerRows[0]?.matchingRowCount ?? 0;
+
+  return {
+    requests: newestFirst.slice(0, OPEN_TEAM_REQUEST_LIMIT),
+    total: invitationTotal + offerTotal,
+  };
 };

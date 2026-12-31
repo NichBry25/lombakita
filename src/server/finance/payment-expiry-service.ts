@@ -256,8 +256,9 @@ const expireOnePayment = async (
       .limit(1);
     if (competitionOfPayment?.frozenAt) return null;
 
-    // The deadline is read again because two things can move it after the selection compared it:
-    // the lift of a freeze, in the same commit that clears frozen_at, and the void of a proof.
+    // The deadline is read again because these can move it after the selection compared it: the
+    // lift of a freeze, in the same commit that clears frozen_at, and the rejection or void of a
+    // proof.
     const [deadlineOfPayment] = await scoped
       .select({ dueAt: financePayments.dueAt })
       .from(financePayments)
@@ -331,9 +332,8 @@ const expireOnePayment = async (
  * length of the sweep.
  *
  * A failure on one payment is logged and the sweep continues, for the same reason. The next run
- * picks it up: a deadline only ever moves later, and only when a freeze is lifted or a proof is
- * voided, so an overdue payment stays selectable until it is expired or paid, or until a lift or a
- * void moves its deadline past the run.
+ * picks it up: an overdue payment stays selectable until it is expired or paid, or until the lift
+ * of a freeze or the rejection or void of a proof moves its deadline past the run.
  */
 export const sweepExpiredPayments = async (
   now: Date = new Date(),

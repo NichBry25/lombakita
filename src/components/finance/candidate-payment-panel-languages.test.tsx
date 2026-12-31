@@ -413,7 +413,9 @@ describe("the card in English", () => {
 
     expect(screen.getByText("Proof of transfer rejected.")).toBeTruthy();
     expect(
-      screen.getByText("Reason: Buram. Upload the new proof before the deadline."),
+      screen.getByText(
+        "Reason: Buram. Send a new proof of transfer before the deadline above. If this time passes, the registration is canceled automatically.",
+      ),
     ).toBeTruthy();
     expect(screen.getByText("Upload new proof of transfer", { exact: false })).toBeTruthy();
     expect(
@@ -424,7 +426,7 @@ describe("the card in English", () => {
     expectEnglishAmountAndDeadline();
   });
 
-  it("sends the payer to the organizer where a rejected proof cannot be sent again", () => {
+  it("sends the payer to Lombakita staff where a rejected proof cannot be sent again", () => {
     renderCard("en", { proof: rejectedProof(false), canSubmitProof: false });
 
     expect(
@@ -432,7 +434,7 @@ describe("the card in English", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        "Reason: Buram. Contact the organizer before the deadline above. If it passes, this registration is canceled automatically.",
+        "Reason: Buram. You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page before the deadline above. If this time passes, the registration is canceled automatically.",
       ),
     ).toBeTruthy();
     expectEnglishAmountAndDeadline();
@@ -654,5 +656,162 @@ describe("a deleted account that sent the team's proof", () => {
     sendReceipt(language);
 
     expect(await screen.findByText(sentence)).toBeTruthy();
+  });
+});
+
+const PASSED_DUE = new Date(Date.now() - HOUR).toISOString();
+
+const RUNNING_STEPS = {
+  allowed: {
+    id: "Kirim bukti transfer baru sebelum batas waktu di atas. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+    en: "Send a new proof of transfer before the deadline above. If this time passes, the registration is canceled automatically.",
+  },
+  barred: {
+    id: "Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum batas waktu di atas. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+    en: "You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page before the deadline above. If this time passes, the registration is canceled automatically.",
+  },
+};
+
+const PASSED_STEPS = {
+  allowed: {
+    id: "Batas waktu untuk mengirim bukti baru sudah lewat. Jika belum ada bukti baru, pendaftaran dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
+    en: "The time to send a new proof has passed. If no new proof has been sent, the registration is canceled automatically. If you already made the transfer, contact the organizer.",
+  },
+  barred: {
+    id: "Anda tidak dapat mengirim bukti baru. Batas waktunya sudah lewat, sehingga pendaftaran dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
+    en: "You cannot send a new proof. The deadline has passed, so the registration is canceled automatically. If you already made the transfer, contact the organizer.",
+  },
+};
+
+const REASONS = { id: "Alasan: Buram.", en: "Reason: Buram." };
+const LEADS = {
+  id: {
+    allowed: "Bukti transfer ditolak.",
+    barred: "Bukti transfer ditolak dan tidak dapat dikirim ulang.",
+  },
+  en: {
+    allowed: "Proof of transfer rejected.",
+    barred: "Proof of transfer rejected, and it cannot be sent again.",
+  },
+};
+
+const renderRejected = (
+  language: AppLanguage,
+  resubmissionAllowed: boolean,
+  overrides: Partial<Payment> = {},
+) =>
+  renderCard(language, {
+    proof: rejectedProof(resubmissionAllowed),
+    canSubmitProof: false,
+    canResubmitProof: resubmissionAllowed,
+    ...overrides,
+  });
+
+describe.each(["id", "en"] as const)("the next step after a rejection in %s", (language) => {
+  const reason = REASONS[language];
+
+  it.each(["allowed", "barred"] as const)(
+    "names the deadline above and no zone for a running deadline (%s)",
+    (kind) => {
+      renderRejected(language, kind === "allowed");
+
+      expect(screen.getByText(`${reason} ${RUNNING_STEPS[kind][language]}`)).toBeTruthy();
+      expect(document.body.textContent).not.toContain("WIB.");
+    },
+  );
+
+  it.each(["allowed", "barred"] as const)("says that a deadline is over (%s)", (kind) => {
+    renderRejected(language, kind === "allowed", { dueAt: PASSED_DUE });
+
+    expect(screen.getByText(`${reason} ${PASSED_STEPS[kind][language]}`)).toBeTruthy();
+  });
+
+  it.each(["allowed", "barred"] as const)(
+    "shows the reason alone on a canceled registration (%s)",
+    (kind) => {
+      renderRejected(language, kind === "allowed", {
+        registrationStatus: "cancelled",
+        isPayer: false,
+      });
+
+      expect(screen.getByText(LEADS[language][kind])).toBeTruthy();
+      expect(screen.getByText(reason)).toBeTruthy();
+    },
+  );
+
+  it.each(["allowed", "barred"] as const)(
+    "shows the reason alone without a deadline (%s)",
+    (kind) => {
+      renderRejected(language, kind === "allowed", { dueAt: null });
+
+      expect(screen.getByText(reason)).toBeTruthy();
+    },
+  );
+
+  it("shows no rejection step while staff review the competition", () => {
+    renderRejected(language, true, { competitionUnderReview: true, canResubmitProof: false });
+
+    expect(screen.queryByText(LEADS[language].allowed)).toBeNull();
+    expect(screen.queryByText(new RegExp(reason))).toBeNull();
+  });
+});
+
+const VOID_REASON = "Salah unggah";
+const VOIDED_PROOF: Payment["proof"] = {
+  ...PENDING_PROOF,
+  status: "voided",
+  rejectionReason: VOID_REASON,
+  resubmissionAllowed: false,
+};
+const VOID_LEADS = {
+  id: "Tim Lombakita membatalkan bukti transfer Anda, bukan penyelenggara.",
+  en: "Lombakita staff, not the organizer, canceled the proof of transfer for your registration.",
+};
+
+const renderVoided = (language: AppLanguage, overrides: Partial<Payment> = {}) =>
+  renderCard(language, {
+    proof: VOIDED_PROOF,
+    canSubmitProof: false,
+    canResubmitProof: true,
+    ...overrides,
+  });
+
+const voidNotice = (language: AppLanguage) =>
+  screen.queryByText(VOID_LEADS[language])?.closest(".feedback") ?? null;
+
+describe.each(["id", "en"] as const)("the message after a void in %s", (language) => {
+  it("warns with the lead and the step by the deadline above, and no reason", () => {
+    renderVoided(language);
+
+    const notice = voidNotice(language);
+    expect(notice?.getAttribute("data-tone")).toBe("warning");
+    expect(notice?.textContent).toBe(`${VOID_LEADS[language]} ${RUNNING_STEPS.allowed[language]}`);
+    expect(document.body.textContent).not.toContain(VOID_REASON);
+  });
+
+  it("says that a deadline is over", () => {
+    renderVoided(language, { dueAt: PASSED_DUE });
+
+    expect(voidNotice(language)?.textContent).toBe(
+      `${VOID_LEADS[language]} ${PASSED_STEPS.allowed[language]}`,
+    );
+  });
+
+  it("shows no message on a canceled registration", () => {
+    renderVoided(language, {
+      registrationStatus: "cancelled",
+      isPayer: false,
+      canResubmitProof: false,
+    });
+
+    expect(voidNotice(language)).toBeNull();
+    expect(document.body.textContent).not.toContain(RUNNING_STEPS.allowed[language]);
+  });
+
+  it("shows no message while staff review the competition", () => {
+    renderVoided(language, { competitionUnderReview: true, canResubmitProof: false });
+
+    expect(voidNotice(language)).toBeNull();
+    expect(document.body.textContent).not.toContain(RUNNING_STEPS.allowed[language]);
   });
 });

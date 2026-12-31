@@ -96,6 +96,17 @@ describe("a connected app in the list", () => {
     expect(screen.getByText(permission)).toBeTruthy();
   });
 
+  it("shows three lines for a grant with all three permissions", () => {
+    const scopes = ["repost_details", "competitions_view", "competitions_draft"] as const;
+
+    renderList([{ ...APP, scopes: [...scopes] }]);
+
+    expect(screen.getAllByRole("listitem").at(-1)!.textContent).toBe(
+      "membuat draf lomba di institusi yang Anda kelola, serta mengisi dan mengubah lomba yang masih berupa draf",
+    );
+    expect(document.querySelectorAll(".consent-list li")).toHaveLength(3);
+  });
+
   it.each([
     [
       "id" as const,
@@ -112,6 +123,27 @@ describe("a connected app in the list", () => {
     expect(note.className).toBe("connected-app-fact");
     expect(note.previousElementSibling?.className).toBe("consent-list");
   });
+
+  it.each([
+    [
+      "id" as const,
+      "melihat lomba yang Anda simpan, pendaftaran dan tim Anda, undangan dan tawaran menjadi kapten yang belum Anda jawab, nama dokumen yang diminta, serta status dan batas waktu karya, dokumen, dan pembayaran Anda",
+      /pemilik setiap institusi/,
+    ],
+    [
+      "en" as const,
+      "see the competitions you saved, your registrations and teams, the invitations and offers to become captain you have not answered, the names of the documents asked for, and the status and last dates of your submissions, documents and payments",
+      /owners of each institution/,
+    ],
+  ])(
+    "shows the candidate permission in %s and says nothing about owners",
+    (language, words, owners) => {
+      renderList([{ ...APP, scopes: ["candidate_view"] }], language);
+
+      expect(screen.getAllByRole("listitem").map((row) => row.textContent)).toContain(words);
+      expect(screen.queryByText(owners)).toBeNull();
+    },
+  );
 
   it("says nothing about owners for a connection that reads reposts only", () => {
     renderList([APP]);

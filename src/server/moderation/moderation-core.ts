@@ -11,6 +11,7 @@ export type ModerationErrorCode =
   | "user_not_suspended"
   | "institution_not_found"
   | "institution_already_suspended"
+  | "institution_suspend_retry"
   | "institution_not_suspended"
   | "institution_has_no_owner"
   | "account_deactivated"

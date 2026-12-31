@@ -6,6 +6,7 @@ import { wordsIn } from "@/lib/language/words";
 import { STAFF_FRAME_WORDS } from "@/lib/language/words/staff-frame-words";
 
 export const HOST_CHECKS_PATH = "/admin/host-checks";
+export const FROZEN_LIST_PATH = `${HOST_CHECKS_PATH}/laporan/dibekukan`;
 
 export type QueueSection = { id: string; label: string };
 export type QueueTab = {

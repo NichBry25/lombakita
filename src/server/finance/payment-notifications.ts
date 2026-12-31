@@ -150,6 +150,8 @@ type VerdictNotifyOptions = {
   recipientUserIds: string[];
   rejectionReason?: string | null;
   resubmissionAllowed?: boolean | null;
+  newDeadline?: Date | null;
+  competitionFrozen?: boolean;
 };
 
 type ExpiryNotifyOptions = Record<string, never>;
@@ -191,6 +193,11 @@ export const notifyPaymentOutcome = async <O extends VerdictOutcome | "expired">
           : null,
       resubmissionAllowed:
         outcome === "rejected" ? (verdictOptions?.resubmissionAllowed ?? null) : null,
+      newDeadline:
+        outcome === "rejected" || outcome === "voided"
+          ? (verdictOptions?.newDeadline?.toISOString() ?? null)
+          : null,
+      competitionFrozen: verdictOptions?.competitionFrozen,
       owedAmount: facts.owedAmount,
       currency: facts.currency,
       recipientUserIds: verdictOptions?.recipientUserIds,

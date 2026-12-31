@@ -20,6 +20,26 @@ describe("the permissions an account can be offered", () => {
     expect(managesAnInstitution).not.toHaveBeenCalled();
   });
 
+  it("shows an account without an institution the candidate view beside the reposts", async () => {
+    managesAnInstitution.mockResolvedValue(false);
+
+    const asked = ["repost_details", "competitions_view", "candidate_view"] as const;
+
+    expect(await listShowableScopes("user-1", asked)).toEqual(["repost_details", "candidate_view"]);
+    expect(managesAnInstitution).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    [true, ["repost_details", "competitions_view", "competitions_draft"]],
+    [false, ["repost_details"]],
+  ])("adds the view to an asked draft, with an institution: %s", async (manages, showable) => {
+    managesAnInstitution.mockResolvedValue(manages);
+
+    expect(await listShowableScopes("user-1", ["repost_details", "competitions_draft"])).toEqual(
+      showable,
+    );
+  });
+
   it.each([
     [true, ["repost_details", "competitions_view"]],
     [false, ["repost_details"]],
@@ -45,5 +65,16 @@ describe("the permissions a press gives", () => {
     const asked = ["repost_details", "competitions_view"] as const;
 
     expect(await listGrantedScopes("user-1", asked, ticked)).toEqual(granted);
+  });
+
+  const ALL = ["repost_details", "competitions_view", "competitions_draft"] as const;
+
+  it.each([
+    ["the draft alone", ["competitions_draft"], []],
+    ["all", [...ALL], [...ALL]],
+  ])("gives a draft only with the view: %s", async (_case, ticked, granted) => {
+    managesAnInstitution.mockResolvedValue(true);
+
+    expect(await listGrantedScopes("user-1", ALL, ticked)).toEqual(granted);
   });
 });

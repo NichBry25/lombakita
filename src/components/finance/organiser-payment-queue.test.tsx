@@ -30,6 +30,8 @@ const proof = (overrides: Partial<OrganiserProofView> = {}): OrganiserProofView 
   payerDisplayName: "Bela Rahma",
   sentByDisplayName: "Bela Rahma",
   priorAttempts: 0,
+  firstProofSubmittedAt: null,
+  wasRejectedBefore: false,
   rejectionReason: null,
   resubmissionAllowed: true,
   ...overrides,
