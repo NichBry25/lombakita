@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { judgeReports, outputOf, type KnownNotice } from "./package-notices";
+import { judgeReports, NPM_AUDIT_ARGUMENTS, outputOf, type KnownNotice } from "./package-notices";
 
 type AuditReport = { vulnerabilities: Record<string, { via: unknown[] }> };
 type Fixture = { live: AuditReport; all: AuditReport };
@@ -117,6 +117,19 @@ describe("a known entry that no report holds", () => {
     const known = [...KNOWN, knownNotice("GHSA-82fw-gwwq-j7x9", "@vitest/mocker")];
 
     expect(judge(FIXTURE, known).lines).toEqual(["PASS: every counted notice is known."]);
+  });
+});
+
+describe("the two calls of npm", () => {
+  it("ask the registry, as JSON, for the live packages and then for all packages", () => {
+    const { live, all } = NPM_AUDIT_ARGUMENTS;
+
+    expect(live).toContain("--offline=false");
+    expect(live).toContain("--json");
+    expect(live).toContain("--omit=dev");
+    expect(all).toContain("--offline=false");
+    expect(all).toContain("--json");
+    expect(all).toContain("--include=dev");
   });
 });
 

@@ -43,6 +43,18 @@ export type Verdict =
       readonly toRemove: readonly KnownNotice[];
     };
 
+/**
+ * The flags outrank the settings of the machine: npm set to offline reports no notices, and
+ * NODE_ENV=production leaves the test packages out.
+ */
+export const NPM_AUDIT_ARGUMENTS: {
+  readonly live: readonly string[];
+  readonly all: readonly string[];
+} = {
+  live: ["audit", "--offline=false", "--omit=dev", "--json"],
+  all: ["audit", "--offline=false", "--include=dev", "--json"],
+};
+
 const SEVERITIES: readonly Severity[] = ["info", "low", "moderate", "high", "critical"];
 const SEVERITIES_COUNTED_OFF_THE_LIVE_SITE: readonly Severity[] = ["high", "critical"];
 const ADVISORY_AT_END_OF_URL = /GHSA(-[0-9a-z]{4}){3}$/;
@@ -178,13 +190,16 @@ export const outputOf = (verdict: Verdict): { exitCode: 0 | 1 | 2; lines: string
 };
 
 /** npm ends with code 1 when notices exist, so only the text it prints is read. */
-const readNpmAudit = (extraArguments: readonly string[]): string | undefined => {
-  const run = spawnSync("npm", ["audit", ...extraArguments, "--json"], { encoding: "utf8" });
+const readNpmAudit = (auditArguments: readonly string[]): string | undefined => {
+  const run = spawnSync("npm", [...auditArguments], { encoding: "utf8" });
   return run.stdout ?? undefined;
 };
 
 const main = (): void => {
-  const reports = { live: readNpmAudit(["--omit=dev"]), all: readNpmAudit([]) };
+  const reports = {
+    live: readNpmAudit(NPM_AUDIT_ARGUMENTS.live),
+    all: readNpmAudit(NPM_AUDIT_ARGUMENTS.all),
+  };
   const { exitCode, lines } = outputOf(judgeReports(reports, KNOWN_PACKAGE_NOTICES));
 
   for (const line of lines) console.log(line);
