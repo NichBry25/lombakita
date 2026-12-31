@@ -36,8 +36,10 @@ type InboxWords = {
     declineButton: string;
     cancelButton: string;
     invitationConfirm: ConfirmWords;
+    registeredTeamAcceptBody: string;
     captainOfferConfirm: ConfirmWords;
     invitationDone: AnswerSentences;
+    teamAcceptDone: Record<"registered" | "notRegistered", string>;
     captainOfferDone: AnswerSentences;
     failed: AnswerSentences;
   };
@@ -97,6 +99,8 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
           body: "Undangan ini akan ditolak dan tidak dapat dibatalkan.",
         },
       },
+      registeredTeamAcceptBody:
+        "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim.",
       captainOfferConfirm: {
         accept: {
           title: "Terima peran kapten?",
@@ -108,6 +112,10 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
         },
       },
       invitationDone: { accept: "Undangan diterima.", decline: "Undangan ditolak." },
+      teamAcceptDone: {
+        registered: "Undangan diterima. Anda terdaftar di lomba bersama tim.",
+        notRegistered: "Undangan diterima, tetapi tim ini belum terdaftar di lomba.",
+      },
       captainOfferDone: { accept: "Peran kapten diterima.", decline: "Tawaran ditolak." },
       failed: {
         accept: "Gagal menerima undangan. Coba lagi.",
@@ -180,6 +188,8 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
           body: "This invitation will be declined, and this cannot be undone.",
         },
       },
+      registeredTeamAcceptBody:
+        "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away.",
       captainOfferConfirm: {
         accept: {
           title: "Accept the captain role?",
@@ -191,6 +201,11 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
         },
       },
       invitationDone: { accept: "Invitation accepted.", decline: "Invitation declined." },
+      teamAcceptDone: {
+        registered: "Invitation accepted. You are registered for the competition with the team.",
+        notRegistered:
+          "Invitation accepted, but this team is not registered for the competition yet.",
+      },
       captainOfferDone: { accept: "Captain role accepted.", decline: "Offer declined." },
       failed: {
         accept: "Could not accept the invitation. Try again.",
