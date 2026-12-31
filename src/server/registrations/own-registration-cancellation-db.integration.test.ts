@@ -246,20 +246,100 @@ describe.skipIf(skipWithoutDatabase)("readOwnRegistrationCancellation", () => {
     });
   });
 
-  it("agrees with the cancel of the site", async () => {
-    const changes = {
-      nothing: async () => undefined,
-      closed: async (tx: Database, world: EntrantWorld) => closeRegistration(tx, world),
-      disallowed: async (tx: Database, world: EntrantWorld) =>
-        changeCompetition(tx, world, { allowCancellation: false }),
-    };
+  it("says not_public when the lomba has no page", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedEntrantWorld(tx);
+      const solo = await seedSoloRegistration(tx, world);
+      const team = await seedTeamRegistration(tx, world);
+      await tx
+        .update(schema.institutions)
+        .set({ suspendedAt: new Date() })
+        .where(eq(schema.institutions.id, world.institutionId));
+      await changeCompetition(tx, world, { frozenAt: new Date(), frozenReason: "Ditinjau" });
 
-    for (const [name, change] of Object.entries(changes)) {
+      const asSolo = await readOwnRegistrationCancellation(solo.userId, solo.registrationId, tx);
+      const asCaptain = await readOwnRegistrationCancellation(
+        team.captainId,
+        team.captainRegistrationId,
+        tx,
+      );
+
+      expect(asSolo).toEqual(refused("not_public"));
+      expect(asCaptain).toEqual(refused("not_public"));
+    });
+  });
+
+  it("agrees with the cancel of the site", async () => {
+    type SoloRegistration = Awaited<ReturnType<typeof seedSoloRegistration>>;
+    type TeamRegistration = Awaited<ReturnType<typeof seedTeamRegistration>>;
+    type Case = {
+      name: string;
+      isCancellable: boolean;
+      // Before the registrations are made, for what a registration takes over from the lomba.
+      prepare?: (tx: Database, world: EntrantWorld) => Promise<unknown>;
+      change?: (
+        tx: Database,
+        world: EntrantWorld,
+        solo: SoloRegistration,
+        team: TeamRegistration,
+      ) => Promise<unknown>;
+    };
+    // The event starts in 60 days, so this cutoff has passed while registration is still open.
+    const passedCutoff = { cancellationCutoffDays: 90 };
+    const cases: Case[] = [
+      { name: "nothing", isCancellable: true },
+      { name: "closed", isCancellable: false, change: closeRegistration },
+      {
+        name: "disallowed",
+        isCancellable: false,
+        change: (tx, world) => changeCompetition(tx, world, { allowCancellation: false }),
+      },
+      {
+        name: "proof sent",
+        isCancellable: false,
+        prepare: priceCompetition,
+        change: async (tx, world, solo, team) => {
+          await plantProof(tx, world, solo.registrationId);
+          await plantProof(tx, world, team.captainRegistrationId);
+        },
+      },
+      {
+        name: "cutoff passed",
+        isCancellable: false,
+        change: (tx, world) => changeCompetition(tx, world, passedCutoff),
+      },
+      // The database keeps a cutoff on every lomba that allows a cancel, so a missing one comes with
+      // a cancel that is switched off.
+      {
+        name: "no cutoff",
+        isCancellable: false,
+        change: (tx, world) =>
+          changeCompetition(tx, world, { allowCancellation: false, cancellationCutoffDays: null }),
+      },
+      {
+        name: "no event start",
+        isCancellable: false,
+        change: (tx, world) => changeCompetition(tx, world, { eventStartAt: null }),
+      },
+      {
+        name: "a freeze lifts a passed cutoff",
+        isCancellable: true,
+        change: (tx, world) =>
+          changeCompetition(tx, world, {
+            ...passedCutoff,
+            frozenAt: new Date(),
+            frozenReason: "Ditinjau",
+          }),
+      },
+    ];
+
+    for (const { name, isCancellable, prepare, change } of cases) {
       await inRollback(async (tx) => {
         const world = await seedEntrantWorld(tx);
+        await prepare?.(tx, world);
         const solo = await seedSoloRegistration(tx, world);
         const team = await seedTeamRegistration(tx, world);
-        await change(tx, world);
+        await change?.(tx, world, solo, team);
 
         const asSolo = await readOwnRegistrationCancellation(solo.userId, solo.registrationId, tx);
         const asCaptain = await readOwnRegistrationCancellation(
@@ -267,23 +347,31 @@ describe.skipIf(skipWithoutDatabase)("readOwnRegistrationCancellation", () => {
           team.captainRegistrationId,
           tx,
         );
+        const asMember = await readOwnRegistrationCancellation(
+          team.memberId,
+          team.memberRegistrationId,
+          tx,
+        );
         const cancelSolo = () =>
           cancelRegistration(solo.userId, world.competition.id, solo.registrationId, "uji", tx);
         const cancelTeam = () =>
           cancelTeamRegistration(team.captainId, world.competition.id, team.teamId, "uji", tx);
+        const cancelAsMember = () =>
+          cancelTeamRegistration(team.memberId, world.competition.id, team.teamId, "uji", tx);
 
-        const isExpectedOpen = name === "nothing";
-        expect([asSolo.canCancel, asCaptain.canCancel], name).toEqual([
-          isExpectedOpen,
-          isExpectedOpen,
+        expect([asSolo.canCancel, asCaptain.canCancel, asMember.canCancel], name).toEqual([
+          isCancellable,
+          isCancellable,
+          false,
         ]);
-        if (isExpectedOpen) {
+        await expect(cancelAsMember(), name).rejects.toThrow();
+        if (isCancellable) {
           await expect(cancelSolo()).resolves.toMatchObject({ status: "cancelled" });
           await expect(cancelTeam()).resolves.toMatchObject({ status: "forming" });
           return;
         }
-        await expect(cancelSolo()).rejects.toThrow();
-        await expect(cancelTeam()).rejects.toThrow();
+        await expect(cancelSolo(), name).rejects.toThrow();
+        await expect(cancelTeam(), name).rejects.toThrow();
       });
     }
   });

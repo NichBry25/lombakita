@@ -2,12 +2,14 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/registrations/own-registration-cancellation");
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { buildPublicVisibilityCondition } from "@/server/competitions/competition-public-service";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitionCategories,
   competitionRegistrations,
   competitions,
+  institutions,
   teams,
 } from "@/server/db/schema";
 import { hasSubmittedPaymentProof } from "@/server/finance/paid-registration";
@@ -17,6 +19,7 @@ import { registrationCabangJoinOn } from "@/server/submissions/submission-window
 export type CancellationRefusal =
   | "not_registered"
   | "only_captain"
+  | "not_public"
   | "proof_sent"
   | "not_allowed"
   | "too_late";
@@ -42,9 +45,11 @@ const loadOwnCancellationFacts = async (userId: string, registrationId: string, 
       cancellationCutoffDays: competitions.cancellationCutoffDays,
       frozenAt: competitions.frozenAt,
       cabangClose: competitionCategories.registrationEndAt,
+      isPublic: sql<boolean>`${buildPublicVisibilityCondition()}`,
     })
     .from(competitionRegistrations)
     .innerJoin(competitions, eq(competitions.id, competitionRegistrations.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
     .innerJoin(competitionCategories, registrationCabangJoinOn())
     .leftJoin(teams, eq(teams.id, competitionRegistrations.teamId))
     .where(
@@ -61,7 +66,9 @@ const loadOwnCancellationFacts = async (userId: string, registrationId: string, 
 
 /**
  * Whether the person can cancel their own registration now, asked in the order the two cancel
- * services of the site refuse. It changes nothing, and those services decide again on a cancel.
+ * services of the site refuse. The registration's page is stricter than the two services in one
+ * point, which this follows: it offers no cancel for a lomba that is not public. It changes
+ * nothing, and those services decide again on a cancel.
  */
 export const readOwnRegistrationCancellation = async (
   userId: string,
@@ -75,6 +82,7 @@ export const readOwnRegistrationCancellation = async (
   if (facts.registrationType === "team" && facts.captainId !== userId) {
     return refusedFor("only_captain");
   }
+  if (!facts.isPublic) return refusedFor("not_public");
   if (await hasSubmittedPaymentProof(registrationId, db)) return refusedFor("proof_sent");
   if (!facts.allowCancellation) return refusedFor("not_allowed");
 

@@ -61,7 +61,7 @@ const cancellationSchema = z.strictObject({
   canCancel: z.boolean(),
   until: dateSchema,
   whyNot: z
-    .enum(["not_registered", "only_captain", "proof_sent", "not_allowed", "too_late"])
+    .enum(["not_registered", "only_captain", "not_public", "proof_sent", "not_allowed", "too_late"])
     .nullable(),
 });
 
