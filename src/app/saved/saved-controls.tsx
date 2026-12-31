@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { SEARCH_TEXT_MAX_LENGTH } from "@/app/competitions/search-params";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
@@ -93,6 +94,7 @@ export function SavedControls({
             apply({ q: "" });
           }}
           searching={isLoading}
+          maxLength={SEARCH_TEXT_MAX_LENGTH}
         />
         <div className="form-field admin-list-select">
           <FormLabel htmlFor="saved-status">{words.statusName}</FormLabel>

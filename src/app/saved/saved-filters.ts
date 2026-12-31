@@ -1,3 +1,4 @@
+import { readSearchTextParam } from "@/app/competitions/search-params";
 import { ROWS_KEY, pageSizeOf } from "@/lib/pagination/page-size";
 import type { SavedRegistrationWindow } from "@/server/saved-competitions/saved-competition-service";
 
@@ -22,7 +23,7 @@ const firstValue = (value: string | string[] | undefined): string =>
 export function readSavedFilters(params: RawParams, defaultPageSize: number): SavedFilters {
   const status = firstValue(params.status);
   return {
-    q: firstValue(params.q),
+    q: readSearchTextParam(firstValue(params.q)) ?? "",
     status: STATUS_VALUES.includes(status as SavedRegistrationWindow)
       ? (status as SavedRegistrationWindow)
       : "",

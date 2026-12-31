@@ -65,6 +65,7 @@ const INSTITUTION = {
   isOwner: true,
   staffCount: 3,
   isSuspended: false,
+  hasFrozenCompetition: false,
   nameProofDueAt: null,
   logoUrl: null,
   bannerUrl: null,
@@ -253,6 +254,29 @@ describe("the organizer dashboard", () => {
       expect(linkHolding(html, "Seed Academy")).toContain('href="/institution/seed-academy"');
       expect(html).not.toContain("/institution/seed-academy/competitions");
     });
+
+    const FROZEN_LINE = "Lomba yang dibekukan tetap beku sampai staf membukanya satu per satu.";
+
+    it.each([
+      { state: "suspended and frozen", isSuspended: true, hasFrozenCompetition: true },
+      { state: "restored and frozen", isSuspended: false, hasFrozenCompetition: true },
+      { state: "suspended with nothing frozen", isSuspended: true, hasFrozenCompetition: false },
+    ])(
+      "says what stays frozen on an institution that is $state",
+      async ({ isSuspended, hasFrozenCompetition }) => {
+        const institution = { ...INSTITUTION, isSuspended, hasFrozenCompetition };
+
+        const html = await renderDashboard({ institutions: [institution] });
+
+        // The one institution of the page, so the text of the page is the text of its card.
+        const shownText = textOf(html);
+        expect(shownText.includes(FROZEN_LINE)).toBe(hasFrozenCompetition);
+        expect(shownText.includes("Ditangguhkan")).toBe(isSuspended);
+        if (isSuspended && hasFrozenCompetition) {
+          expect(shownText.indexOf("Ditangguhkan")).toBeLessThan(shownText.indexOf(FROZEN_LINE));
+        }
+      },
+    );
 
     it("offers Buat institusi once, as an icon button at the heading", async () => {
       const html = await renderDashboard();

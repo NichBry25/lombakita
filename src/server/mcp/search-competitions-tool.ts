@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/mcp/search-competitions-tool");
 
 import { z } from "zod";
+import { SEARCH_TEXT_MAX_LENGTH } from "@/app/competitions/search-params";
 import { COMPETITION_AUDIENCE_VALUES } from "@/lib/competitions/audiences";
 import type { CompetitionPhase } from "@/lib/competitions/competition-phase";
 import { FEE_HIGHEST, FEE_LOWEST, FEE_STEP } from "@/lib/competitions/fee-range";
@@ -11,7 +12,6 @@ import { COMPETITION_TOPIC_VALUES, MAX_COMPETITION_TOPICS } from "@/lib/competit
 import { COMPETITION_LABEL_WORDS } from "@/lib/language/words/competition-label-words";
 import { SLUG_PATTERN } from "@/server/competitions/competition-core";
 import type { PublicListingFilters } from "@/server/competitions/competition-public-service";
-import { OPEN_SEARCH_TEXT_MAX_LENGTH } from "@/server/competitions/public-listing-query";
 import {
   competitionLocationEnum,
   competitionModeEnum,
@@ -93,7 +93,7 @@ const inputSchema = z
       .string()
       .trim()
       .min(1)
-      .max(OPEN_SEARCH_TEXT_MAX_LENGTH)
+      .max(SEARCH_TEXT_MAX_LENGTH)
       // Not .regex(), because not every reader of a JSON Schema knows the classes of the pattern.
       .refine((text) => ONE_LINE_PATTERN.test(text), {
         message: "q must be one line of text without control characters.",

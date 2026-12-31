@@ -1,11 +1,39 @@
+import { SEARCH_TEXT_MAX_LENGTH } from "@/app/competitions/search-params";
 import { SLUG_PATTERN } from "@/server/competitions/competition-core";
 import type { PublicListingFilters } from "@/server/competitions/competition-public-service";
 
-// Each word of the open search adds a condition to the query.
-export const OPEN_SEARCH_TEXT_MAX_LENGTH = 100;
-
 export function isInstitutionSlugShaped(value: string): boolean {
   return SLUG_PATTERN.test(value);
+}
+
+/** True for an institution filter that holds a text no institution can have as its slug. */
+export function isUnshapedInstitutionFilter(institutionSlug: string | undefined): boolean {
+  const slug = institutionSlug?.trim().toLowerCase();
+  if (!slug) return false;
+  return !isInstitutionSlugShaped(slug);
+}
+
+export type PublicListingRefusal = {
+  code: "institution_slug_invalid" | "search_text_too_long";
+  message: string;
+};
+
+/** Why an API address answers these filters with 400, or null when it reads them. */
+export function publicListingRefusalOf(filters: PublicListingFilters): PublicListingRefusal | null {
+  // Only a slug can name an institution, and any other text, a NUL included, would reach the database.
+  if (isUnshapedInstitutionFilter(filters.institutionSlug)) {
+    return {
+      code: "institution_slug_invalid",
+      message: "Parameter institutionSlug hanya boleh berisi huruf kecil, angka, dan tanda hubung.",
+    };
+  }
+  if (filters.q && filters.q.length > SEARCH_TEXT_MAX_LENGTH) {
+    return {
+      code: "search_text_too_long",
+      message: `Parameter q maksimal ${SEARCH_TEXT_MAX_LENGTH} karakter.`,
+    };
+  }
+  return null;
 }
 
 /**

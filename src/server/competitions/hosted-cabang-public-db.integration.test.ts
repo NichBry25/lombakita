@@ -92,6 +92,7 @@ vi.mock("@/server/auth/session", async (importOriginal) => {
   };
 });
 
+import { GET as searchCompetitionsRoute } from "@/app/api/v1/competitions/route";
 import { PUT as putCategoriesRoute } from "@/app/api/v1/competitions/[competitionId]/categories/route";
 import { PUT as putPrizesRoute } from "@/app/api/v1/competitions/[competitionId]/prizes/route";
 import { POST as publishRoute } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/publish/route";
@@ -852,6 +853,40 @@ describe.skipIf(skipWithoutDatabase)("the public reads of a hosted competition w
       const item = saved.data.find((entry) => entry.competitionId === pair.competitionId);
 
       expect(item).toMatchObject({ topics: ["olympiad", "research"], mode: null });
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("a public search that holds a control character", () => {
+  const searchRoute = async (query: Record<string, string>): Promise<Response> => {
+    const search = new URLSearchParams(query);
+    return searchCompetitionsRoute(new Request(`http://localhost/api/v1/competitions?${search}`));
+  };
+
+  it.each([
+    ["a q with a NUL inside a word", { q: "Na\u0000sional" }],
+    ["a q of a NUL alone", { q: "\u0000" }],
+    ["a location with a NUL", { location: "onl\u0000ine" }],
+  ])("answers %s on the route and in the service", async (_case, filters) => {
+    await inRollback(async (tx) => {
+      await publishedPair(tx);
+      routeState.transaction = tx;
+
+      await expect(listPublicCompetitions(filters, tx)).resolves.toHaveProperty("data");
+      const response = await searchRoute(filters);
+
+      expect(response.status).toBe(200);
+    });
+  });
+
+  it("lists for a q of a NUL alone what an empty q lists", async () => {
+    await inRollback(async (tx) => {
+      const pair = await publishedPair(tx);
+
+      const nulSearch = await listedIds(tx, pair, { q: "\u0000" });
+      const emptySearch = await listedIds(tx, pair, { q: "" });
+
+      expect(nulSearch).toEqual(emptySearch);
     });
   });
 });

@@ -107,7 +107,7 @@ type ParticipationSummary = {
 };
 
 export type OrganizerFreezeNoticeView = {
-  decisionDueAt: string;
+  decisionDueAt: string | null;
   guidelineItem: CompetitionGuidelineCode | null;
   staffNote: string | null;
 };
@@ -593,7 +593,7 @@ export const InstitutionCompetitionDetailShell = ({
         <Feedback tone="warning" lead={publishWords.freezeBannerTitle}>
           <p>
             {publishWords.freezeBannerBody}
-            {freezeNotice ? (
+            {freezeNotice?.decisionDueAt ? (
               <>
                 {` ${publishWords.staffDecidesBy} `}
                 <LocalDate value={freezeNotice.decisionDueAt} format="longDate" />

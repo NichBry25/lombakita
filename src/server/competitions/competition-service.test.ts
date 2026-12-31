@@ -12,6 +12,7 @@ const {
   assertCompetitionAccess,
   assertPublishTrustSatisfied,
   assertInstitutionNotSuspended,
+  assertInstitutionNotSuspendedHoldingRow,
   assertCompetitionHasOrganizerContact,
   enqueueCompetitionSearchSync,
   enqueueCompetitionEdited,
@@ -22,6 +23,7 @@ const {
   assertCompetitionAccess: vi.fn(),
   assertPublishTrustSatisfied: vi.fn(),
   assertInstitutionNotSuspended: vi.fn(),
+  assertInstitutionNotSuspendedHoldingRow: vi.fn(),
   assertCompetitionHasOrganizerContact: vi.fn(),
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),
   enqueueCompetitionEdited: vi.fn(async () => ({})),
@@ -54,6 +56,7 @@ vi.mock("@/server/competitions/competition-access", async () => {
     assertCompetitionAccess,
     assertPublishTrustSatisfied,
     assertInstitutionNotSuspended,
+    assertInstitutionNotSuspendedHoldingRow,
     assertCompetitionHasOrganizerContact,
   };
 });
@@ -494,6 +497,8 @@ describe("personal institution publish — capability is independent of institut
       }),
     };
     stand.transaction = async (run: (tx: unknown) => unknown) => run(stand);
+    // The publish transaction takes the participation lock as a statement of its own.
+    stand.execute = async () => [];
     const db = stand as unknown as Database;
 
     return { db, capturedUpdates };

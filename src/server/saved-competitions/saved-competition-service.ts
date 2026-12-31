@@ -4,7 +4,7 @@ assertServerOnly("server/saved-competitions/saved-competition-service");
 
 import { and, asc, desc, eq, ilike, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { buildStatusCondition } from "@/server/competitions/competition-public-service";
-import { containsPattern } from "@/server/db/like-pattern";
+import { containsPattern, controlCharactersAsSpaces } from "@/server/db/like-pattern";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -183,6 +183,7 @@ export const listSavedCompetitions = async (
   const limit = resolveLimit(opts.limit);
   const offset = (page - 1) * limit;
   const now = opts.now ?? new Date();
+  const text = controlCharactersAsSpaces(opts.text ?? "").trim();
 
   // Include draft (unpublished) with a flag. The archived exclusion guards a value no live row
   // can hold; see the visibility note at the top of this file.
@@ -191,7 +192,7 @@ export const listSavedCompetitions = async (
     isNull(competitions.deletedAt),
     isNull(competitions.takenDownAt),
     ne(competitions.status, "archived"),
-    opts.text ? textCondition(opts.text) : undefined,
+    text ? textCondition(text) : undefined,
     opts.registrationWindow ? registrationWindowCondition(opts.registrationWindow, now) : undefined,
   );
 

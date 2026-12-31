@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { UNKNOWN_CLIENT_IP } from "@/server/auth/client-ip";
+import { rateLimitAddressOf } from "@/server/auth/rate-limit-address";
 import { checkFixedWindowLimit, type FixedWindowResult } from "@/server/redis/rate-limit";
 
 type FixedWindowPolicy = {
@@ -48,7 +49,7 @@ export const checkClientIpBound = async (
   clientIp: string,
   policy: FixedWindowPolicy,
 ): Promise<FixedWindowResult> =>
-  checkOptionalBound(clientIp === UNKNOWN_CLIENT_IP ? null : clientIp, policy);
+  checkOptionalBound(clientIp === UNKNOWN_CLIENT_IP ? null : rateLimitAddressOf(clientIp), policy);
 
 /**
  * The one 429 every unauthenticated auth route answers with.

@@ -376,7 +376,7 @@ const seedPublishedWithSavedPrizes = async (tx: Tx): Promise<Seed> => {
 };
 
 // A database whose first UPDATE inside the service's own transaction runs `writeBeforeUpdate`
-// first, as a publish from another request would after the participation lock and before the
+// first, as a status write that takes no participation lock would between the save's lock and its
 // guarded write. The write itself goes through the unwrapped transaction. `transaction` is wrapped
 // as well, because the update to intercept is made on the transaction the service opens, and a
 // wrapper that only covered `update` on the object passed in would never fire.

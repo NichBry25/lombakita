@@ -6,7 +6,13 @@ import { logger } from "@/lib/logger";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { countActiveOwners } from "@/server/institution-members/owner-count";
 import { lockInstitutionOwnership } from "@/server/institution-members/owner-membership-lock";
+import { lockInstitutionCompetitionsForPlaceCheck } from "@/server/institution-members/live-place";
 import { assertAccountNotDeactivated } from "@/server/accounts/deactivated-account";
+import {
+  dispatchFreezeEffects,
+  freezeLiveCompetitionsOfInstitution,
+  recordCascadeFreezes,
+} from "@/server/competitions/competition-freeze-cascade";
 import {
   recordOperatorAuditEntry,
   resolveOperatorActor,
@@ -154,8 +160,26 @@ export const markInstitutionSuspended = async (
   return changed.length > 0;
 };
 
-// Suspends an institution. Operational gate distinct from verification_status — a verified
-// institution may be suspended. Reinstatement restores operations without touching verification.
+const suspensionRetryError = (): ModerationError =>
+  new ModerationError(
+    "institution_suspend_retry",
+    409,
+    "The institution's competitions changed while the suspension took its locks. Try again",
+  );
+
+const dispatchSuspensionFreezeEffects = (frozenCompetitionIds: string[], epoch: number): void => {
+  for (const competitionId of frozenCompetitionIds) {
+    dispatchFreezeEffects(competitionId, [
+      { competitionId, kind: "frozen_with_suspension", audience: "organizer", epoch },
+      { competitionId, kind: "frozen", audience: "participants", epoch },
+    ]);
+  }
+};
+
+// Suspends an institution and freezes its live published hosted competitions in the same
+// transaction, with the reason as the freeze note. Every competition lock of the institution is
+// taken before the first write. Operational gate distinct from verification_status: a verified
+// institution may be suspended.
 export const suspendInstitution = async (
   actorUserId: string,
   targetInstitutionId: string,
@@ -164,8 +188,7 @@ export const suspendInstitution = async (
 ): Promise<InstitutionModerationResult> => {
   const cleanReason = assertReasonProvided(reason);
 
-  const now = new Date();
-  await db.transaction(async (tx) => {
+  const { frozenCompetitionIds, suspendedAt } = await db.transaction(async (tx) => {
     const actor = await resolveOperatorActor(tx, actorUserId, ["platform_ops"]);
 
     await assertOperatorHasNoInstitutionRelationship(
@@ -192,6 +215,10 @@ export const suspendInstitution = async (
       );
     }
 
+    await lockInstitutionCompetitionsForPlaceCheck(tx, targetInstitutionId, suspensionRetryError);
+
+    // Read after the locks, so a suspension that waited is not dated before what it waited for.
+    const now = new Date();
     const suspended = await markInstitutionSuspended(tx, targetInstitutionId, cleanReason, now);
     if (!suspended) {
       const [current] = await tx
@@ -215,18 +242,35 @@ export const suspendInstitution = async (
       eventType: MODERATION_EVENT.institutionSuspended,
       reason: cleanReason,
     });
+
+    const frozen = await freezeLiveCompetitionsOfInstitution(tx, targetInstitutionId, {
+      actorUserId,
+      note: cleanReason,
+      now,
+    });
+    const frozenIds = frozen.map((competition) => competition.id);
+    await recordCascadeFreezes(tx, actor, targetInstitutionId, {
+      frozenIds,
+      note: cleanReason,
+      cause: { kind: "institution_suspension" },
+    });
+
+    return { frozenCompetitionIds: frozenIds, suspendedAt: now };
   });
+
+  dispatchSuspensionFreezeEffects(frozenCompetitionIds, suspendedAt.getTime());
 
   logger.info("moderation.institution_suspended", { actorUserId, targetInstitutionId });
   return {
     institutionId: targetInstitutionId,
-    suspendedAt: now.toISOString(),
+    suspendedAt: suspendedAt.toISOString(),
     suspensionReason: cleanReason,
   };
 };
 
 // Reinstates a suspended institution. Restores operations (competition create/publish) without
-// changing verification_status. 409 if not suspended.
+// changing verification_status. It lifts no freeze: each frozen competition stays frozen until staff
+// lift it. 409 if not suspended.
 export const reinstateInstitution = async (
   actorUserId: string,
   targetInstitutionId: string,
