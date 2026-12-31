@@ -871,7 +871,9 @@ export const setHostedCategoriesForEditor = async (
       "Request body must be a JSON object",
     );
   }
-  const requested = readHostedCategories(payload.categories);
+  const publishedCabang =
+    competition.status === "published" ? await loadHostedCategories(db, competition.id) : undefined;
+  const requested = readHostedCategories(payload.categories, publishedCabang);
   assertNoCabangFromOutdatedEditor(payload.categories as unknown[]);
 
   if (competition.status !== "draft" && competition.status !== "published") {

@@ -439,23 +439,67 @@ const datedCabang = (year: string) => ({
   resultAnnouncement: { date: `${year}-03-10`, time: null },
 });
 
-const YEAR_CASES: Array<[field: string, overrides: Record<string, unknown>]> = [
-  ["categories.0.registrationEnd", { registrationEnd: datedCabang("0202").registrationEnd }],
-  ["categories.0.submissionDeadline", { submissionDeadline: datedCabang("0202").registrationEnd }],
-  ["categories.0.resultAnnouncement", { resultAnnouncement: datedCabang("0202").registrationEnd }],
+const YEAR_FIELDS: Array<
+  [field: string, overridesWithYear: (year: string) => Record<string, unknown>]
+> = [
+  [
+    "categories.0.registrationEnd",
+    (year) => ({ registrationEnd: datedCabang(year).registrationEnd }),
+  ],
+  [
+    "categories.0.submissionDeadline",
+    (year) => ({ submissionDeadline: datedCabang(year).registrationEnd }),
+  ],
+  [
+    "categories.0.resultAnnouncement",
+    (year) => ({ resultAnnouncement: datedCabang(year).registrationEnd }),
+  ],
   [
     "categories.0.feeWaves.0.endsOn",
-    { feeState: "stated", feeWaves: [wave(50_000, "0202-02-01"), wave(75_000)] },
+    (year) => ({ feeState: "stated", feeWaves: [wave(50_000, `${year}-02-01`), wave(75_000)] }),
   ],
 ];
 
+const YEAR_CASES = ["0202", "20266"].flatMap((year) =>
+  YEAR_FIELDS.map(([field, overridesWithYear]) => [field, year, overridesWithYear(year)] as const),
+);
+
+const expectYearRefusalOfRead = (field: string, overrides: Record<string, unknown>): void => {
+  expect(() => readHostedCategories([rawCabang(overrides)])).toThrow(
+    expect.objectContaining({
+      code: "competition_invalid_value",
+      message: YEAR_SENTENCE,
+      details: { fields: [field], reason: "implausible_year" },
+    }),
+  );
+};
+
 describe("the year of a date of a hosted cabang", () => {
-  it.each(YEAR_CASES)("refuses %s with the year 0202 by its own key", (field, overrides) => {
+  it.each(YEAR_CASES)("refuses %s with the year %s by its own key", (field, _year, overrides) => {
+    expectYearRefusalOfRead(field, overrides);
+  });
+
+  it("answers a close of the year 0202 on the close and not on a fee wave", () => {
+    const feeWaves = [wave(50_000, "2027-02-01"), wave(75_000)];
+    const { registrationEnd } = datedCabang("0202");
+
+    expectYearRefusalOfRead("categories.0.registrationEnd", {
+      registrationEnd,
+      feeState: "stated",
+      feeWaves,
+    });
+  });
+
+  it("leaves a close that is no date to the date reader", () => {
+    const overrides = { registrationEnd: { date: "besok", time: null } };
+
     expect(() => readHostedCategories([rawCabang(overrides)])).toThrow(
       expect.objectContaining({
         code: "competition_invalid_value",
-        message: YEAR_SENTENCE,
-        details: { fields: [field], reason: "implausible_year" },
+        details: expect.objectContaining({
+          fields: ["categories.0.registrationEnd"],
+          reason: "not_a_date",
+        }),
       }),
     );
   });
@@ -655,6 +699,13 @@ const seedPublished = async (tx: Database): Promise<Fixture> => {
   const fixture = await seedDraft(tx);
   await transitionCompetitionStatus(fixture.ownerId, fixture.competitionId, "published", tx);
   return fixture;
+};
+
+const storeResultDate = async (tx: Database, cabangId: string, date: string): Promise<void> => {
+  await tx
+    .update(schema.competitionCategories)
+    .set({ resultAnnouncementAt: new Date(`${date}T23:59:00+07:00`) })
+    .where(eq(schema.competitionCategories.id, cabangId));
 };
 
 const setCompetition = async (
@@ -1230,6 +1281,57 @@ describe.skipIf(skipWithoutDatabase)("the save of a hosted cabang list", () => {
       expect(answeredRefusalOf(answer)).toEqual(yearRefusal("categories.0.feeWaves.0.endsOn"));
       const storedAfter = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
       expect(storedAfter.categories).toEqual(storedBefore.categories);
+    });
+  });
+
+  it("keeps an odd year that a published cabang already stores", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedPublished(tx);
+      const { ownerId, competitionId } = fixture;
+      await storeResultDate(tx, fixture.biologi.id, "2206-03-10");
+      const storedBefore = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
+      const [biologi, fisika] = storedBefore.categories;
+      const described = { ...biologi!, description: "Deskripsi cabang yang baru." };
+
+      const moved = await save(tx, ownerId, competitionId, {
+        categories: [
+          { ...described, resultAnnouncement: { date: "2207-03-10", time: null } },
+          fisika,
+        ],
+      });
+      const copied = await save(tx, ownerId, competitionId, {
+        categories: [
+          described,
+          { ...fisika!, resultAnnouncement: { date: "2206-03-10", time: null } },
+        ],
+      });
+
+      expect(answeredRefusalOf(moved)).toEqual(yearRefusal("categories.0.resultAnnouncement"));
+      expect(answeredRefusalOf(copied)).toEqual(yearRefusal("categories.1.resultAnnouncement"));
+      const storedAfterRefusals = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
+      expect(storedAfterRefusals.categories).toEqual(storedBefore.categories);
+
+      const kept = await save(tx, ownerId, competitionId, { categories: [described, fisika] });
+
+      expect(kept.status).toBe(200);
+      const storedAfter = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
+      expect(storedAfter.categories[0]).toMatchObject({
+        description: "Deskripsi cabang yang baru.",
+        resultAnnouncement: { date: "2206-03-10" },
+      });
+    });
+  });
+
+  it("refuses the unchanged list of a draft that stores an odd year", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedDraft(tx);
+      const { ownerId, competitionId } = fixture;
+      await storeResultDate(tx, fixture.biologi.id, "2206-03-10");
+      const stored = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
+
+      const answer = await save(tx, ownerId, competitionId, { categories: stored.categories });
+
+      expect(answeredRefusalOf(answer)).toEqual(yearRefusal("categories.0.resultAnnouncement"));
     });
   });
 });
