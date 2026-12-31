@@ -705,12 +705,7 @@ export const createOrReplaceSubmission = async (
 
   // Authoritative validation, before any DB write. Throws (and deletes the offending object) when
   // the stored bytes are not an accepted format or the real size is over the ceiling.
-  const confirmed = await confirmStoredFile(
-    registration,
-    metadata.fileKey,
-    metadata.fileName,
-    db,
-  );
+  const confirmed = await confirmStoredFile(registration, metadata.fileKey, metadata.fileName, db);
 
   const recording = db.transaction(async (tx) => {
     await acquireEntrySubmissionLock(tx, registration);
