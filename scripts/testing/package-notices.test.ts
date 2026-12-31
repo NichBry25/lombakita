@@ -1,6 +1,9 @@
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { KNOWN_PACKAGE_NOTICES } from "./known-package-notices";
 import { judgeReports, NPM_AUDIT_ARGUMENTS, outputOf, type KnownNotice } from "./package-notices";
 
 type AuditReport = { vulnerabilities: Record<string, { via: unknown[] }> };
@@ -291,5 +294,80 @@ describe("a report that cannot be read", () => {
       exitCode: 2,
       lines: [`REFUSED: The report of all packages ${reason}.`],
     });
+  });
+});
+
+describe("the script run as a process of its own", () => {
+  const script = resolve(process.cwd(), "scripts/testing/package-notices.ts");
+  const folders: string[] = [];
+
+  afterEach(() => {
+    for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true });
+  });
+
+  const reportHolding = (entries: readonly KnownNotice[]) => {
+    const vulnerabilities: AuditReport["vulnerabilities"] = {};
+    for (const { advisory, packageName } of entries) {
+      const url = `https://github.com/advisories/${advisory}`;
+      const notice = { name: packageName, title: "A known notice", url, severity: "moderate" };
+      (vulnerabilities[packageName] ??= { via: [] }).via.push(notice);
+    }
+    return { auditReportVersion: 2, vulnerabilities };
+  };
+  const live = reportHolding(KNOWN_PACKAGE_NOTICES.filter((entry) => entry.onLiveSite));
+  const all = reportHolding(KNOWN_PACKAGE_NOTICES);
+
+  /** A folder with a program named npm, which prints one text per call and ends as npm does. */
+  const folderWithNpmPrinting = (liveText: string, allText: string): string => {
+    const folder = mkdtempSync(join(tmpdir(), "package-notices-"));
+    folders.push(folder);
+    const program = [
+      "#!/bin/sh",
+      'case "$*" in',
+      '  *--omit=dev*) cat "$(dirname "$0")/live.txt" ;;',
+      '  *) cat "$(dirname "$0")/all.txt" ;;',
+      "esac",
+      "exit 1",
+    ].join("\n");
+    writeFileSync(join(folder, "npm"), program, { mode: 0o755 });
+    writeFileSync(join(folder, "live.txt"), liveText);
+    writeFileSync(join(folder, "all.txt"), allText);
+    return folder;
+  };
+
+  const runScript = (liveText: string, allText: string) => {
+    const folder = folderWithNpmPrinting(liveText, allText);
+    const env = { ...process.env, PATH: `${folder}${delimiter}${process.env.PATH}` };
+    const run = spawnSync(process.execPath, ["--import", "tsx", script], { env, encoding: "utf8" });
+    return { exitCode: run.status, output: run.stdout };
+  };
+
+  it("ends with 0 for only known notices", () => {
+    const { exitCode } = runScript(JSON.stringify(live), JSON.stringify(all));
+
+    expect(exitCode).toBe(0);
+  });
+
+  it("ends with 1 and names a new notice that only the live text holds", () => {
+    const liveWithNew = withNotice(live, newNotice("moderate"));
+
+    const { exitCode, output } = runScript(JSON.stringify(liveWithNew), JSON.stringify(all));
+
+    expect(exitCode).toBe(1);
+    expect(output).toContain("  left-pad, moderate, on the live site");
+  });
+
+  it("ends with 0 for the same notice only in the text of all packages", () => {
+    const allWithNew = withNotice(all, newNotice("moderate"));
+
+    const { exitCode } = runScript(JSON.stringify(live), JSON.stringify(allWithNew));
+
+    expect(exitCode).toBe(0);
+  });
+
+  it("ends with 2 when npm prints nothing", () => {
+    const { exitCode } = runScript("", "");
+
+    expect(exitCode).toBe(2);
   });
 });
