@@ -447,6 +447,34 @@ const sendProof = async (tx: Tx, world: World, paymentId: string, senderId: stri
     tx as never,
   );
 
+// The first rejection of a proof cannot forbid a new one, so a barred proof is rejected once and
+// sent again before.
+const rejectOnceThenResend = async (
+  tx: Tx,
+  world: World,
+  paymentId: string,
+  proofId: string,
+  senderId: string,
+): Promise<void> => {
+  await rejectManualPaymentProof(
+    world.institutionId,
+    world.organiserId,
+    proofId,
+    "Bukti tidak terbaca",
+    true,
+    tx as never,
+  );
+  await reopenManualPaymentProof(
+    {
+      proofId,
+      submittedByUserId: senderId,
+      r2Key: proofKey(world, paymentId),
+      originalFileName: "bukti-ulang.jpg",
+    },
+    tx as never,
+  );
+};
+
 describe.skipIf(skipWithoutDatabase)("a captain passes the role (real database)", () => {
   it("T1 a captain passes the role and the member accepts", async () => {
     await inRollback(async (tx) => {
@@ -965,6 +993,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
       const world = await seedWorld(tx, { paid: true, submit: true });
       const paymentId = await paymentIdOfTeam(tx, world);
       const proof = await sendProof(tx, world, paymentId, world.memberCId);
+      await rejectOnceThenResend(tx, world, paymentId, proof.id, world.memberCId);
       await rejectManualPaymentProof(
         world.institutionId,
         world.organiserId,
@@ -1063,6 +1092,7 @@ describe.skipIf(skipWithoutDatabase)("the team's one payment (real database)", (
       const world = await seedWorld(tx, { paid: true, submit: true });
       const paymentId = await paymentIdOfTeam(tx, world);
       const proof = await sendProof(tx, world, paymentId, world.memberCId);
+      await rejectOnceThenResend(tx, world, paymentId, proof.id, world.memberCId);
       await rejectManualPaymentProof(
         world.institutionId,
         world.organiserId,

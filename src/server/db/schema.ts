@@ -1134,9 +1134,8 @@ export const competitions = pgTable(
     // How many days a candidate has to send a bukti transfer before the payment lapses. The
     // resolved DEADLINE is snapshotted per payment (finance_payments.due_at) and is never
     // recomputed from this column, so shortening the window cannot move a deadline someone has
-    // already been given. The lift of a staff freeze moves a running payment's deadline later by
-    // the length of the freeze, and a void of a proof can move one later too. See
-    // @/lib/finance/payment-window.
+    // already been given. The lift of a staff freeze and the rejection or void of a proof can move
+    // a running payment's deadline. See @/lib/finance/payment-window.
     paymentWindowDays: integer("payment_window_days")
       .notNull()
       .default(DEFAULT_PAYMENT_WINDOW_DAYS),
@@ -3465,10 +3464,11 @@ export const financePayments = pgTable(
     platformFeeAmount: bigint("platform_fee_amount", { mode: "number" }).notNull(),
     institutionNetAmount: bigint("institution_net_amount", { mode: "number" }).notNull(),
     // THE DEADLINE THIS PAYMENT WAS GIVEN, snapshotted at creation from the competition's window.
-    // Its later writes are the lift of a freeze, which moves a running deadline later by the freeze
-    // length, and a void of a proof, which leaves at least 24 hours. Editing the window does not
-    // reach back, which is the entire reason this is a column rather than a join. Required on the manual lane (CHECK below) and null on
-    // the gateway lane, where the provider owns expiry.
+    // Its later writes are the lift of a freeze, which adds the freeze length to a running deadline,
+    // and the rejection or void of a proof, which gives 24 hours from the decision. Neither goes
+    // past a usable event start. Editing the window does not reach back, which is the entire reason
+    // this is a column rather than a join. Required on the manual lane (CHECK below) and null on the
+    // gateway lane, where the provider owns expiry.
     dueAt: timestamp("due_at", { mode: "date", withTimezone: true }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },

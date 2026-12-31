@@ -1802,7 +1802,9 @@ describe.skipIf(skipWithoutDatabase)("the lane's write precondition", () => {
         NOW,
       );
 
-      await sweepExpiredPayments(NOW, tx as never);
+      // An hour past the 24 the rejection gives for a new proof.
+      const afterTheNewDeadline = new Date(NOW.getTime() + 25 * 60 * 60 * 1000);
+      await sweepExpiredPayments(afterTheNewDeadline, tx as never);
 
       // The precondition of the assertion below, asserted rather than assumed: if the sweep stopped
       // cancelling, the refusal would still pass and would be measuring nothing.
@@ -2057,6 +2059,38 @@ const seedProof = async (
   return proof!.id;
 };
 
+// The first rejection of a proof cannot forbid a new one, so a barred proof is rejected once and
+// sent again before.
+const rejectOnceThenResend = async (
+  tx: Tx,
+  fixture: Fixture,
+  paymentId: string,
+  proofId: string,
+  at: Date,
+): Promise<void> => {
+  const { rejectManualPaymentProof, reopenManualPaymentProof } =
+    await import("@/server/finance/manual-payment-proof-service");
+  await rejectManualPaymentProof(
+    fixture.institutionId,
+    fixture.reviewerUserId,
+    proofId,
+    "bukti tidak terbaca",
+    true,
+    tx as never,
+    at,
+  );
+  await reopenManualPaymentProof(
+    {
+      proofId,
+      submittedByUserId: fixture.userId,
+      r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${randomUUID()}`,
+      originalFileName: "bukti-ulang.jpg",
+    },
+    tx as never,
+    at,
+  );
+};
+
 describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real database)", () => {
   it("verifies once, writes one succeeded event and one accrual, and refuses the second verify", async () => {
     await inRollback(async (tx) => {
@@ -2108,6 +2142,7 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
 
       const paymentId = await seedManualPayment(tx, fixture);
       const proofId = await seedProof(tx, fixture, paymentId);
+      await rejectOnceThenResend(tx, fixture, paymentId, proofId, NOW);
 
       await rejectManualPaymentProof(
         fixture.institutionId,
@@ -2288,6 +2323,7 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
 
         const paymentId = await seedManualPayment(tx, fixture);
         const proofId = await seedProof(tx, fixture, paymentId);
+        await rejectOnceThenResend(tx, fixture, paymentId, proofId, NOW);
 
         await rejectManualPaymentProof(
           fixture.institutionId,
@@ -2308,9 +2344,9 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
         );
 
         expect(voided.status).toBe("voided");
-        // BUMPED, because attempt 0 is already occupied by the rejection. Reusing it would violate
+        // BUMPED, because this attempt is already occupied by the rejection. Reusing it would violate
         // (proof_id, attempt_number) and fail on exactly the population this arm rescues.
-        expect(voided.resubmissionCount).toBe(1);
+        expect(voided.resubmissionCount).toBe(2);
 
         const attempts = await tx
           .select({
@@ -2324,7 +2360,8 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
         // Contiguous from zero, so the history reads "Percobaan ke-1" then "Percobaan ke-2".
         expect(attempts.map((attempt) => [attempt.attemptNumber, attempt.verdict])).toEqual([
           [0, "rejected"],
-          [1, "voided"],
+          [1, "rejected"],
+          [2, "voided"],
         ]);
 
         // No verdict about the money was reached, so the ledger still says nothing.
@@ -2348,7 +2385,7 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
         );
 
         expect(reopened.status).toBe("pending_review");
-        expect(reopened.resubmissionCount).toBe(2);
+        expect(reopened.resubmissionCount).toBe(3);
         expect(reopened.resubmissionAllowed).toBe(false);
       });
     });
@@ -2388,137 +2425,320 @@ describe.skipIf(skipWithoutDatabase)("the proof review loop is CAS-guarded (real
   });
 });
 
-describe.skipIf(skipWithoutDatabase)("a void leaves time to send again (real database)", () => {
-  const MINUTE_MS = 60 * 1000;
-  const HOUR_MS = 60 * MINUTE_MS;
-  const DAY_MS = 24 * HOUR_MS;
-  const fromDue = (offsetMs: number): Date => new Date(DUE.getTime() + offsetMs);
+describe.skipIf(skipWithoutDatabase)(
+  "a closed proof gives time to send again (real database)",
+  () => {
+    const MINUTE_MS = 60 * 1000;
+    const HOUR_MS = 60 * MINUTE_MS;
+    const DAY_MS = 24 * HOUR_MS;
+    const fromDue = (offsetMs: number): Date => new Date(DUE.getTime() + offsetMs);
 
-  const sendProof = async (tx: Tx, fixture: Fixture, paymentId: string) => {
-    const { submitManualPaymentProof } =
-      await import("@/server/finance/manual-payment-proof-service");
-    return submitManualPaymentProof(
-      {
-        paymentId,
-        submittedByUserId: fixture.userId,
-        r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${randomUUID()}`,
-        originalFileName: "bukti.jpg",
-      },
-      tx as never,
-    );
-  };
+    const sendProof = async (tx: Tx, fixture: Fixture, paymentId: string) => {
+      const { submitManualPaymentProof } =
+        await import("@/server/finance/manual-payment-proof-service");
+      return submitManualPaymentProof(
+        {
+          paymentId,
+          submittedByUserId: fixture.userId,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${randomUUID()}`,
+          originalFileName: "bukti.jpg",
+        },
+        tx as never,
+      );
+    };
 
-  const seedSentProof = async (tx: Tx) => {
-    const fixture = await seedFixture(tx);
-    const paymentId = await seedManualPayment(tx, fixture);
-    const proof = await sendProof(tx, fixture, paymentId);
-    return { fixture, paymentId, proofId: proof.id };
-  };
+    const seedSentProof = async (tx: Tx) => {
+      const fixture = await seedFixture(tx);
+      const paymentId = await seedManualPayment(tx, fixture);
+      const proof = await sendProof(tx, fixture, paymentId);
+      return { fixture, paymentId, proofId: proof.id };
+    };
 
-  const rejectWithoutNewChance = async (tx: Tx, fixture: Fixture, proofId: string, at: Date) => {
-    const { rejectManualPaymentProof } =
-      await import("@/server/finance/manual-payment-proof-service");
-    await rejectManualPaymentProof(
-      fixture.institutionId,
-      fixture.reviewerUserId,
-      proofId,
-      "bukti tidak terbaca",
-      false,
-      tx as never,
-      at,
-    );
-  };
+    const rejectWithoutNewChance = async (
+      tx: Tx,
+      fixture: Fixture,
+      paymentId: string,
+      proofId: string,
+      at: Date,
+    ) => {
+      const { rejectManualPaymentProof } =
+        await import("@/server/finance/manual-payment-proof-service");
+      await rejectOnceThenResend(tx, fixture, paymentId, proofId, at);
+      await rejectManualPaymentProof(
+        fixture.institutionId,
+        fixture.reviewerUserId,
+        proofId,
+        "bukti tidak terbaca",
+        false,
+        tx as never,
+        at,
+      );
+    };
 
-  const voidAt = async (tx: Tx, fixture: Fixture, proofId: string, at: Date) => {
-    const { voidPaymentProofAsOps } = await import("@/server/finance/ops-payment-service");
-    return voidPaymentProofAsOps(
-      fixture.financeOpsUserId,
-      proofId,
-      "bukti salah unggah",
-      tx as never,
-      at,
-    );
-  };
+    const voidAt = async (tx: Tx, fixture: Fixture, proofId: string, at: Date) => {
+      const { voidPaymentProofAsOps } = await import("@/server/finance/ops-payment-service");
+      return voidPaymentProofAsOps(
+        fixture.financeOpsUserId,
+        proofId,
+        "bukti salah unggah",
+        tx as never,
+        at,
+      );
+    };
 
-  const dueAtOf = async (tx: Tx, paymentId: string): Promise<Date> => {
-    const [payment] = await tx
-      .select({ dueAt: financePayments.dueAt })
-      .from(financePayments)
-      .where(eq(financePayments.id, paymentId));
-    return payment!.dueAt!;
-  };
+    const dueAtOf = async (tx: Tx, paymentId: string): Promise<Date> => {
+      const [payment] = await tx
+        .select({ dueAt: financePayments.dueAt })
+        .from(financePayments)
+        .where(eq(financePayments.id, paymentId));
+      return payment!.dueAt!;
+    };
 
-  const registrationStatusOf = async (tx: Tx, registrationId: string): Promise<string> => {
-    const [registration] = await tx
-      .select({ status: competitionRegistrations.status })
-      .from(competitionRegistrations)
-      .where(eq(competitionRegistrations.id, registrationId));
-    return registration!.status;
-  };
+    const registrationStatusOf = async (tx: Tx, registrationId: string): Promise<string> => {
+      const [registration] = await tx
+        .select({ status: competitionRegistrations.status })
+        .from(competitionRegistrations)
+        .where(eq(competitionRegistrations.id, registrationId));
+      return registration!.status;
+    };
 
-  const sweepAt = async (tx: Tx, at: Date): Promise<string[]> => {
-    const { sweepExpiredPayments } = await import("@/server/finance/payment-expiry-service");
-    const result = await sweepExpiredPayments(at, tx as never);
-    return result.expired.map((outcome) => outcome.paymentId);
-  };
+    const sweepAt = async (tx: Tx, at: Date): Promise<string[]> => {
+      const { sweepExpiredPayments } = await import("@/server/finance/payment-expiry-service");
+      const result = await sweepExpiredPayments(at, tx as never);
+      return result.expired.map((outcome) => outcome.paymentId);
+    };
 
-  it("a void 30 minutes before the deadline leaves a deadline 24 hours after the void, and a sweep one hour after the old deadline cancels nothing, and a sweep after the new deadline cancels", async () => {
-    await inRollback(async (tx) => {
-      const { fixture, paymentId, proofId } = await seedSentProof(tx);
-      const voidedAt = fromDue(-30 * MINUTE_MS);
+    it("a void 30 minutes before the deadline leaves a deadline 24 hours after the void, and a sweep one hour after the old deadline cancels nothing, and a sweep after the new deadline cancels", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        const voidedAt = fromDue(-30 * MINUTE_MS);
 
-      await voidAt(tx, fixture, proofId, voidedAt);
+        await voidAt(tx, fixture, proofId, voidedAt);
 
-      const newDueAt = new Date(voidedAt.getTime() + DAY_MS);
-      expect(await dueAtOf(tx, paymentId)).toEqual(newDueAt);
+        const newDueAt = new Date(voidedAt.getTime() + DAY_MS);
+        expect(await dueAtOf(tx, paymentId)).toEqual(newDueAt);
 
-      expect(await sweepAt(tx, fromDue(HOUR_MS))).not.toContain(paymentId);
-      expect(await registrationStatusOf(tx, fixture.registrationId)).toBe("confirmed");
+        expect(await sweepAt(tx, fromDue(HOUR_MS))).not.toContain(paymentId);
+        expect(await registrationStatusOf(tx, fixture.registrationId)).toBe("confirmed");
 
-      expect(await sweepAt(tx, new Date(newDueAt.getTime() + MINUTE_MS))).toContain(paymentId);
-      expect(await registrationStatusOf(tx, fixture.registrationId)).toBe("cancelled");
+        expect(await sweepAt(tx, new Date(newDueAt.getTime() + MINUTE_MS))).toContain(paymentId);
+        expect(await registrationStatusOf(tx, fixture.registrationId)).toBe("cancelled");
+      });
     });
-  });
 
-  it("a void three days before the deadline leaves the deadline as it was", async () => {
-    await inRollback(async (tx) => {
-      const { fixture, paymentId, proofId } = await seedSentProof(tx);
+    it("a void with five days left leaves exactly 24 hours", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        const voidedAt = fromDue(-5 * DAY_MS);
 
-      await voidAt(tx, fixture, proofId, fromDue(-3 * DAY_MS));
+        await voidAt(tx, fixture, proofId, voidedAt);
 
-      expect(await dueAtOf(tx, paymentId)).toEqual(DUE);
+        expect(await dueAtOf(tx, paymentId)).toEqual(new Date(voidedAt.getTime() + DAY_MS));
+      });
     });
-  });
 
-  it("a void after the deadline of a proof that was waiting gives 24 hours", async () => {
-    await inRollback(async (tx) => {
-      const { fixture, paymentId, proofId } = await seedSentProof(tx);
-      const voidedAt = fromDue(2 * DAY_MS);
+    it("a void three days after the deadline leaves 24 hours, and a sweep before their end cancels nothing, and a sweep after it cancels", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        const voidedAt = fromDue(3 * DAY_MS);
 
-      await voidAt(tx, fixture, proofId, voidedAt);
+        await voidAt(tx, fixture, proofId, voidedAt);
 
-      expect(await dueAtOf(tx, paymentId)).toEqual(new Date(voidedAt.getTime() + DAY_MS));
+        const newDueAt = new Date(voidedAt.getTime() + DAY_MS);
+        expect(await dueAtOf(tx, paymentId)).toEqual(newDueAt);
+        expect(await sweepAt(tx, new Date(newDueAt.getTime() - MINUTE_MS))).not.toContain(
+          paymentId,
+        );
+        expect(await registrationStatusOf(tx, fixture.registrationId)).toBe("confirmed");
+        expect(await sweepAt(tx, new Date(newDueAt.getTime() + MINUTE_MS))).toContain(paymentId);
+        expect(await registrationStatusOf(tx, fixture.registrationId)).toBe("cancelled");
+      });
     });
-  });
 
-  it("a void of a rejected proof without a new chance gives 24 hours", async () => {
-    await inRollback(async (tx) => {
-      const { fixture, paymentId, proofId } = await seedSentProof(tx);
-      await rejectWithoutNewChance(tx, fixture, proofId, fromDue(-2 * DAY_MS));
-      const voidedAt = fromDue(DAY_MS);
+    it("a void of a rejected proof without a new chance gives 24 hours", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        await rejectWithoutNewChance(tx, fixture, paymentId, proofId, fromDue(-2 * DAY_MS));
+        const voidedAt = fromDue(DAY_MS);
 
-      await voidAt(tx, fixture, proofId, voidedAt);
+        await voidAt(tx, fixture, proofId, voidedAt);
 
-      expect(await dueAtOf(tx, paymentId)).toEqual(new Date(voidedAt.getTime() + DAY_MS));
+        expect(await dueAtOf(tx, paymentId)).toEqual(new Date(voidedAt.getTime() + DAY_MS));
+      });
     });
-  });
 
-  it("a void during a freeze, then the lift: at least 24 hours remain after the lift", async () => {
-    await inRollback(async (tx) => {
-      const { fixture, paymentId, proofId } = await seedSentProof(tx);
+    it("a void during a freeze, then the lift: at least 24 hours remain after the lift", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        const { createCompetitionReport } =
+          await import("@/server/competitions/competition-report-service");
+        const { freezeCompetition, liftCompetitionFreeze } =
+          await import("@/server/competitions/competition-freeze-service");
+        await tx
+          .update(competitions)
+          .set({ status: "published" })
+          .where(eq(competitions.id, fixture.competitionId));
+        const report = await createCompetitionReport(
+          fixture.other.userId,
+          fixture.competitionId,
+          { reason: "penipuan", note: "Panitia minta transfer ke rekening pribadi" },
+          tx as never,
+        );
+        // The deadline has passed already when staff freeze, so only the void holds the payer's time.
+        const frozenAt = fromDue(DAY_MS);
+        const voidedAt = fromDue(2 * DAY_MS);
+        const liftedAt = fromDue(6 * DAY_MS);
+        await freezeCompetition(
+          fixture.platformOpsUserId,
+          fixture.competitionId,
+          { reportIds: [report.id], guidelineItem: "tanpa-kata-sandi", note: "Diperiksa." },
+          tx as never,
+          frozenAt,
+        );
+
+        await voidAt(tx, fixture, proofId, voidedAt);
+        await liftCompetitionFreeze(
+          fixture.platformOpsUserId,
+          fixture.competitionId,
+          { note: "Tidak terbukti." },
+          tx as never,
+          liftedAt,
+        );
+
+        const freezeLengthMs = liftedAt.getTime() - frozenAt.getTime();
+        const dueAt = await dueAtOf(tx, paymentId);
+        expect(dueAt).toEqual(new Date(voidedAt.getTime() + DAY_MS + freezeLengthMs));
+        expect(dueAt.getTime() - liftedAt.getTime()).toBeGreaterThanOrEqual(DAY_MS);
+      });
+    });
+
+    const voidAuditMetadataOf = async (tx: Tx, fixture: Fixture): Promise<unknown[]> => {
+      const rows = await tx
+        .select({ metadata: platformOpsAuditLogs.metadata })
+        .from(platformOpsAuditLogs)
+        .where(eq(platformOpsAuditLogs.actorUserId, fixture.financeOpsUserId));
+      return rows.map((row) => row.metadata);
+    };
+
+    it("the audit row of a void that moved the deadline holds the deadline before and after", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        const voidedAt = fromDue(-30 * MINUTE_MS);
+
+        const voided = await voidAt(tx, fixture, proofId, voidedAt);
+
+        // The route answers with this value, so the moved deadline stays out of it.
+        expect(voided).not.toHaveProperty("movedDeadline");
+        expect(await voidAuditMetadataOf(tx, fixture)).toEqual([
+          {
+            proofId,
+            paymentId,
+            competitionId: fixture.competitionId,
+            attempt: 0,
+            previousDueAt: DUE.toISOString(),
+            dueAt: new Date(voidedAt.getTime() + DAY_MS).toISOString(),
+          },
+        ]);
+      });
+    });
+
+    it("the audit row of a void that wrote no deadline holds neither time", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        await tx
+          .update(competitionRegistrations)
+          .set({ status: "cancelled" })
+          .where(eq(competitionRegistrations.id, fixture.registrationId));
+
+        await voidAt(tx, fixture, proofId, fromDue(-3 * DAY_MS));
+
+        expect(await voidAuditMetadataOf(tx, fixture)).toEqual([
+          { proofId, paymentId, competitionId: fixture.competitionId, attempt: 0 },
+        ]);
+      });
+    });
+
+    it("a void on a payment that has expired leaves the deadline as it was", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        const { appendPaymentEvent } = await import("@/server/finance/payment-service");
+        const { mintManualExpiryEventKey } = await import("@/server/finance/idempotency-key");
+        // The registration stays confirmed, so the expiry alone holds the deadline.
+        await appendPaymentEvent(
+          { type: "system" },
+          {
+            paymentId,
+            eventType: "expired",
+            occurredAt: fromDue(HOUR_MS),
+            idempotencyKey: mintManualExpiryEventKey({ paymentId }),
+          },
+          tx as never,
+        );
+
+        const voided = await voidAt(tx, fixture, proofId, fromDue(DAY_MS));
+
+        expect(voided.status).toBe("voided");
+        expect(await dueAtOf(tx, paymentId)).toEqual(DUE);
+      });
+    });
+
+    it("a void on a canceled registration leaves the deadline as it was", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        const { cancelCompetitionAsOps } = await import("@/server/finance/ops-payment-service");
+        await rejectWithoutNewChance(tx, fixture, paymentId, proofId, fromDue(-2 * DAY_MS));
+        await tx
+          .update(competitions)
+          .set({ status: "published" })
+          .where(eq(competitions.id, fixture.competitionId));
+        await cancelCompetitionAsOps(
+          fixture.financeOpsUserId,
+          fixture.competitionId,
+          "penyelenggara tidak dapat menjalankan acara",
+          tx as never,
+          fromDue(-DAY_MS),
+        );
+        expect(await registrationStatusOf(tx, fixture.registrationId)).toBe("cancelled");
+        const dueBeforeVoid = await dueAtOf(tx, paymentId);
+
+        const voided = await voidAt(tx, fixture, proofId, fromDue(DAY_MS));
+
+        expect(voided.status).toBe("voided");
+        expect(await dueAtOf(tx, paymentId)).toEqual(dueBeforeVoid);
+      });
+    });
+
+    const rejectAt = async (
+      tx: Tx,
+      fixture: Fixture,
+      proofId: string,
+      at: Date,
+      resubmissionAllowed = true,
+    ) => {
+      const { rejectManualPaymentProof } =
+        await import("@/server/finance/manual-payment-proof-service");
+      return rejectManualPaymentProof(
+        fixture.institutionId,
+        fixture.reviewerUserId,
+        proofId,
+        "bukti tidak terbaca",
+        resubmissionAllowed,
+        tx as never,
+        at,
+      );
+    };
+
+    const setEventStart = async (tx: Tx, fixture: Fixture, eventStartAt: Date) => {
+      await tx
+        .update(competitions)
+        .set({ eventStartAt })
+        .where(eq(competitions.id, fixture.competitionId));
+    };
+
+    const freezeAt = async (tx: Tx, fixture: Fixture, at: Date) => {
       const { createCompetitionReport } =
         await import("@/server/competitions/competition-report-service");
-      const { freezeCompetition, liftCompetitionFreeze } =
+      const { freezeCompetition } =
         await import("@/server/competitions/competition-freeze-service");
       await tx
         .update(competitions)
@@ -2530,125 +2750,279 @@ describe.skipIf(skipWithoutDatabase)("a void leaves time to send again (real dat
         { reason: "penipuan", note: "Panitia minta transfer ke rekening pribadi" },
         tx as never,
       );
-      // The deadline has passed already when staff freeze, so only the void holds the payer's time.
-      const frozenAt = fromDue(DAY_MS);
-      const voidedAt = fromDue(2 * DAY_MS);
-      const liftedAt = fromDue(6 * DAY_MS);
       await freezeCompetition(
         fixture.platformOpsUserId,
         fixture.competitionId,
         { reportIds: [report.id], guidelineItem: "tanpa-kata-sandi", note: "Diperiksa." },
         tx as never,
-        frozenAt,
+        at,
       );
+    };
 
-      await voidAt(tx, fixture, proofId, voidedAt);
+    const liftAt = async (tx: Tx, fixture: Fixture, at: Date) => {
+      const { liftCompetitionFreeze } =
+        await import("@/server/competitions/competition-freeze-service");
       await liftCompetitionFreeze(
         fixture.platformOpsUserId,
         fixture.competitionId,
         { note: "Tidak terbukti." },
         tx as never,
-        liftedAt,
+        at,
       );
+    };
 
-      const freezeLengthMs = liftedAt.getTime() - frozenAt.getTime();
-      const dueAt = await dueAtOf(tx, paymentId);
-      expect(dueAt).toEqual(new Date(voidedAt.getTime() + DAY_MS + freezeLengthMs));
-      expect(dueAt.getTime() - liftedAt.getTime()).toBeGreaterThanOrEqual(DAY_MS);
+    const dateCheckRequiredAtOf = async (tx: Tx, fixture: Fixture): Promise<Date | null> => {
+      const [competition] = await tx
+        .select({ dateCheckRequiredAt: competitions.dateCheckRequiredAt })
+        .from(competitions)
+        .where(eq(competitions.id, fixture.competitionId));
+      return competition!.dateCheckRequiredAt;
+    };
+
+    const closedProofActions = [
+      ["rejection", rejectAt],
+      ["void", voidAt],
+    ] as const;
+
+    it("a rejection with five days left leaves exactly 24 hours", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        const rejectedAt = fromDue(-5 * DAY_MS);
+
+        await rejectAt(tx, fixture, proofId, rejectedAt);
+
+        expect(await dueAtOf(tx, paymentId)).toEqual(new Date(rejectedAt.getTime() + DAY_MS));
+      });
     });
-  });
 
-  const voidAuditMetadataOf = async (tx: Tx, fixture: Fixture): Promise<unknown[]> => {
-    const rows = await tx
-      .select({ metadata: platformOpsAuditLogs.metadata })
-      .from(platformOpsAuditLogs)
-      .where(eq(platformOpsAuditLogs.actorUserId, fixture.financeOpsUserId));
-    return rows.map((row) => row.metadata);
-  };
+    it("a rejection three days after the deadline leaves 24 hours, and a sweep before their end cancels nothing, and a sweep after it cancels", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        const rejectedAt = fromDue(3 * DAY_MS);
 
-  it("the audit row of a void that moved the deadline holds the deadline before and after", async () => {
-    await inRollback(async (tx) => {
-      const { fixture, paymentId, proofId } = await seedSentProof(tx);
-      const voidedAt = fromDue(-30 * MINUTE_MS);
+        await rejectAt(tx, fixture, proofId, rejectedAt);
 
-      const voided = await voidAt(tx, fixture, proofId, voidedAt);
+        const newDueAt = new Date(rejectedAt.getTime() + DAY_MS);
+        expect(await dueAtOf(tx, paymentId)).toEqual(newDueAt);
+        expect(await sweepAt(tx, new Date(newDueAt.getTime() - MINUTE_MS))).not.toContain(
+          paymentId,
+        );
+        expect(await registrationStatusOf(tx, fixture.registrationId)).toBe("confirmed");
+        expect(await sweepAt(tx, new Date(newDueAt.getTime() + MINUTE_MS))).toContain(paymentId);
+        expect(await registrationStatusOf(tx, fixture.registrationId)).toBe("cancelled");
+      });
+    });
 
-      // The route answers with this value, so the moved deadline stays out of it.
-      expect(voided).not.toHaveProperty("movedDeadline");
-      expect(await voidAuditMetadataOf(tx, fixture)).toEqual([
+    it.each(closedProofActions)(
+      "a %s one hour before the event start leaves one hour",
+      async (_action, closeProof) => {
+        await inRollback(async (tx) => {
+          const { fixture, paymentId, proofId } = await seedSentProof(tx);
+          const decidedAt = fromDue(-2 * DAY_MS);
+          const eventStartAt = new Date(decidedAt.getTime() + HOUR_MS);
+          await setEventStart(tx, fixture, eventStartAt);
+
+          await closeProof(tx, fixture, proofId, decidedAt);
+
+          expect(await dueAtOf(tx, paymentId)).toEqual(eventStartAt);
+        });
+      },
+    );
+
+    it.each(closedProofActions)(
+      "a %s after the event start leaves the event start",
+      async (_action, closeProof) => {
+        await inRollback(async (tx) => {
+          const { fixture, paymentId, proofId } = await seedSentProof(tx);
+          const eventStartAt = fromDue(-4 * DAY_MS);
+          await setEventStart(tx, fixture, eventStartAt);
+
+          await closeProof(tx, fixture, proofId, fromDue(-2 * DAY_MS));
+
+          expect(await dueAtOf(tx, paymentId)).toEqual(eventStartAt);
+        });
+      },
+    );
+
+    it("a rejection in a frozen competition leaves 24 hours although its stored event start is past", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        await setEventStart(tx, fixture, fromDue(-4 * DAY_MS));
+        await freezeAt(tx, fixture, fromDue(-3 * DAY_MS));
+        const rejectedAt = fromDue(-2 * DAY_MS);
+
+        await rejectAt(tx, fixture, proofId, rejectedAt);
+
+        expect(await dueAtOf(tx, paymentId)).toEqual(new Date(rejectedAt.getTime() + DAY_MS));
+      });
+    });
+
+    it("a rejection in a competition that waits for new dates leaves 24 hours although its stored event start is past", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        await setEventStart(tx, fixture, fromDue(5 * DAY_MS));
+        await tx
+          .update(competitions)
+          .set({ registrationEndAt: fromDue(-2 * DAY_MS) })
+          .where(eq(competitions.id, fixture.competitionId));
+        await freezeAt(tx, fixture, fromDue(-3 * DAY_MS));
+        await liftAt(tx, fixture, fromDue(-DAY_MS));
+        expect(await dateCheckRequiredAtOf(tx, fixture)).not.toBeNull();
+        const rejectedAt = fromDue(6 * DAY_MS);
+
+        await rejectAt(tx, fixture, proofId, rejectedAt);
+
+        expect(await dueAtOf(tx, paymentId)).toEqual(new Date(rejectedAt.getTime() + DAY_MS));
+      });
+    });
+
+    it("the lift of a freeze ends a deadline at the event start when the deadline plus the freeze would pass it", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId } = await seedSentProof(tx);
+        const eventStartAt = fromDue(3 * DAY_MS);
+        await setEventStart(tx, fixture, eventStartAt);
+        await freezeAt(tx, fixture, fromDue(-2 * DAY_MS));
+
+        await liftAt(tx, fixture, fromDue(3 * DAY_MS));
+
+        expect(await dueAtOf(tx, paymentId)).toEqual(eventStartAt);
+      });
+    });
+
+    it("a lift that makes the competition wait for new dates sets no limit on a deadline", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId } = await seedSentProof(tx);
+        await setEventStart(tx, fixture, fromDue(5 * DAY_MS));
+        await tx
+          .update(competitions)
+          .set({ registrationEndAt: fromDue(-DAY_MS) })
+          .where(eq(competitions.id, fixture.competitionId));
+        const frozenAt = fromDue(-2 * DAY_MS);
+        const liftedAt = fromDue(4 * DAY_MS);
+        await freezeAt(tx, fixture, frozenAt);
+
+        await liftAt(tx, fixture, liftedAt);
+
+        expect(await dateCheckRequiredAtOf(tx, fixture)).toEqual(liftedAt);
+        const freezeLengthMs = liftedAt.getTime() - frozenAt.getTime();
+        expect(await dueAtOf(tx, paymentId)).toEqual(fromDue(freezeLengthMs));
+      });
+    });
+
+    it("a rejection during a freeze has at least 24 hours after the lift when the event start is far", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        await setEventStart(tx, fixture, fromDue(60 * DAY_MS));
+        const frozenAt = fromDue(DAY_MS);
+        const rejectedAt = fromDue(2 * DAY_MS);
+        const liftedAt = fromDue(6 * DAY_MS);
+        await freezeAt(tx, fixture, frozenAt);
+
+        await rejectAt(tx, fixture, proofId, rejectedAt);
+        await liftAt(tx, fixture, liftedAt);
+
+        const freezeLengthMs = liftedAt.getTime() - frozenAt.getTime();
+        const dueAt = await dueAtOf(tx, paymentId);
+        expect(dueAt).toEqual(new Date(rejectedAt.getTime() + DAY_MS + freezeLengthMs));
+        expect(dueAt.getTime() - liftedAt.getTime()).toBeGreaterThanOrEqual(DAY_MS);
+      });
+    });
+
+    it("a rejection on a canceled registration leaves the deadline as it was", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        await tx
+          .update(competitionRegistrations)
+          .set({ status: "cancelled" })
+          .where(eq(competitionRegistrations.id, fixture.registrationId));
+
+        await rejectAt(tx, fixture, proofId, fromDue(-2 * DAY_MS));
+
+        expect(await dueAtOf(tx, paymentId)).toEqual(DUE);
+      });
+    });
+
+    const proofStatusOf = async (tx: Tx, proofId: string) => {
+      const [proof] = await tx
+        .select({
+          status: financeManualPaymentProofs.status,
+          resubmissionAllowed: financeManualPaymentProofs.resubmissionAllowed,
+        })
+        .from(financeManualPaymentProofs)
+        .where(eq(financeManualPaymentProofs.id, proofId));
+      return proof!;
+    };
+
+    const resendAt = async (
+      tx: Tx,
+      fixture: Fixture,
+      paymentId: string,
+      proofId: string,
+      at: Date,
+    ) => {
+      const { reopenManualPaymentProof } =
+        await import("@/server/finance/manual-payment-proof-service");
+      await reopenManualPaymentProof(
         {
           proofId,
-          paymentId,
-          competitionId: fixture.competitionId,
-          attempt: 0,
-          previousDueAt: DUE.toISOString(),
-          dueAt: new Date(voidedAt.getTime() + DAY_MS).toISOString(),
-        },
-      ]);
-    });
-  });
-
-  it("the audit row of a void that left the deadline holds neither time", async () => {
-    await inRollback(async (tx) => {
-      const { fixture, paymentId, proofId } = await seedSentProof(tx);
-
-      await voidAt(tx, fixture, proofId, fromDue(-3 * DAY_MS));
-
-      expect(await voidAuditMetadataOf(tx, fixture)).toEqual([
-        { proofId, paymentId, competitionId: fixture.competitionId, attempt: 0 },
-      ]);
-    });
-  });
-
-  it("a void on a payment that has expired leaves the deadline as it was", async () => {
-    await inRollback(async (tx) => {
-      const { fixture, paymentId, proofId } = await seedSentProof(tx);
-      const { appendPaymentEvent } = await import("@/server/finance/payment-service");
-      const { mintManualExpiryEventKey } = await import("@/server/finance/idempotency-key");
-      // The registration stays confirmed, so the expiry alone holds the deadline.
-      await appendPaymentEvent(
-        { type: "system" },
-        {
-          paymentId,
-          eventType: "expired",
-          occurredAt: fromDue(HOUR_MS),
-          idempotencyKey: mintManualExpiryEventKey({ paymentId }),
+          submittedByUserId: fixture.userId,
+          r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${randomUUID()}`,
+          originalFileName: "bukti-ulang.jpg",
         },
         tx as never,
+        at,
       );
+    };
 
-      const voided = await voidAt(tx, fixture, proofId, fromDue(DAY_MS));
+    const FIRST_REJECTION_CANNOT_BAR = {
+      code: "manual_proof_first_rejection_cannot_bar",
+      status: 409,
+      message: "Penolakan pertama tidak dapat melarang bukti baru.",
+    };
 
-      expect(voided.status).toBe("voided");
-      expect(await dueAtOf(tx, paymentId)).toEqual(DUE);
+    it("a first rejection that forbids a new proof is refused, and the proof stays pending and the deadline does not move", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+
+        await expect(
+          rejectAt(tx, fixture, proofId, fromDue(-2 * DAY_MS), false),
+        ).rejects.toMatchObject(FIRST_REJECTION_CANNOT_BAR);
+
+        expect(await proofStatusOf(tx, proofId)).toMatchObject({ status: "pending_review" });
+        expect(await dueAtOf(tx, paymentId)).toEqual(DUE);
+      });
     });
-  });
 
-  it("a void on a canceled registration leaves the deadline as it was", async () => {
-    await inRollback(async (tx) => {
-      const { fixture, paymentId, proofId } = await seedSentProof(tx);
-      const { cancelCompetitionAsOps } = await import("@/server/finance/ops-payment-service");
-      await rejectWithoutNewChance(tx, fixture, proofId, fromDue(-2 * DAY_MS));
-      await tx
-        .update(competitions)
-        .set({ status: "published" })
-        .where(eq(competitions.id, fixture.competitionId));
-      await cancelCompetitionAsOps(
-        fixture.financeOpsUserId,
-        fixture.competitionId,
-        "penyelenggara tidak dapat menjalankan acara",
-        tx as never,
-        fromDue(-DAY_MS),
-      );
-      expect(await registrationStatusOf(tx, fixture.registrationId)).toBe("cancelled");
+    it("after an earlier rejection a rejection may forbid a new proof", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        await rejectAt(tx, fixture, proofId, fromDue(-2 * DAY_MS));
+        await resendAt(tx, fixture, paymentId, proofId, fromDue(-2 * DAY_MS));
 
-      const voided = await voidAt(tx, fixture, proofId, fromDue(DAY_MS));
+        await rejectAt(tx, fixture, proofId, fromDue(-DAY_MS), false);
 
-      expect(voided.status).toBe("voided");
-      expect(await dueAtOf(tx, paymentId)).toEqual(DUE);
+        expect(await proofStatusOf(tx, proofId)).toEqual({
+          status: "rejected",
+          resubmissionAllowed: false,
+        });
+      });
     });
-  });
-});
+
+    it("after an earlier void alone a rejection may not forbid a new proof", async () => {
+      await inRollback(async (tx) => {
+        const { fixture, paymentId, proofId } = await seedSentProof(tx);
+        await voidAt(tx, fixture, proofId, fromDue(-2 * DAY_MS));
+        await resendAt(tx, fixture, paymentId, proofId, fromDue(-2 * DAY_MS));
+
+        await expect(rejectAt(tx, fixture, proofId, fromDue(-DAY_MS), false)).rejects.toMatchObject(
+          FIRST_REJECTION_CANNOT_BAR,
+        );
+
+        expect(await proofStatusOf(tx, proofId)).toMatchObject({ status: "pending_review" });
+      });
+    });
+  },
+);
 
 describe.skipIf(skipWithoutDatabase)("proof access is tenant-scoped (real database)", () => {
   // A rival organiser, holding a proof id belonging to somebody else's competition. Every one of
@@ -6998,6 +7372,7 @@ describe.skipIf(skipWithoutDatabase)("what the manual lane announces (real datab
       const paymentId = await seedManualPayment(tx, fixture);
       const proof = await submitProof(tx, fixture, paymentId);
 
+      await rejectOnceThenResend(tx, fixture, paymentId, proof.id, NOW);
       await rejectManualPaymentProof(
         fixture.institutionId,
         fixture.reviewerUserId,
@@ -7276,6 +7651,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       const blocked = (await loadOpsBlockedCompetitions(tx as never)).find(
         (row) => row.competitionId === fixture.competitionId,
       );
+      await rejectOnceThenResend(tx, fixture, paymentId, proof.id, NOW);
       await rejectManualPaymentProof(
         fixture.institutionId,
         fixture.reviewerUserId,
@@ -7515,6 +7891,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       const paymentId = await seedManualPayment(tx, fixture);
       const proof = await submitProof(tx, fixture, paymentId);
 
+      await rejectOnceThenResend(tx, fixture, paymentId, proof.id, NOW);
       await rejectManualPaymentProof(
         fixture.institutionId,
         fixture.reviewerUserId,
@@ -7616,6 +7993,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       const paymentId = await seedManualPayment(tx, fixture);
       const proof = await submitProof(tx, fixture, paymentId);
 
+      await rejectOnceThenResend(tx, fixture, paymentId, proof.id, NOW);
       await rejectManualPaymentProof(
         fixture.institutionId,
         fixture.reviewerUserId,
@@ -7654,6 +8032,7 @@ describe.skipIf(skipWithoutDatabase)("the DEC-0132 escape hatch (real database)"
       const paymentId = await seedManualPayment(tx, fixture);
       const proof = await submitProof(tx, fixture, paymentId);
 
+      await rejectOnceThenResend(tx, fixture, paymentId, proof.id, NOW);
       await rejectManualPaymentProof(
         fixture.institutionId,
         fixture.reviewerUserId,

@@ -274,7 +274,7 @@ export const voidPaymentProofAsOps = async (
 ): Promise<FinanceManualPaymentProofRecord> => {
   const auditReason = requireReason(reason);
 
-  const { proof: voided, recipientUserIds } = await db.transaction(async (tx) => {
+  const voiding = await db.transaction(async (tx) => {
     const actor = await resolveOperatorActor(tx, actorUserId, ["finance_ops"]);
 
     // A proof that does not exist has no parties to refuse: voidManualPaymentProof raises its own
@@ -340,8 +340,9 @@ export const voidPaymentProofAsOps = async (
       tx,
     );
 
-    return { proof, recipientUserIds: activeRecipientUserIds };
+    return { proof, movedDeadline, recipientUserIds: activeRecipientUserIds };
   });
+  const { proof: voided, movedDeadline, recipientUserIds } = voiding;
 
   // AFTER the commit, like every other dispatch in this lane. The payer has to be told: their proof
   // has left `pending_review` without a verdict, and nothing else on their panel explains why. The
@@ -350,7 +351,7 @@ export const voidPaymentProofAsOps = async (
   await notifyPaymentOutcome(
     voided.paymentId,
     "voided",
-    { rejectionReason: auditReason, recipientUserIds },
+    { rejectionReason: auditReason, newDeadline: movedDeadline?.dueAt, recipientUserIds },
     db,
   );
 

@@ -1068,6 +1068,7 @@ const paymentOutcomeBody = (options: {
   outcome: PaymentOutcomeKind;
   rejectionReason: string | null;
   resubmissionAllowed: boolean | null;
+  newDeadline?: string | null;
   amount: string;
   teamMayRegisterAgain?: boolean;
   language: AppLanguage;
@@ -1077,6 +1078,9 @@ const paymentOutcomeBody = (options: {
   const reasonLines = options.rejectionReason
     ? ["", reasonLine(asSentence(options.rejectionReason))]
     : [];
+  const deadline = options.newDeadline
+    ? formatEmailDate(options.newDeadline, options.language)
+    : null;
 
   if (options.outcome === "verified") {
     return [
@@ -1087,13 +1091,18 @@ const paymentOutcomeBody = (options: {
   }
 
   if (options.outcome === "rejected") {
+    const barred = options.resubmissionAllowed === false;
+    const stepWithoutDeadline = barred
+      ? words.rejected.emailNoNewProof
+      : words.rejected.uploadNewProof;
+    const stepByDeadline = barred
+      ? words.byNewDeadline.contactOrganizerBefore
+      : words.byNewDeadline.sendNewProofBefore;
     return [
       words.rejected.emailOpening(options.competitionTitle),
       ...reasonLines,
       "",
-      options.resubmissionAllowed === false
-        ? words.rejected.emailNoNewProof
-        : words.rejected.uploadNewProof,
+      deadline ? stepByDeadline(deadline) : stepWithoutDeadline,
     ];
   }
 
@@ -1102,7 +1111,7 @@ const paymentOutcomeBody = (options: {
       words.voided.emailOpening(options.competitionTitle),
       ...reasonLines,
       "",
-      words.voided.sendNewProof,
+      deadline ? words.byNewDeadline.sendNewProofBefore(deadline) : words.voided.sendNewProof,
     ];
   }
 
@@ -1123,6 +1132,7 @@ export const sendPaymentOutcomeEmail = async (options: {
   outcome: PaymentOutcomeKind;
   rejectionReason: string | null;
   resubmissionAllowed: boolean | null;
+  newDeadline?: string | null;
   amount: string;
   groupLinks?: readonly GroupLink[];
   teamMayRegisterAgain?: boolean;

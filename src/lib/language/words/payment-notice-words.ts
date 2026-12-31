@@ -28,13 +28,18 @@ type PaymentNoticeWords = {
     inboxNoNewProof: string;
     emailNoNewProof: string;
   };
+  // The next step after a rejection or a void, for a notice that names the new deadline in WIB.
+  byNewDeadline: {
+    sendNewProofBefore: (deadline: string) => string;
+    contactOrganizerBefore: (deadline: string) => string;
+  };
   // A void is the act of Lombakita staff and not of the organizer. Both are said, so that the payer
   // does not dispute it with the organizer, who decided nothing.
   voided: {
     inboxOpening: string;
     emailOpening: (competitionTitle: string) => string;
-    // A void leaves an active registration at least 24 hours, also for a payer whom the organizer
-    // had barred. A registration that has ended gets none, so the sentence states the condition.
+    // Read by a notice that names no deadline, also to a payer whom the organizer had barred. A
+    // registration that has ended gets no time, so the sentence states the condition.
     sendNewProof: string;
   };
   // An expiry has no actor: nobody rejected the payer. The deadline is named as the cause and the
@@ -94,6 +99,12 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
         "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu.",
       emailNoNewProof:
         "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+    },
+    byNewDeadline: {
+      sendNewProofBefore: (deadline) =>
+        `Kirim bukti transfer baru sebelum ${deadline} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+      contactOrganizerBefore: (deadline) =>
+        `Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum ${deadline} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
     },
     voided: {
       inboxOpening: "Tim Lombakita membatalkan bukti transfer Anda, bukan penyelenggara.",
@@ -159,6 +170,12 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
       inboxNoNewProof: "You cannot send a new proof. Contact the organizer before the deadline.",
       emailNoNewProof:
         "You cannot send a new proof. Contact the organizer before the deadline. If it passes, the registration is canceled automatically.",
+    },
+    byNewDeadline: {
+      sendNewProofBefore: (deadline) =>
+        `Send a new proof of transfer before ${deadline} WIB. The fee stays the same. If this time passes, the registration is canceled automatically.`,
+      contactOrganizerBefore: (deadline) =>
+        `You cannot send a new proof. Contact the organizer before ${deadline} WIB. If this time passes, the registration is canceled automatically.`,
     },
     voided: {
       inboxOpening:

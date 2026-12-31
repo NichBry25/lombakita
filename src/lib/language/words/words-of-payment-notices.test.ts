@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { PAYMENT_NOTICE_WORDS } from "./payment-notice-words";
 
-const { proofSubmitted, outcomeTitles, verified, rejected, voided, expired, feeChange } =
-  PAYMENT_NOTICE_WORDS.id;
+const {
+  proofSubmitted,
+  outcomeTitles,
+  verified,
+  rejected,
+  byNewDeadline,
+  voided,
+  expired,
+  feeChange,
+} = PAYMENT_NOTICE_WORDS.id;
 
 describe("the Indonesian side", () => {
   it.each([
@@ -48,6 +56,16 @@ describe("the Indonesian side", () => {
       "the sentence of no new proof",
       rejected.inboxNoNewProof,
       "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu.",
+    ],
+    [
+      "the sentence of a new proof by a named deadline",
+      byNewDeadline.sendNewProofBefore("WAKTU"),
+      "Kirim bukti transfer baru sebelum WAKTU WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+    ],
+    [
+      "the sentence of no new proof with a named deadline",
+      byNewDeadline.contactOrganizerBefore("WAKTU"),
+      "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum WAKTU WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
     ],
     [
       "the opening of a void",

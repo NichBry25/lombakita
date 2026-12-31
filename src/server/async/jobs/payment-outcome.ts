@@ -17,6 +17,7 @@ import { getGroupLinksForUserInCabang } from "@/server/registrations/group-link-
 import { writeRegistrationLinkedInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { asSentence, formatRupiah } from "@/lib/finance/payment-display";
+import { formatWib } from "@/lib/dates/date-format";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { EMAIL_WORDS } from "@/lib/language/words/email-words";
@@ -38,6 +39,7 @@ const inboxCopy = (
   amount: string,
   rejectionReason: string | null,
   resubmissionAllowed: boolean | null,
+  newDeadline: string | null,
   language: AppLanguage,
 ): { title: string; body: string } => {
   const words = wordsIn(PAYMENT_NOTICE_WORDS, language);
@@ -45,22 +47,28 @@ const inboxCopy = (
   const reasonPart = rejectionReason
     ? ` ${wordsIn(EMAIL_WORDS, language).reasonLine(asSentence(rejectionReason))}`
     : "";
+  const deadline = newDeadline ? formatWib(newDeadline, "longDateTime", language) : null;
 
   if (outcome === "verified") {
     return { title, body: words.verified.inboxBody(amount) };
   }
 
   if (outcome === "rejected") {
-    const nextStep =
-      resubmissionAllowed === false
-        ? words.rejected.inboxNoNewProof
-        : words.rejected.uploadNewProof;
+    const barred = resubmissionAllowed === false;
+    const stepWithoutDeadline = barred
+      ? words.rejected.inboxNoNewProof
+      : words.rejected.uploadNewProof;
+    const stepByDeadline = barred
+      ? words.byNewDeadline.contactOrganizerBefore
+      : words.byNewDeadline.sendNewProofBefore;
+    const nextStep = deadline ? stepByDeadline(deadline) : stepWithoutDeadline;
     return { title, body: `${words.rejected.inboxOpening}${reasonPart} ${nextStep}` };
   }
 
   if (outcome === "voided") {
     const { inboxOpening, sendNewProof } = words.voided;
-    return { title, body: `${inboxOpening}${reasonPart} ${sendNewProof}` };
+    const nextStep = deadline ? words.byNewDeadline.sendNewProofBefore(deadline) : sendNewProof;
+    return { title, body: `${inboxOpening}${reasonPart} ${nextStep}` };
   }
 
   return { title, body: words.expired.inboxBody };
@@ -79,6 +87,7 @@ export const wordOutcomeInboxNotice = (
     amount,
     data.rejectionReason,
     data.resubmissionAllowed,
+    data.newDeadline ?? null,
     language,
   );
   const registerAgain = wordsIn(PAYMENT_NOTICE_WORDS, language).teamMayRegisterAgain;
@@ -202,6 +211,7 @@ export const processPaymentOutcomeJob = async (job: PaymentOutcomeJob): Promise<
         outcome,
         rejectionReason: job.data.rejectionReason,
         resubmissionAllowed: job.data.resubmissionAllowed,
+        newDeadline: job.data.newDeadline,
         amount,
         groupLinks: linksByRecipient.get(recipient.id) ?? [],
         teamMayRegisterAgain,

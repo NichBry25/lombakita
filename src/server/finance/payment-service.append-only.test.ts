@@ -75,9 +75,9 @@ const HARNESS_FILES = [
  *
  *   src/server/finance/payment-deadline-extension.ts, finance_payments: the lift of a freeze moves
  *     each running manual payment's deadline later by the length of the freeze, which the developer
- *     ruled as an edit of the stored due_at. A void of a proof moves the one payment's deadline to
- *     at least 24 hours after the void. It is one file, one table and one column, and a test below
- *     holds its two finance statements exactly.
+ *     ruled as an edit of the stored due_at. A rejection or void of a proof sets the one payment's
+ *     deadline to 24 hours after the decision, at the latest the event start. It is one file, one
+ *     table and one column, and a test below holds its two finance statements exactly.
  *
  * The attempts table stays OUT of `MUTABLE_FINANCE_TABLES`: it is append-only everywhere in the
  * application, and nothing under `src/` may delete from it.
@@ -384,8 +384,8 @@ describe("finance write surface", () => {
       "update finance_payments",
     ]);
     expect(sqlStatements).toEqual([
-      "sql`update finance_payments set due_at = due_at + (${liftedAt.toISOString()}::timestamptz - ${frozenAt.toISOString()}::timestamptz) where ${inArray(financePayments.id, runningPaymentIds)} and due_at > ${frozenAt.toISOString()}::timestamptz returning id`",
-      "sql`update finance_payments set due_at = greatest(due_at, ${earliestDueAt.toISOString()}::timestamptz) where ${eq(financePayments.id, paymentId)}`",
+      "sql`update finance_payments set due_at = least(due_at + (${liftedAt.toISOString()}::timestamptz - ${frozenAt.toISOString()}::timestamptz), ${eventStartAt?.toISOString() ?? null}::timestamptz) where ${inArray(financePayments.id, runningPaymentIds)} and due_at > ${frozenAt.toISOString()}::timestamptz returning id`",
+      "sql`update finance_payments set due_at = ${dueAt.toISOString()}::timestamptz where ${eq(financePayments.id, paymentId)}`",
     ]);
   });
 

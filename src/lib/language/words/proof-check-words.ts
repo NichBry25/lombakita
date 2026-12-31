@@ -17,7 +17,8 @@ type ProofRefusalCode =
   | "manual_proof_payment_not_found"
   | "manual_proof_registration_cancelled"
   | "manual_proof_lane_closed"
-  | "manual_proof_reason_required";
+  | "manual_proof_reason_required"
+  | "manual_proof_first_rejection_cannot_bar";
 
 export type ProofCheckWords = {
   title: string;
@@ -116,6 +117,7 @@ export const PROOF_CHECK_WORDS: WordsByLanguage<ProofCheckWords> = {
       manual_proof_lane_closed: CANDIDATE_PAYMENT_WORDS.id.refusals.manual_proof_lane_closed,
       manual_proof_reason_required:
         "Penolakan harus menyertakan alasan agar peserta tahu apa yang perlu diperbaiki.",
+      manual_proof_first_rejection_cannot_bar: "Penolakan pertama tidak dapat melarang bukti baru.",
     },
     fallbacks: {
       open: "Bukti transfer tidak dapat dibuka. Coba lagi.",
@@ -198,6 +200,7 @@ export const PROOF_CHECK_WORDS: WordsByLanguage<ProofCheckWords> = {
       manual_proof_lane_closed: CANDIDATE_PAYMENT_WORDS.en.refusals.manual_proof_lane_closed,
       manual_proof_reason_required:
         "A rejection must give a reason so that the participant knows what to fix.",
+      manual_proof_first_rejection_cannot_bar: "The first rejection cannot forbid a new proof.",
     },
     fallbacks: {
       open: "Could not open the proof of transfer. Try again.",

@@ -22,7 +22,7 @@ import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { loadCabangWavePriceAt } from "@/server/competitions/cabang-wave-price";
 import { loadPaymentOwedAmount } from "@/server/finance/payment-owed-amount";
 import {
-  extendManualPaymentDeadlineAfterVoid,
+  restartManualPaymentDeadlineAfterClosedProof,
   type MovedPaymentDeadline,
 } from "@/server/finance/payment-deadline-extension";
 import { appendPaymentEvent } from "@/server/finance/payment-service";
@@ -97,6 +97,7 @@ export type ManualProofErrorCode =
   | "manual_proof_resubmission_barred"
   | "manual_proof_not_rejected"
   | "manual_proof_reason_required"
+  | "manual_proof_first_rejection_cannot_bar"
   | "manual_proof_object_key_invalid"
   | "manual_proof_file_size_invalid"
   | "manual_proof_file_too_large"
@@ -1162,13 +1163,42 @@ export const verifyManualPaymentProof = async (
   return verified;
 };
 
+// A voided attempt is not a rejection, so it does not count.
+const assertProofWasRejectedBefore = async (
+  tx: TransactionClient,
+  proofId: string,
+): Promise<void> => {
+  const [earlierRejection] = await tx
+    .select({ id: financeManualPaymentProofAttempts.id })
+    .from(financeManualPaymentProofAttempts)
+    .where(
+      and(
+        eq(financeManualPaymentProofAttempts.proofId, proofId),
+        eq(financeManualPaymentProofAttempts.verdict, "rejected"),
+      ),
+    )
+    .limit(1);
+
+  if (!earlierRejection) {
+    throw new ManualProofError(
+      "manual_proof_first_rejection_cannot_bar",
+      "Penolakan pertama tidak dapat melarang bukti baru.",
+      409,
+    );
+  }
+};
+
 /**
  * Refuses a bukti transfer, keeping the reason on the row.
  *
  * `resubmissionAllowed` is the ORGANISER'S decision and is taken here rather than defaulted,
  * because barring resubmission is a real verdict ("this is not a transfer to us at all") and not
  * merely a UI state. The bar is enforced in `reopenManualPaymentProof`'s CAS, since hiding a button
- * would leave the endpoint open.
+ * would leave the endpoint open. The first rejection of a proof cannot set it.
+ *
+ * THE PAYER GETS A NEW DEADLINE, also a barred one, whom finance can still release with a void. It
+ * is written in the same transaction and under the registration row lock that the proof upload and
+ * the expiry sweep take, so the sweep never reads a rejected proof beside the old deadline.
  *
  * No finance event is written. A rejected proof means nothing has been established about the money
  * either way; recording a `failed` event would assert that the payment did not happen, which the
@@ -1195,12 +1225,16 @@ export const rejectManualPaymentProof = async (
   // The CAS and the history row are one transaction: a rejection recorded on the live row while its
   // attempt failed to reach the history would lose the attempt the moment the candidate resubmits
   // over it, which is precisely the loss the history exists to prevent.
-  const { proof: rejected, recipientUserIds } = await db.transaction(async (tx) => {
+  const rejection = await db.transaction(async (tx) => {
     // Scoped to the institution like the CAS below, so another organiser's proof id reads as not
     // found and is never refused as an own place.
     const [verdictTarget] = await tx
-      .select({ paymentId: financeManualPaymentProofs.paymentId })
+      .select({
+        paymentId: financeManualPaymentProofs.paymentId,
+        registrationId: financePayments.competitionRegistrationId,
+      })
       .from(financeManualPaymentProofs)
+      .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
       .where(
         and(
           eq(financeManualPaymentProofs.id, proofId),
@@ -1212,8 +1246,14 @@ export const rejectManualPaymentProof = async (
       )
       .limit(1);
 
+    // Before any write, so the registration row is locked ahead of the proof row, the order the
+    // resubmission and the other verdicts take them in.
+    if (verdictTarget?.registrationId) {
+      await lockRegistrationRow(verdictTarget.registrationId, tx);
+    }
     if (verdictTarget) {
       await assertVerdictIsNotOnOwnPlace(tx, verdictTarget.paymentId, reviewerUserId);
+      if (!resubmissionAllowed) await assertProofWasRejectedBefore(tx, proofId);
     }
 
     const [proof] = await tx
@@ -1265,21 +1305,32 @@ export const rejectManualPaymentProof = async (
     }
 
     await recordProofAttempt(tx as unknown as Database, proof, "rejected", trimmedReason);
+    const movedDeadline = await restartManualPaymentDeadlineAfterClosedProof(
+      tx,
+      proof.paymentId,
+      now,
+    );
 
     const activeRecipientUserIds = await resolveActivePaymentGroupMemberUserIdsByPaymentId(
       proof.paymentId,
       tx,
     );
 
-    return { proof, recipientUserIds: activeRecipientUserIds };
+    return { proof, movedDeadline, recipientUserIds: activeRecipientUserIds };
   });
+  const { proof: rejected, movedDeadline, recipientUserIds } = rejection;
 
   // The reason and the bar both ride along: a rejection notice that omits either tells the payer
   // their proof failed without telling them whether there is anything left for them to do.
   await notifyPaymentOutcome(
     rejected.paymentId,
     "rejected",
-    { rejectionReason: trimmedReason, resubmissionAllowed, recipientUserIds },
+    {
+      rejectionReason: trimmedReason,
+      resubmissionAllowed,
+      newDeadline: movedDeadline?.dueAt,
+      recipientUserIds,
+    },
     db,
   );
 
@@ -1458,9 +1509,9 @@ export const reopenManualPaymentProof = async (
  * here would put a claim in an append-only ledger that no one is in a position to make. The proof
  * simply stops being in flight, which unblocks the DEC-0132 unpublish guard.
  *
- * THE PAYER KEEPS TIME TO SEND AGAIN. The payment's deadline moves later when less than 24 hours of
- * it remain, in the same transaction and under the registration row lock that the proof upload and
- * the expiry sweep take, so the sweep never reads a voided proof beside the old deadline.
+ * THE PAYER GETS A NEW DEADLINE TO SEND AGAIN, written in the same transaction and under the
+ * registration row lock that the proof upload and the expiry sweep take, so the sweep never reads a
+ * voided proof beside the old deadline.
  *
  * `reason` is mandatory and the caller is responsible for the audit row. This function writes the
  * finance-domain state, the ops route writes `platform_ops_audit_logs`, matching how every other
@@ -1536,7 +1587,11 @@ export const voidManualPaymentProof = async (
     }
 
     await recordProofAttempt(tx as unknown as Database, proof, "voided", trimmedReason);
-    const movedDeadline = await extendManualPaymentDeadlineAfterVoid(tx, proof.paymentId, now);
+    const movedDeadline = await restartManualPaymentDeadlineAfterClosedProof(
+      tx,
+      proof.paymentId,
+      now,
+    );
 
     return { ...proof, movedDeadline };
   });

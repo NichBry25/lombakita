@@ -57,9 +57,9 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   })),
   deleteObject: vi.fn(async () => undefined),
 }));
-// The team registration and withdrawal, and an operator's cancellation, announce themselves on the
-// queue. Replaced so a committed race writes no job to a real queue; every other enqueue in this
-// file is the real one.
+// The team registration and withdrawal, an operator's cancellation and a verdict on a proof announce
+// themselves on the queue. Replaced so a committed race writes no job to a real queue; every other
+// enqueue in this file is the real one.
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/async/enqueue")>()),
   enqueueRegistrationConfirmed: vi.fn(async () => ({})),
@@ -68,6 +68,7 @@ vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   enqueueCompetitionEdited: vi.fn(async () => ({})),
   enqueueCompetitionSearchSync: vi.fn(async () => ({})),
   enqueueParticipantRemoved: vi.fn(async () => ({})),
+  enqueuePaymentOutcome: vi.fn(async () => ({})),
 }));
 const batchSpies = vi.hoisted(() => ({
   recordCabangEditNotices: vi.fn(async (..._args: unknown[]) => undefined),
@@ -889,6 +890,30 @@ describe.skipIf(skipWithoutDatabase)("a void and the expiry sweep, under real co
     );
   };
 
+  const runReject = async (connection: Connection, fixture: RaceFixture, proofId: string) => {
+    const { rejectManualPaymentProof } =
+      await import("@/server/finance/manual-payment-proof-service");
+    const reviewer = await seedReviewer();
+    return rejectManualPaymentProof(
+      fixture.institutionId,
+      reviewer,
+      proofId,
+      "bukti tidak terbaca",
+      true,
+      connection.db as never,
+      VOIDED_AT,
+    );
+  };
+
+  const seedReviewer = async (): Promise<string> => {
+    const username = `${MARKER}_${Date.now()}_${seedCounter++}_reviewer`;
+    const [reviewer] = await control.sql<{ id: string }[]>`
+      insert into users (email, username, candidate_verified_at)
+      values (${`${username}@example.test`}, ${username}, ${FEE_RULE_FROM.toISOString()})
+      returning id`;
+    return reviewer!.id;
+  };
+
   const seedWaitingProof = async () => {
     const fixture = await seedCommittedFixture();
     const { submitManualPaymentProof } =
@@ -998,10 +1023,145 @@ describe.skipIf(skipWithoutDatabase)("a void and the expiry sweep, under real co
     expect(nextRun.expired).toEqual([]);
   });
 
+  const expectRejectedAndStillRegistered = async (fixture: RaceFixture) => {
+    expect((await proofRowsFor(fixture.paymentId)).map((row) => row.status)).toEqual(["rejected"]);
+    expect(await dueAtOf(fixture.paymentId)).toEqual(DEADLINE_AFTER_VOID);
+    expect((await registrationRow(fixture.registrationId)).status).toBe("confirmed");
+    expect(await expiredEventCount(fixture.paymentId)).toBe(0);
+  };
+
+  it("REJECTION FIRST: the sweep queued behind the rejection reads the new deadline and cancels nothing", async () => {
+    const { fixture, proofId } = await seedWaitingProof();
+    await assertOnlyOverduePayment(fixture.paymentId);
+
+    const [barrierPid, rejectPid, sweepPid] = await Promise.all([
+      backendPidOf(barrier),
+      backendPidOf(racerOne),
+      backendPidOf(racerTwo),
+    ]);
+
+    const [rejectResult, sweepResult] = await withRowHeld(
+      "competition_registrations",
+      fixture.registrationId,
+      async (track) => {
+        const rejectRun = track(runReject(racerOne, fixture, proofId));
+        await awaitBlockedBy(rejectPid, barrierPid, "rejectManualPaymentProof");
+        await lockProofRowWithoutWaiting(proofId);
+
+        const sweepRun = track(runSweep(racerTwo));
+        await awaitBlockedBy(sweepPid, barrierPid, "the expiry sweep");
+
+        return [rejectRun, sweepRun] as const;
+      },
+    ).then(async ([rejectRun, sweepRun]) => [await rejectRun, await sweepRun] as const);
+
+    if (!rejectResult.ok) throw rejectResult.error;
+    if (!sweepResult.ok) throw sweepResult.error;
+    expect(sweepResult.value.expired).toEqual([]);
+    expect(sweepResult.value.skipped).toBe(1);
+    await expectRejectedAndStillRegistered(fixture);
+  });
+
+  it("SWEEP FIRST: the sweep declines on the waiting proof, and the rejection behind it moves the deadline", async () => {
+    const { fixture, proofId } = await seedWaitingProof();
+    await assertOnlyOverduePayment(fixture.paymentId);
+
+    const [barrierPid, sweepPid, rejectPid] = await Promise.all([
+      backendPidOf(barrier),
+      backendPidOf(racerOne),
+      backendPidOf(racerTwo),
+    ]);
+
+    const [sweepResult, rejectResult] = await withRowHeld(
+      "competition_registrations",
+      fixture.registrationId,
+      async (track) => {
+        const sweepRun = track(runSweep(racerOne));
+        await awaitBlockedBy(sweepPid, barrierPid, "the expiry sweep");
+
+        const rejectRun = track(runReject(racerTwo, fixture, proofId));
+        await awaitBlockedBy(rejectPid, barrierPid, "rejectManualPaymentProof");
+        await lockProofRowWithoutWaiting(proofId);
+
+        return [sweepRun, rejectRun] as const;
+      },
+    ).then(async ([sweepRun, rejectRun]) => [await sweepRun, await rejectRun] as const);
+
+    if (!sweepResult.ok) throw sweepResult.error;
+    if (!rejectResult.ok) throw rejectResult.error;
+    expect(sweepResult.value.expired).toEqual([]);
+    expect(sweepResult.value.skipped).toBe(1);
+    await expectRejectedAndStillRegistered(fixture);
+
+    const nextRun = await runSweep(racerOne);
+    expect(nextRun.expired).toEqual([]);
+  });
+
+  it("the rejected verdict and its new deadline commit together: the proof still waits while the rejection waits for the payment's row", async () => {
+    const { fixture, proofId } = await seedWaitingProof();
+    const [barrierPid, rejectPid] = await Promise.all([
+      backendPidOf(barrier),
+      backendPidOf(racerOne),
+    ]);
+
+    let markHeld!: () => void;
+    const held = new Promise<void>((resolve) => (markHeld = resolve));
+    let allowRelease!: () => void;
+    const released = new Promise<void>((resolve) => (allowRelease = resolve));
+    // The strength a change of due_at takes, which leaves a foreign key check free to pass.
+    const holding = barrier.sql.begin(async (tx) => {
+      await tx.unsafe("select id from finance_payments where id = $1 for no key update", [
+        fixture.paymentId,
+      ]);
+      markHeld();
+      await released;
+    });
+    await Promise.race([held, holding]);
+
+    const rejectRun = settle(runReject(racerOne, fixture, proofId));
+    let statusWhileWaiting: string[] = [];
+    try {
+      await awaitBlockedBy(rejectPid, barrierPid, "the rejection's new deadline");
+      statusWhileWaiting = (await proofRowsFor(fixture.paymentId)).map((row) => row.status);
+    } finally {
+      allowRelease();
+      await holding;
+      await rejectRun;
+    }
+
+    const rejectResult = await rejectRun;
+    if (!rejectResult.ok) throw rejectResult.error;
+    expect(statusWhileWaiting).toEqual(["pending_review"]);
+    expect(await dueAtOf(fixture.paymentId)).toEqual(DEADLINE_AFTER_VOID);
+  });
+
+  const BARRED_AT = new Date(DEADLINE.getTime() - 60 * 60 * 1000);
+  const DEADLINE_AFTER_BAR = new Date(BARRED_AT.getTime() + 24 * 60 * 60 * 1000);
+
+  // The first rejection cannot forbid a new proof, so the proof is rejected and sent again before.
   const seedBarredProof = async () => {
     const waiting = await seedWaitingProof();
-    const { rejectManualPaymentProof } =
+    const { rejectManualPaymentProof, reopenManualPaymentProof } =
       await import("@/server/finance/manual-payment-proof-service");
+    await rejectManualPaymentProof(
+      waiting.fixture.institutionId,
+      waiting.actorUserId,
+      waiting.proofId,
+      "bukti tidak terbaca",
+      true,
+      control.db as never,
+      BARRED_AT,
+    );
+    await reopenManualPaymentProof(
+      {
+        proofId: waiting.proofId,
+        submittedByUserId: waiting.fixture.userId,
+        r2Key: `payment-proofs/${waiting.fixture.competitionId}/${waiting.fixture.paymentId}/${randomUUID()}`,
+        originalFileName: "bukti-ulang.jpg",
+      },
+      control.db as never,
+      BARRED_AT,
+    );
     await rejectManualPaymentProof(
       waiting.fixture.institutionId,
       waiting.actorUserId,
@@ -1009,7 +1169,7 @@ describe.skipIf(skipWithoutDatabase)("a void and the expiry sweep, under real co
       "bukti tidak terbaca",
       false,
       control.db as never,
-      new Date(DEADLINE.getTime() - 60 * 60 * 1000),
+      BARRED_AT,
     );
     return waiting;
   };
@@ -1077,10 +1237,10 @@ describe.skipIf(skipWithoutDatabase)("a void and the expiry sweep, under real co
     expect((await registrationRow(fixture.registrationId)).status).toBe("cancelled");
     expect(await expiredEventCount(fixture.paymentId)).toBe(1);
     expect((await proofRowsFor(fixture.paymentId)).map((row) => row.status)).toEqual(["voided"]);
-    expect(await dueAtOf(fixture.paymentId)).toEqual(DEADLINE);
+    expect(await dueAtOf(fixture.paymentId)).toEqual(DEADLINE_AFTER_BAR);
   });
 
-  it("a deadline another transaction moves while the void waits: the audit row says the void moved nothing", async () => {
+  it("a deadline another transaction moves while the void waits: the audit row holds the moved deadline as the replaced one", async () => {
     const { fixture, proofId, actorUserId } = await seedWaitingProof();
     await control.sql`update users set role = 'finance_ops' where id = ${actorUserId}`;
     const movedDueAt = new Date(DEADLINE_AFTER_VOID.getTime() + 24 * 60 * 60 * 1000);
@@ -1123,11 +1283,11 @@ describe.skipIf(skipWithoutDatabase)("a void and the expiry sweep, under real co
 
     const voidResult = await voidRun;
     if (!voidResult.ok) throw voidResult.error;
-    expect(await dueAtOf(fixture.paymentId)).toEqual(movedDueAt);
+    expect(await dueAtOf(fixture.paymentId)).toEqual(DEADLINE_AFTER_VOID);
     const audit = await control.sql<{ metadata: Record<string, unknown> }[]>`
       select metadata from platform_ops_audit_logs where actor_user_id = ${actorUserId}`;
-    expect(audit.map((row) => Object.keys(row.metadata).sort())).toEqual([
-      ["attempt", "competitionId", "paymentId", "proofId"],
+    expect(audit.map((row) => [row.metadata.previousDueAt, row.metadata.dueAt])).toEqual([
+      [movedDueAt.toISOString(), DEADLINE_AFTER_VOID.toISOString()],
     ]);
   });
 });

@@ -39,8 +39,10 @@ import {
   processPaymentOutcomeJob,
   type PaymentOutcomeJob,
 } from "@/server/async/jobs/payment-outcome";
+import { formatWib } from "@/lib/dates/date-format";
 import {
   rejectManualPaymentProof,
+  reopenManualPaymentProof,
   submitManualPaymentProof,
   verifyManualPaymentProof,
 } from "@/server/finance/manual-payment-proof-service";
@@ -80,6 +82,17 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
     lastModified: new Date(),
   })),
   deleteObject: vi.fn(async () => undefined),
+}));
+
+const sendSpy = vi.hoisted(() => vi.fn());
+
+vi.mock("resend", () => ({
+  Resend: vi.fn().mockImplementation(() => ({ emails: { send: sendSpy } })),
+}));
+
+vi.mock("@/server/email/delivery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/email/delivery")>()),
+  resolveEmailDelivery: () => ({ apiKey: "re_test_key", from: "noreply@example.test" }),
 }));
 
 const deliveryState = vi.hoisted(() => ({ database: null as unknown }));
@@ -727,4 +740,185 @@ describe.skipIf(skipWithoutDatabase)("who a team's expiry notice reaches", () =>
       expect(refusal).toMatchObject({ code: "registration_team_row_use_team_flow" });
     });
   });
+});
+
+// The sentence each verdict ends on, with the time of the deadline the verdict wrote.
+const NEXT_STEPS = {
+  newProof: {
+    id: (time: string) =>
+      `Kirim bukti transfer baru sebelum ${time} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+    en: (time: string) =>
+      `Send a new proof of transfer before ${time} WIB. The fee stays the same. If this time passes, the registration is canceled automatically.`,
+  },
+  barred: {
+    id: (time: string) =>
+      `Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+    en: (time: string) =>
+      `You cannot send a new proof. Contact the organizer before ${time} WIB. If this time passes, the registration is canceled automatically.`,
+  },
+};
+
+const rejectThenBar = async (tx: Tx, seed: Seed, proofId: string, paymentId: string) => {
+  await organiserRejects(tx, seed, proofId);
+  await reopenManualPaymentProof(
+    {
+      proofId,
+      submittedByUserId: seed.captainUserId,
+      r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/${randomUUID()}`,
+      originalFileName: "bukti-ulang.jpg",
+    },
+    tx as never,
+    VERDICT_AT,
+  );
+  await rejectManualPaymentProof(
+    seed.institutionId,
+    seed.organiserUserId,
+    proofId,
+    "bukan transfer ke rekening kami",
+    false,
+    tx as never,
+    VERDICT_AT,
+  );
+};
+
+const VERDICT_CASES = [
+  {
+    name: "a rejection that allows a new proof",
+    outcome: "rejected" as const,
+    step: NEXT_STEPS.newProof,
+    presentStep: {
+      id: {
+        inbox: "Unggah bukti transfer yang baru sebelum batas waktu pembayaran.",
+        email: "Unggah bukti transfer yang baru sebelum batas waktu pembayaran.",
+      },
+      en: {
+        inbox: "Upload a new proof of transfer before the payment deadline.",
+        email: "Upload a new proof of transfer before the payment deadline.",
+      },
+    },
+    decide: (tx: Tx, seed: Seed, proofId: string) => organiserRejects(tx, seed, proofId),
+  },
+  {
+    name: "a rejection that forbids a new proof",
+    outcome: "rejected" as const,
+    step: NEXT_STEPS.barred,
+    presentStep: {
+      id: {
+        inbox: "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu.",
+        email:
+          "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+      },
+      en: {
+        inbox: "You cannot send a new proof. Contact the organizer before the deadline.",
+        email:
+          "You cannot send a new proof. Contact the organizer before the deadline. If it passes, the registration is canceled automatically.",
+      },
+    },
+    decide: rejectThenBar,
+  },
+  {
+    name: "a void",
+    outcome: "voided" as const,
+    step: NEXT_STEPS.newProof,
+    presentStep: {
+      id: {
+        inbox:
+          "Selama pendaftaran Anda masih aktif, Anda punya waktu paling sedikit 24 jam untuk mengirim bukti transfer baru.",
+        email:
+          "Selama pendaftaran Anda masih aktif, Anda punya waktu paling sedikit 24 jam untuk mengirim bukti transfer baru.",
+      },
+      en: {
+        inbox:
+          "As long as your registration is active, you have at least 24 hours to send a new proof of transfer.",
+        email:
+          "As long as your registration is active, you have at least 24 hours to send a new proof of transfer.",
+      },
+    },
+    decide: (tx: Tx, seed: Seed, proofId: string) => opsVoids(tx, seed, proofId),
+  },
+];
+
+describe.skipIf(skipWithoutDatabase)("what a verdict's notice says about the next step", () => {
+  // The captain reads English and the member Indonesian, so one job words both.
+  const decideFor = async (tx: Tx, decide: (typeof VERDICT_CASES)[number]["decide"]) => {
+    const seed = await seedTeamOfThree(tx, "team");
+    await tx.update(users).set({ language: "en" }).where(eq(users.id, seed.captainUserId));
+    await tx.update(users).set({ language: "id" }).where(eq(users.id, seed.memberUserId));
+    const { paymentId } = await submitTeam(tx, seed, T0);
+    const proofId = await sendProof(tx, seed, paymentId, seed.captainUserId);
+    await decide(tx, seed, proofId, paymentId);
+    const [payment] = await tx
+      .select({ dueAt: financePayments.dueAt })
+      .from(financePayments)
+      .where(eq(financePayments.id, paymentId));
+    const readers = [
+      { userId: seed.captainUserId, language: "en" as const },
+      { userId: seed.memberUserId, language: "id" as const },
+    ];
+    return { paymentId, dueAt: payment!.dueAt!, readers };
+  };
+
+  // Words the job with the real email function, and returns each reader's inbox body and email.
+  const wordedNotices = async (
+    tx: Tx,
+    payload: PaymentOutcomePayload,
+    userId: string,
+  ): Promise<{ inbox: string; emailLines: string[] }> => {
+    const actual = await vi.importActual<
+      typeof import("@/server/notifications/notification-email")
+    >("@/server/notifications/notification-email");
+    sendSpy.mockReset();
+    sendSpy.mockResolvedValue({ error: null });
+    emailSpies.sendPaymentOutcomeEmail.mockImplementation(actual.sendPaymentOutcomeEmail);
+    await tx.delete(notifications);
+    await deliverNotice(tx, payload);
+    const [notice] = await tx
+      .select({ body: notifications.body })
+      .from(notifications)
+      .where(eq(notifications.userId, userId));
+    const [account] = await tx
+      .select({ email: users.email })
+      .from(users)
+      .where(eq(users.id, userId));
+    const [sent] = sendSpy.mock.calls
+      .map(([email]) => email as { to: string; text: string })
+      .filter((email) => email.to === account!.email);
+    return { inbox: notice!.body, emailLines: sent!.text.split("\n") };
+  };
+
+  it.each(VERDICT_CASES)(
+    "names the new deadline of $name in the inbox and the email, in both languages",
+    async ({ outcome, step, decide }) => {
+      await inRollback(async (tx) => {
+        const { paymentId, dueAt, readers } = await decideFor(tx, decide);
+        const payload = enqueuedOutcome(paymentId, outcome);
+        expect(payload.newDeadline).toBe(dueAt.toISOString());
+
+        for (const { userId, language } of readers) {
+          const { inbox, emailLines } = await wordedNotices(tx, payload, userId);
+          const sentence = step[language](formatWib(dueAt, "longDateTime", language));
+          expect(inbox.endsWith(sentence), inbox).toBe(true);
+          expect(emailLines).toContain(sentence);
+        }
+      });
+    },
+  );
+
+  it.each(VERDICT_CASES)(
+    "shows the present sentences for $name when its job holds no deadline",
+    async ({ outcome, presentStep, decide }) => {
+      await inRollback(async (tx) => {
+        const { paymentId, readers } = await decideFor(tx, decide);
+        const jobWithoutTheField = { ...enqueuedOutcome(paymentId, outcome) };
+        delete jobWithoutTheField.newDeadline;
+
+        for (const { userId, language } of readers) {
+          const { inbox, emailLines } = await wordedNotices(tx, jobWithoutTheField, userId);
+          const sentences = presentStep[language];
+          expect(inbox.endsWith(sentences.inbox), inbox).toBe(true);
+          expect(emailLines).toContain(sentences.email);
+        }
+      });
+    },
+  );
 });
