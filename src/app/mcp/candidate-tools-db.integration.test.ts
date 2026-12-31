@@ -172,6 +172,7 @@ import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-cli
 import { loadCandidatePaymentView } from "@/server/finance/candidate-payment-view";
 import {
   rejectManualPaymentProof,
+  reopenManualPaymentProof,
   submitManualPaymentProof,
   verifyManualPaymentProof,
 } from "@/server/finance/manual-payment-proof-service";
@@ -1648,6 +1649,9 @@ describe.skipIf(skipWithoutDatabase)("one registration of a connected person", (
         }
       }
 
+      const rejectedPayment = await paymentOf(tx, rejected.registrationId);
+      expect(rejectedPayment.dueAt).not.toEqual(rejected.payment.dueAt);
+
       const paymentAnswers = [];
       for (const priced of [unpaid, waiting, rejected, paid]) {
         const answer = await readOf(person, priced.registrationId);
@@ -1670,7 +1674,7 @@ describe.skipIf(skipWithoutDatabase)("one registration of a connected person", (
       expect(paymentAnswers).toEqual([
         payment(unpaid, "open", "no_proof_sent"),
         payment(waiting, "closed", "proof_waiting_for_check", true),
-        payment(rejected, "open", "proof_rejected"),
+        payment({ ...rejected, payment: rejectedPayment }, "open", "proof_rejected"),
         payment(paid, "closed", "paid"),
       ]);
 
@@ -1759,6 +1763,16 @@ describe.skipIf(skipWithoutDatabase)("one registration of a connected person", (
       const { competition, payment, registrationId } = priced;
       const proofId = await sendProof(tx, competition.id, payment.id, person.userId);
       const { institutionId, ownerId } = competition.host;
+      await rejectManualPaymentProof(institutionId, ownerId, proofId, "Buram", true, tx);
+      await reopenManualPaymentProof(
+        {
+          proofId,
+          submittedByUserId: person.userId,
+          r2Key: `payment-proofs/${competition.id}/${payment.id}/${randomUUID()}`,
+          originalFileName: "bukti-ulang.jpg",
+        },
+        tx,
+      );
       await rejectManualPaymentProof(institutionId, ownerId, proofId, "Buram", false, tx);
       await freezeOnReport(tx, competition.id);
 
