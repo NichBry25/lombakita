@@ -134,6 +134,11 @@ export function TermsInEnglish() {
             site, for example a name that is the same as the address of a system page. Reserved
             usernames cannot be used.
           </p>
+          <p>
+            If you connect an app such as Claude to your account, what that app does with your
+            permission counts as done from your account. You can disconnect it at any time in the
+            account menu, under Connected apps.
+          </p>
         </section>
 
         <section className="stack-md document-clause">

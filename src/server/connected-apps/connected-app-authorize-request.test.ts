@@ -139,6 +139,12 @@ describe("a request that passes", () => {
       ["competitions_view"],
     ],
     ["both scopes", paramsWith({ scope: "competitions_view repost_details" }), BOTH],
+    ["the draft scope", paramsWith({ scope: "competitions_draft" }), ["competitions_draft"]],
+    [
+      "all three scopes",
+      paramsWith({ scope: "competitions_draft competitions_view repost_details" }),
+      [...BOTH, "competitions_draft"],
+    ],
     ["no state", without("state"), BOTH],
   ])("is accepted with %s", (_case, params, scopes) => {
     const request = accepted(params);

@@ -16,7 +16,7 @@ import { MCP_TOOL_LISTING } from "@/server/mcp/mcp-tools";
 import { toolPersonOf } from "@/server/mcp/personal-tool-gate";
 import { refuseMalformedToolCall, runToolCall } from "@/server/mcp/run-tool-call";
 
-const MAX_REQUEST_BODY_BYTES = 16384;
+const MAX_REQUEST_BODY_BYTES = 65536;
 
 const ASSISTANT_ORIGINS = ["https://claude.ai", "https://claude.com", "https://chatgpt.com"];
 

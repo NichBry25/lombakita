@@ -140,7 +140,7 @@ type CompetitionEditorWords = {
   autosave: { idle: string; saving: string; saved: string; failed: string };
   // The question a save asks when a colleague changed the same part after the page read it.
   changedByOther: {
-    // For a colleague whose name the server does not send.
+    // For a change whose editor the server does not name.
     unnamed: string;
     mainFields: string;
     atTime: (time: string) => string;
@@ -313,7 +313,7 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
     participantsNotified: "Perubahan yang memengaruhi peserta akan mengirim notifikasi.",
     autosave: { idle: "", saving: "Menyimpan…", saved: "Tersimpan", failed: "Gagal menyimpan" },
     changedByOther: {
-      unnamed: "Seseorang",
+      unnamed: "Seseorang atau aplikasi terhubung",
       mainFields: "Data lomba",
       atTime: (time) => `pukul ${time}`,
       onDateAtTime: (date, time) => `pada ${date} pukul ${time}`,
@@ -494,7 +494,7 @@ export const COMPETITION_EDITOR_WORDS: WordsByLanguage<CompetitionEditorWords> =
       "Participants are notified of most changes, such as a new schedule, location or description.",
     autosave: { idle: "", saving: "Saving…", saved: "Saved", failed: "Could not save" },
     changedByOther: {
-      unnamed: "Someone",
+      unnamed: "Someone or a connected app",
       mainFields: "Main competition data",
       atTime: (time) => `at ${time}`,
       onDateAtTime: (date, time) => `on ${date} at ${time}`,

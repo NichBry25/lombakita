@@ -6,7 +6,11 @@ import type {
   CompetitionPublishReadinessWithFailures,
 } from "@/server/competitions/competition-publish-readiness";
 import type { HostCheckReadout } from "@/server/host-trust/host-check-service";
-import { toPublishingAnswer } from "@/server/mcp/my-competition-answer";
+import {
+  type ManagedCompetitionReading,
+  toManagedCompetitionAnswer,
+  toPublishingAnswer,
+} from "@/server/mcp/my-competition-answer";
 
 const readinessOf = (
   hostCheck: HostCheckReadout,
@@ -66,5 +70,50 @@ describe("what pressing publish leads to", () => {
 
   it("gives no failure when the checklist passed", () => {
     expect(toPublishingAnswer(readinessOf({ state: "needed" })).missing).toEqual([]);
+  });
+});
+
+const cabangOf = (id: string) => ({
+  id,
+  title: `Cabang ${id}`,
+  description: null,
+  audience: [],
+  mode: "individual",
+  minTeamSize: null,
+  maxTeamSize: null,
+  registrationEnd: null,
+  submissionDeadline: null,
+  feeState: "free",
+  feeWaves: [],
+  topics: [],
+  minimumParticipantEntries: null,
+  resultAnnouncement: null,
+  groupLinks: [],
+});
+
+const cardOf = (id: string) => ({
+  id,
+  participationState: "not_configured",
+  entrantCount: 0,
+  missingDocumentCount: 0,
+});
+
+describe("the cabang of the answer", () => {
+  it("leaves out a cabang that has no card", () => {
+    const reading = {
+      competition: { slug: "lomba", status: "draft", title: "Lomba" },
+      institutionSlug: "ruang",
+      isSuspended: false,
+      topics: [],
+      categories: [cabangOf("with-card"), cabangOf("without-card")],
+      cards: [cardOf("with-card")],
+      publishRead: null,
+      editedAt: { mainFields: null, cabang: null },
+    } as unknown as ManagedCompetitionReading;
+
+    const answer = toManagedCompetitionAnswer(reading);
+
+    expect(answer.cabang.map((cabang) => cabang.cabangId)).toEqual(["with-card"]);
+    expect(answer.links.participants.map((link) => link.cabangId)).toEqual(["with-card"]);
   });
 });

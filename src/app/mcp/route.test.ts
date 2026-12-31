@@ -217,24 +217,34 @@ describe("the MCP address", () => {
       );
 
       const tools = listed.body.result.tools;
+      const readsOnly = {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      };
+      const changesADraft = {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      };
+      const addsADraft = { ...changesADraft, destructiveHint: false };
       expect(
-        tools.map((tool: Message) => [tool.name, tool.title]),
+        tools.map((tool: Message) => [tool.name, tool.title, tool.annotations]),
         version,
       ).toEqual([
-        ["search_competitions", "Cari lomba"],
-        ["read_competition", "Baca lomba"],
-        ["read_repost_details", "Baca keterangan info lomba"],
-        ["list_my_competitions", "Daftar lomba saya"],
-        ["read_my_competition", "Baca lomba saya"],
-        ["list_participants", "Daftar peserta lomba saya"],
+        ["search_competitions", "Cari lomba", readsOnly],
+        ["read_competition", "Baca lomba", readsOnly],
+        ["read_repost_details", "Baca keterangan info lomba", readsOnly],
+        ["list_my_competitions", "Daftar lomba saya", readsOnly],
+        ["read_my_competition", "Baca lomba saya", readsOnly],
+        ["list_participants", "Daftar peserta lomba saya", readsOnly],
+        ["create_competition_draft", "Buat draf lomba", addsADraft],
+        ["update_competition_draft", "Ubah draf lomba", changesADraft],
+        ["set_draft_cabang", "Isi cabang draf lomba", changesADraft],
       ]);
       for (const tool of tools) {
-        expect(tool.annotations).toEqual({
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: false,
-        });
         expect(tool.inputSchema.type).toBe("object");
         expect(tool.inputSchema.additionalProperties).toBe(false);
         expect(tool.outputSchema.type).toBe("object");
@@ -407,11 +417,11 @@ describe("the MCP address", () => {
     const listed = await readReply(await POST(request));
 
     const tools = listed.body.result.tools;
-    expect(tools).toHaveLength(6);
+    expect(tools).toHaveLength(9);
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
-    expect(text.length).toBeLessThan(39687);
+    expect(text.length).toBeLessThan(61492);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });
@@ -490,8 +500,14 @@ describe("the MCP address", () => {
     }
   });
 
-  it("a body over 16 KB, a body that is no JSON and a held-open request are refused", async () => {
-    const tooLarge = JSON.stringify(modernMessage("tools/list", { padding: "a".repeat(16384) }));
+  it("a body over 64 KB, a body that is no JSON and a held-open request are refused", async () => {
+    const tooLarge = JSON.stringify(modernMessage("tools/list", { padding: "a".repeat(65536) }));
+    const long = JSON.stringify(modernMessage("tools/list", { padding: "a".repeat(20000) }));
+    const answered = await readReply(
+      await POST(postRequest(long, "203.0.113.47", modernHeaders("tools/list"))),
+    );
+    expect(answered.status).toBe(200);
+    expect(answered.body.result.tools).not.toHaveLength(0);
 
     const large = await readReply(await POST(postRequest(tooLarge, "203.0.113.47")));
     const broken = await readReply(await POST(postRequest("bukan json", "203.0.113.47")));
