@@ -156,6 +156,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
             ? null
             : {
                 fileName: submission.fileName,
+                fileErased: submission.fileErased,
                 description: submission.description,
                 fileSizeBytes: submission.fileSizeBytes,
                 version: submission.version,

@@ -447,6 +447,7 @@ describe("toCandidateSubmission", () => {
 
     expect(Object.keys(answer).sort()).toEqual([
       "description",
+      "fileErased",
       "fileName",
       "submittedAt",
       "version",

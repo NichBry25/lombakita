@@ -853,7 +853,7 @@ describe("the registration-detail page in English", () => {
     );
   });
 
-  it("hands the Submission card the four fields it shows", async () => {
+  it("hands the Submission card the five fields it reads", async () => {
     const submission = {
       id: "sub-1",
       registrationId: "reg-2",
@@ -875,6 +875,7 @@ describe("the registration-detail page in English", () => {
 
     expect(mocks.shellSubmission).toHaveBeenLastCalledWith({
       fileName: "karya.pdf",
+      fileErased: false,
       version: 2,
       submittedAt: "2026-11-02T10:00:00.000Z",
       description: "Catatan",

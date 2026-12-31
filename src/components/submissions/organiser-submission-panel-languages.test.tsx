@@ -8,6 +8,7 @@ import { OrganiserSubmissionPanel } from "./organiser-submission-panel";
 
 const SUBMISSION = {
   fileName: "karya.pdf",
+  fileErased: false,
   description: "Puisi saya",
   fileSizeBytes: 2048,
   version: 3,
@@ -99,6 +100,40 @@ describe("a submission whose file name a deletion replaced", () => {
       </LanguageProvider>,
     );
 
+    expect(screen.getByText(shownName)).toBeTruthy();
+    expect(screen.getByRole("button", { name: view })).toBeTruthy();
+    expect(screen.getByRole("button", { name: download })).toBeTruthy();
+  });
+});
+
+describe("the controls of an erased file on the organizer page", () => {
+  it.each([
+    ["id", "[dihapus]", "Lihat berkas [dihapus]", "Unduh berkas [dihapus]"],
+    ["en", "[deleted]", "View file [deleted]", "Download file [deleted]"],
+  ] as const)("follow fileErased in %s", (language, shownName, view, download) => {
+    const show = (fileErased: boolean) => {
+      cleanup();
+      render(
+        <LanguageProvider language={language}>
+          <UIPrimitivesProvider>
+            <OrganiserSubmissionPanel
+              institutionSlug="acme"
+              competitionId="comp_1"
+              registrationId="reg_1"
+              submission={{ ...SUBMISSION, fileName: "[dihapus]", fileErased }}
+            />
+          </UIPrimitivesProvider>
+        </LanguageProvider>,
+      );
+    };
+
+    show(true);
+    expect(screen.getByText(shownName)).toBeTruthy();
+    expect(screen.getByText("Puisi saya")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: view })).toBeNull();
+    expect(screen.queryByRole("button", { name: download })).toBeNull();
+
+    show(false);
     expect(screen.getByText(shownName)).toBeTruthy();
     expect(screen.getByRole("button", { name: view })).toBeTruthy();
     expect(screen.getByRole("button", { name: download })).toBeTruthy();

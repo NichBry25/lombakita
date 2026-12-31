@@ -13,6 +13,7 @@ import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
 
 export type OrganiserSubmissionView = {
   fileName: string;
+  fileErased: boolean;
   description: string | null;
   fileSizeBytes: number | null;
   version: number;
@@ -93,7 +94,7 @@ export function OrganiserSubmissionPanel({
               {fileName}
             </SideScrollRow>
             <div className="file-row-actions">
-              {submission.canRenderInline ? (
+              {submission.canRenderInline && !submission.fileErased ? (
                 <Button
                   type="button"
                   variant="link"
@@ -106,14 +107,16 @@ export function OrganiserSubmissionPanel({
                   {words.viewButton}
                 </Button>
               ) : null}
-              <IconButton
-                icon="download"
-                variant="outline"
-                label={words.downloadFileName(fileName)}
-                tooltip={words.downloadButton}
-                loading={pending === "attachment"}
-                onClick={() => void openFile("attachment")}
-              />
+              {submission.fileErased ? null : (
+                <IconButton
+                  icon="download"
+                  variant="outline"
+                  label={words.downloadFileName(fileName)}
+                  tooltip={words.downloadButton}
+                  loading={pending === "attachment"}
+                  onClick={() => void openFile("attachment")}
+                />
+              )}
               <span className="record-meta">
                 {submission.fileSizeBytes != null
                   ? `${formatFileSize(submission.fileSizeBytes)} · `
