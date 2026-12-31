@@ -1926,6 +1926,8 @@ describe("InstitutionCompetitionEditShell steps", () => {
     await new Promise((resolve) => setTimeout(resolve, 2500));
 
     expect(patchBodies()).toHaveLength(1);
+    // A skipped autosave says nothing, where a refused save would raise the year sentence.
+    expect(screen.queryByText(yearSentenceNaming("Pendaftaran mulai"))).toBeNull();
   }, 8000);
 
   it("saves a title beside a stored odd year of a published competition and holds a new one", async () => {
