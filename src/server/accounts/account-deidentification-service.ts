@@ -81,6 +81,7 @@ import {
   type OperatorActorTransaction,
 } from "@/server/platform-ops/operator-actor";
 import { reportUnexpectedErrorWithoutText } from "@/server/observability/report-unexpected-error";
+import { ACCOUNT_DEIDENTIFICATION_REPORT_WHERE } from "@/lib/observability/scrub-sentry-event";
 import { deleteObject, isR2Available, listObjects } from "@/server/storage/r2.client";
 import {
   R2_PREFIX_AVATARS,
@@ -945,7 +946,7 @@ const deleteFilesRecordedDuringDeletion = async (keys: readonly string[]): Promi
     logger.error("deidentify_late_file_delete_failed", { fileCount: failures.length });
     // A storage error quotes the key, and a key holds ids of the deleted person.
     reportUnexpectedErrorWithoutText(
-      "an account de-identification",
+      ACCOUNT_DEIDENTIFICATION_REPORT_WHERE,
       firstFailure.reason,
       "storage deletion failed",
     );
