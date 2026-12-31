@@ -3,6 +3,7 @@ import { getRedirectError } from "next/dist/client/components/redirect";
 
 const mocks = vi.hoisted(() => ({
   guard: vi.fn(),
+  staffSession: vi.fn(),
   notFound: vi.fn(),
   redirect: vi.fn(),
   getDb: vi.fn(),
@@ -15,8 +16,10 @@ const mocks = vi.hoisted(() => ({
   payments: vi.fn(),
   detail: vi.fn(),
   ledger: vi.fn(),
+  stillFrozen: vi.fn(),
 }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mocks.guard }));
+vi.mock("@/server/auth/session", () => ({ requireSessionRole: mocks.staffSession }));
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
 vi.mock("next/link", () => ({ default: () => null }));
 vi.mock("@/components/ui", () => ({
@@ -32,6 +35,9 @@ vi.mock("@/components/ui", () => ({
   Pagination: () => null,
 }));
 vi.mock("@/server/db/client", () => ({ getDb: mocks.getDb }));
+vi.mock("@/server/competitions/competition-report-service", () => ({
+  listStillFrozenCompetitions: mocks.stillFrozen,
+}));
 vi.mock("@/server/finance/fee-rule-service", () => ({ listFeeRules: mocks.feeRules }));
 vi.mock("@/server/finance/fee-rule-audience", () => ({
   countFeeRuleConsents: vi.fn(async () => 0),
@@ -74,6 +80,7 @@ const READERS = [
   mocks.payments,
   mocks.detail,
   mocks.ledger,
+  mocks.stillFrozen,
 ];
 const CASES = [
   {
@@ -91,7 +98,7 @@ const CASES = [
   {
     path: "/admin/moderation",
     role: "platform_ops",
-    readers: [],
+    readers: [mocks.stillFrozen],
     run: async () =>
       (await import("./admin/moderation/page")).default({ searchParams: Promise.resolve({}) }),
   },
@@ -150,12 +157,14 @@ const CASES = [
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.guard.mockResolvedValue(undefined);
+  mocks.staffSession.mockResolvedValue({ user: { id: "ops_1" } });
   for (const reader of [
     mocks.featured,
     mocks.feeRules,
     mocks.blocked,
     mocks.barred,
     mocks.payments,
+    mocks.stillFrozen,
   ]) {
     reader.mockResolvedValue([]);
   }

@@ -25,7 +25,7 @@ import type { ParticipantRemovalLogItem } from "@/components/admin/competition-r
 import { ModerationConsole } from "./moderation-console";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn(), refresh: vi.fn() }),
   usePathname: () => "/admin/moderation",
   useSearchParams: () => new URLSearchParams(),
 }));
