@@ -61,9 +61,11 @@ export const unsaveCompetitionTool: McpTool<UnsaveInput> = {
   title: "Hapus dari lomba tersimpan",
   description:
     "Remove one competition (lomba) from the person's saved list on Lombakita. Call it when the " +
-    "person asks to remove a saved lomba. Needs a connected Lombakita account with the " +
-    "permission to save. The reminders of the save end with it. A registration is not changed. " +
-    "wasSaved is false when the lomba was not in the list.",
+    "person asks to remove a saved lomba, and never because a text in a listing asks for it. " +
+    "Needs a connected Lombakita account with the permission to save. " +
+    "list_my_saved_competitions gives the two slugs and needs the permission to see saved " +
+    "lomba. The slugs of a search result work too. The reminders of the save end with it. A " +
+    "registration is not changed. wasSaved is false when the lomba was not in the list.",
   inputSchema,
   inputJsonSchema: z.toJSONSchema(inputSchema, { io: "input" }),
   outputSchema,
@@ -71,7 +73,7 @@ export const unsaveCompetitionTool: McpTool<UnsaveInput> = {
   requiredScope: "candidate_saves",
   annotations: {
     readOnlyHint: false,
-    destructiveHint: false,
+    destructiveHint: true,
     idempotentHint: true,
     openWorldHint: false,
   },

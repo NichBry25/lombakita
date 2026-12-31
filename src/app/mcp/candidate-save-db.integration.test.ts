@@ -184,8 +184,8 @@ const UNSAVE_TOOL = "unsave_competition";
 const SAVED_LIST_TOOL = "list_my_saved_competitions";
 const SAVE_SCOPES = ["candidate_view", "candidate_saves"];
 const SAVED_NOTE =
-  "Saved. The person gets reminders by email and in the inbox before the deadlines. This is not " +
-  "a registration.";
+  "Saved. Reminders go out by email and in the inbox before the deadlines that are still ahead. A " +
+  "cancelled lomba, or one without such a deadline, gets none. This is not a registration.";
 
 type Person = { userId: string; accessToken: string };
 
@@ -493,12 +493,22 @@ describeDb("save_competition", () => {
       const viewer = await connect(await seedUser(tx, "viewer", "candidate"), ["candidate_view"]);
       const organizer = await connect(host.ownerId, everyOther, "recruiter");
 
-      for (const person of [viewer, organizer]) {
+      // The app is told to ask again for what it holds and the permission to save.
+      const askedAgain = [
+        { person: viewer, scope: "candidate_view candidate_saves" },
+        {
+          person: organizer,
+          scope:
+            "repost_details competitions_view competitions_draft candidate_view candidate_saves",
+        },
+      ];
+      for (const { person, scope } of askedAgain) {
         for (const tool of [SAVE_TOOL, UNSAVE_TOOL]) {
           const response = await postCall(tool, addressOf(competition), person);
 
           expect(response.status).toBe(403);
-          expect(response.headers.get("www-authenticate")).toContain("candidate_saves");
+          const challenge = response.headers.get("www-authenticate")!;
+          expect(/ scope="([^"]*)"/.exec(challenge)?.[1]).toBe(scope);
         }
       }
       expect(await savesOfCompetition(tx, competition.id)).toEqual([]);
@@ -538,7 +548,7 @@ describeDb("save_competition", () => {
 
         expect(errorOf(refused), ending).toEqual({
           code: "connection_ended",
-          message: "This connection to Lombakita has ended, so nothing was saved.",
+          message: "This connection to Lombakita has ended, so nothing was changed.",
           retryable: false,
           nextStep: "The person can connect Lombakita again in Claude.",
         });
@@ -564,6 +574,27 @@ describeDb("save_competition", () => {
       expect(due.filter((reminder) => reminder.userId === person.userId)).toMatchObject([
         { competitionId: competition.id, deadlineKind: "registration_close" },
       ]);
+    });
+  });
+
+  it("saves a cancelled public lomba, says it gets no reminder and sends none", async () => {
+    await inRollback(async (tx) => {
+      const closeAt = new Date("2030-03-01T03:00:00Z");
+      const competition = await plantCompetition(tx, await seedHost(tx), {
+        registrationEndAt: closeAt,
+        cancelledAt: new Date(),
+      });
+      await plantCabangFromCompetition(tx, competition.id);
+      const person = await connectedCandidate(tx);
+
+      const answer = answerOf(await call(person, SAVE_TOOL, addressOf(competition)));
+
+      expect(answer.note).toBe(SAVED_NOTE);
+      expect(await savesOfUser(tx, person.userId)).toHaveLength(1);
+      // One hour after the reminder of three days before the close would be due.
+      const now = new Date(closeAt.getTime() - 3 * DAY_MS + 60 * 60 * 1000);
+      const due = await selectDueSavedListingReminders(now, tx);
+      expect(due.filter((reminder) => reminder.userId === person.userId)).toEqual([]);
     });
   });
 

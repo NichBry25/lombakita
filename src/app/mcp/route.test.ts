@@ -230,7 +230,8 @@ describe("the MCP address", () => {
         openWorldHint: false,
       };
       const addsADraft = { ...changesADraft, destructiveHint: false };
-      const changesTheSavedList = { ...readsOnly, readOnlyHint: false };
+      const addsASave = { ...readsOnly, readOnlyHint: false };
+      const removesASave = { ...addsASave, destructiveHint: true };
       expect(
         tools.map((tool: Message) => [tool.name, tool.title, tool.annotations]),
         version,
@@ -245,8 +246,8 @@ describe("the MCP address", () => {
         ["update_competition_draft", "Ubah draf lomba", changesADraft],
         ["set_draft_cabang", "Isi cabang draf lomba", changesADraft],
         ["list_my_saved_competitions", "Lomba tersimpan saya", readsOnly],
-        ["save_competition", "Simpan lomba", changesTheSavedList],
-        ["unsave_competition", "Hapus dari lomba tersimpan", changesTheSavedList],
+        ["save_competition", "Simpan lomba", addsASave],
+        ["unsave_competition", "Hapus dari lomba tersimpan", removesASave],
         ["list_my_registrations", "Pendaftaran saya", readsOnly],
         ["read_my_registration", "Baca pendaftaran saya", readsOnly],
         ["list_my_open_invitations", "Undangan tim saya", readsOnly],
@@ -284,7 +285,9 @@ describe("the MCP address", () => {
     const initialized = await readReply(await POST(postRequest(message, "203.0.113.55")));
 
     expect(initialized.body.result.instructions).toContain(
-      "A time that ends in Z is in UTC. Tell it to the person in Jakarta time (WIB, UTC+7).",
+      "A time that ends in Z is in UTC. Tell it to the person in Jakarta time (WIB, UTC+7). A " +
+        "start at 00:00 or an end at 23:59 in Jakarta time can stand for a date without a stated " +
+        "time, so tell the person the date only.",
     );
   });
 

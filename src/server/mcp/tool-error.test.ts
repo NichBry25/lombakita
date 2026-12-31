@@ -255,7 +255,7 @@ describe("the refusals of the tools that write a draft", () => {
       "connection_ended",
       connectionEndedError(),
       {
-        message: "This connection to Lombakita has ended, so nothing was saved.",
+        message: "This connection to Lombakita has ended, so nothing was changed.",
         nextStep: "The person can connect Lombakita again in Claude.",
       },
     ],

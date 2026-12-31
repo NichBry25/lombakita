@@ -265,7 +265,7 @@ export const waveEndRefusedError = (
 
 export const connectionEndedError = (): ToolError => ({
   code: "connection_ended",
-  message: "This connection to Lombakita has ended, so nothing was saved.",
+  message: "This connection to Lombakita has ended, so nothing was changed.",
   retryable: false,
   nextStep: "The person can connect Lombakita again in Claude.",
 });
