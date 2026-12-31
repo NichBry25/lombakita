@@ -11,7 +11,6 @@ import { NextResponse } from "next/server";
 import { and, eq, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
-  competitions,
   competitionRegistrations,
   competitionRegistrationReviewStatusEnum,
   institutionAuditLogs,
@@ -23,6 +22,7 @@ import {
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
+import { ownsCompetition } from "@/server/participants/export-service";
 import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 
 assertServerOnly("server/participants/review-service");
@@ -145,23 +145,6 @@ export const parseReviewUpdatePayload = (payload: unknown): ReviewUpdatePatch =>
   }
 
   return patch;
-};
-
-/**
- * Confirm `competitionId` belongs to `institutionId`. Returns false on mismatch;
- * callers translate that to a 404 (no information leak).
- */
-const ownsCompetition = async (
-  institutionId: string,
-  competitionId: string,
-  db: Database,
-): Promise<boolean> => {
-  const [comp] = await db
-    .select({ id: competitions.id })
-    .from(competitions)
-    .where(and(eq(competitions.id, competitionId), eq(competitions.institutionId, institutionId)))
-    .limit(1);
-  return Boolean(comp);
 };
 
 /**
