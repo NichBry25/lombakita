@@ -120,6 +120,18 @@ describe("a known entry that no report holds", () => {
   });
 });
 
+describe("reports that hold none of the known notices", () => {
+  const empty = { auditReportVersion: 2, vulnerabilities: {} };
+
+  it("are refused while the known list holds an entry", () => {
+    expect(judge({ live: empty, all: empty }).exitCode).toBe(2);
+  });
+
+  it("pass when the known list is empty", () => {
+    expect(judge({ live: empty, all: empty }, []).exitCode).toBe(0);
+  });
+});
+
 describe("the two calls of npm", () => {
   it("ask the registry, as JSON, for the live packages and then for all packages", () => {
     const { live, all } = NPM_AUDIT_ARGUMENTS;
@@ -160,9 +172,10 @@ describe("the nightly job", () => {
 });
 
 describe("a report that cannot be read", () => {
-  const readable = JSON.stringify({ vulnerabilities: {} });
-  const holding = (notice: unknown): string =>
-    JSON.stringify({ vulnerabilities: { "left-pad": { via: [notice] } } });
+  const readable = JSON.stringify({ auditReportVersion: 2, vulnerabilities: {} });
+  const holdingPackage = (vulnerability: unknown): string =>
+    JSON.stringify({ auditReportVersion: 2, vulnerabilities: { "left-pad": vulnerability } });
+  const holding = (notice: unknown): string => holdingPackage({ via: [notice] });
   const usable = newNotice("moderate");
 
   const unreadable: [string, string | undefined, string][] = [
@@ -178,9 +191,16 @@ describe("a report that cannot be read", () => {
     ["no vulnerabilities", '{"auditReportVersion":2}', "holds no vulnerabilities object"],
     ["a list", "[]", "holds no vulnerabilities object"],
     [
-      "a package without a via list",
-      '{"vulnerabilities":{"left-pad":{}}}',
-      "holds a package without a via list",
+      "an audit report version other than 2",
+      '{"auditReportVersion":3,"vulnerabilities":{}}',
+      "is not of audit report version 2",
+    ],
+    ["a package without a via list", holdingPackage({}), "holds a package without a via list"],
+    ["an empty via list", holdingPackage({ via: [] }), "holds a package with an empty via list"],
+    [
+      "a via string without its package",
+      holding("gone-package"),
+      "holds a via list that names a package it lacks: gone-package",
     ],
     ["a notice that is a number", holding(7), "holds a notice that is not an object"],
     [

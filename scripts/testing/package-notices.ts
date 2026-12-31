@@ -5,7 +5,7 @@
  *
  * The packages the site and the worker run on are judged at every severity. All other packages are
  * judged at high and critical only. Exit code 1 is a notice that is not known. Exit code 2 is a
- * report that cannot be read, which is never a pass.
+ * report that cannot be trusted, which is never a pass.
  */
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -58,6 +58,9 @@ export const NPM_AUDIT_ARGUMENTS: {
 const SEVERITIES: readonly Severity[] = ["info", "low", "moderate", "high", "critical"];
 const SEVERITIES_COUNTED_OFF_THE_LIVE_SITE: readonly Severity[] = ["high", "critical"];
 const ADVISORY_AT_END_OF_URL = /GHSA(-[0-9a-z]{4}){3}$/;
+const NO_KNOWN_NOTICE_REPORTED =
+  "npm reported none of the known notices, so it probably did not look. " +
+  "If they are truly all repaired, empty the known list by hand.";
 
 class UnreadableReport extends Error {}
 
@@ -103,9 +106,20 @@ const parsedReport = (text: string | undefined): unknown => {
 };
 
 /** A string in a via list points at another package of the report, so it is not a notice. */
-const noticesOfPackage = (vulnerability: unknown): Notice[] => {
+const noticesOfPackage = (
+  vulnerability: unknown,
+  packagesOfReport: Record<string, unknown>,
+): Notice[] => {
   if (!isObject(vulnerability) || !Array.isArray(vulnerability.via)) {
     throw new UnreadableReport("holds a package without a via list");
+  }
+  if (vulnerability.via.length === 0) {
+    throw new UnreadableReport("holds a package with an empty via list");
+  }
+  const pointers = vulnerability.via.filter((entry) => typeof entry === "string");
+  const lost = pointers.find((pointer) => !Object.hasOwn(packagesOfReport, pointer));
+  if (lost !== undefined) {
+    throw new UnreadableReport(`holds a via list that names a package it lacks: ${lost}`);
   }
 
   return vulnerability.via.filter((entry) => typeof entry !== "string").map(noticeOf);
@@ -117,8 +131,12 @@ const noticesOfReport = (text: string | undefined): Notice[] => {
   if (!isObject(report) || !isObject(report.vulnerabilities)) {
     throw new UnreadableReport("holds no vulnerabilities object");
   }
+  if (report.auditReportVersion !== 2) {
+    throw new UnreadableReport("is not of audit report version 2");
+  }
 
-  return Object.values(report.vulnerabilities).flatMap(noticesOfPackage);
+  const packages = report.vulnerabilities;
+  return Object.values(packages).flatMap((entry) => noticesOfPackage(entry, packages));
 };
 
 const readNotices = (reportName: string, text: string | undefined): Notice[] => {
@@ -138,6 +156,9 @@ const compareReports = (
   const liveIdentities = new Set(liveNotices.map(identityOf));
   const knownIdentities = new Set(known.map(identityOf));
   const heldIdentities = new Set([...liveNotices, ...allNotices].map(identityOf));
+  if (known.length > 0 && !known.some((entry) => heldIdentities.has(identityOf(entry)))) {
+    return { outcome: "refused", refusal: NO_KNOWN_NOTICE_REPORTED };
+  }
 
   const countedOffTheLiveSite = allNotices.filter(
     (notice) =>
