@@ -124,6 +124,7 @@ const LEFT_OUT_NOTE_LEADS: Record<LeftOutKind, string> = {
   prize_left_out: "Hadiah tidak masuk ke draf: ",
   contact_left_out: "Kontak tidak masuk ke draf: ",
   guidebook_left_out: "Dokumen lomba tidak masuk ke draf: ",
+  year_to_check: "Tahun ini tidak tercetak, periksa: ",
 };
 
 /** The notes of the entries of one cabang position, or of the whole lomba for null. */

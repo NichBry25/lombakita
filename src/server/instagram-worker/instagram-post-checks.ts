@@ -330,15 +330,34 @@ const SHORT_AMOUNT_OR_AWARD =
   /\d{2,}\s?k(?![\p{L}\p{N}])|\d{1,3}(?:\.\d{3})+(?!\d)|(?<!\p{L})(?:(?:rb|ribu|gold|silver|bronze)(?!\p{L})|prize pool|berhadiah|beasiswa penuh)/iu;
 // "terbaik" and "best" speak of a winner only beside who or what can be the best.
 const WHO_OR_WHAT_CAN_BE_BEST =
-  "(?:peserta|tim|karya|paper|presenter|speaker|puisi|video|naskah|desain|design|foto|photo|esai|essay|cerpen|poster|presentation)";
+  "(?:peserta|tim|karya|paper|presenter|speaker|design|photo|essay|presentation)";
+// A lesson also names these in front of "terbaik", as in "membuat video terbaik".
+const WORK_OF_A_LESSON = "(?:puisi|video|naskah|desain|foto|esai|cerpen|poster)";
+const PUBLISHED_OR_REWARDED =
+  "(?:dibukukan|diterbitkan|dipublikasikan|dipamerkan|mendapat|mendapatkan|memperoleh)";
 const BEST_OF_AN_ENTRY = new RegExp(
-  `(?<!\\p{L})(?:${WHO_OR_WHAT_CAN_BE_BEST} (?:terbaik|best)|(?:terbaik|best) ${WHO_OR_WHAT_CAN_BE_BEST})(?!\\p{L})`,
+  "(?<!\\p{L})(?:" +
+    `${WHO_OR_WHAT_CAN_BE_BEST} (?:terbaik|best)` +
+    `|(?:terbaik|best) (?:${WHO_OR_WHAT_CAN_BE_BEST}|${WORK_OF_A_LESSON})` +
+    `|${WORK_OF_A_LESSON} best` +
+    `|(?<=\\d )${WORK_OF_A_LESSON} terbaik` +
+    `|${WORK_OF_A_LESSON} terbaik(?= ${PUBLISHED_OR_REWARDED}(?!\\p{L}))` +
+    ")(?!\\p{L})",
   "iu",
 );
-// An amount in front of the word for a person counts people, unless it is what the fastest, best or
-// first of them get.
-const COUNT_OF_PEOPLE =
-  /\d[\d.]*\s?(?:rb|ribu|k|jt|juta)?\+? (?=(?:peserta|orang)(?!\p{L})(?! (?:tercepat|terbaik|terpilih|pertama|beruntung)(?!\p{L})))/giu;
+// An amount in front of the word for a person, with the word behind that one which says which of
+// them, if any.
+const AMOUNT_OF_PEOPLE =
+  /(\d[\d.]*)\s?(rb|ribu|k|jt|juta)?\+? (?=(?:peserta|orang)(?!\p{L})(?: (tercepat|terbaik|terpilih|pertama|beruntung)(?!\p{L}))?)/giu;
+const UNIT_VALUES: Record<string, number> = {
+  rb: 1_000,
+  ribu: 1_000,
+  k: 1_000,
+  jt: 1_000_000,
+  juta: 1_000_000,
+};
+// The first or the chosen people are also counted, so a smaller amount in front of them is one.
+const SMALLEST_AMOUNT_FOR_CHOSEN_PEOPLE = 10_000;
 // An amount written behind the word for a fee, or a range of amounts, is what a person pays. Behind
 // the word for a voucher or a discount it is what a person gets.
 const FEE_WITH_AMOUNT =
@@ -347,9 +366,23 @@ const FEE_WITH_AMOUNT =
 // A longer reward is judged on its start, which bounds the work on it.
 const JUDGED_REWARD_LENGTH = 300;
 
+// An amount in front of the word for a person counts people, unless it is what the fastest, best,
+// lucky, first or chosen of them get.
+const isCountOfPeople = (digits: string, unit = "", which = ""): boolean => {
+  if (which === "") return true;
+  if (!/^(?:pertama|terpilih)$/i.test(which)) return false;
+  const amount = Number(digits.replaceAll(".", "")) * (UNIT_VALUES[unit.toLowerCase()] ?? 1);
+  return amount < SMALLEST_AMOUNT_FOR_CHOSEN_PEOPLE;
+};
+
+const withoutCountsOfPeople = (text: string): string =>
+  text.replace(AMOUNT_OF_PEOPLE, (found, digits: string, unit?: string, which?: string) =>
+    isCountOfPeople(digits, unit, which) ? "" : found,
+  );
+
 const namesMoneyOrAward = (reward: string): boolean => {
   const judged = reward.replace(/\s+/g, " ").slice(0, JUDGED_REWARD_LENGTH);
-  const withoutCounts = judged.replace(COUNT_OF_PEOPLE, "");
+  const withoutCounts = withoutCountsOfPeople(judged);
   if (MONEY_TROPHY_OR_WINNER.test(withoutCounts)) return true;
   if (BEST_OF_AN_ENTRY.test(withoutCounts)) return true;
   const withoutFee = withoutCounts.replace(FEE_WITH_AMOUNT, " ");

@@ -9,6 +9,7 @@ import {
   completeDate,
   objectsOf,
   openingDateForClose,
+  postDatesOf,
   printedYearOf,
   proposedCabangOf,
   textOf,
@@ -23,7 +24,7 @@ import {
 import {
   firstStageDayOf,
   holdsAsWholeWords,
-  phraseStartIn,
+  nameOfParts,
   stageLineOf,
   stagesWithCabangOf,
   wordsOf,
@@ -148,7 +149,7 @@ const cabangAndValuesOf = ([cabang = "", ...values]: readonly string[]): NamedVa
 const stageNameAndValuesOf = (parts: readonly string[]): NamedValues => {
   const values = parts.length > 1 ? valuesOfPairs(parts.at(-1)!) : [];
   const nameParts = values.length > 0 ? parts.slice(0, -1) : parts;
-  return { cabang: nameParts.map((part) => part.trim()).join(" | "), values };
+  return { cabang: nameOfParts(nameParts.map((part) => part.trim())), values };
 };
 
 /** One line of the model's reading_checks, or null when it is not one of the four forms. */
@@ -237,7 +238,7 @@ const stageDayValueOf = (
   yearReference: CalendarMonth,
   stageCabang: readonly RepostCabangInput[],
 ): string => {
-  const day = firstStageDayOf(value, stageCabang, (parts) => completeDate(parts, yearReference));
+  const day = firstStageDayOf(value, stageCabang, postDatesOf(yearReference));
   return day ?? value;
 };
 
@@ -278,9 +279,7 @@ const cabangOfDisputedStage = (
   { stageCabang = [], stageLines = [], lombaName = "" }: LineContext,
 ): readonly RepostCabangInput[] => {
   const lomba = { categories: stageCabang, lombaName };
-  const stages = stagesWithCabangOf(stageLines, lomba, (parts) =>
-    completeDate(parts, yearReference),
-  );
+  const stages = stagesWithCabangOf(stageLines, lomba, postDatesOf(yearReference));
   const writtenCabang = stageLines.map((line) => stageLineOf(line).cabang);
   const cabangNames = [...stageCabang.map((cabang) => cabang.title), ...writtenCabang];
   const fitting = stages.filter(({ stage }) => isStageNamed(stageName, stage.title, cabangNames));
@@ -344,16 +343,59 @@ export type LineContext = {
 
 const NO_LINE_CONTEXT: LineContext = { titles: [], closeDates: [] };
 
-// The parts of a place between its commas, each by its words.
-const placePartsOf = (place: string): string[] =>
-  place
-    .split(",")
-    .map((part) => wordsOf(tidiedValueOf("location", part)).join(" "))
-    .filter((part) => part !== "");
+// A place is split at commas, brackets and a dash with a space on each side.
+const PLACE_PART_BREAK = /[,()[\]]|\s\p{Pd}\s/u;
+const WORDS_IN_FRONT_OF_A_CITY: ReadonlySet<string> = new Set(["kota", "kabupaten", "kab"]);
+const POSTAL_CODE = /^\d{5}$/;
+const AREAS_OF_JAKARTA: ReadonlySet<string> = new Set([
+  "selatan",
+  "utara",
+  "barat",
+  "timur",
+  "pusat",
+]);
+const STREET_WORDS: ReadonlySet<string> = new Set(["jl", "jln", "jalan"]);
 
-// True when the parts of the place stand one behind the other among the parts of the holder.
-const holdsPlace = (holder: string, place: string): boolean =>
-  phraseStartIn(placePartsOf(holder), placePartsOf(place)) !== -1;
+// The words of one part of a place that say which place it is.
+const placeWordsOf = (part: string): string[] => {
+  const words = wordsOf(part);
+  while (WORDS_IN_FRONT_OF_A_CITY.has(words[0] ?? "")) words.shift();
+  if (POSTAL_CODE.test(words.at(-1) ?? "")) words.pop();
+  return words;
+};
+
+const placePartsOf = (place: string): string[][] =>
+  place
+    .split(PLACE_PART_BREAK)
+    .map(placeWordsOf)
+    .filter((words) => words.length > 0);
+
+// cityPart is one part of the answered city, valuePart one part of a value of a line.
+const placePartsAgree = (
+  cityPart: readonly string[],
+  valuePart: readonly string[],
+  isLastCityPart: boolean,
+): boolean => {
+  const value = valuePart.join(" ");
+  if (cityPart.join(" ") === value) return true;
+  const [first = "", second = ""] = cityPart;
+  const isAreaOfJakarta =
+    cityPart.length === 2 && first === "jakarta" && AREAS_OF_JAKARTA.has(second);
+  if (isAreaOfJakarta && value === "jakarta") return true;
+  const endsWithValue = cityPart.slice(-valuePart.length).join(" ") === value;
+  return isLastCityPart && endsWithValue && !STREET_WORDS.has(first);
+};
+
+// True when each part of the value agrees with a part of the city, in any order.
+const holdsPlace = (city: string, value: string): boolean => {
+  const cityParts = placePartsOf(city);
+  const valueParts = placePartsOf(value);
+  const isInCity = (valuePart: string[]): boolean =>
+    cityParts.some((cityPart, at) =>
+      placePartsAgree(cityPart, valuePart, at === cityParts.length - 1),
+    );
+  return valueParts.length > 0 && valueParts.every(isInCity);
+};
 
 const valuesAgreeOnLine = (
   { field: lineField, cabang }: ParsedReadingCheckLine,
@@ -362,8 +404,9 @@ const valuesAgreeOnLine = (
 ): boolean => {
   if (answeredCities !== undefined && lineField === "city") {
     const index = cabangIndexOf(titles, cabang);
-    const concerned = index === null ? answeredCities : [answeredCities[index] ?? ""];
-    if (concerned.some((city) => city !== "")) {
+    const ofLine = index === null ? answeredCities : [answeredCities[index] ?? ""];
+    const concerned = ofLine.filter((city) => city !== "");
+    if (concerned.length > 0) {
       return concerned.every((city) => values.every((value) => holdsPlace(city, value)));
     }
   }

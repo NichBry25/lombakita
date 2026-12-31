@@ -681,6 +681,82 @@ describe("the checks of a reading with values per cabang", () => {
     expect(cityChecksOf([street], "", street, "Bandung")).toHaveLength(1);
   });
 
+  it.each([
+    ["Malang", "Kampus Universitas Negeri Malang"],
+    ["Bandung", "Aula Unpad (Bandung)"],
+    ["Bandung", "Aula Unpad - Bandung"],
+    ["Bandung", "Aula Unpad, Bandung 40132"],
+    ["Bandung", "Gedung A Bandung"],
+    ["Bandung", "Kota Bandung"],
+    ["Bandung", "Aula Unpad, Kab. Bandung"],
+    ["Jakarta", "Jakarta Selatan"],
+  ])("makes no check for '%s' beside the answered city '%s'", (short, city) => {
+    expect(cityChecksOf([city], "", short, city)).toEqual([]);
+  });
+
+  it.each(["Jl. Bandung No. 3, Jakarta", "Gedung Bandung, Surabaya", "Jl. Raya Bandung"])(
+    "keeps the check for 'Bandung' beside the answered city '%s'",
+    (city) => {
+      expect(cityChecksOf([city], "", "Bandung", city)).toHaveLength(1);
+    },
+  );
+
+  it("keeps the format of an online cabang beside one on site with a longer city", () => {
+    const campus = "Kampus Universitas Negeri Malang";
+    const line = `differ | city | | poster: Malang ; caption: ${campus}`;
+    const online = { ...posterCabangWithFee, competition_title: "Lomba Esai" };
+    const onSite = cityCabang("Lomba Poster", campus);
+
+    const { proposal, checks } = checkedOf(answerOf([online, onSite], [line]));
+
+    expect(checks).toEqual([]);
+    expect(proposal.categories?.map(({ location }) => location)).toEqual(["online", "offline"]);
+    expect(proposal.categories?.[1]?.locationCity).toBe(campus);
+  });
+
+  it("takes the disputed day out for a stage line with an empty part in it", () => {
+    const line = "differ | stage | Final | | poster: 2027-02-11 ; caption: 2027-02-10";
+    const stages = ["Final | 2027-02-10 |  | "];
+
+    const { proposal, checks } = checkedOf(answerOf([posterCabangWithFee], [line], { stages }));
+
+    expect(checks).toMatchObject([{ field: "stage", stageName: "Final" }]);
+    expect(proposal).not.toHaveProperty("stages");
+  });
+
+  it("completes a differ line without a year against the one of two stages it disputes", () => {
+    const openCabang = (title: string, open: [number, number], close: [number, number]) => ({
+      ...posterCabangWithFee,
+      competition_title: title,
+      registration_open: date(1, ...open),
+      registration_close: date(20, ...close),
+    });
+    const cabangList = [
+      openCabang("Cabang A", [12, 2026], [1, 2027]),
+      openCabang("Cabang B", [10, 2026], [12, 2027]),
+    ];
+    const line = "differ | stage | Final | poster: 0000-11-18 ; caption: 0000-11-19";
+    const stages = ["Final | 0000-11-18 |  | Cabang A", "Final | 0000-11-25 |  | Cabang B"];
+
+    const { proposal, checks } = checkedOf(answerOf(cabangList, [line], { stages }));
+
+    expect(checks[0]?.candidates.map(({ value }) => value)).toEqual(["2026-11-18", "2026-11-19"]);
+    expect(proposal.stages).toEqual([
+      { title: "Cabang B: Final", startDate: "2027-11-25", endDate: null },
+    ]);
+  });
+
+  it("takes out a disputed stage whose line names the lomba in place of a cabang", () => {
+    const line = "differ | stage | Final | poster: 2027-02-10 ; caption: 2027-02-11";
+    const stages = ["Final | 2027-02-10 |  | Lomba Contoh Nasional"];
+    const answer = answerOf([posterCabangWithFee], [line], { stages });
+
+    const { proposal, judgedStages } = checkedOf(answer);
+
+    expect(proposal).not.toHaveProperty("stages");
+    expect(judgedStages?.map(({ stage }) => stage.title)).toEqual(["Final"]);
+  });
+
   it.each([" |", " | |"])("keeps the values of a price line that ends in '%s'", (end) => {
     const line = `differ | fee | Cabang Poster | poster: 50000 ; caption: 40000${end}`;
 

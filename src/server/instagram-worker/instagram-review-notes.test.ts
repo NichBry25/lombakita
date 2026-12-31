@@ -153,6 +153,7 @@ describe("leftOutNotesAt", () => {
     ["prize_left_out", "Hadiah tidak masuk ke draf: isi"],
     ["contact_left_out", "Kontak tidak masuk ke draf: isi"],
     ["guidebook_left_out", "Dokumen lomba tidak masuk ke draf: isi"],
+    ["year_to_check", "Tahun ini tidak tercetak, periksa: isi"],
   ])("writes the note of %s", (kind, note) => {
     const entries = [{ kind, text: "isi", cabangPosition: null }];
 

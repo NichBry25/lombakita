@@ -45,7 +45,11 @@ import { isPersonLink } from "@/server/reposts/repost-person-link";
 import { placeHoldsLinkOrPhoneNumber } from "@/server/reposts/repost-place-contact";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { readingFailedError } from "@/server/reposts/repost-reading-error";
-import { readingStagesOf, type ReadingStages } from "@/server/reposts/repost-reading-stages";
+import {
+  readingStagesOf,
+  type PostDates,
+  type ReadingStages,
+} from "@/server/reposts/repost-reading-stages";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 import { isCalendarDate, sameDayYearsLater } from "@/server/reposts/repost-wib";
 
@@ -151,6 +155,12 @@ export const completeDate = (parts: unknown, yearReference: CalendarMonth): stri
   const date = `${pad(year, 4)}-${pad(month, 2)}-${pad(day, 2)}`;
   return isCalendarDate(date) ? date : null;
 };
+
+/** How the dates of a post of the given month are completed. */
+export const postDatesOf = (yearReference: CalendarMonth): PostDates => ({
+  dateOf: (parts) => completeDate(parts, yearReference),
+  postMonth: yearReference,
+});
 
 /**
  * An opening date without a printed year that falls after the close belongs to the year before. A
@@ -339,6 +349,28 @@ const withRepeatedPricesTakenOut = (prices: JudgedPrice[]): JudgedPrice[] => {
   });
 };
 
+// The last day a price prints, also one that is no date.
+const printedLastDayKeyOf = ({ endsOn, printed }: JudgedPrice): string => {
+  if (endsOn !== null) return endsOn;
+  const until = isBody(printed.until) ? printed.until : {};
+  const day = positiveIntegerOf(until.day);
+  const month = positiveIntegerOf(until.month);
+  return JSON.stringify([day, month, printedYearOf(until)]);
+};
+
+// A price without a name with the amount and the day of an earlier one says nothing more, so it
+// goes in silence.
+const withRepeatedUnnamedPricesDropped = (prices: JudgedPrice[]): JudgedPrice[] => {
+  const seen = new Set<string>();
+  return prices.map((price) => {
+    if (!price.isKept || !price.isUnnamed) return price;
+    const key = JSON.stringify([price.printed.amount, printedLastDayKeyOf(price)]);
+    if (seen.has(key)) return { ...price, isKept: false, taken: null };
+    seen.add(key);
+    return price;
+  });
+};
+
 const withPricesOverLimitTakenOut = (prices: JudgedPrice[]): JudgedPrice[] => {
   const overLimit = new Set(prices.filter((price) => price.isKept).slice(MAX_REPOST_FEE_WAVES));
   return prices.map((price) => (overLimit.has(price) ? takenOut(price) : price));
@@ -384,7 +416,8 @@ const repairedPricesOf = (cabang: JsonObject, yearReference: CalendarMonth): Rep
     const amount = integerOf(raw.amount_idr);
     return amount === null ? [] : [judgedPriceOf(raw, amount, close, yearReference)];
   });
-  const distinct = withRepeatedPricesTakenOut(judged);
+  const distinctNamed = withRepeatedPricesTakenOut(judged);
+  const distinct = withRepeatedUnnamedPricesDropped(distinctNamed);
   const limited = withPricesOverLimitTakenOut(distinct);
   const settled = withUnnamedPricesSettled(limited, close);
   return {
@@ -829,9 +862,7 @@ export const answerStagesOf = (
   yearReference: CalendarMonth,
 ): ReadingStages => {
   const lomba = { categories, lombaName: textOf(answer.competition_name) };
-  return readingStagesOf(textsOf(answer.stages), lomba, (parts) =>
-    completeDate(parts, yearReference),
-  );
+  return readingStagesOf(textsOf(answer.stages), lomba, postDatesOf(yearReference));
 };
 
 /**

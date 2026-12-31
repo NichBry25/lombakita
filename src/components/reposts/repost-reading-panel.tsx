@@ -47,6 +47,7 @@ import type {
   NotFilledIn,
   NotFilledInField,
   ShownPrice,
+  ShownPriceDay,
   ShownStage,
 } from "@/server/reposts/repost-reading-left-out";
 import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
@@ -413,12 +414,17 @@ const notFilledInLabelsOf = (language: AppLanguage): Record<NotFilledInField, st
 const shownDayOf = (day: string, language: AppLanguage): string =>
   isCalendarDate(day) ? longDateOf(day, language) : day;
 
+const shownPriceDayOf = (day: ShownPriceDay, language: AppLanguage): string => {
+  if (typeof day === "string") return shownDayOf(day, language);
+  const words = wordsIn(AI_FILL_WORDS, language);
+  return "month" in day ? words.monthAlone(day.month, day.year) : words.dayAlone(day.day);
+};
+
 const shownPriceTextOf = (price: ShownPrice, language: AppLanguage): string => {
-  if (price.amount === null) return shownDayOf(price.lastDay, language);
   const amount = formatRupiah(price.amount, "IDR", language);
   const named = price.name === "" ? amount : `${price.name} ${amount}`;
   if (price.lastDay === null) return named;
-  const lastDay = shownDayOf(price.lastDay, language);
+  const lastDay = shownPriceDayOf(price.lastDay, language);
   return wordsIn(AI_FILL_WORDS, language).feeUntil(named, lastDay);
 };
 

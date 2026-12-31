@@ -1164,13 +1164,58 @@ describe("the repair of the prices of a reading", () => {
       "a last day that prints a month only",
       [price("Umum", 50_000, parts(0, 3, 0))],
       [kept(50_000, null, "Umum")],
-      ["Sampai tanggal: 3"],
+      ["Sampai tanggal: Umum Rp 50.000 sampai Maret"],
+    ],
+    [
+      "two named prices with a month alone",
+      [price("Umum", 90_000, parts(0, 3, 0)), price("Pelajar", 50_000, parts(0, 4, 0))],
+      [kept(90_000, null, "Umum"), kept(50_000, null, "Pelajar")],
+      [
+        "Sampai tanggal: Umum Rp 90.000 sampai Maret",
+        "Sampai tanggal: Pelajar Rp 50.000 sampai April",
+      ],
+    ],
+    [
+      "a month alone with its year",
+      [price("Umum", 90_000, parts(0, 3, 2027))],
+      [kept(90_000, null, "Umum")],
+      ["Sampai tanggal: Umum Rp 90.000 sampai Maret 2027"],
+    ],
+    [
+      "a day no calendar holds, with its numbers",
+      [price("Umum", 90_000, parts(30, 2, 0))],
+      [kept(90_000, null, "Umum")],
+      ["Sampai tanggal: Umum Rp 90.000 sampai 30/2"],
     ],
     [
       "a last day that prints a day only, on the last price without a name",
       [unnamed(50_000, parts(5, 0, 0))],
       [kept(50_000)],
-      ["Sampai tanggal: Rp 50.000 sampai 5"],
+      ["Sampai tanggal: Rp 50.000 sampai tanggal 5"],
+    ],
+    [
+      "a price without a name with a month alone",
+      [unnamed(90_000, parts(0, 3, 0))],
+      [kept(90_000)],
+      ["Sampai tanggal: Rp 90.000 sampai Maret"],
+    ],
+    [
+      "a price without a name printed twice beside a named one",
+      [price("Early Bird", 50_000, JAN_10), unnamed(75_000), unnamed(75_000)],
+      [kept(50_000, "2027-01-10", "Early Bird"), kept(75_000)],
+      [],
+    ],
+    [
+      "a price without a name printed twice with one day",
+      [unnamed(75_000, JAN_1), unnamed(75_000, JAN_1), unnamed(90_000)],
+      [kept(75_000, "2027-01-01"), kept(90_000)],
+      [],
+    ],
+    [
+      "one amount without a name on two printed days",
+      [price("Umum", 90_000), unnamed(75_000, parts(0, 3, 0)), unnamed(75_000)],
+      [kept(90_000, null, "Umum")],
+      ["Gelombang biaya: Rp 75.000 sampai Maret", "Gelombang biaya: Rp 75.000"],
     ],
   ];
 
@@ -1188,6 +1233,18 @@ describe("the repair of the prices of a reading", () => {
 
     expect(taken?.feeWaves.length).toBeGreaterThan(0);
     expect(taken?.feeWaves).toEqual(categories[0]?.feeWaves);
+  });
+
+  it("tells a month alone once, in the whole list, when no price is left", () => {
+    const rows = [unnamed(50_000, parts(0, 3, 0)), unnamed(90_000)];
+
+    const { waves, told } = readOf(rows);
+
+    expect(waves).toEqual([]);
+    expect(told).toEqual([
+      "Gelombang biaya: Rp 50.000 sampai Maret, Rp 90.000 per orang",
+      "Biaya pendaftaran: Berbayar",
+    ]);
   });
 
   it("tells the whole list, with the day of its last price, when no price is left", () => {

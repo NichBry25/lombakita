@@ -4,6 +4,7 @@ import { MAX_REPOST_STAGES } from "@/lib/reposts/repost-limits";
 import { normalizeSearchText } from "@/lib/text/search-match";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
+import type { CalendarMonth } from "@/server/reposts/repost-reading-proposal";
 import { readRepostStages, type RepostStageInput } from "@/server/reposts/repost-stages";
 import { sameDayYearsLater } from "@/server/reposts/repost-wib";
 
@@ -15,12 +16,20 @@ export type LeftOutStage = {
   reason: "refused" | "no_day" | "no_last_day" | "over_limit";
 };
 
-export type ReadingStages = { stages: RepostStageInput[]; leftOut: LeftOutStage[] };
+export type ReadingStages = {
+  stages: RepostStageInput[];
+  leftOut: LeftOutStage[];
+  // The stages whose first day took the year before for a day ahead of every date held.
+  yearToCheck: RepostStageInput[];
+};
 
 export type DayParts = { year: number; month: number; day: number };
 
 // The date of the parts with its year completed, or null when they are no date.
 export type DateOfParts = (parts: DayParts) => string | null;
+
+/** How the dates of one post are completed, and the month of that post. */
+export type PostDates = { dateOf: DateOfParts; postMonth: CalendarMonth };
 
 const PARTS_AFTER_NAME = 3;
 const PRINTED_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -28,8 +37,34 @@ const LETTER_OR_DIGIT = /[\p{L}\p{N}]/u;
 const MILLISECONDS_PER_DAY = 24 * 60 * 60 * 1000;
 const MAX_DAYS_AHEAD_OF_THE_DATES = 90;
 
+const QUANTIFIERS_OF_EVERY_CABANG: ReadonlySet<string> = new Set([
+  "semua",
+  "seluruh",
+  "setiap",
+  "tiap",
+  "all",
+]);
+const WORDS_BESIDE_A_QUANTIFIER: ReadonlySet<string> = new Set([
+  "cabang",
+  "lomba",
+  "kategori",
+  "peserta",
+  "category",
+  "categories",
+]);
+
+// True for a written cabang such as "Semua cabang", which names no cabang of its own.
+const meansEveryCabang = (written: string): boolean => {
+  const words = wordsOf(written);
+  const holdsQuantifier = words.some((word) => QUANTIFIERS_OF_EVERY_CABANG.has(word));
+  const saysNoMore = words.every(
+    (word) => QUANTIFIERS_OF_EVERY_CABANG.has(word) || WORDS_BESIDE_A_QUANTIFIER.has(word),
+  );
+  return holdsQuantifier && saysNoMore;
+};
+
 // An empty part before the first day stands for a day that is not printed, so it ends no name.
-const nameOfParts = (parts: readonly string[]): string => {
+export const nameOfParts = (parts: readonly string[]): string => {
   const named = [...parts];
   while (named.length > 1 && named.at(-1) === "") named.pop();
   return named.join(" | ");
@@ -44,7 +79,8 @@ export const stageLineOf = (line: string): StageLine => {
   const name = nameOfParts(parts.slice(0, nameLength));
   const [firstDay = "", lastDay = "", ...cabangParts] = parts.slice(nameLength);
   const writtenCabang = cabangParts.join(" | ");
-  const cabang = LETTER_OR_DIGIT.test(writtenCabang) ? writtenCabang : "";
+  const namesCabang = LETTER_OR_DIGIT.test(writtenCabang) && !meansEveryCabang(writtenCabang);
+  const cabang = namesCabang ? writtenCabang : "";
   return { name, firstDay, lastDay, cabang };
 };
 
@@ -65,40 +101,67 @@ const datesHeldBy = (cabang: RepostCabangInput): string[] =>
 const daysFrom = (earlier: string, later: string): number =>
   (Date.parse(later) - Date.parse(earlier)) / MILLISECONDS_PER_DAY;
 
-// True when the day one year before fits the dates of a lomba, given in order, better than a day
-// behind all of them does.
-const isOfTheYearBefore = (
+const monthCountOf = ({ year, month }: CalendarMonth): number => year * 12 + month;
+
+const isFromTheMonthBeforeThePost = (day: string, postMonth: CalendarMonth): boolean => {
+  const [year = 0, month = 0] = day.split("-").map(Number);
+  return monthCountOf({ year, month }) >= monthCountOf(postMonth) - 1;
+};
+
+type PlaceOfYearBefore = "among_the_dates" | "ahead_of_the_dates" | null;
+
+// Where the day one year before stands when it fits the dates of a lomba, given in order, better
+// than a day behind all of them does. Null when it does not.
+const placeOfYearBefore = (
   date: string,
   yearBefore: string,
   heldDates: readonly string[],
-): boolean => {
+  postMonth: CalendarMonth,
+): PlaceOfYearBefore => {
   const earliest = heldDates[0];
   const latest = heldDates.at(-1);
-  if (earliest === undefined || latest === undefined || date <= latest) return false;
-  if (yearBefore >= earliest) return true;
+  if (earliest === undefined || latest === undefined || date <= latest) return null;
+  if (yearBefore >= earliest) return "among_the_dates";
+  if (!isFromTheMonthBeforeThePost(yearBefore, postMonth)) return null;
   const daysAhead = daysFrom(yearBefore, earliest);
-  return daysAhead <= MAX_DAYS_AHEAD_OF_THE_DATES && daysAhead < daysFrom(latest, date);
+  const isShortlyAhead =
+    daysAhead <= MAX_DAYS_AHEAD_OF_THE_DATES && daysAhead < daysFrom(latest, date);
+  return isShortlyAhead ? "ahead_of_the_dates" : null;
+};
+
+// isYearToCheck is true where the year before was taken for a day ahead of every date held.
+type FirstStageDay = { date: string; isYearToCheck: boolean };
+
+const readFirstStageDay = (
+  written: string,
+  judged: readonly RepostCabangInput[],
+  { dateOf, postMonth }: PostDates,
+): FirstStageDay | null => {
+  const parts = dayPartsOf(written);
+  if (parts === null) return null;
+  const date = dateOf(parts);
+  if (date === null) return null;
+  const completed = { date, isYearToCheck: false };
+  if (parts.year !== 0) return completed;
+  const yearBefore = sameDayYearsLater(date, -1);
+  if (yearBefore === null) return completed;
+  const heldDates = judged.flatMap(datesHeldBy).sort();
+  const place = placeOfYearBefore(date, yearBefore, heldDates, postMonth);
+  if (place === null) return completed;
+  return { date: yearBefore, isYearToCheck: place === "ahead_of_the_dates" };
 };
 
 /**
  * The first day of a stage as YYYY-MM-DD, or null when the written text is no date. A day printed
  * without a year that is completed to a day after every date of the judged cabang is of the year
- * before, when that is among their dates or shortly ahead of them.
+ * before, when that is among their dates, or shortly ahead of them and no earlier than the month
+ * before the post.
  */
 export const firstStageDayOf = (
   written: string,
   judged: readonly RepostCabangInput[],
-  dateOf: DateOfParts,
-): string | null => {
-  const parts = dayPartsOf(written);
-  if (parts === null) return null;
-  const date = dateOf(parts);
-  if (date === null || parts.year !== 0) return date;
-  const yearBefore = sameDayYearsLater(date, -1);
-  if (yearBefore === null) return date;
-  const heldDates = judged.flatMap(datesHeldBy).sort();
-  return isOfTheYearBefore(date, yearBefore, heldDates) ? yearBefore : date;
-};
+  postDates: PostDates,
+): string | null => readFirstStageDay(written, judged, postDates)?.date ?? null;
 
 // A last day printed without a year is the first such day on or after the first day.
 const lastDayOf = (written: string, firstDay: string, dateOf: DateOfParts): string | null => {
@@ -117,7 +180,7 @@ export const wordsOf = (text: string): string[] =>
     .filter((word) => word !== "");
 
 // Where the words of a phrase first stand together among the words, or -1.
-export const phraseStartIn = (words: readonly string[], phrase: readonly string[]): number => {
+const phraseStartIn = (words: readonly string[], phrase: readonly string[]): number => {
   if (phrase.length === 0) return -1;
   for (let start = 0; start + phrase.length <= words.length; start += 1) {
     if (phrase.every((word, offset) => words[start + offset] === word)) return start;
@@ -279,9 +342,24 @@ const piecesBetweenJoinsOf = (words: readonly string[]): string[][] => {
   return pieces;
 };
 
+const namesADate = (piece: readonly string[]): boolean =>
+  piece.some((word) => WORDS_FOR_A_DATE.has(word));
+
+const holdsNothingButTitles = (piece: readonly string[]): boolean =>
+  piece.includes(CABANG_TITLE) && piece.every((word) => word === CABANG_TITLE || word === "lomba");
+
+// A piece of titles alone belongs to the piece before it that names a date of a cabang.
+const withTitlesJoined = (pieces: readonly string[][]): string[][] =>
+  pieces.reduce<string[][]>((joined, piece) => {
+    const before = joined.at(-1) ?? [];
+    const takesPiece = before.includes(CABANG_TITLE) && namesADate(before);
+    if (!takesPiece || !holdsNothingButTitles(piece)) return [...joined, piece];
+    return [...joined.slice(0, -1), [...before, ...piece]];
+  }, []);
+
 const isEventOfItsOwn = (piece: readonly string[]): boolean => {
   const isAboutLomba = piece.includes(CABANG_TITLE) || piece.includes("lomba");
-  return isAboutLomba && !piece.some((word) => WORDS_FOR_A_DATE.has(word));
+  return isAboutLomba && !namesADate(piece);
 };
 
 // A line repeats a date when its name says nothing more than which dates, of which cabang, and for
@@ -295,7 +373,7 @@ const isRepeatOfCabangDate = (
   const nameWords = words.filter((word) => word !== CABANG_TITLE && !JOINING_SIGNS.has(word));
   const saysMore = nameWords.some((word) => !WORDS_OF_A_REPEAT.has(word));
   if (saysMore || judged.length === 0) return false;
-  if (piecesBetweenJoinsOf(words).some(isEventOfItsOwn)) return false;
+  if (withTitlesJoined(piecesBetweenJoinsOf(words)).some(isEventOfItsOwn)) return false;
 
   const mentioned = REPEATABLE_DATES.filter((date) =>
     date.words.some((word) => nameWords.includes(word)),
@@ -325,6 +403,7 @@ type ReadLine = {
   // The cabang the days of the line are judged against.
   judged: readonly RepostCabangInput[];
   leftOut: LeftOutStage[];
+  isYearToCheck: boolean;
 };
 
 /** The cabang of a proposal and the name of its lomba, which the stage lines are read against. */
@@ -336,16 +415,17 @@ export type StageLomba = {
 const readStageLine = (
   line: string,
   { categories, lombaName }: StageLomba,
-  dateOf: DateOfParts,
+  postDates: PostDates,
 ): ReadLine => {
   const { name, firstDay, lastDay, cabang } = stageLineOf(line);
   const namedCabang = namedCabangOf(categories, cabang);
   const judged = judgedCabangOf(name, namedCabang, categories);
-  const unread = { line, stage: null, judged };
-  const startDate = firstStageDayOf(firstDay, judged, dateOf);
-  if (startDate === null) return { ...unread, leftOut: [{ line, reason: "no_day" }] };
+  const unread = { line, stage: null, judged, isYearToCheck: false };
+  const first = readFirstStageDay(firstDay, judged, postDates);
+  if (first === null) return { ...unread, leftOut: [{ line, reason: "no_day" }] };
 
-  const endDate = lastDayOf(lastDay, startDate, dateOf);
+  const { date: startDate, isYearToCheck } = first;
+  const endDate = lastDayOf(lastDay, startDate, postDates.dateOf);
   const isLastDayUnread = lastDay !== "" && endDate === null;
   const written = { written: cabang, named: namedCabang };
   const title = titleOf(name, cabangInTitleOf(written, categories, lombaName));
@@ -354,7 +434,7 @@ const readStageLine = (
 
   if (isRepeatOfCabangDate(name, stage, judged)) return { ...unread, leftOut: [] };
   const leftOut: LeftOutStage[] = isLastDayUnread ? [{ line, reason: "no_last_day" }] : [];
-  return { line, stage, judged, leftOut };
+  return { line, stage, judged, leftOut, isYearToCheck };
 };
 
 // Two stages with one key are one row of the timeline.
@@ -386,28 +466,32 @@ const withStagesInLimit = (lines: ReadLine[]): ReadLine[] => {
 const readDistinctStageLines = (
   lines: readonly string[],
   lomba: StageLomba,
-  dateOf: DateOfParts,
+  postDates: PostDates,
 ): ReadLine[] => {
   const read = lines
     .filter((line) => line.trim() !== "")
-    .map((line) => readStageLine(line, lomba, dateOf));
+    .map((line) => readStageLine(line, lomba, postDates));
   return withoutRepeatedStages(read);
 };
 
 /**
  * The stages of the lines of an answer, for the cabang of its proposal, with each line that gave no
- * stage or lost its last day. A line that repeats another line, or a date a cabang holds, is in
- * neither list. Each stage passes the reader of the save alone.
+ * stage or lost its last day, and each stage whose year is to be checked. A line that repeats
+ * another line, or a date a cabang holds, is in none of the lists. Each stage passes the reader of
+ * the save alone.
  */
 export const readingStagesOf = (
   lines: readonly string[],
   lomba: StageLomba,
-  dateOf: DateOfParts,
+  postDates: PostDates,
 ): ReadingStages => {
-  const limited = withStagesInLimit(readDistinctStageLines(lines, lomba, dateOf));
+  const limited = withStagesInLimit(readDistinctStageLines(lines, lomba, postDates));
   return {
     stages: limited.flatMap(({ stage }) => (stage === null ? [] : [stage])),
     leftOut: limited.flatMap(({ leftOut }) => leftOut),
+    yearToCheck: limited.flatMap(({ stage, isYearToCheck }) =>
+      stage !== null && isYearToCheck ? [stage] : [],
+    ),
   };
 };
 
@@ -418,9 +502,9 @@ export type StageWithCabang = { stage: RepostStageInput; judged: readonly Repost
 export const stagesWithCabangOf = (
   lines: readonly string[],
   lomba: StageLomba,
-  dateOf: DateOfParts,
+  postDates: PostDates,
 ): StageWithCabang[] =>
-  readDistinctStageLines(lines, lomba, dateOf).flatMap(({ stage, judged }) =>
+  readDistinctStageLines(lines, lomba, postDates).flatMap(({ stage, judged }) =>
     stage === null ? [] : [{ stage, judged }],
   );
 
@@ -431,12 +515,13 @@ export const stagesWithCabangOf = (
 export const completedStageLineOf = (
   line: string,
   categories: readonly RepostCabangInput[],
-  dateOf: DateOfParts,
+  postDates: PostDates,
 ): StageLine => {
+  const { dateOf } = postDates;
   const written = stageLineOf(line);
   const namedCabang = namedCabangOf(categories, written.cabang);
   const judged = judgedCabangOf(written.name, namedCabang, categories);
-  const startDate = firstStageDayOf(written.firstDay, judged, dateOf);
+  const startDate = firstStageDayOf(written.firstDay, judged, postDates);
   const lastDayParts = dayPartsOf(written.lastDay);
   const endDate =
     startDate === null

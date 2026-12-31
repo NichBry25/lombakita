@@ -602,6 +602,29 @@ describe("isPrizeForWinners", () => {
     expect(isPrizeForWinners("Semua peserta", reward)).toBe(true);
   });
 
+  it.each([
+    "Gratis untuk 1.000 peserta pertama",
+    "Untuk 9.999 orang terpilih",
+    "Tips membuat video terbaik",
+    "Kelas menulis esai terbaik",
+  ])("reads %s as no prize", (reward) => {
+    expect(isPrizeForWinners("Semua peserta", reward)).toBe(false);
+  });
+
+  it.each([
+    "10.000 peserta pertama",
+    "10rb orang terpilih",
+    "1.000 peserta beruntung",
+    "1.000 orang tercepat",
+    "Puisi terbaik diterbitkan",
+    "Video terbaik mendapatkan sertifikat",
+    "Karya terbaik",
+    "Terbaik poster",
+    "Best poster",
+  ])("reads %s as a prize", (reward) => {
+    expect(isPrizeForWinners("Semua peserta", reward)).toBe(true);
+  });
+
   it.each(["1", "1 ", "1.", "biaya ", "biaya 1-", "peserta ", "voucher biaya "])(
     "judges a reward of 60,000 characters of %j in under 100 ms",
     (unit) => {

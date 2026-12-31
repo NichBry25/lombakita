@@ -2,6 +2,8 @@ import {
   CHECK_BADGE_LABEL,
   NOTHING_FOUND_MESSAGE,
 } from "@/components/institution/dokumen-lomba-texts";
+import { DATE_LOCALES } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import type { ReadingCheckReason, ReadingSource } from "@/server/reposts/repost-reading-checks";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 import type { WordsByLanguage } from "../words";
@@ -46,6 +48,9 @@ type AiFillWords = {
   awardingOutOfOrder: (date: string) => string;
   feeBasisSuffixes: Record<FeeBasisSuffix, string>;
   feeUntil: (amount: string, date: string) => string;
+  // The last day of a price that prints a month without a day, or a day without a month.
+  monthAlone: (month: number, year: number | null) => string;
+  dayAlone: (day: number) => string;
   feePeriods: (periods: string) => string;
   closesOn: (date: string) => string;
   dateAndTime: (date: string, time: string) => string;
@@ -77,6 +82,13 @@ type AiFillWords = {
   branchSaved: string;
   contactsSaved: string;
   contactsNotAdded: (count: number, limit: number) => string;
+};
+
+const monthAndYearOf = (month: number, year: number | null, language: AppLanguage): string => {
+  const options = { month: "long", timeZone: "UTC" } as const;
+  const writer = new Intl.DateTimeFormat(DATE_LOCALES[language], options);
+  const monthName = writer.format(Date.UTC(2000, month - 1, 1));
+  return year === null ? monthName : `${monthName} ${year}`;
 };
 
 export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
@@ -127,6 +139,8 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
       `Terbaca ${date}, sebelum pengumuman hasil, jadwal lain atau pendaftaran ditutup.`,
     feeBasisSuffixes: { " per orang": " per orang", " per tim": " per tim" },
     feeUntil: (amount, date) => `${amount} sampai ${date}`,
+    monthAlone: (month, year) => monthAndYearOf(month, year, "id"),
+    dayAlone: (day) => `tanggal ${day}`,
     feePeriods: (periods) => `Biaya ${periods}`,
     closesOn: (date) => `Ditutup ${date}`,
     dateAndTime: (date, time) => `${date} pukul ${time}`,
@@ -219,6 +233,8 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
       `Read as ${date}, before the results announcement, another date or the close of registration.`,
     feeBasisSuffixes: { " per orang": " per person", " per tim": " per team" },
     feeUntil: (amount, date) => `${amount} until ${date}`,
+    monthAlone: (month, year) => monthAndYearOf(month, year, "en"),
+    dayAlone: (day) => `day ${day}`,
     feePeriods: (periods) => `Fee ${periods}`,
     closesOn: (date) => `Closes ${date}`,
     dateAndTime: (date, time) => `${date} at ${time}`,
