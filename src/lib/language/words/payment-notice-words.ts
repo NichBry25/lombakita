@@ -28,13 +28,24 @@ type PaymentNoticeWords = {
     inboxNoNewProof: string;
     emailNoNewProof: string;
   };
+  // The next step after a rejection or a void, for a notice and for the payer's page. A time is in
+  // WIB.
+  byNewDeadline: {
+    sendNewProofBefore: (deadlineName: string) => string;
+    contactStaffBefore: (deadlineName: string) => string;
+    sendNewProofAfterCheck: string;
+    contactStaffDuringCheck: string;
+    newProofTimePassed: string;
+    noNewProofTimePassed: string;
+  };
   // A void is the act of Lombakita staff and not of the organizer. Both are said, so that the payer
   // does not dispute it with the organizer, who decided nothing.
   voided: {
     inboxOpening: string;
     emailOpening: (competitionTitle: string) => string;
-    // A void leaves an active registration at least 24 hours, also for a payer whom the organizer
-    // had barred. A registration that has ended gets none, so the sentence states the condition.
+    // Read by a notice whose job holds no deadline field, also to a payer whom the organizer had
+    // barred. Such a job cannot tell whether the registration has ended, so the sentence states the
+    // condition.
     sendNewProof: string;
   };
   // An expiry has no actor: nobody rejected the payer. The deadline is named as the cause and the
@@ -94,6 +105,20 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
         "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu.",
       emailNoNewProof:
         "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+    },
+    byNewDeadline: {
+      sendNewProofBefore: (deadlineName) =>
+        `Kirim bukti transfer baru sebelum ${deadlineName}. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+      contactStaffBefore: (deadlineName) =>
+        `Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum ${deadlineName}. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+      sendNewProofAfterCheck:
+        "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Disarankan untuk tidak transfer terlebih dahulu. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
+      contactStaffDuringCheck:
+        "Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak.",
+      newProofTimePassed:
+        "Batas waktu untuk mengirim bukti baru sudah lewat. Jika belum ada bukti baru, pendaftaran dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
+      noNewProofTimePassed:
+        "Anda tidak dapat mengirim bukti baru. Batas waktunya sudah lewat, sehingga pendaftaran dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
     },
     voided: {
       inboxOpening: "Tim Lombakita membatalkan bukti transfer Anda, bukan penyelenggara.",
@@ -159,6 +184,20 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
       inboxNoNewProof: "You cannot send a new proof. Contact the organizer before the deadline.",
       emailNoNewProof:
         "You cannot send a new proof. Contact the organizer before the deadline. If it passes, the registration is canceled automatically.",
+    },
+    byNewDeadline: {
+      sendNewProofBefore: (deadlineName) =>
+        `Send a new proof of transfer before ${deadlineName}. If this time passes, the registration is canceled automatically.`,
+      contactStaffBefore: (deadlineName) =>
+        `You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page before ${deadlineName}. If this time passes, the registration is canceled automatically.`,
+      sendNewProofAfterCheck:
+        "Lombakita staff are checking this competition, so no new proof can be sent yet. We recommend that you do not transfer yet. When the check is finished, see the deadline on your registration page.",
+      contactStaffDuringCheck:
+        "You cannot send a new proof. Only Lombakita staff can give you another chance. If you already made the transfer, contact Lombakita staff through the Contact page.",
+      newProofTimePassed:
+        "The time to send a new proof has passed. If no new proof has been sent, the registration is canceled automatically. If you already made the transfer, contact the organizer.",
+      noNewProofTimePassed:
+        "You cannot send a new proof. The deadline has passed, so the registration is canceled automatically. If you already made the transfer, contact the organizer.",
     },
     voided: {
       inboxOpening:

@@ -273,6 +273,30 @@ const rejectProof = async (
   );
 };
 
+// The first rejection of a proof cannot forbid a new one, so a barred proof is rejected once and
+// sent again before.
+const barAfterOneResend = async (
+  tx: Tx,
+  fixture: Fixture,
+  paymentId: string,
+  proofId: string,
+): Promise<void> => {
+  await rejectProof(tx, fixture, proofId, true);
+  const { reopenManualPaymentProof } =
+    await import("@/server/finance/manual-payment-proof-service");
+  await reopenManualPaymentProof(
+    {
+      proofId,
+      submittedByUserId: fixture.payerUserId,
+      r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${randomUUID()}`,
+      originalFileName: "bukti-ulang.jpg",
+    },
+    tx as never,
+    NOW,
+  );
+  await rejectProof(tx, fixture, proofId, false);
+};
+
 /** The payer's registration becomes a team of two, and the second member is not the payer. */
 const addTeammate = async (tx: Tx, fixture: Fixture) => {
   const [team] = await tx
@@ -382,7 +406,7 @@ describe.skipIf(skipWithoutDatabase)("who is handed the organiser's QRIS (real d
       const fixture = await seedFixture(tx);
       const paymentId = await createPaymentFor(tx, fixture);
       const proofId = await submitProofFor(tx, fixture, paymentId);
-      await rejectProof(tx, fixture, proofId, false);
+      await barAfterOneResend(tx, fixture, paymentId, proofId);
 
       const view = await loadView(tx, fixture.payerRegistrationId, fixture.payerUserId);
 
@@ -412,7 +436,7 @@ describe.skipIf(skipWithoutDatabase)("who is handed the organiser's QRIS (real d
       const fixture = await seedFixture(tx);
       const paymentId = await createPaymentFor(tx, fixture);
       const proofId = await submitProofFor(tx, fixture, paymentId);
-      await rejectProof(tx, fixture, proofId, false);
+      await barAfterOneResend(tx, fixture, paymentId, proofId);
       const { voidManualPaymentProof } =
         await import("@/server/finance/manual-payment-proof-service");
       await voidManualPaymentProof(

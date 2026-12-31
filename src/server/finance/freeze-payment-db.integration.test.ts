@@ -1012,9 +1012,11 @@ describe.skipIf(skipWithoutDatabase)("the money lane under a freeze (real databa
       const title = (await competitionRowOf(tx, pc)).title;
       const plainBody = `"${title}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`;
       expect(bodyOf(h1.candidateId)).toBe(
-        `${plainBody} Anda bisa melanjutkan pembayaran sampai ${formatWib(movedDeadline, "longDate")}.`,
+        `${plainBody} Anda bisa melanjutkan pembayaran sampai ${formatWib(movedDeadline, "longDateTime")} WIB.`,
       );
-      expect(bodyOf(h2.candidateId)).toBe(plainBody);
+      expect(bodyOf(h2.candidateId)).toBe(
+        `"${title}" selesai diperiksa. Ada pembayaran yang batas waktunya sudah lewat, sehingga pendaftaran untuk pembayaran itu akan dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.`,
+      );
       expect(bodyOf(h3.candidateId)).toBe(plainBody);
     });
   }, 300_000);

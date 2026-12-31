@@ -1,9 +1,10 @@
 // HOW A PAYMENT DEADLINE READS TO THE PERSON IT APPLIES TO.
 //
 // The instant itself is already on the payment row (DEC-0169: snapshotted at creation, never
-// recomputed from the competition's window). The lift of a staff freeze moves a running payment's
-// deadline later by the length of the freeze, and a void of a proof leaves at least 24 hours. What
-// this module adds is the part a bare timestamp
+// recomputed from the competition's window). The lift of a staff freeze adds the length of the
+// freeze to a running payment's deadline, and the rejection or void of a proof gives 24 hours from
+// the decision. Neither goes past the event start, unless the competition is frozen or waits for
+// new dates. What this module adds is the part a bare timestamp
 // cannot carry: whether the deadline is still counting, how much time is left, and whether it
 // applies to this candidate at all right now.
 //

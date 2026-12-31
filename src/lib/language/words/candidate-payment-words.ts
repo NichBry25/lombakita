@@ -27,6 +27,8 @@ export type CandidatePaymentWords = {
   // The date of the rise follows in an element of its own.
   nextPriceBeforeDate: (amount: string) => string;
   deadlineLabel: string;
+  // How a sentence on the payer's page names the time that the deadline row shows.
+  deadlineAbove: string;
   deadlineNotes: { settled: string; suspended: string; passed: string };
   timeLeft: {
     days: (count: number) => string;
@@ -67,8 +69,7 @@ export type CandidatePaymentWords = {
   verified: string;
   rejected: string;
   rejectedForGood: string;
-  rejectionReasonThenUpload: (reason: string) => string;
-  rejectionReasonThenContact: (reason: string) => string;
+  rejectionReason: (reason: string) => string;
   teamOneTransfer: string;
   teamProofSentBy: (name: string) => string;
   // The refusal of a second proof for the team's one payment.
@@ -100,6 +101,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     nextPriceLabel: "Harga berikutnya",
     nextPriceBeforeDate: (amount) => `Naik jadi ${amount} pada`,
     deadlineLabel: "Batas waktu",
+    deadlineAbove: "batas waktu di atas",
     deadlineNotes: {
       settled: "Tidak berlaku lagi, pembayaran ini sudah selesai.",
       suspended:
@@ -163,10 +165,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     verified: "Pembayaran Anda sudah diverifikasi penyelenggara.",
     rejected: "Bukti transfer ditolak.",
     rejectedForGood: "Bukti transfer ditolak dan tidak dapat dikirim ulang.",
-    rejectionReasonThenUpload: (reason) =>
-      `Alasan: ${reason} Unggah bukti yang baru sebelum batas waktu.`,
-    rejectionReasonThenContact: (reason) =>
-      `Alasan: ${reason} Hubungi penyelenggara sebelum batas waktu di atas. Jika terlewat, pendaftaran ini dibatalkan secara otomatis.`,
+    rejectionReason: (reason) => `Alasan: ${reason}`,
     teamOneTransfer:
       "Satu kali transfer untuk seluruh tim. Pastikan hanya satu anggota yang mentransfer.",
     teamProofSentBy: (name) => `Bukti transfer sudah dikirim oleh ${name}.`,
@@ -219,6 +218,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     nextPriceLabel: "Next price",
     nextPriceBeforeDate: (amount) => `Goes up to ${amount} on`,
     deadlineLabel: "Deadline",
+    deadlineAbove: "the deadline above",
     deadlineNotes: {
       settled: "No longer applies, because this payment is finished.",
       suspended:
@@ -279,10 +279,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     verified: "The organizer has verified your payment.",
     rejected: "Proof of transfer rejected.",
     rejectedForGood: "Proof of transfer rejected, and it cannot be sent again.",
-    rejectionReasonThenUpload: (reason) =>
-      `Reason: ${reason} Upload the new proof before the deadline.`,
-    rejectionReasonThenContact: (reason) =>
-      `Reason: ${reason} Contact the organizer before the deadline above. If it passes, this registration is canceled automatically.`,
+    rejectionReason: (reason) => `Reason: ${reason}`,
     teamOneTransfer:
       "One transfer for the whole team. Make sure that only one member makes the transfer.",
     teamProofSentBy: (name) => `${name} already sent the proof of transfer.`,
