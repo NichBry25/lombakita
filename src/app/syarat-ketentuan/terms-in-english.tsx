@@ -206,8 +206,13 @@ export function TermsInEnglish() {
             </li>
           </ol>
           <p>
-            If the proof of transfer is rejected, the reason is shown on your registration page. The
-            organizer can allow you to send a new proof.
+            If the proof of transfer is rejected, the reason is shown on your registration page. You
+            have 24 hours from the rejection to send a new proof at the same fee, and no later than
+            the start of the event. This time replaces the earlier payment deadline. If no new proof
+            is sent by then, the registration is canceled automatically. From the second rejection
+            on, the organizer can decide that no new proof can be sent. After that, only Lombakita
+            staff can give you another chance. If Lombakita staff void your proof of transfer, you
+            also have these 24 hours.
           </p>
           <p>
             Every payment has a deadline. While your proof of transfer is being reviewed, that
@@ -471,7 +476,8 @@ export function TermsInEnglish() {
             returns to how it was. If a date passed during the freeze, the competition stays
             published but is not shown in lists and does not accept new registrations until the
             organizer updates the schedule and then presses Show again. Payment deadlines that were
-            running are extended by the number of days of the freeze.
+            running are extended by the number of days of the freeze, and no later than the start of
+            the event.
           </p>
           <p>
             If fraud is proven, staff can cancel the competition, also when there are proofs of

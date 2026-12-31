@@ -27,6 +27,8 @@ export type CandidatePaymentWords = {
   // The date of the rise follows in an element of its own.
   nextPriceBeforeDate: (amount: string) => string;
   deadlineLabel: string;
+  // How a sentence on the payer's page names the time that the deadline row shows.
+  deadlineAbove: string;
   deadlineNotes: { settled: string; suspended: string; passed: string };
   timeLeft: {
     days: (count: number) => string;
@@ -99,6 +101,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     nextPriceLabel: "Harga berikutnya",
     nextPriceBeforeDate: (amount) => `Naik jadi ${amount} pada`,
     deadlineLabel: "Batas waktu",
+    deadlineAbove: "batas waktu di atas",
     deadlineNotes: {
       settled: "Tidak berlaku lagi, pembayaran ini sudah selesai.",
       suspended:
@@ -215,6 +218,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     nextPriceLabel: "Next price",
     nextPriceBeforeDate: (amount) => `Goes up to ${amount} on`,
     deadlineLabel: "Deadline",
+    deadlineAbove: "the deadline above",
     deadlineNotes: {
       settled: "No longer applies, because this payment is finished.",
       suspended:

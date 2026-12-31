@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
-import { formatDateIn, formatWib } from "@/lib/dates/date-format";
+import { formatDateIn } from "@/lib/dates/date-format";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { answerStorageUploadsWithFetch } from "@/test/fake-storage-upload";
 import { CandidatePaymentPanel, type CandidatePaymentPanelProps } from "./candidate-payment-panel";
@@ -414,7 +414,7 @@ describe("the card in English", () => {
     expect(screen.getByText("Proof of transfer rejected.")).toBeTruthy();
     expect(
       screen.getByText(
-        `Reason: Buram. Send a new proof of transfer before ${formatWib(DUE, "longDateTime", "en")} WIB. The fee stays the same. If this time passes, the registration is canceled automatically.`,
+        "Reason: Buram. Send a new proof of transfer before the deadline above. The fee stays the same. If this time passes, the registration is canceled automatically.",
       ),
     ).toBeTruthy();
     expect(screen.getByText("Upload new proof of transfer", { exact: false })).toBeTruthy();
@@ -434,7 +434,7 @@ describe("the card in English", () => {
     ).toBeTruthy();
     expect(
       screen.getByText(
-        `Reason: Buram. You cannot send a new proof. Contact the organizer or Lombakita staff before ${formatWib(DUE, "longDateTime", "en")} WIB. If this time passes, the registration is canceled automatically.`,
+        "Reason: Buram. You cannot send a new proof. Contact the organizer or Lombakita staff before the deadline above. If this time passes, the registration is canceled automatically.",
       ),
     ).toBeTruthy();
     expectEnglishAmountAndDeadline();
@@ -661,17 +661,15 @@ describe("a deleted account that sent the team's proof", () => {
 
 const PASSED_DUE = new Date(Date.now() - HOUR).toISOString();
 
-const runningStep = (language: AppLanguage, resubmissionAllowed: boolean): string => {
-  const time = formatWib(DUE, "longDateTime", language);
-  const allowed = {
-    id: `Kirim bukti transfer baru sebelum ${time} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
-    en: `Send a new proof of transfer before ${time} WIB. The fee stays the same. If this time passes, the registration is canceled automatically.`,
-  };
-  const barred = {
-    id: `Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
-    en: `You cannot send a new proof. Contact the organizer or Lombakita staff before ${time} WIB. If this time passes, the registration is canceled automatically.`,
-  };
-  return resubmissionAllowed ? allowed[language] : barred[language];
+const RUNNING_STEPS = {
+  allowed: {
+    id: "Kirim bukti transfer baru sebelum batas waktu di atas. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+    en: "Send a new proof of transfer before the deadline above. The fee stays the same. If this time passes, the registration is canceled automatically.",
+  },
+  barred: {
+    id: "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum batas waktu di atas. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+    en: "You cannot send a new proof. Contact the organizer or Lombakita staff before the deadline above. If this time passes, the registration is canceled automatically.",
+  },
 };
 
 const PASSED_STEPS = {
@@ -712,11 +710,15 @@ const renderRejected = (
 describe.each(["id", "en"] as const)("the next step after a rejection in %s", (language) => {
   const reason = REASONS[language];
 
-  it.each([true, false])("names the time of a running deadline (new proof %s)", (allowed) => {
-    renderRejected(language, allowed);
+  it.each(["allowed", "barred"] as const)(
+    "names the deadline above and no zone for a running deadline (%s)",
+    (kind) => {
+      renderRejected(language, kind === "allowed");
 
-    expect(screen.getByText(`${reason} ${runningStep(language, allowed)}`)).toBeTruthy();
-  });
+      expect(screen.getByText(`${reason} ${RUNNING_STEPS[kind][language]}`)).toBeTruthy();
+      expect(document.body.textContent).not.toContain("WIB.");
+    },
+  );
 
   it.each(["allowed", "barred"] as const)("says that a deadline is over (%s)", (kind) => {
     renderRejected(language, kind === "allowed", { dueAt: PASSED_DUE });

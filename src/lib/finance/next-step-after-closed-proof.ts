@@ -15,16 +15,16 @@ export type ClosedProofFacts = {
   language: AppLanguage;
 };
 
+// How a sentence names the deadline it asks the payer to meet.
+type NameDeadline = (deadline: string) => string;
+
 const hasPassed = (deadline: string, now: Date): boolean =>
   new Date(deadline).getTime() <= now.getTime();
 
-export const wordNextStepAfterClosedProof = ({
-  mayResubmit,
-  deadline,
-  competitionFrozen,
-  now,
-  language,
-}: ClosedProofFacts): string | null => {
+export const wordNextStepAfterClosedProof = (
+  { mayResubmit, deadline, competitionFrozen, now, language }: ClosedProofFacts,
+  nameDeadline: NameDeadline,
+): string | null => {
   if (deadline === null) return null;
 
   const { byNewDeadline } = wordsIn(PAYMENT_NOTICE_WORDS, language);
@@ -37,16 +37,18 @@ export const wordNextStepAfterClosedProof = ({
     return mayResubmit ? byNewDeadline.newProofTimePassed : byNewDeadline.noNewProofTimePassed;
   }
 
-  const time = formatWib(deadline, "longDateTime", language);
+  const deadlineName = nameDeadline(deadline);
   return mayResubmit
-    ? byNewDeadline.sendNewProofBefore(time)
-    : byNewDeadline.contactOrganizerOrStaffBefore(time);
+    ? byNewDeadline.sendNewProofBefore(deadlineName)
+    : byNewDeadline.contactOrganizerOrStaffBefore(deadlineName);
 };
 
-// A notice has no payment instructions beside it, so a request to send a new proof by a time also
-// says not to transfer a second time.
+// A notice has no deadline row or payment instructions beside it, so it names the time with its
+// zone, and a request to send a new proof by that time also says not to transfer a second time.
 export const wordNoticeStepAfterClosedProof = (facts: ClosedProofFacts): string | null => {
-  const step = wordNextStepAfterClosedProof(facts);
+  const nameByTime: NameDeadline = (deadline) =>
+    `${formatWib(deadline, "longDateTime", facts.language)} WIB`;
+  const step = wordNextStepAfterClosedProof(facts, nameByTime);
   const asksForNewProofByTime =
     facts.mayResubmit &&
     !facts.competitionFrozen &&

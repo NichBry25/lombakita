@@ -195,6 +195,29 @@ describe("the organizer payments page filters", () => {
     return props?.proofs.map((proof) => proof.proofId) ?? [];
   };
 
+  it("hands the card the time of the first proof and whether an earlier proof was rejected", async () => {
+    mockLoadOrganiserPaymentQueue.mockResolvedValue([
+      {
+        ...queued("p1", "Bela Rahma", "pending_review"),
+        firstProofSubmittedAt: new Date("2026-11-27T02:43:00Z"),
+        wasRejectedBefore: true,
+      },
+      {
+        ...queued("p2", "Dewi Anggraini", "pending_review"),
+        firstProofSubmittedAt: null,
+        wasRejectedBefore: false,
+      },
+    ]);
+
+    await renderPage();
+
+    const props = mockOrganiserPaymentQueue.mock.calls.at(-1)?.[0] as { proofs: unknown[] };
+    expect(props.proofs).toMatchObject([
+      { firstProofSubmittedAt: "2026-11-27T02:43:00.000Z", wasRejectedBefore: true },
+      { firstProofSubmittedAt: null, wasRejectedBefore: false },
+    ]);
+  });
+
   it("narrows the cards by name and status while the waiting count stays the whole queue", async () => {
     const html = await renderPage({ q: "andi", status: "rejected" });
 

@@ -105,7 +105,7 @@ const panelElement = (
 
 const renderPanel = (...args: Parameters<typeof panelElement>) => render(panelElement(...args));
 
-const DEADLINE_REFERENCE = /sebelum .+ WIB/;
+const DEADLINE_REFERENCE = /sebelum batas waktu di atas/;
 const AUTO_CANCEL = /dibatalkan secara otomatis/i;
 const SUSPENDED = /Tidak berlaku selama bukti transfer Anda ditinjau/i;
 

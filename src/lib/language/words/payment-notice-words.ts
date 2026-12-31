@@ -31,8 +31,8 @@ type PaymentNoticeWords = {
   // The next step after a rejection or a void, for a notice and for the payer's page. A time is in
   // WIB.
   byNewDeadline: {
-    sendNewProofBefore: (deadline: string) => string;
-    contactOrganizerOrStaffBefore: (deadline: string) => string;
+    sendNewProofBefore: (deadlineName: string) => string;
+    contactOrganizerOrStaffBefore: (deadlineName: string) => string;
     sendNewProofAfterCheck: string;
     contactOrganizerOrStaffDuringCheck: string;
     newProofTimePassed: string;
@@ -107,10 +107,10 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
         "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara sebelum batas waktu. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
     },
     byNewDeadline: {
-      sendNewProofBefore: (deadline) =>
-        `Kirim bukti transfer baru sebelum ${deadline} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
-      contactOrganizerOrStaffBefore: (deadline) =>
-        `Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum ${deadline} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+      sendNewProofBefore: (deadlineName) =>
+        `Kirim bukti transfer baru sebelum ${deadlineName}. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+      contactOrganizerOrStaffBefore: (deadlineName) =>
+        `Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum ${deadlineName}. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
       sendNewProofAfterCheck:
         "Lomba ini sedang diperiksa staf Lombakita, sehingga bukti baru belum dapat dikirim. Setelah pemeriksaan selesai, lihat batas waktunya di halaman pendaftaran Anda.",
       contactOrganizerOrStaffDuringCheck:
@@ -186,10 +186,10 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
         "You cannot send a new proof. Contact the organizer before the deadline. If it passes, the registration is canceled automatically.",
     },
     byNewDeadline: {
-      sendNewProofBefore: (deadline) =>
-        `Send a new proof of transfer before ${deadline} WIB. The fee stays the same. If this time passes, the registration is canceled automatically.`,
-      contactOrganizerOrStaffBefore: (deadline) =>
-        `You cannot send a new proof. Contact the organizer or Lombakita staff before ${deadline} WIB. If this time passes, the registration is canceled automatically.`,
+      sendNewProofBefore: (deadlineName) =>
+        `Send a new proof of transfer before ${deadlineName}. The fee stays the same. If this time passes, the registration is canceled automatically.`,
+      contactOrganizerOrStaffBefore: (deadlineName) =>
+        `You cannot send a new proof. Contact the organizer or Lombakita staff before ${deadlineName}. If this time passes, the registration is canceled automatically.`,
       sendNewProofAfterCheck:
         "Lombakita staff are checking this competition, so no new proof can be sent yet. When the check is finished, see the deadline on your registration page.",
       contactOrganizerOrStaffDuringCheck:

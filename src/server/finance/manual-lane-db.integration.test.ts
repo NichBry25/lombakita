@@ -5454,6 +5454,116 @@ describe.skipIf(skipWithoutDatabase)(
           expect(await priorAttemptsOnCard()).toBe(1);
         });
       });
+
+      const FIRST_SENT_AT = new Date("2026-08-02T00:00:00.000Z");
+
+      // A first proof sent at FIRST_SENT_AT and not decided yet.
+      const seedFirstProof = async (tx: Tx) => {
+        const fixture = await seedFixture(tx);
+        const paymentId = await seedManualPayment(tx, fixture);
+        const proofId = await seedProof(tx, fixture, paymentId, { submittedAt: FIRST_SENT_AT });
+        return { fixture, paymentId, proofId };
+      };
+
+      const readCard = async (tx: Tx, fixture: Fixture) => {
+        const { loadOrganiserPaymentQueue } =
+          await import("@/server/finance/organiser-payment-review");
+        const [row] = await loadOrganiserPaymentQueue(
+          fixture.institutionId,
+          fixture.competitionId,
+          tx as unknown as Database,
+        );
+        return row!;
+      };
+
+      it("names no first proof and no earlier rejection on a first proof", async () => {
+        await inRollback(async (tx) => {
+          const { fixture } = await seedFirstProof(tx);
+
+          expect(await readCard(tx, fixture)).toMatchObject({
+            firstProofSubmittedAt: null,
+            wasRejectedBefore: false,
+          });
+        });
+      });
+
+      it("names no earlier rejection on a first proof that was just rejected", async () => {
+        await inRollback(async (tx) => {
+          const { fixture, proofId } = await seedFirstProof(tx);
+          const { rejectManualPaymentProof } =
+            await import("@/server/finance/manual-payment-proof-service");
+
+          await rejectManualPaymentProof(
+            fixture.institutionId,
+            fixture.reviewerUserId,
+            proofId,
+            "nominal transfer tidak sesuai",
+            true,
+            tx as never,
+            NOW,
+          );
+
+          expect(await readCard(tx, fixture)).toMatchObject({
+            status: "rejected",
+            firstProofSubmittedAt: null,
+            wasRejectedBefore: false,
+          });
+        });
+      });
+
+      it("names the time of the first proof and the earlier rejection after rejections and new proofs", async () => {
+        await inRollback(async (tx) => {
+          const { fixture, paymentId, proofId } = await seedFirstProof(tx);
+
+          await rejectOnceThenResend(tx, fixture, paymentId, proofId, NOW);
+
+          expect(await readCard(tx, fixture)).toMatchObject({
+            firstProofSubmittedAt: FIRST_SENT_AT,
+            wasRejectedBefore: true,
+          });
+
+          const anHourLater = new Date(NOW.getTime() + 60 * 60 * 1000);
+          await rejectOnceThenResend(tx, fixture, paymentId, proofId, anHourLater);
+
+          expect(await readCard(tx, fixture)).toMatchObject({
+            priorAttempts: 2,
+            firstProofSubmittedAt: FIRST_SENT_AT,
+            wasRejectedBefore: true,
+          });
+        });
+      });
+
+      it("names the time of the first proof and no earlier rejection after a void and a new proof", async () => {
+        await inRollback(async (tx) => {
+          const { fixture, paymentId, proofId } = await seedFirstProof(tx);
+          const { voidManualPaymentProof, reopenManualPaymentProof } =
+            await import("@/server/finance/manual-payment-proof-service");
+
+          await voidManualPaymentProof(
+            fixture.reviewerUserId,
+            proofId,
+            "permintaan dukungan",
+            tx as never,
+            NOW,
+          );
+          await reopenManualPaymentProof(
+            {
+              proofId,
+              submittedByUserId: fixture.userId,
+              r2Key: `payment-proofs/${fixture.competitionId}/${paymentId}/${SECOND_PROOF_FILE_ID}`,
+              originalFileName: "bukti2.jpg",
+            },
+            tx as never,
+            NOW,
+          );
+
+          expect(await readCard(tx, fixture)).toMatchObject({
+            priorAttempts: 1,
+            firstProofSubmittedAt: FIRST_SENT_AT,
+            wasRejectedBefore: false,
+          });
+        });
+      });
     });
 
     describe("verifyManualPaymentProof", () => {

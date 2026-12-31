@@ -182,8 +182,8 @@ describe("processCompetitionFreezeNoticeJob", () => {
       payerUserId,
       dueAt: passed,
       anchorTeamId: null,
-      registrationStatus: "confirmed",
       proofStatus: null,
+      resubmissionAllowed: null,
       ...overrides,
     });
     const recipients = ["u_1", "u_2", "u_3", "u_4"].map((userId) => ({
@@ -196,7 +196,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
       payment("pay_2", "u_1", { dueAt: ahead }),
       payment("pay_3", "u_2", {}),
       payment("pay_4", "u_2", { proofStatus: "pending_review" }),
-      payment("pay_5", "u_3", { registrationStatus: "cancelled" }),
+      payment("pay_5", "u_3", { dueAt: ahead, proofStatus: "pending_review" }),
       payment("pay_6", "u_4", { proofStatus: "rejected" }),
     ];
     stageReads([[COMPETITION_ROW], recipients, [], payments, []]);

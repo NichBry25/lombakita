@@ -71,6 +71,11 @@ export type ProofCheckWords = {
   rejectionReasonLabel: string;
   rejectionReasonPlaceholder: string;
   barTick: string;
+  firstProofLabel: string;
+  feeFollowsFirstProof: string;
+  // What the rejection gives the payer, without and with the tick that forbids a new proof.
+  newProofWindow: string;
+  barredWindow: string;
 };
 
 export const PROOF_CHECK_WORDS: WordsByLanguage<ProofCheckWords> = {
@@ -152,6 +157,12 @@ export const PROOF_CHECK_WORDS: WordsByLanguage<ProofCheckWords> = {
     rejectionReasonLabel: "Alasan penolakan",
     rejectionReasonPlaceholder: "Contoh: nominal transfer tidak sesuai dengan biaya pendaftaran.",
     barTick: "Peserta tidak boleh mengirim bukti baru",
+    firstProofLabel: "Bukti pertama",
+    feeFollowsFirstProof: "Biaya mengikuti waktu bukti pertama.",
+    newProofWindow:
+      "Peserta mendapat waktu 24 jam untuk mengirim bukti baru dengan biaya yang sama, paling lambat sampai acara dimulai. Jika tidak ada bukti baru sampai saat itu, pendaftaran dibatalkan secara otomatis. Jika acara sudah dimulai, pendaftaran dibatalkan dalam waktu sekitar satu jam. Selama lomba dibekukan, bukti tidak dapat dikirim dan batas waktu tidak berjalan.",
+    barredWindow:
+      "Peserta tidak dapat mengirim bukti baru. Setelah 24 jam, atau saat acara dimulai jika lebih cepat, pendaftaran dibatalkan secara otomatis. Selama lomba dibekukan, batas waktu tidak berjalan. Hanya tim Lombakita yang dapat memberi kesempatan lagi.",
   },
   en: {
     title: "Payment verification",
@@ -239,5 +250,11 @@ export const PROOF_CHECK_WORDS: WordsByLanguage<ProofCheckWords> = {
     rejectionReasonPlaceholder:
       "Example: the amount of the transfer does not match the registration fee.",
     barTick: "The participant cannot send a new proof",
+    firstProofLabel: "First proof",
+    feeFollowsFirstProof: "The fee follows the time of the first proof.",
+    newProofWindow:
+      "The participant has 24 hours to send a new proof at the same fee, and no later than the start of the event. If no new proof is sent by then, the registration is canceled automatically. If the event has already started, the registration is canceled within about an hour. While the competition is frozen, no proof can be sent and the deadline does not run.",
+    barredWindow:
+      "The participant cannot send a new proof. After 24 hours, or at the start of the event if that is sooner, the registration is canceled automatically. While the competition is frozen, the deadline does not run. Only Lombakita staff can give another chance.",
   },
 };

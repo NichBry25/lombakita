@@ -77,9 +77,16 @@ const CASES = [
 const factsOf = (facts: (typeof CASES)[number]["facts"], language: "id" | "en") =>
   ({ ...facts, now: NOW, language }) satisfies ClosedProofFacts;
 
+// Names a deadline by its time, as a notice does.
+const nameByTime = (language: "id" | "en") => (deadline: string) =>
+  `${formatWib(deadline, "longDateTime", language)} WIB`;
+
 describe.each(["id", "en"] as const)("the next step after a closed proof in %s", (language) => {
   it.each(CASES)("is worded for $name", (testCase) => {
-    const step = wordNextStepAfterClosedProof(factsOf(testCase.facts, language));
+    const step = wordNextStepAfterClosedProof(
+      factsOf(testCase.facts, language),
+      nameByTime(language),
+    );
 
     expect(step).toBe(testCase[language]);
   });
@@ -91,10 +98,16 @@ describe.each(["id", "en"] as const)("the next step after a closed proof in %s",
     expect(step).toBe(`${testCase[language]}${warning}`);
   });
 
+  it.each(CASES.slice(0, 2))("names the deadline as the caller says, for $name", (testCase) => {
+    const step = wordNextStepAfterClosedProof(factsOf(testCase.facts, language), () => "NAMA");
+
+    expect(step).toBe(testCase[language].replace(`${time[language]} WIB`, "NAMA"));
+  });
+
   it.each([true, false])("names nothing without a deadline (new proof %s)", (mayResubmit) => {
     const facts = { mayResubmit, deadline: null, competitionFrozen: false, now: NOW, language };
 
-    expect(wordNextStepAfterClosedProof(facts)).toBeNull();
+    expect(wordNextStepAfterClosedProof(facts, nameByTime(language))).toBeNull();
     expect(wordNoticeStepAfterClosedProof(facts)).toBeNull();
   });
 });

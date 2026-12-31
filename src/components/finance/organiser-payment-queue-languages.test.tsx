@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -25,6 +25,8 @@ const proof = (overrides: Partial<OrganiserProofView> = {}): OrganiserProofView 
   payerDisplayName: "Bela Rahma",
   sentByDisplayName: "Bela Rahma",
   priorAttempts: 0,
+  firstProofSubmittedAt: null,
+  wasRejectedBefore: false,
   rejectionReason: null,
   resubmissionAllowed: true,
   ...overrides,
@@ -152,7 +154,7 @@ describe("the proof queue in English", () => {
   });
 
   it("reads the reject form and asks for a reason", async () => {
-    drawQueue("en");
+    drawQueue("en", [proof({ wasRejectedBefore: true })]);
 
     fireEvent.click(screen.getByRole("button", { name: "Reject payment" }));
 
@@ -328,4 +330,126 @@ describe("a sentence any route can send, on the proof queue in English", () => {
       await screen.findByText("Your session has ended. Sign in again, then try again."),
     ).toBeTruthy();
   });
+});
+
+describe("the first proof on a card", () => {
+  const FIRST_SENT_AT = "2026-08-15T02:00:00.000Z";
+  const FIRST_PROOF_WORDS = {
+    id: {
+      label: "Bukti pertama",
+      sentAtLabel: "Dikirim",
+      note: "1 bukti sebelumnya sudah ditinjau untuk pembayaran ini.",
+      fee: "Biaya mengikuti waktu bukti pertama.",
+    },
+    en: {
+      label: "First proof",
+      sentAtLabel: "Sent",
+      note: "1 earlier proof has been reviewed for this payment.",
+      fee: "The fee follows the time of the first proof.",
+    },
+  } as const;
+
+  it.each(["id", "en"] as const)(
+    "shows in %s the time of the first proof after the present one, and what the fee follows",
+    (language) => {
+      const words = FIRST_PROOF_WORDS[language];
+      drawQueue(language, [proof({ priorAttempts: 1, firstProofSubmittedAt: FIRST_SENT_AT })]);
+
+      const labels = [...document.querySelectorAll("dt")].map(textOf);
+      expect(labels.indexOf(words.label)).toBe(labels.indexOf(words.sentAtLabel) + 1);
+      const column = screen.getByText(words.label).nextElementSibling;
+      expect(column?.className).toBe("stat-columns-date");
+      expect(column?.querySelector("time")?.getAttribute("dateTime")).toBe(FIRST_SENT_AT);
+      expect(textOf(document.querySelector(".proof-card-note"))).toBe(`${words.note} ${words.fee}`);
+    },
+  );
+
+  it.each(["id", "en"] as const)(
+    "shows in %s no first proof and no sentence on the fee without an earlier proof",
+    (language) => {
+      const words = FIRST_PROOF_WORDS[language];
+      drawQueue(language);
+
+      expect(screen.queryByText(words.label)).toBeNull();
+      expect(document.querySelector(`time[datetime="${FIRST_SENT_AT}"]`)).toBeNull();
+      expect(document.body.textContent).not.toContain(words.fee);
+    },
+  );
+});
+
+describe("what the reject pop-up says the payer gets", () => {
+  const POPUP_WORDS = {
+    id: {
+      window:
+        "Peserta mendapat waktu 24 jam untuk mengirim bukti baru dengan biaya yang sama, paling lambat sampai acara dimulai. Jika tidak ada bukti baru sampai saat itu, pendaftaran dibatalkan secara otomatis. Jika acara sudah dimulai, pendaftaran dibatalkan dalam waktu sekitar satu jam. Selama lomba dibekukan, bukti tidak dapat dikirim dan batas waktu tidak berjalan.",
+      barred:
+        "Peserta tidak dapat mengirim bukti baru. Setelah 24 jam, atau saat acara dimulai jika lebih cepat, pendaftaran dibatalkan secara otomatis. Selama lomba dibekukan, batas waktu tidak berjalan. Hanya tim Lombakita yang dapat memberi kesempatan lagi.",
+      tick: "Peserta tidak boleh mengirim bukti baru",
+    },
+    en: {
+      window:
+        "The participant has 24 hours to send a new proof at the same fee, and no later than the start of the event. If no new proof is sent by then, the registration is canceled automatically. If the event has already started, the registration is canceled within about an hour. While the competition is frozen, no proof can be sent and the deadline does not run.",
+      barred:
+        "The participant cannot send a new proof. After 24 hours, or at the start of the event if that is sooner, the registration is canceled automatically. While the competition is frozen, the deadline does not run. Only Lombakita staff can give another chance.",
+      tick: "The participant cannot send a new proof",
+    },
+  } as const;
+
+  const openRejectPopUp = (language: AppLanguage, wasRejectedBefore: boolean) => {
+    const fetchSpy = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}"));
+    vi.stubGlobal("fetch", fetchSpy);
+    drawQueue(language, [proof({ wasRejectedBefore })]);
+    fireEvent.click(screen.getByRole("button", { name: WORDS_OF_CONTROLS[language].rejectName }));
+    return { dialog: screen.getByRole("dialog"), fetchSpy };
+  };
+
+  const announcedTextOf = (dialog: HTMLElement): string =>
+    textOf(dialog.querySelector('form p[aria-live="polite"]'));
+
+  // Fills the reason, sends the form and answers with the body of the request.
+  const sendRejection = async (
+    language: AppLanguage,
+    { dialog, fetchSpy }: ReturnType<typeof openRejectPopUp>,
+  ): Promise<unknown> => {
+    fireEvent.change(within(dialog).getByRole("textbox"), { target: { value: "Buram" } });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: WORDS_OF_CONTROLS[language].reject }),
+    );
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalled());
+    return JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body));
+  };
+
+  it.each(["id", "en"] as const)(
+    "says in %s the 24 hours and offers no tick at a first rejection",
+    async (language) => {
+      const popUp = openRejectPopUp(language, false);
+
+      expect(announcedTextOf(popUp.dialog)).toBe(POPUP_WORDS[language].window);
+      expect(within(popUp.dialog).queryByRole("checkbox")).toBeNull();
+      expect(await sendRejection(language, popUp)).toEqual({
+        action: "reject",
+        reason: "Buram",
+        resubmissionAllowed: true,
+      });
+    },
+  );
+
+  it.each(["id", "en"] as const)(
+    "offers in %s the tick after an earlier rejection, and ticking it changes the text",
+    async (language) => {
+      const words = POPUP_WORDS[language];
+      const popUp = openRejectPopUp(language, true);
+      expect(announcedTextOf(popUp.dialog)).toBe(words.window);
+
+      fireEvent.click(within(popUp.dialog).getByRole("checkbox", { name: words.tick }));
+
+      expect(announcedTextOf(popUp.dialog)).toBe(words.barred);
+      expect(popUp.dialog.textContent).not.toContain(words.window);
+      expect(await sendRejection(language, popUp)).toEqual({
+        action: "reject",
+        reason: "Buram",
+        resubmissionAllowed: false,
+      });
+    },
+  );
 });

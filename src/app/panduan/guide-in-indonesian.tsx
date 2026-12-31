@@ -392,7 +392,7 @@ export function GuideInIndonesian() {
             </li>
             <li>
               Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak jumlah hari
-              pembekuan.
+              pembekuan, paling lambat sampai acara dimulai.
             </li>
             <li>
               Jika penipuan terbukti, staf membatalkan lomba tersebut. Semua pendaftaran dibatalkan,

@@ -1309,6 +1309,165 @@ describe.skipIf(skipWithoutDatabase)("what the notice of a lift says about a dea
     });
   });
 
+  // Before every deadline that a verdict at VERDICT_AT writes.
+  const FROZEN_AT = new Date("2026-09-02T10:00:00.000Z");
+  const LIFTED_AT = new Date("2026-09-02T12:00:00.000Z");
+
+  // A solo payer whose first proof the organizer has not decided yet.
+  const seedSoloWithProof = async (tx: Tx, language: "id" | "en") => {
+    const seed = await seedTeamOfThree(tx, "both");
+    const { userId, paymentId } = await seedSolo(tx, seed, language);
+    const proofId = await sendProof(tx, seed, paymentId, userId);
+    return { seed, userId, paymentId, proofId };
+  };
+
+  type SoloWithProof = Awaited<ReturnType<typeof seedSoloWithProof>>;
+
+  // The first rejection cannot forbid a new proof, so the second one does.
+  const rejectTwiceAndBar = async (tx: Tx, solo: SoloWithProof): Promise<void> => {
+    const { seed, userId, paymentId, proofId } = solo;
+    await organiserRejects(tx, seed, proofId);
+    await reopenManualPaymentProof(
+      {
+        proofId,
+        submittedByUserId: userId,
+        r2Key: `payment-proofs/${seed.competitionId}/${paymentId}/${randomUUID()}`,
+        originalFileName: "bukti-ulang.jpg",
+      },
+      tx as never,
+      VERDICT_AT,
+    );
+    await rejectManualPaymentProof(
+      seed.institutionId,
+      seed.organiserUserId,
+      proofId,
+      "bukan transfer ke kami",
+      false,
+      tx as never,
+      VERDICT_AT,
+    );
+  };
+
+  const freezeThenReadLiftNotice = async (tx: Tx, solo: SoloWithProof) => {
+    const staffUserId = await freezeOnReport(tx, solo.seed, FROZEN_AT);
+    await liftAndDeliver(tx, solo.seed, staffUserId, LIFTED_AT);
+    return readLiftNotice(tx, solo.userId);
+  };
+
+  const deadlineOf = async (tx: Tx, paymentId: string, language: "id" | "en") => {
+    const [payment] = await tx
+      .select({ dueAt: financePayments.dueAt })
+      .from(financePayments)
+      .where(eq(financePayments.id, paymentId));
+    return formatWib(payment!.dueAt!, "longDateTime", language);
+  };
+
+  const SEND_AGAIN_AT_LIFT = {
+    id: (title: string, time: string) =>
+      `${SAVED_AT_LIFT.id(title)} Kirim bukti transfer baru sebelum ${time} WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis. Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.`,
+    en: (title: string, time: string) =>
+      `${SAVED_AT_LIFT.en(title)} Send a new proof of transfer before ${time} WIB. The fee stays the same. If this time passes, the registration is canceled automatically. If the correct amount has already been transferred to the organizer, do not transfer it again. Just upload a new proof.`,
+  };
+  const BARRED_AT_LIFT = {
+    id: (title: string, time: string) =>
+      `${SAVED_AT_LIFT.id(title)} Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`,
+    en: (title: string, time: string) =>
+      `${SAVED_AT_LIFT.en(title)} You cannot send a new proof. Contact the organizer or Lombakita staff before ${time} WIB. If this time passes, the registration is canceled automatically.`,
+  };
+
+  const CLOSED_PROOFS = [
+    {
+      name: "a rejected proof that may be sent again",
+      close: (tx: Tx, solo: SoloWithProof) => organiserRejects(tx, solo.seed, solo.proofId),
+      expected: SEND_AGAIN_AT_LIFT,
+    },
+    {
+      name: "a rejected proof that may not be sent again",
+      close: rejectTwiceAndBar,
+      expected: BARRED_AT_LIFT,
+    },
+    {
+      name: "a voided proof that was barred before",
+      close: async (tx: Tx, solo: SoloWithProof) => {
+        await rejectTwiceAndBar(tx, solo);
+        await opsVoids(tx, solo.seed, solo.proofId);
+      },
+      expected: SEND_AGAIN_AT_LIFT,
+    },
+  ];
+
+  describe.each(["id", "en"] as const)("a payer with a deadline ahead, in %s", (language) => {
+    it.each(CLOSED_PROOFS)("is told what is open for $name", async ({ close, expected }) => {
+      await inRollback(async (tx) => {
+        const solo = await seedSoloWithProof(tx, language);
+        await close(tx, solo);
+
+        const { inbox, emailLines } = await freezeThenReadLiftNotice(tx, solo);
+
+        const title = await titleOf(tx, solo.seed);
+        const time = await deadlineOf(tx, solo.paymentId, language);
+        expect(inbox).toBe(expected[language](title, time));
+        expect(emailLines).toContain(expected[language](title, time));
+      });
+    });
+
+    it("is told no time while the proof waits for a decision", async () => {
+      await inRollback(async (tx) => {
+        const solo = await seedSoloWithProof(tx, language);
+
+        const { inbox, emailLines } = await freezeThenReadLiftNotice(tx, solo);
+
+        const title = await titleOf(tx, solo.seed);
+        expect(inbox).toBe(SAVED_AT_LIFT[language](title));
+        expect(emailLines).toContain(SAVED_AT_LIFT[language](title));
+      });
+    });
+  });
+
+  // The canceled registration keeps its unsettled payment, and the person is told of the lift for
+  // their second registration, whose payment is verified.
+  it.each([
+    ["is still ahead", LIFTED_AT],
+    ["is over", LIFTED_AFTER_EVENT_START_AT],
+  ])(
+    "reads no time and no passed deadline for a canceled registration whose deadline %s",
+    async (_name, liftedAt) => {
+      await inRollback(async (tx) => {
+        const seed = await seedTeamOfThree(tx, "both");
+        const userId = await seedUser(tx, "solo", uniqueSuffix());
+        const first = await createIndividualRegistration(
+          userId,
+          seed.competitionId,
+          tx as never,
+          T0,
+        );
+        await cancelRegistration(
+          userId,
+          seed.competitionId,
+          first.id,
+          "berubah rencana",
+          tx as never,
+          WITHDRAWN_AT,
+        );
+        const second = await createIndividualRegistration(
+          userId,
+          seed.competitionId,
+          tx as never,
+          REGISTERED_AGAIN_AT,
+        );
+        const paymentId = await paymentIdAnchoredOn(tx, second.id);
+        const proofId = await sendProof(tx, seed, paymentId, userId);
+        await organiserVerifies(tx, seed, proofId);
+        const staffUserId = await freezeOnReport(tx, seed, FROZEN_AT);
+
+        await liftAndDeliver(tx, seed, staffUserId, liftedAt);
+
+        const title = await titleOf(tx, seed);
+        expect((await readLiftNotice(tx, userId)).inbox).toBe(SAVED_AT_LIFT.id(title));
+      });
+    },
+  );
+
   it("names the hour of a running deadline to every member of a team", async () => {
     await inRollback(async (tx) => {
       const { seed, paymentId, members } = await seedSubmittedTeam(tx);

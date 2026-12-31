@@ -60,12 +60,12 @@ describe("the Indonesian side", () => {
     [
       "the sentence of a new proof by a named deadline",
       byNewDeadline.sendNewProofBefore("WAKTU"),
-      "Kirim bukti transfer baru sebelum WAKTU WIB. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+      "Kirim bukti transfer baru sebelum WAKTU. Biayanya tetap sama. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
     ],
     [
       "the sentence of no new proof with a named deadline",
       byNewDeadline.contactOrganizerOrStaffBefore("WAKTU"),
-      "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum WAKTU WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
+      "Anda tidak dapat mengirim bukti baru. Hubungi penyelenggara atau tim Lombakita sebelum WAKTU. Jika terlewat, pendaftaran dibatalkan secara otomatis.",
     ],
     [
       "the sentence of a new proof after a check",

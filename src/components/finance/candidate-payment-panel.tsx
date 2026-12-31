@@ -791,13 +791,16 @@ function PaymentOutcomeNotice({ payment }: { payment: CandidatePaymentPanelProps
     const nextStep =
       payment.registrationStatus === "cancelled"
         ? null
-        : wordNextStepAfterClosedProof({
-            mayResubmit: resubmissionAllowed,
-            deadline: payment.dueAt,
-            competitionFrozen: payment.competitionUnderReview,
-            now: new Date(),
-            language,
-          });
+        : wordNextStepAfterClosedProof(
+            {
+              mayResubmit: resubmissionAllowed,
+              deadline: payment.dueAt,
+              competitionFrozen: payment.competitionUnderReview,
+              now: new Date(),
+              language,
+            },
+            () => words.deadlineAbove,
+          );
     return (
       <Feedback
         tone={resubmissionAllowed ? "warning" : "error"}

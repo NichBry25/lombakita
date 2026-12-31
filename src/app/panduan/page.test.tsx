@@ -120,7 +120,7 @@ const EXPECTED_PAGE_BLOCKS = [
   "Staf menargetkan keputusan paling lambat 7 hari: mencabut pembekuan atau membatalkan lomba karena penipuan.",
   "Jika pembekuan dicabut, lomba langsung kembali seperti semula.",
   "Jika ada tanggal yang terlewat selama pemeriksaan, lomba tetap terbit tetapi tidak tampil di daftar dan belum menerima pendaftaran baru sampai penyelenggara memperbarui jadwal lalu menekan Tampilkan lagi.",
-  "Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak jumlah hari pembekuan.",
+  "Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak jumlah hari pembekuan, paling lambat sampai acara dimulai.",
   "Jika penipuan terbukti, staf membatalkan lomba tersebut. Semua pendaftaran dibatalkan, tim dibubarkan, institusi penyelenggaranya ditangguhkan, dan lomba lain dari institusi itu yang masih berjalan ikut dibekukan.",
   "Halaman lomba kemudian menyatakan bahwa lomba tersebut dibatalkan oleh Lombakita karena melanggar pedoman lomba.",
   "Uang yang sudah ditransfer berada pada penyelenggara, bukan pada Lombakita. Peserta yang sudah membayar sebaiknya menyimpan bukti transfer, melaporkan transfer tersebut ke bank masing-masing, dan menghubungi staf Lombakita melalui halaman Kontak jika membutuhkan bantuan.",

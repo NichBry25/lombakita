@@ -397,7 +397,8 @@ export function GuideInEnglish() {
               and then presses <strong>Show again</strong>.
             </li>
             <li>
-              A payment time limit that is running is extended by the number of days of the freeze.
+              A payment time limit that is running is extended by the number of days of the freeze,
+              and no later than the start of the event.
             </li>
             <li>
               If fraud is proven, staff cancel the competition. All registrations are canceled,

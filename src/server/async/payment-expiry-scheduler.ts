@@ -30,9 +30,9 @@ export const PAYMENT_EXPIRY_TIMEZONE = "Asia/Jakarta";
  * process there whose startup means "the platform is up".
  *
  * Missed occurrences are deliberately NOT backfilled. An overdue payment stays selectable by the
- * next run, because a deadline only ever moves later, when a freeze is lifted or a proof is
- * voided. After downtime the following sweep collects everything, and asking BullMQ to replay each
- * missed hour would just re-walk the same rows.
+ * next run until it is paid, or until a freeze lift, a rejected proof or a voided proof gives it a
+ * new deadline. After downtime the following sweep collects everything, and asking BullMQ to replay
+ * each missed hour would just re-walk the same rows.
  */
 export const registerPaymentExpirySchedule = async (): Promise<void> => {
   const queue = getAsyncQueue(ASYNC_QUEUE_NAMES.infrastructure);
