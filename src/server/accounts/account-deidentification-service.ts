@@ -147,10 +147,11 @@ assertServerOnly("server/accounts/account-deidentification-service");
 // WHAT CAN SURVIVE, stated rather than implied, and recorded as open debt in
 // `docs/operations/account-deletion-procedure.md`: an object uploaded through a presigned URL that
 // was minted before this operation ran, a registration created between the rehearsal and the
-// commit, and a document file attached between the rehearsal and the commit, whose row the commit
-// removes while its object stays because the files stage deletes the keys the rehearsal read. The
-// second is why the prefix list comes from the rehearsal's read rather than the pre-read's — the
-// narrower gap, not a closed one. The commit can also refuse after the files stage, for example
+// commit, and a document file attached to a request on a registration the target holds alone after
+// the files stage listed its prefix, whose row the commit removes while its object stays because
+// the delete after the commit takes only the files that are named by key. The second is why the
+// prefix list comes from the rehearsal's read rather than the pre-read's — the narrower gap, not a
+// closed one. The commit can also refuse after the files stage, for example
 // because a registration with an open payment was made in between. The account and its institution
 // then stay while the files are already gone, the QRIS image included.
 //
@@ -2347,8 +2348,10 @@ export const deidentifyAccount = async (
   }
 
   // A file recorded after the rehearsal is named only by what the commit read.
-  const rehearsedKeys = new Set(rehearsal.submissionKeys);
-  const lateKeys = outcome.submissionKeys.filter((key) => !rehearsedKeys.has(key));
+  const rehearsedKeys = new Set([...rehearsal.submissionKeys, ...rehearsal.documentKeys]);
+  const lateKeys = [...outcome.submissionKeys, ...outcome.documentKeys].filter(
+    (key) => !rehearsedKeys.has(key) && !retainedKeys.has(key),
+  );
   objectsDeleted += await deleteFilesRecordedDuringDeletion(lateKeys);
 
   logger.info(ACCOUNT_DEIDENTIFIED_EVENT, {
