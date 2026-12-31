@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/competition-report-service");
 
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import {
@@ -102,6 +102,14 @@ export type ReportQueueFrozen = {
 };
 
 export type ReportQueue = { groups: ReportQueueGroup[]; frozen: ReportQueueFrozen[] };
+
+export type StillFrozenCompetition = {
+  competitionId: string;
+  title: string;
+  institutionSlug: string;
+  institutionDisplayName: string;
+  frozenAt: Date;
+};
 
 const isReportAlreadySent = (error: unknown): boolean => {
   const driverError = findPostgresDriverError(error);
@@ -426,6 +434,17 @@ const readFrozenWithFraudOf = async (
   return { competitionId: fraudCompetitionId, title: fraudCompetition.title };
 };
 
+// A freeze that came with a suspension of the institution or with the fraud of another competition,
+// not one staff made for the reports of this competition.
+const isFrozenAutomatically = async (
+  tx: TransactionClient,
+  metadata: FreezeAuditMetadata | null,
+): Promise<boolean> => {
+  if (isFreezeWithSuspension(metadata)) return true;
+  const fraudCompetition = await readFrozenWithFraudOf(tx, metadata);
+  return fraudCompetition !== null;
+};
+
 const readFrozenCompetitions = async (
   tx: TransactionClient,
   readConflict: ConflictReader,
@@ -518,6 +537,41 @@ export const listReportQueue = async (
     const groups = await readOpenReportGroups(tx, readConflict, now);
     const frozen = await readFrozenCompetitions(tx, readConflict, now);
     return { groups: groups.entries, frozen: frozen.entries };
+  });
+};
+
+/**
+ * The competitions frozen automatically whose institution is not suspended, oldest freeze first.
+ */
+export const listStillFrozenCompetitions = async (
+  viewerUserId: string,
+  db: Database = getDb(),
+): Promise<StillFrozenCompetition[]> => {
+  return db.transaction(async (tx) => {
+    await resolvePlatformOpsActor(tx, viewerUserId);
+
+    const frozenRows = await tx
+      .select({
+        competitionId: competitions.id,
+        title: competitions.title,
+        frozenAt: competitions.frozenAt,
+        institutionId: institutions.id,
+        institutionSlug: institutions.slug,
+        institutionDisplayName: institutions.displayName,
+      })
+      .from(competitions)
+      .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+      .where(and(isNotNull(competitions.frozenAt), isNull(institutions.suspendedAt)))
+      .orderBy(asc(competitions.frozenAt), asc(competitions.id));
+
+    const stillFrozen: StillFrozenCompetition[] = [];
+    for (const { institutionId, frozenAt, ...row } of frozenRows) {
+      if (frozenAt === null) continue;
+      const metadata = await readNewestFreezeAuditMetadata(tx, institutionId, row.competitionId);
+      const isListed = await isFrozenAutomatically(tx, metadata);
+      if (isListed) stillFrozen.push({ ...row, frozenAt });
+    }
+    return stillFrozen;
   });
 };
 
