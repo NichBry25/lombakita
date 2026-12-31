@@ -123,7 +123,7 @@ describe("a known entry that no report holds", () => {
 
 describe("a notice known for test packages", () => {
   it("fails and is named when the live packages have it", () => {
-    const { parse5 } = FIXTURE.all.vulnerabilities;
+    const parse5 = FIXTURE.all.vulnerabilities.parse5!;
     const vulnerabilities = { ...FIXTURE.live.vulnerabilities, parse5 };
     const live = { ...FIXTURE.live, vulnerabilities };
 
