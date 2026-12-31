@@ -1,3 +1,4 @@
+import { EARLIEST_PLAUSIBLE_YEAR, LATEST_PLAUSIBLE_YEAR } from "@/lib/competitions/plausible-year";
 import {
   BOTH_MODE_MIN_TEAM_SIZE_REASON,
   CABANG_LIST_LOCK_REASON,
@@ -37,8 +38,13 @@ type PublishLockWords = {
     eventStartNotAfterRegistrationEnd: string;
     eventEndNotAfterStart: string;
     resultBeforeEventEnd: string;
+    implausibleYear: string;
+    implausibleYearOf: (names: string) => string;
   };
 };
+
+const YEAR_RANGE_ID = `Isi tahun antara ${EARLIEST_PLAUSIBLE_YEAR} dan ${LATEST_PLAUSIBLE_YEAR}.`;
+const YEAR_RANGE_EN = `Enter a year between ${EARLIEST_PLAUSIBLE_YEAR} and ${LATEST_PLAUSIBLE_YEAR}.`;
 
 export const PUBLISH_LOCK_WORDS: WordsByLanguage<PublishLockWords> = {
   id: {
@@ -61,6 +67,8 @@ export const PUBLISH_LOCK_WORDS: WordsByLanguage<PublishLockWords> = {
       eventStartNotAfterRegistrationEnd: "Acara harus dimulai setelah pendaftaran berakhir.",
       eventEndNotAfterStart: "Acara berakhir harus setelah acara mulai.",
       resultBeforeEventEnd: "Pengumuman hasil harus pada atau setelah acara berakhir.",
+      implausibleYear: `Periksa tahunnya. ${YEAR_RANGE_ID}`,
+      implausibleYearOf: (names) => `Periksa tahun pada ${names}. ${YEAR_RANGE_ID}`,
     },
   },
   en: {
@@ -114,6 +122,8 @@ export const PUBLISH_LOCK_WORDS: WordsByLanguage<PublishLockWords> = {
       eventStartNotAfterRegistrationEnd: "The event must start after registration ends.",
       eventEndNotAfterStart: "The event must end after it starts.",
       resultBeforeEventEnd: "The results announcement must be on or after the end of the event.",
+      implausibleYear: `Check the year. ${YEAR_RANGE_EN}`,
+      implausibleYearOf: (names) => `Check the year of ${names}. ${YEAR_RANGE_EN}`,
     },
   },
 };

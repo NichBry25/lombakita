@@ -1792,6 +1792,86 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect((await openDateField("Acara mulai")).value).toBe(toLocalInput(eventStart));
   });
 
+  const YEAR_SENTENCE = "Periksa tahunnya. Isi tahun antara 2000 dan 2100.";
+  const yearSentenceNaming = (name: string) =>
+    `Periksa tahun pada ${name}. Isi tahun antara 2000 dan 2100.`;
+  const fieldErrorOf = (input: HTMLInputElement) => {
+    const errorId = `${input.id}-error`;
+    const describedBy = input.getAttribute("aria-describedby")?.split(" ") ?? [];
+    return describedBy.includes(errorId) ? document.getElementById(errorId)?.textContent : null;
+  };
+
+  it.each(["0202-03-10T17:00", "20266-03-10T17:00"])(
+    "holds the save of an event start typed as %s until it is repaired",
+    async (typed) => {
+      stubFetchSequence([() => loadOk(READY), () => patchOk, () => loadOk(READY)]);
+      render(shellAt(3));
+      await screen.findByRole("button", { name: "Lanjut" });
+      const eventStart = await openDateField("Acara mulai");
+
+      fireEvent.change(eventStart, { target: { value: typed } });
+      fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+      expect(await screen.findByText(yearSentenceNaming("Acara mulai"))).toBeTruthy();
+      expect(fieldErrorOf(eventStart)).toBe(YEAR_SENTENCE);
+      expect(eventStart.getAttribute("aria-invalid")).toBe("true");
+      expect(eventStart.value).toBe(typed);
+      expect(screen.queryByText(/Perbaiki urutan jadwal/)).toBeNull();
+      expect(patchBodies()).toHaveLength(0);
+      expect(mockPush).not.toHaveBeenCalled();
+
+      const repaired = new Date(COMPETITION.eventStartAt);
+      repaired.setHours(repaired.getHours() + 2);
+      fireEvent.change(eventStart, { target: { value: toLocalInput(repaired) } });
+      fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`${EDIT_URL}?langkah=4`));
+      expect(patchBodies()).toEqual([{ eventStartAt: minuteDate(repaired.toISOString()) }]);
+    },
+  );
+
+  it.each(["Pendaftaran mulai", "Acara berakhir"])(
+    "shows the year sentence under %s and no order sentence",
+    async (label) => {
+      stubFetchSequence([() => loadOk(READY)]);
+      render(shellAt(3));
+      await screen.findByRole("button", { name: "Lanjut" });
+      const field = await openDateField(label);
+
+      fireEvent.change(field, { target: { value: "20266-03-10T17:00" } });
+
+      expect(fieldErrorOf(field)).toBe(YEAR_SENTENCE);
+      expect(fieldErrorOf(await openDateField("Acara mulai"))).toBeNull();
+    },
+  );
+
+  const storedMistypedYear = () =>
+    okJson({
+      competition: { ...COMPETITION, registrationStartAt: "0202-12-01T02:00:00.000Z" },
+      publishReadiness: READY,
+    });
+
+  it("names the date with a mistyped year among the reasons publishing is blocked", async () => {
+    stubFetchSequence([storedMistypedYear]);
+
+    render(shellAt(5));
+
+    expect(await screen.findAllByText(yearSentenceNaming("Pendaftaran mulai"))).not.toHaveLength(0);
+    expect(screen.queryByText(/Perbaiki urutan jadwal/)).toBeNull();
+    expect(publishButton().hasAttribute("disabled")).toBe(true);
+  });
+
+  it("does not save step 1 on its own while a date has a mistyped year", async () => {
+    stubFetchSequence([storedMistypedYear, () => patchOk]);
+    render(shellAt(1));
+    await screen.findByRole("button", { name: "Lanjut" });
+
+    fireEvent.change(screen.getByLabelText(/^Judul/), { target: { value: "Lomba Contoh Baru" } });
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+
+    expect(patchBodies()).toHaveLength(0);
+  }, 8000);
+
   it("a stored year with three digits opens and can be repaired", async () => {
     const competition = { ...COMPETITION, registrationStartAt: "0202-12-01T02:00:00.000Z" };
     stubFetchSequence([() => okJson({ competition, publishReadiness: READY })]);

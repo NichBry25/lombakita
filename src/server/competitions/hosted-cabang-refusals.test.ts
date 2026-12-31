@@ -429,6 +429,47 @@ describe("the reader of a hosted cabang list", () => {
   });
 });
 
+const YEAR_SENTENCE = "Periksa tahunnya. Isi tahun antara 2000 dan 2100.";
+
+const yearRefusal = (field: string): Refusal => invalid(field, YEAR_SENTENCE, "implausible_year");
+
+const datedCabang = (year: string) => ({
+  registrationEnd: { date: `${year}-02-15`, time: null },
+  submissionDeadline: { date: `${year}-03-01`, time: null },
+  resultAnnouncement: { date: `${year}-03-10`, time: null },
+});
+
+const YEAR_CASES: Array<[field: string, overrides: Record<string, unknown>]> = [
+  ["categories.0.registrationEnd", { registrationEnd: datedCabang("0202").registrationEnd }],
+  ["categories.0.submissionDeadline", { submissionDeadline: datedCabang("0202").registrationEnd }],
+  ["categories.0.resultAnnouncement", { resultAnnouncement: datedCabang("0202").registrationEnd }],
+  [
+    "categories.0.feeWaves.0.endsOn",
+    { feeState: "stated", feeWaves: [wave(50_000, "0202-02-01"), wave(75_000)] },
+  ],
+];
+
+describe("the year of a date of a hosted cabang", () => {
+  it.each(YEAR_CASES)("refuses %s with the year 0202 by its own key", (field, overrides) => {
+    expect(() => readHostedCategories([rawCabang(overrides)])).toThrow(
+      expect.objectContaining({
+        code: "competition_invalid_value",
+        message: YEAR_SENTENCE,
+        details: { fields: [field], reason: "implausible_year" },
+      }),
+    );
+  });
+
+  it("reads every date of the year 2027", () => {
+    const dates = datedCabang("2027");
+    const feeWaves = [wave(50_000, "2027-02-01"), wave(75_000)];
+
+    const [read] = readHostedCategories([rawCabang({ ...dates, feeState: "stated", feeWaves })]);
+
+    expect(read).toMatchObject({ ...dates, feeWaves });
+  });
+});
+
 // ── The save ─────────────────────────────────────────────────────────────────────────────────
 
 const inRollback = async (body: (tx: Database) => Promise<void>): Promise<void> => {
@@ -1172,6 +1213,22 @@ describe.skipIf(skipWithoutDatabase)("the save of a hosted cabang list", () => {
       );
 
       expect(answeredRefusalOf(answer)).toEqual(saveCase.expected);
+    });
+  });
+
+  it("writes nothing for a cabang date of the year 0202", async () => {
+    await inRollback(async (tx) => {
+      const { ownerId, competitionId, biologi, fisika } = await seedDraft(tx);
+      const storedBefore = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
+      const registrationEnd = { date: "0202-03-10", time: null };
+
+      const answer = await save(tx, ownerId, competitionId, {
+        categories: [{ ...biologi, title: "Kimia", registrationEnd }, fisika],
+      });
+
+      expect(answeredRefusalOf(answer)).toEqual(yearRefusal("categories.0.registrationEnd"));
+      const storedAfter = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
+      expect(storedAfter.categories).toEqual(storedBefore.categories);
     });
   });
 });

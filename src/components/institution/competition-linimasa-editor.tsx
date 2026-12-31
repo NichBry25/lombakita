@@ -18,9 +18,12 @@ import type {
   ScheduleCabangDate,
   ScheduleMainPoint,
 } from "@/components/institution/competition-editor-parts";
+import { hasImplausibleTypedYear } from "@/lib/competitions/plausible-year";
 import { DATE_LOCALES, spellShortMonth } from "@/lib/dates/date-format";
+import { toDateTimeLocalValue } from "@/lib/dates/date-time-local";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import { TIMELINE_EDITOR_WORDS } from "@/lib/language/words/timeline-editor-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
 
@@ -121,12 +124,6 @@ const dateTextOf = (at: number, endAt: number | null, language: AppLanguage): st
     return spelled(`${dayOnly.format(start)}–${dayMonth.format(end)}`);
   }
   return `${spelled(dayMonth.format(start))} – ${spelled(dayMonth.format(end))}`;
-};
-
-const toLocalInputValue = (moment: number): string => {
-  const date = new Date(moment);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 };
 
 // -------------------------------------------------------------------------------- Ordering
@@ -246,7 +243,7 @@ const gapNeighbours = (
 };
 
 const halfwayOf = ([first, second]: [number | null, number | null]): string =>
-  first === null || second === null ? "" : toLocalInputValue((first + second) / 2);
+  first === null || second === null ? "" : toDateTimeLocalValue((first + second) / 2);
 
 // A draft opens on its first main date without a value; otherwise the next date ahead of today.
 const defaultSelectionOf = (points: TrackPoint[], now: number): PointKey | null => {
@@ -484,6 +481,40 @@ function CabangPointPanel({
   );
 }
 
+function StageDateField({
+  id,
+  label,
+  value,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+}) {
+  const { timeline } = useWords(PUBLISH_LOCK_WORDS);
+  const error = hasImplausibleTypedYear(value) ? timeline.implausibleYear : null;
+  const errorId = `${id}-error`;
+  return (
+    <div className="form-field">
+      <FormLabel htmlFor={id}>{label}</FormLabel>
+      <FormInput
+        id={id}
+        type="datetime-local"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={error ? errorId : undefined}
+      />
+      {error ? (
+        <p className="form-error" id={errorId}>
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function StagePanel({
   stage,
   index,
@@ -535,24 +566,18 @@ function StagePanel({
             onChange={(event) => onChange({ platformLabel: event.target.value })}
           />
         </div>
-        <div className="form-field">
-          <FormLabel htmlFor={`round-start-${index}`}>{words.start}</FormLabel>
-          <FormInput
-            id={`round-start-${index}`}
-            type="datetime-local"
-            value={stage.startsAt}
-            onChange={(event) => onChange({ startsAt: event.target.value })}
-          />
-        </div>
-        <div className="form-field">
-          <FormLabel htmlFor={`round-end-${index}`}>{words.end}</FormLabel>
-          <FormInput
-            id={`round-end-${index}`}
-            type="datetime-local"
-            value={stage.endsAt}
-            onChange={(event) => onChange({ endsAt: event.target.value })}
-          />
-        </div>
+        <StageDateField
+          id={`round-start-${index}`}
+          label={words.start}
+          value={stage.startsAt}
+          onChange={(startsAt) => onChange({ startsAt })}
+        />
+        <StageDateField
+          id={`round-end-${index}`}
+          label={words.end}
+          value={stage.endsAt}
+          onChange={(endsAt) => onChange({ endsAt })}
+        />
       </div>
       <div className="form-field">
         <FormLabel htmlFor={`round-desc-${index}`}>{words.description}</FormLabel>

@@ -159,4 +159,27 @@ describe("LinimasaEditorCard", () => {
     expect(screen.getByRole("heading", { level: 3, name: /^Acara mulai/ })).toBeTruthy();
     expect(screen.getAllByText("Belum diatur")).toHaveLength(1);
   });
+
+  it("says under a stage date that its year is wrong, and leaves the other date alone", () => {
+    const misdated = { ...stage("s1", "Babak final", "20266-01-01T09:00"), endsAt: "" };
+    renderCard(scheduleWith(), [misdated]);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Babak final/ }));
+
+    const start = document.getElementById("round-start-0") as HTMLInputElement;
+    const end = document.getElementById("round-end-0") as HTMLInputElement;
+    expect({
+      invalid: start.getAttribute("aria-invalid"),
+      describedBy: start.getAttribute("aria-describedby"),
+      sentence: document.getElementById("round-start-0-error")?.textContent,
+      value: start.value,
+      endInvalid: end.getAttribute("aria-invalid"),
+    }).toEqual({
+      invalid: "true",
+      describedBy: "round-start-0-error",
+      sentence: "Periksa tahunnya. Isi tahun antara 2000 dan 2100.",
+      value: "20266-01-01T09:00",
+      endInvalid: null,
+    });
+  });
 });

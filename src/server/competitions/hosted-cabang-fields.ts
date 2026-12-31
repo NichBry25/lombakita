@@ -1,4 +1,7 @@
 import { validateCompetitionTimeline } from "@/lib/competitions/competition-timeline";
+import { hasImplausibleTypedYear } from "@/lib/competitions/plausible-year";
+import { wordsIn } from "@/lib/language/words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import type { BranchRefusalReason } from "@/lib/language/words/branch-editor-words";
 import type { RepostValueReason } from "@/lib/language/words/repost-value-words";
 import {
@@ -212,6 +215,37 @@ const readGroupLinks = (source: Body, index: number): GroupLink[] | null => {
   return links;
 };
 
+const typedDatesOf = (
+  category: HostedCategoryInput,
+  index: number,
+): { key: string; date: string | null }[] => [
+  {
+    key: categoryFieldKey(index, "registrationEnd"),
+    date: category.registrationEnd?.date ?? null,
+  },
+  {
+    key: categoryFieldKey(index, "submissionDeadline"),
+    date: category.submissionDeadline?.date ?? null,
+  },
+  {
+    key: categoryFieldKey(index, "resultAnnouncement"),
+    date: category.resultAnnouncement?.date ?? null,
+  },
+  ...category.feeWaves.map((wave, position) => ({
+    key: feeWaveFieldKey(index, position, "endsOn"),
+    date: wave.endsOn,
+  })),
+];
+
+const assertPlausibleYears = (category: HostedCategoryInput, index: number): void => {
+  const refused = typedDatesOf(category, index).find(({ date }) =>
+    hasImplausibleTypedYear(date ?? ""),
+  );
+  if (refused === undefined) return;
+  const sentence = wordsIn(PUBLISH_LOCK_WORDS, "id").timeline.implausibleYear;
+  throw invalidHostedValue(refused.key, sentence, { reason: "implausible_year" });
+};
+
 const readHostedCategory = (raw: unknown, index: number): HostedCabangRequest => {
   const shared = readCategory(raw, index);
   const source = raw as Body;
@@ -234,7 +268,7 @@ const readHostedCategory = (raw: unknown, index: number): HostedCabangRequest =>
     label: REPOST_CATEGORY_FIELD_LABELS.resultAnnouncement,
   };
 
-  return {
+  const category: HostedCabangRequest = {
     ...shared,
     ...readHostedTeamSizes(shared, index),
     id,
@@ -250,6 +284,8 @@ const readHostedCategory = (raw: unknown, index: number): HostedCabangRequest =>
     groupLinks: readGroupLinks(source, index),
     resultAnnouncement: readDateAndTime(source, "resultAnnouncement", resultRef),
   };
+  assertPlausibleYears(category, index);
+  return category;
 };
 
 /** The cabang list of a request, each one checked against itself. Whether it is complete is a later question. */
