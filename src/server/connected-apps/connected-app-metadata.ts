@@ -12,7 +12,7 @@ export const answerProtectedResourceMetadata = (): Response =>
   Response.json({
     resource: absoluteSiteUrl("/mcp"),
     authorization_servers: [resolveSiteOrigin()],
-    scopes_supported: connectedAppScopeEnum.enumValues,
+    scopes_supported: [...connectedAppScopeEnum.enumValues],
     bearer_methods_supported: ["header"],
     resource_name: "Lombakita",
   });
@@ -26,7 +26,7 @@ export const answerAuthorizationServerMetadata = (): Response =>
     grant_types_supported: ["authorization_code", "refresh_token"],
     code_challenge_methods_supported: ["S256"],
     token_endpoint_auth_methods_supported: ["none"],
-    scopes_supported: connectedAppScopeEnum.enumValues,
+    scopes_supported: [...connectedAppScopeEnum.enumValues],
     client_id_metadata_document_supported: true,
     authorization_response_iss_parameter_supported: true,
   });

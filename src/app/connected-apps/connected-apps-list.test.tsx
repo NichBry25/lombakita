@@ -96,6 +96,17 @@ describe("a connected app in the list", () => {
     expect(screen.getByText(permission)).toBeTruthy();
   });
 
+  it("shows three lines for a grant with all three permissions", () => {
+    const scopes = ["repost_details", "competitions_view", "competitions_draft"] as const;
+
+    renderList([{ ...APP, scopes: [...scopes] }]);
+
+    expect(screen.getAllByRole("listitem").at(-1)!.textContent).toBe(
+      "membuat draf lomba di institusi yang Anda kelola, serta mengisi dan mengubah lomba yang masih berupa draf",
+    );
+    expect(document.querySelectorAll(".consent-list li")).toHaveLength(3);
+  });
+
   it.each([
     [
       "id" as const,

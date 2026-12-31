@@ -80,12 +80,18 @@ function StaffAccountNotice(props: { language: AppLanguage; consentPath: string 
 
 type ConsentLimitsProps = { language: AppLanguage; scopes: readonly ConnectedAppScope[] };
 
+// What stays out of Claude's reach on the competitions that the offered permissions open.
+const competitionLimitsOf = ({ language, scopes }: ConsentLimitsProps): string[] => {
+  const words = wordsIn(CONNECTED_APP_WORDS, language).consent;
+  if (scopes.includes("competitions_draft")) return [words.cannotPublishCompetitions];
+  if (scopes.includes("competitions_view")) return [words.cannotChangeCompetitions];
+  return [];
+};
+
 function ConsentLimits({ language, scopes }: ConsentLimitsProps) {
   const words = wordsIn(CONNECTED_APP_WORDS, language).consent;
   const offersCompetitions = scopes.includes("competitions_view");
-  const limits = offersCompetitions
-    ? [...words.cannotDo, words.cannotChangeCompetitions]
-    : words.cannotDo;
+  const limits = [...words.cannotDo, ...competitionLimitsOf({ language, scopes })];
 
   return (
     <>
@@ -118,7 +124,9 @@ function NoInstitutionAnswer(props: {
 
   return (
     <div className="stack-sm">
-      <p className="consent-note">{words.noPermissionForAccount}</p>
+      <p className="consent-note" data-align="center">
+        {words.noPermissionForAccount}
+      </p>
       <div className="auth-form-actions" data-layout="together">
         <ButtonLink href={props.declineAddress} variant="outline">
           {words.backToClaudeButton}

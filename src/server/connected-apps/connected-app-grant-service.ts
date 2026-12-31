@@ -20,6 +20,7 @@ import {
   connectedAppTokens,
   users,
 } from "@/server/db/schema";
+import { lockActorUsersRowShared } from "@/server/host-trust/host-check-drafts";
 import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
 import { captureInSentryAfterResponse } from "@/server/observability/report-unexpected-error";
 
@@ -79,6 +80,25 @@ export const lockAccount = async (tx: Transaction, userId: string) => {
   return account ?? null;
 };
 
+/**
+ * Holds the rows of the account and of the grant until a write for the app ends. A disconnect locks
+ * the users row and a refresh locks the grant row, both FOR UPDATE, so both wait for the write. A
+ * suspension and a password reset do not wait. One that has finished is seen by the read after these
+ * locks, and a stronger lock here could deadlock with a staff decision, which updates the users row
+ * while it holds the competition.
+ */
+export const holdAccountAndGrant = async (
+  tx: Transaction,
+  { userId, grantId }: { userId: string; grantId: string },
+): Promise<void> => {
+  await lockActorUsersRowShared(tx, userId);
+  await tx
+    .select({ id: connectedAppGrants.id })
+    .from(connectedAppGrants)
+    .where(eq(connectedAppGrants.id, grantId))
+    .for("key share");
+};
+
 /** Writes the grant and its one code. The code is given back here and stored nowhere. */
 export const allowConnectedApp = async (
   input: AllowConnectedAppInput,
@@ -121,8 +141,8 @@ export const findConnectedAppCode = async (rawCode: string) => {
   return code ?? null;
 };
 
-export const findConnectedAppGrant = async (grantId: string) => {
-  const [grant] = await getDb()
+export const findConnectedAppGrant = async (grantId: string, db: Database = getDb()) => {
+  const [grant] = await db
     .select(grantColumns)
     .from(connectedAppGrants)
     .where(eq(connectedAppGrants.id, grantId));

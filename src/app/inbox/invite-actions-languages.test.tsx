@@ -454,8 +454,8 @@ describe("the message after a team invitation is answered", () => {
     [
       "says the team is not registered",
       { isRegistered: false },
-      "Undangan diterima. Tim ini belum terdaftar di lomba.",
-      "Invitation accepted. This team is not registered for the competition yet.",
+      "Undangan diterima, tetapi tim ini belum terdaftar di lomba.",
+      "Invitation accepted, but this team is not registered for the competition yet.",
     ],
     [
       "says only that it was accepted when the answer lacks the field",
@@ -481,12 +481,12 @@ describe("the message after a team invitation is answered", () => {
     [
       "id",
       "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim.",
-      "Undangan diterima. Tim ini belum terdaftar di lomba.",
+      "Undangan diterima, tetapi tim ini belum terdaftar di lomba.",
     ],
     [
       "en",
       "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away.",
-      "Invitation accepted. This team is not registered for the competition yet.",
+      "Invitation accepted, but this team is not registered for the competition yet.",
     ],
   ])(
     "in %s follows the answer when the pop-up said that the team is registered",

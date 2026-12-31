@@ -2,7 +2,7 @@ import * as Sentry from "@sentry/nextjs";
 import { eq } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { hasVerifiedMfaFactorSql } from "@/server/auth/mfa/mfa-factor-sql";
-import { getDb } from "@/server/db/client";
+import { type Database, getDb } from "@/server/db/client";
 import { users } from "@/server/db/schema";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -76,8 +76,11 @@ const reportLiveAccountReadFailure = (): void => {
   }
 };
 
-const queryLiveAccountState = async (userId: string): Promise<LiveAccountState> => {
-  const [row] = await getDb()
+export const queryLiveAccountState = async (
+  userId: string,
+  db: Database = getDb(),
+): Promise<LiveAccountState> => {
+  const [row] = await db
     .select({
       role: users.role,
       status: users.status,

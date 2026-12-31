@@ -106,19 +106,16 @@ export const meetsRecruiterTier = (
   return tierRank(current) >= tierRank(minTier);
 };
 
-// Server-side recruiter tier assertion. Reads tier from the DB (not the JWT) so a fresh
+// Reads tier from the DB (not the JWT) so a fresh
 // platform-ops elevation takes effect on the very next request without waiting for a JWT
 // refresh cycle. Throws RecruiterTierError if the account has not verified the recruiter mode
 // OR if the tier is below the requested threshold.
-//
-// Callers must already have established the actor's session (via requireAuthenticatedSession or
-// withApiRole); this helper only enforces the tier dimension on top of that.
-export const assertRecruiterTier = async (
-  session: AuthenticatedSession,
+const assertAccountHoldsTier = async (
+  userId: string,
   minTier: RecruiterVerificationTier,
-  db: Database = getDb(),
+  db: Database,
 ): Promise<void> => {
-  const state = await readAccountTierState(session.user.id, db);
+  const state = await readAccountTierState(userId, db);
 
   if (!state || !state.recruiterVerified) {
     throw new RecruiterTierError(
@@ -137,6 +134,24 @@ export const assertRecruiterTier = async (
       { requiredTier: minTier, currentTier: state.recruiterVerificationTier },
     );
   }
+};
+
+// Server-side recruiter tier assertion. Callers must already have established the actor's session
+// (via requireAuthenticatedSession or withApiRole); this only enforces the tier dimension on top.
+export const assertRecruiterTier = async (
+  session: AuthenticatedSession,
+  minTier: RecruiterVerificationTier,
+  db: Database = getDb(),
+): Promise<void> => {
+  await assertAccountHoldsTier(session.user.id, minTier, db);
+};
+
+/** The tier gate of competition creation, for a caller that holds a user id. */
+export const assertMayCreateCompetitions = async (
+  userId: string,
+  db: Database = getDb(),
+): Promise<void> => {
+  await assertAccountHoldsTier(userId, OPPORTUNITY_CREATION_MIN_TIER, db);
 };
 
 // Convenience read for callers that need the tier value itself rather than an assertion (e.g.

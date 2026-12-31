@@ -114,7 +114,7 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
       invitationDone: { accept: "Undangan diterima.", decline: "Undangan ditolak." },
       teamAcceptDone: {
         registered: "Undangan diterima. Anda terdaftar di lomba bersama tim.",
-        notRegistered: "Undangan diterima. Tim ini belum terdaftar di lomba.",
+        notRegistered: "Undangan diterima, tetapi tim ini belum terdaftar di lomba.",
       },
       captainOfferDone: { accept: "Peran kapten diterima.", decline: "Tawaran ditolak." },
       failed: {
@@ -203,7 +203,8 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
       invitationDone: { accept: "Invitation accepted.", decline: "Invitation declined." },
       teamAcceptDone: {
         registered: "Invitation accepted. You are registered for the competition with the team.",
-        notRegistered: "Invitation accepted. This team is not registered for the competition yet.",
+        notRegistered:
+          "Invitation accepted, but this team is not registered for the competition yet.",
       },
       captainOfferDone: { accept: "Captain role accepted.", decline: "Offer declined." },
       failed: {

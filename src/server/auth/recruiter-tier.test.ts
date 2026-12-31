@@ -7,6 +7,7 @@ vi.mock("@/server/db/client", () => ({ getDb: mockGetDb }));
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 
 import {
+  assertMayCreateCompetitions,
   assertRecruiterTier,
   getRecruiterTierForAccount,
   INSTITUTION_CREATION_MIN_TIER,
@@ -147,6 +148,36 @@ describe("assertRecruiterTier", () => {
     await expect(assertRecruiterTier(session, "minimal", db as never)).rejects.toBeInstanceOf(
       RecruiterTierError,
     );
+  });
+});
+
+describe("assertMayCreateCompetitions", () => {
+  it("refuses an account without the organizer step", async () => {
+    const db = buildSelectDb({
+      recruiterVerifiedAt: null,
+      recruiterVerificationTier: "unverified",
+    });
+    await expect(assertMayCreateCompetitions("u1", db as never)).rejects.toMatchObject({
+      code: "recruiter_role_not_verified",
+    });
+  });
+
+  it("refuses an account below the tier", async () => {
+    const db = buildSelectDb({
+      recruiterVerifiedAt: new Date(),
+      recruiterVerificationTier: "unverified",
+    });
+    await expect(assertMayCreateCompetitions("u1", db as never)).rejects.toMatchObject({
+      code: "recruiter_tier_insufficient",
+    });
+  });
+
+  it("lets the minimal tier through", async () => {
+    const db = buildSelectDb({
+      recruiterVerifiedAt: new Date(),
+      recruiterVerificationTier: "minimal",
+    });
+    await expect(assertMayCreateCompetitions("u1", db as never)).resolves.toBeUndefined();
   });
 });
 

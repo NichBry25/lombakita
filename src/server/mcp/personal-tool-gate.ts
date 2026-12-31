@@ -3,6 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/mcp/personal-tool-gate");
 
 import { isSpecType, type AuthInfo } from "@modelcontextprotocol/server";
+import { isOrganizerScope } from "@/lib/connected-apps/connected-app-scope-needs";
 import {
   type BearerGrant,
   refuseEndedGrant,
@@ -43,15 +44,15 @@ export type GatedMessage = { refusal: Response } | { authInfo?: AuthInfo };
 
 type ScopeJudgement = { refusal: Response } | { marker: Pick<ToolPerson, "managesNoInstitution"> };
 
-// A new consent gives competitions_view to no account without an institution, so a 403 would send
-// the app to ask for nothing.
+// A new consent gives competitions_view and competitions_draft to no account without an
+// institution, so a 403 would send the app to ask for nothing.
 const judgeScope = async (
   scope: ConnectedAppScope,
   grant: BearerGrant,
 ): Promise<ScopeJudgement> => {
   if (grant.scopes.includes(scope)) return { marker: {} };
   const refusal = refuseMissingScope(grant.scopes, scope);
-  if (scope !== "competitions_view") return { refusal };
+  if (!isOrganizerScope(scope)) return { refusal };
 
   try {
     if (await managesAnInstitution(grant.userId)) return { refusal };

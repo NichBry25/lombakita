@@ -323,14 +323,17 @@ const wholeMinute = (instant: Date | null | undefined): Date | null => {
   return cut;
 };
 
+type FirstCabangFeeState = "free" | null;
+
 // The cabang a new hosted draft starts with: the competition's own title, close, end, mode, team
-// sizes, topics, minimum and result date, free of charge.
+// sizes, topics, minimum and result date. A fee state of null states no fee.
 const buildFirstCabang = (
   input: CompetitionCreateInput,
   mode: CompetitionMode,
   teamSizes: { minTeamSize: number; maxTeamSize: number },
   registrationEndAt: Date | null,
   resultAnnouncementAt: Date | null,
+  feeState: FirstCabangFeeState,
 ): HostedCategoryInput => {
   const takesTeams = mode === "team" || mode === "both";
   return {
@@ -342,7 +345,7 @@ const buildFirstCabang = (
     mode,
     minTeamSize: takesTeams ? teamSizes.minTeamSize : null,
     maxTeamSize: takesTeams ? teamSizes.maxTeamSize : null,
-    feeState: "free",
+    feeState,
     feeBasis: null,
     feeWaves: [],
     prizeTotalAmount: null,
@@ -358,6 +361,7 @@ export const createCompetitionDraft = async (
   actorUserId: string,
   input: CompetitionCreateInput,
   db: Database = getDb(),
+  { firstCabangFeeState = "free" }: { firstCabangFeeState?: FirstCabangFeeState } = {},
 ): Promise<CompetitionRow> => {
   const { institutionId } = await requireInstitutionMembershipBySlug(
     actorUserId,
@@ -444,6 +448,7 @@ export const createCompetitionDraft = async (
           { minTeamSize, maxTeamSize },
           registrationEndAt,
           resultAnnouncementAt,
+          firstCabangFeeState,
         );
         await insertHostedCategory(tx, row.id, firstCabang, 0);
         return row;

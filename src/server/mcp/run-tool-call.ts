@@ -5,13 +5,17 @@ assertServerOnly("server/mcp/run-tool-call");
 import type { CallToolResult } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { logger } from "@/lib/logger";
-import { CONNECTED_APP_PERSON_LIMIT } from "@/server/auth/rate-limit-constants";
+import {
+  CONNECTED_APP_PERSON_LIMIT,
+  CONNECTED_APP_WRITE_LIMIT,
+} from "@/server/auth/rate-limit-constants";
 import { checkOptionalBound } from "@/server/auth/rate-limit-response";
 import {
   type ConnectedAppCall,
   recordConnectedAppCall,
 } from "@/server/connected-apps/connected-app-call-record";
 import { answerCopyKey, readAnswerCopy, storeAnswerCopy } from "@/server/mcp/answer-copy";
+import { toCheckedAnswer, toSentAnswer, type SentAnswer } from "@/server/mcp/checked-answer";
 import { isToolDisabled } from "@/server/mcp/disabled-tools";
 import { callerGroupOf, checkMcpCallLimit } from "@/server/mcp/mcp-call-limit";
 import { MCP_TOOLS, MCP_TOOL_NAMES, type McpTool } from "@/server/mcp/mcp-tools";
@@ -41,9 +45,11 @@ type CallOutcome = {
   fromCopy: boolean;
   // The call ended in an error of no kind that a tool answers with.
   isUnexpected?: boolean;
+  // The run wrote the row of the call itself.
+  isRecorded?: true;
 };
 
-type CheckedRun = { error: ToolError } | { answer: Record<string, unknown>; text: string };
+type CheckedRun = { error: ToolError } | (SentAnswer & { isRecorded?: true });
 
 const toTextContent = (body: Record<string, unknown>): CallToolResult["content"] => [
   { type: "text", text: JSON.stringify(body) },
@@ -91,12 +97,9 @@ const runAndCheck = async (
 ): Promise<CheckedRun> => {
   const run = await tool.run(input, person);
   if ("error" in run) return run;
-
-  // The check reads what the caller would get, where a date is already text.
-  const text = JSON.stringify(run.answer);
-  const answer = JSON.parse(text) as Record<string, unknown>;
-  tool.outputSchema.parse(answer);
-  return { answer, text };
+  // A recorded run is committed by now, so a failed check here could not undo its write.
+  if (run.isRecorded) return { ...toSentAnswer(run.answer), isRecorded: true };
+  return toCheckedAnswer(tool.outputSchema, run.answer);
 };
 
 const answerFromRun = async (
@@ -106,7 +109,7 @@ const answerFromRun = async (
 ): Promise<CallOutcome> => {
   const run = await runAndCheck(tool, input, person);
   if ("error" in run) return refused(run.error);
-  return answered(run.answer, false);
+  return { ...answered(run.answer, false), isRecorded: run.isRecorded };
 };
 
 // A copy is given to anybody who sends the same input, so the run is told of no person.
@@ -133,6 +136,10 @@ const answerToolCall = async (
   if (!rate.allowed) return refused(rateLimitedError(rate.retryAfterSeconds));
   const personRate = await checkOptionalBound(person?.userId ?? null, CONNECTED_APP_PERSON_LIMIT);
   if (!personRate.allowed) return refused(rateLimitedError(personRate.retryAfterSeconds));
+  const isWriting = tool?.requiredScope === "competitions_draft";
+  const writingUserId = isWriting ? (person?.userId ?? null) : null;
+  const writeRate = await checkOptionalBound(writingUserId, CONNECTED_APP_WRITE_LIMIT);
+  if (!writeRate.allowed) return refused(rateLimitedError(writeRate.retryAfterSeconds));
   if (!tool) return refused(unknownToolError());
   if (isToolDisabled(tool.name, MCP_TOOL_NAMES)) return refused(toolDisabledError());
   if (tool.requiredScope !== null && person === null) {
@@ -156,6 +163,7 @@ const recordBeforeAnswering = async (
   person: ToolPerson,
   call: CallOutcome,
 ): Promise<CallOutcome> => {
+  if (call.isRecorded) return call;
   const outcome = recordedOutcomeOf(call);
   const isRecorded = await recordConnectedAppCall({
     grantId: person.grantId,

@@ -32,7 +32,9 @@ vi.mock("@/components/admin/tick-queue", () => ({
   ),
 }));
 vi.mock("@/components/admin/report-queue", () => ({
-  ReportQueue: ({ section }: { section: string }) => <p>{`ReportQueue ${section}`}</p>,
+  ReportQueue: ({ section, institutionSlug }: { section: string; institutionSlug?: string }) => (
+    <p>{`ReportQueue ${section}${institutionSlug ? ` of ${institutionSlug}` : ""}`}</p>
+  ),
 }));
 vi.mock("@/components/admin/repost-takedown-queue", () => ({
   RepostTakedownQueue: ({ section }: { section: string }) => (
@@ -120,6 +122,24 @@ describe("a section of the staff queue", () => {
 
     await renderSection("centang", "pemeriksaan-nama", "komunitas-lama");
     expect(screen.getByText(/^TickQueue/).textContent).toBe("TickQueue nameChecks");
+  });
+
+  it("narrows the frozen competitions to the institution named in the address", async () => {
+    await renderSection("laporan", "dibekukan", "komunitas-lama");
+
+    expect(screen.getByText(/^ReportQueue/).textContent).toBe(
+      "ReportQueue frozen of komunitas-lama",
+    );
+    expect(currentLinkIn("Bagian Laporan")).toBe("Sedang dibekukan");
+  });
+
+  it("shows the whole frozen list without an institution, and never narrows the new reports", async () => {
+    const whole = await renderSection("laporan", "dibekukan");
+    expect(screen.getByText(/^ReportQueue/).textContent).toBe("ReportQueue frozen");
+    whole.unmount();
+
+    await renderSection("laporan", "baru", "komunitas-lama");
+    expect(screen.getByText(/^ReportQueue/).textContent).toBe("ReportQueue groups");
   });
 
   it("answers an unknown tab or section with not found", async () => {

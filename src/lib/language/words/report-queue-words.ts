@@ -6,6 +6,7 @@ import { HOST_CHECK_QUEUE_WORDS } from "./host-check-queue-words";
 import { REPOST_FORM_WORDS } from "./repost-form-words";
 import { REPOST_REFUSAL_WORDS } from "./repost-refusal-words";
 import { STAFF_FRAME_WORDS } from "./staff-frame-words";
+import { STAFF_INSTITUTION_WORDS } from "./staff-institution-words";
 import { TAKEDOWN_QUEUE_WORDS } from "./takedown-queue-words";
 
 // The refusals of the four decision routes in the operator's words. The operator actor's codes are
@@ -46,6 +47,8 @@ type ReportQueueWords = {
   frozenHeading: string;
   noReports: string;
   noFrozen: string;
+  frozenOfInstitution: (institutionSlug: string) => string;
+  showAll: string;
   transferInFlight: string;
   nameCheckPending: string;
   frozenAutomatically: string;
@@ -126,6 +129,8 @@ export const REPORT_QUEUE_WORDS: WordsByLanguage<ReportQueueWords> = {
     frozenHeading: STAFF_FRAME_WORDS.id.queue.tabs.reports.frozen,
     noReports: "Tidak ada laporan yang menunggu.",
     noFrozen: "Tidak ada lomba yang sedang dibekukan.",
+    frozenOfInstitution: (institutionSlug) => `Lomba yang dibekukan dari ${institutionSlug}`,
+    showAll: STAFF_INSTITUTION_WORDS.id.list.showAll,
     transferInFlight: "Ada bukti transfer yang menunggu atau sudah diverifikasi.",
     nameCheckPending: "Nama belum diperiksa",
     frozenAutomatically: "Dibekukan otomatis",
@@ -238,6 +243,8 @@ export const REPORT_QUEUE_WORDS: WordsByLanguage<ReportQueueWords> = {
     frozenHeading: STAFF_FRAME_WORDS.en.queue.tabs.reports.frozen,
     noReports: "No reports are waiting.",
     noFrozen: "No competitions are frozen.",
+    frozenOfInstitution: (institutionSlug) => `Frozen competitions of ${institutionSlug}`,
+    showAll: STAFF_INSTITUTION_WORDS.en.list.showAll,
     transferInFlight: "At least one proof of transfer is waiting or has been verified.",
     nameCheckPending: "Name not checked yet",
     frozenAutomatically: "Frozen automatically",

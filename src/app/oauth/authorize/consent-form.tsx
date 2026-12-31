@@ -6,6 +6,11 @@ import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { Button, ButtonLink, CheckboxField, FormError, usePageTransition } from "@/components/ui";
 import { useToast } from "@/components/ui/primitives";
+import {
+  addNeededScopes,
+  dropScopesLeftWithoutNeed,
+  READING_CONNECTED_APP_SCOPES,
+} from "@/lib/connected-apps/connected-app-scope-needs";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { CONNECTED_APP_WORDS } from "@/lib/language/words/connected-app-words";
 import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
@@ -52,6 +57,7 @@ type ConsentFormProps = {
 
 const CHOICE_HEADING_ID = "consent-choice-heading";
 const CHOICE_ERROR_ID = "consent-choice-error";
+const DRAFT_NOTE_ID = "consent-draft-note";
 
 export function ConsentForm({
   query,
@@ -62,7 +68,10 @@ export function ConsentForm({
   children,
 }: ConsentFormProps) {
   const [isAllowing, setIsAllowing] = useState(false);
-  const [tickedScopes, setTickedScopes] = useState(scopes);
+  // A permission that writes starts empty, so that only the person ticks it.
+  const [tickedScopes, setTickedScopes] = useState(() =>
+    scopes.filter((scope) => READING_CONNECTED_APP_SCOPES.includes(scope)),
+  );
   const [isChoiceMissing, setIsChoiceMissing] = useState(false);
   const { begin } = usePageTransition();
   const { addToast } = useToast();
@@ -73,8 +82,19 @@ export function ConsentForm({
 
   const tick = (scope: ConnectedAppScope, isTicked: boolean) => {
     const others = tickedScopes.filter((ticked) => ticked !== scope);
-    setTickedScopes(isTicked ? [...others, scope] : others);
+    const chosen = isTicked
+      ? addNeededScopes([...others, scope])
+      : dropScopesLeftWithoutNeed(others);
+    setTickedScopes(chosen);
     setIsChoiceMissing(false);
+  };
+
+  const offersDrafting = scopes.includes("competitions_draft");
+  const descriptionIdsOf = (scope: ConnectedAppScope): string | undefined => {
+    const noteId = scope === "competitions_draft" ? DRAFT_NOTE_ID : null;
+    const errorId = isChoiceMissing ? CHOICE_ERROR_ID : null;
+    const ids = [noteId, errorId].filter((id) => id !== null);
+    return ids.length === 0 ? undefined : ids.join(" ");
   };
 
   const showRefusal = async (response: Response) => {
@@ -123,20 +143,25 @@ export function ConsentForm({
         <h2 id={CHOICE_HEADING_ID} className="consent-list-heading">
           {words.canHeading}
         </h2>
-        <div className="stack-xs">
+        <div className="stack-xs consent-choices">
           {scopes.map((scope) => (
             <CheckboxField
               key={scope}
               id={`consent-${scope}`}
               checked={tickedScopes.includes(scope)}
               onChange={(event) => tick(scope, event.target.checked)}
-              aria-describedby={isChoiceMissing ? CHOICE_ERROR_ID : undefined}
+              aria-describedby={descriptionIdsOf(scope)}
               aria-invalid={isChoiceMissing || undefined}
             >
               {allWords.permissions[scope]}
             </CheckboxField>
           ))}
         </div>
+        {offersDrafting ? (
+          <p id={DRAFT_NOTE_ID} className="consent-note">
+            {words.draftStartsEmpty} {words.needsView}
+          </p>
+        ) : null}
         <div className="form-message-row">
           {isChoiceMissing ? <FormError id={CHOICE_ERROR_ID}>{words.chooseOne}</FormError> : null}
         </div>

@@ -655,6 +655,17 @@ const MISSING_CASES: Array<{
 ];
 
 describe.skipIf(skipWithoutDatabase)("the checklist and the paid gate of a hosted publish", () => {
+  it("a draft of the site's own form starts with a free cabang", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+
+      const categories = await loadHostedCategories(tx, competitionId);
+
+      expect(categories.map((cabang) => cabang.feeState)).toEqual(["free"]);
+    });
+  });
+
   it("publish names every cabang field that is missing", async () => {
     for (const { name, overrides, emptyKeys } of MISSING_CASES) {
       await inRollback(async (tx) => {

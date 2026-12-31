@@ -5,6 +5,7 @@ assertServerOnly("server/mcp/mcp-tools");
 import type { Tool } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
+import { createCompetitionDraftTool } from "@/server/mcp/create-competition-draft-tool";
 import { listMyCompetitionsTool } from "@/server/mcp/list-my-competitions-tool";
 import { listParticipantsTool } from "@/server/mcp/list-participants-tool";
 import { readCompetitionTool } from "@/server/mcp/read-competition-tool";
@@ -12,9 +13,12 @@ import { readMyCompetitionTool } from "@/server/mcp/read-my-competition-tool";
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
+import { setDraftCabangTool } from "@/server/mcp/set-draft-cabang-tool";
 import type { ToolError } from "@/server/mcp/tool-error";
+import { updateCompetitionDraftTool } from "@/server/mcp/update-competition-draft-tool";
 
-export type ToolRunResult = { answer: unknown } | { error: ToolError };
+// isRecorded: the run has checked its answer against outputSchema and written its own call row.
+export type ToolRunResult = { answer: unknown; isRecorded?: true } | { error: ToolError };
 
 export type McpTool<Input = unknown> = {
   name: string;
@@ -28,6 +32,8 @@ export type McpTool<Input = unknown> = {
   isAnswerCopied: boolean;
   // What a connected app must hold to call the tool. Null for a tool that needs no person.
   requiredScope: ConnectedAppScope | null;
+  // What the listing says about the effects of a call. Left out for a tool that only reads.
+  annotations?: Tool["annotations"];
   // `input` has passed inputSchema. `person` is given to a tool that needs one.
   run(input: Input, person?: ToolPerson | null): Promise<ToolRunResult>;
 };
@@ -39,6 +45,9 @@ export const MCP_TOOLS: readonly McpTool[] = [
   listMyCompetitionsTool,
   readMyCompetitionTool,
   listParticipantsTool,
+  createCompetitionDraftTool,
+  updateCompetitionDraftTool,
+  setDraftCabangTool,
 ];
 
 export const MCP_TOOL_NAMES = MCP_TOOLS.map((tool) => tool.name);
@@ -64,7 +73,7 @@ const toToolListing = (tool: McpTool): Tool => {
     inputSchema: tool.inputJsonSchema as Tool["inputSchema"],
     // Clients of the older protocol need "object" at the root, also on a union of shapes.
     outputSchema: { ...outputJsonSchema, type: "object" } as Tool["outputSchema"],
-    annotations: READ_ONLY_ANNOTATIONS,
+    annotations: tool.annotations ?? READ_ONLY_ANNOTATIONS,
   };
 };
 

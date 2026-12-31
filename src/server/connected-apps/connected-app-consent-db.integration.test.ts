@@ -191,7 +191,7 @@ const formOfConsent = async (query?: Record<string, string>): Promise<Form> => {
   return form.props as Form;
 };
 
-// Without a change by the person, every box of the form is ticked.
+// Sends every permission of the form it is given as ticked.
 const press = (form: {
   query: string;
   expectedUserId: string;
@@ -594,6 +594,44 @@ describe.skipIf(skipWithoutDatabase)("the permissions a press gives", () => {
       await codeOf(await press({ ...form, scopes: BOTH }));
 
       expect(await scopesOfGrants(tx, userId)).toEqual([["repost_details"]]);
+    });
+  });
+
+  const ALL_THREE = ["repost_details", "competitions_view", "competitions_draft"];
+  const ASKS_ALL_THREE = { ...AUTHORIZE_QUERY, scope: ALL_THREE.join(" ") };
+
+  it("stores no grant of the draft permission sent without the view permission", async () => {
+    await inRollback(async (tx) => {
+      const userId = await signedInOwner(tx, "draft_without_view");
+      const form = await formOfConsent(ASKS_ALL_THREE);
+
+      await codeOf(await press({ ...form, scopes: ["repost_details", "competitions_draft"] }));
+
+      expect(await scopesOfGrants(tx, userId)).toEqual([["repost_details"]]);
+    });
+  });
+
+  it("writes no grant when the draft permission is sent alone", async () => {
+    await inRollback(async (tx) => {
+      const userId = await signedInOwner(tx, "draft_alone");
+      const form = await formOfConsent(ASKS_ALL_THREE);
+
+      const response = await press({ ...form, scopes: ["competitions_draft"] });
+
+      expect(response.status).toBe(400);
+      expect(await grantsOf(tx, userId)).toEqual([]);
+    });
+  });
+
+  it("leaves a permission that was shown and not ticked out of the grant", async () => {
+    await inRollback(async (tx) => {
+      const userId = await signedInOwner(tx, "not_ticked");
+      const form = await formOfConsent(ASKS_ALL_THREE);
+      expect(form.scopes).toEqual(ALL_THREE);
+
+      await codeOf(await press({ ...form, scopes: BOTH }));
+
+      expect(await scopesOfGrants(tx, userId)).toEqual([BOTH]);
     });
   });
 

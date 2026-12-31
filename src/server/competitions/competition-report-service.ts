@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/competitions/competition-report-service");
 
-import { and, asc, desc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import {
@@ -102,6 +102,14 @@ export type ReportQueueFrozen = {
 };
 
 export type ReportQueue = { groups: ReportQueueGroup[]; frozen: ReportQueueFrozen[] };
+
+export type StillFrozenCompetition = {
+  competitionId: string;
+  title: string;
+  institutionSlug: string;
+  institutionDisplayName: string;
+  frozenAt: Date;
+};
 
 const isReportAlreadySent = (error: unknown): boolean => {
   const driverError = findPostgresDriverError(error);
@@ -426,12 +434,24 @@ const readFrozenWithFraudOf = async (
   return { competitionId: fraudCompetitionId, title: fraudCompetition.title };
 };
 
+// A freeze that came with a suspension of the institution or with the fraud of another competition,
+// not one staff made for the reports of this competition.
+const isFrozenAutomatically = async (
+  tx: TransactionClient,
+  metadata: FreezeAuditMetadata | null,
+): Promise<boolean> => {
+  if (isFreezeWithSuspension(metadata)) return true;
+  const fraudCompetition = await readFrozenWithFraudOf(tx, metadata);
+  return fraudCompetition !== null;
+};
+
 const readFrozenCompetitions = async (
   tx: TransactionClient,
   readConflict: ConflictReader,
   now: Date,
   page?: number,
   pageSize?: number,
+  onlyInstitutionSlug?: string,
 ): Promise<ListedPage<ReportQueueFrozen>> => {
   const allFrozenRows = await tx
     .select({
@@ -448,7 +468,12 @@ const readFrozenCompetitions = async (
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
-    .where(isNotNull(competitions.frozenAt))
+    .where(
+      and(
+        isNotNull(competitions.frozenAt),
+        onlyInstitutionSlug === undefined ? undefined : eq(institutions.slug, onlyInstitutionSlug),
+      ),
+    )
     .orderBy(asc(competitions.frozenAt), asc(competitions.id));
   const { entries: frozenRows, total } = keepPage(allFrozenRows, page, pageSize);
 
@@ -521,6 +546,41 @@ export const listReportQueue = async (
   });
 };
 
+/**
+ * The competitions frozen automatically whose institution is not suspended, oldest freeze first.
+ */
+export const listStillFrozenCompetitions = async (
+  viewerUserId: string,
+  db: Database = getDb(),
+): Promise<StillFrozenCompetition[]> => {
+  return db.transaction(async (tx) => {
+    await resolvePlatformOpsActor(tx, viewerUserId);
+
+    const frozenRows = await tx
+      .select({
+        competitionId: competitions.id,
+        title: competitions.title,
+        frozenAt: competitions.frozenAt,
+        institutionId: institutions.id,
+        institutionSlug: institutions.slug,
+        institutionDisplayName: institutions.displayName,
+      })
+      .from(competitions)
+      .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+      .where(and(isNotNull(competitions.frozenAt), isNull(institutions.suspendedAt)))
+      .orderBy(asc(competitions.frozenAt), asc(competitions.id));
+
+    const stillFrozen: StillFrozenCompetition[] = [];
+    for (const { institutionId, frozenAt, ...row } of frozenRows) {
+      if (frozenAt === null) continue;
+      const metadata = await readNewestFreezeAuditMetadata(tx, institutionId, row.competitionId);
+      const isListed = await isFrozenAutomatically(tx, metadata);
+      if (isListed) stillFrozen.push({ ...row, frozenAt });
+    }
+    return stillFrozen;
+  });
+};
+
 export type ReportQueueSection = keyof ReportQueue;
 
 export const isReportQueueSection = (value: unknown): value is ReportQueueSection =>
@@ -528,7 +588,8 @@ export const isReportQueueSection = (value: unknown): value is ReportQueueSectio
 
 /**
  * One page of one list of the report queue, the other list left empty, and how many entries the
- * list holds. The reads per competition run only for the page.
+ * list holds. The reads per competition run only for the page. A slug narrows the frozen list to
+ * that institution.
  */
 export const listReportQueueSection = async (
   viewerUserId: string,
@@ -537,6 +598,7 @@ export const listReportQueueSection = async (
   db: Database = getDb(),
   now: Date = new Date(),
   pageSize?: number,
+  onlyInstitutionSlug?: string,
 ): Promise<{ reportQueue: ReportQueue; total: number }> => {
   return db.transaction(async (tx) => {
     const actor = await resolvePlatformOpsActor(tx, viewerUserId);
@@ -545,7 +607,14 @@ export const listReportQueueSection = async (
       const groups = await readOpenReportGroups(tx, readConflict, now, page, pageSize);
       return { reportQueue: { groups: groups.entries, frozen: [] }, total: groups.total };
     }
-    const frozen = await readFrozenCompetitions(tx, readConflict, now, page, pageSize);
+    const frozen = await readFrozenCompetitions(
+      tx,
+      readConflict,
+      now,
+      page,
+      pageSize,
+      onlyInstitutionSlug,
+    );
     return { reportQueue: { groups: [], frozen: frozen.entries }, total: frozen.total };
   });
 };

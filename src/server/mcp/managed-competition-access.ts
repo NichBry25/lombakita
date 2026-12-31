@@ -10,7 +10,7 @@ import {
   type CompetitionRow,
 } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
-import { getDb } from "@/server/db/client";
+import { type Database, getDb } from "@/server/db/client";
 import { institutions } from "@/server/db/schema";
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 
@@ -32,9 +32,10 @@ export const isNoAccessRefusal = (error: unknown): boolean => {
 export const findManagedCompetition = async (
   userId: string,
   competitionId: string,
+  db: Database = getDb(),
 ): Promise<CompetitionRow | null> => {
   try {
-    const { competition } = await assertCompetitionAccess(userId, competitionId, "member");
+    const { competition } = await assertCompetitionAccess(userId, competitionId, "member", db);
     return competition.channel === "hosted" ? competition : null;
   } catch (error) {
     if (isNoAccessRefusal(error)) return null;
@@ -42,8 +43,11 @@ export const findManagedCompetition = async (
   }
 };
 
-export const readInstitutionSlug = async (institutionId: string): Promise<string> => {
-  const [institution] = await getDb()
+export const readInstitutionSlug = async (
+  institutionId: string,
+  db: Database = getDb(),
+): Promise<string> => {
+  const [institution] = await db
     .select({ slug: institutions.slug })
     .from(institutions)
     .where(eq(institutions.id, institutionId))
@@ -51,9 +55,12 @@ export const readInstitutionSlug = async (institutionId: string): Promise<string
   return institution!.slug;
 };
 
-export const isSuspendedInstitution = async (institutionId: string): Promise<boolean> => {
+export const isSuspendedInstitution = async (
+  institutionId: string,
+  db: Database = getDb(),
+): Promise<boolean> => {
   try {
-    await assertInstitutionNotSuspended(institutionId);
+    await assertInstitutionNotSuspended(institutionId, db);
     return false;
   } catch (error) {
     const isSuspension =
