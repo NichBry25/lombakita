@@ -97,7 +97,7 @@ export const saveCompetition = async (
   userId: string,
   competitionId: string,
   db: Database = getDb(),
-): Promise<void> => {
+): Promise<{ wasAlreadySaved: boolean }> => {
   // Validate competition exists (non-deleted) and is saveable.
   const [comp] = await db
     .select({ id: competitions.id, status: competitions.status })
@@ -117,20 +117,52 @@ export const saveCompetition = async (
   }
 
   // Idempotent insert — composite PK conflict is swallowed.
-  await db.insert(competitionSaves).values({ userId, competitionId }).onConflictDoNothing();
+  const insertedRows = await db
+    .insert(competitionSaves)
+    .values({ userId, competitionId })
+    .onConflictDoNothing()
+    .returning({ competitionId: competitionSaves.competitionId });
+  return { wasAlreadySaved: insertedRows.length === 0 };
 };
 
 export const unsaveCompetition = async (
   userId: string,
   competitionId: string,
   db: Database = getDb(),
-): Promise<void> => {
+): Promise<{ wasSaved: boolean }> => {
   // Idempotent delete — no error if the row does not exist.
-  await db
+  const removedRows = await db
     .delete(competitionSaves)
     .where(
       and(eq(competitionSaves.userId, userId), eq(competitionSaves.competitionId, competitionId)),
+    )
+    .returning({ competitionId: competitionSaves.competitionId });
+  return { wasSaved: removedRows.length > 0 };
+};
+
+/**
+ * The id of the competition at this address when this person holds a save of it, public or not,
+ * and null otherwise.
+ */
+export const findOwnSavedCompetitionId = async (
+  userId: string,
+  { institutionSlug, slug }: { institutionSlug: string; slug: string },
+  db: Database = getDb(),
+): Promise<string | null> => {
+  const [row] = await db
+    .select({ competitionId: competitionSaves.competitionId })
+    .from(competitionSaves)
+    .innerJoin(competitions, eq(competitions.id, competitionSaves.competitionId))
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(
+      and(
+        eq(competitionSaves.userId, userId),
+        eq(institutions.slug, institutionSlug),
+        eq(competitions.slug, slug),
+      ),
     );
+
+  return row?.competitionId ?? null;
 };
 
 export const isSavedCompetition = async (

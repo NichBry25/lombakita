@@ -230,6 +230,7 @@ describe("the MCP address", () => {
         openWorldHint: false,
       };
       const addsADraft = { ...changesADraft, destructiveHint: false };
+      const changesTheSavedList = { ...readsOnly, readOnlyHint: false };
       expect(
         tools.map((tool: Message) => [tool.name, tool.title, tool.annotations]),
         version,
@@ -244,6 +245,8 @@ describe("the MCP address", () => {
         ["update_competition_draft", "Ubah draf lomba", changesADraft],
         ["set_draft_cabang", "Isi cabang draf lomba", changesADraft],
         ["list_my_saved_competitions", "Lomba tersimpan saya", readsOnly],
+        ["save_competition", "Simpan lomba", changesTheSavedList],
+        ["unsave_competition", "Hapus dari lomba tersimpan", changesTheSavedList],
         ["list_my_registrations", "Pendaftaran saya", readsOnly],
         ["read_my_registration", "Baca pendaftaran saya", readsOnly],
         ["list_my_open_invitations", "Undangan tim saya", readsOnly],
@@ -421,11 +424,11 @@ describe("the MCP address", () => {
     const listed = await readReply(await POST(request));
 
     const tools = listed.body.result.tools;
-    expect(tools).toHaveLength(13);
+    expect(tools).toHaveLength(15);
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
-    expect(text.length).toBeLessThan(72056);
+    expect(text.length).toBeLessThan(75129);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });
