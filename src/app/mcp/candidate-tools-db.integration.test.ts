@@ -6,7 +6,7 @@
 // is rolled back.
 
 import { createHash } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import * as schema from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
@@ -102,10 +102,23 @@ import { POST as mcpPOST } from "@/app/mcp/route";
 import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
+import { unpublishCompetition } from "@/server/competitions/competition-service";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
+import {
+  cancelRegistration,
+  createIndividualRegistration,
+} from "@/server/registrations/registration-service";
 import { offerCaptainRole } from "@/server/teams/team-captain-offer-service";
-import { submitTeamRegistration } from "@/server/teams/team-registration-service";
-import { inviteTeamMember } from "@/server/teams/team-service";
+import {
+  cancelTeamRegistration,
+  submitTeamRegistration,
+} from "@/server/teams/team-registration-service";
+import {
+  acceptTeamInvitationForUser,
+  inviteTeamMember,
+  removeTeamMember,
+} from "@/server/teams/team-service";
+import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import {
   actAs,
   bindRouteState,
@@ -151,6 +164,7 @@ const CHALLENGE = createHash("sha256").update(VERIFIER).digest("base64url");
 const CLAUDE_ADDRESS = "160.79.104.1";
 const SAVED_TOOL = "list_my_saved_competitions";
 const INVITATIONS_TOOL = "list_my_open_invitations";
+const REGISTRATIONS_TOOL = "list_my_registrations";
 const BOTH_TOOLS = [SAVED_TOOL, INVITATIONS_TOOL];
 const MARKER = "candtools";
 
@@ -740,6 +754,296 @@ describe.skipIf(skipWithoutDatabase)("the gate of the tools on a candidate's own
         expect(response.status).toBe(401);
       }
       expect(await callRowsOf(tx, person.userId)).toEqual([]);
+    });
+  });
+});
+
+// A published free competition for individual entries, with its one cabang.
+const seedSoloCompetition = async (tx: Database, values: CompetitionValues = {}) => {
+  const host = await seedHost(tx);
+  const competition = await plantCompetition(tx, host, {
+    mode: "individual",
+    allowCancellation: true,
+    cancellationCutoffDays: 1,
+    ...values,
+  });
+  const categoryId = await plantCabangFromCompetition(tx, competition.id);
+  return { ...competition, categoryId, host };
+};
+
+type SoloCompetition = Awaited<ReturnType<typeof seedSoloCompetition>>;
+
+type RegistrationValues = Partial<typeof schema.competitionRegistrations.$inferInsert>;
+
+// Planted directly, for the states that only the platform or a host writes.
+const plantRegistration = async (
+  tx: Database,
+  userId: string,
+  competition: SoloCompetition,
+  values: RegistrationValues = {},
+): Promise<string> => {
+  const [row] = await tx
+    .insert(schema.competitionRegistrations)
+    .values({
+      competitionId: competition.id,
+      categoryId: competition.categoryId,
+      studentId: userId,
+      registrationType: "individual",
+      status: "confirmed",
+      ...values,
+    })
+    .returning({ id: schema.competitionRegistrations.id });
+  return row!.id;
+};
+
+const registrationIdOf = async (
+  tx: Database,
+  userId: string,
+  competitionId: string,
+): Promise<string> => {
+  const [row] = await tx
+    .select({ id: schema.competitionRegistrations.id })
+    .from(schema.competitionRegistrations)
+    .where(
+      and(
+        eq(schema.competitionRegistrations.studentId, userId),
+        eq(schema.competitionRegistrations.competitionId, competitionId),
+      ),
+    )
+    .orderBy(desc(schema.competitionRegistrations.registeredAt));
+  return row!.id;
+};
+
+const joinByInvitation = async (tx: Database, team: InvitingTeam, person: SeededPerson) => {
+  const invitation = await invite(tx, team, person);
+  await acceptTeamInvitationForUser(invitation.id, person.id, tx);
+};
+
+// A registered team of a captain and one member, both made by the product's own services.
+const seedRegisteredPair = async (tx: Database) => {
+  const team = await seedInvitingTeam(tx);
+  const member = await seedMember(tx);
+  await joinByInvitation(tx, team, member);
+  const { competitionId } = team.competition;
+  await submitTeamRegistration(team.captain.id, competitionId, team.teamId, tx);
+  return {
+    ...team,
+    member,
+    captainRegistrationId: await registrationIdOf(tx, team.captain.id, competitionId),
+    memberRegistrationId: await registrationIdOf(tx, member.id, competitionId),
+  };
+};
+
+type RegisteredPair = Awaited<ReturnType<typeof seedRegisteredPair>>;
+
+// The captain withdraws the team, and the member then leaves it.
+const leaveWithdrawnTeam = async (tx: Database, team: RegisteredPair) => {
+  const { competitionId } = team.competition;
+  await cancelTeamRegistration(
+    team.captain.id,
+    competitionId,
+    team.teamId,
+    "Alasan rahasia ketua",
+    tx,
+  );
+  const membershipId = await membershipIdOf(tx, team.teamId, team.member.id);
+  await removeTeamMember(team.member.id, team.teamId, membershipId, tx);
+};
+
+type RegistrationRow = {
+  registrationId: string;
+  status: string;
+  cancelledBecause: string | null;
+  teamName: { listingText: string } | null;
+  url: string | null;
+};
+
+const registrationsOf = (answer: ToolReply): RegistrationRow[] =>
+  answer.structuredContent.registrations as RegistrationRow[];
+
+const registrationPageOf = (registrationId: string): string =>
+  absoluteSiteUrl(`/candidate-dashboard/registrations/${registrationId}`);
+
+describe.skipIf(skipWithoutDatabase)("the registrations of a connected person", () => {
+  it("lists the own registrations and no other", async () => {
+    await inRollback(async (tx) => {
+      const person = await connectedCandidate(tx);
+      const other = await seedMember(tx);
+      const open = await seedSoloCompetition(tx);
+      const past = await seedSoloCompetition(tx);
+      const own = await createIndividualRegistration(person.userId, open.id, tx);
+      await createIndividualRegistration(other.id, open.id, tx);
+      const otherRowId = await registrationIdOf(tx, other.id, open.id);
+      const oldIds = [];
+      for (let day = 1; day <= 10; day += 1) {
+        const id = await plantRegistration(tx, person.userId, past, {
+          status: "cancelled",
+          createdAt: new Date(Date.UTC(2026, 0, day)),
+        });
+        oldIds.push(id);
+      }
+
+      const first = await call(person, REGISTRATIONS_TOOL);
+      const second = await call(person, REGISTRATIONS_TOOL, { page: 2 });
+
+      const newestFirst = [own.id, ...[...oldIds].reverse()];
+      const idsOf = (answer: ToolReply) => registrationsOf(answer).map((row) => row.registrationId);
+      expect(idsOf(first)).toEqual(newestFirst.slice(0, 10));
+      expect(idsOf(second)).toEqual(newestFirst.slice(10));
+      expect(first.structuredContent).toMatchObject({ page: 1, total: 11 });
+      expect(registrationsOf(first)[0]).toEqual({
+        registrationId: own.id,
+        competitionTitle: { listingText: open.title },
+        cabangTitle: null,
+        kind: "individual",
+        status: "registered",
+        cancelledBecause: null,
+        teamName: null,
+        registeredAt: own.registeredAt.toISOString(),
+        cancelledAt: null,
+        url: registrationPageOf(own.id),
+      });
+      const text = JSON.stringify([first, second]);
+      for (const value of [otherRowId, other.id, other.username, other.email, open.id]) {
+        expect(text).not.toContain(value);
+      }
+    });
+  });
+
+  it("says who ended a registration without the typed words", async () => {
+    await inRollback(async (tx) => {
+      const person = await connectedCandidate(tx);
+      const typed = "Saya sakit parah dan dirawat";
+      const withdrawn = await seedSoloCompetition(tx);
+      const row = await createIndividualRegistration(person.userId, withdrawn.id, tx);
+      await cancelRegistration(person.userId, withdrawn.id, row.id, typed, tx);
+      const causeByReason = [
+        ["removed_by_host", "removed_by_organizer"],
+        ["payment_deadline_expired", "not_paid_in_time"],
+        ["competition_cancelled_by_institution", "competition_cancelled"],
+        ["insufficient_participants", "too_few_participants"],
+        ["team_below_minimum_at_close", "team_too_small"],
+      ] as const;
+      const expected = new Map<string, string>([[row.id, "withdrawn"]]);
+      for (const [reason, cause] of causeByReason) {
+        const competition = await seedSoloCompetition(tx);
+        const id = await plantRegistration(tx, person.userId, competition, {
+          status: "cancelled",
+          cancelledAt: new Date(),
+          cancellationReason: reason,
+        });
+        expected.set(id, cause);
+      }
+
+      const answer = await call(person, REGISTRATIONS_TOOL);
+
+      const listed = registrationsOf(answer);
+      expect(new Map(listed.map((item) => [item.registrationId, item.cancelledBecause]))).toEqual(
+        expected,
+      );
+      expect(listed.map((item) => item.status)).toEqual(Array(6).fill("cancelled"));
+      const text = JSON.stringify(answer);
+      expect(text).not.toContain(typed);
+      for (const [reason] of causeByReason) expect(text).not.toContain(`"${reason}"`);
+    });
+  });
+
+  it("a person who left the team gets that state, no address and no team name", async () => {
+    await inRollback(async (tx) => {
+      const left = await seedRegisteredPair(tx);
+      await leaveWithdrawnTeam(tx, left);
+      const newName = "Nama Baru Rahasia";
+      await tx.update(schema.teams).set({ name: newName }).where(eq(schema.teams.id, left.teamId));
+      const person = await connect(left.member.id);
+
+      const answer = await call(person, REGISTRATIONS_TOOL);
+
+      expect(registrationsOf(answer)).toEqual([
+        expect.objectContaining({
+          registrationId: left.memberRegistrationId,
+          kind: "team",
+          status: "no_longer_on_team",
+          cancelledBecause: "withdrawn",
+          teamName: null,
+          url: null,
+        }),
+      ]);
+      expect(answer.structuredContent.teamsNotRegistered).toEqual([]);
+      expect(JSON.stringify(answer)).not.toContain(newName);
+    });
+  });
+
+  it("a team of a cancelled lomba reads as cancelled and not as left", async () => {
+    await inRollback(async (tx) => {
+      const team = await seedRegisteredPair(tx);
+      await unpublishCompetition(team.competition.organiserId, team.competition.competitionId, tx);
+      const person = await connect(team.member.id);
+
+      const answer = await call(person, REGISTRATIONS_TOOL);
+
+      expect(registrationsOf(answer)).toEqual([
+        expect.objectContaining({
+          status: "cancelled",
+          cancelledBecause: "competition_cancelled",
+          teamName: null,
+          url: null,
+        }),
+      ]);
+    });
+  });
+
+  it("lists a team that is not registered yet on page 1 only", async () => {
+    await inRollback(async (tx) => {
+      const team = await seedInvitingTeam(tx);
+      const member = await seedMember(tx);
+      await joinByInvitation(tx, team, member);
+      const captain = await connect(team.captain.id);
+      const joined = await connect(member.id);
+      const [cabang] = await tx
+        .select({ close: schema.competitionCategories.registrationEndAt })
+        .from(schema.competitionCategories)
+        .where(eq(schema.competitionCategories.id, team.competition.categoryId));
+      const { institutionSlug, competitionSlug, categoryId, competitionId } = team.competition;
+      const pagePath = `/competitions/${institutionSlug}/${competitionSlug}/registration`;
+
+      const asCaptain = await call(captain, REGISTRATIONS_TOOL);
+      const asMember = await call(joined, REGISTRATIONS_TOOL);
+      const secondPage = await call(captain, REGISTRATIONS_TOOL, { page: 2 });
+
+      const entry = {
+        status: "not_registered_yet",
+        competitionTitle: { listingText: team.title },
+        cabangTitle: null,
+        teamName: { listingText: team.teamName },
+        registrationEndAt: cabang!.close!.toISOString(),
+        url: absoluteSiteUrl(pagePath),
+      };
+      expect(asCaptain.structuredContent).toEqual({
+        registrations: [],
+        teamsNotRegistered: [{ ...entry, isCaptain: true }],
+        page: 1,
+        total: 0,
+      });
+      expect(asMember.structuredContent.teamsNotRegistered).toEqual([
+        { ...entry, isCaptain: false },
+      ]);
+      expect(secondPage.structuredContent.teamsNotRegistered).toEqual([]);
+
+      await tx
+        .insert(schema.competitionCategories)
+        .values({ competitionId, position: 1, title: "Cabang Kedua" });
+      const withTwoCabang = await call(captain, REGISTRATIONS_TOOL);
+      expect(withTwoCabang.structuredContent.teamsNotRegistered[0]).toMatchObject({
+        cabangTitle: { listingText: expect.any(String) },
+        url: absoluteSiteUrl(`${pagePath}?cabang=${categoryId}`),
+      });
+
+      await tx
+        .update(schema.competitions)
+        .set({ status: "draft" })
+        .where(eq(schema.competitions.id, competitionId));
+      const notPublic = await call(captain, REGISTRATIONS_TOOL);
+      expect(notPublic.structuredContent.teamsNotRegistered[0]).toMatchObject({ url: null });
     });
   });
 });

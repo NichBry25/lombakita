@@ -8,6 +8,7 @@ import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-au
 import { createCompetitionDraftTool } from "@/server/mcp/create-competition-draft-tool";
 import { listMyCompetitionsTool } from "@/server/mcp/list-my-competitions-tool";
 import { listMyOpenInvitationsTool } from "@/server/mcp/list-my-open-invitations-tool";
+import { listMyRegistrationsTool } from "@/server/mcp/list-my-registrations-tool";
 import { listMySavedCompetitionsTool } from "@/server/mcp/list-my-saved-competitions-tool";
 import { listParticipantsTool } from "@/server/mcp/list-participants-tool";
 import { readCompetitionTool } from "@/server/mcp/read-competition-tool";
@@ -51,6 +52,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   updateCompetitionDraftTool,
   setDraftCabangTool,
   listMySavedCompetitionsTool,
+  listMyRegistrationsTool,
   listMyOpenInvitationsTool,
 ];
 

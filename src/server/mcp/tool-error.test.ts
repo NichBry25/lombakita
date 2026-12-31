@@ -36,10 +36,12 @@ import {
   institutionRequiredError,
   institutionSuspendedError,
   institutionSuspendedForDraftError,
+  invalidInputError,
   managedCompetitionNotFoundError,
   noInstitutionError,
   notADraftError,
   organizerStepMissingError,
+  registrationNotFoundError,
   staffCheckPendingError,
   unknownCabangError,
   valueRefusedError,
@@ -248,5 +250,35 @@ describe("the refusals of the tools that write a draft", () => {
     ],
   ])("%s says what happened and what to do", (code, error, said) => {
     expect(error).toEqual({ code, ...said, retryable: false });
+  });
+});
+
+describe("the answer to a field that a tool does not take", () => {
+  const nextStepFor = (shape: z.ZodRawShape): string => {
+    const inputSchema = z.strictObject(shape);
+    const inputJsonSchema = z.toJSONSchema(inputSchema, { io: "input" });
+    const parsed = inputSchema.safeParse({ extra: 1 });
+    return invalidInputError(inputJsonSchema, parsed.error!).nextStep;
+  };
+
+  it("says that a tool without fields takes no input", () => {
+    expect(nextStepFor({})).toBe("This tool takes no input.");
+  });
+
+  it("names the fields of a tool that has fields", () => {
+    expect(nextStepFor({ page: z.number().optional(), slug: z.string().optional() })).toBe(
+      "Only these fields are allowed: page, slug.",
+    );
+  });
+});
+
+describe("the refusal of a registration", () => {
+  it("says that the account has no registration with the id and what to call", () => {
+    expect(registrationNotFoundError()).toEqual({
+      code: "registration_not_found",
+      message: "This account has no registration with this id.",
+      nextStep: "Call list_my_registrations and use a registrationId of its result that has a url.",
+      retryable: false,
+    });
   });
 });

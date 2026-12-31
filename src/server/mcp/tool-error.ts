@@ -26,6 +26,7 @@ export type ToolErrorCode =
   | "draft_limit_reached"
   | "connection_ended"
   | "role_not_allowed"
+  | "registration_not_found"
   | "temporarily_unavailable";
 
 export type ToolError = {
@@ -70,7 +71,9 @@ const describeIssue = (
   const { properties = {} } = inputJsonSchema;
   const field = String(issue.path[0] ?? "");
   if (!Object.hasOwn(properties, field)) {
-    return `Only these fields are allowed: ${Object.keys(properties).join(", ")}.`;
+    const fieldNames = Object.keys(properties);
+    if (fieldNames.length === 0) return "This tool takes no input.";
+    return `Only these fields are allowed: ${fieldNames.join(", ")}.`;
   }
   return `${field} must match ${JSON.stringify(properties[field])}.`;
 };
@@ -265,6 +268,14 @@ export const candidateRoleRequiredError = (): ToolError => ({
   nextStep:
     "The person can verify the candidate role at " +
     `${absoluteSiteUrl("/auth/verify-role?as=candidate")}.`,
+});
+
+/** The one answer for every registration that the person cannot read, so that none is told apart. */
+export const registrationNotFoundError = (): ToolError => ({
+  code: "registration_not_found",
+  message: "This account has no registration with this id.",
+  retryable: false,
+  nextStep: "Call list_my_registrations and use a registrationId of its result that has a url.",
 });
 
 export const temporarilyUnavailableError = (): ToolError => ({
