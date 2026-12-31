@@ -53,6 +53,13 @@ export const RESERVED_WORDS: readonly string[] = [
   "mcp",
   "connected-apps",
   "oauth",
+  "inbox",
+  "finance",
+  "suspended",
+  "dev",
+  // The language addresses of the site.
+  "en",
+  "id",
   // Static create-action segments under /institution/ that must never be claimed as an institution
   // slug, or the static route would shadow /institution/<slug> and make that institution
   // unreachable. Personal institutions share the flat /institution/<slug> namespace,
