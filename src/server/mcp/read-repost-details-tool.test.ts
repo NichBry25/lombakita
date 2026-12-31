@@ -81,6 +81,7 @@ describe("read_repost_details", () => {
       ["create_competition_draft", "competitions_draft"],
       ["update_competition_draft", "competitions_draft"],
       ["set_draft_cabang", "competitions_draft"],
+      ["list_my_saved_competitions", "candidate_view"],
     ]);
   });
 

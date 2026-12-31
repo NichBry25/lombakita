@@ -243,6 +243,7 @@ describe("the MCP address", () => {
         ["create_competition_draft", "Buat draf lomba", addsADraft],
         ["update_competition_draft", "Ubah draf lomba", changesADraft],
         ["set_draft_cabang", "Isi cabang draf lomba", changesADraft],
+        ["list_my_saved_competitions", "Lomba tersimpan saya", readsOnly],
       ]);
       for (const tool of tools) {
         expect(tool.inputSchema.type).toBe("object");
@@ -417,7 +418,7 @@ describe("the MCP address", () => {
     const listed = await readReply(await POST(request));
 
     const tools = listed.body.result.tools;
-    expect(tools).toHaveLength(9);
+    expect(tools).toHaveLength(10);
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
