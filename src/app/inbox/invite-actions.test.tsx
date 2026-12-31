@@ -98,7 +98,12 @@ describe("the inbox actions of a team invitation", () => {
     vi.stubGlobal("fetch", fetchMock);
     render(
       <UIPrimitivesProvider>
-        <InboxInviteActions kind="team" invitationId="inv-1" expectedUserId="user-1" />
+        <InboxInviteActions
+          kind="team"
+          invitationId="inv-1"
+          expectedUserId="user-1"
+          joinsRegisteredTeam={false}
+        />
       </UIPrimitivesProvider>,
     );
 
@@ -129,7 +134,12 @@ describe("the inbox actions of a team invitation", () => {
     );
     render(
       <UIPrimitivesProvider>
-        <InboxInviteActions kind="team" invitationId="inv-1" expectedUserId="user-1" />
+        <InboxInviteActions
+          kind="team"
+          invitationId="inv-1"
+          expectedUserId="user-1"
+          joinsRegisteredTeam={false}
+        />
       </UIPrimitivesProvider>,
     );
 
@@ -158,7 +168,12 @@ describe("the inbox actions of a team invitation", () => {
     );
     render(
       <UIPrimitivesProvider>
-        <InboxInviteActions kind="team" invitationId="inv-1" expectedUserId="user-1" />
+        <InboxInviteActions
+          kind="team"
+          invitationId="inv-1"
+          expectedUserId="user-1"
+          joinsRegisteredTeam={false}
+        />
       </UIPrimitivesProvider>,
     );
 
@@ -187,7 +202,12 @@ describe("the inbox actions of a team invitation", () => {
     );
     render(
       <UIPrimitivesProvider>
-        <InboxInviteActions kind="team" invitationId="inv-1" expectedUserId="user-1" />
+        <InboxInviteActions
+          kind="team"
+          invitationId="inv-1"
+          expectedUserId="user-1"
+          joinsRegisteredTeam={false}
+        />
       </UIPrimitivesProvider>,
     );
 
@@ -216,7 +236,12 @@ describe("the inbox actions of a team invitation", () => {
     );
     render(
       <UIPrimitivesProvider>
-        <InboxInviteActions kind="team" invitationId="inv-1" expectedUserId="user-1" />
+        <InboxInviteActions
+          kind="team"
+          invitationId="inv-1"
+          expectedUserId="user-1"
+          joinsRegisteredTeam={false}
+        />
       </UIPrimitivesProvider>,
     );
 

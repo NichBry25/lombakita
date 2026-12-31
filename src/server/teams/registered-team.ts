@@ -32,7 +32,8 @@ type DbOrTx = Database | Parameters<Parameters<Database["transaction"]>[0]>[0];
 export const registeredTeamCondition = (): SQL =>
   sql`${eq(teams.status, "submitted")} and exists (select 1 from ${competitionRegistrations} where ${eq(competitionRegistrations.teamId, teams.id)} and ${eq(competitionRegistrations.status, "confirmed")})`;
 
-// A submitted free team takes invites only while it is registered and registration is open.
+// Tells what an accept does if it succeeds. The accept itself checks the team's registration and
+// the close.
 export const acceptJoinsRegisteredTeam = (team: {
   status: TeamStatus;
   cabangIsPaid: boolean;

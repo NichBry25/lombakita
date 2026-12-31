@@ -41,7 +41,7 @@ const makeRequest = (headers: Record<string, string> = {}) =>
   });
 
 beforeEach(() => {
-  acceptTeamInvitationForUser.mockResolvedValue({ teamId: "team_1" });
+  acceptTeamInvitationForUser.mockResolvedValue({ teamId: "team_1", isRegistered: false });
 });
 afterEach(() => vi.clearAllMocks());
 
@@ -78,8 +78,17 @@ describe("POST /api/v1/me/invitations/team/[invitationId]/accept", () => {
     signInAs(makeSession(account.role, account.verifiedRoles));
     const res = await POST(makeRequest(), makeContext());
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ accepted: true, teamId: "team_1" });
+    expect(await res.json()).toEqual({ accepted: true, teamId: "team_1", isRegistered: false });
     expect(acceptTeamInvitationForUser).toHaveBeenCalledWith("inv_1", `${account.role}_1`);
+  });
+
+  it.each([true, false])("hands over isRegistered %s from the accept service", async (value) => {
+    signInAs(makeSession("candidate", ["candidate"]));
+    acceptTeamInvitationForUser.mockResolvedValue({ teamId: "team_1", isRegistered: value });
+
+    const res = await POST(makeRequest(), makeContext());
+
+    expect(await res.json()).toEqual({ accepted: true, teamId: "team_1", isRegistered: value });
   });
 
   it("returns 409 and never calls the service when the session changed since render", async () => {

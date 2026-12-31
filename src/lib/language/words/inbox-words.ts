@@ -39,6 +39,7 @@ type InboxWords = {
     registeredTeamAcceptBody: string;
     captainOfferConfirm: ConfirmWords;
     invitationDone: AnswerSentences;
+    teamAcceptDone: Record<"registered" | "notRegistered", string>;
     captainOfferDone: AnswerSentences;
     failed: AnswerSentences;
   };
@@ -111,6 +112,10 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
         },
       },
       invitationDone: { accept: "Undangan diterima.", decline: "Undangan ditolak." },
+      teamAcceptDone: {
+        registered: "Undangan diterima. Anda terdaftar di lomba bersama tim.",
+        notRegistered: "Undangan diterima. Tim ini belum terdaftar di lomba.",
+      },
       captainOfferDone: { accept: "Peran kapten diterima.", decline: "Tawaran ditolak." },
       failed: {
         accept: "Gagal menerima undangan. Coba lagi.",
@@ -196,6 +201,10 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
         },
       },
       invitationDone: { accept: "Invitation accepted.", decline: "Invitation declined." },
+      teamAcceptDone: {
+        registered: "Invitation accepted. You are registered for the competition with the team.",
+        notRegistered: "Invitation accepted. This team is not registered for the competition yet.",
+      },
       captainOfferDone: { accept: "Captain role accepted.", decline: "Offer declined." },
       failed: {
         accept: "Could not accept the invitation. Try again.",

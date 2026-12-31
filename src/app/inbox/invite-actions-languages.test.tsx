@@ -21,11 +21,15 @@ const BUTTON_NAMES: Record<AppLanguage, Record<InviteAction, string>> = {
   en: { accept: "Accept", decline: "Decline" },
 };
 
-const renderActions = (kind: InviteKind, language: AppLanguage) =>
+const renderActions = (kind: InviteKind, language: AppLanguage, joinsRegisteredTeam = false) =>
   render(
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
-        <InboxInviteActions kind={kind} invitationId="inv-1" expectedUserId="user-1" />
+        <InboxInviteActions
+          {...(kind === "team" ? { kind, joinsRegisteredTeam } : { kind })}
+          invitationId="inv-1"
+          expectedUserId="user-1"
+        />
       </UIPrimitivesProvider>
     </LanguageProvider>,
   );
@@ -416,13 +420,85 @@ describe("the pop-up of a team invitation", () => {
   };
 
   it.each(TEAM_POP_UP_BODIES)(
-    "in %s on %s asks the same question and says what the team's registration means",
+    "in %s on %s asks the same question and shows the text for a registered and an unregistered team",
     async (language, action, title, bodies) => {
       const registered = await readPopUp(language, action, true);
       const notRegistered = await readPopUp(language, action, false);
 
       expect(registered).toEqual({ title, body: bodies.registered });
       expect(notRegistered).toEqual({ title, body: bodies.notRegistered });
+    },
+  );
+});
+
+const stubAcceptedAnswer = (answer: Record<string, unknown>) =>
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(
+      async () =>
+        new Response(JSON.stringify(answer), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+    ),
+  );
+
+describe("the message after a team invitation is answered", () => {
+  it.each<[string, Record<string, unknown>, string, string]>([
+    [
+      "says the person is registered",
+      { isRegistered: true },
+      "Undangan diterima. Anda terdaftar di lomba bersama tim.",
+      "Invitation accepted. You are registered for the competition with the team.",
+    ],
+    [
+      "says the team is not registered",
+      { isRegistered: false },
+      "Undangan diterima. Tim ini belum terdaftar di lomba.",
+      "Invitation accepted. This team is not registered for the competition yet.",
+    ],
+    [
+      "says only that it was accepted when the answer lacks the field",
+      {},
+      "Undangan diterima.",
+      "Invitation accepted.",
+    ],
+  ])("after an accept %s", async (_name, answer, indonesian, english) => {
+    stubAcceptedAnswer(answer);
+
+    await answerAndRead("id", "accept", indonesian);
+    await answerAndRead("en", "accept", english);
+  });
+
+  it("after a decline says only that it was declined", async () => {
+    stubAcceptedAnswer({ isRegistered: true });
+
+    await answerAndRead("id", "decline", "Undangan ditolak.");
+    await answerAndRead("en", "decline", "Invitation declined.");
+  });
+
+  it.each<[AppLanguage, string, string]>([
+    [
+      "id",
+      "Tim ini sudah terdaftar. Jika Anda menerima undangan ini, Anda langsung terdaftar di lomba bersama tim.",
+      "Undangan diterima. Tim ini belum terdaftar di lomba.",
+    ],
+    [
+      "en",
+      "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away.",
+      "Invitation accepted. This team is not registered for the competition yet.",
+    ],
+  ])(
+    "in %s follows the answer when the pop-up said that the team is registered",
+    async (language, popUpBody, message) => {
+      stubAcceptedAnswer({ isRegistered: false });
+      renderActions("team", language, true);
+
+      openPopUp(language, "accept");
+      expect(await screen.findByText(popUpBody)).toBeTruthy();
+      await confirmPopUp(language, "accept");
+
+      expect(await screen.findByText(message)).toBeTruthy();
     },
   );
 });

@@ -2,7 +2,7 @@
 //
 // WHETHER AN ACCEPT IN THE INBOX JOINS A REGISTERED TEAM, AGAINST A REAL DATABASE.
 //
-// The test runs inside one transaction that is rolled back.
+// Each test runs inside one transaction that is rolled back.
 
 import { TransactionRollbackError, eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -21,6 +21,7 @@ import {
 } from "@/server/testing/team-seed";
 import { hashToken } from "@/server/teams/team-core";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
+import { acceptTeamInvitationForUser } from "@/server/teams/team-service";
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/async/enqueue")>()),
@@ -125,6 +126,42 @@ describe.skipIf(skipWithoutDatabase)("a team invitation in the inbox", () => {
         [unregisteredInvite]: false,
         [paidInvite]: false,
       });
+    });
+  });
+
+  it("answers an accept with whether it registered the invitee", async () => {
+    await inRollback(async (tx) => {
+      const invitee = await seedPerson(tx, MARKER);
+      const registered = await seedFormingTeam(tx);
+      const unregistered = await seedFormingTeam(tx);
+      await submitTeamRegistration(
+        registered.captain.id,
+        registered.competition.competitionId,
+        registered.teamId,
+        tx,
+      );
+      const registeredInvite = await inviteToTeam(
+        tx,
+        registered.teamId,
+        registered.captain,
+        invitee,
+      );
+      const unregisteredInvite = await inviteToTeam(
+        tx,
+        unregistered.teamId,
+        unregistered.captain,
+        invitee,
+      );
+
+      const joinedRegistered = await acceptTeamInvitationForUser(registeredInvite, invitee.id, tx);
+      const joinedUnregistered = await acceptTeamInvitationForUser(
+        unregisteredInvite,
+        invitee.id,
+        tx,
+      );
+
+      expect(joinedRegistered).toEqual({ teamId: registered.teamId, isRegistered: true });
+      expect(joinedUnregistered).toEqual({ teamId: unregistered.teamId, isRegistered: false });
     });
   });
 });
