@@ -446,6 +446,7 @@ describeDb("save_competition", () => {
         refusals.push(await call(person, SAVE_TOOL, addressOf(competition)));
       }
 
+      expect(await savesOfUser(tx, person.userId)).toEqual([]);
       expect(refusals[0]!.isError).toBe(true);
       expect(errorOf(refusals[0]!)).toEqual({
         code: "competition_not_found",
@@ -455,7 +456,6 @@ describeDb("save_competition", () => {
       });
       const bytes = refusals.map((refusal) => JSON.stringify(refusal));
       expect(new Set(bytes)).toEqual(new Set([bytes[0]]));
-      expect(await savesOfUser(tx, person.userId)).toEqual([]);
     });
   });
 
