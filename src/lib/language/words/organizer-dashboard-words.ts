@@ -47,6 +47,7 @@ type OrganizerDashboardWords = {
   canceledStatus: string;
   finishedStatus: string;
   suspendedStatus: string;
+  frozenCompetitionsStay: string;
   activities: {
     transferProof: string;
     document: string;
@@ -119,6 +120,7 @@ export const ORGANIZER_DASHBOARD_WORDS: WordsByLanguage<OrganizerDashboardWords>
     canceledStatus: COMPETITION_LABEL_WORDS.id.phase.cancelled,
     finishedStatus: "Selesai",
     suspendedStatus: "Ditangguhkan",
+    frozenCompetitionsStay: "Lomba yang dibekukan tetap beku sampai staf membukanya satu per satu.",
     activities: {
       transferProof: "Bukti transfer masuk",
       document: "Dokumen peserta masuk",
@@ -192,6 +194,7 @@ export const ORGANIZER_DASHBOARD_WORDS: WordsByLanguage<OrganizerDashboardWords>
     canceledStatus: COMPETITION_LABEL_WORDS.en.phase.cancelled,
     finishedStatus: "Finished",
     suspendedStatus: "Suspended",
+    frozenCompetitionsStay: "Frozen competitions stay frozen until staff lift each one.",
     activities: {
       transferProof: "Proof of transfer received",
       document: "Participant document received",

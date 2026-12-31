@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { extractClientIp, UNKNOWN_CLIENT_IP } from "@/server/auth/client-ip";
+import { rateLimitAddressOf } from "@/server/auth/rate-limit-address";
 import {
   REPOST_TAKEDOWN_REQUEST_COMPETITION_LIMIT,
   REPOST_TAKEDOWN_REQUEST_IP_LIMIT,
@@ -41,7 +42,7 @@ export async function POST(request: Request, { params }: RouteParams): Promise<R
     const body = await readRepostRequestBody(request);
     const takedownRequest = await readTakedownRequestOnLiveRepost(competitionId, body);
     const competitionBoundSubject =
-      clientIp === UNKNOWN_CLIENT_IP ? null : `${competitionId}:${clientIp}`;
+      clientIp === UNKNOWN_CLIENT_IP ? null : `${competitionId}:${rateLimitAddressOf(clientIp)}`;
     const competitionRate = await checkOptionalBound(
       competitionBoundSubject,
       REPOST_TAKEDOWN_REQUEST_COMPETITION_LIMIT,

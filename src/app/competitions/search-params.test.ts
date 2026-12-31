@@ -11,7 +11,9 @@
 // `URLSearchParams.get`, which returns the first value and drops the rest. These tests pin the page
 // to that same behaviour, so the two paths cannot answer a repeated parameter differently again.
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { drizzle } from "drizzle-orm/pg-proxy";
 import {
   CARRIED_FILTERS,
   CLEAR_FEE_PARAMS,
@@ -30,6 +32,27 @@ import {
 } from "./search-params";
 
 import { formatRupiah } from "@/lib/finance/payment-display";
+import PublicCompetitionsPage from "./page";
+
+// The page is drawn with the listing service it really calls, on a database that records what it
+// is sent. The two controls above the list are left out.
+const database = vi.hoisted(() => ({ sent: [] as unknown[] }));
+
+vi.mock("@/server/db/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/db/client")>()),
+  getDb: () =>
+    drizzle(async (_query, params) => {
+      database.sent.push(...params);
+      return { rows: [] };
+    }),
+}));
+vi.mock("@/server/search/availability", () => ({ isMeilisearchAvailable: () => false }));
+vi.mock("@/server/language/request-language", () => ({
+  readRequestLanguage: async () => "id",
+}));
+vi.mock("./competition-filter-bar", () => ({ CompetitionFilterBar: () => null }));
+vi.mock("./competition-search-form", () => ({ CompetitionSearchForm: () => null }));
+vi.mock("./remember-listing-address", () => ({ RememberListingAddress: () => null }));
 
 // formatRupiah separates "Rp" from the digits with a no-break space.
 const rupiah = (digits: string): string => `Rp ${digits}`;
@@ -379,5 +402,42 @@ describe("ranges in English", () => {
     const topFee = formatRupiah(250_000, "IDR", "en");
 
     expect(describeFeeForSpeech(250_000, "en")).toBe(`${topFee} or more`);
+  });
+});
+
+describe("the length of the search text of an address", () => {
+  it("reads the first 100 characters of a longer q", () => {
+    const narrowed = readCompetitionSearchParams({ q: `${"a".repeat(100)}b` });
+
+    expect(narrowed.q).toBe("a".repeat(100));
+  });
+
+  it("keeps a q of 100 characters", () => {
+    expect(readCompetitionSearchParams({ q: "a".repeat(100) }).q).toBe("a".repeat(100));
+  });
+
+  it("leaves a surrogate pair at the border out as a whole", () => {
+    const narrowed = readCompetitionSearchParams({ q: `${"a".repeat(99)}\u{1F600}` });
+
+    expect(narrowed.q).toBe("a".repeat(99));
+  });
+
+  it("keeps a surrogate pair that ends at the border", () => {
+    const narrowed = readCompetitionSearchParams({ q: `${"a".repeat(98)}\u{1F600}b` });
+
+    expect(narrowed.q).toBe(`${"a".repeat(98)}\u{1F600}`);
+  });
+});
+
+describe("the search text the competition list page sends to the database", () => {
+  it("carries a NUL of the address as a space", async () => {
+    const page = await PublicCompetitionsPage({
+      searchParams: Promise.resolve({ q: "kopi\u0000susu" }),
+    });
+    renderToStaticMarkup(page);
+
+    const sent = database.sent.map(String);
+    expect(sent.some((value) => value.includes("kopi"))).toBe(true);
+    expect(sent.filter((value) => value.includes("\u0000"))).toEqual([]);
   });
 });

@@ -87,13 +87,15 @@ export type ReportQueueFrozen = {
   institutionSlug: string;
   institutionDisplayName: string;
   frozenAt: Date;
-  decisionDueAt: Date;
+  // Null for a freeze that came with a suspension of the institution, which is never overdue.
+  decisionDueAt: Date | null;
   overdue: boolean;
   frozenReason: string | null;
   transferInFlight: boolean;
   nameCheckPending: boolean;
   workspaceSuspended: boolean;
   frozenWithFraudOf: { competitionId: string; title: string } | null;
+  frozenWithSuspension: boolean;
   viewerConflicted: boolean;
   contacts: CompetitionContactView[];
   reports: ReportQueueReport[];
@@ -376,7 +378,14 @@ const readOpenReportGroups = async (
   return { entries: groups, total };
 };
 
-type FreezeAuditMetadata = { guidelineItem?: unknown; fraudCompetitionId?: unknown };
+type FreezeAuditMetadata = {
+  guidelineItem?: unknown;
+  fraudCompetitionId?: unknown;
+  withInstitutionSuspension?: unknown;
+};
+
+const isFreezeWithSuspension = (metadata: FreezeAuditMetadata | null): boolean =>
+  metadata?.withInstitutionSuspension === true;
 
 // The newest row is read because a later freeze of the same competition names its own guideline and its own cause.
 const readNewestFreezeAuditMetadata = async (
@@ -402,10 +411,8 @@ const readNewestFreezeAuditMetadata = async (
 
 const readFrozenWithFraudOf = async (
   tx: TransactionClient,
-  institutionId: string,
-  competitionId: string,
+  metadata: FreezeAuditMetadata | null,
 ): Promise<ReportQueueFrozen["frozenWithFraudOf"]> => {
-  const metadata = await readNewestFreezeAuditMetadata(tx, institutionId, competitionId);
   const fraudCompetitionId = metadata?.fraudCompetitionId;
   if (typeof fraudCompetitionId !== "string") return null;
 
@@ -467,7 +474,13 @@ const readFrozenCompetitions = async (
     if (row.frozenAt === null) continue;
 
     const viewerConflicted = await readConflict(row.institutionId);
-    const decisionDueAt = freezeDecisionDueAtOf(row.frozenAt);
+    const freezeMetadata = await readNewestFreezeAuditMetadata(
+      tx,
+      row.institutionId,
+      row.competitionId,
+    );
+    const frozenWithSuspension = isFreezeWithSuspension(freezeMetadata);
+    const decisionDueAt = frozenWithSuspension ? null : freezeDecisionDueAtOf(row.frozenAt);
     frozen.push({
       competitionId: row.competitionId,
       title: row.title,
@@ -476,12 +489,13 @@ const readFrozenCompetitions = async (
       institutionDisplayName: row.institutionDisplayName,
       frozenAt: row.frozenAt,
       decisionDueAt,
-      overdue: decisionDueAt.getTime() <= now.getTime(),
+      overdue: decisionDueAt !== null && decisionDueAt.getTime() <= now.getTime(),
       frozenReason: row.frozenReason,
       transferInFlight: await hasCompetitionPaymentInFlight(row.competitionId, tx),
       nameCheckPending: row.nameCheckPending,
       workspaceSuspended: row.workspaceSuspendedAt !== null,
-      frozenWithFraudOf: await readFrozenWithFraudOf(tx, row.institutionId, row.competitionId),
+      frozenWithFraudOf: await readFrozenWithFraudOf(tx, freezeMetadata),
+      frozenWithSuspension,
       viewerConflicted,
       contacts: await readContactsOfHostedCompetition(tx, row.competitionId, row.channel),
       reports: reportRows
@@ -605,8 +619,10 @@ export const closeCompetitionReports = async (
   });
 };
 
+// A freeze that came with a suspension of the institution has no decision date and no note: its
+// stored note is the reason of the suspension, which no organizer reads.
 export type OrganizerFreezeNotice = {
-  decisionDueAt: Date;
+  decisionDueAt: Date | null;
   guidelineItem: CompetitionGuidelineCode | null;
   staffNote: string | null;
 };
@@ -636,6 +652,10 @@ export const getOrganizerFreezeNotice = async (
   const storedItem = metadata?.guidelineItem;
   const isListedItem = typeof storedItem === "string" && isCompetitionGuidelineCode(storedItem);
   const guidelineItem = isListedItem ? storedItem : null;
+
+  if (isFreezeWithSuspension(metadata)) {
+    return { decisionDueAt: null, guidelineItem, staffNote: null };
+  }
 
   return {
     decisionDueAt: freezeDecisionDueAtOf(competition.frozenAt),

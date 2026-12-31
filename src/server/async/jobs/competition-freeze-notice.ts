@@ -74,6 +74,15 @@ const wordFrozenOrganizerNotice = (
   };
 };
 
+const wordFrozenWithSuspensionOrganizerNotice = (
+  competitionTitle: string,
+  language: AppLanguage,
+): Notice => {
+  const words = wordsIn(COMPETITION_NOTICE_WORDS, language).freeze.organizerFrozenWithSuspension;
+
+  return { title: words.title, body: words.body(competitionTitle) };
+};
+
 const wordLiftedOrganizerNotice = (
   payload: CompetitionFreezeNoticePayload,
   competitionTitle: string,
@@ -142,6 +151,9 @@ export const noticeWriterOf = (
   }
   if (payload.kind === "lifted") {
     return (language) => wordLiftedOrganizerNotice(payload, competitionTitle, language);
+  }
+  if (payload.kind === "frozen_with_suspension") {
+    return (language) => wordFrozenWithSuspensionOrganizerNotice(competitionTitle, language);
   }
 
   const guidelineItem = payload.guidelineItem ?? "";

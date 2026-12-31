@@ -129,3 +129,15 @@ describe("the search form in English", () => {
     expect(mockPush).toHaveBeenCalledWith("/en/competitions?q=robot");
   });
 });
+
+describe("the length of a typed search", () => {
+  it.each([["listing" as const], ["home" as const]])(
+    "stops at 100 characters in the %s box",
+    (variant) => {
+      render(<CompetitionSearchForm params={{}} variant={variant} />);
+
+      const field = screen.getByRole("searchbox", { name: "Cari lomba" });
+      expect(field.getAttribute("maxlength")).toBe("100");
+    },
+  );
+});

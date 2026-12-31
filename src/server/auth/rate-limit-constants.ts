@@ -6,6 +6,8 @@
 // header is spoofable upstream of a trusted proxy. Accepted at MVP pre-UAT — this raises the cost of
 // enumeration/brute-force sweeps without claiming per-client precision.
 
+import { rateLimitAddressOf } from "@/server/auth/rate-limit-address";
+
 // Fixed-window request limiter on POST /api/v1/auth/identify, keyed by client IP. The identify
 // endpoint is an acknowledged email-enumeration oracle (6.5d.1-D1); this caps how fast it can be
 // swept. One legitimate sign-in issues a single identify call, so the ceiling is generous for real
@@ -29,7 +31,7 @@ export const LOGIN_FAILED_ATTEMPT_LIMIT = {
 // The one place the sign-in lock key is spelled, so the sign-in path that writes it and the password
 // reset that clears it cannot drift apart. `normalizedEmail` must already be normalizeEmail()'d.
 export const loginFailedAttemptKey = (clientIp: string, normalizedEmail: string): string =>
-  `${LOGIN_FAILED_ATTEMPT_LIMIT.keyPrefix}${clientIp}:${normalizedEmail}`;
+  `${LOGIN_FAILED_ATTEMPT_LIMIT.keyPrefix}${rateLimitAddressOf(clientIp)}:${normalizedEmail}`;
 
 /**
  * Fixed-window limiter on POST /api/v1/auth/register, keyed by client IP.
@@ -351,4 +353,11 @@ export const CONNECTED_APP_GRANT_TOKEN_LIMIT = {
   limit: 60,
   windowSeconds: 60,
   keyPrefix: "rl:connected-app-grant:",
+} as const;
+
+/** Language saves of one account, keyed by the user id. FAIL OPEN. */
+export const ACCOUNT_LANGUAGE_RATE_LIMIT = {
+  limit: 30,
+  windowSeconds: 60,
+  keyPrefix: "rl:account-language:",
 } as const;

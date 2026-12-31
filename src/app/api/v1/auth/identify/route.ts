@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { classifyEmailForLogin, CredentialsAuthError } from "@/server/auth/credentials-auth";
 import { toCredentialsAuthErrorResponse } from "@/server/auth/credentials-auth-api";
 import { extractClientIp } from "@/server/auth/client-ip";
+import { rateLimitAddressOf } from "@/server/auth/rate-limit-address";
 import { IDENTIFY_RATE_LIMIT } from "@/server/auth/rate-limit-constants";
 import { checkFixedWindowLimit } from "@/server/redis/rate-limit";
 import { rateLimitedResponse } from "@/server/auth/rate-limit-response";
@@ -22,7 +23,7 @@ export async function POST(request: Request): Promise<Response> {
   // never blocks a legitimate sign-in.
   const clientIp = extractClientIp((name) => request.headers.get(name));
   const rate = await checkFixedWindowLimit({
-    key: `${IDENTIFY_RATE_LIMIT.keyPrefix}${clientIp}`,
+    key: `${IDENTIFY_RATE_LIMIT.keyPrefix}${rateLimitAddressOf(clientIp)}`,
     limit: IDENTIFY_RATE_LIMIT.limit,
     windowSeconds: IDENTIFY_RATE_LIMIT.windowSeconds,
   });

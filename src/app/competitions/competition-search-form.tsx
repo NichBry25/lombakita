@@ -9,6 +9,7 @@ import {
   CARRIED_FILTERS,
   COMPETITIONS_LISTING,
   competitionsHref,
+  SEARCH_TEXT_MAX_LENGTH,
   type CompetitionSearchParams,
   type ListingAddress,
 } from "./search-params";
@@ -57,6 +58,7 @@ export function CompetitionSearchForm({
       id={fieldId}
       name="q"
       type="search"
+      maxLength={SEARCH_TEXT_MAX_LENGTH}
       placeholder={words.searchPlaceholder}
       // Keyed on the applied term so a navigation resets the box to what the server actually
       // searched for, while typing between submits stays untouched.

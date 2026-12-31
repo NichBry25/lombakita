@@ -3,10 +3,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AccessError } from "@/server/auth/access-core";
 
-const { requireAuthenticatedSession, saveAccountLanguage } = vi.hoisted(() => ({
-  requireAuthenticatedSession: vi.fn(),
-  saveAccountLanguage: vi.fn(),
-}));
+const { requireAuthenticatedSession, saveAccountLanguage, checkFixedWindowLimit } = vi.hoisted(
+  () => ({
+    requireAuthenticatedSession: vi.fn(),
+    saveAccountLanguage: vi.fn(),
+    checkFixedWindowLimit: vi.fn(),
+  }),
+);
+
+vi.mock("@/server/redis/rate-limit", () => ({ checkFixedWindowLimit }));
 
 vi.mock("@/server/auth/session", () => ({
   requireAuthenticatedSession,
@@ -34,6 +39,7 @@ const putBody = (body: string, headers: Record<string, string> = {}) =>
 
 beforeEach(() => {
   requireAuthenticatedSession.mockResolvedValue(sessionFixture);
+  checkFixedWindowLimit.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 });
 });
 
 afterEach(() => {
@@ -60,6 +66,7 @@ describe("PUT /api/v1/users/me/language", () => {
 
     expect(response.status).toBe(409);
     expect(body.error.code).toBe("session_user_mismatch");
+    expect(checkFixedWindowLimit).not.toHaveBeenCalled();
     expect(saveAccountLanguage).not.toHaveBeenCalled();
   });
 
@@ -78,6 +85,31 @@ describe("PUT /api/v1/users/me/language", () => {
     expect(response.status).toBe(400);
     expect(body.error.code).toBe("account_language_invalid");
     expect(saveAccountLanguage).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 over the limit of the account and saves nothing", async () => {
+    checkFixedWindowLimit.mockResolvedValue({ allowed: false, retryAfterSeconds: 42 });
+
+    const response = await putBody(JSON.stringify({ language: "en" }), {
+      "X-Expected-User-Id": "user_1",
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("42");
+    expect(body.error.code).toBe("rate_limited");
+    expect(checkFixedWindowLimit.mock.calls).toEqual([
+      [{ key: "rl:account-language:user_1", limit: 30, windowSeconds: 60 }],
+    ]);
+    expect(saveAccountLanguage).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 over the limit before it reads the body", async () => {
+    checkFixedWindowLimit.mockResolvedValue({ allowed: false, retryAfterSeconds: 42 });
+
+    const response = await putBody("{language:", { "X-Expected-User-Id": "user_1" });
+
+    expect(response.status).toBe(429);
   });
 
   it.each(["id", "en"])("saves %s for the account of the session", async (language) => {

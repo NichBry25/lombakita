@@ -1022,6 +1022,7 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
           competitionId: competitionTwo.competitionId,
           title: "Lomba Beku Dua",
         },
+        frozenWithSuspension: false,
         viewerConflicted: false,
       });
       expect(sortedIds(entryOne.reports.map((report) => report.id))).toEqual(

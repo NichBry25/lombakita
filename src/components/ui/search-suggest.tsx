@@ -38,6 +38,7 @@ export function SearchSuggest({
   suggestionsLoading = false,
   minLetters = DEFAULT_MIN_LETTERS,
   maxSuggestions = DEFAULT_MAX_SUGGESTIONS,
+  maxLength,
 }: {
   label: string;
   placeholder?: string;
@@ -53,6 +54,8 @@ export function SearchSuggest({
   // The typed letters it takes to open the list, and the most suggestions it shows.
   minLetters?: number;
   maxSuggestions?: number;
+  // The most characters the field takes, for a caller whose search reads no more.
+  maxLength?: number;
 }) {
   const inputId = useId();
   const listId = useId();
@@ -122,6 +125,7 @@ export function SearchSuggest({
           className="form-input search-suggest-input"
           placeholder={placeholder}
           autoComplete="off"
+          maxLength={maxLength}
           value={value}
           aria-expanded={isListShown}
           aria-controls={listId}

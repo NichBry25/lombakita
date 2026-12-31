@@ -68,6 +68,7 @@ type CompetitionNoticeWords = {
         decisionDate: string;
       }) => string;
     };
+    organizerFrozenWithSuspension: { title: string; body: (competitionTitle: string) => string };
     organizerLifted: {
       body: (competitionTitle: string, staffNote: string) => string;
       dateCheck: string;
@@ -174,6 +175,11 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
         title: "Lomba Anda sedang diperiksa",
         body: ({ competitionTitle, guidelineText, staffNote, decisionDate }) =>
           `"${competitionTitle}" dibekukan untuk diperiksa. ${PUBLISH_WORDS.id.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.id.staffNoteLead} ${staffNote} ${PUBLISH_WORDS.id.staffDecidesBy} ${decisionDate}. Selama pemeriksaan Anda tetap dapat memverifikasi atau menolak bukti transfer.`,
+      },
+      organizerFrozenWithSuspension: {
+        title: "Lomba Anda dibekukan",
+        body: (competitionTitle) =>
+          `"${competitionTitle}" dibekukan karena institusi Anda ditangguhkan. Transfer yang sudah masuk tetap bisa Anda terima atau tolak.`,
       },
       organizerLifted: {
         body: (competitionTitle, staffNote) =>
@@ -303,6 +309,11 @@ export const COMPETITION_NOTICE_WORDS: WordsByLanguage<CompetitionNoticeWords> =
         title: "Your competition is being checked",
         body: ({ competitionTitle, guidelineText, staffNote, decisionDate }) =>
           `"${competitionTitle}" was frozen for a check. ${PUBLISH_WORDS.en.guidelineLead} ${guidelineText} ${PUBLISH_WORDS.en.staffNoteLead} ${staffNote} ${PUBLISH_WORDS.en.staffDecidesBy} ${decisionDate}. If the competition is paid, you can still verify or reject proofs of transfer during the check.`,
+      },
+      organizerFrozenWithSuspension: {
+        title: "Your competition is frozen",
+        body: (competitionTitle) =>
+          `"${competitionTitle}" is frozen because your institution is suspended. You can still accept or reject transfers already sent.`,
       },
       organizerLifted: {
         body: (competitionTitle, staffNote) =>

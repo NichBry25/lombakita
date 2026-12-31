@@ -988,7 +988,8 @@ describe.skipIf(skipWithoutDatabase)("a registered free team under real contenti
       );
       await awaitBlockedBy(feePid, barrierPid, "the fee change");
 
-      // A publish takes no participation lock, so it commits while the fee change waits.
+      // A direct row write takes no participation lock, so the status changes while the fee change
+      // waits.
       await control.db
         .update(competitions)
         .set({ status: "published" })
