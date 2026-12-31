@@ -20,6 +20,7 @@ import {
   getCompetitionPageHref,
   getCompetitionStepHref,
 } from "@/components/institution/competition-steps";
+import { CompetitionLoadFailure } from "@/components/institution/competition-load-failure";
 import { CompetitionTopicTile } from "@/components/institution/competition-topic-tile";
 import { DetailLinimasa } from "@/app/competitions/[institutionSlug]/[slug]/detail-linimasa";
 import {
@@ -231,57 +232,96 @@ export const InstitutionCompetitionDetailShell = ({
   // value would show a reason the server may no longer give.
   const [readinessIsKnown, setReadinessIsKnown] = useState(true);
   const [isLoading, setIsLoading] = useState(true);
+  // True when the server answered the last read that this account has no such competition to read.
+  const [competitionIsRefused, setCompetitionIsRefused] = useState(false);
+  // Set by the press on the page of a failed first load, which stays on screen while that read runs.
+  const [hasPressedTryAgain, setHasPressedTryAgain] = useState(false);
+  // What the server answered the newest failed read with, which the page of a failed first load puts
+  // into words. None after a read that threw.
+  const [loadFailureCode, setLoadFailureCode] = useState<string>();
+  const loadNumberRef = useRef(0);
   const [isShowingAgain, setIsShowingAgain] = useState(false);
 
-  const load = useCallback(async () => {
-    setIsLoading(true);
-    const response = await fetch(`/api/v1/competitions/${encodeURIComponent(competitionId)}`, {
-      cache: "no-store",
-      credentials: "include",
-    });
-    if (!response.ok) {
-      const { code } = await extractError(response);
-      addToast({
-        type: "error",
-        message: errorMessageFor(
-          code,
-          refusalCopyOf(languageRef.current).load,
-          refusalFallbackOf(languageRef.current).load,
-          languageRef.current,
-        ),
-      });
-      // The read failed, so the readiness on screen is no longer an answer to anything. Drop it.
-      setReadinessIsKnown(false);
-      setIsLoading(false);
-      return;
-    }
-    const data = (await response.json()) as {
-      competition: Competition;
-      cabang: CabangDashboardCardView[];
-      withdrawalClosesAt: string | null;
-      hasActiveRegistrations: boolean;
-      participation: ParticipationSummary;
-      publishReadiness?: CompetitionPublishReadiness;
-    };
-    setCompetition(data.competition);
-    setCabang(data.cabang);
-    setWithdrawalClosesAt(data.withdrawalClosesAt);
-    setHasActiveRegistrations(data.hasActiveRegistrations);
-    setParticipation(data.participation);
-    if (data.publishReadiness) setPublishReadiness(data.publishReadiness);
-    // Set on every successful read, whether or not the optional key came with it: the flag records
-    // whether the last READ succeeded, not whether that read carried a new answer (the edit shell's
-    // A6 rule, applied here at the point it is introduced).
-    setReadinessIsKnown(true);
-    setIsLoading(false);
-  }, [competitionId, addToast]);
+  const load = useCallback(
+    async ({ isFirstLoad = false }: { isFirstLoad?: boolean } = {}) => {
+      loadNumberRef.current += 1;
+      const loadNumber = loadNumberRef.current;
+      const isOlder = () => loadNumber !== loadNumberRef.current;
+      const toastFailure = (code?: string) =>
+        addToast({
+          type: "error",
+          message: errorMessageFor(
+            code,
+            refusalCopyOf(languageRef.current).load,
+            refusalFallbackOf(languageRef.current).load,
+            languageRef.current,
+          ),
+        });
+      const endFailedLoad = (code?: string) => {
+        // The read failed, so the readiness on screen is no longer an answer to anything.
+        setReadinessIsKnown(false);
+        setLoadFailureCode(code);
+        setIsLoading(false);
+      };
+      setIsLoading(true);
+      setCompetitionIsRefused(false);
+      try {
+        const response = await fetch(`/api/v1/competitions/${encodeURIComponent(competitionId)}`, {
+          cache: "no-store",
+          credentials: "include",
+        });
+        if (!response.ok) {
+          const { code } = await extractError(response);
+          if (isOlder()) return;
+          const isRefused = code === "competition_not_found" || code === "forbidden";
+          // The page says a failed first load itself.
+          if (isRefused || !isFirstLoad) toastFailure(code);
+          setCompetitionIsRefused(isRefused);
+          endFailedLoad(code);
+          return;
+        }
+        const data = (await response.json()) as {
+          competition: Competition;
+          cabang: CabangDashboardCardView[];
+          withdrawalClosesAt: string | null;
+          hasActiveRegistrations: boolean;
+          participation: ParticipationSummary;
+          publishReadiness?: CompetitionPublishReadiness;
+        };
+        if (isOlder()) return;
+        setCompetition(data.competition);
+        setCabang(data.cabang);
+        setWithdrawalClosesAt(data.withdrawalClosesAt);
+        setHasActiveRegistrations(data.hasActiveRegistrations);
+        setParticipation(data.participation);
+        if (data.publishReadiness) setPublishReadiness(data.publishReadiness);
+        // Set on every successful read, whether or not the optional key came with it: the flag
+        // records whether the last READ succeeded, not whether that read carried a new answer (the
+        // edit shell's A6 rule, applied here at the point it is introduced).
+        setReadinessIsKnown(true);
+        setIsLoading(false);
+      } catch {
+        if (isOlder()) return;
+        if (!isFirstLoad) toastFailure();
+        endFailedLoad();
+      }
+    },
+    [competitionId, addToast],
+  );
 
   useEffect(() => {
     const id = window.setTimeout(() => {
-      void load();
+      void load({ isFirstLoad: true });
     }, 0);
     return () => window.clearTimeout(id);
   }, [load]);
+
+  // The button keeps the focus while the read runs, so it also takes presses then.
+  const tryFirstLoadAgain = () => {
+    if (isLoading) return;
+    setHasPressedTryAgain(true);
+    void load();
+  };
 
   // Called before the loading and not-found returns below so the hook order stays stable. The
   // competition is absent on the first pass, which reads as "not started" and is never shown.
@@ -456,6 +496,25 @@ export const InstitutionCompetitionDetailShell = ({
       ],
     });
   };
+
+  const showsLoadFailurePage =
+    !competition && !competitionIsRefused && (!isLoading || hasPressedTryAgain);
+  if (showsLoadFailurePage) {
+    const failureText = errorMessageFor(
+      loadFailureCode,
+      refusalCopyOf(language).load,
+      refusalFallbackOf(language).load,
+      language,
+    );
+    return (
+      <CompetitionLoadFailure
+        institutionSlug={institutionSlug}
+        failureText={failureText}
+        isRetrying={isLoading}
+        onRetry={tryFirstLoadAgain}
+      />
+    );
+  }
 
   if (isLoading) {
     return (

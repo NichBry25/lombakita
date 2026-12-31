@@ -83,6 +83,7 @@ import {
   stepOfMissingField,
   type CompetitionStep,
 } from "@/components/institution/competition-steps";
+import { CompetitionLoadFailure } from "@/components/institution/competition-load-failure";
 import {
   CompetitionEditHeader,
   DraftStepNav,
@@ -543,7 +544,6 @@ const summaryReadsOf = (
   return readsOfThisLoad.length === followingReads.length ? "shown" : "running";
 };
 
-const LOAD_FAILURE_ID = "competition-load-failure";
 const READ_FAILURE_ID = "publish-reads-failure";
 
 // What stands above the summary of step 5 while nothing can be published from it.
@@ -839,7 +839,7 @@ export const InstitutionCompetitionEditShell = ({
   const publishWords = useWords(PUBLISH_WORDS);
   const consentRequiredReason = useWords(SERVICE_FEE_WORDS).publish.consentRequired;
   const uiWords = useWords(UI_WORDS);
-  const { heading: unexpectedHeading, retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
+  const { retryButton } = useWords(SYSTEM_PAGE_WORDS).unexpectedError;
   const sectionLoadingLine = useWords(COMPETITION_SECTION_WORDS).loading;
   // The reads of the competition take their sentences from here and not from their dependencies,
   // so a change of language reads nothing again and keeps what is typed.
@@ -2021,28 +2021,12 @@ export const InstitutionCompetitionEditShell = ({
       language,
     );
     return (
-      <main className="page-shell app-page competition-form-page">
-        <div className="stack-md">
-          <h1>{unexpectedHeading}</h1>
-          <Feedback
-            tone="error"
-            action={
-              <Button
-                type="button"
-                variant="outline"
-                aria-describedby={LOAD_FAILURE_ID}
-                loading={isLoading}
-                keepFocusWhileLoading
-                onClick={tryFirstLoadAgain}
-              >
-                {retryButton}
-              </Button>
-            }
-          >
-            <p id={LOAD_FAILURE_ID}>{failureText}</p>
-          </Feedback>
-        </div>
-      </main>
+      <CompetitionLoadFailure
+        institutionSlug={institutionSlug}
+        failureText={failureText}
+        isRetrying={isLoading}
+        onRetry={tryFirstLoadAgain}
+      />
     );
   }
 

@@ -1026,6 +1026,31 @@ describe("InstitutionCompetitionEditShell publish readiness", () => {
   });
 });
 
+describe("InstitutionCompetitionEditShell a first load that fails", () => {
+  const ACCOUNT_UNKNOWN = "Status akun Anda belum bisa diperiksa. Coba lagi beberapa saat.";
+
+  it("shows the general sentence after a retry that throws, with a link back to the list", async () => {
+    stubFetchSequence([
+      () => failedJson({ error: { code: "account_state_unavailable" } }),
+      () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ]);
+    mount();
+    expect(await screen.findByText(ACCOUNT_UNKNOWN)).toBeTruthy();
+    const retry = screen.getByRole("button", { name: "Coba lagi" });
+
+    fireEvent.click(retry);
+
+    const pageSentence = () =>
+      document.getElementById(retry.getAttribute("aria-describedby")!)?.textContent;
+    await waitFor(() => expect(pageSentence()).toBe(LOAD_FAILED_MESSAGE));
+    expect(screen.queryByText(ACCOUNT_UNKNOWN)).toBeNull();
+    const back = screen.getByRole("link", { name: "Kembali ke daftar" });
+    expect(back.getAttribute("href")).toBe("/institution/institusi-contoh/competitions");
+  });
+});
+
 describe("InstitutionCompetitionEditShell steps", () => {
   const STEP_TITLES = {
     1: "Informasi dasar",
