@@ -1886,16 +1886,80 @@ describe("InstitutionCompetitionEditShell steps", () => {
     expect(publishButton().hasAttribute("disabled")).toBe(true);
   });
 
-  it("does not save step 1 on its own while a date has a mistyped year", async () => {
-    stubFetchSequence([storedMistypedYear, () => patchOk]);
-    render(shellAt(1));
+  it("saves a new title of a draft that stores a mistyped year and still cannot publish it", async () => {
+    stubFetchSequence([storedMistypedYear, () => patchOk, storedMistypedYear]);
+    const view = render(shellAt(1));
     await screen.findByRole("button", { name: "Lanjut" });
 
     fireEvent.change(screen.getByLabelText(/^Judul/), { target: { value: "Lomba Contoh Baru" } });
+
+    await waitFor(() => expect(patchBodies()).toEqual([{ title: "Lomba Contoh Baru" }]), {
+      timeout: 4000,
+    });
+    view.rerender(shellAt(5));
+    expect(await screen.findAllByText(yearSentenceNaming("Pendaftaran mulai"))).not.toHaveLength(0);
+    expect(publishButton().hasAttribute("disabled")).toBe(true);
+  }, 8000);
+
+  // A date differs from the saved one on step 1 only when the page moved there while the save of
+  // its repair was still unanswered and the read after that save has not answered either.
+  it("does not save on its own while a changed date has a mistyped year", async () => {
+    let answerSave: (response: Response) => void = () => {};
+    const unansweredSave = new Promise<Response>((resolve) => {
+      answerSave = resolve;
+    });
+    const unansweredRead = new Promise<Response>(() => {});
+    stubFetchSequence([
+      storedMistypedYear,
+      () => unansweredSave as unknown as Response,
+      () => unansweredRead as unknown as Response,
+    ]);
+    const view = render(shellAt(3));
+    await screen.findByRole("button", { name: "Lanjut" });
+    const repaired = toLocalInput(new Date(COMPETITION.registrationStartAt));
+    fireEvent.change(await openDateField("Pendaftaran mulai"), { target: { value: repaired } });
+    fireEvent.click(screen.getByRole("button", { name: "Lanjut" }));
+    await waitFor(() => expect(patchBodies()).toHaveLength(1));
+
+    view.rerender(shellAt(1));
+    answerSave(patchOk);
     await new Promise((resolve) => setTimeout(resolve, 2500));
 
-    expect(patchBodies()).toHaveLength(0);
+    expect(patchBodies()).toHaveLength(1);
   }, 8000);
+
+  it("saves a title beside a stored odd year of a published competition and holds a new one", async () => {
+    const competition = {
+      ...COMPETITION,
+      status: "published",
+      eventEndAt: "2206-03-10T10:00:00.000Z",
+    };
+    const loadPublished = () => okJson({ competition, publishReadiness: READY });
+    stubFetchSequence([loadPublished, () => patchOk, loadPublished]);
+    mountWithLinimasa();
+    await screen.findByRole("button", { name: "Simpan" });
+    const eventEnd = await openDateField("Acara berakhir");
+    const storedEventEnd = eventEnd.value;
+
+    fireEvent.change(screen.getByLabelText(/^Judul/), { target: { value: "Lomba Contoh Baru" } });
+    fireEvent.click(saveButton());
+
+    expect(await screen.findByText("Perubahan tersimpan.")).toBeTruthy();
+    expect(patchBodies()).toEqual([{ title: "Lomba Contoh Baru" }]);
+    expect(screen.queryByText(yearSentenceNaming("Acara berakhir"))).toBeNull();
+    const eventEndAfterSave = await screen.findByLabelText(/^Acara berakhir/);
+    expect(eventEndAfterSave.getAttribute("aria-invalid")).toBeNull();
+    expect(screen.queryByText(YEAR_SENTENCE)).toBeNull();
+
+    fireEvent.change(eventEndAfterSave, {
+      target: { value: storedEventEnd.replace("2206", "2207") },
+    });
+    fireEvent.click(saveButton());
+
+    expect(await screen.findAllByText(yearSentenceNaming("Acara berakhir"))).not.toHaveLength(0);
+    expect(fieldErrorOf(eventEndAfterSave as HTMLInputElement)).toBe(YEAR_SENTENCE);
+    expect(patchBodies()).toHaveLength(1);
+  });
 
   it("a stored year with three digits opens and can be repaired", async () => {
     const competition = { ...COMPETITION, registrationStartAt: "0202-12-01T02:00:00.000Z" };

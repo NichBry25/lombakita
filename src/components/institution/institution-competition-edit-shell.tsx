@@ -1044,19 +1044,29 @@ export const InstitutionCompetitionEditShell = ({
   };
   const missingPublishFields = getMissingCompetitionPublishFieldKeys(publishFormValues);
   const missingFieldLabels = getMissingCompetitionPublishFields(publishFormValues, language);
-  const implausibleDateNames = [
-    { label: fieldWords.registrationStartAt, value: regStart },
-    { label: fieldWords.eventStartAt, value: evtStart },
-    { label: fieldWords.eventEndAt, value: evtEnd },
-  ]
-    .filter(({ value }) => hasImplausibleTypedYear(value))
+  // A published competition says nothing about a stored date with an impossible year, because a
+  // save sends only what changed. A draft names it, because publishing reads every date.
+  const isYearReported = (value: string, savedValue: string | undefined): boolean =>
+    hasImplausibleTypedYear(value) && (competition?.status !== "published" || value !== savedValue);
+  const mainDates = [
+    { label: fieldWords.registrationStartAt, value: regStart, savedValue: savedSnapshot?.regStart },
+    { label: fieldWords.eventStartAt, value: evtStart, savedValue: savedSnapshot?.evtStart },
+    { label: fieldWords.eventEndAt, value: evtEnd, savedValue: savedSnapshot?.evtEnd },
+  ];
+  const implausibleDateNames = mainDates
+    .filter(({ value, savedValue }) => isYearReported(value, savedValue))
     .map(({ label }) => label);
   const implausibleYearSentence =
     implausibleDateNames.length > 0
       ? lockWords.timeline.implausibleYearOf(implausibleDateNames.join(", "))
       : null;
-  const yearErrorOf = (value: string): string | null =>
-    hasImplausibleTypedYear(value) ? lockWords.timeline.implausibleYear : null;
+  // The server judges only the fields a save sends, so only a changed date holds a save.
+  const changedDateHasImplausibleYear = mainDates.some(
+    ({ value, savedValue }) => value !== savedValue && hasImplausibleTypedYear(value),
+  );
+  const yearSentenceHoldingSave = changedDateHasImplausibleYear ? implausibleYearSentence : null;
+  const yearErrorOf = (value: string, savedValue: string | undefined): string | null =>
+    isYearReported(value, savedValue) ? lockWords.timeline.implausibleYear : null;
   const timelineErrors = validateCompetitionTimeline(
     {
       registrationStartAt: orderedValueOf(regStart),
@@ -1067,10 +1077,13 @@ export const InstitutionCompetitionEditShell = ({
     },
     language,
   );
-  const regStartError = yearErrorOf(regStart);
+  const regStartError = yearErrorOf(regStart, savedSnapshot?.regStart);
   const eventStartError =
-    yearErrorOf(evtStart) ?? getTimelineFieldError(timelineErrors, "eventStartAt");
-  const eventEndError = yearErrorOf(evtEnd) ?? getTimelineFieldError(timelineErrors, "eventEndAt");
+    yearErrorOf(evtStart, savedSnapshot?.evtStart) ??
+    getTimelineFieldError(timelineErrors, "eventStartAt");
+  const eventEndError =
+    yearErrorOf(evtEnd, savedSnapshot?.evtEnd) ??
+    getTimelineFieldError(timelineErrors, "eventEndAt");
   const timelineIsInvalid = timelineErrors.length > 0;
   const dateCheckRequiredAt = competition?.dateCheckRequiredAt
     ? new Date(competition.dateCheckRequiredAt)
@@ -1562,8 +1575,8 @@ export const InstitutionCompetitionEditShell = ({
   // Sends the main fields this editor changed, and nothing when there is none. A refusal is shown
   // here. A request that throws escapes to the caller.
   const saveMainFields = async (): Promise<MainFieldsSaveOutcome> => {
-    if (implausibleYearSentence !== null) {
-      addToast({ type: "error", message: implausibleYearSentence });
+    if (yearSentenceHoldingSave !== null) {
+      addToast({ type: "error", message: yearSentenceHoldingSave });
       return { status: "failed" };
     }
     if (timelineIsInvalid) {
@@ -1747,7 +1760,7 @@ export const InstitutionCompetitionEditShell = ({
   // the skeleton and would drop what is typed while it runs. A step that cannot save yet is
   // skipped, and Lanjut or Keluar names why.
   const autosaveCurrentStep = async (): Promise<AutosaveOutcome> => {
-    const datesAreRefused = implausibleYearSentence !== null || timelineIsInvalid;
+    const datesAreRefused = yearSentenceHoldingSave !== null || timelineIsInvalid;
     if (isSubmitting || datesAreRefused || partsBlockSave) return "skipped";
     if (stepFormRef.current && !stepFormRef.current.checkValidity()) return "skipped";
     try {
