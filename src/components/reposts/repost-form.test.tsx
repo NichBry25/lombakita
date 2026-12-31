@@ -3317,8 +3317,8 @@ describe("who typed the website", () => {
     await useTheReadWebsite();
 
     expect(websiteInput().value).toBe("https://dibaca.example.com");
-    expect(screen.queryByText(CLAIM_LINE)).toBeNull();
     expect((await sentBody()).organizerWebsiteTyped).toBe(false);
+    expect(screen.queryByText(CLAIM_LINE)).toBeNull();
   });
 
   it("stays typed when Pakai brings the same host", async () => {
