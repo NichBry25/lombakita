@@ -10,9 +10,10 @@ const FIXTURE = JSON.parse(
   readFileSync(resolve(process.cwd(), "scripts/testing/fixtures/package-notices.json"), "utf8"),
 ) as Fixture;
 
-const knownNotice = (advisory: string, packageName: string): KnownNotice => ({
+const knownNotice = (advisory: string, packageName: string, onLiveSite = true): KnownNotice => ({
   advisory,
   packageName,
+  onLiveSite,
   reason: "Known in this test.",
 });
 
@@ -20,9 +21,9 @@ const knownNotice = (advisory: string, packageName: string): KnownNotice => ({
 const KNOWN: readonly KnownNotice[] = [
   knownNotice("GHSA-r9w7-75q6-r884", "cron-parser"),
   knownNotice("GHSA-rfgr-cjwv-66j6", "semver"),
-  knownNotice("GHSA-wp8c-jm64-5g84", "parse5"),
-  knownNotice("GHSA-5gmw-xhrv-c9v3", "tinypool"),
-  knownNotice("GHSA-85c8-ppgw-ccpr", "tinypool"),
+  knownNotice("GHSA-wp8c-jm64-5g84", "parse5", false),
+  knownNotice("GHSA-5gmw-xhrv-c9v3", "tinypool", false),
+  knownNotice("GHSA-85c8-ppgw-ccpr", "tinypool", false),
 ];
 
 const NEW_URL = "https://github.com/advisories/GHSA-2222-3333-4444";
@@ -117,6 +118,23 @@ describe("a known entry that no report holds", () => {
     const known = [...KNOWN, knownNotice("GHSA-82fw-gwwq-j7x9", "@vitest/mocker")];
 
     expect(judge(FIXTURE, known).lines).toEqual(["PASS: every counted notice is known."]);
+  });
+});
+
+describe("a notice known for test packages", () => {
+  it("fails and is named when the live packages have it", () => {
+    const { parse5 } = FIXTURE.all.vulnerabilities;
+    const vulnerabilities = { ...FIXTURE.live.vulnerabilities, parse5 };
+    const live = { ...FIXTURE.live, vulnerabilities };
+
+    const { exitCode, lines } = judge({ live, all: FIXTURE.all });
+
+    expect(exitCode).toBe(1);
+    expect(lines).toContain("  parse5, high, on the live site");
+  });
+
+  it("passes while only the report of all packages holds it", () => {
+    expect(judge(FIXTURE).exitCode).toBe(0);
   });
 });
 

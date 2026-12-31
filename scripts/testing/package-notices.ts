@@ -4,8 +4,9 @@
  *   npm run verify:package-notices
  *
  * The packages the site and the worker run on are judged at every severity. All other packages are
- * judged at high and critical only. Exit code 1 is a notice that is not known. Exit code 2 is a
- * report that cannot be trusted, which is never a pass.
+ * judged at high and critical only. Exit code 1 is a notice that is not known, or one known for test
+ * packages that the live site now has. Exit code 2 is a report that cannot be trusted, which is
+ * never a pass.
  */
 import { spawnSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -14,6 +15,8 @@ import { KNOWN_PACKAGE_NOTICES } from "./known-package-notices";
 export type KnownNotice = {
   readonly advisory: string;
   readonly packageName: string;
+  /** False while only the test and build packages have the notice. */
+  readonly onLiveSite: boolean;
   readonly reason: string;
 };
 
@@ -33,13 +36,14 @@ type Notice = {
   readonly url: string;
 };
 
-type UnknownNotice = Notice & { readonly onLiveSite: boolean };
+type PlacedNotice = Notice & { readonly onLiveSite: boolean };
 
 export type Verdict =
   | { readonly outcome: "refused"; readonly refusal: string }
   | {
       readonly outcome: "judged";
-      readonly unknown: readonly UnknownNotice[];
+      readonly unknown: readonly PlacedNotice[];
+      readonly reachedLiveSite: readonly PlacedNotice[];
       readonly toRemove: readonly KnownNotice[];
     };
 
@@ -167,13 +171,19 @@ const compareReports = (
   );
   const counted = [...liveNotices, ...countedOffTheLiveSite];
   const countedOnce = new Map(counted.map((notice) => [identityOf(notice), notice]));
+  const placed = [...countedOnce.values()].map((notice) => ({
+    ...notice,
+    onLiveSite: liveIdentities.has(identityOf(notice)),
+  }));
 
-  const unknown = [...countedOnce.values()]
-    .filter((notice) => !knownIdentities.has(identityOf(notice)))
-    .map((notice) => ({ ...notice, onLiveSite: liveIdentities.has(identityOf(notice)) }));
+  const unknown = placed.filter((notice) => !knownIdentities.has(identityOf(notice)));
+  const knownOffTheLiveSite = new Set(known.filter((entry) => !entry.onLiveSite).map(identityOf));
+  const reachedLiveSite = placed.filter(
+    (notice) => notice.onLiveSite && knownOffTheLiveSite.has(identityOf(notice)),
+  );
   const toRemove = known.filter((entry) => !heldIdentities.has(identityOf(entry)));
 
-  return { outcome: "judged", unknown, toRemove };
+  return { outcome: "judged", unknown, reachedLiveSite, toRemove };
 };
 
 export const judgeReports = (reports: AuditReports, known: readonly KnownNotice[]): Verdict => {
@@ -187,11 +197,16 @@ export const judgeReports = (reports: AuditReports, known: readonly KnownNotice[
   }
 };
 
-const linesOfUnknownNotice = (notice: UnknownNotice): string[] => [
+const linesOfNotice = (notice: PlacedNotice): string[] => [
   `  ${notice.packageName}, ${notice.severity}, ${notice.onLiveSite ? "on the live site" : "not on the live site"}`,
   `    ${notice.title}`,
   `    ${notice.url}`,
 ];
+
+const linesOfFailure = (failure: string, notices: readonly PlacedNotice[]): string[] => {
+  if (notices.length === 0) return [];
+  return [`FAIL: ${notices.length} notice(s) ${failure}.`, ...notices.flatMap(linesOfNotice)];
+};
 
 export const outputOf = (verdict: Verdict): { exitCode: 0 | 1 | 2; lines: string[] } => {
   if (verdict.outcome === "refused") {
@@ -201,13 +216,18 @@ export const outputOf = (verdict: Verdict): { exitCode: 0 | 1 | 2; lines: string
   const removalLines = verdict.toRemove.map(
     (entry) => `Remove from the known list: ${entry.advisory} ${entry.packageName}`,
   );
-  if (verdict.unknown.length === 0) {
+  const failureLines = [
+    ...linesOfFailure("that the known list does not hold", verdict.unknown),
+    ...linesOfFailure(
+      "known for test packages have reached the live site",
+      verdict.reachedLiveSite,
+    ),
+  ];
+  if (failureLines.length === 0) {
     return { exitCode: 0, lines: [...removalLines, "PASS: every counted notice is known."] };
   }
 
-  const unknownLines = verdict.unknown.flatMap(linesOfUnknownNotice);
-  const heading = `FAIL: ${verdict.unknown.length} notice(s) that the known list does not hold.`;
-  return { exitCode: 1, lines: [...removalLines, heading, ...unknownLines] };
+  return { exitCode: 1, lines: [...removalLines, ...failureLines] };
 };
 
 /** npm ends with code 1 when notices exist, so only the text it prints is read. */
