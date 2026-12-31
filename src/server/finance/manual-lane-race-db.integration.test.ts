@@ -3123,7 +3123,7 @@ describe.skipIf(skipWithoutDatabase)(
 describe.skipIf(skipWithoutDatabase)(
   "a publish while the publishing owner's account row is held",
   () => {
-    it("a publish by the only owner waits for the account row and holds no competition row", async () => {
+    it("a publish by the only owner waits for the account row and holds neither the competition row nor the institution row", async () => {
       const fixture = await seedCommittedPublishablePricedCompetition("draft");
       const { publishOrOpenHostCheck } = await import("@/server/host-trust/host-check-service");
       const shown = await shownFeeTermsOf(
@@ -3151,6 +3151,10 @@ describe.skipIf(skipWithoutDatabase)(
         await expect(
           control.sql`
             select id from competitions where id = ${fixture.competitionId} for update nowait`,
+        ).resolves.toHaveLength(1);
+        await expect(
+          control.sql`
+            select id from institutions where id = ${fixture.institutionId} for no key update nowait`,
         ).resolves.toHaveLength(1);
         return [publish] as const;
       });
