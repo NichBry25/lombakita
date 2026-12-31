@@ -11,6 +11,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useRouter } from "next/navigation";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
@@ -1166,6 +1167,7 @@ function InstitutionResultCard({
   onLookupAgain: () => Promise<void>;
 }) {
   const { addToast } = useToast();
+  const router = useRouter();
   const words = useWords(MODERATION_WORDS);
   const language = useLanguage();
   const verificationLabel = verificationLabelOf(institution, language);
@@ -1187,6 +1189,8 @@ function InstitutionResultCard({
       }
       const { done } = moderationWordsIn(languageRef.current).institutionActions[action];
       addToast({ type: "success", message: done });
+      // The page reads the list of competitions still frozen on the server.
+      if (action === "reinstate") router.refresh();
       await onLookupAgain();
     } catch {
       const message = moderationWordsIn(languageRef.current).networkFailed;
