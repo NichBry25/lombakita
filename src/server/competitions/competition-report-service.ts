@@ -96,6 +96,7 @@ export type ReportQueueFrozen = {
   workspaceSuspended: boolean;
   frozenWithFraudOf: { competitionId: string; title: string } | null;
   frozenWithSuspension: boolean;
+  frozenAutomatically: boolean;
   viewerConflicted: boolean;
   contacts: CompetitionContactView[];
   reports: ReportQueueReport[];
@@ -436,14 +437,10 @@ const readFrozenWithFraudOf = async (
 
 // A freeze that came with a suspension of the institution or with the fraud of another competition,
 // not one staff made for the reports of this competition.
-const isFrozenAutomatically = async (
-  tx: TransactionClient,
+const isFrozenAutomatically = (
   metadata: FreezeAuditMetadata | null,
-): Promise<boolean> => {
-  if (isFreezeWithSuspension(metadata)) return true;
-  const fraudCompetition = await readFrozenWithFraudOf(tx, metadata);
-  return fraudCompetition !== null;
-};
+  frozenWithFraudOf: ReportQueueFrozen["frozenWithFraudOf"],
+): boolean => isFreezeWithSuspension(metadata) || frozenWithFraudOf !== null;
 
 const readFrozenCompetitions = async (
   tx: TransactionClient,
@@ -505,6 +502,7 @@ const readFrozenCompetitions = async (
       row.competitionId,
     );
     const frozenWithSuspension = isFreezeWithSuspension(freezeMetadata);
+    const frozenWithFraudOf = await readFrozenWithFraudOf(tx, freezeMetadata);
     const decisionDueAt = frozenWithSuspension ? null : freezeDecisionDueAtOf(row.frozenAt);
     frozen.push({
       competitionId: row.competitionId,
@@ -519,8 +517,9 @@ const readFrozenCompetitions = async (
       transferInFlight: await hasCompetitionPaymentInFlight(row.competitionId, tx),
       nameCheckPending: row.nameCheckPending,
       workspaceSuspended: row.workspaceSuspendedAt !== null,
-      frozenWithFraudOf: await readFrozenWithFraudOf(tx, freezeMetadata),
+      frozenWithFraudOf,
       frozenWithSuspension,
+      frozenAutomatically: isFrozenAutomatically(freezeMetadata, frozenWithFraudOf),
       viewerConflicted,
       contacts: await readContactsOfHostedCompetition(tx, row.competitionId, row.channel),
       reports: reportRows
@@ -574,8 +573,9 @@ export const listStillFrozenCompetitions = async (
     for (const { institutionId, frozenAt, ...row } of frozenRows) {
       if (frozenAt === null) continue;
       const metadata = await readNewestFreezeAuditMetadata(tx, institutionId, row.competitionId);
-      const isListed = await isFrozenAutomatically(tx, metadata);
-      if (isListed) stillFrozen.push({ ...row, frozenAt });
+      const frozenWithFraudOf = await readFrozenWithFraudOf(tx, metadata);
+      if (isFrozenAutomatically(metadata, frozenWithFraudOf))
+        stillFrozen.push({ ...row, frozenAt });
     }
     return stillFrozen;
   });

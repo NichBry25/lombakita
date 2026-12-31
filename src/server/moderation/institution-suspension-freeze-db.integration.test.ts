@@ -850,12 +850,14 @@ describe.skipIf(skipWithoutDatabase)("an institution suspension freezes its comp
         decisionDueAt: null,
         overdue: false,
         frozenWithSuspension: true,
+        frozenAutomatically: true,
       });
       const reportedFrozenAt = (await competitionRowOf(tx, reported)).frozenAt!;
       expect(entryOf(reported)).toMatchObject({
         decisionDueAt: new Date(reportedFrozenAt.getTime() + 7 * DAY_MS),
         overdue: true,
         frozenWithSuspension: false,
+        frozenAutomatically: false,
       });
     });
   }, 300_000);
