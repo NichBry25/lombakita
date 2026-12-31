@@ -42,6 +42,7 @@ import {
   notADraftError,
   organizerStepMissingError,
   registrationNotFoundError,
+  saveLimitError,
   staffCheckPendingError,
   unknownCabangError,
   valueRefusedError,
@@ -174,6 +175,16 @@ describe("the refusals of the tools that write a draft", () => {
         nextStep:
           "The person can make more drafts on the site at " +
           `${absoluteSiteUrl("/recruiter-dashboard")}.`,
+      },
+    ],
+    [
+      "save_limit_reached",
+      saveLimitError(),
+      {
+        message:
+          "Connected apps have saved 100 times for this account in the last 24 hours, which is " +
+          "the limit.",
+        nextStep: `The person can save more lomba on the site at ${absoluteSiteUrl("/competitions")}.`,
       },
     ],
     [

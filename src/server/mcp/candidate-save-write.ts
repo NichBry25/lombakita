@@ -12,6 +12,7 @@ import { assertAppMayWrite, type DraftTransaction, limitLockWait } from "@/serve
 import { DraftWriteRefusal } from "@/server/mcp/draft-write-error";
 import type { ToolRunResult } from "@/server/mcp/mcp-tools";
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
+import { lockSavedListOf } from "@/server/saved-competitions/saved-competition-service";
 
 type SaveOutcome = {
   answer: unknown;
@@ -27,19 +28,21 @@ export type SaveWrite = {
 };
 
 /**
- * Runs one change of an app to the saved list of its person in one transaction, under the rows of
- * the account and the grant. The answer is checked and the call is recorded before the commit, so a
- * refusal or a failure leaves nothing written.
+ * Runs one change of an app to the saved list of its person in one transaction. The changes apps
+ * make to one person's list take turns, and each runs under the rows of the account and the grant.
+ * The answer is checked and the call is recorded before the commit, so a refusal or a failure leaves
+ * nothing written.
  */
 export const runSaveWrite = async (
   person: ToolPerson,
   toolName: string,
   { outputSchema, apply }: SaveWrite,
 ): Promise<ToolRunResult> => {
-  const { grantId } = person;
+  const { userId, grantId } = person;
 
   const writeInTransaction = async (tx: DraftTransaction) => {
     await limitLockWait(tx);
+    await lockSavedListOf(tx, userId);
     await holdAccountAndGrant(tx, person);
     await assertAppMayWrite(tx, person, "candidate_saves");
     const outcome = await apply(tx);

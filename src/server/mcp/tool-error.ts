@@ -24,6 +24,7 @@ export type ToolErrorCode =
   | "changed_since_read"
   | "value_refused"
   | "draft_limit_reached"
+  | "save_limit_reached"
   | "connection_ended"
   | "role_not_allowed"
   | "registration_not_found"
@@ -190,6 +191,14 @@ export const draftLimitError = (): ToolError => ({
   nextStep:
     "The person can make more drafts on the site at " +
     `${absoluteSiteUrl("/recruiter-dashboard")}.`,
+});
+
+export const saveLimitError = (): ToolError => ({
+  code: "save_limit_reached",
+  message:
+    "Connected apps have saved 100 times for this account in the last 24 hours, which is the limit.",
+  retryable: false,
+  nextStep: `The person can save more lomba on the site at ${absoluteSiteUrl("/competitions")}.`,
 });
 
 export const notADraftError = (editPageUrl: string): ToolError => ({

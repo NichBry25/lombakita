@@ -69,7 +69,11 @@ vi.mock("@/server/auth/live-account-state", async (importOriginal) => {
 vi.mock("@/server/connected-apps/connected-app-call-record", async (importOriginal) => {
   const actual =
     await importOriginal<typeof import("@/server/connected-apps/connected-app-call-record")>();
-  return { ...actual, writeConnectedAppCall: vi.fn(actual.writeConnectedAppCall) };
+  return {
+    ...actual,
+    writeConnectedAppCall: vi.fn(actual.writeConnectedAppCall),
+    countAnsweredCallsOfLastDay: vi.fn(actual.countAnsweredCallsOfLastDay),
+  };
 });
 
 // after() needs the request scope of the framework.
@@ -83,7 +87,10 @@ import { POST as mcpPOST } from "@/app/mcp/route";
 import { POST as tokenPOST } from "@/app/oauth/token/route";
 import { logger } from "@/lib/logger";
 import { queryLiveAccountState } from "@/server/auth/live-account-state";
-import { writeConnectedAppCall } from "@/server/connected-apps/connected-app-call-record";
+import {
+  countAnsweredCallsOfLastDay,
+  writeConnectedAppCall,
+} from "@/server/connected-apps/connected-app-call-record";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { allowConnectedApp } from "@/server/connected-apps/connected-app-grant-service";
 
@@ -333,6 +340,29 @@ const callRowsOf = (person: Person) =>
     )
     .where(eq(schema.connectedAppGrants.userId, person.userId));
 
+// Planted directly: answered save calls of the one connection of the person, made just now.
+const plantAnsweredSaves = async (person: Person, count: number): Promise<void> => {
+  const [grant] = await poolDb
+    .select({ id: schema.connectedAppGrants.id })
+    .from(schema.connectedAppGrants)
+    .where(eq(schema.connectedAppGrants.userId, person.userId));
+  const row = { grantId: grant!.id, tool: SAVE_TOOL, outcome: "answered" as const };
+  await poolDb.insert(schema.connectedAppCalls).values(Array.from({ length: count }, () => row));
+};
+
+// Hands each count of the day's calls on a moment late, so that saves which do not take turns all
+// read the same number before any of them records its call.
+const answerDailyCountsLate = async (): Promise<void> => {
+  const { countAnsweredCallsOfLastDay: asItIs } = await vi.importActual<
+    typeof import("@/server/connected-apps/connected-app-call-record")
+  >("@/server/connected-apps/connected-app-call-record");
+  vi.mocked(countAnsweredCallsOfLastDay).mockImplementation(async (...args) => {
+    const calls = await asItIs(...args);
+    await sleep(100);
+    return calls;
+  });
+};
+
 const disconnect = async (userId: string): Promise<number> => {
   signedIn.userId = userId;
   const response = await disconnectDELETE(
@@ -420,8 +450,31 @@ describeDb("saves at the same moment", () => {
     TEST_LIMIT_MS,
   );
 
-  // Which of the two answers holds at the end is not asserted: nothing makes the two take turns, so
-  // the one that commits last can be the one that wrote first.
+  it(
+    "with 99 saves of the day, 10 saves of 10 lomba at once give one save",
+    async () => {
+      const lombas = await seedCompetitions(10);
+      const person = await connectedCandidate();
+      await plantAnsweredSaves(person, 99);
+      let replies: CallReply[];
+      await answerDailyCountsLate();
+      try {
+        replies = await within(
+          Promise.all(lombas.map((lomba) => save(person, lomba))),
+          "10 saves at the limit",
+        );
+      } finally {
+        vi.mocked(countAnsweredCallsOfLastDay).mockReset();
+      }
+
+      const codes = replies.map((reply) => reply.code ?? "saved").sort();
+      expect(codes).toEqual([...Array.from({ length: 9 }, () => "save_limit_reached"), "saved"]);
+      expect(await savesOf(person)).toHaveLength(1);
+    },
+    TEST_LIMIT_MS,
+  );
+
+  // The two take turns, so the answers say which of them ran last.
   it(
     "a save and a removal at the same time",
     async () => {
@@ -430,6 +483,7 @@ describeDb("saves at the same moment", () => {
 
       for (let round = 1; round <= ROUNDS; round += 1) {
         redisState.counts.clear();
+        const stoodBefore = (await savesOf(person)).length === 1;
 
         const [saved, removed] = await within(
           Promise.all([save(person, lomba!), unsave(person, lomba!)]),
@@ -437,7 +491,8 @@ describeDb("saves at the same moment", () => {
         );
 
         expect([saved.code, removed.code], `round ${round}`).toEqual([null, null]);
-        expect((await savesOf(person)).length, `round ${round}`).toBeLessThanOrEqual(1);
+        const isSaveLast = stoodBefore ? !saved.answer.wasAlreadySaved : !removed.answer.wasSaved;
+        expect(await savesOf(person), `round ${round}`).toHaveLength(isSaveLast ? 1 : 0);
         const rows = await callRowsOf(person);
         const rowsOf = (tool: string) => rows.filter((row) => row.tool === tool);
         expect(rowsOf(SAVE_TOOL), `round ${round}`).toHaveLength(round);
@@ -485,6 +540,36 @@ describeDb("saves at the same moment", () => {
 });
 
 describeDb("a save beside another transaction", () => {
+  // Two lomba, so that the second save cannot be waiting for the row of the first.
+  it(
+    "a second save of the same person waits until the first has committed",
+    async () => {
+      const [first, second] = await seedCompetitions(2);
+      const person = await connectedCandidate();
+      const order: string[] = [];
+      let firstSaving: Promise<CallReply>;
+      let secondSaving: Promise<CallReply>;
+      const paused = await pauseNextCallRecord();
+      try {
+        firstSaving = save(person, first!);
+        void firstSaving.then(() => order.push("first"));
+        await within(paused.arrived, "the first save");
+        secondSaving = save(person, second!);
+        void secondSaving.then(() => order.push("second"));
+        await sleep(500);
+        expect(order).toEqual([]);
+      } finally {
+        paused.release();
+        vi.mocked(writeConnectedAppCall).mockReset();
+      }
+
+      expect((await within(firstSaving, "the first save")).code).toBeNull();
+      expect((await within(secondSaving, "the second save")).code).toBeNull();
+      expect(await savesOf(person)).toHaveLength(2);
+    },
+    TEST_LIMIT_MS,
+  );
+
   it(
     "a disconnect waits for a save that has judged the account",
     async () => {

@@ -598,6 +598,88 @@ describeDb("save_competition", () => {
   });
 });
 
+describeDb("the daily limit of saves", () => {
+  // Planted directly: the rows of answered calls of one connection, made just now unless `madeAt`
+  // says otherwise.
+  const plantCallRows = async (
+    tx: Database,
+    userId: string,
+    { tool = SAVE_TOOL, count, madeAt }: { tool?: string; count: number; madeAt?: Date },
+  ) => {
+    const row = {
+      grantId: await grantIdOf(tx, userId),
+      tool,
+      outcome: "answered" as const,
+      createdAt: madeAt,
+    };
+    await tx.insert(schema.connectedAppCalls).values(Array.from({ length: count }, () => row));
+  };
+
+  it("refuses a save after 100 answered saves and saves nothing", async () => {
+    await inRollback(async (tx) => {
+      const competition = await plantCompetition(tx, await seedHost(tx));
+      const person = await connectedCandidate(tx);
+      await plantCallRows(tx, person.userId, { count: 100 });
+
+      const refused = await call(person, SAVE_TOOL, addressOf(competition));
+
+      expect(errorOf(refused)).toEqual({
+        code: "save_limit_reached",
+        message:
+          "Connected apps have saved 100 times for this account in the last 24 hours, which is " +
+          "the limit.",
+        retryable: false,
+        nextStep: `The person can save more lomba on the site at ${absoluteSiteUrl("/competitions")}.`,
+      });
+      expect(await savesOfUser(tx, person.userId)).toEqual([]);
+    });
+  });
+
+  it("saves after 99 answered saves", async () => {
+    await inRollback(async (tx) => {
+      const competition = await plantCompetition(tx, await seedHost(tx));
+      const person = await connectedCandidate(tx);
+      await plantCallRows(tx, person.userId, { count: 99 });
+
+      const answer = answerOf(await call(person, SAVE_TOOL, addressOf(competition)));
+
+      expect(answer.wasAlreadySaved).toBe(false);
+      expect(await savesOfUser(tx, person.userId)).toHaveLength(1);
+    });
+  });
+
+  it("does not count older saves, saves of another person or removals", async () => {
+    await inRollback(async (tx) => {
+      const competition = await plantCompetition(tx, await seedHost(tx));
+      const person = await connectedCandidate(tx);
+      const other = await connectedCandidate(tx);
+      const beforeTheLastDay = new Date(Date.now() - DAY_MS - 60 * 60 * 1000);
+      await plantCallRows(tx, person.userId, { count: 100, madeAt: beforeTheLastDay });
+      await plantCallRows(tx, other.userId, { count: 100 });
+      await plantCallRows(tx, person.userId, { tool: UNSAVE_TOOL, count: 100 });
+
+      const answer = answerOf(await call(person, SAVE_TOOL, addressOf(competition)));
+
+      expect(answer.wasAlreadySaved).toBe(false);
+      expect(await savesOfUser(tx, person.userId)).toHaveLength(1);
+    });
+  });
+
+  it("still removes a save at the limit", async () => {
+    await inRollback(async (tx) => {
+      const competition = await plantCompetition(tx, await seedHost(tx));
+      const person = await connectedCandidate(tx);
+      await plantSave(tx, person.userId, competition.id);
+      await plantCallRows(tx, person.userId, { count: 100 });
+
+      const answer = answerOf(await call(person, UNSAVE_TOOL, addressOf(competition)));
+
+      expect(answer.wasSaved).toBe(true);
+      expect(await savesOfUser(tx, person.userId)).toEqual([]);
+    });
+  });
+});
+
 describeDb("unsave_competition", () => {
   it("removes a save, also of a lomba that is no longer public", async () => {
     await inRollback(async (tx) => {

@@ -5,6 +5,7 @@ assertServerOnly("server/mcp/save-competition-tool");
 import { z } from "zod";
 import { absoluteSiteUrl } from "@/config/site-url";
 import { findPublicCompetition } from "@/server/competitions/competition-public-service";
+import { countAnsweredCallsOfLastDay } from "@/server/connected-apps/connected-app-call-record";
 import { runSaveWrite } from "@/server/mcp/candidate-save-write";
 import { listingTextSchema, toContactFreeListingText } from "@/server/mcp/competition-answers";
 import type { DraftTransaction } from "@/server/mcp/draft-write";
@@ -13,10 +14,11 @@ import { userIdOf } from "@/server/mcp/managed-competition-access";
 import type { McpTool } from "@/server/mcp/mcp-tools";
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import { slugSchema } from "@/server/mcp/search-competitions-tool";
-import { competitionNotFoundError } from "@/server/mcp/tool-error";
+import { competitionNotFoundError, saveLimitError } from "@/server/mcp/tool-error";
 import { saveCompetition } from "@/server/saved-competitions/saved-competition-service";
 
 const TOOL_NAME = "save_competition";
+const DAILY_SAVE_CALLS = 100;
 
 const SAVED_NOTE =
   "Saved. The person gets reminders by email and in the inbox before the deadlines. This is not " +
@@ -44,6 +46,8 @@ const saveForPerson = async (
   userId: string,
   { institutionSlug, slug }: SaveInput,
 ) => {
+  const answeredCalls = await countAnsweredCallsOfLastDay(tx, { userId, tool: TOOL_NAME });
+  if (answeredCalls >= DAILY_SAVE_CALLS) throw new DraftWriteRefusal(saveLimitError());
   const competition = await findPublicCompetition({ institutionSlug, slug }, tx);
   if (!competition) throw new DraftWriteRefusal(competitionNotFoundError());
   const { wasAlreadySaved } = await saveCompetition(userId, competition.id, tx);

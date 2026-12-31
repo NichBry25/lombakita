@@ -93,6 +93,16 @@ const SAVED_COLUMNS = {
   savedAt: competitionSaves.savedAt,
 } as const;
 
+/**
+ * Holds every other change a connected app makes to this person's saved list until the transaction
+ * of tx ends, so that two saves at once cannot both stay under the daily limit. The site's own save
+ * does not take it. Transaction-scoped for the pooling reason given at acquireOwnerCapLock.
+ */
+export const lockSavedListOf = async (tx: Database, userId: string): Promise<void> => {
+  const lockKey = `saved_competition_list:${userId}`;
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`);
+};
+
 export const saveCompetition = async (
   userId: string,
   competitionId: string,
