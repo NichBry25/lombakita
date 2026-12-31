@@ -23,6 +23,11 @@ describe("submissionStateOf", () => {
     ["paused for a lomba under review", { ...open, competitionUnderReview: true }, "paused"],
     ["closed for a cancelled registration", { ...open, isCancelled: true }, "closed"],
     [
+      "closed for a cancelled registration of a lomba under review",
+      { ...open, isCancelled: true, competitionUnderReview: true },
+      "closed",
+    ],
+    [
       "not_open_yet before the event start",
       { ...open, eventStartAt: AFTER_NOW, windowOpen: false },
       "not_open_yet",
@@ -57,12 +62,25 @@ describe("documentStandingOf", () => {
     ["paused for a lomba under review", { competitionUnderReview: true }, "paused"],
     ["closed for a cancelled registration", { isCancelled: true }, "closed"],
     ["closed by the event start", { uploadsClosedAtStart: true }, "closed"],
+    [
+      "closed for a cancelled registration of a lomba under review",
+      { isCancelled: true, competitionUnderReview: true },
+      "closed",
+    ],
   ])("is %s", (_name, change, state) => {
     expect(documentStandingOf({ ...asked, ...change })).toEqual({
       state,
       progress: "waiting_for_file",
     });
   });
+
+  it.each(["accepted", "rejected", "cancelled"] as const)(
+    "reads a %s request of a lomba under review as closed",
+    (status) => {
+      const underReview = { ...asked, status, competitionUnderReview: true };
+      expect(documentStandingOf(underReview).state).toBe("closed");
+    },
+  );
 });
 
 describe("paymentStandingOf", () => {
@@ -139,5 +157,14 @@ describe("paymentStandingOf", () => {
     ],
   ])("reads %s", (_name, payment, state, progress) => {
     expect(paymentStandingOf(payment)).toEqual({ state, progress });
+  });
+
+  it.each([
+    ["succeeded", "paid"],
+    ["expired", "expired"],
+    ["refunded", "refunded"],
+  ] as const)("reads a %s payment of a lomba under review as closed", (status, progress) => {
+    const settled = { ...unpaid, ...closed, status, competitionUnderReview: true };
+    expect(paymentStandingOf(settled)).toEqual({ state: "closed", progress });
   });
 });

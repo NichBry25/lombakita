@@ -47,8 +47,8 @@ export const submissionStateOf = (
   now: Date,
 ): SubmissionState => {
   const { competitionUnderReview, isCancelled, eventStartAt, windowOpen } = submission;
-  if (competitionUnderReview) return "paused";
   if (isCancelled) return "closed";
+  if (competitionUnderReview) return "paused";
   if (eventStartAt !== null && now.getTime() < eventStartAt.getTime()) return "not_open_yet";
   return windowOpen ? "open" : "closed";
 };
@@ -70,10 +70,9 @@ export const documentStandingOf = (document: {
 }): { state: AskedThingState; progress: DocumentProgress } => {
   const { status, competitionUnderReview, isCancelled, uploadsClosedAtStart } = document;
   const progress = DOCUMENT_PROGRESS_OF_STATUS[status];
+  if (isCancelled || !isOpenRequestStatus(status)) return { state: "closed", progress };
   if (competitionUnderReview) return { state: "paused", progress };
-  if (isCancelled) return { state: "closed", progress };
-  const takesAFile = isOpenRequestStatus(status) && !uploadsClosedAtStart;
-  return { state: takesAFile ? "open" : "closed", progress };
+  return { state: uploadsClosedAtStart ? "closed" : "open", progress };
 };
 
 // A verification writes the success of the payment with it, so a verified proof is a paid one.
@@ -83,6 +82,13 @@ const PAYMENT_PROGRESS_OF_PROOF: Record<ManualPaymentProofStatus, PaymentProgres
   rejected: "proof_rejected",
   voided: "new_proof_needed",
 };
+
+// Nothing more is asked of a payment in one of these, so a review of the lomba holds nothing back.
+const SETTLED_PAYMENT_STATUSES: readonly PaymentDerivedStatus[] = [
+  "succeeded",
+  "expired",
+  "refunded",
+];
 
 const paymentProgressOf = (
   status: PaymentDerivedStatus,
@@ -104,6 +110,7 @@ export const paymentStandingOf = (payment: {
 }): { state: AskedThingState; progress: PaymentProgress } => {
   const { status, proofStatus, competitionUnderReview } = payment;
   const progress = paymentProgressOf(status, proofStatus);
+  if (SETTLED_PAYMENT_STATUSES.includes(status)) return { state: "closed", progress };
   if (competitionUnderReview) return { state: "paused", progress };
   const takesAProof = payment.canSubmitProof || payment.canResubmitProof;
   return { state: takesAProof ? "open" : "closed", progress };

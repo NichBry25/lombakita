@@ -51,6 +51,15 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   generatePresignedGetUrl: async () => QRIS_LINK,
 }));
 
+// The read of the own row, passed through to the real function and watched.
+vi.mock("@/server/candidate-registrations/own-registrations-read", async (importOriginal) => {
+  const actual =
+    await importOriginal<
+      typeof import("@/server/candidate-registrations/own-registrations-read")
+    >();
+  return { ...actual, readOwnRegistration: vi.fn(actual.readOwnRegistration) };
+});
+
 // The three reads of one registration, passed through to the real functions and watched.
 vi.mock("@/server/finance/candidate-payment-view", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/finance/candidate-payment-view")>();
@@ -146,6 +155,7 @@ import { registrationTabHrefOf } from "@/app/candidate-dashboard/registrations/[
 import { absoluteSiteUrl } from "@/config/site-url";
 import { logger } from "@/lib/logger";
 import { unpublishCompetition } from "@/server/competitions/competition-service";
+import { readOwnRegistration } from "@/server/candidate-registrations/own-registrations-read";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { loadCandidatePaymentView } from "@/server/finance/candidate-payment-view";
 import {
@@ -1328,13 +1338,30 @@ describe.skipIf(skipWithoutDatabase)("one registration of a connected person", (
         await readOf(member, team.captainRegistrationId),
         await readOf(member, leaverRegistrationId),
         await readOf(former, leaverRegistrationId),
-        await readOf(member, "tidak-ada"),
+        await readOf(member, randomUUID()),
       ];
 
       expectNoReadBehindTheCheck();
       expect(errorOf(replies[0]!)).toEqual(NOT_FOUND);
       const bytes = replies.map((reply) => JSON.stringify(reply));
       expect(new Set(bytes).size).toBe(1);
+    });
+  });
+
+  it("an id of the wrong shape is invalid input", async () => {
+    await inRollback(async (tx) => {
+      const person = await connectedCandidate(tx);
+
+      const replies = [
+        await readOf(person, "tidak-ada"),
+        await readOf(person, `${randomUUID().slice(0, -1)}\u0000`),
+      ];
+
+      expect(replies.map((reply) => errorOf(reply)?.code)).toEqual([
+        "invalid_input",
+        "invalid_input",
+      ]);
+      expect(readOwnRegistration).not.toHaveBeenCalled();
     });
   });
 
@@ -1527,6 +1554,75 @@ describe.skipIf(skipWithoutDatabase)("one registration of a connected person", (
         documents: [{ state: "closed", progress: "waiting_for_file" }],
         payment: { state: "closed" },
       });
+
+      await tx
+        .update(schema.competitions)
+        .set({ frozenAt: new Date(), frozenReason: "Sedang ditinjau" })
+        .where(eq(schema.competitions.id, priced.competition.id));
+      const frozen = await readOf(person, priced.registrationId);
+
+      // The payment of the cancelled solo registration was never settled, so it waits out the
+      // review.
+      expect(frozen.structuredContent).toMatchObject({
+        status: "cancelled",
+        submission: { state: "closed" },
+        documents: [{ state: "closed" }],
+        payment: { state: "paused" },
+      });
+    });
+  });
+
+  it("a cancelled team registration does not show the payment of the one that replaced it", async () => {
+    await inRollback(async (tx) => {
+      const team = await seedPricedPair(tx);
+      const { competitionId, institutionId, organiserId } = team.competition;
+      await cancelTeamRegistration(
+        team.captain.id,
+        competitionId,
+        team.teamId,
+        "Jadwal bentrok",
+        tx,
+      );
+      await submitTeamRegistration(team.captain.id, competitionId, team.teamId, tx);
+      const [replacement] = await tx
+        .select({ id: schema.competitionRegistrations.id })
+        .from(schema.competitionRegistrations)
+        .where(
+          and(
+            eq(schema.competitionRegistrations.studentId, team.captain.id),
+            eq(schema.competitionRegistrations.competitionId, competitionId),
+            eq(schema.competitionRegistrations.status, "confirmed"),
+          ),
+        );
+      const newPayment = await paymentOf(tx, replacement!.id);
+      const captain = await connect(team.captain.id);
+      forgetReadsBehindTheCheck();
+
+      const oldWhileWaiting = await readOf(captain, team.captainRegistrationId);
+      expect(loadCandidatePaymentView).not.toHaveBeenCalled();
+      const newWhileWaiting = await readOf(captain, replacement!.id);
+      const proofId = await sendProof(tx, competitionId, newPayment.id, team.captain.id);
+      await verifyManualPaymentProof(institutionId, organiserId, proofId, tx);
+      const oldOnceSucceeded = await readOf(captain, team.captainRegistrationId);
+      const newOnceSucceeded = await readOf(captain, replacement!.id);
+
+      const own = (state: string, progress: string) => ({
+        isForWholeTeam: true,
+        state,
+        progress,
+        lastDate: newPayment.dueAt!.toISOString(),
+        url: absoluteSiteUrl(registrationTabHrefOf(replacement!.id, "pembayaran-dokumen")),
+      });
+      expect(oldWhileWaiting.structuredContent).toMatchObject({
+        status: "cancelled",
+        payment: null,
+      });
+      expect(newWhileWaiting.structuredContent.payment).toMatchObject(own("open", "no_proof_sent"));
+      expect(oldOnceSucceeded.structuredContent).toMatchObject({
+        status: "cancelled",
+        payment: null,
+      });
+      expect(newOnceSucceeded.structuredContent.payment).toMatchObject(own("closed", "paid"));
     });
   });
 
