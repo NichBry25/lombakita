@@ -9,11 +9,13 @@ import AdminModerationPage from "./page";
 
 const mocks = vi.hoisted(() => ({
   guard: vi.fn(),
+  staffSession: vi.fn(),
   language: vi.fn(),
   listStillFrozen: vi.fn(),
 }));
 
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mocks.guard }));
+vi.mock("@/server/auth/session", () => ({ requireSessionRole: mocks.staffSession }));
 vi.mock("@/server/language/request-language", () => ({ readRequestLanguage: mocks.language }));
 vi.mock("@/server/competitions/competition-report-service", () => ({
   listStillFrozenCompetitions: mocks.listStillFrozen,
@@ -73,7 +75,7 @@ const rowsOf = (section: HTMLElement) =>
     });
 
 beforeEach(() => {
-  mocks.guard.mockResolvedValue({ user: { id: "ops_1" } });
+  mocks.staffSession.mockResolvedValue({ user: { id: "ops_1" } });
 });
 afterEach(() => {
   cleanup();

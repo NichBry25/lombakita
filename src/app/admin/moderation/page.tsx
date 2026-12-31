@@ -5,13 +5,15 @@ import { PageHeader } from "@/components/ui";
 import { wordsIn } from "@/lib/language/words";
 import { MODERATION_WORDS } from "@/lib/language/words/moderation-words";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { requireSessionRole } from "@/server/auth/session";
 import { listStillFrozenCompetitions } from "@/server/competitions/competition-report-service";
 import { readRequestLanguage } from "@/server/language/request-language";
 
 export default async function AdminModerationPage(props: {
   searchParams?: Promise<{ email?: string; cari?: string; slug?: string }>;
 }) {
-  const session = await requireRolePage("platform_ops", { callbackPath: "/admin/moderation" });
+  await requireRolePage("platform_ops", { callbackPath: "/admin/moderation" });
+  const session = await requireSessionRole(["platform_ops"]);
 
   const searchParams = await props.searchParams;
   const language = await readRequestLanguage();

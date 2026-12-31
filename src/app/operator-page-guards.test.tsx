@@ -3,6 +3,7 @@ import { getRedirectError } from "next/dist/client/components/redirect";
 
 const mocks = vi.hoisted(() => ({
   guard: vi.fn(),
+  staffSession: vi.fn(),
   notFound: vi.fn(),
   redirect: vi.fn(),
   getDb: vi.fn(),
@@ -18,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   stillFrozen: vi.fn(),
 }));
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage: mocks.guard }));
+vi.mock("@/server/auth/session", () => ({ requireSessionRole: mocks.staffSession }));
 vi.mock("next/navigation", () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
 vi.mock("next/link", () => ({ default: () => null }));
 vi.mock("@/components/ui", () => ({
@@ -154,7 +156,8 @@ const CASES = [
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.guard.mockResolvedValue({ user: { id: "ops_1" } });
+  mocks.guard.mockResolvedValue(undefined);
+  mocks.staffSession.mockResolvedValue({ user: { id: "ops_1" } });
   for (const reader of [
     mocks.featured,
     mocks.feeRules,

@@ -16,7 +16,10 @@ import AdminModerationPage from "./page";
 const routerRefresh = vi.hoisted(() => vi.fn());
 
 vi.mock("@/server/auth/page-guard", () => ({
-  requireRolePage: vi.fn(async () => ({ user: { id: "ops_1" } })),
+  requireRolePage: vi.fn(),
+}));
+vi.mock("@/server/auth/session", () => ({
+  requireSessionRole: vi.fn(async () => ({ user: { id: "ops_1" } })),
 }));
 vi.mock("@/server/competitions/competition-report-service", () => ({
   listStillFrozenCompetitions: vi.fn(async () => []),
