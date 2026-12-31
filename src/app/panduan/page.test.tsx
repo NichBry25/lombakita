@@ -120,7 +120,7 @@ const EXPECTED_PAGE_BLOCKS = [
   "Staf menargetkan keputusan paling lambat 7 hari: mencabut pembekuan atau membatalkan lomba karena penipuan.",
   "Jika pembekuan dicabut, lomba langsung kembali seperti semula.",
   "Jika ada tanggal yang terlewat selama pemeriksaan, lomba tetap terbit tetapi tidak tampil di daftar dan belum menerima pendaftaran baru sampai penyelenggara memperbarui jadwal lalu menekan Tampilkan lagi.",
-  "Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak jumlah hari pembekuan, paling lambat sampai acara dimulai. Jika acara sudah dimulai saat pembekuan dicabut, pendaftaran tanpa pembayaran yang diverifikasi dan tanpa bukti yang menunggu pemeriksaan dibatalkan secara otomatis.",
+  "Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak jumlah hari pembekuan, paling lambat sampai acara dimulai. Jika acara sudah dimulai saat pembekuan dicabut, pendaftaran berbayar tanpa pembayaran yang diverifikasi dan tanpa bukti yang menunggu pemeriksaan dibatalkan secara otomatis.",
   "Jika penipuan terbukti, staf membatalkan lomba tersebut. Semua pendaftaran dibatalkan, tim dibubarkan, institusi penyelenggaranya ditangguhkan, dan lomba lain dari institusi itu yang masih berjalan ikut dibekukan.",
   "Halaman lomba kemudian menyatakan bahwa lomba tersebut dibatalkan oleh Lombakita karena melanggar pedoman lomba.",
   "Uang yang sudah ditransfer berada pada penyelenggara, bukan pada Lombakita. Peserta yang sudah membayar sebaiknya menyimpan bukti transfer, melaporkan transfer tersebut ke bank masing-masing, dan menghubungi staf Lombakita melalui halaman Kontak jika membutuhkan bantuan.",
@@ -333,7 +333,7 @@ describe("the guide in English", () => {
 
   it("says how far a freeze extends a running payment time limit", () => {
     expect(englishBlocksOf(/<h2 id="pemeriksaan"[\s\S]*?<h2 id="bantuan"/)).toContain(
-      "A payment time limit that is running is extended by the number of days of the freeze, but never past the start of the event. If the event has already started when the freeze is lifted, a registration without a verified payment and without a proof waiting for a check is canceled automatically.",
+      "A payment time limit that is running is extended by the number of days of the freeze, but never past the start of the event. If the event has already started when the freeze is lifted, a paid registration without a verified payment and without a proof waiting for a check is canceled automatically.",
     );
   });
 

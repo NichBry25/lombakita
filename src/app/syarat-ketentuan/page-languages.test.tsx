@@ -192,12 +192,12 @@ describe("the terms in both languages", () => {
     [
       "id",
       indonesian,
-      "Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak hari pembekuan, paling lambat sampai acara dimulai. Jika acara sudah dimulai saat pembekuan dicabut, pendaftaran tanpa pembayaran yang diverifikasi dan tanpa bukti yang menunggu pemeriksaan dibatalkan secara otomatis.",
+      "Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak hari pembekuan, paling lambat sampai acara dimulai. Jika acara sudah dimulai saat pembekuan dicabut, pendaftaran berbayar tanpa pembayaran yang diverifikasi dan tanpa bukti yang menunggu pemeriksaan dibatalkan secara otomatis.",
     ],
     [
       "en",
       english,
-      "Payment deadlines that were running are extended by the number of days of the freeze, but never past the start of the event. If the event has already started when the freeze is lifted, a registration without a verified payment and without a proof waiting for a check is canceled automatically.",
+      "Payment deadlines that were running are extended by the number of days of the freeze, but never past the start of the event. If the event has already started when the freeze is lifted, a paid registration without a verified payment and without a proof waiting for a check is canceled automatically.",
     ],
   ])("say how far a freeze extends a running payment deadline in %s", (_, markup, sentence) => {
     const section = sectionBetween(

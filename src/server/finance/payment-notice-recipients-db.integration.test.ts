@@ -1163,9 +1163,9 @@ const LIFTED_BEFORE_DEADLINE_AT = new Date("2026-09-02T03:00:00.000Z");
 
 const PASSED_AT_LIFT = {
   id: (title: string) =>
-    `"${title}" selesai diperiksa. Batas waktu pembayaran sudah lewat, sehingga pendaftaran yang pembayarannya belum diverifikasi akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.`,
+    `"${title}" selesai diperiksa. Ada pembayaran yang batas waktunya sudah lewat, sehingga pendaftaran untuk pembayaran itu akan dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.`,
   en: (title: string) =>
-    `The check of "${title}" is finished. A payment deadline has passed, so the registration whose payment is not verified will be canceled automatically. If you already made the transfer, contact the organizer.`,
+    `The check of "${title}" is finished. The deadline of a payment has passed, so the registration for that payment will be canceled automatically. If you already made the transfer, contact the organizer.`,
 };
 const SAVED_AT_LIFT = {
   id: (title: string) => `"${title}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`,

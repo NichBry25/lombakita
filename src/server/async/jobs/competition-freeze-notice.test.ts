@@ -173,61 +173,96 @@ describe("processCompetitionFreezeNoticeJob", () => {
     }
   });
 
-  it("tells of a passed deadline only a person with no other payment still running", async () => {
-    const now = new Date("2027-01-10T03:00:00Z");
-    const passed = new Date("2027-01-09T03:00:00Z");
-    const ahead = new Date("2027-01-11T03:00:00Z");
-    const payment = (id: string, payerUserId: string, overrides: Record<string, unknown>) => ({
-      id,
-      payerUserId,
-      dueAt: passed,
-      anchorTeamId: null,
-      proofStatus: null,
-      resubmissionAllowed: null,
-      ...overrides,
+  const LIFT_NOW = new Date("2027-01-10T03:00:00Z");
+  const PASSED = new Date("2027-01-09T03:00:00Z");
+  const EARLIER = new Date("2027-01-11T03:00:00Z");
+  const LATER = new Date("2027-01-12T03:00:00Z");
+
+  const SAVED = `"${TITLE}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`;
+  const OVER = `"${TITLE}" selesai diperiksa. Ada pembayaran yang batas waktunya sudah lewat, sehingga pendaftaran untuk pembayaran itu akan dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.`;
+
+  const passedPayment = (
+    id: string,
+    payerUserId: string,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    id,
+    payerUserId,
+    dueAt: PASSED,
+    anchorTeamId: null,
+    proofStatus: null,
+    resubmissionAllowed: null,
+    ...overrides,
+  });
+
+  const seedRecipients = (userIds: string[]) =>
+    userIds.map((userId) => ({ userId, email: `${userId}@seed.lombakita.local`, language: "id" }));
+
+  const liftedJob = () =>
+    noticeJob({
+      competitionId: "comp_1",
+      kind: "lifted",
+      audience: "participants",
+      dateCheckRequired: false,
+      epoch: EPOCH,
     });
-    const recipients = ["u_1", "u_2", "u_3", "u_4"].map((userId) => ({
-      userId,
-      email: `${userId}@seed.lombakita.local`,
-      language: "id",
-    }));
+
+  it("tells of a passed deadline a person with a payment over and none still ahead", async () => {
+    const recipients = seedRecipients(["u_1", "u_2", "u_3", "u_4", "u_5"]);
     const payments = [
-      payment("pay_1", "u_1", {}),
-      payment("pay_2", "u_1", { dueAt: ahead }),
-      payment("pay_3", "u_2", {}),
-      payment("pay_4", "u_2", { proofStatus: "pending_review" }),
-      payment("pay_5", "u_3", { dueAt: ahead, proofStatus: "pending_review" }),
-      payment("pay_6", "u_4", { proofStatus: "rejected" }),
+      passedPayment("pay_1", "u_1"),
+      passedPayment("pay_2", "u_1", { dueAt: EARLIER }),
+      passedPayment("pay_3", "u_2"),
+      passedPayment("pay_4", "u_2", { proofStatus: "pending_review" }),
+      passedPayment("pay_5", "u_3", { dueAt: EARLIER, proofStatus: "pending_review" }),
+      passedPayment("pay_6", "u_4", { proofStatus: "rejected" }),
+      passedPayment("pay_7", "u_5", { proofStatus: "pending_review" }),
     ];
-    stageReads([[COMPETITION_ROW], recipients, [], payments, []]);
+    const running = `${SAVED} Anda bisa melanjutkan pembayaran sampai ${formatWib(EARLIER, "longDateTime")} WIB.`;
     mockWriteNotification.mockResolvedValue(undefined);
     mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
 
-    await processCompetitionFreezeNoticeJob(
-      noticeJob({
-        competitionId: "comp_1",
-        kind: "lifted",
-        audience: "participants",
-        dateCheckRequired: false,
-        epoch: EPOCH,
-      }),
-      now,
-    );
+    for (const rows of [payments, [...payments].reverse()]) {
+      mockWriteNotification.mockClear();
+      stageReads([[COMPETITION_ROW], recipients, [], rows, []]);
 
-    const saved = `"${TITLE}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`;
-    const running = `${saved} Anda bisa melanjutkan pembayaran sampai ${formatWib(ahead, "longDateTime")} WIB.`;
-    const over = `"${TITLE}" selesai diperiksa. Batas waktu pembayaran sudah lewat, sehingga pendaftaran yang pembayarannya belum diverifikasi akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.`;
-    expect(mockWriteNotification.mock.calls.map((call) => call[4])).toEqual([
-      running,
-      saved,
-      saved,
-      over,
-    ]);
+      await processCompetitionFreezeNoticeJob(liftedJob(), LIFT_NOW);
+
+      expect(mockWriteNotification.mock.calls.map((call) => call[4])).toEqual([
+        running,
+        OVER,
+        SAVED,
+        OVER,
+        SAVED,
+      ]);
+    }
   });
 
-  const LIFT_NOW = new Date("2027-01-10T03:00:00Z");
-  const EARLIER = new Date("2027-01-11T03:00:00Z");
-  const LATER = new Date("2027-01-12T03:00:00Z");
+  it("tells a team member of their own payment that is over, beside the team's waiting proof", async () => {
+    const recipients = seedRecipients(["u_1", "u_2"]);
+    const teamMembers = [
+      { teamId: "team_1", userId: "u_1" },
+      { teamId: "team_1", userId: "u_2" },
+    ];
+    const payments = [
+      passedPayment("pay_team", "u_captain", {
+        anchorTeamId: "team_1",
+        proofStatus: "pending_review",
+      }),
+      passedPayment("pay_own", "u_1"),
+    ];
+    mockWriteNotification.mockResolvedValue(undefined);
+    mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
+
+    for (const rows of [payments, [...payments].reverse()]) {
+      mockWriteNotification.mockClear();
+      stageReads([[COMPETITION_ROW], recipients, [], rows, [], teamMembers]);
+
+      await processCompetitionFreezeNoticeJob(liftedJob(), LIFT_NOW);
+
+      expect(mockWriteNotification.mock.calls.map((call) => call[4])).toEqual([OVER, SAVED]);
+    }
+  });
 
   const runningPayment = (
     id: string,
@@ -280,8 +315,7 @@ describe("processCompetitionFreezeNoticeJob", () => {
       sentence: DEADLINE_SENTENCE,
     },
   ])("words $name, whichever row comes first", async ({ payments, sentence }) => {
-    const recipients = [{ userId: "u_1", email: "u_1@seed.lombakita.local", language: "id" }];
-    const saved = `"${TITLE}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`;
+    const recipients = seedRecipients(["u_1"]);
     mockWriteNotification.mockResolvedValue(undefined);
     mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
 
@@ -289,19 +323,10 @@ describe("processCompetitionFreezeNoticeJob", () => {
       mockWriteNotification.mockClear();
       stageReads([[COMPETITION_ROW], recipients, [], rows, []]);
 
-      await processCompetitionFreezeNoticeJob(
-        noticeJob({
-          competitionId: "comp_1",
-          kind: "lifted",
-          audience: "participants",
-          dateCheckRequired: false,
-          epoch: EPOCH,
-        }),
-        LIFT_NOW,
-      );
+      await processCompetitionFreezeNoticeJob(liftedJob(), LIFT_NOW);
 
       expect(mockWriteNotification.mock.calls.map((call) => call[4])).toEqual([
-        `${saved} ${sentence}`,
+        `${SAVED} ${sentence}`,
       ]);
     }
   });

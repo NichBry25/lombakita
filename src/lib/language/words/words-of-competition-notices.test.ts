@@ -42,7 +42,7 @@ describe("the Indonesian side", () => {
     [
       "the sentence of a passed deadline",
       freeze.participantsLifted.paymentDeadlinePassed,
-      "Batas waktu pembayaran sudah lewat, sehingga pendaftaran yang pembayarannya belum diverifikasi akan dibatalkan secara otomatis. Jika Anda sudah melakukan transfer, hubungi penyelenggara.",
+      "Ada pembayaran yang batas waktunya sudah lewat, sehingga pendaftaran untuk pembayaran itu akan dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.",
     ],
     ["the line of a close", savedReminder.closesLine("BESOK"), "Ditutup BESOK."],
     ["the line of two branches", savedReminder.branchLine(["A", "B"]), "Cabang: A, B."],

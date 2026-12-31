@@ -479,9 +479,9 @@ export function TermsInEnglish() {
             published but is not shown in lists and does not accept new registrations until the
             organizer updates the schedule and then presses Show again. Payment deadlines that were
             running are extended by the number of days of the freeze, but never past the start of
-            the event. If the event has already started when the freeze is lifted, a registration
-            without a verified payment and without a proof waiting for a check is canceled
-            automatically.
+            the event. If the event has already started when the freeze is lifted, a paid
+            registration without a verified payment and without a proof waiting for a check is
+            canceled automatically.
           </p>
           <p>
             If fraud is proven, staff can cancel the competition, also when there are proofs of

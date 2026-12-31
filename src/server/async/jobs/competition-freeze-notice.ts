@@ -405,25 +405,27 @@ const wordRunningPaymentSentence = (
   });
 };
 
-// The people whose registration the expiry sweep is about to cancel for a deadline that is over,
-// and who have no other payment still running. A payment runs while its deadline is ahead or while
-// its proof waits for a decision.
-const findUsersWithOnlyPassedDeadlines = (
+// The people with a payment that is over and no payment whose deadline is still ahead. A payment is
+// over when its deadline has passed and no proof of it waits for a decision: the expiry sweep is
+// about to cancel that registration, whatever other proof of the same person still waits.
+const findUsersWithAPaymentOverAndNoneAhead = (
   payments: UnsettledManualPayment[],
   now: Date,
 ): Set<string> => {
-  const passedUserIds = new Set<string>();
-  const runningUserIds = new Set<string>();
+  const userIdsWithAPaymentOver = new Set<string>();
+  const userIdsWithAPaymentAhead = new Set<string>();
   for (const payment of payments) {
     const isAhead = payment.dueAt.getTime() > now.getTime();
-    const isRunning = isAhead || payment.proofStatus === "pending_review";
-    const userIdsOfState = isRunning ? runningUserIds : passedUserIds;
+    const isOver = !isAhead && payment.proofStatus !== "pending_review";
 
     for (const userId of payment.userIds) {
-      userIdsOfState.add(userId);
+      if (isAhead) userIdsWithAPaymentAhead.add(userId);
+      if (isOver) userIdsWithAPaymentOver.add(userId);
     }
   }
-  return new Set([...passedUserIds].filter((userId) => !runningUserIds.has(userId)));
+  return new Set(
+    [...userIdsWithAPaymentOver].filter((userId) => !userIdsWithAPaymentAhead.has(userId)),
+  );
 };
 
 const isLiftedWithoutDateCheckForParticipants = (
@@ -436,8 +438,8 @@ const isLiftedWithoutDateCheckForParticipants = (
 // told. Each recipient gets the inbox row first and then the email. A failed email is logged and
 // never rethrown, so a retry cannot write a second inbox row to a recipient already reached. A
 // payer whose deadline is still ahead, with no proof waiting for a decision, is also told it when
-// the lift returns the competition at once, and a person whose payment deadline is over is told that
-// it passed.
+// the lift returns the competition at once. A person with a payment that is over and none still
+// ahead is told that its deadline passed, also while another proof of theirs waits for a decision.
 export const processCompetitionFreezeNoticeJob = async (
   job: CompetitionFreezeNoticeJob,
   now: Date = new Date(),
@@ -470,7 +472,7 @@ export const processCompetitionFreezeNoticeJob = async (
     ? await readUnsettledManualPayments(db, competitionId)
     : [];
   const paymentAheadByUser = findEarliestPaymentAheadByUser(payments, now);
-  const passedUserIds = findUsersWithOnlyPassedDeadlines(payments, now);
+  const passedUserIds = findUsersWithAPaymentOverAndNoneAhead(payments, now);
 
   for (const recipient of recipients) {
     const notice = writeNotice(recipient.language, passedUserIds.has(recipient.userId));

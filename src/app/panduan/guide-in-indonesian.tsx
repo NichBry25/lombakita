@@ -394,8 +394,8 @@ export function GuideInIndonesian() {
             <li>
               Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak jumlah hari
               pembekuan, paling lambat sampai acara dimulai. Jika acara sudah dimulai saat pembekuan
-              dicabut, pendaftaran tanpa pembayaran yang diverifikasi dan tanpa bukti yang menunggu
-              pemeriksaan dibatalkan secara otomatis.
+              dicabut, pendaftaran berbayar tanpa pembayaran yang diverifikasi dan tanpa bukti yang
+              menunggu pemeriksaan dibatalkan secara otomatis.
             </li>
             <li>
               Jika penipuan terbukti, staf membatalkan lomba tersebut. Semua pendaftaran dibatalkan,

@@ -481,7 +481,7 @@ export function TermsInIndonesian() {
             tetapi tidak tampil di daftar dan tidak menerima pendaftaran baru sampai penyelenggara
             memperbarui jadwal lalu menekan Tampilkan lagi. Batas waktu pembayaran yang sedang
             berjalan diperpanjang sebanyak hari pembekuan, paling lambat sampai acara dimulai. Jika
-            acara sudah dimulai saat pembekuan dicabut, pendaftaran tanpa pembayaran yang
+            acara sudah dimulai saat pembekuan dicabut, pendaftaran berbayar tanpa pembayaran yang
             diverifikasi dan tanpa bukti yang menunggu pemeriksaan dibatalkan secara otomatis.
           </p>
           <p>

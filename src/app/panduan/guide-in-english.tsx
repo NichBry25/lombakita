@@ -401,7 +401,7 @@ export function GuideInEnglish() {
             <li>
               A payment time limit that is running is extended by the number of days of the freeze,
               but never past the start of the event. If the event has already started when the
-              freeze is lifted, a registration without a verified payment and without a proof
+              freeze is lifted, a paid registration without a verified payment and without a proof
               waiting for a check is canceled automatically.
             </li>
             <li>
