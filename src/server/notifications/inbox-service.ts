@@ -122,9 +122,9 @@ const holdsTeamInInvitingCabangSql = (userId: string) =>
       and ${heldTeam.categoryId} = ${teams.categoryId}
   )`;
 
-// The accept refuses each of these and waiting does not open it: a registered team of a cabang
-// that charges takes no new member, a person holds one team in a cabang, and a cancelled lomba
-// takes nobody. The read must join teams and competitions.
+// None of these can be taken as things stand: a registered team of a cabang that charges takes no
+// new member, a person holds one team in a cabang at a time, and a cancelled lomba takes nobody.
+// The read must join teams and competitions.
 const invitationNotRuledOutCondition = (userId: string) =>
   and(
     or(ne(teams.status, "submitted"), not(teamCabangIsPaidSql())),
@@ -372,7 +372,7 @@ const matchingRowCountSql = () => sql<number>`count(*) over()::int`;
 
 /**
  * The team invitations and captain offers that wait for this person's answer, newest first. It
- * names no other person, and leaves out the team invitations that the site will never take.
+ * names no other person, and leaves out the team invitations that cannot be taken as things stand.
  */
 export const listOpenTeamRequests = async (
   userId: string,
