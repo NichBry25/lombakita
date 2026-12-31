@@ -679,6 +679,20 @@ describeDb("the daily limit of saves", () => {
     });
   });
 
+  it("at the limit, says that a saved lomba was already saved", async () => {
+    await inRollback(async (tx) => {
+      const competition = await plantCompetition(tx, await seedHost(tx));
+      const person = await connectedCandidate(tx);
+      await plantSave(tx, person.userId, competition.id);
+      await plantCallRows(tx, person.userId, { count: 100 });
+
+      const answer = answerOf(await call(person, SAVE_TOOL, addressOf(competition)));
+
+      expect(answer.wasAlreadySaved).toBe(true);
+      expect(await savesOfUser(tx, person.userId)).toHaveLength(1);
+    });
+  });
+
   it("does not count older saves, saves of another person or removals", async () => {
     await inRollback(async (tx) => {
       const competition = await plantCompetition(tx, await seedHost(tx));

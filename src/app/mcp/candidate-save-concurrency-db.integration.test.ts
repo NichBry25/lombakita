@@ -474,7 +474,8 @@ describeDb("saves at the same moment", () => {
     TEST_LIMIT_MS,
   );
 
-  // The two take turns, so the answers say which of them ran last.
+  // Both are answered without an error, the saved list agrees with what the two answers say ran
+  // last, and each call leaves its row.
   it(
     "a save and a removal at the same time",
     async () => {
@@ -602,14 +603,19 @@ describeDb("a save beside another transaction", () => {
     TEST_LIMIT_MS,
   );
 
-  it(
-    "a save that waits more than 5 seconds for a lock is given up",
-    async () => {
+  const rowOfAccount = (userId: string) => sql`select 1 from users where id = ${userId} for update`;
+  const lockOnSavedList = (userId: string) =>
+    sql`select pg_advisory_xact_lock(hashtext(${`saved_competition_list:${userId}`}))`;
+
+  it.each([
+    ["the row of the account", rowOfAccount],
+    ["the lock on the saved list", lockOnSavedList],
+  ])(
+    "a save that waits more than 5 seconds for a lock is given up: %s",
+    async (_, lockOf) => {
       const [lomba] = await seedCompetitions(1);
       const person = await connectedCandidate();
-      const held = await holdLock((tx) =>
-        tx.execute(sql`select 1 from users where id = ${person.userId} for update`),
-      );
+      const held = await holdLock((tx) => tx.execute(lockOf(person.userId)));
       let saving: Promise<CallReply> | undefined;
       try {
         saving = save(person, lomba!);

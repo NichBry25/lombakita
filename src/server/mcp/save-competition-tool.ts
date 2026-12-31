@@ -15,7 +15,10 @@ import type { McpTool } from "@/server/mcp/mcp-tools";
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import { slugSchema } from "@/server/mcp/search-competitions-tool";
 import { competitionNotFoundError, saveLimitError } from "@/server/mcp/tool-error";
-import { saveCompetition } from "@/server/saved-competitions/saved-competition-service";
+import {
+  isSavedCompetition,
+  saveCompetition,
+} from "@/server/saved-competitions/saved-competition-service";
 
 const TOOL_NAME = "save_competition";
 const DAILY_SAVE_CALLS = 100;
@@ -41,15 +44,21 @@ const outputSchema = z.strictObject({
   note: z.string(),
 });
 
+const assertUnderDailySaveLimit = async (tx: DraftTransaction, userId: string) => {
+  const answeredCalls = await countAnsweredCallsOfLastDay(tx, { userId, tool: TOOL_NAME });
+  if (answeredCalls >= DAILY_SAVE_CALLS) throw new DraftWriteRefusal(saveLimitError());
+};
+
 const saveForPerson = async (
   tx: DraftTransaction,
   userId: string,
   { institutionSlug, slug }: SaveInput,
 ) => {
-  const answeredCalls = await countAnsweredCallsOfLastDay(tx, { userId, tool: TOOL_NAME });
-  if (answeredCalls >= DAILY_SAVE_CALLS) throw new DraftWriteRefusal(saveLimitError());
   const competition = await findPublicCompetition({ institutionSlug, slug }, tx);
   if (!competition) throw new DraftWriteRefusal(competitionNotFoundError());
+  // A repeat meets no limit, so a save whose answer was lost can be asked for again.
+  const isRepeat = await isSavedCompetition(userId, competition.id, tx);
+  if (!isRepeat) await assertUnderDailySaveLimit(tx, userId);
   const { wasAlreadySaved } = await saveCompetition(userId, competition.id, tx);
   const answer = {
     institutionSlug,
