@@ -63,6 +63,22 @@ describe("sanitizeFileName", () => {
   it("never returns an empty string", () => {
     expect(sanitizeFileName("///")).toBe("dokumen");
   });
+  it("drops a character the cut at 200 would split", () => {
+    const name = `${"a".repeat(199)}😀`;
+    expect(() => buildContentDisposition("attachment", name)).not.toThrow();
+    expect(sanitizeFileName(name)).toBe("a".repeat(199));
+  });
+  it("replaces half a character the name already holds", () => {
+    expect(() => buildContentDisposition("inline", "lapo\ud83dran.pdf")).not.toThrow();
+    expect(sanitizeFileName("lapo\ud83dran.pdf")).toBe("lapo_ran.pdf");
+    expect(sanitizeFileName("lapo\ude00ran.pdf")).toBe("lapo_ran.pdf");
+  });
+  it("keeps a whole character and an ordinary name", () => {
+    expect(sanitizeFileName("juara 😀.pdf")).toBe("juara_😀.pdf");
+    expect(buildContentDisposition("attachment", "laporan akhir.pdf")).toBe(
+      "attachment; filename=\"laporan_akhir.pdf\"; filename*=UTF-8''laporan_akhir.pdf",
+    );
+  });
 });
 
 describe("formatVerificationDownloadName", () => {

@@ -63,11 +63,15 @@ export const extensionMatchesMimeType = (
 export const sanitizeFileName = (fileName: string): string => {
   const base = fileName.split(/[\\/]/).pop() ?? "";
   const cleaned = base
-    .replace(/[\x00-\x1f\x7f"'`\\/:*?<>|]+/g, "_")
+    // With the u flag the surrogate class matches only half of a character, which
+    // encodeURIComponent throws on.
+    .replace(/[\x00-\x1f\x7f"'`\\/:*?<>|\p{Surrogate}]+/gu, "_")
     .replace(/\s+/g, "_")
     .replace(/_+/g, "_")
     .replace(/^[_.]+|_+$/g, "")
-    .slice(0, 200);
+    .slice(0, 200)
+    // The cut counts code units, so it can split the last character in two.
+    .replace(/\p{Surrogate}$/u, "");
   return cleaned.length > 0 ? cleaned : "dokumen";
 };
 
