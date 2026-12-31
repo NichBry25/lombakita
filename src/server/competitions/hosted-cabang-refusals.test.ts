@@ -1322,6 +1322,59 @@ describe.skipIf(skipWithoutDatabase)("the save of a hosted cabang list", () => {
     });
   });
 
+  it("keeps an odd fee period that a published cabang already stores", async () => {
+    await inRollback(async (tx) => {
+      const fixture = await seedDraft(tx);
+      const { ownerId, competitionId } = fixture;
+      const priced = await save(tx, ownerId, competitionId, {
+        categories: [
+          {
+            ...fixture.biologi,
+            feeState: "stated",
+            feeWaves: [wave(50_000, dateAfter(1)), wave(75_000)],
+          },
+          fixture.fisika,
+        ],
+      });
+      expect(priced.status).toBe(200);
+      await transitionCompetitionStatus(ownerId, competitionId, "published", tx);
+      // Planted directly: no save takes a fee period that ends in the year 0202.
+      await tx
+        .update(schema.competitionCategoryFeeWaves)
+        .set({ endsOn: "0202-02-01" })
+        .where(
+          and(
+            eq(schema.competitionCategoryFeeWaves.categoryId, fixture.biologi.id),
+            eq(schema.competitionCategoryFeeWaves.position, 0),
+          ),
+        );
+      const storedBefore = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
+      const [biologi, fisika] = storedBefore.categories;
+      const described = { ...biologi!, description: "Deskripsi cabang yang baru." };
+      const [firstWave, lastWave] = biologi!.feeWaves;
+
+      const moved = await save(tx, ownerId, competitionId, {
+        categories: [
+          { ...described, feeWaves: [{ ...firstWave!, endsOn: "0203-02-01" }, lastWave] },
+          fisika,
+        ],
+      });
+
+      expect(answeredRefusalOf(moved)).toEqual(yearRefusal("categories.0.feeWaves.0.endsOn"));
+      const storedAfterRefusal = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
+      expect(storedAfterRefusal.categories).toEqual(storedBefore.categories);
+
+      const kept = await save(tx, ownerId, competitionId, { categories: [described, fisika] });
+
+      expect(kept.status).toBe(200);
+      const storedAfter = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
+      expect(storedAfter.categories[0]).toMatchObject({
+        description: "Deskripsi cabang yang baru.",
+        feeWaves: [{ endsOn: "0202-02-01" }, { endsOn: null }],
+      });
+    });
+  });
+
   it("refuses the unchanged list of a draft that stores an odd year", async () => {
     await inRollback(async (tx) => {
       const fixture = await seedDraft(tx);
