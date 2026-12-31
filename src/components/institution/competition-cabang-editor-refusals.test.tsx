@@ -456,6 +456,42 @@ describe("every refusal in both languages of a branch save, by its reason", () =
   });
 });
 
+const YEAR_SENTENCES = {
+  id: "Periksa tahunnya. Isi tahun antara 2000 dan 2100.",
+  en: "Check the year. Enter a year between 2000 and 2100.",
+};
+
+const yearRefusal = (field: string): Response =>
+  new Response(
+    JSON.stringify({
+      error: {
+        code: INVALID,
+        message: YEAR_SENTENCES.id,
+        details: { fields: [field], reason: "implausible_year" },
+      },
+    }),
+    { status: 400 },
+  );
+
+// Each date of the stored cabang is another day, so the value names the field.
+const YEAR_FIELDS = [
+  ["categories.0.registrationEnd", "2027-03-10"],
+  ["categories.0.submissionDeadline", "2027-03-20"],
+  ["categories.0.resultAnnouncement", "2027-03-27"],
+  ["categories.0.feeWaves.0.endsOn", "2027-03-01"],
+];
+
+describe.each(["id", "en"] as const)("a refused year of a branch date in %s", (language) => {
+  it.each(YEAR_FIELDS)("stands under %s", async (field, storedValue) => {
+    await saveRefused(language, () => yearRefusal(field!));
+
+    const marked = [...document.querySelectorAll<HTMLInputElement>('input[aria-invalid="true"]')];
+    expect(marked.map((input) => input.value)).toEqual([storedValue]);
+    const describedBy = marked[0]!.getAttribute("aria-describedby")!.split(" ")[0]!;
+    expect(document.getElementById(describedBy)?.textContent).toBe(YEAR_SENTENCES[language]);
+  });
+});
+
 // ── The AI Fill panel ────────────────────────────────────────────────────────────────────────
 
 const BASE = "/api/v1/competitions/comp_1";
@@ -607,6 +643,18 @@ describe("every refusal in both languages of the branches the AI Fill saves", ()
       { fields: ["categories.0.prizeFirstAmount"], reason: "first_prize_above_total" },
       "en",
       "First place prize (rupiah) cannot be more than the total prizes.",
+    ],
+    [
+      INVALID,
+      { fields: ["categories.0.registrationEnd"], reason: "implausible_year" },
+      "en",
+      "Check the year. Enter a year between 2000 and 2100.",
+    ],
+    [
+      INVALID,
+      { fields: ["categories.0.registrationEnd"], reason: "implausible_year" },
+      "id",
+      SERVER_SENTENCE,
     ],
     ["no_such_code", undefined, "en", "Could not save the competition branches. Try again."],
   ])("words %s %o in %s", async (code, details, language, sentence) => {

@@ -1,4 +1,7 @@
 import { validateCompetitionTimeline } from "@/lib/competitions/competition-timeline";
+import { hasImplausibleTypedYear } from "@/lib/competitions/plausible-year";
+import { wordsIn } from "@/lib/language/words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import type { BranchRefusalReason } from "@/lib/language/words/branch-editor-words";
 import type { RepostValueReason } from "@/lib/language/words/repost-value-words";
 import {
@@ -212,7 +215,62 @@ const readGroupLinks = (source: Body, index: number): GroupLink[] | null => {
   return links;
 };
 
-const readHostedCategory = (raw: unknown, index: number): HostedCabangRequest => {
+// A date as it can be typed, with a year of any number of digits.
+const TYPED_DATE_SHAPE = /^\d+-\d{2}-\d{2}$/;
+
+type SentDate = { key: string; sent: unknown; storedDate: string | null };
+
+const sentDateOf = (value: unknown): unknown => (isBody(value) ? value.date : null);
+
+const sentDatesOf = (
+  source: Body,
+  index: number,
+  stored: HostedCategoryInput | undefined,
+): SentDate[] => {
+  const cabangDates = (
+    ["registrationEnd", "submissionDeadline", "resultAnnouncement"] as const
+  ).map((field) => ({
+    key: categoryFieldKey(index, field),
+    sent: sentDateOf(source[field]),
+    storedDate: stored?.[field]?.date ?? null,
+  }));
+  const feeWaves: unknown[] = Array.isArray(source.feeWaves) ? source.feeWaves : [];
+  const waveEndDates = feeWaves.map((wave, position) => ({
+    key: feeWaveFieldKey(index, position, "endsOn"),
+    sent: isBody(wave) ? wave.endsOn : null,
+    storedDate: stored?.feeWaves[position]?.endsOn ?? null,
+  }));
+  return [...cabangDates, ...waveEndDates];
+};
+
+const hasRefusedYear = ({ sent, storedDate }: SentDate): boolean => {
+  if (typeof sent !== "string") return false;
+  const date = sent.trim();
+  if (date === storedDate) return false;
+  return TYPED_DATE_SHAPE.test(date) && hasImplausibleTypedYear(date);
+};
+
+// Reads the dates as they were sent, so a year of five digits is answered for its year and not for
+// its length. A date the published cabang already stores stays, so it blocks no other change.
+const assertPlausibleSentYears = (
+  raw: unknown,
+  index: number,
+  publishedCabang: readonly HostedCategoryInput[],
+): void => {
+  if (!isBody(raw)) return;
+  const stored = publishedCabang.find((cabang) => cabang.id === raw.id);
+  const refused = sentDatesOf(raw, index, stored).find(hasRefusedYear);
+  if (refused === undefined) return;
+  const sentence = wordsIn(PUBLISH_LOCK_WORDS, "id").timeline.implausibleYear;
+  throw invalidHostedValue(refused.key, sentence, { reason: "implausible_year" });
+};
+
+const readHostedCategory = (
+  raw: unknown,
+  index: number,
+  publishedCabang: readonly HostedCategoryInput[],
+): HostedCabangRequest => {
+  assertPlausibleSentYears(raw, index, publishedCabang);
   const shared = readCategory(raw, index);
   const source = raw as Body;
   const id = readCategoryId(source, index);
@@ -252,8 +310,14 @@ const readHostedCategory = (raw: unknown, index: number): HostedCabangRequest =>
   };
 };
 
-/** The cabang list of a request, each one checked against itself. Whether it is complete is a later question. */
-export const readHostedCategories = (raw: unknown): HostedCabangRequest[] => {
+/**
+ * The cabang list of a request, each one checked against itself. Whether it is complete is a later
+ * question. A published competition passes its stored cabang, whose dates keep their years.
+ */
+export const readHostedCategories = (
+  raw: unknown,
+  publishedCabang: readonly HostedCategoryInput[] = [],
+): HostedCabangRequest[] => {
   if (!Array.isArray(raw)) {
     throw invalidHostedValue("categories", "Cabang lomba harus berupa daftar.");
   }
@@ -269,7 +333,7 @@ export const readHostedCategories = (raw: unknown): HostedCabangRequest[] => {
     });
   }
   try {
-    return raw.map(readHostedCategory);
+    return raw.map((item, index) => readHostedCategory(item, index, publishedCabang));
   } catch (error) {
     throw asCompetitionError(error);
   }

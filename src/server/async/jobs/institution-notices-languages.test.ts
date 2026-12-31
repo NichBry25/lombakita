@@ -157,11 +157,11 @@ const tickCases: NoticeCase[] = [
     expected: {
       id: {
         title: "Nama institusi sudah diperiksa",
-        body: "Lomba berbayar Kampus Uji kini dapat diterbitkan. Buka drafnya lalu tekan Terbitkan.",
+        body: "Lomba berbayar Kampus Uji kini dapat diterbitkan. Buka drafnya, lanjutkan ke langkah terakhir, lalu tekan Terbitkan.",
       },
       en: {
         title: "Institution name checked",
-        body: "Paid competitions of Kampus Uji can now be published. If you have a paid draft, open it, then press Publish.",
+        body: "Paid competitions of Kampus Uji can now be published. If you have a paid draft, open it, go to the last step, then press Publish.",
       },
     },
   },

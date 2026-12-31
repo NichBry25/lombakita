@@ -1,12 +1,38 @@
 // @vitest-environment node
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   assertRoundsWithinSchedule,
   parseCompetitionRoundsInput,
   CompetitionRoundsInputError,
   type RoundScheduleWindow,
 } from "@/server/competitions/competition-rounds-core";
+import { setCompetitionRoundsForEditor } from "@/server/competitions/competition-rounds-service";
+import type { Database } from "@/server/db/client";
+
+// The access, lock and host check reads around the parse of a stage save.
+vi.mock("@/server/competitions/competition-access", () => ({
+  assertCompetitionAccess: async () => ({
+    competition: { id: "comp_1", status: "draft", registrationEndAt: null, eventEndAt: null },
+  }),
+  assertCompetitionIsHosted: () => {},
+  assertCompetitionNotFrozenForOrganizer: () => {},
+  assertPublicFieldsUnchangedByRemovedHost: async () => {},
+  assertPublishedHostedHasContact: async () => {},
+  competitionNotHostedError: () => {},
+}));
+vi.mock("@/server/competitions/competition-part-edits", () => ({
+  readSeenEditedAt: () => null,
+  saveUnlessColleagueChangedPart: async (
+    _tx: unknown,
+    _partSave: unknown,
+    write: () => Promise<{ result: unknown }>,
+  ) => (await write()).result,
+}));
+vi.mock("@/server/host-trust/host-check-drafts", () => ({
+  assertNoPendingHostCheck: async () => {},
+}));
+vi.mock("@/server/db/client", () => ({ getDb: () => ({}) }));
 
 describe("parseCompetitionRoundsInput", () => {
   it("parses a valid round list preserving order", () => {
@@ -120,5 +146,72 @@ describe("assertRoundsWithinSchedule", () => {
         eventEndAt: null,
       }),
     ).toEqual([]);
+  });
+});
+
+const YEAR_SENTENCE = "Periksa tahunnya. Isi tahun antara 2000 dan 2100.";
+
+const yearRefusalOf = (field: string) =>
+  expect.objectContaining({
+    code: "competition_rounds_invalid_value",
+    httpStatus: 400,
+    message: YEAR_SENTENCE,
+    details: { fields: [field] },
+  });
+
+describe("the year of a stage date", () => {
+  it.each(["startsAt", "endsAt"])("refuses %s with the year 0202 by its own key", (field) => {
+    const rounds = [{ title: "Penyisihan", [field]: "0202-03-10T10:00:00.000Z" }];
+
+    expect(() => parseCompetitionRoundsInput({ rounds })).toThrow(yearRefusalOf(field));
+  });
+
+  it.each(["startsAt", "endsAt"] as const)("stores %s with the year 2027", (field) => {
+    const rounds = [{ title: "Penyisihan", [field]: "2027-03-10T10:00:00.000Z" }];
+
+    const [round] = parseCompetitionRoundsInput({ rounds });
+
+    expect(round![field]).toEqual(new Date("2027-03-10T10:00:00.000Z"));
+  });
+});
+
+// A database that takes the whole save, so a save that is not refused reaches the insert.
+const writableDatabase = () => {
+  const insertedRounds = vi.fn(async () => {});
+  const storedRounds = () =>
+    Object.assign(Promise.resolve([{ at: null }]), { orderBy: async () => [] });
+  const db = {
+    select: () => ({ from: () => ({ where: storedRounds }) }),
+    delete: () => ({ where: async () => {} }),
+    insert: () => ({ values: insertedRounds }),
+    transaction: async (work: (tx: unknown) => Promise<void>): Promise<void> => work(db),
+  };
+  return { db: db as unknown as Database, insertedRounds };
+};
+
+describe("the save of the stages", () => {
+  const saveStageStarting = (startsAt: string, db: Database) =>
+    setCompetitionRoundsForEditor(
+      "owner_1",
+      "comp_1",
+      { rounds: [{ title: "Penyisihan", startsAt }] },
+      db,
+    );
+
+  it("writes a stage of the year 2027", async () => {
+    const { db, insertedRounds } = writableDatabase();
+
+    await saveStageStarting("2027-03-10T10:00:00.000Z", db);
+
+    expect(insertedRounds).toHaveBeenCalledOnce();
+  });
+
+  it("writes nothing for a stage of the year 0202", async () => {
+    const { db, insertedRounds } = writableDatabase();
+
+    const saved = saveStageStarting("0202-03-10T10:00:00.000Z", db);
+
+    await expect(saved).rejects.toThrow(YEAR_SENTENCE);
+    expect(insertedRounds).not.toHaveBeenCalled();
   });
 });

@@ -18,9 +18,12 @@ import {
   LinimasaEditorCard,
   type StageRow,
 } from "@/components/institution/competition-linimasa-editor";
+import { hasImplausibleTypedYear } from "@/lib/competitions/plausible-year";
+import { toDateTimeLocalValue } from "@/lib/dates/date-time-local";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_SECTION_WORDS } from "@/lib/language/words/competition-section-words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 
 type RoundRow = StageRow;
@@ -44,15 +47,6 @@ type RoundsResponse = {
   }>;
 };
 
-// ISO instant → local datetime-local input value.
-const toLocalInputValue = (iso: string | null): string => {
-  if (!iso) return "";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
-
 // Local datetime-local input value → absolute ISO instant (or null when blank). Converting on the
 // client keeps the instant unambiguous regardless of the server's timezone.
 const toIsoOrNull = (localValue: string): string | null => {
@@ -72,6 +66,9 @@ const isBlankRound = (row: RoundRow): boolean =>
   [row.title, row.platformLabel, row.startsAt, row.endsAt, row.description].every(
     (value) => value.trim() === "",
   );
+
+const hasImplausibleStageDate = (row: RoundRow): boolean =>
+  hasImplausibleTypedYear(row.startsAt) || hasImplausibleTypedYear(row.endsAt);
 
 const roundRowsEqual = (a: RoundRow[], b: RoundRow[]): boolean =>
   a.length === b.length &&
@@ -133,8 +130,8 @@ export const CompetitionRoundsEditor = ({
         key: nextStageKey(),
         title: round.title,
         platformLabel: round.platformLabel ?? "",
-        startsAt: toLocalInputValue(round.startsAt),
-        endsAt: toLocalInputValue(round.endsAt),
+        startsAt: toDateTimeLocalValue(round.startsAt),
+        endsAt: toDateTimeLocalValue(round.endsAt),
         description: round.description ?? "",
       }));
       setRows(loadedRows);
@@ -207,6 +204,11 @@ export const CompetitionRoundsEditor = ({
     const sentRows = rows.filter((row) => !isBlankRound(row));
     if (sentRows.some((row) => row.title.trim() === "")) {
       return { ok: false, errorMessage: words.titleMissing };
+    }
+    const misdatedTitles = sentRows.filter(hasImplausibleStageDate).map((row) => row.title.trim());
+    if (misdatedTitles.length > 0) {
+      const { timeline } = wordsIn(PUBLISH_LOCK_WORDS, language);
+      return { ok: false, errorMessage: timeline.implausibleYearOf(misdatedTitles.join(", ")) };
     }
     const rounds = sentRows.map((row) => ({
       title: row.title.trim(),
