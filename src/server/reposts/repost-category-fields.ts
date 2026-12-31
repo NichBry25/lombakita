@@ -64,7 +64,7 @@ import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/r
 
 export const MAX_CATEGORY_TITLE_LENGTH = 200;
 const MAX_CABANG_SHORT_TEXT_LENGTH = 200;
-const MAX_MONEY_AMOUNT = 9_999_999_999;
+export const MAX_MONEY_AMOUNT = 9_999_999_999;
 const MAX_TEAM_SIZE = 1000;
 
 const SENTENCES = REPOST_VALUE_WORDS.id;

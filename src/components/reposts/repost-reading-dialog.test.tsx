@@ -250,6 +250,36 @@ describe("the Isian AI dialog", () => {
     expect(within(panel).getByText("Tempat: Jakarta")).toBeTruthy();
   });
 
+  it("keeps the event dates of a cabang that Pakai takes over from a reading", async () => {
+    const answer = {
+      competition_name: "Lomba Desain",
+      cabang: [
+        {
+          competition_title: "Satu",
+          registration_close: { day: 20, month: 1, year: 2027 },
+          fee_state: "free",
+          fee_waves: [],
+        },
+      ],
+    };
+    const proposal = buildProposal(answer, { year: 2026, month: 12 });
+    answerByUrl({ [READING_URL]: () => jsonResponse(200, readingResultOf({ proposal })) });
+    const held = {
+      ...emptyRepostCabang("Satu"),
+      eventStartDate: "2027-02-10",
+      eventEndDate: "2027-02-12",
+    };
+    renderForm({ values: { categories: [held] } });
+
+    startReading();
+    const panel = await readingPanel();
+    fireEvent.click(within(panel).getByRole("checkbox", { name: "Detail lomba" }));
+    fireEvent.click(within(panel).getByRole("button", { name: "Pakai" }));
+
+    expect(screen.getByDisplayValue("2027-01-20")).toBeTruthy();
+    expect(screen.getByText("Pelaksanaan: 10 Februari 2027 sampai 12 Februari 2027")).toBeTruthy();
+  });
+
   it("sends the caption alone when there is no file and the website is blank", async () => {
     answerByUrl({ [READING_URL]: READ });
     renderForm({ values: { organizerWebsiteUrl: "   " } });

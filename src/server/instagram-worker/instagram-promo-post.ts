@@ -7,6 +7,8 @@ import { DrizzleQueryError } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import { REPOST_IMAGE_EXTENSIONS } from "@/lib/reposts/repost-image-rules";
+import { withoutUnseenNameCharacters } from "@/lib/reposts/repost-prize-text";
+import { normalizeSearchText } from "@/lib/text/search-match";
 import {
   attachCompetitionImage,
   competitionImageKeyPrefix,
@@ -706,12 +708,23 @@ const checksWithoutCabangAt = (checks: ReadingCheck[], position: number): Readin
     return [{ ...check, cabangIndex: cabangIndex - 1 }];
   });
 
+const comparedTitleOf = (title: string): string =>
+  normalizeSearchText(withoutUnseenNameCharacters(title));
+
 // A stage of one cabang carries the title of that cabang and a colon in front. Two cabang of one
 // title share their stages, which then stay with the one that is left.
 const withoutStagesOfCabang = (input: RepostInput, title: string): RepostInput => {
-  const isTitleStillUsed = (input.categories ?? []).some((cabang) => cabang.title === title);
-  if (input.stages === undefined || title === "" || isTitleStillUsed) return input;
-  const stages = input.stages.filter((stage) => !stage.title.startsWith(`${title}:`));
+  const removed = comparedTitleOf(title);
+  const staying = (input.categories ?? []).map((cabang) => comparedTitleOf(cabang.title));
+  if (input.stages === undefined || removed === "" || staying.includes(removed)) return input;
+  // The title of a cabang that stays can begin with the removed one and a colon.
+  const longer = staying.filter((other) => other.startsWith(`${removed}:`));
+  const isOfRemovedCabang = (stageTitle: string): boolean => {
+    const compared = comparedTitleOf(stageTitle);
+    if (!compared.startsWith(`${removed}:`)) return false;
+    return !longer.some((other) => compared.startsWith(`${other}:`));
+  };
+  const stages = input.stages.filter((stage) => !isOfRemovedCabang(stage.title));
   return { ...input, stages };
 };
 

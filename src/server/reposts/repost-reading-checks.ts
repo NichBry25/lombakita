@@ -17,13 +17,18 @@ import {
   withGivenSiteAsRegistrationLink,
   withWebScheme,
   type CalendarMonth,
+  type ProposedCabang,
   type RepostProposal,
 } from "@/server/reposts/repost-reading-proposal";
 import {
   firstStageDayOf,
   holdsAsWholeWords,
+  phraseStartIn,
   stageLineOf,
+  stagesWithCabangOf,
+  wordsOf,
   type LeftOutStage,
+  type StageWithCabang,
 } from "@/server/reposts/repost-reading-stages";
 import type { RepostStageInput } from "@/server/reposts/repost-stages";
 import { isCalendarDate, sameDayYearsLater } from "@/server/reposts/repost-wib";
@@ -125,6 +130,27 @@ const valuesOfPairs = (text: string): ParsedReadingCheckLine["values"] =>
 
 const isLineKind = (kind: string): kind is ParsedLineKind => LINE_KINDS.includes(kind);
 
+const withoutEmptyEnd = (parts: readonly string[]): string[] => {
+  const said = [...parts];
+  while (said.length > 0 && said.at(-1)!.trim() === "") said.pop();
+  return said;
+};
+
+type NamedValues = Pick<ParsedReadingCheckLine, "cabang" | "values">;
+
+const cabangAndValuesOf = ([cabang = "", ...values]: readonly string[]): NamedValues => ({
+  cabang: cabang.trim(),
+  values: valuesOfPairs(values.join("|")),
+});
+
+// A line on a stage names the stage where every other line names a cabang. That name may hold bars,
+// so it is everything in front of the part with the values.
+const stageNameAndValuesOf = (parts: readonly string[]): NamedValues => {
+  const values = parts.length > 1 ? valuesOfPairs(parts.at(-1)!) : [];
+  const nameParts = values.length > 0 ? parts.slice(0, -1) : parts;
+  return { cabang: nameParts.map((part) => part.trim()).join(" | "), values };
+};
+
 /** One line of the model's reading_checks, or null when it is not one of the four forms. */
 export const parseReadingCheckLine = (line: string): ParsedReadingCheckLine | null => {
   const parts = line.split("|");
@@ -133,13 +159,9 @@ export const parseReadingCheckLine = (line: string): ParsedReadingCheckLine | nu
   const field = (parts[1] ?? "").trim().toLowerCase();
   if (!isLineKind(kind)) return null;
   if (kind !== "cut_off" && !LINE_FIELD_NAMES.includes(field)) return null;
-  // A line on a stage names the stage in its third part, and that name may hold bars.
-  const nameEnd = field === "stage" ? -1 : 3;
-  const cabang = parts
-    .slice(2, nameEnd)
-    .map((part) => part.trim())
-    .join(" | ");
-  return { kind, field, cabang, values: valuesOfPairs(parts.slice(nameEnd).join("|")) };
+  const afterField = withoutEmptyEnd(parts).slice(2);
+  const readRest = field === "stage" ? stageNameAndValuesOf : cabangAndValuesOf;
+  return { kind, field, ...readRest(afterField) };
 };
 
 // A price printed with a decimal part of zeros, such as Rp 75.000,00, is the same whole rupiah.
@@ -248,6 +270,29 @@ const candidatesOfLine = (
       value: candidateValueOf(field, pair.value, dates),
     }));
 
+// The cabang the days of a line on a stage are completed against: those of the one stage of the
+// answer the line is about, else every cabang.
+const cabangOfDisputedStage = (
+  { cabang: stageName, values }: ParsedReadingCheckLine,
+  yearReference: CalendarMonth,
+  { stageCabang = [], stageLines = [], lombaName = "" }: LineContext,
+): readonly RepostCabangInput[] => {
+  const lomba = { categories: stageCabang, lombaName };
+  const stages = stagesWithCabangOf(stageLines, lomba, (parts) =>
+    completeDate(parts, yearReference),
+  );
+  const writtenCabang = stageLines.map((line) => stageLineOf(line).cabang);
+  const cabangNames = [...stageCabang.map((cabang) => cabang.title), ...writtenCabang];
+  const fitting = stages.filter(({ stage }) => isStageNamed(stageName, stage.title, cabangNames));
+  const holdsAValue = ({ stage, judged }: StageWithCabang): boolean => {
+    const days = values.map(({ value }) => stageDayValueOf(value, yearReference, judged));
+    return days.includes(stage.startDate) || days.includes(stage.endDate ?? "");
+  };
+  const meant = fitting.length > 1 ? fitting.filter(holdsAValue) : fitting;
+  const [only] = meant;
+  return meant.length === 1 && only ? only.judged : stageCabang;
+};
+
 const lineOf = (
   parsed: ParsedReadingCheckLine,
   sentSources: readonly ReadingSource[],
@@ -257,7 +302,9 @@ const lineOf = (
 ): ReadingLine | null => {
   if (parsed.kind === "cut_off") return null;
   const field = lineFieldOf(parsed.field);
-  const dates = { yearReference, closeDate, stageCabang: context.stageCabang ?? [] };
+  const stageCabang =
+    field === "stage" ? cabangOfDisputedStage(parsed, yearReference, context) : [];
+  const dates = { yearReference, closeDate, stageCabang };
   const candidates = candidatesOfLine(parsed, field, sentSources, dates);
   const { kind, cabang } = parsed;
   if (kind === "differ") {
@@ -286,25 +333,40 @@ export type LineContext = {
   closeDates: readonly (string | null)[];
   // The cabang a day of a stage is judged against; without them it keeps its completed year.
   stageCabang?: readonly RepostCabangInput[];
-  // True where a short printing of a place, as a city beside its full address, is the same place.
-  shortPlaceAgrees?: boolean;
+  // The stage lines of the answer and the name of its lomba, which say what cabang a disputed stage
+  // belongs to.
+  stageLines?: readonly string[];
+  lombaName?: string;
+  // The city the answer gives for each cabang, in the order of titles. Given only where such a city
+  // settles a line on shorter printings of it.
+  answeredCities?: readonly string[];
 };
 
 const NO_LINE_CONTEXT: LineContext = { titles: [], closeDates: [] };
 
-const isOnePlace = (places: readonly string[]): boolean => {
-  const tidied = places.map((place) => tidiedValueOf("location", place));
-  return tidied.every((one) =>
-    tidied.every((other) => holdsAsWholeWords(one, other) || holdsAsWholeWords(other, one)),
-  );
-};
+// The parts of a place between its commas, each by its words.
+const placePartsOf = (place: string): string[] =>
+  place
+    .split(",")
+    .map((part) => wordsOf(tidiedValueOf("location", part)).join(" "))
+    .filter((part) => part !== "");
+
+// True when the parts of the place stand one behind the other among the parts of the holder.
+const holdsPlace = (holder: string, place: string): boolean =>
+  phraseStartIn(placePartsOf(holder), placePartsOf(place)) !== -1;
 
 const valuesAgreeOnLine = (
-  { field: lineField }: ParsedReadingCheckLine,
+  { field: lineField, cabang }: ParsedReadingCheckLine,
   values: string[],
-  { shortPlaceAgrees }: LineContext,
+  { titles, answeredCities }: LineContext,
 ): boolean => {
-  if (shortPlaceAgrees && lineField === "city" && isOnePlace(values)) return true;
+  if (answeredCities !== undefined && lineField === "city") {
+    const index = cabangIndexOf(titles, cabang);
+    const concerned = index === null ? answeredCities : [answeredCities[index] ?? ""];
+    if (concerned.some((city) => city !== "")) {
+      return concerned.every((city) => values.every((value) => holdsPlace(city, value)));
+    }
+  }
   return valuesAgreeAfterTidying(lineFieldOf(lineField), values);
 };
 
@@ -458,7 +520,7 @@ export type ReadingForm = {
   // In the order of cabangTitles. A form that gives none keeps each opening date as completed.
   cabangCloseDates?: readonly (string | null)[];
   stageCabang?: readonly RepostCabangInput[];
-  shortPlaceAgrees?: boolean;
+  answeredCities?: readonly string[];
   holdsLocation: boolean;
   // False for a reading that found nothing: it then gets no location check, so the form can say that nothing was found.
   holdsAnyValue: boolean;
@@ -533,7 +595,9 @@ export const collectReadingChecks = (
     titles: form.cabangTitles,
     closeDates: form.cabangCloseDates ?? [],
     stageCabang: form.stageCabang,
-    shortPlaceAgrees: form.shortPlaceAgrees,
+    stageLines: textsOf(isBody(answer) ? answer.stages : undefined),
+    lombaName: textOf(isBody(answer) ? answer.competition_name : undefined),
+    answeredCities: form.answeredCities,
   };
   const { lines, imageCutOff } = readCheckLines(answer, sentSources, yearReference, context);
   const lineChecks = lines.map((line) => checkOfLine(line, form)).filter((check) => check !== null);
@@ -758,6 +822,18 @@ export type CheckedRepostReading = {
   yearlessOpenings?: readonly (string | null)[];
 };
 
+// In the order of the proposal's cabang.
+const proposedCabangOfAnswer = (
+  answer: unknown,
+  yearReference: CalendarMonth,
+): ProposedCabang[] => {
+  const answerCabang = objectsOf(isBody(answer) ? answer.cabang : undefined);
+  return proposedCabangOf(answerCabang, yearReference);
+};
+
+const answeredCitiesOf = (answer: unknown, yearReference: CalendarMonth): string[] =>
+  proposedCabangOfAnswer(answer, yearReference).map((entry) => textOf(entry.answerCabang.city));
+
 /**
  * The checks of one repost reading, and a copy of the proposal with every checked value left out.
  * The proposal it is given is never changed.
@@ -776,7 +852,7 @@ export const applyRepostReadingChecks = (
       (category) => category.registrationEnd?.date ?? null,
     ),
     stageCabang: proposal.categories ?? [],
-    shortPlaceAgrees: true,
+    answeredCities: answeredCitiesOf(answer, yearReference),
     holdsLocation: (proposal.categories ?? []).some((category) => category.location),
     holdsAnyValue: Object.keys(proposal).length > 0,
     holdsValue: repostHoldsValue(proposal),
@@ -892,14 +968,12 @@ export const withAwardingDateAsResult = (reading: CheckedRepostReading): Checked
   return isResultOfEveryCabang ? dated : withAwardingStage(dated, awardingDate);
 };
 
-const yearlessOpeningsOf = (answer: unknown, yearReference: CalendarMonth): (string | null)[] => {
-  const answerCabang = objectsOf(isBody(answer) ? answer.cabang : undefined);
-  return proposedCabangOf(answerCabang, yearReference).map(({ category, answerCabang: cabang }) => {
+const yearlessOpeningsOf = (answer: unknown, yearReference: CalendarMonth): (string | null)[] =>
+  proposedCabangOfAnswer(answer, yearReference).map(({ category, answerCabang: cabang }) => {
     const parts = cabang.registration_open;
     if (!category.registrationStartDate || printedYearOf(parts) !== null) return null;
     return completeDate(parts, yearReference);
   });
-};
 
 /**
  * The checked reading of one answer of the model: its proposal, with the given organiser site in

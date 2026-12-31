@@ -7,6 +7,7 @@ import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import { getCompetitionTopicLabel } from "@/lib/competitions/topics";
 import { formatWib } from "@/lib/dates/date-format";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import type { FeeBasisSuffix } from "@/lib/language/words/ai-fill-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import {
   REPOST_CATEGORY_FIELD_LABELS,
@@ -34,7 +35,9 @@ import {
   completeDate,
   cutPlaceText,
   cutPrizeText,
-  keptPriceNameOf,
+  inDayOrder,
+  isDayPrinted,
+  isUnnamedPrice,
   objectsOf,
   positiveIntegerOf,
   printedYearOf,
@@ -50,14 +53,18 @@ import {
   type PriceRepair,
   type ProposedCabang,
 } from "@/server/reposts/repost-reading-proposal";
-import type { LeftOutStage } from "@/server/reposts/repost-reading-stages";
+import {
+  completedStageLineOf,
+  stageLineOf,
+  type LeftOutStage,
+} from "@/server/reposts/repost-reading-stages";
 import {
   cutInstructionsOf,
   readRegistrationWays,
   type RegistrationWay,
   type RegistrationWayKind,
 } from "@/server/reposts/repost-registration-way";
-import { START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
+import { isCalendarDate, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
 export type LeftOutKind =
   | "refused_field"
@@ -85,16 +92,33 @@ type CabangDate = (typeof CABANG_DATES)[number];
 // The fields that hold one date or one link, which a later step can still fill.
 type OneValueField = CabangDate["field"] | "registrationUrl";
 
-/** The fields of the entries Isian AI shows in the form: stages, prices and Tempat. */
-export type NotFilledInField =
-  | "stage"
-  | "stageEnd"
-  | "feeWaves"
-  | "priceName"
-  | "priceDay"
-  | "locationCity";
+// Each day of an entry the form shows is YYYY-MM-DD, or the text as printed where it is no real day.
 
-type ShownInForm = { field: NotFilledInField; value: string };
+/** A price as the form writes it, or only a last day that is told on its own. */
+export type ShownPrice =
+  | { name: string; amount: number; lastDay: string | null }
+  | { name: ""; amount: null; lastDay: string };
+
+/** A stage as the form writes it, with "" for a cabang the line does not name. */
+export type ShownStage = {
+  name: string;
+  firstDay: string | null;
+  lastDay: string | null;
+  cabang: string;
+};
+
+/** The parts of an entry Isian AI shows in the form, which writes them in its own words. */
+export type ShownInForm =
+  | { field: "locationCity"; value: string }
+  | {
+      field: "feeWaves" | "priceName" | "priceDay";
+      prices: ShownPrice[];
+      feeBasis: FeeBasisSuffix | null;
+    }
+  | ({ field: "stage" | "stageEnd" } & ShownStage);
+
+/** The fields of the entries Isian AI shows in the form: stages, prices and Tempat. */
+export type NotFilledInField = ShownInForm["field"];
 
 export type LeftOutEntry = {
   kind: LeftOutKind;
@@ -121,7 +145,7 @@ const FEE_STATE_WORDS: Record<string, string> = {
   stated: REPOST_FORM_WORDS.id.optionLabels.paid,
 };
 
-const FEE_BASIS_TEXTS: Record<string, string> = {
+const FEE_BASIS_TEXTS: Record<string, "per orang" | "per tim"> = {
   per_person: "per orang",
   per_team: "per tim",
 };
@@ -145,8 +169,9 @@ const labelled = (label: string, value: string): string => `${label}: ${value}`;
 const entryShownInForm = (
   kind: LeftOutKind,
   label: string,
-  { field, value }: ShownInForm,
-): CabangEntry => ({ kind, text: labelled(label, value), shownInForm: { field, value } });
+  value: string,
+  shownInForm: ShownInForm,
+): CabangEntry => ({ kind, text: labelled(label, value), shownInForm });
 
 const longDateOf = (date: string): string =>
   formatWib(wibInstant(date, START_OF_DAY_WIB), "longDate");
@@ -228,36 +253,58 @@ type PriceRow = {
   holdsUntilClose: boolean;
 };
 
-const priceRowsOf = (cabang: JsonObject): PriceRow[] => {
+const priceRowsOf = (cabang: JsonObject, yearReference: CalendarMonth): PriceRow[] => {
   const waves = objectsOf(cabang.fee_waves).filter((wave) => Number.isInteger(wave.amount_idr));
-  const lastUnnamedAt = waves.map(keptPriceNameOf).lastIndexOf("");
-  return waves.map((wave, index) => ({
+  const unnamed = waves.filter(isUnnamedPrice);
+  const openEnded = inDayOrder(unnamed, (wave) => completeDate(wave.until, yearReference)).at(-1);
+  return waves.map((wave) => ({
     printedName: textOf(wave.name),
     amount: wave.amount_idr as number,
     until: wave.until,
-    holdsUntilClose: index === lastUnnamedAt,
+    holdsUntilClose: wave === openEnded,
   }));
 };
 
 const isFreeOfCharge = (rows: PriceRow[]): boolean => rows.every((row) => row.amount === 0);
 
-const priceTextOf = (
-  { printedName, amount }: Pick<PriceRow, "printedName" | "amount">,
-  until: string | null,
-): string => {
-  const price = until === null ? rupiahOf(amount) : `${rupiahOf(amount)} sampai ${until}`;
-  return printedName === "" ? price : `${printedName} ${price}`;
+const dayTextOf = (day: string): string => (isCalendarDate(day) ? longDateOf(day) : day);
+
+// The price as the notes for staff write it.
+const priceTextOf = (price: ShownPrice): string => {
+  if (price.amount === null) return dayTextOf(price.lastDay);
+  const amount = rupiahOf(price.amount);
+  const day = price.lastDay === null ? null : dayTextOf(price.lastDay);
+  const dated = day === null ? amount : `${amount} sampai ${day}`;
+  return price.name === "" ? dated : `${price.name} ${dated}`;
 };
 
-const priceRowTextOf = (row: PriceRow, yearReference: CalendarMonth): string => {
-  const lastDay = row.holdsUntilClose ? null : completeDate(row.until, yearReference);
-  return priceTextOf(row, lastDay === null ? null : longDateOf(lastDay));
+const shownPriceOf = (
+  { printedName, amount }: Pick<PriceRow, "printedName" | "amount">,
+  lastDay: string | null,
+): ShownPrice => ({ name: printedName, amount, lastDay });
+
+// The numbers a price prints of its last day, also a month or a day alone.
+const printedPriceDayOf = (until: unknown): string | null => {
+  if (!isBody(until) || !isDayPrinted(until)) return null;
+  const day = positiveIntegerOf(until.day);
+  const month = positiveIntegerOf(until.month);
+  return [day, month, printedYearOf(until)].filter((number) => number !== null).join("/");
 };
 
 // The date of a price row as printed, also one that is no calendar date.
-const printedUntilTextOf = (until: unknown, yearReference: CalendarMonth): string | null => {
-  const date = completeDate(until, yearReference);
-  return date === null ? printedNumbersOf(until) : longDateOf(date);
+const printedUntilOf = (until: unknown, yearReference: CalendarMonth): string | null =>
+  completeDate(until, yearReference) ?? printedPriceDayOf(until);
+
+// The open-ended price holds until the close, so only another day of it is worth telling.
+const listedPriceOf = (
+  row: PriceRow,
+  close: string | null,
+  yearReference: CalendarMonth,
+): ShownPrice => {
+  const date = completeDate(row.until, yearReference);
+  if (!row.holdsUntilClose) return shownPriceOf(row, date);
+  const isClose = date !== null && date === close;
+  return shownPriceOf(row, isClose ? null : printedUntilOf(row.until, yearReference));
 };
 
 // The field and the label of a price the repair changed, by what it took.
@@ -273,10 +320,10 @@ const repairEntriesOf = (
   yearReference: CalendarMonth,
 ): CabangEntry[] => {
   const entries = repairs.map(({ taken, name, amount, until }) => {
-    const day = printedUntilTextOf(until, yearReference);
-    const value = priceTextOf({ printedName: name, amount }, day);
+    const price = shownPriceOf({ printedName: name, amount }, printedUntilOf(until, yearReference));
     const { field, label } = FIELD_OF_REPAIR[taken];
-    return entryShownInForm("refused_field", label, { field, value });
+    const shown: ShownInForm = { field, prices: [price], feeBasis: null };
+    return entryShownInForm("refused_field", label, priceTextOf(price), shown);
   });
   return [...new Map(entries.map((entry) => [entry.text, entry])).values()];
 };
@@ -287,23 +334,31 @@ const priceEntriesOf = (
   repairs: readonly PriceRepair[],
   yearReference: CalendarMonth,
 ): CabangEntry[] => {
-  const rows = priceRowsOf(cabang);
-  if (isFreeOfCharge(rows)) return [];
+  const rows = priceRowsOf(cabang, yearReference);
+  // Free rows say nothing a free cabang does not, unless one of a paid list was taken or changed.
+  const isStated = textOf(cabang.fee_state) === "stated";
+  if (isFreeOfCharge(rows) && (!isStated || repairs.length === 0)) return [];
   const hasKeptPrices = kept.feeWaves.length > 0;
   const badDates: CabangEntry[] = rows
-    .filter((row) => !row.holdsUntilClose && isNoRealDate(row.until, yearReference))
-    .map((row) => {
-      const value = printedNumbersOf(row.until) ?? "";
+    .filter((row) => !row.holdsUntilClose && completeDate(row.until, yearReference) === null)
+    .flatMap((row) => {
+      const lastDay = printedPriceDayOf(row.until);
+      if (lastDay === null) return [];
+      const price: ShownPrice = { name: "", amount: null, lastDay };
+      const shown: ShownInForm = { field: "priceDay", prices: [price], feeBasis: null };
       const label = REPOST_FEE_WAVE_FIELD_LABELS.endsOn;
-      return entryShownInForm("no_real_date", label, { field: "priceDay", value });
+      return [entryShownInForm("no_real_date", label, priceTextOf(price), shown)];
     });
   if (hasKeptPrices) return [...badDates, ...repairEntriesOf(repairs, yearReference)];
-  const prices = rows.map((row) => priceRowTextOf(row, yearReference)).join(", ");
+  const close = completeDate(cabang.registration_close, yearReference);
+  const prices = rows.map((row) => listedPriceOf(row, close, yearReference));
   const basis = FEE_BASIS_TEXTS[textOf(cabang.fee_basis)] ?? null;
-  const value = joinedOrNull([prices, basis], " ") ?? prices;
+  const priceTexts = prices.map(priceTextOf).join(", ");
+  const value = joinedOrNull([priceTexts, basis], " ") ?? priceTexts;
   const label = REPOST_CATEGORY_FIELD_LABELS.feeWaves;
-  const refused = entryShownInForm("refused_field", label, { field: "feeWaves", value });
-  return [...badDates, refused];
+  const feeBasis: FeeBasisSuffix | null = basis === null ? null : ` ${basis}`;
+  const shown: ShownInForm = { field: "feeWaves", prices, feeBasis };
+  return [...badDates, entryShownInForm("refused_field", label, value, shown)];
 };
 
 // One person is a size some cabang have anyway, so that a printed 1 says nothing for them.
@@ -365,7 +420,7 @@ const otherFieldEntriesOf = (cabang: JsonObject, kept: RepostCabangInput): Caban
     if (value === null || value === "") return [];
     const label = REPOST_CATEGORY_FIELD_LABELS[field];
     if (field === "locationCity") {
-      return [entryShownInForm("refused_field", label, { field, value })];
+      return [entryShownInForm("refused_field", label, value, { field, value })];
     }
     const text = labelled(label, value);
     const cabangField = field === "registrationUrl" ? field : undefined;
@@ -388,7 +443,7 @@ const textRestEntriesOf = (cabang: JsonObject, kept: RepostCabangInput): CabangE
     .map(({ field, rest }) => {
       const label = REPOST_CATEGORY_FIELD_LABELS[field];
       if (field === "locationCity") {
-        return entryShownInForm("text_rest", label, { field, value: rest });
+        return entryShownInForm("text_rest", label, rest, { field, value: rest });
       }
       return { kind: "text_rest", text: labelled(label, rest) };
     });
@@ -457,12 +512,11 @@ const wayTextOf = ({ kind, number }: RegistrationWay): string | null =>
 // without a name, so that date alone is no difference.
 const comparedPriceRowsOf = (cabang: JsonObject, yearReference: CalendarMonth): ComparedValue => {
   const label = REPOST_CATEGORY_FIELD_LABELS.feeWaves;
-  const rows = priceRowsOf(cabang);
+  const rows = priceRowsOf(cabang, yearReference);
   if (isFreeOfCharge(rows)) return { label, value: null };
   const printed = rows.map((row) => {
-    const until = printedUntilTextOf(row.until, yearReference);
-    const text = priceTextOf(row, until);
-    const comparedText = row.holdsUntilClose ? priceTextOf(row, null) : text;
+    const text = priceTextOf(shownPriceOf(row, printedUntilOf(row.until, yearReference)));
+    const comparedText = row.holdsUntilClose ? priceTextOf(shownPriceOf(row, null)) : text;
     return { text, comparedText };
   });
   const value = printed.map(({ text }) => text).join(", ");
@@ -491,7 +545,7 @@ const comparedValuesOf = (
   // Individu/Tim holds 1 as its smallest size.
   const smallestTeam = teamSizeTextOf(cabang.team_min, null, isIndividual || mode === "both");
   const largestTeam = teamSizeTextOf(cabang.team_max, null, isIndividual);
-  const priceRows = priceRowsOf(cabang);
+  const priceRows = priceRowsOf(cabang, yearReference);
   const isFreeByItsRows = priceRows.length > 0 && isFreeOfCharge(priceRows);
   const feeBasis = isFreeByItsRows ? null : (FEE_BASIS_TEXTS[textOf(cabang.fee_basis)] ?? null);
   const registrationLink = textOf(cabang.registration_link);
@@ -638,21 +692,31 @@ const STAGE_ENTRY_KINDS: Record<LeftOutStage["reason"], LeftOutKind> = {
   no_last_day: "no_real_date",
 };
 
-const stageEntryOf = ({ line, reason }: LeftOutStage): LeftOutEntry => {
-  const isLastDay = reason === "no_last_day";
-  const label = isLastDay ? REPOST_STAGE_FIELD_LABELS.endDate : REPOST_FORM_WORDS.id.stages.heading;
-  const field = isLastDay ? "stageEnd" : "stage";
-  const entry = entryShownInForm(STAGE_ENTRY_KINDS[reason], label, { field, value: line });
-  return { ...entry, cabangPosition: null };
+// A stage line as the notes for staff write it, without its empty parts.
+const stageTextOf = (line: string): string => {
+  const { name, firstDay, lastDay, cabang } = stageLineOf(line);
+  return joinedOrNull([name, firstDay, lastDay, cabang], " · ") ?? "";
 };
 
-const stageEntriesOf = (
-  answer: JsonObject,
-  proposal: RepostInput,
+const stageEntryOf = (
+  { line, reason }: LeftOutStage,
+  categories: readonly RepostCabangInput[],
   yearReference: CalendarMonth,
-): LeftOutEntry[] => {
-  const { leftOut } = answerStagesOf(answer, proposal.categories ?? [], yearReference);
-  return leftOut.map(stageEntryOf);
+): LeftOutEntry => {
+  const isLastDay = reason === "no_last_day";
+  const label = isLastDay ? REPOST_STAGE_FIELD_LABELS.endDate : REPOST_FORM_WORDS.id.stages.heading;
+  const { name, firstDay, lastDay, cabang } = completedStageLineOf(line, categories, (parts) =>
+    completeDate(parts, yearReference),
+  );
+  const shown: ShownInForm = {
+    field: isLastDay ? "stageEnd" : "stage",
+    name,
+    firstDay: firstDay || null,
+    lastDay: lastDay || null,
+    cabang,
+  };
+  const entry = entryShownInForm(STAGE_ENTRY_KINDS[reason], label, stageTextOf(line), shown);
+  return { ...entry, cabangPosition: null };
 };
 
 // A contact is held by its number, and by its name when the post prints none.
@@ -713,14 +777,18 @@ export const readingLeftOutOf = (
   if (!isBody(answer)) return [];
   const answerCabang = objectsOf(answer.cabang);
   const kept = proposedCabangOf(answerCabang, yearReference);
+  const categories = proposal.categories ?? [];
+  const stages = answerStagesOf(answer, categories, yearReference);
+  const stageEntries = [...stages.leftOut, ...stagesLeftOut].map((stage) =>
+    stageEntryOf(stage, categories, yearReference),
+  );
   return [
     ...lombaEntriesOf(answer, proposal),
     ...leftOutWebsiteEntriesOf(answer, proposal),
     ...awardingDateEntriesOf(answer, yearReference),
     ...kept.flatMap((cabang, position) => keptCabangEntriesOf(cabang, position, yearReference)),
     ...droppedCabangEntriesOf(answerCabang, kept, yearReference),
-    ...stageEntriesOf(answer, proposal, yearReference),
-    ...stagesLeftOut.map(stageEntryOf),
+    ...stageEntries,
     ...contactEntriesOf(answerCabang, proposal),
     ...guidebookEntriesOf(answer, proposal),
   ];

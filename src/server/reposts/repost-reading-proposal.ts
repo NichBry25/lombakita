@@ -4,6 +4,7 @@ import {
   MAX_FEE_WAVE_NAME_LENGTH,
   MAX_REPOST_CATEGORIES,
   MAX_REPOST_CONTACTS,
+  MAX_REPOST_FEE_WAVES,
   MAX_REPOST_GUIDEBOOKS,
   MAX_REPOST_PLACE_LENGTH,
   MAX_REPOST_PRIZE_ROWS,
@@ -25,6 +26,7 @@ import {
 import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
+  MAX_MONEY_AMOUNT,
   readCategories,
   type RepostCabangInput,
   type RepostCategoryInput,
@@ -214,22 +216,23 @@ export const cutToWholeCharacters = (text: string, limit: number): string =>
 // A number as a name may print it: digits with spaces, dots or dashes between them.
 const NUMBER_IN_NAME = /\d(?:[\s.\p{Pd}]*\d)+/gu;
 
-// A name over the limit is cut at a space outside every number, so that no part of an account
-// number is kept without the rest of it.
+// A name over the limit is cut at a space outside every number, or else in front of the number the
+// limit falls in, so that no part of an account number is kept without the rest of it.
 const cutPriceName = (name: string): string => {
   if (name.length <= MAX_FEE_WAVE_NAME_LENGTH) return name;
   const numbers = [...name.matchAll(NUMBER_IN_NAME)];
-  const isInNumber = (at: number): boolean =>
-    numbers.some(({ 0: number, index }) => at > index && at < index + number.length);
+  const numberAround = (at: number) =>
+    numbers.find(({ 0: number, index }) => at > index && at < index + number.length);
   for (let at = MAX_FEE_WAVE_NAME_LENGTH; at > 0; at -= 1) {
-    if (/\s/.test(name.charAt(at)) && !isInNumber(at)) return name.slice(0, at).trimEnd();
+    if (/\s/.test(name.charAt(at)) && !numberAround(at)) return name.slice(0, at).trimEnd();
   }
-  if (isInNumber(MAX_FEE_WAVE_NAME_LENGTH)) return "";
+  const cutNumber = numberAround(MAX_FEE_WAVE_NAME_LENGTH);
+  if (cutNumber) return name.slice(0, cutNumber.index).trimEnd();
   return cutToWholeCharacters(name, MAX_FEE_WAVE_NAME_LENGTH);
 };
 
 /** The name a repost keeps of one price of an answer, "" for none. */
-export const keptPriceNameOf = (raw: JsonObject): string => {
+const keptPriceNameOf = (raw: JsonObject): string => {
   const name = cutPriceName(textOf(raw.name));
   return withoutUnseenNameCharacters(name) === "" ? "" : name;
 };
@@ -244,55 +247,150 @@ export type PriceRepair = {
 
 type RepairedPrices = { waves: JsonObject[]; repairs: PriceRepair[] };
 
-type PrintedPrice = Omit<PriceRepair, "taken">;
+/** True when a price of an answer prints a day or a month as its last day. */
+export const isDayPrinted = (until: unknown): boolean => {
+  if (!isBody(until)) return false;
+  return positiveIntegerOf(until.day) !== null || positiveIntegerOf(until.month) !== null;
+};
 
-const isDayPrinted = (until: unknown): boolean =>
-  isBody(until) && positiveIntegerOf(until.day) !== null && positiveIntegerOf(until.month) !== null;
+/** True for a price of an answer that prints no name, which a name cut to nothing does not make. */
+export const isUnnamedPrice = (raw: JsonObject): boolean =>
+  withoutUnseenNameCharacters(textOf(raw.name)) === "";
 
-// The prices of a cabang of a repost as the save takes them. The last price without a name holds
-// until registration closes (DEC-0354), and a named price ends by then. A name and a day stand for
-// one price.
+const compareDaysUndatedLast = (one: string | null, other: string | null): number => {
+  if (one === other) return 0;
+  if (one === null) return 1;
+  if (other === null) return -1;
+  return one < other ? -1 : 1;
+};
+
+/** The prices in the order of their last days, the ones without a day last. */
+export const inDayOrder = <Price>(
+  prices: readonly Price[],
+  lastDayOf: (price: Price) => string | null,
+): Price[] =>
+  [...prices].sort((one, other) => compareDaysUndatedLast(lastDayOf(one), lastDayOf(other)));
+
+// One price of an answer on its way to the save.
+type JudgedPrice = {
+  printed: Omit<PriceRepair, "taken">;
+  // The name the repost keeps, "" for a price without one.
+  name: string;
+  isUnnamed: boolean;
+  endsOn: string | null;
+  endsAfterClose: boolean;
+  isKept: boolean;
+  // What the repair takes from the price, null for nothing.
+  taken: PriceRepair["taken"] | null;
+};
+
+const takenOut = (price: JudgedPrice): JudgedPrice => ({
+  ...price,
+  isKept: false,
+  taken: "price",
+});
+
+// A named price ends by the close (DEC-0354), and the save takes no amount outside its range and
+// no price whose whole name had to be cut.
+const judgedPriceOf = (
+  raw: JsonObject,
+  amount: number,
+  close: string | null,
+  yearReference: CalendarMonth,
+): JudgedPrice => {
+  const printed = { name: textOf(raw.name), amount, until: raw.until };
+  const name = keptPriceNameOf(raw);
+  const isUnnamed = isUnnamedPrice(raw);
+  const printedEndsOn = completeDate(raw.until, yearReference);
+  const endsAfterClose =
+    !isUnnamed && close !== null && printedEndsOn !== null && printedEndsOn > close;
+  const endsOn = endsAfterClose ? null : printedEndsOn;
+  const judged = { printed, name, isUnnamed, endsOn, endsAfterClose };
+
+  const isSaveableAmount = amount >= 0 && amount <= MAX_MONEY_AMOUNT;
+  const isNameGone = !isUnnamed && name === "";
+  if (!isSaveableAmount || isNameGone) return { ...judged, isKept: false, taken: "price" };
+  if (printed.name.length > MAX_FEE_WAVE_NAME_LENGTH) {
+    return { ...judged, isKept: true, taken: "name" };
+  }
+  return { ...judged, isKept: true, taken: endsAfterClose ? "day" : null };
+};
+
+const comparedPriceNameOf = (name: string): string =>
+  withoutUnseenNameCharacters(name).toLowerCase();
+
+// A name and a day stand for one price. A second one is dropped in silence only when its printed
+// name and its amount are those of the first and its day was inside the close.
+const withRepeatedPricesTakenOut = (prices: JudgedPrice[]): JudgedPrice[] => {
+  const firstOfKey = new Map<string, JudgedPrice["printed"]>();
+  return prices.map((price) => {
+    if (!price.isKept || price.isUnnamed) return price;
+    const key = JSON.stringify([comparedPriceNameOf(price.name), price.endsOn]);
+    const first = firstOfKey.get(key);
+    if (first === undefined) {
+      firstOfKey.set(key, price.printed);
+      return price;
+    }
+    const isSamePrice =
+      first.amount === price.printed.amount &&
+      comparedPriceNameOf(first.name) === comparedPriceNameOf(price.printed.name);
+    if (!isSamePrice) return takenOut(price);
+    return { ...price, isKept: false, taken: price.endsAfterClose ? "day" : null };
+  });
+};
+
+const withPricesOverLimitTakenOut = (prices: JudgedPrice[]): JudgedPrice[] => {
+  const overLimit = new Set(prices.filter((price) => price.isKept).slice(MAX_REPOST_FEE_WAVES));
+  return prices.map((price) => (overLimit.has(price) ? takenOut(price) : price));
+};
+
+// The prices without a name in the order of their days, the last of them open until the close
+// (DEC-0354), or every one of them taken out when the save would still refuse them.
+const settledUnnamedPricesOf = (
+  unnamed: readonly JudgedPrice[],
+  close: string | null,
+): JudgedPrice[] => {
+  const ordered = inDayOrder(unnamed, (price) => price.endsOn);
+  const last = ordered.pop();
+  if (last === undefined) return [];
+  const days = ordered.map((price) => price.endsOn);
+  const isRefused =
+    days.some((day) => day === null || (close !== null && day > close)) ||
+    new Set(days).size < days.length;
+  if (isRefused) return unnamed.map(takenOut);
+  const isDayTold = isDayPrinted(last.printed.until) && (!last.endsOn || last.endsOn !== close);
+  const openEnded: JudgedPrice = { ...last, endsOn: null, taken: isDayTold ? "day" : last.taken };
+  return [...ordered, openEnded];
+};
+
+// The settled prices take the places the prices without a name hold in the list.
+const withUnnamedPricesSettled = (prices: JudgedPrice[], close: string | null): JudgedPrice[] => {
+  const unnamed = prices.filter((price) => price.isKept && price.isUnnamed);
+  const settled = settledUnnamedPricesOf(unnamed, close);
+  let next = 0;
+  return prices.map((price) => (unnamed.includes(price) ? settled[next++]! : price));
+};
+
+const feeWaveOf = ({ printed, name, endsOn }: JudgedPrice): JsonObject => {
+  const wave: JsonObject = { amount: printed.amount, endsOn };
+  putIfPresent(wave, "name", name);
+  return wave;
+};
+
+// The prices of a cabang of a repost as the save takes them, with what was taken from each.
 const repairedPricesOf = (cabang: JsonObject, yearReference: CalendarMonth): RepairedPrices => {
   const close = completeDate(cabang.registration_close, yearReference);
-  const priced = objectsOf(cabang.fee_waves).flatMap((raw) => {
+  const judged = objectsOf(cabang.fee_waves).flatMap((raw) => {
     const amount = integerOf(raw.amount_idr);
-    if (amount === null) return [];
-    const printed: PrintedPrice = { name: textOf(raw.name), amount, until: raw.until };
-    return [
-      { printed, name: keptPriceNameOf(raw), endsOn: completeDate(raw.until, yearReference) },
-    ];
+    return amount === null ? [] : [judgedPriceOf(raw, amount, close, yearReference)];
   });
-  const lastUnnamedAt = priced.map((price) => price.name).lastIndexOf("");
-
-  const amountOfKey = new Map<string, number>();
-  const waves: JsonObject[] = [];
-  const repairs: PriceRepair[] = [];
-  priced.forEach(({ printed, name, endsOn }, at) => {
-    const isLastUnnamed = at === lastUnnamedAt;
-    const endsAfterClose = name !== "" && close !== null && endsOn !== null && endsOn > close;
-    const keptEndsOn = isLastUnnamed || endsAfterClose ? null : endsOn;
-    const isDayTold =
-      endsAfterClose ||
-      (isLastUnnamed && isDayPrinted(printed.until) && (endsOn === null || endsOn !== close));
-
-    if (name !== "") {
-      const key = JSON.stringify([withoutUnseenNameCharacters(name).toLowerCase(), keptEndsOn]);
-      const earlierAmount = amountOfKey.get(key);
-      if (earlierAmount !== undefined) {
-        if (earlierAmount !== printed.amount) repairs.push({ ...printed, taken: "price" });
-        return;
-      }
-      amountOfKey.set(key, printed.amount);
-    }
-    const isNameCut = printed.name.length > MAX_FEE_WAVE_NAME_LENGTH;
-    if (isNameCut) repairs.push({ ...printed, taken: "name" });
-    else if (isDayTold) repairs.push({ ...printed, taken: "day" });
-
-    const wave: JsonObject = { amount: printed.amount, endsOn: keptEndsOn };
-    putIfPresent(wave, "name", name);
-    waves.push(wave);
-  });
-  return { waves, repairs };
+  const distinct = withRepeatedPricesTakenOut(judged);
+  const limited = withPricesOverLimitTakenOut(distinct);
+  const settled = withUnnamedPricesSettled(limited, close);
+  return {
+    waves: settled.filter((price) => price.isKept).map(feeWaveOf),
+    repairs: settled.flatMap(({ printed, taken }) => (taken ? [{ ...printed, taken }] : [])),
+  };
 };
 
 export const cabangBody = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject => {
@@ -729,10 +827,12 @@ export const answerStagesOf = (
   answer: JsonObject,
   categories: readonly RepostCabangInput[],
   yearReference: CalendarMonth,
-): ReadingStages =>
-  readingStagesOf(textsOf(answer.stages), categories, (parts) =>
+): ReadingStages => {
+  const lomba = { categories, lombaName: textOf(answer.competition_name) };
+  return readingStagesOf(textsOf(answer.stages), lomba, (parts) =>
     completeDate(parts, yearReference),
   );
+};
 
 /**
  * The proposal for the form from the model's answer. Every value the form saves passes the same

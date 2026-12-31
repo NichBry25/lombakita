@@ -835,17 +835,44 @@ describe("the Perlu dicek rows of the reading panel", () => {
 
     expect(screen.getByRole("checkbox", { name: "Jadwal lain (1)" })).toBeTruthy();
     const lines = screen.getAllByRole("listitem").map((line) => line.textContent);
-    expect(lines).toHaveLength(3);
+    expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(/^Pertama/);
-    expect(lines[1]).toContain("15");
-    expect(lines[2]).toBe("Kedua");
+    expect(screen.getByText("Jadwal lain paling banyak 15 baris.").className).toBe("form-help");
+    expect(screen.getByText("Kedua").className).toBe("form-help");
+  });
+
+  it("offers no row to tick when the form holds 15 stages, and still names the new ones", () => {
+    const stages = Array.from({ length: 15 }, (_, index) => ({
+      key: `baris-${index}`,
+      title: `Baris ${index}`,
+      startDate: "2027-01-01",
+      endDate: "",
+    }));
+    const proposal: RepostInput = {
+      stages: [
+        { title: "Kedua", startDate: "2027-02-10", endDate: null },
+        { title: "Pertama", startDate: "2027-02-01", endDate: null },
+      ],
+    };
+
+    renderPanel({ proposal, current: currentValuesOf({ stages }) });
+
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pakai" })).toBeNull();
+    expect(screen.getByText("Jadwal lain paling banyak 15 baris.")).toBeTruthy();
+    expect(screen.getByText("Pertama, Kedua")).toBeTruthy();
   });
 
   it("lists what could not be filled in, with the badge of a check row and no checkbox", () => {
     renderPanel({
       proposal: {},
       notFilledIn: [
-        { field: "priceName", value: "Gelombang Satu Rp 50.000", cabangTitle: "Lomba Esai" },
+        {
+          field: "priceName",
+          prices: [{ name: "Gelombang Satu", amount: 50_000, lastDay: null }],
+          feeBasis: null,
+          cabangTitle: "Lomba Esai",
+        },
         { field: "locationCity", value: "Jakarta", cabangTitle: null },
       ],
     });

@@ -275,6 +275,27 @@ describe("withEventDatesKept", () => {
       ["2027-01-05", "2027-01-06"],
     ]);
   });
+
+  it("gives two cabang of one title the dates of the first and the second of that title", () => {
+    const namesakes = [...form, datedOf("Debat", "2027-03-01", "")];
+    const proposed = [cabangOf("Debat"), cabangOf("Debat"), cabangOf("Debat")];
+
+    expect(daysOf(withEventDatesKept(proposed, namesakes))).toEqual([
+      ["2027-01-05", "2027-01-06"],
+      ["2027-03-01", ""],
+      ["", ""],
+    ]);
+  });
+
+  it("gives two cabang of one title the texts on how to register in the same order", () => {
+    const namesakes = [cabangOf("Debat", "Cara pagi."), cabangOf("Debat", "Cara sore.")];
+    const proposed = [cabangOf("Debat"), cabangOf("Debat")];
+
+    expect(textsOf(withRegistrationInstructionsKept(proposed, namesakes))).toEqual([
+      ["Debat", "Cara pagi."],
+      ["Debat", "Cara sore."],
+    ]);
+  });
 });
 
 describe("the new stages of a reading", () => {

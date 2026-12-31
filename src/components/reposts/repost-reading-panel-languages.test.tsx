@@ -11,9 +11,18 @@ import {
 } from "@/components/reposts/repost-form-values";
 import { RepostReadingPanel } from "@/components/reposts/repost-reading-panel";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
-import type { NotFilledIn } from "@/server/reposts/repost-reading-left-out";
+import {
+  notFilledInOf,
+  readingLeftOutOf,
+  type NotFilledIn,
+} from "@/server/reposts/repost-reading-left-out";
+import { buildProposal } from "@/server/reposts/repost-reading-proposal";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
+
+// The entries the panel writes are made by server code, which this test calls for them.
+vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: () => {} }));
 
 afterEach(cleanup);
 
@@ -164,7 +173,16 @@ describe("the panel of a repost reading on an English page", () => {
 
   it("says in English what could not be filled in", () => {
     renderEnglishPanel({
-      notFilledIn: [{ field: "stageEnd", value: "Babak Final", cabangTitle: null }],
+      notFilledIn: [
+        {
+          field: "stageEnd",
+          name: "Babak Final",
+          firstDay: null,
+          lastDay: null,
+          cabang: "",
+          cabangTitle: null,
+        },
+      ],
     });
 
     expect(screen.getByText("Could not be filled in automatically")).toBeTruthy();
@@ -252,5 +270,137 @@ describe("the panel of a repost reading on an English page", () => {
     expect(onUse.mock.calls[0]?.[1]).toEqual({
       [essayCabang.key]: { fee: "Needs a check: the sources differ" },
     });
+  });
+});
+
+describe("the row of what could not be filled in, from a reading", () => {
+  const TODAY = { year: 2026, month: 12 };
+  const NOT_PRINTED = { day: 0, month: 0, year: 0 };
+  const JAN_30 = { day: 30, month: 1, year: 2027 };
+
+  const price = (name: string, amount: number, until = NOT_PRINTED) => ({
+    name,
+    amount_idr: amount,
+    until,
+  });
+
+  const notFilledInOfReading = (cabang: Record<string, unknown>, stages: string[] = []) => {
+    const answer = {
+      competition_name: "Lomba Contoh Nasional",
+      cabang: [
+        {
+          competition_title: "Lomba Esai",
+          location_type: "offline",
+          registration_close: JAN_30,
+          fee_state: "free",
+          fee_waves: [],
+          ...cabang,
+        },
+      ],
+      stages,
+    };
+    const categories = buildProposal(answer, TODAY).categories ?? [];
+    return notFilledInOf(readingLeftOutOf(answer, TODAY), categories);
+  };
+
+  const paid = (waves: unknown[]) => ({
+    fee_state: "stated",
+    fee_basis: "per_person",
+    fee_waves: waves,
+  });
+
+  const linesIn = (language: AppLanguage, notFilledIn: NotFilledIn[]) => {
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <RepostReadingPanel
+            proposed={{}}
+            currentValues={currentValuesOf()}
+            leftOutImagePositions={[]}
+            unreadGuidebooks={[]}
+            websiteSkipReason={null}
+            checks={[]}
+            notFilledIn={notFilledIn}
+            imageCutOff={false}
+            sourcePostNeeded={false}
+            onUse={() => {}}
+            onDismiss={() => {}}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    const lines = screen.queryAllByRole("listitem").map((line) => plain(line.textContent ?? ""));
+    cleanup();
+    return lines;
+  };
+
+  const elevenPrices = [
+    ...Array.from({ length: 10 }, (_, at) => price(`Paket ${at + 1}`, 50_000)),
+    price("Umum", 90_000, JAN_30),
+  ];
+  const longName = `Umum ${"x".repeat(80)}`;
+
+  it.each([
+    [
+      "a price that was left out",
+      paid(elevenPrices),
+      [],
+      ["Gelombang biaya: Umum Rp 90.000 sampai 30 Januari 2027"],
+      ["Fee periods: Umum Rp 90,000 until 30 January 2027"],
+    ],
+    [
+      "a price name that was cut",
+      paid([price(longName, 90_000, JAN_30)]),
+      [],
+      [`Nama harga: ${longName} Rp 90.000 sampai 30 Januari 2027`],
+      [`Price name: ${longName} Rp 90,000 until 30 January 2027`],
+    ],
+    [
+      "a last day of a price after the close",
+      paid([price("Umum", 90_000, { day: 10, month: 2, year: 2027 })]),
+      [],
+      ["Sampai tanggal: Umum Rp 90.000 sampai 10 Februari 2027"],
+      ["Until date: Umum Rp 90,000 until 10 February 2027"],
+    ],
+    [
+      "a last day of a price that is no real one",
+      paid([price("Umum", 90_000, { day: 31, month: 11, year: 0 })]),
+      [],
+      ["Sampai tanggal: 31/11"],
+      ["Until date: 31/11"],
+    ],
+    [
+      "a whole price list",
+      paid([price("", 50_000), price("", 90_000)]),
+      [],
+      ["Gelombang biaya: Rp 50.000, Rp 90.000 per orang"],
+      ["Fee periods: Rp 50,000, Rp 90,000 per person"],
+    ],
+    [
+      "a place",
+      { city: "Aula Barat, 0812 3456 7890" },
+      [],
+      ["Tempat: Aula Barat, 0812 3456 7890"],
+      ["Venue: Aula Barat, 0812 3456 7890"],
+    ],
+    [
+      "a stage without a day",
+      {},
+      ["Final |  |  | Esai"],
+      ["Jadwal lain: Final · Esai"],
+      ["Other dates: Final · Esai"],
+    ],
+    [
+      "a stage with a last day that is no real one",
+      {},
+      ["Final | 2027-02-10 | 2027-02-30 | "],
+      ["Tanggal selesai: Final · Tanggal mulai 10 Februari 2027 · Tanggal selesai 2027-02-30"],
+      ["End date: Final · Start date 10 February 2027 · End date 2027-02-30"],
+    ],
+  ])("writes %s in the words of the page", (_, cabang, stages, indonesian, english) => {
+    const notFilledIn = notFilledInOfReading(cabang, stages);
+
+    expect(linesIn("id", notFilledIn)).toEqual(indonesian);
+    expect(linesIn("en", notFilledIn)).toEqual(english);
   });
 });

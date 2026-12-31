@@ -329,13 +329,20 @@ const MONEY_TROPHY_OR_WINNER =
 const SHORT_AMOUNT_OR_AWARD =
   /\d{2,}\s?k(?![\p{L}\p{N}])|\d{1,3}(?:\.\d{3})+(?!\d)|(?<!\p{L})(?:(?:rb|ribu|gold|silver|bronze)(?!\p{L})|prize pool|berhadiah|beasiswa penuh)/iu;
 // "terbaik" and "best" speak of a winner only beside who or what can be the best.
-const BEST_OF_AN_ENTRY =
-  /(?<!\p{L})(?:(?:peserta|tim|karya|paper|presenter|speaker) (?:terbaik|best)|(?:terbaik|best) (?:peserta|tim|karya|paper|presenter|speaker))(?!\p{L})/iu;
-// An amount in front of the word for a person counts people.
-const COUNT_OF_PEOPLE = /\d[\d.]*\s?(?:rb|ribu|k|jt|juta)?\+? (?=(?:peserta|orang)(?!\p{L}))/giu;
-// An amount written behind the word for a fee, or a range of amounts, is what a person pays.
+const WHO_OR_WHAT_CAN_BE_BEST =
+  "(?:peserta|tim|karya|paper|presenter|speaker|puisi|video|naskah|desain|design|foto|photo|esai|essay|cerpen|poster|presentation)";
+const BEST_OF_AN_ENTRY = new RegExp(
+  `(?<!\\p{L})(?:${WHO_OR_WHAT_CAN_BE_BEST} (?:terbaik|best)|(?:terbaik|best) ${WHO_OR_WHAT_CAN_BE_BEST})(?!\\p{L})`,
+  "iu",
+);
+// An amount in front of the word for a person counts people, unless it is what the fastest, best or
+// first of them get.
+const COUNT_OF_PEOPLE =
+  /\d[\d.]*\s?(?:rb|ribu|k|jt|juta)?\+? (?=(?:peserta|orang)(?!\p{L})(?! (?:tercepat|terbaik|terpilih|pertama|beruntung)(?!\p{L})))/giu;
+// An amount written behind the word for a fee, or a range of amounts, is what a person pays. Behind
+// the word for a voucher or a discount it is what a person gets.
 const FEE_WITH_AMOUNT =
-  /(?<!\p{L})(?:(?:biaya|htm|tiket|kontribusi|registrasi|pendaftaran) ?)+:? ?(?:hanya )?\d[\d.]* ?(?:rb|ribu|k)?(?!\p{L})(?: ?(?:[-\u2013~]|sampai|hingga) ?\d[\d.]* ?(?:rb|ribu|k)?(?!\p{L}))?/giu;
+  /(?<!(?:voucher|potongan|diskon) ?(?:(?:biaya|htm|tiket|kontribusi|registrasi|pendaftaran) ?)*)(?<!\p{L})(?:(?:biaya|htm|tiket|kontribusi|registrasi|pendaftaran) ?)+:? ?(?:hanya )?\d[\d.]* ?(?:rb|ribu|k)?(?!\p{L})(?: ?(?:[-\u2013~]|sampai|hingga) ?\d[\d.]* ?(?:rb|ribu|k)?(?!\p{L}))?/giu;
 
 // A longer reward is judged on its start, which bounds the work on it.
 const JUDGED_REWARD_LENGTH = 300;

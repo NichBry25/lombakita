@@ -474,28 +474,13 @@ const NO_WEBSITE_PAGE: WebsiteReading = { text: "", websiteRead: false, websiteS
 // A NUL, and half of a character that takes two, which no database stores.
 const UNSTORABLE_CHARACTERS = /[\u0000\p{Surrogate}]/gu;
 
-const TEXT_KEYS_OF_AN_ANSWER: readonly string[] = [
-  "competition_name",
-  "cabang",
-  "stages",
-  "reading_checks",
-  "description",
-];
-
 const spaceForUnstorable = (_key: string, value: unknown): unknown =>
   typeof value === "string" ? value.replace(UNSTORABLE_CHARACTERS, " ") : value;
 
-/**
- * The answer with a space for each character no database stores, in the name of the lomba, its
- * cabang, its stages, its check lines and its description. The other texts stay as answered.
- */
+/** The answer with a space in every text for each character no database stores. */
 export const withStorableTexts = (answer: unknown): unknown => {
   if (!isBody(answer)) return answer;
-  const entries = Object.entries(answer).map(([key, value]) => {
-    if (!TEXT_KEYS_OF_AN_ANSWER.includes(key)) return [key, value];
-    return [key, JSON.parse(JSON.stringify(value), spaceForUnstorable) as unknown];
-  });
-  return Object.fromEntries(entries);
+  return JSON.parse(JSON.stringify(answer), spaceForUnstorable) as unknown;
 };
 
 const readPromoPost = async (

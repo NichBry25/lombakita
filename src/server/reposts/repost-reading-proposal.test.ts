@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { readCategories } from "@/server/reposts/repost-category-fields";
 import { readingLeftOutOf } from "@/server/reposts/repost-reading-left-out";
 import {
   buildProposal,
@@ -926,10 +927,16 @@ describe("the named prices of a reading", () => {
       { name: null, amount: 75_000, endsOn: null },
     ]);
     expect(notes).toEqual([
-      expect.objectContaining({
+      {
         kind: "refused_field",
         text: `Nama harga: ${longName} Rp 50.000 sampai 10 Januari 2027`,
-      }),
+        cabangPosition: 0,
+        shownInForm: {
+          field: "priceName",
+          prices: [{ name: longName, amount: 50_000, lastDay: "2027-01-10" }],
+          feeBasis: null,
+        },
+      },
     ]);
   });
 
@@ -1040,6 +1047,163 @@ describe("the named prices of a reading", () => {
   });
 });
 
+describe("the repair of the prices of a reading", () => {
+  const price = (name: string, amount: number, until: ReturnType<typeof parts> = NO_DATE) => ({
+    name,
+    amount_idr: amount,
+    until,
+  });
+
+  const unnamed = (amount: number, until: ReturnType<typeof parts> = NO_DATE) =>
+    price("", amount, until);
+
+  const JAN_1 = parts(1, 1, 2027);
+  const JAN_10 = parts(10, 1, 2027);
+  const CLOSE = parts(20, 1, 2027);
+  const AFTER_CLOSE = parts(1, 2, 2027);
+  const kept = (amount: number, endsOn: string | null = null, name: string | null = null) => ({
+    amount,
+    endsOn,
+    name,
+  });
+
+  const readOf = (rows: unknown[]) => {
+    const priced = cabang({
+      registration_close: CLOSE,
+      fee_state: "stated",
+      fee_basis: "per_person",
+      fee_waves: rows,
+    });
+    const read = answer({}, [priced]);
+    const categories = buildProposal(read, TODAY).categories ?? [];
+    const told = readingLeftOutOf(read, TODAY).map(({ text }) => text);
+    return { categories, waves: categories[0]?.feeWaves, told };
+  };
+
+  const elevenPrices = Array.from({ length: 11 }, (_, at) => price(`Paket ${at + 1}`, 50_000));
+  const longStem = "kata ".repeat(16).trim();
+  const numberAtLimit = `${"A".repeat(70)}0812345678901234`;
+  const onlyNumber = "1".repeat(81);
+
+  const cases: [string, unknown[], unknown[], string[]][] = [
+    [
+      "one amount more than a price holds",
+      [price("Pelajar", 50_000), price("Umum", 10_000_000_000)],
+      [kept(50_000, null, "Pelajar")],
+      ["Gelombang biaya: Umum Rp 10.000.000.000"],
+    ],
+    [
+      "prices without a name out of the order of their days",
+      [unnamed(70_000, CLOSE), unnamed(80_000), unnamed(60_000, JAN_1)],
+      [kept(60_000, "2027-01-01"), kept(70_000, "2027-01-20"), kept(80_000)],
+      [],
+    ],
+    [
+      "a day on the last price without a name",
+      [unnamed(70_000, JAN_10), unnamed(60_000, JAN_1)],
+      [kept(60_000, "2027-01-01"), kept(70_000)],
+      ["Sampai tanggal: Rp 70.000 sampai 10 Januari 2027"],
+    ],
+    [
+      "two prices without a name and without a day",
+      [unnamed(50_000), price("Umum", 90_000), unnamed(60_000), unnamed(65_000, JAN_1)],
+      [kept(90_000, null, "Umum")],
+      [
+        "Gelombang biaya: Rp 50.000",
+        "Gelombang biaya: Rp 60.000",
+        "Gelombang biaya: Rp 65.000 sampai 1 Januari 2027",
+      ],
+    ],
+    [
+      "two prices without a name on one day",
+      [unnamed(50_000, JAN_1), unnamed(60_000, JAN_1), unnamed(70_000), price("Umum", 90_000)],
+      [kept(90_000, null, "Umum")],
+      [
+        "Gelombang biaya: Rp 50.000 sampai 1 Januari 2027",
+        "Gelombang biaya: Rp 60.000 sampai 1 Januari 2027",
+        "Gelombang biaya: Rp 70.000",
+      ],
+    ],
+    [
+      "a price without a name that ends after the close",
+      [unnamed(50_000, AFTER_CLOSE), unnamed(60_000), price("Umum", 90_000)],
+      [kept(90_000, null, "Umum")],
+      ["Gelombang biaya: Rp 50.000 sampai 1 Februari 2027", "Gelombang biaya: Rp 60.000"],
+    ],
+    [
+      "more prices than the save takes",
+      elevenPrices,
+      Array.from({ length: 10 }, (_, at) => kept(50_000, null, `Paket ${at + 1}`)),
+      ["Gelombang biaya: Paket 11 Rp 50.000"],
+    ],
+    [
+      "a number at the limit of a name",
+      [price(numberAtLimit, 50_000)],
+      [kept(50_000, null, "A".repeat(70))],
+      [`Nama harga: ${numberAtLimit} Rp 50.000`],
+    ],
+    [
+      "a name that is one number over the limit",
+      [price(onlyNumber, 50_000), price("Umum", 90_000)],
+      [kept(90_000, null, "Umum")],
+      [`Gelombang biaya: ${onlyNumber} Rp 50.000`],
+    ],
+    [
+      "two long names with one start",
+      [price(`${longStem} Siswa`, 50_000), price(`${longStem} Umum`, 50_000)],
+      [kept(50_000, null, longStem)],
+      [`Nama harga: ${longStem} Siswa Rp 50.000`, `Gelombang biaya: ${longStem} Umum Rp 50.000`],
+    ],
+    [
+      "a repeated price with a day after the close",
+      [price("Umum", 50_000), price("Umum", 50_000, AFTER_CLOSE)],
+      [kept(50_000, null, "Umum")],
+      ["Sampai tanggal: Umum Rp 50.000 sampai 1 Februari 2027"],
+    ],
+    [
+      "a last day that prints a month only",
+      [price("Umum", 50_000, parts(0, 3, 0))],
+      [kept(50_000, null, "Umum")],
+      ["Sampai tanggal: 3"],
+    ],
+    [
+      "a last day that prints a day only, on the last price without a name",
+      [unnamed(50_000, parts(5, 0, 0))],
+      [kept(50_000)],
+      ["Sampai tanggal: Rp 50.000 sampai 5"],
+    ],
+  ];
+
+  it.each(cases)("keeps and tells %s", (_, rows, waves, told) => {
+    const read = readOf(rows);
+
+    expect(read.waves).toEqual(waves);
+    expect(read.told).toEqual(told);
+  });
+
+  it.each(cases)("leaves the save nothing to refuse for %s", (_, rows) => {
+    const { categories } = readOf(rows);
+
+    const [taken] = readCategories(categories);
+
+    expect(taken?.feeWaves.length).toBeGreaterThan(0);
+    expect(taken?.feeWaves).toEqual(categories[0]?.feeWaves);
+  });
+
+  it("tells the whole list, with the day of its last price, when no price is left", () => {
+    const rows = [unnamed(50_000, JAN_10), unnamed(60_000, JAN_10), unnamed(65_000, JAN_10)];
+
+    const { waves, told } = readOf(rows);
+
+    const tenth = "sampai 10 Januari 2027";
+    expect(waves).toEqual([]);
+    expect(told).toEqual([
+      `Gelombang biaya: Rp 50.000 ${tenth}, Rp 60.000 ${tenth}, Rp 65.000 ${tenth} per orang`,
+      "Biaya pendaftaran: Berbayar",
+    ]);
+  });
+});
+
 describe("the place of a reading", () => {
   const placeOf = (city: string) => {
     const read = answer({}, [cabang({ location_type: "offline", city })]);
@@ -1055,7 +1219,12 @@ describe("the place of a reading", () => {
 
     expect(place).toBeNull();
     expect(notes).toEqual([
-      expect.objectContaining({ text: "Tempat: Aula Barat, 0812 3456 7890", cabangPosition: 0 }),
+      {
+        kind: "refused_field",
+        text: "Tempat: Aula Barat, 0812 3456 7890",
+        cabangPosition: 0,
+        shownInForm: { field: "locationCity", value: "Aula Barat, 0812 3456 7890" },
+      },
     ]);
   });
 
@@ -1066,7 +1235,12 @@ describe("the place of a reading", () => {
 
     expect(proposal.categories?.[0]?.locationCity).toBeNull();
     expect(readingLeftOutOf(read, TODAY)).toEqual([
-      expect.objectContaining({ text: "Tempat: Jakarta", cabangPosition: 0 }),
+      {
+        kind: "refused_field",
+        text: "Tempat: Jakarta",
+        cabangPosition: 0,
+        shownInForm: { field: "locationCity", value: "Jakarta" },
+      },
     ]);
   });
 
@@ -1093,11 +1267,14 @@ describe("the place of a reading", () => {
 
     expect(place?.length).toBeLessThanOrEqual(300);
     expect(words.startsWith(`${place} `)).toBe(true);
+    const rest = words.slice((place?.length ?? 0) + 1);
     expect(notes).toEqual([
-      expect.objectContaining({
+      {
         kind: "text_rest",
-        text: `Tempat: ${words.slice((place?.length ?? 0) + 1)}`,
-      }),
+        text: `Tempat: ${rest}`,
+        cabangPosition: 0,
+        shownInForm: { field: "locationCity", value: rest },
+      },
     ]);
   });
 });

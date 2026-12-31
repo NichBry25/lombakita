@@ -328,4 +328,25 @@ describe("readingOfOpenCabang", () => {
       reading_checks: keptLines,
     });
   });
+
+  it("drops the stage line of a closed level, and keeps one whose cabang part is only a sign", () => {
+    const answer = {
+      ...answerOf([cabangOf("Lomba SMA", closedOn1December), cabangOf("Lomba SMP")]),
+      stages: [
+        "Final | 2027-02-10 |  | SMA",
+        "Final | 2027-02-10 |  | SMP",
+        "Penyisihan | 2027-02-01 |  | -",
+      ],
+    };
+
+    const result = readingOfOpenCabang(readOf(answer), NOW);
+
+    expect(result.answer).toMatchObject({
+      stages: ["Final | 2027-02-10 |  | SMP", "Penyisihan | 2027-02-01 |  | -"],
+    });
+    expect(result.reading.proposal.stages?.map(({ title }) => title)).toEqual([
+      "Final",
+      "Penyisihan",
+    ]);
+  });
 });

@@ -167,14 +167,18 @@ export const withProposedGuidebooks = (
 
 const comparableNameOf = ({ title }: RepostCabangValues): string => title.trim().toLowerCase();
 
-// A cabang without a name has the same name as no other.
+// Cabang of one name stand for each other in their order: the first proposed for the first in the
+// form, the second for the second. A cabang without a name has the same name as no other.
 const cabangOfSameName = (
   cabang: RepostCabangValues,
-  others: RepostCabangValues[],
+  proposed: RepostCabangValues[],
+  current: RepostCabangValues[],
 ): RepostCabangValues | undefined => {
   const name = comparableNameOf(cabang);
   if (name === "") return undefined;
-  return others.find((other) => comparableNameOf(other) === name);
+  const hasSameName = (other: RepostCabangValues): boolean => comparableNameOf(other) === name;
+  const turn = proposed.filter(hasSameName).indexOf(cabang);
+  return current.filter(hasSameName)[turn];
 };
 
 // The form's cabang a proposed one stands for: the one of the same name, or the only one when the
@@ -185,7 +189,7 @@ const formCabangOf = (
   current: RepostCabangValues[],
 ): RepostCabangValues | undefined => {
   const holdsOneEach = proposed.length === 1 && current.length === 1;
-  return holdsOneEach ? current[0] : cabangOfSameName(cabang, current);
+  return holdsOneEach ? current[0] : cabangOfSameName(cabang, proposed, current);
 };
 
 /** A proposed cabang with no text on how to register keeps the one of its cabang in the form. */

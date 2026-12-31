@@ -35,7 +35,7 @@ import { formatRupiah } from "@/lib/finance/payment-display";
 import { repostCabangFieldLabelsIn } from "@/lib/reposts/repost-field-labels";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
-import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
+import { AI_FILL_WORDS, type FeeBasisSuffix } from "@/lib/language/words/ai-fill-words";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
@@ -43,9 +43,15 @@ import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { MAX_REPOST_STAGES } from "@/lib/reposts/repost-limits";
 import { separatorBefore } from "@/lib/text/indonesian-list";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
-import type { NotFilledIn, NotFilledInField } from "@/server/reposts/repost-reading-left-out";
+import type {
+  NotFilledIn,
+  NotFilledInField,
+  ShownPrice,
+  ShownStage,
+} from "@/server/reposts/repost-reading-left-out";
 import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
+import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export { joinParts, longDateOf } from "@/components/reposts/repost-reading-check-rows";
 
@@ -281,31 +287,39 @@ const stageLineOf = (
   return joinParts(title, `${startLabel} ${firstDay}`, `${endLabel} ${lastDay}`);
 };
 
-// No row when the form already holds every proposed stage. A line says so when not all of them fit.
+const roomForStages = (current: RepostStageValues[]): number =>
+  Math.max(MAX_REPOST_STAGES - current.length, 0);
+
+// No row when no new stage fits the form.
 const stageRowOf = (
   proposed: RepostStageValues[],
   current: RepostStageValues[],
   language: AppLanguage,
 ): ReadingRow | null => {
-  const added = newStagesOf(current, proposed);
-  if (added.length === 0) return null;
+  const fitting = newStagesOf(current, proposed).slice(0, roomForStages(current));
+  if (fitting.length === 0) return null;
   const { heading } = wordsIn(REPOST_FORM_WORDS, language).stages;
-  const room = Math.max(MAX_REPOST_STAGES - current.length, 0);
-  const fitting = added.slice(0, room);
-  const leftOut = added.slice(room);
-  const lines = fitting.map((stage) => stageLineOf(stage, language));
-  if (leftOut.length > 0) {
-    const { limited } = wordsIn(REPOST_VALUE_WORDS, language);
-    lines.push(limited.too_many_stages(heading, MAX_REPOST_STAGES));
-    lines.push(leftOut.map(({ title }) => title).join(", "));
-  }
   return {
     key: "stages",
     label: `${heading} (${fitting.length})`,
-    lines,
+    lines: fitting.map((stage) => stageLineOf(stage, language)),
     needsCheck: false,
     replacesCurrent: false,
   };
+};
+
+// The limit and the names of the new stages the form has no room for, when there are any.
+const stageLimitLinesOf = (
+  proposed: RepostStageValues[],
+  current: RepostStageValues[],
+  language: AppLanguage,
+): string[] => {
+  const leftOut = newStagesOf(current, proposed).slice(roomForStages(current));
+  if (leftOut.length === 0) return [];
+  const { heading } = wordsIn(REPOST_FORM_WORDS, language).stages;
+  const { limited } = wordsIn(REPOST_VALUE_WORDS, language);
+  const names = leftOut.map(({ title }) => title).join(", ");
+  return [limited.too_many_stages(heading, MAX_REPOST_STAGES), names];
 };
 
 const readingRowsOf = (
@@ -396,11 +410,52 @@ const notFilledInLabelsOf = (language: AppLanguage): Record<NotFilledInField, st
   };
 };
 
+const shownDayOf = (day: string, language: AppLanguage): string =>
+  isCalendarDate(day) ? longDateOf(day, language) : day;
+
+const shownPriceTextOf = (price: ShownPrice, language: AppLanguage): string => {
+  if (price.amount === null) return shownDayOf(price.lastDay, language);
+  const amount = formatRupiah(price.amount, "IDR", language);
+  const named = price.name === "" ? amount : `${price.name} ${amount}`;
+  if (price.lastDay === null) return named;
+  const lastDay = shownDayOf(price.lastDay, language);
+  return wordsIn(AI_FILL_WORDS, language).feeUntil(named, lastDay);
+};
+
+// A stage of one day is written with that day alone, as in a row of the stages above.
+const shownStageTextOf = (
+  { name, firstDay, lastDay, cabang }: ShownStage,
+  language: AppLanguage,
+): string => {
+  const { startLabel, endLabel } = wordsIn(REPOST_FORM_WORDS, language).stages;
+  const first = firstDay === null ? null : shownDayOf(firstDay, language);
+  const last = lastDay === null ? null : `${endLabel} ${shownDayOf(lastDay, language)}`;
+  const labelledFirst = first !== null && last !== null ? `${startLabel} ${first}` : first;
+  return joinParts(name, labelledFirst, last, cabang);
+};
+
+const shownPriceListTextOf = (
+  prices: ShownPrice[],
+  feeBasis: FeeBasisSuffix | null,
+  language: AppLanguage,
+): string => {
+  const list = prices.map((price) => shownPriceTextOf(price, language)).join(", ");
+  if (feeBasis === null) return list;
+  return `${list}${wordsIn(AI_FILL_WORDS, language).feeBasisSuffixes[feeBasis]}`;
+};
+
+const notFilledInValueOf = (entry: NotFilledIn, language: AppLanguage): string => {
+  if ("prices" in entry) return shownPriceListTextOf(entry.prices, entry.feeBasis, language);
+  if ("firstDay" in entry) return shownStageTextOf(entry, language);
+  return entry.value;
+};
+
 const notFilledInLinesOf = (notFilledIn: NotFilledIn[], language: AppLanguage): string[] => {
   const labels = notFilledInLabelsOf(language);
-  return notFilledIn.map(({ field, value, cabangTitle }) =>
-    joinParts(cabangTitle, labelledLineOf(labels[field], value, language)),
-  );
+  return notFilledIn.map((entry) => {
+    const value = notFilledInValueOf(entry, language);
+    return joinParts(entry.cabangTitle, labelledLineOf(labels[entry.field], value, language));
+  });
 };
 
 type RepostReadingPanelProps = {
@@ -438,6 +493,8 @@ export function RepostReadingPanel({
   const headingId = useId();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const rows = readingRowsOf(proposed, currentValues, language);
+  const proposedStages = proposed.stages ?? [];
+  const stageLimitLines = stageLimitLinesOf(proposedStages, currentValues.stages, language);
   const checkRows = checkRowsOf(checks, language, repostCheckFieldLabelsOf(language));
   const hasRowsToTick = rows.length > 0;
   const websiteSkipLine = websiteSkipLineOf(websiteSkipReason, language);
@@ -495,6 +552,11 @@ export function RepostReadingPanel({
       {leftOutImagePositions.map((position) => (
         <p className="form-help" key={position}>
           {leftOutImageLineOf(position, language)}
+        </p>
+      ))}
+      {stageLimitLines.map((line, index) => (
+        <p className="form-help" key={`${index}-${line}`}>
+          {line}
         </p>
       ))}
       {sourcePostNeeded ? (

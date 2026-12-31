@@ -405,11 +405,12 @@ describe("a merged cabang names a value the save refuses", () => {
       fee_waves: [
         { amount_idr: 89_000, until: NO_DATE },
         { amount_idr: 99_000, until: parts(20, 12, 2026) },
+        { amount_idr: 109_000, until: NO_DATE },
       ],
     };
 
     expect(mergedOf(feeOf(69_000, 79_000), merged)).toEqual([
-      "Poster (Gelombang biaya: Rp 89.000, Rp 99.000 sampai 20 Desember 2026; Biaya dihitung: per tim)",
+      "Poster (Gelombang biaya: Rp 89.000, Rp 99.000 sampai 20 Desember 2026, Rp 109.000; Biaya dihitung: per tim)",
     ]);
   });
 

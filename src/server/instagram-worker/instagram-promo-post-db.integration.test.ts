@@ -33,7 +33,24 @@ const state = vi.hoisted(() => ({
   // How far one read of a code moves the clock on.
   msPerQrImage: 0,
   clockOffsetMs: 0,
+  refusesDraftWrite: false,
 }));
+
+// The real service writes every draft unless a case asks the database to refuse the write.
+vi.mock("@/server/reposts/repost-staff-service", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/reposts/repost-staff-service")>();
+  const { sql } = await import("drizzle-orm");
+  const createStaffRepostDraft: typeof actual.createStaffRepostDraft = async (...args) => {
+    const [, input, database, , workerColumns] = args;
+    if (state.refusesDraftWrite && database) {
+      // No draft is a uuid, so the database refuses a statement that holds the post address.
+      const draft = JSON.stringify([input, workerColumns]);
+      await database.transaction((write) => write.execute(sql`select ${draft}::uuid`));
+    }
+    return actual.createStaffRepostDraft(...args);
+  };
+  return { ...actual, createStaffRepostDraft };
+});
 
 // The real reader reads every code unless a case asks it to fail.
 vi.mock("zxing-wasm/reader", async (importOriginal) => {
@@ -236,6 +253,7 @@ beforeEach(() => {
   state.secondReservationError = null;
   state.msPerQrImage = 0;
   state.clockOffsetMs = 0;
+  state.refusesDraftWrite = false;
   for (const spy of Object.values(loggerSpies)) spy.mockImplementation(() => undefined);
   (serverEnv as { anthropicApiKey: string | undefined }).anthropicApiKey = FAKE_KEY;
 });
@@ -2189,6 +2207,43 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it.each([
+    ["beside one whose title begins with its title and a colon", "Esai", "Esai: Mahasiswa", "Esai"],
+    ["whose title holds a character nobody sees", "Es\u200bai", "Poster", "Esai"],
+  ])(
+    "takes out the stages of a removed cabang %s, and no others",
+    async (_, removed, staying, written) => {
+      const suffix = freshPart();
+      await inRollback(async (tx) => {
+        stageStockCase(suffix);
+        await makeRemovedListing(tx, `Lomba Lain ${suffix}`, linkOf(`a-${suffix}`));
+        const answer = {
+          ...answerOf(suffix, {
+            cabang: [
+              cabangOf(suffix, {
+                competition_title: removed,
+                registration_link: linkOf(`a-${suffix}`),
+              }),
+              cabangOf(suffix, {
+                competition_title: staying,
+                registration_link: linkOf(`b-${suffix}`),
+              }),
+            ],
+          }),
+          stages: [`Final | 2027-02-10 |  | ${written}`, `Penyisihan | 2027-02-11 |  | ${staying}`],
+        };
+        state.create.mockResolvedValue(replyWithAnswer(answer));
+
+        const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+        const rows = await cabangRowsInOrder(tx, draftId);
+        expect(rows.map((entry) => entry.title)).toEqual([staying]);
+        const stages = await loadRepostStages(tx, draftId);
+        expect(stages.map((stage) => stage.title)).toEqual([`${staying}: Penyisihan`]);
+      });
+    },
+  );
+
   it("ends as a duplicate when every cabang has a removed link", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -3088,10 +3143,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
-      // Postgres refuses a NUL character, so the write of the draft fails, and the refused statement
-      // holds the post address.
-      const answer = answerOf(suffix, { lomba: { organizer_name: "Himpunan\u0000Uji" } });
-      state.create.mockResolvedValue(replyWithAnswer(answer));
+      state.refusesDraftWrite = true;
       const post = promoPostOf(suffix);
 
       const thrown = await runPost(tx, post).then(
@@ -3104,7 +3156,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const everything = `${error.message} ${JSON.stringify(error)}`;
       expect(everything).not.toContain(post.permalink);
       expect(everything).not.toContain(repostLinkKey(post.permalink!));
-      expect(error.message).toBe(`The reading of Instagram post ${post.id} failed (22P05)`);
+      expect(error.message).toBe(`The reading of Instagram post ${post.id} failed (22P02)`);
       expect(error.cause).toBeUndefined();
       expect((await seenRowOf(tx, post.id))?.outcome).toBe("reading_failed");
     });
@@ -3114,8 +3166,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
-      const answer = answerOf(suffix, { lomba: { organizer_name: "Himpunan\u0000Uji" } });
-      state.create.mockResolvedValue(replyWithAnswer(answer));
+      state.refusesDraftWrite = true;
       const post = promoPostOf(suffix);
       // Planted: the count of model calls is full, so the mark that adds this run's call is refused.
       await tx.insert(schema.instagramSeenPosts).values({
@@ -3134,10 +3185,32 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(thrown).toBeInstanceOf(Error);
       const error = thrown as Error;
       expect(error.message).toBe(
-        `The failure mark of Instagram post ${post.id} failed (22003), after the reading failed (22P05)`,
+        `The failure mark of Instagram post ${post.id} failed (22003), after the reading failed (22P02)`,
       );
       expect(`${error.message} ${JSON.stringify(error)}`).not.toContain(post.permalink);
       expect(error.cause).toBeUndefined();
+    });
+  });
+
+  it("a NUL and half of a character in the organizer's name, website, account and a document line end in a draft", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const half = "\ud800";
+      const answer = answerOf(suffix, {
+        lomba: {
+          organizer_name: `Himpunan\u0000Uji${half}`,
+          organizer_website: `himpunan\u0000uji${half}.example`,
+          source_account: `@akun\u0000uji${half}`,
+          guidebooks: [`Buku\u0000pan${half}duan | https://lomba.example/panduan-${suffix}`],
+        },
+      });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
+
+      const result = await runPost(tx, promoPostOf(suffix));
+
+      const draft = await competitionOf(tx, recordedDraftIdOf(result));
+      expect(draft.organizerDisplayName).toBe("Himpunan Uji");
     });
   });
 
@@ -4038,7 +4111,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       expect(await loadRepostStages(tx, made.row.id)).toEqual([]);
       const note = notesOf(made.row).notes.find((text) => text.startsWith("Tidak masuk ke draf: "));
-      expect(note).toContain("Final | 2027-02-30");
+      expect(note).toContain("Final · 2027-02-30");
     });
   });
 
