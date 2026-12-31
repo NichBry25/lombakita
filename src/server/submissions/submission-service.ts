@@ -443,7 +443,7 @@ export const generateSubmissionUploadUrl = async (
   const expiresAt = new Date(now.getTime() + SUBMISSIONS_UPLOAD_EXPIRY_SECONDS * 1000);
 
   // Reclaim anything left by an earlier attempt before adding another key to this prefix.
-  await sweepOrphanedObjectsForRegistration(competitionId, registrationId, db, now);
+  await sweepOrphanedObjectsForRegistration(competitionId, registration, db, now);
 
   return { uploadUrl, fileKey, expiresAt, contentType: declaredMimeType };
 };
@@ -455,32 +455,33 @@ export const generateSubmissionUploadUrl = async (
  *
  * Never throws: a storage hiccup must not break the upload it runs beside. Objects younger than
  * the presign window are left alone, since an upload may be in flight against them right now.
+ * Each delete takes the entry lock, so the caller must not already hold it.
  */
 export const sweepOrphanedObjectsForRegistration = async (
   competitionId: string,
-  registrationId: string,
+  registration: Pick<AccessRegistration, "id" | "teamId">,
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<void> => {
   if (!isR2Available()) return;
 
   try {
-    const prefix = buildSubmissionRegistrationPrefix(competitionId, registrationId);
+    const prefix = buildSubmissionRegistrationPrefix(competitionId, registration.id);
     const objects = await listObjects(prefix);
     if (objects.length === 0) return;
 
-    const ownRow = await getOwnSubmissionRow(registrationId, db);
+    const ownRow = await getOwnSubmissionRow(registration.id, db);
     const referenced = ownRow ? ownRow.fileKey : null;
     const cutoff = now.getTime() - SUBMISSIONS_UPLOAD_EXPIRY_SECONDS * 1000;
 
     for (const object of objects) {
       if (object.key === referenced) continue;
       if (object.lastModified && object.lastModified.getTime() > cutoff) continue;
-      await deleteObject(object.key);
+      await deleteUnrecordedObject(registration, object.key, db);
     }
   } catch (err: unknown) {
     logger.warn("submission.orphan_sweep_failed", {
-      registrationId,
+      registrationId: registration.id,
       error: err instanceof Error ? err.message : String(err),
     });
   }
@@ -506,7 +507,7 @@ const uploadedFileMissingError = (): SubmissionError =>
 // delete, so no recording comes between them, and the caller must not already hold it. Never throws,
 // so the caller's own outcome stands.
 const deleteUnrecordedObject = async (
-  registration: AccessRegistration,
+  registration: Pick<AccessRegistration, "id" | "teamId">,
   fileKey: string,
   db: Database,
 ): Promise<void> => {

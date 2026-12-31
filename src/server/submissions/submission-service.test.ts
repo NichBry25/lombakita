@@ -702,6 +702,8 @@ describe("generateSubmissionUploadUrl", () => {
 describe("sweepOrphanedObjectsForRegistration", () => {
   const OLD = new Date(NOW_IN_WINDOW.getTime() - 60 * 60 * 1000);
   const RECENT = new Date(NOW_IN_WINDOW.getTime() - 5 * 1000);
+  const SWEPT_REGISTRATION = { id: "reg_1", teamId: null };
+  const deletedKeys = (): unknown[] => mockDeleteObject.mock.calls.map(([key]) => key);
 
   beforeEach(() => {
     mockIsR2Available.mockReturnValue(true);
@@ -715,7 +717,7 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     ]);
     const { db } = createDbMock([[submissionRecord]]);
 
-    await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
     expect(mockDeleteObject).toHaveBeenCalledWith("submissions/comp_1/reg_1/ORPHAN");
   });
@@ -724,7 +726,7 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     mockListObjects.mockResolvedValue([{ key: submissionRecord.fileKey, lastModified: OLD }]);
     const { db } = createDbMock([[submissionRecord]]);
 
-    await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
     expect(mockDeleteObject).not.toHaveBeenCalled();
   });
@@ -737,7 +739,32 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     ]);
     const { db } = createDbMock([[]]);
 
-    await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
+
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+  });
+
+  it("deletes the old unnamed object and keeps the named one and the young one", async () => {
+    mockListObjects.mockResolvedValue([
+      { key: "submissions/comp_1/reg_1/ORPHAN", lastModified: OLD },
+      { key: submissionRecord.fileKey, lastModified: OLD },
+      { key: "submissions/comp_1/reg_1/IN_FLIGHT", lastModified: RECENT },
+    ]);
+    const { db } = createDbMock([[submissionRecord], [submissionRecord]]);
+
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
+
+    expect(deletedKeys()).toEqual(["submissions/comp_1/reg_1/ORPHAN"]);
+    expect((db as { transaction: unknown }).transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an old object that the row comes to name between the listing and the delete", async () => {
+    const lateNamed = "submissions/comp_1/reg_1/LATE_NAMED";
+    mockListObjects.mockResolvedValue([{ key: lateNamed, lastModified: OLD }]);
+    // The first read is the one after the listing, the second the one under the lock.
+    const { db } = createDbMock([[submissionRecord], [{ ...submissionRecord, fileKey: lateNamed }]]);
+
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
     expect(mockDeleteObject).not.toHaveBeenCalled();
   });
@@ -746,7 +773,7 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     mockListObjects.mockResolvedValue([]);
     const { db } = createDbMock([[]]);
 
-    await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
     expect(mockListObjects).toHaveBeenCalledWith("submissions/comp_1/reg_1/");
   });
@@ -756,7 +783,7 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     const { db } = createDbMock([[]]);
 
     await expect(
-      sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW),
+      sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW),
     ).resolves.toBeUndefined();
   });
 
@@ -764,7 +791,7 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     mockIsR2Available.mockReturnValue(false);
     const { db } = createDbMock([[]]);
 
-    await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
     expect(mockListObjects).not.toHaveBeenCalled();
   });
