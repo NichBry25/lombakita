@@ -215,9 +215,8 @@ export const mintManualPaymentEventKey = (params: {
  * collapsing them into one function would force a lie into the proof slot. A verification is
  * identified by (proof, attempt), so it can legitimately happen again after a resubmission. AN
  * EXPIRY IS IDENTIFIED BY THE PAYMENT ALONE and can happen at most once ever: a payment has one
- * deadline, snapshotted at creation. The lift of a staff freeze can move that deadline later by the
- * length of the freeze, and the void of a proof can move it later so that at least 24 hours remain,
- * but the payment still expires at most once.
+ * deadline, snapshotted at creation. The lift of a staff freeze and the rejection or void of a
+ * proof can move that deadline, but the payment still expires at most once.
  *
  * Deterministic, which is the point. The sweep is a scheduled job, so the same overdue payment can
  * be visited twice: by a retry, by an overlapping run, or by a redeploy re-registering the

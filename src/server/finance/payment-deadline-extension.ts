@@ -6,6 +6,7 @@ import { and, eq, gt, inArray, sql } from "drizzle-orm";
 import { type Database } from "@/server/db/client";
 import {
   competitionRegistrations,
+  competitions,
   financePaymentEvents,
   financePayments,
 } from "@/server/db/schema";
@@ -15,12 +16,42 @@ type TransactionClient = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
 const SETTLED_STATUSES = ["succeeded", "refunded", "expired"];
 
-const MINIMUM_TIME_AFTER_VOID_MS = 24 * 60 * 60 * 1000;
+const TIME_FOR_A_NEW_PROOF_MS = 24 * 60 * 60 * 1000;
+
+type CompetitionDeadlineFacts = {
+  competitionFrozen: boolean;
+  limitingEventStartAt: Date | null;
+};
+
+// The event start is the latest a deadline may be. The stored start of a competition that is
+// frozen, or that waits for new dates, can be out of date, so it limits nothing then.
+const readCompetitionDeadlineFacts = async (
+  tx: TransactionClient,
+  competitionId: string,
+): Promise<CompetitionDeadlineFacts> => {
+  const [competition] = await tx
+    .select({
+      eventStartAt: competitions.eventStartAt,
+      frozenAt: competitions.frozenAt,
+      dateCheckRequiredAt: competitions.dateCheckRequiredAt,
+    })
+    .from(competitions)
+    .where(eq(competitions.id, competitionId))
+    .limit(1);
+  if (!competition) return { competitionFrozen: false, limitingEventStartAt: null };
+
+  const competitionFrozen = competition.frozenAt !== null;
+  const startCanBeOutOfDate = competitionFrozen || competition.dateCheckRequiredAt !== null;
+  const limitingEventStartAt = startCanBeOutOfDate ? null : competition.eventStartAt;
+  return { competitionFrozen, limitingEventStartAt };
+};
 
 // An exception to the append-only ledger (DEC-0133): the lift of a freeze gives a payer who was
-// told not to transfer the days the freeze took. A deadline already passed at the freeze is not
-// moved, and only this one column of a payment of the lifted competition is written. Returns the ids
-// of the payments it moved, from the rows the update returned.
+// told not to transfer the days the freeze took, at the latest until the event starts. A deadline
+// already passed at the freeze is not moved, and only this one column of a payment of the lifted
+// competition is written. Returns the ids of the payments it wrote, from the rows the update
+// returned. The caller clears the freeze before it calls, because the event start limits nothing
+// while the competition is frozen.
 export const extendRunningManualPaymentDeadlines = async (
   tx: TransactionClient,
   competitionId: string,
@@ -56,13 +87,22 @@ export const extendRunningManualPaymentDeadlines = async (
   });
   if (runningPaymentIds.length === 0) return [];
 
+  const { limitingEventStartAt: eventStartAt } = await readCompetitionDeadlineFacts(
+    tx,
+    competitionId,
+  );
+  // least() ignores a null, so a lift with no limit adds the whole length of the freeze.
   const moved = await tx.execute<{ id: string }>(
-    sql`update finance_payments set due_at = due_at + (${liftedAt.toISOString()}::timestamptz - ${frozenAt.toISOString()}::timestamptz) where ${inArray(financePayments.id, runningPaymentIds)} and due_at > ${frozenAt.toISOString()}::timestamptz returning id`,
+    sql`update finance_payments set due_at = least(due_at + (${liftedAt.toISOString()}::timestamptz - ${frozenAt.toISOString()}::timestamptz), ${eventStartAt?.toISOString() ?? null}::timestamptz) where ${inArray(financePayments.id, runningPaymentIds)} and due_at > ${frozenAt.toISOString()}::timestamptz returning id`,
   );
   return [...moved].map((row) => row.id);
 };
 
-export type MovedPaymentDeadline = { previousDueAt: Date; dueAt: Date };
+export type MovedPaymentDeadline = {
+  previousDueAt: Date;
+  dueAt: Date;
+  competitionFrozen: boolean;
+};
 
 const readDueAtUnderRowLock = async (tx: TransactionClient, paymentId: string): Promise<Date> => {
   const [payment] = await tx
@@ -74,17 +114,21 @@ const readDueAtUnderRowLock = async (tx: TransactionClient, paymentId: string): 
   return payment!.dueAt!;
 };
 
-// The other exception: a payer whose proof finance voided has at least 24 hours to send a new one.
-// A later deadline stays, and nothing moves on a settled payment or a canceled registration. The
-// caller holds the lock of the payment's registration row, so neither changes before the write.
-// Returns both deadlines when it moved the deadline, and null when it did not.
-export const extendManualPaymentDeadlineAfterVoid = async (
+// The other exception: a payer whose proof was rejected or voided has 24 hours from that decision
+// to send a new one, at the latest until the event starts. The new deadline replaces the old one,
+// also a later one. Nothing is written on a settled payment or a canceled registration. The caller
+// holds the lock of the payment's registration row, so neither changes before the write. Returns
+// both deadlines and whether the competition was frozen at the write, or null when it wrote nothing.
+export const restartManualPaymentDeadlineAfterClosedProof = async (
   tx: TransactionClient,
   paymentId: string,
-  voidedAt: Date,
+  decidedAt: Date,
 ): Promise<MovedPaymentDeadline | null> => {
   const [registration] = await tx
-    .select({ status: competitionRegistrations.status })
+    .select({
+      status: competitionRegistrations.status,
+      competitionId: competitionRegistrations.competitionId,
+    })
     .from(financePayments)
     .innerJoin(
       competitionRegistrations,
@@ -101,12 +145,19 @@ export const extendManualPaymentDeadlineAfterVoid = async (
   if (SETTLED_STATUSES.includes(foldPaymentEvents(events).status)) return null;
 
   const previousDueAt = await readDueAtUnderRowLock(tx, paymentId);
-  const earliestDueAt = new Date(voidedAt.getTime() + MINIMUM_TIME_AFTER_VOID_MS);
-  await tx.execute(
-    sql`update finance_payments set due_at = greatest(due_at, ${earliestDueAt.toISOString()}::timestamptz) where ${eq(financePayments.id, paymentId)}`,
+  // Read after the payment's row lock, so a lift that held this row has committed.
+  const { competitionFrozen, limitingEventStartAt } = await readCompetitionDeadlineFacts(
+    tx,
+    registration.competitionId,
   );
-  const dueAt = await readDueAtUnderRowLock(tx, paymentId);
+  const dayAfterDecision = new Date(decidedAt.getTime() + TIME_FOR_A_NEW_PROOF_MS);
+  const dueAt =
+    limitingEventStartAt && limitingEventStartAt < dayAfterDecision
+      ? limitingEventStartAt
+      : dayAfterDecision;
+  await tx.execute(
+    sql`update finance_payments set due_at = ${dueAt.toISOString()}::timestamptz where ${eq(financePayments.id, paymentId)}`,
+  );
 
-  if (dueAt.getTime() === previousDueAt.getTime()) return null;
-  return { previousDueAt, dueAt };
+  return { previousDueAt, dueAt, competitionFrozen };
 };

@@ -14,16 +14,7 @@ describe("the Indonesian side", () => {
     ["the paid status", payment.statuses.paid, "Lunas"],
     ["the expired status", payment.statuses.expired, "Kedaluwarsa"],
     ["the refunded status", payment.statuses.refunded, "Dikembalikan"],
-    [
-      "the rejection that allows a new proof",
-      payment.rejectionReasonThenUpload("Buram."),
-      "Alasan: Buram. Unggah bukti yang baru sebelum batas waktu.",
-    ],
-    [
-      "the rejection that allows none",
-      payment.rejectionReasonThenContact("Buram."),
-      "Alasan: Buram. Hubungi penyelenggara sebelum batas waktu di atas. Jika terlewat, pendaftaran ini dibatalkan secara otomatis.",
-    ],
+    ["the reason of a rejection", payment.rejectionReason("Buram."), "Alasan: Buram."],
     ["the rise of the price", payment.nextPriceBeforeDate("Rp 1"), "Naik jadi Rp 1 pada"],
     ["the days left", payment.timeLeft.days(2), "2 hari lagi"],
     ["the last minute", payment.timeLeft.underAMinute, "kurang dari semenit lagi"],

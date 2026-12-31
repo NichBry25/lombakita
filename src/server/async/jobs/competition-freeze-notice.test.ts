@@ -50,7 +50,9 @@ const makeSequencedSelect = (reads: unknown[][]) => {
   return vi.fn(() => {
     const rows = reads[call++] ?? [];
     const chain: Record<string, unknown> = {};
-    for (const step of ["from", "innerJoin", "where", "orderBy"]) chain[step] = () => chain;
+    for (const step of ["from", "innerJoin", "leftJoin", "where", "orderBy"]) {
+      chain[step] = () => chain;
+    }
     chain.limit = () => Promise.resolve(rows);
     chain.then = (resolve: (value: unknown) => unknown, reject?: (error: unknown) => unknown) =>
       Promise.resolve(rows).then(resolve, reject);
@@ -168,6 +170,164 @@ describe("processCompetitionFreezeNoticeJob", () => {
           language: "id",
         });
       }
+    }
+  });
+
+  const LIFT_NOW = new Date("2027-01-10T03:00:00Z");
+  const PASSED = new Date("2027-01-09T03:00:00Z");
+  const EARLIER = new Date("2027-01-11T03:00:00Z");
+  const LATER = new Date("2027-01-12T03:00:00Z");
+
+  const SAVED = `"${TITLE}" selesai diperiksa. Pendaftaran Anda tetap tersimpan.`;
+  const OVER = `"${TITLE}" selesai diperiksa. Ada pembayaran yang batas waktunya sudah lewat, sehingga pendaftaran untuk pembayaran itu akan dibatalkan secara otomatis. Jika Anda sudah mentransfer, hubungi penyelenggara.`;
+
+  const passedPayment = (
+    id: string,
+    payerUserId: string,
+    overrides: Record<string, unknown> = {},
+  ) => ({
+    id,
+    payerUserId,
+    dueAt: PASSED,
+    anchorTeamId: null,
+    proofStatus: null,
+    resubmissionAllowed: null,
+    ...overrides,
+  });
+
+  const seedRecipients = (userIds: string[]) =>
+    userIds.map((userId) => ({ userId, email: `${userId}@seed.lombakita.local`, language: "id" }));
+
+  const liftedJob = () =>
+    noticeJob({
+      competitionId: "comp_1",
+      kind: "lifted",
+      audience: "participants",
+      dateCheckRequired: false,
+      epoch: EPOCH,
+    });
+
+  it("tells of a passed deadline a person with a payment over and none still ahead", async () => {
+    const recipients = seedRecipients(["u_1", "u_2", "u_3", "u_4", "u_5"]);
+    const payments = [
+      passedPayment("pay_1", "u_1"),
+      passedPayment("pay_2", "u_1", { dueAt: EARLIER }),
+      passedPayment("pay_3", "u_2"),
+      passedPayment("pay_4", "u_2", { proofStatus: "pending_review" }),
+      passedPayment("pay_5", "u_3", { dueAt: EARLIER, proofStatus: "pending_review" }),
+      passedPayment("pay_6", "u_4", { proofStatus: "rejected" }),
+      passedPayment("pay_7", "u_5", { proofStatus: "pending_review" }),
+    ];
+    const running = `${SAVED} Anda bisa melanjutkan pembayaran sampai ${formatWib(EARLIER, "longDateTime")} WIB.`;
+    mockWriteNotification.mockResolvedValue(undefined);
+    mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
+
+    for (const rows of [payments, [...payments].reverse()]) {
+      mockWriteNotification.mockClear();
+      stageReads([[COMPETITION_ROW], recipients, [], rows, []]);
+
+      await processCompetitionFreezeNoticeJob(liftedJob(), LIFT_NOW);
+
+      expect(mockWriteNotification.mock.calls.map((call) => call[4])).toEqual([
+        running,
+        OVER,
+        SAVED,
+        OVER,
+        SAVED,
+      ]);
+    }
+  });
+
+  it("tells a team member of their own payment that is over, beside the team's waiting proof", async () => {
+    const recipients = seedRecipients(["u_1", "u_2"]);
+    const teamMembers = [
+      { teamId: "team_1", userId: "u_1" },
+      { teamId: "team_1", userId: "u_2" },
+    ];
+    const payments = [
+      passedPayment("pay_team", "u_captain", {
+        anchorTeamId: "team_1",
+        proofStatus: "pending_review",
+      }),
+      passedPayment("pay_own", "u_1"),
+    ];
+    mockWriteNotification.mockResolvedValue(undefined);
+    mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
+
+    for (const rows of [payments, [...payments].reverse()]) {
+      mockWriteNotification.mockClear();
+      stageReads([[COMPETITION_ROW], recipients, [], rows, [], teamMembers]);
+
+      await processCompetitionFreezeNoticeJob(liftedJob(), LIFT_NOW);
+
+      expect(mockWriteNotification.mock.calls.map((call) => call[4])).toEqual([OVER, SAVED]);
+    }
+  });
+
+  const runningPayment = (
+    id: string,
+    dueAt: Date,
+    proofStatus: string | null,
+    resubmissionAllowed: boolean | null,
+  ) => ({
+    id,
+    payerUserId: "u_1",
+    dueAt,
+    anchorTeamId: null,
+    proofStatus,
+    resubmissionAllowed,
+  });
+
+  const noProof = (dueAt: Date) => runningPayment("pay_no_proof", dueAt, null, null);
+  const mayResend = (dueAt: Date) => runningPayment("pay_may_resend", dueAt, "rejected", true);
+  const voidedProof = (dueAt: Date) => runningPayment("pay_voided", dueAt, "voided", false);
+  const barred = (dueAt: Date) => runningPayment("pay_barred", dueAt, "rejected", false);
+
+  const time = formatWib(EARLIER, "longDateTime");
+  const DEADLINE_SENTENCE = `Anda bisa melanjutkan pembayaran sampai ${time} WIB.`;
+  const RESEND_SENTENCE = `Kirim bukti transfer baru sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis. Jika jumlah yang benar sudah ditransfer ke penyelenggara, jangan mentransfer lagi. Cukup unggah bukti yang baru.`;
+  const BARRED_SENTENCE = `Anda tidak dapat mengirim bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Jika Anda sudah mentransfer, hubungi tim Lombakita lewat halaman Kontak sebelum ${time} WIB. Jika terlewat, pendaftaran dibatalkan secara otomatis.`;
+
+  it.each([
+    {
+      name: "the earlier one of two deadlines",
+      payments: [barred(EARLIER), noProof(LATER)],
+      sentence: BARRED_SENTENCE,
+    },
+    {
+      name: "no proof over a proof that may be sent again, at one deadline",
+      payments: [noProof(EARLIER), mayResend(EARLIER)],
+      sentence: DEADLINE_SENTENCE,
+    },
+    {
+      name: "a proof that may be sent again over a barred one, at one deadline",
+      payments: [mayResend(EARLIER), barred(EARLIER)],
+      sentence: RESEND_SENTENCE,
+    },
+    {
+      name: "a voided proof over a barred one, at one deadline",
+      payments: [voidedProof(EARLIER), barred(EARLIER)],
+      sentence: RESEND_SENTENCE,
+    },
+    {
+      name: "no proof over a barred one, at one deadline",
+      payments: [noProof(EARLIER), barred(EARLIER)],
+      sentence: DEADLINE_SENTENCE,
+    },
+  ])("words $name, whichever row comes first", async ({ payments, sentence }) => {
+    const recipients = seedRecipients(["u_1"]);
+    mockWriteNotification.mockResolvedValue(undefined);
+    mockSendCompetitionFreezeNoticeEmail.mockResolvedValue(undefined);
+
+    for (const rows of [payments, [...payments].reverse()]) {
+      mockWriteNotification.mockClear();
+      stageReads([[COMPETITION_ROW], recipients, [], rows, []]);
+
+      await processCompetitionFreezeNoticeJob(liftedJob(), LIFT_NOW);
+
+      expect(mockWriteNotification.mock.calls.map((call) => call[4])).toEqual([
+        `${SAVED} ${sentence}`,
+      ]);
     }
   });
 

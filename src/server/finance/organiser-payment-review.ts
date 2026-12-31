@@ -61,6 +61,10 @@ export type OrganiserProofRow = {
   };
   /** Closed attempts preceding the live one. Zero for a first submission. */
   priorAttempts: number;
+  /** When the earliest of those attempts was sent. Null for a first submission. */
+  firstProofSubmittedAt: Date | null;
+  /** Whether one of those attempts was rejected. A voided attempt does not count. */
+  wasRejectedBefore: boolean;
 };
 
 /**
@@ -139,7 +143,7 @@ export const loadOrganiserPaymentQueue = async (
 
   if (rows.length === 0) return [];
 
-  const attemptCounts = await countPriorAttempts(
+  const earlierAttemptsByProof = await readEarlierAttemptSummaries(
     rows.map((row) => row.proofId),
     db,
   );
@@ -171,30 +175,41 @@ export const loadOrganiserPaymentQueue = async (
       userId: row.senderUserId,
       displayName: row.senderFullName ?? row.senderUsername,
     },
-    priorAttempts: attemptCounts.get(row.proofId) ?? 0,
+    priorAttempts: earlierAttemptsByProof.get(row.proofId)?.count ?? 0,
+    firstProofSubmittedAt: earlierAttemptsByProof.get(row.proofId)?.firstSubmittedAt ?? null,
+    wasRejectedBefore: earlierAttemptsByProof.get(row.proofId)?.hasRejection ?? false,
   }));
 };
 
+type EarlierAttemptSummary = {
+  count: number;
+  firstSubmittedAt: Date;
+  hasRejection: boolean;
+};
+
 /**
- * How many attempts each proof closed BEFORE the one on screen.
+ * What each proof closed BEFORE the attempt on screen: how many attempts, when the first was sent
+ * and whether one was rejected. A proof with no earlier attempt has no entry.
  *
  * Surfaced because it changes what a reviewer is looking at: a third receipt for one payment is a
  * different situation from a first, and the live row alone cannot say so. `resubmission_count` is
- * the same number but reads as an implementation detail, while "2 percobaan sebelumnya" is the fact
- * the reviewer needs.
+ * the same number as the count but reads as an implementation detail, while "2 percobaan
+ * sebelumnya" is the fact the reviewer needs.
  *
- * BOUNDED BY `resubmission_count`, WHICH IS THE INDEX OF THE ATTEMPT ON SCREEN. Counting every
- * attempt row instead counted the card's own verdict the moment one was filed, so a first-ever
- * proof announced "1 bukti sebelumnya" as soon as it was rejected: right on a pending card, wrong
- * on every decided one, which is why it read as correct for as long as nobody looked at a card
- * after ruling on it.
+ * BOUNDED BY `resubmission_count`, WHICH IS THE INDEX OF THE ATTEMPT ON SCREEN. A verdict files the
+ * attempt on screen in this table too, so without the bound a first-ever proof counts its own
+ * verdict as an earlier one.
  */
-const countPriorAttempts = async (
+const readEarlierAttemptSummaries = async (
   proofIds: string[],
   db: Database,
-): Promise<Map<string, number>> => {
+): Promise<Map<string, EarlierAttemptSummary>> => {
   const rows = await db
-    .select({ proofId: financeManualPaymentProofAttempts.proofId })
+    .select({
+      proofId: financeManualPaymentProofAttempts.proofId,
+      submittedAt: financeManualPaymentProofAttempts.submittedAt,
+      verdict: financeManualPaymentProofAttempts.verdict,
+    })
     .from(financeManualPaymentProofAttempts)
     .innerJoin(
       financeManualPaymentProofs,
@@ -208,11 +223,21 @@ const countPriorAttempts = async (
           financeManualPaymentProofs.resubmissionCount,
         ),
       ),
-    );
+    )
+    .orderBy(asc(financeManualPaymentProofAttempts.submittedAt));
 
-  const counts = new Map<string, number>();
+  const summaries = new Map<string, EarlierAttemptSummary>();
   for (const row of rows) {
-    counts.set(row.proofId, (counts.get(row.proofId) ?? 0) + 1);
+    const summary = summaries.get(row.proofId) ?? {
+      count: 0,
+      firstSubmittedAt: row.submittedAt,
+      hasRejection: false,
+    };
+    summaries.set(row.proofId, {
+      count: summary.count + 1,
+      firstSubmittedAt: summary.firstSubmittedAt,
+      hasRejection: summary.hasRejection || row.verdict === "rejected",
+    });
   }
-  return counts;
+  return summaries;
 };

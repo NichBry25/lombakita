@@ -189,6 +189,8 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
             payerDisplayName: proof.payer.displayName,
             sentByDisplayName: proof.sentBy.displayName,
             priorAttempts: proof.priorAttempts,
+            firstProofSubmittedAt: proof.firstProofSubmittedAt?.toISOString() ?? null,
+            wasRejectedBefore: proof.wasRejectedBefore,
             rejectionReason: proof.rejectionReason,
             resubmissionAllowed: proof.resubmissionAllowed,
           }))}

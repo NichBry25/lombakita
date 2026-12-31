@@ -127,8 +127,9 @@ export function GuideInIndonesian() {
             </li>
             <li>
               Setiap pembayaran memiliki batas waktu. Batas waktu tidak berjalan selama bukti
-              transfer Anda diperiksa. Jika batas waktu terlewati tanpa pembayaran yang diterima,
-              pendaftaran dibatalkan secara otomatis.
+              transfer Anda diperiksa. Jika bukti ditolak atau dibatalkan, batas waktu lama diganti
+              dengan 24 jam yang baru, paling lambat sampai acara dimulai. Jika batas waktu
+              terlewati tanpa pembayaran yang diterima, pendaftaran dibatalkan secara otomatis.
             </li>
             <li>
               Baca ketentuan lengkap pembayaran di{" "}
@@ -392,7 +393,9 @@ export function GuideInIndonesian() {
             </li>
             <li>
               Batas waktu pembayaran yang sedang berjalan diperpanjang sebanyak jumlah hari
-              pembekuan.
+              pembekuan, paling lambat sampai acara dimulai. Jika acara sudah dimulai saat pembekuan
+              dicabut, pendaftaran berbayar tanpa pembayaran yang diverifikasi dan tanpa bukti yang
+              menunggu pemeriksaan dibatalkan secara otomatis.
             </li>
             <li>
               Jika penipuan terbukti, staf membatalkan lomba tersebut. Semua pendaftaran dibatalkan,
