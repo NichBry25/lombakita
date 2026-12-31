@@ -11,6 +11,8 @@ export type ConnectedAppCall = {
   grantId: string;
   tool: string;
   outcome: (typeof connectedAppCalls.$inferSelect)["outcome"];
+  // The competition the call wrote to. A call that wrote none names none.
+  competitionId?: string;
 };
 
 /** Writes the row of one tool call an app made for a person. Throws when it cannot be written. */

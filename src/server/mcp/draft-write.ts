@@ -160,7 +160,8 @@ export const writeDraftOfApp = async (
       await clearEditorIfPartMoved(tx, competitionId, target);
       const answer = await readDraftWriteAnswer(tx, userId, competition, changedFields);
       const checked = toCheckedAnswer(outputSchema, answer);
-      await writeConnectedAppCall(tx, { grantId, tool: toolName, outcome: "answered" });
+      const row = { grantId, tool: toolName, outcome: "answered" as const, competitionId };
+      await writeConnectedAppCall(tx, row);
       return checked.answer;
     } catch (error) {
       throw toDraftWriteRefusal(error, pages);
