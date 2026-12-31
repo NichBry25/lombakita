@@ -504,7 +504,7 @@ describe("createOrReplaceSubmission refusing an upload before the file is confir
   afterEach(() => vi.clearAllMocks());
 
   // The real freeze check, so that the refusal is raised by the code that raises it in production.
-  const useRealFreezeCheck = async (): Promise<void> => {
+  const runRealFreezeCheckOnce = async (): Promise<void> => {
     const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
       "@/server/competitions/competition-access",
     );
@@ -536,7 +536,7 @@ describe("createOrReplaceSubmission refusing an upload before the file is confir
   ];
 
   const prepare = async (refusal: (typeof refusals)[number], ownRows: unknown[]) => {
-    if (refusal.freezeRows.length > 0) await useRealFreezeCheck();
+    if (refusal.freezeRows.length > 0) await runRealFreezeCheckOnce();
     const { db } = createDbMock([[refusal.registrationRow], ...refusal.freezeRows, ownRows]);
     const upload = () =>
       createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, refusal.now);
