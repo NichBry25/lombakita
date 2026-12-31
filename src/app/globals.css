@@ -13871,6 +13871,15 @@ form.competition-edit-form {
   overflow-wrap: break-word;
 }
 
+/* A typed web address shown as its own link: one touch target that wraps inside the card. */
+.queue-card-address {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: var(--touch-target);
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
 /* Pairs in the header aside: each as wide as its content, at most a third of the header, and a long
    value wraps inside its pair. Below 640px a pair may take the full width. */
 .ui-detail-list.queue-card-pairs[data-layout="stacked"] {

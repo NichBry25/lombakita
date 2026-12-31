@@ -147,6 +147,7 @@ import { setHostedCategoriesForEditor } from "@/server/competitions/hosted-caban
 import { loadHostedCategories } from "@/server/competitions/hosted-cabang-store";
 import { setCompetitionPrizesForEditor } from "@/server/competitions/competition-prizes-service";
 import { setCompetitionRequiredDocumentsForEditor } from "@/server/competitions/competition-required-documents-service";
+import { setCompetitionRoundsForEditor } from "@/server/competitions/competition-rounds-service";
 import { replaceCompetitionContactsForEditor } from "@/server/competitions/competition-contacts-service";
 import { resolveCompetitionPublishReadiness } from "@/server/competitions/competition-publish-readiness";
 import {
@@ -1662,6 +1663,151 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
     });
   });
 
+  it("shows staff every value of the draft that goes public", async () => {
+    await inRollback(async (tx) => {
+      const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, host);
+      const draft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
+      const [first] = await loadHostedCategories(tx, draft);
+      await setHostedCategoriesForEditor(
+        host,
+        draft,
+        { categories: [{ ...first!, description: "Babak umum.\nTerbuka untuk semua." }] },
+        tx,
+      );
+      await setCompetitionEligibilityForEditor(
+        host,
+        draft,
+        { audience: ["umum"], eligibilityNote: "Warga Indonesia.\nUsia bebas." },
+        tx,
+      );
+      await updateCompetitionDraft(
+        host,
+        draft,
+        {
+          location: "offline",
+          locationCity: "Bandung",
+          guidebookUrl: "https://files.example.test/panduan.pdf",
+        },
+        tx,
+      );
+      // A stage date must fall between the registration close and the event end of the draft.
+      const stageStart = new Date(Date.now() + 20 * DAY);
+      const stageEnd = new Date(Date.now() + 21 * DAY);
+      await setCompetitionRoundsForEditor(
+        host,
+        draft,
+        {
+          seenEditedAt: null,
+          rounds: [
+            {
+              title: "Penyisihan",
+              description: "Kirim esai.",
+              startsAt: stageStart.toISOString(),
+              endsAt: stageEnd.toISOString(),
+              platformLabel: "Daring",
+            },
+            {
+              title: "Final",
+              description: null,
+              startsAt: null,
+              endsAt: null,
+              platformLabel: null,
+            },
+          ],
+        },
+        tx,
+      );
+      const pressed = await pressOn(tx, host, workspace, draft);
+      expect(pressed.status).toBe(202);
+      const [cabang] = await loadHostedCategories(tx, draft);
+      // Planted directly: a paid wave needs a verified workspace with payment instructions and a fee rule in force, and a paid press a name check; the queue reads only the cabang rows.
+      await tx.insert(schema.competitionCategoryFeeWaves).values([
+        { categoryId: cabang!.id, position: 0, amount: 50000, endsOn: "2027-03-01" },
+        { categoryId: cabang!.id, position: 1, amount: 75000, endsOn: null },
+      ]);
+      await tx
+        .update(schema.competitionCategories)
+        .set({ feeState: "stated" })
+        .where(eq(schema.competitionCategories.id, cabang!.id));
+
+      const entry = (await listHostChecks(tx)).find((check) => check.host.userId === host);
+
+      expect({
+        locationCity: entry?.draft.locationCity,
+        eligibilityNote: entry?.draft.eligibilityNote,
+        guidebookUrl: entry?.draft.guidebookUrl,
+        description: entry?.draft.cabang[0]?.description,
+        feeWaves: entry?.draft.cabang[0]?.feeWaves,
+        stages: entry?.draft.stages,
+      }).toEqual({
+        locationCity: "Bandung",
+        eligibilityNote: "Warga Indonesia.\nUsia bebas.",
+        guidebookUrl: "https://files.example.test/panduan.pdf",
+        description: "Babak umum.\nTerbuka untuk semua.",
+        feeWaves: [
+          { amount: 50000, endsOn: "2027-03-01" },
+          { amount: 75000, endsOn: null },
+        ],
+        stages: [
+          {
+            title: "Penyisihan",
+            description: "Kirim esai.",
+            startsAt: stageStart,
+            endsAt: stageEnd,
+            platformLabel: "Daring",
+          },
+          { title: "Final", description: null, startsAt: null, endsAt: null, platformLabel: null },
+        ],
+      });
+    });
+  });
+
+  it("gives each draft in the staff queue only its own stages", async () => {
+    await inRollback(async (tx) => {
+      const stageNamed = (title: string) => ({
+        title,
+        description: null,
+        startsAt: null,
+        endsAt: null,
+        platformLabel: null,
+      });
+      const openCheckWithStage = async (address: string, title: string, stage: string) => {
+        const host = await signUpHost(tx, address);
+        const workspace = await ownWorkspace(tx, host);
+        const draft = await createPublishableDraft(tx, host, workspace.slug, title);
+        await setCompetitionRoundsForEditor(
+          host,
+          draft,
+          { seenEditedAt: null, rounds: [stageNamed(stage)] },
+          tx,
+        );
+        const pressed = await pressOn(tx, host, workspace, draft);
+        expect(pressed.status).toBe(202);
+        return pressed.body.hostCheck?.id;
+      };
+      const firstCheck = await openCheckWithStage(
+        UNTRUSTED_HOST_ADDRESS,
+        FIRST_TITLE,
+        "Penyisihan",
+      );
+      const secondCheck = await openCheckWithStage(
+        SECOND_UNTRUSTED_HOST_ADDRESS,
+        SECOND_TITLE,
+        "Pameran",
+      );
+
+      const queue = await listHostChecks(tx);
+
+      const stagesOf = (checkId: string | undefined) =>
+        queue.find((queued) => queued.id === checkId)?.draft.stages;
+      expect({ first: stagesOf(firstCheck), second: stagesOf(secondCheck) }).toEqual({
+        first: [stageNamed("Penyisihan")],
+        second: [stageNamed("Pameran")],
+      });
+    });
+  });
+
   it("names no draft in the approval notice of a host whose staff membership ended while the check was open", async () => {
     await inRollback(async (tx) => {
       const owner = await signUpHost(tx, SECOND_UNTRUSTED_HOST_ADDRESS);
@@ -2123,8 +2269,20 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
       const entry = (await listHostChecks(tx)).find((queued) => queued.id === checkId);
 
       expect(entry?.draft.cabang).toEqual([
-        { title: FIRST_TITLE, mode: "individual", topics: ["hackathon"], firstWaveAmount: null },
-        { title: "Fisika", mode: "team", topics: ["essay", "law"], firstWaveAmount: 75000 },
+        {
+          title: FIRST_TITLE,
+          mode: "individual",
+          topics: ["hackathon"],
+          description: null,
+          feeWaves: [],
+        },
+        {
+          title: "Fisika",
+          mode: "team",
+          topics: ["essay", "law"],
+          description: null,
+          feeWaves: [{ amount: 75000, endsOn: null }],
+        },
       ]);
     });
   });

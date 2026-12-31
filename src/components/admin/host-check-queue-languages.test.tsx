@@ -31,7 +31,13 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
     title: TITLE,
     description: "Deskripsi lomba untuk pengujian.",
     cabang: [
-      { title: "Esai Umum", mode: "individual", topics: ["essay", "law"], firstWaveAmount: null },
+      {
+        title: "Esai Umum",
+        mode: "individual",
+        topics: ["essay", "law"],
+        description: null,
+        feeWaves: [],
+      },
     ],
     images: [],
     contacts: [
@@ -39,7 +45,11 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
     ],
     prizes: [],
     requiredDocuments: [],
+    stages: [],
     location: "online",
+    locationCity: null,
+    eligibilityNote: null,
+    guidebookUrl: null,
     registrationStartAt: "2026-12-01T05:00:00.000Z",
     registrationEndAt: "2026-12-10T05:00:00.000Z",
     eventStartAt: "2026-12-12T05:00:00.000Z",
@@ -65,7 +75,13 @@ const everythingFixture = (): HostCheckQueueItem => {
       ...base.draft,
       cabang: [
         ...base.draft.cabang,
-        { title: "Debat Tim", mode: "team", topics: ["debate"], firstWaveAmount: 150000 },
+        {
+          title: "Debat Tim",
+          mode: "team",
+          topics: ["debate"],
+          description: null,
+          feeWaves: [{ amount: 150000, endsOn: null }],
+        },
       ],
       images: [{ id: "image_1", position: 0, previewUrl: "https://files.example/poster.png" }],
       prizes: [
@@ -196,6 +212,9 @@ describe("an organizer check on an English page", () => {
       "Committee contacts",
       "Location",
       "Competition branches",
+      "Eligibility",
+      "Guidebook",
+      "Stages & timeline",
       "Prizes",
       "Participant documents",
       "Poster",
@@ -266,6 +285,36 @@ describe("an organizer check on an English page", () => {
     await showQueue("en", [itemFixture()]);
 
     expect(metaLine()).toBe("Universitas Contoh · Essay, Law · Individual · Free");
+  });
+});
+
+describe("the values that go public, on an organizer check", () => {
+  const stagedFixture = (): HostCheckQueueItem => {
+    const base = itemFixture();
+    const stage = {
+      title: "Penyisihan",
+      description: null,
+      startsAt: "2026-12-11T05:00:00.000Z",
+      endsAt: "2026-12-12T05:00:00.000Z",
+      platformLabel: null,
+    };
+    return itemFixture({ draft: { ...base.draft, stages: [stage] } });
+  };
+
+  it.each([
+    ["id", ["Kelayakan", "Buku panduan", "Tahapan & linimasa"], " sampai "],
+    ["en", ["Eligibility", "Guidebook", "Stages & timeline"], " to "],
+  ] as const)("names them and joins a date range in %s", async (language, labels, joiner) => {
+    await showQueue(language, [stagedFixture()]);
+
+    expect(factNames()).toEqual(expect.arrayContaining([...labels]));
+    const [stageLine] = linesOf(labels[2]);
+    const [start, end] = factOf(labels[2]).querySelectorAll("time");
+    expect(stageLine).toBe(`Penyisihan · ${start!.textContent}${joiner}${end!.textContent}`);
+    expect([start!.getAttribute("datetime"), end!.getAttribute("datetime")]).toEqual([
+      "2026-12-11T05:00:00.000Z",
+      "2026-12-12T05:00:00.000Z",
+    ]);
   });
 });
 

@@ -41,6 +41,7 @@ import {
   competitionCategories,
   competitionPrizes,
   competitionRequiredDocuments,
+  competitionRounds,
   competitions,
   hostCheckFeeConsents,
   institutions,
@@ -85,13 +86,22 @@ export type HostCheckTurnDown = {
   note: string | null;
 };
 
-// The cabang of the draft in position order, one line each in the staff queue: its title, mode,
-// topics and the amount of its first fee wave, null for a cabang with no wave.
+// The cabang of the draft in position order, as the staff queue shows each: its title, mode,
+// topics, description and fee waves. A free cabang has no wave.
 export type HostCheckDraftCabang = {
   title: string;
   mode: CompetitionMode | null;
   topics: CompetitionTopic[];
-  firstWaveAmount: number | null;
+  description: string | null;
+  feeWaves: { amount: number; endsOn: string | null }[];
+};
+
+export type HostCheckDraftStage = {
+  title: string;
+  description: string | null;
+  startsAt: Date | null;
+  endsAt: Date | null;
+  platformLabel: string | null;
 };
 
 // A prize of the draft as staff check it against the guidelines: the cabang it belongs to, null
@@ -118,6 +128,9 @@ type HostCheckDraftFields = Pick<
   | "title"
   | "description"
   | "location"
+  | "locationCity"
+  | "eligibilityNote"
+  | "guidebookUrl"
   | "registrationStartAt"
   | "registrationEndAt"
   | "eventStartAt"
@@ -129,6 +142,7 @@ type HostCheckDraftFields = Pick<
   contacts: CompetitionContactView[];
   prizes: HostCheckDraftPrize[];
   requiredDocuments: HostCheckDraftDocument[];
+  stages: HostCheckDraftStage[];
 };
 
 // One open host check as the staff queue shows it: the person, the draft and the earlier turn-downs.
@@ -168,6 +182,9 @@ const readOpenHostChecksOnLiveDrafts = (db: Database) =>
       title: competitions.title,
       description: competitions.description,
       location: competitions.location,
+      locationCity: competitions.locationCity,
+      eligibilityNote: competitions.eligibilityNote,
+      guidebookUrl: competitions.guidebookUrl,
       registrationStartAt: competitions.registrationStartAt,
       registrationEndAt: competitions.registrationEndAt,
       eventStartAt: competitions.eventStartAt,
@@ -278,14 +295,12 @@ const readRemovedHostMatchesByHost = async (
   return matchesByHost;
 };
 
-const firstWaveAmountOf = (cabang: StoredHostedCategory): number | null =>
-  cabang.feeWaves[0]?.amount ?? null;
-
 const toHostCheckDraftCabang = (category: StoredHostedCategory): HostCheckDraftCabang => ({
   title: category.title,
   mode: category.mode,
   topics: category.topics,
-  firstWaveAmount: firstWaveAmountOf(category),
+  description: category.description,
+  feeWaves: category.feeWaves.map(({ amount, endsOn }) => ({ amount, endsOn })),
 });
 
 const readDraftCabangByCompetition = async (
@@ -370,6 +385,26 @@ const readDraftDocumentsByCompetition = async (
   return groupByCompetition(rows);
 };
 
+const readDraftStagesByCompetition = async (
+  db: Database,
+  competitionIds: string[],
+): Promise<Map<string, HostCheckDraftStage[]>> => {
+  if (competitionIds.length === 0) return new Map();
+  const rows = await db
+    .select({
+      competitionId: competitionRounds.competitionId,
+      title: competitionRounds.title,
+      description: competitionRounds.description,
+      startsAt: competitionRounds.startsAt,
+      endsAt: competitionRounds.endsAt,
+      platformLabel: competitionRounds.platformLabel,
+    })
+    .from(competitionRounds)
+    .where(inArray(competitionRounds.competitionId, [...new Set(competitionIds)]))
+    .orderBy(asc(competitionRounds.sortOrder));
+  return groupByCompetition(rows);
+};
+
 const readDraftContactsByCompetition = async (
   db: Database,
   competitionIds: string[],
@@ -388,6 +423,7 @@ const toHostCheckQueueEntry = (
   contacts: CompetitionContactView[],
   prizes: HostCheckDraftPrize[],
   requiredDocuments: HostCheckDraftDocument[],
+  stages: HostCheckDraftStage[],
   earlierTurnDowns: HostCheckTurnDown[],
   trustRemovalReason: string | null,
   removedHostMatch: RemovedHostMatch | null,
@@ -414,7 +450,11 @@ const toHostCheckQueueEntry = (
     contacts,
     prizes,
     requiredDocuments,
+    stages,
     location: row.location,
+    locationCity: row.locationCity,
+    eligibilityNote: row.eligibilityNote,
+    guidebookUrl: row.guidebookUrl,
     registrationStartAt: row.registrationStartAt,
     registrationEndAt: row.registrationEndAt,
     eventStartAt: row.eventStartAt,
@@ -456,6 +496,10 @@ const toHostCheckQueueEntries = async (
     db,
     rows.map((row) => row.competitionId),
   );
+  const stagesByCompetition = await readDraftStagesByCompetition(
+    db,
+    rows.map((row) => row.competitionId),
+  );
   return rows.map((row) =>
     toHostCheckQueueEntry(
       row,
@@ -464,6 +508,7 @@ const toHostCheckQueueEntries = async (
       contactsByCompetition.get(row.competitionId) ?? [],
       prizesByCompetition.get(row.competitionId) ?? [],
       documentsByCompetition.get(row.competitionId) ?? [],
+      stagesByCompetition.get(row.competitionId) ?? [],
       turnDownsByHost.get(row.userId) ?? [],
       removalReasonsByHost.get(row.userId) ?? null,
       removedHostMatchesByHost.get(row.userId) ?? null,

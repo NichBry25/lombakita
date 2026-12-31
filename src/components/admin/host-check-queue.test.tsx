@@ -32,7 +32,13 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
     title: "Lomba Esai Nasional",
     description: "Deskripsi lomba untuk pengujian.",
     cabang: [
-      { title: "Esai Umum", mode: "individual", topics: ["essay", "law"], firstWaveAmount: null },
+      {
+        title: "Esai Umum",
+        mode: "individual",
+        topics: ["essay", "law"],
+        description: null,
+        feeWaves: [],
+      },
     ],
     images: [],
     contacts: [
@@ -41,7 +47,11 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
     ],
     prizes: [],
     requiredDocuments: [],
+    stages: [],
     location: "online",
+    locationCity: null,
+    eligibilityNote: null,
+    guidebookUrl: null,
     registrationStartAt: "2026-12-01T03:00:00.000Z",
     registrationEndAt: "2026-12-10T03:00:00.000Z",
     eventStartAt: "2026-12-12T03:00:00.000Z",
@@ -256,8 +266,14 @@ describe("what the queue shows", () => {
         draft: {
           ...itemFixture().draft,
           cabang: [
-            { title: "", mode: null, topics: [], firstWaveAmount: null },
-            { title: "Fisika", mode: "team", topics: ["essay"], firstWaveAmount: 50000 },
+            { title: "", mode: null, topics: [], description: null, feeWaves: [] },
+            {
+              title: "Fisika",
+              mode: "team",
+              topics: ["essay"],
+              description: null,
+              feeWaves: [{ amount: 50000, endsOn: null }],
+            },
           ],
           resultAnnouncementAt: null,
           contacts: [],
@@ -271,6 +287,85 @@ describe("what the queue shows", () => {
       "- · - · - · Gratis",
       `Fisika · Tim · Esai · ${formatRupiah(50000, "IDR")}`,
     ]);
+  });
+
+  it("shows every value that goes public, with both prices and the address as a link", async () => {
+    const base = itemFixture().draft;
+    await showQueue([
+      itemFixture({
+        draft: {
+          ...base,
+          location: "offline",
+          locationCity: "Bandung",
+          eligibilityNote: "Warga Indonesia.\nUsia bebas.",
+          guidebookUrl: "https://files.example.test/panduan.pdf",
+          cabang: [
+            {
+              ...base.cabang[0]!,
+              description: "Babak umum.",
+              feeWaves: [
+                { amount: 50000, endsOn: "2027-03-01" },
+                { amount: 75000, endsOn: null },
+              ],
+            },
+          ],
+          stages: [
+            {
+              title: "Penyisihan",
+              description: "Kirim esai.",
+              startsAt: "2026-12-11T03:00:00.000Z",
+              endsAt: null,
+              platformLabel: "Daring",
+            },
+          ],
+        },
+      }),
+    ]);
+
+    expect(factOf("Lokasi")).toBe("Offline · Bandung");
+    expect(factOf("Kelayakan")).toBe("Warga Indonesia.\nUsia bebas.");
+    const cabang = cabangGroupOf().textContent;
+    expect(cabang).toContain("Individu · Esai, Hukum");
+    expect(cabang).toContain(`${formatRupiah(50000, "IDR")} · sampai 1 Maret 2027`);
+    expect(cabang).toContain(`${formatRupiah(75000, "IDR")} · sampai pendaftaran ditutup`);
+    expect(cabang).toContain("Babak umum.");
+    expect(metaLineOf("Lomba Esai Nasional")).toBe(
+      `Universitas Contoh · Esai, Hukum · Individu · ${formatRupiah(50000, "IDR")}`,
+    );
+    const link = screen.getByRole("link", { name: "https://files.example.test/panduan.pdf" });
+    expect(link.getAttribute("href")).toBe("https://files.example.test/panduan.pdf");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(factOf("Tahapan & linimasa")).toContain("Penyisihan · Daring · ");
+    expect(factOf("Tahapan & linimasa")).toContain("Kirim esai.");
+    expect(factOf("Tahapan & linimasa")).not.toContain(" sampai ");
+  });
+
+  it("shows the empty value in the three new rows of a draft without them", async () => {
+    await showQueue([itemFixture()]);
+
+    expect([factOf("Kelayakan"), factOf("Buku panduan"), factOf("Tahapan & linimasa")]).toEqual([
+      "-Belum diisi",
+      "-Belum diisi",
+      "-Belum diisi",
+    ]);
+  });
+
+  it("shows an address that starts with javascript: as text and not as a link", async () => {
+    const draft = { ...itemFixture().draft, guidebookUrl: "javascript:alert(1)" };
+    await showQueue([itemFixture({ draft })]);
+
+    expect(factOf("Buku panduan")).toBe("javascript:alert(1)");
+    expect(screen.queryByRole("link", { name: "javascript:alert(1)" })).toBeNull();
+  });
+
+  it("lists a single cabang with a description without its title", async () => {
+    const base = itemFixture().draft;
+    const cabang = [{ ...base.cabang[0]!, description: "Babak umum." }];
+    await showQueue([itemFixture({ draft: { ...base, cabang } })]);
+
+    expect(cabangLinesOf()).toEqual(["Individu · Esai, Hukum · GratisBabak umum."]);
+    expect(cabangGroupOf().textContent).not.toContain("Esai Umum");
   });
 
   it("writes a hyphen in the meta line for a draft with no cabang", async () => {
@@ -290,7 +385,8 @@ describe("what the queue shows", () => {
               title: "Lomba Esai Nasional",
               mode: "individual",
               topics: ["essay", "law"],
-              firstWaveAmount: null,
+              description: null,
+              feeWaves: [],
             },
           ],
         },
@@ -309,8 +405,14 @@ describe("what the queue shows", () => {
         draft: {
           ...itemFixture().draft,
           cabang: [
-            { title: "Esai Umum", mode: "individual", topics: ["essay"], firstWaveAmount: null },
-            { title: "Esai Tim", mode: "team", topics: ["law"], firstWaveAmount: null },
+            {
+              title: "Esai Umum",
+              mode: "individual",
+              topics: ["essay"],
+              description: null,
+              feeWaves: [],
+            },
+            { title: "Esai Tim", mode: "team", topics: ["law"], description: null, feeWaves: [] },
           ],
         },
       }),
@@ -350,8 +452,20 @@ describe("what the queue shows", () => {
         draft: {
           ...itemFixture().draft,
           cabang: [
-            { title: "Esai Umum", mode: "team", topics: ["essay"], firstWaveAmount: null },
-            { title: "Esai Pelajar", mode: "individual", topics: ["essay"], firstWaveAmount: null },
+            {
+              title: "Esai Umum",
+              mode: "team",
+              topics: ["essay"],
+              description: null,
+              feeWaves: [],
+            },
+            {
+              title: "Esai Pelajar",
+              mode: "individual",
+              topics: ["essay"],
+              description: null,
+              feeWaves: [],
+            },
           ],
           prizes: [
             {

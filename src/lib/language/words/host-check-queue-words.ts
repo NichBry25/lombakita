@@ -58,6 +58,9 @@ type HostCheckQueueWords = {
   prizesLabel: string;
   documentsLabel: string;
   posterLabel: string;
+  eligibilityLabel: string;
+  guidebookLabel: string;
+  stagesLabel: string;
   // A date follows this.
   sentLead: string;
   turnDownButton: string;
@@ -138,6 +141,9 @@ export const HOST_CHECK_QUEUE_WORDS: WordsByLanguage<HostCheckQueueWords> = {
     prizesLabel: COMPETITION_PAGE_WORDS.id.prizes,
     documentsLabel: COMPETITION_SECTION_WORDS.id.documents.heading,
     posterLabel: "Poster",
+    eligibilityLabel: COMPETITION_PAGE_WORDS.id.eligibility,
+    guidebookLabel: COMPETITION_PAGE_WORDS.id.guidebook,
+    stagesLabel: COMPETITION_EDITOR_WORDS.id.partLabels.rounds,
     sentLead: "Dikirim ",
     turnDownButton: "Tolak",
     approveButton: "Setujui dan tayangkan",
@@ -234,6 +240,9 @@ export const HOST_CHECK_QUEUE_WORDS: WordsByLanguage<HostCheckQueueWords> = {
     prizesLabel: COMPETITION_PAGE_WORDS.en.prizes,
     documentsLabel: COMPETITION_SECTION_WORDS.en.documents.heading,
     posterLabel: "Poster",
+    eligibilityLabel: COMPETITION_PAGE_WORDS.en.eligibility,
+    guidebookLabel: COMPETITION_PAGE_WORDS.en.guidebook,
+    stagesLabel: COMPETITION_EDITOR_WORDS.en.partLabels.rounds,
     sentLead: "Sent ",
     turnDownButton: "Reject",
     approveButton: "Approve and publish",
