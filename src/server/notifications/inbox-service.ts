@@ -17,8 +17,13 @@ import {
   users,
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
-import { registeredTeamCondition } from "@/server/teams/registered-team";
-import { teamCabang, teamCabangJoinOn, teamRegistrationCloseSql } from "@/server/teams/team-cabang";
+import { acceptJoinsRegisteredTeam, registeredTeamCondition } from "@/server/teams/registered-team";
+import {
+  teamCabang,
+  teamCabangIsPaidSql,
+  teamCabangJoinOn,
+  teamRegistrationCloseSql,
+} from "@/server/teams/team-cabang";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 import { registrationTabHrefOf } from "@/app/candidate-dashboard/registrations/[registrationId]/registration-tabs";
 
@@ -59,6 +64,7 @@ export type InboxTeamInviteItem = {
   competitionTitle: string;
   expiresAt: Date;
   createdAt: Date;
+  joinsRegisteredTeam: boolean;
 };
 
 export type InboxCaptainOfferItem = {
@@ -186,6 +192,8 @@ export const listUserInbox = async (
           competitionTitle: competitions.title,
           expiresAt: teamInvitations.expiresAt,
           createdAt: teamInvitations.createdAt,
+          teamStatus: teams.status,
+          teamCabangIsPaid: teamCabangIsPaidSql(),
         })
         .from(teamInvitations)
         .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
@@ -247,6 +255,10 @@ export const listUserInbox = async (
         competitionTitle: row.competitionTitle,
         expiresAt: row.expiresAt,
         createdAt: row.createdAt,
+        joinsRegisteredTeam: acceptJoinsRegisteredTeam({
+          status: row.teamStatus,
+          cabangIsPaid: row.teamCabangIsPaid,
+        }),
       }),
     ),
     ...captainOfferRows.map(

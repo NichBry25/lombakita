@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -132,6 +132,7 @@ describe("the inbox page in English", () => {
         competitionTitle: "Lomba Uji",
         expiresAt: CLOSE,
         createdAt: CLOSE,
+        joinsRegisteredTeam: false,
       },
     ]);
 
@@ -161,6 +162,38 @@ describe("the inbox page in English", () => {
     expect(screen.getByRole("button", { name: "Mark all as read" })).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Mark as read" })).toHaveLength(2);
     expect(screen.getAllByRole("button", { name: "Delete notification" })).toHaveLength(2);
+  });
+});
+
+describe("the pop-up before accepting a team invitation on the page", () => {
+  const teamInvite = (id: string, joinsRegisteredTeam: boolean): InboxItem => ({
+    kind: "team_invite",
+    id,
+    teamName: `Tim ${id}`,
+    competitionTitle: "Lomba Uji",
+    expiresAt: CLOSE,
+    createdAt: CLOSE,
+    joinsRegisteredTeam,
+  });
+
+  it.each([
+    [
+      "of a registered team says that accepting registers the reader",
+      true,
+      "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away.",
+    ],
+    [
+      "of a team that is not registered says what it said before",
+      false,
+      "You will join as described in this invitation.",
+    ],
+  ])("%s", async (_name, joinsRegisteredTeam, body) => {
+    await renderInboxIn("en", [teamInvite("inv_1", joinsRegisteredTeam)]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Accept" }));
+
+    await screen.findByRole("dialog");
+    expect(document.querySelector(".modal-body")?.textContent).toBe(body);
   });
 });
 

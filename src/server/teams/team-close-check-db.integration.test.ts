@@ -1039,7 +1039,7 @@ describe.skipIf(skipWithoutDatabase)("what happens at the registration close", (
         sari.id,
         tx as unknown as Database,
       );
-      expect(accepted).toEqual({ teamId });
+      expect(accepted).toEqual({ teamId, isRegistered: true });
       await closeRegistration(tx, competition.competitionId);
 
       await runTeamCloseCheckJob();

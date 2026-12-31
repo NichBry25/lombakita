@@ -241,7 +241,12 @@ function InviteRow({
         <h3>{item.teamName}</h3>
         <p>{words.competitionLine(item.competitionTitle)}</p>
       </div>
-      <InboxInviteActions kind="team" invitationId={item.id} expectedUserId={userId} />
+      <InboxInviteActions
+        kind="team"
+        invitationId={item.id}
+        expectedUserId={userId}
+        joinsRegisteredTeam={item.joinsRegisteredTeam}
+      />
     </li>
   );
 }

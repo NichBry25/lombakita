@@ -8,6 +8,7 @@ import { getDb } from "@/server/db/client";
 import { competitions, teamInvitations, teams, userProfiles, users } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
 import { ASYNC_JOB_NAMES, type TeamInvitationDispatchPayload } from "@/server/async/contracts";
+import { acceptJoinsRegisteredTeam } from "@/server/teams/registered-team";
 import { teamCabangIsPaidSql } from "@/server/teams/team-cabang";
 import { sendTeamInvitationEmail } from "@/server/teams/team-email";
 
@@ -77,8 +78,10 @@ export const processTeamInvitationDispatchJob = async (
 
   const mode = invitation.status === "pending_claim" ? "claim" : "targeted";
 
-  // A submitted free team takes invites only while it is registered and registration is open.
-  const joinsRegisteredTeam = invitation.teamStatus === "submitted" && !invitation.teamCabangIsPaid;
+  const joinsRegisteredTeam = acceptJoinsRegisteredTeam({
+    status: invitation.teamStatus,
+    cabangIsPaid: invitation.teamCabangIsPaid,
+  });
 
   await sendTeamInvitationEmail({
     toEmail: invitation.invitedEmail,

@@ -1334,7 +1334,7 @@ export const acceptTeamInvitationForUser = async (
   sessionUserId: string,
   db: Database = getDb(),
   now?: Date,
-): Promise<{ teamId: string }> => {
+): Promise<{ teamId: string; isRegistered: boolean }> => {
   const accepted = await db.transaction(async (tx) => {
     const invitation = await loadInvitationForAccept(tx, invitationId);
 
@@ -1417,7 +1417,7 @@ export const acceptTeamInvitationForUser = async (
     await recordOrganizerActivityQuietly(db, { registrationId, activityKind: "registration" });
   }
 
-  return { teamId: accepted.teamId };
+  return { teamId: accepted.teamId, isRegistered: registrationId !== null };
 };
 
 // An accept of the same invite may land first, so the decline lands only on an invite that is

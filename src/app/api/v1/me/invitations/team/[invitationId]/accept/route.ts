@@ -24,7 +24,11 @@ export async function POST(
     const { invitationId } = await context.params;
     const result = await acceptTeamInvitationForUser(invitationId, session.user.id);
 
-    return NextResponse.json({ accepted: true, teamId: result.teamId });
+    return NextResponse.json({
+      accepted: true,
+      teamId: result.teamId,
+      isRegistered: result.isRegistered,
+    });
   } catch (error) {
     if (error instanceof TeamError) {
       return toTeamErrorResponse(error);
