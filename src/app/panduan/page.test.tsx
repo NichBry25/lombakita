@@ -331,6 +331,12 @@ describe("the guide in English", () => {
     );
   });
 
+  it("says how far a freeze extends a running payment time limit", () => {
+    expect(englishBlocksOf(/<h2 id="pemeriksaan"[\s\S]*?<h2 id="bantuan"/)).toContain(
+      "A payment time limit that is running is extended by the number of days of the freeze, and no later than the start of the event.",
+    );
+  });
+
   it("links the contact page at its English address", () => {
     expect(englishHtml).toContain('<a href="/en/kontak">Contact</a>');
   });
