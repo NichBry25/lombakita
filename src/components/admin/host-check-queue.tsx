@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+import { waveEndText } from "@/components/institution/paid-publish-consent";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
@@ -32,6 +41,7 @@ import { formatRupiah } from "@/lib/finance/payment-display";
 import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
+import { COMPETITION_PAGE_WORDS } from "@/lib/language/words/competition-page-words";
 import { HOST_CHECK_QUEUE_WORDS } from "@/lib/language/words/host-check-queue-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { TablePaging, useServerPagedRows } from "@/components/dashboard/table-parts";
@@ -60,12 +70,14 @@ export type HostCheckQueueItem = {
   draft: {
     competitionId: string;
     title: string;
+    slug: string;
     description: string;
     cabang: {
       title: string;
       mode: string | null;
       topics: string[];
-      firstWaveAmount: number | null;
+      description: string | null;
+      feeWaves: { amount: number; endsOn: string | null }[];
     }[];
     images: { id: string; position: number; previewUrl: string | null }[];
     contacts: { id: string; name: string; phone: string; roleLabel: string }[];
@@ -78,7 +90,17 @@ export type HostCheckQueueItem = {
       description: string | null;
     }[];
     requiredDocuments: { title: string; note: string | null; scope: DocumentScope }[];
+    stages: {
+      title: string;
+      description: string | null;
+      startsAt: string | null;
+      endsAt: string | null;
+      platformLabel: string | null;
+    }[];
     location: string | null;
+    locationCity: string | null;
+    eligibilityNote: string | null;
+    guidebookUrl: string | null;
     registrationStartAt: string | null;
     registrationEndAt: string | null;
     eventStartAt: string | null;
@@ -173,10 +195,17 @@ const decisionSuccessMessageOf = (
   return answer.published ? words.approvedAndPublished : words.approvedNotPublished;
 };
 
+const amountLabelOf = (amount: number, language: AppLanguage): string =>
+  formatRupiah(amount, "IDR", language);
+
+// The price of the first fee wave, which is the whole price of a cabang with one wave.
 const cabangFeeLabelOf = (cabang: HostCheckDraftCabang, language: AppLanguage): string => {
-  if (cabang.firstWaveAmount === null) return hostCheckWordsIn(language).free;
-  return formatRupiah(cabang.firstWaveAmount, "IDR", language);
+  const [firstWave] = cabang.feeWaves;
+  if (!firstWave) return hostCheckWordsIn(language).free;
+  return amountLabelOf(firstWave.amount, language);
 };
+
+const hasSeveralFeeWaves = (cabang: HostCheckDraftCabang): boolean => cabang.feeWaves.length > 1;
 
 const cabangTitleLabelOf = (cabang: HostCheckDraftCabang): string => cabang.title || EMPTY_TEXT;
 
@@ -187,7 +216,7 @@ const cabangTopicsLabelOf = (cabang: HostCheckDraftCabang, language: AppLanguage
   cabang.topics.map((topic) => getCompetitionTopicLabel(topic, language)).join(", ") || EMPTY_TEXT;
 
 // A draft with several cabang names each one. A single cabang is the competition itself, so its
-// title is left out.
+// title is left out. A cabang with several fee waves lists its prices under the line.
 const cabangLineOf = (
   cabang: HostCheckDraftCabang,
   namesCabang: boolean,
@@ -196,7 +225,7 @@ const cabangLineOf = (
   const details = [
     cabangModeLabelOf(cabang, language),
     cabangTopicsLabelOf(cabang, language),
-    cabangFeeLabelOf(cabang, language),
+    ...(hasSeveralFeeWaves(cabang) ? [] : [cabangFeeLabelOf(cabang, language)]),
   ];
   return (namesCabang ? [cabangTitleLabelOf(cabang), ...details] : details).join(" · ");
 };
@@ -225,6 +254,23 @@ const shownInstitutionNameOf = (draft: HostCheckDraft, language: AppLanguage): s
 const metaLineOf = (draft: HostCheckDraft, language: AppLanguage): string =>
   [shownInstitutionNameOf(draft, language), ...cabangPartsOf(draft, language)].join(" · ");
 
+function CabangFeeWaves({ cabang }: { cabang: HostCheckDraftCabang }) {
+  const language = useLanguage();
+  return cabang.feeWaves.map((wave, index) => (
+    <div key={index}>
+      {[amountLabelOf(wave.amount, language), waveEndText({ endDate: wave.endsOn }, language)].join(
+        " · ",
+      )}
+    </div>
+  ));
+}
+
+// The header line holds what a single cabang has, apart from a description and further fee waves.
+const showsCabangList = (cabang: HostCheckDraftCabang[]): boolean => {
+  if (cabang.length > 1) return true;
+  return cabang.some((entry) => Boolean(entry.description) || hasSeveralFeeWaves(entry));
+};
+
 function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   const language = useLanguage();
   if (cabang.length === 0) return <EmptyValue />;
@@ -232,7 +278,72 @@ function DraftCabangList({ cabang }: { cabang: HostCheckDraftCabang[] }) {
   return (
     <ul className="stack-xs">
       {cabang.map((entry, index) => (
-        <li key={index}>{cabangLineOf(entry, namesCabang, language)}</li>
+        <li key={index}>
+          <div>{cabangLineOf(entry, namesCabang, language)}</div>
+          {hasSeveralFeeWaves(entry) ? <CabangFeeWaves cabang={entry} /> : null}
+          {entry.description ? <div className="summary-lines">{entry.description}</div> : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function DraftEligibility({ note }: { note: string | null }) {
+  if (!note) return <EmptyValue />;
+  return <div className="summary-lines">{note}</div>;
+}
+
+const WEB_ADDRESS_PREFIX = /^https?:\/\//i;
+
+// The address is the link text, so staff see where it leads before they follow it.
+function DraftGuidebook({ address }: { address: string | null }) {
+  if (!address) return <EmptyValue />;
+  if (!WEB_ADDRESS_PREFIX.test(address)) return address;
+  return (
+    <a className="queue-card-address" href={address} target="_blank" rel="noopener noreferrer">
+      {address}
+    </a>
+  );
+}
+
+type HostCheckDraftStage = HostCheckDraft["stages"][number];
+
+// The start and the end of a stage, or the one of them that is stored.
+function StageDates({ stage }: { stage: HostCheckDraftStage }) {
+  const { dateRangeJoin } = useWords(COMPETITION_PAGE_WORDS);
+  const stored = [stage.startsAt, stage.endsAt].filter((moment) => moment !== null);
+  return stored.map((moment, index) => (
+    <Fragment key={index}>
+      {index > 0 ? dateRangeJoin : null}
+      <LocalDate value={moment} format="shortDateTime" />
+    </Fragment>
+  ));
+}
+
+function DraftStageLine({ stage }: { stage: HostCheckDraftStage }) {
+  const hasDates = stage.startsAt !== null || stage.endsAt !== null;
+  return (
+    <li>
+      <div>
+        {[stage.title, stage.platformLabel].filter(Boolean).join(" · ")}
+        {hasDates ? (
+          <>
+            {" · "}
+            <StageDates stage={stage} />
+          </>
+        ) : null}
+      </div>
+      {stage.description ? <div className="summary-lines">{stage.description}</div> : null}
+    </li>
+  );
+}
+
+function DraftStages({ stages }: { stages: HostCheckDraftStage[] }) {
+  if (stages.length === 0) return <EmptyValue />;
+  return (
+    <ul className="stack-xs">
+      {stages.map((stage, index) => (
+        <DraftStageLine key={index} stage={stage} />
       ))}
     </ul>
   );
@@ -334,7 +445,8 @@ const textOrEmptyValue = (text: string) => (text ? text : <EmptyValue />);
 const hostRowsOf = (item: HostCheckQueueItem, language: AppLanguage) => {
   const { facts } = hostCheckWordsIn(language);
   const { host, draft } = item;
-  const location = getCompetitionLocationLabel(draft.location, language);
+  const locationLabel = getCompetitionLocationLabel(draft.location, language);
+  const location = [locationLabel, draft.locationCity].filter(Boolean).join(" · ");
   return [
     { label: facts.name, value: textOrEmptyValue(host.fullName) },
     { label: facts.phone, value: textOrEmptyValue(host.mobileNumber) },
@@ -443,7 +555,7 @@ function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
         layout="stacked"
         className="queue-card-facts queue-card-facts-wide"
       />
-      {item.draft.cabang.length > 1 ? (
+      {showsCabangList(item.draft.cabang) ? (
         <DetailList
           rows={[
             { label: words.branchesLabel, value: <DraftCabangList cabang={item.draft.cabang} /> },
@@ -452,6 +564,22 @@ function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
         />
       ) : null}
       <ScheduleTimeline steps={scheduleStepsOf(item.draft, language)} now={now} />
+      <DetailList
+        rows={[
+          { label: words.slugLabel, value: item.draft.slug },
+          {
+            label: words.eligibilityLabel,
+            value: <DraftEligibility note={item.draft.eligibilityNote} />,
+          },
+          {
+            label: words.guidebookLabel,
+            value: <DraftGuidebook address={item.draft.guidebookUrl} />,
+          },
+          { label: words.stagesLabel, value: <DraftStages stages={item.draft.stages} /> },
+        ]}
+        layout="stacked"
+        className="queue-card-facts"
+      />
       <DetailList
         rows={[
           { label: words.prizesLabel, value: <DraftPrizes draft={item.draft} /> },

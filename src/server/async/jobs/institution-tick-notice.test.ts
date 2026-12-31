@@ -185,7 +185,7 @@ describe("processInstitutionTickNoticeJob", () => {
         kind: "name_checked",
         payload: {},
         title: "Nama institusi sudah diperiksa",
-        body: `Lomba berbayar ${name} kini dapat diterbitkan. Buka drafnya lalu tekan Terbitkan.`,
+        body: `Lomba berbayar ${name} kini dapat diterbitkan. Buka drafnya, lanjutkan ke langkah terakhir, lalu tekan Terbitkan.`,
       },
       {
         kind: "name_proof_requested",

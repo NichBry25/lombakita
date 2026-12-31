@@ -18,6 +18,24 @@ import {
   PUBLIC_FIELDS_HELD_AFTER_TRUST_REMOVAL,
 } from "@/server/competitions/competition-core";
 import { CompetitionTopicsInputError } from "@/server/competitions/competition-topics-core";
+import { PATCH } from "@/app/api/v1/competitions/[competitionId]/route";
+import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+
+const { requireAuthenticatedSession, updateCompetitionDraft } = vi.hoisted(() => ({
+  requireAuthenticatedSession: vi.fn(),
+  updateCompetitionDraft: vi.fn(),
+}));
+
+// The modules the save route imports that reach the database.
+vi.mock("@/server/auth/session", () => ({ requireAuthenticatedSession }));
+vi.mock("@/server/competitions/competition-service", () => ({ updateCompetitionDraft }));
+vi.mock("@/server/competitions/cabang-dashboard-service", () => ({}));
+vi.mock("@/server/competitions/hosted-cabang-store", () => ({}));
+vi.mock("@/server/competitions/competition-access", () => ({}));
+vi.mock("@/server/competitions/competition-participation-service", () => ({}));
+vi.mock("@/server/competitions/competition-publish-readiness", () => ({}));
+vi.mock("@/server/competitions/competition-topics-service", () => ({}));
+vi.mock("@/server/db/client", () => ({ getDb: () => ({}) }));
 
 describe("isAllowedStatusTransition", () => {
   const valid: [CompetitionStatus, CompetitionStatus][] = [
@@ -597,5 +615,56 @@ describe("the fields of a competition PATCH once published", () => {
     ];
 
     expect([...PATCH_FIELDS].sort()).toEqual(classifiedFields.sort());
+  });
+});
+
+const YEAR_SENTENCE = "Periksa tahunnya. Isi tahun antara 2000 dan 2100.";
+
+const DATE_FIELDS = [
+  "registrationStartAt",
+  "registrationEndAt",
+  "eventStartAt",
+  "eventEndAt",
+  "resultAnnouncementAt",
+] as const;
+
+const parsedPatch = (field: string, value: string) =>
+  parseCompetitionPatchInput({ [field]: value }, { deferRegistrationEndFutureValidation: true });
+
+describe("the year of a competition date", () => {
+  it.each(DATE_FIELDS)("refuses %s with the year 0202 by its own key", (field) => {
+    expect(() => parsedPatch(field, "0202-03-10T10:00:00.000Z")).toThrow(
+      expect.objectContaining({
+        code: "competition_invalid_value",
+        httpStatus: 400,
+        message: YEAR_SENTENCE,
+        details: { fields: [field], reason: "implausible_year" },
+      }),
+    );
+  });
+
+  it.each(DATE_FIELDS)("stores %s with the year 2027", (field) => {
+    const patch = parsedPatch(field, "2027-03-10T10:00:00.000Z");
+
+    expect(patch[field]).toEqual(new Date("2027-03-10T10:00:00.000Z"));
+  });
+
+  it("writes nothing when the save of the editor holds such a year", async () => {
+    requireAuthenticatedSession.mockResolvedValue({
+      user: { id: "admin_1", role: "recruiter", email: "admin@example.com" },
+      expires: new Date(Date.now() + 60_000).toISOString(),
+    });
+    const request = new Request("http://localhost/api/v1/competitions/comp_1", {
+      method: "PATCH",
+      headers: { "content-type": "application/json", [SESSION_USER_HEADER]: "admin_1" },
+      body: JSON.stringify({ title: "Lomba", eventStartAt: "0202-03-10T10:00:00.000Z" }),
+    });
+
+    const response = await PATCH(request, { params: Promise.resolve({ competitionId: "comp_1" }) });
+
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error.details).toEqual({ fields: ["eventStartAt"], reason: "implausible_year" });
+    expect(updateCompetitionDraft).not.toHaveBeenCalled();
   });
 });

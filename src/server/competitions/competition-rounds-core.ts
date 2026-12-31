@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { hasImplausibleUtcYear } from "@/lib/competitions/plausible-year";
+import { wordsIn } from "@/lib/language/words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 
 // Validation for the rounds child collection. A save is a FULL replacement of a competition's
 // stage list. sort_order is assigned from array order, never trusted from the client. Dates are
@@ -64,6 +67,9 @@ const parseOptionalDate = (field: string, value: unknown): Date | null => {
   if (typeof value !== "string") return fail(field, `${field} must be a datetime string or null`);
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return fail(field, `${field} is not a valid datetime`);
+  if (hasImplausibleUtcYear(date)) {
+    return fail(field, wordsIn(PUBLISH_LOCK_WORDS, "id").timeline.implausibleYear);
+  }
   return date;
 };
 

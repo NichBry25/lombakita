@@ -13,7 +13,7 @@
 // `readinessIsKnown` would leave the reason on screen.
 
 import { describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import {
@@ -1104,5 +1104,123 @@ describe("InstitutionCompetitionDetailShell fee consent banner", () => {
 
     await screen.findByText(PUBLISHED_COMPETITION.title);
     expect(screen.queryByText(FEE_BANNER_LEAD)).toBeNull();
+  });
+});
+
+describe("InstitutionCompetitionDetailShell a read that fails", () => {
+  const LIST_HREF = "/institution/institusi-contoh/competitions";
+  const thrownRead = (): Response => {
+    throw new TypeError("Failed to fetch");
+  };
+  const serverError = () => ({ ok: false, status: 500, json: async () => ({}) }) as Response;
+  const notFound = () =>
+    ({
+      ok: false,
+      status: 404,
+      json: async () => ({ error: { code: "competition_not_found" } }),
+    }) as Response;
+  const retryButton = () => screen.getByRole("button", { name: "Coba lagi" });
+  const skeletons = () => document.querySelectorAll(".skeleton").length;
+
+  it.each([
+    ["throws", thrownRead],
+    ["answers 500", serverError],
+  ])("shows the failure page when the first read %s", async (_name, read) => {
+    stubFetchSequence([read]);
+
+    mount();
+
+    expect(await screen.findByRole("heading", { name: "Terjadi kesalahan" })).toBeTruthy();
+    // Once: the page says it and no toast says it again.
+    expect(screen.getAllByText(LOAD_FAILED_MESSAGE)).toHaveLength(1);
+    const back = screen.getByRole("link", { name: "Kembali ke daftar" });
+    expect(back.getAttribute("href")).toBe(LIST_HREF);
+    const controls = [...screen.getByRole("alert").querySelectorAll("button, a")];
+    expect(controls).toEqual([retryButton(), back]);
+    expect(skeletons()).toBe(0);
+  });
+
+  it("keeps the retry button on screen with the focus while the new read runs", async () => {
+    stubFetchSequence([thrownRead, () => new Promise(() => {}) as unknown as Response]);
+    mount();
+    await screen.findByRole("heading", { name: "Terjadi kesalahan" });
+    const retry = retryButton();
+    retry.focus();
+
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(retry.getAttribute("aria-busy")).toBe("true"));
+    expect(retry.isConnected).toBe(true);
+    expect(document.activeElement).toBe(retry);
+  });
+
+  it("shows the competition when the retry works", async () => {
+    stubFetchSequence([thrownRead, () => loadOk(BLOCKED)]);
+    mount();
+    await screen.findByRole("heading", { name: "Terjadi kesalahan" });
+
+    fireEvent.click(retryButton());
+
+    expect(await screen.findByText(COMPETITION.title)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+  });
+
+  it("keeps the not-found page and its toast for a competition that is not there", async () => {
+    stubFetchSequence([notFound]);
+
+    mount();
+
+    expect(await screen.findByRole("heading", { name: "Lomba tidak ditemukan" })).toBeTruthy();
+    expect(screen.getByText("Lomba tidak ditemukan.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Coba lagi" })).toBeNull();
+  });
+
+  it("keeps the competition on screen when a later read throws", async () => {
+    stubFetchSequence([() => loadOk(BLOCKED), () => decisionOk, thrownRead]);
+    mount();
+    await screen.findByText(UNVERIFIED_REASON);
+
+    await decideToCancel();
+
+    expect(await screen.findByText(LOAD_FAILED_MESSAGE)).toBeTruthy();
+    expect(screen.getByText(COMPETITION.title)).toBeTruthy();
+    expect(screen.queryByText(UNVERIFIED_REASON)).toBeNull();
+    expect(skeletons()).toBe(0);
+  });
+
+  it("lets a read that was overtaken by a newer one change nothing", async () => {
+    let answerFirstRead: (response: Response) => void = () => {};
+    const firstRead = new Promise<Response>((resolve) => {
+      answerFirstRead = resolve;
+    });
+    const calls = stubFetchSequence([
+      () => firstRead as unknown as Response,
+      () => loadOk(BLOCKED),
+    ]);
+    const shellOf = (competitionId: string) => (
+      <UIPrimitivesProvider>
+        <PageTransitionProvider>
+          <InstitutionCompetitionDetailShell
+            institutionSlug="institusi-contoh"
+            competitionId={competitionId}
+            expectedUserId="org_1"
+            initialPublishReadiness={BLOCKED}
+            freezeNotice={null}
+            publicLinimasaNodes={null}
+            primaryTopic={null}
+            nowIso="2026-12-08T00:00:00.000Z"
+          />
+        </PageTransitionProvider>
+      </UIPrimitivesProvider>
+    );
+    const view = render(shellOf("comp_0"));
+    await waitFor(() => expect(calls).toHaveLength(1));
+    view.rerender(shellOf("comp_1"));
+    await screen.findByText(COMPETITION.title);
+
+    await act(async () => answerFirstRead(serverError()));
+
+    expect(screen.getByText(COMPETITION.title)).toBeTruthy();
+    expect(screen.queryByText(LOAD_FAILED_MESSAGE)).toBeNull();
   });
 });

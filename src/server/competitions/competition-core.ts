@@ -21,6 +21,9 @@ import {
   type CompetitionTimelineError,
   type CompetitionTimelineInput,
 } from "@/lib/competitions/competition-timeline";
+import { hasImplausibleUtcYear } from "@/lib/competitions/plausible-year";
+import { wordsIn } from "@/lib/language/words";
+import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 
 const MIN_SLUG_LENGTH = 3;
 export const MAX_SLUG_LENGTH = 120;
@@ -353,6 +356,14 @@ const parseOptionalDate = (value: unknown, field: string): Date | null => {
       400,
       `${field} must be an ISO-8601 date string or null`,
       { fields: [field] },
+    );
+  }
+  if (hasImplausibleUtcYear(date)) {
+    throw new CompetitionError(
+      "competition_invalid_value",
+      400,
+      wordsIn(PUBLISH_LOCK_WORDS, "id").timeline.implausibleYear,
+      { fields: [field], reason: "implausible_year" },
     );
   }
   return date;
