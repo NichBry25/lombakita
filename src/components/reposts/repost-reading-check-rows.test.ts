@@ -9,6 +9,7 @@ import {
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import {
   REPOST_CATEGORY_FIELD_LABELS,
   REPOST_FIELD_LABELS,
@@ -51,6 +52,7 @@ describe("the rows of the checks of a reading", () => {
       registration_link: REPOST_FIELD_LABELS.registrationUrl,
       guidebook_link: REPOST_FIELD_LABELS.guidebookUrl,
       awarding_date: REPOST_FIELD_LABELS.awardingDate,
+      stage: REPOST_FORM_WORDS.id.stages.heading,
     };
 
     for (const [field, label] of Object.entries(labelOfField)) {
@@ -63,6 +65,20 @@ describe("the rows of the checks of a reading", () => {
       event_start: REPOST_CATEGORY_FIELD_LABELS.eventStartDate,
       event_end: REPOST_CATEGORY_FIELD_LABELS.eventEndDate,
     });
+  });
+
+  it("names the stage a check is on, one row for each stage", () => {
+    const final = { ...checkOf("stage", "not_stated"), stageName: "Final" };
+    const meeting = { ...checkOf("stage", "not_stated"), stageName: "Technical Meeting" };
+    const heading = REPOST_FORM_WORDS.id.stages.heading;
+
+    const rows = checkRowsOf([final, meeting], "id");
+
+    expect(rows.map((row) => row.label)).toEqual([
+      `${heading} · Final`,
+      `${heading} · Technical Meeting`,
+    ]);
+    expect(new Set(rows.map((row) => row.key)).size).toBe(2);
   });
 
   it("names each source as the developer chose", () => {

@@ -428,10 +428,10 @@ describe("the reading request and its instruction", () => {
   it("the reading instruction asks for each reading rule the requests named", () => {
     const sentences = [
       "Give each cabang the label the post prints for that lomba, for example Lomba Esai or Lomba Poster, and use competition_name as a cabang title only when the post prints no label of its own.",
-      "Give one cabang for each separately named competition or level, and one cabang for each category that has its own price.",
+      "Give one cabang for each separately named competition or level. Several prices of one competition, such as Early Bird and Normal or Pelajar and Umum, are rows of fee_waves of one cabang and never a reason for a second cabang.",
       "Copy every link the post prints into registration_link or guidebooks by the words printed next to it, exactly as printed, also a short link or a link without http.",
       "Give each cabang the audience the post states in its own words, for example SMA/SMK, mahasiswa or umum, also when the post states it once for the whole competition.",
-      "Give event_start only when the post states the date the event itself starts, never the date registration opens.",
+      "In stages give one line for every other date the post prints for the competition, such as a technical meeting, a preliminary round, a final or the day of the event, with the name the post prints.",
       "Give team_min and team_max when the post prints a team size, and 0 for each one it does not print.",
       "Give each cabang its own registration_link, registration_ways, registration_instructions, location_type, city and dates, also when the post states one of them once for the whole competition: then write the same value in every cabang it holds for.",
       "Give prizes as one row for each rank or group the post names, in the order of the post: title is the rank or group as the post names it, for example Juara 1, Juara Harapan or Juara Favorit, and text is what it receives, as the post states it, with an amount of money written as the post prints it, for example Rp 1.000.000.",
@@ -653,7 +653,7 @@ describe("the text a form and a hosted lomba send", () => {
     [
       "a form",
       buildReadingParams,
-      "8bfa336218b43a4a4838f31f0a75585643877c8782b338abed848464b9b34f55",
+      "e6c3e09c0ea65485cbf97d76af83f04beb611cbc8abf8a0725e8183840529da8",
     ],
     [
       "a hosted lomba",

@@ -320,3 +320,24 @@ it("gives the host in lower case without www and without a final dot", () => {
   expect(hostOfLink("WWW.BatikNawilis.com./lomba")).toBe("batiknawilis.com");
   expect(hostOfLink("bukan tautan")).toBeNull();
 });
+
+it.each([
+  "weebly.com",
+  "blogspot.co.id",
+  "mystrikingly.com",
+  "jimdosite.com",
+  "site123.me",
+  "gitbook.io",
+  "softr.app",
+  "substack.com",
+  "tumblr.com",
+  "canva.site",
+])("judges a customer's host on %s by its name, not by its path", (builder) => {
+  expect(isPromoWebsite(`https://himadkv.${builder}/infolomba`)).toBe(false);
+  expect(isPromoWebsite(`https://infolomba.${builder}/poster`)).toBe(true);
+});
+
+it("takes an address on translate.goog for no site of its own", () => {
+  expect(isPromoWebsite("https://himadkv.translate.goog/infolomba")).toBe(true);
+  expect(isPromoWebsite("https://himadkv.translate.goog/poster")).toBe(false);
+});

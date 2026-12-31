@@ -16,6 +16,7 @@ import {
   type CalendarMonth,
   type RepostProposal,
 } from "@/server/reposts/repost-reading-proposal";
+import type { RepostStageInput } from "@/server/reposts/repost-stages";
 import { isCalendarDate, sameDayYearsLater } from "@/server/reposts/repost-wib";
 
 export type ReadingSource = "poster" | "caption" | "document" | "website";
@@ -41,7 +42,8 @@ export type ReadingCheckField =
   | "prize_first"
   | "registration_link"
   | "guidebook_link"
-  | "awarding_date";
+  | "awarding_date"
+  | "stage";
 export type ReadingCheckCandidate = { source: ReadingSource | null; value: string };
 export type ReadingCheck = {
   field: ReadingCheckField;
@@ -49,6 +51,8 @@ export type ReadingCheck = {
   // of the whole lomba and for a cabang field that holds for every cabang.
   cabangIndex: number | null;
   cabangLabel: string | null;
+  // The name of the stage a check on the stage field speaks of, as the answer wrote it.
+  stageName?: string;
   reason: ReadingCheckReason;
   candidates: ReadingCheckCandidate[];
   suggestion: string | null;
@@ -77,6 +81,7 @@ const LINE_FIELD_NAMES: readonly string[] = [
   "prize_first",
   "registration_link",
   "guidebook_link",
+  "stage",
 ];
 const DATE_FIELDS: readonly ReadingCheckField[] = [
   "registration_open",
@@ -85,6 +90,7 @@ const DATE_FIELDS: readonly ReadingCheckField[] = [
   "event_start",
   "event_end",
   "result_date",
+  "stage",
 ];
 const MONEY_FIELDS: readonly ReadingCheckField[] = ["fee", "prize_total", "prize_first"];
 const LINK_FIELDS: readonly ReadingCheckField[] = ["registration_link", "guidebook_link"];
@@ -336,9 +342,12 @@ export const cabangIndexOf = (cabangTitles: readonly string[], cabang: string): 
   return cabangTitles.length === 1 ? 0 : null;
 };
 
-const targetOf = (check: ReadingCheck): string => `${check.field}:${check.cabangIndex ?? "all"}`;
+const targetOf = ({ field, cabangIndex, stageName }: ReadingCheck): string =>
+  `${field}:${cabangIndex ?? "all"}:${tidyText(stageName ?? "")}`;
 
-/** One check per field and cabang. A sources_differ check outranks a check of another reason. */
+/**
+ * One check per field, cabang and stage. A sources_differ check outranks a check of another reason.
+ */
 export const keepOneCheckPerTarget = (checks: ReadingCheck[]): ReadingCheck[] => {
   const kept: ReadingCheck[] = [];
   for (const check of checks) {
@@ -424,7 +433,7 @@ const checkOfLine = (line: ReadingLine, form: ReadingForm): ReadingCheck | null 
   if (!isLomba && !form.cabangFields.includes(line.field)) return null;
   const cabangIndex = isLomba ? null : cabangIndexOf(form.cabangTitles, line.cabang);
   if (line.kind !== "differ" && form.holdsValue(line.field, cabangIndex)) return null;
-  return {
+  const check: ReadingCheck = {
     field: line.field,
     cabangIndex,
     cabangLabel: isLomba || line.cabang === "" ? null : line.cabang,
@@ -432,6 +441,9 @@ const checkOfLine = (line: ReadingLine, form: ReadingForm): ReadingCheck | null 
     candidates: line.candidates,
     suggestion: null,
   };
+  // A line on a stage names the stage where every other line names a cabang.
+  if (line.field === "stage" && line.cabang !== "") check.stageName = line.cabang;
+  return check;
 };
 
 /**
@@ -452,16 +464,14 @@ export const collectReadingChecks = (
   return { checks: keepOneCheckPerTarget([...codeChecks, ...lineChecks]), imageCutOff };
 };
 
-// A repost holds one guidebook list for the whole lomba.
-const REPOST_LOMBA_FIELDS: readonly ReadingCheckField[] = ["guidebook_link"];
+// A repost holds one guidebook list and one stage list for the whole lomba.
+const REPOST_LOMBA_FIELDS: readonly ReadingCheckField[] = ["guidebook_link", "stage"];
 
 const REPOST_CABANG_FIELDS: readonly ReadingCheckField[] = [
   "competition_title",
   "registration_open",
   "registration_close",
   "submission_deadline",
-  "event_start",
-  "event_end",
   "result_date",
   "location",
   "fee",
@@ -476,8 +486,6 @@ const REPOST_CABANG_LEFT_OUT: Partial<Record<ReadingCheckField, Partial<RepostCa
   registration_open: { registrationStartDate: null },
   registration_close: { registrationEnd: null },
   submission_deadline: { submissionDeadline: null },
-  event_start: { eventStartDate: null },
-  event_end: { eventEndDate: null },
   result_date: { resultAnnouncementDate: null },
   location: { location: null, locationCity: null },
   fee: { feeState: null, feeBasis: null, feeWaves: [] },
@@ -509,13 +517,53 @@ const latestCloseDateOf = (proposal: RepostProposal): string | null => {
   return closes.sort().at(-1) ?? null;
 };
 
-type CabangDateKey = "eventStartDate" | "eventEndDate" | "resultAnnouncementDate";
+const latestResultDateOf = (proposal: RepostProposal): string | null => {
+  const resultDates = (proposal.categories ?? [])
+    .map((cabang) => cabang.resultAnnouncementDate)
+    .filter((date): date is string => Boolean(date));
+  return resultDates.sort().at(-1) ?? null;
+};
 
-const sortedCabangDatesOf = (proposal: RepostProposal, key: CabangDateKey): string[] =>
-  (proposal.categories ?? [])
-    .map((cabang) => cabang[key])
-    .filter((date): date is string => Boolean(date))
-    .sort();
+const latestStageDayOf = (proposal: RepostProposal): string | null => {
+  const lastDays = (proposal.stages ?? []).map((stage) => stage.endDate ?? stage.startDate);
+  return lastDays.sort().at(-1) ?? null;
+};
+
+// A check on a stage names it as the answer wrote it, which is its title or its title without the
+// name of its cabang in front.
+const isCheckOfStage = (
+  { field, reason, stageName }: ReadingCheck,
+  stage: RepostStageInput,
+  cabangTitles: readonly string[],
+): boolean => {
+  if (field !== "stage" || reason !== "sources_differ" || stageName === undefined) return false;
+  const title = tidyText(stage.title);
+  const writtenNames = [stageName, ...cabangTitles.map((cabang) => `${cabang}: ${stageName}`)];
+  return writtenNames.some((name) => tidyText(name) === title);
+};
+
+/** A stage of a reading and the check that disputes its date, null for a stage nobody disputes. */
+export type JudgedStage = { stage: RepostStageInput; check: ReadingCheck | null };
+
+const judgedStagesOf = (proposal: RepostProposal, checks: ReadingCheck[]): JudgedStage[] => {
+  const cabangTitles = (proposal.categories ?? []).map((category) => category.title);
+  return (proposal.stages ?? []).map((stage) => ({
+    stage,
+    check: checks.find((check) => isCheckOfStage(check, stage, cabangTitles)) ?? null,
+  }));
+};
+
+const withDisputedStagesLeftOut = (
+  proposal: RepostProposal,
+  judgedStages: readonly JudgedStage[],
+): RepostProposal => {
+  if (proposal.stages === undefined) return proposal;
+  const stages = judgedStages.filter(({ check }) => check === null).map(({ stage }) => stage);
+  if (stages.length > 0) return { ...proposal, stages };
+  const withoutStages = { ...proposal };
+  delete withoutStages.stages;
+  return withoutStages;
+};
 
 const repostResultDateChecks = (proposal: RepostProposal): ReadingCheck[] =>
   (proposal.categories ?? []).flatMap((cabang, index) => {
@@ -595,6 +643,8 @@ export type CheckedRepostReading = {
   proposal: RepostProposal;
   checks: ReadingCheck[];
   imageCutOff: boolean;
+  // Every stage the answer gave, also the disputed ones the proposal does not hold, in its order.
+  judgedStages?: readonly JudgedStage[];
   // In the order of the proposal's cabang: the opening date as completed, before any close moved it,
   // of each cabang that keeps an opening the answer printed no year for, and null for every other.
   yearlessOpenings?: readonly (string | null)[];
@@ -632,8 +682,10 @@ export const applyRepostReadingChecks = (
   const disputed = disputedGuidebookValuesOf(lines);
   const checks = withEveryDisputedGuidebookValue(collected.checks, disputed);
   const withoutCheckedValues = withCheckedValuesLeftOut(proposal, checks);
-  const kept = withoutDisputedGuidebooks(withoutCheckedValues, disputed);
-  return { proposal: kept, checks, imageCutOff: collected.imageCutOff };
+  const judgedStages = judgedStagesOf(proposal, checks);
+  const withoutCheckedStages = withDisputedStagesLeftOut(withoutCheckedValues, judgedStages);
+  const kept = withoutDisputedGuidebooks(withoutCheckedStages, disputed);
+  return { proposal: kept, checks, imageCutOff: collected.imageCutOff, judgedStages };
 };
 
 const awardingOutOfOrderCheck = (awardingDate: string): ReadingCheck => ({
@@ -646,21 +698,16 @@ const awardingOutOfOrderCheck = (awardingDate: string): ReadingCheck => ({
 });
 
 /**
- * The checked reading with an awards date that comes before its own result date, event end, event
- * start or latest close left out, and a check in its place. It reads only the dates the checks
- * kept, so it takes the result of applyRepostReadingChecks. The reading it is given is never
- * changed.
+ * The checked reading with an awards date that comes before its own result date, latest stage day or
+ * latest close left out, and a check in its place. It reads only the dates the checks kept, so it
+ * takes the result of applyRepostReadingChecks. The reading it is given is never changed.
  */
 export const withAwardingDateInOrder = (reading: CheckedRepostReading): CheckedRepostReading => {
   const awardingDate = reading.proposal.awardingDate;
   if (!awardingDate) return reading;
-  const resultDates = sortedCabangDatesOf(reading.proposal, "resultAnnouncementDate");
-  const eventEndDates = sortedCabangDatesOf(reading.proposal, "eventEndDate");
-  const eventStartDates = sortedCabangDatesOf(reading.proposal, "eventStartDate");
   const orderBreak = awardingOrderBreakOf(awardingDate, {
-    resultDate: resultDates.at(-1) ?? null,
-    eventEndDate: eventEndDates.at(-1) ?? null,
-    eventStartDate: eventStartDates.at(0) ?? null,
+    resultDate: latestResultDateOf(reading.proposal),
+    latestStageDay: latestStageDayOf(reading.proposal),
     latestCloseDate: latestCloseDateOf(reading.proposal),
   });
   if (orderBreak === null) return reading;

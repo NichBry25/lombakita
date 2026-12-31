@@ -26,6 +26,7 @@ import {
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
+import type { RepostStageInput } from "@/server/reposts/repost-stages";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export type PostSkipReason = "no_title" | "closed";
@@ -67,8 +68,6 @@ const withCabangValues = (
 
 const POSTER_DATE_FIELDS = {
   registration_open: "registrationStartDate",
-  event_start: "eventStartDate",
-  event_end: "eventEndDate",
   result_date: "resultAnnouncementDate",
 } as const;
 
@@ -124,15 +123,38 @@ const withOpeningsJudgedAgainstDraftClose = (
   return { ...input, categories };
 };
 
+const stageStartingOn = (stage: RepostStageInput, startDate: string): RepostStageInput => {
+  const { endDate } = stage;
+  const isStillAfterStart = endDate !== null && endDate > startDate;
+  return { ...stage, startDate, endDate: isStillAfterStart ? endDate : null };
+};
+
+// A disputed stage goes back in its place when the poster gives it a day, and stays out otherwise.
+const withPosterStageDays = (
+  input: RepostInput,
+  { judgedStages = [] }: CheckedRepostReading,
+): RepostInput => {
+  if (judgedStages.every(({ check }) => check === null)) return input;
+  const stages = judgedStages.flatMap(({ stage, check }) => {
+    if (check === null) return [stage];
+    const day = posterValueOf(check);
+    return day !== null && isCalendarDate(day) ? [stageStartingOn(stage, day)] : [];
+  });
+  return stages.length > 0 ? { ...input, stages } : input;
+};
+
 /**
  * A copy of the reading's proposal where a date or link the poster and another source disagreed on
  * takes the poster's value. A value goes back to the cabang its check belongs to, or to every cabang
- * when the check names none. Every other checked value stays left out. An opening date nobody
- * disputes and printed without a year is judged against the close of the copy. The reading is not
- * changed.
+ * when the check names none, and a day of a stage goes back to that stage. Every other checked value
+ * stays left out. An opening date nobody disputes and printed without a year is judged against the
+ * close of the copy. The reading is not changed.
  */
 export const withPosterValuesAsDefault = (reading: CheckedRepostReading): RepostInput => {
-  const withPosterValues = reading.checks.reduce(withPosterValueOf, { ...reading.proposal });
+  const withCabangValuesOfPoster = reading.checks.reduce(withPosterValueOf, {
+    ...reading.proposal,
+  });
+  const withPosterValues = withPosterStageDays(withCabangValuesOfPoster, reading);
   return withOpeningsJudgedAgainstDraftClose(withPosterValues, reading);
 };
 
@@ -202,6 +224,8 @@ const PLAIN_NOES = new Set([
   "no",
   "null",
   "n/a",
+  "n / a",
+  "kosong",
   "false",
   "tidak",
   "tidak ada",
@@ -275,9 +299,22 @@ const BENEFIT_ROW_TITLE = /^(?:fasilitas|benefits?|keuntungan)$/;
 const MONEY_TROPHY_OR_WINNER =
   /\$|(?<!\p{L})(?:(?:rp|jt|idr|usd)(?!\p{L})|rupiah|uang|juta|dana|tunai|cash|hadiah|trofi|tropi|troph(?:y|ies)|piala|plakat|medal|juara|pemenang|winner)/iu;
 
+// A short amount, an amount with dots between its thousands, or another word for what a winner gets.
+const SHORT_AMOUNT_OR_AWARD =
+  /\d{2,}\s?k(?![\p{L}\p{N}])|\d{1,3}(?:\.\d{3})+(?!\d)|(?<!\p{L})(?:(?:rb|ribu|best|gold|silver|bronze)(?!\p{L})|prize pool|berhadiah|beasiswa penuh|terbaik)/iu;
+// An amount written behind the word for a fee is what a person pays.
+const FEE_WITH_AMOUNT =
+  /(?<!\p{L})biaya(?:\s+pendaftaran)?\s*:?\s*\d[\d.]*\s*(?:rb|ribu|k)?(?!\p{L})/giu;
+
+const namesMoneyOrAward = (reward: string): boolean => {
+  if (MONEY_TROPHY_OR_WINNER.test(reward)) return true;
+  const rewardWithoutFee = reward.replace(FEE_WITH_AMOUNT, " ");
+  return SHORT_AMOUNT_OR_AWARD.test(rewardWithoutFee);
+};
+
 // A row of either title can also list what a winner gets, so its reward is looked at.
 const isParticipantRow = (title: string, reward: string): boolean => {
-  if (MONEY_TROPHY_OR_WINNER.test(reward)) return false;
+  if (namesMoneyOrAward(reward)) return false;
   const bareTitle = tidyText(title).replace(END_MARKS, "");
   return PARTICIPANT_ROW_TITLE.test(bareTitle) || BENEFIT_ROW_TITLE.test(bareTitle);
 };

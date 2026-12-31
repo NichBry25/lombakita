@@ -22,7 +22,6 @@ import { useModal, useModalTask, useToast, type ModalOutcome } from "@/component
 import { useConfirmLeavingUnsavedChanges } from "@/components/institution/use-confirm-leaving-unsaved-changes";
 import { repostApiFetch } from "@/components/reposts/repost-api-fetch";
 import { RepostCategoriesSection } from "@/components/reposts/repost-categories-section";
-import { withEventDatesAsStage } from "@/components/reposts/repost-event-dates";
 import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
 import {
   RepostLombaSection,
@@ -418,9 +417,7 @@ export function RepostForm({
       const titleAfterPakai = otherValues.title ?? values.title;
       const categoriesKept = withRegistrationInstructionsKept(categories, values.categories);
       const following = withOnlyCabangFollowingTitle(categoriesKept, titleAfterPakai);
-      const filled = withEventDatesAsStage(following, values.stages);
-      changeCategoryStructure(filled.categories);
-      if (filled.stages !== values.stages) changeValue("stages", filled.stages);
+      changeCategoryStructure(following);
     }
     setCheckNotes(notes);
     addToast({ type: "success", message: words.form.readingApplied });

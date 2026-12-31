@@ -448,8 +448,6 @@ describe("the checks of a reading with values per cabang", () => {
 
   const valuesOfCabang = {
     registrationStartDate: "2026-12-01",
-    eventStartDate: "2027-01-10",
-    eventEndDate: "2027-01-12",
     resultAnnouncementDate: "2027-01-20",
     location: "offline",
     locationCity: "Bandung",
@@ -492,7 +490,7 @@ describe("the checks of a reading with values per cabang", () => {
     const [first, second] = proposal.categories ?? [];
     expect(first).toMatchObject(valuesOfCabang);
     expect(second).toMatchObject(valuesLeftOut);
-    expect(checks).toHaveLength(6);
+    expect(checks).toHaveLength(4);
     for (const check of checks) {
       expect(check.cabangIndex).toBe(1);
       expect(check.cabangLabel).toBe("Lomba Poster");
@@ -526,7 +524,7 @@ describe("the checks of a reading with values per cabang", () => {
     for (const category of proposal.categories ?? []) {
       expect(category).toMatchObject(valuesLeftOut);
     }
-    expect(checks).toHaveLength(6);
+    expect(checks).toHaveLength(4);
     for (const check of checks) expect(check.cabangIndex).toBeNull();
   });
 
@@ -671,10 +669,11 @@ describe("withAwardingDateInOrder", () => {
   });
   const FEB_6 = { day: 6, month: 2, year: 2027 };
 
-  it("leaves out an awards date before the result date, the event end or the close, with a check in its place", () => {
+  it("leaves out an awards date before the result date, a stage or the close, with a check in its place", () => {
+    const stageOnFeb6 = { stages: ["Final | 2027-02-06 |  | "] };
     const cases = [
       { reading: readingOf(awardsOn(5, 2, 2027), { result_date: FEB_6 }), value: "2027-02-05" },
-      { reading: readingOf(awardsOn(5, 2, 2027), { event_end: FEB_6 }), value: "2027-02-05" },
+      { reading: readingOf({ ...awardsOn(5, 2, 2027), ...stageOnFeb6 }), value: "2027-02-05" },
       { reading: readingOf(awardsOn(19, 12, 2026)), value: "2026-12-19" },
     ];
 
@@ -714,17 +713,18 @@ describe("withAwardingDateInOrder", () => {
     expect(ordered.checks.some((check) => check.field === "awarding_date")).toBe(false);
   });
 
-  it("leaves out an awards date before the event start with a check in its place, and keeps one on its day", () => {
-    const before = readingOf(awardsOn(5, 2, 2027), { event_start: FEB_6 });
+  it("leaves out an awards date before a stage with a check in its place, and keeps one on its day", () => {
+    const stageOnFeb6 = { stages: ["Final | 2027-02-06 |  | "] };
+    const before = readingOf({ ...awardsOn(5, 2, 2027), ...stageOnFeb6 });
 
-    expect(before.proposal.categories?.[0]?.eventStartDate).toBe("2027-02-06");
+    expect(before.proposal.stages?.[0]?.startDate).toBe("2027-02-06");
 
     const orderedBefore = withAwardingDateInOrder(before);
 
     expect(orderedBefore.proposal).not.toHaveProperty("awardingDate");
     expect(orderedBefore.checks).toContainEqual(awardsCheckOf("2027-02-05"));
 
-    const onDay = readingOf(awardsOn(6, 2, 2027), { event_start: FEB_6 });
+    const onDay = readingOf({ ...awardsOn(6, 2, 2027), ...stageOnFeb6 });
     const orderedOnDay = withAwardingDateInOrder(onDay);
 
     expect(orderedOnDay.proposal.awardingDate).toBe("2027-02-06");

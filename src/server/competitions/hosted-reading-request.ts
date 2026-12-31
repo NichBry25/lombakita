@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { readingParamsFrom, type ReadingInputs } from "@/server/reposts/repost-reading-request";
 import {
-  GUIDEBOOK_LINK_IN_EACH_CABANG,
+  HOSTED_LOMBA_FORMAT,
   INTEGER_OR_ZERO,
   readingSchemaWith,
 } from "@/server/reposts/repost-reading-schema";
@@ -79,7 +79,7 @@ export const HOSTED_READING_INSTRUCTION =
 export const HOSTED_READING_SCHEMA = readingSchemaWith(
   { prize_total_idr: INTEGER_OR_ZERO, prize_first_idr: INTEGER_OR_ZERO },
   HOSTED_READING_CHECKS_DESCRIPTION,
-  GUIDEBOOK_LINK_IN_EACH_CABANG,
+  HOSTED_LOMBA_FORMAT,
 );
 
 export const buildHostedReadingParams = (

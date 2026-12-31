@@ -1,13 +1,15 @@
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import {
+  MAX_FEE_WAVE_NAME_LENGTH,
   MAX_REPOST_CATEGORIES,
   MAX_REPOST_CONTACTS,
   MAX_REPOST_GUIDEBOOKS,
+  MAX_REPOST_PLACE_LENGTH,
   MAX_REPOST_PRIZE_ROWS,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
-import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
+import { REPOST_FEE_WAVE_FIELD_LABELS, UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import { holdsPlainWrittenHost } from "@/lib/text/split-links";
 import {
   holdsLinkOrPhoneNumber,
@@ -20,7 +22,7 @@ import {
   registrableDomainOf,
 } from "@/server/host-trust/email-domain";
 import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
-import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
+import { acceptedLinkOf, isBody, readText } from "@/server/reposts/repost-body-readers";
 import {
   readCategories,
   type RepostCabangInput,
@@ -37,8 +39,10 @@ import {
 } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
+import { placeHoldsLinkOrPhoneNumber } from "@/server/reposts/repost-place-contact";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { readingFailedError } from "@/server/reposts/repost-reading-error";
+import { readingStagesOf, type ReadingStages } from "@/server/reposts/repost-reading-stages";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 import { isCalendarDate, sameDayYearsLater } from "@/server/reposts/repost-wib";
 
@@ -194,10 +198,39 @@ const registrationEndBody = (
   return { date, time: time === "" ? null : time };
 };
 
-// The last price holds until registration closes (DEC-0354), so an end date a poster prints on it is
-// left out rather than refused, which would drop the whole fee of the cabang.
+// The last price without a name holds until registration closes (DEC-0354), so an end date a poster
+// prints on it is left out rather than refused, which would drop the whole fee of the cabang.
 const withLastWaveUntilClose = (waves: JsonObject[]): JsonObject[] =>
-  waves.map((wave, index) => (index === waves.length - 1 ? { ...wave, endsOn: null } : wave));
+  waves.map((wave, index) => {
+    const isLastWithoutName = index === waves.length - 1 && !wave.name;
+    return isLastWithoutName ? { ...wave, endsOn: null } : wave;
+  });
+
+const PRICE_NAME_REF = { key: "name", label: REPOST_FEE_WAVE_FIELD_LABELS.name };
+
+// Null also for a name the save would refuse, so that its price keeps its amount.
+export const priceNameOf = (raw: JsonObject): string | null => {
+  try {
+    return readText(raw, "name", PRICE_NAME_REF, MAX_FEE_WAVE_NAME_LENGTH);
+  } catch (error) {
+    if (!(error instanceof RepostError)) throw error;
+    return null;
+  }
+};
+
+const repostFeeWaveBody = (raw: JsonObject, yearReference: CalendarMonth): JsonObject | null => {
+  const body = feeWaveBody(raw, yearReference);
+  if (body === null) return null;
+  putIfPresent(body, "name", priceNameOf(raw));
+  return body;
+};
+
+const repostFeeWavesOf = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject[] => {
+  const waves = objectsOf(cabang.fee_waves)
+    .map((wave) => repostFeeWaveBody(wave, yearReference))
+    .filter((wave) => wave !== null);
+  return withLastWaveUntilClose(waves);
+};
 
 export const cabangBody = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject => {
   const body: JsonObject = {};
@@ -225,12 +258,19 @@ export const cabangBody = (cabang: JsonObject, yearReference: CalendarMonth): Js
 
 // The text up to its last space inside the limit, or its first characters up to the limit when
 // there is no space.
-export const cutPrizeText = (text: string): string => {
-  if (text.length <= MAX_REPOST_PRIZE_TEXT_LENGTH) return text;
-  const head = text.slice(0, MAX_REPOST_PRIZE_TEXT_LENGTH);
+const cutAtSpace = (text: string, limit: number): string => {
+  if (text.length <= limit) return text;
+  const head = text.slice(0, limit);
   const lastSpace = head.lastIndexOf(" ");
   return lastSpace === -1 ? head : head.slice(0, lastSpace);
 };
+
+export const cutPrizeText = (text: string): string =>
+  cutAtSpace(text, MAX_REPOST_PRIZE_TEXT_LENGTH);
+
+// A place with a contact is not cut, so that the save refuses it whole and no part of it is kept.
+export const cutPlaceText = (place: string): string =>
+  placeHoldsLinkOrPhoneNumber(place) ? place : cutAtSpace(place, MAX_REPOST_PLACE_LENGTH);
 
 const prizeTextOf = (value: unknown): string =>
   cutPrizeText(withoutLinksAndPhoneNumbers(textOf(value)));
@@ -267,18 +307,12 @@ const withZeroFeeAsFree = (body: JsonObject, cabang: JsonObject): JsonObject => 
 
 const repostCabangBody = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject => {
   const body = withZeroFeeAsFree(cabangBody(cabang, yearReference), cabang);
-  const registrationStartDate = registrationStartOf(cabang, yearReference);
-  const openingAsCompleted = completeDate(cabang.registration_open, yearReference);
-  const eventStartDate = completeDate(cabang.event_start, yearReference);
+  if (body.feeWaves !== undefined) body.feeWaves = repostFeeWavesOf(cabang, yearReference);
   putIfPresent(body, "registrationUrl", withWebScheme(textOf(cabang.registration_link)));
-  putIfPresent(body, "registrationStartDate", registrationStartDate);
-  // An event start that repeats the opening date is the opening date given twice.
-  if (eventStartDate !== registrationStartDate && eventStartDate !== openingAsCompleted)
-    putIfPresent(body, "eventStartDate", eventStartDate);
-  putIfPresent(body, "eventEndDate", completeDate(cabang.event_end, yearReference));
+  putIfPresent(body, "registrationStartDate", registrationStartOf(cabang, yearReference));
   putIfPresent(body, "resultAnnouncementDate", completeDate(cabang.result_date, yearReference));
   putIfPresent(body, "location", textOf(cabang.location_type));
-  putIfPresent(body, "locationCity", textOf(cabang.city));
+  putIfPresent(body, "locationCity", cutPlaceText(textOf(cabang.city)));
   body.prizes = prizeRowsOf(cabang);
   return body;
 };
@@ -551,27 +585,6 @@ export const withGivenSiteAsRegistrationLink = (
   return { ...proposal, categories };
 };
 
-// The parse leaves out a result date before the event end, also one before the cabang's own close,
-// which the check against that close still has to see.
-const withResultBeforeCloseKept = (
-  category: RepostCabangInput,
-  cabang: JsonObject,
-  yearReference: CalendarMonth,
-): RepostCabangInput => {
-  const resultDate = completeDate(cabang.result_date, yearReference);
-  const closeDate = category.registrationEnd?.date;
-  if (resultDate === null || closeDate === undefined || resultDate >= closeDate) return category;
-  return { ...category, resultAnnouncementDate: resultDate };
-};
-
-const keptRepostCabang = (
-  cabang: JsonObject,
-  yearReference: CalendarMonth,
-): RepostCabangInput | null => {
-  const kept = keepAcceptedCabangFields(repostCabangBody(cabang, yearReference));
-  return kept === null ? null : withResultBeforeCloseKept(kept, cabang, yearReference);
-};
-
 const FILE_OF_REQUEST = /^file\s*(\d+)$/i;
 
 // A line of the answer's guidebooks, "name | link" or "name | file N". Null for a line in neither
@@ -613,6 +626,24 @@ const guidebooksOf = (lines: unknown, fileIds: readonly string[]): RepostGuidebo
 
 export type ProposedCabang = { category: RepostCabangInput; answerCabang: JsonObject };
 
+const withoutPriceNames = (body: JsonObject): JsonObject => {
+  const waves = objectsOf(body.feeWaves).map((wave) => ({ ...wave, name: null }));
+  return { ...body, feeWaves: withLastWaveUntilClose(waves) };
+};
+
+// Names can make the save refuse a price list it takes without them, so then the names are left
+// out and every amount stays.
+const keptRepostCabang = (
+  cabang: JsonObject,
+  yearReference: CalendarMonth,
+): RepostCabangInput | null => {
+  const body = repostCabangBody(cabang, yearReference);
+  const kept = keepAcceptedCabangFields(body);
+  if (body.feeWaves === undefined || kept === null || kept.feeWaves.length > 0) return kept;
+  const keptUnnamed = keepAcceptedCabangFields(withoutPriceNames(body));
+  return keptUnnamed !== null && keptUnnamed.feeWaves.length > 0 ? keptUnnamed : kept;
+};
+
 /** The cabang of the proposal in order, each with the cabang of the answer it was read from. */
 export const proposedCabangOf = (
   answerCabang: JsonObject[],
@@ -626,6 +657,16 @@ export const proposedCabangOf = (
   const distinct = new Set(withoutDuplicateCabang(categories, repostCabangKeyOf));
   return kept.filter((entry) => distinct.has(entry.category));
 };
+
+/** The stages the lines of an answer give for the cabang of its proposal, and the lines left out. */
+export const answerStagesOf = (
+  answer: JsonObject,
+  categories: readonly RepostCabangInput[],
+  yearReference: CalendarMonth,
+): ReadingStages =>
+  readingStagesOf(textsOf(answer.stages), categories, (parts) =>
+    completeDate(parts, yearReference),
+  );
 
 /**
  * The proposal for the form from the model's answer. Every value the form saves passes the same
@@ -653,5 +694,7 @@ export const buildProposal = (
 
   const categories = proposedCabangOf(cabangs, yearReference).map((entry) => entry.category);
   if (categories.length > 0) proposal.categories = categories;
+  const { stages } = answerStagesOf(answer, categories, yearReference);
+  if (stages.length > 0) proposal.stages = stages;
   return proposal;
 };

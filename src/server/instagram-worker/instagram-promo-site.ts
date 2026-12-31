@@ -170,20 +170,33 @@ const NAMED_SITE_BUILDERS = [
   "neocities.org",
   "000webhostapp.com",
   "visme.co",
+  "weebly.com",
+  "blogspot.co.id",
+  "mystrikingly.com",
+  "jimdosite.com",
+  "site123.me",
+  "gitbook.io",
+  "softr.app",
+  "substack.com",
+  "tumblr.com",
+  "canva.site",
 ];
+// The public suffix list gives these a name per page, and the page is another site's, translated.
+const TRANSLATED_PAGE_SUFFIX = ".translate.goog";
 // visme.co serves its own shared pages under these.
 const SHARED_VISME_HOSTS = /^(?:my|forms)\.(?:.+\.)?visme\.co$/;
 
 // A name of its own on a site builder, as in "name.vercel.app", is the site of one body. The builder
 // itself, as "vercel.app", is not such a name.
 const isOwnSiteOnBuilder = (host: string): boolean => {
-  if (SHARED_VISME_HOSTS.test(host)) return false;
+  if (SHARED_VISME_HOSTS.test(host) || host.endsWith(TRANSLATED_PAGE_SUFFIX)) return false;
   if (NAMED_SITE_BUILDERS.some((builder) => host.endsWith(`.${builder}`))) return true;
   return isUnderPrivateSuffix(host) && getDomain(host) !== host;
 };
 
 // On a shared host the path says whose page it is, unless the host already says whose site it is.
-const isPathOwnedHost = (host: string): boolean => isSharedHost(host) && !isOwnSiteOnBuilder(host);
+export const isPathOwnedHost = (host: string): boolean =>
+  isSharedHost(host) && !isOwnSiteOnBuilder(host);
 
 /**
  * True for a website that is the site of a promo account. The labels of its host decide, and the

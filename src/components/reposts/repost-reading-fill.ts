@@ -9,9 +9,11 @@ import {
   type RepostFormValues,
   type RepostGuidebookFileValues,
   type RepostGuidebookValues,
+  type RepostStageValues,
+  toRepostStageValues,
 } from "@/components/reposts/repost-form-values";
 import { isUnnamedGuidebook } from "@/lib/reposts/repost-field-labels";
-import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
+import { MAX_REPOST_GUIDEBOOKS, MAX_REPOST_STAGES } from "@/lib/reposts/repost-limits";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
@@ -66,10 +68,35 @@ export const proposalToFormValues = (
   if (proposal.categories && proposal.categories.length > 0) {
     proposed.categories = proposal.categories.map(toRepostCabangValues);
   }
+  if (proposal.stages && proposal.stages.length > 0) {
+    proposed.stages = proposal.stages.map(toRepostStageValues);
+  }
   const guidebooks = toGuidebookValues(proposal.guidebooks ?? [], guidebookFiles);
   if (guidebooks.length > 0) proposed.guidebooks = guidebooks;
   return proposed;
 };
+
+// A stage of one day may hold its first day again as its last.
+const stageIdentityOf = ({ title, startDate, endDate }: RepostStageValues): string => {
+  const lastDay = endDate === startDate ? "" : endDate;
+  return JSON.stringify([title.trim(), startDate, lastDay]);
+};
+
+/** The proposed stages that no row of the list matches by name and days. */
+export const newStagesOf = (
+  current: RepostStageValues[],
+  proposed: RepostStageValues[],
+): RepostStageValues[] => {
+  const held = new Set(current.map(stageIdentityOf));
+  return proposed.filter((stage) => !held.has(stageIdentityOf(stage)));
+};
+
+/** The list with the new stages behind it, up to the limit, so that the rows it holds stay. */
+export const withProposedStages = (
+  current: RepostStageValues[],
+  proposed: RepostStageValues[],
+): RepostStageValues[] =>
+  [...current, ...newStagesOf(current, proposed)].slice(0, MAX_REPOST_STAGES);
 
 const guidebookIdentityOf = ({ url, file }: RepostGuidebookValues): string => {
   if (file !== null) return `file:${file.id}`;

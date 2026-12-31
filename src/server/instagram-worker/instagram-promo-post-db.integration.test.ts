@@ -148,6 +148,7 @@ import {
   takedownRepostAsStaff,
   updateRepost,
 } from "@/server/reposts/repost-staff-service";
+import { loadRepostStages } from "@/server/reposts/repost-stages";
 import { loadHouseWorkspaceId } from "@/server/reposts/repost-store";
 
 const WORKER = INSTAGRAM_WORKER_USER_ID;
@@ -849,7 +850,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
-  it("falls back to the reading's own proposal when the poster's value breaks the timeline", async () => {
+  it("makes the draft with no event date when the sources differ on one", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
@@ -866,9 +867,9 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const draftId = recordedDraftIdOf(result);
       expect(result).toMatchObject({ kind: "recorded", outcome: "draft_created" });
       const row = await competitionOf(tx, draftId);
-      expect(row.eventStartAt).not.toBeNull();
+      expect(row.eventStartAt).toBeNull();
       expect(row.eventEndAt).toBeNull();
-      expect(notesOf(row).checks.map((check) => check.field)).toContain("event_end");
+      expect(notesOf(row).checks.map((check) => check.field)).not.toContain("event_end");
       const audit = await operatorAuditRowsOf(tx, draftId);
       expect(audit.filter((entry) => entry.eventType === REPOST_AUDIT_EVENTS.created)).toHaveLength(
         1,
@@ -1152,8 +1153,8 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(row.location).toBe("offline");
       expect(row.locationCity).toBe("Surabaya");
       expect(row.registrationStartAt).toEqual(new Date("2026-11-02T00:00:00+07:00"));
-      expect(row.eventStartAt).toEqual(new Date("2027-01-15T00:00:00+07:00"));
-      expect(row.eventEndAt).toEqual(new Date("2027-01-16T23:59:00+07:00"));
+      expect(row.eventStartAt).toBeNull();
+      expect(row.eventEndAt).toBeNull();
       expect(row.resultAnnouncementAt).toEqual(new Date("2027-01-25T00:00:00+07:00"));
       expect(await contactNamesOf(tx, draftId)).toEqual(["Panitia B"]);
       const cabangRows = await categoryRowsOf(tx, draftId);
@@ -1881,8 +1882,8 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const firstValues = {
         registrationUrl: linkOf(`a-${suffix}`),
         registrationStartAt: new Date("2026-11-01T00:00:00+07:00"),
-        eventStartAt: new Date("2027-01-10T00:00:00+07:00"),
-        eventEndAt: new Date("2027-01-11T23:59:00+07:00"),
+        eventStartAt: null,
+        eventEndAt: null,
         resultAnnouncementAt: new Date("2027-01-20T00:00:00+07:00"),
         location: "online",
         locationCity: null,
@@ -1894,8 +1895,8 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
         guidebookUrl: null,
         guidebookFileId: null,
         registrationStartAt: new Date("2026-11-02T00:00:00+07:00"),
-        eventStartAt: new Date("2027-01-15T00:00:00+07:00"),
-        eventEndAt: new Date("2027-01-16T23:59:00+07:00"),
+        eventStartAt: null,
+        eventEndAt: null,
         resultAnnouncementAt: new Date("2027-01-25T00:00:00+07:00"),
         location: "offline",
         locationCity: "Bandung",
@@ -2132,7 +2133,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
-  it("a poster date that breaks the order of one cabang reaches no draft", async () => {
+  it("a disputed event date of one cabang reaches no draft and no check", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
@@ -2153,10 +2154,10 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
 
       expect(await workerDraftsOf(tx)).toHaveLength(1);
       const [, second] = await cabangRowsInOrder(tx, draftId);
-      expect(second?.eventStartAt).not.toBeNull();
+      expect(second?.eventStartAt).toBeNull();
       expect(second?.eventEndAt).toBeNull();
       const { checks } = notesOf(await competitionOf(tx, draftId));
-      expect(checks).toEqual([expect.objectContaining({ field: "event_end", cabangIndex: 1 })]);
+      expect(checks).toEqual([]);
     });
   });
 
@@ -4091,17 +4092,14 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageStockCase(suffix);
-      const cabang = cabangOf(suffix, {
-        event_end: closeOn(20, 1, 2027),
-        result_date: closeOn(10, 1, 2027),
-      });
-      state.create.mockResolvedValue(replyWithAnswer(answerOf(suffix, { cabang: [cabang] })));
+      const answer = answerOf(suffix, { lomba: { stages: ["Final | 2027-02-30 |  | "] } });
+      state.create.mockResolvedValue(replyWithAnswer(answer));
 
       const made = await runToDraft(tx, promoPostOf(suffix));
 
-      expect(made.cabang?.resultAnnouncementAt).toBeNull();
+      expect(await loadRepostStages(tx, made.row.id)).toEqual([]);
       const note = notesOf(made.row).notes.find((text) => text.startsWith("Tidak masuk ke draf: "));
-      expect(note?.endsWith("10 Januari 2027")).toBe(true);
+      expect(note).toContain("Final | 2027-02-30");
     });
   });
 
@@ -6336,6 +6334,116 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
 
       expect(result).toMatchObject({ outcome: "draft_created" });
       expect(state.create).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  const feeWavesOf = async (tx: Database, competitionId: string) => {
+    const [cabang] = await cabangRowsInOrder(tx, competitionId);
+    const waves = schema.competitionCategoryFeeWaves;
+    return tx
+      .select({ name: waves.name, amount: waves.amount, endsOn: waves.endsOn })
+      .from(waves)
+      .where(eq(waves.categoryId, cabang!.id))
+      .orderBy(waves.position);
+  };
+
+  it("stores two named prices with their days and one stage from one post", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, {
+        registration_close: closeOn(20, 1, 2027),
+        fee_state: "stated",
+        fee_basis: "per_person",
+        fee_waves: [
+          { name: "Early Bird", amount_idr: 50_000, until: closeOn(10, 1, 2027) },
+          { name: "Normal", amount_idr: 75_000, until: closeOn(20, 1, 2027) },
+        ],
+      });
+      const lomba = { stages: ["Final | 2027-02-10 |  | "] };
+      stageAnswer(suffix, { lomba, cabang: [cabang] });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await cabangRowsInOrder(tx, draftId)).toHaveLength(1);
+      expect(await feeWavesOf(tx, draftId)).toEqual([
+        { name: "Early Bird", amount: 50_000, endsOn: "2027-01-10" },
+        { name: "Normal", amount: 75_000, endsOn: "2027-01-20" },
+      ]);
+      expect(await loadRepostStages(tx, draftId)).toEqual([
+        { title: "Final", startDate: "2027-02-10", endDate: null },
+      ]);
+    });
+  });
+
+  it("keeps the name of a price the second reading fills", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      state.downloadImage.mockResolvedValue(DOWNLOADED_PNG);
+      const named = {
+        fee_state: "stated",
+        fee_waves: [{ name: "Pelajar", amount_idr: 50_000, until: DATE_NOT_PRINTED }],
+      };
+      state.create
+        .mockResolvedValueOnce(replyWithCabang(suffix, cabangOf(suffix, MISSING_AMOUNT)))
+        .mockResolvedValueOnce(replyWithCabang(suffix, cabangOf(suffix, named)));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await feeWavesOf(tx, draftId)).toEqual([
+        { name: "Pelajar", amount: 50_000, endsOn: null },
+      ]);
+    });
+  });
+
+  it("stores no place that holds a phone number, and tells it in a note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const city = "Aula Barat, 0812 3456 7890";
+      stageAnswer(suffix, { cabang: [cabangOf(suffix, { location_type: "offline", city })] });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const [cabang] = await cabangRowsInOrder(tx, draftId);
+      expect(cabang?.locationCity).toBeNull();
+      const { notes } = notesOf(await competitionOf(tx, draftId));
+      expect(notes.filter((note) => note.includes(city))).toEqual([
+        `Tidak masuk ke draf: Tempat: ${city}`,
+      ]);
+    });
+  });
+
+  it("stores a disputed stage with the day the poster gives, and tells both days", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const lomba = { stages: ["Final | 2027-02-11 |  | "] };
+      const readingChecks = ["differ | stage | Final | poster: 2027-02-10 ; caption: 2027-02-11"];
+      stageAnswer(suffix, { lomba, readingChecks });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await loadRepostStages(tx, draftId)).toEqual([
+        { title: "Final", startDate: "2027-02-10", endDate: null },
+      ]);
+      const { checks } = notesOf(await competitionOf(tx, draftId));
+      expect(checks).toEqual([expect.objectContaining({ field: "stage", stageName: "Final" })]);
+    });
+  });
+
+  it("stores no stage of a closed cabang", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = [
+        namedCabang(suffix, "A", PAST_CLOSE),
+        namedCabang(suffix, "B", { registration_close: closeOn(20, 1, 2027) }),
+      ];
+      const lomba = { stages: ["Final A | 2027-02-01 |  | A", "Final | 2027-02-10 |  | B"] };
+      stageAnswer(suffix, { lomba, cabang });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await loadRepostStages(tx, draftId)).toEqual([
+        { title: "Final", startDate: "2027-02-10", endDate: null },
+      ]);
     });
   });
 });

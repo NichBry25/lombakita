@@ -84,14 +84,12 @@ const feeOf = (...amounts: number[]) => ({
   fee_waves: amounts.map((amount) => ({ amount_idr: amount, until: NO_DATE })),
 });
 
-it("a result date before the last event day is named", () => {
+it("an event day refuses no result date, so nothing is named", () => {
   const dates = { event_end: parts(20, 1, 2027), result_date: parts(10, 1, 2027) };
 
   const entries = leftOutOf([cabang(dates)]);
 
-  expect(entries).toHaveLength(1);
-  expect(entries[0]).toMatchObject({ kind: "refused_field", cabangPosition: 0 });
-  expect(entries[0]?.text.endsWith("10 Januari 2027")).toBe(true);
+  expect(entries).toEqual([]);
 });
 
 it("two prices without dates are named", () => {

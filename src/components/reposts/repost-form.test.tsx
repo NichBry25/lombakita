@@ -3243,16 +3243,45 @@ describe("the guidebooks of a repost and the text on how to register", () => {
   });
 });
 
-describe("the event dates of a reading", () => {
-  const eventDay = { day: 10, month: 12, year: 2027 };
-  const readingWithEventDates = () =>
+describe("the stages of a reading", () => {
+  const readingWithStages = () =>
     readingResultFromAnswer(
-      modelAnswerWith({ cabang: [{ event_start: eventDay, event_end: eventDay }] }),
+      modelAnswerWith({ lomba: { stages: ["Pelaksanaan | 2027-12-10 |  | "] } }),
       ["caption"],
     );
 
-  it("become one stage row on Pakai, beside the rows the form holds", async () => {
-    answerReadingsWith([readingWithEventDates()]);
+  const stageTitleInputs = () =>
+    document.querySelectorAll('input[id^="repost-stages-"][id$="-title"]');
+
+  it("are not added again when the form holds a row of the same name and day", async () => {
+    answerReadingsWith([readingWithStages()]);
+    renderSavedStaffForm({
+      stages: [{ key: "row-day", title: "Pelaksanaan", startDate: "2027-12-10", endDate: "" }],
+    });
+
+    await readAndUse();
+
+    expect(stageTitleInputs()).toHaveLength(1);
+  });
+
+  it("give way to the rows the form holds when all 15 are taken", async () => {
+    answerReadingsWith([readingWithStages()]);
+    const held = Array.from({ length: 15 }, (_, index) => ({
+      key: `row-${index}`,
+      title: `Sesi ${index + 1}`,
+      startDate: "2027-11-01",
+      endDate: "",
+    }));
+    renderSavedStaffForm({ stages: held });
+
+    await readAndUse();
+
+    expect(stageTitleInputs()).toHaveLength(15);
+    expect(document.querySelector('input[value="Pelaksanaan"]')).toBeNull();
+  });
+
+  it("join the rows the form holds on Pakai", async () => {
+    answerReadingsWith([readingWithStages()]);
     renderSavedStaffForm({
       stages: [{ key: "row-final", title: "Final", startDate: "2027-12-20", endDate: "" }],
     });

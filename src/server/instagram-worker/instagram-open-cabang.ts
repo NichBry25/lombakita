@@ -21,10 +21,12 @@ import {
   objectsOf,
   printedYearOf,
   textOf,
+  textsOf,
   tidyText,
   type CalendarMonth,
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
+import { stageLineOf } from "@/server/reposts/repost-reading-stages";
 
 type OpenCabangRead = {
   answer: unknown;
@@ -74,13 +76,37 @@ const positionsNamedBy = (titles: readonly string[], name: string): number[] => 
   );
 };
 
-const positionsNamedByLine = (line: unknown, titles: readonly string[]): number[] => {
+const positionsNamedByStageLine = (line: string, titles: readonly string[]): number[] =>
+  positionsNamedBy(titles, tidyText(stageLineOf(line).cabang));
+
+// A check line on a stage names the stage, so its cabang are those of the stage lines of that name.
+const positionsNamedByStageName = (
+  stageName: string,
+  stageLines: readonly string[],
+  titles: readonly string[],
+): number[] => {
+  const wanted = tidyText(stageName);
+  const namedLines = stageLines.filter((line) => {
+    const { name, cabang } = stageLineOf(line);
+    return tidyText(name) === wanted || tidyText(`${cabang}: ${name}`) === wanted;
+  });
+  return namedLines.flatMap((line) => positionsNamedByStageLine(line, titles));
+};
+
+const positionsNamedByLine = (
+  line: unknown,
+  titles: readonly string[],
+  stageLines: readonly string[],
+): number[] => {
   if (typeof line !== "string") return [];
   const openNowName = openNowCabangNameOf(line);
   if (openNowName !== null) return positionsNamedBy(titles, openNowName);
   const parsed = parseReadingCheckLine(line);
   // A line on a guidebook link is about the whole lomba, so a closed cabang never takes it out.
   if (parsed === null || parsed.field === "guidebook_link") return [];
+  if (parsed.field === "stage") {
+    return positionsNamedByStageName(parsed.cabang, stageLines, titles);
+  }
   return positionsNamedBy(titles, tidyText(parsed.cabang));
 };
 
@@ -118,7 +144,11 @@ export const readingOfOpenCabang = (read: OpenCabangRead, now: Date): OpenCabang
   const cabang = objectsOf(answer.cabang);
   const lines: unknown[] = Array.isArray(answer.reading_checks) ? answer.reading_checks : [];
   const titles = cabang.map(cabangTitleOf);
-  const checkLines = lines.map((line) => ({ line, positions: positionsNamedByLine(line, titles) }));
+  const stageLines = textsOf(answer.stages);
+  const checkLines = lines.map((line) => ({
+    line,
+    positions: positionsNamedByLine(line, titles, stageLines),
+  }));
   const { sentSources, yearReference } = read;
   const judging = { answer, sentSources, yearReference, now };
 
@@ -131,7 +161,15 @@ export const readingOfOpenCabang = (read: OpenCabangRead, now: Date): OpenCabang
   const keptLines = checkLines
     .filter((entry) => !namesOnlyClosedCabang(entry.positions, states))
     .map((entry) => entry.line);
-  const withoutClosed = { ...answer, cabang: openCabang, reading_checks: keptLines };
+  const keptStages = stageLines.filter(
+    (line) => !namesOnlyClosedCabang(positionsNamedByStageLine(line, titles), states),
+  );
+  const withoutClosed = {
+    ...answer,
+    cabang: openCabang,
+    stages: keptStages,
+    reading_checks: keptLines,
+  };
   const reading = checkedReadingOfAnswer(withoutClosed, sentSources, yearReference);
   return { answer: withoutClosed, reading };
 };

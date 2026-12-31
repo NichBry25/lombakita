@@ -239,8 +239,6 @@ describe("withPosterValuesAsDefault", () => {
     ]);
     const posterValues = {
       registrationStartDate: "2026-12-01",
-      eventStartDate: "2027-01-05",
-      eventEndDate: "2027-01-10",
       resultAnnouncementDate: "2027-02-01",
       registrationUrl: "https://lomba.example/poster",
     };
@@ -621,5 +619,43 @@ describe("isPriceReadInFull", () => {
     expect(isPriceReadInFull(stated({ amount_idr: 5000.5 }))).toBe(false);
     expect(isPriceReadInFull(stated({ amount_idr: 5000 }, { amount_idr: null }))).toBe(false);
     expect(isPriceReadInFull({ fee_state: "free", fee_waves: [{ amount_idr: 5000 }] })).toBe(false);
+  });
+});
+
+describe("the reward of a row for every participant", () => {
+  it.each([
+    "50rb",
+    "50 ribu",
+    "500K",
+    "10.000.000",
+    "prize pool",
+    "berhadiah",
+    "beasiswa penuh",
+    "peserta terbaik",
+    "best paper",
+    "gold",
+    "silver",
+    "bronze",
+  ])("makes %s a prize for winners", (reward) => {
+    expect(isPrizeForWinners("Semua peserta", reward)).toBe(true);
+  });
+
+  it.each(["e-sertifikat", "e-sertifikat, biaya 50rb", "Biaya pendaftaran: 25.000"])(
+    "makes %s no prize for winners",
+    (reward) => {
+      expect(isPrizeForWinners("Semua peserta", reward)).toBe(false);
+    },
+  );
+});
+
+describe("a one school line that names no school", () => {
+  const schoolOf = (text: string) => oneSchoolOf({ reading_checks: [`one_school | | | ${text}`] });
+
+  it.each(["N / A", "kosong"])("reads %s as a plain no", (text) => {
+    expect(schoolOf(text)).toBeNull();
+  });
+
+  it("reads the name of a school", () => {
+    expect(schoolOf("SMA Negeri 1 Contoh")).toEqual({ name: "SMA Negeri 1 Contoh" });
   });
 });

@@ -12,10 +12,13 @@ import {
   type RepostFeeWaveValues,
   type RepostFormValues,
   type RepostGuidebookValues,
+  type RepostStageValues,
 } from "@/components/reposts/repost-form-values";
 import {
   guidebookChangesOf,
+  newStagesOf,
   withProposedGuidebooks,
+  withProposedStages,
 } from "@/components/reposts/repost-reading-fill";
 import {
   checkNotesOf,
@@ -35,6 +38,8 @@ import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
 import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
+import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
+import { MAX_REPOST_STAGES } from "@/lib/reposts/repost-limits";
 import { separatorBefore } from "@/lib/text/indonesian-list";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
@@ -42,10 +47,10 @@ import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website"
 
 export { joinParts, longDateOf } from "@/components/reposts/repost-reading-check-rows";
 
-// A reading proposes no stage row.
-type FieldKey = Exclude<keyof RepostFormValues, "stages">;
-// The guidebook list is added to and never replaced, so its row is built apart from the others.
-type ReplaceableFieldKey = Exclude<FieldKey, "guidebooks">;
+type FieldKey = keyof RepostFormValues;
+// The guidebook and stage lists are added to and never replaced, so their rows are built apart from
+// the others.
+type ReplaceableFieldKey = Exclude<FieldKey, "guidebooks" | "stages">;
 
 export type ReadingRowDisplay = {
   label: string;
@@ -263,6 +268,40 @@ const guidebookRowOf = (
   };
 };
 
+const stageLineOf = (
+  { title, startDate, endDate }: RepostStageValues,
+  language: AppLanguage,
+): string => {
+  const firstDay = longDateOf(startDate, language);
+  if (endDate === "") return joinParts(title, firstDay);
+  const { startLabel, endLabel } = wordsIn(REPOST_FORM_WORDS, language).stages;
+  const lastDay = longDateOf(endDate, language);
+  return joinParts(title, `${startLabel} ${firstDay}`, `${endLabel} ${lastDay}`);
+};
+
+// No row when the form already holds every proposed stage. A line says so when not all of them fit.
+const stageRowOf = (
+  proposed: RepostStageValues[],
+  current: RepostStageValues[],
+  language: AppLanguage,
+): ReadingRow | null => {
+  const added = newStagesOf(current, proposed);
+  if (added.length === 0) return null;
+  const { heading } = wordsIn(REPOST_FORM_WORDS, language).stages;
+  const lines = added.map((stage) => stageLineOf(stage, language));
+  if (current.length + added.length > MAX_REPOST_STAGES) {
+    const { limited } = wordsIn(REPOST_VALUE_WORDS, language);
+    lines.push(limited.too_many_stages(heading, MAX_REPOST_STAGES));
+  }
+  return {
+    key: "stages",
+    label: `${heading} (${added.length})`,
+    lines,
+    needsCheck: false,
+    replacesCurrent: false,
+  };
+};
+
 const readingRowsOf = (
   proposed: Partial<RepostFormValues>,
   current: RepostFormValues,
@@ -271,6 +310,10 @@ const readingRowsOf = (
   (Object.keys(proposed) as FieldKey[]).flatMap((key) => {
     if (key === "guidebooks") {
       const row = guidebookRowOf(proposed.guidebooks ?? [], current.guidebooks, language);
+      return row === null ? [] : [row];
+    }
+    if (key === "stages") {
+      const row = stageRowOf(proposed.stages ?? [], current.stages, language);
       return row === null ? [] : [row];
     }
     return [
@@ -376,10 +419,13 @@ export function RepostReadingPanel({
 
   const handOverCheckedRows = () => {
     const picked = pickCheckedValues(proposed, rows, checked);
-    // The list is never replaced: what is proposed is added to the entries the form holds now.
+    // Neither list is replaced: what is proposed is added to the entries the form holds now.
     if (checked.guidebooks) {
       const proposedGuidebooks = proposed.guidebooks ?? [];
       picked.guidebooks = withProposedGuidebooks(currentValues.guidebooks, proposedGuidebooks);
+    }
+    if (checked.stages) {
+      picked.stages = withProposedStages(currentValues.stages, proposed.stages ?? []);
     }
     onUse(picked, checkNotesOf(checks, picked.categories, language));
   };

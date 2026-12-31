@@ -463,7 +463,8 @@ const spaceForNul = (_key: string, value: unknown): unknown =>
   typeof value === "string" ? value.replaceAll("\u0000", " ") : value;
 
 // The reader of a save refuses a NUL, so a lomba or a cabang named with one would lose its title and
-// a cabang every check that names it. The other texts of the lomba stay as answered.
+// a cabang every check that names it. A note that quotes a stage line cannot be stored with one. The
+// other texts of the lomba stay as answered.
 const withNameAndCabangTextsReadable = (answer: unknown): unknown => {
   if (!isBody(answer)) return answer;
   const spaced = JSON.parse(JSON.stringify(answer), spaceForNul) as Record<string, unknown>;
@@ -471,6 +472,7 @@ const withNameAndCabangTextsReadable = (answer: unknown): unknown => {
     ...answer,
     competition_name: spaced.competition_name,
     cabang: spaced.cabang,
+    stages: spaced.stages,
     reading_checks: spaced.reading_checks,
   };
 };

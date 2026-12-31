@@ -122,7 +122,7 @@ const LEFT_OUT_NOTE_LEADS: Record<LeftOutKind, string> = {
   prize_changed: "Teks hadiah diubah karena mirip tautan, akun, atau nomor. Aslinya: ",
   prize_left_out: "Hadiah tidak masuk ke draf: ",
   contact_left_out: "Kontak tidak masuk ke draf: ",
-  guidebook_left_out: "Buku panduan tidak masuk ke draf: ",
+  guidebook_left_out: "Dokumen lomba tidak masuk ke draf: ",
 };
 
 /** The notes of the entries of one cabang position, or of the whole lomba for null. */

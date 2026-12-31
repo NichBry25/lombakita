@@ -10,7 +10,7 @@ import {
 } from "@/components/reposts/repost-form-initial-values";
 import {
   newGuidebookKey,
-  newStageKey,
+  toRepostStageValues,
   type RepostFormValues,
   type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
@@ -46,12 +46,7 @@ export const toRepostFormValues = (detail: RepostEditDetail): RepostFormValues =
     url: url ?? "",
     file: guidebookFileValuesOf(detail, fileId),
   }));
-  const storedStages = detail.stages.map(({ title, startDate, endDate }) => ({
-    key: newStageKey(),
-    title,
-    startDate,
-    endDate: endDate ?? "",
-  }));
+  const storedStages = detail.stages.map(toRepostStageValues);
   const moved = withEventDatesAsStage(
     withOnlyCabangFollowingTitle(cabang, repost.title),
     storedStages,

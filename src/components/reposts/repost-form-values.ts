@@ -108,6 +108,16 @@ export const newGuidebookKey = newRowKey;
 
 export const newStageKey = newRowKey;
 
+export const toRepostStageValues = ({
+  title,
+  startDate,
+  endDate,
+}: {
+  title: string;
+  startDate: string;
+  endDate: string | null;
+}): RepostStageValues => ({ key: newStageKey(), title, startDate, endDate: endDate ?? "" });
+
 export const isNamedPrice = ({ name = "" }: RepostFeeWaveValues): boolean =>
   withoutUnseenNameCharacters(name) !== "";
 

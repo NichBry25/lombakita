@@ -115,8 +115,8 @@ describe("readingOfOpenCabang", () => {
       location: "offline",
       locationCity: "Surabaya",
       registrationStartDate: "2026-11-02",
-      eventStartDate: "2027-01-15",
-      eventEndDate: "2027-01-16",
+      eventStartDate: null,
+      eventEndDate: null,
       resultAnnouncementDate: "2027-01-25",
     });
     expect(titlesOf(proposal)).toEqual(["Cabang B"]);

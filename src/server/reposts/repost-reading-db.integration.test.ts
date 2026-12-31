@@ -1849,7 +1849,7 @@ describeDb("the checks of a reading (real database)", () => {
       const [category] = answer.body.proposal.categories;
       expect(category.eventStartDate).toBeNull();
       expect(category.registrationStartDate).toBe("2026-12-01");
-      expect(category.eventEndDate).toBe("2027-01-10");
+      expect(category.eventEndDate).toBeNull();
     });
   });
 
@@ -2022,8 +2022,8 @@ describeDb("the checks of a reading (real database)", () => {
       expect(proposal.categories[0]).toMatchObject({
         registrationUrl: null,
         registrationStartDate: "2026-12-05",
-        eventStartDate: "2027-01-10",
-        eventEndDate: "2027-01-12",
+        eventStartDate: null,
+        eventEndDate: null,
         resultAnnouncementDate: null,
         location: "online",
         locationCity: null,
@@ -2032,8 +2032,8 @@ describeDb("the checks of a reading (real database)", () => {
       expect(proposal.categories[1]).toMatchObject({
         registrationUrl: "https://lomba.example/daftar",
         registrationStartDate: "2026-12-01",
-        eventStartDate: "2027-01-08",
-        eventEndDate: "2027-01-09",
+        eventStartDate: null,
+        eventEndDate: null,
         resultAnnouncementDate: null,
         location: "offline",
         locationCity: "Bandung",

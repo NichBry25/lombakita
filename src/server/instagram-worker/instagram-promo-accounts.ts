@@ -7,6 +7,7 @@ import {
   cleanAccountText,
   comparableFormOf,
   hostOfLink,
+  isPathOwnedHost,
   isPromoLink,
   isPromoName,
   PROMO_INSTAGRAM_ACCOUNTS,
@@ -140,7 +141,11 @@ const isPromoMarkSite = (website: string): boolean => {
   if (host === null) return false;
   const [registeredLabel = ""] = (registrableDomainOf(host) ?? "").split(".");
   if (isPromoName(registeredLabel)) return true;
-  return isSharedHost(host) && isPromoLink(website);
+  if (!isSharedHost(host)) return false;
+  if (isPathOwnedHost(host)) return isPromoLink(website);
+  // A name of its own on a site builder is a site by its host alone.
+  const [ownLabel = ""] = host.split(".");
+  return isPromoName(ownLabel);
 };
 
 // A word with an @ is a handle or an email address, so it is no site.

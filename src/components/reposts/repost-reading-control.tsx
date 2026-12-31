@@ -28,7 +28,11 @@ import {
   READING_DIALOG_FORM_ID,
   RepostReadingDialogForm,
 } from "@/components/reposts/repost-reading-dialog";
-import { guidebookChangesOf, proposalToFormValues } from "@/components/reposts/repost-reading-fill";
+import {
+  guidebookChangesOf,
+  newStagesOf,
+  proposalToFormValues,
+} from "@/components/reposts/repost-reading-fill";
 import {
   RepostReadingPanel,
   unreadGuidebooksLineOf,
@@ -352,10 +356,11 @@ export function RepostReadingControl({
       guidebookFiles,
     });
     if (isOrganizerNameLocked) delete proposed.organizerDisplayName;
-    const { guidebooks = [], ...otherProposed } = proposed;
+    const { guidebooks = [], stages = [], ...otherProposed } = proposed;
     const holdsNothingToShow =
       Object.keys(otherProposed).length === 0 &&
       guidebookChangesOf(currentValues.guidebooks, guidebooks).length === 0 &&
+      newStagesOf(currentValues.stages, stages).length === 0 &&
       result.checks.length === 0 &&
       !result.imageCutOff &&
       !result.sourcePostNeeded;

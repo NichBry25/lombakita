@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { describe, expect, it } from "vitest";
+import { readingLeftOutOf } from "@/server/reposts/repost-reading-left-out";
 import {
   buildProposal,
   calendarMonthInWib,
@@ -101,8 +102,8 @@ describe("completing a date", () => {
     );
 
     expect(proposal.categories?.[0]?.registrationStartDate).toBe("2026-12-03");
-    expect(proposal.categories?.[0]?.eventStartDate).toBe("2027-01-09");
-    expect(proposal.categories?.[0]?.eventEndDate).toBe("2027-01-10");
+    expect(proposal.categories?.[0]?.eventStartDate).toBeNull();
+    expect(proposal.categories?.[0]?.eventEndDate).toBeNull();
     expect(proposal.categories?.[0]?.registrationEnd).toEqual({ date: "2027-01-05", time: null });
   });
 
@@ -520,7 +521,7 @@ describe("the cabang of a proposal", () => {
       { event_start: parts(5, 1, 2027) },
       { event_start: parts(6, 1, 2027) },
       "eventStartDate",
-      "2027-01-05",
+      null,
     ],
     [
       "result date",
@@ -662,8 +663,8 @@ describe("the own values of a cabang", () => {
     expect(first).toMatchObject({
       registrationUrl: "https://lomba.example/satu",
       registrationStartDate: "2026-12-01",
-      eventStartDate: "2027-01-10",
-      eventEndDate: "2027-01-12",
+      eventStartDate: null,
+      eventEndDate: null,
       resultAnnouncementDate: "2027-01-20",
       location: "offline",
       locationCity: "Bandung",
@@ -672,8 +673,8 @@ describe("the own values of a cabang", () => {
     expect(second).toMatchObject({
       registrationUrl: "https://lomba.example/dua",
       registrationStartDate: "2026-12-05",
-      eventStartDate: "2027-01-15",
-      eventEndDate: "2027-01-16",
+      eventStartDate: null,
+      eventEndDate: null,
       resultAnnouncementDate: "2027-01-25",
       location: "hybrid",
       locationCity: "Surabaya",
@@ -692,7 +693,7 @@ describe("the own values of a cabang", () => {
     }
   });
 
-  it("leaves out an event start that repeats the registration start of its own cabang", () => {
+  it("proposes no event start, repeating the registration start or not", () => {
     const december1 = parts(1, 12, 2026);
 
     const proposal = buildProposal(
@@ -708,7 +709,7 @@ describe("the own values of a cabang", () => {
     );
 
     expect(proposal.categories?.[0]?.eventStartDate).toBeNull();
-    expect(proposal.categories?.[1]?.eventStartDate).toBe("2026-12-01");
+    expect(proposal.categories?.[1]?.eventStartDate).toBeNull();
   });
 
   it("reads the prizes of each cabang as rows", () => {
@@ -832,7 +833,7 @@ describe("the own values of a cabang", () => {
     expect(stored).toMatch(/^https:\/\/xn--/);
   });
 
-  it("a cabang whose event ends before it starts loses the end and keeps the rest", () => {
+  it("a cabang with event dates gets none and keeps the rest", () => {
     const proposal = buildProposal(
       answer({}, [
         cabang({
@@ -847,8 +848,147 @@ describe("the own values of a cabang", () => {
 
     const [first] = proposal.categories ?? [];
     expect(first?.eventEndDate).toBeNull();
-    expect(first?.eventStartDate).toBe("2027-01-10");
+    expect(first?.eventStartDate).toBeNull();
     expect(first?.registrationUrl).toBe("https://lomba.example/daftar");
     expect(first?.prizes).toEqual([{ title: "Juara 1", description: "Trofi" }]);
+  });
+});
+
+describe("the named prices of a reading", () => {
+  const priced = (waves: unknown[], overrides: CabangOverrides = {}) =>
+    cabang({
+      registration_close: parts(20, 1, 2027),
+      fee_state: "stated",
+      fee_basis: "per_person",
+      fee_waves: waves,
+      ...overrides,
+    });
+
+  const price = (name: string, amount: number, until: ReturnType<typeof parts> = NO_DATE) => ({
+    name,
+    amount_idr: amount,
+    until,
+  });
+
+  const wavesAndNotesOf = (cabangList: ReturnType<typeof cabang>[]) => {
+    const read = answer({}, cabangList);
+    const proposal = buildProposal(read, TODAY);
+    return {
+      categories: proposal.categories ?? [],
+      waves: proposal.categories?.[0]?.feeWaves,
+      notes: readingLeftOutOf(read, TODAY),
+    };
+  };
+
+  it("reads Early Bird, Normal and a final as one cabang with two prices and one stage", () => {
+    const early = price("Early Bird", 50_000, parts(10, 1, 2027));
+    const normal = price("Normal", 75_000, parts(20, 1, 2027));
+    const read = answer({ stages: ["Final | 2027-02-10 |  | "] }, [priced([early, normal])]);
+
+    const proposal = buildProposal(read, TODAY);
+
+    expect(proposal.categories).toHaveLength(1);
+    expect(proposal.categories?.[0]?.feeWaves).toEqual([
+      { name: "Early Bird", amount: 50_000, endsOn: "2027-01-10" },
+      { name: "Normal", amount: 75_000, endsOn: "2027-01-20" },
+    ]);
+    expect(proposal.stages).toEqual([{ title: "Final", startDate: "2027-02-10", endDate: null }]);
+    expect(readingLeftOutOf(read, TODAY)).toEqual([]);
+  });
+
+  it("reads two named prices without days, and says nothing", () => {
+    const { waves, notes } = wavesAndNotesOf([
+      priced([price("Pelajar", 50_000), price("Umum", 75_000)]),
+    ]);
+
+    expect(waves).toEqual([
+      { name: "Pelajar", amount: 50_000, endsOn: null },
+      { name: "Umum", amount: 75_000, endsOn: null },
+    ]);
+    expect(notes).toEqual([]);
+  });
+
+  it("keeps a price name that holds an account number, and says nothing", () => {
+    const { waves, notes } = wavesAndNotesOf([priced([price("Transfer BCA 1234567890", 50_000)])]);
+
+    expect(waves).toEqual([{ name: "Transfer BCA 1234567890", amount: 50_000, endsOn: null }]);
+    expect(notes).toEqual([]);
+  });
+
+  it("keeps the amount and the day of a price whose name is over 80 characters", () => {
+    const longName = "Gelombang ".repeat(9).trim();
+    const first = price(longName, 50_000, parts(10, 1, 2027));
+
+    const { waves, notes } = wavesAndNotesOf([priced([first, price("", 75_000)])]);
+
+    expect(waves).toEqual([
+      { name: null, amount: 50_000, endsOn: "2027-01-10" },
+      { name: null, amount: 75_000, endsOn: null },
+    ]);
+    expect(notes).toEqual([
+      { kind: "refused_field", text: expect.stringContaining(longName), cabangPosition: 0 },
+    ]);
+  });
+
+  it("drops the names when the save refuses the list with them, and keeps every amount", () => {
+    const longName = "Gelombang ".repeat(9).trim();
+    const first = price(longName, 50_000, parts(10, 1, 2027));
+    const last = price("Umum", 75_000, parts(30, 1, 2027));
+
+    const { waves, notes } = wavesAndNotesOf([priced([first, last])]);
+
+    expect(waves).toEqual([
+      { name: null, amount: 50_000, endsOn: "2027-01-10" },
+      { name: null, amount: 75_000, endsOn: null },
+    ]);
+    expect(notes.map(({ text }) => text)).toEqual([
+      expect.stringContaining(longName),
+      expect.stringContaining("Umum sampai 30 Januari 2027"),
+    ]);
+  });
+
+  it("keeps two cabang that differ only in their price", () => {
+    const { categories } = wavesAndNotesOf([
+      priced([price("Pelajar", 50_000)]),
+      priced([price("Umum", 75_000)]),
+    ]);
+
+    expect(categories).toHaveLength(2);
+  });
+});
+
+describe("the place of a reading", () => {
+  const placeOf = (city: string) => {
+    const read = answer({}, [cabang({ location_type: "offline", city })]);
+    const proposal = buildProposal(read, TODAY);
+    return {
+      place: proposal.categories?.[0]?.locationCity,
+      notes: readingLeftOutOf(read, TODAY),
+    };
+  };
+
+  it("leaves a place with a phone number empty, with one note", () => {
+    const { place, notes } = placeOf("Aula Barat, 0812 3456 7890");
+
+    expect(place).toBeNull();
+    expect(notes).toEqual([
+      { kind: "refused_field", text: "Tempat: Aula Barat, 0812 3456 7890", cabangPosition: 0 },
+    ]);
+  });
+
+  it("cuts a place of more than 300 characters at a space, with the rest in a note", () => {
+    const words = Array.from({ length: 40 }, () => "Gedungku").join(" ");
+
+    const { place, notes } = placeOf(words);
+
+    expect(place?.length).toBeLessThanOrEqual(300);
+    expect(words.startsWith(`${place} `)).toBe(true);
+    expect(notes).toEqual([
+      {
+        kind: "text_rest",
+        text: `Tempat: ${words.slice((place?.length ?? 0) + 1)}`,
+        cabangPosition: 0,
+      },
+    ]);
   });
 });
