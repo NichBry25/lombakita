@@ -3138,19 +3138,14 @@ describe.skipIf(skipWithoutDatabase)(
 
       const [run] = await withRowHeld("users", fixture.ownerUserId, async (track) => {
         const publish = track(
-          publishOrOpenHostCheck(
-            fixture.ownerUserId,
-            fixture.competitionId,
-            racerOne.db as never,
-            {
-              feeDisclosureAcknowledged: true,
-              shownFeeTerms: {
-                feeRuleId: shown.feeRuleId,
-                waves: shown.shownWaves,
-                language: null,
-              },
+          publishOrOpenHostCheck(fixture.ownerUserId, fixture.competitionId, racerOne.db as never, {
+            feeDisclosureAcknowledged: true,
+            shownFeeTerms: {
+              feeRuleId: shown.feeRuleId,
+              waves: shown.shownWaves,
+              language: null,
             },
-          ),
+          }),
         );
         await awaitBlockedBy(racerPid, barrierPid, "the publish");
         await expect(
