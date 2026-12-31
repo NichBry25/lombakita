@@ -20,33 +20,25 @@ import {
   type InstagramGraphCredentials,
   type InstagramMedia,
 } from "@/server/instagram-worker/instagram-graph-client";
-import {
-  findDuplicateMatch,
-  loadDuplicateTargets,
-  type DuplicateSubject,
-} from "@/server/instagram-worker/instagram-duplicate-check";
 import { captionPartsNotInDraft } from "@/server/instagram-worker/instagram-caption-comparison";
-import { toMatchKey } from "@/server/instagram-worker/instagram-match-key";
 import { organiserWebsiteOf } from "@/server/instagram-worker/instagram-organiser-website";
+import { logClosedByCompletedYear } from "@/server/instagram-worker/instagram-open-cabang";
+import { isPriceWithoutAmount } from "@/server/instagram-worker/instagram-post-checks";
 import {
-  logClosedByCompletedYear,
-  readingOfOpenCabang,
-} from "@/server/instagram-worker/instagram-open-cabang";
-import {
-  latestCloseOf,
-  notLombaLineOf,
-  skipReasonOf,
-  withPostDayAsRegistrationStart,
-  withPosterValuesAsDefault,
-  type NotLombaLine,
-} from "@/server/instagram-worker/instagram-post-checks";
+  draftWithSecondReading,
+  verdictOfReading,
+  type DraftReading,
+  type PostKeys,
+  type PostReading,
+  type PostVerdict,
+  type UnsettledVerdictCause,
+} from "@/server/instagram-worker/instagram-post-verdict";
 import {
   isPromoName,
-  markedImagePositionsOf,
   organiserHandleOf,
   type PromoInstagramAccount,
 } from "@/server/instagram-worker/instagram-promo-accounts";
-import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
+import { leadsToPromoAccount } from "@/server/instagram-worker/instagram-promo-site";
 import {
   CABANG_LINK_FIELDS,
   promoGuidebookNotesOf,
@@ -69,10 +61,12 @@ import {
   namedCabangNote,
   NO_REGISTRATION_WAY_NOTE,
   NUMBER_LINK_NOTE,
+  PROMO_LINK_REMOVED_NOTE,
   QR_LINK_NOTE,
   QR_UNREAD_NOTE,
   SEVERAL_REGISTRATION_WAYS_NOTE,
   unclearRegistrationNote,
+  UNREAD_FEE_AMOUNT_NOTE,
   withDraftNotes,
   type WorkerReviewNotes,
 } from "@/server/instagram-worker/instagram-review-notes";
@@ -98,11 +92,7 @@ import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
 import type { RepostGuidebookInput } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { findRepostLinkHolderId } from "@/server/reposts/repost-link-guard";
-import type {
-  CheckedRepostReading,
-  ReadingCheck,
-  ReadingSource,
-} from "@/server/reposts/repost-reading-checks";
+import type { CheckedRepostReading, ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import { ReadingServiceFailure } from "@/server/reposts/repost-reading-error";
 import {
   leftOutUnlessPosterFilled,
@@ -173,24 +163,13 @@ type PostRun = {
   modelCallsSent: number;
 };
 
-type PostReading = {
-  answer: unknown;
-  reading: CheckedRepostReading;
-  sentSources: ReadingSource[];
-  // The downloaded images whose blocks the reading saw, in slide order.
-  sentImages: DownloadedImage[];
-  yearReference: CalendarMonth;
-};
-
 type ReadStep = { kind: "read"; value: PostReading } | { kind: "ended"; result: PromoPostResult };
 
 const endedWith = (result: PromoPostResult): ReadStep => ({ kind: "ended", result });
 
-type PostKeys = DuplicateSubject;
-
 type FinishDetails = Omit<SeenPostFinish, "modelCalls">;
 
-type SkippedOutcome = "video" | "watermark" | "not_lomba" | "no_title" | "closed" | "school_only";
+type SkippedOutcome = "video" | "watermark" | "not_lomba" | "no_title" | "closed";
 
 const isTooOld = (post: InstagramMedia, now: Date): boolean =>
   post.timestamp.getTime() < now.getTime() - PROMO_POST_MAX_AGE_DAYS * DAY_MS;
@@ -245,18 +224,22 @@ const runStopReasonOf = (error: RepostError): RunStopReason | null => {
   return null;
 };
 
+// A request the service refused by status, or that was never made, is not counted.
+const wasRequestSent = (error: RepostError): boolean =>
+  runStopReasonOf(error) === null && error.code !== NOTHING_TO_READ_CODE;
+
 // A request refused as malformed fails the same way on every run, so it spends one of the post's
 // tries. A refused key, a billing refusal or a missing reader is not the post's fault.
 const spendsAttemptOnStop = (error: RepostError): boolean =>
   error instanceof ReadingServiceFailure && error.serviceStatus === HTTP_BAD_REQUEST;
 
 const endAfterRefusedReading = async (run: PostRun, error: RepostError): Promise<ReadStep> => {
+  if (wasRequestSent(error)) run.modelCallsSent += 1;
   const reason = runStopReasonOf(error);
   if (reason !== null) {
     await markReadingFailed(run, spendsAttemptOnStop(error));
     return endedWith({ kind: "run_stopped", reason });
   }
-  if (error.code !== NOTHING_TO_READ_CODE) run.modelCallsSent += 1;
   await markReadingFailed(run, true);
   return endedWith({ kind: "recorded", outcome: "reading_failed", draftId: null });
 };
@@ -266,29 +249,56 @@ const endAtCeiling = async (run: PostRun): Promise<ReadStep> => {
   return endedWith({ kind: "cap_reached" });
 };
 
-// Counts the one request just before it is sent. At the day's ceiling the reading throws
-// ReadingCapReached and the claim is given back, so the post is read again on a later day.
-const askReader = async (run: PostRun, images: DownloadedImage[]): Promise<ReadStep> => {
-  const { post, account, context, yearReference } = run;
-  const { db, now } = context;
+const reserveCallFor = ({ context }: PostRun): Promise<boolean> =>
+  reserveWorkerModelCall(context.db, context.now);
+
+// reserveCall counts the one request just before it is sent, and ReadingCapReached is thrown when it
+// refuses at the day's ceiling.
+const sendForReading = async (
+  run: PostRun,
+  images: DownloadedImage[],
+  reserveCall: () => Promise<boolean>,
+): Promise<PostReading> => {
+  const { post, account, yearReference } = run;
   const input = {
     postId: post.id,
     account,
     caption: post.caption,
     imageBytes: images.map((image) => image.bytes),
-    reserveCall: () => reserveWorkerModelCall(db, now),
+    reserveCall,
   };
+  const read = await readPromoPostInMemory(input, yearReference);
+  run.modelCallsSent += 1;
+  const sentImages = read.sentImageIndexes.flatMap((index) => images[index] ?? []);
+  const { answer, reading, sentSources } = read;
+  return { answer, reading, sentSources, downloadedImages: images, sentImages, yearReference };
+};
+
+// At the day's ceiling the claim is given back, so the post is read again on a later day.
+const askReader = async (run: PostRun, images: DownloadedImage[]): Promise<ReadStep> => {
   try {
-    const read = await readPromoPostInMemory(input, yearReference);
-    run.modelCallsSent += 1;
-    const sentImages = read.sentImageIndexes.flatMap((index) => images[index] ?? []);
-    const { answer, reading, sentSources } = read;
-    const value = { answer, reading, sentSources, sentImages, yearReference };
+    const value = await sendForReading(run, images, () => reserveCallFor(run));
     return { kind: "read", value };
   } catch (error) {
     if (error instanceof ReadingCapReached) return endAtCeiling(run);
     if (!(error instanceof RepostError)) throw error;
     return endAfterRefusedReading(run, error);
+  }
+};
+
+// Throws when the second request is not made or fails, and counts one that was sent.
+const askReaderAgain = async (run: PostRun, images: DownloadedImage[]): Promise<PostReading> => {
+  let isReserved = false;
+  const reserveCall = async (): Promise<boolean> => {
+    isReserved = await reserveCallFor(run);
+    return isReserved;
+  };
+  try {
+    return await sendForReading(run, images, reserveCall);
+  } catch (error) {
+    const isRefusedUnsent = error instanceof RepostError && !wasRequestSent(error);
+    if (isReserved && !isRefusedUnsent) run.modelCallsSent += 1;
+    throw error;
   }
 };
 
@@ -316,17 +326,11 @@ const readPost = async (run: PostRun): Promise<ReadStep> => {
   return askReader(run, images);
 };
 
-const keysOf = (proposal: RepostInput): PostKeys => ({
-  judulKey: toMatchKey(proposal.title ?? ""),
-  organizerKey: toMatchKey(proposal.organizerDisplayName ?? ""),
-  latestCloseAt: latestCloseOf(proposal),
-});
-
 const withoutCabangPromoLinks = (category: RepostCabangInput): RepostCabangInput => {
   const cabang = { ...category };
   for (const field of CABANG_LINK_FIELDS) {
     const link = cabang[field];
-    if (link && isPromoWebsite(link)) cabang[field] = null;
+    if (link && leadsToPromoAccount(link)) cabang[field] = null;
   }
   return cabang;
 };
@@ -335,7 +339,7 @@ const guidebooksWithoutPromoDetails = (
   guidebooks: RepostGuidebookInput[],
 ): RepostGuidebookInput[] =>
   guidebooks
-    .filter((guidebook) => guidebook.url === null || !isPromoWebsite(guidebook.url))
+    .filter((guidebook) => guidebook.url === null || !leadsToPromoAccount(guidebook.url))
     .map((guidebook) =>
       isPromoName(guidebook.name) ? { ...guidebook, name: UNNAMED_GUIDEBOOK } : guidebook,
     );
@@ -344,7 +348,7 @@ const guidebooksWithoutPromoDetails = (
 const withoutPromoDetails = (base: RepostInput): RepostInput => {
   const input: RepostInput = { ...base };
   const website = input.organizerWebsiteUrl;
-  if (typeof website === "string" && isPromoWebsite(website)) delete input.organizerWebsiteUrl;
+  if (typeof website === "string" && leadsToPromoAccount(website)) delete input.organizerWebsiteUrl;
   if (input.categories !== undefined) {
     input.categories = input.categories.map(withoutCabangPromoLinks);
   }
@@ -391,6 +395,7 @@ type DraftPlan = InstagramSource & {
   readQrLinks: () => Promise<QrLinks>;
   leftOutImageCount: number;
   possibleDuplicateOfId: string | null;
+  answerNotes: string[];
   // What the answer holds that the reading of it does not.
   leftOut: LeftOutEntry[];
   // Held in memory only, for the website the caption prints.
@@ -433,17 +438,18 @@ const readOnce = <T>(read: () => Promise<T>): (() => Promise<T>) => {
   return () => (reading ??= read());
 };
 
-// One link fills the cabang. Of two or more, when the time for the codes ran out, or beside a promo
-// account's code, none is chosen, staff are told each, and the cabang keeps the link it holds. Staff
-// are also told that a code could not be read, unless two or more addresses, or a promo account's
-// code within the time, say what the codes hold.
+// One link fills the cabang, also beside a promo account's code, which staff are told of. Of two or
+// more, or when the time for the codes ran out, none is chosen, staff are told each, and the cabang
+// keeps the link it holds. Staff are also told that a code could not be read, unless two or more
+// addresses, or a promo account's code within the time, say what the codes hold.
 const withQrLink = (registration: CabangRegistration, qrLinks: QrLinks): CabangRegistration => {
   if (!registration.isQrCodeFirst) return registration;
   const { links, isTimeOver, isPromoCodeLeftOut } = qrLinks;
   const [link, ...otherLinks] = links;
-  if (link !== undefined && otherLinks.length === 0 && !isTimeOver && !isPromoCodeLeftOut) {
+  if (link !== undefined && otherLinks.length === 0 && !isTimeOver) {
     const cabang = { ...registration.cabang, registrationUrl: link };
-    return { ...registration, cabang, linkOrigin: "qr_code", notes: [QR_LINK_NOTE] };
+    const notes = [QR_LINK_NOTE, ...(isPromoCodeLeftOut ? [PROMO_LINK_REMOVED_NOTE] : [])];
+    return { ...registration, cabang, linkOrigin: "qr_code", notes };
   }
   const isToldWithoutIt = links.length > 1 || (isPromoCodeLeftOut && !isTimeOver);
   const unreadNotes = isToldWithoutIt ? [] : [QR_UNREAD_NOTE];
@@ -530,6 +536,11 @@ const withDecidedValueNotes = (registration: CabangRegistration): CabangRegistra
   return { ...registration, notes: [...notes, ...decidedValueNotesOf(answerCabang, cabang)] };
 };
 
+const withUnreadFeeNote = (registration: CabangRegistration): CabangRegistration => {
+  if (!isPriceWithoutAmount(registration.answerCabang)) return registration;
+  return { ...registration, notes: [...registration.notes, UNREAD_FEE_AMOUNT_NOTE] };
+};
+
 const withContradictionNotes = (registration: CabangRegistration): CabangRegistration => {
   const { cabang, notes } = registration;
   return { ...registration, notes: [...notes, ...contradictionNotesOf(cabang)] };
@@ -591,6 +602,7 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
     .map(withNumberLinkNote)
     .map(withSeveralWaysNote)
     .map(withDecidedValueNotes)
+    .map(withUnreadFeeNote)
     .map(withContradictionNotes)
     .map((registration, position) => withLeftOutNotes(registration, leftOut, position));
   const categories = settled.map((registration) => registration.cabang);
@@ -608,7 +620,8 @@ const draftRequestOf = async (plan: DraftPlan, base: RepostInput): Promise<Draft
   const websiteNotes = [heldWebsiteNote, note].filter((text): text is string => Boolean(text));
   const guidebookLinkNotes = promoGuidebookNotesOf(visible, filtered, fill.guidebooks);
   const linkNotes = [...guidebookLinkNotes, ...promoWebsiteNotesOf(plan.answer)];
-  const draftNotes = [...fill.notes, ...leftOutNotesAt(leftOut, null), ...linkNotes];
+  const lombaNotes = [...fill.notes, ...leftOutNotesAt(leftOut, null)];
+  const draftNotes = [...lombaNotes, ...linkNotes, ...plan.answerNotes];
   // Rewritten after the website is chosen, so that a link not written plainly still gives none.
   return {
     input: withPlainLinkHosts(withOrganiserWebsite(withLinks, website)),
@@ -876,22 +889,6 @@ const makeDraftAndFinish = async (
   });
 };
 
-type MarkDropReason = Extract<ReturnType<typeof markedImagePositionsOf>, string>;
-
-const logDroppedForMarks = (
-  postId: string,
-  reason: MarkDropReason,
-  sentImageCount: number,
-): void => {
-  logger.info("instagram.worker.post_dropped_for_marks", {
-    postId,
-    reason,
-    sentImages: sentImageCount,
-  });
-};
-
-type UnsettledVerdictCause = "unreadable_reason" | "images_not_seen";
-
 const endAsUnsettledVerdict = (
   run: PostRun,
   cause: UnsettledVerdictCause,
@@ -900,53 +897,46 @@ const endAsUnsettledVerdict = (
   return endAsReadingFailed(run);
 };
 
-const endOnNotLombaLine = async (
+const endWithoutDraft = async (
   run: PostRun,
-  line: NotLombaLine,
-  sentImageCount: number,
+  verdict: Exclude<PostVerdict, { kind: "draft" }>,
+  read: PostReading,
 ): Promise<PromoPostResult> => {
-  if (line === "unreadable_reason") return endAsUnsettledVerdict(run, "unreadable_reason");
-  // A verdict on a post the reader did not see in full is not final.
-  if (sentImageCount < run.post.imageCount) return endAsUnsettledVerdict(run, "images_not_seen");
-  logger.info("instagram.worker.not_lomba", { postId: run.post.id, reason: line.reason });
-  return finishSkipped(run, "not_lomba");
+  const postId = run.post.id;
+  switch (verdict.kind) {
+    case "every_image_marked": {
+      const details = { postId, reason: verdict.kind, sentImages: read.sentImages.length };
+      logger.info("instagram.worker.post_dropped_for_marks", details);
+      return finishSkipped(run, "watermark");
+    }
+    case "mark_without_image":
+      logger.warn("instagram.worker.mark_unsettled", { postId });
+      return endAsReadingFailed(run);
+    case "unsettled":
+      return endAsUnsettledVerdict(run, verdict.cause);
+    case "not_lomba":
+      logger.info("instagram.worker.not_lomba", { postId, reason: verdict.reason });
+      return finishSkipped(run, "not_lomba");
+    case "duplicate":
+      return finishAsDuplicate(run, verdict.keys, verdict.targetId);
+    case "skipped": {
+      const { reason, answer, proposal } = verdict;
+      const { yearReference } = read;
+      if (reason === "closed") {
+        logClosedByCompletedYear({ postId, answer, proposal, yearReference });
+      }
+      return finishSkipped(run, reason);
+    }
+  }
 };
 
-const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostResult> => {
-  const { db, now } = run.context;
-  const markedPositions = markedImagePositionsOf(read.answer, read.sentImages.length);
-  if (typeof markedPositions === "string") {
-    logDroppedForMarks(run.post.id, markedPositions, read.sentImages.length);
-    return finishSkipped(run, "watermark");
-  }
-
-  const notLombaLine = notLombaLineOf(read.answer);
-  if (notLombaLine !== null) return endOnNotLombaLine(run, notLombaLine, read.sentImages.length);
-
-  const openCabang = readingOfOpenCabang(read, now);
-  const reading = withPostDayAsRegistrationStart(
-    openCabang.reading,
-    openCabang.answer,
-    run.post.timestamp,
-  );
-  const withPosterDefaults = withPosterValuesAsDefault(reading);
-  const skipReason = skipReasonOf(withPosterDefaults, now);
-  if (skipReason === "closed") {
-    const { yearReference } = read;
-    const closed = { postId: run.post.id, answer: openCabang.answer, yearReference };
-    logClosedByCompletedYear({ ...closed, proposal: withPosterDefaults });
-  }
-  if (skipReason !== null) return finishSkipped(run, skipReason);
-
-  const keys = keysOf(withPosterDefaults);
-  const duplicate = findDuplicateMatch(keys, await loadDuplicateTargets(db), now);
-  if (duplicate?.kind === "clear") return finishAsDuplicate(run, keys, duplicate.targetId);
-
-  const possibleDuplicateOfId = duplicate === null ? null : duplicate.targetId;
+const draftPlanOf = (run: PostRun, read: PostReading, draft: DraftReading): DraftPlan => {
+  const { answer, reading, withPosterDefaults, markedPositions, possibleDuplicateOfId } = draft;
+  const { answerNotes } = draft;
   const images = read.sentImages.filter((_, position) => !markedPositions.has(position));
   const imageBytes = images.map((image) => image.bytes);
-  const plan = {
-    answer: openCabang.answer,
+  return {
+    answer,
     yearReference: read.yearReference,
     reading,
     withPosterDefaults,
@@ -956,10 +946,23 @@ const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostRe
     readQrLinks: readOnce(() => qrLinksOfImages(imageBytes, run.post.id)),
     leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,
-    leftOut: readingLeftOutOf(openCabang.answer, read.yearReference),
+    answerNotes,
+    leftOut: readingLeftOutOf(answer, read.yearReference),
     caption: run.post.caption,
   };
-  return makeDraftAndFinish(run, keys, plan);
+};
+
+const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostResult> => {
+  const { db, now } = run.context;
+  const judging = { post: run.post, db, now };
+  const verdict = await verdictOfReading(read, judging);
+  if (verdict.kind !== "draft") return endWithoutDraft(run, verdict, read);
+
+  const first = { read, draft: verdict.draft };
+  const readAgain = () => askReaderAgain(run, read.downloadedImages);
+  const draft = await draftWithSecondReading(first, readAgain, run.post);
+  const plan = draftPlanOf(run, read, draft);
+  return makeDraftAndFinish(run, draft.keys, plan);
 };
 
 const endClaimedPost = async (run: PostRun): Promise<PromoPostResult> => {

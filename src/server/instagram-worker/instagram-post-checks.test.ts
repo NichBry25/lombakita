@@ -3,7 +3,12 @@
 import { describe, expect, it } from "vitest";
 import {
   latestCloseOf,
+  collectionNamesOf,
+  isPriceReadInFull,
+  isPriceWithoutAmount,
+  isPrizeForWinners,
   notLombaLineOf,
+  oneSchoolOf,
   skipReasonOf,
   withPostDayAsRegistrationStart,
   withPosterValuesAsDefault,
@@ -65,29 +70,26 @@ const readingOf = (proposal: RepostInput, checks: ReadingCheck[] = []): CheckedR
 });
 
 describe("skipReasonOf", () => {
-  it("skips a post with no Judul, closed on every cabang, or for schools only", () => {
+  it("skips a post with no Judul or closed on every cabang", () => {
     expect(skipReasonOf(proposalOf([cabang()], ""), NOW)).toBe("no_title");
     expect(skipReasonOf(proposalOf([cabang()], " !! "), NOW)).toBe("no_title");
 
     const closed = proposalOf([cabang(closing("2026-11-30")), cabang(closing("2026-12-02"))]);
     expect(skipReasonOf(closed, NOW)).toBe("closed");
+  });
 
-    const schoolOnly = proposalOf([
+  it("keeps a post whose cabang are all for pupils", () => {
+    const forPupils = proposalOf([
       cabang({ audience: ["sma_smk"] }),
       cabang({ audience: ["smp", "sd"] }),
     ]);
-    expect(skipReasonOf(schoolOnly, NOW)).toBe("school_only");
+
+    expect(skipReasonOf(forPupils, NOW)).toBeNull();
   });
 
-  it("keeps a post open on one cabang, a post with a cabang that states no audience, and a post for students", () => {
+  it("keeps a post open on one cabang and a post that closes tonight", () => {
     const oneOpen = proposalOf([cabang(closing("2026-12-02")), cabang(closing("2026-12-20"))]);
     expect(skipReasonOf(oneOpen, NOW)).toBeNull();
-
-    const noAudience = proposalOf([cabang({ audience: ["sma_smk"] }), cabang({ audience: [] })]);
-    expect(skipReasonOf(noAudience, NOW)).toBeNull();
-
-    const forStudents = proposalOf([cabang({ audience: ["sma_smk", "mahasiswa"] })]);
-    expect(skipReasonOf(forStudents, NOW)).toBeNull();
 
     const closesTonight = proposalOf([cabang(closing("2026-12-03", "23:59"))]);
     expect(skipReasonOf(closesTonight, NOW)).toBeNull();
@@ -369,5 +371,255 @@ describe("notLombaLineOf", () => {
     for (const line of unreadable) {
       expect(lineOf(line)).toBe("unreadable_reason");
     }
+  });
+});
+
+describe("collectionNamesOf", () => {
+  const namesOf = (line: unknown) => collectionNamesOf({ reading_checks: [line] });
+
+  it("reads the names between semicolons of a collection line of the whole post", () => {
+    expect(namesOf("collection | | | Lomba Esai ; Lomba Pidato")).toEqual([
+      "Lomba Esai",
+      "Lomba Pidato",
+    ]);
+    expect(namesOf(" COLLECTION | | | Lomba Esai ;; ")).toEqual(["Lomba Esai"]);
+  });
+
+  it("gives null for a line that names a cabang, a short line and every other line", () => {
+    for (const line of ["collection | | Cabang A | A ; B", "collection | A ; B", 42]) {
+      expect(namesOf(line)).toBeNull();
+    }
+    expect(collectionNamesOf(null)).toBeNull();
+  });
+});
+
+describe("oneSchoolOf", () => {
+  const ofLines = (...reading_checks: string[]) => oneSchoolOf({ reading_checks });
+
+  it("gives the name behind the third bar, also of a line that names a cabang", () => {
+    const named = { name: "SMAN 1 Malang" };
+
+    expect(ofLines("one_school | | | SMAN 1 Malang")).toEqual(named);
+    expect(ofLines("one_school | | Cabang Uji | SMAN 1 Malang")).toEqual(named);
+    expect(ofLines("one_school | | |", "one_school | | | SMAN 1 Malang")).toEqual(named);
+    expect(ofLines("one_school | | | none", "one_school | | | SMAN 1 Malang")).toEqual(named);
+  });
+
+  it.each(["SMAK 1 Penabur", "Taruna Nusantara", "bukan SMAN 1 Malang", "no school"])(
+    "gives the text as the name when it is no plain no: %s",
+    (school) => {
+      expect(ofLines(`one_school | | | ${school}`)).toEqual({ name: school });
+    },
+  );
+
+  it.each(["", "  ", "1", "-", '""', "\u200B"])(
+    "gives no name for a text without a letter: %j",
+    (text) => {
+      expect(ofLines(`one_school | | | ${text}`)).toEqual({ name: null });
+    },
+  );
+
+  it.each([
+    "one_school",
+    "one_school | SMAN 1 Malang",
+    "one_school | | SMAN 1 Malang",
+    "one_school | | SMAN 1 Malang |",
+    "one_school | | Poster |",
+  ])("reads no name from fewer bars or from the cabang slot: %s", (line) => {
+    expect(ofLines(line)).toEqual({ name: null });
+  });
+
+  it.each([
+    "none",
+    "None.",
+    "no",
+    "no\u200Bne",
+    "(no)",
+    "null",
+    "N/A",
+    "false",
+    "Tidak",
+    "tidak ada",
+    "Tidak Ada.",
+    "tidak disebutkan",
+    "bukan satu sekolah",
+    "not stated",
+    "Nama Sekolah",
+    "name of the school",
+  ])("gives null for a plain no: %j", (text) => {
+    expect(ofLines(`one_school | | | ${text}`)).toBeNull();
+    expect(ofLines(`one_school | | Poster | ${text}`)).toBeNull();
+  });
+
+  it("gives null without a one_school line", () => {
+    expect(ofLines("collection | | | SMAN 1 Malang")).toBeNull();
+    expect(ofLines()).toBeNull();
+    expect(oneSchoolOf(null)).toBeNull();
+  });
+
+  it.each(["a", ".", "- ", "a.", "tidak ", "\u0301\u0316", "\u200B"])(
+    "judges a line of 60,000 characters in under 100 ms: %j",
+    (unit) => {
+      const text = `a${unit.repeat(Math.ceil(60_000 / unit.length)).slice(0, 60_000)}a`;
+      const startedAt = performance.now();
+
+      ofLines(`one_school | | | ${text}`);
+
+      expect(performance.now() - startedAt).toBeLessThan(100);
+    },
+  );
+});
+
+describe("isPrizeForWinners", () => {
+  it.each([
+    "Peserta",
+    "peserta.",
+    "Semua peserta",
+    "Semua Peserta:",
+    "Seluruh peserta",
+    "Setiap peserta",
+    "Semua peserta webinar",
+    "Peserta lomba",
+    "Fasilitas",
+    "Benefit :",
+    "Benefits",
+    "Keuntungan",
+    "Pendaftar",
+    "Partisipan",
+    "Participant",
+    "All participants",
+    "Untuk peserta",
+    "Untuk semua peserta",
+    "Semua pendaftar",
+    "Semua peserta webinar gratis",
+    "Seluruh peserta lomba esai",
+    "Peserta seminar",
+    "Peserta workshop",
+    "Peserta pelatihan",
+    "Peserta kegiatan",
+    "Peserta acara",
+  ])("takes no reward of the row of every participant: %s", (title) => {
+    expect(isPrizeForWinners(title, "E-sertifikat")).toBe(false);
+  });
+
+  it.each([
+    "Peserta terbaik",
+    "Peserta favorit",
+    "Peserta Terpilih:",
+    "Peserta juara",
+    "Peserta teraktif",
+    "Peserta pemenang",
+    "Peserta lomba esai gratis",
+    "Semua peserta online",
+    "E-sertifikat",
+    "10 peserta",
+    "Juara peserta",
+    "Semua peserta yang juara",
+  ])("takes the reward of a row for winners: %s", (title) => {
+    expect(isPrizeForWinners(title, "Piala")).toBe(true);
+  });
+
+  it.each([
+    "Uang tunai Rp 5.000.000 dan trofi",
+    "Rp500.000",
+    "500 ribu rupiah",
+    "Uangnya",
+    "5juta",
+    "Trofi",
+    "Tropi bergilir",
+    "Trophy",
+    "Trophies",
+    "Piala",
+    "Plakat",
+    "Medali",
+    "Gold medal",
+    "10jt",
+    "10 jt",
+    "IDR 5.000.000",
+    "USD100",
+    "$100",
+    "Dana pembinaan",
+    "Uang tunai",
+    "Tunai",
+    "Cash prize",
+    "Total hadiah",
+    "Juara 1 Rp 5.000.000, semua peserta e-sertifikat",
+    "E-sertifikat untuk juara",
+    "Pemenang diumumkan",
+    "Winners",
+  ])("takes money, a trophy or a winner in a row of everyone as a prize: %s", (reward) => {
+    const titles = ["Benefit", "Benefits", "Fasilitas", "Keuntungan"];
+    for (const title of [...titles, "Peserta", "Semua peserta", "Untuk peserta"]) {
+      expect(isPrizeForWinners(title, reward)).toBe(true);
+    }
+  });
+
+  it.each([
+    "E-sertifikat",
+    "e-sertifikat dan ilmu",
+    "Free e-certificate",
+    "Sertifikat dan peluang magang",
+    "Ruang diskusi",
+    "Kelas RPL",
+  ])("takes no prize from a row of everyone without such a word: %s", (reward) => {
+    expect(isPrizeForWinners("Benefit", reward)).toBe(false);
+    expect(isPrizeForWinners("Semua peserta", reward)).toBe(false);
+  });
+
+  it.each(["a", "r ", "rpa ", "p", "jta ", "1jta", "tro"])(
+    "judges the reward of a benefit row of 60,000 characters in under 100 ms: %j",
+    (unit) => {
+      const reward = unit.repeat(Math.ceil(60_000 / unit.length));
+      const startedAt = performance.now();
+
+      isPrizeForWinners("Benefit", reward);
+
+      expect(performance.now() - startedAt).toBeLessThan(100);
+    },
+  );
+
+  it.each(["!", "peserta ", "a ", "\u0301\u0316"])(
+    "judges a title of 60,000 characters in under 100 ms: %j",
+    (unit) => {
+      const title = `${unit.repeat(Math.ceil(60_000 / unit.length))}a`;
+      const startedAt = performance.now();
+
+      isPrizeForWinners(title, "Piala");
+
+      expect(performance.now() - startedAt).toBeLessThan(100);
+    },
+  );
+
+  it("takes every row with a reward except the row of every participant", () => {
+    expect(isPrizeForWinners("Juara 1", "Piala")).toBe(true);
+    expect(isPrizeForWinners("Total hadiah", "Rp 1.000.000")).toBe(true);
+    expect(isPrizeForWinners(" Semua  Peserta ", "E-sertifikat")).toBe(false);
+    expect(isPrizeForWinners("Juara 1", "")).toBe(false);
+  });
+});
+
+describe("isPriceWithoutAmount", () => {
+  it("is true only for a stated price with no amount in any wave", () => {
+    const stated = (...waves: unknown[]) => ({ fee_state: "stated", fee_waves: waves });
+
+    expect(isPriceWithoutAmount(stated())).toBe(true);
+    expect(isPriceWithoutAmount(stated({ amount_idr: null }, { until: "x" }))).toBe(true);
+    expect(isPriceWithoutAmount(stated({ amount_idr: 0 }))).toBe(false);
+    expect(isPriceWithoutAmount(stated({ amount_idr: null }, { amount_idr: 5000 }))).toBe(false);
+    expect(isPriceWithoutAmount({ fee_state: "not_stated", fee_waves: [] })).toBe(false);
+    expect(isPriceWithoutAmount({ fee_state: "free", fee_waves: [] })).toBe(false);
+  });
+});
+
+describe("isPriceReadInFull", () => {
+  it("is true only for a stated price whose every wave has a whole amount above 0", () => {
+    const stated = (...waves: unknown[]) => ({ fee_state: "stated", fee_waves: waves });
+
+    expect(isPriceReadInFull(stated({ amount_idr: 5000 }, { amount_idr: 7000 }))).toBe(true);
+    expect(isPriceReadInFull(stated())).toBe(false);
+    expect(isPriceReadInFull(stated({ amount_idr: 0 }))).toBe(false);
+    expect(isPriceReadInFull(stated({ amount_idr: 5000.5 }))).toBe(false);
+    expect(isPriceReadInFull(stated({ amount_idr: 5000 }, { amount_idr: null }))).toBe(false);
+    expect(isPriceReadInFull({ fee_state: "free", fee_waves: [{ amount_idr: 5000 }] })).toBe(false);
   });
 });

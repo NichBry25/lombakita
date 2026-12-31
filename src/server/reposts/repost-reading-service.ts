@@ -44,6 +44,7 @@ import {
   readAnswerJson,
   sendReadingRequest,
   toReadingFailure,
+  WORKER_READING_REQUEST_TIMEOUT_MS,
 } from "@/server/reposts/repost-reading-model";
 import {
   checkedReadingOfAnswer,
@@ -477,7 +478,8 @@ const readPromoPost = async (
     websiteText: "",
     imageBlocks,
   });
-  const message = await sendReadingRequest(params).catch((error: unknown) => {
+  const sending = sendReadingRequest(params, WORKER_READING_REQUEST_TIMEOUT_MS);
+  const message = await sending.catch((error: unknown) => {
     throw toReadingFailure(error);
   });
   usage.inputTokens = message.usage.input_tokens;

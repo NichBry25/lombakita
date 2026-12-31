@@ -17,6 +17,7 @@ import {
   READING_MAX_OUTPUT_TOKENS,
   READING_MODEL,
   READING_SCHEMA,
+  WORKER_READING_MAX_OUTPUT_TOKENS,
 } from "@/server/reposts/repost-reading-schema";
 
 export const MAX_READING_CAPTION_CHARACTERS = 5000;
@@ -240,6 +241,7 @@ const WORKER_LOMBA_RULE = [
   "A tryout or an olympiad that ranks its participants and states a prize for the top ranks is a competition.",
   "A not_lomba line of reading_checks is required when no competition in the post meets all four conditions, written at most once for the whole post, with the reason of the first condition that fails: no_entry for condition 1, not_judged for condition 2, no_winners for condition 3 and no_prize for condition 4.",
   "A post that only holds kinds that are not competitions gets the reason no_entry, also when it selects people by a test, an essay or an interview.",
+  "When a cabang of your answer holds a prize for winners and a way to register, the post is a lomba and gets no not_lomba line.",
   "Never write a not_lomba line for one cabang of a post that holds another competition, and never to say that the post is a lomba.",
 ].join(" ");
 
@@ -252,12 +254,14 @@ const promoHandlesText = (): string => {
 
 const workerChecksDescription = (): string => {
   const watermarkForm =
-    "watermark | | | image N, one line for each image, with N the number of the image, that " +
-    "shows the logo, the watermark or the handle of one of the Instagram accounts " +
-    `${promoHandlesText()}, or that shows a competition poster placed inside another design, ` +
-    "such as a frame, a border or a background template that is not part of the poster itself. " +
-    "The logo or the name of the organiser of the competition on its own poster is no reason " +
-    "for a line. ";
+    "watermark | | | image N: printed words, one line for each image that prints the handle, " +
+    "the name or the website of one of the Instagram accounts " +
+    `${promoHandlesText()} as the maker of the picture, for example @infolomba or ` +
+    "www.infolomba.id in a bar below the poster. N is the number of the image and the printed " +
+    "words are copied from that image letter by letter. An image that prints none of these " +
+    "names gets no line, also when the poster lies in a frame or on another background. A small " +
+    "logo in a row of media partners or sponsors, and the logo or the name of the organiser, is " +
+    "no reason for a line. ";
   const openNowForm =
     "open_now | registration_open | cabang |, when the post says that registration is open now " +
     "and prints no date for it, for example sekarang, hari ini, mulai hari ini or sudah dibuka. ";
@@ -266,9 +270,19 @@ const workerChecksDescription = (): string => {
     "the post meets all four conditions of a lomba, with reason one of no_entry, not_judged, " +
     "no_winners or no_prize. Never write it for one cabang of a post that holds another " +
     "competition, and never write it to say that the post is a lomba. ";
-  return READING_CHECKS_DESCRIPTION.replace(THREE_FORMS, "in one of six forms").replace(
+  const collectionForm =
+    "collection | | | name ; name, only when the post lists separate competitions that each " +
+    "have their own organiser or their own site, with the names as printed. One event with " +
+    "several cabang is never a collection, also when each cabang has its own form. ";
+  const oneSchoolForm =
+    "one_school | | | name of the school, at most one line for the whole post, only when the " +
+    "post says that nobody but the pupils of one named school may take part. A competition for " +
+    "the pupils of a grade, a level, a city or the whole country gets no line, also when a " +
+    "school organises it or hosts it. ";
+  const workerForms = [watermarkForm, openNowForm, notLombaForm, collectionForm, oneSchoolForm];
+  return READING_CHECKS_DESCRIPTION.replace(THREE_FORMS, "in one of eight forms").replace(
     CHECKS_CLOSING_SENTENCE,
-    `${watermarkForm}${openNowForm}${notLombaForm}${CHECKS_CLOSING_SENTENCE}`,
+    `${workerForms.join("")}${CHECKS_CLOSING_SENTENCE}`,
   );
 };
 
@@ -294,8 +308,9 @@ const workerReadingInstruction = (): string => {
     "every registration_ways, and write nothing about leaving them out. Where the post makes a " +
     "follow of such an account a condition, its name may stand.";
   const watermarkRule =
-    "A watermark line of reading_checks is required for every image that shows one of these " +
-    "accounts or that shows a poster placed inside another design.";
+    "A watermark line of reading_checks is required for every image that prints the handle, the " +
+    "name or the website of one of these accounts as its maker, and for no other image. Look at " +
+    "each image alone: a mark on one image says nothing about the next.";
   const openNowRule =
     "An open_now line of reading_checks is required when the post says that registration is open " +
     "now and prints no date for the opening.";
@@ -310,21 +325,19 @@ const workerReadingInstruction = (): string => {
 };
 
 /**
- * The worker's request: the reading request of a person with thinking disabled and each image
- * labelled with its number. Its instruction names the image labels, keeps the promo accounts out of
- * every description and every text and link on how to register, and asks for a watermark line for
- * each marked image and an open_now line for an undated opening. It states what makes a post a lomba
- * and asks for one not_lomba line when no competition in the post is one. Its reading_checks also
- * lists the watermark, open_now and not_lomba forms. The shared instruction and schema are never
- * changed.
+ * The worker's request: the reading request of a person with each image labelled with its number.
+ * Its instruction names the image labels, keeps the promo accounts out of every description and
+ * every text and link on how to register, and asks for a watermark line for each marked image and an
+ * open_now line for an undated opening. It states what makes a post a lomba and asks for one
+ * not_lomba line when no competition in the post is one. Its reading_checks also lists the
+ * watermark, open_now, not_lomba, collection and one_school forms. Its answer may be longer than a
+ * person's. The shared instruction and schema are never changed.
  */
 export const buildWorkerReadingParams = (
   inputs: ReadingInputs,
 ): Anthropic.MessageCreateParamsNonStreaming => {
   const labelledImages = labelledImageBlocksOf(inputs.imageBlocks);
   const textBlock = textBlockOf(inputs, workerReadingInstruction());
-  return {
-    ...readingParamsOf([...labelledImages, textBlock], workerReadingSchema()),
-    thinking: { type: "disabled" },
-  };
+  const params = readingParamsOf([...labelledImages, textBlock], workerReadingSchema());
+  return { ...params, max_tokens: WORKER_READING_MAX_OUTPUT_TOKENS };
 };
