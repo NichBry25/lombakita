@@ -33,6 +33,8 @@ const cabang = (overrides: Partial<RepostCabangInput> = {}): RepostCabangInput =
   ...overrides,
 });
 
+const NO_PRIZE_TEXT = "Hadiah tidak ditemukan. Periksa postingannya.";
+
 const DIFFERING_CHECK: ReadingCheck = {
   field: "fee",
   cabangIndex: 0,
@@ -58,18 +60,33 @@ describe("buildWorkerReviewNotes", () => {
     expect(built.notes).toEqual([
       "Perlu dicek: tidak ada satu tanggal tutup",
       "Perlu dicek: audiens tidak disebut",
+      NO_PRIZE_TEXT,
     ]);
   });
 
   it("gives a complete draft no note", () => {
     const proposal: RepostInput = {
       title: "Olimpiade Sains Contoh",
-      categories: [cabang()],
+      categories: [cabang({ prizes: [{ title: "Juara 1", description: "Piala" }] })],
     };
 
     const built = buildWorkerReviewNotes(proposal, [], 0, []);
 
     expect(built.notes).toEqual([]);
+  });
+
+  it("says that no prize was found when no cabang has a prize row with a reward", () => {
+    const participants = { title: "Semua peserta", description: "E-sertifikat" };
+    const winners = { title: "Juara 1", description: "Piala" };
+    const notesOf = (...categories: RepostCabangInput[]) =>
+      buildWorkerReviewNotes({ categories }, [], 0, []).notes;
+
+    expect(notesOf(cabang({ prizes: [participants] }), cabang())).toEqual([]);
+    expect(notesOf(cabang({ prizes: [{ title: "Juara 1", description: "" }] }))).toEqual([
+      NO_PRIZE_TEXT,
+    ]);
+    expect(notesOf(cabang(), cabang({ prizes: [participants, winners] }))).toEqual([]);
+    expect(buildWorkerReviewNotes({}, [], 0, []).notes).toContain(NO_PRIZE_TEXT);
   });
 
   it("adds the note about images left out", () => {
@@ -79,9 +96,10 @@ describe("buildWorkerReviewNotes", () => {
     };
 
     expect(buildWorkerReviewNotes(proposal, [], 2, []).notes).toEqual([
-      "Perlu dicek: 2 gambar berbingkai atau bertanda akun promosi tidak dipakai",
+      NO_PRIZE_TEXT,
+      "Perlu dicek: 2 gambar bertanda akun promosi tidak dipakai",
     ]);
-    expect(buildWorkerReviewNotes(proposal, [], 0, []).notes).toEqual([]);
+    expect(buildWorkerReviewNotes(proposal, [], 0, []).notes).toEqual([NO_PRIZE_TEXT]);
   });
 
   it("names each cabang left out for a removed link", () => {
@@ -93,7 +111,8 @@ describe("buildWorkerReviewNotes", () => {
     const built = buildWorkerReviewNotes(proposal, [], 2, ['Cabang "Esai"', "Cabang 3"]);
 
     expect(built.notes).toEqual([
-      "Perlu dicek: 2 gambar berbingkai atau bertanda akun promosi tidak dipakai",
+      NO_PRIZE_TEXT,
+      "Perlu dicek: 2 gambar bertanda akun promosi tidak dipakai",
       'Cabang "Esai" tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan',
       "Cabang 3 tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan",
     ]);
@@ -113,9 +132,9 @@ describe("buildWorkerReviewNotes", () => {
       categories: [cabang({ description: "Terbuka untuk umum" })],
     };
 
-    expect(buildWorkerReviewNotes(namedByHandle, [], 0, []).notes).toEqual([]);
-    expect(buildWorkerReviewNotes(namedByName, [], 0, []).notes).toEqual([]);
-    expect(buildWorkerReviewNotes(clean, [], 0, []).notes).toEqual([]);
+    expect(buildWorkerReviewNotes(namedByHandle, [], 0, []).notes).toEqual([NO_PRIZE_TEXT]);
+    expect(buildWorkerReviewNotes(namedByName, [], 0, []).notes).toEqual([NO_PRIZE_TEXT]);
+    expect(buildWorkerReviewNotes(clean, [], 0, []).notes).toEqual([NO_PRIZE_TEXT]);
   });
 });
 
@@ -166,7 +185,7 @@ describe("invisible formatting characters", () => {
 
     const built = buildWorkerReviewNotes({ categories: [cabang()] }, [], 0, [], [link]);
 
-    expect(built.notes).toEqual(["https://lomba.example/gnp.exe"]);
+    expect(built.notes).toEqual([NO_PRIZE_TEXT, "https://lomba.example/gnp.exe"]);
     expect(captionNotInDraftNote([link])).toBe(
       "Ada di caption, tidak ada di draf: https://lomba.example/gnp.exe",
     );

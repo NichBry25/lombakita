@@ -6,7 +6,10 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/instagram-worker/instagram-promo-link-notes");
 
 import { splitLinks } from "@/lib/text/split-links";
-import { isPromoWebsite, namesPromoAccount } from "@/server/instagram-worker/instagram-promo-site";
+import {
+  leadsToPromoAccount,
+  namesPromoAccount,
+} from "@/server/instagram-worker/instagram-promo-site";
 import {
   PROMO_LINK_REMOVED_NOTE,
   PROMO_NAME_IN_LINK_NOTE,
@@ -117,13 +120,13 @@ export const withPromoLinkNotes = <Noted extends NotedCabang>(
   });
 
 /**
- * The note on the website of the answer when it is a promo account's own link, which the reading of
- * the answer proposes to no draft.
+ * The note on the website of the answer when it leads to a promo account, which no draft of the
+ * reader takes.
  */
 export const promoWebsiteNotesOf = (answer: unknown): string[] => {
   if (!isBody(answer)) return [];
   const address = websiteAddressOf(textOf(answer.organizer_website));
-  return isPromoWebsite(address) ? [PROMO_LINK_REMOVED_NOTE] : [];
+  return leadsToPromoAccount(address) ? [PROMO_LINK_REMOVED_NOTE] : [];
 };
 
 /**

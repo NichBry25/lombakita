@@ -1,7 +1,9 @@
 // The promo accounts, and which names, links and sites are theirs. No server-only guard: the reading
 // proposal imports this file, and tests that render components build a proposal.
 
-import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
+import { getDomain } from "tldts";
+import { isUnderPrivateSuffix } from "@/server/host-trust/email-domain";
+import { printedLinksOf, withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
 export const PROMO_INSTAGRAM_ACCOUNTS = [
@@ -58,8 +60,8 @@ const decodedPart = (part: string): string => {
   }
 };
 
-// The form a name is compared in: without unseen characters, and full-width letters as plain ones.
-const comparableFormOf = (text: string): string =>
+/** The form a name is compared in: without unseen characters, and full-width ones as plain ones. */
+export const comparableFormOf = (text: string): string =>
   withoutInvisibleCharacters(text).normalize("NFKC");
 
 // A decoded part can itself hold an address or a query, and a name can stand beside a mark such as
@@ -75,13 +77,17 @@ const piecesOf = (part: string): string[] =>
 const holdsPromoHostLabel = (host: string): boolean => host.split(".").some(isPromoName);
 
 // An account name holds no space, so words such as "info lomba" in a message name none. A piece with
-// a dot can be a host, so its labels count too.
-const isPromoPiece = (piece: string): boolean =>
-  !/\s/.test(piece) && (isPromoName(piece) || holdsPromoHostLabel(piece));
+// a dot can be a host, so its labels count too, unless an @ makes it an email address or a handle.
+const isPromoPiece = (piece: string): boolean => {
+  if (/\s/.test(piece)) return false;
+  if (isPromoName(piece)) return true;
+  return !piece.includes("@") && holdsPromoHostLabel(piece);
+};
 
 /**
- * True when isPromoLink is, or when a piece of any decoded part of the path, of any name or value of
- * the query or of the fragment is a promo account or has one among its dot-separated labels.
+ * True when isPromoLink is, when a piece of any decoded part of the path, of any name or value of
+ * the query or of the fragment is a promo account, or holds no @ and has one among its dot-separated
+ * labels, or when one of those parts holds the address of a promo website.
  */
 export const holdsPromoName = (link: string): boolean => {
   const comparableLink = comparableFormOf(link).trim();
@@ -91,7 +97,52 @@ export const holdsPromoName = (link: string): boolean => {
   const writtenParts = [...url.pathname.split("/"), url.hash.slice(1)];
   const decodedParts = writtenParts.map(decodedPart);
   const queryNamesAndValues = [...url.searchParams].flat();
-  return [...decodedParts, ...queryNamesAndValues].flatMap(piecesOf).some(isPromoPiece);
+  const pieces = [...decodedParts, ...queryNamesAndValues].flatMap(piecesOf);
+  // A value such as the text of a message holds spaces, so no piece of it is a name.
+  return pieces.some(isPromoPiece) || holdsPromoWebsiteInside(comparableLink);
+};
+
+// The segments an address needs to say whose site it is, as in "t.me/s/name".
+const SEGMENTS_OF_A_SITE_ADDRESS = 3;
+
+// No address is read behind a "/", so each segment is read with the ones behind it.
+const addressWindowsOf = (part: string): string[] => {
+  const segments = part.split("/");
+  return segments.map((_, start) =>
+    segments.slice(start, start + SEGMENTS_OF_A_SITE_ADDRESS).join("/"),
+  );
+};
+
+// The user name part of an address, which stands between "//" and the last @ before its host.
+const USER_NAME_PART = /\/\/[^/?#\s]*@/g;
+
+// The forms in which an address inside a link is searched: in lower case without a user name part,
+// and also without underscores, which a promo name ignores and no printed host can hold.
+const searchedFormsOf = (part: string): string[] => {
+  const address = part.toLowerCase().replace(USER_NAME_PART, "//");
+  return [address, address.replaceAll("_", "")];
+};
+
+// The address of a promo website holds the account's name. The search for an address takes long on
+// a long run of marks, so it runs only on a part that holds such a name.
+const mayHoldPromoAddress = (part: string): boolean => {
+  const cleanedPart = cleanAccountText(comparableFormOf(part));
+  return CLEANED_PROMO_ACCOUNTS.some((account) => cleanedPart.includes(account));
+};
+
+// True when the path, the query or the fragment of the link holds the address of a promo website.
+const holdsPromoWebsiteInside = (link: string): boolean => {
+  const comparableLink = comparableFormOf(link).trim();
+  const url = parsedLinkOf(comparableLink);
+  if (url === null) return false;
+  const writtenParts = [url.pathname, url.hash.slice(1)];
+  const queryNamesAndValues = [...url.searchParams].flat();
+  const partsDecodedOnce = [...writtenParts.map(decodedPart), ...queryNamesAndValues];
+  // An address can be encoded twice.
+  const decodedParts = partsDecodedOnce.map(decodedPart);
+  const namingParts = decodedParts.filter(mayHoldPromoAddress);
+  const windows = namingParts.flatMap(searchedFormsOf).flatMap(addressWindowsOf);
+  return windows.flatMap(printedLinksOf).some(isPromoSiteOrPage);
 };
 
 /** The host in lower case without a leading www, or null when the link is no web address. */
@@ -101,15 +152,118 @@ export const hostOfLink = (link: string): string | null => {
   return url.hostname.replace(/^www\./, "").replace(/\.$/, "");
 };
 
+const atSignCountOf = (text: string): number => text.split("@").length - 1;
+
+/** True when the link holds an @ anywhere but in its path, as an email address does. */
+export const holdsAtSignOutsidePath = (link: string): boolean => {
+  const url = parsedLinkOf(link);
+  if (url === null) return link.includes("@");
+  return atSignCountOf(link) > atSignCountOf(url.pathname);
+};
+
+// A name of its own on a site builder, as in "name.vercel.app", is the site of one body. The builder
+// itself, as "vercel.app", is not such a name. wordpress.com is no private suffix, so it is named.
+const isOwnSiteOnBuilder = (host: string): boolean => {
+  if (host.endsWith(".wordpress.com")) return true;
+  return isUnderPrivateSuffix(host) && getDomain(host) !== host;
+};
+
+// On a shared host the path says whose page it is, unless the host already says whose site it is.
+const isPathOwnedHost = (host: string): boolean => isSharedHost(host) && !isOwnSiteOnBuilder(host);
+
 /**
  * True for a website that is the site of a promo account. The labels of its host decide, and the
- * path counts only on a shared host, where the path says whose page it is.
+ * path counts only on a shared host that is no name of its own on a site builder.
  */
 export const isPromoWebsite = (website: string): boolean => {
   const host = hostOfLink(website);
   if (host === null) return false;
-  return holdsPromoHostLabel(host) || (isSharedHost(host) && isPromoLink(website));
+  return holdsPromoHostLabel(host) || (isPathOwnedHost(host) && isPromoLink(website));
 };
+
+// On a shared host a page of an account can also stand behind one of these, as in
+// "facebook.com/groups/name".
+const SHARED_HOST_PAGE_PREFIXES = new Set([
+  "_u",
+  "stories",
+  "groups",
+  "company",
+  "user",
+  "pg",
+  "pages",
+  "people",
+  "add",
+]);
+
+const isPromoPageBehindPrefix = (link: string): boolean => {
+  const url = parsedLinkOf(link);
+  const host = hostOfLink(link);
+  if (url === null || host === null || !isPathOwnedHost(host)) return false;
+  const [prefix = "", account = ""] = url.pathname.split("/").filter((segment) => segment !== "");
+  return SHARED_HOST_PAGE_PREFIXES.has(prefix.toLowerCase()) && isPromoName(account);
+};
+
+const isPromoSiteOrPage = (link: string): boolean =>
+  isPromoWebsite(link) || isPromoPageBehindPrefix(link);
+
+// The query parameters in which a redirect names its target.
+const REDIRECT_TARGET_PARAMETERS = [
+  "u",
+  "url",
+  "q",
+  "link",
+  "to",
+  "target",
+  "dest",
+  "destination",
+  "redirect",
+  "redirect_url",
+  "redirect_uri",
+  "next",
+];
+// A redirect can give a further redirect as its target.
+const MAX_REDIRECTS_FOLLOWED = 2;
+const WEB_SCHEME = /^https?:\/\//i;
+
+// True for one web address alone. Without a scheme its host needs a dot, and an @ before its path
+// makes it an email address.
+const isOneWebAddress = (text: string): boolean => {
+  if (/\s/.test(text)) return false;
+  if (!WEB_SCHEME.test(text)) {
+    const [authority = ""] = text.split(/[/?#]/);
+    if (!authority.includes(".") || authority.includes("@")) return false;
+  }
+  return parsedLinkOf(text) !== null;
+};
+
+// The query gives a value decoded once, and an address can be encoded twice.
+const redirectTargetOf = (value: string): string | null => {
+  const decodedForms = [value, decodedPart(value)];
+  const comparableForms = decodedForms.map((form) => comparableFormOf(form).trim());
+  return comparableForms.find(isOneWebAddress) ?? null;
+};
+
+const redirectTargetsOf = (link: string): string[] => {
+  const url = parsedLinkOf(link);
+  if (url === null) return [];
+  const values = REDIRECT_TARGET_PARAMETERS.flatMap((name) => url.searchParams.getAll(name));
+  return values.flatMap((value) => redirectTargetOf(value) ?? []);
+};
+
+const leadsToPromoAccountWithin = (link: string, redirectsLeft: number): boolean => {
+  const comparableLink = comparableFormOf(link).trim();
+  if (isPromoSiteOrPage(comparableLink)) return true;
+  if (redirectsLeft === 0) return false;
+  const targets = redirectTargetsOf(comparableLink);
+  return targets.some((target) => leadsToPromoAccountWithin(target, redirectsLeft - 1));
+};
+
+/**
+ * True when the link is the site or page of a promo account, or redirects to one. A promo account
+ * that is only mentioned in the link does not count.
+ */
+export const leadsToPromoAccount = (link: string): boolean =>
+  leadsToPromoAccountWithin(link, MAX_REDIRECTS_FOLLOWED);
 
 /** True when a promo account is named anywhere in the link, or the link is the account's site. */
 export const namesPromoAccount = (link: string): boolean =>

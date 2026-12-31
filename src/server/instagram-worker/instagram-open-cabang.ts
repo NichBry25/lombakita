@@ -34,7 +34,7 @@ type OpenCabangRead = {
   yearReference: CalendarMonth;
 };
 
-type OpenCabangReading = { answer: unknown; reading: CheckedRepostReading };
+export type OpenCabangReading = { answer: unknown; reading: CheckedRepostReading };
 
 type CabangState = "closed" | "open" | "no_category";
 

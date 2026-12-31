@@ -126,7 +126,9 @@ const labelled = (label: string, value: string): string => `${label}: ${value}`;
 const longDateOf = (date: string): string =>
   formatWib(wibInstant(date, START_OF_DAY_WIB), "longDate");
 
-const rupiahOf = (amount: number): string => formatRupiah(amount, "IDR").replace(/\u00a0/g, " ");
+/** An amount as the notes for staff write Rupiah, with a plain space. */
+export const rupiahOf = (amount: number): string =>
+  formatRupiah(amount, "IDR").replace(/\u00a0/g, " ");
 
 // The numbers of a date whose day and month are given, as in 31/11.
 const printedNumbersOf = (parts: unknown): string | null => {
@@ -463,7 +465,8 @@ const comparedValuesOf = (
   ];
 };
 
-const cabangNameOf = (cabang: JsonObject, index: number): string =>
+/** The name of a cabang of the answer, or its number in the answer when it has none. */
+export const cabangNameOf = (cabang: JsonObject, index: number): string =>
   textOf(cabang.competition_title) || `Cabang ${index + 1}`;
 
 const comparedTextOf = (compared: ComparedValue | undefined): string | null | undefined =>

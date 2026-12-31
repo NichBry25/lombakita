@@ -17,31 +17,30 @@ import {
   type ReadingCheck,
 } from "@/server/reposts/repost-reading-checks";
 import {
+  objectsOf,
   openingDateForClose,
+  positiveIntegerOf,
+  textOf,
   tidyText,
   withWebScheme,
+  type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
+import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
-export type PostSkipReason = "no_title" | "closed" | "school_only";
+export type PostSkipReason = "no_title" | "closed";
 
 export const isClosedBefore = (category: RepostCabangInput, now: Date): boolean => {
   if (category.registrationEnd === null) return false;
   return closeInstantOf(category.registrationEnd).getTime() < now.getTime();
 };
 
-const isForSchoolsOnly = (category: RepostCabangInput): boolean => {
-  if (category.audience.length === 0) return false;
-  return !category.audience.includes("umum") && !category.audience.includes("mahasiswa");
-};
-
-/** Why a post makes no draft, or null. A cabang that states no audience keeps the post. */
+/** Why a post makes no draft, or null. */
 export const skipReasonOf = (proposal: RepostInput, now: Date): PostSkipReason | null => {
   if (toMatchKey(proposal.title ?? "") === "") return "no_title";
   const cabang = proposal.categories ?? [];
   if (cabang.length === 0) return null;
   if (cabang.every((category) => isClosedBefore(category, now))) return "closed";
-  if (cabang.every(isForSchoolsOnly)) return "school_only";
   return null;
 };
 
@@ -173,25 +172,144 @@ export type NotLombaLine = { reason: NotLombaReason } | "unreadable_reason";
 const isNotLombaReason = (text: string): text is NotLombaReason =>
   (NOT_LOMBA_REASONS as readonly string[]).includes(text);
 
-// The reason text of a not_lomba line of the whole post, or null for every other item. A line that
-// names a cabang is not about the whole post.
-const postWideNotLombaReasonOf = (item: unknown): string | null => {
+// The text after the third bar of a line of this kind about the whole post, or null for every other
+// item. A line that names a cabang is not about the whole post.
+const postWideTextOf = (item: unknown, lineKind: string): string | null => {
   if (typeof item !== "string") return null;
   const parts = item.split("|");
   if (parts.length < 4) return null;
   const kind = (parts[0] ?? "").trim().toLowerCase();
   const cabang = (parts[2] ?? "").trim();
-  if (kind !== NOT_LOMBA_LINE_KIND || cabang !== "") return null;
-  return parts.slice(3).join("|").trim().toLowerCase();
+  if (kind !== lineKind || cabang !== "") return null;
+  return parts.slice(3).join("|").trim();
+};
+
+const firstPostWideTextOf = (answer: unknown, lineKind: string): string | null => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
+  const texts = answer.reading_checks.map((item) => postWideTextOf(item, lineKind));
+  return texts.find((text): text is string => text !== null) ?? null;
+};
+
+const START_MARKS = /^[^\p{L}\p{N}]+/u;
+// The lookbehind lets a match start only where a run of marks starts, so a long run is read once.
+const END_MARKS = /(?<![^\p{L}\p{N}])[^\p{L}\p{N}]+$/u;
+
+const ONE_SCHOOL_LINE_KIND = "one_school";
+const LETTER = /\p{L}/u;
+// What an answer writes where the lomba is not for one school.
+const PLAIN_NOES = new Set([
+  "none",
+  "no",
+  "null",
+  "n/a",
+  "false",
+  "tidak",
+  "tidak ada",
+  "tidak disebutkan",
+  "bukan satu sekolah",
+  "not stated",
+  "nama sekolah",
+  "name of the school",
+]);
+
+const isPlainNo = (text: string): boolean => {
+  const tidiedText = tidyText(withoutInvisibleCharacters(text));
+  const bareText = tidiedText.replace(START_MARKS, "").replace(END_MARKS, "");
+  return PLAIN_NOES.has(bareText);
+};
+
+// The text behind the third bar of a one_school line, "" for a line with fewer bars, or null for
+// every other item. The cabang slot is never read as the name of a school.
+const oneSchoolLineTextOf = (item: unknown): string | null => {
+  if (typeof item !== "string") return null;
+  const parts = item.split("|");
+  const kind = (parts[0] ?? "").trim().toLowerCase();
+  if (kind !== ONE_SCHOOL_LINE_KIND) return null;
+  return parts.slice(3).join("|").trim();
+};
+
+/** A lomba for the pupils of one school. name is null when the answer gives none. */
+export type OneSchool = { name: string | null };
+
+/**
+ * What the answer's one_school lines say, leaving out each plain no: one school with the first name
+ * a line gives, or null when no line is left.
+ */
+export const oneSchoolOf = (answer: unknown): OneSchool | null => {
+  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
+  const lineTexts = answer.reading_checks.map(oneSchoolLineTextOf);
+  const yesTexts = lineTexts.filter((text): text is string => text !== null && !isPlainNo(text));
+  if (yesTexts.length === 0) return null;
+  const name = yesTexts.find((text) => LETTER.test(text));
+  return { name: name ?? null };
 };
 
 /** What the answer's not_lomba line for the whole post says, or null when it holds none. */
 export const notLombaLineOf = (answer: unknown): NotLombaLine | null => {
-  if (!isBody(answer) || !Array.isArray(answer.reading_checks)) return null;
-  const reasonTexts = answer.reading_checks.map(postWideNotLombaReasonOf);
-  const reasonText = reasonTexts.find((text): text is string => text !== null);
-  if (reasonText === undefined) return null;
+  const text = firstPostWideTextOf(answer, NOT_LOMBA_LINE_KIND);
+  if (text === null) return null;
+  const reasonText = text.toLowerCase();
   return isNotLombaReason(reasonText) ? { reason: reasonText } : "unreadable_reason";
+};
+
+const COLLECTION_LINE_KIND = "collection";
+
+/** The competition names of the answer's collection line, or null when it holds no such line. */
+export const collectionNamesOf = (answer: unknown): string[] | null => {
+  const text = firstPostWideTextOf(answer, COLLECTION_LINE_KIND);
+  if (text === null) return null;
+  return text
+    .split(";")
+    .map((name) => name.trim())
+    .filter((name) => name !== "");
+};
+
+// The titles of the row of what every participant receives. Any other word behind the one for a
+// participant, as in "peserta terbaik", speaks of a winner.
+const PARTICIPANT_ROW_TITLE =
+  /^(?:untuk )?(?:(?:semua|seluruh|setiap|all) )?(?:peserta|pendaftar|partisipan|participants?)(?: (?:webinar|seminar|workshop|pelatihan|lomba|kegiatan|acara|esai|gratis)){0,2}$/;
+// The titles of a row of benefits, which is read as the row of every participant.
+const BENEFIT_ROW_TITLE = /^(?:fasilitas|benefits?|keuntungan)$/;
+// A word for money, a trophy or a winner, also with an ending, as in "uangnya". "rp", "jt", "idr"
+// and "usd" take no ending and may touch their amount.
+const MONEY_TROPHY_OR_WINNER =
+  /\$|(?<!\p{L})(?:(?:rp|jt|idr|usd)(?!\p{L})|rupiah|uang|juta|dana|tunai|cash|hadiah|trofi|tropi|troph(?:y|ies)|piala|plakat|medal|juara|pemenang|winner)/iu;
+
+// A row of either title can also list what a winner gets, so its reward is looked at.
+const isParticipantRow = (title: string, reward: string): boolean => {
+  if (MONEY_TROPHY_OR_WINNER.test(reward)) return false;
+  const bareTitle = tidyText(title).replace(END_MARKS, "");
+  return PARTICIPANT_ROW_TITLE.test(bareTitle) || BENEFIT_ROW_TITLE.test(bareTitle);
+};
+
+/** True for a prize row that names a reward and is not the row of what every participant gets. */
+export const isPrizeForWinners = (title: string, reward: string): boolean =>
+  reward !== "" && !isParticipantRow(title, reward);
+
+const isPriceStated = (cabang: JsonObject): boolean => textOf(cabang.fee_state) === "stated";
+
+/** True for a cabang of the answer that says a price is stated and gives no amount. */
+export const isPriceWithoutAmount = (cabang: JsonObject): boolean => {
+  if (!isPriceStated(cabang)) return false;
+  return !objectsOf(cabang.fee_waves).some((wave) => Number.isInteger(wave.amount_idr));
+};
+
+/**
+ * True for a cabang of the answer that says a price is stated and has at least one price, each with
+ * a whole amount above 0.
+ */
+export const isPriceReadInFull = (cabang: JsonObject): boolean => {
+  if (!isPriceStated(cabang)) return false;
+  const waves = objectsOf(cabang.fee_waves);
+  return waves.length > 0 && waves.every((wave) => positiveIntegerOf(wave.amount_idr) !== null);
+};
+
+/** The different whole amounts above 0 among the prices of a cabang of the answer. */
+export const priceAmountsOf = (cabang: JsonObject): number[] => {
+  const amounts = objectsOf(cabang.fee_waves).flatMap(
+    (wave) => positiveIntegerOf(wave.amount_idr) ?? [],
+  );
+  return [...new Set(amounts)];
 };
 
 const isAfterOwnClose = (wibDate: string, category: RepostCabangInput): boolean => {

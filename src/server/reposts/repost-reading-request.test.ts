@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { createHash } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, it } from "vitest";
 import {
@@ -473,7 +474,9 @@ describe("buildWorkerReadingParams", () => {
   const PROMO_ACCOUNT_SENTENCE =
     "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles, links and phone numbers out of every description, every registration_instructions, every registration_link and every registration_ways, and write nothing about leaving them out. Where the post makes a follow of such an account a condition, its name may stand.";
   const WATERMARK_SENTENCE =
-    "A watermark line of reading_checks is required for every image that shows one of these accounts or that shows a poster placed inside another design.";
+    "A watermark line of reading_checks is required for every image that prints the handle, the name or the website of one of these accounts as its maker, and for no other image. Look at each image alone: a mark on one image says nothing about the next.";
+  const WATERMARK_FORM =
+    "watermark | | | image N: printed words, one line for each image that prints the handle, the name or the website of one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa as the maker of the picture, for example @infolomba or www.infolomba.id in a bar below the poster. N is the number of the image and the printed words are copied from that image letter by letter. An image that prints none of these names gets no line, also when the poster lies in a frame or on another background. A small logo in a row of media partners or sponsors, and the logo or the name of the organiser, is no reason for a line. ";
   const OPEN_NOW_SENTENCE =
     "An open_now line of reading_checks is required when the post says that registration is open now and prints no date for the opening.";
   const LOMBA_SENTENCES = [
@@ -484,10 +487,11 @@ describe("buildWorkerReadingParams", () => {
     "A tryout or an olympiad that ranks its participants and states a prize for the top ranks is a competition.",
     "A not_lomba line of reading_checks is required when no competition in the post meets all four conditions, written at most once for the whole post, with the reason of the first condition that fails: no_entry for condition 1, not_judged for condition 2, no_winners for condition 3 and no_prize for condition 4.",
     "A post that only holds kinds that are not competitions gets the reason no_entry, also when it selects people by a test, an essay or an interview.",
+    "When a cabang of your answer holds a prize for winners and a way to register, the post is a lomba and gets no not_lomba line.",
     "Never write a not_lomba line for one cabang of a post that holds another competition, and never to say that the post is a lomba.",
   ];
 
-  it("the worker request is the reading request with thinking disabled", () => {
+  it("the worker request is the reading request with no thinking setting", () => {
     const workerParams = buildWorkerReadingParams(inputs);
     const personParams = buildReadingParams(inputs);
     const workerSentences = [
@@ -498,9 +502,10 @@ describe("buildWorkerReadingParams", () => {
       ...LOMBA_SENTENCES,
     ];
 
-    expect(workerParams.thinking).toEqual({ type: "disabled" });
+    expect(workerParams).not.toHaveProperty("thinking");
     expect(workerParams.model).toBe("claude-haiku-5-5");
-    expect(workerParams.max_tokens).toBe(16000);
+    expect(workerParams.max_tokens).toBe(32000);
+    expect(personParams.max_tokens).toBe(16000);
     expect(workerParams.output_config?.format?.type).toBe(personParams.output_config?.format?.type);
     expect(withTagReplaced(workerParams)).toEqual(
       withTagReplaced(personParams, ` ${workerSentences.join(" ")}`),
@@ -538,14 +543,16 @@ describe("buildWorkerReadingParams", () => {
     expect(content.map((block) => block.type)).toEqual(["image", "image", "text"]);
   });
 
-  it("the worker's request carries the image numbering, the six forms and the description rule of a person's request", () => {
+  it("the worker's request carries the image numbering, the eight forms and the description rule of a person's request", () => {
     const workerParams = buildWorkerReadingParams(inputs);
-    const watermarkForm =
-      "watermark | | | image N, one line for each image, with N the number of the image, that shows the logo, the watermark or the handle of one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, or that shows a competition poster placed inside another design, such as a frame, a border or a background template that is not part of the poster itself. The logo or the name of the organiser of the competition on its own poster is no reason for a line. ";
+    const collectionForm =
+      "collection | | | name ; name, only when the post lists separate competitions that each have their own organiser or their own site, with the names as printed. One event with several cabang is never a collection, also when each cabang has its own form. ";
     const openNowForm =
       "open_now | registration_open | cabang |, when the post says that registration is open now and prints no date for it, for example sekarang, hari ini, mulai hari ini or sudah dibuka. ";
     const notLombaForm =
       "not_lomba | | | reason, at most one line for the whole post, only when no competition in the post meets all four conditions of a lomba, with reason one of no_entry, not_judged, no_winners or no_prize. Never write it for one cabang of a post that holds another competition, and never write it to say that the post is a lomba. ";
+    const oneSchoolForm =
+      "one_school | | | name of the school, at most one line for the whole post, only when the post says that nobody but the pupils of one named school may take part. A competition for the pupils of a grade, a level, a city or the whole country gets no line, also when a school organises it or hosts it. ";
     const closing = "Leave the array empty when there is nothing to list.";
 
     const text = textOfFirstBlock(workerParams);
@@ -553,9 +560,9 @@ describe("buildWorkerReadingParams", () => {
     expect(text).toContain(`\n\n${READING_INSTRUCTION} `);
     expect(text).toContain(IMAGE_LABEL_SENTENCE);
     expect(checksDescriptionOf(workerParams)).toBe(
-      READING_CHECKS_DESCRIPTION.replace("in one of three forms", "in one of six forms").replace(
+      READING_CHECKS_DESCRIPTION.replace("in one of three forms", "in one of eight forms").replace(
         closing,
-        `${watermarkForm}${openNowForm}${notLombaForm}${closing}`,
+        `${WATERMARK_FORM}${openNowForm}${notLombaForm}${collectionForm}${oneSchoolForm}${closing}`,
       ),
     );
   });
@@ -592,14 +599,12 @@ describe("buildWorkerReadingParams", () => {
 
   it("the worker's request lists the watermark form and names the four promo accounts", () => {
     const description = checksDescriptionOf(buildWorkerReadingParams(inputs));
-    const watermarkForm =
-      "watermark | | | image N, one line for each image, with N the number of the image, that shows the logo, the watermark or the handle of one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, or that shows a competition poster placed inside another design, such as a frame, a border or a background template that is not part of the poster itself. The logo or the name of the organiser of the competition on its own poster is no reason for a line. ";
     const closing = "Leave the array empty when there is nothing to list.";
 
-    expect(description).toContain("in one of six forms");
+    expect(description).toContain("in one of eight forms");
     expect(description).not.toContain("in one of three forms");
-    expect(description.indexOf(watermarkForm)).toBeGreaterThan(-1);
-    expect(description.indexOf(watermarkForm)).toBeLessThan(description.indexOf(closing));
+    expect(description.indexOf(WATERMARK_FORM)).toBeGreaterThan(-1);
+    expect(description.indexOf(WATERMARK_FORM)).toBeLessThan(description.indexOf(closing));
     for (const handle of [
       "@lomba_mahasiswa",
       "@infolomba",
@@ -626,6 +631,37 @@ describe("buildWorkerReadingParams", () => {
     expect(text).not.toContain("not_lomba");
     expect(text).not.toContain("A post is a lomba only when all four hold");
     expect(checksDescriptionOf(params)).toBe(READING_CHECKS_DESCRIPTION);
+  });
+});
+
+describe("the text a form and a hosted lomba send", () => {
+  const inputs = {
+    caption: "Isi caption",
+    documents: [{ text: "Isi buku debat", guidebookName: "Debat" }],
+    websiteText: "Isi situs",
+    imageBlocks: [],
+  };
+
+  // A digest of the sent text and answer format, with the fresh marker tag taken out.
+  const digestOf = (params: Anthropic.MessageCreateParamsNonStreaming): string => {
+    const sent = JSON.stringify([params.messages, params.output_config]);
+    const untagged = sent.replaceAll(markerTagOf(textOfFirstBlock(params)), "TAG");
+    return createHash("sha256").update(untagged).digest("hex");
+  };
+
+  it.each([
+    [
+      "a form",
+      buildReadingParams,
+      "8bfa336218b43a4a4838f31f0a75585643877c8782b338abed848464b9b34f55",
+    ],
+    [
+      "a hosted lomba",
+      buildHostedReadingParams,
+      "dfdbb68785b95cf4d39165109effecb830ee33cf2fca5807e590f70d55d5ff8f",
+    ],
+  ])("stays as it is, character for character, for %s", (_reader, build, digest) => {
+    expect(digestOf(build(inputs))).toBe(digest);
   });
 });
 
