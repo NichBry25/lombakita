@@ -426,7 +426,7 @@ describe("the card in English", () => {
     expectEnglishAmountAndDeadline();
   });
 
-  it("sends the payer to the organizer where a rejected proof cannot be sent again", () => {
+  it("sends the payer to Lombakita staff where a rejected proof cannot be sent again", () => {
     renderCard("en", { proof: rejectedProof(false), canSubmitProof: false });
 
     expect(
