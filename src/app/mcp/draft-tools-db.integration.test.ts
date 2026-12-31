@@ -336,6 +336,22 @@ const callRowsOf = async (tx: Database, userId: string, tool: string) =>
       and(eq(schema.connectedAppGrants.userId, userId), eq(schema.connectedAppCalls.tool, tool)),
     );
 
+// The rows of the calls of one tool, each with the competition it names.
+const writtenRowsOf = async (tx: Database, userId: string, tool: string) =>
+  tx
+    .select({
+      outcome: schema.connectedAppCalls.outcome,
+      competitionId: schema.connectedAppCalls.competitionId,
+    })
+    .from(schema.connectedAppCalls)
+    .innerJoin(
+      schema.connectedAppGrants,
+      eq(schema.connectedAppGrants.id, schema.connectedAppCalls.grantId),
+    )
+    .where(
+      and(eq(schema.connectedAppGrants.userId, userId), eq(schema.connectedAppCalls.tool, tool)),
+    );
+
 const storedEditTimes = async (tx: Database, competitionId: string) => {
   const edits = await tx
     .select({
@@ -723,6 +739,43 @@ describeDb("update_competition_draft", () => {
         .mock.calls.filter(([event]) => event === "mcp.draft_written");
       expect(lines).toEqual([
         ["mcp.draft_written", { grantId: grant!.id, competitionId, tool: TOOL }],
+      ]);
+
+      answerOf(await setCabangOf(tx, person, competitionId, [{ title: "Poster" }]));
+      const made = answerOf(await createOf(person, NEW_DRAFT));
+      const repeated = answerOf(await createOf(person, NEW_DRAFT));
+      const stale = { competitionId, editedAt: new Date(0).toISOString(), title: "Lomba Lama" };
+      expect((await updateOf(person, stale)).isError).toBe(true);
+
+      expect(repeated.alreadyExisted).toBe(true);
+      const answeredOn = (id: string) => ({ outcome: "answered", competitionId: id });
+      const updates = await writtenRowsOf(tx, person.userId, TOOL);
+      expect(updates).toHaveLength(2);
+      expect(updates).toEqual(
+        expect.arrayContaining([
+          answeredOn(competitionId),
+          { outcome: "refused", competitionId: null },
+        ]),
+      );
+      expect(await writtenRowsOf(tx, person.userId, "set_draft_cabang")).toEqual([
+        answeredOn(competitionId),
+      ]);
+      expect(await writtenRowsOf(tx, person.userId, "create_competition_draft")).toEqual([
+        answeredOn(made.competitionId),
+        answeredOn(made.competitionId),
+      ]);
+    });
+  });
+
+  it("keeps the row without the id when the competition is deleted from the database", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, person } = await draftOfPerson(tx);
+      answerOf(await updateOf(person, await newTitleInput(tx, competitionId)));
+
+      await tx.delete(schema.competitions).where(eq(schema.competitions.id, competitionId));
+
+      expect(await writtenRowsOf(tx, person.userId, TOOL)).toEqual([
+        { outcome: "answered", competitionId: null },
       ]);
     });
   });

@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/saved-competitions/saved-competition-service");
 
-import { and, asc, desc, eq, ilike, isNull, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNull, ne, or, sql, type SQL } from "drizzle-orm";
 import { buildStatusCondition } from "@/server/competitions/competition-public-service";
 import { containsPattern, controlCharactersAsSpaces } from "@/server/db/like-pattern";
 import { getDb, type Database } from "@/server/db/client";
@@ -236,6 +236,30 @@ export const listSavedCompetitions = async (
     data,
     meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
   };
+};
+
+export type SavedCompetitionDates = {
+  cancelledAt: Date | null;
+  eventStartAt: Date | null;
+  eventEndAt: Date | null;
+};
+
+/** The dates of the named competitions that the saved list does not hold, by competition id. */
+export const listSavedCompetitionDates = async (
+  competitionIds: readonly string[],
+  db: Database = getDb(),
+): Promise<Map<string, SavedCompetitionDates>> => {
+  const rows = await db
+    .select({
+      competitionId: competitions.id,
+      cancelledAt: competitions.cancelledAt,
+      eventStartAt: competitions.eventStartAt,
+      eventEndAt: competitions.eventEndAt,
+    })
+    .from(competitions)
+    .where(inArray(competitions.id, [...competitionIds]));
+
+  return new Map(rows.map(({ competitionId, ...dates }) => [competitionId, dates]));
 };
 
 /** The titles and organizers of a candidate's saved competitions, for the search suggestions. */

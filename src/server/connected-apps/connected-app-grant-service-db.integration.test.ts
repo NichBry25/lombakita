@@ -218,7 +218,8 @@ const callSearch = (accessToken: string): Promise<Response> =>
   mcpPOST(searchCallRequest(`Bearer ${accessToken}`));
 
 const invalidTokenChallenge = (): string =>
-  'Bearer error="invalid_token", scope="repost_details competitions_view competitions_draft", ' +
+  'Bearer error="invalid_token", ' +
+  'scope="repost_details competitions_view competitions_draft candidate_view", ' +
   `resource_metadata="${resolveSiteOrigin()}/.well-known/oauth-protected-resource/mcp"`;
 
 const expectInvalidToken = async (response: Response): Promise<void> => {

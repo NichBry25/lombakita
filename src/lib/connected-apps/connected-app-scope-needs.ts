@@ -7,6 +7,7 @@ import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-au
 export const READING_CONNECTED_APP_SCOPES: readonly ConnectedAppScope[] = [
   "repost_details",
   "competitions_view",
+  "candidate_view",
 ];
 
 /** Puts the view permission before a draft permission that is there without it. */

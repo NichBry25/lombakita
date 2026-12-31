@@ -7,8 +7,12 @@ import { z } from "zod";
 import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
 import { createCompetitionDraftTool } from "@/server/mcp/create-competition-draft-tool";
 import { listMyCompetitionsTool } from "@/server/mcp/list-my-competitions-tool";
+import { listMyOpenInvitationsTool } from "@/server/mcp/list-my-open-invitations-tool";
+import { listMyRegistrationsTool } from "@/server/mcp/list-my-registrations-tool";
+import { listMySavedCompetitionsTool } from "@/server/mcp/list-my-saved-competitions-tool";
 import { listParticipantsTool } from "@/server/mcp/list-participants-tool";
 import { readCompetitionTool } from "@/server/mcp/read-competition-tool";
+import { readMyRegistrationTool } from "@/server/mcp/read-my-registration-tool";
 import { readMyCompetitionTool } from "@/server/mcp/read-my-competition-tool";
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
@@ -48,6 +52,10 @@ export const MCP_TOOLS: readonly McpTool[] = [
   createCompetitionDraftTool,
   updateCompetitionDraftTool,
   setDraftCabangTool,
+  listMySavedCompetitionsTool,
+  listMyRegistrationsTool,
+  readMyRegistrationTool,
+  listMyOpenInvitationsTool,
 ];
 
 export const MCP_TOOL_NAMES = MCP_TOOLS.map((tool) => tool.name);

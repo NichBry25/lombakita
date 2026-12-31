@@ -773,6 +773,10 @@ export const NOT_PERSONAL_COLUMNS: readonly NotPersonalColumn[] = Object.freeze(
     column: "connected_app_calls.tool",
     reason: "the name of one of the application's own tools",
   },
+  {
+    column: "connected_app_calls.competition_id",
+    reason: "it names a competition and no person",
+  },
   // connected_app_codes
   {
     column: "connected_app_codes.id",

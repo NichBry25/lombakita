@@ -91,7 +91,13 @@ const competitionLimitsOf = ({ language, scopes }: ConsentLimitsProps): string[]
 function ConsentLimits({ language, scopes }: ConsentLimitsProps) {
   const words = wordsIn(CONNECTED_APP_WORDS, language).consent;
   const offersCompetitions = scopes.includes("competitions_view");
-  const limits = [...words.cannotDo, ...competitionLimitsOf({ language, scopes })];
+  const offersCandidateView = scopes.includes("candidate_view");
+  const candidateLimits = offersCandidateView ? [words.cannotActForCandidate] : [];
+  const limits = [
+    ...words.cannotDo,
+    ...competitionLimitsOf({ language, scopes }),
+    ...candidateLimits,
+  ];
 
   return (
     <>
@@ -104,6 +110,7 @@ function ConsentLimits({ language, scopes }: ConsentLimitsProps) {
         </ul>
       </section>
       {offersCompetitions ? <p className="consent-note">{words.ownersSeeConnection}</p> : null}
+      {offersCandidateView ? <p className="consent-note">{words.candidateDataNote}</p> : null}
       <p className="consent-note">
         {words.processedLine}{" "}
         <Link href="/kebijakan-privasi" className="consent-link">

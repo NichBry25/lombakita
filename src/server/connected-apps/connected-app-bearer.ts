@@ -4,7 +4,10 @@ assertServerOnly("server/connected-apps/connected-app-bearer");
 
 import { absoluteSiteUrl } from "@/config/site-url";
 import { addNeededScopes } from "@/lib/connected-apps/connected-app-scope-needs";
-import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
+import {
+  type ConnectedAppScope,
+  OFFERED_CONNECTED_APP_SCOPES,
+} from "@/server/connected-apps/connected-app-authorize-request";
 import {
   findConnectedAppGrant,
   findConnectedAppToken,
@@ -15,7 +18,6 @@ import {
   checkConnectedAppGrantLive,
   type ConnectedAppGrantState,
 } from "@/server/connected-apps/connected-app-live-check";
-import { connectedAppScopeEnum } from "@/server/db/schema";
 
 const RESOURCE_METADATA_PATH = "/.well-known/oauth-protected-resource/mcp";
 const BEARER_HEADER = /^Bearer +([A-Za-z0-9\-._~+/]+=*)$/i;
@@ -30,7 +32,7 @@ const refuseWithChallenge = (status: 401 | 403, challengeFields: string): Respon
 };
 
 // A 401 names every permission, so that one consent can cover them all.
-const everyScopeField = (): string => `scope="${connectedAppScopeEnum.enumValues.join(" ")}"`;
+const everyScopeField = (): string => `scope="${OFFERED_CONNECTED_APP_SCOPES.join(" ")}"`;
 
 const refuseInvalidToken = (): Response =>
   refuseWithChallenge(401, `error="invalid_token", ${everyScopeField()}`);

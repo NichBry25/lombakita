@@ -282,7 +282,8 @@ export function PrivacyInIndonesian() {
               Anda dikirim ke Anthropic, yaitu keterangan, cara mendaftar, link pendaftaran, dan
               kontak panitia info lomba, serta, jika Anda penyelenggara, lomba yang Anda kelola
               serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan
-              status karya dan berkas di lomba itu.
+              status karya dan berkas di lomba itu. Jika Anda mengizinkannya, data lomba tersimpan
+              dan pendaftaran Anda juga dikirim, seperti dijelaskan di bawah daftar ini.
             </li>
             <li>
               Google, jika Anda memilih masuk dengan akun Google. Dalam hal itu kami menerima nama,
@@ -294,6 +295,17 @@ export function PrivacyInIndonesian() {
             Jika Anda memberi izin untuk itu, Claude juga dapat membuat dan mengubah draf lomba di
             institusi yang Anda kelola. Claude tidak dapat menerbitkan lomba. Isi yang ditulis
             Claude disimpan di draf itu.
+          </p>
+          <p>
+            Jika Anda mengizinkan Claude melihat lomba tersimpan dan pendaftaran Anda, Claude dapat
+            membaca lomba yang Anda simpan dan kapan Anda menyimpannya, lomba dan cabang yang Anda
+            ikuti, nama tim Anda dan apakah Anda kaptennya, undangan tim dan tawaran menjadi kapten
+            yang belum Anda jawab, waktu dan status pendaftaran, sebab pendaftaran berakhir, sampai
+            kapan pendaftaran dapat dibatalkan, nama dokumen yang diminta penyelenggara, serta
+            status dan batas waktu karya, dokumen, dan pembayaran Anda. Data itu dikirim ke
+            Anthropic. Claude tidak menerima isi berkas, jumlah pembayaran, nomor rekening, alasan
+            yang ditulis saat berkas atau pembayaran ditolak, atau daftar anggota tim Anda. Ini
+            berlaku untuk setiap akun, termasuk akun orang yang belum berusia 18 tahun.
           </p>
           <p>
             Pada pendaftaran tim, nama anggota yang mengirim bukti transfer ditampilkan kepada
@@ -332,8 +344,8 @@ export function PrivacyInIndonesian() {
           <p>
             Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin itu
             berakhir ketika Anda memutuskannya, setelah 30 hari tidak dipakai, atau ketika Anda
-            mengganti password. Catatan pemakaian memuat fitur yang dipakai, hasilnya, dan waktunya,
-            bukan isi pertanyaan Anda.
+            mengganti password. Catatan pemakaian memuat fitur yang dipakai, lomba yang dibuat atau
+            diubah lewat aplikasi itu, hasilnya, dan waktunya, bukan isi pertanyaan Anda.
           </p>
         </section>
 
