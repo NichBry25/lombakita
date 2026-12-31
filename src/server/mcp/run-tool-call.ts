@@ -136,7 +136,7 @@ const answerToolCall = async (
   if (!rate.allowed) return refused(rateLimitedError(rate.retryAfterSeconds));
   const personRate = await checkOptionalBound(person?.userId ?? null, CONNECTED_APP_PERSON_LIMIT);
   if (!personRate.allowed) return refused(rateLimitedError(personRate.retryAfterSeconds));
-  const isWriting = tool?.requiredScope === "competitions_draft";
+  const isWriting = tool?.annotations?.readOnlyHint === false;
   const writingUserId = isWriting ? (person?.userId ?? null) : null;
   const writeRate = await checkOptionalBound(writingUserId, CONNECTED_APP_WRITE_LIMIT);
   if (!writeRate.allowed) return refused(rateLimitedError(writeRate.retryAfterSeconds));
