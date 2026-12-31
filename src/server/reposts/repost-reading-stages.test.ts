@@ -399,16 +399,91 @@ describe("a day without a year ahead of every date of the cabang", () => {
   const yearNote = (text: string) => ({ kind: "year_to_check", text, cabangPosition: null });
 
   it.each([
-    ["Final | 0000-11-15 |  | ", opensInJanuary, stage("Final", "2027-11-15")],
+    [
+      "Final | 0000-11-15 |  | ",
+      opensInJanuary,
+      stage("Final", "2027-11-15"),
+      "Final, 15 November 2027",
+    ],
     [
       "Grand Final | 0000-10-20 | 0000-10-22 | ",
       opensAndCloses(date(5, 1, 2027), date(31, 3, 2027)),
       stage("Grand Final", "2027-10-20", "2027-10-22"),
+      "Grand Final, 20 Oktober 2027",
     ],
-  ])("keeps a late final of a January post in its year: %s", (line, cabangList, expected) => {
-    const answer = answerOf([line], cabangList);
+  ])(
+    "keeps a late final of a January post in its year, and tells staff: %s",
+    (line, cabangList, expected, note) => {
+      const answer = answerOf([line], cabangList);
 
-    expect(buildProposal(answer, JANUARY).stages).toEqual([expected]);
+      expect(buildProposal(answer, JANUARY).stages).toEqual([expected]);
+      expect(readingLeftOutOf(answer, JANUARY)).toEqual([yearNote(note)]);
+    },
+  );
+
+  const MARCH = { year: 2027, month: 3 };
+  const MAY = { year: 2027, month: 5 };
+
+  it.each([
+    [
+      "Sosialisasi | 0000-01-20 |  | ",
+      MARCH,
+      cabang("Lomba Esai", {
+        registration_open: date(1, 2, 2027),
+        registration_close: date(31, 3, 2027),
+      }),
+      stage("Sosialisasi", "2028-01-20"),
+      "Sosialisasi, 20 Januari 2028",
+    ],
+    [
+      "Pendaftaran Gelombang 1 | 0000-01-10 | 0000-01-31 | ",
+      MARCH,
+      cabang("Lomba Esai", { registration_close: date(31, 3, 2027) }),
+      stage("Pendaftaran Gelombang 1", "2028-01-10", "2028-01-31"),
+      "Pendaftaran Gelombang 1, 10 Januari 2028",
+    ],
+    [
+      "Launching | 0000-03-15 |  | ",
+      MAY,
+      cabang("Lomba Esai", {
+        registration_open: date(1, 4, 2027),
+        registration_close: date(31, 5, 2027),
+      }),
+      stage("Launching", "2028-03-15"),
+      "Launching, 15 Maret 2028",
+    ],
+  ])(
+    "keeps the later year when the month of the post keeps the year before out: %s",
+    (line, postMonth, held, expected, note) => {
+      const answer = answerOf([line], [held]);
+
+      expect(buildProposal(answer, postMonth).stages).toEqual([expected]);
+      expect(readingLeftOutOf(answer, postMonth)).toEqual([yearNote(note)]);
+    },
+  );
+
+  it("tells nothing for a day among the dates held", () => {
+    const cabangList = opensAndCloses(date(15, 12, 2026), date(20, 1, 2027));
+    const answer = answerOf(["Technical Meeting | 0000-12-18 |  | "], cabangList);
+
+    expect(buildProposal(answer, JANUARY).stages).toEqual([
+      stage("Technical Meeting", "2026-12-18"),
+    ]);
+    expect(readingLeftOutOf(answer, JANUARY)).toEqual([]);
+  });
+
+  it("tells nothing for a final two weeks behind the close", () => {
+    const cabangList = opensAndCloses(date(1, 12, 2026), date(20, 1, 2027));
+    const answer = answerOf(["Final | 0000-02-03 |  | "], cabangList);
+
+    expect(buildProposal(answer, TODAY).stages).toEqual([stage("Final", "2027-02-03")]);
+    expect(readingLeftOutOf(answer, TODAY)).toEqual([]);
+  });
+
+  it("tells nothing for a day with a printed year", () => {
+    const answer = answerOf(["Final | 2027-11-15 |  | "], opensInJanuary);
+
+    expect(buildProposal(answer, JANUARY).stages).toEqual([stage("Final", "2027-11-15")]);
     expect(readingLeftOutOf(answer, JANUARY)).toEqual([]);
   });
 
@@ -503,6 +578,33 @@ describe("a line whose name joins two things", () => {
     const stages = stagesOf([`${name} | ${firstDay} | ${lastDay} | `], cabangList);
 
     expect(stages).toEqual([]);
+  });
+
+  it.each([
+    ["Pengumuman Esai & Lomba Cerdas Cermat", "2027-02-20"],
+    ["Pengumpulan Esai & Lomba Cerdas Cermat", "2027-01-25"],
+  ])("is a stage when only a later piece says lomba: %s", (name, day) => {
+    const cabangList = [dated("Esai"), dated("Cerdas Cermat")];
+
+    const stages = stagesOf([`${name} | ${day} |  | `], cabangList);
+
+    expect(stages).toEqual([stage(name, day)]);
+  });
+});
+
+describe("a written cabang that reads as every cabang", () => {
+  const line = "Final | 2027-02-10 |  | Semua Kategori";
+
+  it("names the cabang that has it as its title", () => {
+    const stages = stagesOf([line], [cabang("Semua Kategori"), cabang("Pelajar")]);
+
+    expect(stages).toEqual([stage("Semua Kategori: Final", "2027-02-10")]);
+  });
+
+  it("names no cabang when no cabang has that title", () => {
+    const stages = stagesOf([line], [cabang("Umum"), cabang("Pelajar")]);
+
+    expect(stages).toEqual([stage("Final", "2027-02-10")]);
   });
 });
 

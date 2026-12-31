@@ -344,7 +344,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   );
   const registration = { sourcePostUrl: run.sourcePostUrl, yearReference };
   const { reading, sourcePostNeeded } = withRegistrationWays(checked, answer, registration);
-  const leftOut = readingLeftOutOf(answer, yearReference, checked.stagesLeftOut);
+  const leftOut = readingLeftOutOf(answer, yearReference, checked);
   return {
     proposal: reading.proposal,
     checks: reading.checks,

@@ -335,13 +335,15 @@ const WHO_OR_WHAT_CAN_BE_BEST =
 const WORK_OF_A_LESSON = "(?:puisi|video|naskah|desain|foto|esai|cerpen|poster)";
 const PUBLISHED_OR_REWARDED =
   "(?:dibukukan|diterbitkan|dipublikasikan|dipamerkan|mendapat|mendapatkan|memperoleh)";
+// A work can also be promised that, as in "akan dibukukan".
+const PROMISE_WORD = "(?:akan|berhak|berkesempatan)";
 const BEST_OF_AN_ENTRY = new RegExp(
   "(?<!\\p{L})(?:" +
     `${WHO_OR_WHAT_CAN_BE_BEST} (?:terbaik|best)` +
     `|(?:terbaik|best) (?:${WHO_OR_WHAT_CAN_BE_BEST}|${WORK_OF_A_LESSON})` +
     `|${WORK_OF_A_LESSON} best` +
     `|(?<=\\d )${WORK_OF_A_LESSON} terbaik` +
-    `|${WORK_OF_A_LESSON} terbaik(?= ${PUBLISHED_OR_REWARDED}(?!\\p{L}))` +
+    `|${WORK_OF_A_LESSON} terbaik(?=(?: ${PROMISE_WORD})? ${PUBLISHED_OR_REWARDED}(?!\\p{L}))` +
     ")(?!\\p{L})",
   "iu",
 );

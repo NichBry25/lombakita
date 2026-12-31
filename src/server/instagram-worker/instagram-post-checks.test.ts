@@ -612,6 +612,15 @@ describe("isPrizeForWinners", () => {
   });
 
   it.each([
+    "Naskah terbaik akan dibukukan",
+    "Naskah terbaik berhak mendapatkan sertifikat",
+    "Puisi terbaik berkesempatan dipublikasikan",
+    "Video terbaik akan diterbitkan",
+  ])("reads the promised %s as a prize", (reward) => {
+    expect(isPrizeForWinners("Semua peserta", reward)).toBe(true);
+  });
+
+  it.each([
     "10.000 peserta pertama",
     "10rb orang terpilih",
     "1.000 peserta beruntung",

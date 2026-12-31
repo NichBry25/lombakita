@@ -26,6 +26,7 @@ import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import { isBody } from "@/server/reposts/repost-body-readers";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
+import type { CheckedRepostReading, JudgedStage } from "@/server/reposts/repost-reading-checks";
 import type { RepostStageInput } from "@/server/reposts/repost-stages";
 import { guidebookIdentityOf } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
@@ -57,6 +58,7 @@ import {
 } from "@/server/reposts/repost-reading-proposal";
 import {
   completedStageLineOf,
+  stageKeyOf,
   stageLineOf,
   type LeftOutStage,
 } from "@/server/reposts/repost-reading-stages";
@@ -731,8 +733,9 @@ const STAGE_ENTRY_KINDS: Record<LeftOutStage["reason"], LeftOutKind> = {
 };
 
 // A stage line as the notes for staff write it, without its empty parts.
-const stageTextOf = (line: string): string => {
-  const { name, firstDay, lastDay, cabang } = stageLineOf(line);
+const stageTextOf = (line: string, categories: readonly RepostCabangInput[]): string => {
+  const titles = categories.map((category) => category.title);
+  const { name, firstDay, lastDay, cabang } = stageLineOf(line, titles);
   return joinedOrNull([name, firstDay, lastDay, cabang], " · ") ?? "";
 };
 
@@ -752,7 +755,8 @@ const stageEntryOf = (
     lastDay: lastDay || null,
     cabang,
   };
-  const entry = entryShownInForm(STAGE_ENTRY_KINDS[reason], label, stageTextOf(line), shown);
+  const text = stageTextOf(line, categories);
+  const entry = entryShownInForm(STAGE_ENTRY_KINDS[reason], label, text, shown);
   return { ...entry, cabangPosition: null };
 };
 
@@ -761,6 +765,16 @@ const yearToCheckEntryOf = ({ title, startDate }: RepostStageInput): LeftOutEntr
   text: `${title}, ${longDateOf(startDate)}`,
   cabangPosition: null,
 });
+
+// A disputed stage is shown by its check, and one the poster settled has no year left to check.
+const undisputedStagesOf = (
+  stages: readonly RepostStageInput[],
+  judgedStages: readonly JudgedStage[],
+): RepostStageInput[] => {
+  const disputed = judgedStages.filter(({ checks }) => checks.length > 0);
+  const disputedKeys = new Set(disputed.map(({ stage }) => stageKeyOf(stage)));
+  return stages.filter((stage) => !disputedKeys.has(stageKeyOf(stage)));
+};
 
 // A contact is held by its number, and by its name when the post prints none.
 const isHeldContact = (contact: JsonObject, proposal: RepostInput): boolean => {
@@ -806,16 +820,19 @@ const guidebookEntriesOf = (answer: JsonObject, proposal: RepostInput): LeftOutE
   }));
 };
 
+/** What the checked reading of an answer holds about its stages. */
+type CheckedStages = Pick<CheckedRepostReading, "stagesLeftOut" | "judgedStages">;
+
 /**
  * Each value the answer gives that the proposal built from it does not hold, each text the reading
- * cut or cleaned, and each stage of that proposal whose year is to be checked, with an entry for
- * each of stagesLeftOut. A date without a year is completed against `yearReference`. The answer is
- * not changed.
+ * cut or cleaned, and each stage of that proposal whose year is to be checked and that no check of
+ * the reading disputes, with an entry for each stage the reading left out. A date without a year is
+ * completed against `yearReference`. The answer is not changed.
  */
 export const readingLeftOutOf = (
   answer: unknown,
   yearReference: CalendarMonth,
-  stagesLeftOut: readonly LeftOutStage[] = [],
+  { stagesLeftOut = [], judgedStages = [] }: CheckedStages = {},
 ): LeftOutEntry[] => {
   const proposal = buildProposal(answer, yearReference);
   if (!isBody(answer)) return [];
@@ -833,7 +850,7 @@ export const readingLeftOutOf = (
     ...kept.flatMap((cabang, position) => keptCabangEntriesOf(cabang, position, yearReference)),
     ...droppedCabangEntriesOf(answerCabang, kept, yearReference),
     ...stageEntries,
-    ...stages.yearToCheck.map(yearToCheckEntryOf),
+    ...undisputedStagesOf(stages.yearToCheck, judgedStages).map(yearToCheckEntryOf),
     ...contactEntriesOf(answerCabang, proposal),
     ...guidebookEntriesOf(answer, proposal),
   ];

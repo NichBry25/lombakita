@@ -60,7 +60,7 @@ type StageNaming = {
 };
 
 const positionsNamedByStageLine = (line: string, titles: readonly string[]): number[] =>
-  positionsNamedBy(titles, tidyText(stageLineOf(line).cabang));
+  positionsNamedBy(titles, tidyText(stageLineOf(line, titles).cabang));
 
 // The first and last day of a stage line, completed as the values of a differ line are.
 const daysOfStageLine = (line: string, yearReference: CalendarMonth): string[] => {
@@ -69,7 +69,7 @@ const daysOfStageLine = (line: string, yearReference: CalendarMonth): string[] =
 };
 
 const isStageLineNamed = (line: string, stageName: string, titles: readonly string[]): boolean => {
-  const { name, cabang } = stageLineOf(line);
+  const { name, cabang } = stageLineOf(line, titles);
   const positions = positionsNamedByStageLine(line, titles);
   const namedTitles = positions.length === 1 ? positions.map((position) => titles[position]!) : [];
   return isStageNamed(name, stageName, [cabang, ...namedTitles]);

@@ -954,7 +954,7 @@ const draftPlanOf = (run: PostRun, read: PostReading, draft: DraftReading): Draf
     leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,
     answerNotes,
-    leftOut: readingLeftOutOf(answer, read.yearReference, reading.stagesLeftOut),
+    leftOut: readingLeftOutOf(answer, read.yearReference, reading),
     caption: run.post.caption,
   };
 };

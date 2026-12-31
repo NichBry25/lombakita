@@ -690,16 +690,33 @@ describe("the checks of a reading with values per cabang", () => {
     ["Bandung", "Kota Bandung"],
     ["Bandung", "Aula Unpad, Kab. Bandung"],
     ["Jakarta", "Jakarta Selatan"],
+    ["Kota Malang", "Pendopo Kabupaten Malang, Kota Malang"],
   ])("makes no check for '%s' beside the answered city '%s'", (short, city) => {
     expect(cityChecksOf([city], "", short, city)).toEqual([]);
   });
 
-  it.each(["Jl. Bandung No. 3, Jakarta", "Gedung Bandung, Surabaya", "Jl. Raya Bandung"])(
-    "keeps the check for 'Bandung' beside the answered city '%s'",
-    (city) => {
-      expect(cityChecksOf([city], "", "Bandung", city)).toHaveLength(1);
-    },
-  );
+  it.each([
+    "Jl. Bandung No. 3, Jakarta",
+    "Gedung Bandung, Surabaya",
+    "Jl. Raya Bandung",
+    "Jalan Raya Bandung",
+    "Jln. Raya Bandung",
+  ])("keeps the check for 'Bandung' beside the answered city '%s'", (city) => {
+    expect(cityChecksOf([city], "", "Bandung", city)).toHaveLength(1);
+  });
+
+  it.each([
+    ["Kota Malang", "Gedung DPRD Kabupaten Malang", "Gedung DPRD Kabupaten Malang"],
+    ["Kota Bogor", "Kab. Bogor", "Kab. Bogor"],
+    ["Kota Bandung", "Kabupaten Bandung", "Kabupaten Bandung"],
+    ["Kota Bandung", "Kabupaten Bandung", "Bandung"],
+  ])("makes a check for '%s' against '%s' beside the answered city '%s'", (one, other, city) => {
+    expect(cityChecksOf([city], "", one, other)).toHaveLength(1);
+  });
+
+  it("makes no check when only one of two printings says Kota", () => {
+    expect(cityChecksOf(["Bandung"], "", "Bandung", "Kota Bandung")).toEqual([]);
+  });
 
   it("keeps the format of an online cabang beside one on site with a longer city", () => {
     const campus = "Kampus Universitas Negeri Malang";
@@ -979,7 +996,7 @@ describe("an awards date no cabang takes as its result date", () => {
     const reading = checkedReadingOfAnswer(answer, ["poster", "caption"], TODAY);
 
     expect(reading.proposal.stages).toHaveLength(15);
-    const told = readingLeftOutOf(answer, TODAY, reading.stagesLeftOut).map(({ text }) => text);
+    const told = readingLeftOutOf(answer, TODAY, reading).map(({ text }) => text);
     expect(told).toContain("Jadwal lain: Penganugerahan · 2027-02-06");
   });
 });

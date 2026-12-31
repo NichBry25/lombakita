@@ -345,7 +345,13 @@ const NO_LINE_CONTEXT: LineContext = { titles: [], closeDates: [] };
 
 // A place is split at commas, brackets and a dash with a space on each side.
 const PLACE_PART_BREAK = /[,()[\]]|\s\p{Pd}\s/u;
-const WORDS_IN_FRONT_OF_A_CITY: ReadonlySet<string> = new Set(["kota", "kabupaten", "kab"]);
+type KindOfPlace = "kota" | "kabupaten";
+// The words in front of a name that say which kind of place carries it.
+const KIND_SAID_BY_WORD: ReadonlyMap<string, KindOfPlace> = new Map([
+  ["kota", "kota"],
+  ["kabupaten", "kabupaten"],
+  ["kab", "kabupaten"],
+]);
 const POSTAL_CODE = /^\d{5}$/;
 const AREAS_OF_JAKARTA: ReadonlySet<string> = new Set([
   "selatan",
@@ -356,19 +362,38 @@ const AREAS_OF_JAKARTA: ReadonlySet<string> = new Set([
 ]);
 const STREET_WORDS: ReadonlySet<string> = new Set(["jl", "jln", "jalan"]);
 
-// The words of one part of a place that say which place it is.
+// The words of one part of a place, without a postal code behind them.
 const placeWordsOf = (part: string): string[] => {
   const words = wordsOf(part);
-  while (WORDS_IN_FRONT_OF_A_CITY.has(words[0] ?? "")) words.shift();
   if (POSTAL_CODE.test(words.at(-1) ?? "")) words.pop();
   return words;
+};
+
+// The words of a part that say which place it is, without a kota or kabupaten in front of them.
+const placeNameOf = (words: readonly string[]): string[] => {
+  const nameStart = words.findIndex((word) => !KIND_SAID_BY_WORD.has(word));
+  return nameStart === -1 ? [] : words.slice(nameStart);
 };
 
 const placePartsOf = (place: string): string[][] =>
   place
     .split(PLACE_PART_BREAK)
     .map(placeWordsOf)
-    .filter((words) => words.length > 0);
+    .filter((words) => placeNameOf(words).length > 0);
+
+// The kind the word in front of the last nameLength words says, if it says one.
+const kindInFrontOf = (words: readonly string[], nameLength: number): KindOfPlace | undefined =>
+  KIND_SAID_BY_WORD.get(words.at(-nameLength - 1) ?? "");
+
+// True when two parts say kota and kabupaten in front of the same name.
+const sayOtherKindsOfOneName = (part: readonly string[], otherPart: readonly string[]): boolean => {
+  const names = [placeNameOf(part), placeNameOf(otherPart)];
+  const [shorter = [], longer = []] = names.sort((one, other) => one.length - other.length);
+  if (longer.slice(-shorter.length).join(" ") !== shorter.join(" ")) return false;
+  const kind = kindInFrontOf(part, shorter.length);
+  const otherKind = kindInFrontOf(otherPart, shorter.length);
+  return kind !== undefined && otherKind !== undefined && kind !== otherKind;
+};
 
 // cityPart is one part of the answered city, valuePart one part of a value of a line.
 const placePartsAgree = (
@@ -376,14 +401,29 @@ const placePartsAgree = (
   valuePart: readonly string[],
   isLastCityPart: boolean,
 ): boolean => {
-  const value = valuePart.join(" ");
-  if (cityPart.join(" ") === value) return true;
-  const [first = "", second = ""] = cityPart;
+  if (sayOtherKindsOfOneName(cityPart, valuePart)) return false;
+  const cityName = placeNameOf(cityPart);
+  const valueName = placeNameOf(valuePart);
+  const value = valueName.join(" ");
+  if (cityName.join(" ") === value) return true;
+  const [first = "", second = ""] = cityName;
   const isAreaOfJakarta =
-    cityPart.length === 2 && first === "jakarta" && AREAS_OF_JAKARTA.has(second);
+    cityName.length === 2 && first === "jakarta" && AREAS_OF_JAKARTA.has(second);
   if (isAreaOfJakarta && value === "jakarta") return true;
-  const endsWithValue = cityPart.slice(-valuePart.length).join(" ") === value;
+  const endsWithValue = cityName.slice(-valueName.length).join(" ") === value;
   return isLastCityPart && endsWithValue && !STREET_WORDS.has(first);
+};
+
+const isSameName = (part: readonly string[], otherPart: readonly string[]): boolean =>
+  placeNameOf(part).join(" ") === placeNameOf(otherPart).join(" ");
+
+// True when the values of a line themselves give one name as kota and as kabupaten, which no city of
+// the answer settles. A longer name that ends with a town, such as a venue, is another name.
+const giveOneNameBothKinds = (values: readonly string[]): boolean => {
+  const parts = values.flatMap(placePartsOf);
+  return parts.some((part) =>
+    parts.some((other) => isSameName(part, other) && sayOtherKindsOfOneName(part, other)),
+  );
 };
 
 // True when each part of the value agrees with a part of the city, in any order.
@@ -407,6 +447,7 @@ const valuesAgreeOnLine = (
     const ofLine = index === null ? answeredCities : [answeredCities[index] ?? ""];
     const concerned = ofLine.filter((city) => city !== "");
     if (concerned.length > 0) {
+      if (giveOneNameBothKinds(values)) return false;
       return concerned.every((city) => values.every((value) => holdsPlace(city, value)));
     }
   }

@@ -19,7 +19,8 @@ export type LeftOutStage = {
 export type ReadingStages = {
   stages: RepostStageInput[];
   leftOut: LeftOutStage[];
-  // The stages whose first day took the year before for a day ahead of every date held.
+  // The stages printed without a year where the year before lies shortly ahead of every date held,
+  // whether or not the first day took it.
   yearToCheck: RepostStageInput[];
 };
 
@@ -53,8 +54,11 @@ const WORDS_BESIDE_A_QUANTIFIER: ReadonlySet<string> = new Set([
   "categories",
 ]);
 
-// True for a written cabang such as "Semua cabang", which names no cabang of its own.
-const meansEveryCabang = (written: string): boolean => {
+// True for a written cabang such as "Semua cabang", which names no cabang of its own unless one has
+// it as its title.
+const meansEveryCabang = (written: string, titles: readonly string[]): boolean => {
+  const wanted = normalizeSearchText(written);
+  if (titles.some((title) => normalizeSearchText(title) === wanted)) return false;
   const words = wordsOf(written);
   const holdsQuantifier = words.some((word) => QUANTIFIERS_OF_EVERY_CABANG.has(word));
   const saysNoMore = words.every(
@@ -71,15 +75,16 @@ export const nameOfParts = (parts: readonly string[]): string => {
 };
 
 // A name and a cabang may each hold bars, so the first day is found by how it is written. A line
-// with no written day has its last three parts after the name.
-export const stageLineOf = (line: string): StageLine => {
+// with no written day has its last three parts after the name. titles are those of the cabang.
+export const stageLineOf = (line: string, titles: readonly string[] = []): StageLine => {
   const parts = line.split("|").map((part) => part.trim());
   const dayAt = parts.findIndex((part, at) => at > 0 && PRINTED_DAY.test(part));
   const nameLength = dayAt === -1 ? Math.max(parts.length - PARTS_AFTER_NAME, 1) : dayAt;
   const name = nameOfParts(parts.slice(0, nameLength));
   const [firstDay = "", lastDay = "", ...cabangParts] = parts.slice(nameLength);
   const writtenCabang = cabangParts.join(" | ");
-  const namesCabang = LETTER_OR_DIGIT.test(writtenCabang) && !meansEveryCabang(writtenCabang);
+  const namesCabang =
+    LETTER_OR_DIGIT.test(writtenCabang) && !meansEveryCabang(writtenCabang, titles);
   const cabang = namesCabang ? writtenCabang : "";
   return { name, firstDay, lastDay, cabang };
 };
@@ -108,7 +113,12 @@ const isFromTheMonthBeforeThePost = (day: string, postMonth: CalendarMonth): boo
   return monthCountOf({ year, month }) >= monthCountOf(postMonth) - 1;
 };
 
-type PlaceOfYearBefore = "among_the_dates" | "ahead_of_the_dates" | null;
+type PlaceOfYearBefore =
+  | "among_the_dates"
+  | "ahead_of_the_dates"
+  // Shortly ahead of the dates, and earlier than the month before the post.
+  | "ahead_but_too_early_for_the_post"
+  | null;
 
 // Where the day one year before stands when it fits the dates of a lomba, given in order, better
 // than a day behind all of them does. Null when it does not.
@@ -122,14 +132,16 @@ const placeOfYearBefore = (
   const latest = heldDates.at(-1);
   if (earliest === undefined || latest === undefined || date <= latest) return null;
   if (yearBefore >= earliest) return "among_the_dates";
-  if (!isFromTheMonthBeforeThePost(yearBefore, postMonth)) return null;
   const daysAhead = daysFrom(yearBefore, earliest);
   const isShortlyAhead =
     daysAhead <= MAX_DAYS_AHEAD_OF_THE_DATES && daysAhead < daysFrom(latest, date);
-  return isShortlyAhead ? "ahead_of_the_dates" : null;
+  if (!isShortlyAhead) return null;
+  const isOfThePostMonths = isFromTheMonthBeforeThePost(yearBefore, postMonth);
+  return isOfThePostMonths ? "ahead_of_the_dates" : "ahead_but_too_early_for_the_post";
 };
 
-// isYearToCheck is true where the year before was taken for a day ahead of every date held.
+// isYearToCheck is true where the year before lies shortly ahead of every date held, whichever of
+// the two years date has.
 type FirstStageDay = { date: string; isYearToCheck: boolean };
 
 const readFirstStageDay = (
@@ -148,6 +160,7 @@ const readFirstStageDay = (
   const heldDates = judged.flatMap(datesHeldBy).sort();
   const place = placeOfYearBefore(date, yearBefore, heldDates, postMonth);
   if (place === null) return completed;
+  if (place === "ahead_but_too_early_for_the_post") return { date, isYearToCheck: true };
   return { date: yearBefore, isYearToCheck: place === "ahead_of_the_dates" };
 };
 
@@ -348,12 +361,14 @@ const namesADate = (piece: readonly string[]): boolean =>
 const holdsNothingButTitles = (piece: readonly string[]): boolean =>
   piece.includes(CABANG_TITLE) && piece.every((word) => word === CABANG_TITLE || word === "lomba");
 
-// A piece of titles alone belongs to the piece before it that names a date of a cabang.
+// A piece of titles alone belongs to the piece before it that names a date of a cabang. One that
+// says "lomba" belongs only to a piece that says it too.
 const withTitlesJoined = (pieces: readonly string[][]): string[][] =>
   pieces.reduce<string[][]>((joined, piece) => {
     const before = joined.at(-1) ?? [];
     const takesPiece = before.includes(CABANG_TITLE) && namesADate(before);
-    if (!takesPiece || !holdsNothingButTitles(piece)) return [...joined, piece];
+    const addsLomba = piece.includes("lomba") && !before.includes("lomba");
+    if (!takesPiece || addsLomba || !holdsNothingButTitles(piece)) return [...joined, piece];
     return [...joined.slice(0, -1), [...before, ...piece]];
   }, []);
 
@@ -417,7 +432,8 @@ const readStageLine = (
   { categories, lombaName }: StageLomba,
   postDates: PostDates,
 ): ReadLine => {
-  const { name, firstDay, lastDay, cabang } = stageLineOf(line);
+  const titles = categories.map((category) => category.title);
+  const { name, firstDay, lastDay, cabang } = stageLineOf(line, titles);
   const namedCabang = namedCabangOf(categories, cabang);
   const judged = judgedCabangOf(name, namedCabang, categories);
   const unread = { line, stage: null, judged, isYearToCheck: false };
@@ -518,7 +534,8 @@ export const completedStageLineOf = (
   postDates: PostDates,
 ): StageLine => {
   const { dateOf } = postDates;
-  const written = stageLineOf(line);
+  const titles = categories.map((category) => category.title);
+  const written = stageLineOf(line, titles);
   const namedCabang = namedCabangOf(categories, written.cabang);
   const judged = judgedCabangOf(written.name, namedCabang, categories);
   const startDate = firstStageDayOf(written.firstDay, judged, postDates);

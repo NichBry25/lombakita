@@ -3,6 +3,9 @@
 -- in one transaction. So every constraint from here on is checked at its own statement.
 SET CONSTRAINTS ALL IMMEDIATE;
 --> statement-breakpoint
+-- A wait behind a long open transaction would hold up every reader of competitions.
+SET LOCAL lock_timeout = '10s';
+--> statement-breakpoint
 -- The lock takes the order of a save, which locks competitions first.
 LOCK TABLE "competitions", "competition_categories", "competition_category_fee_waves" IN ACCESS EXCLUSIVE MODE;
 --> statement-breakpoint

@@ -6509,6 +6509,42 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
     });
   });
 
+  const oneDayStage = (title: string, startDate: string) => ({ title, startDate, endDate: null });
+  const undisputed = oneDayStage("Pembekalan", "2026-11-22");
+
+  it.each([
+    [
+      "the poster gives the other another day",
+      "poster: 0000-11-25 ; caption: 0000-11-20",
+      [oneDayStage("Sosialisasi", "2026-11-25"), undisputed],
+    ],
+    [
+      "the poster gives the other the same day",
+      "poster: 0000-11-20 ; caption: 0000-11-25",
+      [oneDayStage("Sosialisasi", "2026-11-20"), undisputed],
+    ],
+    [
+      "a check takes the other out of the draft",
+      "poster: akhir November ; caption: 0000-11-25",
+      [undisputed],
+    ],
+  ])("tells the year of the undisputed stage alone when %s", async (_, values, stored) => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const lomba = { stages: ["Sosialisasi | 0000-11-20 |  | ", "Pembekalan | 0000-11-22 |  | "] };
+      const readingChecks = [`differ | stage | Sosialisasi | ${values}`];
+      stageAnswer(suffix, { lomba, readingChecks });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await loadRepostStages(tx, draftId)).toEqual(stored);
+      const { notes } = notesOf(await competitionOf(tx, draftId));
+      expect(notes.filter((note) => note.startsWith("Tahun ini tidak tercetak"))).toEqual([
+        "Tahun ini tidak tercetak, periksa: Pembekalan, 22 November 2026",
+      ]);
+    });
+  });
+
   it("takes the stages of a cabang left out for a removed link with it", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {

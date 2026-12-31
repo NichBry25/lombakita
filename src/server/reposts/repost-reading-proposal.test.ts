@@ -1176,6 +1176,12 @@ describe("the repair of the prices of a reading", () => {
       ],
     ],
     [
+      "a named price printed twice with the same month alone",
+      [price("Umum", 90_000, parts(0, 3, 0)), price("Umum", 90_000, parts(0, 3, 0))],
+      [kept(90_000, null, "Umum")],
+      ["Sampai tanggal: Umum Rp 90.000 sampai Maret"],
+    ],
+    [
       "a month alone with its year",
       [price("Umum", 90_000, parts(0, 3, 2027))],
       [kept(90_000, null, "Umum")],
