@@ -538,6 +538,36 @@ const expiredEventCount = async (paymentId: string): Promise<number> => {
   return Number(rows[0]!.count);
 };
 
+const seedReviewer = async (): Promise<string> => {
+  const username = `${MARKER}_${Date.now()}_${seedCounter++}_reviewer`;
+  const [reviewer] = await control.sql<{ id: string }[]>`
+    insert into users (email, username, candidate_verified_at)
+    values (${`${username}@example.test`}, ${username}, ${FEE_RULE_FROM.toISOString()})
+    returning id`;
+  return reviewer!.id;
+};
+
+const seedWaitingProof = async () => {
+  const fixture = await seedCommittedFixture();
+  const { submitManualPaymentProof } =
+    await import("@/server/finance/manual-payment-proof-service");
+  const proof = await submitManualPaymentProof(
+    {
+      paymentId: fixture.paymentId,
+      submittedByUserId: fixture.userId,
+      r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/${randomUUID()}`,
+      originalFileName: "bukti.jpg",
+    },
+    control.db as never,
+  );
+  const username = `${MARKER}_${Date.now()}_${seedCounter++}_finance`;
+  const [actor] = await control.sql<{ id: string }[]>`
+    insert into users (email, username, candidate_verified_at)
+    values (${`${username}@example.test`}, ${username}, ${FEE_RULE_FROM.toISOString()})
+    returning id`;
+  return { fixture, proofId: proof.id, actorUserId: actor!.id };
+};
+
 /**
  * Deletes every row any run of this file has ever created, matched by marker rather than by id.
  *
@@ -905,36 +935,6 @@ describe.skipIf(skipWithoutDatabase)(
         connection.db as never,
         VOIDED_AT,
       );
-    };
-
-    const seedReviewer = async (): Promise<string> => {
-      const username = `${MARKER}_${Date.now()}_${seedCounter++}_reviewer`;
-      const [reviewer] = await control.sql<{ id: string }[]>`
-        insert into users (email, username, candidate_verified_at)
-        values (${`${username}@example.test`}, ${username}, ${FEE_RULE_FROM.toISOString()})
-        returning id`;
-      return reviewer!.id;
-    };
-
-    const seedWaitingProof = async () => {
-      const fixture = await seedCommittedFixture();
-      const { submitManualPaymentProof } =
-        await import("@/server/finance/manual-payment-proof-service");
-      const proof = await submitManualPaymentProof(
-        {
-          paymentId: fixture.paymentId,
-          submittedByUserId: fixture.userId,
-          r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/${randomUUID()}`,
-          originalFileName: "bukti.jpg",
-        },
-        control.db as never,
-      );
-      const username = `${MARKER}_${Date.now()}_${seedCounter++}_finance`;
-      const [actor] = await control.sql<{ id: string }[]>`
-        insert into users (email, username, candidate_verified_at)
-        values (${`${username}@example.test`}, ${username}, ${FEE_RULE_FROM.toISOString()})
-        returning id`;
-      return { fixture, proofId: proof.id, actorUserId: actor!.id };
     };
 
     // A row lock the void already held would make this refuse at once.
@@ -2982,6 +2982,138 @@ describe.skipIf(skipWithoutDatabase)(
           (select count(*)::int from team_memberships where user_id = ${teammate.userId}) as memberships,
           (select count(*)::int from competition_registrations where student_id = ${teammate.userId}) as registrations`;
       expect({ ...teammateHolds }).toEqual({ memberships: 0, registrations: 0 });
+    });
+  },
+);
+
+// An account deletion holds the account row FOR UPDATE and writes the registrations after it, so a
+// write on a proof takes the sender's account row before the registration row.
+describe.skipIf(skipWithoutDatabase)(
+  "a write on a proof while the sender's account row is held",
+  () => {
+    const proofService = () => import("@/server/finance/manual-payment-proof-service");
+
+    const proofStatusesOf = async (paymentId: string): Promise<string[]> =>
+      (await proofRowsFor(paymentId)).map((row) => row.status);
+
+    const writeWhileSenderRowIsHeld = async <T>(
+      what: string,
+      fixture: RaceFixture,
+      write: (connection: Connection) => Promise<T>,
+    ): Promise<T> => {
+      const [barrierPid, racerPid] = await Promise.all([
+        backendPidOf(barrier),
+        backendPidOf(racerOne),
+      ]);
+
+      const [run] = await withRowHeld("users", fixture.userId, async (track) => {
+        const started = track(write(racerOne));
+        await awaitBlockedBy(racerPid, barrierPid, what);
+        await expect(
+          control.sql`
+            select id from competition_registrations where id = ${fixture.registrationId}
+            for update nowait`,
+        ).resolves.toHaveLength(1);
+        return [started] as const;
+      });
+
+      const settled = await run;
+      if (!settled.ok) throw settled.error;
+      return settled.value;
+    };
+
+    it("a first proof waits for the account row and holds no registration row", async () => {
+      const fixture = await seedCommittedFixture();
+      const { submitManualPaymentProof } = await proofService();
+
+      await writeWhileSenderRowIsHeld("submitManualPaymentProof", fixture, (connection) =>
+        submitManualPaymentProof(
+          {
+            paymentId: fixture.paymentId,
+            submittedByUserId: fixture.userId,
+            r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/${randomUUID()}`,
+            originalFileName: "bukti.jpg",
+          },
+          connection.db as never,
+        ),
+      );
+
+      expect(await proofStatusesOf(fixture.paymentId)).toEqual(["pending_review"]);
+    });
+
+    it("a new proof after a rejection waits for the account row and holds no registration row", async () => {
+      const { fixture, proofId } = await seedWaitingProof();
+      const reviewerUserId = await seedReviewer();
+      const { rejectManualPaymentProof, reopenManualPaymentProof } = await proofService();
+      await rejectManualPaymentProof(
+        fixture.institutionId,
+        reviewerUserId,
+        proofId,
+        "bukti tidak terbaca",
+        true,
+        control.db as never,
+      );
+
+      await writeWhileSenderRowIsHeld("reopenManualPaymentProof", fixture, (connection) =>
+        reopenManualPaymentProof(
+          {
+            proofId,
+            submittedByUserId: fixture.userId,
+            r2Key: `payment-proofs/${fixture.competitionId}/${fixture.paymentId}/${randomUUID()}`,
+            originalFileName: "bukti-ulang.jpg",
+          },
+          connection.db as never,
+        ),
+      );
+
+      expect(await proofStatusesOf(fixture.paymentId)).toEqual(["pending_review"]);
+    });
+
+    it("an acceptance waits for the sender's account row and holds no registration row", async () => {
+      const { fixture, proofId } = await seedWaitingProof();
+      const reviewerUserId = await seedReviewer();
+      const { verifyManualPaymentProof } = await proofService();
+
+      await writeWhileSenderRowIsHeld("verifyManualPaymentProof", fixture, (connection) =>
+        verifyManualPaymentProof(
+          fixture.institutionId,
+          reviewerUserId,
+          proofId,
+          connection.db as never,
+        ),
+      );
+
+      expect(await proofStatusesOf(fixture.paymentId)).toEqual(["verified"]);
+    });
+
+    it("a rejection waits for the sender's account row and holds no registration row", async () => {
+      const { fixture, proofId } = await seedWaitingProof();
+      const reviewerUserId = await seedReviewer();
+      const { rejectManualPaymentProof } = await proofService();
+
+      await writeWhileSenderRowIsHeld("rejectManualPaymentProof", fixture, (connection) =>
+        rejectManualPaymentProof(
+          fixture.institutionId,
+          reviewerUserId,
+          proofId,
+          "bukti tidak terbaca",
+          true,
+          connection.db as never,
+        ),
+      );
+
+      expect(await proofStatusesOf(fixture.paymentId)).toEqual(["rejected"]);
+    });
+
+    it("a void waits for the sender's account row and holds no registration row", async () => {
+      const { fixture, proofId, actorUserId } = await seedWaitingProof();
+      const { voidManualPaymentProof } = await proofService();
+
+      await writeWhileSenderRowIsHeld("voidManualPaymentProof", fixture, (connection) =>
+        voidManualPaymentProof(actorUserId, proofId, "bukti salah unggah", connection.db as never),
+      );
+
+      expect(await proofStatusesOf(fixture.paymentId)).toEqual(["voided"]);
     });
   },
 );
