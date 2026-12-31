@@ -51,6 +51,12 @@ describe("the Indonesian side", () => {
     expect(read).toBe(present);
   });
 
+  it("words a refused year of a branch date in English", () => {
+    expect(BRANCH_EDITOR_WORDS.en.saveRefusals.fixedReasons?.implausible_year).toBe(
+      "Check the year. Enter a year between 2000 and 2100.",
+    );
+  });
+
   // An Indonesian page shows the server's own sentence for what these maps word in English.
   it("adds no sentence for a refusal of a save or of a file", () => {
     expect(branch.saveRefusals).toEqual({ codes: {}, fixedReasons: {}, limitedReasons: {} });

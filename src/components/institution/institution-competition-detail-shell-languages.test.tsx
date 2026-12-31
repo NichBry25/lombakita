@@ -605,9 +605,10 @@ describe("every refusal in both languages", () => {
     show(shell(READY, null), language);
 
     expect(await screen.findByText(sentence)).toBeTruthy();
-    expect(
-      screen.getByText(language === "id" ? "Lomba tidak ditemukan" : "Competition not found"),
-    ).toBeTruthy();
+    const notFound = language === "id" ? "Lomba tidak ditemukan" : "Competition not found";
+    const couldNotLoad = language === "id" ? "Terjadi kesalahan" : "Something went wrong";
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe(code === UNKNOWN ? couldNotLoad : notFound);
   });
 
   it.each(

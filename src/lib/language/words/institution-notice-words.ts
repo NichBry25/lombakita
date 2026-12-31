@@ -111,7 +111,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
       nameChecked: {
         title: "Nama institusi sudah diperiksa",
         body: (institutionName) =>
-          `Lomba berbayar ${institutionName} kini dapat diterbitkan. Buka drafnya lalu tekan Terbitkan.`,
+          `Lomba berbayar ${institutionName} kini dapat diterbitkan. Buka drafnya, lanjutkan ke langkah terakhir, lalu tekan Terbitkan.`,
       },
       nameProofRequested: {
         title: "Buktikan nama institusi Anda",
@@ -240,7 +240,7 @@ export const INSTITUTION_NOTICE_WORDS: WordsByLanguage<InstitutionNoticeWords> =
       nameChecked: {
         title: "Institution name checked",
         body: (institutionName) =>
-          `Paid competitions of ${institutionName} can now be published. If you have a paid draft, open it, then press Publish.`,
+          `Paid competitions of ${institutionName} can now be published. If you have a paid draft, open it, go to the last step, then press Publish.`,
       },
       nameProofRequested: {
         title: "Prove the name of your institution",
