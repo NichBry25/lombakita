@@ -778,7 +778,10 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     const lateNamed = "submissions/comp_1/reg_1/LATE_NAMED";
     mockListObjects.mockResolvedValue([{ key: lateNamed, lastModified: OLD }]);
     // The first read is the one after the listing, the second the one under the lock.
-    const { db } = createDbMock([[submissionRecord], [{ ...submissionRecord, fileKey: lateNamed }]]);
+    const { db } = createDbMock([
+      [submissionRecord],
+      [{ ...submissionRecord, fileKey: lateNamed }],
+    ]);
 
     await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
