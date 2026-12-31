@@ -1220,13 +1220,14 @@ describe.skipIf(skipWithoutDatabase)("the save of a hosted cabang list", () => {
     await inRollback(async (tx) => {
       const { ownerId, competitionId, biologi, fisika } = await seedDraft(tx);
       const storedBefore = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
-      const registrationEnd = { date: "0202-03-10", time: null };
+      // No other rule refuses an early end of a fee period, so only the year holds this save back.
+      const feeWaves = [wave(50_000, "0202-02-01"), wave(75_000)];
 
       const answer = await save(tx, ownerId, competitionId, {
-        categories: [{ ...biologi, title: "Kimia", registrationEnd }, fisika],
+        categories: [{ ...biologi, feeState: "stated", feeWaves }, fisika],
       });
 
-      expect(answeredRefusalOf(answer)).toEqual(yearRefusal("categories.0.registrationEnd"));
+      expect(answeredRefusalOf(answer)).toEqual(yearRefusal("categories.0.feeWaves.0.endsOn"));
       const storedAfter = await getHostedCategoriesForEditor(ownerId, competitionId, tx);
       expect(storedAfter.categories).toEqual(storedBefore.categories);
     });
