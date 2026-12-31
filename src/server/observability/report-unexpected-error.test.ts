@@ -33,6 +33,10 @@ vi.mock("next/server", async (importOriginal) => ({
 }));
 
 import {
+  ACCOUNT_DEIDENTIFICATION_REPORT_WHERE,
+  scrubSentryEvent,
+} from "@/lib/observability/scrub-sentry-event";
+import {
   reportUnexpectedError,
   reportUnexpectedErrorWithoutText,
 } from "@/server/observability/report-unexpected-error";
@@ -143,6 +147,26 @@ describe("reportUnexpectedError", () => {
     );
     expect(written).not.toContain("Zaki");
     expect(written).not.toContain("81234567804");
+  });
+
+  it("tags the report of a late delete so that no request address or breadcrumb is sent", async () => {
+    vi.stubEnv("NEXT_RUNTIME", "nodejs");
+
+    reportUnexpectedErrorWithoutText(
+      ACCOUNT_DEIDENTIFICATION_REPORT_WHERE,
+      new Error("delete failed"),
+      "storage deletion failed",
+    );
+    await scheduledTasks[0]!();
+
+    const [, hint] = captureExceptionMock.mock.calls[0]!;
+    const sent = scrubSentryEvent({
+      tags: hint.tags,
+      request: { url: "/accounts/account-sentinel" },
+      breadcrumbs: [{ category: "fetch", data: { url: "/submissions/path-sentinel" } }],
+    });
+    expect(sent).not.toHaveProperty("request");
+    expect(sent).not.toHaveProperty("breadcrumbs");
   });
 
   it("logs a warning naming only where when Sentry fails", async () => {
