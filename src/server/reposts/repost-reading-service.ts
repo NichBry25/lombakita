@@ -33,6 +33,11 @@ import {
   type ReadingImages,
 } from "@/server/reposts/repost-reading-images";
 import {
+  notFilledInOf,
+  readingLeftOutOf,
+  type NotFilledIn,
+} from "@/server/reposts/repost-reading-left-out";
+import {
   logReading,
   logWorkerReading,
   outcomeOfReading,
@@ -53,12 +58,15 @@ import {
   type ReadingCheck,
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
-import { calendarMonthInWib, type CalendarMonth } from "@/server/reposts/repost-reading-proposal";
+import {
+  calendarMonthInWib,
+  cutToWholeCharacters,
+  type CalendarMonth,
+} from "@/server/reposts/repost-reading-proposal";
 import { withRegistrationWays } from "@/server/reposts/repost-registration-way";
 import {
   buildReadingParams,
   buildWorkerReadingParams,
-  cutToWholeCharacters,
   type ReadingBody,
   type ReadingDocument,
   type ReadingGuidebookFile,
@@ -95,6 +103,8 @@ export type UnreadGuidebook = { position: number; title: string };
 export type RepostReadingResult = {
   proposal: RepostInput;
   checks: ReadingCheck[];
+  // Stages, prices and places the source gives and the proposal cannot hold.
+  notFilledIn: NotFilledIn[];
   imageCutOff: boolean;
   imagesSent: number;
   // Stored positions of the images that were not sent.
@@ -321,7 +331,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
 
   const params = buildReadingParams(readingInputsOf(caption, material));
   const parsedAnswer = await askReader(params, usage);
-  const answer = withCabangDescriptionsCut(parsedAnswer);
+  const answer = withCabangDescriptionsCut(withStorableTexts(parsedAnswer));
   const guidebookFileIds = guidebooks.map((guidebook) => guidebook.fileId);
   const sentSources = sentSourcesOf(caption, material);
   const yearReference = calendarMonthInWib(now);
@@ -334,9 +344,11 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
   );
   const registration = { sourcePostUrl: run.sourcePostUrl, yearReference };
   const { reading, sourcePostNeeded } = withRegistrationWays(checked, answer, registration);
+  const leftOut = readingLeftOutOf(answer, yearReference, checked.stagesLeftOut);
   return {
     proposal: reading.proposal,
     checks: reading.checks,
+    notFilledIn: notFilledInOf(leftOut, reading.proposal.categories ?? []),
     imageCutOff: reading.imageCutOff,
     imagesSent: images.blocks.length,
     leftOutImagePositions: images.leftOutPositions,
@@ -459,22 +471,31 @@ export class ReadingCapReached extends Error {
 
 const NO_WEBSITE_PAGE: WebsiteReading = { text: "", websiteRead: false, websiteSkipReason: null };
 
-const spaceForNul = (_key: string, value: unknown): unknown =>
-  typeof value === "string" ? value.replaceAll("\u0000", " ") : value;
+// A NUL, and half of a character that takes two, which no database stores.
+const UNSTORABLE_CHARACTERS = /[\u0000\p{Surrogate}]/gu;
 
-// The reader of a save refuses a NUL, so a lomba or a cabang named with one would lose its title and
-// a cabang every check that names it. A note that quotes a stage line cannot be stored with one. The
-// other texts of the lomba stay as answered.
-const withNameAndCabangTextsReadable = (answer: unknown): unknown => {
+const TEXT_KEYS_OF_AN_ANSWER: readonly string[] = [
+  "competition_name",
+  "cabang",
+  "stages",
+  "reading_checks",
+  "description",
+];
+
+const spaceForUnstorable = (_key: string, value: unknown): unknown =>
+  typeof value === "string" ? value.replace(UNSTORABLE_CHARACTERS, " ") : value;
+
+/**
+ * The answer with a space for each character no database stores, in the name of the lomba, its
+ * cabang, its stages, its check lines and its description. The other texts stay as answered.
+ */
+export const withStorableTexts = (answer: unknown): unknown => {
   if (!isBody(answer)) return answer;
-  const spaced = JSON.parse(JSON.stringify(answer), spaceForNul) as Record<string, unknown>;
-  return {
-    ...answer,
-    competition_name: spaced.competition_name,
-    cabang: spaced.cabang,
-    stages: spaced.stages,
-    reading_checks: spaced.reading_checks,
-  };
+  const entries = Object.entries(answer).map(([key, value]) => {
+    if (!TEXT_KEYS_OF_AN_ANSWER.includes(key)) return [key, value];
+    return [key, JSON.parse(JSON.stringify(value), spaceForUnstorable) as unknown];
+  });
+  return Object.fromEntries(entries);
 };
 
 const readPromoPost = async (
@@ -504,8 +525,7 @@ const readPromoPost = async (
   usage.inputTokens = message.usage.input_tokens;
   usage.outputTokens = message.usage.output_tokens;
   const parsedAnswer = readAnswerJson(message);
-  const readableAnswer = withNameAndCabangTextsReadable(parsedAnswer);
-  const answer = withCabangDescriptionsCut(readableAnswer);
+  const answer = withCabangDescriptionsCut(withStorableTexts(parsedAnswer));
 
   const material: ReadingMaterial = {
     documents: [],

@@ -186,9 +186,19 @@ const TRANSLATED_PAGE_SUFFIX = ".translate.goog";
 // visme.co serves its own shared pages under these.
 const SHARED_VISME_HOSTS = /^(?:my|forms)\.(?:.+\.)?visme\.co$/;
 
+// Hosts under a builder that everybody shares, so that no one body owns them.
+const HOSTS_EVERYBODY_SHARES: readonly string[] = [
+  "my.canva.site",
+  "at.tumblr.com",
+  "m.tumblr.com",
+  "open.substack.com",
+  "app.gitbook.io",
+];
+
 // A name of its own on a site builder, as in "name.vercel.app", is the site of one body. The builder
 // itself, as "vercel.app", is not such a name.
 const isOwnSiteOnBuilder = (host: string): boolean => {
+  if (HOSTS_EVERYBODY_SHARES.includes(host)) return false;
   if (SHARED_VISME_HOSTS.test(host) || host.endsWith(TRANSLATED_PAGE_SUFFIX)) return false;
   if (NAMED_SITE_BUILDERS.some((builder) => host.endsWith(`.${builder}`))) return true;
   return isUnderPrivateSuffix(host) && getDomain(host) !== host;

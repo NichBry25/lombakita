@@ -26,6 +26,7 @@ const refusedWith = (code: string) =>
 const emptyReading = {
   proposal: {},
   checks: [],
+  notFilledIn: [],
   imageCutOff: false,
   imagesSent: 0,
   leftOutImagePositions: [],

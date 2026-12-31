@@ -48,7 +48,10 @@ import {
 } from "@/components/reposts/repost-reading-check-rows";
 import { RepostReadingControl } from "@/components/reposts/repost-reading-control";
 import { RepostGuidebooksPart } from "@/components/reposts/repost-guidebooks-part";
-import { withRegistrationInstructionsKept } from "@/components/reposts/repost-reading-fill";
+import {
+  withEventDatesKept,
+  withRegistrationInstructionsKept,
+} from "@/components/reposts/repost-reading-fill";
 import { RepostStagesPart } from "@/components/reposts/repost-stages-part";
 import {
   CompetitionImageSection,
@@ -415,7 +418,8 @@ export function RepostForm({
     if (categories) {
       // The only cabang follows the Judul the form holds after this Pakai, not the proposed one.
       const titleAfterPakai = otherValues.title ?? values.title;
-      const categoriesKept = withRegistrationInstructionsKept(categories, values.categories);
+      const categoriesWithText = withRegistrationInstructionsKept(categories, values.categories);
+      const categoriesKept = withEventDatesKept(categoriesWithText, values.categories);
       const following = withOnlyCabangFollowingTitle(categoriesKept, titleAfterPakai);
       changeCategoryStructure(following);
     }

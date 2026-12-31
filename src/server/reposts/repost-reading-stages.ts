@@ -25,13 +25,22 @@ export type DateOfParts = (parts: DayParts) => string | null;
 const PARTS_AFTER_NAME = 3;
 const PRINTED_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
-// A name may hold a bar of its own, so the other three parts are counted from the end.
+// An empty part before the first day stands for a day that is not printed, so it ends no name.
+const nameOfParts = (parts: readonly string[]): string => {
+  const named = [...parts];
+  while (named.length > 1 && named.at(-1) === "") named.pop();
+  return named.join(" | ");
+};
+
+// A name and a cabang may each hold bars, so the first day is found by how it is written. A line
+// with no written day has its last three parts after the name.
 export const stageLineOf = (line: string): StageLine => {
   const parts = line.split("|").map((part) => part.trim());
-  const nameParts = Math.max(parts.length - PARTS_AFTER_NAME, 1);
-  const name = parts.slice(0, nameParts).join(" | ");
-  const [firstDay = "", lastDay = "", cabang = ""] = parts.slice(nameParts);
-  return { name, firstDay, lastDay, cabang };
+  const dayAt = parts.findIndex((part, at) => at > 0 && PRINTED_DAY.test(part));
+  const nameLength = dayAt === -1 ? Math.max(parts.length - PARTS_AFTER_NAME, 1) : dayAt;
+  const name = nameOfParts(parts.slice(0, nameLength));
+  const [firstDay = "", lastDay = "", ...cabang] = parts.slice(nameLength);
+  return { name, firstDay, lastDay, cabang: cabang.join(" | ") };
 };
 
 const dayPartsOf = (written: string): DayParts | null => {
@@ -40,80 +49,199 @@ const dayPartsOf = (written: string): DayParts | null => {
   return { year: Number(match[1]), month: Number(match[2]), day: Number(match[3]) };
 };
 
-const firstDayOf = (written: string, dateOf: DateOfParts): string | null => {
-  const parts = dayPartsOf(written);
-  return parts === null ? null : dateOf(parts);
-};
+const datesHeldBy = (cabang: RepostCabangInput): string[] =>
+  [
+    cabang.registrationStartDate,
+    cabang.registrationEnd?.date,
+    cabang.submissionDeadline?.date,
+    cabang.resultAnnouncementDate,
+  ].flatMap((date) => date ?? []);
 
-// A last day printed without a year that falls before the first day is of the year after it.
-const lastDayOf = (written: string, firstDay: string, dateOf: DateOfParts): string | null => {
+/**
+ * The first day of a stage as YYYY-MM-DD, or null when the written text is no date. A day printed
+ * without a year that is completed to a day after every date of the judged cabang is of the year
+ * before, when that is not before an opening of theirs.
+ */
+export const firstStageDayOf = (
+  written: string,
+  judged: readonly RepostCabangInput[],
+  dateOf: DateOfParts,
+): string | null => {
   const parts = dayPartsOf(written);
   if (parts === null) return null;
   const date = dateOf(parts);
-  if (date === null || date >= firstDay || parts.year !== 0) return date;
-  return sameDayYearsLater(date, 1);
+  if (date === null || parts.year !== 0) return date;
+  const yearBefore = sameDayYearsLater(date, -1);
+  if (yearBefore === null) return date;
+
+  const isAfterEveryDate = judged.flatMap(datesHeldBy).every((held) => date > held);
+  const isNotBeforeAnOpening = judged.some(
+    ({ registrationStartDate }) =>
+      typeof registrationStartDate === "string" && yearBefore >= registrationStartDate,
+  );
+  return isAfterEveryDate && isNotBeforeAnOpening ? yearBefore : date;
 };
 
-const wordsOf = (text: string): string =>
+// A last day printed without a year is the first such day on or after the first day.
+const lastDayOf = (written: string, firstDay: string, dateOf: DateOfParts): string | null => {
+  const parts = dayPartsOf(written);
+  if (parts === null) return null;
+  if (parts.year !== 0) return dateOf(parts);
+  const firstYear = Number(firstDay.slice(0, 4));
+  const inFirstYear = dateOf({ ...parts, year: firstYear });
+  if (inFirstYear !== null && inFirstYear >= firstDay) return inFirstYear;
+  return dateOf({ ...parts, year: firstYear + 1 });
+};
+
+const wordsOf = (text: string): string[] =>
   normalizeSearchText(text)
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== "");
 
-const holdsWords = (text: string, phrase: string): boolean =>
-  ` ${wordsOf(text)} `.includes(` ${wordsOf(phrase)} `);
+// Where the words of a phrase first stand together among the words, or -1.
+const phraseStartIn = (words: readonly string[], phrase: readonly string[]): number => {
+  if (phrase.length === 0) return -1;
+  for (let start = 0; start + phrase.length <= words.length; start += 1) {
+    if (phrase.every((word, offset) => words[start + offset] === word)) return start;
+  }
+  return -1;
+};
 
-const isSameName = (one: string, other: string): boolean =>
-  normalizeSearchText(one) === normalizeSearchText(other);
+const withoutPhrase = (words: string[], phrase: readonly string[]): string[] => {
+  const start = phraseStartIn(words, phrase);
+  if (start === -1) return words;
+  return [...words.slice(0, start), ...words.slice(start + phrase.length)];
+};
+
+export const holdsAsWholeWords = (text: string, part: string): boolean =>
+  phraseStartIn(wordsOf(text), wordsOf(part)) !== -1;
+
+const positionsWhere = (titles: readonly string[], test: (title: string) => boolean): number[] =>
+  titles.flatMap((title, position) => (test(title) ? [position] : []));
+
+/**
+ * The positions of the titles a written name means: those equal to it, else those that hold it or
+ * stand in it as whole words. An empty name means every title.
+ */
+export const positionsNamedBy = (titles: readonly string[], name: string): number[] => {
+  if (name === "") return titles.map((_, position) => position);
+  const wanted = normalizeSearchText(name);
+  const equal = positionsWhere(titles, (title) => normalizeSearchText(title) === wanted);
+  if (equal.length > 0) return equal;
+  return positionsWhere(
+    titles,
+    (title) => holdsAsWholeWords(title, name) || holdsAsWholeWords(name, title),
+  );
+};
 
 // The one cabang a line names, or null when it names none or several.
 const namedCabangOf = (
   categories: readonly RepostCabangInput[],
-  cabang: string,
+  written: string,
 ): RepostCabangInput | null => {
-  if (cabang === "") return null;
-  const named = categories.filter((category) => isSameName(category.title, cabang));
-  return named.length === 1 ? (named[0] ?? null) : null;
+  if (written === "") return null;
+  const titles = categories.map((category) => category.title);
+  const [first, second] = positionsNamedBy(titles, written);
+  if (first === undefined || second !== undefined) return null;
+  return categories[first] ?? null;
 };
 
-const titleOf = (name: string, cabang: RepostCabangInput | null, cabangCount: number): string => {
-  if (name === "" || cabang === null || cabangCount < 2) return name;
-  return holdsWords(name, cabang.title) ? name : `${cabang.title}: ${name}`;
+// The cabang a line is judged against: the named one, else the one whose title stands in the name,
+// else every cabang.
+const judgedCabangOf = (
+  name: string,
+  named: RepostCabangInput | null,
+  categories: readonly RepostCabangInput[],
+): readonly RepostCabangInput[] => {
+  if (named !== null) return [named];
+  const inName = categories.filter((category) => holdsAsWholeWords(name, category.title));
+  return inName.length === 1 ? inName : categories;
+};
+
+// Among several cabang a stage says which it belongs to.
+const titleOf = (name: string, cabangName: string, cabangCount: number): string => {
+  if (name === "" || cabangName === "" || cabangCount < 2) return name;
+  return holdsAsWholeWords(name, cabangName) ? name : `${cabangName}: ${name}`;
 };
 
 // The date fields of a cabang that a post also prints as a date of its own, each with the words of
 // a name that says so.
 const REPEATABLE_DATES: ReadonlyArray<{
-  words: RegExp;
+  words: readonly string[];
   daysOf: (cabang: RepostCabangInput) => (string | null | undefined)[];
 }> = [
   {
-    words: /(?<!\p{L})(?:pendaftaran|registrasi|registration)(?!\p{L})/iu,
+    words: ["pendaftaran", "registrasi", "registration"],
     daysOf: (cabang) => [cabang.registrationStartDate, cabang.registrationEnd?.date],
   },
   {
-    words: /(?<!\p{L})(?:pengumpulan|pengiriman|submission)(?!\p{L})/iu,
+    words: ["pengumpulan", "pengiriman", "submission"],
     daysOf: (cabang) => [cabang.submissionDeadline?.date],
   },
   {
-    words: /(?<!\p{L})(?:pengumuman|announcement)(?!\p{L})/iu,
+    words: ["pengumuman", "announcement"],
     daysOf: (cabang) => [cabang.resultAnnouncementDate],
   },
 ];
 
-// A name with one of these can be a date of its own on the same day.
-const WORDS_OF_ANOTHER_DATE = /(?<!\p{L})(?:ulang|finalis|lolos|babak|tahap)(?!\p{L})/iu;
+// Words of a name that say nothing about which date it means.
+const PLAIN_FILLER_WORDS: readonly string[] = [
+  "batas",
+  "akhir",
+  "awal",
+  "terakhir",
+  "tanggal",
+  "hari",
+  "periode",
+  "masa",
+  "buka",
+  "dibuka",
+  "pembukaan",
+  "tutup",
+  "ditutup",
+  "penutupan",
+  "deadline",
+  "karya",
+  "hasil",
+  "juara",
+  "pemenang",
+  "lomba",
+  "dan",
+  "and",
+  "open",
+  "opening",
+  "close",
+  "closing",
+  "result",
+  "results",
+  "winner",
+  "winners",
+];
 
+const WORDS_OF_A_REPEAT = new Set([
+  ...PLAIN_FILLER_WORDS,
+  ...REPEATABLE_DATES.flatMap(({ words }) => words),
+]);
+
+// A line repeats a date when its name says nothing more than which date, of which cabang, and every
+// judged cabang holds its days.
 const isRepeatOfCabangDate = (
   name: string,
   { startDate, endDate }: RepostStageInput,
-  categories: readonly RepostCabangInput[],
+  judged: readonly RepostCabangInput[],
 ): boolean => {
-  if (WORDS_OF_ANOTHER_DATE.test(name)) return false;
+  const nameWords = judged.reduce(
+    (words, { title }) => withoutPhrase(words, wordsOf(title)),
+    wordsOf(name),
+  );
+  const saysMore = nameWords.some((word) => !WORDS_OF_A_REPEAT.has(word));
+  if (saysMore || judged.length === 0) return false;
+
   const days = endDate === null ? [startDate] : [startDate, endDate];
   return REPEATABLE_DATES.some(
     ({ words, daysOf }) =>
-      words.test(name) &&
-      categories.some((cabang) => {
+      words.some((word) => nameWords.includes(word)) &&
+      judged.every((cabang) => {
         const held = daysOf(cabang);
         return days.every((day) => held.includes(day));
       }),
@@ -137,23 +265,24 @@ const readStageLine = (
   dateOf: DateOfParts,
 ): ReadLine => {
   const { name, firstDay, lastDay, cabang } = stageLineOf(line);
-  const startDate = firstDayOf(firstDay, dateOf);
+  const namedCabang = namedCabangOf(categories, cabang);
+  const judged = judgedCabangOf(name, namedCabang, categories);
+  const startDate = firstStageDayOf(firstDay, judged, dateOf);
   if (startDate === null) return { line, stage: null, leftOut: [{ line, reason: "no_day" }] };
 
   const endDate = lastDayOf(lastDay, startDate, dateOf);
   const isLastDayUnread = lastDay !== "" && endDate === null;
-  const namedCabang = namedCabangOf(categories, cabang);
-  const title = titleOf(name, namedCabang, categories.length);
+  const title = titleOf(name, namedCabang?.title ?? cabang, categories.length);
   const stage = acceptedStageOf({ title, startDate, endDate });
   if (stage === null) return { line, stage: null, leftOut: [{ line, reason: "refused" }] };
 
-  const judgedCabang = namedCabang === null ? categories : [namedCabang];
-  if (isRepeatOfCabangDate(name, stage, judgedCabang)) return { line, stage: null, leftOut: [] };
+  if (isRepeatOfCabangDate(name, stage, judged)) return { line, stage: null, leftOut: [] };
   const leftOut: LeftOutStage[] = isLastDayUnread ? [{ line, reason: "no_last_day" }] : [];
   return { line, stage, leftOut };
 };
 
-const stageKeyOf = ({ title, startDate, endDate }: RepostStageInput): string =>
+// Two stages with one key are one row of the timeline.
+export const stageKeyOf = ({ title, startDate, endDate }: RepostStageInput): string =>
   JSON.stringify([normalizeSearchText(title), startDate, endDate]);
 
 const withoutRepeatedStages = (lines: ReadLine[]): ReadLine[] => {

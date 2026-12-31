@@ -63,13 +63,13 @@ import {
 } from "@/server/reposts/repost-reading-checks";
 import { cabangNameOf, rupiahOf } from "@/server/reposts/repost-reading-left-out";
 import {
+  cutToWholeCharacters,
   objectsOf,
   proposedCabangOf,
   textOf,
   type CalendarMonth,
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
-import { cutToWholeCharacters } from "@/server/reposts/repost-reading-request";
 import { readRegistrationWays } from "@/server/reposts/repost-registration-way";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 

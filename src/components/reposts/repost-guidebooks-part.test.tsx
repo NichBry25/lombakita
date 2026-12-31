@@ -315,6 +315,19 @@ describe("adding, naming and removing a guidebook", () => {
     expect(document.activeElement).toBe(urlInput(0));
   });
 
+  it("leaves the focus on a button a person moved to while the upload filled the list", async () => {
+    answerByUrl(uploadAnswers());
+    renderForm({ guidebooks: links(9) });
+    chooseFile();
+    await sentUpload();
+    button("Hapus dokumen lomba 1").focus();
+
+    await answerUpload(200);
+
+    await waitFor(() => expect(counterText()).toBe("10/10"));
+    expect(document.activeElement).toBe(button("Hapus dokumen lomba 1"));
+  });
+
   it("says nothing of the limit below it", () => {
     renderForm({ guidebooks: links(9) });
 

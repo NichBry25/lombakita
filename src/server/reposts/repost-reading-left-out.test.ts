@@ -3,7 +3,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { withCabangDescriptionsCut } from "@/server/instagram-worker/instagram-cabang-description";
 import type * as CategoryFields from "@/server/reposts/repost-category-fields";
-import { readingLeftOutOf, type LeftOutEntry } from "@/server/reposts/repost-reading-left-out";
+import {
+  notFilledInOf,
+  readingLeftOutOf,
+  type LeftOutEntry,
+} from "@/server/reposts/repost-reading-left-out";
 
 const REFUSED_TITLE = "Ditolak";
 
@@ -140,8 +144,9 @@ it("a full answer that passes leaves nothing out", () => {
 describe("what the site has a rule for is not named", () => {
   it.each([
     [
-      "the end date of the last price row",
+      "the end date of the last price row when it is the close",
       {
+        registration_close: parts(5, 12, 2026),
         fee_state: "stated",
         fee_waves: [{ amount_idr: 50_000, until: parts(5, 12, 2026) }],
       },
@@ -165,7 +170,6 @@ describe("what the site has a rule for is not named", () => {
     ["price rows whose amounts are all 0", feeOf(0, 0)],
     ["the smallest team size of Individu/Tim", { mode: "both", team_min: 3, team_max: 5 }],
     ["team sizes of Individu", { mode: "individual", team_min: 1, team_max: 1 }],
-    ["a city of an online cabang", { location_type: "online", city: "Jakarta" }],
   ])("%s", (_, overrides) => {
     expect(leftOutOf([cabang(overrides)])).toEqual([]);
   });
@@ -240,6 +244,35 @@ it("a refused city is named Tempat, as the form names the field", () => {
 
   const [text] = textsOfKind(entries, "refused_field");
   expect(text).toMatch(/^Tempat: /);
+});
+
+describe("what the form is told it could not fill in", () => {
+  const toldOf = (cabangList: Overrides[]) => {
+    const titles = cabangList.map(({ competition_title }) => ({ title: competition_title }));
+    return notFilledInOf(leftOutOf(cabangList), titles as never);
+  };
+  const onlinePlace = (title: string) =>
+    cabang({ competition_title: title, location_type: "online", city: "Jakarta" });
+
+  it("names no cabang for the place of the only cabang", () => {
+    expect(toldOf([onlinePlace("Poster")])).toEqual([
+      { field: "locationCity", value: "Jakarta", cabangTitle: null },
+    ]);
+  });
+
+  it("names the cabang when the proposal has more than one", () => {
+    const esai = cabang({ competition_title: "Esai" });
+
+    expect(toldOf([onlinePlace("Poster"), esai])).toEqual([
+      { field: "locationCity", value: "Jakarta", cabangTitle: "Poster" },
+    ]);
+  });
+
+  it("holds no entry of another kind", () => {
+    const manyTeams = cabang({ mode: "individual", team_min: 3, team_max: 5 });
+
+    expect(toldOf([manyTeams])).toEqual([]);
+  });
 });
 
 it("a cabang beyond the limit is named", () => {

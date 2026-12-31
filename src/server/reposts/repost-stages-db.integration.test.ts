@@ -447,11 +447,12 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
     endDate: eventDates.eventEndDate,
   };
 
-  // A published repost of a poster whose one cabang holds event dates, after a contact removal, with
-  // the session back on the poster.
-  const createLockedWithEventDates = async (tx: Database) => {
+  // A published repost of a poster whose first cabang holds event dates, after a contact removal,
+  // with the session back on the poster.
+  const createLockedWithEventDates = async (tx: Database, otherCabang: Body[] = []) => {
     const posterId = await seedPoster(tx);
-    const fields = lombaFields({ categories: [{ ...cabangFields(), ...eventDates }] });
+    const categories = [{ ...cabangFields(), ...eventDates }, ...otherCabang];
+    const fields = lombaFields({ categories });
     const competitionId = await createPublished(manualLane, fields);
     const request = await requestContactRemoval(tx, competitionId);
     expect((await removeContact(request.requestId)).status).toBe(200);
@@ -474,6 +475,44 @@ describe.skipIf(skipWithoutDatabase)("the dated stages of a repost, real databas
       expect(await loadRepostStages(tx, competitionId)).toEqual([...STAGES, eventRow]);
       const [cabang] = await viewOf(tx, competitionId);
       expect(cabang).toMatchObject({ eventStartDate: null, eventEndDate: null });
+    });
+  });
+
+  it("after a contact removal a save that adds Pelaksanaan and keeps the event dates is refused", async () => {
+    await inRollback(async (tx) => {
+      const { competitionId, openedByTheForm } = await createLockedWithEventDates(tx);
+      const body = toRepostRequestBody(await openedByTheForm());
+      const categories = (body.categories as Body[]).map((cabang) => ({
+        ...cabang,
+        ...eventDates,
+      }));
+
+      const sent = { ...body, categories, stages: [...STAGES, eventRow] };
+      const refused = await patch(manualLane, competitionId, sent);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.details.fields).toContain("stages");
+      expect(await loadRepostStages(tx, competitionId)).toEqual(STAGES);
+    });
+  });
+
+  it("after a contact removal the event dates do not become a stage while a cabang holds none", async () => {
+    await inRollback(async (tx) => {
+      const second = { ...cabangFields(), title: "Cabang Dua" };
+      const { competitionId, openedByTheForm } = await createLockedWithEventDates(tx, [second]);
+      const body = toRepostRequestBody(await openedByTheForm());
+      const categories = (body.categories as Body[]).map((cabang) => ({
+        ...cabang,
+        eventStartDate: null,
+        eventEndDate: null,
+      }));
+
+      const sent = { ...body, categories, stages: [...STAGES, eventRow] };
+      const refused = await patch(manualLane, competitionId, sent);
+
+      expect(refused.status).toBe(409);
+      expect(refused.body.error.details.fields).toContain("stages");
+      expect(await loadRepostStages(tx, competitionId)).toEqual(STAGES);
     });
   });
 

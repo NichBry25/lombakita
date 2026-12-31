@@ -782,6 +782,7 @@ const readingResultOf = (patch: Record<string, unknown> = {}) => ({
   proposal: { title: "Lomba Esai Nasional", organizerDisplayName: "Himpunan Mahasiswa" },
   checks: [],
   imageCutOff: false,
+  notFilledIn: [],
   imagesSent: 0,
   leftOutImagePositions: [],
   documentRead: false,
@@ -847,6 +848,7 @@ const readingResultFromAnswer = (answer: unknown, sentSources: ReadingSource[]) 
   return {
     proposal: checked.proposal,
     checks: checked.checks,
+    notFilledIn: [],
     imageCutOff: checked.imageCutOff,
     imagesSent: 0,
     leftOutImagePositions: [],

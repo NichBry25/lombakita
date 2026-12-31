@@ -583,8 +583,8 @@ const closeEveryOpenRequestAnsweredByTakedown = async (
 
 /**
  * Takes a published, unclaimed repost down as its poster and deletes the contacts it listed, its
- * guidebook files, texts on how to register and person links. The caller asks for the search update
- * after this returns.
+ * guidebook files, texts on how to register, price names and person links. The caller asks for the
+ * search update after this returns.
  */
 export const takedownManualRepost = async (
   poster: RepostEditor,
@@ -642,8 +642,8 @@ export const takedownManualRepost = async (
 };
 
 /**
- * Deletes a draft, its guidebook files, texts on how to register and person links. A published
- * repost is taken down and never deleted.
+ * Deletes a draft, its guidebook files, texts on how to register, price names and person links. A
+ * published repost is taken down and never deleted.
  */
 export const deleteManualRepostDraft = async (
   poster: RepostEditor,

@@ -167,6 +167,7 @@ const readingResultOfCabang = (names: string[]) => {
   return {
     proposal: checked.proposal,
     checks: checked.checks,
+    notFilledIn: [],
     imageCutOff: checked.imageCutOff,
     imagesSent: 0,
     leftOutImagePositions: [],

@@ -14,6 +14,7 @@ import type { RepostInput } from "@/server/reposts/repost-fields";
 import {
   cabangIndexOf,
   type CheckedRepostReading,
+  type JudgedStage,
   type ReadingCheck,
 } from "@/server/reposts/repost-reading-checks";
 import {
@@ -26,6 +27,7 @@ import {
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
+import { stageKeyOf } from "@/server/reposts/repost-reading-stages";
 import type { RepostStageInput } from "@/server/reposts/repost-stages";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
@@ -123,24 +125,48 @@ const withOpeningsJudgedAgainstDraftClose = (
   return { ...input, categories };
 };
 
-const stageStartingOn = (stage: RepostStageInput, startDate: string): RepostStageInput => {
-  const { endDate } = stage;
-  const isStillAfterStart = endDate !== null && endDate > startDate;
-  return { ...stage, startDate, endDate: isStillAfterStart ? endDate : null };
+type StageEnd = "first" | "last";
+
+// The end of a stage a differ line disputes, or null when its values do not say which. A stage of
+// one day has one end.
+const disputedEndOf = (
+  { startDate, endDate }: RepostStageInput,
+  { candidates }: ReadingCheck,
+): StageEnd | null => {
+  if (endDate === null) return "first";
+  const values = candidates.map((candidate) => candidate.value);
+  const holdsFirstDay = values.includes(startDate);
+  if (holdsFirstDay === values.includes(endDate)) return null;
+  return holdsFirstDay ? "first" : "last";
 };
 
-// A disputed stage goes back in its place when the poster gives it a day, and stays out otherwise.
+// The stage with the poster's day at each disputed end, or null when the poster settles no such
+// stage.
+const stageWithPosterDays = ({ stage, checks }: JudgedStage): RepostStageInput | null => {
+  if (checks.length === 0) return stage;
+  const posterDays = new Map<StageEnd, string>();
+  for (const check of checks) {
+    const day = posterValueOf(check);
+    const end = disputedEndOf(stage, check);
+    if (day === null || !isCalendarDate(day) || end === null) return null;
+    if ((posterDays.get(end) ?? day) !== day) return null;
+    posterDays.set(end, day);
+  }
+  const startDate = posterDays.get("first") ?? stage.startDate;
+  const lastDay = posterDays.get("last") ?? stage.endDate;
+  if (lastDay !== null && lastDay < startDate) return null;
+  return { ...stage, startDate, endDate: lastDay === startDate ? null : lastDay };
+};
+
+// A disputed stage goes back in its place when the poster settles it, and stays out otherwise.
 const withPosterStageDays = (
   input: RepostInput,
   { judgedStages = [] }: CheckedRepostReading,
 ): RepostInput => {
-  if (judgedStages.every(({ check }) => check === null)) return input;
-  const stages = judgedStages.flatMap(({ stage, check }) => {
-    if (check === null) return [stage];
-    const day = posterValueOf(check);
-    return day !== null && isCalendarDate(day) ? [stageStartingOn(stage, day)] : [];
-  });
-  return stages.length > 0 ? { ...input, stages } : input;
+  if (judgedStages.every(({ checks }) => checks.length === 0)) return input;
+  const settled = judgedStages.flatMap((judged) => stageWithPosterDays(judged) ?? []);
+  const rows = new Map(settled.map((stage) => [stageKeyOf(stage), stage]));
+  return rows.size > 0 ? { ...input, stages: [...rows.values()] } : input;
 };
 
 /**
@@ -301,15 +327,26 @@ const MONEY_TROPHY_OR_WINNER =
 
 // A short amount, an amount with dots between its thousands, or another word for what a winner gets.
 const SHORT_AMOUNT_OR_AWARD =
-  /\d{2,}\s?k(?![\p{L}\p{N}])|\d{1,3}(?:\.\d{3})+(?!\d)|(?<!\p{L})(?:(?:rb|ribu|best|gold|silver|bronze)(?!\p{L})|prize pool|berhadiah|beasiswa penuh|terbaik)/iu;
-// An amount written behind the word for a fee is what a person pays.
+  /\d{2,}\s?k(?![\p{L}\p{N}])|\d{1,3}(?:\.\d{3})+(?!\d)|(?<!\p{L})(?:(?:rb|ribu|gold|silver|bronze)(?!\p{L})|prize pool|berhadiah|beasiswa penuh)/iu;
+// "terbaik" and "best" speak of a winner only beside who or what can be the best.
+const BEST_OF_AN_ENTRY =
+  /(?<!\p{L})(?:(?:peserta|tim|karya|paper|presenter|speaker) (?:terbaik|best)|(?:terbaik|best) (?:peserta|tim|karya|paper|presenter|speaker))(?!\p{L})/iu;
+// An amount in front of the word for a person counts people.
+const COUNT_OF_PEOPLE = /\d[\d.]*\s?(?:rb|ribu|k|jt|juta)?\+? (?=(?:peserta|orang)(?!\p{L}))/giu;
+// An amount written behind the word for a fee, or a range of amounts, is what a person pays.
 const FEE_WITH_AMOUNT =
-  /(?<!\p{L})biaya(?:\s+pendaftaran)?\s*:?\s*\d[\d.]*\s*(?:rb|ribu|k)?(?!\p{L})/giu;
+  /(?<!\p{L})(?:(?:biaya|htm|tiket|kontribusi|registrasi|pendaftaran) ?)+:? ?(?:hanya )?\d[\d.]* ?(?:rb|ribu|k)?(?!\p{L})(?: ?(?:[-\u2013~]|sampai|hingga) ?\d[\d.]* ?(?:rb|ribu|k)?(?!\p{L}))?/giu;
+
+// A longer reward is judged on its start, which bounds the work on it.
+const JUDGED_REWARD_LENGTH = 300;
 
 const namesMoneyOrAward = (reward: string): boolean => {
-  if (MONEY_TROPHY_OR_WINNER.test(reward)) return true;
-  const rewardWithoutFee = reward.replace(FEE_WITH_AMOUNT, " ");
-  return SHORT_AMOUNT_OR_AWARD.test(rewardWithoutFee);
+  const judged = reward.replace(/\s+/g, " ").slice(0, JUDGED_REWARD_LENGTH);
+  const withoutCounts = judged.replace(COUNT_OF_PEOPLE, "");
+  if (MONEY_TROPHY_OR_WINNER.test(withoutCounts)) return true;
+  if (BEST_OF_AN_ENTRY.test(withoutCounts)) return true;
+  const withoutFee = withoutCounts.replace(FEE_WITH_AMOUNT, " ");
+  return SHORT_AMOUNT_OR_AWARD.test(withoutFee);
 };
 
 // A row of either title can also list what a winner gets, so its reward is looked at.

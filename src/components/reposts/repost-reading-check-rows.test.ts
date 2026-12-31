@@ -132,7 +132,7 @@ describe("the rows of the checks of a reading", () => {
         key: "awarding_date:all",
         label: "Penganugerahan",
         lines: [
-          `Terbaca ${longDateOf("2027-02-05", "id")}, sebelum pengumuman hasil, acara selesai, acara mulai atau pendaftaran ditutup.`,
+          `Terbaca ${longDateOf("2027-02-05", "id")}, sebelum pengumuman hasil, jadwal lain atau pendaftaran ditutup.`,
         ],
       },
     ]);

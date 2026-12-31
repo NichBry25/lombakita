@@ -12,6 +12,7 @@ import {
 import { RepostReadingPanel } from "@/components/reposts/repost-reading-panel";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
+import type { NotFilledIn } from "@/server/reposts/repost-reading-left-out";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 
 afterEach(cleanup);
@@ -74,6 +75,7 @@ type PanelParts = {
   unreadGuidebooks?: { position: number; title: string }[];
   websiteSkipReason?: WebsiteSkipReason | null;
   checks?: ReadingCheck[];
+  notFilledIn?: NotFilledIn[];
   imageCutOff?: boolean;
 };
 
@@ -89,6 +91,7 @@ const renderEnglishPanel = (parts: PanelParts = {}) => {
           unreadGuidebooks={parts.unreadGuidebooks ?? []}
           websiteSkipReason={parts.websiteSkipReason ?? null}
           checks={parts.checks ?? []}
+          notFilledIn={parts.notFilledIn ?? []}
           imageCutOff={parts.imageCutOff ?? false}
           sourcePostNeeded={false}
           onUse={onUse}
@@ -159,6 +162,20 @@ describe("the panel of a repost reading on an English page", () => {
     expect(screen.getByRole("button", { name: "Dismiss" })).toBeTruthy();
   });
 
+  it("says in English what could not be filled in", () => {
+    renderEnglishPanel({
+      notFilledIn: [{ field: "stageEnd", value: "Babak Final", cabangTitle: null }],
+    });
+
+    expect(screen.getByText("Could not be filled in automatically")).toBeTruthy();
+    expect(screen.getByText(/: Babak Final$/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Read in the source, but it cannot be saved. Check it and fill it in yourself.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("names the unread guidebooks in English, a blank title as its branch number", () => {
     renderEnglishPanel({
       proposed: {},
@@ -226,7 +243,7 @@ describe("the panel of a repost reading on an English page", () => {
       [
         "Award ceremony",
         "Needs a check",
-        "Read as 7 May 2027, before the results announcement, the event end, the event start or the close of registration.",
+        "Read as 7 May 2027, before the results announcement, another date or the close of registration.",
       ],
     ]);
 

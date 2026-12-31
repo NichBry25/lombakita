@@ -94,7 +94,9 @@ function FeeWaveLine({
     );
   return (
     <li className="cluster">
-      {wave.name ? <strong>{wave.name}</strong> : null}
+      {wave.name ? (
+        <strong className={kind === "repost" ? "detail-fee-name" : undefined}>{wave.name}</strong>
+      ) : null}
       <span className="data-text">
         {formatRupiah(wave.amount, "IDR", language)}
         {words.feeBasisPlace === "before_the_date" ? basisPart : null}

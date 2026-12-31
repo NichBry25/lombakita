@@ -532,6 +532,41 @@ describeDb("the manual reading route (real database)", () => {
     });
   });
 
+  it("answers what it could not fill in beside the proposal", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const [stockCabang] = modelAnswer().cabang;
+      const answered = { ...modelAnswer(), cabang: [{ ...stockCabang, city: "Jakarta" }] };
+      state.create.mockResolvedValue(replyWithAnswer(answered));
+
+      const answer = await readManual(competitionId);
+
+      expect(answer.body.notFilledIn).toEqual([
+        { field: "locationCity", value: "Jakarta", cabangTitle: null },
+      ]);
+    });
+  });
+
+  it("proposes a space for a NUL and for half of a character of two units", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const [stockCabang] = modelAnswer().cabang;
+      const answered = {
+        ...modelAnswer(),
+        competition_name: "Olimpiade\u0000Sains\uD83DContoh",
+        cabang: [{ ...stockCabang, description: "Babak\uDE00penyisihan" }],
+      };
+      state.create.mockResolvedValue(replyWithAnswer(answered));
+
+      const answer = await readManual(competitionId);
+
+      expect(answer.body.proposal.title).toBe("Olimpiade Sains Contoh");
+      expect(answer.body.proposal.categories[0].description).toBe("Babak penyisihan");
+    });
+  });
+
   it("sends the stored poster image before the text", async () => {
     await inRollback(async (tx) => {
       stageAs(await seedUser(tx, "pengunggah"));

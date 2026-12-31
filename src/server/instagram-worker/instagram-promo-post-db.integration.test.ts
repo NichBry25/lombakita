@@ -850,6 +850,27 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
     });
   });
 
+  it("notes a price that holds until after a close taken from the poster", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageStockCase(suffix);
+      const price = { name: "Umum", amount_idr: 75_000, until: closeOn(15, 12, 2026) };
+      const differing = answerOf(suffix, {
+        cabang: [cabangOf(suffix, { fee_state: "stated", fee_waves: [price] })],
+        readingChecks: ["differ | registration_close | | poster: 2026-12-10 ; caption: 2026-12-20"],
+      });
+      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(differing));
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      const row = await competitionOf(tx, draftId);
+      expect(row.registrationEndAt?.toISOString()).toBe("2026-12-10T16:59:00.000Z");
+      expect(notesOf(row).notes).toContain(
+        "Ada harga yang berlaku sampai sesudah pendaftaran ditutup. Periksa tanggalnya.",
+      );
+    });
+  });
+
   it("makes the draft with no event date when the sources differ on one", async () => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
@@ -874,32 +895,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(audit.filter((entry) => entry.eventType === REPOST_AUDIT_EVENTS.created)).toHaveLength(
         1,
       );
-    });
-  });
-
-  it("drops a promo link and a promo organiser name from the draft made on the fallback insert", async () => {
-    const suffix = freshPart();
-    await inRollback(async (tx) => {
-      stageStockCase(suffix);
-      const breaking = answerOf(suffix, {
-        lomba: { organizer_name: "Info Lomba" },
-        cabang: [
-          cabangOf(suffix, {
-            event_start: closeOn(5, 1, 2027),
-            event_end: closeOn(10, 1, 2027),
-            registration_link: "https://www.instagram.com/infolomba/",
-          }),
-        ],
-        readingChecks: ["differ | event_end | | poster: 2026-12-01 ; caption: 2027-01-10"],
-      });
-      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(breaking));
-
-      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
-
-      const row = await competitionOf(tx, draftId);
-      expect(row.eventEndAt).toBeNull();
-      expect(row.registrationUrl).toBeNull();
-      expect(row.organizerDisplayName).toBeNull();
     });
   });
 
@@ -1086,33 +1081,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       const { checks } = notesOf(row);
       expect(checks).toHaveLength(1);
       expect(checks[0]).toMatchObject({ field: "fee", cabangIndex: 0, cabangLabel: "B" });
-    });
-  });
-
-  it("leaves a closed cabang out of the draft made on the fallback insert", async () => {
-    const suffix = freshPart();
-    await inRollback(async (tx) => {
-      stageStockCase(suffix);
-      const eventDates = { event_start: closeOn(5, 1, 2027), event_end: closeOn(10, 1, 2027) };
-      const breaking = answerOf(suffix, {
-        cabang: [
-          cabangOf(suffix, {
-            competition_title: "A",
-            registration_close: closeOn(1, 12, 2026),
-            ...eventDates,
-          }),
-          cabangOf(suffix, { competition_title: "B", ...eventDates }),
-        ],
-        readingChecks: ["differ | event_end | | poster: 2026-12-01 ; caption: 2027-01-10"],
-      });
-      state.create.mockReset().mockResolvedValueOnce(replyWithAnswer(breaking));
-
-      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
-
-      const row = await competitionOf(tx, draftId);
-      expect(row.eventEndAt).toBeNull();
-      const cabangRows = await categoryRowsOf(tx, draftId);
-      expect(cabangRows.map((entry) => entry.title)).toEqual(["B"]);
     });
   });
 
@@ -2218,35 +2186,6 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
         expect.objectContaining({ field: "fee", cabangIndex: 0, cabangLabel: "B" }),
       ]);
       expect(notes).toEqual([NO_PRIZE_NOTE_TEXT, REMOVED_CABANG_A_NOTE]);
-    });
-  });
-
-  it("leaves such a cabang out on the fallback insert too", async () => {
-    const suffix = freshPart();
-    await inRollback(async (tx) => {
-      stageStockCase(suffix);
-      await makeRemovedListing(tx, `Lomba Lain ${suffix}`, linkOf(`a-${suffix}`));
-      const answer = answerOf(suffix, {
-        cabang: [
-          cabangOf(suffix, { competition_title: "A", registration_link: linkOf(`a-${suffix}`) }),
-          cabangOf(suffix, {
-            competition_title: "B",
-            registration_link: linkOf(`b-${suffix}`),
-            event_start: closeOn(5, 1, 2027),
-            event_end: closeOn(10, 1, 2027),
-          }),
-        ],
-        readingChecks: ["differ | event_end | B | poster: 2026-12-01 ; caption: 2027-01-10"],
-      });
-      state.create.mockResolvedValue(replyWithAnswer(answer));
-
-      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
-
-      expect(await workerDraftsOf(tx)).toHaveLength(1);
-      const rows = await cabangRowsInOrder(tx, draftId);
-      expect(rows.map((entry) => entry.title)).toEqual(["B"]);
-      expect(rows[0]?.eventEndAt).toBeNull();
-      expect(notesOf(await competitionOf(tx, draftId)).notes).toContain(REMOVED_CABANG_A_NOTE);
     });
   });
 
@@ -6443,6 +6382,94 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
 
       expect(await loadRepostStages(tx, draftId)).toEqual([
         { title: "Final", startDate: "2027-02-10", endDate: null },
+      ]);
+    });
+  });
+
+  it("stores no stage that holds a phone number, and tells it in a note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const name = "Technical meeting 0812 3456 7890";
+      stageAnswer(suffix, { lomba: { stages: [`${name} | 2027-02-01 |  | `] } });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await loadRepostStages(tx, draftId)).toEqual([]);
+      const { notes } = notesOf(await competitionOf(tx, draftId));
+      expect(notes.filter((note) => note.includes(name))).toHaveLength(1);
+    });
+  });
+
+  it("keeps no check line on a stage of a closed cabang", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = [
+        namedCabang(suffix, "A", PAST_CLOSE),
+        namedCabang(suffix, "B", { registration_close: closeOn(20, 1, 2027) }),
+      ];
+      const lomba = { stages: ["Semifinal | 2027-02-01 |  | A", "Final | 2027-02-10 |  | B"] };
+      const readingChecks = [
+        "differ | stage | Semifinal | poster: 2027-02-01 ; caption: 2027-02-02",
+      ];
+      stageAnswer(suffix, { lomba, cabang, readingChecks });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await loadRepostStages(tx, draftId)).toEqual([
+        { title: "Final", startDate: "2027-02-10", endDate: null },
+      ]);
+      const { checks } = notesOf(await competitionOf(tx, draftId));
+      expect(checks.filter((check) => check.field === "stage")).toEqual([]);
+    });
+  });
+
+  it("stores a stage line with a NUL under its name, with a space in its place", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageAnswer(suffix, { lomba: { stages: ["Grand\u0000Final | 2027-02-10 |  | "] } });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await loadRepostStages(tx, draftId)).toEqual([
+        { title: "Grand Final", startDate: "2027-02-10", endDate: null },
+      ]);
+    });
+  });
+
+  it("takes the stages of a cabang left out for a removed link with it", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      await makeRemovedListing(tx, `Lomba Lain ${suffix}`, linkOf(`${suffix}-A`));
+      const cabang = [namedCabang(suffix, "A", {}), namedCabang(suffix, "B", {})];
+      const lomba = { stages: ["Final | 2027-02-10 |  | A", "Final | 2027-02-12 |  | B"] };
+      stageAnswer(suffix, { lomba, cabang });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await loadRepostStages(tx, draftId)).toEqual([
+        { title: "B: Final", startDate: "2027-02-12", endDate: null },
+      ]);
+    });
+  });
+
+  it("keeps a price name with a promo account, with one note", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      const cabang = cabangOf(suffix, {
+        fee_state: "stated",
+        fee_basis: "per_person",
+        fee_waves: [{ name: "Via @infolomba", amount_idr: 50_000, until: DATE_NOT_PRINTED }],
+      });
+      stageAnswer(suffix, { cabang: [cabang] });
+
+      const draftId = recordedDraftIdOf(await runPost(tx, promoPostOf(suffix)));
+
+      expect(await feeWavesOf(tx, draftId)).toEqual([
+        { name: "Via @infolomba", amount: 50_000, endsOn: null },
+      ]);
+      const { notes } = notesOf(await competitionOf(tx, draftId));
+      expect(notes.filter((note) => note.includes("akun info lomba"))).toEqual([
+        "Nama harga atau jadwal menyebut akun info lomba. Periksa: Via @infolomba",
       ]);
     });
   });

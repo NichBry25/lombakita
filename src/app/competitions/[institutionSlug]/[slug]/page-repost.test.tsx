@@ -2342,8 +2342,8 @@ describe("the stages, the place and the named prices of a repost page", () => {
 
       const html = await renderIn(language, SIGNED_IN);
 
-      expect(html).toContain("<strong>Early Bird</strong>");
-      expect(html).toContain("<strong>Normal</strong>");
+      expect(html).toContain('<strong class="detail-fee-name">Early Bird</strong>');
+      expect(html).toContain('<strong class="detail-fee-name">Normal</strong>');
       expect(html).toContain(`<time dateTime="2099-11-05">`);
       expect(html).toContain(`<time dateTime="2099-11-20">`);
       expect(html).toContain("2099-12-24T17:00:00.000Z");

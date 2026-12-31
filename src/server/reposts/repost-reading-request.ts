@@ -9,6 +9,7 @@ import {
   guidebookFileNotFoundError,
   websiteAddressRefusedError,
 } from "@/server/reposts/repost-reading-error";
+import { cutToWholeCharacters } from "@/server/reposts/repost-reading-proposal";
 import { PROMO_INSTAGRAM_ACCOUNTS } from "@/server/instagram-worker/instagram-promo-accounts";
 import {
   GUIDEBOOK_SECTIONS_INSTRUCTION,
@@ -60,10 +61,6 @@ const readDocumentKey = (value: unknown): string | null => {
 
 const invalidGuidebookFiles = () =>
   invalidRepostValue("guidebookFiles", "Isi permintaan tidak valid.");
-
-/** The text up to the limit, without a first half of a two-unit character at its end. */
-export const cutToWholeCharacters = (text: string, limit: number): string =>
-  text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
 
 const readGuidebookFile = (entry: unknown): ReadingGuidebookFile => {
   if (!isBody(entry)) throw invalidGuidebookFiles();
@@ -304,9 +301,10 @@ const workerReadingInstruction = (): string => {
   const promoAccounts =
     `The post may be published by one of the Instagram accounts ${promoHandlesText()}, ` +
     "which only spread news of competitions: leave their names, handles, links and phone numbers " +
-    "out of every description, every registration_instructions, every registration_link and " +
-    "every registration_ways, and write nothing about leaving them out. Where the post makes a " +
-    "follow of such an account a condition, its name may stand.";
+    "out of every description, every registration_instructions, every registration_link, " +
+    "every registration_ways, every name of a stage, every name of a price and every city, and " +
+    "write nothing about leaving them out. Where the post makes a follow of such an account a " +
+    "condition, its name may stand.";
   const watermarkRule =
     "A watermark line of reading_checks is required for every image that prints the handle, the " +
     "name or the website of one of these accounts as its maker, and for no other image. Look at " +

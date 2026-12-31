@@ -18,6 +18,7 @@ import {
   REPOST_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import type { RepostInput } from "@/server/reposts/repost-fields";
+import type { NotFilledIn } from "@/server/reposts/repost-reading-left-out";
 import {
   applyRepostReadingChecks,
   type ReadingCheck,
@@ -42,7 +43,9 @@ const renderPanel = ({
   checks = [],
   imageCutOff = false,
   guidebookFiles = [],
+  notFilledIn = [],
 }: {
+  notFilledIn?: NotFilledIn[];
   proposal: RepostInput;
   current?: RepostFormValues;
   leftOutImagePositions?: number[];
@@ -61,6 +64,7 @@ const renderPanel = ({
       unreadGuidebooks={[]}
       websiteSkipReason={websiteSkipReason}
       checks={checks}
+      notFilledIn={notFilledIn}
       imageCutOff={imageCutOff}
       sourcePostNeeded={false}
       onUse={onUse}
@@ -527,6 +531,7 @@ describe("the reading panel", () => {
         unreadGuidebooks={[]}
         websiteSkipReason={null}
         checks={[]}
+        notFilledIn={[]}
         imageCutOff={false}
         sourcePostNeeded={false}
         onUse={vi.fn()}
@@ -543,6 +548,7 @@ describe("the reading panel", () => {
         unreadGuidebooks={[]}
         websiteSkipReason={null}
         checks={[]}
+        notFilledIn={[]}
         imageCutOff={false}
         sourcePostNeeded={false}
         onUse={vi.fn()}
@@ -809,6 +815,56 @@ describe("the Perlu dicek rows of the reading panel", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Detail lomba" }));
     fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
     expect(second.onUse.mock.calls[0]?.[1]).toEqual({});
+  });
+
+  it("lists only the new stages that fit, and names those that do not", () => {
+    const stages = Array.from({ length: 14 }, (_, index) => ({
+      key: `baris-${index}`,
+      title: `Baris ${index}`,
+      startDate: "2027-01-01",
+      endDate: "",
+    }));
+    const proposal: RepostInput = {
+      stages: [
+        { title: "Kedua", startDate: "2027-02-10", endDate: null },
+        { title: "Pertama", startDate: "2027-02-01", endDate: null },
+      ],
+    };
+
+    renderPanel({ proposal, current: currentValuesOf({ stages }) });
+
+    expect(screen.getByRole("checkbox", { name: "Jadwal lain (1)" })).toBeTruthy();
+    const lines = screen.getAllByRole("listitem").map((line) => line.textContent);
+    expect(lines).toHaveLength(3);
+    expect(lines[0]).toMatch(/^Pertama/);
+    expect(lines[1]).toContain("15");
+    expect(lines[2]).toBe("Kedua");
+  });
+
+  it("lists what could not be filled in, with the badge of a check row and no checkbox", () => {
+    renderPanel({
+      proposal: {},
+      notFilledIn: [
+        { field: "priceName", value: "Gelombang Satu Rp 50.000", cabangTitle: "Lomba Esai" },
+        { field: "locationCity", value: "Jakarta", cabangTitle: null },
+      ],
+    });
+
+    expect(screen.getByText("Tidak bisa diisi otomatis")).toBeTruthy();
+    expect(screen.getByText("Lomba Esai · Nama harga: Gelombang Satu Rp 50.000")).toBeTruthy();
+    expect(screen.getByText("Tempat: Jakarta")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Terbaca di sumbernya, tetapi tidak bisa disimpan. Periksa dan isi sendiri.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("shows no such row when everything was filled in", () => {
+    renderPanel({ proposal: { title: "Lomba Esai Nasional" } });
+
+    expect(screen.queryByText("Tidak bisa diisi otomatis")).toBeNull();
   });
 
   it("shows a date value as a long date and a value it cannot read as written", () => {

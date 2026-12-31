@@ -337,6 +337,14 @@ it.each([
   expect(isPromoWebsite(`https://infolomba.${builder}/poster`)).toBe(true);
 });
 
+it.each(["my.canva.site", "at.tumblr.com", "m.tumblr.com", "open.substack.com", "app.gitbook.io"])(
+  "takes %s as a whole host for no site of its own",
+  (host) => {
+    expect(isPromoWebsite(`https://${host}/infolomba`)).toBe(true);
+    expect(isPromoWebsite(`https://himadkv.${host}/infolomba`)).toBe(false);
+  },
+);
+
 it("takes an address on translate.goog for no site of its own", () => {
   expect(isPromoWebsite("https://himadkv.translate.goog/infolomba")).toBe(true);
   expect(isPromoWebsite("https://himadkv.translate.goog/poster")).toBe(false);

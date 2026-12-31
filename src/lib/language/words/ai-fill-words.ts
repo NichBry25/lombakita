@@ -36,6 +36,8 @@ type AiFillWords = {
   draftNotCreated: string;
   sources: Record<ReadingSource, string>;
   checkBadge: string;
+  notFilledInHeading: string;
+  notFilledInHelp: string;
   checkNotes: Record<ReadingCheckReason, string>;
   imageCutOff: string;
   qrOnly: string;
@@ -106,6 +108,8 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     draftNotCreated: "Draf repost belum bisa dibuat. Tekan Batal, lalu lihat pesan di formulir.",
     sources: { poster: "Poster", caption: "Keterangan", document: "Dokumen", website: "Situs" },
     checkBadge: CHECK_BADGE_LABEL,
+    notFilledInHeading: "Tidak bisa diisi otomatis",
+    notFilledInHelp: "Terbaca di sumbernya, tetapi tidak bisa disimpan. Periksa dan isi sendiri.",
     checkNotes: {
       sources_differ: "Perlu dicek: sumber berbeda",
       not_stated: "Perlu dicek: tidak disebut di sumber",
@@ -120,7 +124,7 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     dateBeforeClose: (date) => `Terbaca ${date}, sebelum pendaftaran ditutup`,
     suggestedDate: (date) => `Mungkin maksudnya ${date}.`,
     awardingOutOfOrder: (date) =>
-      `Terbaca ${date}, sebelum pengumuman hasil, acara selesai, acara mulai atau pendaftaran ditutup.`,
+      `Terbaca ${date}, sebelum pengumuman hasil, jadwal lain atau pendaftaran ditutup.`,
     feeBasisSuffixes: { " per orang": " per orang", " per tim": " per tim" },
     feeUntil: (amount, date) => `${amount} sampai ${date}`,
     feePeriods: (periods) => `Biaya ${periods}`,
@@ -195,6 +199,9 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
       "The repost draft could not be created. Press Cancel, then read the message in the form.",
     sources: { poster: "Poster", caption: "Caption", document: "Document", website: "Website" },
     checkBadge: "Needs a check",
+    notFilledInHeading: "Could not be filled in automatically",
+    notFilledInHelp:
+      "Read in the source, but it cannot be saved. Check it and fill it in yourself.",
     checkNotes: {
       sources_differ: "Needs a check: the sources differ",
       not_stated: "Needs a check: not stated in the sources",
@@ -209,7 +216,7 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     dateBeforeClose: (date) => `Read as ${date}, before registration closes`,
     suggestedDate: (date) => `It may mean ${date}.`,
     awardingOutOfOrder: (date) =>
-      `Read as ${date}, before the results announcement, the event end, the event start or the close of registration.`,
+      `Read as ${date}, before the results announcement, another date or the close of registration.`,
     feeBasisSuffixes: { " per orang": " per person", " per tim": " per team" },
     feeUntil: (amount, date) => `${amount} until ${date}`,
     feePeriods: (periods) => `Fee ${periods}`,

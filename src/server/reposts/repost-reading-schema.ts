@@ -209,6 +209,8 @@ export const READING_INSTRUCTION =
   "Give one cabang for each separately named competition or level. Several prices of one " +
   "competition, such as Early Bird and Normal or Pelajar and Umum, are rows of fee_waves of one " +
   "cabang and never a reason for a second cabang. " +
+  "Pelajar and Umum are two cabang only when the post gives each of them a competition of its " +
+  "own. " +
   "Write every fee as whole rupiah in digits. " +
   "In each row of fee_waves give name as the post prints it for that price, for example Early " +
   "Bird, Gelombang 1 or Pelajar, and leave it empty when the post prints none. Give until only " +
@@ -252,10 +254,11 @@ export const READING_INSTRUCTION =
   "print. " +
   "In stages give one line for every other date the post prints for the competition, such as a " +
   "technical meeting, a preliminary round, a final or the day of the event, with the name the " +
-  "post prints. A date that registration_open, registration_close, submission_deadline, " +
-  "result_date, awarding_date or the last day of a price holds is no stage. Name the day of the " +
-  "event Pelaksanaan when the post prints no name for it. Give at most 15 lines, and never write " +
-  "a link or a phone number in a name. " +
+  "post prints. Do not repeat in stages the opening or the close of registration, the " +
+  "submission deadline, the announcement of the results, awarding_date or the last day of a " +
+  "price. Another event on the same day, such as a final on the day of the announcement, is a " +
+  "stage. Name the day of the event Pelaksanaan when the post prints no name for it. Give at " +
+  "most 15 lines, and never write a link or a phone number in a name. " +
   "Give each cabang's submission deadline and result date when the source states them. " +
   "Give city as the post prints the place, the city or the full address with the name of the " +
   "building, under 300 characters, without a link or a phone number. A platform such as Zoom is " +

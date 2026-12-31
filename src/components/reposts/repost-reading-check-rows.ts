@@ -140,8 +140,10 @@ export const checkRowsOf = (
   checks.map((check) => {
     const target = `${check.field}:${check.cabangIndex ?? "all"}`;
     const { stageName } = check;
+    // A stage name can carry two checks, which differ in their values.
+    const values = check.candidates.map((candidate) => candidate.value);
     return {
-      key: stageName === undefined ? target : `${target}:${stageName}`,
+      key: stageName === undefined ? target : `${target}:${stageName}:${values.join(",")}`,
       label: joinParts(fieldLabels[check.field], check.cabangLabel, stageName ?? null),
       lines: checkLinesOf(check, language),
     };

@@ -302,6 +302,21 @@ describe("the hosted cabang editor", () => {
     );
   });
 
+  it("leaves the focus where it is on the fifth price of a hosted cabang", async () => {
+    stubRoutes(TWO_CABANG);
+    await mountEditor();
+    const card = cabangCard(1);
+    const addWave = () => card.getByRole("button", { name: "Tambah gelombang" });
+    const amounts = () => card.getAllByLabelText(/^Biaya \(rupiah\) /);
+    while (amounts().length < 4) fireEvent.click(addWave());
+
+    addWave().focus();
+    fireEvent.click(addWave());
+
+    expect(amounts()).toHaveLength(5);
+    expect(amounts()).not.toContain(document.activeElement);
+  });
+
   it("locks the list and the waves of a published competition", async () => {
     stubRoutes(TWO_CABANG, { locked: true });
     await mountEditor();

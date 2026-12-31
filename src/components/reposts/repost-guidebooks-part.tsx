@@ -339,7 +339,7 @@ export function RepostGuidebooksPart({
     onChange([...guidebooks, { key: newGuidebookKey(), name: "", url: "", file: null }]);
     focusRowThatFillsList(guidebooks.length);
   };
-  // An upload ends on its own time, so it takes no focus from a field the person has moved to.
+  // An upload ends on its own time, so it takes the focus from nothing the person has moved to.
   const addUploadedFile = (file: RepostGuidebookFileValues) => {
     const current = guidebooksRef.current;
     if (current.length >= MAX_REPOST_GUIDEBOOKS) {
@@ -349,8 +349,8 @@ export function RepostGuidebooksPart({
     }
     onChange([...current, { key: newGuidebookKey(), name: "", url: "", file }]);
     const active = document.activeElement;
-    const isInField = active?.matches("input, textarea, select, [role='combobox']") ?? false;
-    if (!isInField) focusRowThatFillsList(current.length);
+    const isOnAddAction = active?.id === ADD_LINK_ID || active?.id === UPLOAD_ID;
+    if (active === document.body || isOnAddAction) focusRowThatFillsList(current.length);
   };
 
   return (

@@ -472,7 +472,7 @@ describe("buildWorkerReadingParams", () => {
   const IMAGE_LABEL_SENTENCE =
     "Each image is preceded by its label, Image 1, Image 2 and so on, and the N of a watermark line is the number of that label.";
   const PROMO_ACCOUNT_SENTENCE =
-    "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles, links and phone numbers out of every description, every registration_instructions, every registration_link and every registration_ways, and write nothing about leaving them out. Where the post makes a follow of such an account a condition, its name may stand.";
+    "The post may be published by one of the Instagram accounts @lomba_mahasiswa, @infolomba, @info_beasiswa or @info.lomba.beasiswa, which only spread news of competitions: leave their names, handles, links and phone numbers out of every description, every registration_instructions, every registration_link, every registration_ways, every name of a stage, every name of a price and every city, and write nothing about leaving them out. Where the post makes a follow of such an account a condition, its name may stand.";
   const WATERMARK_SENTENCE =
     "A watermark line of reading_checks is required for every image that prints the handle, the name or the website of one of these accounts as its maker, and for no other image. Look at each image alone: a mark on one image says nothing about the next.";
   const WATERMARK_FORM =
@@ -653,7 +653,7 @@ describe("the text a form and a hosted lomba send", () => {
     [
       "a form",
       buildReadingParams,
-      "e6c3e09c0ea65485cbf97d76af83f04beb611cbc8abf8a0725e8183840529da8",
+      "025f549730cc3e9866acf262e75a7b20ad84106a443ce244dffed80e646727b4",
     ],
     [
       "a hosted lomba",

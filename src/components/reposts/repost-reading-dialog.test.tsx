@@ -61,6 +61,7 @@ const refusal = (status: number, code: string, message = "server text", fields?:
 const readingResultOf = (patch: Record<string, unknown> = {}) => ({
   proposal: { title: "Lomba Esai Nasional" },
   checks: [],
+  notFilledIn: [],
   imageCutOff: false,
   imagesSent: 0,
   leftOutImagePositions: [],
@@ -233,6 +234,20 @@ describe("the Isian AI dialog", () => {
       'Pendaftaran lewat postingan ini. Isi "Tautan postingan sumber" lalu baca lagi, atau isi sendiri tautan pendaftarannya.',
     );
     expect(line.className).toBe("form-help");
+  });
+
+  it("opens the panel for a reading that brings only what could not be filled in", async () => {
+    const notFilledIn = [{ field: "locationCity", value: "Jakarta", cabangTitle: null }];
+    answerByUrl({
+      [READING_URL]: () => jsonResponse(200, readingResultOf({ proposal: {}, notFilledIn })),
+    });
+    renderForm({});
+
+    startReading();
+    const panel = await readingPanel();
+
+    expect(within(panel).getByText("Tidak bisa diisi otomatis")).toBeTruthy();
+    expect(within(panel).getByText("Tempat: Jakarta")).toBeTruthy();
   });
 
   it("sends the caption alone when there is no file and the website is blank", async () => {

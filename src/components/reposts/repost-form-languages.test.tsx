@@ -519,6 +519,7 @@ describe("using what AI Fill read, in English", () => {
       jsonResponse(200, {
         proposal: { title: "Lomba Esai Nasional" },
         checks: [],
+        notFilledIn: [],
         imageCutOff: false,
         imagesSent: 0,
         leftOutImagePositions: [],

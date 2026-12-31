@@ -550,7 +550,7 @@ describe("the result of the hosted AI Fill on an English page", () => {
       [
         "Award ceremony",
         "Needs a check",
-        "Read as 7 May 2027, before the results announcement, the event end, the event start or the close of registration.",
+        "Read as 7 May 2027, before the results announcement, another date or the close of registration.",
       ],
     ]);
   });

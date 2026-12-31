@@ -10,6 +10,7 @@ import {
   valuesAgreeAfterTidying,
   withAwardingDateInOrder,
 } from "@/server/reposts/repost-reading-checks";
+import { readingLeftOutOf } from "@/server/reposts/repost-reading-left-out";
 import { buildProposal, withWebScheme } from "@/server/reposts/repost-reading-proposal";
 
 const TODAY = { year: 2026, month: 12 };
@@ -482,6 +483,19 @@ describe("the checks of a reading with values per cabang", () => {
     cabangWithEveryValue("Lomba Poster"),
   ];
 
+  it.each([
+    ["city", "Gedung A, Jl. Contoh 1, Bandung", "Bandung", 0],
+    ["city", "Bandung", "Malang", 1],
+    ["location_type", "offline", "hybrid", 1],
+  ])("judges a differ line on %s: '%s' beside '%s'", (field, poster, caption, checkCount) => {
+    const line = `differ | ${field} | Lomba Poster | poster: ${poster} ; caption: ${caption}`;
+    const answer = answerOf(twoCabangWithEveryValue, [line]);
+
+    const { checks } = checkedOf(answer);
+
+    expect(checks).toHaveLength(checkCount);
+  });
+
   it("leaves a value the sources differ on out of its own cabang only", () => {
     const answer = answerOf(twoCabangWithEveryValue, differLinesFor("Lomba Poster"));
 
@@ -685,10 +699,11 @@ describe("withAwardingDateInOrder", () => {
     }
   });
 
-  it("keeps an awards date on the day of the result date, the event end or the close", () => {
+  it("keeps an awards date on the day of the result date, a stage or the close", () => {
+    const stageOnFeb6 = { stages: ["Final | 2027-02-06 |  | "] };
     const cases = [
       { reading: readingOf(awardsOn(6, 2, 2027), { result_date: FEB_6 }), value: "2027-02-06" },
-      { reading: readingOf(awardsOn(6, 2, 2027), { event_end: FEB_6 }), value: "2027-02-06" },
+      { reading: readingOf({ ...awardsOn(6, 2, 2027), ...stageOnFeb6 }), value: "2027-02-06" },
       { reading: readingOf(awardsOn(20, 12, 2026)), value: "2026-12-20" },
     ];
 
@@ -731,19 +746,6 @@ describe("withAwardingDateInOrder", () => {
     expect(orderedOnDay.checks.some((check) => check.field === "awarding_date")).toBe(false);
   });
 
-  it("keeps an awards date before an event start that a differ line leaves out", () => {
-    const checked = readingOf(awardsOn(5, 2, 2027), { event_start: FEB_6 }, [
-      "differ | event_start | | poster: 2027-02-06 ; caption: 2027-02-01",
-    ]);
-
-    expect(checked.proposal.categories?.[0]?.eventStartDate).toBeNull();
-
-    const ordered = withAwardingDateInOrder(checked);
-
-    expect(ordered.proposal.awardingDate).toBe("2027-02-05");
-    expect(ordered.checks.some((check) => check.field === "awarding_date")).toBe(false);
-  });
-
   it("never changes the reading it is given", () => {
     const reading = readingOf(awardsOn(5, 2, 2027), { result_date: FEB_6 });
     const before = structuredClone(reading);
@@ -751,6 +753,67 @@ describe("withAwardingDateInOrder", () => {
     withAwardingDateInOrder(reading);
 
     expect(reading).toEqual(before);
+  });
+});
+
+describe("an awards date no cabang takes as its result date", () => {
+  const FEB_1 = { day: 1, month: 2, year: 2027 };
+  const FEB_6 = { day: 6, month: 2, year: 2027 };
+  const answerWith = (stages: string[], cabangList: Record<string, unknown>[]) => ({
+    competition_name: "Olimpiade Sains Contoh",
+    awarding_date: FEB_6,
+    cabang: cabangList.map((overrides) => ({ ...posterCabangWithFee, ...overrides })),
+    stages,
+    reading_checks: [] as string[],
+  });
+  const readingFrom = (stages: string[], cabangList: Record<string, unknown>[]) =>
+    checkedReadingOfAnswer(answerWith(stages, cabangList), ["poster", "caption"], TODAY);
+  const awards = { title: "Penganugerahan", startDate: "2027-02-06", endDate: null };
+
+  it("becomes a stage of that day, behind a final on the same day", () => {
+    const reading = readingFrom(["Final | 2027-02-06 |  | "], [{ result_date: FEB_1 }]);
+
+    expect(reading.proposal.stages).toEqual([
+      { title: "Final", startDate: "2027-02-06", endDate: null },
+      awards,
+    ]);
+    expect(reading.proposal).not.toHaveProperty("awardingDate");
+  });
+
+  it("stays the result date of a cabang that has none, without a stage", () => {
+    const reading = readingFrom([], [{}]);
+
+    expect(reading.proposal.categories?.[0]?.resultAnnouncementDate).toBe("2027-02-06");
+    expect(reading.proposal.stages).toBeUndefined();
+  });
+
+  it("is no stage when it is the result date of every cabang", () => {
+    const reading = readingFrom([], [{ result_date: FEB_6 }]);
+
+    expect(reading.proposal.stages).toBeUndefined();
+  });
+
+  it.each([
+    "Awarding Night",
+    "Penganugerahan Juara",
+    "Penyerahan Hadiah",
+    "Malam Penghargaan",
+    "Pameran Karya",
+  ])("adds no stage beside %s on that day", (name) => {
+    const reading = readingFrom([`${name} | 2027-02-05 | 2027-02-06 | `], [{ result_date: FEB_1 }]);
+
+    expect(reading.proposal.stages?.map(({ title }) => title)).toEqual([name]);
+  });
+
+  it("is told when the list of stages is full", () => {
+    const stages = Array.from({ length: 15 }, (_, index) => `Sesi ${index + 1} | 2027-02-05 |  | `);
+    const answer = answerWith(stages, [{ result_date: FEB_1 }]);
+
+    const reading = checkedReadingOfAnswer(answer, ["poster", "caption"], TODAY);
+
+    expect(reading.proposal.stages).toHaveLength(15);
+    const told = readingLeftOutOf(answer, TODAY, reading.stagesLeftOut).map(({ text }) => text);
+    expect(told).toContain("Jadwal lain: Penganugerahan | 2027-02-06 |  | ");
   });
 });
 

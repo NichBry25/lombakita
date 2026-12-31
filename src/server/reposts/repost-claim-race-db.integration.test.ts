@@ -503,13 +503,15 @@ describe.skipIf(skipWithoutDatabase)("one approved claim per repost, under real 
 
       // This lock holds back a row lock and lets the key check of a claim insert pass, so only the
       // row lock of the filing can make the filing wait.
-      const settled = await withBarrierStatementHeld(
+      const racers: Promise<Settled<{ outcome: string }>>[] = [];
+      await withBarrierStatementHeld(
         "select id from competitions where id = $1 for no key update",
         [competitionId],
         async () => {
           const approval = settle(
             approveClaimAsStaff(staffId, firstClaim.claimId, null, racerA.db as never),
           );
+          racers.push(approval);
           await awaitBlockedBy(racerAPid, barrierPid, "the approval");
           const filing = settle(
             fileRepostClaim(
@@ -519,10 +521,11 @@ describe.skipIf(skipWithoutDatabase)("one approved claim per repost, under real 
               racerB.db as never,
             ),
           );
+          racers.push(filing);
           await awaitBlockedBy(racerBPid, barrierPid, "the filing");
-          return [approval, filing];
         },
-      ).then((racers) => Promise.all(racers));
+      ).finally(() => Promise.all(racers));
+      const settled = await Promise.all(racers);
 
       expect(settled.map(describeOutcome)).toEqual(["moved", "disputed"]);
       const stored = await control.sql<{ status: string }[]>`

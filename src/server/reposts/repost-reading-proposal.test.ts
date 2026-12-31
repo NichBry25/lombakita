@@ -915,22 +915,25 @@ describe("the named prices of a reading", () => {
     expect(notes).toEqual([]);
   });
 
-  it("keeps the amount and the day of a price whose name is over 80 characters", () => {
+  it("cuts a name over 80 characters, keeps the amount and the day, and tells the whole name", () => {
     const longName = "Gelombang ".repeat(9).trim();
     const first = price(longName, 50_000, parts(10, 1, 2027));
 
     const { waves, notes } = wavesAndNotesOf([priced([first, price("", 75_000)])]);
 
     expect(waves).toEqual([
-      { name: null, amount: 50_000, endsOn: "2027-01-10" },
+      { name: "Gelombang ".repeat(8).trim(), amount: 50_000, endsOn: "2027-01-10" },
       { name: null, amount: 75_000, endsOn: null },
     ]);
     expect(notes).toEqual([
-      { kind: "refused_field", text: expect.stringContaining(longName), cabangPosition: 0 },
+      expect.objectContaining({
+        kind: "refused_field",
+        text: `Nama harga: ${longName} Rp 50.000 sampai 10 Januari 2027`,
+      }),
     ]);
   });
 
-  it("drops the names when the save refuses the list with them, and keeps every amount", () => {
+  it("keeps every name when one price is cut and another ends after the close", () => {
     const longName = "Gelombang ".repeat(9).trim();
     const first = price(longName, 50_000, parts(10, 1, 2027));
     const last = price("Umum", 75_000, parts(30, 1, 2027));
@@ -938,12 +941,12 @@ describe("the named prices of a reading", () => {
     const { waves, notes } = wavesAndNotesOf([priced([first, last])]);
 
     expect(waves).toEqual([
-      { name: null, amount: 50_000, endsOn: "2027-01-10" },
-      { name: null, amount: 75_000, endsOn: null },
+      { name: "Gelombang ".repeat(8).trim(), amount: 50_000, endsOn: "2027-01-10" },
+      { name: "Umum", amount: 75_000, endsOn: null },
     ]);
     expect(notes.map(({ text }) => text)).toEqual([
       expect.stringContaining(longName),
-      expect.stringContaining("Umum sampai 30 Januari 2027"),
+      expect.stringContaining("Umum Rp 75.000 sampai 30 Januari 2027"),
     ]);
   });
 
@@ -954,6 +957,86 @@ describe("the named prices of a reading", () => {
     ]);
 
     expect(categories).toHaveLength(2);
+  });
+
+  it("takes the day from the last price without a name wherever it stands, and tells it", () => {
+    const unnamed = price("", 75_000, parts(10, 1, 2027));
+
+    const { waves, notes } = wavesAndNotesOf([priced([unnamed, price("VIP", 100_000)])]);
+
+    expect(waves).toEqual([
+      { name: null, amount: 75_000, endsOn: null },
+      { name: "VIP", amount: 100_000, endsOn: null },
+    ]);
+    expect(notes.map(({ text }) => text)).toEqual([
+      "Sampai tanggal: Rp 75.000 sampai 10 Januari 2027",
+    ]);
+  });
+
+  it("says nothing of the day of the last price without a name when it is the close", () => {
+    const early = price("", 50_000, parts(10, 1, 2027));
+    const last = price("", 75_000, parts(20, 1, 2027));
+
+    const { waves, notes } = wavesAndNotesOf([priced([early, last])]);
+
+    expect(waves?.map(({ endsOn }) => endsOn)).toEqual(["2027-01-10", null]);
+    expect(notes).toEqual([]);
+  });
+
+  it("tells the day of the last price without a name when it is not the close", () => {
+    const early = price("", 50_000, parts(10, 1, 2027));
+    const last = price("", 75_000, parts(30, 1, 2027));
+
+    const { notes } = wavesAndNotesOf([priced([early, last])]);
+
+    expect(notes.map(({ text }) => text)).toEqual([
+      "Sampai tanggal: Rp 75.000 sampai 30 Januari 2027",
+    ]);
+  });
+
+  it("takes the day after the close from a named price, and keeps every name", () => {
+    const early = price("Pelajar", 50_000, parts(10, 1, 2027));
+    const late = price("Umum", 75_000, parts(30, 1, 2027));
+
+    const { waves, notes } = wavesAndNotesOf([priced([early, late])]);
+
+    expect(waves).toEqual([
+      { name: "Pelajar", amount: 50_000, endsOn: "2027-01-10" },
+      { name: "Umum", amount: 75_000, endsOn: null },
+    ]);
+    expect(notes.map(({ text }) => text)).toEqual([
+      "Sampai tanggal: Umum Rp 75.000 sampai 30 Januari 2027",
+    ]);
+  });
+
+  it("drops a row that repeats a name, a day and an amount, without a note", () => {
+    const early = price("Pelajar", 50_000, parts(10, 1, 2027));
+
+    const { waves, notes } = wavesAndNotesOf([priced([early, early])]);
+
+    expect(waves).toEqual([{ name: "Pelajar", amount: 50_000, endsOn: "2027-01-10" }]);
+    expect(notes).toEqual([]);
+  });
+
+  it("drops a row with another amount for the same name and day, and tells it", () => {
+    const early = price("Pelajar", 50_000, parts(10, 1, 2027));
+    const other = price("pelajar", 60_000, parts(10, 1, 2027));
+
+    const { waves, notes } = wavesAndNotesOf([priced([early, other])]);
+
+    expect(waves).toEqual([{ name: "Pelajar", amount: 50_000, endsOn: "2027-01-10" }]);
+    expect(notes.map(({ text }) => text)).toEqual([
+      "Gelombang biaya: pelajar Rp 60.000 sampai 10 Januari 2027",
+    ]);
+  });
+
+  it("cuts a name over 80 characters outside a number printed with spaces and dashes", () => {
+    const words = "Transfer biaya pendaftaran lomba poster nasional ke rekening panitia";
+    const longName = `${words} 1234 5678-9012.3456 sekarang`;
+
+    const { waves } = wavesAndNotesOf([priced([price(longName, 50_000)])]);
+
+    expect(waves).toEqual([{ name: words, amount: 50_000, endsOn: null }]);
   });
 });
 
@@ -972,8 +1055,35 @@ describe("the place of a reading", () => {
 
     expect(place).toBeNull();
     expect(notes).toEqual([
-      { kind: "refused_field", text: "Tempat: Aula Barat, 0812 3456 7890", cabangPosition: 0 },
+      expect.objectContaining({ text: "Tempat: Aula Barat, 0812 3456 7890", cabangPosition: 0 }),
     ]);
+  });
+
+  it("tells the printed place of an online cabang, which is not stored", () => {
+    const read = answer({}, [cabang({ location_type: "online", city: "Jakarta" })]);
+
+    const proposal = buildProposal(read, TODAY);
+
+    expect(proposal.categories?.[0]?.locationCity).toBeNull();
+    expect(readingLeftOutOf(read, TODAY)).toEqual([
+      expect.objectContaining({ text: "Tempat: Jakarta", cabangPosition: 0 }),
+    ]);
+  });
+
+  it("does not store a place over 300 characters with a phone number behind the limit", () => {
+    const words = Array.from({ length: 40 }, () => "Gedungku").join(" ");
+    const city = `${words} 0812 3456 7890`;
+
+    const { place, notes } = placeOf(city);
+
+    expect(place).toBeNull();
+    expect(notes.map(({ text }) => text)).toEqual([`Tempat: ${city}`]);
+  });
+
+  it("cuts a place in front of a character of two units at the limit", () => {
+    const { place } = placeOf(`${"a".repeat(299)}😀 Gedung`);
+
+    expect(place).toBe("a".repeat(299));
   });
 
   it("cuts a place of more than 300 characters at a space, with the rest in a note", () => {
@@ -984,11 +1094,10 @@ describe("the place of a reading", () => {
     expect(place?.length).toBeLessThanOrEqual(300);
     expect(words.startsWith(`${place} `)).toBe(true);
     expect(notes).toEqual([
-      {
+      expect.objectContaining({
         kind: "text_rest",
         text: `Tempat: ${words.slice((place?.length ?? 0) + 1)}`,
-        cabangPosition: 0,
-      },
+      }),
     ]);
   });
 });

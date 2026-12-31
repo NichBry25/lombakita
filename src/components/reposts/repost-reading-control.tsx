@@ -246,6 +246,7 @@ type OpenReading = {
   unreadGuidebooks: RepostReadingResult["unreadGuidebooks"];
   websiteSkipReason: RepostReadingResult["websiteSkipReason"];
   checks: RepostReadingResult["checks"];
+  notFilledIn: RepostReadingResult["notFilledIn"];
   imageCutOff: boolean;
   sourcePostNeeded: boolean;
 };
@@ -362,6 +363,7 @@ export function RepostReadingControl({
       guidebookChangesOf(currentValues.guidebooks, guidebooks).length === 0 &&
       newStagesOf(currentValues.stages, stages).length === 0 &&
       result.checks.length === 0 &&
+      result.notFilledIn.length === 0 &&
       !result.imageCutOff &&
       !result.sourcePostNeeded;
     if (holdsNothingToShow) {
@@ -379,6 +381,7 @@ export function RepostReadingControl({
       unreadGuidebooks,
       websiteSkipReason: result.websiteSkipReason,
       checks: result.checks,
+      notFilledIn: result.notFilledIn,
       imageCutOff: result.imageCutOff,
       sourcePostNeeded: result.sourcePostNeeded,
     };
@@ -467,6 +470,7 @@ export function RepostReadingControl({
           unreadGuidebooks={openReading.unreadGuidebooks}
           websiteSkipReason={openReading.websiteSkipReason}
           checks={openReading.checks}
+          notFilledIn={openReading.notFilledIn}
           imageCutOff={openReading.imageCutOff}
           sourcePostNeeded={openReading.sourcePostNeeded}
           onUse={useChosenValues}

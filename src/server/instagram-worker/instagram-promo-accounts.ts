@@ -125,14 +125,15 @@ const wordRunsOf = (text: string): string[][] => {
 const nameInWord = (word: string): string =>
   HASHTAG_START.test(word) ? "" : word.replace(WORD_EDGE_SIGNS, "");
 
-const printedWordRunsOf = (line: string): string[][] => {
-  const { printedText } = partsOfLine(line);
-  const readText = printedText.slice(0, PRINTED_WORDS_LIMIT).replace(LONE_HASH_GAP, "#");
+const nameRunsOf = (text: string): string[][] => {
+  const readText = text.slice(0, PRINTED_WORDS_LIMIT).replace(LONE_HASH_GAP, "#");
   // A hashtag names no account, also behind a colon of its own.
   const wholeHashtags = readText.replace(HASHTAG_CHUNK, (chunk) => chunk.replaceAll(":", ""));
   const segments = wholeHashtags.split(WORD_RUN_BREAK);
   return segments.flatMap(wordRunsOf).map((run) => run.map(nameInWord));
 };
+
+const printedWordRunsOf = (line: string): string[][] => nameRunsOf(partsOfLine(line).printedText);
 
 // A site marks a picture when a promo account registered its domain or the shared host rule names
 // one. A label further left is its domain owner's to choose, as in "infolomba.unair.ac.id".
@@ -168,6 +169,10 @@ const namesPromoAccountFrom = (words: string[], start: number): boolean => {
 
 const runNamesPromoAccount = (words: string[]): boolean =>
   words.some((_, start) => namesPromoAccountFrom(words, start));
+
+/** True when a text names a promo account. Words such as "info lomba" without an @ name none. */
+export const textNamesPromoAccount = (text: string): boolean =>
+  nameRunsOf(text).some(runNamesPromoAccount);
 
 // Words such as "info lomba" without an @ are ordinary words and name no account.
 const provesPromoMark = (line: string): boolean =>

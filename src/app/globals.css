@@ -6346,6 +6346,11 @@ input.form-input[type="file"]::file-selector-button {
   text-align: start;
 }
 
+.detail-facts-main .detail-fee-name {
+  font-family: var(--font-body);
+  font-size: var(--text-meta);
+}
+
 .detail-facts-more {
   padding: var(--space-4);
   border-block-start: var(--border-thin) solid var(--color-line);

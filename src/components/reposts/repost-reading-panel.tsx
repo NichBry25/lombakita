@@ -32,6 +32,7 @@ import {
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import { getCompetitionModeLabel } from "@/lib/competitions/modes";
 import { formatRupiah } from "@/lib/finance/payment-display";
+import { repostCabangFieldLabelsIn } from "@/lib/reposts/repost-field-labels";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { AI_FILL_WORDS } from "@/lib/language/words/ai-fill-words";
@@ -42,6 +43,7 @@ import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { MAX_REPOST_STAGES } from "@/lib/reposts/repost-limits";
 import { separatorBefore } from "@/lib/text/indonesian-list";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
+import type { NotFilledIn, NotFilledInField } from "@/server/reposts/repost-reading-left-out";
 import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 
@@ -288,14 +290,18 @@ const stageRowOf = (
   const added = newStagesOf(current, proposed);
   if (added.length === 0) return null;
   const { heading } = wordsIn(REPOST_FORM_WORDS, language).stages;
-  const lines = added.map((stage) => stageLineOf(stage, language));
-  if (current.length + added.length > MAX_REPOST_STAGES) {
+  const room = Math.max(MAX_REPOST_STAGES - current.length, 0);
+  const fitting = added.slice(0, room);
+  const leftOut = added.slice(room);
+  const lines = fitting.map((stage) => stageLineOf(stage, language));
+  if (leftOut.length > 0) {
     const { limited } = wordsIn(REPOST_VALUE_WORDS, language);
     lines.push(limited.too_many_stages(heading, MAX_REPOST_STAGES));
+    lines.push(leftOut.map(({ title }) => title).join(", "));
   }
   return {
     key: "stages",
-    label: `${heading} (${added.length})`,
+    label: `${heading} (${fitting.length})`,
     lines,
     needsCheck: false,
     replacesCurrent: false,
@@ -376,9 +382,31 @@ export const unreadGuidebooksLineOf = (
   return wordsIn(AI_FILL_WORDS, language).unreadGuidebooks(list);
 };
 
+const notFilledInLabelsOf = (language: AppLanguage): Record<NotFilledInField, string> => {
+  const cabangLabels = repostCabangFieldLabelsIn(language);
+  const { feeWave } = wordsIn(COMPETITION_FIELD_WORDS, language);
+  const { stages } = wordsIn(REPOST_FORM_WORDS, language);
+  return {
+    stage: stages.heading,
+    stageEnd: stages.endLabel,
+    feeWaves: cabangLabels.feeWaves,
+    priceName: feeWave.name,
+    priceDay: feeWave.endsOn,
+    locationCity: cabangLabels.locationCity,
+  };
+};
+
+const notFilledInLinesOf = (notFilledIn: NotFilledIn[], language: AppLanguage): string[] => {
+  const labels = notFilledInLabelsOf(language);
+  return notFilledIn.map(({ field, value, cabangTitle }) =>
+    joinParts(cabangTitle, labelledLineOf(labels[field], value, language)),
+  );
+};
+
 type RepostReadingPanelProps = {
   proposed: Partial<RepostFormValues>;
   currentValues: RepostFormValues;
+  notFilledIn: NotFilledIn[];
   // Stored positions, counted from 0, of the poster images the reading left out.
   leftOutImagePositions: number[];
   unreadGuidebooks: UnreadGuidebook[];
@@ -399,6 +427,7 @@ export function RepostReadingPanel({
   unreadGuidebooks,
   websiteSkipReason,
   checks,
+  notFilledIn,
   imageCutOff,
   sourcePostNeeded,
   onUse,
@@ -445,6 +474,16 @@ export function RepostReadingPanel({
       {checkRows.map((row) => (
         <ReadingCheckRowView key={row.key} row={row} />
       ))}
+      {notFilledIn.length === 0 ? null : (
+        <ReadingCheckRowView
+          row={{
+            key: "not-filled-in",
+            label: words.notFilledInHeading,
+            lines: notFilledInLinesOf(notFilledIn, language),
+          }}
+          help={words.notFilledInHelp}
+        />
+      )}
       {rows.map((row) => (
         <ReadingRowView
           key={row.key}
@@ -495,7 +534,7 @@ export function RepostReadingPanel({
 
 // A check of the reading: what the sources disagree on or leave unstated. It has no checkbox,
 // because the reading proposes nothing for it.
-export function ReadingCheckRowView({ row }: { row: CheckRow }) {
+export function ReadingCheckRowView({ row, help }: { row: CheckRow; help?: string }) {
   const words = useWords(AI_FILL_WORDS);
   return (
     <div className="repost-reading-row">
@@ -509,6 +548,7 @@ export function ReadingCheckRowView({ row }: { row: CheckRow }) {
             <li key={`${index}-${line}`}>{line}</li>
           ))}
         </ul>
+        {help === undefined ? null : <p className="form-help">{help}</p>}
       </div>
     </div>
   );

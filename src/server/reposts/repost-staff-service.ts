@@ -327,8 +327,8 @@ export const getTakedownActorName = async (
 };
 
 /**
- * Deletes a draft, its guidebook files, texts on how to register and person links. A published
- * repost is taken down and never deleted.
+ * Deletes a draft, its guidebook files, texts on how to register, price names and person links. A
+ * published repost is taken down and never deleted.
  */
 export const deleteStaffRepostDraft = async (
   actorUserId: string,

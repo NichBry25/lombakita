@@ -9,12 +9,13 @@ import {
   MAX_REPOST_PRIZE_ROWS,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
-import { REPOST_FEE_WAVE_FIELD_LABELS, UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
+import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import { holdsPlainWrittenHost } from "@/lib/text/split-links";
 import {
   holdsLinkOrPhoneNumber,
   isRefusedGuidebookName,
   withoutLinksAndPhoneNumbers,
+  withoutUnseenNameCharacters,
 } from "@/lib/reposts/repost-prize-text";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
@@ -22,7 +23,7 @@ import {
   registrableDomainOf,
 } from "@/server/host-trust/email-domain";
 import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
-import { acceptedLinkOf, isBody, readText } from "@/server/reposts/repost-body-readers";
+import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
   readCategories,
   type RepostCabangInput,
@@ -206,30 +207,92 @@ const withLastWaveUntilClose = (waves: JsonObject[]): JsonObject[] =>
     return isLastWithoutName ? { ...wave, endsOn: null } : wave;
   });
 
-const PRICE_NAME_REF = { key: "name", label: REPOST_FEE_WAVE_FIELD_LABELS.name };
+/** The text up to the limit, without a first half of a two-unit character at its end. */
+export const cutToWholeCharacters = (text: string, limit: number): string =>
+  text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
 
-// Null also for a name the save would refuse, so that its price keeps its amount.
-export const priceNameOf = (raw: JsonObject): string | null => {
-  try {
-    return readText(raw, "name", PRICE_NAME_REF, MAX_FEE_WAVE_NAME_LENGTH);
-  } catch (error) {
-    if (!(error instanceof RepostError)) throw error;
-    return null;
+// A number as a name may print it: digits with spaces, dots or dashes between them.
+const NUMBER_IN_NAME = /\d(?:[\s.\p{Pd}]*\d)+/gu;
+
+// A name over the limit is cut at a space outside every number, so that no part of an account
+// number is kept without the rest of it.
+const cutPriceName = (name: string): string => {
+  if (name.length <= MAX_FEE_WAVE_NAME_LENGTH) return name;
+  const numbers = [...name.matchAll(NUMBER_IN_NAME)];
+  const isInNumber = (at: number): boolean =>
+    numbers.some(({ 0: number, index }) => at > index && at < index + number.length);
+  for (let at = MAX_FEE_WAVE_NAME_LENGTH; at > 0; at -= 1) {
+    if (/\s/.test(name.charAt(at)) && !isInNumber(at)) return name.slice(0, at).trimEnd();
   }
+  if (isInNumber(MAX_FEE_WAVE_NAME_LENGTH)) return "";
+  return cutToWholeCharacters(name, MAX_FEE_WAVE_NAME_LENGTH);
 };
 
-const repostFeeWaveBody = (raw: JsonObject, yearReference: CalendarMonth): JsonObject | null => {
-  const body = feeWaveBody(raw, yearReference);
-  if (body === null) return null;
-  putIfPresent(body, "name", priceNameOf(raw));
-  return body;
+/** The name a repost keeps of one price of an answer, "" for none. */
+export const keptPriceNameOf = (raw: JsonObject): string => {
+  const name = cutPriceName(textOf(raw.name));
+  return withoutUnseenNameCharacters(name) === "" ? "" : name;
 };
 
-const repostFeeWavesOf = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject[] => {
-  const waves = objectsOf(cabang.fee_waves)
-    .map((wave) => repostFeeWaveBody(wave, yearReference))
-    .filter((wave) => wave !== null);
-  return withLastWaveUntilClose(waves);
+/** What the repair took from one price of a cabang, with that price as the answer printed it. */
+export type PriceRepair = {
+  taken: "price" | "name" | "day";
+  name: string;
+  amount: number;
+  until: unknown;
+};
+
+type RepairedPrices = { waves: JsonObject[]; repairs: PriceRepair[] };
+
+type PrintedPrice = Omit<PriceRepair, "taken">;
+
+const isDayPrinted = (until: unknown): boolean =>
+  isBody(until) && positiveIntegerOf(until.day) !== null && positiveIntegerOf(until.month) !== null;
+
+// The prices of a cabang of a repost as the save takes them. The last price without a name holds
+// until registration closes (DEC-0354), and a named price ends by then. A name and a day stand for
+// one price.
+const repairedPricesOf = (cabang: JsonObject, yearReference: CalendarMonth): RepairedPrices => {
+  const close = completeDate(cabang.registration_close, yearReference);
+  const priced = objectsOf(cabang.fee_waves).flatMap((raw) => {
+    const amount = integerOf(raw.amount_idr);
+    if (amount === null) return [];
+    const printed: PrintedPrice = { name: textOf(raw.name), amount, until: raw.until };
+    return [
+      { printed, name: keptPriceNameOf(raw), endsOn: completeDate(raw.until, yearReference) },
+    ];
+  });
+  const lastUnnamedAt = priced.map((price) => price.name).lastIndexOf("");
+
+  const amountOfKey = new Map<string, number>();
+  const waves: JsonObject[] = [];
+  const repairs: PriceRepair[] = [];
+  priced.forEach(({ printed, name, endsOn }, at) => {
+    const isLastUnnamed = at === lastUnnamedAt;
+    const endsAfterClose = name !== "" && close !== null && endsOn !== null && endsOn > close;
+    const keptEndsOn = isLastUnnamed || endsAfterClose ? null : endsOn;
+    const isDayTold =
+      endsAfterClose ||
+      (isLastUnnamed && isDayPrinted(printed.until) && (endsOn === null || endsOn !== close));
+
+    if (name !== "") {
+      const key = JSON.stringify([withoutUnseenNameCharacters(name).toLowerCase(), keptEndsOn]);
+      const earlierAmount = amountOfKey.get(key);
+      if (earlierAmount !== undefined) {
+        if (earlierAmount !== printed.amount) repairs.push({ ...printed, taken: "price" });
+        return;
+      }
+      amountOfKey.set(key, printed.amount);
+    }
+    const isNameCut = printed.name.length > MAX_FEE_WAVE_NAME_LENGTH;
+    if (isNameCut) repairs.push({ ...printed, taken: "name" });
+    else if (isDayTold) repairs.push({ ...printed, taken: "day" });
+
+    const wave: JsonObject = { amount: printed.amount, endsOn: keptEndsOn };
+    putIfPresent(wave, "name", name);
+    waves.push(wave);
+  });
+  return { waves, repairs };
 };
 
 export const cabangBody = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject => {
@@ -260,7 +323,7 @@ export const cabangBody = (cabang: JsonObject, yearReference: CalendarMonth): Js
 // there is no space.
 const cutAtSpace = (text: string, limit: number): string => {
   if (text.length <= limit) return text;
-  const head = text.slice(0, limit);
+  const head = cutToWholeCharacters(text, limit);
   const lastSpace = head.lastIndexOf(" ");
   return lastSpace === -1 ? head : head.slice(0, lastSpace);
 };
@@ -305,16 +368,24 @@ const withZeroFeeAsFree = (body: JsonObject, cabang: JsonObject): JsonObject => 
   return freeBody;
 };
 
-const repostCabangBody = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject => {
+const repostCabangBody = (
+  cabang: JsonObject,
+  yearReference: CalendarMonth,
+): { body: JsonObject; priceRepairs: PriceRepair[] } => {
   const body = withZeroFeeAsFree(cabangBody(cabang, yearReference), cabang);
-  if (body.feeWaves !== undefined) body.feeWaves = repostFeeWavesOf(cabang, yearReference);
+  let priceRepairs: PriceRepair[] = [];
+  if (body.feeWaves !== undefined) {
+    const repaired = repairedPricesOf(cabang, yearReference);
+    body.feeWaves = repaired.waves;
+    priceRepairs = repaired.repairs;
+  }
   putIfPresent(body, "registrationUrl", withWebScheme(textOf(cabang.registration_link)));
   putIfPresent(body, "registrationStartDate", registrationStartOf(cabang, yearReference));
   putIfPresent(body, "resultAnnouncementDate", completeDate(cabang.result_date, yearReference));
   putIfPresent(body, "location", textOf(cabang.location_type));
   putIfPresent(body, "locationCity", cutPlaceText(textOf(cabang.city)));
   body.prizes = prizeRowsOf(cabang);
-  return body;
+  return { body, priceRepairs };
 };
 
 const CATEGORY_KEY_PREFIX = "categories.0.";
@@ -624,24 +695,19 @@ const guidebooksOf = (lines: unknown, fileIds: readonly string[]): RepostGuidebo
   return [...byIdentity.values()].slice(0, MAX_REPOST_GUIDEBOOKS);
 };
 
-export type ProposedCabang = { category: RepostCabangInput; answerCabang: JsonObject };
-
-const withoutPriceNames = (body: JsonObject): JsonObject => {
-  const waves = objectsOf(body.feeWaves).map((wave) => ({ ...wave, name: null }));
-  return { ...body, feeWaves: withLastWaveUntilClose(waves) };
+export type ProposedCabang = {
+  category: RepostCabangInput;
+  answerCabang: JsonObject;
+  priceRepairs: readonly PriceRepair[];
 };
 
-// Names can make the save refuse a price list it takes without them, so then the names are left
-// out and every amount stays.
 const keptRepostCabang = (
   cabang: JsonObject,
   yearReference: CalendarMonth,
-): RepostCabangInput | null => {
-  const body = repostCabangBody(cabang, yearReference);
-  const kept = keepAcceptedCabangFields(body);
-  if (body.feeWaves === undefined || kept === null || kept.feeWaves.length > 0) return kept;
-  const keptUnnamed = keepAcceptedCabangFields(withoutPriceNames(body));
-  return keptUnnamed !== null && keptUnnamed.feeWaves.length > 0 ? keptUnnamed : kept;
+): Omit<ProposedCabang, "answerCabang"> | null => {
+  const { body, priceRepairs } = repostCabangBody(cabang, yearReference);
+  const category = keepAcceptedCabangFields(body);
+  return category === null ? null : { category, priceRepairs };
 };
 
 /** The cabang of the proposal in order, each with the cabang of the answer it was read from. */
@@ -650,8 +716,8 @@ export const proposedCabangOf = (
   yearReference: CalendarMonth,
 ): ProposedCabang[] => {
   const kept = answerCabang.slice(0, MAX_REPOST_CATEGORIES).flatMap((cabang) => {
-    const category = keptRepostCabang(cabang, yearReference);
-    return category === null ? [] : [{ category, answerCabang: cabang }];
+    const proposed = keptRepostCabang(cabang, yearReference);
+    return proposed === null ? [] : [{ ...proposed, answerCabang: cabang }];
   });
   const categories = kept.map((entry) => entry.category);
   const distinct = new Set(withoutDuplicateCabang(categories, repostCabangKeyOf));

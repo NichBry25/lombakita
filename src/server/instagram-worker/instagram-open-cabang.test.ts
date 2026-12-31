@@ -306,4 +306,26 @@ describe("readingOfOpenCabang", () => {
 
     expect(answer).toEqual(before);
   });
+
+  it.each([
+    ["the closed", "2027-02-10", []],
+    [
+      "the open",
+      "2027-02-12",
+      ["differ | stage | Final | poster: 2027-02-12 ; caption: 0000-02-13"],
+    ],
+  ])("drops a stage line with the stage of %s cabang it disputes", (_, day, keptLines) => {
+    const line = `differ | stage | Final | poster: ${day} ; caption: 0000-02-13`;
+    const answer = {
+      ...answerOf([cabangOf("Cabang A", closedOn1December), cabangOf("Cabang B")], [line]),
+      stages: ["Final | 2027-02-10 |  | Cabang A", "Final | 2027-02-12 |  | Cabang B"],
+    };
+
+    const result = readingOfOpenCabang(readOf(answer), NOW);
+
+    expect(result.answer).toMatchObject({
+      stages: ["Final | 2027-02-12 |  | Cabang B"],
+      reading_checks: keptLines,
+    });
+  });
 });
