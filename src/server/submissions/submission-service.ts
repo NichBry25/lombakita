@@ -501,10 +501,10 @@ const uploadedFileMissingError = (): SubmissionError =>
     "No uploaded file was found for this key. Upload the file before saving it.",
   );
 
-// Deletes the file of a refused upload unless the registration's row names it, because a request can
-// be sent again with the key of the current file. The entry lock is held over the read and the
+// Deletes an object unless the registration's row names it, because a request can be sent again with
+// the key of a file that is or was the current one. The entry lock is held over the read and the
 // delete, so no recording comes between them, and the caller must not already hold it. Never throws,
-// so the refusal reaches the caller.
+// so the caller's own outcome stands.
 const deleteUnrecordedObject = async (
   registration: AccessRegistration,
   fileKey: string,
@@ -518,7 +518,7 @@ const deleteUnrecordedObject = async (
       await deleteObject(fileKey);
     });
   } catch (err: unknown) {
-    logger.warn("submission.rejected_file.delete_failed", {
+    logger.warn("submission.unrecorded_file.delete_failed", {
       fileKey,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -769,14 +769,9 @@ export const createOrReplaceSubmission = async (
 
   // The row now points at the new object, so the one it replaced is unreachable. Best-effort: a
   // failure here leaks one object and must not fail a submission that has already been recorded.
-  if (previous && previous.fileKey !== metadata.fileKey) {
-    await deleteObject(previous.fileKey).catch((err: unknown) => {
-      logger.warn("submission.superseded_file.delete_failed", {
-        registrationId,
-        fileKey: previous.fileKey,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+  // A row emptied by an account deletion names no object.
+  if (previous && previous.fileKey !== metadata.fileKey && previous.fileKey !== DEIDENTIFIED_TEXT) {
+    await deleteUnrecordedObject(registration, previous.fileKey, db);
   }
 
   await recordOrganizerActivityQuietly(db, { registrationId, activityKind: "submission" });

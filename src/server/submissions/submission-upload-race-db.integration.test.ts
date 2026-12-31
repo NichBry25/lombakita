@@ -420,6 +420,31 @@ const editOfShownRow = async (seeded: Seeded) => {
   };
 };
 
+// The connection of an upload that stops once its first transaction has committed, so that whatever
+// it does after the recording waits for the release.
+const pausedAfterFirstCommit = (db: Database) => {
+  let markCommitted!: () => void;
+  const committed = new Promise<void>((resolve) => (markCommitted = resolve));
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let paused = false;
+
+  const pausing = Object.create(db) as Database;
+  pausing.transaction = (async (body: (tx: Tx) => Promise<unknown>) => {
+    const result = await db.transaction(body);
+    if (!paused) {
+      paused = true;
+      markCommitted();
+      await released;
+    }
+    return result;
+  }) as Database["transaction"];
+
+  return { db: pausing, committed, release };
+};
+
+const deletedKeysAsked = (): string[] => storage.deleteObject.mock.calls.map(([key]) => key);
+
 // Runs one test on committed rows and asserts that none of them survived it.
 const withPurgedRows = async (body: () => Promise<void>): Promise<void> => {
   await purgeMarkedRows();
@@ -760,6 +785,54 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
         expect(storage.deleteObject.mock.calls.flat()).not.toContain(fileKey);
         const rows = await storedRowsOf(seeded);
         expect(rows.map((row) => row.fileKey)).toEqual([fileKey]);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "a replaced file that a repeated request records again before its delete stays in storage",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        const keyOne = newFileKeyOf(seeded);
+        await sendFile(control.db, seeded, seeded.captainId, { fileKey: keyOne });
+        await Promise.all(afterAnswer.splice(0));
+
+        const replacement = pausedAfterFirstCommit(firstUploader.db);
+        const replacing = sendFile(replacement.db, seeded, seeded.captainId);
+        const replacingSettled = Promise.allSettled([replacing]);
+        try {
+          await replacement.committed;
+          await sendFile(secondUploader.db, seeded, seeded.captainId, { fileKey: keyOne });
+        } finally {
+          replacement.release();
+          await replacingSettled;
+        }
+
+        await Promise.all(afterAnswer.splice(0));
+        const [replacingOutcome] = await replacingSettled;
+        expect(replacingOutcome!.status).toBe("fulfilled");
+        const rows = await storedRowsOf(seeded);
+        expect(rows.map((row) => row.fileKey)).toEqual([keyOne]);
+        expect(await storage.headObject(keyOne)).not.toBeNull();
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "the object a replacement supersedes is deleted once",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        const [before] = await storedRowsOf(seeded);
+        storage.deleteObject.mockClear();
+
+        await sendFile(control.db, seeded, seeded.captainId);
+        await Promise.all(afterAnswer.splice(0));
+
+        expect(deletedKeysAsked()).toEqual([before!.fileKey]);
       });
     },
     TEST_TIMEOUT_MS,
