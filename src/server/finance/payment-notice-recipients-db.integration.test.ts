@@ -1091,31 +1091,50 @@ describe.skipIf(skipWithoutDatabase)("what a verdict's notice says about the nex
       .where(eq(competitionRegistrations.id, registrationId));
   };
 
-  it("names no next step for a rejection on a canceled registration", async () => {
-    await inRollback(async (tx) => {
-      const { paymentId, readers } = await decideFor(
-        tx,
-        rejectAllowing,
-        cancelPaymentRowBeforeDecision,
-      );
-      const payload = enqueuedOutcome(paymentId, "rejected");
-      expect(payload.newDeadline).toBeNull();
-      const member = readers[1]!;
+  const REJECTION_WITHOUT_A_STEP = {
+    id: {
+      inbox: "Penyelenggara menolak bukti transfer Anda. Alasan: nominal tidak sesuai.",
+      opening: /^Bukti transfer Anda untuk .+ ditolak oleh penyelenggara\.$/,
+      reason: "Alasan: nominal tidak sesuai.",
+      registrations: /^Buka pendaftaran Anda di .+\.$/,
+    },
+    en: {
+      inbox:
+        "The organizer rejected the proof of transfer for your registration. Reason: nominal tidak sesuai.",
+      opening: /^The organizer rejected the proof of transfer for your registration in .+\.$/,
+      reason: "Reason: nominal tidak sesuai.",
+      registrations: /^Open your registrations at .+\.$/,
+    },
+  };
 
-      const { inbox, emailLines } = await wordedNotices(tx, payload, member.userId);
+  it.each(["id", "en"] as const)(
+    "names no next step for a rejection on a canceled registration, in %s",
+    async (language) => {
+      await inRollback(async (tx) => {
+        const { paymentId, readers } = await decideFor(
+          tx,
+          rejectAllowing,
+          cancelPaymentRowBeforeDecision,
+        );
+        const payload = enqueuedOutcome(paymentId, "rejected");
+        expect(payload.newDeadline).toBeNull();
+        const { userId } = readers[1]!;
+        await tx.update(users).set({ language }).where(eq(users.id, userId));
 
-      expect(inbox).toBe(
-        "Penyelenggara menolak bukti transfer Anda. Alasan: nominal tidak sesuai.",
-      );
-      expect(emailLines.slice(0, -1)).toEqual([
-        expect.stringMatching(/^Bukti transfer Anda untuk .+ ditolak oleh penyelenggara\.$/),
-        "",
-        "Alasan: nominal tidak sesuai.",
-        "",
-      ]);
-      expect(emailLines.at(-1)).toMatch(/^Buka pendaftaran Anda di .+\.$/);
-    });
-  });
+        const { inbox, emailLines } = await wordedNotices(tx, payload, userId);
+
+        const expected = REJECTION_WITHOUT_A_STEP[language];
+        expect(inbox).toBe(expected.inbox);
+        expect(emailLines.slice(0, -1)).toEqual([
+          expect.stringMatching(expected.opening),
+          "",
+          expected.reason,
+          "",
+        ]);
+        expect(emailLines.at(-1)).toMatch(expected.registrations);
+      });
+    },
+  );
 });
 
 const freezeOnReport = async (tx: Tx, seed: Seed, at: Date): Promise<string> => {
@@ -1259,13 +1278,13 @@ describe.skipIf(skipWithoutDatabase)("what the notice of a lift says about a dea
       const seed = await seedTeamOfThree(tx, "both");
       const people = [];
       for (const language of ["id", "en"] as const) {
-        const unpaid = await seedSolo(tx, seed, language);
+        const withoutProof = await seedSolo(tx, seed, language);
         const waiting = await seedSolo(tx, seed, language);
         await sendProof(tx, seed, waiting.paymentId, waiting.userId);
         const verified = await seedSolo(tx, seed, language);
         const proofId = await sendProof(tx, seed, verified.paymentId, verified.userId);
         await organiserVerifies(tx, seed, proofId);
-        people.push({ language, unpaid, waiting, verified });
+        people.push({ language, withoutProof, waiting, verified });
       }
       // The members of the seeded team have submitted nothing, so no payment concerns them.
       await tx.update(users).set({ language: "en" }).where(eq(users.id, seed.memberUserId));
@@ -1274,8 +1293,8 @@ describe.skipIf(skipWithoutDatabase)("what the notice of a lift says about a dea
       await liftAndDeliver(tx, seed, staffUserId, LIFTED_AFTER_EVENT_START_AT);
 
       const title = await titleOf(tx, seed);
-      for (const { language, unpaid, waiting, verified } of people) {
-        expect((await readLiftNotice(tx, unpaid.userId)).inbox).toBe(
+      for (const { language, withoutProof, waiting, verified } of people) {
+        expect((await readLiftNotice(tx, withoutProof.userId)).inbox).toBe(
           PASSED_AT_LIFT[language](title),
         );
         expect((await readLiftNotice(tx, waiting.userId)).inbox).toBe(
