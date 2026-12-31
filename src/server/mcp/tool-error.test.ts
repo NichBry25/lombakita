@@ -27,6 +27,7 @@ import { MCP_TOOL_LISTING } from "@/server/mcp/mcp-tools";
 import { runToolCall } from "@/server/mcp/run-tool-call";
 import {
   cabangRequiredError,
+  candidateRoleRequiredError,
   changedSinceReadError,
   competitionFrozenError,
   connectionEndedError,
@@ -111,6 +112,19 @@ describe("the errors of the tools of an organizer", () => {
     ],
   ])("%s says what happened and what to do", (code, error, message, nextStep) => {
     expect(error).toEqual({ code, message, nextStep, retryable: false });
+  });
+});
+
+describe("the refusal of a tool for candidates", () => {
+  it("says what happened and where the person verifies the role", () => {
+    expect(candidateRoleRequiredError()).toEqual({
+      code: "role_not_allowed",
+      message: "This account has no verified candidate role.",
+      nextStep:
+        "The person can verify the candidate role at " +
+        `${absoluteSiteUrl("/auth/verify-role?as=candidate")}.`,
+      retryable: false,
+    });
   });
 });
 

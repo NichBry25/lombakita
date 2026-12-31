@@ -25,6 +25,7 @@ export type ToolErrorCode =
   | "value_refused"
   | "draft_limit_reached"
   | "connection_ended"
+  | "role_not_allowed"
   | "temporarily_unavailable";
 
 export type ToolError = {
@@ -255,6 +256,15 @@ export const connectionEndedError = (): ToolError => ({
   message: "This connection to Lombakita has ended, so nothing was saved.",
   retryable: false,
   nextStep: "The person can connect Lombakita again in Claude.",
+});
+
+export const candidateRoleRequiredError = (): ToolError => ({
+  code: "role_not_allowed",
+  message: "This account has no verified candidate role.",
+  retryable: false,
+  nextStep:
+    "The person can verify the candidate role at " +
+    `${absoluteSiteUrl("/auth/verify-role?as=candidate")}.`,
 });
 
 export const temporarilyUnavailableError = (): ToolError => ({

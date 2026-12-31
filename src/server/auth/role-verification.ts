@@ -1,4 +1,5 @@
 import { eq, sql } from "drizzle-orm";
+import { sessionHasRole } from "@/lib/access/roles";
 import { logger } from "@/lib/logger";
 import { getDb, type Database } from "@/server/db/client";
 import { users } from "@/server/db/schema";
@@ -82,6 +83,29 @@ export const getSoleVerifiedRole = async (
   if (state.candidateVerified && !state.recruiterVerified) return "candidate";
   if (!state.candidateVerified && state.recruiterVerified) return "recruiter";
   return null;
+};
+
+// The rule of the pages that only a candidate opens, asked for an account that has no session.
+export const accountHasCandidateRole = async (
+  userId: string,
+  db: Database = getDb(),
+): Promise<boolean> => {
+  const [row] = await db
+    .select({
+      role: users.role,
+      candidateVerifiedAt: users.candidateVerifiedAt,
+      recruiterVerifiedAt: users.recruiterVerifiedAt,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  if (!row) return false;
+
+  const verifiedRoles: VerifiableRole[] = [];
+  if (row.candidateVerifiedAt !== null) verifiedRoles.push("candidate");
+  if (row.recruiterVerifiedAt !== null) verifiedRoles.push("recruiter");
+  return sessionHasRole(row.role, verifiedRoles, "candidate");
 };
 
 // Returns true iff the post-login interstitial should fire this login session. Server-side
