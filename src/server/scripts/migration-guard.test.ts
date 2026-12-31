@@ -367,7 +367,7 @@ const ENV_KEYS = ["MIGRATION_DATABASE_URL", "DATABASE_URL", "CONFIRM_PROD_MIGRAT
 let savedEnv: Record<string, string | undefined>;
 let savedCwd: string;
 let savedArgv: string[];
-let savedExitCode: number | string | undefined;
+let savedExitCode: typeof process.exitCode;
 let logSpy: MockInstance;
 let errorSpy: MockInstance;
 
