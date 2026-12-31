@@ -78,9 +78,9 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.17</span>");
+    expect(html).toContain("<span>Versi 2.18</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
-    expect(html).toContain("<span>Diperbarui 31 Desember 2026</span>");
+    expect(html).toContain("<span>Diperbarui 1 Januari 2027</span>");
   });
 
   it("says that the Indonesian and the English text are equally binding", () => {
@@ -113,6 +113,20 @@ describe("PrivacyPage", () => {
       "</ul><p>Jika Anda memberi izin untuk itu, Claude juga dapat membuat dan mengubah draf " +
         "lomba di institusi yang Anda kelola. Claude tidak dapat menerbitkan lomba. Isi yang " +
         "ditulis Claude disimpan di draf itu.</p>",
+    );
+  });
+
+  it("says after the drafts what Claude reads for a candidate", () => {
+    const html = renderPage();
+
+    expect(html).toContain(
+      "ditulis Claude disimpan di draf itu.</p><p>Jika Anda mengizinkan Claude melihat lomba " +
+        "tersimpan dan pendaftaran Anda, Claude dapat membaca lomba yang Anda simpan, lomba " +
+        "dan cabang yang Anda ikuti, nama tim Anda, undangan tim yang belum Anda jawab, waktu " +
+        "dan status pendaftaran, serta status dan batas waktu karya, dokumen, dan pembayaran " +
+        "Anda. Data itu dikirim ke Anthropic. Claude tidak menerima isi berkas, jumlah " +
+        "pembayaran, nomor rekening, alasan penolakan, atau daftar anggota tim Anda. Ini " +
+        "berlaku untuk setiap akun, termasuk akun orang yang belum berusia 18 tahun.</p>",
     );
   });
 
@@ -168,8 +182,9 @@ describe("PrivacyPage", () => {
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin " +
         "itu berakhir ketika Anda memutuskannya, setelah 30 hari tidak dipakai, atau ketika Anda " +
-        "mengganti password. Catatan pemakaian memuat fitur yang dipakai, hasilnya, dan " +
-        "waktunya, bukan isi pertanyaan Anda.</p>",
+        "mengganti password. Catatan pemakaian memuat fitur yang dipakai, lomba yang dibuat " +
+        "atau diubah lewat aplikasi itu, hasilnya, dan waktunya, bukan isi pertanyaan " +
+        "Anda.</p>",
     );
   });
 

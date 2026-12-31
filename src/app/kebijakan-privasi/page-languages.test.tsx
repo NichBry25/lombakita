@@ -119,9 +119,9 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.17</span>");
+    expect(english).toContain("<span>Version 2.18</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
-    expect(english).toContain("<span>Updated 31 December 2026</span>");
+    expect(english).toContain("<span>Updated 1 January 2027</span>");
   });
 
   it("says that the Indonesian and the English text are equally binding", () => {
@@ -147,6 +147,19 @@ describe("the privacy policy in English", () => {
       "</ul><p>If you give permission for it, Claude can also create and change competition " +
         "drafts in the institutions you manage. Claude cannot publish a competition. What " +
         "Claude writes is stored in that draft.</p>",
+    );
+  });
+
+  it("says after the drafts what Claude reads for a candidate", () => {
+    expect(english).toContain(
+      "Claude writes is stored in that draft.</p><p>If you let Claude see your saved " +
+        "competitions and registrations, Claude can read the competitions you saved, the " +
+        "competitions and branches you joined, the name of your team, the team invitations " +
+        "you have not answered, the time and status of your registrations, and the status " +
+        "and last dates of your submissions, documents and payments. That data is sent to " +
+        "Anthropic. Claude does not receive the content of files, payment amounts, bank " +
+        "account numbers, the reason of a rejection or the list of your team&#x27;s members. " +
+        "This applies to every account, also to the account of a person under 18.</p>",
     );
   });
 
@@ -188,8 +201,9 @@ describe("the privacy policy in English", () => {
     expect(sectionOf("sesi-masuk")).toContain(
       "<p>The apps you connect use a permission of their own, not your browser session. That " +
         "permission ends when you disconnect the app, after 30 days without use or when you " +
-        "change your password. The records of use hold the feature that was used, its result " +
-        "and its time, not the content of your questions.</p>",
+        "change your password. The records of use hold the feature that was used, the " +
+        "competition that was made or changed through the app, its result and its time, not " +
+        "the content of your questions.</p>",
     );
     expect(sectionOf("info-lomba-pihak-lain")).toContain(
       "When a user has connected Claude to their account, Claude can read that contact, and its " +

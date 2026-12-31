@@ -301,6 +301,15 @@ export function PrivacyInEnglish() {
             stored in that draft.
           </p>
           <p>
+            If you let Claude see your saved competitions and registrations, Claude can read the
+            competitions you saved, the competitions and branches you joined, the name of your team,
+            the team invitations you have not answered, the time and status of your registrations,
+            and the status and last dates of your submissions, documents and payments. That data is
+            sent to Anthropic. Claude does not receive the content of files, payment amounts, bank
+            account numbers, the reason of a rejection or the list of your team&apos;s members. This
+            applies to every account, also to the account of a person under 18.
+          </p>
+          <p>
             In a team registration, the name of the member who sent the proof of transfer is shown
             to the other team members and to the organizer. Every team member can view, replace and
             delete the files of the team&apos;s documents. The name of the member who uploaded a
@@ -338,8 +347,9 @@ export function PrivacyInEnglish() {
           <p>
             The apps you connect use a permission of their own, not your browser session. That
             permission ends when you disconnect the app, after 30 days without use or when you
-            change your password. The records of use hold the feature that was used, its result and
-            its time, not the content of your questions.
+            change your password. The records of use hold the feature that was used, the competition
+            that was made or changed through the app, its result and its time, not the content of
+            your questions.
           </p>
         </section>
 

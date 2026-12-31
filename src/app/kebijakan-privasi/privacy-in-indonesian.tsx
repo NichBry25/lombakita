@@ -296,6 +296,15 @@ export function PrivacyInIndonesian() {
             Claude disimpan di draf itu.
           </p>
           <p>
+            Jika Anda mengizinkan Claude melihat lomba tersimpan dan pendaftaran Anda, Claude dapat
+            membaca lomba yang Anda simpan, lomba dan cabang yang Anda ikuti, nama tim Anda,
+            undangan tim yang belum Anda jawab, waktu dan status pendaftaran, serta status dan batas
+            waktu karya, dokumen, dan pembayaran Anda. Data itu dikirim ke Anthropic. Claude tidak
+            menerima isi berkas, jumlah pembayaran, nomor rekening, alasan penolakan, atau daftar
+            anggota tim Anda. Ini berlaku untuk setiap akun, termasuk akun orang yang belum berusia
+            18 tahun.
+          </p>
+          <p>
             Pada pendaftaran tim, nama anggota yang mengirim bukti transfer ditampilkan kepada
             anggota tim lainnya dan kepada penyelenggara. Berkas dokumen tim dapat dilihat, diganti,
             dan dihapus oleh setiap anggota tim. Nama anggota yang mengunggah dokumen ditampilkan
@@ -332,8 +341,8 @@ export function PrivacyInIndonesian() {
           <p>
             Aplikasi yang Anda hubungkan memakai izin tersendiri, bukan sesi peramban Anda. Izin itu
             berakhir ketika Anda memutuskannya, setelah 30 hari tidak dipakai, atau ketika Anda
-            mengganti password. Catatan pemakaian memuat fitur yang dipakai, hasilnya, dan waktunya,
-            bukan isi pertanyaan Anda.
+            mengganti password. Catatan pemakaian memuat fitur yang dipakai, lomba yang dibuat atau
+            diubah lewat aplikasi itu, hasilnya, dan waktunya, bukan isi pertanyaan Anda.
           </p>
         </section>
 
