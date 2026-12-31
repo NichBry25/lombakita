@@ -4308,6 +4308,8 @@ export const connectedAppScopeEnum = pgEnum("connected_app_scope", [
   "repost_details",
   "competitions_view",
   "competitions_draft",
+  "candidate_view",
+  "candidate_saves",
 ]);
 
 export const connectedAppEndReasonEnum = pgEnum("connected_app_end_reason", [
@@ -4426,7 +4428,8 @@ export const connectedAppTokens = pgTable(
   ],
 );
 
-// Which tool an app called for a person, and how it ended. It holds no input and no answer.
+// Which tool an app called for a person, on which competition when it wrote, and how it ended. It
+// holds no input and no answer.
 export const connectedAppCalls = pgTable(
   "connected_app_calls",
   {
@@ -4438,10 +4441,14 @@ export const connectedAppCalls = pgTable(
       .references(() => connectedAppGrants.id, { onDelete: "cascade" }),
     tool: text("tool").notNull(),
     outcome: connectedAppCallOutcomeEnum("outcome").notNull(),
+    competitionId: text("competition_id").references(() => competitions.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { mode: "date", withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [
     index("connected_app_calls_grant_id_idx").on(table.grantId),
+    index("connected_app_calls_competition_id_idx").on(table.competitionId),
     index("connected_app_calls_created_at_idx").on(table.createdAt),
   ],
 );

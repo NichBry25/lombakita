@@ -103,6 +103,10 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "melihat lomba yang Anda kelola, termasuk draf, serta nama peserta dan tim, jumlah anggota tim, waktu dan status pendaftaran, dan status karya dan berkasnya",
       competitions_draft:
         "membuat draf lomba di institusi yang Anda kelola, serta mengisi dan mengubah lomba yang masih berupa draf",
+      candidate_view:
+        "melihat lomba yang Anda simpan, pendaftaran dan tim Anda, undangan yang belum Anda jawab, serta status dan batas waktu karya, dokumen, dan pembayaran Anda",
+      candidate_saves:
+        "menyimpan lomba ke daftar lomba tersimpan Anda dan menghapusnya dari daftar itu",
     },
     refusedAddress: {
       heading: "Aplikasi ini tidak dapat dihubungkan",
@@ -176,6 +180,10 @@ export const CONNECTED_APP_WORDS: WordsByLanguage<ConnectedAppWords> = {
         "see the competitions you manage, drafts included, and the names of participants and teams, team sizes, the time and status of their registration, and the status of their submissions and files",
       competitions_draft:
         "create competition drafts in the institutions you manage, and fill in and change competitions that are still drafts",
+      candidate_view:
+        "see the competitions you saved, your registrations and teams, the invitations you have not answered, and the status and last dates of your submissions, documents and payments",
+      candidate_saves:
+        "save competitions to your list of saved competitions and remove them from it",
     },
     refusedAddress: {
       heading: "This app cannot be connected",
