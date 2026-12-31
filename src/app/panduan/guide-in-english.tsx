@@ -130,8 +130,10 @@ export function GuideInEnglish() {
             </li>
             <li>
               Every payment has a time limit. The time limit does not run while your proof of
-              transfer is being checked. If the time limit passes without an accepted payment, the
-              registration is canceled automatically.
+              transfer is being checked. If your proof is rejected or voided, the earlier time limit
+              is replaced by a new one of 24 hours, but never past the start of the event. If the
+              time limit passes without an accepted payment, the registration is canceled
+              automatically.
             </li>
             <li>
               Read the full payment terms in the{" "}
@@ -397,7 +399,10 @@ export function GuideInEnglish() {
               and then presses <strong>Show again</strong>.
             </li>
             <li>
-              A payment time limit that is running is extended by the number of days of the freeze.
+              A payment time limit that is running is extended by the number of days of the freeze,
+              but never past the start of the event. If the event has already started when the
+              freeze is lifted, a paid registration without a verified payment and without a proof
+              waiting for a check is canceled automatically.
             </li>
             <li>
               If fraud is proven, staff cancel the competition. All registrations are canceled,

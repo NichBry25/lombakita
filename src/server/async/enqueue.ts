@@ -547,7 +547,7 @@ export const enqueuePaymentProofSubmitted = async (
  * Idempotent on payment + outcome + attempt. A payment produces more than one outcome over its
  * life, and it can produce the SAME outcome twice: rejected, resubmitted, rejected again. Keying on
  * payment + outcome alone would announce the first refusal and silently drop the second, which is
- * the one the payer most needs, because it lands with less of the deadline left.
+ * the one the payer most needs, because it sets a new deadline and can forbid another proof.
  */
 export const enqueuePaymentOutcome = async (
   input: PaymentOutcomePayload,
