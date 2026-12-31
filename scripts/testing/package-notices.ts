@@ -62,9 +62,8 @@ export const NPM_AUDIT_ARGUMENTS: {
 const SEVERITIES: readonly Severity[] = ["info", "low", "moderate", "high", "critical"];
 const SEVERITIES_COUNTED_OFF_THE_LIVE_SITE: readonly Severity[] = ["high", "critical"];
 const ADVISORY_AT_END_OF_URL = /GHSA(-[0-9a-z]{4}){3}$/;
-const NO_KNOWN_NOTICE_REPORTED =
-  "npm reported none of the known notices, so it probably did not look. " +
-  "If they are truly all repaired, empty the known list by hand.";
+const LIVE_REPORT_NAME = "the live packages";
+const ALL_REPORT_NAME = "all packages";
 
 class UnreadableReport extends Error {}
 
@@ -152,6 +151,21 @@ const readNotices = (reportName: string, text: string | undefined): Notice[] => 
   }
 };
 
+const holdsNoneOf = (notices: readonly Notice[], expected: readonly KnownNotice[]): boolean => {
+  if (expected.length === 0) return false;
+
+  const heldIdentities = new Set(notices.map(identityOf));
+  return !expected.some((entry) => heldIdentities.has(identityOf(entry)));
+};
+
+const noKnownNoticeRefusal = (reportName: string): Verdict => ({
+  outcome: "refused",
+  refusal:
+    `npm reported none of the known notices in the report of ${reportName}, ` +
+    "so it probably did not look. " +
+    "If they are truly all repaired, empty the known list by hand.",
+});
+
 const compareReports = (
   liveNotices: readonly Notice[],
   allNotices: readonly Notice[],
@@ -160,9 +174,9 @@ const compareReports = (
   const liveIdentities = new Set(liveNotices.map(identityOf));
   const knownIdentities = new Set(known.map(identityOf));
   const heldIdentities = new Set([...liveNotices, ...allNotices].map(identityOf));
-  if (known.length > 0 && !known.some((entry) => heldIdentities.has(identityOf(entry)))) {
-    return { outcome: "refused", refusal: NO_KNOWN_NOTICE_REPORTED };
-  }
+  const knownOnLiveSite = known.filter((entry) => entry.onLiveSite);
+  if (holdsNoneOf(liveNotices, knownOnLiveSite)) return noKnownNoticeRefusal(LIVE_REPORT_NAME);
+  if (holdsNoneOf(allNotices, known)) return noKnownNoticeRefusal(ALL_REPORT_NAME);
 
   const countedOffTheLiveSite = allNotices.filter(
     (notice) =>
@@ -188,8 +202,8 @@ const compareReports = (
 
 export const judgeReports = (reports: AuditReports, known: readonly KnownNotice[]): Verdict => {
   try {
-    const liveNotices = readNotices("the live packages", reports.live);
-    const allNotices = readNotices("all packages", reports.all);
+    const liveNotices = readNotices(LIVE_REPORT_NAME, reports.live);
+    const allNotices = readNotices(ALL_REPORT_NAME, reports.all);
     return compareReports(liveNotices, allNotices, known);
   } catch (error) {
     if (!(error instanceof UnreadableReport)) throw error;

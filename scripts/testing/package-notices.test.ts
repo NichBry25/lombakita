@@ -148,6 +148,26 @@ describe("reports that hold none of the known notices", () => {
   it("pass when the known list is empty", () => {
     expect(judge({ live: empty, all: empty }, []).exitCode).toBe(0);
   });
+
+  it("are refused for an empty live report beside a good report of all packages", () => {
+    const { exitCode, lines } = judge({ live: empty, all: FIXTURE.all });
+
+    expect(exitCode).toBe(2);
+    expect(lines.join("\n")).toContain("the report of the live packages");
+  });
+
+  it("are refused for an empty report of all packages beside a good live report", () => {
+    const { exitCode, lines } = judge({ live: FIXTURE.live, all: empty });
+
+    expect(exitCode).toBe(2);
+    expect(lines.join("\n")).toContain("the report of all packages");
+  });
+
+  it("pass for an empty live report while no known notice is on the live site", () => {
+    const knownOffTheLiveSite = KNOWN.filter((entry) => !entry.onLiveSite);
+
+    expect(judge({ live: empty, all: FIXTURE.all }, knownOffTheLiveSite).exitCode).toBe(0);
+  });
 });
 
 describe("the two calls of npm", () => {
