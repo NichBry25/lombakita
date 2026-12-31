@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import * as Sentry from "@sentry/nextjs";
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
@@ -36,14 +37,42 @@ const reportRedisDegradation = (operation: string, error: unknown): void => {
   });
 };
 
+const RUNNING_CONNECTION_WAIT_LIMIT_MS = 500;
+
+const runningConnectionWaits = new WeakMap<ReturnType<typeof getRedisClient>, Promise<void>>();
+
+// An error of the connection or the end of the limit ends the wait too, and the command that follows
+// then decides the outcome. Both ends take the listeners off the client again.
+const startRunningConnectionWait = async (
+  redis: ReturnType<typeof getRedisClient>,
+): Promise<void> => {
+  const signal = AbortSignal.timeout(RUNNING_CONNECTION_WAIT_LIMIT_MS);
+  await once(redis, "ready", { signal }).catch(() => {});
+  runningConnectionWaits.delete(redis);
+};
+
+// Requests that wait for one client share one wait, so the client holds one pair of listeners
+// however many wait.
+const waitForRunningConnection = (redis: ReturnType<typeof getRedisClient>): Promise<void> => {
+  const runningWait = runningConnectionWaits.get(redis);
+  if (runningWait) return runningWait;
+
+  const startedWait = startRunningConnectionWait(redis);
+  runningConnectionWaits.set(redis, startedWait);
+  return startedWait;
+};
+
 // The default web client is lazyConnect with enableOfflineQueue:false, so a command issued before
-// the socket is up rejects immediately. Mirror the health probe: connect when the client is still in
-// its initial "wait" state. A concurrent connect() (another request already connecting) rejects with
-// "already connecting"; that is swallowed here — the command below still runs once the shared
-// connection is up, or rejects and is handled by the caller's own try/catch.
+// the socket is ready rejects at once. The first request opens the connection and waits for that
+// attempt. While a connection opens, any other request waits up to 500 ms, also when Redis never
+// answers. In every other state the command runs at once.
 const ensureConnected = async (redis: ReturnType<typeof getRedisClient>): Promise<void> => {
   if (redis.status === "wait") {
     await redis.connect().catch(() => {});
+    return;
+  }
+  if (redis.status === "connecting" || redis.status === "connect") {
+    await waitForRunningConnection(redis);
   }
 };
 

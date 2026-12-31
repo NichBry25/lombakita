@@ -6,7 +6,11 @@ import type { RepostCabangInput } from "@/server/reposts/repost-category-fields"
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
-import type { LeftOutEntry, LeftOutKind } from "@/server/reposts/repost-reading-left-out";
+import {
+  rupiahOf,
+  type LeftOutEntry,
+  type LeftOutKind,
+} from "@/server/reposts/repost-reading-left-out";
 import {
   positiveIntegerOf,
   statesOnlyZeroFee,
@@ -20,7 +24,49 @@ export const NO_SINGLE_CLOSE_NOTE = "Perlu dicek: tidak ada satu tanggal tutup";
 export const AUDIENCE_NOT_STATED_NOTE = "Perlu dicek: audiens tidak disebut";
 
 export const imagesLeftOutNote = (count: number): string =>
-  `Perlu dicek: ${count} gambar berbingkai atau bertanda akun promosi tidak dipakai`;
+  `Perlu dicek: ${count} gambar bertanda akun promosi tidak dipakai`;
+
+export const NO_PRIZE_NOTE = "Hadiah tidak ditemukan. Periksa postingannya.";
+export const UNREAD_FEE_AMOUNT_NOTE =
+  "Postingan menyebut biaya, tetapi jumlahnya tidak terbaca. Periksa postingannya.";
+export const IGNORED_NOT_LOMBA_NOTE = "Isian AI menilai postingan ini bukan lomba. Periksa dulu.";
+export const UNPROVEN_COLLECTION_NOTE =
+  "Isian AI menilai postingan ini berisi beberapa lomba berbeda. Periksa dulu.";
+export const EVERY_IMAGE_MARKED_NOTE =
+  "Isian AI melihat tanda akun info lomba di semua gambar. Periksa gambarnya.";
+export const UNPLACED_MARK_NOTE =
+  "Isian AI melihat tanda akun info lomba di salah satu gambar. Periksa gambarnya.";
+
+/** What staff are told of a draft whose answer says the lomba is for the pupils of one school. */
+export const oneSchoolNote = (schoolName: string | null): string => {
+  const namedSchool = schoolName === null ? "" : `: ${schoolName}`;
+  return `Isian AI menilai lomba ini hanya untuk siswa satu sekolah${namedSchool}. Periksa dulu.`;
+};
+
+export type CabangPrice = { name: string; amounts: readonly number[] };
+
+const cabangPriceText = ({ name, amounts }: CabangPrice): string =>
+  `${name} ${amounts.map(rupiahOf).join(" dan ")}`;
+
+/** What staff are told of the prices a second reading gives that the draft does not hold. */
+export const otherPricesNote = (prices: readonly CabangPrice[]): string => {
+  const list = prices.map(cabangPriceText).join(", ");
+  return `Isian AI membaca ulang postingan ini dan menemukan biaya lain: ${list}. Periksa postingannya.`;
+};
+
+// name is null for a fee that is no one cabang's.
+export type CabangFee = { name: string | null; values: readonly string[] };
+
+const cabangFeeText = ({ name, values }: CabangFee): string => {
+  const joinedValues = values.join(" dan ");
+  return name === null ? joinedValues : `${name} ${joinedValues}`;
+};
+
+/** What staff are told of the fees on which a second reading found that the sources differ. */
+export const differingFeesNote = (fees: readonly CabangFee[]): string => {
+  const list = fees.map(cabangFeeText).join(", ");
+  return `Isian AI membaca ulang postingan ini dan melihat biaya yang berbeda: ${list}. Periksa postingannya.`;
+};
 
 export const removedLinkCabangNote = (name: string): string =>
   `${name} tidak dimasukkan: tautan pendaftarannya milik info lomba yang sudah diturunkan`;
@@ -116,6 +162,10 @@ export const withDraftNotes = (
   draftNotes: readonly string[],
 ): string[] => [...cabangNotes, ...draftNotes.filter((note) => !cabangNotes.includes(note))];
 
+// The row of what every participant receives counts too.
+const holdsPrizeRowWithReward = (category: RepostCabangInput): boolean =>
+  (category.prizes ?? []).some(({ description }) => description !== "");
+
 export const buildWorkerReviewNotes = (
   proposal: RepostInput,
   checks: ReadingCheck[],
@@ -130,6 +180,9 @@ export const buildWorkerReviewNotes = (
   }
   if (cabang.some((category) => category.audience.length === 0)) {
     notes.push(AUDIENCE_NOT_STATED_NOTE);
+  }
+  if (!cabang.some(holdsPrizeRowWithReward)) {
+    notes.push(NO_PRIZE_NOTE);
   }
   if (leftOutImageCount > 0) {
     notes.push(imagesLeftOutNote(leftOutImageCount));

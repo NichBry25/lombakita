@@ -41,7 +41,7 @@ export default async function InstitutionCompetitionDetailPage({ params }: Props
 
   const freezeNotice = await getOrganizerFreezeNotice(session.user.id, competitionId);
   const freezeNoticeView = freezeNotice
-    ? { ...freezeNotice, decisionDueAt: freezeNotice.decisionDueAt.toISOString() }
+    ? { ...freezeNotice, decisionDueAt: freezeNotice.decisionDueAt?.toISOString() ?? null }
     : null;
 
   // A competition with a public page shows the same Linimasa that page shows, rounds included. A

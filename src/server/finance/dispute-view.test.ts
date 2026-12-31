@@ -5,6 +5,7 @@
 // payment they made, or for an institution they are tied to. The audit row must land BEFORE the URL
 // is minted, so a refusal mints nothing.
 
+import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
@@ -225,6 +226,7 @@ describe("recordDisputeProofAccess operator integrity", () => {
       eventType: FILE_ACCESSED_EVENT,
       reason: "Penanganan sengketa pembayaran",
       metadata: { proofId: "proof_1", paymentId: "pay_1", competitionId: "comp_1", attempt: 0 },
+      createdAt: sql`clock_timestamp()`,
     });
   });
 });

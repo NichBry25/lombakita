@@ -444,6 +444,19 @@ export const assertInstitutionNameChecked = async (
   }
 };
 
+const refuseMissingOrSuspendedInstitution = (row: { suspendedAt: Date | null } | undefined) => {
+  if (!row) {
+    throw new CompetitionError("competition_not_found", 404, "Institution not found");
+  }
+  if (row.suspendedAt) {
+    throw new CompetitionError(
+      "institution_suspended",
+      403,
+      "This institution has been suspended by platform ops",
+    );
+  }
+};
+
 // Operational suspension gate, parallel to assertInstitutionVerified. Throws
 // CompetitionError 403 institution_suspended when the institution's suspended_at is non-null.
 // Loads the row itself (mirrors assertInstitutionVerified) so it wires cleanly into both the
@@ -459,16 +472,23 @@ export const assertInstitutionNotSuspended = async (
     .where(eq(institutions.id, institutionId))
     .limit(1);
 
-  if (!row) {
-    throw new CompetitionError("competition_not_found", 404, "Institution not found");
-  }
-  if (row.suspendedAt) {
-    throw new CompetitionError(
-      "institution_suspended",
-      403,
-      "This institution has been suspended by platform ops",
-    );
-  }
+  refuseMissingOrSuspendedInstitution(row);
+};
+
+// The same gate with the institution row held FOR SHARE to the end of `tx`: it waits for a
+// suspension that has written the row and not committed, and a later suspension waits for `tx`.
+export const assertInstitutionNotSuspendedHoldingRow = async (
+  institutionId: string,
+  tx: Database,
+): Promise<void> => {
+  const [row] = await tx
+    .select({ suspendedAt: institutions.suspendedAt })
+    .from(institutions)
+    .where(eq(institutions.id, institutionId))
+    .for("share")
+    .limit(1);
+
+  refuseMissingOrSuspendedInstitution(row);
 };
 
 export type CompetitionFreezeRefusalCode = "competition_frozen" | "competition_registration_paused";

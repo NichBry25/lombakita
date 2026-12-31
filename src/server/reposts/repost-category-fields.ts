@@ -54,7 +54,7 @@ import {
 import { invalidRepostValue } from "@/server/reposts/repost-error";
 import { END_OF_DAY_WIB, START_OF_DAY_WIB, wibInstant } from "@/server/reposts/repost-wib";
 
-const MAX_CATEGORY_TITLE_LENGTH = 200;
+export const MAX_CATEGORY_TITLE_LENGTH = 200;
 const MAX_CABANG_SHORT_TEXT_LENGTH = 200;
 const MAX_MONEY_AMOUNT = 9_999_999_999;
 const MAX_TEAM_SIZE = 1000;

@@ -28,7 +28,8 @@ import {
   type CompetitionImageView,
 } from "@/server/competitions/competition-image-service";
 import { getDb, type Database } from "@/server/db/client";
-import { containsPattern } from "@/server/db/like-pattern";
+import { containsPattern, controlCharactersAsSpaces } from "@/server/db/like-pattern";
+import { isUnshapedInstitutionFilter } from "@/server/competitions/public-listing-query";
 import {
   competitionCategories,
   competitionCategoryTopics,
@@ -1054,10 +1055,32 @@ const listFromMeilisearch = async (
   };
 };
 
+const withControlCharactersAsSpaces = (filters: PublicListingFilters): PublicListingFilters => ({
+  ...filters,
+  q: filters.q && controlCharactersAsSpaces(filters.q),
+  location: filters.location && controlCharactersAsSpaces(filters.location),
+  institutionSlug: filters.institutionSlug && controlCharactersAsSpaces(filters.institutionSlug),
+});
+
+const emptyListingOf = (filters: PublicListingFilters): PublicListingResult => ({
+  data: [],
+  meta: {
+    total: 0,
+    page: resolvePage(filters.page),
+    limit: resolveLimit(filters.limit),
+    totalPages: 0,
+    searchEngine: "db",
+  },
+});
+
 export const listPublicCompetitions = async (
-  filters: PublicListingFilters,
+  requestedFilters: PublicListingFilters,
   db: Database = getDb(),
 ): Promise<PublicListingResult> => {
+  const filters = withControlCharactersAsSpaces(requestedFilters);
+  // The institution is written into the filter text of the search engine, so only a slug goes on.
+  if (isUnshapedInstitutionFilter(filters.institutionSlug)) return emptyListingOf(filters);
+
   const useSearch = resolveUseSearch(filters, isMeilisearchAvailable());
   // The index holds no word list, so a search with a listed word reads the database first.
   const wordListResult =

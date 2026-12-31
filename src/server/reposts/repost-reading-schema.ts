@@ -5,6 +5,8 @@ import { COMPETITION_TOPIC_VALUES } from "@/lib/competitions/topics";
 
 export const READING_MODEL = "claude-haiku-5-5";
 export const READING_MAX_OUTPUT_TOKENS = 16_000;
+// No page waits for the worker, so its answer may be longer than a form's.
+export const WORKER_READING_MAX_OUTPUT_TOKENS = 32_000;
 
 const TEXT = { type: "string" };
 // 0 means the post does not print the number. A nullable integer would be a union, and unions

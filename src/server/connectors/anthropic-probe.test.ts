@@ -126,12 +126,12 @@ describe("probeAnthropic", () => {
     ).format;
     const workerChecksDescription = workerFormat.schema.properties.reading_checks.description;
     expect(workerFormat.type).toBe("json_schema");
-    expect(workerChecksDescription).toContain("in one of six forms");
+    expect(workerChecksDescription).toContain("in one of eight forms");
     expect(workerChecksDescription).toContain("watermark | | | image N");
     expect(workerFormat.schema).toEqual(
       readingSchemaWithChecksDescription(workerChecksDescription),
     );
-    expect(worker.thinking).toEqual({ type: "disabled" });
+    expect(worker).not.toHaveProperty("thinking");
     expect(captionTextOf(person)).toContain(FORMAT_CHECK_CAPTION);
     expect(captionTextOf(worker)).toContain(FORMAT_CHECK_CAPTION);
     expect(hosted).toMatchObject({ model: READING_MODEL, max_tokens: 1 });
@@ -179,7 +179,7 @@ describe("probeAnthropic", () => {
       "anthropic refused the reading request (status 400, invalid_request_error)",
     );
     expect(sdk.create).toHaveBeenCalledTimes(2);
-    expect(sentRequest(1).thinking).toEqual({ type: "disabled" });
+    expect(sentRequest(1)).not.toHaveProperty("thinking");
   });
 
   it("fails when only the hosted reading request is refused", async () => {

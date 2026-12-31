@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { platformOpsAuditLogs, users } from "@/server/db/schema";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
@@ -185,7 +185,7 @@ export const resolvePlatformOpsActor = async (
 ): Promise<ResolvedPlatformOpsActor> => resolveOperatorActor(tx, actorUserId, ["platform_ops"]);
 
 /**
- * Everything a `platform_ops_audit_logs` row carries except who did it.
+ * Everything a `platform_ops_audit_logs` row carries except who did it and when it was written.
  *
  * Derived from the table rather than restated, so a column added to the audit log arrives here
  * without an edit — and, IF THAT COLUMN IS `NOT NULL` WITH NO DEFAULT, the compiler names every call
@@ -194,7 +194,10 @@ export const resolvePlatformOpsActor = async (
  * rows written afterwards carry whatever the default says. The earlier wording here stated the
  * consequence unconditionally, which was true only of the NOT NULL case.
  */
-export type OperatorAuditEntry = Omit<typeof platformOpsAuditLogs.$inferInsert, "actorUserId">;
+export type OperatorAuditEntry = Omit<
+  typeof platformOpsAuditLogs.$inferInsert,
+  "actorUserId" | "createdAt"
+>;
 
 /**
  * Write one audit row, naming an actor the database has confirmed.
@@ -234,5 +237,9 @@ export const recordOperatorAuditEntry = async (
     );
   }
 
-  await tx.insert(platformOpsAuditLogs).values({ ...entry, actorUserId: actor.userId });
+  // The column's default, now(), is the start of the transaction, which files the row of a
+  // transaction that waited for a lock before rows written while it waited.
+  await tx
+    .insert(platformOpsAuditLogs)
+    .values({ ...entry, actorUserId: actor.userId, createdAt: sql`clock_timestamp()` });
 };

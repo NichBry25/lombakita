@@ -248,6 +248,18 @@ describe.skipIf(skipWithoutDatabase)("the saved list's search and status filters
     });
   });
 
+  it("reads a NUL in the typed text as a space, and a NUL alone as no search", async () => {
+    await inRollback(async (tx) => {
+      const { own } = await plant(tx);
+
+      const between = await listSavedCompetitions(own, { text: "kopi\u0000terbuka", now: NOW }, tx);
+      const alone = await listSavedCompetitions(own, { text: "\u0000", now: NOW }, tx);
+
+      expect(titlesOf(between)).toEqual(["Olimpiade Kopi Terbuka"]);
+      expect(alone.meta.total).toBe(3);
+    });
+  });
+
   it("reads a typed % or _ as itself, not as a wildcard", async () => {
     await inRollback(async (tx) => {
       const { own } = await plant(tx);

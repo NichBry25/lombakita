@@ -124,6 +124,7 @@ const EXPECTED_PAGE_BLOCKS = [
   "Jika penipuan terbukti, staf membatalkan lomba tersebut. Semua pendaftaran dibatalkan, tim dibubarkan, institusi penyelenggaranya ditangguhkan, dan lomba lain dari institusi itu yang masih berjalan ikut dibekukan.",
   "Halaman lomba kemudian menyatakan bahwa lomba tersebut dibatalkan oleh Lombakita karena melanggar pedoman lomba.",
   "Uang yang sudah ditransfer berada pada penyelenggara, bukan pada Lombakita. Peserta yang sudah membayar sebaiknya menyimpan bukti transfer, melaporkan transfer tersebut ke bank masing-masing, dan menghubungi staf Lombakita melalui halaman Kontak jika membutuhkan bantuan.",
+  "Jika sebuah institusi ditangguhkan, lombanya yang masih berjalan ikut dibekukan. Target 7 hari tidak berlaku, dan staf mencabut pembekuan tiap lomba satu per satu setelah institusi dipulihkan.",
   "Bantuan",
   "Pertanyaan tentang sebuah lomba, seperti jadwal, biaya, penilaian, atau hasil, dijawab oleh penyelenggaranya melalui kontak di halaman lomba.",
   `Untuk pertanyaan kepada Lombakita, kirim email ke ${COMPANY.supportEmail} atau buka halaman Kontak.`,
@@ -324,6 +325,12 @@ describe("the guide in English", () => {
     ]);
   });
 
+  it("says what a suspension does to running competitions", () => {
+    expect(englishBlocksOf(/<h2 id="pemeriksaan"[\s\S]*?<h2 id="bantuan"/)).toContain(
+      "If an institution is suspended, its running competitions are frozen too. The 7-day target does not apply, and staff lift the freeze of each competition one by one after the institution is restored.",
+    );
+  });
+
   it("links the contact page at its English address", () => {
     expect(englishHtml).toContain('<a href="/en/kontak">Contact</a>');
   });
@@ -355,8 +362,7 @@ describe("the guide in English", () => {
 describe("the guide's addresses for search engines", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  const metadataIn = async (language: AppLanguage, appEnv: string) => {
-    vi.stubEnv("APP_ENV", appEnv);
+  const metadataIn = async (language: AppLanguage) => {
     vi.mocked(readRequestLanguage).mockResolvedValueOnce(language);
     return generateMetadata();
   };
@@ -364,7 +370,7 @@ describe("the guide's addresses for search engines", () => {
   const languages = { id: "/panduan", en: "/en/panduan", "x-default": "/panduan" };
 
   it("names its English address as canonical in English, with all three languages", async () => {
-    const metadata = await metadataIn("en", "preview");
+    const metadata = await metadataIn("en");
 
     expect(metadata.alternates).toStrictEqual({ canonical: "/en/panduan", languages });
     expect(metadata.openGraph?.url).toBe("/en/panduan");
@@ -380,16 +386,18 @@ describe("the guide's addresses for search engines", () => {
   });
 
   it("names its plain address as canonical in Indonesian, with the same languages", async () => {
-    const metadata = await metadataIn("id", "preview");
+    const metadata = await metadataIn("id");
 
     expect(metadata.alternates).toStrictEqual({ canonical: "/panduan", languages });
     expect(metadata.openGraph?.url).toBe("/panduan");
   });
 
-  it("names its plain address alone with English closed", async () => {
-    const metadata = await metadataIn("id", "production");
+  it("names both addresses in production", async () => {
+    vi.stubEnv("APP_ENV", "production");
 
-    expect(metadata.alternates).toStrictEqual({ canonical: "/panduan" });
+    const metadata = await metadataIn("id");
+
+    expect(metadata.alternates).toStrictEqual({ canonical: "/panduan", languages });
     expect(metadata.openGraph?.url).toBe("/panduan");
   });
 });

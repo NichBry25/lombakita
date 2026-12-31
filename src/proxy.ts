@@ -8,7 +8,6 @@ import {
   toEnglishAddress,
   toPlainAddress,
 } from "@/lib/language/english-address";
-import { areEnglishAddressesOpen } from "@/lib/language/english-address-gate";
 import {
   knownAppLanguageOf,
   LANGUAGE_COOKIE_NAME,
@@ -25,18 +24,26 @@ export function proxy(request: NextRequest): NextResponse {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete(LANGUAGE_MARK_HEADER);
 
-  if (!areEnglishAddressesOpen()) return answerWhileEnglishIsClosed(request, requestHeaders);
-  if (isEnglishAddress(request.nextUrl.pathname)) {
-    return answerEnglishAddress(request, requestHeaders);
-  }
-  return answerPlainAddress(request, requestHeaders);
+  const response = isEnglishAddress(request.nextUrl.pathname)
+    ? answerEnglishAddress(request, requestHeaders)
+    : answerPlainAddress(request, requestHeaders);
+  appendRenewedLanguageCookie(request, response);
+  return response;
 }
 
-function answerWhileEnglishIsClosed(request: NextRequest, requestHeaders: Headers): NextResponse {
-  const path = request.nextUrl.pathname;
-  if (!isEnglishAddress(path)) return passOn(requestHeaders);
+// Safari drops a cookie written by a script after 7 days, so the server writes the choice again.
+// Only a whole page renews it, because a background request can end after the reader pressed the
+// switch and would put the old choice back. A slow whole page in a second tab can do that too, and
+// the site lives with that rare case.
+function appendRenewedLanguageCookie(request: NextRequest, response: NextResponse): void {
+  const chosenLanguage = cookieLanguageOf(request);
+  if (chosenLanguage === undefined || !isWholePageGet(request)) return;
 
-  return redirectOrNull(request, toPlainAddress(path)) ?? passOn(requestHeaders);
+  response.headers.append("set-cookie", languageCookieTextOf(chosenLanguage));
+}
+
+function isWholePageGet(request: NextRequest): boolean {
+  return request.method === "GET" && request.headers.get("sec-fetch-dest") === "document";
 }
 
 function answerEnglishAddress(request: NextRequest, requestHeaders: Headers): NextResponse {

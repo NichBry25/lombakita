@@ -89,28 +89,32 @@ describe("readSearchTerms", () => {
     expect(isExpandedQuery("robot arm")).toBe(false);
   });
 
-  it("expands a query of 8 words, a sign alone not counted", () => {
-    const eightWords = "debate ; satu dua tiga empat lima enam tujuh";
+  it("expands a query of 5 words, a sign alone not counted", () => {
+    const fiveWords = "debate ; satu dua tiga empat";
 
-    expect(splitSearchWords(eightWords)).toHaveLength(8);
-    expect(isExpandedQuery(eightWords)).toBe(true);
+    expect(splitSearchWords(fiveWords)).toHaveLength(5);
+    expect(isExpandedQuery(fiveWords)).toBe(true);
   });
 
-  it("gives no word of a query of 9 words another word, and joins none", () => {
-    const nineWords = "business plan satu dua tiga empat lima enam tujuh";
+  it("gives no word of a query of 6 words another word, and joins none", () => {
+    const sixWords = "business plan satu dua tiga empat";
 
-    expect(splitSearchWords(nineWords)).toHaveLength(9);
-    expect(isExpandedQuery(nineWords)).toBe(false);
-    expect(readSearchTerms(nineWords).map((term) => term.typed)).toEqual(
-      splitSearchWords(nineWords),
-    );
+    expect(splitSearchWords(sixWords)).toHaveLength(6);
+    expect(isExpandedQuery(sixWords)).toBe(false);
+    expect(readSearchTerms(sixWords).map((term) => term.typed)).toEqual(splitSearchWords(sixWords));
   });
 
   it("does not count a general word toward the largest number of words", () => {
-    const eightWordsAndTwoGeneral = "lomba debat bahasa inggris nasional satu dua tiga empat lomba";
+    const fiveWordsAndTwoGeneral = "lomba debat bahasa inggris nasional satu lomba";
 
-    expect(splitSearchWords(eightWordsAndTwoGeneral)).toHaveLength(10);
-    expect(isExpandedQuery(eightWordsAndTwoGeneral)).toBe(true);
+    expect(splitSearchWords(fiveWordsAndTwoGeneral)).toHaveLength(7);
+    expect(isExpandedQuery(fiveWordsAndTwoGeneral)).toBe(true);
+  });
+
+  it("expands a debate competition named with its language and level", () => {
+    const query = "lomba debat bahasa inggris mahasiswa nasional";
+
+    expect(isExpandedQuery(query)).toBe(true);
   });
 
   it("gives a query of only general words no other words", () => {

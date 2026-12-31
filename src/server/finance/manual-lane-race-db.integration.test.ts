@@ -76,6 +76,18 @@ const batchSpies = vi.hoisted(() => ({
 vi.mock("@/server/competitions/cabang-edit-notice-batch", () => batchSpies);
 import * as schema from "@/server/db/schema";
 import { CompetitionError } from "@/server/competitions/competition-core";
+// The helpers import these again on their first call. Loading a module takes a noticeable part of the
+// wait of awaitBlockedBy, so they are loaded with this file, before any test holds a row.
+import "@/server/competitions/hosted-cabang-service";
+import "@/server/competitions/hosted-cabang-store";
+import "@/server/finance/manual-payment-proof-service";
+import "@/server/finance/payment-expiry-service";
+import "@/server/institution-invitations/invitation-service";
+import "@/server/participants/participant-removal-service";
+import "@/server/registrations/registration-service";
+import "@/server/reposts/repost-category-store";
+import "@/server/teams/team-registration-service";
+import "@/server/teams/team-service";
 
 // Every row this file creates carries this marker in a slug, a username or an email.
 //
@@ -2285,42 +2297,61 @@ describe.skipIf(skipWithoutDatabase)(
         update competitions set fee_amount = null, fee_currency = null
         where id = ${fixture.competitionId}`;
       batchSpies.recordCompetitionWideEditNotices.mockClear();
-      const [barrierPid, racerPid] = await Promise.all([
+      const shown = await shownFeeTermsOf(
+        control.db as never,
+        fixture.institutionId,
+        fixture.competitionId,
+      );
+      const [barrierPid, feeEditPid, publishPid] = await Promise.all([
         backendPidOf(barrier),
         backendPidOf(racerOne),
+        backendPidOf(racerTwo),
       ]);
 
-      const [settled] = await withParticipationLockHeld(fixture.competitionId, async (track) => {
-        const run = track(
-          setCompetitionFee(
-            fixture.ownerUserId,
-            fixture.competitionId,
-            { feeAmount: 0, feeCurrency: null, paymentWindowDays: 5 },
-            racerOne.db as never,
-          ),
-        );
-        await awaitBlockedBy(racerPid, barrierPid, "the fee edit");
-        // A publish takes no participation lock, so it lands while the fee edit is parked on it.
-        const shown = await shownFeeTermsOf(
-          control.db as never,
-          fixture.institutionId,
-          fixture.competitionId,
-        );
-        await transitionCompetitionStatus(
-          fixture.ownerUserId,
-          fixture.competitionId,
-          "published",
-          control.db as never,
-          {
-            feeDisclosureAcknowledged: true,
-            shownFeeTerms: { feeRuleId: shown.feeRuleId, waves: shown.shownWaves, language: null },
-          },
-        );
-        return [run] as const;
-      });
+      // The publish takes the participation lock and then waits on the held row, so the fee edit
+      // queues on that lock while the competition still reads draft.
+      const [publishRun, feeEditRun, feeEditAdvisoryWaits] = await withRowHeld(
+        "competitions",
+        fixture.competitionId,
+        async (track) => {
+          const publish = track(
+            transitionCompetitionStatus(
+              fixture.ownerUserId,
+              fixture.competitionId,
+              "published",
+              racerTwo.db as never,
+              {
+                feeDisclosureAcknowledged: true,
+                shownFeeTerms: {
+                  feeRuleId: shown.feeRuleId,
+                  waves: shown.shownWaves,
+                  language: null,
+                },
+              },
+            ),
+          );
+          await awaitBlockedBy(publishPid, barrierPid, "the publish");
+          const feeEdit = track(
+            setCompetitionFee(
+              fixture.ownerUserId,
+              fixture.competitionId,
+              { feeAmount: 0, feeCurrency: null, paymentWindowDays: 5 },
+              racerOne.db as never,
+            ),
+          );
+          await awaitBlockedBy(feeEditPid, publishPid, "the fee edit");
+          const rows = await control.sql<{ waiting: number }[]>`
+            select count(*)::int as waiting from pg_locks
+            where locktype = 'advisory' and not granted and pid = ${feeEditPid}`;
+          return [publish, feeEdit, rows[0]!.waiting] as const;
+        },
+      );
 
-      const outcome = await settled;
+      const published = await publishRun;
+      if (!published.ok) throw published.error;
+      const outcome = await feeEditRun;
       if (!outcome.ok) throw outcome.error;
+      expect(feeEditAdvisoryWaits).toBe(1);
       expect(
         batchSpies.recordCompetitionWideEditNotices.mock.calls.map(([, competitionId, fields]) => ({
           competitionId,

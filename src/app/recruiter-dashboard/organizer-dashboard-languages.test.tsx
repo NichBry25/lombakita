@@ -56,6 +56,7 @@ const INSTITUTION = {
   isOwner: true,
   staffCount: 3,
   isSuspended: false,
+  hasFrozenCompetition: false,
   nameProofDueAt: null,
   logoUrl: null,
   bannerUrl: null,
@@ -380,6 +381,26 @@ describe("the institutions on the organizer dashboard in English", () => {
       "/en/institution/seed-academy",
     );
   });
+
+  it.each([
+    { state: "suspended and frozen", isSuspended: true, hasFrozenCompetition: true },
+    { state: "restored and frozen", isSuspended: false, hasFrozenCompetition: true },
+    { state: "suspended with nothing frozen", isSuspended: true, hasFrozenCompetition: false },
+  ])(
+    "says what stays frozen on an institution that is $state",
+    async ({ isSuspended, hasFrozenCompetition }) => {
+      await renderDashboard({
+        institutions: [{ ...INSTITUTION, isSuspended, hasFrozenCompetition }],
+      });
+
+      const card = cardOf("Seed Academy");
+      const line = within(card).queryByText(
+        "Frozen competitions stay frozen until staff lift each one.",
+      );
+      expect(line !== null).toBe(hasFrozenCompetition);
+      expect(within(card).queryByText("Suspended") !== null).toBe(isSuspended);
+    },
+  );
 
   it("says that the account is in no institution", async () => {
     await renderDashboard({ institutions: [] });

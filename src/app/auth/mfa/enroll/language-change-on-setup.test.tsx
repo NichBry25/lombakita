@@ -330,7 +330,7 @@ describe.each(PAGE_LANGUAGES)("the question from the phone menu in %s", (languag
     return { sheet, pressedOption };
   }
 
-  const drawWithHeader = () => drawSetupPage(language, <ApplicationHeader showsLanguageSwitch />);
+  const drawWithHeader = () => drawSetupPage(language, <ApplicationHeader />);
 
   // A closed pop-up hands the focus and the scroll back in an effect cleanup, which can run after the
   // pop-up has left the page.

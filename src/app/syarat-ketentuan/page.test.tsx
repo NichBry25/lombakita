@@ -96,11 +96,20 @@ describe("TermsPage", () => {
     expect(html).not.toContain("pemilik atau staf");
   });
 
-  it("states version 2.14 and the effective date as published", () => {
+  it("states version 2.16 and the effective date as published", () => {
     const html = pageMarkup;
 
-    expect(html).toContain("<span>Versi 2.14</span>");
+    expect(html).toContain("<span>Versi 2.16</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
+  });
+
+  it("§16 says that the Indonesian and the English text are equally binding", () => {
+    const html = pageMarkup;
+
+    expect(html).toContain(
+      "Versi dan tanggal berlaku tercantum di bagian atas halaman ini. Dokumen ini tersedia " +
+        "dalam bahasa Indonesia dan bahasa Inggris. Kedua teks sama-sama mengikat.</p>",
+    );
   });
 
   it("§4 says a host can mark winners who are named publicly after the results are announced", () => {

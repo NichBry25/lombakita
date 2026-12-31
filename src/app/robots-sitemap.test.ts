@@ -14,6 +14,7 @@ import {
   isPathDisallowed,
 } from "@/config/indexable-routes";
 import { absoluteSiteUrl } from "@/config/site-url";
+import { toEnglishAddress, toPlainAddress } from "@/lib/language/english-address";
 
 const listSitemapCompetitions = vi.fn();
 const listSitemapInstitutions = vi.fn();
@@ -32,11 +33,7 @@ import * as sitemapModule from "@/app/sitemap";
 
 const UPDATED_AT = new Date("2026-09-01T00:00:00.000Z");
 
-function openEnglish() {
-  vi.stubEnv("APP_ENV", "preview");
-}
-
-function closeEnglish() {
+function runAsProduction() {
   vi.stubEnv("APP_ENV", "production");
 }
 
@@ -45,7 +42,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
-  closeEnglish();
+  runAsProduction();
   listSitemapCompetitions.mockResolvedValue([
     { institutionSlug: "seed-academy", slug: "seed-open", updatedAt: UPDATED_AT },
   ]);
@@ -54,6 +51,17 @@ beforeEach(() => {
 
 /** The path part of an absolute sitemap URL, which is what the disallow rules are written against. */
 const pathOf = (url: string): string => new URL(url).pathname;
+
+const withEnglishForms = (plainPaths: string[]): string[] => [
+  ...plainPaths,
+  ...plainPaths.map(toEnglishAddress),
+];
+
+// robots.txt reads a rule as the start of a path, where `*` stands for any run of characters.
+const fallsUnderRule = (path: string, rule: string): boolean => {
+  const literals = rule.split("*").map((literal) => literal.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(`^${literals.join(".*")}`).test(path);
+};
 
 describe("robots.txt", () => {
   it("points a crawler at the sitemap with an absolute URL", () => {
@@ -122,13 +130,12 @@ describe("sitemap.xml", () => {
     // satisfied that way: every entry traces to the static set or to a row a query returned.
     const paths = (await sitemap()).map((entry) => pathOf(entry.url));
 
-    expect([...paths].sort()).toEqual(
-      [
-        ...STATIC_INDEXABLE_PATHS,
-        "/competitions/seed-academy/seed-open",
-        "/institution/seed-academy",
-      ].sort(),
-    );
+    const plainPaths = [
+      ...STATIC_INDEXABLE_PATHS,
+      "/competitions/seed-academy/seed-open",
+      "/institution/seed-academy",
+    ];
+    expect([...paths].sort()).toEqual(withEnglishForms(plainPaths).sort());
   });
 
   it("carries the entity's own last-modified date, not the time the file was built", async () => {
@@ -146,7 +153,7 @@ describe("sitemap.xml", () => {
 
     const paths = (await sitemap()).map((entry) => pathOf(entry.url));
 
-    expect([...paths].sort()).toEqual([...STATIC_INDEXABLE_PATHS].sort());
+    expect([...paths].sort()).toEqual(withEnglishForms([...STATIC_INDEXABLE_PATHS]).sort());
   });
 });
 
@@ -160,8 +167,19 @@ describe("robots.txt and the sitemap agree", () => {
     }
   });
 
-  it("advertises no auth, diagnostic, profile or gated route", async () => {
+  it("no address of the sitemap falls under a rule of robots.txt", async () => {
+    const rules = (robots().rules as { disallow?: string[] }).disallow ?? [];
     const paths = (await sitemap()).map((entry) => pathOf(entry.url));
+
+    expect(paths).toContain("/en/competitions/seed-academy/seed-open");
+    for (const path of paths) {
+      const matchedRules = rules.filter((rule) => fallsUnderRule(path, rule));
+      expect(matchedRules, `${path} is in the sitemap and disallowed`).toEqual([]);
+    }
+  });
+
+  it("advertises no auth, diagnostic, profile or gated route", async () => {
+    const paths = (await sitemap()).map((entry) => toPlainAddress(pathOf(entry.url)));
 
     for (const forbidden of [
       "/auth",
@@ -184,7 +202,7 @@ describe("robots.txt and the sitemap agree", () => {
     // `/[username]` is a root-level dynamic segment, so a profile URL is a single path segment and
     // cannot be told apart from `/kontak` by any prefix rule. The only defence is that nothing
     // puts one in the sitemap, which is what this asserts.
-    const paths = (await sitemap()).map((entry) => pathOf(entry.url));
+    const paths = (await sitemap()).map((entry) => toPlainAddress(pathOf(entry.url)));
     const knownStatic = [
       "/",
       "/competitions",
@@ -220,25 +238,25 @@ describe("the sitemap's freshness window", () => {
   });
 });
 
-describe("robots.txt and the sitemap with English closed", () => {
-  it("disallows exactly the declared rules", () => {
+describe("robots.txt and the sitemap in production", () => {
+  it("disallows exactly the declared rules and their English forms", () => {
+    const englishRules = DISALLOWED_PATH_PREFIXES.map((prefix) => `/en${prefix}`);
+
     expect(robots().rules).toStrictEqual({
       userAgent: "*",
       allow: "/",
-      disallow: [...DISALLOWED_PATH_PREFIXES],
+      disallow: [...DISALLOWED_PATH_PREFIXES, ...englishRules],
     });
   });
 
-  it("lists no page with alternates", async () => {
+  it("lists every page with alternates", async () => {
     for (const entry of await sitemap()) {
-      expect(entry.alternates).toBeUndefined();
+      expect(entry.alternates?.languages).toBeDefined();
     }
   });
 });
 
-describe("robots.txt with English open", () => {
-  beforeEach(openEnglish);
-
+describe("the English rules of robots.txt", () => {
   it.each(["/admin", "/competitions/*/*/registration"])(
     "disallows %s with and without the English prefix",
     (rule) => {
@@ -250,9 +268,7 @@ describe("robots.txt with English open", () => {
   );
 });
 
-describe("sitemap.xml with English open", () => {
-  beforeEach(openEnglish);
-
+describe("the English addresses of the sitemap", () => {
   const entriesOf = async (paths: string[]) => {
     const urls = paths.map(absoluteSiteUrl);
     return (await sitemap()).filter((entry) => urls.includes(entry.url));

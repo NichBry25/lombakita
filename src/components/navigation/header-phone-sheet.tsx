@@ -28,7 +28,6 @@ type HeaderPhoneSheetProps = {
   showsSignInButton: boolean;
   signInHref: string;
   profiles: HeaderProfiles;
-  showsLanguageSwitch: boolean;
 };
 
 // The phone navigation: a sheet that hangs from the bar over a scrim, in groups of where to go,
@@ -44,7 +43,6 @@ export function HeaderPhoneSheet({
   showsSignInButton,
   signInHref,
   profiles,
-  showsLanguageSwitch,
 }: HeaderPhoneSheetProps) {
   const language = useLanguage();
   const words = useWords(HEADER_WORDS);
@@ -174,11 +172,9 @@ export function HeaderPhoneSheet({
             </button>
           </div>
         ) : null}
-        {showsLanguageSwitch ? (
-          <div className="header-sheet-group">
-            <LanguageSwitch />
-          </div>
-        ) : null}
+        <div className="header-sheet-group">
+          <LanguageSwitch />
+        </div>
       </nav>
     </>
   );

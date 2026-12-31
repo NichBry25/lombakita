@@ -7,6 +7,7 @@ import {
   holdsOnlyPrintableAscii,
   isFreeOrThrowawayEmailDomain,
   isNeverOrganizationEmailDomain,
+  isUnderPrivateSuffix,
   organizationDomainOf,
   registrableDomainOf,
 } from "./email-domain";
@@ -293,6 +294,20 @@ describe("email domains", () => {
     expect(registrableDomainOf("co.id")).toBeNull();
     expect(registrableDomainOf("m.a.eu.org")).toBe("a.eu.org");
   });
+
+  it.each(["uji.lovable.app", "uji.streamlit.app", "uji.herokuapp.com", "uji.eu.org"])(
+    "says that %s is under a suffix a private body gives out",
+    (host) => {
+      expect(isUnderPrivateSuffix(host)).toBe(true);
+    },
+  );
+
+  it.each(["uji.or.id", "uji.my.id", "uji.ac.id", "pidato.example.net"])(
+    "says that %s is under no private suffix",
+    (host) => {
+      expect(isUnderPrivateSuffix(host)).toBe(false);
+    },
+  );
 
   it("reads the organization domain of an address under co.id", () => {
     const domain = extractEmailDomain("x@sub.acme.co.id");

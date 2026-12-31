@@ -1,7 +1,8 @@
 // @vitest-environment node
 //
-// The framing headers, read from a built server. The server is a small app that holds the site's own
-// next.config.ts and two empty pages, so that the build takes seconds and not the whole site's time.
+// The headers of next.config.ts, read from a built server. The server is a small app that holds the
+// site's own next.config.ts and a few empty pages, so that the build takes seconds and not the whole
+// site's time.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -24,6 +25,7 @@ const APP_FILES: Record<string, string> = {
     "  return <html><body>{children}</body></html>;\n}\n",
   "app/oauth/authorize/page.js": PAGE,
   "app/oauth/other/page.js": PAGE,
+  "app/auth/reset-password/page.js": PAGE,
 };
 
 const writeApp = async (): Promise<void> => {
@@ -132,5 +134,24 @@ describe("the framing headers of a built server", () => {
 
   it("sends neither header for another path", async () => {
     expect(await framingHeadersOf("/oauth/other")).toEqual({ policy: null, frameOptions: null });
+  });
+});
+
+describe("the referrer header of a built server", () => {
+  const referrerPolicyOf = async (address: string) => {
+    const response = await fetch(`${origin}${address}`, { redirect: "manual" });
+    expect(response.status).toBe(200);
+    return response.headers.get("referrer-policy");
+  };
+
+  it.each(["/auth/reset-password", "/auth/reset-password?token=abc"])(
+    "sends no referrer from %s",
+    async (address) => {
+      expect(await referrerPolicyOf(address)).toBe("no-referrer");
+    },
+  );
+
+  it("sends no referrer header for another path", async () => {
+    expect(await referrerPolicyOf("/oauth/other")).toBeNull();
   });
 });

@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { sql } from "drizzle-orm";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
@@ -119,6 +120,7 @@ describe("setFeaturedPlacement", () => {
     expect(insertChain.values).toHaveBeenCalledWith({
       actorUserId: OPS_ACTOR_ID,
       targetInstitutionId: "inst_1",
+      createdAt: sql`clock_timestamp()`,
       eventType: FEATURED_SET_EVENT,
       metadata: { competitionId: "comp_1", featuredOrder: 2 },
     });
@@ -134,6 +136,7 @@ describe("setFeaturedPlacement", () => {
     expect(insertChain.values).toHaveBeenCalledWith({
       actorUserId: OPS_ACTOR_ID,
       targetInstitutionId: "inst_1",
+      createdAt: sql`clock_timestamp()`,
       eventType: FEATURED_CLEARED_EVENT,
       metadata: { competitionId: "comp_1", featuredOrder: null },
     });
