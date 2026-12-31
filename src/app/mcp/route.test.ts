@@ -273,6 +273,21 @@ describe("the MCP address", () => {
     expect(readOpenCompetition).toHaveBeenCalledTimes(2);
   });
 
+  it("tells on initialize that times are in UTC and are told in Jakarta time", async () => {
+    const params = {
+      protocolVersion: LEGACY_VERSION,
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    };
+    const message = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params });
+
+    const initialized = await readReply(await POST(postRequest(message, "203.0.113.55")));
+
+    expect(initialized.body.result.instructions).toContain(
+      "A time that ends in Z is in UTC. Tell it to the person in Jakarta time (WIB, UTC+7).",
+    );
+  });
+
   it("the 61st call in a minute from one address is refused and reads nothing", async () => {
     const replies = await searchTimes("203.0.113.41", 61);
 
