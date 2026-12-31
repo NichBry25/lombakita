@@ -78,6 +78,7 @@ type InstitutionSuspensionActionWords = SuspensionActionWords & { effectLine: st
 
 type ModerationWords = {
   page: { title: string; description: string };
+  stillFrozen: { heading: string; sentence: string };
   refusals: Record<OperatorRefusalCode, string>;
   networkFailed: string;
   search: { tabListName: string; button: string };
@@ -210,6 +211,11 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       title: "Moderasi & dukungan",
       description:
         "Cari pengguna atau institusi untuk menangguhkan, memulihkan, dan menambah catatan internal. Cari lomba untuk membaca log penghapusan pesertanya.",
+    },
+    stillFrozen: {
+      heading: "Lomba yang masih beku",
+      sentence:
+        "Institusinya sudah dipulihkan, tetapi lomba ini tetap beku sampai staf membukanya satu per satu.",
     },
     refusals: {
       account_deactivated: HOST_CHECK_QUEUE_WORDS.id.refusals.account_deactivated,
@@ -434,6 +440,11 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
       title: "Moderation & support",
       description:
         "Search for a user or an institution to suspend, restore and add internal notes. Search for a competition to read its participant removal log.",
+    },
+    stillFrozen: {
+      heading: "Competitions still frozen",
+      sentence:
+        "Their institution is restored, but these competitions stay frozen until staff lift each one.",
     },
     refusals: {
       account_deactivated: HOST_CHECK_QUEUE_WORDS.en.refusals.account_deactivated,
