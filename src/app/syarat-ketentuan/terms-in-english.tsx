@@ -461,12 +461,12 @@ export function TermsInEnglish() {
           </p>
           <p>
             Staff aim to decide within 7 days of the freeze: to lift the freeze, or to cancel the
-            competition because of fraud. This target does not apply to a competition that is frozen
-            because its institution is suspended. If the freeze is lifted, the competition returns
-            to how it was. If a date passed during the freeze, the competition stays published but
-            is not shown in lists and does not accept new registrations until the organizer updates
-            the schedule and then presses Show again. Payment deadlines that were running are
-            extended by the number of days of the freeze.
+            competition because of fraud. If a competition is frozen because staff suspended its
+            institution, this 7-day target does not apply. If the freeze is lifted, the competition
+            returns to how it was. If a date passed during the freeze, the competition stays
+            published but is not shown in lists and does not accept new registrations until the
+            organizer updates the schedule and then presses Show again. Payment deadlines that were
+            running are extended by the number of days of the freeze.
           </p>
           <p>
             If fraud is proven, staff can cancel the competition, also when there are proofs of

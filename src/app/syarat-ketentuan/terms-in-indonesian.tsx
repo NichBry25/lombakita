@@ -462,8 +462,8 @@ export function TermsInIndonesian() {
           </p>
           <p>
             Staf menargetkan keputusan paling lambat 7 hari setelah pembekuan: mencabut pembekuan,
-            atau membatalkan lomba karena penipuan. Target ini tidak berlaku untuk lomba yang
-            dibekukan karena institusinya ditangguhkan. Jika pembekuan dicabut, lomba kembali
+            atau membatalkan lomba karena penipuan. Jika lomba dibekukan karena staf menangguhkan
+            institusinya, target 7 hari ini tidak berlaku. Jika pembekuan dicabut, lomba kembali
             seperti semula. Jika ada tanggal yang terlewat selama pembekuan, lomba tetap terbit
             tetapi tidak tampil di daftar dan tidak menerima pendaftaran baru sampai penyelenggara
             memperbarui jadwal lalu menekan Tampilkan lagi. Batas waktu pembayaran yang sedang

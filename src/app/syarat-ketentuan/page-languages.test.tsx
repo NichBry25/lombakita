@@ -98,13 +98,13 @@ describe("the terms in both languages", () => {
       "id",
       indonesian,
       "Lomba institusi yang masih berjalan ikut dibekukan dan tetap beku sampai staf mencabut pembekuannya satu per satu, juga setelah institusi dipulihkan.",
-      "Target ini tidak berlaku untuk lomba yang dibekukan karena institusinya ditangguhkan.",
+      "Jika lomba dibekukan karena staf menangguhkan institusinya, target 7 hari ini tidak berlaku.",
     ],
     [
       "en",
       english,
       "Competitions of that institution that are still running are frozen too and stay frozen until staff lift each freeze, also after the institution is restored.",
-      "This target does not apply to a competition that is frozen because its institution is suspended.",
+      "If a competition is frozen because staff suspended its institution, this 7-day target does not apply.",
     ],
   ])("say what a suspension does in %s", (_, markup, frozenSentence, targetSentence) => {
     expect(markup).toContain(frozenSentence);
