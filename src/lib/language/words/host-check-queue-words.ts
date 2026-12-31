@@ -58,6 +58,7 @@ type HostCheckQueueWords = {
   prizesLabel: string;
   documentsLabel: string;
   posterLabel: string;
+  slugLabel: string;
   eligibilityLabel: string;
   guidebookLabel: string;
   stagesLabel: string;
@@ -141,6 +142,7 @@ export const HOST_CHECK_QUEUE_WORDS: WordsByLanguage<HostCheckQueueWords> = {
     prizesLabel: COMPETITION_PAGE_WORDS.id.prizes,
     documentsLabel: COMPETITION_SECTION_WORDS.id.documents.heading,
     posterLabel: "Poster",
+    slugLabel: COMPETITION_FIELD_WORDS.id.competition.slug,
     eligibilityLabel: COMPETITION_PAGE_WORDS.id.eligibility,
     guidebookLabel: COMPETITION_PAGE_WORDS.id.guidebook,
     stagesLabel: COMPETITION_EDITOR_WORDS.id.partLabels.rounds,
@@ -240,6 +242,7 @@ export const HOST_CHECK_QUEUE_WORDS: WordsByLanguage<HostCheckQueueWords> = {
     prizesLabel: COMPETITION_PAGE_WORDS.en.prizes,
     documentsLabel: COMPETITION_SECTION_WORDS.en.documents.heading,
     posterLabel: "Poster",
+    slugLabel: COMPETITION_FIELD_WORDS.en.competition.slug,
     eligibilityLabel: COMPETITION_PAGE_WORDS.en.eligibility,
     guidebookLabel: COMPETITION_PAGE_WORDS.en.guidebook,
     stagesLabel: COMPETITION_EDITOR_WORDS.en.partLabels.rounds,

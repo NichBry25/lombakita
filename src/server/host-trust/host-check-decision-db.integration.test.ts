@@ -1739,6 +1739,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
       const entry = (await listHostChecks(tx)).find((check) => check.host.userId === host);
 
       expect({
+        slug: entry?.draft.slug,
         locationCity: entry?.draft.locationCity,
         eligibilityNote: entry?.draft.eligibilityNote,
         guidebookUrl: entry?.draft.guidebookUrl,
@@ -1746,6 +1747,7 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
         feeWaves: entry?.draft.cabang[0]?.feeWaves,
         stages: entry?.draft.stages,
       }).toEqual({
+        slug: await competitionSlugOf(tx, draft),
         locationCity: "Bandung",
         eligibilityNote: "Warga Indonesia.\nUsia bebas.",
         guidebookUrl: "https://files.example.test/panduan.pdf",
@@ -1765,6 +1767,28 @@ describe.skipIf(skipWithoutDatabase)("the staff decision on a host check (rolled
           { title: "Final", description: null, startsAt: null, endsAt: null, platformLabel: null },
         ],
       });
+    });
+  });
+
+  it("lists the stages of a draft in the staff queue by their sort order", async () => {
+    await inRollback(async (tx) => {
+      const host = await signUpHost(tx, UNTRUSTED_HOST_ADDRESS);
+      const workspace = await ownWorkspace(tx, host);
+      const draft = await createPublishableDraft(tx, host, workspace.slug, FIRST_TITLE);
+      // Planted directly: the editor service inserts the stages in their sort order, and only rows
+      // inserted against that order show that the queue sorts them.
+      await tx
+        .insert(schema.competitionRounds)
+        .values({ competitionId: draft, title: "Final", sortOrder: 1 });
+      await tx
+        .insert(schema.competitionRounds)
+        .values({ competitionId: draft, title: "Penyisihan", sortOrder: 0 });
+      const pressed = await pressOn(tx, host, workspace, draft);
+      expect(pressed.status).toBe(202);
+
+      const entry = (await listHostChecks(tx)).find((check) => check.host.userId === host);
+
+      expect(entry?.draft.stages.map((stage) => stage.title)).toEqual(["Penyisihan", "Final"]);
     });
   });
 

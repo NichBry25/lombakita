@@ -29,6 +29,7 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
   draft: {
     competitionId: "comp_1",
     title: TITLE,
+    slug: "lomba-esai-nasional",
     description: "Deskripsi lomba untuk pengujian.",
     cabang: [
       {
@@ -212,6 +213,7 @@ describe("an organizer check on an English page", () => {
       "Committee contacts",
       "Location",
       "Competition branches",
+      "Slug",
       "Eligibility",
       "Guidebook",
       "Stages & timeline",
@@ -219,6 +221,7 @@ describe("an organizer check on an English page", () => {
       "Participant documents",
       "Poster",
     ]);
+    expect(factOf("Slug").textContent).toBe("lomba-esai-nasional");
     expect(linesOf("Competition branches")).toEqual([
       "Esai Umum · Individual · Essay, Law · Free",
       `Debat Tim · Team · Debate · ${formatRupiah(150000, "IDR", "en")}`,

@@ -30,6 +30,7 @@ const itemFixture = (overrides: Partial<HostCheckQueueItem> = {}): HostCheckQueu
   draft: {
     competitionId: "comp_1",
     title: "Lomba Esai Nasional",
+    slug: "lomba-esai-nasional",
     description: "Deskripsi lomba untuk pengujian.",
     cabang: [
       {
@@ -339,6 +340,13 @@ describe("what the queue shows", () => {
     expect(factOf("Tahapan & linimasa")).toContain("Penyisihan · Daring · ");
     expect(factOf("Tahapan & linimasa")).toContain("Kirim esai.");
     expect(factOf("Tahapan & linimasa")).not.toContain(" sampai ");
+  });
+
+  it("shows the slug of the draft as text under its label", async () => {
+    await showQueue([itemFixture()]);
+
+    expect(factOf("Slug")).toBe("lomba-esai-nasional");
+    expect(screen.queryByRole("link", { name: "lomba-esai-nasional" })).toBeNull();
   });
 
   it("shows the empty value in the three new rows of a draft without them", async () => {

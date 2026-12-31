@@ -70,6 +70,7 @@ export type HostCheckQueueItem = {
   draft: {
     competitionId: string;
     title: string;
+    slug: string;
     description: string;
     cabang: {
       title: string;
@@ -565,6 +566,7 @@ function HostCheckMain({ item, now }: { item: HostCheckQueueItem; now: Date }) {
       <ScheduleTimeline steps={scheduleStepsOf(item.draft, language)} now={now} />
       <DetailList
         rows={[
+          { label: words.slugLabel, value: item.draft.slug },
           {
             label: words.eligibilityLabel,
             value: <DraftEligibility note={item.draft.eligibilityNote} />,

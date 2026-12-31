@@ -126,6 +126,7 @@ export type HostCheckDraftDocument = {
 type HostCheckDraftFields = Pick<
   typeof competitions.$inferSelect,
   | "title"
+  | "slug"
   | "description"
   | "location"
   | "locationCity"
@@ -180,6 +181,7 @@ const readOpenHostChecksOnLiveDrafts = (db: Database) =>
       trustRemovedAt: users.hostTrustRemovedAt,
       competitionId: competitions.id,
       title: competitions.title,
+      slug: competitions.slug,
       description: competitions.description,
       location: competitions.location,
       locationCity: competitions.locationCity,
@@ -444,6 +446,7 @@ const toHostCheckQueueEntry = (
   draft: {
     competitionId: row.competitionId,
     title: row.title,
+    slug: row.slug,
     description: row.description,
     cabang,
     images,
