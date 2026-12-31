@@ -184,8 +184,9 @@ const UNSAVE_TOOL = "unsave_competition";
 const SAVED_LIST_TOOL = "list_my_saved_competitions";
 const SAVE_SCOPES = ["candidate_view", "candidate_saves"];
 const SAVED_NOTE =
-  "Saved. Reminders go out by email and in the inbox before the deadlines that are still ahead. A " +
-  "cancelled lomba, or one without such a deadline, gets none. This is not a registration.";
+  "Saved. Reminders can go out by email and in the inbox before the deadlines that are still " +
+  "ahead. A lomba that is cancelled or under review, or one without such a deadline, gets none. " +
+  "This is not a registration.";
 
 type Person = { userId: string; accessToken: string };
 
