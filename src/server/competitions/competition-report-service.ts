@@ -451,6 +451,7 @@ const readFrozenCompetitions = async (
   now: Date,
   page?: number,
   pageSize?: number,
+  onlyInstitutionSlug?: string,
 ): Promise<ListedPage<ReportQueueFrozen>> => {
   const allFrozenRows = await tx
     .select({
@@ -467,7 +468,12 @@ const readFrozenCompetitions = async (
     })
     .from(competitions)
     .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
-    .where(isNotNull(competitions.frozenAt))
+    .where(
+      and(
+        isNotNull(competitions.frozenAt),
+        onlyInstitutionSlug === undefined ? undefined : eq(institutions.slug, onlyInstitutionSlug),
+      ),
+    )
     .orderBy(asc(competitions.frozenAt), asc(competitions.id));
   const { entries: frozenRows, total } = keepPage(allFrozenRows, page, pageSize);
 
@@ -582,7 +588,8 @@ export const isReportQueueSection = (value: unknown): value is ReportQueueSectio
 
 /**
  * One page of one list of the report queue, the other list left empty, and how many entries the
- * list holds. The reads per competition run only for the page.
+ * list holds. The reads per competition run only for the page. A slug narrows the frozen list to
+ * that institution.
  */
 export const listReportQueueSection = async (
   viewerUserId: string,
@@ -591,6 +598,7 @@ export const listReportQueueSection = async (
   db: Database = getDb(),
   now: Date = new Date(),
   pageSize?: number,
+  onlyInstitutionSlug?: string,
 ): Promise<{ reportQueue: ReportQueue; total: number }> => {
   return db.transaction(async (tx) => {
     const actor = await resolvePlatformOpsActor(tx, viewerUserId);
@@ -599,7 +607,14 @@ export const listReportQueueSection = async (
       const groups = await readOpenReportGroups(tx, readConflict, now, page, pageSize);
       return { reportQueue: { groups: groups.entries, frozen: [] }, total: groups.total };
     }
-    const frozen = await readFrozenCompetitions(tx, readConflict, now, page, pageSize);
+    const frozen = await readFrozenCompetitions(
+      tx,
+      readConflict,
+      now,
+      page,
+      pageSize,
+      onlyInstitutionSlug,
+    );
     return { reportQueue: { groups: [], frozen: frozen.entries }, total: frozen.total };
   });
 };

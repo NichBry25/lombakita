@@ -682,6 +682,30 @@ const REFUSALS: [string, ControlName, string, string][] = [
   ]),
 ];
 
+describe("the frozen list of one institution in both languages", () => {
+  it.each([
+    ["id", "Lomba yang dibekukan dari komunitas-pena", "Tampilkan semua"],
+    ["en", "Frozen competitions of komunitas-pena", "Show all"],
+  ] as const)("says whose it is and how to show all, %s page", async (language, line, showAll) => {
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <ReportQueue section="frozen" institutionSlug="komunitas-pena" />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+    const link = await screen.findByRole("link", { name: showAll });
+    expect({
+      line: link.closest("p")?.textContent,
+      href: link.getAttribute("href"),
+    }).toEqual({
+      line: `${line}${showAll}`,
+      href: "/admin/host-checks/laporan/dibekukan",
+    });
+  });
+});
+
 describe("every refusal in both languages", () => {
   it.each(REFUSALS)("%s on %s", async (code, name, indonesian, english) => {
     for (const [language, sentence] of [

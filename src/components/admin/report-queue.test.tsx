@@ -1297,4 +1297,28 @@ describe("one list of the report queue on its own page", () => {
       firstRead: `${QUEUE_URL}?section=frozen&page=1`,
     });
   });
+
+  it("reads the frozen list of one institution, says so and links back to the whole list", async () => {
+    decisionResponse = () => jsonResponse({ reportQueue: EMPTY_QUEUE, total: 0 });
+    render(
+      <UIPrimitivesProvider>
+        <ReportQueue section="frozen" institutionSlug="komunitas-pena" />
+      </UIPrimitivesProvider>,
+    );
+    await screen.findByRole("heading", { level: 2, name: "Sedang dibekukan" });
+
+    const line = screen.getByRole("status");
+    const showAll = within(line).getByRole("link", { name: "Tampilkan semua" });
+    expect({
+      firstRead: sent[0]?.url,
+      line: line.textContent,
+      showAllHref: showAll.getAttribute("href"),
+      emptySentence: screen.getByText(NO_FROZEN_MESSAGE).textContent,
+    }).toEqual({
+      firstRead: `${QUEUE_URL}?section=frozen&page=1&institution=komunitas-pena`,
+      line: "Lomba yang dibekukan dari komunitas-penaTampilkan semua",
+      showAllHref: "/admin/host-checks/laporan/dibekukan",
+      emptySentence: NO_FROZEN_MESSAGE,
+    });
+  });
 });

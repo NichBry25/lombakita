@@ -56,6 +56,16 @@ const waitingRequestViewOf = (
   return <TickQueue section="requests" institutionSlug={institutionSlug} />;
 };
 
+// The moderation page links one institution's frozen competitions with ?institusi=.
+const frozenCompetitionsViewOf = (
+  tabId: string,
+  sectionId: string,
+  institutionSlug: string | undefined,
+): ReactNode | undefined => {
+  if (tabId !== "laporan" || sectionId !== "dibekukan" || !institutionSlug) return undefined;
+  return <ReportQueue section="frozen" institutionSlug={institutionSlug} />;
+};
+
 export default async function AdminHostChecksSectionPage(props: {
   params: Promise<{ tab: string; section: string }>;
   searchParams?: Promise<{ institusi?: string }>;
@@ -68,8 +78,10 @@ export default async function AdminHostChecksSectionPage(props: {
   const tab = tabs.find((entry) => entry.id === tabId);
   const section = tab?.sections.find((entry) => entry.id === sectionId);
   const searchParams = await props.searchParams;
+  const institutionSlug = searchParams?.institusi;
   const view =
-    waitingRequestViewOf(tabId, sectionId, searchParams?.institusi) ??
+    waitingRequestViewOf(tabId, sectionId, institutionSlug) ??
+    frozenCompetitionsViewOf(tabId, sectionId, institutionSlug) ??
     SECTION_VIEWS[tabId]?.[sectionId];
   if (!tab || !section || view === undefined) notFound();
 

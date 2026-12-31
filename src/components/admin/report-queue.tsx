@@ -13,6 +13,7 @@ import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import {
   Button,
+  ButtonLink,
   DetailList,
   EmptyState,
   Feedback,
@@ -757,12 +758,33 @@ function ReportSection({
   );
 }
 
+const ALL_FROZEN_HREF = "/admin/host-checks/laporan/dibekukan";
+
+const queueUrlOf = (
+  section: ReportQueueSection | undefined,
+  page: number,
+  pageSize: number,
+  institutionSlug: string | undefined,
+): string => {
+  if (section === undefined) return QUEUE_URL;
+  const params = new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) });
+  if (institutionSlug !== undefined) params.set("institution", institutionSlug);
+  return `${QUEUE_URL}?${params}`;
+};
+
 // The staff Laporan queue: open reports grouped by competition and the frozen competitions, each
 // decided through its own route.
 // The two lists of the Laporan queue, each on its own page.
 export type ReportQueueSection = "groups" | "frozen";
 
-export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) {
+export function ReportQueue({
+  section,
+  institutionSlug,
+}: {
+  section?: ReportQueueSection;
+  // Narrows the list of frozen competitions to those of this institution.
+  institutionSlug?: string;
+} = {}) {
   const { addToast } = useToast();
   const { openModal } = useModal();
   const language = useLanguage();
@@ -777,10 +799,7 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
     QUEUE_PAGE_SIZE,
     queue.status === "ready" ? queue.total : null,
   );
-  const queueUrl =
-    section === undefined
-      ? QUEUE_URL
-      : `${QUEUE_URL}?${new URLSearchParams({ section, ...queuePageParamsOf(page, pageSize) })}`;
+  const queueUrl = queueUrlOf(section, page, pageSize, institutionSlug);
 
   // Reads the queue, one page of one list when a section is shown, or answers null after a toast.
   const fetchReportQueue = useCallback(async (): Promise<ReportQueuePage | null> => {
@@ -1020,6 +1039,14 @@ export function ReportQueue({ section }: { section?: ReportQueueSection } = {}) 
 
   return (
     <div className="stack-md">
+      {institutionSlug === undefined ? null : (
+        <p className="search-result-line" role="status">
+          {words.frozenOfInstitution(institutionSlug)}
+          <ButtonLink href={ALL_FROZEN_HREF} variant="link" size="sm">
+            {words.showAll}
+          </ButtonLink>
+        </p>
+      )}
       {shows("groups") ? (
         <ReportSection
           title={words.newHeading}
