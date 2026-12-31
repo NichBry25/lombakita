@@ -2,7 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/notifications/inbox-service");
 
-import { and, count, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, ne, not, or, sql } from "drizzle-orm";
 import { getDb, type Database } from "@/server/db/client";
 import {
   competitions,
@@ -17,7 +17,7 @@ import {
   users,
   type InstitutionMembershipRole,
 } from "@/server/db/schema";
-import { acceptJoinsRegisteredTeam, registeredTeamCondition } from "@/server/teams/registered-team";
+import { acceptJoinsRegisteredTeam } from "@/server/teams/registered-team";
 import {
   teamCabang,
   teamCabangIsPaidSql,
@@ -103,6 +103,18 @@ const openTeamInvitationCondition = (userId: string, now: Date) =>
     eq(teamInvitations.targetUserId, userId),
     eq(teamInvitations.status, "pending"),
     gt(teamInvitations.expiresAt, now),
+  );
+
+// A registered team of a cabang that charges takes no new member, so the accept refuses.
+const notRegisteredPaidTeamCondition = () =>
+  or(ne(teams.status, "submitted"), not(teamCabangIsPaidSql()));
+
+// The offered person is still on the team of the offer.
+const activeMembershipOfOfferJoinOn = (userId: string) =>
+  and(
+    eq(teamMemberships.teamId, teamCaptainOffers.teamId),
+    eq(teamMemberships.userId, userId),
+    eq(teamMemberships.status, "active"),
   );
 
 const DOCUMENT_NOTICE_TYPES: readonly string[] = [
@@ -211,14 +223,7 @@ export const listUserInbox = async (
         .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
         .leftJoin(teamCabang, teamCabangJoinOn())
         .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-        .innerJoin(
-          teamMemberships,
-          and(
-            eq(teamMemberships.teamId, teamCaptainOffers.teamId),
-            eq(teamMemberships.userId, userId),
-            eq(teamMemberships.status, "active"),
-          ),
-        )
+        .innerJoin(teamMemberships, activeMembershipOfOfferJoinOn(userId))
         .innerJoin(users, eq(users.id, teamCaptainOffers.fromUserId))
         .leftJoin(userProfiles, eq(userProfiles.userId, users.id))
         .where(openCaptainOfferCondition(userId, now)),
@@ -312,14 +317,7 @@ export const countUnreadInboxItems = async (
         .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
         .leftJoin(teamCabang, teamCabangJoinOn())
         .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-        .innerJoin(
-          teamMemberships,
-          and(
-            eq(teamMemberships.teamId, teamCaptainOffers.teamId),
-            eq(teamMemberships.userId, userId),
-            eq(teamMemberships.status, "active"),
-          ),
-        )
+        .innerJoin(teamMemberships, activeMembershipOfOfferJoinOn(userId))
         .where(openCaptainOfferCondition(userId, now)),
     ]);
 
@@ -351,7 +349,7 @@ const matchingRowCountSql = () => sql<number>`count(*) over()::int`;
 
 /**
  * The team invitations and captain offers that wait for this person's answer, newest first. It
- * names no other person.
+ * names no other person, and leaves out the invitation of a registered team that charges.
  */
 export const listOpenTeamRequests = async (
   userId: string,
@@ -363,7 +361,8 @@ export const listOpenTeamRequests = async (
       .select({
         teamName: teams.name,
         competitionTitle: competitions.title,
-        isTeamRegistered: sql<boolean>`${registeredTeamCondition()}`,
+        teamStatus: teams.status,
+        teamCabangIsPaid: teamCabangIsPaidSql(),
         lastDate: teamInvitations.expiresAt,
         createdAt: teamInvitations.createdAt,
         matchingRowCount: matchingRowCountSql(),
@@ -371,7 +370,7 @@ export const listOpenTeamRequests = async (
       .from(teamInvitations)
       .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
       .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-      .where(openTeamInvitationCondition(userId, now))
+      .where(and(openTeamInvitationCondition(userId, now), notRegisteredPaidTeamCondition()))
       .orderBy(desc(teamInvitations.createdAt))
       .limit(OPEN_TEAM_REQUEST_LIMIT),
     db
@@ -386,14 +385,7 @@ export const listOpenTeamRequests = async (
       .innerJoin(teams, eq(teams.id, teamCaptainOffers.teamId))
       .leftJoin(teamCabang, teamCabangJoinOn())
       .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-      .innerJoin(
-        teamMemberships,
-        and(
-          eq(teamMemberships.teamId, teamCaptainOffers.teamId),
-          eq(teamMemberships.userId, userId),
-          eq(teamMemberships.status, "active"),
-        ),
-      )
+      .innerJoin(teamMemberships, activeMembershipOfOfferJoinOn(userId))
       .where(openCaptainOfferCondition(userId, now))
       .orderBy(desc(teamCaptainOffers.createdAt))
       .limit(OPEN_TEAM_REQUEST_LIMIT),
@@ -404,7 +396,10 @@ export const listOpenTeamRequests = async (
       kind: "team_invitation",
       teamName: row.teamName,
       competitionTitle: row.competitionTitle,
-      isTeamRegistered: row.isTeamRegistered,
+      isTeamRegistered: acceptJoinsRegisteredTeam({
+        status: row.teamStatus,
+        cabangIsPaid: row.teamCabangIsPaid,
+      }),
       lastDate: row.lastDate,
       createdAt: row.createdAt,
     }),

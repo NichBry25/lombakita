@@ -619,6 +619,25 @@ describe.skipIf(skipWithoutDatabase)("the open invitations of a connected person
     });
   });
 
+  it("leaves out the invitation of a registered paid team", async () => {
+    await inRollback(async (tx) => {
+      const invitee = await seedMember(tx);
+      const team = await seedInvitingTeam(tx);
+      await priceTeamCompetition(tx, team.competition, 150_000);
+      await invite(tx, team, invitee);
+      const person = await connect(invitee.id);
+
+      const whileForming = await call(person, INVITATIONS_TOOL);
+      const { competitionId } = team.competition;
+      await submitTeamRegistration(team.captain.id, competitionId, team.teamId, tx);
+      const onceSubmitted = await call(person, INVITATIONS_TOOL);
+
+      expect(whileForming.structuredContent.total).toBe(1);
+      expect(rowOfTeam(whileForming, team.teamName)).toMatchObject({ isTeamRegistered: false });
+      expect(onceSubmitted.structuredContent).toMatchObject({ invitations: [], total: 0 });
+    });
+  });
+
   it("lists both kinds newest first, 50 at most, with the full total", async () => {
     await inRollback(async (tx) => {
       const invitee = await seedMember(tx);
