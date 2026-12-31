@@ -3117,3 +3117,54 @@ describe.skipIf(skipWithoutDatabase)(
     });
   },
 );
+
+// A paid publish writes the fee acknowledgement of the publishing account, so it needs that account
+// row, which a deletion of the only owner holds while it writes the workspace.
+describe.skipIf(skipWithoutDatabase)(
+  "a publish while the publishing owner's account row is held",
+  () => {
+    it("a publish by the only owner waits for the account row and holds no competition row", async () => {
+      const fixture = await seedCommittedPublishablePricedCompetition("draft");
+      const { publishOrOpenHostCheck } = await import("@/server/host-trust/host-check-service");
+      const shown = await shownFeeTermsOf(
+        control.db as never,
+        fixture.institutionId,
+        fixture.competitionId,
+      );
+      const [barrierPid, racerPid] = await Promise.all([
+        backendPidOf(barrier),
+        backendPidOf(racerOne),
+      ]);
+
+      const [run] = await withRowHeld("users", fixture.ownerUserId, async (track) => {
+        const publish = track(
+          publishOrOpenHostCheck(
+            fixture.ownerUserId,
+            fixture.competitionId,
+            racerOne.db as never,
+            {
+              feeDisclosureAcknowledged: true,
+              shownFeeTerms: {
+                feeRuleId: shown.feeRuleId,
+                waves: shown.shownWaves,
+                language: null,
+              },
+            },
+          ),
+        );
+        await awaitBlockedBy(racerPid, barrierPid, "the publish");
+        await expect(
+          control.sql`
+            select id from competitions where id = ${fixture.competitionId} for update nowait`,
+        ).resolves.toHaveLength(1);
+        return [publish] as const;
+      });
+
+      const settled = await run;
+      if (!settled.ok) throw settled.error;
+      const [competition] = await control.sql<{ status: string }[]>`
+        select status from competitions where id = ${fixture.competitionId}`;
+      expect(competition!.status).toBe("published");
+    });
+  },
+);
