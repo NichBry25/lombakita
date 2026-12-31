@@ -1,5 +1,8 @@
 name: Nightly probe suites
 
+# This file also runs the check of package notices (`npm run verify:package-notices`) as a job of
+# its own.
+#
 # THE NIGHTLY HALF OF THE PROBE SUITES. DEC-0209 decided that probe suites run nightly rather than
 # on the pull-request path, because four suites x (mutate + tsc + vitest) is a real cost to pay on
 # every PR for a class of rot that is caught within a day anyway. Until this file existed, that

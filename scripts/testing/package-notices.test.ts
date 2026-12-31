@@ -187,6 +187,13 @@ describe("the nightly job", () => {
     expect(job).toContain("name: package notices");
     expect(job).toContain("run: npm run verify:package-notices");
   });
+
+  it("can neither be skipped nor fail without turning the run red", () => {
+    const job = jobLines("package-notices");
+
+    expect(job.filter((line) => /^(- )?if:/.test(line))).toEqual([]);
+    expect(job.filter((line) => /^(- )?continue-on-error:/.test(line))).toEqual([]);
+  });
 });
 
 describe("a report that cannot be read", () => {
