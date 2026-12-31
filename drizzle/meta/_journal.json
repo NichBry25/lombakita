@@ -946,6 +946,13 @@
       "when": 1798632875946,
       "tag": "0134_connected_app_competitions_draft",
       "breakpoints": true
+    },
+    {
+      "idx": 135,
+      "version": "7",
+      "when": 1798703421400,
+      "tag": "0135_connected_app_candidate_scopes",
+      "breakpoints": true
     }
   ]
 }

@@ -132,7 +132,12 @@ const createDraftOfApp = async (person: ToolPerson, input: CreateInput): Promise
         note: isRepeated ? REPEATED_DRAFT_NOTE : null,
       };
       const checked = toCheckedAnswer(outputSchema, answer);
-      await writeConnectedAppCall(tx, { grantId, tool: TOOL_NAME, outcome: "answered" });
+      await writeConnectedAppCall(tx, {
+        grantId,
+        tool: TOOL_NAME,
+        outcome: "answered",
+        competitionId: competition.id,
+      });
       return { answer: checked.answer, competitionId: competition.id, isRepeated };
     } catch (error) {
       throw toDraftWriteRefusal(error, null);

@@ -9,12 +9,13 @@
 // expires_at > now. The live row-level behaviour is re-verified by the manual checklist at step 9.
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { Column, getTableName, is } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/server/db/client", () => ({ getDb: vi.fn() }));
 
-import { countUnreadInboxItems, listUserInbox } from "./inbox-service";
+import { countUnreadInboxItems, listOpenTeamRequests, listUserInbox } from "./inbox-service";
 
 const dialect = new PgDialect();
 const render = (cond: unknown) => dialect.sqlToQuery(cond as never);
@@ -269,5 +270,49 @@ describe("countUnreadInboxItems", () => {
     expect(unreadCond.sql).toContain('"user_id"');
     expect(unreadCond.params).toContain("user_1");
     expect(unreadCond.sql).toMatch(/"read_at"\s+is null/i);
+  });
+});
+
+// Every column the read selects and every table it reads or joins, as SQL text and table names.
+const readOfOpenTeamRequests = async () => {
+  const selected: unknown[] = [];
+  const tables: unknown[] = [];
+  const chain: Record<string, unknown> = {
+    from: (table: unknown) => {
+      tables.push(table);
+      return chain;
+    },
+    innerJoin: (table: unknown) => {
+      tables.push(table);
+      return chain;
+    },
+    leftJoin: (table: unknown) => {
+      tables.push(table);
+      return chain;
+    },
+    where: () => chain,
+    orderBy: () => chain,
+    limit: () => Promise.resolve([]),
+  };
+  const select = (columns: Record<string, unknown>) => {
+    selected.push(...Object.values(columns));
+    return chain;
+  };
+
+  await listOpenTeamRequests("user_1", { select } as never);
+
+  const columns = selected.map((column) =>
+    is(column, Column) ? getTableName(column.table) : render(column).sql,
+  );
+  return { columns, tables: tables.map((table) => getTableName(table as never)) };
+};
+
+describe("listOpenTeamRequests", () => {
+  it("selects no column of users", async () => {
+    const { columns, tables } = await readOfOpenTeamRequests();
+
+    expect(columns.length).toBeGreaterThan(0);
+    for (const column of columns) expect(column).not.toMatch(/^users$|"users"/);
+    expect(tables).not.toContain("users");
   });
 });

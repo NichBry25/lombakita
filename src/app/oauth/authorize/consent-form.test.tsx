@@ -202,6 +202,34 @@ describe("the ticked permissions", () => {
     expect(await postedScopes()).toEqual(["competitions_view"]);
   });
 
+  const WITH_CANDIDATE_VIEW: ConnectedAppScope[] = ["repost_details", "candidate_view"];
+
+  const renderCandidateView = () => {
+    fetchMock.mockResolvedValue(Response.json({ redirectTo: REDIRECT_TO }));
+    renderForm("id", WITH_CANDIDATE_VIEW);
+  };
+
+  const postedBody = async (): Promise<unknown> => {
+    pressAllow();
+    await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+    return JSON.parse(fetchMock.mock.calls[0]![1].body as string);
+  };
+
+  it("starts with candidate_view ticked", async () => {
+    renderCandidateView();
+
+    expect(tickedBoxes()).toEqual([true, true]);
+    expect(await postedBody()).toEqual({ query: QUERY, scopes: WITH_CANDIDATE_VIEW });
+  });
+
+  it("sends candidate_view alone", async () => {
+    renderCandidateView();
+
+    untick(REPOSTS_BOX);
+
+    expect(await postedBody()).toEqual({ query: QUERY, scopes: ["candidate_view"] });
+  });
+
   it("describes the draft box with the note, and with the error while it shows", () => {
     renderThree();
     const describedBy = (index: number) =>
