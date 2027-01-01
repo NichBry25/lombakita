@@ -1106,6 +1106,11 @@ export const sendPayerBarredEmail = async (options: {
   if (error) {
     throwEmailSendFailure("payer_barred", error);
   }
+
+  logger.info("notification.sent", {
+    event: "payment.payer.barred",
+    recipientId: options.recipientId,
+  });
 };
 
 type PaymentOutcomeKind = "verified" | "rejected" | "expired" | "voided";

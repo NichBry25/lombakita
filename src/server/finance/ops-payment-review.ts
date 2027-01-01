@@ -11,6 +11,7 @@ import {
   eq,
   gt,
   inArray,
+  isNotNull,
   max,
   ne,
   sql,
@@ -304,7 +305,8 @@ export const loadOpsBlockedCompetitions = async (
  * lane is shut, a resubmission would be refused anyway, and offering the void there would be a
  * control that resolves nothing.
  *
- * The nearest deadline comes first, because a void can release the payer only until then.
+ * Payers of a frozen competition come after all others, because no time runs for them. Within each
+ * group the nearest deadline comes first, because a void can release the payer only until then.
  */
 export const loadOpsBarredProofs = async (
   db: Database = getDb(),
@@ -344,7 +346,11 @@ export const loadOpsBarredProofs = async (
     .innerJoin(senderUser, eq(senderUser.id, financeManualPaymentProofs.submittedByUserId))
     .leftJoin(senderProfile, eq(senderProfile.userId, financeManualPaymentProofs.submittedByUserId))
     .where(barredProofCondition(view))
-    .orderBy(asc(financePayments.dueAt), financeManualPaymentProofs.id)
+    .orderBy(
+      asc(isNotNull(competitions.frozenAt)),
+      asc(financePayments.dueAt),
+      financeManualPaymentProofs.id,
+    )
     .limit(pageSizeOfView(view))
     .offset(offsetOf(view));
 

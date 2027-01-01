@@ -353,6 +353,15 @@ const barPayer = async (tx: Tx, beforeBar?: (world: World) => Promise<void>) => 
   return { world, entry, payload: call?.[0] as PaymentPayerBarredPayload };
 };
 
+const databaseWhoseCommitFails = (tx: Tx): Tx =>
+  ({
+    transaction: (callback: (inner: Tx) => Promise<unknown>) =>
+      tx.transaction(async (inner) => {
+        await callback(inner);
+        throw new Error("commit failed");
+      }),
+  }) as unknown as Tx;
+
 const freezeOnReport = async (tx: Tx, competitionId: string): Promise<string> => {
   const staffUserId = await seedUser(tx, "staff", { role: "platform_ops" });
   const reporterUserId = await seedUser(tx, "reporter");
@@ -462,6 +471,20 @@ describe.skipIf(skipWithoutDatabase)("which rejection tells finance staff", () =
       );
     });
   });
+
+  it("a ban whose commit fails tells no finance staff", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const entry = await enterPayer(tx, world);
+      await rejectAndResend(tx, world, entry, FIRST_VERDICT_AT, RESENT_AT);
+
+      await expect(
+        rejectProof(databaseWhoseCommitFails(tx), world, entry.proofId, false, BARRED_AT),
+      ).rejects.toThrow("commit failed");
+
+      expect(enqueueSpies.enqueuePaymentPayerBarred).not.toHaveBeenCalled();
+    });
+  });
 });
 
 // Any finance account already in the database would be a recipient too.
@@ -469,16 +492,28 @@ const removeExistingFinanceStaff = async (tx: Tx): Promise<void> => {
   await tx.update(users).set({ role: "candidate" }).where(eq(users.role, "finance_ops"));
 };
 
-const runPayerBarredJob = async (tx: Tx, payload: PaymentPayerBarredPayload): Promise<void> => {
+// Queued at the ban, as the rejection queues it.
+const queuedJob = (payload: PaymentPayerBarredPayload): PaymentPayerBarredJob =>
+  ({
+    id: "job-payer-barred",
+    data: payload,
+    timestamp: BARRED_AT.getTime(),
+  }) as unknown as PaymentPayerBarredJob;
+
+const runQueuedJob = async (tx: Tx, job: PaymentPayerBarredJob): Promise<void> => {
   deliveryState.database = tx;
   try {
-    await processPaymentPayerBarredJob({
-      id: "job-payer-barred",
-      data: payload,
-    } as unknown as PaymentPayerBarredJob);
+    await processPaymentPayerBarredJob(job);
   } finally {
     deliveryState.database = null;
   }
+};
+
+const runPayerBarredJob = (tx: Tx, payload: PaymentPayerBarredPayload): Promise<void> =>
+  runQueuedJob(tx, queuedJob(payload));
+
+const PROVIDER_DOWN = {
+  error: { name: "application_error", statusCode: 500, message: "provider down" },
 };
 
 const titleIn = {
@@ -623,38 +658,105 @@ describe.skipIf(skipWithoutDatabase)("the notice to finance staff", () => {
     await inRollback(async (tx) => {
       const { world, payload } = await barPayer(tx);
       await seedFinanceStaff(tx);
-      sendSpy.mockResolvedValue({
-        error: { name: "application_error", statusCode: 500, message: "provider down" },
-      });
+      sendSpy.mockResolvedValue(PROVIDER_DOWN);
 
       await expect(runPayerBarredJob(tx, payload)).rejects.toThrow("provider down");
 
       expect(await readPayerBarredNotices(tx, world.competitionTitle)).toHaveLength(2);
     });
   });
+
+  it("an email that fails for one account still reaches the next", async () => {
+    await inRollback(async (tx) => {
+      const { world, payload } = await barPayer(tx);
+      const finance = await seedFinanceStaff(tx);
+      const indonesianAddress = await emailAddressOf(tx, finance.indonesian);
+      const englishAddress = await emailAddressOf(tx, finance.english);
+      sendSpy.mockResolvedValueOnce(PROVIDER_DOWN);
+
+      await expect(runPayerBarredJob(tx, payload)).rejects.toThrow("provider down");
+
+      const tried = sentEmails().map((email) => email.to);
+      expect(tried.sort()).toEqual([indonesianAddress, englishAddress].sort());
+      expect(await readPayerBarredNotices(tx, world.competitionTitle)).toHaveLength(2);
+    });
+  });
+
+  it("a second try writes no second inbox notice", async () => {
+    await inRollback(async (tx) => {
+      const { world, payload } = await barPayer(tx);
+      const finance = await seedFinanceStaff(tx);
+      const job = queuedJob(payload);
+      sendSpy.mockResolvedValueOnce(PROVIDER_DOWN);
+
+      await expect(runQueuedJob(tx, job)).rejects.toThrow("provider down");
+      await runQueuedJob(tx, job);
+
+      const inbox = await readPayerBarredNotices(tx, world.competitionTitle);
+      const holders = inbox.map((row) => row.userId);
+      expect(holders.sort()).toEqual([finance.indonesian, finance.english].sort());
+    });
+  });
 });
+
+// A payer of this competition who sent again at one time and was barred at another.
+const barPayerAt = async (
+  tx: Tx,
+  world: World,
+  fullName: string,
+  resentAt: Date,
+  barredAt: Date,
+): Promise<string> => {
+  const entry = await enterPayer(tx, world, fullName);
+  await rejectAndResend(tx, world, entry, FIRST_VERDICT_AT, resentAt);
+  await rejectProof(tx, world, entry.proofId, false, barredAt);
+  return entry.proofId;
+};
+
+const hourOfResendDay = (hour: number): Date =>
+  new Date(`2026-09-02T${String(hour).padStart(2, "0")}:00:00.000Z`);
+
+const listOrderOf = async (tx: Tx, proofIds: string[]) => {
+  const listed = await loadOpsBarredProofs(tx as never, { pageSize: 1000 });
+  return listed.filter((row) => proofIds.includes(row.proofId));
+};
 
 describe.skipIf(skipWithoutDatabase)("the order of the barred payers", () => {
   it("the nearest deadline comes first", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx);
-      const barAt = async (fullName: string, resentHour: number) => {
-        const entry = await enterPayer(tx, world, fullName);
-        const resentAt = new Date(`2026-09-02T${String(resentHour).padStart(2, "0")}:00:00.000Z`);
-        await rejectAndResend(tx, world, entry, FIRST_VERDICT_AT, resentAt);
-        const barredAt = new Date(resentAt.getTime() + 30 * 60 * 1000);
-        await rejectProof(tx, world, entry.proofId, false, barredAt);
-        return entry.proofId;
-      };
-      const later = await barAt("Sari", 8);
-      const nearest = await barAt("Bela", 4);
-      const middle = await barAt("Citra", 6);
+      const barAt = (fullName: string, resentHour: number, barredHour: number) =>
+        barPayerAt(tx, world, fullName, hourOfResendDay(resentHour), hourOfResendDay(barredHour));
+      const sentFirst = await barAt("Sari", 4, 12);
+      const sentSecond = await barAt("Bela", 6, 8);
+      const sentThird = await barAt("Citra", 8, 10);
 
-      const listed = await loadOpsBarredProofs(tx as never, { pageSize: 1000 });
+      const listed = await listOrderOf(tx, [sentFirst, sentSecond, sentThird]);
 
-      const seeded = [later, nearest, middle];
-      const order = listed.map((row) => row.proofId).filter((id) => seeded.includes(id));
-      expect(order).toEqual([nearest, middle, later]);
+      expect(listed.map((row) => row.proofId)).toEqual([sentSecond, sentThird, sentFirst]);
+    });
+  });
+
+  it("payers of a competition under check come last", async () => {
+    await inRollback(async (tx) => {
+      const checked = await seedWorld(tx);
+      const running = await seedWorld(tx);
+      const checkedEntry = await enterPayer(tx, checked, "Sari");
+      await rejectAndResend(tx, checked, checkedEntry, FIRST_VERDICT_AT, RESENT_AT);
+      await freezeOnReport(tx, checked.competitionId);
+      await rejectProof(tx, checked, checkedEntry.proofId, false, BARRED_AT);
+      const runningProofId = await barPayerAt(
+        tx,
+        running,
+        "Bela",
+        hourOfResendDay(8),
+        hourOfResendDay(9),
+      );
+
+      const listed = await listOrderOf(tx, [checkedEntry.proofId, runningProofId]);
+
+      expect(listed.map((row) => row.proofId)).toEqual([runningProofId, checkedEntry.proofId]);
+      expect(listed[1]!.dueAt!.getTime()).toBeLessThan(listed[0]!.dueAt!.getTime());
     });
   });
 });

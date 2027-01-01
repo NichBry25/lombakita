@@ -5,7 +5,7 @@ assertServerOnly("server/async/jobs/payment-payer-barred");
 import type { Job } from "bullmq";
 import { getDb } from "@/server/db/client";
 import { logger } from "@/lib/logger";
-import type { AppLanguage } from "@/lib/language/app-languages";
+import { APP_LANGUAGES, type AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { PAYMENT_NOTICE_WORDS } from "@/lib/language/words/payment-notice-words";
 import { ASYNC_JOB_NAMES, type PaymentPayerBarredPayload } from "@/server/async/contracts";
@@ -14,6 +14,7 @@ import {
   sendPayerBarredEmail,
   wordPayerBarredSituation,
 } from "@/server/notifications/notification-email";
+import { hasInboxNoticeSince } from "@/server/notifications/inbox-duplicate-check";
 import { writeInboxNotificationSafely } from "@/server/notifications/inbox-write";
 import { NOTIFICATION_TYPES } from "@/server/notifications/notification-types";
 
@@ -50,7 +51,21 @@ export const processPaymentPayerBarredJob = async (job: PaymentPayerBarredJob): 
     return;
   }
 
+  // A run that repeats writes no second inbox notice.
+  const textsInEveryLanguage = APP_LANGUAGES.map((language) =>
+    wordPayerBarredNotice(job.data, language),
+  );
+  const queuedAt = new Date(job.timestamp);
+
   for (const recipient of recipients) {
+    const alreadyNotified = await hasInboxNoticeSince(db, {
+      userId: recipient.id,
+      type: NOTIFICATION_TYPES.payerBarred,
+      texts: textsInEveryLanguage,
+      since: queuedAt,
+    });
+    if (alreadyNotified) continue;
+
     const notice = wordPayerBarredNotice(job.data, recipient.language);
     await writeInboxNotificationSafely(
       db,
@@ -64,7 +79,8 @@ export const processPaymentPayerBarredJob = async (job: PaymentPayerBarredJob): 
     );
   }
 
-  // Email failures throw so BullMQ retries.
+  // Every address is tried before the job throws, so one that fails holds back nobody else.
+  const emailFailures: unknown[] = [];
   for (const recipient of recipients) {
     try {
       await sendPayerBarredEmail({
@@ -84,7 +100,10 @@ export const processPaymentPayerBarredJob = async (job: PaymentPayerBarredJob): 
         proofId: job.data.proofId,
         error: error instanceof Error ? error.message : String(error),
       });
-      throw error;
+      emailFailures.push(error);
     }
   }
+
+  // Thrown so that BullMQ retries.
+  if (emailFailures.length > 0) throw emailFailures[0];
 };
