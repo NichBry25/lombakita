@@ -240,6 +240,7 @@ function InviteRow({
       <div className="inbox-row-text">
         <h3>{item.teamName}</h3>
         <p>{words.competitionLine(item.competitionTitle)}</p>
+        {item.joinsRegisteredTeam ? <p>{words.organizerSeesUsername}</p> : null}
       </div>
       <InboxInviteActions
         kind="team"

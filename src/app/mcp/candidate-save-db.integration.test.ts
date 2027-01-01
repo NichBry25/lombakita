@@ -661,7 +661,9 @@ describeDb("the daily limit of saves", () => {
           "Connected apps have saved 100 times for this account in the last 24 hours, which is " +
           "the limit.",
         retryable: false,
-        nextStep: `The person can save more lomba on the site at ${absoluteSiteUrl("/competitions")}.`,
+        nextStep:
+          "Removing saved lomba does not make room. " +
+          `The person can save more lomba on the site at ${absoluteSiteUrl("/competitions")}.`,
       });
       expect(await savesOfUser(tx, person.userId)).toEqual([]);
     });

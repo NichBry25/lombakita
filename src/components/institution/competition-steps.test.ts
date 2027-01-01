@@ -62,6 +62,8 @@ describe("getCompetitionPageHref", () => {
       "c&d",
       "/institution/ruang%20a/competitions/lomba%3Fb/participants?cabang=c%26d",
     ],
+    ["payments", undefined, "/institution/ruang%20a/competitions/lomba%3Fb/payments"],
+    ["payments", "c&d", "/institution/ruang%20a/competitions/lomba%3Fb/payments?cabang=c%26d"],
   ] as const)("gives the %s page with the cabang %s", (page, cabangId, address) => {
     expect(getCompetitionPageHref("ruang a", "lomba?b", page, cabangId)).toBe(address);
   });

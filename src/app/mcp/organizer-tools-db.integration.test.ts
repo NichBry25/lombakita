@@ -439,6 +439,7 @@ describeDb("the list of the competitions a person manages", () => {
         eventStartAt: row.eventStartAt!.toISOString(),
         eventEndAt: row.eventEndAt!.toISOString(),
         manageUrl: absoluteSiteUrl(`/institution/${slug}/competitions/${row.slug}`),
+        teamUrl: absoluteSiteUrl(`/institution/${slug}/team`),
       });
       expect(JSON.parse(answer.content[0].text)).toEqual(answer.structuredContent);
     });
@@ -602,9 +603,13 @@ describeDb("the read of one competition a person manages", () => {
       expect(before.structuredContent.links).toEqual({
         manage,
         edit: step(1),
+        cabang: step(2),
+        dates: step(3),
         price: step(4),
         contactPersons: `${step(1)}#kontak-peserta`,
         participants: [{ cabangId: cabang!.id, url: `${manage}/participants` }],
+        payments: [{ cabangId: cabang!.id, url: `${manage}/payments` }],
+        team: absoluteSiteUrl(`/institution/${slug}/team`),
         publish: step(5),
       });
 
@@ -674,10 +679,20 @@ describeDb("the read of one competition a person manages", () => {
         minimumParticipantEntries: 3,
         participationState: "collecting_entries",
       });
-      const participants = `${links.manage}/participants?cabang=`;
+      const slug = await institutionSlugOf(tx, competitionId);
+      const manage = absoluteSiteUrl(`/institution/${slug}/competitions/${row.slug}`);
+      expect(links.cabang).toBe(`${manage}/edit?langkah=2`);
+      expect(links.dates).toBe(`${manage}/edit?langkah=3`);
+      expect(links.team).toBe(absoluteSiteUrl(`/institution/${slug}/team`));
+      const participants = `${manage}/participants?cabang=`;
       expect(links.participants).toEqual([
         { cabangId: first!.id, url: `${participants}${first!.id}` },
         { cabangId: second!.id, url: `${participants}${second!.id}` },
+      ]);
+      const payments = `${manage}/payments?cabang=`;
+      expect(links.payments).toEqual([
+        { cabangId: first!.id, url: `${payments}${first!.id}` },
+        { cabangId: second!.id, url: `${payments}${second!.id}` },
       ]);
     });
   });
