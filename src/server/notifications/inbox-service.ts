@@ -140,18 +140,26 @@ const runsInvitingCompetitionSql = (userId: string) =>
       and ${inArray(institutionMemberships.membershipRole, [...MEMBER_ROLES])}
   )`;
 
-// An invitation waits for an answer while it is pending, not past its date and can be taken as
-// things stand: a registered team of a cabang that charges takes no new member, a person holds one
-// team in a cabang at a time, and a lomba takes nobody once cancelled, nor a person whom its
-// organizer removed or who runs it. The read must join teams and competitions.
-const openTeamInvitationCondition = (userId: string, now: Date) =>
+// The page must offer the decline as long as the invitation waits, so only an invitation that nobody
+// can take is left out: of a cancelled team, of a cancelled lomba, or of a registered team of a
+// cabang that charges. The read must join teams and competitions.
+const waitingTeamInvitationCondition = (userId: string, now: Date) =>
   and(
     eq(teamInvitations.targetUserId, userId),
     eq(teamInvitations.status, "pending"),
     gt(teamInvitations.expiresAt, now),
-    or(ne(teams.status, "submitted"), not(teamCabangIsPaidSql())),
-    not(holdsTeamInInvitingCabangSql(userId)),
+    ne(teams.status, "cancelled"),
     isNull(competitions.cancelledAt),
+    or(ne(teams.status, "submitted"), not(teamCabangIsPaidSql())),
+  );
+
+// The tool lists what the person can accept as things stand, so it also leaves out what can end: a
+// team the person holds in the same cabang, a removal by the organizer, and running the lomba. The
+// read must join teams and competitions.
+const acceptableTeamInvitationCondition = (userId: string, now: Date) =>
+  and(
+    waitingTeamInvitationCondition(userId, now),
+    not(holdsTeamInInvitingCabangSql(userId)),
     not(isRemovedFromInvitingCompetitionSql(userId)),
     not(runsInvitingCompetitionSql(userId)),
   );
@@ -257,7 +265,7 @@ export const listUserInbox = async (
         .from(teamInvitations)
         .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
         .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-        .where(openTeamInvitationCondition(userId, now)),
+        .where(waitingTeamInvitationCondition(userId, now)),
       db
         .select({
           id: teamCaptainOffers.id,
@@ -359,7 +367,7 @@ export const countUnreadInboxItems = async (
         .from(teamInvitations)
         .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
         .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-        .where(openTeamInvitationCondition(userId, now)),
+        .where(waitingTeamInvitationCondition(userId, now)),
       db
         .select({ value: count() })
         .from(teamCaptainOffers)
@@ -419,7 +427,7 @@ export const listOpenTeamRequests = async (
       .from(teamInvitations)
       .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
       .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-      .where(openTeamInvitationCondition(userId, now))
+      .where(acceptableTeamInvitationCondition(userId, now))
       .orderBy(desc(teamInvitations.createdAt))
       .limit(OPEN_TEAM_REQUEST_LIMIT),
     db

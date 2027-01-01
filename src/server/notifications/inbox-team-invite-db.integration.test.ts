@@ -46,7 +46,11 @@ import {
 } from "@/server/testing/team-seed";
 import { hashToken } from "@/server/teams/team-core";
 import { submitTeamRegistration } from "@/server/teams/team-registration-service";
-import { acceptTeamInvitationForUser, removeTeamMember } from "@/server/teams/team-service";
+import {
+  acceptTeamInvitationForUser,
+  declineTeamInvitationForUser,
+  removeTeamMember,
+} from "@/server/teams/team-service";
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/async/enqueue")>();
@@ -206,6 +210,15 @@ const readInboxThreeWays = async (tx: Tx, userId: string) => {
 
 const NO_INVITATION = { listed: [], number: 0, requested: [], total: 0 };
 
+// An invitation the person can still decline and cannot accept: the page and the number show it,
+// the tool does not.
+const invitationOnThePageAlone = (id: string) => ({
+  listed: [id],
+  number: 1,
+  requested: [],
+  total: 0,
+});
+
 const teamNameOf = async (tx: Tx, teamId: string): Promise<string> => {
   const [row] = await tx.select({ name: teams.name }).from(teams).where(eq(teams.id, teamId));
   return row!.name;
@@ -286,7 +299,7 @@ describe.skipIf(skipWithoutDatabase)("a team invitation that cannot be taken", (
     });
   });
 
-  it("is left out while the person holds a team in the same cabang", async () => {
+  it("is off the list of the tool while the person holds a team in the same cabang", async () => {
     await inRollback(async (tx) => {
       const invitee = await seedPerson(tx, MARKER);
       const { competition, captain, teamId } = await seedFormingTeam(tx);
@@ -299,12 +312,28 @@ describe.skipIf(skipWithoutDatabase)("a team invitation that cannot be taken", (
       await removeTeamMember(invitee.id, heldTeamId, membershipId, tx);
       const afterLeaving = await readInboxThreeWays(tx, invitee.id);
 
-      expect(whileHolding).toEqual(NO_INVITATION);
+      expect(whileHolding).toEqual(invitationOnThePageAlone(id));
       expect(afterLeaving).toEqual(await invitationsShown(tx, [{ id, teamId }]));
     });
   });
 
-  it("is left out while the organizer's removal of the person stands", async () => {
+  it("can be declined while the person holds a team in the same cabang", async () => {
+    await inRollback(async (tx) => {
+      const invitee = await seedPerson(tx, MARKER);
+      const { competition, captain, teamId } = await seedFormingTeam(tx);
+      const otherCaptain = await seedPerson(tx, MARKER);
+      await seedTeam(tx, competition, otherCaptain, [invitee]);
+      await inviteToTeam(tx, teamId, captain, invitee);
+
+      const [listed] = await listUserInbox(invitee.id, tx);
+      await declineTeamInvitationForUser(listed!.id, invitee.id, tx);
+      const onceDeclined = await readInboxThreeWays(tx, invitee.id);
+
+      expect(onceDeclined).toEqual(NO_INVITATION);
+    });
+  });
+
+  it("is off the list of the tool while the organizer's removal of the person stands", async () => {
     await inRollback(async (tx) => {
       const competition = await seedTeamCompetition(tx, MARKER, {
         minTeamSize: 2,
@@ -341,12 +370,44 @@ describe.skipIf(skipWithoutDatabase)("a team invitation that cannot be taken", (
 
       const shown = await invitationsShown(tx, [{ id, teamId }]);
       expect(beforeRemoval).toEqual(shown);
+      expect(whileRemoved).toEqual(invitationOnThePageAlone(id));
+      expect(afterUndo).toEqual(shown);
+    });
+  });
+
+  it("is left out while the organizer's removal of its whole team stands", async () => {
+    await inRollback(async (tx) => {
+      const invitee = await seedPerson(tx, MARKER);
+      const { competition, captain, teamId } = await seedFormingTeam(tx);
+      const { competitionId, institutionId, organiserId } = competition;
+      await submitTeamRegistration(captain.id, competitionId, teamId, tx);
+      const id = await inviteToTeam(tx, teamId, captain, invitee);
+      const registrationId = await registrationIdOf(tx, captain.id, competitionId);
+      const target = { actorUserId: organiserId, institutionId, competitionId, registrationId };
+
+      const beforeRemoval = await readInboxThreeWays(tx, invitee.id);
+      await removeParticipant(
+        {
+          ...target,
+          reason: "Data tidak sesuai ketentuan lomba.",
+          confirmWholeTeam: true,
+          newCaptainUserId: null,
+          now: new Date(),
+        },
+        tx,
+      );
+      const whileRemoved = await readInboxThreeWays(tx, invitee.id);
+      await undoParticipantRemoval({ ...target, now: new Date() }, tx);
+      const afterUndo = await readInboxThreeWays(tx, invitee.id);
+
+      const shown = await invitationsShown(tx, [{ id, teamId }]);
+      expect(beforeRemoval).toEqual(shown);
       expect(whileRemoved).toEqual(NO_INVITATION);
       expect(afterUndo).toEqual(shown);
     });
   });
 
-  it("is left out while the person is active staff of the organizer", async () => {
+  it("is off the list of the tool while the person is active staff of the organizer", async () => {
     await inRollback(async (tx) => {
       const invitee = await seedPerson(tx, MARKER);
       const { competition, captain, teamId } = await seedFormingTeam(tx);
@@ -365,7 +426,7 @@ describe.skipIf(skipWithoutDatabase)("a team invitation that cannot be taken", (
       await removeMember(competition.organiserId, competition.institutionSlug, membership!.id, tx);
       const afterTheMembershipEnded = await readInboxThreeWays(tx, invitee.id);
 
-      expect(whileStaff).toEqual(NO_INVITATION);
+      expect(whileStaff).toEqual(invitationOnThePageAlone(id));
       expect(afterTheMembershipEnded).toEqual(await invitationsShown(tx, [{ id, teamId }]));
     });
   });
