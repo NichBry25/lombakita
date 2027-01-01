@@ -116,11 +116,8 @@ import { POST as imageUploadRoute } from "@/app/api/platform-ops/reposts/[compet
 import { POST as attachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
 import { PUT as reorderImagesRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/order/route";
 import { DELETE as removeImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/[imageId]/route";
-import {
-  REPOST_AUDIT_EVENTS,
-  getTakedownActorName,
-  listStaffReposts,
-} from "@/server/reposts/repost-staff-service";
+import { REPOST_AUDIT_EVENTS, getTakedownActorName } from "@/server/reposts/repost-staff-service";
+import { listStaffRepostPage } from "@/server/reposts/repost-staff-list-query";
 import { purgeAbandonedUnnamedRepostDrafts } from "@/server/reposts/repost-unnamed-draft-purge";
 import { loadRepostCategories } from "@/server/reposts/repost-category-store";
 import { isRepostLinkUniqueViolation } from "@/server/reposts/repost-link-guard";
@@ -189,6 +186,21 @@ const houseWorkspaceIdOf = async (tx: Database): Promise<string> => {
     .where(eq(schema.institutions.isHouseWorkspace, true));
   if (!row) throw new Error("No house workspace row");
   return row.id;
+};
+
+// Every row of the staff list, on one page large enough to hold them all.
+const staffListIdsOf = async (tx: Database): Promise<string[]> => {
+  const { rows } = await listStaffRepostPage(
+    {
+      view: "all",
+      filters: { text: "", status: null, origin: null },
+      page: 1,
+      pageSize: 10_000,
+      now: new Date(),
+    },
+    tx,
+  );
+  return rows.map((row) => row.id);
 };
 
 const rowOf = async (tx: Database, competitionId: string) => {
@@ -628,7 +640,7 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
       const named = await postDraft({ title: `Lomba Bernama ${freshPart()}` });
 
       expect(unnamed.status).toBe(201);
-      const listed = (await listStaffReposts(tx)).map((item) => item.id);
+      const listed = await staffListIdsOf(tx);
       expect(listed).not.toContain(unnamed.body.repost.id);
       expect(listed).toContain(named.body.repost.id);
 
@@ -636,7 +648,7 @@ describe.skipIf(skipWithoutDatabase)("staff drafts and saves (real database)", (
       const cleared = await patchRepost(named.body.repost.id, { title: "" });
 
       expect(named2.status).toBe(200);
-      expect((await listStaffReposts(tx)).map((item) => item.id)).toContain(unnamed.body.repost.id);
+      expect(await staffListIdsOf(tx)).toContain(unnamed.body.repost.id);
       expect(cleared.status).toBe(400);
       expect(cleared.body.error.details.fields).toEqual(["title"]);
     });

@@ -49,3 +49,55 @@ describe("the Indonesian side", () => {
     expect(words.takenDown.noStoredReason).toBe("Tidak ada alasan yang tersimpan.");
   });
 });
+
+describe("the search, the filters and the pages of the staff list of reposts", () => {
+  it("has its words in Indonesian", () => {
+    const words = STAFF_REPOST_LIST_WORDS.id;
+
+    expect(words.search).toEqual({
+      label: "Cari repost",
+      placeholder: "Cari judul, cabang atau penyelenggara…",
+      button: "Cari",
+    });
+    expect(words.statusFilter).toEqual({ name: "Status", all: "Semua status" });
+    expect(words.originFilter).toEqual({
+      name: "Asal",
+      all: "Semua asal",
+      origins: { instagram: "Dari Instagram", staff: "Diisi staf" },
+    });
+    expect(words.noMatch).toEqual({
+      title: "Tidak ada repost yang cocok",
+      wholeListDescription: "Coba kata lain atau pilih filter lain.",
+      viewDescription: "Coba kata lain.",
+      clearAction: "Bersihkan filter",
+    });
+    expect(words.pagingName).toBe("Halaman repost");
+    expect(words.matchCount(1)).toBe("1 repost cocok");
+    expect(words.matchCount(3)).toBe("3 repost cocok");
+  });
+
+  it("has its words in English", () => {
+    const words = STAFF_REPOST_LIST_WORDS.en;
+
+    expect(words.search).toEqual({
+      label: "Search reposts",
+      placeholder: "Search title, branch or organizer…",
+      button: "Search",
+    });
+    expect(words.statusFilter).toEqual({ name: "Status", all: "All statuses" });
+    expect(words.originFilter).toEqual({
+      name: "Origin",
+      all: "All origins",
+      origins: { instagram: "From Instagram", staff: "Typed by staff" },
+    });
+    expect(words.noMatch).toEqual({
+      title: "No matching reposts",
+      wholeListDescription: "Try another word or choose another filter.",
+      viewDescription: "Try another word.",
+      clearAction: "Clear filters",
+    });
+    expect(words.pagingName).toBe("Repost pages");
+    expect(words.matchCount(1)).toBe("1 repost matches");
+    expect(words.matchCount(3)).toBe("3 reposts match");
+  });
+});

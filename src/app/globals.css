@@ -10678,6 +10678,8 @@ input.form-input[type="file"]::file-selector-button {
 
 /* The participants card: the toolbar over the table. */
 .queue-toolbar {
+  /* On a phone a dropdown's menu anchors to the toolbar. */
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
