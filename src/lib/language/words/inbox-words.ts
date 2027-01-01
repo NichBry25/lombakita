@@ -25,6 +25,7 @@ type InboxWords = {
     openUntilCloseHint: string;
     roleLine: (roleName: string) => string;
     competitionLine: (competitionTitle: string) => string;
+    organizerSeesUsername: string;
   };
   captainOfferBody: (offer: {
     captainName: string;
@@ -86,6 +87,8 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
       openUntilCloseHint: "Undangan ini berlaku sampai pendaftaran ditutup.",
       roleLine: (roleName) => `Peran: ${roleName}`,
       competitionLine: (competitionTitle) => `Lomba: ${competitionTitle}`,
+      organizerSeesUsername:
+        "Penyelenggara dapat melihat username Anda selama undangan ini belum dijawab.",
     },
     captainOfferBody: ({ captainName, teamName, competitionTitle }) =>
       `${captainName} menawarkan peran kapten ${teamNamePhrase(teamName)} di ${competitionTitle}.`,
@@ -174,6 +177,8 @@ export const INBOX_WORDS: WordsByLanguage<InboxWords> = {
       openUntilCloseHint: "This invitation is valid until registration closes.",
       roleLine: (roleName) => `Role: ${roleName}`,
       competitionLine: (competitionTitle) => `Competition: ${competitionTitle}`,
+      organizerSeesUsername:
+        "The organizer can see your username while this invitation is unanswered.",
     },
     captainOfferBody: ({ captainName, teamName, competitionTitle }) =>
       `${captainName} offers you the role of captain of the team ${teamName} in ${competitionTitle}.`,
