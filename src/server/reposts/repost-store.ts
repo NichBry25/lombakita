@@ -13,6 +13,8 @@ export type RepostDb = Pick<Database, "select" | "update" | "insert" | "delete" 
 
 const REPOST_NOT_FOUND_MESSAGE = "Repost tidak ditemukan.";
 const REPOST_CLAIMED_MESSAGE = "Repost ini sudah diklaim penyelenggara.";
+export const REPOST_INSTITUTION_SUSPENDED_MESSAGE =
+  "Institusi ini sedang ditangguhkan oleh tim Lombakita. Repost tidak dapat diubah.";
 const FORBIDDEN_MESSAGE = "Anda tidak punya akses untuk tindakan ini.";
 
 const repostIsLive = (competitionId: string) =>
@@ -44,18 +46,37 @@ export const loadRepostForUpdate = async (
   return row;
 };
 
-/** A not-found refusal when the workspace the repost sits in is suspended. */
-export const assertRepostWorkspaceNotSuspended = async (
+const isRepostWorkspaceSuspended = async (
   db: Pick<Database, "select">,
   repost: Pick<RepostRow, "institutionId">,
-): Promise<void> => {
+): Promise<boolean> => {
   const [workspace] = await db
     .select({ suspendedAt: institutions.suspendedAt })
     .from(institutions)
     .where(eq(institutions.id, repost.institutionId))
     .limit(1);
-  if (workspace === undefined || workspace.suspendedAt === null) return;
+  return workspace !== undefined && workspace.suspendedAt !== null;
+};
+
+/** A not-found refusal when the workspace the repost sits in is suspended. */
+export const assertRepostWorkspaceNotSuspended = async (
+  db: Pick<Database, "select">,
+  repost: Pick<RepostRow, "institutionId">,
+): Promise<void> => {
+  if (!(await isRepostWorkspaceSuspended(db, repost))) return;
   throw new RepostError("repost_not_found", 404, REPOST_NOT_FOUND_MESSAGE);
+};
+
+/**
+ * The same check with a refusal that names the suspension. Only for a person already found allowed
+ * to edit the repost, so that nobody else learns of it.
+ */
+export const assertWorkspaceNotSuspendedForEditor = async (
+  db: Pick<Database, "select">,
+  repost: Pick<RepostRow, "institutionId">,
+): Promise<void> => {
+  if (!(await isRepostWorkspaceSuspended(db, repost))) return;
+  throw new RepostError("repost_institution_suspended", 409, REPOST_INSTITUTION_SUSPENDED_MESSAGE);
 };
 
 /**

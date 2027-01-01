@@ -128,6 +128,7 @@ const manualDetail = (patch: Partial<RepostRow> = {}, isHouseWorkspace = true) =
   stages: [],
   workspaceDisplayName: WORKSPACE_NAME,
   isHouseWorkspace,
+  isWorkspaceSuspended: false,
   workerReview: null,
 });
 

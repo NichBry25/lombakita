@@ -18,6 +18,7 @@ import {
   REMOVED_MEMBER_SUBMIT_MESSAGE,
 } from "@/server/participants/participant-removal-core";
 import { CLAIM_DOCUMENT_RULES } from "@/server/reposts/repost-claim-service";
+import { REPOST_INSTITUTION_SUSPENDED_MESSAGE } from "@/server/reposts/repost-store";
 
 // The sentence a service writes where it throws the code, read from its source.
 const thrownSentenceOf = (file: string, code: string): string => {
@@ -57,6 +58,11 @@ describe("the Indonesian sentence of a refusal", () => {
         "src/server/competitions/competition-topics-service.ts",
         "competition_topics_required",
       ),
+    ],
+    [
+      "repost_institution_suspended",
+      REPOST_REFUSAL_WORDS.id.refusals.repost_institution_suspended,
+      REPOST_INSTITUTION_SUSPENDED_MESSAGE,
     ],
     [
       "password_not_set",

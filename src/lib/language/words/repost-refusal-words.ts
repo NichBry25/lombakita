@@ -9,6 +9,7 @@ type RepostRefusalCode =
   | "repost_page_outdated"
   | "repost_storage_unavailable"
   | "repost_already_taken_down"
+  | "repost_institution_suspended"
   | "repost_email_not_confirmed"
   | "host_trust_removed"
   | "competition_organizer_contact_missing"
@@ -86,6 +87,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       repost_page_outdated: "Halaman ini sudah berubah. Muat ulang halaman lalu coba lagi.",
       repost_storage_unavailable: "Unggahan berkas sedang tidak tersedia. Coba lagi nanti.",
       repost_already_taken_down: "Repost ini sudah diturunkan.",
+      repost_institution_suspended:
+        "Institusi ini sedang ditangguhkan oleh tim Lombakita. Repost tidak dapat diubah.",
       repost_email_not_confirmed: "Konfirmasi email Anda dulu sebelum melanjutkan.",
       host_trust_removed: HOST_TRUST_REMOVED_ID,
       competition_organizer_contact_missing: CONTACT_REQUIRED_TO_SAVE_MESSAGE,
@@ -143,6 +146,8 @@ export const REPOST_REFUSAL_WORDS: WordsByLanguage<RepostRefusalWords> = {
       repost_page_outdated: "This page has changed. Reload the page, then try again.",
       repost_storage_unavailable: "File upload is not available right now. Try again later.",
       repost_already_taken_down: "This repost has already been taken down.",
+      repost_institution_suspended:
+        "This institution is suspended by the Lombakita team. The repost cannot be changed.",
       repost_email_not_confirmed: "Confirm your email first before you continue.",
       host_trust_removed: HOST_TRUST_REMOVED_EN,
       competition_organizer_contact_missing:

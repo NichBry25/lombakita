@@ -542,12 +542,14 @@ const renderPosterForm = (options: {
   status?: RepostFormStatus;
   values?: Partial<RepostFormValues>;
   areSourceFieldsLocked?: boolean;
+  isWorkspaceSuspended?: boolean;
 }) => {
   const {
     poster = posterOf(),
     status = "new",
     values = {},
     areSourceFieldsLocked = false,
+    isWorkspaceSuspended = false,
   } = options;
   return render(
     <UIPrimitivesProvider>
@@ -563,6 +565,7 @@ const renderPosterForm = (options: {
             editHrefBase="/repost"
             poster={poster}
             areSourceFieldsLocked={areSourceFieldsLocked}
+            isWorkspaceSuspended={isWorkspaceSuspended}
           />
         </PageTransitionProvider>
       </LanguageChangeQuestionProvider>
@@ -2481,6 +2484,36 @@ describe("the back button of the repost form", () => {
     fireEvent.click(screen.getByRole("button", { name: "Simpan" }));
 
     expect(await screen.findByRole("link", { name: "Kembali ke daftar repost" })).toBeTruthy();
+  });
+
+  const typeIntoNamedDraft = (isWorkspaceSuspended: boolean) => {
+    renderPosterForm({ status: "draft", isWorkspaceSuspended });
+    fireEvent.change(lombaTitleInput(), { target: { value: "Lomba Esai Nasional" } });
+  };
+
+  it("asks before dropping the changes of a draft under a suspended institution and saves nothing", () => {
+    typeIntoNamedDraft(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Kembali ke daftar repost" }));
+    const dialog = within(screen.getByRole("alertdialog"));
+    expect(dialog.getByText("Keluar tanpa menyimpan?")).toBeTruthy();
+    expect(routerPush).not.toHaveBeenCalled();
+    fireEvent.click(dialog.getByRole("button", { name: "Buang perubahan" }));
+
+    expect(routerPush).toHaveBeenCalledWith("/repost");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("saves the same draft on the way out when the institution is not suspended", async () => {
+    fetchMock.mockImplementation(async () => okResponse());
+    typeIntoNamedDraft(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Kembali ke daftar repost" }));
+
+    await waitFor(() => expect(routerPush).toHaveBeenCalledWith("/repost"));
+    expect(requestedUrls()).toEqual(["/api/v1/reposts/repost-1"]);
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: "PATCH" });
+    expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
   it("asks before dropping the changes of a published repost and saves nothing", () => {

@@ -5,6 +5,7 @@ export type RepostErrorCode =
   | "repost_not_found"
   | "forbidden"
   | "repost_claimed"
+  | "repost_institution_suspended"
   | "repost_invalid_value"
   | "repost_page_outdated"
   | "repost_publish_incomplete"
