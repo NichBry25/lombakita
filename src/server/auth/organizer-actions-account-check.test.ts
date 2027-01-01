@@ -17,6 +17,8 @@ const { requireAuthenticatedSession, services } = vi.hoisted(() => ({
     reviewDocumentRequest: vi.fn(),
     extendDocumentRequestDeadline: vi.fn(),
     cancelDocumentRequest: vi.fn(),
+    resolveRequestFileUrlForInstitution: vi.fn(),
+    resolveSubmissionFileUrlForInstitution: vi.fn(),
     verifyManualPaymentProof: vi.fn(),
     rejectManualPaymentProof: vi.fn(),
     generateManualProofViewUrl: vi.fn(),
@@ -55,6 +57,11 @@ vi.mock("@/server/registration-documents/registration-document-service", () => (
   reviewDocumentRequest: services.reviewDocumentRequest,
   extendDocumentRequestDeadline: services.extendDocumentRequestDeadline,
   cancelDocumentRequest: services.cancelDocumentRequest,
+  resolveRequestFileUrlForInstitution: services.resolveRequestFileUrlForInstitution,
+}));
+vi.mock("@/server/participants/submission-file-service", async (importActual) => ({
+  ...(await importActual<typeof import("@/server/participants/submission-file-service")>()),
+  resolveSubmissionFileUrlForInstitution: services.resolveSubmissionFileUrlForInstitution,
 }));
 vi.mock("@/server/finance/manual-payment-proof-service", async (importActual) => ({
   ...(await importActual<typeof import("@/server/finance/manual-payment-proof-service")>()),
@@ -86,6 +93,7 @@ vi.mock("@/server/async/finish-after-response", () => ({
 
 import { POST as createCompetition } from "@/app/api/v1/competitions/route";
 import { PATCH as changeDocumentRequest } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/document-requests/[requestId]/route";
+import { GET as openDocumentFile } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/document-requests/[requestId]/files/[fileId]/route";
 import { POST as requestDocumentBatch } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/document-requests/route";
 import { PATCH as decidePaymentProof } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/payment-proofs/[proofId]/route";
 import { POST as openPaymentProof } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/payment-proofs/[proofId]/view/route";
@@ -96,6 +104,7 @@ import { POST as publishOneResult } from "@/app/api/v1/institutions/[institution
 import { PUT as saveResultDraft } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/registrations/[registrationId]/result/route";
 import { POST as unpublishOneResult } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/registrations/[registrationId]/result/unpublish/route";
 import { PATCH as updateReview } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/registrations/[registrationId]/review/route";
+import { GET as openSubmissionFile } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/registrations/[registrationId]/submission/file/route";
 import { POST as publishCabang } from "@/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/results/publish/route";
 import { SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 
@@ -106,16 +115,17 @@ const competitionParams = { institutionSlug: "lk-univ", competitionId: "comp_1" 
 const registrationParams = { ...competitionParams, registrationId: "reg_1" };
 const proofParams = { ...competitionParams, proofId: "proof_1" };
 const requestParams = { ...competitionParams, requestId: "request_1" };
+const fileParams = { ...requestParams, fileId: "file_1" };
 
-type ChangingFunction = {
+type OrganizerRequest = {
   name: string;
-  method: "POST" | "PUT" | "PATCH";
-  body: Record<string, unknown>;
+  method: "GET" | "POST" | "PUT" | "PATCH";
+  body?: Record<string, unknown>;
   send: (request: Request) => Promise<Response>;
   reaches: keyof typeof services;
 };
 
-const CHANGING_FUNCTIONS: ChangingFunction[] = [
+const ORGANIZER_REQUESTS: OrganizerRequest[] = [
   {
     name: "POST competitions",
     method: "POST",
@@ -124,11 +134,31 @@ const CHANGING_FUNCTIONS: ChangingFunction[] = [
     reaches: "createCompetitionDraft",
   },
   {
-    name: "PATCH document-requests/[requestId]",
+    name: "PATCH document-requests/[requestId] review",
+    method: "PATCH",
+    body: { action: "review", verdict: "accept" },
+    send: (request) => changeDocumentRequest(request, { params: Promise.resolve(requestParams) }),
+    reaches: "reviewDocumentRequest",
+  },
+  {
+    name: "PATCH document-requests/[requestId] extend",
+    method: "PATCH",
+    body: { action: "extend", dueAt: "2099-01-01T00:00:00.000Z" },
+    send: (request) => changeDocumentRequest(request, { params: Promise.resolve(requestParams) }),
+    reaches: "extendDocumentRequestDeadline",
+  },
+  {
+    name: "PATCH document-requests/[requestId] cancel",
     method: "PATCH",
     body: { action: "cancel" },
     send: (request) => changeDocumentRequest(request, { params: Promise.resolve(requestParams) }),
     reaches: "cancelDocumentRequest",
+  },
+  {
+    name: "GET document-requests/[requestId]/files/[fileId]",
+    method: "GET",
+    send: (request) => openDocumentFile(request, { params: Promise.resolve(fileParams) }),
+    reaches: "resolveRequestFileUrlForInstitution",
   },
   {
     name: "POST document-requests",
@@ -139,11 +169,18 @@ const CHANGING_FUNCTIONS: ChangingFunction[] = [
     reaches: "createDocumentRequestsForRegistrations",
   },
   {
-    name: "PATCH payment-proofs/[proofId]",
+    name: "PATCH payment-proofs/[proofId] verify",
     method: "PATCH",
     body: { action: "verify" },
     send: (request) => decidePaymentProof(request, { params: Promise.resolve(proofParams) }),
     reaches: "verifyManualPaymentProof",
+  },
+  {
+    name: "PATCH payment-proofs/[proofId] reject",
+    method: "PATCH",
+    body: { action: "reject", reason: "Bukti tidak terbaca" },
+    send: (request) => decidePaymentProof(request, { params: Promise.resolve(proofParams) }),
+    reaches: "rejectManualPaymentProof",
   },
   {
     name: "POST payment-proofs/[proofId]/view",
@@ -202,6 +239,12 @@ const CHANGING_FUNCTIONS: ChangingFunction[] = [
     reaches: "updateRegistrationReview",
   },
   {
+    name: "GET registrations/[registrationId]/submission/file",
+    method: "GET",
+    send: (request) => openSubmissionFile(request, { params: Promise.resolve(registrationParams) }),
+    reaches: "resolveSubmissionFileUrlForInstitution",
+  },
+  {
     name: "POST results/publish",
     method: "POST",
     body: { categoryId: "cat_1" },
@@ -210,14 +253,14 @@ const CHANGING_FUNCTIONS: ChangingFunction[] = [
   },
 ];
 
-const requestNaming = (account: string, { method, body }: ChangingFunction): Request =>
+const requestNaming = (account: string, { method, body }: OrganizerRequest): Request =>
   new Request("http://localhost/api/v1", {
     method,
     headers: { "content-type": "application/json", [SESSION_USER_HEADER]: account },
-    body: JSON.stringify(body),
+    body: body && JSON.stringify(body),
   });
 
-describe("an organizer action sent for another account", () => {
+describe("an organizer request sent for another account", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     requireAuthenticatedSession.mockResolvedValue({
@@ -237,8 +280,8 @@ describe("an organizer action sent for another account", () => {
     services.enqueueResultPublished.mockResolvedValue({});
   });
 
-  it.each(CHANGING_FUNCTIONS)("$name refuses it and calls no service", async (changing) => {
-    const response = await changing.send(requestNaming(OTHER_ACCOUNT, changing));
+  it.each(ORGANIZER_REQUESTS)("$name refuses it and calls no service", async (sent) => {
+    const response = await sent.send(requestNaming(OTHER_ACCOUNT, sent));
 
     const calledServices = Object.entries(services)
       .filter(([, service]) => service.mock.calls.length > 0)
@@ -250,10 +293,10 @@ describe("an organizer action sent for another account", () => {
   });
 
   // Without this, a body that a route refuses on its own would leave the services uncalled too.
-  it.each(CHANGING_FUNCTIONS)("$name reaches its service for the own account", async (changing) => {
-    await changing.send(requestNaming(SESSION_ACCOUNT, changing));
+  it.each(ORGANIZER_REQUESTS)("$name reaches its service for the own account", async (sent) => {
+    await sent.send(requestNaming(SESSION_ACCOUNT, sent));
 
-    expect(services[changing.reaches]).toHaveBeenCalled();
+    expect(services[sent.reaches]).toHaveBeenCalled();
   });
 });
 
@@ -269,6 +312,13 @@ const CHECKING_HELPERS: Record<string, readonly string[]> = {
     "institutionMediaDelete",
   ],
 };
+const SESSION_MODULE = "@/server/auth/session";
+const SESSION_READERS = ["requireAuthenticatedSession", "requireSessionRole", "getCurrentSession"];
+// A GET that writes a row under the caller's account before it gives the address of a file.
+const LOGGED_OPENINGS = [
+  "src/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/document-requests/[requestId]/files/[fileId]/route.ts",
+  "src/app/api/v1/institutions/[institutionSlug]/competitions/[competitionId]/registrations/[registrationId]/submission/file/route.ts",
+];
 // Route file path to the reason it changes something without the check.
 const EXCEPTIONS: Record<string, string> = {};
 
@@ -312,8 +362,8 @@ const exportedNamesOf = (statement: ts.Statement): string[] => {
   );
 };
 
-const changesSomething = (source: ts.SourceFile): boolean =>
-  source.statements.flatMap(exportedNamesOf).some((name) => CHANGING_METHODS.includes(name));
+const changingMethodsOf = (source: ts.SourceFile): string[] =>
+  source.statements.flatMap(exportedNamesOf).filter((name) => CHANGING_METHODS.includes(name));
 
 const importedNamesOf = (
   source: ts.SourceFile,
@@ -342,22 +392,104 @@ const callsOneOf = (node: ts.Node, names: Set<string>): boolean => {
   return ts.forEachChild(node, (child) => callsOneOf(child, names) || undefined) ?? false;
 };
 
-const isChecked = (source: ts.SourceFile): boolean => {
-  const names = importedNamesOf(source, { [CHECK_MODULE]: [CHECK], ...CHECKING_HELPERS });
-  return callsOneOf(source, names);
+// The function is declared, or written inside a wrapper such as withApiRole. Any other shape of
+// export has no body here and counts as unchecked.
+const handlerBodyOf = (source: ts.SourceFile, method: string): ts.Block | null => {
+  for (const statement of source.statements.filter(isExported)) {
+    if (ts.isFunctionDeclaration(statement) && statement.name?.text === method) {
+      return statement.body ?? null;
+    }
+    if (!ts.isVariableStatement(statement)) continue;
+    for (const { name, initializer } of statement.declarationList.declarations) {
+      if (!ts.isIdentifier(name) || name.text !== method) continue;
+      if (!initializer || !ts.isCallExpression(initializer)) return null;
+      const handler = initializer.arguments.at(-1);
+      if (!handler || !ts.isArrowFunction(handler)) return null;
+      return ts.isBlock(handler.body) ? handler.body : null;
+    }
+  }
+  return null;
 };
 
-describe("every changing route of institutions and competitions", () => {
-  const changingRoutes = ROUTE_ROOTS.flatMap(routeFilesUnder).filter((path) =>
-    changesSomething(parseSource(path)),
+const containsAwait = (node: ts.Node): boolean => {
+  if (ts.isAwaitExpression(node)) return true;
+  return ts.forEachChild(node, (child) => containsAwait(child) || undefined) ?? false;
+};
+
+// True only for a statement that is the call itself, so a call under a condition does not count.
+const isCallOf = (statement: ts.Statement, names: Set<string>): boolean => {
+  if (!ts.isExpressionStatement(statement) && !ts.isReturnStatement(statement)) return false;
+  let expression = statement.expression;
+  if (expression && ts.isAwaitExpression(expression)) expression = expression.expression;
+  if (!expression || !ts.isCallExpression(expression)) return false;
+  return ts.isIdentifier(expression.expression) && names.has(expression.expression.text);
+};
+
+const callsBeforeAnyAwait = (statements: readonly ts.Statement[], names: Set<string>): boolean => {
+  const first = statements.find(
+    (statement) => isCallOf(statement, names) || containsAwait(statement),
+  );
+  return first !== undefined && isCallOf(first, names);
+};
+
+const readsSession = (statement: ts.Statement, readers: Set<string>): boolean => {
+  if (!ts.isVariableStatement(statement)) return false;
+  return statement.declarationList.declarations.some(({ initializer }) => {
+    if (!initializer || !ts.isAwaitExpression(initializer)) return false;
+    return callsOneOf(initializer, readers);
+  });
+};
+
+// The statements of the same block that follow the read of the session, or null without a read.
+const statementsAfterSessionRead = (
+  node: ts.Node,
+  readers: Set<string>,
+): readonly ts.Statement[] | null => {
+  if (ts.isBlock(node)) {
+    const index = node.statements.findIndex((statement) => readsSession(statement, readers));
+    if (index !== -1) return node.statements.slice(index + 1);
+  }
+  const found = ts.forEachChild(
+    node,
+    (child) => statementsAfterSessionRead(child, readers) ?? undefined,
+  );
+  return found ?? null;
+};
+
+const isGuarded = (source: ts.SourceFile, body: ts.Block): boolean => {
+  const checks = importedNamesOf(source, { [CHECK_MODULE]: [CHECK] });
+  const helpers = importedNamesOf(source, CHECKING_HELPERS);
+  const readers = importedNamesOf(source, { [SESSION_MODULE]: SESSION_READERS });
+  const afterRead = statementsAfterSessionRead(body, readers);
+  if (afterRead) return callsBeforeAnyAwait(afterRead, new Set([...checks, ...helpers]));
+  // Without a read in this body, a wrapper or the helper reads the session.
+  const callsHelper = body.statements.some((statement) => isCallOf(statement, helpers));
+  return callsHelper || callsBeforeAnyAwait(body.statements, checks);
+};
+
+const uncheckedFunctionsOf = (path: string): string[] => {
+  const source = parseSource(path);
+  const openings = LOGGED_OPENINGS.includes(path) ? ["GET"] : [];
+  const demanded = [...changingMethodsOf(source), ...openings];
+  const unchecked = demanded.filter((method) => {
+    const body = handlerBodyOf(source, method);
+    return body === null || !isGuarded(source, body);
+  });
+  return unchecked.map((method) => `${method} ${path}`);
+};
+
+describe("every changing route of institutions and competitions, and every logged opening", () => {
+  const changingRoutes = ROUTE_ROOTS.flatMap(routeFilesUnder).filter(
+    (path) => changingMethodsOf(parseSource(path)).length > 0,
   );
 
-  it("checks the account of the page, itself or through a named helper", () => {
-    const unchecked = changingRoutes.filter(
-      (path) => !EXCEPTIONS[path] && !isChecked(parseSource(path)),
-    );
+  it("checks the account of the page in each function, before it awaits anything else", () => {
+    const demandedRoutes = [...changingRoutes, ...LOGGED_OPENINGS];
+    const unchecked = demandedRoutes
+      .filter((path) => !EXCEPTIONS[path])
+      .flatMap(uncheckedFunctionsOf);
 
-    expect(changingRoutes.length).toBeGreaterThanOrEqual(CHANGING_FUNCTIONS.length);
+    expect(changingRoutes.length).toBeGreaterThanOrEqual(ORGANIZER_REQUESTS.length);
     expect(unchecked).toEqual([]);
   });
 
