@@ -21,6 +21,11 @@ describe("the Indonesian side", () => {
     ["the role line", inbox.page.roleLine("Staf"), "Peran: Staf"],
     ["the competition line", inbox.page.competitionLine("Esai"), "Lomba: Esai"],
     [
+      "the sentence for an invited person",
+      inbox.page.organizerSeesUsername,
+      "Penyelenggara dapat melihat username Anda selama undangan ini belum dijawab.",
+    ],
+    [
       "the captain offer",
       inbox.captainOfferBody({ captainName: "Andi", teamName: "Elang", competitionTitle: "Robot" }),
       "Andi menawarkan peran kapten tim Elang di Robot.",

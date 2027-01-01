@@ -577,13 +577,10 @@ export const InstitutionCompetitionDetailShell = ({
     `/competitions/${encodeURIComponent(institutionSlug)}/${encodeURIComponent(competition.slug)}`,
   );
   const publicUrl = `${window.location.origin}${publicPath}`;
-  const paymentsPath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competition.slug)}/payments`;
-  const cabangPageHref = (cabangId: string): string => {
+  const cabangPageHref = (page: "participants" | "payments", cabangId: string): string => {
     const namedCabangId = cabang.length > 1 ? cabangId : undefined;
-    return getCompetitionPageHref(institutionSlug, competition.slug, "participants", namedCabangId);
+    return getCompetitionPageHref(institutionSlug, competition.slug, page, namedCabangId);
   };
-  const cabangPaymentsHref = (cabangId: string): string =>
-    cabang.length > 1 ? `${paymentsPath}?cabang=${encodeURIComponent(cabangId)}` : paymentsPath;
 
   const copyPublicUrl = async () => {
     try {
@@ -778,8 +775,8 @@ export const InstitutionCompetitionDetailShell = ({
             <CabangDashboardCard
               key={card.id}
               card={card}
-              href={cabangPageHref(card.id)}
-              paymentsHref={cabangPaymentsHref(card.id)}
+              href={cabangPageHref("participants", card.id)}
+              paymentsHref={cabangPageHref("payments", card.id)}
               showsTitle
             />
           ))}
@@ -799,8 +796,8 @@ export const InstitutionCompetitionDetailShell = ({
           ) : null}
           <CabangDashboardCard
             card={cabang[0]!}
-            href={cabangPageHref(cabang[0]!.id)}
-            paymentsHref={cabangPaymentsHref(cabang[0]!.id)}
+            href={cabangPageHref("participants", cabang[0]!.id)}
+            paymentsHref={cabangPageHref("payments", cabang[0]!.id)}
             showsTitle={false}
           />
         </>
