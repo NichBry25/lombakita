@@ -57,12 +57,6 @@ const withEnglishForms = (plainPaths: string[]): string[] => [
   ...plainPaths.map(toEnglishAddress),
 ];
 
-// robots.txt reads a rule as the start of a path, where `*` stands for any run of characters.
-const fallsUnderRule = (path: string, rule: string): boolean => {
-  const literals = rule.split("*").map((literal) => literal.replace(/[.+?^${}()|[\]\\]/g, "\\$&"));
-  return new RegExp(`^${literals.join(".*")}`).test(path);
-};
-
 describe("robots.txt", () => {
   it("points a crawler at the sitemap with an absolute URL", () => {
     const { sitemap: sitemapUrl } = robots();
@@ -167,14 +161,14 @@ describe("robots.txt and the sitemap agree", () => {
     }
   });
 
+  // The plain form of an English address is what its English rule is matched against.
   it("no address of the sitemap falls under a rule of robots.txt", async () => {
-    const rules = (robots().rules as { disallow?: string[] }).disallow ?? [];
     const paths = (await sitemap()).map((entry) => pathOf(entry.url));
 
     expect(paths).toContain("/en/competitions/seed-academy/seed-open");
     for (const path of paths) {
-      const matchedRules = rules.filter((rule) => fallsUnderRule(path, rule));
-      expect(matchedRules, `${path} is in the sitemap and disallowed`).toEqual([]);
+      const plainPath = toPlainAddress(path);
+      expect(isPathDisallowed(plainPath), `${path} is in the sitemap and disallowed`).toBe(false);
     }
   });
 
