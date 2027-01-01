@@ -6,6 +6,7 @@ import type { Tool } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
 import { createCompetitionDraftTool } from "@/server/mcp/create-competition-draft-tool";
+import { getAccountPagesTool } from "@/server/mcp/get-account-pages-tool";
 import { listMyCompetitionsTool } from "@/server/mcp/list-my-competitions-tool";
 import { listMyOpenInvitationsTool } from "@/server/mcp/list-my-open-invitations-tool";
 import { listMyRegistrationsTool } from "@/server/mcp/list-my-registrations-tool";
@@ -60,6 +61,7 @@ export const MCP_TOOLS: readonly McpTool[] = [
   listMyRegistrationsTool,
   readMyRegistrationTool,
   listMyOpenInvitationsTool,
+  getAccountPagesTool,
 ];
 
 export const MCP_TOOL_NAMES = MCP_TOOLS.map((tool) => tool.name);
