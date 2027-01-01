@@ -352,6 +352,22 @@ describe("runWorkerBootstrap and the stop signal", () => {
     expect(exit).toHaveBeenCalledExactlyOnceWith(0);
   });
 
+  it("asks for the reports to be sent only after the runtime has stopped", async () => {
+    const stop = holdPromise();
+    mocks.stop.mockReturnValue(stop.promise);
+    const { sendSignal } = await startWorker();
+
+    sendSignal("SIGTERM");
+    await letTheShutdownRun();
+
+    expect(mocks.flush).not.toHaveBeenCalled();
+
+    stop.resolve();
+    await letTheShutdownRun();
+
+    expect(mocks.flush).toHaveBeenCalledTimes(1);
+  });
+
   it("ends the process with 1 when the runtime fails to stop", async () => {
     mocks.stop.mockRejectedValue(new Error("queue is gone"));
     const { exit, sendSignal } = await startWorker();

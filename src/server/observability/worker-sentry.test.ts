@@ -55,6 +55,7 @@ describe("worker Sentry", () => {
     vi.clearAllMocks();
     serverEnvMock.sentryDsn = undefined;
     serverEnvMock.appEnv = "preview";
+    flushMock.mockResolvedValue(true);
   });
 
   it("does not initialize when SENTRY_DSN is absent", () => {
@@ -72,6 +73,29 @@ describe("worker Sentry", () => {
     await flushWorkerSentry();
 
     expect(flushMock).toHaveBeenCalledExactlyOnceWith(2_000);
+  });
+
+  it("warns once when the reports were not sent, without the DSN or the failure text", async () => {
+    serverEnvMock.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+
+    await flushWorkerSentry();
+
+    expect(logger.warn).not.toHaveBeenCalled();
+
+    const unsentFlushes = [
+      async () => false,
+      async () => Promise.reject(new Error("connect ECONNREFUSED 10.20.30.41:443")),
+    ];
+    for (const unsentFlush of unsentFlushes) {
+      vi.clearAllMocks();
+      flushMock.mockImplementationOnce(unsentFlush);
+
+      await expect(flushWorkerSentry()).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        "Worker reports were not sent before the end",
+      );
+    }
   });
 
   it("initializes with the environment tag so preview and production events are separable", () => {

@@ -57,7 +57,11 @@ export const flushWorkerSentry = async (): Promise<void> => {
     return;
   }
 
-  await Sentry.flush(WORKER_SENTRY_FLUSH_TIMEOUT_MS);
+  const allReportsSent = await Sentry.flush(WORKER_SENTRY_FLUSH_TIMEOUT_MS).catch(() => false);
+
+  if (!allReportsSent) {
+    logger.warn("Worker reports were not sent before the end");
+  }
 };
 
 export type WorkerSelfCheckName = "postgres" | "database_identity" | "redis" | "meilisearch" | "r2";
