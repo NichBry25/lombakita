@@ -321,7 +321,7 @@ jobs:
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: |
-          npm install --global @railway/cli
+          npm install --global @railway/cli@5.91.2
           node scripts/deploy/railway-worker-deploy.mjs worker
 
       # ── ENVIRONMENT GATE (layer 3) ──

@@ -465,7 +465,7 @@ jobs:
       # for — the audit has already failed by the time the regeneration runs.
       - name: Upload the mobile baseline this run measured
         if: always() && steps.recurate.outputs.wrote == '1'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: mobile-audit-baseline-from-ci
           path: scripts/testing/baselines/mobile-audit.json
@@ -486,7 +486,7 @@ jobs:
 
       - name: Upload the English page baseline this run measured
         if: always() && steps.recurate_english.outputs.wrote == '1'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: language-audit-baseline-from-ci
           path: scripts/testing/baselines/language-audit.json
@@ -508,7 +508,7 @@ jobs:
       # carries no credential: every value in this job is a literal fake.
       - name: Upload the server log
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: browser-audits-app-log
           path: ${{ runner.temp }}/app.log

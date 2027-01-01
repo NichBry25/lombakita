@@ -2857,17 +2857,43 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("a rejection in a competition that waits for new dates leaves 24 hours although its stored event start is past", async () => {
+    // The registration close falls inside the freeze and the event is still ahead at the lift, so
+    // the lift leaves the competition waiting for a new close.
+    const makeCompetitionWaitWithEventStartAt = async (
+      tx: Tx,
+      fixture: Fixture,
+      eventStartAt: Date,
+    ) => {
+      await setEventStart(tx, fixture, eventStartAt);
+      await tx
+        .update(competitions)
+        .set({ registrationEndAt: fromDue(-2 * DAY_MS) })
+        .where(eq(competitions.id, fixture.competitionId));
+      await freezeAt(tx, fixture, fromDue(-3 * DAY_MS));
+      await liftAt(tx, fixture, fromDue(-DAY_MS));
+      expect(await dateCheckRequiredAtOf(tx, fixture)).not.toBeNull();
+    };
+
+    it.each(closedProofActions)(
+      "a %s in a competition that waits for a new registration deadline ends at the event start",
+      async (_action, closeProof) => {
+        await inRollback(async (tx) => {
+          const { fixture, paymentId, proofId } = await seedSentProof(tx);
+          const eventStartAt = fromDue(5 * DAY_MS);
+          await makeCompetitionWaitWithEventStartAt(tx, fixture, eventStartAt);
+          const decidedAt = new Date(eventStartAt.getTime() - HOUR_MS);
+
+          await closeProof(tx, fixture, proofId, decidedAt);
+
+          expect(await dueAtOf(tx, paymentId)).toEqual(eventStartAt);
+        });
+      },
+    );
+
+    it("a rejection in a waiting competition whose event is far leaves exactly 24 hours", async () => {
       await inRollback(async (tx) => {
         const { fixture, paymentId, proofId } = await seedSentProof(tx);
-        await setEventStart(tx, fixture, fromDue(5 * DAY_MS));
-        await tx
-          .update(competitions)
-          .set({ registrationEndAt: fromDue(-2 * DAY_MS) })
-          .where(eq(competitions.id, fixture.competitionId));
-        await freezeAt(tx, fixture, fromDue(-3 * DAY_MS));
-        await liftAt(tx, fixture, fromDue(-DAY_MS));
-        expect(await dateCheckRequiredAtOf(tx, fixture)).not.toBeNull();
+        await makeCompetitionWaitWithEventStartAt(tx, fixture, fromDue(60 * DAY_MS));
         const rejectedAt = fromDue(6 * DAY_MS);
 
         await rejectAt(tx, fixture, proofId, rejectedAt);
@@ -2889,23 +2915,22 @@ describe.skipIf(skipWithoutDatabase)(
       });
     });
 
-    it("a lift that makes the competition wait for new dates sets no limit on a deadline", async () => {
+    it("a lift that makes the competition wait ends a deadline at the event start when the deadline plus the freeze would pass it", async () => {
       await inRollback(async (tx) => {
         const { fixture, paymentId } = await seedSentProof(tx);
-        await setEventStart(tx, fixture, fromDue(5 * DAY_MS));
+        const eventStartAt = fromDue(5 * DAY_MS);
+        await setEventStart(tx, fixture, eventStartAt);
         await tx
           .update(competitions)
           .set({ registrationEndAt: fromDue(-DAY_MS) })
           .where(eq(competitions.id, fixture.competitionId));
-        const frozenAt = fromDue(-2 * DAY_MS);
         const liftedAt = fromDue(4 * DAY_MS);
-        await freezeAt(tx, fixture, frozenAt);
+        await freezeAt(tx, fixture, fromDue(-2 * DAY_MS));
 
         await liftAt(tx, fixture, liftedAt);
 
         expect(await dateCheckRequiredAtOf(tx, fixture)).toEqual(liftedAt);
-        const freezeLengthMs = liftedAt.getTime() - frozenAt.getTime();
-        expect(await dueAtOf(tx, paymentId)).toEqual(fromDue(freezeLengthMs));
+        expect(await dueAtOf(tx, paymentId)).toEqual(eventStartAt);
       });
     });
 

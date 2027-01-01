@@ -321,7 +321,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         done: "Institusi ditangguhkan.",
         fallback: "Institusi gagal ditangguhkan. Coba lagi.",
         effectLine:
-          "Semua lomba institusi ini yang masih berjalan ikut dibekukan. Peserta diminta untuk tidak transfer dulu.",
+          "Semua lomba institusi ini yang masih berjalan ikut dibekukan. Peserta disarankan untuk tidak transfer terlebih dahulu.",
       },
       reinstate: {
         button: "Pulihkan",
@@ -549,7 +549,7 @@ export const MODERATION_WORDS: WordsByLanguage<ModerationWords> = {
         done: "Institution suspended.",
         fallback: "Could not suspend the institution. Try again.",
         effectLine:
-          "All running competitions of this institution are frozen too. Participants are asked not to transfer yet.",
+          "All running competitions of this institution are frozen too. Participants are advised not to transfer yet.",
       },
       reinstate: {
         button: "Restore",
