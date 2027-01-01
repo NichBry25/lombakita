@@ -7,13 +7,16 @@
  * credentials reach each service from there. Only this one exercises the deployed runtime, which
  * is where Vercel injects environment values and where a request actually gets served.
  *
- * Dependency-free on purpose (global fetch only) so it can run before or without `npm ci`.
+ * Dependency-free on purpose (only what Node ships with) so it can run before or without `npm ci`.
  *
  * Vercel Deployment Protection: set VERCEL_AUTOMATION_BYPASS_SECRET and the bypass header is sent
  * automatically. Without it a protected deployment answers 401 to this script, which is reported
  * as a distinct, actionable failure rather than a generic bad status.
  */
 
+import { validateHeaderValue } from "node:http";
+
+const BYPASS_HEADER = "x-vercel-protection-bypass";
 const HEALTH_PATH = "/api/health";
 const MAX_REDIRECTS = 10;
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
@@ -33,9 +36,24 @@ if (!baseUrl) {
 // would otherwise travel into an HTTP header.
 const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
 
+const canTravelInHeader = (value) => {
+  try {
+    validateHeaderValue(BYPASS_HEADER, value);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// Checked before the first request because the error `fetch` raises for such a value quotes it.
+if (bypassSecret && !canTravelInHeader(bypassSecret)) {
+  console.error("VERCEL_AUTOMATION_BYPASS_SECRET holds a character that a header cannot carry.");
+  process.exit(1);
+}
+
 // x-vercel-set-bypass-cookie is deliberately NOT sent: it asks Vercel to set a cookie so later
 // browser requests bypass too, and this script makes one-shot requests that never reuse a session.
-const requestHeaders = bypassSecret ? { "x-vercel-protection-bypass": bypassSecret } : {};
+const requestHeaders = bypassSecret ? { [BYPASS_HEADER]: bypassSecret } : {};
 
 const originWithoutWww = (url) => {
   const { protocol, host } = new URL(url);

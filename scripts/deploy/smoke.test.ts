@@ -60,11 +60,11 @@ async function startSite(englishHome: Answer): Promise<string> {
 function runSmokeAgainst(
   baseUrl: string,
   bypassSecret = "",
-): Promise<{ exitCode: unknown; output: string }> {
+): Promise<{ exitCode: unknown; output: string; errorOutput: string }> {
   const env = { ...process.env, VERCEL_AUTOMATION_BYPASS_SECRET: bypassSecret };
   return new Promise((resolve) => {
-    execFile(process.execPath, [SMOKE_SCRIPT, baseUrl], { env }, (error, stdout) => {
-      resolve({ exitCode: error ? error.code : 0, output: stdout });
+    execFile(process.execPath, [SMOKE_SCRIPT, baseUrl], { env }, (error, stdout, stderr) => {
+      resolve({ exitCode: error ? error.code : 0, output: stdout, errorOutput: stderr });
     });
   });
 }
@@ -168,6 +168,25 @@ describe("the smoke of a deployment and the protection bypass secret", () => {
     ]);
     expect(exitCode).toBe(0);
   });
+
+  // The timeout outlasts the retry pauses of the health check, so that a script which goes on to
+  // make requests fails on an assertion here.
+  it("ends before the first request for a secret that a header cannot carry", async () => {
+    const site = await startRecordingSite(pageIn("en"));
+
+    const { exitCode, output, errorOutput } = await runSmokeAgainst(
+      site.url,
+      "dummy-first-half\ndummy-second-half",
+    );
+
+    expect(`${output}${errorOutput}`).not.toContain("dummy-first-half");
+    expect(`${output}${errorOutput}`).not.toContain("dummy-second-half");
+    expect(errorOutput).toBe(
+      "VERCEL_AUTOMATION_BYPASS_SECRET holds a character that a header cannot carry.\n",
+    );
+    expect(site.received).toEqual([]);
+    expect(exitCode).toBe(1);
+  }, 45_000);
 
   it("follows a redirect to another port without the secret and never prints it", async () => {
     const otherSite = await startRecordingServer({ "/en": pageIn("en") });
