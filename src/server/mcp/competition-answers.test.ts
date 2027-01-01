@@ -258,6 +258,26 @@ describe("phone numbers in a public answer", () => {
   });
 });
 
+describe("the address where a person registers", () => {
+  it.each([
+    ["open", "https://lombakita.example/competitions/ruang/lomba/registration"],
+    ["closed", null],
+    ["not_yet_open", null],
+  ] as const)("for the registration state %s is %s", (registrationState, address) => {
+    const competition = { ...hostedCompetition([]), registrationState };
+
+    const answer = toHostedCompetitionAnswer(competition);
+
+    expect(answer.registrationUrl).toBe(address);
+  });
+
+  it("is not part of the answer of a repost", () => {
+    const answer = toRepostCompetitionAnswer(repostCompetition([]));
+
+    expect(answer).not.toHaveProperty("registrationUrl");
+  });
+});
+
 describe("the sign-in address of a repost answer", () => {
   it("a repost's sign-in address leads back to the repost", () => {
     const answer = toRepostCompetitionAnswer(repostCompetition([]));
