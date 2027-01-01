@@ -113,4 +113,21 @@ export const liveAnchorItems = (registerPath, count) => {
   );
 };
 
-export const liveAnchorItem = (registerPath) => liveAnchorItems(registerPath, 1)[0];
+const PASSING_FLOOR_LINE =
+  /^\s*PASS\s+\d+\s+live debt ids carrying an anchor that names a step and a block(?:\s+\(up (\d+) — raise the bound to \d+\))?\s*$/m;
+
+/**
+ * How many ids stand above the anchored floor, as the register gate's own output states it.
+ *
+ * Throws when the output holds no passing line for that floor in a shape read here.
+ */
+export const anchoredCountAboveFloor = (gateOutput) => {
+  const floorLine = PASSING_FLOOR_LINE.exec(gateOutput);
+  if (floorLine === null) {
+    throw new Error(
+      "the register gate's output holds no readable passing line for the anchored floor, so the " +
+        "number of items to change is unknown. Refusing by name rather than guessing it.",
+    );
+  }
+  return Number(floorLine[1] ?? 0);
+};

@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { liveAnchorItems } from "./live-anchor-item.mjs";
+import { anchoredCountAboveFloor, liveAnchorItems } from "./live-anchor-item.mjs";
 
 let folder = "";
 
@@ -57,5 +57,26 @@ describe("liveAnchorItems", () => {
     const register = registerHolding("too-few", [usable("ITEM-1"), usable("ITEM-2")]);
 
     expect(() => liveAnchorItems(register, 3)).toThrow(/needs 3 item\(s\).* found 2\./);
+  });
+});
+
+describe("anchoredCountAboveFloor", () => {
+  const floorLine = "  PASS  41  live debt ids carrying an anchor that names a step and a block";
+  const raiseNote = "  (up 7 — raise the bound to 41)";
+
+  it("reads the count above the floor from the gate's line", () => {
+    const gateOutput = `obligations\n${floorLine}${raiseNote}\n`;
+
+    expect(anchoredCountAboveFloor(gateOutput)).toBe(7);
+  });
+
+  it("reads no count above the floor from the line without the part in brackets", () => {
+    const gateOutput = `obligations\n${floorLine}\n`;
+
+    expect(anchoredCountAboveFloor(gateOutput)).toBe(0);
+  });
+
+  it("refuses a text without the line", () => {
+    expect(() => anchoredCountAboveFloor("obligations\n")).toThrow(/no readable passing line/);
   });
 });

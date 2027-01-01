@@ -6,3 +6,4 @@ export interface LiveAnchorItem {
 }
 
 export declare const liveAnchorItems: (registerPath: string, count: number) => LiveAnchorItem[];
+export declare const anchoredCountAboveFloor: (gateOutput: string) => number;
