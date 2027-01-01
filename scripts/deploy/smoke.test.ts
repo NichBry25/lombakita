@@ -60,10 +60,12 @@ async function startSite(englishHome: Answer): Promise<string> {
 function runSmokeAgainst(
   baseUrl: string,
   bypassSecret = "",
+  nodeOptions: string[] = [],
 ): Promise<{ exitCode: unknown; output: string; errorOutput: string }> {
   const env = { ...process.env, VERCEL_AUTOMATION_BYPASS_SECRET: bypassSecret };
+  const args = [...nodeOptions, SMOKE_SCRIPT, baseUrl];
   return new Promise((resolve) => {
-    execFile(process.execPath, [SMOKE_SCRIPT, baseUrl], { env }, (error, stdout, stderr) => {
+    execFile(process.execPath, args, { env }, (error, stdout, stderr) => {
       resolve({ exitCode: error ? error.code : 0, output: stdout, errorOutput: stderr });
     });
   });
@@ -232,6 +234,45 @@ describe("the smoke of a deployment and the protection bypass secret", () => {
     expect(site.received.slice(2)).toEqual([
       { path: "/en", secret: SECRET },
       { path: "/back", secret: undefined },
+    ]);
+  });
+
+  // Answers in the place of `fetch`, so that an https base needs no certificate and no network.
+  // It writes the address and the headers of every call to stderr, one line of JSON each.
+  const FETCH_STAND_IN = `
+    const page = (language) =>
+      new Response('<!DOCTYPE html><html lang="' + language + '"><title>Lombakita</title></html>');
+    const answers = {
+      "https://example.test/api/health": () => Response.json({ checks: { database: "ok" } }),
+      "https://example.test": () => page("id"),
+      "https://example.test/en": () => Response.redirect("http://example.test/en", 307),
+      "http://example.test/en": () => page("en"),
+    };
+    globalThis.fetch = async (url, { headers }) => {
+      console.error(JSON.stringify({ url, headers }));
+      const response = answers[url]?.() ?? new Response(null, { status: 404 });
+      return Object.defineProperty(response, "url", { value: url });
+    };
+  `;
+
+  it("sends no secret on a redirect from https to http on the same host", async () => {
+    const standInUrl = `data:text/javascript,${encodeURIComponent(FETCH_STAND_IN)}`;
+
+    const { errorOutput } = await runSmokeAgainst("https://example.test", SECRET, [
+      "--import",
+      standInUrl,
+    ]);
+
+    const calls = errorOutput
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    const withSecret = { "x-vercel-protection-bypass": SECRET };
+    expect(calls).toStrictEqual([
+      { url: "https://example.test/api/health", headers: withSecret },
+      { url: "https://example.test", headers: withSecret },
+      { url: "https://example.test/en", headers: withSecret },
+      { url: "http://example.test/en", headers: {} },
     ]);
   });
 
