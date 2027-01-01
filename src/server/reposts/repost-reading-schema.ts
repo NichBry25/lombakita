@@ -33,11 +33,18 @@ const CONTACT = {
   required: ["name", "phone", "role"],
 };
 
-const FEE_WAVE = {
+const HOSTED_FEE_WAVE = {
   type: "object",
   additionalProperties: false,
   properties: { amount_idr: { type: "integer" }, until: DATE_REFERENCE },
   required: ["amount_idr", "until"],
+};
+
+const REPOST_FEE_WAVE = {
+  type: "object",
+  additionalProperties: false,
+  properties: { name: TEXT, amount_idr: { type: "integer" }, until: DATE_REFERENCE },
+  required: ["name", "amount_idr", "until"],
 };
 
 const PRIZE_ROW = {
@@ -47,9 +54,11 @@ const PRIZE_ROW = {
   required: ["title", "text"],
 };
 
-/** The guidebook format of a hosted lomba: one link in each cabang. */
-export const GUIDEBOOK_LINK_IN_EACH_CABANG = {
+/** The format of a hosted lomba: a guidebook link and the event dates in each cabang. */
+export const HOSTED_LOMBA_FORMAT = {
   inCabang: { guidebook_link: TEXT },
+  eventDatesInCabang: { event_start: DATE_REFERENCE, event_end: DATE_REFERENCE },
+  feeWave: HOSTED_FEE_WAVE,
   inAnswer: {},
 };
 
@@ -61,38 +70,58 @@ const GUIDEBOOK_LINES = {
   items: TEXT,
 };
 
-// The format of a repost: how each cabang registers, and one guidebook list for the whole post.
-const REGISTRATION_AND_ONE_GUIDEBOOK_LIST = {
+// The other dates of a post are text lines, because the service refuses a format whose grammar is
+// too large.
+const STAGE_LINES = {
+  type: "array",
+  description:
+    "One line per other date of the post, in the form name | first day | last day | cabang. A " +
+    "day is YYYY-MM-DD with 0000 for a year that is not printed. The last day is empty for a " +
+    "single day. cabang is the competition_title of the one cabang the date belongs to, or empty.",
+  items: TEXT,
+};
+
+// The format of a repost: how each cabang registers, named prices, and one list of other dates and
+// one guidebook list for the whole post.
+const REPOST_FORMAT = {
   inCabang: { registration_ways: TEXT, registration_instructions: TEXT },
-  inAnswer: { guidebooks: GUIDEBOOK_LINES },
+  eventDatesInCabang: {},
+  feeWave: REPOST_FEE_WAVE,
+  inAnswer: { stages: STAGE_LINES, guidebooks: GUIDEBOOK_LINES },
 };
 
 /**
- * The answer schema of a reading. The inCabang properties stand in each cabang after
- * registration_link, the given properties between fee_basis and topics, and the inAnswer
- * properties before reading_checks. Every property of the answer and of a cabang is required.
+ * The answer schema of a reading. The inCabang properties of the format stand in each cabang after
+ * registration_link, its eventDatesInCabang after registration_close_time, the given properties
+ * between fee_basis and topics, and its inAnswer properties before reading_checks. feeWave is the
+ * format of one price row. Every property of the answer and of a cabang is required.
  */
 export const readingSchemaWith = <
   GivenProperties extends Record<string, object>,
   CabangLinkProperties extends Record<string, object>,
-  AnswerLinkProperties extends Record<string, object>,
+  EventDateProperties extends Record<string, object>,
+  AnswerProperties extends Record<string, object>,
 >(
   givenProperties: GivenProperties,
   checksDescription: string,
-  linkFormat: { inCabang: CabangLinkProperties; inAnswer: AnswerLinkProperties },
+  format: {
+    inCabang: CabangLinkProperties;
+    eventDatesInCabang: EventDateProperties;
+    feeWave: object;
+    inAnswer: AnswerProperties;
+  },
 ) => {
   const cabangProperties = {
     competition_title: TEXT,
     registration_link: TEXT,
-    ...linkFormat.inCabang,
+    ...format.inCabang,
     contacts: { type: "array", items: CONTACT },
     location_type: { type: "string", enum: [...COMPETITION_LOCATION_VALUES, ""] },
     city: TEXT,
     registration_open: DATE_REFERENCE,
     registration_close: DATE_REFERENCE,
     registration_close_time: TEXT,
-    event_start: DATE_REFERENCE,
-    event_end: DATE_REFERENCE,
+    ...format.eventDatesInCabang,
     submission_deadline: DATE_REFERENCE,
     result_date: DATE_REFERENCE,
     audience: { type: "array", items: { type: "string", enum: [...COMPETITION_AUDIENCE_VALUES] } },
@@ -100,7 +129,7 @@ export const readingSchemaWith = <
     team_min: INTEGER_OR_ZERO,
     team_max: INTEGER_OR_ZERO,
     fee_state: { type: "string", enum: ["free", "stated", "not_stated"] },
-    fee_waves: { type: "array", items: FEE_WAVE },
+    fee_waves: { type: "array", items: format.feeWave },
     fee_basis: { type: "string", enum: ["per_person", "per_team", ""] },
     ...givenProperties,
     topics: { type: "array", items: { type: "string", enum: [...COMPETITION_TOPIC_VALUES] } },
@@ -120,7 +149,7 @@ export const readingSchemaWith = <
     organizer_website: TEXT,
     cabang: { type: "array", items: cabang },
     awarding_date: DATE_REFERENCE,
-    ...linkFormat.inAnswer,
+    ...format.inAnswer,
     reading_checks: { type: "array", description: checksDescription, items: TEXT },
   };
   return {
@@ -140,10 +169,12 @@ export const READING_CHECKS_DESCRIPTION =
   "a QR code. " +
   "cut_off | | |, when a poster image is visibly cut off, with partial words or a missing frame. " +
   "field is one of competition_title, registration_open, registration_close, " +
-  "submission_deadline, event_start, event_end, result_date, location_type, city, fee, " +
-  "prize_total, prize_first, registration_link, guidebook_link. " +
+  "submission_deadline, result_date, location_type, city, fee, " +
+  "prize_total, prize_first, registration_link, guidebook_link, stage. " +
   "cabang is the competition_title you gave the cabang the field belongs to, or empty when the " +
   "line holds for every cabang of the post. " +
+  "For a stage the third part of the line is the name of the stage in place of the cabang: " +
+  "differ | stage | name of the stage | source: day ; source: day. " +
   "source is one of poster, caption, document, website: poster is the poster images, caption is " +
   "the caption of the post, document is the attached document, website is the organiser website " +
   "page. " +
@@ -158,7 +189,7 @@ const PRIZE_ROWS = { type: "array", items: PRIZE_ROW };
 export const READING_SCHEMA = readingSchemaWith(
   { prizes: PRIZE_ROWS },
   READING_CHECKS_DESCRIPTION,
-  REGISTRATION_AND_ONE_GUIDEBOOK_LIST,
+  REPOST_FORMAT,
 );
 
 export const READING_INSTRUCTION =
@@ -175,9 +206,15 @@ export const READING_INSTRUCTION =
   "Give each cabang the label the post prints for that lomba, for example Lomba Esai or Lomba " +
   "Poster, and use competition_name as a cabang title only when the post prints no label of its " +
   "own. " +
-  "Give one cabang for each separately named competition or level, and one cabang for each " +
-  "category that has its own price. " +
+  "Give one cabang for each separately named competition or level. Several prices of one " +
+  "competition, such as Early Bird and Normal or Pelajar and Umum, are rows of fee_waves of one " +
+  "cabang and never a reason for a second cabang. " +
+  "Pelajar and Umum are two cabang only when the post gives each of them a competition of its " +
+  "own. " +
   "Write every fee as whole rupiah in digits. " +
+  "In each row of fee_waves give name as the post prints it for that price, for example Early " +
+  "Bird, Gelombang 1 or Pelajar, and leave it empty when the post prints none. Give until only " +
+  "when the post prints a last day for that price. " +
   "Write a time as HH:MM on a 24 hour clock. " +
   "Copy every phone number digit by digit, with the name or label printed next to it, and give a " +
   "role only when one is printed apart from the name. " +
@@ -215,9 +252,17 @@ export const READING_INSTRUCTION =
   "mahasiswa or umum, also when the post states it once for the whole competition. " +
   "Give team_min and team_max when the post prints a team size, and 0 for each one it does not " +
   "print. " +
-  "Give event_start only when the post states the date the event itself starts, never the date " +
-  "registration opens. " +
+  "In stages give one line for every other date the post prints for the competition, such as a " +
+  "technical meeting, a preliminary round, a final or the day of the event, with the name the " +
+  "post prints. Do not repeat in stages the opening or the close of registration, the " +
+  "submission deadline, the announcement of the results, awarding_date or the last day of a " +
+  "price. Another event on the same day, such as a final on the day of the announcement, is a " +
+  "stage. Name the day of the event Pelaksanaan when the post prints no name for it. Give at " +
+  "most 15 lines, and never write a link or a phone number in a name. " +
   "Give each cabang's submission deadline and result date when the source states them. " +
+  "Give city as the post prints the place, the city or the full address with the name of the " +
+  "building, under 300 characters, without a link or a phone number. A platform such as Zoom is " +
+  "no place. " +
   "Give each cabang its own registration_link, registration_ways, registration_instructions, " +
   "location_type, city and dates, also when the post states one of them once for the whole " +
   "competition: then write the same value in every cabang it holds for. " +

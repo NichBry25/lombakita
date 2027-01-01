@@ -3,11 +3,12 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/instagram-worker/instagram-promo-post");
 
 import { randomUUID } from "node:crypto";
-import { isDeepStrictEqual } from "node:util";
 import { DrizzleQueryError } from "drizzle-orm";
 import { logger } from "@/lib/logger";
 import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
 import { REPOST_IMAGE_EXTENSIONS } from "@/lib/reposts/repost-image-rules";
+import { withoutUnseenNameCharacters } from "@/lib/reposts/repost-prize-text";
+import { normalizeSearchText } from "@/lib/text/search-match";
 import {
   attachCompetitionImage,
   competitionImageKeyPrefix,
@@ -62,6 +63,7 @@ import {
   NO_REGISTRATION_WAY_NOTE,
   NUMBER_LINK_NOTE,
   PROMO_LINK_REMOVED_NOTE,
+  promoNamedNotesOf,
   QR_LINK_NOTE,
   QR_UNREAD_NOTE,
   SEVERAL_REGISTRATION_WAYS_NOTE,
@@ -83,10 +85,7 @@ import {
 import { INSTAGRAM_WORKER_USER_ID } from "@/server/instagram-worker/instagram-worker-account";
 import { reserveWorkerModelCall } from "@/server/instagram-worker/instagram-worker-call-cap";
 import { OperatorActorError } from "@/server/platform-ops/operator-actor";
-import {
-  assertCabangDatesInOrder,
-  type RepostCabangInput,
-} from "@/server/reposts/repost-category-fields";
+import { type RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import { RepostError } from "@/server/reposts/repost-error";
 import type { RepostInput, RepostRow } from "@/server/reposts/repost-fields";
 import type { RepostGuidebookInput } from "@/server/reposts/repost-guidebook-list";
@@ -391,7 +390,7 @@ type DraftPlan = InstagramSource & {
   reading: CheckedRepostReading;
   withPosterDefaults: RepostInput;
   images: DownloadedImage[];
-  // The codes of the images, read once also when the draft is tried a second time.
+  // The codes of the images, read once for every part of the draft that asks for them.
   readQrLinks: () => Promise<QrLinks>;
   leftOutImageCount: number;
   possibleDuplicateOfId: string | null;
@@ -644,7 +643,10 @@ const reviewNotesOf = (
     request.checks,
     plan.leftOutImageCount,
     request.leftOutCabang,
-    withDraftNotes(request.cabangNotes.flat(), request.draftNotes),
+    withDraftNotes(request.cabangNotes.flat(), [
+      ...request.draftNotes,
+      ...promoNamedNotesOf(request.input),
+    ]),
   );
   const parts = captionPartsNotInDraft(caption, request.input, notes);
   if (parts.length === 0) return { checks, notes };
@@ -675,10 +677,6 @@ const tryInsertDraft = async (
   const { input } = request;
   const workerColumns = workerColumnsOf(plan, request, run.post.caption);
   try {
-    // A poster value has not passed the request reader, and the save does not check this order.
-    for (const [position, cabang] of (input.categories ?? []).entries()) {
-      assertCabangDatesInOrder(cabang, position);
-    }
     const draft = await createStaffRepostDraft(
       INSTAGRAM_WORKER_USER_ID,
       input,
@@ -710,6 +708,26 @@ const checksWithoutCabangAt = (checks: ReadingCheck[], position: number): Readin
     return [{ ...check, cabangIndex: cabangIndex - 1 }];
   });
 
+const comparedTitleOf = (title: string): string =>
+  normalizeSearchText(withoutUnseenNameCharacters(title));
+
+// A stage of one cabang carries the title of that cabang and a colon in front. Two cabang of one
+// title share their stages, which then stay with the one that is left.
+const withoutStagesOfCabang = (input: RepostInput, title: string): RepostInput => {
+  const removed = comparedTitleOf(title);
+  const staying = (input.categories ?? []).map((cabang) => comparedTitleOf(cabang.title));
+  if (input.stages === undefined || removed === "" || staying.includes(removed)) return input;
+  // The title of a cabang that stays can begin with the removed one and a colon.
+  const longer = staying.filter((other) => other.startsWith(`${removed}:`));
+  const isOfRemovedCabang = (stageTitle: string): boolean => {
+    const compared = comparedTitleOf(stageTitle);
+    if (!compared.startsWith(`${removed}:`)) return false;
+    return !longer.some((other) => compared.startsWith(`${other}:`));
+  };
+  const stages = input.stages.filter((stage) => !isOfRemovedCabang(stage.title));
+  return { ...input, stages };
+};
+
 const withoutCabangAt = (request: DraftRequest, position: number): DraftRequest => {
   const cabang = request.input.categories ?? [];
   const title = cabang[position]?.title ?? "";
@@ -717,7 +735,7 @@ const withoutCabangAt = (request: DraftRequest, position: number): DraftRequest 
   const numberInFullList = position + 1 + request.leftOutCabang.length;
   const categories = cabang.filter((_, index) => index !== position);
   return {
-    input: { ...request.input, categories },
+    input: withoutStagesOfCabang({ ...request.input, categories }, title),
     checks: checksWithoutCabangAt(request.checks, position),
     cabangNotes: request.cabangNotes.filter((_, index) => index !== position),
     draftNotes: request.draftNotes,
@@ -739,20 +757,9 @@ const tryInsertWithoutRemovedCabang = async (
   return tryInsertWithoutRemovedCabang(run, plan, withoutCabangAt(request, position));
 };
 
-const isInvalidValueFromPosterDefaults = (error: unknown, plan: DraftPlan): boolean => {
-  if (!(error instanceof RepostError) || error.code !== "repost_invalid_value") return false;
-  return !isDeepStrictEqual(plan.withPosterDefaults, plan.reading.proposal);
-};
-
-// A poster value that makes the draft invalid, such as a date before the start, is dropped and the
-// draft is made from the reading's own proposal.
 const createWorkerDraft = async (run: PostRun, plan: DraftPlan): Promise<DraftTry> => {
-  const withDefaults = await draftRequestOf(plan, plan.withPosterDefaults);
-  const first = await tryInsertWithoutRemovedCabang(run, plan, withDefaults);
-  if (first.kind === "made") return first;
-  if (!isInvalidValueFromPosterDefaults(first.error, plan)) return first;
-  const ofReading = await draftRequestOf(plan, plan.reading.proposal);
-  return tryInsertWithoutRemovedCabang(run, plan, ofReading);
+  const request = await draftRequestOf(plan, plan.withPosterDefaults);
+  return tryInsertWithoutRemovedCabang(run, plan, request);
 };
 
 const linkKeyOf = (link: string | null | undefined): string | null =>
@@ -947,7 +954,7 @@ const draftPlanOf = (run: PostRun, read: PostReading, draft: DraftReading): Draf
     leftOutImageCount: markedPositions.size,
     possibleDuplicateOfId,
     answerNotes,
-    leftOut: readingLeftOutOf(answer, read.yearReference),
+    leftOut: readingLeftOutOf(answer, read.yearReference, reading),
     caption: run.post.caption,
   };
 };

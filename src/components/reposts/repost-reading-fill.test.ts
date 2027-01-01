@@ -4,9 +4,13 @@ import {
   type RepostCabangValues,
 } from "@/components/reposts/repost-form-values";
 import {
+  newStagesOf,
   proposalToFormValues,
+  withEventDatesKept,
+  withProposedStages,
   withRegistrationInstructionsKept,
 } from "@/components/reposts/repost-reading-fill";
+import { MAX_REPOST_STAGES } from "@/lib/reposts/repost-limits";
 import { parseRepostInput, type RepostInput } from "@/server/reposts/repost-fields";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostProposal } from "@/server/reposts/repost-reading-proposal";
@@ -95,7 +99,7 @@ describe("proposalToFormValues", () => {
     const [cabang] = proposalToFormValues({ categories: [TEAM_CABANG] }).categories ?? [];
 
     expect(cabang).toEqual({
-      key: expect.stringMatching(/^cabang-\d+$/),
+      key: expect.stringMatching(/^[0-9a-f-]{36}$/),
       title: "Esai tim",
       titleEdited: true,
       registrationEndDate: "2027-01-10",
@@ -109,8 +113,8 @@ describe("proposalToFormValues", () => {
       feeState: "stated",
       feeBasis: "per_person",
       feeWaves: [
-        { amount: "150000", endsOn: "2027-01-05", untilClose: false },
-        { amount: "200000", endsOn: "", untilClose: true },
+        { name: "", amount: "150000", endsOn: "2027-01-05", untilClose: false },
+        { name: "", amount: "200000", endsOn: "", untilClose: true },
       ],
       prizeTotalAmount: "",
       prizeFirstAmount: "",
@@ -242,5 +246,93 @@ describe("withRegistrationInstructionsKept", () => {
     withRegistrationInstructionsKept(proposed, form);
 
     expect({ proposed, form }).toEqual(before);
+  });
+});
+
+describe("withEventDatesKept", () => {
+  const datedOf = (title: string, eventStartDate: string, eventEndDate: string) => ({
+    ...emptyRepostCabang(title),
+    eventStartDate,
+    eventEndDate,
+  });
+  const daysOf = (cabang: RepostCabangValues[]) =>
+    cabang.map(({ eventStartDate, eventEndDate }) => [eventStartDate, eventEndDate]);
+  const form = [datedOf("Debat", "2027-01-05", "2027-01-06"), datedOf("Esai", "2027-02-01", "")];
+
+  it("keeps the event dates of the form cabang with the same name, and none for another", () => {
+    const proposed = [cabangOf(" esai "), cabangOf("Puisi")];
+
+    expect(daysOf(withEventDatesKept(proposed, form))).toEqual([
+      ["2027-02-01", ""],
+      ["", ""],
+    ]);
+  });
+
+  it("keeps the event dates of the only cabang of each, whatever their names", () => {
+    const oneCabangForm = form.slice(0, 1);
+
+    expect(daysOf(withEventDatesKept([cabangOf("Puisi")], oneCabangForm))).toEqual([
+      ["2027-01-05", "2027-01-06"],
+    ]);
+  });
+
+  it("gives two cabang of one title the dates of the first and the second of that title", () => {
+    const namesakes = [...form, datedOf("Debat", "2027-03-01", "")];
+    const proposed = [cabangOf("Debat"), cabangOf("Debat"), cabangOf("Debat")];
+
+    expect(daysOf(withEventDatesKept(proposed, namesakes))).toEqual([
+      ["2027-01-05", "2027-01-06"],
+      ["2027-03-01", ""],
+      ["", ""],
+    ]);
+  });
+
+  it("gives two cabang of one title the texts on how to register in the same order", () => {
+    const namesakes = [cabangOf("Debat", "Cara pagi."), cabangOf("Debat", "Cara sore.")];
+    const proposed = [cabangOf("Debat"), cabangOf("Debat")];
+
+    expect(textsOf(withRegistrationInstructionsKept(proposed, namesakes))).toEqual([
+      ["Debat", "Cara pagi."],
+      ["Debat", "Cara sore."],
+    ]);
+  });
+});
+
+describe("the new stages of a reading", () => {
+  const stageOf = (title: string, startDate: string, endDate = "") => ({
+    key: title,
+    title,
+    startDate,
+    endDate,
+  });
+  const titlesOf = (stages: { title: string }[]) => stages.map(({ title }) => title);
+
+  it("adds them behind the rows of the form in the order of their first day", () => {
+    const current = [stageOf("Final", "2027-03-01")];
+    const proposed = [stageOf("Seleksi", "2027-02-10"), stageOf("Pembekalan", "2027-02-01")];
+
+    expect(titlesOf(withProposedStages(current, proposed))).toEqual([
+      "Final",
+      "Pembekalan",
+      "Seleksi",
+    ]);
+  });
+
+  it("takes a name with other capitals and dashes for the same name", () => {
+    const current = [stageOf("Grand Final", "2027-03-01")];
+    const proposed = [stageOf("GRAND-FINAL", "2027-03-01", "2027-03-01")];
+
+    expect(newStagesOf(current, proposed)).toEqual([]);
+  });
+
+  it("keeps the earliest of the proposed stages that fit", () => {
+    const current = Array.from({ length: MAX_REPOST_STAGES - 1 }, (_, index) =>
+      stageOf(`Baris ${index}`, "2027-01-01"),
+    );
+    const proposed = [stageOf("Kedua", "2027-02-10"), stageOf("Pertama", "2027-02-01")];
+
+    const added = withProposedStages(current, proposed).slice(current.length);
+
+    expect(titlesOf(added)).toEqual(["Pertama"]);
   });
 });

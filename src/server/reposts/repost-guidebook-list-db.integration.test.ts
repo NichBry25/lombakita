@@ -17,6 +17,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { asSentByRepostForm } from "@/server/testing/repost-cabang-seed";
 
 type StoredObject = {
   sizeBytes: number;
@@ -329,7 +330,7 @@ const jsonRequest = (method: string, body?: unknown, headers: Record<string, str
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
       ...headers,
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
@@ -529,14 +530,24 @@ const fileClaim = async (
   );
 };
 
-// The first claim passes at once and moves the repost. The second is stored disputed.
+const approveAsStaff = async (tx: Database, claimId: string): Promise<void> => {
+  await seedStaff(tx);
+  const approved = await reply(
+    await decideClaimRoute(jsonRequest("POST", { action: "approve", note: null }), {
+      params: Promise.resolve({ claimId }),
+    }),
+  );
+  expect(approved.status).toBe(200);
+};
+
+// Staff approve the first claim, which moves the repost. The second is stored disputed.
 const claimTwice = async (
   tx: Database,
   competitionId: string,
   secondAction: "move" | "take_down" = "move",
 ): Promise<string> => {
   const first = await fileClaim(tx, competitionId, "organization_email", "move");
-  expect(first.body.outcome).toBe("moved");
+  await approveAsStaff(tx, first.body.claimId);
   const second = await fileClaim(tx, competitionId, "staff_check", secondAction);
   expect(second.body.outcome).toBe("disputed");
   return second.body.claimId;
@@ -615,7 +626,7 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
 
       const expected = [
         { name: "Panduan teknis", url: secondLink, fileId: null },
-        { name: "Buku panduan", url: null, fileId: file.id },
+        { name: "Dokumen lomba", url: null, fileId: file.id },
       ];
       expect(await listRowsOf(tx, competitionId)).toEqual(expected);
       expect(await editListOf(tx, competitionId)).toEqual(expected);
@@ -795,7 +806,7 @@ describe.skipIf(skipWithoutDatabase)("guidebook list of a repost, real database"
       expect(corrected?.description).toBe("Deskripsi yang benar.");
       expect(corrected?.guidebookUrl).toBeNull();
       expect(await listRowsOf(tx, competitionId)).toEqual([
-        { name: "Buku panduan", url: guidebookUrl, fileId: null },
+        { name: "Dokumen lomba", url: guidebookUrl, fileId: null },
       ]);
       expect((await rowOf(tx, competitionId)).takenDownAt).toBeNull();
 

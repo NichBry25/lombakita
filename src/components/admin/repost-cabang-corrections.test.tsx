@@ -29,6 +29,8 @@ const ESSAY: CabangCorrectionContent = {
   description: "Deskripsi esai.",
   registrationUrl: "https://lomba.test/esai",
   registrationInstructions: null,
+  locationCity: null,
+  feeWaveNames: [],
   prizes: [
     { title: "Juara 1", description: "Piala emas" },
     { title: "Juara 2", description: "Piala perak" },
@@ -42,6 +44,8 @@ const POSTER: CabangCorrectionContent = {
   description: null,
   registrationUrl: null,
   registrationInstructions: null,
+  locationCity: null,
+  feeWaveNames: [],
   prizes: [],
 };
 
@@ -110,7 +114,7 @@ describe("the correction fields of a cabang", () => {
     for (const label of [
       "Tautan pendaftaran: Cabang Esai",
       "Cara/ketentuan mendaftar: Cabang Esai",
-      "Hapus berkas buku panduan: Panduan esai",
+      "Hapus berkas dokumen lomba: Panduan esai",
       "Hapus tautan Panduan umum",
       "Nama hadiah 1: Cabang Esai",
       "Hadiah 1: Cabang Esai",
@@ -123,7 +127,7 @@ describe("the correction fields of a cabang", () => {
     }
     expect(screen.getByRole("button", { name: "Hapus hadiah 1: Cabang Esai" })).toBeTruthy();
     expect(
-      screen.getByRole("link", { name: "Lihat berkas buku panduan: Panduan esai" }),
+      screen.getByRole("link", { name: "Lihat berkas dokumen lomba: Panduan esai" }),
     ).toBeTruthy();
     cleanup();
 
@@ -132,7 +136,7 @@ describe("the correction fields of a cabang", () => {
     for (const label of [
       "Tautan pendaftaran",
       "Cara/ketentuan mendaftar",
-      "Hapus berkas buku panduan",
+      "Hapus berkas dokumen lomba",
       "Nama hadiah 1",
       "Hadiah 1",
       "Deskripsi singkat",
@@ -189,32 +193,32 @@ describe("the correction fields of a cabang", () => {
     const guidebooks = [FILE_GUIDEBOOK, LINK_GUIDEBOOK];
     render(<CorrectionForm categories={[ESSAY, POSTER]} guidebooks={guidebooks} />);
 
-    expect(screen.getAllByRole("group", { name: "Buku panduan" })).toHaveLength(1);
-    expect(fieldOf("Nama buku panduan 1").value).toBe("Panduan esai");
-    expect(fieldOf("Nama buku panduan 2").value).toBe("Panduan umum");
-    expect(fieldOf("Nama buku panduan 2").getAttribute("maxlength")).toBe("80");
+    expect(screen.getAllByRole("group", { name: "Dokumen lomba" })).toHaveLength(1);
+    expect(fieldOf("Nama dokumen lomba 1").value).toBe("Panduan esai");
+    expect(fieldOf("Nama dokumen lomba 2").value).toBe("Panduan umum");
+    expect(fieldOf("Nama dokumen lomba 2").getAttribute("maxlength")).toBe("80");
     expect(screen.getByText("https://lomba.test/panduan")).toBeTruthy();
 
-    typeInto("Nama buku panduan 2", "Panduan lomba");
+    typeInto("Nama dokumen lomba 2", "Panduan lomba");
     expect(fieldOf("Hapus tautan Panduan umum")).toBeTruthy();
 
     fireEvent.click(fieldOf("Hapus tautan Panduan umum"));
-    expect(fieldOf("Nama buku panduan 2").disabled).toBe(true);
+    expect(fieldOf("Nama dokumen lomba 2").disabled).toBe(true);
 
     fireEvent.click(fieldOf("Hapus tautan Panduan umum"));
-    expect(fieldOf("Nama buku panduan 2").disabled).toBe(false);
-    expect(fieldOf("Nama buku panduan 2").value).toBe("Panduan lomba");
+    expect(fieldOf("Nama dokumen lomba 2").disabled).toBe(false);
+    expect(fieldOf("Nama dokumen lomba 2").value).toBe("Panduan lomba");
   });
 
   it("shows the error at a new guidebook name that holds a link", () => {
     render(<CorrectionForm categories={[ESSAY]} />);
-    typeInto("Nama buku panduan 1", "kampus.ac.id/panduan");
+    typeInto("Nama dokumen lomba 1", "kampus.ac.id/panduan");
 
-    expect(screen.queryByText("Nama buku panduan tidak boleh berisi tautan.")).toBeNull();
+    expect(screen.queryByText("Nama dokumen lomba tidak boleh berisi tautan.")).toBeNull();
     clickButton("Kirim");
 
-    expect(screen.getByText("Nama buku panduan tidak boleh berisi tautan.")).toBeTruthy();
-    expect(fieldOf("Nama buku panduan 1").getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getByText("Nama dokumen lomba tidak boleh berisi tautan.")).toBeTruthy();
+    expect(fieldOf("Nama dokumen lomba 1").getAttribute("aria-invalid")).toBe("true");
   });
 
   it("removing a row numbers the rest again and moves focus", async () => {
@@ -274,7 +278,7 @@ describe("the correction fields of a cabang", () => {
   it("opens the file only while the repost shows it", () => {
     render(<CorrectionForm categories={[ESSAY]} />);
 
-    const link = screen.getByRole("link", { name: "Lihat berkas buku panduan" });
+    const link = screen.getByRole("link", { name: "Lihat berkas dokumen lomba" });
     expect(link.getAttribute("href")).toBe(FILE_OPEN_PATH);
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
@@ -308,13 +312,15 @@ describe("the correction fields of a cabang", () => {
     for (const label of [
       "Registration link",
       "Registration steps and terms",
-      "Delete guidebook file",
+      "Delete competition document file",
       "Prize 1",
       "Short description",
     ]) {
       expect(fieldOf(label), label).toBeTruthy();
     }
-    expect(screen.getByRole("link", { name: "View guidebook file" }).textContent).toBe("View");
+    expect(screen.getByRole("link", { name: "View competition document file" }).textContent).toBe(
+      "View",
+    );
     expect(screen.getByRole("button", { name: "Remove prize 1" })).toBeTruthy();
     expect(screen.getByText(/panduan-esai\.pdf/).textContent).toContain("Uploaded");
 
@@ -352,23 +358,23 @@ describe("the field that renames a guidebook", () => {
       </LanguageProvider>,
     );
 
-    expect(describedTextsOf(fieldOf("Guidebook name 1"))).toEqual([LANGUAGE_NOTE]);
-    renameToALinkAndSend("Guidebook name 1");
+    expect(describedTextsOf(fieldOf("Competition document name 1"))).toEqual([LANGUAGE_NOTE]);
+    renameToALinkAndSend("Competition document name 1");
 
-    expect(describedTextsOf(fieldOf("Guidebook name 1"))).toEqual([
+    expect(describedTextsOf(fieldOf("Competition document name 1"))).toEqual([
       LANGUAGE_NOTE,
-      "A guidebook name cannot hold a link.",
+      "A competition document name cannot hold a link.",
     ]);
   });
 
   it("names no note on an Indonesian page, only its error", () => {
     render(<CorrectionForm categories={[ESSAY]} />);
 
-    expect(describedTextsOf(fieldOf("Nama buku panduan 1"))).toEqual([]);
-    renameToALinkAndSend("Nama buku panduan 1");
+    expect(describedTextsOf(fieldOf("Nama dokumen lomba 1"))).toEqual([]);
+    renameToALinkAndSend("Nama dokumen lomba 1");
 
-    expect(describedTextsOf(fieldOf("Nama buku panduan 1"))).toEqual([
-      "Nama buku panduan tidak boleh berisi tautan.",
+    expect(describedTextsOf(fieldOf("Nama dokumen lomba 1"))).toEqual([
+      "Nama dokumen lomba tidak boleh berisi tautan.",
     ]);
   });
 });

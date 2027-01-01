@@ -104,7 +104,6 @@ export default async function RepostClaimPage({
         competitionId={competitionId}
         expectedUserId={userId}
         targets={targets}
-        repostPath={state.repostPath}
         repostUrl={absoluteSiteUrl(state.repostPath)}
         offersOrganizationEmail={state.offersOrganizationEmail}
         offersInstagramBio={state.offersInstagramBio}

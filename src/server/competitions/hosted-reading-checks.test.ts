@@ -52,6 +52,23 @@ describe("applyHostedReadingChecks", () => {
 
   const today = { year: 2026, month: 12 };
 
+  it("takes a link with a star and the same link with a dot as two values", () => {
+    const proposal: HostedProposal = {
+      competition: { guidebookUrl: "https://forms.gle/Abc1" },
+      contacts: [],
+      cabang: [],
+    };
+    const answer = {
+      reading_checks: [
+        "differ | guidebook_link | | poster: forms*gle/Abc1 ; document: forms.gle/Abc1",
+      ],
+    };
+
+    const checked = applyHostedReadingChecks(answer, proposal, ["poster", "document"], today);
+
+    expect(checked.checks.map(({ reason }) => reason)).toContain("sources_differ");
+  });
+
   const NOT_PRINTED = { day: 0, month: 0, year: 0 };
   const modelCabang = (title: string) => ({
     competition_title: title,

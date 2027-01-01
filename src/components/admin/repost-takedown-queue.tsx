@@ -43,6 +43,12 @@ import {
   type GuidebookCorrectionBody,
   type GuidebookCorrectionContent,
   type GuidebookEdits,
+  NO_STAGE_EDITS,
+  stageCorrectionBodyOf,
+  StageCorrectionFields,
+  type StageCorrectionBody,
+  type StageCorrectionContent,
+  type StageEdits,
 } from "@/components/admin/repost-cabang-corrections";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
@@ -78,6 +84,7 @@ export type TakedownQueueRequest = {
     images: { id: string; position: number; previewUrl: string | null }[];
     categories: CabangCorrectionContent[];
     guidebooks: GuidebookCorrectionContent[];
+    stages: StageCorrectionContent[];
   } | null;
 };
 
@@ -143,7 +150,8 @@ const isRefusedCorrection = ({ code, details }: DecisionRefusal): boolean => {
   if (code === "repost_cabang_link_required") return true;
   const field = details?.fields?.[0];
   if (code !== "repost_invalid_value" || field === undefined) return false;
-  return field.startsWith("categories") || field === "guidebooks";
+  if (field.startsWith("categories") || field.startsWith("stages")) return true;
+  return field === "guidebooks";
 };
 
 export const refusalOfDecisionResponse = async (
@@ -300,6 +308,7 @@ type RemoveContactEdit = {
   removeImageIds: string[];
   categories: Record<string, CabangCorrectionBody>;
   guidebooks?: GuidebookCorrectionBody[];
+  stages?: StageCorrectionBody[];
 };
 
 type RemoveContactFormProps = {
@@ -326,6 +335,7 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
   const [removedImageIds, setRemovedImageIds] = useState<string[]>([]);
   const [editedCabang, setEditedCabang] = useState<Record<string, CabangCorrectionBody>>({});
   const [guidebookEdits, setGuidebookEdits] = useState<GuidebookEdits>(NO_GUIDEBOOK_EDITS);
+  const [stageEdits, setStageEdits] = useState<StageEdits>(NO_STAGE_EDITS);
 
   const toggleImage = (imageId: string, isRemoved: boolean) =>
     setRemovedImageIds((current) =>
@@ -351,6 +361,8 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
     };
     const guidebooks = guidebookCorrectionBodyOf(content.guidebooks, guidebookEdits);
     if (guidebooks.length > 0) edit.guidebooks = guidebooks;
+    const stages = stageCorrectionBodyOf(content.stages, stageEdits);
+    if (stages.length > 0) edit.stages = stages;
     if (mustChooseContact) edit.contactId = chosenContactId;
     void runModalTask(() => onSubmit(edit));
   };
@@ -420,6 +432,7 @@ function RemoveContactForm({ content, contactChoices, onSubmit }: RemoveContactF
         showsErrors={hasTriedToSubmit}
         idPrefix="repost-cabang"
       />
+      <StageCorrectionFields stages={content.stages} edits={stageEdits} onChange={setStageEdits} />
       <FormField>
         <FormLabel htmlFor={NOTE_FIELD_ID}>{words.noteLabel}</FormLabel>
         <FormTextareaWithLimit

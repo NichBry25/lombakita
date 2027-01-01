@@ -5,6 +5,7 @@ assertServerOnly("server/reposts/repost-manual-service");
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
+import { eventDatesStageOf } from "@/lib/reposts/repost-field-labels";
 import {
   SOURCE_FIELDS_LOCKED_BY_CLAIM,
   SOURCE_FIELDS_LOCKED_BY_CLAIM_MESSAGE,
@@ -36,6 +37,7 @@ import {
 } from "@/server/reposts/repost-guidebook-store";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
+import { loadRepostStages, type RepostStageInput } from "@/server/reposts/repost-stages";
 import { listCompetitionImages } from "@/server/competitions/competition-image-service";
 import {
   areSourceFieldsLockedByClaim,
@@ -256,6 +258,7 @@ const CABANG_VALUES_LOCKED_BY_CONTACT_REMOVAL = [
   { value: "description", lockedName: "categoryDescriptions" },
   { value: "prizes", lockedName: "categoryPrizes" },
   { value: "registrationInstructions", lockedName: "categoryRegistrationInstructions" },
+  { value: "locationCity", lockedName: "categoryPlaces" },
 ] as const;
 
 type CabangAroundSave = { before: RepostCabangInput[]; after: RepostCabangInput[] };
@@ -302,6 +305,13 @@ const isCabangValueChanged = (
   return !sameJson(valuesBefore, valuesAfter);
 };
 
+const feeWaveNamesOf = (cabang: readonly RepostCabangInput[]): string[][] =>
+  cabang.map(({ feeWaves }) => feeWaves.flatMap(({ name }) => (name ? [name] : [])));
+
+// The names of the prices alone, so a price without a name may still be added or changed.
+const areFeeWaveNamesChanged = ({ before, after }: CabangAroundSave): boolean =>
+  !sameJson(feeWaveNamesOf(before), feeWaveNamesOf(after));
+
 // The poster keeps a chat or profile link a cabang already holds and adds no other.
 const addsPersonLink = ({ before, after }: CabangAroundSave): boolean => {
   const heldKeys = new Set(before.map((cabang) => repostLinkKey(cabang.registrationUrl ?? "")));
@@ -316,6 +326,7 @@ const findCabangValuesChangedBySave = (cabang: CabangAroundSave): string[] => {
     isCabangValueChanged(cabang, value),
   );
   const lockedNames: string[] = changed.map(({ lockedName }) => lockedName);
+  if (areFeeWaveNamesChanged(cabang)) lockedNames.push("categoryFeeWaveNames");
   if (addsPersonLink(cabang)) lockedNames.push("categoryRegistrationUrls");
   return lockedNames;
 };
@@ -328,6 +339,44 @@ const isGuidebookChangedBySave = async (
   if (input.guidebooks === undefined) return false;
   const stored = await loadRepostGuidebooks(tx, repost.id);
   return !sameJson(stored, input.guidebooks);
+};
+
+const stageTitlesOf = (stages: RepostStageInput[]): string[] => stages.map(({ title }) => title);
+
+// True when the stages keep their titles and order and gain one row at the end, named as the row of
+// the event dates, while every stored cabang holds event dates and the save sends them empty. The
+// days of the stages are free.
+const movesEventDatesToStage = (
+  stored: RepostStageInput[],
+  sent: RepostStageInput[],
+  { before, after }: CabangAroundSave,
+): boolean => {
+  if (before.length === 0 || after.length === 0) return false;
+  if (sent.length !== stored.length + 1) return false;
+  const keptRows = sent.slice(0, -1);
+  if (!sameJson(stageTitlesOf(stored), stageTitlesOf(keptRows))) return false;
+  const addedTitle = sent[sent.length - 1]?.title;
+  const everyStoredCabangHoldsIt = before.every(({ eventStartDate, eventEndDate }) => {
+    const rowOfDates = eventDatesStageOf(eventStartDate ?? null, eventEndDate ?? null);
+    return rowOfDates !== null && rowOfDates.title === addedTitle;
+  });
+  const sendsDatesEmpty = after.every(
+    ({ eventStartDate, eventEndDate }) => !eventStartDate && !eventEndDate,
+  );
+  return everyStoredCabangHoldsIt && sendsDatesEmpty;
+};
+
+// The titles of the stages alone, in their order, so a date may still be moved.
+const areStagesChangedBySave = async (
+  tx: TransactionClient,
+  repost: RepostRow,
+  input: RepostInput,
+  cabang: CabangAroundSave,
+): Promise<boolean> => {
+  if (input.stages === undefined) return false;
+  const stored = await loadRepostStages(tx, repost.id);
+  if (movesEventDatesToStage(stored, input.stages, cabang)) return false;
+  return !sameJson(stageTitlesOf(stored), stageTitlesOf(input.stages));
 };
 
 // The fields of a save that differ from what is stored among those staff alone may change once they
@@ -346,7 +395,9 @@ const findFieldsChangedAgainstContactRemoval = async (
   const changedCabangValues = findCabangValuesChangedBySave(cabang);
   const changesGuidebooks = await isGuidebookChangedBySave(tx, repost, input);
   const changedGuidebooks = changesGuidebooks ? ["guidebooks"] : [];
-  return [...changed, ...changedCabangValues, ...changedGuidebooks];
+  const changesStages = await areStagesChangedBySave(tx, repost, input, cabang);
+  const changedStages = changesStages ? ["stages"] : [];
+  return [...changed, ...changedCabangValues, ...changedGuidebooks, ...changedStages];
 };
 
 const assertSaveKeepsWhatStaffRemoved = async (
@@ -532,8 +583,8 @@ const closeEveryOpenRequestAnsweredByTakedown = async (
 
 /**
  * Takes a published, unclaimed repost down as its poster and deletes the contacts it listed, its
- * guidebook files, texts on how to register and person links. The caller asks for the search update
- * after this returns.
+ * guidebook files, texts on how to register, price names and person links. The caller asks for the
+ * search update after this returns.
  */
 export const takedownManualRepost = async (
   poster: RepostEditor,
@@ -591,8 +642,8 @@ export const takedownManualRepost = async (
 };
 
 /**
- * Deletes a draft, its guidebook files, texts on how to register and person links. A published
- * repost is taken down and never deleted.
+ * Deletes a draft, its guidebook files, texts on how to register, price names and person links. A
+ * published repost is taken down and never deleted.
  */
 export const deleteManualRepostDraft = async (
   poster: RepostEditor,
@@ -685,6 +736,7 @@ export const getManualRepostDetail = async (
     images: await listCompetitionImages(competitionId, db),
     guidebookFiles: await listGuidebookFilesOfRepost(db, competitionId),
     guidebooks: await loadRepostGuidebooks(db, competitionId),
+    stages: await loadRepostStages(db, competitionId),
     workspaceDisplayName: workspace.displayName,
     isHouseWorkspace: workspace.isHouseWorkspace,
     sourceFieldsLocked: await areSourceFieldsLockedByClaim(db, repost),

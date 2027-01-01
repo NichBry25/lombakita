@@ -156,6 +156,33 @@ it.each([
   expect(leadsToPromoAccount(link)).toBe(true);
 });
 
+const BUILDERS_THAT_GIVE_EACH_CUSTOMER_A_HOST = [
+  "godaddysites.com",
+  "blogspot.sg",
+  "surge.sh",
+  "neocities.org",
+  "000webhostapp.com",
+  "visme.co",
+];
+
+it.each(BUILDERS_THAT_GIVE_EACH_CUSTOMER_A_HOST)(
+  "judges only the host of a customer of %s",
+  (builder) => {
+    expect(isPromoWebsite(`himti.${builder}/infolomba`)).toBe(false);
+    expect(isPromoWebsite(`infolomba.${builder}`)).toBe(true);
+    expect(leadsToPromoAccount(`https://himti.${builder}/infolomba`)).toBe(false);
+    expect(leadsToPromoAccount(`https://infolomba.${builder}`)).toBe(true);
+  },
+);
+
+it.each(["https://my.visme.co/infolomba", "https://forms.visme.co/infolomba"])(
+  "reads a shared page of visme.co as a page of no customer: %s",
+  (link) => {
+    expect(isPromoWebsite(link)).toBe(true);
+    expect(leadsToPromoAccount(link)).toBe(true);
+  },
+);
+
 it.each(["a.", "a-", "a/", "a.vercel.app/"])(
   "judges a site builder link of 2,048 characters in under 100 ms: %s",
   (unit) => {
@@ -292,4 +319,33 @@ it.each(["a.", "a-", "a_", "a/", "//", "//a@", "@", "%25", "a.id/", "&u=a.id", "
 it("gives the host in lower case without www and without a final dot", () => {
   expect(hostOfLink("WWW.BatikNawilis.com./lomba")).toBe("batiknawilis.com");
   expect(hostOfLink("bukan tautan")).toBeNull();
+});
+
+it.each([
+  "weebly.com",
+  "blogspot.co.id",
+  "mystrikingly.com",
+  "jimdosite.com",
+  "site123.me",
+  "gitbook.io",
+  "softr.app",
+  "substack.com",
+  "tumblr.com",
+  "canva.site",
+])("judges a customer's host on %s by its name, not by its path", (builder) => {
+  expect(isPromoWebsite(`https://himadkv.${builder}/infolomba`)).toBe(false);
+  expect(isPromoWebsite(`https://infolomba.${builder}/poster`)).toBe(true);
+});
+
+it.each(["my.canva.site", "at.tumblr.com", "m.tumblr.com", "open.substack.com", "app.gitbook.io"])(
+  "takes %s as a whole host for no site of its own",
+  (host) => {
+    expect(isPromoWebsite(`https://${host}/infolomba`)).toBe(true);
+    expect(isPromoWebsite(`https://himadkv.${host}/infolomba`)).toBe(false);
+  },
+);
+
+it("takes an address on translate.goog for no site of its own", () => {
+  expect(isPromoWebsite("https://himadkv.translate.goog/infolomba")).toBe(true);
+  expect(isPromoWebsite("https://himadkv.translate.goog/poster")).toBe(false);
 });

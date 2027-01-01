@@ -63,13 +63,14 @@ import {
 } from "@/server/reposts/repost-reading-checks";
 import { cabangNameOf, rupiahOf } from "@/server/reposts/repost-reading-left-out";
 import {
+  cutToWholeCharacters,
   objectsOf,
   proposedCabangOf,
   textOf,
+  withDotsForHostStars,
   type CalendarMonth,
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
-import { cutToWholeCharacters } from "@/server/reposts/repost-reading-request";
 import { readRegistrationWays } from "@/server/reposts/repost-registration-way";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 
@@ -164,7 +165,7 @@ const notLombaReasonOf = (
 // The registrable domain of a site of its own. A page on a shared host, a name under a private
 // suffix or an email address can be anyone's, so it is no site.
 const signUpSiteOf = (cabang: JsonObject): string | null => {
-  const link = textOf(cabang.registration_link);
+  const link = withDotsForHostStars(textOf(cabang.registration_link));
   if (holdsAtSignOutsidePath(link)) return null;
   const host = hostOfLink(link);
   if (host === null || isSharedHost(host) || isUnderPrivateSuffix(host)) return null;

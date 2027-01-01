@@ -381,13 +381,13 @@ describe.skipIf(skipWithoutDatabase)("repost guidebooks schema", () => {
     });
   });
 
-  it("a cabang holds a text on how to register of 1 to 1000 characters", async () => {
+  it("a cabang holds a text on how to register of 1 to 2000 characters", async () => {
     await inRollback(async (tx) => {
       const institutionId = await plantInstitution(tx);
       const repost = await insertRow(tx, "competitions", draftRepost(institutionId));
       const refusedCases: { label: string; text: string }[] = [
         { label: "a text of spaces", text: "   " },
-        { label: "a text of 1001 characters", text: "x".repeat(1001) },
+        { label: "a text of 2001 characters", text: "x".repeat(2001) },
       ];
 
       for (const { label, text } of refusedCases) {
@@ -407,10 +407,10 @@ describe.skipIf(skipWithoutDatabase)("repost guidebooks schema", () => {
       const atLimit = await insertRow(
         tx,
         "competition_categories",
-        cabangRow(repost.id, 0, { registration_instructions: "x".repeat(1000) }),
+        cabangRow(repost.id, 0, { registration_instructions: "x".repeat(2000) }),
       );
 
-      expect(String(atLimit.registration_instructions)).toHaveLength(1000);
+      expect(String(atLimit.registration_instructions)).toHaveLength(2000);
     });
   });
 

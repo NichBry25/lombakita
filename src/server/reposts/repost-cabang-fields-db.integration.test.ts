@@ -15,7 +15,11 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { plantUnmovedRepost, requestCabangOf } from "@/server/testing/repost-cabang-seed";
+import {
+  asSentByRepostForm,
+  plantUnmovedRepost,
+  requestCabangOf,
+} from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -87,7 +91,7 @@ import { REPOST_AUDIT_EVENTS, getStaffRepostDetail } from "@/server/reposts/repo
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const ORGANIZER_DOMAIN = "himti.org";
-const FOREIGN_FILE_MESSAGE = "Berkas buku panduan tidak ditemukan pada repost ini.";
+const FOREIGN_FILE_MESSAGE = "Berkas dokumen lomba tidak ditemukan pada repost ini.";
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
 const db = client ? drizzle(client, { schema }) : null;
@@ -343,7 +347,7 @@ const jsonRequest = (method: string, body?: unknown): Request =>
       "content-type": "application/json",
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
@@ -372,6 +376,13 @@ const takeDownAsStaff = async (competitionId: string): Promise<Reply> =>
 
 const fileClaim = async (competitionId: string, body: Body): Promise<Reply> =>
   reply(await claimRoute(jsonRequest("POST", body), paramsOf(competitionId)));
+
+const approve = async (claimId: string): Promise<Reply> =>
+  reply(
+    await decideClaimRoute(jsonRequest("POST", { action: "approve", note: null }), {
+      params: Promise.resolve({ claimId }),
+    }),
+  );
 
 const overturn = async (claimId: string): Promise<Reply> =>
   reply(
@@ -565,6 +576,101 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       expect(after).toEqual(before);
       expect(refused.body.error.code).toBe("repost_invalid_value");
       expect(refused.body.error.details.fields).toEqual(["categories.0.prizes.0.description"]);
+    });
+  });
+
+  it.each([
+    [
+      { location: "offline", locationCity: "Gedung A, hubungi 0812-3456-7890" },
+      "Tempat tidak boleh memuat tautan atau nomor telepon.",
+    ],
+    [
+      { location: "offline", locationCity: "Peta: https://example.com/peta" },
+      "Tempat tidak boleh memuat tautan atau nomor telepon.",
+    ],
+    [
+      { location: "online", locationCity: "Bandung" },
+      "Lomba daring tidak punya tempat. Kosongkan Tempat atau ubah formatnya.",
+    ],
+  ])("a save refuses the place %j and writes nothing", async (place, message) => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const competitionId = await createPublished(lombaFields([newShapeCabang()]));
+      const before = await storedRepostOf(tx, competitionId);
+
+      const refused = await patchRepost(competitionId, { categories: [newShapeCabang(place)] });
+
+      expect(await storedRepostOf(tx, competitionId)).toEqual(before);
+      expect(refused.body.error).toMatchObject({
+        code: "repost_invalid_value",
+        message,
+        details: { fields: ["categories.0.locationCity"] },
+      });
+    });
+  });
+
+  it("a place of 300 characters is kept while the format is not known", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const place = "a".repeat(300);
+
+      const competitionId = await createPublished(
+        lombaFields([newShapeCabang({ locationCity: place })]),
+      );
+
+      const [cabang] = await cabangRowsOf(tx, competitionId);
+      expect(cabang).toMatchObject({ location: null, locationCity: place });
+      expect((await rowOf(tx, competitionId)).locationCity).toBe(place);
+    });
+  });
+
+  it("a place with dotted short forms and a slash is stored as typed", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const place = "Gedung Lt.II/Ruang 3, Bandung";
+
+      const competitionId = await createDraft(
+        lombaFields([newShapeCabang({ location: "offline", locationCity: place })]),
+      );
+
+      const [cabang] = await cabangRowsOf(tx, competitionId);
+      expect(cabang?.locationCity).toBe(place);
+    });
+  });
+
+  const pricedCabang = (feeWaves: Body[]): Body =>
+    newShapeCabang({ feeState: "stated", feeBasis: "per_person", feeWaves });
+
+  it("a price name of characters nobody sees is stored as no name", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const feeWaves = [{ name: "\u200B\u3164", amount: 50_000, endsOn: null }];
+
+      const competitionId = await createDraft(lombaFields([pricedCabang(feeWaves)]));
+
+      const [cabang] = await cabangRowsOf(tx, competitionId);
+      const [price] = await tx
+        .select({ name: schema.competitionCategoryFeeWaves.name })
+        .from(schema.competitionCategoryFeeWaves)
+        .where(eq(schema.competitionCategoryFeeWaves.categoryId, cabang?.id ?? ""));
+      expect(price).toEqual({ name: null });
+    });
+  });
+
+  it("price names that differ only in characters nobody sees are one price twice", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const feeWaves = [
+        { name: "Umum", amount: 25_000, endsOn: null },
+        { name: "Um\u200Bum", amount: 50_000, endsOn: null },
+      ];
+
+      const refused = await postDraft(lombaFields([pricedCabang(feeWaves)]));
+
+      expect(refused.status).toBe(400);
+      expect(refused.body.error.message).toBe(
+        "Dua harga dengan nama dan batas tanggal yang sama tidak bisa disimpan.",
+      );
     });
   });
 
@@ -964,7 +1070,9 @@ describe.skipIf(skipWithoutDatabase)("repost cabang fields, real database", () =
       claimAction: firstClaimAction,
       ...(firstClaimAction === "move" ? { targetInstitutionId: first.workspaceId } : {}),
     });
-    expect(firstClaim.body.outcome).toBe(firstClaimAction === "move" ? "moved" : "taken_down");
+    actAs(staffId, "platform_ops");
+    const approved = await approve(firstClaim.body.claimId);
+    expect(approved.status).toBe(200);
     const second = await seedClaimant(tx);
     actAs(second.userId, "candidate");
     const secondClaim = await fileClaim(competitionId, {

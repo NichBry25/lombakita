@@ -151,7 +151,6 @@ describe("the claim page", () => {
     expect(props).toMatchObject({
       competitionId: COMPETITION_ID,
       expectedUserId: CLAIMANT_ID,
-      repostPath: "/competitions/lombakita/lomba-uji",
       repostUrl: "https://lombakita.test/competitions/lombakita/lomba-uji",
       offersOrganizationEmail: true,
       offersInstagramBio: true,

@@ -109,8 +109,6 @@ describe("the branches of a repost in English", () => {
       "Registration opens",
       /^Registration closes/,
       "Submission deadline",
-      "Event start",
-      "Event end",
       "Results announcement",
     ]) {
       expect(screen.getByLabelText(label).getAttribute("type")).toBe("date");
@@ -128,7 +126,7 @@ describe("the branches of a repost in English", () => {
   it("names the places and the city", () => {
     renderSection([{ ...emptyRepostCabang(), location: "offline" }]);
 
-    expect(screen.getByLabelText(/^City/)).toBeTruthy();
+    expect(screen.getByLabelText(/^Venue/)).toBeTruthy();
     fireEvent.click(screen.getByRole("combobox", { name: /^Location/ }));
     const places = screen.getAllByRole("option").map((option) => option.textContent);
     expect(places).toEqual(["Online", "Offline", "Hybrid"]);
@@ -136,7 +134,7 @@ describe("the branches of a repost in English", () => {
     cleanup();
     renderSection([{ ...emptyRepostCabang(), location: "online" }]);
 
-    expect(screen.queryByLabelText(/^City/)).toBeNull();
+    expect(screen.queryByLabelText(/^Venue/)).toBeNull();
   });
 
   it("says what a branch needs and what empty topics become", () => {
@@ -156,7 +154,7 @@ describe("the branches of a repost in English", () => {
       ),
     ).toBeTruthy();
     const instructions = screen.getByLabelText("Registration steps and terms");
-    expect(instructions.getAttribute("maxlength")).toBe("1000");
+    expect(instructions.getAttribute("maxlength")).toBe("2000");
   });
 
   it("names the prize rows and their limit", () => {
@@ -170,11 +168,11 @@ describe("the branches of a repost in English", () => {
     expect(screen.getByRole("button", { name: "Delete prize 2" })).toBeTruthy();
 
     cleanup();
-    renderSection([{ ...emptyRepostCabang(), prizes: rowsOf(10) }]);
+    renderSection([{ ...emptyRepostCabang(), prizes: rowsOf(20) }]);
 
     const addButton = screen.getByRole("button", { name: "Add prize" }) as HTMLButtonElement;
-    expect(screen.getByText("10/10")).toBeTruthy();
+    expect(screen.getByText("20/20")).toBeTruthy();
     expect(addButton.disabled).toBe(true);
-    expect(addButton.getAttribute("data-tooltip")).toBe("Up to 10 prize rows");
+    expect(addButton.getAttribute("data-tooltip")).toBe("Up to 20 prize rows");
   });
 });

@@ -17,6 +17,12 @@ const SENTENCES = REPOST_VALUE_WORDS.id;
 export const isBody = (value: unknown): value is Body =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
+// The database cannot store this character in a text.
+export const assertNoNulCharacter = (text: string, ref: FieldRef): void => {
+  if (!text.includes("\u0000")) return;
+  throw invalidRepostValue(ref.key, SENTENCES.notValid(ref.label));
+};
+
 export const readText = (
   source: Body,
   property: string,
@@ -26,6 +32,7 @@ export const readText = (
   const raw = source[property];
   if (raw === null || raw === undefined) return null;
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus berupa teks.`);
+  assertNoNulCharacter(raw, ref);
   const trimmed = raw.trim();
   if (trimmed.length > maxLength) {
     throw invalidRepostValue(ref.key, SENTENCES.limited.too_long(ref.label, maxLength), {

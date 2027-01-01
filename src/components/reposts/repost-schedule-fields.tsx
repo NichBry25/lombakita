@@ -2,7 +2,7 @@
 
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
-import { FormInput, InfoHint } from "@/components/ui";
+import { Button, FormInput, InfoHint } from "@/components/ui";
 import { closeAndSubmissionLinesOf } from "@/components/institution/competition-cabang-section";
 import {
   CheckNote,
@@ -15,11 +15,12 @@ import {
 } from "@/components/reposts/repost-field-controls";
 import type { RepostCabangValues } from "@/components/reposts/repost-form-values";
 import { OWN_CHECK_SENTENCE_ID, OwnCheckMark } from "@/components/reposts/repost-own-check-mark";
-import type { RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
+import { longDateOf, type RepostCheckNotes } from "@/components/reposts/repost-reading-check-rows";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
 
@@ -27,8 +28,6 @@ type ScheduleField =
   | "registrationStartDate"
   | "registrationEnd"
   | "submissionDeadline"
-  | "eventStartDate"
-  | "eventEndDate"
   | "resultAnnouncementDate";
 
 type DayField = Exclude<ScheduleField, "registrationEnd" | "submissionDeadline">;
@@ -61,14 +60,58 @@ const scheduleLinesOf = (category: RepostCabangValues, language: AppLanguage): S
     time: { name: line.timeLabel, value: line.time },
     patchOf: line.patchOf,
   }));
-  return [
-    dayLineOf("registrationStartDate"),
-    ...timedLines,
-    dayLineOf("eventStartDate"),
-    dayLineOf("eventEndDate"),
-    dayLineOf("resultAnnouncementDate"),
-  ];
+  return [dayLineOf("registrationStartDate"), ...timedLines, dayLineOf("resultAnnouncementDate")];
 };
+
+// The event dates a cabang holds. No field types them, so they are only shown and deleted.
+function EventDatesLine({
+  category,
+  position,
+  errors,
+  onChange,
+  isMarked,
+}: {
+  category: RepostCabangValues;
+  position: number;
+  errors: RepostFieldErrors;
+  onChange: (patch: Partial<RepostCabangValues>) => void;
+  isMarked: boolean;
+}) {
+  const language = useLanguage();
+  const words = useWords(REPOST_FORM_WORDS).branches;
+  const { eventStartDate, eventEndDate } = category;
+  if (eventStartDate === "" && eventEndDate === "") return null;
+  const [firstDay, lastDay] = [eventStartDate, eventEndDate]
+    .filter((date) => date !== "")
+    .map((date) => longDateOf(date, language));
+  const shownLastDay = eventStartDate === eventEndDate ? null : (lastDay ?? null);
+  // The button goes with the line, so the focus moves to the date field after it first.
+  const deleteEventDates = () => {
+    const resultKey = categoryFieldKey(position, "resultAnnouncementDate");
+    document.getElementById(fieldIdOf(resultKey))?.focus();
+    onChange({ eventStartDate: "", eventEndDate: "" });
+  };
+
+  return (
+    <div>
+      <div className="repost-event-dates">
+        <p>{words.eventDates(firstDay!, shownLastDay)}</p>
+        {isMarked ? <OwnCheckMark /> : null}
+        <Button
+          variant="outline"
+          tone="danger"
+          aria-label={words.deleteEventDatesName}
+          aria-describedby={isMarked ? OWN_CHECK_SENTENCE_ID : undefined}
+          onClick={deleteEventDates}
+        >
+          {words.deleteEventDates}
+        </Button>
+      </div>
+      <FieldError errorKey={categoryFieldKey(position, "eventStartDate")} errors={errors} />
+      <FieldError errorKey={categoryFieldKey(position, "eventEndDate")} errors={errors} />
+    </div>
+  );
+}
 
 /** The label of one date, with the mark beside it when a person must compare the date. */
 function ScheduleDateLabel({
@@ -174,6 +217,13 @@ export function RepostScheduleFields({
           </div>
         );
       })}
+      <EventDatesLine
+        category={category}
+        position={position}
+        errors={errors}
+        onChange={onChange}
+        isMarked={marksOwnCheckFields}
+      />
     </div>
   );
 }

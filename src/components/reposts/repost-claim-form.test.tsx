@@ -70,7 +70,6 @@ const renderForm = (options: FormOptions = {}) => {
             competitionId={COMPETITION_ID}
             expectedUserId={CLAIMANT_ID}
             targets={targets}
-            repostPath={REPOST_PATH}
             repostUrl={REPOST_URL}
             offersOrganizationEmail={offersOrganizationEmail}
             offersInstagramBio={offersInstagramBio}
@@ -197,7 +196,7 @@ describe("sending a claim", () => {
   });
 
   it("sends the move with the target and the expected user header", async () => {
-    fetchMock.mockResolvedValue(jsonResponse(201, { claimId: "claim-1", outcome: "moved" }));
+    fetchMock.mockResolvedValue(jsonResponse(201, { claimId: "claim-1", outcome: "pending" }));
     renderForm();
     chooseRadio("Pindahkan ke institusi saya");
     chooseTarget();
@@ -216,7 +215,7 @@ describe("sending a claim", () => {
   });
 
   it("sends a take down with no target", async () => {
-    fetchMock.mockResolvedValue(jsonResponse(201, { claimId: "claim-1", outcome: "taken_down" }));
+    fetchMock.mockResolvedValue(jsonResponse(201, { claimId: "claim-1", outcome: "pending" }));
     renderForm();
     chooseRadio("Turunkan sekarang");
     chooseRadio("Pemeriksaan tim Lombakita dengan dokumen");
@@ -255,21 +254,6 @@ describe("what the form says after a claim", () => {
     chooseRadio("Pemeriksaan tim Lombakita dengan dokumen");
     submit();
   };
-
-  it("says the repost was moved and links to it", async () => {
-    await sendAndSettle("moved");
-
-    expect(await screen.findByText("Lomba ini sudah dipindahkan ke institusi Anda.")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Buka lomba" }).getAttribute("href")).toBe(REPOST_PATH);
-    expect(screen.queryByRole("button", { name: "Unggah dokumen" })).toBeNull();
-  });
-
-  it("says the repost was taken down", async () => {
-    await sendAndSettle("taken_down");
-
-    expect(await screen.findByText("Lomba ini sudah diturunkan.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Unggah dokumen" })).toBeNull();
-  });
 
   it("says the claim waits for staff and offers the document upload", async () => {
     await sendAndSettle("pending");

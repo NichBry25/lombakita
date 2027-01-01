@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireSessionRole } from "@/server/auth/session";
-import { parseRepostInput } from "@/server/reposts/repost-fields";
+import { parseRepostFormBody } from "@/server/reposts/repost-form-body";
 import {
   readRepostRequestBody,
   toRepostRouteErrorResponse,
@@ -14,7 +14,7 @@ import { createStaffRepostDraft } from "@/server/reposts/repost-staff-service";
 export async function POST(request: Request): Promise<Response> {
   try {
     const session = await requireSessionRole(["platform_ops"]);
-    const input = parseRepostInput(await readRepostRequestBody(request));
+    const input = parseRepostFormBody(await readRepostRequestBody(request));
     const repost = await createStaffRepostDraft(session.user.id, input);
     return NextResponse.json({ repost: toRepostSummary(repost) }, { status: 201 });
   } catch (error) {

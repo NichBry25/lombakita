@@ -2,7 +2,7 @@ import { after, NextResponse } from "next/server";
 import { APP_ROLES } from "@/lib/access/roles";
 import { assertSessionMatchesExpectedUser } from "@/server/auth/access-core";
 import { requireSessionRole } from "@/server/auth/session";
-import { parseRepostInput } from "@/server/reposts/repost-fields";
+import { parseRepostFormBody } from "@/server/reposts/repost-form-body";
 import {
   deleteManualRepostDraft,
   updateManualRepost,
@@ -29,7 +29,7 @@ export async function PATCH(request: Request, { params }: RouteParams): Promise<
     const { competitionId } = await params;
     assertRepostIdShaped(competitionId);
     const body = await readRepostRequestBody(request);
-    const input = parseRepostInput(body);
+    const input = parseRepostFormBody(body);
     const postAsInstitutionId = readPostAsInstitutionId(body);
     const poster = { userId: session.user.id, role: session.user.role };
     const repost = await updateManualRepost(

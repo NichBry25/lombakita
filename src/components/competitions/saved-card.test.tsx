@@ -31,6 +31,7 @@ const itemOf = (overrides: Partial<SavedCompetitionItem>): SavedCompetitionItem 
   topics: [],
   mode: "individual",
   registrationEndAt: new Date(NOW.getTime() + 3 * DAY_MS),
+  isFinished: false,
   savedAt: new Date("2026-11-01T00:00:00.000Z"),
   savedStatus: "available",
   institutionLogoR2Key: null,
@@ -69,6 +70,37 @@ describe("the saved card", () => {
     expect(html).toContain('data-status="closed"');
     expect(html).toContain("Pendaftaran ditutup");
     expect(html).not.toContain("saved-card-countdown");
+    expect(html).not.toContain("Tanpa tenggat aktif");
+  });
+
+  it.each([
+    ["id", "Tutup ", "Selesai"],
+    ["en", "Closed ", "Finished"],
+  ] as const)(
+    "says a finished repost is finished, beside its close, in %s",
+    (language, lead, badge) => {
+      const closesAt = new Date(NOW.getTime() - DAY_MS);
+      const item = itemOf({ registrationEndAt: closesAt, isFinished: true });
+
+      const html = renderToStaticMarkup(
+        <LanguageProvider language={language}>
+          <ul>
+            <SavedCard item={item} logoUrl={null} now={NOW} language={language} />
+          </ul>
+        </LanguageProvider>,
+      );
+
+      expect(html).toContain(`${lead}<time dateTime="${closesAt.toISOString()}">`);
+      expect(html).toContain(`data-status="closed">${badge}</span>`);
+      expect(html).not.toContain("Pendaftaran ditutup");
+      expect(html).not.toContain("Registration closed");
+    },
+  );
+
+  it("says a finished repost without a close date is finished", () => {
+    const html = renderCard(itemOf({ registrationEndAt: null, isFinished: true }));
+
+    expect(html).toContain('data-status="closed">Selesai</span>');
     expect(html).not.toContain("Tanpa tenggat aktif");
   });
 

@@ -457,6 +457,13 @@ const CASES: Case[] = [
     message: "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
   },
   {
+    reason: "wave_end_date_on_last_price",
+    provoke: statedFees([{ amount: 1, endsOn: "2027-05-10" }]),
+    field: "categories.0.feeWaves.0.endsOn",
+    message:
+      "Harga terakhir tanpa nama berlaku sampai pendaftaran tutup. Kosongkan tanggalnya atau beri harga ini nama.",
+  },
+  {
     reason: "fee_missing",
     provoke: statedFees([]),
     field: "categories.0.feeWaves",
@@ -464,10 +471,85 @@ const CASES: Case[] = [
   },
   {
     reason: "too_many_fee_waves",
-    provoke: statedFees(Array.from({ length: 6 }, () => ({ amount: 1 }))),
+    provoke: statedFees(Array.from({ length: 11 }, () => ({ amount: 1 }))),
     field: "categories.0.feeWaves",
-    message: "Gelombang biaya maksimal 5.",
-    limit: 5,
+    message: "Gelombang biaya maksimal 10.",
+    limit: 10,
+  },
+  {
+    reason: "fee_wave_repeated",
+    provoke: statedFees([
+      { amount: 1, name: "Umum" },
+      { amount: 2, name: " umum " },
+    ]),
+    field: "categories.0.feeWaves.1.name",
+    message: "Dua harga dengan nama dan batas tanggal yang sama tidak bisa disimpan.",
+  },
+  {
+    reason: "fee_wave_needs_name",
+    provoke: () => {
+      const cabang = { id: "cabang-1", title: "Cabang", feeState: "stated" };
+      const price = { categoryId: cabang.id, amount: 1, endsOn: null };
+      // The category ids, the cabang rows, their topics and their prices.
+      const database = databaseAnswering(
+        [cabang],
+        [cabang],
+        [],
+        [
+          { ...price, name: "Pelajar" },
+          { ...price, name: null },
+        ],
+      );
+      const corrections = { [cabang.id]: { feeWaveNames: ["", null] } };
+      return storeCabangCorrections(database as never, storedRepost(), corrections, []);
+    },
+    field: "categories.0.feeWaves.0.name",
+    message: "Harga ini perlu nama. Ketik nama lain.",
+  },
+  {
+    reason: "place_holds_contact",
+    provoke: branch({ locationCity: "Hubungi 0812 3456 7890" }),
+    field: "categories.0.locationCity",
+    message: "Tempat tidak boleh memuat tautan atau nomor telepon.",
+  },
+  {
+    reason: "online_has_no_place",
+    provoke: branch({ location: "online", locationCity: "Bandung" }),
+    field: "categories.0.locationCity",
+    message: "Lomba daring tidak punya tempat. Kosongkan Tempat atau ubah formatnya.",
+  },
+  {
+    reason: "too_many_stages",
+    provoke: input({ stages: Array.from({ length: 16 }, () => ({})) }),
+    field: "stages",
+    message: "Jadwal lain paling banyak 15 baris.",
+    limit: 15,
+  },
+  {
+    reason: "stage_title_missing",
+    provoke: input({ stages: [{ startDate: "2027-05-10" }] }),
+    field: "stages.0.title",
+    message: "Isi nama jadwal.",
+  },
+  {
+    reason: "stage_holds_contact",
+    provoke: input({ stages: [{ title: "Hubungi 0812 3456 7890", startDate: "2027-05-10" }] }),
+    field: "stages.0.title",
+    message: "Nama jadwal tidak boleh memuat tautan atau nomor telepon.",
+  },
+  {
+    reason: "stage_start_missing",
+    provoke: input({ stages: [{ title: "Final" }] }),
+    field: "stages.0.startDate",
+    message: "Isi tanggal mulai jadwal ini.",
+  },
+  {
+    reason: "stage_ends_before_start",
+    provoke: input({
+      stages: [{ title: "Final", startDate: "2027-05-10", endDate: "2027-05-09" }],
+    }),
+    field: "stages.0.endDate",
+    message: "Tanggal selesai tidak boleh sebelum tanggal mulai.",
   },
   {
     reason: "first_prize_above_total",
@@ -502,11 +584,11 @@ const CASES: Case[] = [
   {
     reason: "too_many_prize_rows",
     provoke: prizeRows(
-      Array.from({ length: 11 }, () => ({ title: "Juara 1", description: "Piala" })),
+      Array.from({ length: 21 }, () => ({ title: "Juara 1", description: "Piala" })),
     ),
     field: "categories.0.prizes",
-    message: "Hadiah maksimal 10 baris.",
-    limit: 10,
+    message: "Hadiah maksimal 20 baris.",
+    limit: 20,
   },
   {
     reason: "guidebook_wrong_type",
@@ -569,7 +651,7 @@ const CASES: Case[] = [
       return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
     },
     field: "guidebooks.0.fileId",
-    message: "Berkas buku panduan tidak ditemukan pada repost ini.",
+    message: "Berkas dokumen lomba tidak ditemukan pada repost ini.",
   },
   {
     reason: "guidebook_name_link",
@@ -579,19 +661,19 @@ const CASES: Case[] = [
       return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
     },
     field: "guidebooks.0.name",
-    message: "Nama buku panduan tidak boleh berisi tautan.",
+    message: "Nama dokumen lomba tidak boleh berisi tautan.",
   },
   {
     reason: "guidebook_link_or_file",
     provoke: input({ guidebooks: [{ name: "Panduan" }] }),
     field: "guidebooks.0.url",
-    message: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
+    message: "Setiap dokumen lomba diisi tautan atau berkas, salah satu saja.",
   },
   {
     reason: "guidebook_repeated",
     provoke: input({ guidebooks: [{ fileId: ID }, { fileId: ID }] }),
     field: "guidebooks.1.fileId",
-    message: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
+    message: "Dokumen lomba yang sama tidak boleh dicantumkan dua kali.",
   },
   {
     reason: "too_many_guidebooks",
@@ -603,7 +685,7 @@ const CASES: Case[] = [
       return writeRepostInput(databaseAnswering() as never, storedRepost(), value);
     },
     field: "guidebooks",
-    message: "Maksimal 10 buku panduan.",
+    message: "Maksimal 10 dokumen lomba.",
     limit: 10,
   },
   {
@@ -617,7 +699,7 @@ const CASES: Case[] = [
       return storeCabangCorrections(databaseAnswering() as never, storedRepost(), {}, [unknown]);
     },
     field: "guidebooks",
-    message: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
+    message: "Dokumen lomba tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
   },
   {
     reason: "field_staff_only",

@@ -96,10 +96,25 @@ type RepostFormWords = {
     linkOrInstructionsHint: string;
     instructionsHint: string;
     placeRow: string;
+    venueLabel: string;
+    priceNamePlaceholder: string;
+    // The last day is null for dates of a single day.
+    eventDates: (firstDay: string, lastDay: string | null) => string;
+    deleteEventDates: string;
+    deleteEventDatesName: string;
     topicsEmpty: string;
     prizeLimit: (limit: number) => string;
     prizeName: (position: number) => string;
     prizeText: (position: number) => string;
+  };
+  stages: {
+    heading: string;
+    hint: string;
+    add: string;
+    startLabel: string;
+    endLabel: string;
+    nameLabel: string;
+    removeName: (number: number) => string;
   };
   guidebooks: {
     heading: string;
@@ -232,29 +247,44 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       instructionsHint:
         'Tulis syarat sebelum mendaftar dan cara lain untuk mendaftar. Contoh: follow akun penyelenggara, lalu beri komentar "Ikut" di postingan ini.',
       placeRow: "Tempat",
+      venueLabel: "Tempat",
+      priceNamePlaceholder: "Reguler",
+      eventDates: (firstDay, lastDay) =>
+        `Pelaksanaan: ${lastDay === null ? firstDay : `${firstDay} sampai ${lastDay}`}`,
+      deleteEventDates: "Hapus",
+      deleteEventDatesName: "Hapus tanggal pelaksanaan",
       topicsEmpty: "Topik masih kosong dan akan tercatat sebagai Tidak disebut.",
       prizeLimit: (limit) => `Paling banyak ${limit} baris hadiah`,
       prizeName: (position) => `Nama hadiah ${position}`,
       prizeText: (position) => `Hadiah ${position}`,
     },
+    stages: {
+      heading: "Jadwal lain",
+      hint: "Untuk tanggal lain di postingan, misalnya technical meeting atau final.",
+      add: "Jadwal",
+      nameLabel: "Nama jadwal",
+      startLabel: "Tanggal mulai",
+      endLabel: "Tanggal selesai",
+      removeName: (number) => `Hapus jadwal ${number}`,
+    },
     guidebooks: {
-      heading: "Buku panduan",
-      hint: "Berlaku untuk seluruh lomba. Beri nama setiap buku panduan jika ada lebih dari satu, misalnya nama cabangnya.",
-      limit: (limit) => `Paling banyak ${limit} buku panduan`,
+      heading: "Dokumen lomba",
+      hint: "Berlaku untuk seluruh lomba, misalnya buku panduan, juknis atau twibbon. Beri nama setiap dokumen jika ada lebih dari satu, misalnya nama cabangnya.",
+      limit: (limit) => `Paling banyak ${limit} dokumen lomba`,
       nameLabel: "Nama",
-      namePlaceholder: "Buku panduan",
+      namePlaceholder: "Dokumen lomba",
       linkLabel: "Tautan",
       addLink: "Tautan",
       uploadFile: "Berkas",
       rules: "PDF atau DOCX, maksimal 10 MB.",
-      viewName: "Lihat berkas buku panduan",
-      deleteName: "Hapus berkas buku panduan",
-      numberedViewName: (number) => `Lihat berkas buku panduan ${number}`,
-      removeName: (number) => `Hapus buku panduan ${number}`,
+      viewName: "Lihat berkas dokumen lomba",
+      deleteName: "Hapus berkas dokumen lomba",
+      numberedViewName: (number) => `Lihat berkas dokumen lomba ${number}`,
+      removeName: (number) => `Hapus dokumen lomba ${number}`,
       uploadedLead: "Diunggah",
-      uploadFailed: "Buku panduan gagal diunggah. Coba lagi.",
+      uploadFailed: "Dokumen lomba gagal diunggah. Coba lagi.",
       notKept: (fileName, limit) =>
-        `Berkas ${fileName} tidak tersimpan karena sudah ada ${limit} buku panduan. Hapus salah satu, lalu unggah lagi.`,
+        `Berkas ${fileName} tidak tersimpan karena sudah ada ${limit} dokumen lomba. Hapus salah satu, lalu unggah lagi.`,
     },
   },
   en: {
@@ -374,29 +404,44 @@ export const REPOST_FORM_WORDS: WordsByLanguage<RepostFormWords> = {
       instructionsHint:
         'Write the conditions before registering and any other way to register. Example: follow the organizer\'s account, then comment "Ikut" on this post.',
       placeRow: "Place",
+      venueLabel: "Venue",
+      priceNamePlaceholder: "Regular",
+      eventDates: (firstDay, lastDay) =>
+        `Event: ${lastDay === null ? firstDay : `${firstDay} to ${lastDay}`}`,
+      deleteEventDates: "Delete",
+      deleteEventDatesName: "Delete event dates",
       topicsEmpty: "Topics are still empty and will be saved as Not stated.",
       prizeLimit: (limit) => `Up to ${limit} prize rows`,
       prizeName: (position) => `Prize name ${position}`,
       prizeText: (position) => `Prize ${position}`,
     },
+    stages: {
+      heading: "Other dates",
+      hint: "For other dates in the post, such as a technical meeting or the final.",
+      add: "Date",
+      nameLabel: "Date name",
+      startLabel: "Start date",
+      endLabel: "End date",
+      removeName: (number) => `Delete date ${number}`,
+    },
     guidebooks: {
-      heading: "Guidebooks",
-      hint: "These hold for the whole competition. Name each guidebook when there is more than one, for example after its branch.",
-      limit: (limit) => `Up to ${limit} guidebooks`,
+      heading: "Competition documents",
+      hint: "These hold for the whole competition, for example a guidebook, technical guidelines or a twibbon. Name each document when there is more than one, for example after its branch.",
+      limit: (limit) => `Up to ${limit} competition documents`,
       nameLabel: "Name",
-      namePlaceholder: "Guidebook",
+      namePlaceholder: "Competition document",
       linkLabel: "Link",
       addLink: "Link",
       uploadFile: "File",
       rules: "PDF or DOCX. Max. 10 MB.",
-      viewName: "View guidebook file",
-      deleteName: "Delete guidebook file",
-      numberedViewName: (number) => `View guidebook file ${number}`,
-      removeName: (number) => `Delete guidebook ${number}`,
+      viewName: "View competition document file",
+      deleteName: "Delete competition document file",
+      numberedViewName: (number) => `View competition document file ${number}`,
+      removeName: (number) => `Delete competition document ${number}`,
       uploadedLead: "Uploaded",
-      uploadFailed: "Could not upload the guidebook. Try again.",
+      uploadFailed: "Could not upload the competition document. Try again.",
       notKept: (fileName, limit) =>
-        `The file ${fileName} was not kept because there are already ${limit} guidebooks. Delete one, then upload it again.`,
+        `The file ${fileName} was not kept because there are already ${limit} competition documents. Delete one, then upload it again.`,
     },
   },
 };

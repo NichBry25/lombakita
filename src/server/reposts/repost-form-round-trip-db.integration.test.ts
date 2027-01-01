@@ -14,7 +14,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
+import { asSentByRepostForm, plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -198,6 +198,7 @@ const withoutCardKeys = (values: RepostFormValues): RepostFormValues => ({
   ...values,
   categories: values.categories.map((cabang) => ({ ...cabang, key: "" })),
   guidebooks: values.guidebooks.map((guidebook) => ({ ...guidebook, key: "" })),
+  stages: values.stages.map((stage) => ({ ...stage, key: "" })),
 });
 
 // ── Calls through the real handlers ──────────────────────────────────────────────────────────
@@ -218,7 +219,7 @@ const jsonRequest = (method: string, body?: unknown): Request =>
       "content-type": "application/json",
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
@@ -320,7 +321,20 @@ describe.skipIf(skipWithoutDatabase)("a repost through the form and back, real d
       const opened = await openedValues(tx, competitionId);
 
       const { guidebookUrl, ...valuesOfEachCabang } = lombaValues;
-      const expected = { ...valuesOfEachCabang, resultAnnouncementDate: awardingDate };
+      // The event dates both cabang share open as one stage of the lomba.
+      const expected = {
+        ...valuesOfEachCabang,
+        eventStartDate: "",
+        eventEndDate: "",
+        resultAnnouncementDate: awardingDate,
+      };
+      expect(opened.stages).toMatchObject([
+        {
+          title: "Pelaksanaan",
+          startDate: lombaValues.eventStartDate,
+          endDate: lombaValues.eventEndDate,
+        },
+      ]);
       expect(opened.guidebooks.map(({ url }) => url)).toEqual([guidebookUrl]);
       expect(opened.categories).toHaveLength(2);
       expect(opened.categories[0]).toMatchObject(expected);
@@ -337,6 +351,73 @@ describe.skipIf(skipWithoutDatabase)("a repost through the form and back, real d
       expect(saved.status).toBe(200);
       expect((await rowOf(tx, competitionId)).cabangFieldsMovedAt).toBeInstanceOf(Date);
       const reopened = await openedValues(tx, competitionId);
+      expect(withoutCardKeys(reopened)).toEqual(withoutCardKeys(opened));
+    });
+  });
+
+  it("event dates that differ stay with each cabang through a save", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const posterDates = { eventStartDate: futureDate(30), eventEndDate: futureDate(31) };
+      const debateDates = { eventStartDate: futureDate(40), eventEndDate: null };
+      const competitionId = await createDraft(
+        lombaFields([
+          newShapeCabang(posterDates),
+          newShapeCabang({ title: "Cabang Debat", ...debateDates }),
+        ]),
+      );
+      const opened = await openedValues(tx, competitionId);
+
+      const saved = await patchRepost(competitionId, toRepostRequestBody(opened));
+
+      expect(saved.status).toBe(200);
+      const reopened = await openedValues(tx, competitionId);
+      expect(reopened.stages).toEqual([]);
+      expect(reopened.categories).toMatchObject([
+        posterDates,
+        { ...debateDates, eventEndDate: "" },
+      ]);
+      expect(withoutCardKeys(reopened)).toEqual(withoutCardKeys(opened));
+    });
+  });
+
+  it("shared event dates, a named last price and a place with no format are kept", async () => {
+    await inRollback(async (tx) => {
+      await stageStaff(tx);
+      const eventDates = { eventStartDate: futureDate(30), eventEndDate: futureDate(31) };
+      const lastDay = futureDate(10);
+      const competitionId = await createDraft(
+        lombaFields([
+          newShapeCabang({
+            ...eventDates,
+            feeState: "stated",
+            feeBasis: "per_person",
+            feeWaves: [{ name: "Early Bird", amount: 50_000, endsOn: lastDay }],
+            location: null,
+            locationCity: "Gedung Serbaguna, Jalan Contoh 1, Bandung",
+          }),
+        ]),
+      );
+      const opened = await openedValues(tx, competitionId);
+
+      const saved = await patchRepost(competitionId, toRepostRequestBody(opened));
+
+      expect(saved.status).toBe(200);
+      const reopened = await openedValues(tx, competitionId);
+      expect(reopened.stages).toMatchObject([
+        {
+          title: "Pelaksanaan",
+          startDate: eventDates.eventStartDate,
+          endDate: eventDates.eventEndDate,
+        },
+      ]);
+      expect(reopened.categories[0]).toMatchObject({
+        eventStartDate: "",
+        eventEndDate: "",
+        feeWaves: [{ name: "Early Bird", amount: "50000", endsOn: lastDay }],
+        location: "",
+        locationCity: "Gedung Serbaguna, Jalan Contoh 1, Bandung",
+      });
       expect(withoutCardKeys(reopened)).toEqual(withoutCardKeys(opened));
     });
   });

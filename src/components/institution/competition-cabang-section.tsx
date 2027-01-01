@@ -39,7 +39,11 @@ import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-
 import { PUBLISH_LOCK_WORDS } from "@/lib/language/words/publish-lock-words";
 import { UI_WORDS } from "@/lib/language/words/ui-words";
 import { categoryFieldKey } from "@/lib/reposts/repost-field-labels";
-import { MAX_REPOST_CATEGORIES, MAX_REPOST_DESCRIPTION_LENGTH } from "@/lib/reposts/repost-limits";
+import {
+  MAX_HOSTED_FEE_WAVES,
+  MAX_REPOST_CATEGORIES,
+  MAX_REPOST_DESCRIPTION_LENGTH,
+} from "@/lib/reposts/repost-limits";
 
 /** The choices of how a cabang is entered, alone or as a team. */
 export const competitionModeChoicesIn = (language: AppLanguage) =>
@@ -423,6 +427,7 @@ export function CabangFeeFields({
   choices,
   paidDetails,
   checkNoteId,
+  maxFeeWaves,
 }: {
   cabang: RepostCategoryValues;
   position: number;
@@ -433,6 +438,7 @@ export function CabangFeeFields({
   choices: ReadonlyArray<{ value: string; label: string }>;
   paidDetails?: ReactNode;
   checkNoteId?: string;
+  maxFeeWaves: number;
 }) {
   const feeKey = keyOf(position, "feeState");
   const lockId = feeLockIdOf(position);
@@ -484,6 +490,7 @@ export function CabangFeeFields({
             errors={errors}
             onChange={onChange}
             locked={locked}
+            maxFeeWaves={maxFeeWaves}
           />
         </>
       ) : null}
@@ -571,6 +578,7 @@ function CabangFields({
           onChange={onChange}
           labelId={feeLabelId}
           choices={hostedFeeChoicesIn(language)}
+          maxFeeWaves={MAX_HOSTED_FEE_WAVES}
         />
       </CabangRow>
       <CabangRow label={fieldLabels.topics} labelId={topicLabelId} required>

@@ -22,7 +22,7 @@ describe("the Indonesian side", () => {
     [
       "the waiting line with a guidebook",
       words.readingPostAndGuidebooks,
-      "Membaca postingan dan buku panduan. Ini bisa sampai tiga menit.",
+      "Membaca postingan dan dokumen lomba. Ini bisa sampai tiga menit.",
     ],
     ["the caption source", words.sources.caption, "Keterangan"],
     ["the badge", words.checkBadge, "Perlu dicek"],
@@ -62,12 +62,12 @@ describe("the Indonesian side", () => {
       "Ikut dibaca: gambar poster yang sudah diunggah.",
     ],
     ["the posters also read", words.uploadedPosters, "gambar poster yang sudah diunggah"],
-    ["the guidebook also read", words.namedGuidebook("panduan.pdf"), "buku panduan panduan.pdf"],
-    ["the count of guidebooks also read", words.guidebookCount(4), "4 buku panduan"],
+    ["the guidebook also read", words.namedGuidebook("panduan.pdf"), "dokumen lomba panduan.pdf"],
+    ["the count of guidebooks also read", words.guidebookCount(4), "4 dokumen lomba"],
     [
       "the unread guidebooks",
       words.unreadGuidebooks("Debat dan Esai"),
-      "Buku panduan yang tidak terbaca: Debat dan Esai. Isi datanya sendiri.",
+      "Dokumen lomba yang tidak terbaca: Debat dan Esai. Isi datanya sendiri.",
     ],
     [
       "the draft that cannot be made",
@@ -77,7 +77,7 @@ describe("the Indonesian side", () => {
     [
       "the privacy note",
       words.privacyNote,
-      "Keterangan, gambar poster, buku panduan, dan teks situs dikirim ke Anthropic untuk dibaca. Keterangan dan teks situs tidak disimpan.",
+      "Keterangan, gambar poster, dokumen lomba, dan teks situs dikirim ke Anthropic untuk dibaca. Keterangan dan teks situs tidak disimpan.",
     ],
   ])("keeps %s", (_name, actual, expected) => {
     expect(actual).toBe(expected);
@@ -91,13 +91,13 @@ describe("the English side", () => {
     [
       "the waiting line with a guidebook",
       english.readingPostAndGuidebooks,
-      "Reading the post and the guidebooks. This can take up to three minutes.",
+      "Reading the post and the competition documents. This can take up to three minutes.",
     ],
-    ["the count of guidebooks also read", english.guidebookCount(4), "4 guidebooks"],
+    ["the count of guidebooks also read", english.guidebookCount(4), "4 competition documents"],
     [
       "the unread guidebooks",
       english.unreadGuidebooks("Debat and Esai"),
-      "Guidebooks that could not be read: Debat and Esai. Fill in their details yourself.",
+      "Competition documents that could not be read: Debat and Esai. Fill in their details yourself.",
     ],
   ])("keeps %s", (_name, actual, expected) => {
     expect(actual).toBe(expected);

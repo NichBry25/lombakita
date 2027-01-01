@@ -31,7 +31,6 @@ describe("the Indonesian side", () => {
       claim.networkError,
       "Gagal mengirim permintaan karena gangguan koneksi.",
     ],
-    ["the moved outcome", claim.outcomes.moved, "Lomba ini sudah dipindahkan ke institusi Anda."],
     ["the document count", claim.documents.count(2, 3), "2 dari 3 dokumen"],
     [
       "the formats help",

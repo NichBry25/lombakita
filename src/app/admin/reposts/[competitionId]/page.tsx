@@ -128,6 +128,7 @@ export default async function EditRepostPage({
           initialValues={toRepostFormValues(detail)}
           initialImages={detail.images}
           apiBasePath={REPOST_API_PATH}
+          finishedContactRemovals={detail.finishedContactRemovals}
           listHref={LIST_HREF}
           editHrefBase={LIST_HREF}
           titleMark={workerMark}

@@ -107,7 +107,7 @@ describe("repost cabang fields", () => {
   });
 
   it("a cabang with one new key reads all ten", () => {
-    const cabang = cabangOf({ location: "online", locationCity: "Bandung" });
+    const cabang = cabangOf({ location: "online" });
 
     expect(OWN_KEYS.filter((key) => key in cabang)).toEqual(OWN_KEYS);
     expect(cabang).toMatchObject({
@@ -124,12 +124,12 @@ describe("repost cabang fields", () => {
     });
   });
 
-  it("a prize list holds ten rows and no more", () => {
-    const tenRows = Array.from({ length: 10 }, () => prizeRow());
+  it("a prize list holds twenty rows and no more", () => {
+    const twentyRows = Array.from({ length: 20 }, () => prizeRow());
 
-    expect(cabangOf({ prizes: tenRows }).prizes).toHaveLength(10);
-    expect(refusalOf({ prizes: [...tenRows, prizeRow()] })).toEqual({
-      message: "Hadiah maksimal 10 baris.",
+    expect(cabangOf({ prizes: twentyRows }).prizes).toHaveLength(20);
+    expect(refusalOf({ prizes: [...twentyRows, prizeRow()] })).toEqual({
+      message: "Hadiah maksimal 20 baris.",
       fields: ["categories.0.prizes"],
     });
   });

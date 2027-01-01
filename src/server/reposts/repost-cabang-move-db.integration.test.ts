@@ -17,6 +17,7 @@ import type { AppRole } from "@/lib/access/roles";
 import { formatRupiah } from "@/lib/finance/payment-display";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import {
+  asSentByRepostForm,
   plantUnmovedRepost,
   requestCabangOf,
   type UnmovedCabangAmounts,
@@ -295,7 +296,7 @@ const jsonRequest = (method: string, body?: unknown): Request =>
       "content-type": "application/json",
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });

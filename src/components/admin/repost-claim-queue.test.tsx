@@ -46,7 +46,7 @@ const baseClaim: ClaimQueueItem = {
   competition: baseCompetition,
   manualRepostMark: null,
   sourceChangedAfterPublishAt: null,
-  staffCheck: null,
+  staffCheck: "Pemeriksaan dasar uji.",
   approvedClaim: null,
   overturnContent: null,
 };
@@ -113,6 +113,8 @@ const DISPUTED_CLAIM: ClaimQueueItem = {
         description: "Deskripsi esai lama.",
         registrationUrl: "https://lomba.test/daftar",
         registrationInstructions: null,
+        locationCity: null,
+        feeWaveNames: [],
         prizes: [
           { title: "Juara 1", description: "Piala dan sertifikat" },
           { title: "Juara 2", description: "Sertifikat" },
@@ -124,6 +126,8 @@ const DISPUTED_CLAIM: ClaimQueueItem = {
         description: null,
         registrationUrl: "https://lomba.test/poster",
         registrationInstructions: null,
+        locationCity: null,
+        feeWaveNames: [],
         prizes: [],
       },
     ],
@@ -364,13 +368,13 @@ describe("what each action posts", () => {
       }),
     );
     const dialog = screen.getByRole("dialog");
-    const name = within(dialog).getByLabelText("Nama buku panduan 1");
+    const name = within(dialog).getByLabelText("Nama dokumen lomba 1");
     fireEvent.change(name, { target: { value: "Unduh di kampus.ac.id/panduan" } });
     typeNote(dialog, NOTE_TYPED);
     fireEvent.click(within(dialog).getByRole("button", { name: "Batalkan klaim pertama" }));
 
     expect(
-      await within(dialog).findByText("Nama buku panduan tidak boleh berisi tautan."),
+      await within(dialog).findByText("Nama dokumen lomba tidak boleh berisi tautan."),
     ).toBeTruthy();
     expect(name.getAttribute("aria-invalid")).toBe("true");
     expect(posts()).toHaveLength(0);
@@ -397,7 +401,7 @@ describe("what each action posts", () => {
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus gambar 2" }));
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Hapus tautan Panduan poster" }));
     fireEvent.click(
-      within(dialog).getByRole("checkbox", { name: "Hapus berkas buku panduan: Panduan esai" }),
+      within(dialog).getByRole("checkbox", { name: "Hapus berkas dokumen lomba: Panduan esai" }),
     );
     fireEvent.click(within(dialog).getByRole("button", { name: "Hapus hadiah 2: Cabang Esai" }));
     fireEvent.change(within(dialog).getByLabelText("Deskripsi cabang: Cabang Poster"), {

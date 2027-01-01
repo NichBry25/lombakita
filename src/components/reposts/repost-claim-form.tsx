@@ -19,9 +19,7 @@ import {
 import { useToast } from "@/components/ui/primitives";
 import { jsonRequest, toRefusal } from "@/components/reposts/repost-form-refusal";
 import type { AppLanguage } from "@/lib/language/app-languages";
-import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
-import { LANGUAGE_SWITCH_WORDS } from "@/lib/language/words/language-switch-words";
 import { REPOST_CLAIM_WORDS } from "@/lib/language/words/repost-claim-words";
 import { sendFileToStorage } from "@/lib/media/send-file-to-storage";
 import { useUploadProgress } from "@/lib/media/upload-progress";
@@ -29,7 +27,7 @@ import { sessionFetch } from "@/lib/session/session-fetch";
 
 type ClaimAction = "move" | "take_down";
 type ClaimMethod = "organization_email" | "instagram_bio" | "staff_check";
-type ClaimOutcome = "moved" | "taken_down" | "pending" | "disputed";
+type ClaimOutcome = "pending" | "disputed";
 
 export type ClaimFormTarget = { institutionId: string; displayName: string; workspaceUrl: string };
 
@@ -49,7 +47,6 @@ type RepostClaimFormProps = {
   competitionId: string;
   expectedUserId: string;
   targets: ClaimFormTarget[];
-  repostPath: string;
   repostUrl: string;
   offersOrganizationEmail: boolean;
   offersInstagramBio: boolean;
@@ -82,20 +79,6 @@ const claimProblemOf = (
   if (action === "move" && targetId === null) return missing.target;
   if (method === null) return missing.method;
   return null;
-};
-
-const outcomeTextOf = (outcome: ClaimOutcome, language: AppLanguage): string => {
-  const { outcomes } = wordsIn(REPOST_CLAIM_WORDS, language);
-  if (outcome === "moved") return outcomes.moved;
-  if (outcome === "taken_down") return outcomes.taken_down;
-  if (outcome === "disputed") return outcomes.disputed;
-  return outcomes.pending;
-};
-
-const outcomeToneOf = (outcome: ClaimOutcome): "success" | "info" | "warning" => {
-  if (outcome === "moved" || outcome === "taken_down") return "success";
-  if (outcome === "disputed") return "warning";
-  return "info";
 };
 
 function ActionChoice({
@@ -360,39 +343,27 @@ function FiledClaimPanel({
   filed,
   competitionId,
   expectedUserId,
-  repostPath,
   documentRules,
 }: {
   filed: FiledClaim;
   competitionId: string;
   expectedUserId: string;
-  repostPath: string;
   documentRules: ClaimDocumentRules;
 }) {
-  const language = useLanguage();
-  const words = useWords(REPOST_CLAIM_WORDS);
-  const waitsForStaff = filed.outcome === "pending" || filed.outcome === "disputed";
+  const { outcomes } = useWords(REPOST_CLAIM_WORDS);
+  const isDisputed = filed.outcome === "disputed";
   return (
     <div className="stack-lg">
-      <Feedback tone={outcomeToneOf(filed.outcome)}>
-        <p>{outcomeTextOf(filed.outcome, language)}</p>
+      <Feedback tone={isDisputed ? "warning" : "info"}>
+        <p>{isDisputed ? outcomes.disputed : outcomes.pending}</p>
       </Feedback>
-      {filed.outcome === "moved" ? (
-        <div>
-          <ButtonLink href={addressInLanguage(language, repostPath)} variant="outline">
-            {words.openCompetition}
-          </ButtonLink>
-        </div>
-      ) : null}
-      {waitsForStaff ? (
-        <DocumentUpload
-          competitionId={competitionId}
-          claimId={filed.claimId}
-          expectedUserId={expectedUserId}
-          initialCount={filed.documentCount}
-          rules={documentRules}
-        />
-      ) : null}
+      <DocumentUpload
+        competitionId={competitionId}
+        claimId={filed.claimId}
+        expectedUserId={expectedUserId}
+        initialCount={filed.documentCount}
+        rules={documentRules}
+      />
     </div>
   );
 }
@@ -401,7 +372,6 @@ export function RepostClaimForm({
   competitionId,
   expectedUserId,
   targets,
-  repostPath,
   repostUrl,
   offersOrganizationEmail,
   offersInstagramBio,
@@ -410,7 +380,6 @@ export function RepostClaimForm({
 }: RepostClaimFormProps) {
   const language = useLanguage();
   const words = useWords(REPOST_CLAIM_WORDS);
-  const { pageQuestionTitle } = useWords(LANGUAGE_SWITCH_WORDS);
   const [action, setAction] = useState<ClaimAction | null>(null);
   const [targetId, setTargetId] = useState<string | null>(null);
   const [method, setMethod] = useState<ClaimMethod | null>(null);
@@ -423,17 +392,11 @@ export function RepostClaimForm({
   );
   const chosenTarget = targets.find((target) => target.institutionId === targetId);
 
-  // Such a claim takes this page away: drawn again, as a change of the language does, it is not
-  // found.
-  const hasClaimClosedThisPage = filed?.outcome === "moved" || filed?.outcome === "taken_down";
-  const closedClaimQuestion = hasClaimClosedThisPage
-    ? { title: pageQuestionTitle, body: words.languageChangeBody, allowsChange: true }
-    : null;
-  // The claim on its way may be one that takes this page away, before its confirmation is shown.
+  // A change of the language draws the page again, and a claim still on its way is not on it yet.
   const sendingClaimQuestion = isSending
     ? { title: words.sendingLanguageTitle, body: words.sendingLanguageBody, allowsChange: false }
     : null;
-  useLanguageChangeQuestion(closedClaimQuestion ?? sendingClaimQuestion);
+  useLanguageChangeQuestion(sendingClaimQuestion);
 
   if (filed !== null) {
     return (
@@ -441,7 +404,6 @@ export function RepostClaimForm({
         filed={filed}
         competitionId={competitionId}
         expectedUserId={expectedUserId}
-        repostPath={repostPath}
         documentRules={documentRules}
       />
     );

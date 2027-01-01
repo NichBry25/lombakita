@@ -12,8 +12,12 @@ import { isBody, type Body } from "@/server/reposts/repost-body-readers";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import {
   checkedReadingOfAnswer,
+  completedDayOf,
+  disputedStageOf,
+  isStageNamed,
   parseReadingCheckLine,
   type CheckedRepostReading,
+  type ParsedReadingCheckLine,
   type ReadingSource,
 } from "@/server/reposts/repost-reading-checks";
 import {
@@ -21,10 +25,12 @@ import {
   objectsOf,
   printedYearOf,
   textOf,
+  textsOf,
   tidyText,
   type CalendarMonth,
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
+import { positionsNamedBy, stageLineOf } from "@/server/reposts/repost-reading-stages";
 
 type OpenCabangRead = {
   answer: unknown;
@@ -47,40 +53,53 @@ type Judging = {
 
 type CheckLine = { line: unknown; positions: number[] };
 
-const wordsOf = (text: string): string[] =>
-  text.split(/[^\p{L}\p{N}]+/u).filter((word) => word !== "");
-
-const holdsAsWholeWords = (text: string, part: string): boolean => {
-  const partWords = wordsOf(part);
-  if (partWords.length === 0) return false;
-  const words = wordsOf(text);
-  for (let start = 0; start + partWords.length <= words.length; start += 1) {
-    const isMatch = partWords.every((word, offset) => words[start + offset] === word);
-    if (isMatch) return true;
-  }
-  return false;
+type StageNaming = {
+  titles: readonly string[];
+  stageLines: readonly string[];
+  yearReference: CalendarMonth;
 };
 
-const positionsWhere = (titles: readonly string[], test: (title: string) => boolean): number[] =>
-  titles.flatMap((title, position) => (test(title) ? [position] : []));
+const positionsNamedByStageLine = (line: string, titles: readonly string[]): number[] =>
+  positionsNamedBy(titles, tidyText(stageLineOf(line, titles).cabang));
 
-const positionsNamedBy = (titles: readonly string[], name: string): number[] => {
-  if (name === "") return titles.map((_, position) => position);
-  const equal = positionsWhere(titles, (title) => title === name);
-  if (equal.length > 0) return equal;
-  return positionsWhere(
-    titles,
-    (title) => holdsAsWholeWords(title, name) || holdsAsWholeWords(name, title),
+// The first and last day of a stage line, completed as the values of a differ line are.
+const daysOfStageLine = (line: string, yearReference: CalendarMonth): string[] => {
+  const { firstDay, lastDay } = stageLineOf(line);
+  return [firstDay, lastDay].map((day) => completedDayOf(day, yearReference));
+};
+
+const isStageLineNamed = (line: string, stageName: string, titles: readonly string[]): boolean => {
+  const { name, cabang } = stageLineOf(line, titles);
+  const positions = positionsNamedByStageLine(line, titles);
+  const namedTitles = positions.length === 1 ? positions.map((position) => titles[position]!) : [];
+  return isStageNamed(name, stageName, [cabang, ...namedTitles]);
+};
+
+// A check line on a stage names the stage, so its cabang are those of the stage line it disputes,
+// or of every stage line of that name when its days do not tell them apart.
+const positionsNamedByStageName = (
+  { cabang: stageName, values }: ParsedReadingCheckLine,
+  { stageLines, titles, yearReference }: StageNaming,
+): number[] => {
+  const namedLines = stageLines.filter((line) => isStageLineNamed(line, stageName, titles));
+  const disputed = disputedStageOf(
+    namedLines,
+    (line) => daysOfStageLine(line, yearReference),
+    values.map(({ value }) => completedDayOf(value, yearReference)),
   );
+  const concerned = disputed === null ? namedLines : [disputed];
+  return concerned.flatMap((line) => positionsNamedByStageLine(line, titles));
 };
 
-const positionsNamedByLine = (line: unknown, titles: readonly string[]): number[] => {
+const positionsNamedByLine = (line: unknown, naming: StageNaming): number[] => {
+  const { titles } = naming;
   if (typeof line !== "string") return [];
   const openNowName = openNowCabangNameOf(line);
   if (openNowName !== null) return positionsNamedBy(titles, openNowName);
   const parsed = parseReadingCheckLine(line);
   // A line on a guidebook link is about the whole lomba, so a closed cabang never takes it out.
   if (parsed === null || parsed.field === "guidebook_link") return [];
+  if (parsed.field === "stage") return positionsNamedByStageName(parsed, naming);
   return positionsNamedBy(titles, tidyText(parsed.cabang));
 };
 
@@ -118,8 +137,13 @@ export const readingOfOpenCabang = (read: OpenCabangRead, now: Date): OpenCabang
   const cabang = objectsOf(answer.cabang);
   const lines: unknown[] = Array.isArray(answer.reading_checks) ? answer.reading_checks : [];
   const titles = cabang.map(cabangTitleOf);
-  const checkLines = lines.map((line) => ({ line, positions: positionsNamedByLine(line, titles) }));
+  const stageLines = textsOf(answer.stages);
   const { sentSources, yearReference } = read;
+  const naming = { titles, stageLines, yearReference };
+  const checkLines = lines.map((line) => ({
+    line,
+    positions: positionsNamedByLine(line, naming),
+  }));
   const judging = { answer, sentSources, yearReference, now };
 
   const states = cabang.map((one, position) =>
@@ -131,7 +155,15 @@ export const readingOfOpenCabang = (read: OpenCabangRead, now: Date): OpenCabang
   const keptLines = checkLines
     .filter((entry) => !namesOnlyClosedCabang(entry.positions, states))
     .map((entry) => entry.line);
-  const withoutClosed = { ...answer, cabang: openCabang, reading_checks: keptLines };
+  const keptStages = stageLines.filter(
+    (line) => !namesOnlyClosedCabang(positionsNamedByStageLine(line, titles), states),
+  );
+  const withoutClosed = {
+    ...answer,
+    cabang: openCabang,
+    stages: keptStages,
+    reading_checks: keptLines,
+  };
   const reading = checkedReadingOfAnswer(withoutClosed, sentSources, yearReference);
   return { answer: withoutClosed, reading };
 };

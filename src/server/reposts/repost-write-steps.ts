@@ -67,6 +67,11 @@ import {
 } from "@/server/reposts/repost-link-guard";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import type { TransactionClient } from "@/server/reposts/repost-staff-mutation";
+import {
+  loadRepostStages,
+  replaceRepostStages,
+  type RepostStageInput,
+} from "@/server/reposts/repost-stages";
 
 const errorMessageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -480,6 +485,17 @@ const differingCabangFields = (
   return [...fields].sort();
 };
 
+// Replaces the stored stages and says whether the sent list differs from them.
+const replaceStagesAndReportChange = async (
+  tx: TransactionClient,
+  competitionId: string,
+  stages: readonly RepostStageInput[],
+): Promise<boolean> => {
+  const stored = await loadRepostStages(tx, competitionId);
+  await replaceRepostStages(tx, competitionId, stages);
+  return JSON.stringify(stored) !== JSON.stringify(stages);
+};
+
 type SaveResult = {
   saved: RepostRow;
   auditMetadata: Record<string, unknown>;
@@ -534,6 +550,10 @@ export const writeRepostInput = async (
       changedFields.push("contacts");
     }
     await replaceContacts(tx, repost.id, input.contacts);
+  }
+  if (input.stages !== undefined) {
+    const stagesChanged = await replaceStagesAndReportChange(tx, repost.id, input.stages);
+    if (stagesChanged) changedFields.push("stages");
   }
   // Only a file that was named before is deleted, so a file attached and not yet named stays.
   const namedBefore = sendsContent ? await listNamedGuidebookFileIds(tx, repost.id) : [];
@@ -640,4 +660,5 @@ export type RepostEditDetail = {
   images: CompetitionImageView[];
   guidebookFiles: RepostGuidebookFileRow[];
   guidebooks: RepostGuidebookInput[];
+  stages: RepostStageInput[];
 };

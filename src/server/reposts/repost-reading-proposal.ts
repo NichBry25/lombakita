@@ -1,9 +1,12 @@
 import { toDialDigits } from "@/lib/competitions/organizer-contact";
 import { formatWibDateStamp } from "@/lib/dates/date-format";
 import {
+  MAX_FEE_WAVE_NAME_LENGTH,
   MAX_REPOST_CATEGORIES,
   MAX_REPOST_CONTACTS,
+  MAX_REPOST_FEE_WAVES,
   MAX_REPOST_GUIDEBOOKS,
+  MAX_REPOST_PLACE_LENGTH,
   MAX_REPOST_PRIZE_ROWS,
   MAX_REPOST_PRIZE_TEXT_LENGTH,
 } from "@/lib/reposts/repost-limits";
@@ -13,6 +16,7 @@ import {
   holdsLinkOrPhoneNumber,
   isRefusedGuidebookName,
   withoutLinksAndPhoneNumbers,
+  withoutUnseenNameCharacters,
 } from "@/lib/reposts/repost-prize-text";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import {
@@ -22,6 +26,7 @@ import {
 import { isPromoWebsite } from "@/server/instagram-worker/instagram-promo-site";
 import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import {
+  MAX_MONEY_AMOUNT,
   readCategories,
   type RepostCabangInput,
   type RepostCategoryInput,
@@ -37,8 +42,14 @@ import {
 } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 import { isPersonLink } from "@/server/reposts/repost-person-link";
+import { placeHoldsLinkOrPhoneNumber } from "@/server/reposts/repost-place-contact";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
 import { readingFailedError } from "@/server/reposts/repost-reading-error";
+import {
+  readingStagesOf,
+  type PostDates,
+  type ReadingStages,
+} from "@/server/reposts/repost-reading-stages";
 import { isSharedHost } from "@/server/reposts/repost-shared-hosts";
 import { isCalendarDate, sameDayYearsLater } from "@/server/reposts/repost-wib";
 
@@ -61,6 +72,20 @@ export const withWebScheme = (text: string): string => {
   if (text === "" || STARTS_WITH_SCHEME.test(text)) return text;
   return `https://${text}`;
 };
+
+const SCHEME_AND_WRITTEN_HOST = /^([a-z][a-z0-9+.-]*:\/\/)?([^/\\?#]*)/i;
+const STAR_BETWEEN_LETTERS_OR_DIGITS = /(?<=[\p{L}\p{N}])\*(?=[\p{L}\p{N}])/gu;
+
+/**
+ * The link, with or without a scheme, with each star of its host that stands between two letters or
+ * digits as a dot: a post hides the dots of a link behind stars, and no host can hold one. A host
+ * with a star at its start or end stays as written.
+ */
+export const withDotsForHostStars = (link: string): string =>
+  link.replace(SCHEME_AND_WRITTEN_HOST, (start, scheme = "", host: string) => {
+    if (host.startsWith("*") || host.endsWith("*")) return start;
+    return `${scheme}${host.replace(STAR_BETWEEN_LETTERS_OR_DIGITS, ".")}`;
+  });
 
 // A browser reads any run of slashes and backslashes after http or https as two slashes.
 const WEB_SCHEME_AND_SLASHES = /^(https?:)[/\\]*/i;
@@ -145,6 +170,12 @@ export const completeDate = (parts: unknown, yearReference: CalendarMonth): stri
   return isCalendarDate(date) ? date : null;
 };
 
+/** How the dates of a post of the given month are completed. */
+export const postDatesOf = (yearReference: CalendarMonth): PostDates => ({
+  dateOf: (parts) => completeDate(parts, yearReference),
+  postMonth: yearReference,
+});
+
 /**
  * An opening date without a printed year that falls after the close belongs to the year before. A
  * date with a printed year, and any date without a close, stays.
@@ -194,10 +225,220 @@ const registrationEndBody = (
   return { date, time: time === "" ? null : time };
 };
 
-// The last price holds until registration closes (DEC-0354), so an end date a poster prints on it is
-// left out rather than refused, which would drop the whole fee of the cabang.
+// The last price without a name holds until registration closes (DEC-0354), so an end date a poster
+// prints on it is left out rather than refused, which would drop the whole fee of the cabang.
 const withLastWaveUntilClose = (waves: JsonObject[]): JsonObject[] =>
-  waves.map((wave, index) => (index === waves.length - 1 ? { ...wave, endsOn: null } : wave));
+  waves.map((wave, index) => {
+    const isLastWithoutName = index === waves.length - 1 && !wave.name;
+    return isLastWithoutName ? { ...wave, endsOn: null } : wave;
+  });
+
+/** The text up to the limit, without a first half of a two-unit character at its end. */
+export const cutToWholeCharacters = (text: string, limit: number): string =>
+  text.slice(0, limit).replace(/[\uD800-\uDBFF]$/, "");
+
+// A number as a name may print it: digits with spaces, dots or dashes between them.
+const NUMBER_IN_NAME = /\d(?:[\s.\p{Pd}]*\d)+/gu;
+
+// A name over the limit is cut at a space outside every number, or else in front of the number the
+// limit falls in, so that no part of an account number is kept without the rest of it.
+const cutPriceName = (name: string): string => {
+  if (name.length <= MAX_FEE_WAVE_NAME_LENGTH) return name;
+  const numbers = [...name.matchAll(NUMBER_IN_NAME)];
+  const numberAround = (at: number) =>
+    numbers.find(({ 0: number, index }) => at > index && at < index + number.length);
+  for (let at = MAX_FEE_WAVE_NAME_LENGTH; at > 0; at -= 1) {
+    if (/\s/.test(name.charAt(at)) && !numberAround(at)) return name.slice(0, at).trimEnd();
+  }
+  const cutNumber = numberAround(MAX_FEE_WAVE_NAME_LENGTH);
+  if (cutNumber) return name.slice(0, cutNumber.index).trimEnd();
+  return cutToWholeCharacters(name, MAX_FEE_WAVE_NAME_LENGTH);
+};
+
+/** The name a repost keeps of one price of an answer, "" for none. */
+const keptPriceNameOf = (raw: JsonObject): string => {
+  const name = cutPriceName(textOf(raw.name));
+  return withoutUnseenNameCharacters(name) === "" ? "" : name;
+};
+
+/** What the repair took from one price of a cabang, with that price as the answer printed it. */
+export type PriceRepair = {
+  taken: "price" | "name" | "day";
+  name: string;
+  amount: number;
+  until: unknown;
+};
+
+type RepairedPrices = { waves: JsonObject[]; repairs: PriceRepair[] };
+
+/** True when a price of an answer prints a day or a month as its last day. */
+export const isDayPrinted = (until: unknown): boolean => {
+  if (!isBody(until)) return false;
+  return positiveIntegerOf(until.day) !== null || positiveIntegerOf(until.month) !== null;
+};
+
+/** True for a price of an answer that prints no name, which a name cut to nothing does not make. */
+export const isUnnamedPrice = (raw: JsonObject): boolean =>
+  withoutUnseenNameCharacters(textOf(raw.name)) === "";
+
+const compareDaysUndatedLast = (one: string | null, other: string | null): number => {
+  if (one === other) return 0;
+  if (one === null) return 1;
+  if (other === null) return -1;
+  return one < other ? -1 : 1;
+};
+
+/** The prices in the order of their last days, the ones without a day last. */
+export const inDayOrder = <Price>(
+  prices: readonly Price[],
+  lastDayOf: (price: Price) => string | null,
+): Price[] =>
+  [...prices].sort((one, other) => compareDaysUndatedLast(lastDayOf(one), lastDayOf(other)));
+
+// One price of an answer on its way to the save.
+type JudgedPrice = {
+  printed: Omit<PriceRepair, "taken">;
+  // The name the repost keeps, "" for a price without one.
+  name: string;
+  isUnnamed: boolean;
+  endsOn: string | null;
+  endsAfterClose: boolean;
+  isKept: boolean;
+  // What the repair takes from the price, null for nothing.
+  taken: PriceRepair["taken"] | null;
+};
+
+const takenOut = (price: JudgedPrice): JudgedPrice => ({
+  ...price,
+  isKept: false,
+  taken: "price",
+});
+
+// A named price ends by the close (DEC-0354), and the save takes no amount outside its range and
+// no price whose whole name had to be cut.
+const judgedPriceOf = (
+  raw: JsonObject,
+  amount: number,
+  close: string | null,
+  yearReference: CalendarMonth,
+): JudgedPrice => {
+  const printed = { name: textOf(raw.name), amount, until: raw.until };
+  const name = keptPriceNameOf(raw);
+  const isUnnamed = isUnnamedPrice(raw);
+  const printedEndsOn = completeDate(raw.until, yearReference);
+  const endsAfterClose =
+    !isUnnamed && close !== null && printedEndsOn !== null && printedEndsOn > close;
+  const endsOn = endsAfterClose ? null : printedEndsOn;
+  const judged = { printed, name, isUnnamed, endsOn, endsAfterClose };
+
+  const isSaveableAmount = amount >= 0 && amount <= MAX_MONEY_AMOUNT;
+  const isNameGone = !isUnnamed && name === "";
+  if (!isSaveableAmount || isNameGone) return { ...judged, isKept: false, taken: "price" };
+  if (printed.name.length > MAX_FEE_WAVE_NAME_LENGTH) {
+    return { ...judged, isKept: true, taken: "name" };
+  }
+  return { ...judged, isKept: true, taken: endsAfterClose ? "day" : null };
+};
+
+const comparedPriceNameOf = (name: string): string =>
+  withoutUnseenNameCharacters(name).toLowerCase();
+
+// A name and a day stand for one price. A second one is dropped in silence only when its printed
+// name and its amount are those of the first and its day was inside the close.
+const withRepeatedPricesTakenOut = (prices: JudgedPrice[]): JudgedPrice[] => {
+  const firstOfKey = new Map<string, JudgedPrice["printed"]>();
+  return prices.map((price) => {
+    if (!price.isKept || price.isUnnamed) return price;
+    const key = JSON.stringify([comparedPriceNameOf(price.name), price.endsOn]);
+    const first = firstOfKey.get(key);
+    if (first === undefined) {
+      firstOfKey.set(key, price.printed);
+      return price;
+    }
+    const isSamePrice =
+      first.amount === price.printed.amount &&
+      comparedPriceNameOf(first.name) === comparedPriceNameOf(price.printed.name);
+    if (!isSamePrice) return takenOut(price);
+    return { ...price, isKept: false, taken: price.endsAfterClose ? "day" : null };
+  });
+};
+
+// The last day a price prints, also one that is no date.
+const printedLastDayKeyOf = ({ endsOn, printed }: JudgedPrice): string => {
+  if (endsOn !== null) return endsOn;
+  const until = isBody(printed.until) ? printed.until : {};
+  const day = positiveIntegerOf(until.day);
+  const month = positiveIntegerOf(until.month);
+  return JSON.stringify([day, month, printedYearOf(until)]);
+};
+
+// A price without a name with the amount and the day of an earlier one says nothing more, so it
+// goes in silence.
+const withRepeatedUnnamedPricesDropped = (prices: JudgedPrice[]): JudgedPrice[] => {
+  const seen = new Set<string>();
+  return prices.map((price) => {
+    if (!price.isKept || !price.isUnnamed) return price;
+    const key = JSON.stringify([price.printed.amount, printedLastDayKeyOf(price)]);
+    if (seen.has(key)) return { ...price, isKept: false, taken: null };
+    seen.add(key);
+    return price;
+  });
+};
+
+const withPricesOverLimitTakenOut = (prices: JudgedPrice[]): JudgedPrice[] => {
+  const overLimit = new Set(prices.filter((price) => price.isKept).slice(MAX_REPOST_FEE_WAVES));
+  return prices.map((price) => (overLimit.has(price) ? takenOut(price) : price));
+};
+
+// The prices without a name in the order of their days, the last of them open until the close
+// (DEC-0354), or every one of them taken out when the save would still refuse them.
+const settledUnnamedPricesOf = (
+  unnamed: readonly JudgedPrice[],
+  close: string | null,
+): JudgedPrice[] => {
+  const ordered = inDayOrder(unnamed, (price) => price.endsOn);
+  const last = ordered.pop();
+  if (last === undefined) return [];
+  const days = ordered.map((price) => price.endsOn);
+  const isRefused =
+    days.some((day) => day === null || (close !== null && day > close)) ||
+    new Set(days).size < days.length;
+  if (isRefused) return unnamed.map(takenOut);
+  const isDayTold = isDayPrinted(last.printed.until) && (!last.endsOn || last.endsOn !== close);
+  const openEnded: JudgedPrice = { ...last, endsOn: null, taken: isDayTold ? "day" : last.taken };
+  return [...ordered, openEnded];
+};
+
+// The settled prices take the places the prices without a name hold in the list.
+const withUnnamedPricesSettled = (prices: JudgedPrice[], close: string | null): JudgedPrice[] => {
+  const unnamed = prices.filter((price) => price.isKept && price.isUnnamed);
+  const settled = settledUnnamedPricesOf(unnamed, close);
+  let next = 0;
+  return prices.map((price) => (unnamed.includes(price) ? settled[next++]! : price));
+};
+
+const feeWaveOf = ({ printed, name, endsOn }: JudgedPrice): JsonObject => {
+  const wave: JsonObject = { amount: printed.amount, endsOn };
+  putIfPresent(wave, "name", name);
+  return wave;
+};
+
+// The prices of a cabang of a repost as the save takes them, with what was taken from each.
+const repairedPricesOf = (cabang: JsonObject, yearReference: CalendarMonth): RepairedPrices => {
+  const close = completeDate(cabang.registration_close, yearReference);
+  const judged = objectsOf(cabang.fee_waves).flatMap((raw) => {
+    const amount = integerOf(raw.amount_idr);
+    return amount === null ? [] : [judgedPriceOf(raw, amount, close, yearReference)];
+  });
+  const distinctNamed = withRepeatedPricesTakenOut(judged);
+  const distinct = withRepeatedUnnamedPricesDropped(distinctNamed);
+  const limited = withPricesOverLimitTakenOut(distinct);
+  const settled = withUnnamedPricesSettled(limited, close);
+  return {
+    waves: settled.filter((price) => price.isKept).map(feeWaveOf),
+    repairs: settled.flatMap(({ printed, taken }) => (taken ? [{ ...printed, taken }] : [])),
+  };
+};
 
 export const cabangBody = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject => {
   const body: JsonObject = {};
@@ -225,12 +466,19 @@ export const cabangBody = (cabang: JsonObject, yearReference: CalendarMonth): Js
 
 // The text up to its last space inside the limit, or its first characters up to the limit when
 // there is no space.
-export const cutPrizeText = (text: string): string => {
-  if (text.length <= MAX_REPOST_PRIZE_TEXT_LENGTH) return text;
-  const head = text.slice(0, MAX_REPOST_PRIZE_TEXT_LENGTH);
+const cutAtSpace = (text: string, limit: number): string => {
+  if (text.length <= limit) return text;
+  const head = cutToWholeCharacters(text, limit);
   const lastSpace = head.lastIndexOf(" ");
   return lastSpace === -1 ? head : head.slice(0, lastSpace);
 };
+
+export const cutPrizeText = (text: string): string =>
+  cutAtSpace(text, MAX_REPOST_PRIZE_TEXT_LENGTH);
+
+// A place with a contact is not cut, so that the save refuses it whole and no part of it is kept.
+export const cutPlaceText = (place: string): string =>
+  placeHoldsLinkOrPhoneNumber(place) ? place : cutAtSpace(place, MAX_REPOST_PLACE_LENGTH);
 
 const prizeTextOf = (value: unknown): string =>
   cutPrizeText(withoutLinksAndPhoneNumbers(textOf(value)));
@@ -265,22 +513,25 @@ const withZeroFeeAsFree = (body: JsonObject, cabang: JsonObject): JsonObject => 
   return freeBody;
 };
 
-const repostCabangBody = (cabang: JsonObject, yearReference: CalendarMonth): JsonObject => {
+const repostCabangBody = (
+  cabang: JsonObject,
+  yearReference: CalendarMonth,
+): { body: JsonObject; priceRepairs: PriceRepair[] } => {
   const body = withZeroFeeAsFree(cabangBody(cabang, yearReference), cabang);
-  const registrationStartDate = registrationStartOf(cabang, yearReference);
-  const openingAsCompleted = completeDate(cabang.registration_open, yearReference);
-  const eventStartDate = completeDate(cabang.event_start, yearReference);
-  putIfPresent(body, "registrationUrl", withWebScheme(textOf(cabang.registration_link)));
-  putIfPresent(body, "registrationStartDate", registrationStartDate);
-  // An event start that repeats the opening date is the opening date given twice.
-  if (eventStartDate !== registrationStartDate && eventStartDate !== openingAsCompleted)
-    putIfPresent(body, "eventStartDate", eventStartDate);
-  putIfPresent(body, "eventEndDate", completeDate(cabang.event_end, yearReference));
+  let priceRepairs: PriceRepair[] = [];
+  if (body.feeWaves !== undefined) {
+    const repaired = repairedPricesOf(cabang, yearReference);
+    body.feeWaves = repaired.waves;
+    priceRepairs = repaired.repairs;
+  }
+  const registrationAddress = withWebScheme(textOf(cabang.registration_link));
+  putIfPresent(body, "registrationUrl", withDotsForHostStars(registrationAddress));
+  putIfPresent(body, "registrationStartDate", registrationStartOf(cabang, yearReference));
   putIfPresent(body, "resultAnnouncementDate", completeDate(cabang.result_date, yearReference));
   putIfPresent(body, "location", textOf(cabang.location_type));
-  putIfPresent(body, "locationCity", textOf(cabang.city));
+  putIfPresent(body, "locationCity", cutPlaceText(textOf(cabang.city)));
   body.prizes = prizeRowsOf(cabang);
-  return body;
+  return { body, priceRepairs };
 };
 
 const CATEGORY_KEY_PREFIX = "categories.0.";
@@ -396,7 +647,8 @@ const lombaBody = (lomba: JsonObject): JsonObject => {
   const body: JsonObject = {};
   putIfPresent(body, "title", textOf(lomba.competition_name));
   putIfPresent(body, "organizerDisplayName", textOf(lomba.organizer_name));
-  putIfPresent(body, "organizerWebsiteUrl", websiteAddressOf(textOf(lomba.organizer_website)));
+  const websiteAddress = websiteAddressOf(textOf(lomba.organizer_website));
+  putIfPresent(body, "organizerWebsiteUrl", withDotsForHostStars(websiteAddress));
   putIfPresent(body, "sourceAccount", textOf(lomba.source_account));
   return body;
 };
@@ -551,27 +803,6 @@ export const withGivenSiteAsRegistrationLink = (
   return { ...proposal, categories };
 };
 
-// The parse leaves out a result date before the event end, also one before the cabang's own close,
-// which the check against that close still has to see.
-const withResultBeforeCloseKept = (
-  category: RepostCabangInput,
-  cabang: JsonObject,
-  yearReference: CalendarMonth,
-): RepostCabangInput => {
-  const resultDate = completeDate(cabang.result_date, yearReference);
-  const closeDate = category.registrationEnd?.date;
-  if (resultDate === null || closeDate === undefined || resultDate >= closeDate) return category;
-  return { ...category, resultAnnouncementDate: resultDate };
-};
-
-const keptRepostCabang = (
-  cabang: JsonObject,
-  yearReference: CalendarMonth,
-): RepostCabangInput | null => {
-  const kept = keepAcceptedCabangFields(repostCabangBody(cabang, yearReference));
-  return kept === null ? null : withResultBeforeCloseKept(kept, cabang, yearReference);
-};
-
 const FILE_OF_REQUEST = /^file\s*(\d+)$/i;
 
 // A line of the answer's guidebooks, "name | link" or "name | file N". Null for a line in neither
@@ -584,7 +815,9 @@ const guidebookOfLine = (line: string, fileIds: readonly string[]): JsonObject |
   const name = isRefusedGuidebookName(writtenName) ? UNNAMED_GUIDEBOOK : writtenName;
   const target = line.slice(separator + 1).trim();
   const fileNumber = FILE_OF_REQUEST.exec(target)?.[1];
-  if (fileNumber === undefined) return { name, url: withWebScheme(target) };
+  if (fileNumber === undefined) {
+    return { name, url: withDotsForHostStars(withWebScheme(target)) };
+  }
   const fileId = fileIds[Number(fileNumber) - 1];
   return fileId === undefined ? null : { name, fileId };
 };
@@ -611,7 +844,20 @@ const guidebooksOf = (lines: unknown, fileIds: readonly string[]): RepostGuidebo
   return [...byIdentity.values()].slice(0, MAX_REPOST_GUIDEBOOKS);
 };
 
-export type ProposedCabang = { category: RepostCabangInput; answerCabang: JsonObject };
+export type ProposedCabang = {
+  category: RepostCabangInput;
+  answerCabang: JsonObject;
+  priceRepairs: readonly PriceRepair[];
+};
+
+const keptRepostCabang = (
+  cabang: JsonObject,
+  yearReference: CalendarMonth,
+): Omit<ProposedCabang, "answerCabang"> | null => {
+  const { body, priceRepairs } = repostCabangBody(cabang, yearReference);
+  const category = keepAcceptedCabangFields(body);
+  return category === null ? null : { category, priceRepairs };
+};
 
 /** The cabang of the proposal in order, each with the cabang of the answer it was read from. */
 export const proposedCabangOf = (
@@ -619,12 +865,22 @@ export const proposedCabangOf = (
   yearReference: CalendarMonth,
 ): ProposedCabang[] => {
   const kept = answerCabang.slice(0, MAX_REPOST_CATEGORIES).flatMap((cabang) => {
-    const category = keptRepostCabang(cabang, yearReference);
-    return category === null ? [] : [{ category, answerCabang: cabang }];
+    const proposed = keptRepostCabang(cabang, yearReference);
+    return proposed === null ? [] : [{ ...proposed, answerCabang: cabang }];
   });
   const categories = kept.map((entry) => entry.category);
   const distinct = new Set(withoutDuplicateCabang(categories, repostCabangKeyOf));
   return kept.filter((entry) => distinct.has(entry.category));
+};
+
+/** The stages the lines of an answer give for the cabang of its proposal, and the lines left out. */
+export const answerStagesOf = (
+  answer: JsonObject,
+  categories: readonly RepostCabangInput[],
+  yearReference: CalendarMonth,
+): ReadingStages => {
+  const lomba = { categories, lombaName: textOf(answer.competition_name) };
+  return readingStagesOf(textsOf(answer.stages), lomba, postDatesOf(yearReference));
 };
 
 /**
@@ -653,5 +909,7 @@ export const buildProposal = (
 
   const categories = proposedCabangOf(cabangs, yearReference).map((entry) => entry.category);
   if (categories.length > 0) proposal.categories = categories;
+  const { stages } = answerStagesOf(answer, categories, yearReference);
+  if (stages.length > 0) proposal.stages = stages;
   return proposal;
 };

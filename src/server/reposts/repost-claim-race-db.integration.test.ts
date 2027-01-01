@@ -5,11 +5,11 @@
 // `repost-claim-db.integration.test.ts` wraps every test in a transaction it rolls back, and one
 // connection cannot wait on itself, so it cannot show that two claims of one repost are ordered by the
 // lock on the competition row. This file COMMITS, on four connections: a control that seeds and reads,
-// a barrier that holds the row lock of one repost, and two racers that each file an organisation email
-// claim that passes at once. Each racer is confirmed PARKED behind the barrier by polling
-// `pg_blocking_pids`, never by a timer, before the barrier is released, so the two claims reach the
-// decision together on every repeat. Exactly one may move the repost and the other must be stored as
-// disputed. Everything it writes carries MARKER and is deleted again, and what survived is asserted.
+// a barrier that holds the row lock of one repost, and two racers that staff two approvals of two
+// waiting claims. Each racer is confirmed PARKED behind the barrier by polling `pg_blocking_pids`,
+// never by a timer, before the barrier is released, so the two approvals reach the decision together
+// on every repeat. Exactly one may move the repost and the other claim must be stored as disputed.
+// Everything it writes carries MARKER and is deleted again, and what survived is asserted.
 //
 // The repost and the accounts are planted directly, because the harness needs committed rows on
 // connections this process owns. The claims go through fileRepostClaim.
@@ -296,6 +296,9 @@ const purgeMarkedRows = async (): Promise<void> => {
   const slug = `${MARKER}-%`;
   const username = `${MARKER}_%`;
 
+  await control.sql`
+    delete from platform_ops_audit_logs where actor_user_id in
+      (select id from users where username like ${username})`;
   await control.sql`delete from competitions where slug like ${slug}`;
   await control.sql`delete from institutions where slug like ${slug}`;
   await control.sql`delete from users where username like ${username}`;
@@ -313,6 +316,9 @@ const countMarkedSurvivors = async (): Promise<Record<string, number>> => {
     union all
     select 'repost_claims', count(*) from repost_claims c
       join users u on u.id = c.claimant_user_id where u.username like ${username}
+    union all
+    select 'platform_ops_audit_logs', count(*) from platform_ops_audit_logs a
+      join users u on u.id = a.actor_user_id where u.username like ${username}
     union all
     select 'competition_address_redirects', count(*) from competition_address_redirects
       where old_competition_slug like ${slug}`;
@@ -382,35 +388,36 @@ const describeOutcome = (settled: Settled<{ outcome: string }>): string =>
   settled.ok ? settled.value.outcome : `refused: ${String(settled.error)}`;
 
 describe.skipIf(skipWithoutDatabase)("one approved claim per repost, under real contention", () => {
-  it(`moves the repost for one of two passing claims and disputes the other, ${REPEATS} times`, async () => {
+  it(`moves the repost for one of two claims staff approve at once and disputes the other, ${REPEATS} times`, async () => {
     const houseId = await houseWorkspaceId();
 
     for (let repeat = 0; repeat < REPEATS; repeat += 1) {
       const posterId = await seedUser("poster");
+      const firstStaffId = await seedUser("staf", "platform_ops");
+      const secondStaffId = await seedUser("staf", "platform_ops");
       const first = await seedClaimant("pertama");
       const second = await seedClaimant("kedua");
       const competitionId = await plantPublishedStaffRepost(houseId, posterId);
+      const fileWaitingClaim = (claimant: Claimant) =>
+        fileRepostClaim(
+          { userId: claimant.userId },
+          competitionId,
+          moveInput(claimant),
+          control.db as never,
+        );
+      const firstClaim = await fileWaitingClaim(first);
+      const secondClaim = await fileWaitingClaim(second);
 
       const settled = await withCompetitionRowHeld(competitionId, async () => {
-        const firstFiling = settle(
-          fileRepostClaim(
-            { userId: first.userId },
-            competitionId,
-            moveInput(first),
-            racerA.db as never,
-          ),
+        const firstApproval = settle(
+          approveClaimAsStaff(firstStaffId, firstClaim.claimId, null, racerA.db as never),
         );
-        const secondFiling = settle(
-          fileRepostClaim(
-            { userId: second.userId },
-            competitionId,
-            moveInput(second),
-            racerB.db as never,
-          ),
+        const secondApproval = settle(
+          approveClaimAsStaff(secondStaffId, secondClaim.claimId, null, racerB.db as never),
         );
-        await awaitBlockedBy(racerAPid, barrierPid, "the first claim");
-        await awaitBlockedBy(racerBPid, barrierPid, "the second claim");
-        return [firstFiling, secondFiling];
+        await awaitBlockedBy(racerAPid, barrierPid, "the first approval");
+        await awaitBlockedBy(racerBPid, barrierPid, "the second approval");
+        return [firstApproval, secondApproval];
       }).then((racers) => Promise.all(racers));
 
       expect(settled.map(describeOutcome).sort()).toEqual(["disputed", "moved"]);
@@ -473,6 +480,58 @@ describe.skipIf(skipWithoutDatabase)("one approved claim per repost, under real 
       >`
         select institution_id, claimed_by_user_id from competitions where id = ${competitionId}`;
       expect(row).toEqual({ institution_id: houseId, claimed_by_user_id: null });
+
+      await purgeMarkedRows();
+    }
+  }, 180_000);
+
+  it(`a claim filed while staff approve another claim is stored as disputed, ${REFUSAL_REPEATS} times`, async () => {
+    const houseId = await houseWorkspaceId();
+
+    for (let repeat = 0; repeat < REFUSAL_REPEATS; repeat += 1) {
+      const posterId = await seedUser("poster");
+      const staffId = await seedUser("staf", "platform_ops");
+      const first = await seedClaimant("pertama");
+      const second = await seedClaimant("kedua");
+      const competitionId = await plantPublishedStaffRepost(houseId, posterId);
+      const firstClaim = await fileRepostClaim(
+        { userId: first.userId },
+        competitionId,
+        moveInput(first),
+        control.db as never,
+      );
+
+      // This lock holds back a row lock and lets the key check of a claim insert pass, so only the
+      // row lock of the filing can make the filing wait.
+      const racers: Promise<Settled<{ outcome: string }>>[] = [];
+      await withBarrierStatementHeld(
+        "select id from competitions where id = $1 for no key update",
+        [competitionId],
+        async () => {
+          const approval = settle(
+            approveClaimAsStaff(staffId, firstClaim.claimId, null, racerA.db as never),
+          );
+          racers.push(approval);
+          await awaitBlockedBy(racerAPid, barrierPid, "the approval");
+          const filing = settle(
+            fileRepostClaim(
+              { userId: second.userId },
+              competitionId,
+              moveInput(second),
+              racerB.db as never,
+            ),
+          );
+          racers.push(filing);
+          await awaitBlockedBy(racerBPid, barrierPid, "the filing");
+        },
+      ).finally(() => Promise.all(racers));
+      const settled = await Promise.all(racers);
+
+      expect(settled.map(describeOutcome)).toEqual(["moved", "disputed"]);
+      const stored = await control.sql<{ status: string }[]>`
+        select status from repost_claims
+        where competition_id = ${competitionId} and claimant_user_id = ${second.userId}`;
+      expect(stored).toEqual([{ status: "disputed" }]);
 
       await purgeMarkedRows();
     }
