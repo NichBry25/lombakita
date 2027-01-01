@@ -6,24 +6,28 @@
  * changed rather than a register that moved. The register is designed to be consumed by a close, so
  * a probe whose subjects are live items has to ASK which items are live.
  *
- * THE FIVE PROPERTIES ARE THE PROBE'S OWN REQUIREMENTS, not a description of any item:
+ * THE SIX PROPERTIES ARE THE PROBE'S OWN REQUIREMENTS, not a description of any item:
  *
- *   1. it sits under a `### Open` heading — the probe's subject is the live set, so the item has to
- *      be in it by the arm the register files its open work under;
+ *   1. it sits under a `### Open` heading, before the next `##` or `###` heading — the probe's
+ *      subject is the live set, so the item has to be in it by the arm the register files its open
+ *      work under;
  *   2. its head line opens a register item, `- **<id> …`, which is the line a mark is planted on;
- *   3. the head line carries neither the discharge nor the withdrawal mark — an item already marked
- *      is one whose leaving has already happened, and marking it again measures nothing;
- *   4. the head line's anchor names a step AND a block, or Phase 8 AND an entry title, which is the
- *      population the anchored floor counts — the one the probe's detector waits to see fall;
+ *   3. the head line carries neither the discharge nor the withdrawal mark, plain or bold — an item
+ *      already marked is one whose leaving has already happened, and marking it again measures
+ *      nothing;
+ *   4. the arrow right after the severity, inside the bold lead-in, names a step AND a block, or
+ *      Phase 8 AND an entry title, which is the population the anchored floor counts — the one the
+ *      probe's detector waits to see fall;
  *   5. the head line's identity occurs EXACTLY ONCE in the file, because the mutation is a
- *      substitution and a second occurrence would make which line moved unknowable.
+ *      substitution and a second occurrence would make which line moved unknowable;
+ *   6. its id has no second unmarked anchored head line anywhere in the file, because the floor
+ *      counts ids and an id stays counted while one such line is unchanged.
  *
- * An item that fails any of them is PASSED OVER. So is a second entry of an id already taken,
- * because the floor counts ids and changing two entries of one id would move it by one at most.
- * When too few items qualify the throw names the count needed, the count found and how many
- * candidates fell to each property (Rule 38): a probe that silently changed fewer items than it
- * needs would measure an experiment other than the one it names, and a probe that refused on the
- * first marked item would refuse on a register full of usable ones.
+ * An item that fails any of them is PASSED OVER. When too few items qualify the throw names the
+ * count needed, the count found and how many candidates fell to each property (Rule 38): a probe
+ * that silently changed fewer items than it needs would measure an experiment other than the one it
+ * names, and a probe that refused on the first marked item would refuse on a register full of usable
+ * ones.
  *
  * The line shapes restate definitions `scripts/project/register-census.ts` and
  * `scripts/project/verify-register.ts` also hold, because those modules are TypeScript and this
