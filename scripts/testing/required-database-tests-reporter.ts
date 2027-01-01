@@ -14,7 +14,7 @@
 //
 // AND THE REST OF THE DEBT'S SUBJECT, so this file's coverage is not guessed at (Rule 38). The debt is
 // titled "a skipped DB suite reads as a pass" and names two shapes. The second — a file that collects
-// NO test — is not this reporter's job, because vitest 3.2.4 already fails it at the file level, before
+// NO test — is not this reporter's job, because vitest 5 already fails it at the file level, before
 // any reporter is consulted: `Error: No test suite found in file <path>` when the module registers
 // nothing, and `Error: No test found in suite <name>` when a `describe` runs and adds no test. Both
 // were measured, not assumed; both leave the module `ok() === false`. An arm here could never fire,
@@ -47,57 +47,21 @@
 // so the throw would replace every suite's own failure with one reporter-load error.
 
 import { relative } from "node:path";
-import type {
-  Reporter,
-  TestCase,
-  TestModule,
-  TestRunEndReason,
-  TestSuite,
-  Vitest,
-} from "vitest/node";
+import type { Reporter, TestModule, TestRunEndReason, Vitest } from "vitest/node";
 import { databaseTestsRequired } from "@/server/testing/database-tests-required";
 
 /**
  * A test that was collected and then not run, named so the reader can go and look at it.
  *
- * `underFilter` is the string the test-name pattern was matched against, rebuilt from the node API so
- * the filter can be asked which inert tests it is actually responsible for.
+ * `test` is `TestCase#fullName`, which is also the string vitest matches `-t` against: the enclosing
+ * suite names and the test's own name joined with `" > "`, with the file left out. So the filter can
+ * be asked which inert tests it is actually responsible for.
  */
 type InertTest = {
   file: string;
   test: string;
-  underFilter: string;
   mode: "skip" | "todo" | "skipped";
 };
-
-/**
- * The string vitest matches `-t` against, rebuilt from the node API.
- *
- * The pattern is matched against the runner's own task name (`@vitest/runner/dist/chunk-hooks.js`:
- * `if (namePattern && !getTaskFullName(t).match(namePattern)) {`), and that name is the space-joined
- * chain of enclosing suite names and the test's own name — `getTaskFullName` is
- * `` `${task.suite ? `${getTaskFullName(task.suite)} ` : ""}${task.name}` ``. THE FILE IS NOT IN THE
- * CHAIN: the file-level collector's `.suite` is deleted when it is built, so the walk stops at the
- * first `describe`. Measured, not read: `-t` naming the file selects nothing.
- *
- * `TestCase#parent` and `TestSuite#parent` are built from that same `task.suite` chain with the
- * module as the fallback, so walking the parents until the module rebuilds exactly the string the
- * pattern was matched against. Neither public shortcut is that string: `Test#fullName` joins with
- * `" > "`, and `moduleId` is an absolute path.
- */
-function testNameMatchedByFilter(test: TestCase): string {
-  const names: string[] = [];
-
-  for (
-    let node: TestCase | TestSuite | TestModule = test;
-    node.type !== "module";
-    node = node.parent
-  ) {
-    names.unshift(node.name);
-  }
-
-  return names.join(" ");
-}
 
 /** The modes collection can hand a test that mean it will never execute. */
 const NOT_RUN = new Set(["skip", "todo"]);
@@ -135,7 +99,7 @@ export default class RequiredDatabaseTestsReporter implements Reporter {
       for (const test of testModule.children.allTests()) {
         const mode = test.options.mode;
         const state = test.result().state;
-        const named = { file, test: test.fullName, underFilter: testNameMatchedByFilter(test) };
+        const named = { file, test: test.fullName };
         if (NOT_RUN.has(mode)) {
           inert.push({ ...named, mode: mode as "skip" | "todo" });
         } else if (state === "skipped") {
@@ -153,7 +117,7 @@ export default class RequiredDatabaseTestsReporter implements Reporter {
     // `skip` exactly the tests whose name does not match P, so an inert test the pattern DID match
     // was silenced by something else, and `-t` cannot explain it.
     const unexcused = filter
-      ? inert.filter((entry) => entry.underFilter.match(filter) !== null)
+      ? inert.filter((entry) => entry.test.match(filter) !== null)
       : inert;
 
     if (filter) {
