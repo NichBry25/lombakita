@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import {
   SubmissionFileError,
   resolveSubmissionFileUrlForInstitution,
@@ -19,8 +22,8 @@ import {
 //
 // This access is audited in the service — the row is written before the URL is minted.
 //
-// No Rule 16 cross-session guard: this route acts on another user's data (the participant's),
-// authorized by institution membership, not by the caller's own account.
+// The file is the participant's and institution membership authorizes the caller. The audit row
+// names the caller's account, so a request from a page drawn for another account is refused.
 export async function GET(
   request: Request,
   context: {
@@ -33,6 +36,7 @@ export async function GET(
 ) {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId, registrationId } = await context.params;
     const db = getDb();
     const { institutionId } = await requireAdminInstitutionBySlug(

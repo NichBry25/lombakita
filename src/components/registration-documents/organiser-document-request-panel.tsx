@@ -28,7 +28,11 @@ import {
 } from "@/lib/registration-documents/request-status";
 import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents/document-request-error-copy";
 import { formatFileSize } from "@/lib/text/format-file-size";
-import { sessionFetch } from "@/lib/session/session-fetch";
+import {
+  readErrorCode,
+  resolveSessionMismatchMessage,
+  sessionFetch,
+} from "@/lib/session/session-fetch";
 import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
 
 export type OrganiserDocumentRequest = {
@@ -220,13 +224,16 @@ export function OrganiserDocumentRequestPanel({
     disposition: "inline" | "attachment",
   ) => {
     try {
-      const response = await fetch(
-        `${requestBase}/document-requests/${requestId}/files/${fileId}?disposition=${disposition}`,
-        { credentials: "include" },
+      const fileUrlPath = `${requestBase}/document-requests/${requestId}/files/${fileId}`;
+      const response = await sessionFetch(
+        expectedUserId,
+        `${fileUrlPath}?disposition=${disposition}`,
       );
 
       if (!response.ok) {
-        const message = await failureMessageFrom(response, words.panel.openFailed, language);
+        const code = await readErrorCode(response);
+        const fallback = resolveSessionMismatchMessage(code, words.panel.openFailed, language);
+        const message = await failureMessageFrom(response, fallback, language);
         addToast({ type: "error", message });
         return;
       }

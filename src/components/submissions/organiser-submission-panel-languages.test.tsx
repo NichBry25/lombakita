@@ -21,6 +21,7 @@ const showPanel = (submission: typeof SUBMISSION | null) =>
     <LanguageProvider language="en">
       <UIPrimitivesProvider>
         <OrganiserSubmissionPanel
+          expectedUserId="user_1"
           institutionSlug="acme"
           competitionId="comp_1"
           registrationId="reg_1"
@@ -91,6 +92,7 @@ describe("a submission whose file name a deletion replaced", () => {
       <LanguageProvider language={language}>
         <UIPrimitivesProvider>
           <OrganiserSubmissionPanel
+            expectedUserId="user_1"
             institutionSlug="acme"
             competitionId="comp_1"
             registrationId="reg_1"
@@ -117,6 +119,7 @@ describe("the controls of an erased file on the organizer page", () => {
         <LanguageProvider language={language}>
           <UIPrimitivesProvider>
             <OrganiserSubmissionPanel
+              expectedUserId="user_1"
               institutionSlug="acme"
               competitionId="comp_1"
               registrationId="reg_1"

@@ -451,3 +451,50 @@ describe.each(["id", "en"] as const)("a document action for another account, in 
     expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
   });
 });
+
+describe.each(["id", "en"] as const)("a file opened for another account, in %s", (language) => {
+  const words = ORGANIZER_DOCUMENT_WORDS[language];
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  it.each([
+    ["the view button", words.panel.viewFileName("kartu.pdf")],
+    ["the download button", words.panel.downloadFileName("kartu.pdf")],
+  ])(
+    "%s sends the account of the page and says that the session changed",
+    async (_control, name) => {
+      const fetchMock = vi.fn(refusedForAnotherAccount);
+      vi.stubGlobal("fetch", fetchMock);
+      render(
+        <LanguageProvider language={language}>
+          <UIPrimitivesProvider>
+            <OrganiserDocumentRequestPanel
+              expectedUserId="user_1"
+              institutionSlug="inst-1"
+              competitionId="comp-1"
+              registrationId="reg-1"
+              requests={[
+                {
+                  ...REQUEST,
+                  files: [
+                    {
+                      id: "file-1",
+                      originalFileName: "kartu.pdf",
+                      fileSizeBytes: 100,
+                      createdAt: "2026-12-01T03:00:00.000Z",
+                      uploaderName: null,
+                    },
+                  ],
+                },
+              ]}
+            />
+          </UIPrimitivesProvider>
+        </LanguageProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name }));
+
+      expect(await screen.findByText(sentence)).toBeTruthy();
+      expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
+    },
+  );
+});

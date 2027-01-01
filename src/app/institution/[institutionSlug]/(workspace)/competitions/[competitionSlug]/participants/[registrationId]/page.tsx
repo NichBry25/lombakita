@@ -148,6 +148,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
       />
       {/* The work comes before the verdict: a reviewer should read the submission, then judge it. */}
       <OrganiserSubmissionPanel
+        expectedUserId={session.user.id}
         institutionSlug={institutionSlug}
         competitionId={competitionId}
         registrationId={registrationId}
