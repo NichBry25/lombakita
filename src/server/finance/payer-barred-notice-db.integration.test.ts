@@ -416,7 +416,7 @@ describe.skipIf(skipWithoutDatabase)("which rejection tells finance staff", () =
     });
   });
 
-  // The fraud cancel is the service that cancels a registration while its proof waits for a verdict.
+  // The fraud cancel cancels a registration even while its proof waits for a verdict.
   it("a ban on a canceled registration tells no finance staff", async () => {
     await inRollback(async (tx) => {
       const world = await seedWorld(tx);
