@@ -122,8 +122,10 @@ const WIRING_CAUGHT_REMOVAL = /submission file: the route file is its own guard/
 const WIRING_CAUGHT_MOVE = /submission file: the limiter call precedes the presign call/;
 const WIRING_CAUGHT_RECORD = /candidate avatar record: does not draw the budget/;
 const WIRING_CAUGHT_DELETE = /institution media delete: does not draw the budget/;
-const WIRING_CAUGHT_AVATAR_MOVE = /candidate avatar: the wrapper charges, refuses, then hands the id on/;
-const WIRING_CAUGHT_LOGO_MOVE = /institution logo: the wrapper charges, refuses, then hands the id on/;
+const WIRING_CAUGHT_AVATAR_MOVE =
+  /candidate avatar: the wrapper charges, refuses, then hands the id on/;
+const WIRING_CAUGHT_LOGO_MOVE =
+  /institution logo: the wrapper charges, refuses, then hands the id on/;
 
 /**
  * A moved wrapper has to be red in BOTH detectors, and each answers a question the other cannot.

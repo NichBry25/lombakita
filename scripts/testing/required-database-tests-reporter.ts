@@ -116,9 +116,7 @@ export default class RequiredDatabaseTestsReporter implements Reporter {
     // THE FILTER IS ASKED WHICH INERT TESTS IT EXCLUDED, and only those are excused. `-t P` marks
     // `skip` exactly the tests whose name does not match P, so an inert test the pattern DID match
     // was silenced by something else, and `-t` cannot explain it.
-    const unexcused = filter
-      ? inert.filter((entry) => entry.test.match(filter) !== null)
-      : inert;
+    const unexcused = filter ? inert.filter((entry) => entry.test.match(filter) !== null) : inert;
 
     if (filter) {
       console.error("");
