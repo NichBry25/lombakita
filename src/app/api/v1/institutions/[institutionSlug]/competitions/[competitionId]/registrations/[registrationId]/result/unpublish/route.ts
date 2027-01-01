@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import {
   ResultError,
   toResultErrorResponse,
@@ -14,9 +17,10 @@ type RouteContext = {
 };
 
 // POST — transition result published → draft, nulling published_at.
-export async function POST(_request: Request, context: RouteContext): Promise<Response> {
+export async function POST(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId, registrationId } = await context.params;
     const db = getDb();
     const { institutionId, actorMembershipId } = await requireAdminInstitutionBySlug(

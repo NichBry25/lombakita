@@ -368,7 +368,11 @@ export function PrivacyInIndonesian() {
             terakhir Anda. Cookie bahasa itu dipasang saat Anda memilih bahasa, saat Anda masuk atau
             saat Anda pertama kali membuka halaman berbahasa Inggris. Bila Anda memilih bahasa saat
             sudah masuk, peramban Anda juga menyimpan pilihan itu bersama pengenal akun Anda sampai
-            pilihan tersebut tercatat di akun atau Anda keluar dari akun.
+            pilihan tersebut tercatat di akun atau Anda keluar dari akun. Saat Anda mengubah
+            tampilan terang atau gelap, peramban Anda menyimpan pilihan itu sampai Anda menghapus
+            data peramban. Selama sebuah tab terbuka, peramban Anda juga mengingat alamat daftar
+            lomba terakhir beserta filternya dan halaman asal Anda saat mendaftar dengan Google.
+            Catatan ini hanya dipakai untuk tampilan dan perpindahan halaman.
           </p>
         </section>
 

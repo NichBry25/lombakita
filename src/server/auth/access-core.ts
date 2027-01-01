@@ -47,10 +47,10 @@ export class AccessError extends Error {
 // to the session that the server actually resolved. Mismatch → 409 `session_user_mismatch`,
 // caller is told to reload.
 //
-// Endpoints that target the calling user's OWN data (profile, eligibility, saved competitions,
-// individual registration, team registration) should call this immediately after their session
-// gate. Endpoints that target a different user's data (admin tooling, member admin) must NOT
-// call this — they have their own authorization model and would always 409 here.
+// Call this immediately after the session is read on an endpoint that targets the calling user's
+// OWN data (profile, eligibility, saved competitions, individual registration, team registration),
+// and on an organizer's change to their institution, which is recorded under the caller's account.
+// Staff tooling (platform_ops, finance_ops) does not call it and has its own authorization model.
 export const assertSessionMatchesExpectedUser = (
   request: Request,
   session: AuthenticatedSession,

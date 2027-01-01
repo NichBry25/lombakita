@@ -2,6 +2,10 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
+import { SESSION_MISMATCH_CODE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+import { ORGANIZER_DOCUMENT_WORDS } from "@/lib/language/words/organizer-document-words";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { BatchDocumentRequestForm, type BatchTarget } from "./batch-document-request-form";
 import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
@@ -15,6 +19,7 @@ const renderForm = (askingPausedUntilStart: boolean) =>
   render(
     <UIPrimitivesProvider>
       <BatchDocumentRequestForm
+        expectedUserId="user_1"
         institutionSlug="komunitas-pena"
         competitionId="comp-1"
         targets={[
@@ -62,6 +67,7 @@ const renderList = (targets: BatchTarget[], maxBatchSize = 200) => {
   render(
     <UIPrimitivesProvider>
       <BatchDocumentRequestForm
+        expectedUserId="user_1"
         institutionSlug="komunitas-pena"
         competitionId="comp-1"
         targets={targets}
@@ -175,6 +181,49 @@ describe("the batch document panel on a page that was left open", () => {
     fireEvent.click(screen.getByRole("button", { name: "Minta" }));
 
     expect(await screen.findByText(HOST_IS_ENTRANT_MESSAGE)).toBeTruthy();
+    vi.unstubAllGlobals();
+  });
+});
+
+const refusedForAnotherAccount = async () =>
+  new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
+
+const accountSentWith = (fetchMock: { mock: { calls: unknown[][] } }): (string | null)[] =>
+  fetchMock.mock.calls.map((call) =>
+    new Headers((call[1] as RequestInit).headers).get(SESSION_USER_HEADER),
+  );
+
+describe.each(["id", "en"] as const)("a batch request for another account, in %s", (language) => {
+  const words = ORGANIZER_DOCUMENT_WORDS[language];
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  it("sends the account of the page and says that the session changed", async () => {
+    const fetchMock = vi.fn(refusedForAnotherAccount);
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <BatchDocumentRequestForm
+            expectedUserId="user_1"
+            institutionSlug="komunitas-pena"
+            competitionId="comp-1"
+            targets={[target(1, { label: "Rina" })]}
+            maxBatchSize={100}
+            askingPausedUntilStart={false}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: words.batch.open }));
+    fireEvent.click(screen.getByLabelText("Rina"));
+    const title = screen.getByLabelText<HTMLInputElement>(new RegExp(words.titleLabel));
+    fireEvent.change(title, { target: { value: "Kartu pelajar" } });
+
+    fireEvent.click(screen.getByRole("button", { name: words.askButton }));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
+    expect(title.value).toBe("Kartu pelajar");
     vi.unstubAllGlobals();
   });
 });

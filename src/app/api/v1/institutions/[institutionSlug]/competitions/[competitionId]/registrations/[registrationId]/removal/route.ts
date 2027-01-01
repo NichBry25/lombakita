@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import {
   ParticipantRemovalError,
   parseRemovalRequestBody,
@@ -12,8 +15,8 @@ import { removeParticipant } from "@/server/participants/participant-removal-ser
 
 // A host removes one participant, one team member or a whole team, with a reason.
 //
-// Organizer tooling acting on another user's registration — Rule #16's cross-session guard is
-// deliberately not applied.
+// Organizer tooling acting on another user's registration. The removal is recorded under the
+// caller's account, so a page drawn for another account removes nobody.
 export async function POST(
   request: Request,
   context: {
@@ -22,6 +25,7 @@ export async function POST(
 ) {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId, registrationId } = await context.params;
     const db = getDb();
     const { institutionId } = await requireAdminInstitutionBySlug(

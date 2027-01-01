@@ -25,6 +25,7 @@ import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { errorMessageFor } from "@/lib/errors/error-copy";
+import { sessionFetch } from "@/lib/session/session-fetch";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import {
   PARTICIPANT_REMOVAL_WORDS,
@@ -43,6 +44,7 @@ export type ParticipantRemovalPanelState =
   | { kind: "removed"; reason: string; removedAt: string; canUndo: boolean };
 
 type PanelProps = {
+  expectedUserId: string;
   institutionSlug: string;
   competitionId: string;
   registrationId: string;
@@ -231,11 +233,15 @@ function RemovalForm({
   );
 }
 
-type RemovalTargetProps = Pick<PanelProps, "institutionSlug" | "competitionId" | "registrationId">;
+type RemovalTargetProps = Pick<
+  PanelProps,
+  "expectedUserId" | "institutionSlug" | "competitionId" | "registrationId"
+>;
 
 // The two dialogs and the two requests behind them, shared by the participant page and the unmet
 // documents list.
 function useParticipantRemovalDialogs({
+  expectedUserId,
   institutionSlug,
   competitionId,
   registrationId,
@@ -250,10 +256,9 @@ function useParticipantRemovalDialogs({
 
   const sendRemoval = async (body: RemovalBody): Promise<RemovalAnswer> => {
     try {
-      const response = await fetch(endpoint, {
+      const response = await sessionFetch(expectedUserId, endpoint, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        credentials: "include",
         body: JSON.stringify(body),
       });
       if (!response.ok) {
@@ -270,10 +275,9 @@ function useParticipantRemovalDialogs({
 
   const sendUndo = async (): Promise<ModalOutcome> => {
     try {
-      const response = await fetch(`${endpoint}/undo`, {
+      const response = await sessionFetch(expectedUserId, `${endpoint}/undo`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        credentials: "include",
         body: JSON.stringify({}),
       });
       if (!response.ok) {

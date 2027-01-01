@@ -10,6 +10,11 @@ import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
 import { formatFileSize } from "@/lib/text/format-file-size";
 import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
+import {
+  readErrorCode,
+  resolveSessionMismatchMessage,
+  sessionFetch,
+} from "@/lib/session/session-fetch";
 
 export type OrganiserSubmissionView = {
   fileName: string;
@@ -22,6 +27,7 @@ export type OrganiserSubmissionView = {
 };
 
 type PanelProps = {
+  expectedUserId: string;
   institutionSlug: string;
   competitionId: string;
   registrationId: string;
@@ -35,6 +41,7 @@ type PanelProps = {
  * closes, and the last upload is the one that counts.
  */
 export function OrganiserSubmissionPanel({
+  expectedUserId,
   institutionSlug,
   competitionId,
   registrationId,
@@ -49,13 +56,15 @@ export function OrganiserSubmissionPanel({
   const openFile = async (disposition: "inline" | "attachment") => {
     setPending(disposition);
     try {
-      const response = await fetch(
+      const response = await sessionFetch(
+        expectedUserId,
         `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/registrations/${registrationId}/submission/file?disposition=${disposition}`,
-        { credentials: "include" },
       );
 
       if (!response.ok) {
-        const message = await failureMessageFrom(response, words.openFailed, language);
+        const code = await readErrorCode(response);
+        const fallback = resolveSessionMismatchMessage(code, words.openFailed, language);
+        const message = await failureMessageFrom(response, fallback, language);
         addToast({ type: "error", message });
         return;
       }
