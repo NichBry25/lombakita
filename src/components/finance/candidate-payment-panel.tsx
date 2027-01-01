@@ -317,7 +317,10 @@ export function CandidatePaymentPanel({
       </span>
     );
 
-  const showsInstructions = !payment.competitionUnderReview;
+  // Details withheld on purpose take no column, and no warning that they are missing, which would be
+  // false.
+  const showsInstructions =
+    !payment.competitionUnderReview && !payment.instructionsHiddenFromViewer;
   const pendingReviewNote = proofPendingReview && !payment.competitionUnderReview;
 
   const footer = uploadable ? (
@@ -389,7 +392,6 @@ export function CandidatePaymentPanel({
         {showsInstructions ? (
           <PaymentInstructions
             instructions={payment.instructions}
-            instructionsHiddenFromViewer={payment.instructionsHiddenFromViewer}
             canResubmitProof={payment.canResubmitProof}
             id={instructionsId}
           />
@@ -481,20 +483,14 @@ export const refusalMessage = async (
  */
 function PaymentInstructions({
   instructions,
-  instructionsHiddenFromViewer,
   canResubmitProof,
   id,
 }: {
   instructions: CandidatePaymentPanelProps["payment"]["instructions"];
-  instructionsHiddenFromViewer: boolean;
   canResubmitProof: boolean;
   id: string;
 }) {
   const words = useWords(CANDIDATE_PAYMENT_WORDS);
-
-  // The details are withheld on purpose from a member who did not send the standing proof, so the
-  // missing-account warning would tell them something false.
-  if (!instructions && instructionsHiddenFromViewer) return null;
 
   if (!instructions) {
     // A DEFINED STATE, not a blank. A payment whose snapshot is missing predates the snapshot
