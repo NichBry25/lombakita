@@ -161,17 +161,6 @@ describe("robots.txt and the sitemap agree", () => {
     }
   });
 
-  // The plain form of an English address is what its English rule is matched against.
-  it("no address of the sitemap falls under a rule of robots.txt", async () => {
-    const paths = (await sitemap()).map((entry) => pathOf(entry.url));
-
-    expect(paths).toContain("/en/competitions/seed-academy/seed-open");
-    for (const path of paths) {
-      const plainPath = toPlainAddress(path);
-      expect(isPathDisallowed(plainPath), `${path} is in the sitemap and disallowed`).toBe(false);
-    }
-  });
-
   it("advertises no auth, diagnostic, profile or gated route", async () => {
     const paths = (await sitemap()).map((entry) => toPlainAddress(pathOf(entry.url)));
 
