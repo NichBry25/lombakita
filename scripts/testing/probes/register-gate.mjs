@@ -327,8 +327,7 @@ export const probes = [
     // Resolved inside the mutation rather than at import: `probe-coverage.test.ts` imports this
     // suite as data, and a refusal over the register's current contents is this suite's to
     // report, not that test's to fail.
-    mutate: () =>
-      rewriteItemsBelowTheFloor(WITHDRAWN_MARKERS, (head) => head + WITHDRAWAL_SUFFIX),
+    mutate: () => rewriteItemsBelowTheFloor(WITHDRAWN_MARKERS, (head) => head + WITHDRAWAL_SUFFIX),
     detect: () =>
       gateRefused(
         /FAIL\s+\d+\s+live debt ids carrying an anchor that names a step and a block\s+\(down 1 — below the floor of \d+\)/,
