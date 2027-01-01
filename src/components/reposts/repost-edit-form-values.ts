@@ -1,6 +1,7 @@
 // What the repost form shows for a saved repost. It reads server code, so only a server page and a
 // test import it, never a client component.
 
+import { withEventDatesAsStage } from "@/components/reposts/repost-event-dates";
 import {
   textOrEmpty,
   toContactValues,
@@ -9,6 +10,7 @@ import {
 } from "@/components/reposts/repost-form-initial-values";
 import {
   newGuidebookKey,
+  toRepostStageValues,
   type RepostFormValues,
   type RepostGuidebookFileValues,
 } from "@/components/reposts/repost-form-values";
@@ -44,6 +46,11 @@ export const toRepostFormValues = (detail: RepostEditDetail): RepostFormValues =
     url: url ?? "",
     file: guidebookFileValuesOf(detail, fileId),
   }));
+  const storedStages = detail.stages.map(toRepostStageValues);
+  const moved = withEventDatesAsStage(
+    withOnlyCabangFollowingTitle(cabang, repost.title),
+    storedStages,
+  );
 
   return {
     title: repost.title,
@@ -55,7 +62,8 @@ export const toRepostFormValues = (detail: RepostEditDetail): RepostFormValues =
     sourceAccount: textOrEmpty(repost.sourceAccount),
     sourceTakenOn: textOrEmpty(repost.sourceTakenOn),
     contacts: contacts.map(toContactValues),
-    categories: withOnlyCabangFollowingTitle(cabang, repost.title),
+    categories: moved.categories,
+    stages: moved.stages,
     guidebooks,
   };
 };

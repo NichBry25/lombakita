@@ -18,7 +18,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
+import { asSentByRepostForm, plantUnmovedRepost } from "@/server/testing/repost-cabang-seed";
 
 type StoredObject = { sizeBytes: number; contentType: string | null };
 
@@ -111,6 +111,7 @@ import { POST as publishRoute } from "@/app/api/platform-ops/reposts/[competitio
 import { POST as takedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/takedown/route";
 import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
+import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { POST as imageUploadRoute } from "@/app/api/platform-ops/reposts/[competitionId]/image-upload-url/route";
 import { POST as attachImageRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/route";
 import { PUT as reorderImagesRoute } from "@/app/api/platform-ops/reposts/[competitionId]/images/order/route";
@@ -264,7 +265,7 @@ const jsonRequest = (method: string, body?: unknown): Request =>
   new Request("http://localhost/api/platform-ops/reposts", {
     method,
     headers: { "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
@@ -1074,8 +1075,8 @@ describe.skipIf(skipWithoutDatabase)("the cabang of a repost (real database)", (
         expect(saved.status).toBe(200);
         const [stored] = await loadRepostCategories(tx, competitionId);
         expect(stored?.feeWaves).toEqual([
-          { amount: 50000, endsOn: futureDate(10) },
-          { amount: 75000, endsOn: null },
+          { amount: 50000, endsOn: futureDate(10), name: null },
+          { amount: 75000, endsOn: null, name: null },
         ]);
       });
     });
@@ -1797,9 +1798,18 @@ describe.skipIf(skipWithoutDatabase)(
             paramsOf(competitionId),
           ),
         );
-        expect((claimed.body as unknown as { outcome: string }).outcome).toBe("moved");
+        const { claimId } = claimed.body as unknown as { claimId: string };
         routeState.actorUserId = staffId;
         routeState.actorRole = "platform_ops";
+        const approved = await decideClaimRoute(
+          new Request("http://localhost/api/platform-ops/reposts/claims", {
+            method: "POST",
+            headers: { "content-type": "application/json", "x-expected-user-id": staffId },
+            body: JSON.stringify({ action: "approve", note: null }),
+          }),
+          { params: Promise.resolve({ claimId }) },
+        );
+        expect(approved.status).toBe(200);
 
         const taken = await takedownRepost(competitionId, { reason: "Setelah klaim." });
 

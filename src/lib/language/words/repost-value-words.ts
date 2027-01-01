@@ -2,6 +2,7 @@ import {
   REPOST_GROUP_LINK_FIELD_LABELS,
   REPOST_GUIDEBOOK_FIELD_LABELS,
   REPOST_PRIZE_ROW_FIELD_LABELS,
+  REPOST_STAGE_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import type { WordsByLanguage } from "../words";
 import { AI_FILL_WORDS } from "./ai-fill-words";
@@ -23,7 +24,16 @@ type FixedReason =
   | "wave_end_date_missing"
   | "wave_end_dates_not_rising"
   | "wave_end_after_close"
+  | "wave_end_date_on_last_price"
   | "fee_missing"
+  | "fee_wave_repeated"
+  | "fee_wave_needs_name"
+  | "place_holds_contact"
+  | "online_has_no_place"
+  | "stage_title_missing"
+  | "stage_holds_contact"
+  | "stage_start_missing"
+  | "stage_ends_before_start"
   | "audience_and_not_stated"
   | "prize_holds_contact"
   | "prize_title_missing"
@@ -94,7 +104,8 @@ type LimitedReason =
   | "too_many_topics"
   | "too_many_fee_waves"
   | "too_many_prize_rows"
-  | "too_many_guidebooks";
+  | "too_many_guidebooks"
+  | "too_many_stages";
 
 /** Why a value was refused, as the details of the refusal carry it. */
 export type RepostValueReason =
@@ -112,6 +123,9 @@ type UnlabelledField =
   | "categoryDescriptions"
   | "categoryRegistrationInstructions"
   | "categoryRegistrationUrls"
+  | "categoryPlaces"
+  | "categoryFeeWaveNames"
+  | "stages"
   | "guidebooks";
 
 type RepostValueWords = {
@@ -123,6 +137,8 @@ type RepostValueWords = {
   groupLinkNames: Record<"url" | "description", string>;
   // The fields of one prize row, whose request keys also carry the place of the row.
   prizeRowNames: Record<"title" | "description", string>;
+  // The fields of one stage, whose request keys also carry its place.
+  stageNames: Record<"title" | "startDate" | "endDate", string>;
   // The fields of one guidebook of the list, whose request keys also carry its place.
   guidebookNames: Record<"name" | "url" | "fileId", string>;
   // A refused value whose answer gives no reason, with and without a name for its field.
@@ -154,7 +170,17 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       wave_end_date_missing: "Hanya gelombang terakhir yang boleh tanpa tanggal akhir.",
       wave_end_dates_not_rising: "Tanggal akhir gelombang harus makin lambat.",
       wave_end_after_close: "Tanggal akhir gelombang tidak boleh setelah penutupan pendaftaran.",
+      wave_end_date_on_last_price:
+        "Harga terakhir tanpa nama berlaku sampai pendaftaran tutup. Kosongkan tanggalnya atau beri harga ini nama.",
       fee_missing: "Isi minimal satu biaya.",
+      fee_wave_repeated: "Dua harga dengan nama dan batas tanggal yang sama tidak bisa disimpan.",
+      fee_wave_needs_name: "Harga ini perlu nama. Ketik nama lain.",
+      place_holds_contact: "Tempat tidak boleh memuat tautan atau nomor telepon.",
+      online_has_no_place: "Lomba daring tidak punya tempat. Kosongkan Tempat atau ubah formatnya.",
+      stage_title_missing: "Isi nama jadwal.",
+      stage_holds_contact: "Nama jadwal tidak boleh memuat tautan atau nomor telepon.",
+      stage_start_missing: "Isi tanggal mulai jadwal ini.",
+      stage_ends_before_start: "Tanggal selesai tidak boleh sebelum tanggal mulai.",
       audience_and_not_stated: `Pilih audiens atau ${notStatedChoiceOf("id")}, bukan keduanya.`,
       prize_holds_contact: "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.",
       prize_title_missing: "Isi nama hadiah.",
@@ -165,12 +191,12 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       guidebook_not_uploaded: "Berkas belum selesai diunggah.",
       guidebook_upload_expired: "Berkas ini sudah terlalu lama diunggah. Unggah berkasnya lagi.",
       guidebook_already_attached: "Berkas ini sudah dilampirkan.",
-      guidebook_not_found: "Berkas buku panduan tidak ditemukan pada repost ini.",
+      guidebook_not_found: "Berkas dokumen lomba tidak ditemukan pada repost ini.",
       guidebook_entry_not_found:
-        "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
-      guidebook_link_or_file: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
-      guidebook_repeated: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
-      guidebook_name_link: "Nama buku panduan tidak boleh berisi tautan.",
+        "Dokumen lomba tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
+      guidebook_link_or_file: "Setiap dokumen lomba diisi tautan atau berkas, salah satu saja.",
+      guidebook_repeated: "Dokumen lomba yang sama tidak boleh dicantumkan dua kali.",
+      guidebook_name_link: "Nama dokumen lomba tidak boleh berisi tautan.",
       title_missing: REPOST_FORM_WORDS.id.form.titleNeeded,
       title_address_taken: "Judul ini sudah dipakai. Ubah judul lalu coba lagi.",
       website_social_media:
@@ -228,7 +254,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       too_many_topics: (fieldName, limit) => `${fieldName} maksimal ${limit}.`,
       too_many_fee_waves: (fieldName, limit) => `${fieldName} maksimal ${limit}.`,
       too_many_prize_rows: (fieldName, limit) => `${fieldName} maksimal ${limit} baris.`,
-      too_many_guidebooks: (_fieldName, limit) => `Maksimal ${limit} buku panduan.`,
+      too_many_guidebooks: (_fieldName, limit) => `Maksimal ${limit} dokumen lomba.`,
+      too_many_stages: (_fieldName, limit) => `Jadwal lain paling banyak ${limit} baris.`,
     },
     fieldNames: {
       caption: "Teks postingan",
@@ -239,10 +266,14 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       categoryDescriptions: "Deskripsi",
       categoryRegistrationInstructions: "Cara/ketentuan mendaftar",
       categoryRegistrationUrls: "Tautan pendaftaran",
-      guidebooks: "Buku panduan",
+      categoryPlaces: "Tempat",
+      categoryFeeWaveNames: "Nama harga",
+      stages: "Jadwal lain",
+      guidebooks: "Dokumen lomba",
     },
     groupLinkNames: REPOST_GROUP_LINK_FIELD_LABELS,
     prizeRowNames: REPOST_PRIZE_ROW_FIELD_LABELS,
+    stageNames: REPOST_STAGE_FIELD_LABELS,
     guidebookNames: REPOST_GUIDEBOOK_FIELD_LABELS,
     notValid: (fieldName) => `${fieldName} tidak valid.`,
     notValidUnnamed: "Isi permintaan tidak valid.",
@@ -258,7 +289,18 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       wave_end_dates_not_rising:
         "The end date of a fee period must be later than the one before it.",
       wave_end_after_close: "The end date of a fee period cannot be after registration closes.",
+      wave_end_date_on_last_price:
+        "The last price without a name holds until registration closes. Empty its date or give this price a name.",
       fee_missing: "Enter at least one fee.",
+      fee_wave_repeated: "Two prices cannot share one name and one last day.",
+      fee_wave_needs_name: "This price needs a name. Type another one.",
+      place_holds_contact: "The venue cannot hold a link or a phone number.",
+      online_has_no_place:
+        "An online competition has no venue. Empty the venue or change the format.",
+      stage_title_missing: "Enter a name for this date.",
+      stage_holds_contact: "The name of a date cannot hold a link or a phone number.",
+      stage_start_missing: "Enter the first day of this date.",
+      stage_ends_before_start: "The last day cannot be before the first day.",
       audience_and_not_stated: `Choose an audience or "${notStatedChoiceOf("en")}", not both.`,
       prize_holds_contact: "A prize row cannot hold a link, an account name or a phone number.",
       prize_title_missing: "Enter the name of the prize.",
@@ -269,12 +311,12 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       guidebook_not_uploaded: "The file has not finished uploading.",
       guidebook_upload_expired: "This file was uploaded too long ago. Upload the file again.",
       guidebook_already_attached: "This file is already attached.",
-      guidebook_not_found: "The guidebook file was not found on this repost.",
+      guidebook_not_found: "The competition document file was not found on this repost.",
       guidebook_entry_not_found:
-        "The guidebook was not found on this repost. Reload the page, then try again.",
-      guidebook_link_or_file: "Give each guidebook either a link or a file.",
-      guidebook_repeated: "The same guidebook cannot be listed twice.",
-      guidebook_name_link: "A guidebook name cannot hold a link.",
+        "The competition document was not found on this repost. Reload the page, then try again.",
+      guidebook_link_or_file: "Give each competition document either a link or a file.",
+      guidebook_repeated: "The same competition document cannot be listed twice.",
+      guidebook_name_link: "A competition document name cannot hold a link.",
       title_missing: REPOST_FORM_WORDS.en.form.titleNeeded,
       title_address_taken: "This title is already in use. Change the title, then try again.",
       website_social_media:
@@ -339,7 +381,8 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       too_many_prize_rows: (_fieldName, limit) =>
         limit === 1 ? "Max. 1 prize row." : `Max. ${limit} prize rows.`,
       too_many_guidebooks: (_fieldName, limit) =>
-        limit === 1 ? "Max. 1 guidebook." : `Max. ${limit} guidebooks.`,
+        limit === 1 ? "Max. 1 competition document." : `Max. ${limit} competition documents.`,
+      too_many_stages: (_fieldName, limit) => `Other dates can hold at most ${limit} rows.`,
     },
     fieldNames: {
       caption: "Post caption",
@@ -350,11 +393,19 @@ export const REPOST_VALUE_WORDS: WordsByLanguage<RepostValueWords> = {
       categoryDescriptions: "Branch description",
       categoryRegistrationInstructions: "Registration steps and terms",
       categoryRegistrationUrls: "Registration link",
-      guidebooks: "Guidebook",
+      categoryPlaces: "Venue",
+      categoryFeeWaveNames: "Price names",
+      stages: "Other dates",
+      guidebooks: "Competition documents",
     },
     groupLinkNames: { url: "Group link", description: "Group link description" },
     prizeRowNames: { title: "Prize name", description: "Prize" },
-    guidebookNames: { name: "Guidebook name", url: "Guidebook link", fileId: "Guidebook file" },
+    stageNames: { title: "Date name", startDate: "Start date", endDate: "End date" },
+    guidebookNames: {
+      name: "Competition document name",
+      url: "Competition document link",
+      fileId: "Competition document file",
+    },
     notValid: (fieldName) => `The value of ${fieldName} is not valid.`,
     notValidUnnamed: "One of the values is not valid.",
   },

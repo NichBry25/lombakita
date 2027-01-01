@@ -2,6 +2,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/instagram-worker/instagram-review-notes");
 
+import { textNamesPromoAccount } from "@/server/instagram-worker/instagram-promo-accounts";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
@@ -122,7 +123,8 @@ const LEFT_OUT_NOTE_LEADS: Record<LeftOutKind, string> = {
   prize_changed: "Teks hadiah diubah karena mirip tautan, akun, atau nomor. Aslinya: ",
   prize_left_out: "Hadiah tidak masuk ke draf: ",
   contact_left_out: "Kontak tidak masuk ke draf: ",
-  guidebook_left_out: "Buku panduan tidak masuk ke draf: ",
+  guidebook_left_out: "Dokumen lomba tidak masuk ke draf: ",
+  year_to_check: "Tahun ini tidak tercetak, periksa: ",
 };
 
 /** The notes of the entries of one cabang position, or of the whole lomba for null. */
@@ -137,6 +139,8 @@ export const leftOutNotesAt = (
 export const INDIVIDUAL_FEE_PER_TEAM_NOTE =
   "Jenis Individu dengan biaya per tim. Periksa postingannya.";
 export const OPENS_AFTER_CLOSE_NOTE = "Pendaftaran dibuka sesudah ditutup. Periksa tahunnya.";
+export const PRICE_AFTER_CLOSE_NOTE =
+  "Ada harga yang berlaku sampai sesudah pendaftaran ditutup. Periksa tanggalnya.";
 
 /** What staff are told of values of one cabang that disagree. Neither value is changed. */
 export const contradictionNotesOf = (cabang: RepostCabangInput): string[] => {
@@ -148,7 +152,22 @@ export const contradictionNotesOf = (cabang: RepostCabangInput): string[] => {
   if (registrationStartDate && registrationEnd && registrationStartDate > registrationEnd.date) {
     notes.push(OPENS_AFTER_CLOSE_NOTE);
   }
+  const close = registrationEnd?.date;
+  const endsAfterClose =
+    close !== undefined && cabang.feeWaves.some((wave) => wave.endsOn && wave.endsOn > close);
+  if (endsAfterClose) notes.push(PRICE_AFTER_CLOSE_NOTE);
   return notes;
+};
+
+const PROMO_NAMED_NOTE_PREFIX = "Nama harga atau jadwal menyebut akun info lomba. Periksa: ";
+
+/** The note on the price and stage names that name a promo account. The names stay. */
+export const promoNamedNotesOf = ({ categories = [], stages = [] }: RepostInput): string[] => {
+  const priceNames = categories.flatMap(({ feeWaves }) => feeWaves.map(({ name }) => name ?? ""));
+  const stageNames = stages.map(({ title }) => title);
+  const named = [...priceNames, ...stageNames].filter(textNamesPromoAccount);
+  if (named.length === 0) return [];
+  return [`${PROMO_NAMED_NOTE_PREFIX}${[...new Set(named)].join(", ")}`];
 };
 
 export const captionNotInDraftNote = (parts: readonly string[]): string =>

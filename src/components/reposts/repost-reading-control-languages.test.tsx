@@ -26,6 +26,8 @@ const refusedWith = (code: string) =>
 const emptyReading = {
   proposal: {},
   checks: [],
+  notFilledIn: [],
+  stagesWithYearToCheck: [],
   imageCutOff: false,
   imagesSent: 0,
   leftOutImagePositions: [],
@@ -117,7 +119,7 @@ describe("AI Fill of a repost on an English page", () => {
     const privacyLink = dialog.getByRole("link", { name: "Read the privacy policy" });
     expect(privacyLink.getAttribute("href")).toBe("/en/kebijakan-privasi#info-lomba-pihak-lain");
     expect(privacyLink.closest("p")?.textContent).toBe(
-      "The caption, poster images, guidebook and website text are sent to Anthropic to be read. The caption and website text are not stored. Read the privacy policy",
+      "The caption, poster images, competition documents and website text are sent to Anthropic to be read. The caption and website text are not stored. Read the privacy policy",
     );
   });
 
@@ -128,7 +130,7 @@ describe("AI Fill of a repost on an English page", () => {
 
     expect(
       screen.getByText(
-        "Also read: the poster images already uploaded, the guidebook panduan.pdf and Organizer website.",
+        "Also read: the poster images already uploaded, the competition document panduan.pdf and Organizer website.",
       ),
     ).toBeTruthy();
   });
@@ -246,13 +248,13 @@ describe("every refusal in both languages", () => {
     ],
     [
       "repost_reading_nothing_to_read",
-      "Tidak ada yang bisa dibaca. Tempel keterangan, unggah buku panduan, atau tambahkan gambar poster.",
-      "There is nothing to read. Paste the caption, upload a guidebook or add a poster image.",
+      "Tidak ada yang bisa dibaca. Tempel keterangan, unggah dokumen lomba, atau tambahkan gambar poster.",
+      "There is nothing to read. Paste the caption, upload a competition document or add a poster image.",
     ],
     [
       "repost_guidebook_file_not_found",
-      "Berkas buku panduan tidak ditemukan pada repost ini.",
-      "The guidebook file was not found on this repost.",
+      "Berkas dokumen lomba tidak ditemukan pada repost ini.",
+      "The competition document file was not found on this repost.",
     ],
     [
       "repost_reading_refused",

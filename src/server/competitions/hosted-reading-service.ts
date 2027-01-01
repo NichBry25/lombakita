@@ -31,6 +31,7 @@ import {
   readingInputsOf,
   runAndLogReading,
   sentSourcesOf,
+  withStorableTexts,
 } from "@/server/reposts/repost-reading-service";
 import { STAFF_EDITOR_ROLE } from "@/server/reposts/repost-staff-mutation";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
@@ -116,7 +117,7 @@ const runHostedReading = async (run: HostedReadingRun): Promise<HostedReadingRes
     progress,
   );
   const params = buildHostedReadingParams(readingInputsOf("", material));
-  const answer = await askReader(params, usage);
+  const answer = withStorableTexts(await askReader(params, usage));
   const today = calendarMonthInWib(now);
   const built = buildHostedProposal(answer, today, currentDescription);
   const checked = applyHostedReadingChecks(answer, built, sentSourcesOf("", material), today);

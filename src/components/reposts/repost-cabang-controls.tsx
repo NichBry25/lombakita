@@ -1,5 +1,6 @@
 "use client";
 
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
 import { FormField, FormLabelText, IconButton, TagChoiceChip } from "@/components/ui";
@@ -12,18 +13,21 @@ import {
 } from "@/components/reposts/repost-field-controls";
 import {
   emptyFeeWave,
+  isNamedPrice,
+  openEndedPricePositionOf,
   type RepostCategoryValues,
   type RepostFeeWaveValues,
 } from "@/components/reposts/repost-form-values";
 import { competitionAudienceOptionsIn } from "@/lib/competitions/audiences";
 import { BRANCH_EDITOR_WORDS } from "@/lib/language/words/branch-editor-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import {
   categoryFieldKey,
   feeWaveFieldKey,
   type REPOST_CATEGORY_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
-import { MAX_REPOST_FEE_WAVES } from "@/lib/reposts/repost-limits";
+import { MAX_FEE_WAVE_NAME_LENGTH } from "@/lib/reposts/repost-limits";
 
 // The controls of one cabang that a repost and a hosted competition both use.
 
@@ -94,10 +98,42 @@ export function AudiencePicker({
   );
 }
 
+/** Set around the price rows of a repost, where each price takes a name. */
+export const NamedPriceRows = createContext(false);
+
+// The name of one repost price, over the whole width on a narrow screen.
+function PriceNameField({
+  position,
+  wave,
+  value,
+  errors,
+  onChange,
+  locked,
+}: Pick<FeeWaveRowProps, "position" | "wave" | "value" | "errors" | "onChange" | "locked">) {
+  const waveLabels = useWords(COMPETITION_FIELD_WORDS).feeWave;
+  const { priceNamePlaceholder } = useWords(REPOST_FORM_WORDS).branches;
+  return (
+    <div className="fee-wave-name">
+      <RepostTextField
+        errorKey={feeWaveFieldKey(position, wave, "name")}
+        errors={errors}
+        label={`${waveLabels.name} ${wave + 1}`}
+        value={value.name ?? ""}
+        onChange={(name) => onChange({ name })}
+        placeholder={priceNamePlaceholder}
+        maxLength={MAX_FEE_WAVE_NAME_LENGTH}
+        disabled={locked}
+      />
+    </div>
+  );
+}
+
 type FeeWaveRowProps = {
   position: number;
   wave: number;
-  isLast: boolean;
+  takesName: boolean;
+  // True for the price that holds until the registration closes, which takes no end date.
+  isOpenEnded: boolean;
   value: RepostFeeWaveValues;
   errors: RepostFieldErrors;
   onChange: (patch: Partial<RepostFeeWaveValues>) => void;
@@ -108,7 +144,8 @@ type FeeWaveRowProps = {
 function FeeWaveRow({
   position,
   wave,
-  isLast,
+  takesName,
+  isOpenEnded,
   value,
   errors,
   onChange,
@@ -117,10 +154,25 @@ function FeeWaveRow({
 }: FeeWaveRowProps) {
   const words = useWords(BRANCH_EDITOR_WORDS);
   const waveLabels = useWords(COMPETITION_FIELD_WORDS).feeWave;
-  // One compact line: the amount, the end date (the last price holds until registration closes),
-  // and the bin beside them.
+  // A named price may stand without an end date.
+  const needsEndDate = !(takesName && isNamedPrice(value));
+  const [isDayFocused, setIsDayFocused] = useState(false);
+  // A day typed on a repost keeps its field, so it is sent and refused there. An emptied field stays
+  // until the focus leaves it.
+  const keepsDayField = takesName && (value.endsOn !== "" || isDayFocused);
+  // One compact line: the amount, the end date or the sentence that stands for it, and the bin.
   return (
-    <div className="fee-wave-row fee-wave-fields">
+    <div className={`fee-wave-row fee-wave-fields${takesName ? " fee-wave-named" : ""}`}>
+      {takesName ? (
+        <PriceNameField
+          position={position}
+          wave={wave}
+          value={value}
+          errors={errors}
+          onChange={onChange}
+          locked={locked}
+        />
+      ) : null}
       <RepostTextField
         errorKey={feeWaveFieldKey(position, wave, "amount")}
         errors={errors}
@@ -133,7 +185,7 @@ function FeeWaveRow({
         disabled={locked}
         inputData={{ "data-fee-wave-amount": "" }}
       />
-      {isLast ? (
+      {isOpenEnded && !keepsDayField ? (
         <p className="fee-wave-until-close">{words.untilRegistrationCloses}</p>
       ) : (
         <RepostTextField
@@ -142,8 +194,10 @@ function FeeWaveRow({
           label={`${waveLabels.endsOn} ${wave + 1}`}
           value={value.endsOn}
           onChange={(endsOn) => onChange({ endsOn })}
+          onFocus={() => setIsDayFocused(true)}
+          onBlur={() => setIsDayFocused(false)}
           type="date"
-          required
+          required={!isOpenEnded && needsEndDate}
           disabled={locked}
         />
       )}
@@ -164,10 +218,25 @@ export function FeeWaveList({
   errors,
   onChange,
   locked,
-}: CabangControlProps & { locked: boolean }) {
+  maxFeeWaves,
+}: CabangControlProps & { locked: boolean; maxFeeWaves: number }) {
   const words = useWords(BRANCH_EDITOR_WORDS);
   const fieldLabels = useWords(COMPETITION_FIELD_WORDS).branch;
   const wavesKey = keyOf(position, "feeWaves");
+  const takesName = useContext(NamedPriceRows);
+  const openEndedPosition = takesName
+    ? openEndedPricePositionOf(category.feeWaves)
+    : category.feeWaves.length - 1;
+  const listRef = useRef<HTMLDivElement>(null);
+  // The add that fills the list of a repost takes its own button away, so focus goes to the row it
+  // made.
+  const [fillingAdd, setFillingAdd] = useState<{ row: number } | null>(null);
+  useEffect(() => {
+    if (fillingAdd === null) return;
+    const rows = listRef.current?.querySelectorAll(".fee-wave-row");
+    const firstField = rows?.[fillingAdd.row]?.querySelector("input");
+    firstField?.focus();
+  }, [fillingAdd]);
   const setWave = (index: number, patch: Partial<RepostFeeWaveValues>) => {
     onChange({
       feeWaves: category.feeWaves.map((wave, at) => (at === index ? { ...wave, ...patch } : wave)),
@@ -185,15 +254,18 @@ export function FeeWaveList({
   const addWave = () => {
     const earlier = category.feeWaves.map((wave) => ({ ...wave, untilClose: false }));
     onChange({ feeWaves: [...earlier, { ...emptyFeeWave(), untilClose: true }] });
+    if (takesName && category.feeWaves.length + 1 >= maxFeeWaves) {
+      setFillingAdd({ row: category.feeWaves.length });
+    }
   };
 
   return (
-    <div className="stack-md" aria-invalid={errors[wavesKey] ? true : undefined}>
+    <div ref={listRef} className="stack-md" aria-invalid={errors[wavesKey] ? true : undefined}>
       <div className="fee-wave-head">
         <FormLabelText id={`${fieldIdOf(wavesKey)}-label`} className="fee-wave-title" required>
           {fieldLabels.feeWaves}
         </FormLabelText>
-        {category.feeWaves.length < MAX_REPOST_FEE_WAVES ? (
+        {category.feeWaves.length < maxFeeWaves ? (
           <IconButton
             variant="outline"
             icon="plus"
@@ -208,7 +280,8 @@ export function FeeWaveList({
           key={index}
           position={position}
           wave={index}
-          isLast={index === category.feeWaves.length - 1}
+          takesName={takesName}
+          isOpenEnded={index === openEndedPosition}
           value={wave}
           errors={errors}
           onChange={(patch) => setWave(index, patch)}

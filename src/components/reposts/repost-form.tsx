@@ -32,6 +32,7 @@ import {
   jsonRequest,
   toRefusal,
   withDraftOnlySentence,
+  withStageErrorsAtFormRows,
   type Refusal,
 } from "@/components/reposts/repost-form-refusal";
 import {
@@ -47,7 +48,11 @@ import {
 } from "@/components/reposts/repost-reading-check-rows";
 import { RepostReadingControl } from "@/components/reposts/repost-reading-control";
 import { RepostGuidebooksPart } from "@/components/reposts/repost-guidebooks-part";
-import { withRegistrationInstructionsKept } from "@/components/reposts/repost-reading-fill";
+import {
+  withEventDatesKept,
+  withRegistrationInstructionsKept,
+} from "@/components/reposts/repost-reading-fill";
+import { RepostStagesPart } from "@/components/reposts/repost-stages-part";
 import {
   CompetitionImageSection,
   type CompetitionImageItem,
@@ -84,6 +89,9 @@ type RepostFormProps = {
   initialValues: RepostFormValues;
   initialImages?: CompetitionImageItem[];
   apiBasePath: string;
+  // The number of finished contact removals of a staff repost when its values were read. A save
+  // sends it, so the server can refuse a page that still holds what was removed since.
+  finishedContactRemovals?: number;
   listHref: string;
   editHrefBase: string;
   // Where the back button leads. Absent: the list.
@@ -148,14 +156,12 @@ const withAtLeastOneCategory = (values: RepostFormValues): RepostFormValues =>
     ? values
     : { ...values, categories: [emptyRepostCabang(values.title)] };
 
-const requestBodyOf = (values: RepostFormValues) => toRepostRequestBody(values);
-
 // True while the form would send what a form nobody typed in sends. The page fills in the date the
 // source was taken on, so that date alone is not something typed.
 const isEmptyForm = (values: RepostFormValues): boolean => {
   const untyped = { ...EMPTY_REPOST_FORM_VALUES, sourceTakenOn: values.sourceTakenOn };
-  const untypedBody = requestBodyOf(withAtLeastOneCategory(untyped));
-  return JSON.stringify(requestBodyOf(values)) === JSON.stringify(untypedBody);
+  const untypedBody = toRepostRequestBody(withAtLeastOneCategory(untyped));
+  return JSON.stringify(toRepostRequestBody(values)) === JSON.stringify(untypedBody);
 };
 
 const withLockedOrganizerName = (
@@ -255,6 +261,7 @@ export function RepostForm({
   initialValues,
   initialImages = [],
   apiBasePath,
+  finishedContactRemovals,
   listHref,
   editHrefBase,
   back,
@@ -281,6 +288,9 @@ export function RepostForm({
     withAtLeastOneCategory(withLockedOrganizerName(initialValues, poster)),
   );
   const [values, setValues] = useState(startValues);
+  // A page drawn again brings a new number and leaves these values, so a save says the number they
+  // were read after.
+  const [mountedContactRemovals] = useState(finishedContactRemovals);
   // A form opened as new has no repost until its first save, image, reading or publish creates the
   // draft. The ref is what a handler reads, because a handler that awaits holds an earlier render.
   const [repostId, setRepostId] = useState(competitionId);
@@ -303,9 +313,10 @@ export function RepostForm({
     if (isDraftAddress(window.location.pathname, editHrefBase)) router.refresh();
   }, [editHrefBase, router]);
   const [savedBodyText, setSavedBodyText] = useState(() =>
-    JSON.stringify(requestBodyOf(startValues)),
+    JSON.stringify(toRepostRequestBody(startValues)),
   );
-  const hasUnsavedChanges = JSON.stringify(requestBodyOf(values)) !== savedBodyText;
+  const bodyText = JSON.stringify(toRepostRequestBody(values));
+  const hasUnsavedChanges = bodyText !== savedBodyText;
   const [postAsInstitutionId, setPostAsInstitutionId] = useState(poster?.postAsInstitutionId ?? "");
   const [today] = useState(() => formatWibDateStamp(new Date()));
   const [caption, setCaption] = useState("");
@@ -343,8 +354,8 @@ export function RepostForm({
     const first = values.categories[0];
     const fillsCabangName = key === "title" && first !== undefined && !first.titleEdited;
     setErrors((previous) => {
-      // A row error names a position, which a changed guidebook list may give to another row.
-      if (key === "guidebooks") return withoutErrorsUnder(previous, key);
+      // A row error names a position, which a changed list may give to another row.
+      if (key === "guidebooks" || key === "stages") return withoutErrorsUnder(previous, key);
       const withoutThisField = { ...previous, [key]: undefined };
       if (!fillsCabangName) return withoutThisField;
       return withoutErrorsOfCategoryField(withoutThisField, 0, "title");
@@ -407,8 +418,10 @@ export function RepostForm({
     if (categories) {
       // The only cabang follows the Judul the form holds after this Pakai, not the proposed one.
       const titleAfterPakai = otherValues.title ?? values.title;
-      const categoriesKept = withRegistrationInstructionsKept(categories, values.categories);
-      changeCategoryStructure(withOnlyCabangFollowingTitle(categoriesKept, titleAfterPakai));
+      const categoriesWithText = withRegistrationInstructionsKept(categories, values.categories);
+      const categoriesKept = withEventDatesKept(categoriesWithText, values.categories);
+      const following = withOnlyCabangFollowingTitle(categoriesKept, titleAfterPakai);
+      changeCategoryStructure(following);
     }
     setCheckNotes(notes);
     addToast({ type: "success", message: words.form.readingApplied });
@@ -430,13 +443,17 @@ export function RepostForm({
   const sendValues = async (savedUnderId: string | null): Promise<string | null> => {
     const isNew = savedUnderId === null;
     const url = isNew ? apiBasePath : `${apiBasePath}/${savedUnderId}`;
-    const requestBody = requestBodyOf(values);
-    const body = canChoosePostAs
-      ? {
-          ...requestBody,
-          postAsInstitutionId: postAsInstitutionId === "" ? null : postAsInstitutionId,
-        }
-      : requestBody;
+    const requestBody = toRepostRequestBody(values);
+    const body = {
+      ...requestBody,
+      ...(canChoosePostAs && {
+        postAsInstitutionId: postAsInstitutionId === "" ? null : postAsInstitutionId,
+      }),
+      ...(!isNew &&
+        mountedContactRemovals !== undefined && {
+          finishedContactRemovals: mountedContactRemovals,
+        }),
+    };
     try {
       const response = await repostApiFetch(
         expectedUserId,
@@ -444,15 +461,14 @@ export function RepostForm({
         jsonRequest(isNew ? "POST" : "PATCH", body),
       );
       if (!response.ok) {
-        showRefusal(
-          await toRefusal(response, words.form.saveFailed, language, {
-            cabangCount: values.categories.length,
-          }),
-        );
+        const refusal = await toRefusal(response, words.form.saveFailed, language, {
+          cabangCount: values.categories.length,
+        });
+        showRefusal(withStageErrorsAtFormRows(refusal, values.stages));
         return null;
       }
       const payload = (await response.json()) as { repost: { id: string } };
-      setSavedBodyText(JSON.stringify(requestBody));
+      setSavedBodyText(JSON.stringify(toRepostRequestBody(values)));
       const savedTitle = requestBody.title.trim();
       if (savedTitle !== "") {
         setSavedHeading(savedTitle);
@@ -544,7 +560,8 @@ export function RepostForm({
         const { publishFailed } = words.form;
         const cabangCount = values.categories.length;
         const refusal = await toRefusal(response, publishFailed, language, { cabangCount });
-        showRefusal(withDraftOnlySentence(refusal, "publish", language));
+        const placed = withStageErrorsAtFormRows(refusal, values.stages);
+        showRefusal(withDraftOnlySentence(placed, "publish", language));
         return false;
       }
     } catch {
@@ -792,6 +809,12 @@ export function RepostForm({
             onCategoryChange={changeCategory}
             isPublished={isPublished}
             lombaTitle={values.title}
+            marksOwnCheckFields={marksOwnCheckFields}
+          />
+          <RepostStagesPart
+            stages={values.stages}
+            errors={errors}
+            onChange={(stages) => changeValue("stages", stages)}
             marksOwnCheckFields={marksOwnCheckFields}
           />
         </div>

@@ -25,7 +25,11 @@ import {
   printedLinkMatchesOf,
   withoutInvisibleCharacters,
 } from "@/server/reposts/repost-printed-links";
-import { textOf, websiteAddressOf } from "@/server/reposts/repost-reading-proposal";
+import {
+  textOf,
+  websiteAddressOf,
+  withDotsForHostStars,
+} from "@/server/reposts/repost-reading-proposal";
 
 export const CABANG_LINK_FIELDS = ["registrationUrl", "guidebookUrl"] as const;
 
@@ -125,7 +129,8 @@ export const withPromoLinkNotes = <Noted extends NotedCabang>(
  */
 export const promoWebsiteNotesOf = (answer: unknown): string[] => {
   if (!isBody(answer)) return [];
-  const address = websiteAddressOf(textOf(answer.organizer_website));
+  const written = websiteAddressOf(textOf(answer.organizer_website));
+  const address = withDotsForHostStars(written);
   return leadsToPromoAccount(address) ? [PROMO_LINK_REMOVED_NOTE] : [];
 };
 

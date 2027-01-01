@@ -37,6 +37,21 @@ describe("isSharedHost", () => {
   });
 
   it.each([
+    "godaddysites.com",
+    "blogspot.sg",
+    "surge.sh",
+    "neocities.org",
+    "000webhostapp.com",
+    "mailchi.mp",
+    "bit.do",
+    "tiny.one",
+    "visme.co",
+    "eventpop.me",
+  ])("is true for a further page, link, design or ticket host: %s", (host) => {
+    expect(isSharedHost(host)).toBe(true);
+  });
+
+  it.each([
     "sociabuzz.com",
     "pin.it",
     "ko-fi.com",

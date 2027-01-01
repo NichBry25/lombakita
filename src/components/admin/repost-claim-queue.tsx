@@ -85,7 +85,7 @@ export type ClaimQueueItem = {
   };
   manualRepostMark: string | null;
   sourceChangedAfterPublishAt: string | null;
-  staffCheck: string | null;
+  staffCheck: string;
   approvedClaim: { id: string; claimantName: string | null; claimAction: ClaimAction } | null;
   overturnContent: {
     images: { id: string; position: number; previewUrl: string | null }[];
@@ -449,7 +449,7 @@ function ClaimCard({
     <Card as="li" className="content-section stack-md">
       <ClaimHeading claim={claim} />
       <DetailList rows={claimRowsOf(claim, language)} />
-      {claim.staffCheck === null ? null : <p>{claim.staffCheck}</p>}
+      <p>{claim.staffCheck}</p>
       <DocumentButtons claim={claim} openingKey={openingKey} onOpen={actions.onOpenDocument} />
       <div className="record-actions">
         {isDisputed ? (

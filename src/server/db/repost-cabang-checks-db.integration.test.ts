@@ -258,16 +258,16 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
         }),
       );
 
-      const fifthWave = await insertRow(tx, "competition_category_fee_waves", {
+      const tenthWave = await insertRow(tx, "competition_category_fee_waves", {
         category_id: cabang.id,
-        position: 4,
+        position: 9,
         amount: 25000,
         ends_on: "2027-01-05",
       });
-      const sixthWave = await refusalOf(tx, (nested) =>
+      const eleventhWave = await refusalOf(tx, (nested) =>
         insertRow(nested, "competition_category_fee_waves", {
           category_id: cabang.id,
-          position: 5,
+          position: 10,
           amount: 30000,
           ends_on: "2027-01-06",
         }),
@@ -317,7 +317,7 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       const repeatedWavePosition = await refusalOf(tx, (nested) =>
         insertRow(nested, "competition_category_fee_waves", {
           category_id: cabang.id,
-          position: 4,
+          position: 9,
           amount: 20000,
           ends_on: "2027-01-04",
         }),
@@ -340,9 +340,9 @@ describe.skipIf(skipWithoutDatabase)("repost cabang checks", () => {
       expect(Number(fifthTopic.position)).toBe(4);
       expect(sixthTopic.code).toBe(CHECK_VIOLATION);
       expect(sixthTopic.constraint).toBe("competition_category_topics_position_chk");
-      expect(Number(fifthWave.position)).toBe(4);
-      expect(sixthWave.code).toBe(CHECK_VIOLATION);
-      expect(sixthWave.constraint).toBe("competition_category_fee_waves_position_chk");
+      expect(Number(tenthWave.position)).toBe(9);
+      expect(eleventhWave.code).toBe(CHECK_VIOLATION);
+      expect(eleventhWave.constraint).toBe("competition_category_fee_waves_position_chk");
       expect(secondOpenEndedWave.code).toBe(UNIQUE_VIOLATION);
       expect(secondOpenEndedWave.constraint).toBe(
         "competition_category_fee_waves_one_open_ended_idx",

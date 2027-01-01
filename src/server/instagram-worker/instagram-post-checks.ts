@@ -14,6 +14,7 @@ import type { RepostInput } from "@/server/reposts/repost-fields";
 import {
   cabangIndexOf,
   type CheckedRepostReading,
+  type JudgedStage,
   type ReadingCheck,
 } from "@/server/reposts/repost-reading-checks";
 import {
@@ -22,10 +23,13 @@ import {
   positiveIntegerOf,
   textOf,
   tidyText,
+  withDotsForHostStars,
   withWebScheme,
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
 import { withoutInvisibleCharacters } from "@/server/reposts/repost-printed-links";
+import { stageKeyOf } from "@/server/reposts/repost-reading-stages";
+import type { RepostStageInput } from "@/server/reposts/repost-stages";
 import { isCalendarDate } from "@/server/reposts/repost-wib";
 
 export type PostSkipReason = "no_title" | "closed";
@@ -67,8 +71,6 @@ const withCabangValues = (
 
 const POSTER_DATE_FIELDS = {
   registration_open: "registrationStartDate",
-  event_start: "eventStartDate",
-  event_end: "eventEndDate",
   result_date: "resultAnnouncementDate",
 } as const;
 
@@ -97,7 +99,8 @@ const withPosterValueOf = (proposal: RepostInput, check: ReadingCheck): RepostIn
   if (check.field in POSTER_LINK_FIELDS) {
     const key = POSTER_LINK_FIELDS[check.field as keyof typeof POSTER_LINK_FIELDS];
     // A poster is a third party's print, so its link passes the check a link typed by staff passes.
-    const link = acceptedLinkOf(withWebScheme(value));
+    const address = withDotsForHostStars(withWebScheme(value));
+    const link = acceptedLinkOf(address);
     if (link === null) return proposal;
     return withCabangValues(proposal, check, { [key]: link });
   }
@@ -124,15 +127,62 @@ const withOpeningsJudgedAgainstDraftClose = (
   return { ...input, categories };
 };
 
+type StageEnd = "first" | "last";
+
+// The end of a stage a differ line disputes, or null when its values do not say which. A stage of
+// one day has one end.
+const disputedEndOf = (
+  { startDate, endDate }: RepostStageInput,
+  { candidates }: ReadingCheck,
+): StageEnd | null => {
+  if (endDate === null) return "first";
+  const values = candidates.map((candidate) => candidate.value);
+  const holdsFirstDay = values.includes(startDate);
+  if (holdsFirstDay === values.includes(endDate)) return null;
+  return holdsFirstDay ? "first" : "last";
+};
+
+// The stage with the poster's day at each disputed end, or null when the poster settles no such
+// stage.
+const stageWithPosterDays = ({ stage, checks }: JudgedStage): RepostStageInput | null => {
+  if (checks.length === 0) return stage;
+  const posterDays = new Map<StageEnd, string>();
+  for (const check of checks) {
+    const day = posterValueOf(check);
+    const end = disputedEndOf(stage, check);
+    if (day === null || !isCalendarDate(day) || end === null) return null;
+    if ((posterDays.get(end) ?? day) !== day) return null;
+    posterDays.set(end, day);
+  }
+  const startDate = posterDays.get("first") ?? stage.startDate;
+  const lastDay = posterDays.get("last") ?? stage.endDate;
+  if (lastDay !== null && lastDay < startDate) return null;
+  return { ...stage, startDate, endDate: lastDay === startDate ? null : lastDay };
+};
+
+// A disputed stage goes back in its place when the poster settles it, and stays out otherwise.
+const withPosterStageDays = (
+  input: RepostInput,
+  { judgedStages = [] }: CheckedRepostReading,
+): RepostInput => {
+  if (judgedStages.every(({ checks }) => checks.length === 0)) return input;
+  const settled = judgedStages.flatMap((judged) => stageWithPosterDays(judged) ?? []);
+  const rows = new Map(settled.map((stage) => [stageKeyOf(stage), stage]));
+  return rows.size > 0 ? { ...input, stages: [...rows.values()] } : input;
+};
+
 /**
  * A copy of the reading's proposal where a date or link the poster and another source disagreed on
  * takes the poster's value. A value goes back to the cabang its check belongs to, or to every cabang
- * when the check names none. Every other checked value stays left out. An opening date nobody
- * disputes and printed without a year is judged against the close of the copy. The reading is not
- * changed.
+ * when the check names none, and a day of a stage goes back to that stage. Every other checked value
+ * stays left out. An opening date nobody disputes and printed without a year is judged against the
+ * close of the copy. The reading is not changed.
  */
 export const withPosterValuesAsDefault = (reading: CheckedRepostReading): RepostInput => {
-  const withPosterValues = reading.checks.reduce(withPosterValueOf, { ...reading.proposal });
+  const withCabangValuesOfPoster = reading.checks.reduce(withPosterValueOf, {
+    ...reading.proposal,
+  });
+  const withPosterValues = withPosterStageDays(withCabangValuesOfPoster, reading);
   return withOpeningsJudgedAgainstDraftClose(withPosterValues, reading);
 };
 
@@ -202,6 +252,8 @@ const PLAIN_NOES = new Set([
   "no",
   "null",
   "n/a",
+  "n / a",
+  "kosong",
   "false",
   "tidak",
   "tidak ada",
@@ -275,9 +327,75 @@ const BENEFIT_ROW_TITLE = /^(?:fasilitas|benefits?|keuntungan)$/;
 const MONEY_TROPHY_OR_WINNER =
   /\$|(?<!\p{L})(?:(?:rp|jt|idr|usd)(?!\p{L})|rupiah|uang|juta|dana|tunai|cash|hadiah|trofi|tropi|troph(?:y|ies)|piala|plakat|medal|juara|pemenang|winner)/iu;
 
+// A short amount, an amount with dots between its thousands, or another word for what a winner gets.
+const SHORT_AMOUNT_OR_AWARD =
+  /\d{2,}\s?k(?![\p{L}\p{N}])|\d{1,3}(?:\.\d{3})+(?!\d)|(?<!\p{L})(?:(?:rb|ribu|gold|silver|bronze)(?!\p{L})|prize pool|berhadiah|beasiswa penuh)/iu;
+// "terbaik" and "best" speak of a winner only beside who or what can be the best.
+const WHO_OR_WHAT_CAN_BE_BEST =
+  "(?:peserta|tim|karya|paper|presenter|speaker|design|photo|essay|presentation)";
+// A lesson also names these in front of "terbaik", as in "membuat video terbaik".
+const WORK_OF_A_LESSON = "(?:puisi|video|naskah|desain|foto|esai|cerpen|poster)";
+const PUBLISHED_OR_REWARDED =
+  "(?:dibukukan|diterbitkan|dipublikasikan|dipamerkan|mendapat|mendapatkan|memperoleh)";
+// A work can also be promised that, as in "akan dibukukan".
+const PROMISE_WORD = "(?:akan|berhak|berkesempatan)";
+const BEST_OF_AN_ENTRY = new RegExp(
+  "(?<!\\p{L})(?:" +
+    `${WHO_OR_WHAT_CAN_BE_BEST} (?:terbaik|best)` +
+    `|(?:terbaik|best) (?:${WHO_OR_WHAT_CAN_BE_BEST}|${WORK_OF_A_LESSON})` +
+    `|${WORK_OF_A_LESSON} best` +
+    `|(?<=\\d )${WORK_OF_A_LESSON} terbaik` +
+    `|${WORK_OF_A_LESSON} terbaik(?=(?: ${PROMISE_WORD})? ${PUBLISHED_OR_REWARDED}(?!\\p{L}))` +
+    ")(?!\\p{L})",
+  "iu",
+);
+// An amount in front of the word for a person, with the word behind that one which says which of
+// them, if any.
+const AMOUNT_OF_PEOPLE =
+  /(\d[\d.]*)\s?(rb|ribu|k|jt|juta)?\+? (?=(?:peserta|orang)(?!\p{L})(?: (tercepat|terbaik|terpilih|pertama|beruntung)(?!\p{L}))?)/giu;
+const UNIT_VALUES: Record<string, number> = {
+  rb: 1_000,
+  ribu: 1_000,
+  k: 1_000,
+  jt: 1_000_000,
+  juta: 1_000_000,
+};
+// The first or the chosen people are also counted, so a smaller amount in front of them is one.
+const SMALLEST_AMOUNT_FOR_CHOSEN_PEOPLE = 10_000;
+// An amount written behind the word for a fee, or a range of amounts, is what a person pays. Behind
+// the word for a voucher or a discount it is what a person gets.
+const FEE_WITH_AMOUNT =
+  /(?<!(?:voucher|potongan|diskon) ?(?:(?:biaya|htm|tiket|kontribusi|registrasi|pendaftaran) ?)*)(?<!\p{L})(?:(?:biaya|htm|tiket|kontribusi|registrasi|pendaftaran) ?)+:? ?(?:hanya )?\d[\d.]* ?(?:rb|ribu|k)?(?!\p{L})(?: ?(?:[-\u2013~]|sampai|hingga) ?\d[\d.]* ?(?:rb|ribu|k)?(?!\p{L}))?/giu;
+
+// A longer reward is judged on its start, which bounds the work on it.
+const JUDGED_REWARD_LENGTH = 300;
+
+// An amount in front of the word for a person counts people, unless it is what the fastest, best,
+// lucky, first or chosen of them get.
+const isCountOfPeople = (digits: string, unit = "", which = ""): boolean => {
+  if (which === "") return true;
+  if (!/^(?:pertama|terpilih)$/i.test(which)) return false;
+  const amount = Number(digits.replaceAll(".", "")) * (UNIT_VALUES[unit.toLowerCase()] ?? 1);
+  return amount < SMALLEST_AMOUNT_FOR_CHOSEN_PEOPLE;
+};
+
+const withoutCountsOfPeople = (text: string): string =>
+  text.replace(AMOUNT_OF_PEOPLE, (found, digits: string, unit?: string, which?: string) =>
+    isCountOfPeople(digits, unit, which) ? "" : found,
+  );
+
+const namesMoneyOrAward = (reward: string): boolean => {
+  const judged = reward.replace(/\s+/g, " ").slice(0, JUDGED_REWARD_LENGTH);
+  const withoutCounts = withoutCountsOfPeople(judged);
+  if (MONEY_TROPHY_OR_WINNER.test(withoutCounts)) return true;
+  if (BEST_OF_AN_ENTRY.test(withoutCounts)) return true;
+  const withoutFee = withoutCounts.replace(FEE_WITH_AMOUNT, " ");
+  return SHORT_AMOUNT_OR_AWARD.test(withoutFee);
+};
+
 // A row of either title can also list what a winner gets, so its reward is looked at.
 const isParticipantRow = (title: string, reward: string): boolean => {
-  if (MONEY_TROPHY_OR_WINNER.test(reward)) return false;
+  if (namesMoneyOrAward(reward)) return false;
   const bareTitle = tidyText(title).replace(END_MARKS, "");
   return PARTICIPANT_ROW_TITLE.test(bareTitle) || BENEFIT_ROW_TITLE.test(bareTitle);
 };

@@ -218,7 +218,7 @@ describe("adding, naming and removing a guidebook", () => {
   it("starts empty, with the two actions, their names and the rule of a file", () => {
     renderForm();
 
-    expect(part().getByRole("heading", { level: 3, name: "Buku panduan" })).toBeTruthy();
+    expect(part().getByRole("heading", { level: 3, name: "Dokumen lomba" })).toBeTruthy();
     expect(counterText()).toBe("0/10");
     expect(addLinkButton().textContent).toBe("Tautan");
     expect(uploadButton().textContent).toBe("Berkas");
@@ -237,7 +237,7 @@ describe("adding, naming and removing a guidebook", () => {
     type(urlInput(1), "https://contoh.example/esai");
 
     expect(counterText()).toBe("2/10");
-    expect(nameInput(1).placeholder).toBe("Buku panduan");
+    expect(nameInput(1).placeholder).toBe("Dokumen lomba");
     expect(nameInput(1).maxLength).toBe(80);
     expect(await savedGuidebooks()).toEqual([
       { name: "Debat", url: "https://contoh.example/debat", fileId: null },
@@ -262,12 +262,12 @@ describe("adding, naming and removing a guidebook", () => {
       ],
     });
 
-    press("Hapus buku panduan 1");
+    press("Hapus dokumen lomba 1");
 
     expect(nameInput(0).value).toBe("Esai");
-    expect(document.activeElement).toBe(button("Hapus buku panduan 1"));
+    expect(document.activeElement).toBe(button("Hapus dokumen lomba 1"));
 
-    press("Hapus buku panduan 1");
+    press("Hapus dokumen lomba 1");
 
     expect(counterText()).toBe("0/10");
     expect(document.activeElement).toBe(addLinkButton());
@@ -277,11 +277,55 @@ describe("adding, naming and removing a guidebook", () => {
     renderForm({ guidebooks: links(10) });
 
     expect(counterText()).toBe("10/10");
-    const reason = part().getByText("Paling banyak 10 buku panduan");
+    const reason = part().getByText("Paling banyak 10 dokumen lomba");
     for (const action of [addLinkButton(), uploadButton()]) {
       expect(action.hasAttribute("disabled")).toBe(true);
       expect(action.getAttribute("aria-describedby")?.split(" ")).toContain(reason.id);
     }
+  });
+
+  it("moves the focus to the name of the row whose link fills the list", () => {
+    renderForm({ guidebooks: links(9) });
+
+    press("Tautan");
+
+    expect(document.activeElement).toBe(nameInput(9));
+  });
+
+  it("moves the focus to the name of the row whose upload fills the list", async () => {
+    answerByUrl(uploadAnswers());
+    renderForm({ guidebooks: links(9) });
+
+    chooseFile();
+    await answerUpload(200);
+
+    await waitFor(() => expect(document.activeElement).toBe(nameInput(9)));
+  });
+
+  it("leaves the focus in the field a person moved to while the upload filled the list", async () => {
+    answerByUrl(uploadAnswers());
+    renderForm({ guidebooks: links(9) });
+    chooseFile();
+    await sentUpload();
+    urlInput(0).focus();
+
+    await answerUpload(200);
+
+    await waitFor(() => expect(counterText()).toBe("10/10"));
+    expect(document.activeElement).toBe(urlInput(0));
+  });
+
+  it("leaves the focus on a button a person moved to while the upload filled the list", async () => {
+    answerByUrl(uploadAnswers());
+    renderForm({ guidebooks: links(9) });
+    chooseFile();
+    await sentUpload();
+    button("Hapus dokumen lomba 1").focus();
+
+    await answerUpload(200);
+
+    await waitFor(() => expect(counterText()).toBe("10/10"));
+    expect(document.activeElement).toBe(button("Hapus dokumen lomba 1"));
   });
 
   it("says nothing of the limit below it", () => {
@@ -289,7 +333,7 @@ describe("adding, naming and removing a guidebook", () => {
 
     expect(addLinkButton().hasAttribute("disabled")).toBe(false);
     expect(uploadButton().hasAttribute("disabled")).toBe(false);
-    expect(part().queryByText("Paling banyak 10 buku panduan")).toBeNull();
+    expect(part().queryByText("Paling banyak 10 dokumen lomba")).toBeNull();
   });
 });
 
@@ -335,7 +379,7 @@ describe("uploading a guidebook", () => {
     await answerUpload(200);
 
     const message =
-      "Berkas panduan.pdf tidak tersimpan karena sudah ada 10 buku panduan. Hapus salah satu, lalu unggah lagi.";
+      "Berkas panduan.pdf tidak tersimpan karena sudah ada 10 dokumen lomba. Hapus salah satu, lalu unggah lagi.";
     expect(await screen.findByText(message)).toBeTruthy();
     expect(counterText()).toBe("10/10");
     expect(fileRows()).toHaveLength(0);
@@ -417,7 +461,7 @@ describe("uploading a guidebook", () => {
 
   const LOCKED = "Kolom ini hanya bisa diubah oleh tim Lombakita.";
   const UNSENT = "Gagal mengirim permintaan karena gangguan koneksi.";
-  const UPLOAD_FAILED = "Buku panduan gagal diunggah. Coba lagi.";
+  const UPLOAD_FAILED = "Dokumen lomba gagal diunggah. Coba lagi.";
 
   type Failure = {
     answers?: Answers;
@@ -535,13 +579,13 @@ describe("uploading a guidebook", () => {
     answerByUrl(uploadAnswers());
     renderForm({ guidebooks: [fileEntry("Lama")] });
 
-    const view = screen.getByRole("link", { name: "Lihat berkas buku panduan 1" });
+    const view = screen.getByRole("link", { name: "Lihat berkas dokumen lomba 1" });
     expect(view.textContent).toBe("Lihat");
     expect(view.getAttribute("href")).toBe(storedFile.openPath);
     expect(view.getAttribute("target")).toBe("_blank");
     expect(view.getAttribute("rel")).toBe("noopener noreferrer");
 
-    press("Hapus buku panduan 1");
+    press("Hapus dokumen lomba 1");
 
     expect(fileRows()).toHaveLength(0);
     expect(document.activeElement).toBe(addLinkButton());
@@ -580,7 +624,7 @@ describe("uploading a guidebook", () => {
 });
 
 describe("a refused guidebook", () => {
-  const SENTENCE = "Buku panduan yang sama tidak boleh dicantumkan dua kali.";
+  const SENTENCE = "Dokumen lomba yang sama tidak boleh dicantumkan dua kali.";
 
   const refuseSaveAt = (field: string) =>
     answerByUrl({
@@ -619,7 +663,7 @@ describe("a refused guidebook", () => {
     press("Simpan");
 
     await errorAt("repost-guidebooks-0-fileId-error");
-    const view = screen.getByRole("link", { name: "Lihat berkas buku panduan 1" });
+    const view = screen.getByRole("link", { name: "Lihat berkas dokumen lomba 1" });
     await waitFor(() => expect(document.activeElement).toBe(view));
   });
 
@@ -639,7 +683,7 @@ describe("a refused guidebook", () => {
     press("Simpan");
     await errorAt("repost-guidebooks-1-url-error");
 
-    press("Hapus buku panduan 1");
+    press("Hapus dokumen lomba 1");
 
     expect(urlInput(0).getAttribute("aria-invalid")).toBeNull();
     expect(document.getElementById("repost-guidebooks-1-url-error")).toBeNull();
@@ -658,7 +702,7 @@ describe("a refused guidebook", () => {
     press("Tayangkan");
 
     expect(
-      await screen.findByText("Lengkapi isian yang wajib diisi: Tautan buku panduan."),
+      await screen.findByText("Lengkapi isian yang wajib diisi: Tautan dokumen lomba."),
     ).toBeTruthy();
   });
 
@@ -670,7 +714,9 @@ describe("a refused guidebook", () => {
 
     press("Save");
 
-    const sentences = await screen.findAllByText("The value of Guidebook link is not valid.");
+    const sentences = await screen.findAllByText(
+      "The value of Competition document link is not valid.",
+    );
     expect(sentences.length).toBeGreaterThan(0);
   });
 });
@@ -682,21 +728,23 @@ describe("the guidebooks in English", () => {
       language: "en",
     });
 
-    expect(part().getByRole("heading", { level: 3, name: "Guidebooks" })).toBeTruthy();
+    expect(part().getByRole("heading", { level: 3, name: "Competition documents" })).toBeTruthy();
     expect(
       part().getByText(
-        "These hold for the whole competition. Name each guidebook when there is more than one, for example after its branch.",
+        "These hold for the whole competition, for example a guidebook, technical guidelines or a twibbon. Name each document when there is more than one, for example after its branch.",
       ),
     ).toBeTruthy();
     expect(button("Link").textContent).toBe("Link");
     expect(button("File").textContent).toBe("File");
     expect(part().getByText("PDF or DOCX. Max. 10 MB.")).toBeTruthy();
-    expect(nameInput(0).placeholder).toBe("Guidebook");
+    expect(nameInput(0).placeholder).toBe("Competition document");
     expect(nameInput(0).labels?.[0]?.textContent).toContain("Name");
     expect(urlInput(1).labels?.[0]?.textContent).toContain("Link");
-    expect(screen.getByRole("link", { name: "View guidebook file 1" }).textContent).toBe("View");
-    expect(button("Delete guidebook 1")).toBeTruthy();
-    expect(button("Delete guidebook 2")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "View competition document file 1" }).textContent).toBe(
+      "View",
+    );
+    expect(button("Delete competition document 1")).toBeTruthy();
+    expect(button("Delete competition document 2")).toBeTruthy();
     const row = document.querySelector(".file-row")!;
     await waitFor(() => expect(row.textContent).toContain("Uploaded 26 Dec 2026"));
   });
@@ -704,7 +752,7 @@ describe("the guidebooks in English", () => {
   it("says why the actions are disabled", () => {
     renderForm({ guidebooks: links(10), language: "en" });
 
-    expect(part().getByText("Up to 10 guidebooks")).toBeTruthy();
+    expect(part().getByText("Up to 10 competition documents")).toBeTruthy();
   });
 
   it("says that a file on a full list was not kept", async () => {
@@ -717,7 +765,7 @@ describe("the guidebooks in English", () => {
     await answerUpload(200);
 
     const message =
-      "The file panduan.pdf was not kept because there are already 10 guidebooks. Delete one, then upload it again.";
+      "The file panduan.pdf was not kept because there are already 10 competition documents. Delete one, then upload it again.";
     expect(await screen.findByText(message)).toBeTruthy();
   });
 
@@ -738,15 +786,15 @@ describe("the guidebooks in English", () => {
       "storage refuses the put",
       UPLOAD,
       403,
-      "Buku panduan gagal diunggah. Coba lagi.",
-      "Could not upload the guidebook. Try again.",
+      "Dokumen lomba gagal diunggah. Coba lagi.",
+      "Could not upload the competition document. Try again.",
     ],
     [
       "the grant fails without a code",
       () => jsonResponse(500, {}),
       null,
-      "Buku panduan gagal diunggah. Coba lagi.",
-      "Could not upload the guidebook. Try again.",
+      "Dokumen lomba gagal diunggah. Coba lagi.",
+      "Could not upload the competition document. Try again.",
     ],
     [
       "storage is unavailable",
@@ -784,7 +832,7 @@ describe("the guidebooks in English", () => {
 
   it.each([
     ["id", SERVER_SENTENCE],
-    ["en", "Could not upload the guidebook. Try again."],
+    ["en", "Could not upload the competition document. Try again."],
   ] as const)(
     "answers a code without words with the server's sentence or the fallback, in %s",
     async (language, sentence) => {

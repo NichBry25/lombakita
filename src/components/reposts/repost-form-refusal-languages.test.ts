@@ -52,8 +52,8 @@ describe("every refusal in both languages", () => {
     ],
     [
       "repost_guidebook_file_not_found",
-      "Berkas buku panduan tidak ditemukan pada repost ini.",
-      "The guidebook file was not found on this repost.",
+      "Berkas dokumen lomba tidak ditemukan pada repost ini.",
+      "The competition document file was not found on this repost.",
     ],
     [
       "repost_reading_unavailable",
@@ -67,8 +67,8 @@ describe("every refusal in both languages", () => {
     ],
     [
       "repost_reading_nothing_to_read",
-      "Tidak ada yang bisa dibaca. Tempel keterangan, unggah buku panduan, atau tambahkan gambar poster.",
-      "There is nothing to read. Paste the caption, upload a guidebook or add a poster image.",
+      "Tidak ada yang bisa dibaca. Tempel keterangan, unggah dokumen lomba, atau tambahkan gambar poster.",
+      "There is nothing to read. Paste the caption, upload a competition document or add a poster image.",
     ],
     [
       "repost_reading_refused",

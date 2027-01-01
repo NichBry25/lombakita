@@ -198,9 +198,7 @@ describe("the card of a repost", () => {
         {
           registrationStartAt: null,
           registrationEndAt: future,
-          eventStartAt: null,
-          eventEndAt: null,
-          resultAnnouncementAt: null,
+          isAfterLastKnownDay: false,
         },
       ],
     });

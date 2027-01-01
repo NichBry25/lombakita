@@ -3,7 +3,6 @@
 
 import { getCompetitionLocationLabel } from "@/lib/competitions/locations";
 import type { AppLanguage } from "@/lib/language/app-languages";
-import { isPhysicalLocation } from "@/server/competitions/edit-classification";
 import { holdsSignUpPath } from "@/server/reposts/repost-category-fields";
 import type { RepostCabangView } from "@/server/reposts/repost-public-read";
 import { tidyText } from "@/server/reposts/repost-reading-proposal";
@@ -50,10 +49,11 @@ export const sharedLocationOf = (cabang: readonly Pick<RepostCabangView, "locati
 export const sharedCityOf = (cabang: readonly Pick<RepostCabangView, "locationCity">[]) =>
   sharedValueOf(cabang.map((entry) => entry.locationCity));
 
-// A hybrid cabang keeps its label beside the city, because a city alone reads as offline.
+// A hybrid cabang keeps its label beside the place, because a place alone reads as offline. A cabang
+// whose format is not known is named by its place.
 const placeNameOf = ({ location, locationCity }: CabangPlace, language: AppLanguage): string => {
   const label = getCompetitionLocationLabel(location, language);
-  if (!isPhysicalLocation(location) || !locationCity) return label;
+  if (location === "online" || !locationCity) return label;
   return location === "hybrid" ? `${locationCity} (${label})` : locationCity;
 };
 

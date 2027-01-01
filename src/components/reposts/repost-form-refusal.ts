@@ -1,4 +1,8 @@
 import type { RepostFieldErrors } from "@/components/reposts/repost-field-controls";
+import {
+  sentStagePositionsOf,
+  type RepostStageValues,
+} from "@/components/reposts/repost-form-values";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -9,6 +13,7 @@ import {
   type DraftOnlyAction,
 } from "@/lib/language/words/repost-refusal-words";
 import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
+import { repostCabangFieldLabelsIn } from "@/lib/reposts/repost-field-labels";
 import { separatorBefore } from "@/lib/text/indonesian-list";
 
 type RefusalPayload = {
@@ -51,6 +56,8 @@ const FEE_WAVE_FIELD_KEY = /^categories\.(\d+)\.feeWaves\.\d+\.(\w+)$/;
 const GROUP_LINK_FIELD_KEY = /^categories\.(\d+)\.groupLinks\.\d+\.(\w+)$/;
 const PRIZE_ROW_FIELD_KEY = /^categories\.(\d+)\.prizes\.\d+\.(\w+)$/;
 const GUIDEBOOK_ROW_FIELD_KEY = /^guidebooks\.\d+\.(\w+)$/;
+const STAGE_ROW_FIELD_KEY = /^stages\.\d+\.(\w+)$/;
+const STAGE_ROW_KEY = /^stages\.(\d+)(\..+)?$/;
 
 const MAX_NAMED_FIELDS = 3;
 
@@ -68,17 +75,26 @@ const guidebookFieldNameOf = (key: string, language: AppLanguage): string | null
   return guidebookNames[field];
 };
 
+// The stage list also stands once for the repost, under its own key among the list names.
+const stageFieldNameOf = (key: string, language: AppLanguage): string | null => {
+  const { stageNames } = wordsIn(REPOST_VALUE_WORDS, language);
+  const field = STAGE_ROW_FIELD_KEY.exec(key)?.[1];
+  if (field === undefined || !isLabelKey(stageNames, field)) return null;
+  return stageNames[field];
+};
+
 /** The words that name one request key in the banner, or null for a key the form has no label for. */
 const fieldNameOf = (key: string, cabangCount: number, language: AppLanguage): string | null => {
   const fieldLabels = wordsIn(COMPETITION_FIELD_WORDS, language);
   if (isLabelKey(fieldLabels.repost, key)) return fieldLabels.repost[key];
-  const guidebookName = guidebookFieldNameOf(key, language);
-  if (guidebookName !== null) return guidebookName;
+  const listRowName = guidebookFieldNameOf(key, language) ?? stageFieldNameOf(key, language);
+  if (listRowName !== null) return listRowName;
   const match = CABANG_FIELD_KEY.exec(key);
   const field = match?.[2];
   if (match === null || field === undefined) return null;
-  if (!isLabelKey(fieldLabels.branch, field)) return null;
-  const label = fieldLabels.branch[field];
+  const cabangLabels = repostCabangFieldLabelsIn(language);
+  if (!isLabelKey(cabangLabels, field)) return null;
+  const label = cabangLabels[field];
   // The row of the only cabang's name is labelled by the lomba, not by the cabang.
   const onlyLabel =
     field === "title" ? wordsIn(REPOST_FORM_WORDS, language).branches.onlyName : label;
@@ -351,6 +367,22 @@ export const toRefusal = async (
   const sentence = words.incompleteSentence(message);
   const banner = incompleteBannerOf(sentence, payload.fields, cabangCount, language);
   return { message: banner, fieldErrors, listingPath, code };
+};
+
+/** A refusal counts the stage rows as they were sent, and a blank row is not sent. */
+export const withStageErrorsAtFormRows = (
+  refusal: Refusal,
+  stages: readonly RepostStageValues[],
+): Refusal => {
+  const sentPositions = sentStagePositionsOf(stages);
+  const fieldErrors: RepostFieldErrors = {};
+  for (const [key, message] of Object.entries(refusal.fieldErrors)) {
+    const match = STAGE_ROW_KEY.exec(key);
+    const formPosition = match === null ? undefined : sentPositions[Number(match[1])];
+    const rowKey = formPosition === undefined ? key : `stages.${formPosition}${match?.[2] ?? ""}`;
+    fieldErrors[rowKey] = message;
+  }
+  return { ...refusal, fieldErrors };
 };
 
 /** Gives repost_not_draft the sentence of the action that met it, where the page has one. */

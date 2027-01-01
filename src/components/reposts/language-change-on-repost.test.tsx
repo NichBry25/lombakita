@@ -39,21 +39,15 @@ const PAGE_WORDS = {
     oneImage: "1 dari 10 gambar",
     formBody:
       "Halaman ini akan dimuat ulang. Isian yang belum disimpan, keterangan postingan dan hasil Isian AI yang belum dipakai akan hilang.",
-    claimBody:
-      "Setelah bahasa diganti, konfirmasi ini tidak dapat dibuka lagi. Klaim Anda sudah tersimpan.",
     sendingTitle: "Klaim Anda sedang dikirim",
     sendingBody: "Tunggu sampai klaim terkirim, lalu ganti bahasa.",
     gotIt: "Mengerti",
     sendFailed: "Klaim gagal dikirim. Coba lagi.",
     networkError: "Gagal mengirim permintaan karena gangguan koneksi.",
-    moveChoice: "Pindahkan ke institusi saya",
     takeDownChoice: "Turunkan sekarang",
-    targetField: /Institusi tujuan/,
     staffCheck: "Pemeriksaan tim Lombakita dengan dokumen",
     sendClaim: "Kirim klaim",
     outcomes: {
-      moved: "Lomba ini sudah dipindahkan ke institusi Anda.",
-      taken_down: "Lomba ini sudah diturunkan.",
       pending: "Klaim Anda menunggu pemeriksaan tim Lombakita.",
       disputed: "Repost ini sudah diklaim. Tim Lombakita akan memeriksa klaim Anda.",
     },
@@ -68,21 +62,15 @@ const PAGE_WORDS = {
     oneImage: "1 of 10 images",
     formBody:
       "This page will load again. Entries you have not saved, the post caption and an AI Fill result you have not used will be lost.",
-    claimBody:
-      "After the change, this confirmation cannot be opened again. Your claim is already saved.",
     sendingTitle: "Your claim is being sent",
     sendingBody: "Wait until the claim has been sent, then change the language.",
     gotIt: "Got it",
     sendFailed: "Could not send the claim. Try again.",
     networkError: "Could not send the request because of a connection problem.",
-    moveChoice: "Move it to my institution",
     takeDownChoice: "Take it down",
-    targetField: /Destination institution/,
     staffCheck: "Check by Lombakita staff, with documents",
     sendClaim: "Send claim",
     outcomes: {
-      moved: "This competition has been moved to your institution.",
-      taken_down: "This competition has been taken down.",
       pending: "Your claim is waiting for a check by Lombakita staff.",
       disputed: "This repost has already been claimed. Lombakita staff will check your claim.",
     },
@@ -249,7 +237,6 @@ const drawClaimForm = (language: AppLanguage) =>
             workspaceUrl: "https://lombakita.test/institution/himpunan-resmi",
           },
         ]}
-        repostPath="/competitions/lombakita/lomba-uji"
         repostUrl="https://lombakita.test/competitions/lombakita/lomba-uji"
         offersOrganizationEmail
         offersInstagramBio
@@ -299,15 +286,7 @@ async function sendClaimWithOutcome(language: AppLanguage, outcome: ClaimOutcome
   const words = PAGE_WORDS[language];
   send.mockImplementation(async () => jsonResponse(201, { claimId: "claim-1", outcome }));
 
-  if (outcome === "moved") {
-    fireEvent.click(screen.getByRole("radio", { name: words.moveChoice }));
-    fireEvent.click(screen.getByRole("combobox", { name: words.targetField }));
-    fireEvent.click(screen.getByRole("option", { name: "Himpunan Resmi" }));
-  } else {
-    fireEvent.click(screen.getByRole("radio", { name: words.takeDownChoice }));
-  }
-  fireEvent.click(screen.getByRole("radio", { name: words.staffCheck }));
-  fireEvent.click(screen.getByRole("button", { name: words.sendClaim }));
+  sendTakeDownClaim(language);
 
   await screen.findByText(words.outcomes[outcome]);
 }
@@ -317,18 +296,6 @@ describe.each(PAGE_LANGUAGES)("the claim of a repost in %s", (language) => {
 
   beforeEach(() => {
     window.history.replaceState(null, "", "/klaim/competition-1");
-  });
-
-  it.each(["moved", "taken_down"] as const)("asks after a claim that %s it", async (outcome) => {
-    drawClaimForm(language);
-    await sendClaimWithOutcome(language, outcome);
-
-    pressTheOtherLanguage(language);
-
-    expect(titleOfPopUp()).toBe(words.title);
-    expect(bodyOfPopUp()).toBe(words.claimBody);
-    expect(popUpButtonNames()).toEqual([words.cancel, words.change]);
-    expectNothingChanged();
   });
 
   it("refuses the change while the claim is being sent", () => {
@@ -362,24 +329,6 @@ describe.each(PAGE_LANGUAGES)("the claim of a repost in %s", (language) => {
     pressTheOtherLanguage(language);
 
     expectChangedWithoutAsking();
-  });
-
-  it("asks the present question once the claim being sent took the competition down", async () => {
-    const claim = holdTheClaimAnswer();
-    drawClaimForm(language);
-    sendTakeDownClaim(language);
-    pressTheOtherLanguage(language);
-    expectTheRefusalWhileSending(language);
-    fireEvent.click(screen.getByRole("button", { name: words.gotIt }));
-    await popUpIsGone();
-
-    await claim.answer(jsonResponse(201, { claimId: "claim-1", outcome: "taken_down" }));
-    pressTheOtherLanguage(language);
-
-    expect(titleOfPopUp()).toBe(words.title);
-    expect(bodyOfPopUp()).toBe(words.claimBody);
-    expect(popUpButtonNames()).toEqual([words.cancel, words.change]);
-    expectNothingChanged();
   });
 
   it.each(["pending", "disputed"] as const)("asks nothing after a %s claim", async (outcome) => {

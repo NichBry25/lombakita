@@ -229,6 +229,17 @@ describe("withPosterValuesAsDefault", () => {
     );
   });
 
+  it("puts a poster link back with a dot for a star of its host", () => {
+    const caption = "https://lomba.example/daftar";
+    const reading = readingOf(proposalOf([cabang({ registrationUrl: caption })]), [
+      differing("registration_link", "forms*gle/Abc1", caption),
+    ]);
+
+    const [first] = withPosterValuesAsDefault(reading).categories ?? [];
+
+    expect(first?.registrationUrl).toBe("https://forms.gle/Abc1");
+  });
+
   it("puts a poster value back on the cabang its check names", () => {
     const reading = readingOf(proposalOf([cabang(), cabang()]), [
       differing("registration_open", "2026-12-01", "2026-12-02", 1),
@@ -239,8 +250,6 @@ describe("withPosterValuesAsDefault", () => {
     ]);
     const posterValues = {
       registrationStartDate: "2026-12-01",
-      eventStartDate: "2027-01-05",
-      eventEndDate: "2027-01-10",
       resultAnnouncementDate: "2027-02-01",
       registrationUrl: "https://lomba.example/poster",
     };
@@ -578,6 +587,76 @@ describe("isPrizeForWinners", () => {
     },
   );
 
+  it.each([
+    ["ilmu dari pemateri terbaik", "ilmu untuk peserta terbaik"],
+    ["best practice sharing", "best presenter"],
+    ["relasi dengan 1.000 peserta", "1.000.000 untuk tiap tim"],
+    ["HTM 50rb", "HTM gratis, 50rb untuk 3 besar"],
+    ["tiket 35K", "tiket gratis, 35K untuk 3 besar"],
+    ["kontribusi 50 ribu", "50 ribu untuk 3 besar"],
+    ["biaya pendaftaran hanya 50rb", "karya terbaik, biaya pendaftaran hanya 50rb"],
+    ["biaya registrasi 50rb", "biaya registrasi 50rb, subsidi 75rb"],
+    ["biaya 50rb - 75rb", "biaya 50rb, total 750rb"],
+  ])("reads %s as no prize, and %s as one", (noPrize, prize) => {
+    expect(isPrizeForWinners("Semua peserta", noPrize)).toBe(false);
+    expect(isPrizeForWinners("Semua peserta", prize)).toBe(true);
+  });
+
+  it.each([
+    "10 puisi terbaik dibukukan",
+    "3 video terbaik",
+    "Naskah terbaik diterbitkan",
+    "Best Presentation",
+    "500.000 peserta tercepat",
+    "Voucher pendaftaran 500rb",
+  ])("reads %s as a prize", (reward) => {
+    expect(isPrizeForWinners("Semua peserta", reward)).toBe(true);
+  });
+
+  it.each([
+    "Gratis untuk 1.000 peserta pertama",
+    "Untuk 9.999 orang terpilih",
+    "Tips membuat video terbaik",
+    "Kelas menulis esai terbaik",
+  ])("reads %s as no prize", (reward) => {
+    expect(isPrizeForWinners("Semua peserta", reward)).toBe(false);
+  });
+
+  it.each([
+    "Naskah terbaik akan dibukukan",
+    "Naskah terbaik berhak mendapatkan sertifikat",
+    "Puisi terbaik berkesempatan dipublikasikan",
+    "Video terbaik akan diterbitkan",
+  ])("reads the promised %s as a prize", (reward) => {
+    expect(isPrizeForWinners("Semua peserta", reward)).toBe(true);
+  });
+
+  it.each([
+    "10.000 peserta pertama",
+    "10rb orang terpilih",
+    "1.000 peserta beruntung",
+    "1.000 orang tercepat",
+    "Puisi terbaik diterbitkan",
+    "Video terbaik mendapatkan sertifikat",
+    "Karya terbaik",
+    "Terbaik poster",
+    "Best poster",
+  ])("reads %s as a prize", (reward) => {
+    expect(isPrizeForWinners("Semua peserta", reward)).toBe(true);
+  });
+
+  it.each(["1", "1 ", "1.", "biaya ", "biaya 1-", "peserta ", "voucher biaya "])(
+    "judges a reward of 60,000 characters of %j in under 100 ms",
+    (unit) => {
+      const reward = unit.repeat(Math.ceil(60_000 / unit.length));
+      const startedAt = performance.now();
+
+      isPrizeForWinners("Semua peserta", reward);
+
+      expect(performance.now() - startedAt).toBeLessThan(100);
+    },
+  );
+
   it.each(["!", "peserta ", "a ", "\u0301\u0316"])(
     "judges a title of 60,000 characters in under 100 ms: %j",
     (unit) => {
@@ -621,5 +700,195 @@ describe("isPriceReadInFull", () => {
     expect(isPriceReadInFull(stated({ amount_idr: 5000.5 }))).toBe(false);
     expect(isPriceReadInFull(stated({ amount_idr: 5000 }, { amount_idr: null }))).toBe(false);
     expect(isPriceReadInFull({ fee_state: "free", fee_waves: [{ amount_idr: 5000 }] })).toBe(false);
+  });
+});
+
+describe("the reward of a row for every participant", () => {
+  it.each([
+    "50rb",
+    "50 ribu",
+    "500K",
+    "10.000.000",
+    "prize pool",
+    "berhadiah",
+    "beasiswa penuh",
+    "peserta terbaik",
+    "best paper",
+    "gold",
+    "silver",
+    "bronze",
+  ])("makes %s a prize for winners", (reward) => {
+    expect(isPrizeForWinners("Semua peserta", reward)).toBe(true);
+  });
+
+  it.each(["e-sertifikat", "e-sertifikat, biaya 50rb", "Biaya pendaftaran: 25.000"])(
+    "makes %s no prize for winners",
+    (reward) => {
+      expect(isPrizeForWinners("Semua peserta", reward)).toBe(false);
+    },
+  );
+});
+
+describe("a one school line that names no school", () => {
+  const schoolOf = (text: string) => oneSchoolOf({ reading_checks: [`one_school | | | ${text}`] });
+
+  it.each(["N / A", "kosong"])("reads %s as a plain no", (text) => {
+    expect(schoolOf(text)).toBeNull();
+  });
+
+  it("reads the name of a school", () => {
+    expect(schoolOf("SMA Negeri 1 Contoh")).toEqual({ name: "SMA Negeri 1 Contoh" });
+  });
+});
+
+describe("a differ line on a stage", () => {
+  const printed = (day: number, month: number, year: number) => ({ day, month, year });
+
+  const onlineCabang = (title: string) => ({
+    competition_title: title,
+    location_type: "online",
+    registration_close: printed(20, 1, 2027),
+    fee_state: "free",
+    fee_waves: [],
+  });
+
+  const readingFrom = (stages: string[], checkLines: string[], titles = ["Lomba Esai"]) => {
+    const answer = {
+      competition_name: "Olimpiade Sains Contoh",
+      cabang: titles.map(onlineCabang),
+      stages,
+      reading_checks: checkLines,
+    };
+    return checkedReadingOfAnswer(answer, ["poster", "caption"], { year: 2026, month: 12 });
+  };
+
+  const onStage = (name: string, poster: string, caption: string) =>
+    `differ | stage | ${name} | poster: ${poster} ; caption: ${caption}`;
+
+  const stagesFrom = (stages: string[], checkLines: string[], titles?: string[]) =>
+    withPosterValuesAsDefault(readingFrom(stages, checkLines, titles)).stages ?? [];
+
+  const stage = (title: string, startDate: string, endDate: string | null = null) => ({
+    title,
+    startDate,
+    endDate,
+  });
+
+  const twoCabang = ["Lomba Esai", "Lomba Poster"];
+  const finals = ["Final | 2027-02-10 |  | Lomba Esai", "Final | 2027-02-12 |  | Lomba Poster"];
+
+  it("is about the one stage of that name whose day it holds", () => {
+    const lines = [onStage("Final", "2027-02-11", "2027-02-10")];
+
+    expect(stagesFrom(finals, lines, twoCabang)).toEqual([
+      stage("Lomba Esai: Final", "2027-02-11"),
+      stage("Lomba Poster: Final", "2027-02-12"),
+    ]);
+  });
+
+  it("takes no stage out when its days tell two stages apart by neither", () => {
+    const stages = ["Final | 2027-02-10 |  | ", "Final | 2027-02-12 |  | "];
+
+    const reading = readingFrom(stages, [onStage("Final", "2027-02-12", "2027-02-10")]);
+
+    expect(reading.proposal.stages).toEqual([
+      stage("Final", "2027-02-10"),
+      stage("Final", "2027-02-12"),
+    ]);
+    expect(reading.checks).toHaveLength(1);
+    expect(withPosterValuesAsDefault(reading).stages).toEqual(reading.proposal.stages);
+  });
+
+  it("is a check of its own beside a second line of that name with other days", () => {
+    const lines = [
+      onStage("Final", "2027-02-11", "2027-02-10"),
+      onStage("Final", "2027-02-13", "2027-02-12"),
+    ];
+
+    const reading = readingFrom(finals, lines, twoCabang);
+
+    expect(reading.checks).toHaveLength(2);
+    expect(withPosterValuesAsDefault(reading).stages).toEqual([
+      stage("Lomba Esai: Final", "2027-02-11"),
+      stage("Lomba Poster: Final", "2027-02-13"),
+    ]);
+  });
+
+  it("leaves one row of two that the poster gives the same day", () => {
+    const stages = ["Final | 2027-02-10 |  | ", "Final | 2027-02-12 |  | "];
+    const lines = [
+      onStage("Final", "2027-02-11", "2027-02-10"),
+      onStage("Final", "2027-02-11", "2027-02-12"),
+    ];
+
+    expect(stagesFrom(stages, lines)).toEqual([stage("Final", "2027-02-11")]);
+  });
+
+  const round = ["Penyisihan | 2027-02-10 | 2027-02-15 | "];
+
+  it.each([
+    ["the last day", "2027-02-16", "2027-02-15", "2027-02-10", "2027-02-16"],
+    ["the first day", "2027-02-09", "2027-02-10", "2027-02-09", "2027-02-15"],
+  ])("moves %s of a range when only that day is disputed", (_, poster, other, start, end) => {
+    const stages = stagesFrom(round, [onStage("Penyisihan", poster, other)]);
+
+    expect(stages).toEqual([stage("Penyisihan", start, end)]);
+  });
+
+  it.each([
+    ["both days stand in it", "2027-02-10", "2027-02-15"],
+    ["neither day stands in it", "2027-02-11", "2027-02-12"],
+    ["the last day would fall before the first", "2027-02-08", "2027-02-15"],
+  ])("keeps a range out when %s", (_, poster, other) => {
+    const reading = readingFrom(round, [onStage("Penyisihan", poster, other)]);
+
+    expect(withPosterValuesAsDefault(reading).stages).toBeUndefined();
+    expect(reading.checks).toHaveLength(1);
+  });
+
+  it("keeps a disputed stage out when the poster gives no day", () => {
+    const answerLines = ["differ | stage | Final | caption: 2027-02-10 ; website: 2027-02-11"];
+    const answer = {
+      competition_name: "Olimpiade Sains Contoh",
+      cabang: [onlineCabang("Lomba Esai")],
+      stages: ["Final | 2027-02-10 |  | "],
+      reading_checks: answerLines,
+    };
+
+    const reading = checkedReadingOfAnswer(answer, ["caption", "website"], {
+      year: 2026,
+      month: 12,
+    });
+
+    expect(withPosterValuesAsDefault(reading).stages).toBeUndefined();
+    expect(reading.checks).toHaveLength(1);
+  });
+
+  it("keeps the awards stage beside a disputed stage the poster settles", () => {
+    const answer = {
+      competition_name: "Olimpiade Sains Contoh",
+      awarding_date: printed(1, 3, 2027),
+      cabang: [{ ...onlineCabang("Lomba Esai"), result_date: printed(20, 2, 2027) }],
+      stages: ["Final | 2027-02-10 |  | "],
+      reading_checks: [onStage("Final", "2027-02-11", "2027-02-10")],
+    };
+
+    const reading = checkedReadingOfAnswer(answer, ["poster", "caption"], {
+      year: 2026,
+      month: 12,
+    });
+
+    expect(withPosterValuesAsDefault(reading).stages).toEqual([
+      stage("Final", "2027-02-11"),
+      stage("Penganugerahan", "2027-03-01"),
+    ]);
+  });
+
+  it("reads a stage name that holds a bar", () => {
+    const stages = ["Babak 1 | Daring | 2027-02-10 |  | "];
+
+    const lines = [onStage("Babak 1 | Daring", "2027-02-11", "2027-02-10")];
+
+    expect(stagesFrom(stages, lines)).toEqual([stage("Babak 1 | Daring", "2027-02-11")]);
   });
 });

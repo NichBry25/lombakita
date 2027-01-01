@@ -18,6 +18,7 @@ import type {
   OpenPrize,
   OpenRepostCabang,
   OpenRepostCompetition,
+  OpenRepostStage,
   OpenRound,
   OpenSearchItem,
 } from "@/server/open-api/open-competitions";
@@ -121,10 +122,17 @@ const toRepostCabangAnswer = (cabang: OpenRepostCabang) => ({
     basis: cabang.price.basis,
     amountToday: cabang.price.amountToday,
     currency: cabang.price.currency,
+    hasOtherPricesToday: cabang.price.hasOtherPricesToday,
   },
   prizeTotalAmount: cabang.prizeTotalAmount,
   topics: cabang.topics,
   prizes: cabang.prizes.map(toPrizeAnswer),
+});
+
+const toRepostStageAnswer = (stage: OpenRepostStage) => ({
+  title: toPublicListingText(stage.title),
+  startsOn: stage.startsOn,
+  endsOn: stage.endsOn,
 });
 
 export const toRepostCompetitionAnswer = (competition: OpenRepostCompetition) => ({
@@ -148,6 +156,7 @@ export const toRepostCompetitionAnswer = (competition: OpenRepostCompetition) =>
   signInUrl: toSignInUrl(competition.url),
   signInNote: REPOST_SIGN_IN_NOTE,
   cabang: competition.cabang.map(toRepostCabangAnswer),
+  stages: competition.stages.map(toRepostStageAnswer),
 });
 
 const toHostedCabangPriceAnswer = (price: OpenHostedCabang["price"]) => ({

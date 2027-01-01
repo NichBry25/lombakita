@@ -187,6 +187,8 @@ import {
   REPOST_READING_PLATFORM_DAY_LIMIT,
 } from "@/server/auth/rate-limit-constants";
 import { readingDocumentKeyPrefix } from "@/server/reposts/repost-reading-document";
+import { parseReadingBody } from "@/server/reposts/repost-reading-request";
+import { readRepostForProposal } from "@/server/reposts/repost-reading-service";
 import {
   READING_CHECKS_DESCRIPTION,
   READING_INSTRUCTION,
@@ -529,6 +531,41 @@ describeDb("the manual reading route (real database)", () => {
       expect(await workspaceAuditRowsOf(tx, competitionId)).toHaveLength(
         workspaceAuditBefore.length,
       );
+    });
+  });
+
+  it("answers what it could not fill in beside the proposal", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const [stockCabang] = modelAnswer().cabang;
+      const answered = { ...modelAnswer(), cabang: [{ ...stockCabang, city: "Jakarta" }] };
+      state.create.mockResolvedValue(replyWithAnswer(answered));
+
+      const answer = await readManual(competitionId);
+
+      expect(answer.body.notFilledIn).toEqual([
+        { field: "locationCity", value: "Jakarta", cabangTitle: null },
+      ]);
+    });
+  });
+
+  it("proposes a space for a NUL and for half of a character of two units", async () => {
+    await inRollback(async (tx) => {
+      stageAs(await seedUser(tx, "pengunggah"));
+      const competitionId = await createManualDraft();
+      const [stockCabang] = modelAnswer().cabang;
+      const answered = {
+        ...modelAnswer(),
+        competition_name: "Olimpiade\u0000Sains\uD83DContoh",
+        cabang: [{ ...stockCabang, description: "Babak\uDE00penyisihan" }],
+      };
+      state.create.mockResolvedValue(replyWithAnswer(answered));
+
+      const answer = await readManual(competitionId);
+
+      expect(answer.body.proposal.title).toBe("Olimpiade Sains Contoh");
+      expect(answer.body.proposal.categories[0].description).toBe("Babak penyisihan");
     });
   });
 
@@ -1490,6 +1527,59 @@ const resultBeforeCloseCheckOf = (cabangLabel: string) => ({
   suggestion: "2027-01-05",
 });
 
+describeDb("the stages of a reading whose year is to be checked (real database)", () => {
+  // Read in March 2027, a 20 January without a year can be 2027, just ahead of a cabang of that
+  // spring, or 2028.
+  const MARCH_2027 = new Date("2027-03-05T03:00:00Z");
+  const SPRING_CABANG = [
+    {
+      registration_open: { day: 1, month: 2, year: 2027 },
+      registration_close: { day: 31, month: 3, year: 2027 },
+    },
+  ];
+
+  const readInMarch = async (tx: Database, stageLine: string, readingChecks: string[] = []) => {
+    const { competitionId } = await draftToRead(tx, { poster: true });
+    const lomba = { stages: [stageLine] };
+    const answered = answerWith({ lomba, cabang: SPRING_CABANG, readingChecks });
+    state.create.mockResolvedValue(replyWithAnswer(answered));
+    const editor = { userId: state.actorUserId!, role: "candidate" as const };
+    const body = parseReadingBody({ caption: CAPTION });
+    return readRepostForProposal({ kind: "poster", editor }, competitionId, body, tx, MARCH_2027);
+  };
+
+  it("gives the stage and its first day for a final on 20 January without a year", async () => {
+    await inRollback(async (tx) => {
+      const read = await readInMarch(tx, "Final | 0000-01-20 |  | ");
+
+      expect(read.proposal.stages).toEqual([
+        { title: "Final", startDate: "2028-01-20", endDate: null },
+      ]);
+      expect(read.stagesWithYearToCheck).toEqual([{ title: "Final", startDate: "2028-01-20" }]);
+    });
+  });
+
+  it("gives no stage to check for a day whose year is printed", async () => {
+    await inRollback(async (tx) => {
+      const read = await readInMarch(tx, "Final | 2028-01-20 |  | ");
+
+      expect(read.proposal.stages).toHaveLength(1);
+      expect(read.stagesWithYearToCheck).toEqual([]);
+    });
+  });
+
+  it("gives no stage to check for a stage a check disputes", async () => {
+    await inRollback(async (tx) => {
+      const disputed = "differ | stage | Final | poster: 0000-01-20 ; caption: 0000-01-22";
+
+      const read = await readInMarch(tx, "Final | 0000-01-20 |  | ", [disputed]);
+
+      expect(read.checks.map((check) => check.field)).toEqual(["stage"]);
+      expect(read.stagesWithYearToCheck).toEqual([]);
+    });
+  });
+});
+
 describeDb("the checks of a reading (real database)", () => {
   it("returns no check when the reading found nothing", async () => {
     await inRollback(async (tx) => {
@@ -1551,7 +1641,7 @@ describeDb("the checks of a reading (real database)", () => {
       expect(answer.body.checks).toEqual([]);
       const category = answer.body.proposal.categories[0];
       expect(category.feeState).toBe("stated");
-      expect(category.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+      expect(category.feeWaves).toEqual([{ amount: 50000, endsOn: null, name: null }]);
     });
   });
 
@@ -1578,7 +1668,7 @@ describeDb("the checks of a reading (real database)", () => {
       expect(answer.body.checks).toEqual([]);
       expect(answer.body.proposal.categories[0].locationCity).toBe("Bandung");
       expect(answer.body.proposal.categories[0].feeWaves).toEqual([
-        { amount: 75000, endsOn: null },
+        { amount: 75000, endsOn: null, name: null },
       ]);
     });
   });
@@ -1849,7 +1939,7 @@ describeDb("the checks of a reading (real database)", () => {
       const [category] = answer.body.proposal.categories;
       expect(category.eventStartDate).toBeNull();
       expect(category.registrationStartDate).toBe("2026-12-01");
-      expect(category.eventEndDate).toBe("2027-01-10");
+      expect(category.eventEndDate).toBeNull();
     });
   });
 
@@ -2022,8 +2112,8 @@ describeDb("the checks of a reading (real database)", () => {
       expect(proposal.categories[0]).toMatchObject({
         registrationUrl: null,
         registrationStartDate: "2026-12-05",
-        eventStartDate: "2027-01-10",
-        eventEndDate: "2027-01-12",
+        eventStartDate: null,
+        eventEndDate: null,
         resultAnnouncementDate: null,
         location: "online",
         locationCity: null,
@@ -2032,8 +2122,8 @@ describeDb("the checks of a reading (real database)", () => {
       expect(proposal.categories[1]).toMatchObject({
         registrationUrl: "https://lomba.example/daftar",
         registrationStartDate: "2026-12-01",
-        eventStartDate: "2027-01-08",
-        eventEndDate: "2027-01-09",
+        eventStartDate: null,
+        eventEndDate: null,
         resultAnnouncementDate: null,
         location: "offline",
         locationCity: "Bandung",
@@ -2087,8 +2177,8 @@ describeDb("the checks of a reading (real database)", () => {
       expect(answer.status).toBe(200);
       const categories = answer.body.proposal.categories;
       expect(categories).toHaveLength(2);
-      expect(categories[0].feeWaves).toEqual([{ amount: 20000, endsOn: null }]);
-      expect(categories[1].feeWaves).toEqual([{ amount: 30000, endsOn: null }]);
+      expect(categories[0].feeWaves).toEqual([{ amount: 20000, endsOn: null, name: null }]);
+      expect(categories[1].feeWaves).toEqual([{ amount: 30000, endsOn: null, name: null }]);
     });
   });
 
@@ -2777,7 +2867,7 @@ describeDb("the saved guidebook file of a reading (real database)", () => {
       expect(refused.body.error.code).toBe("repost_guidebook_file_not_found");
       expect(refused.body.error.details).toEqual({ fields: ["guidebookFiles"] });
       expect(refused.body.error.message).toBe(
-        "Berkas buku panduan tidak ditemukan pada repost ini.",
+        "Berkas dokumen lomba tidak ditemukan pada repost ini.",
       );
       expect(state.create).not.toHaveBeenCalled();
       expect(state.storageReads).toBe(storageReadsBefore);

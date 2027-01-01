@@ -85,7 +85,13 @@ const repostCompetition = (texts: string[], textOf = plainTextOf): OpenRepostCom
       {
         ...cabangFields,
         title: written("cabang-title"),
-        price: { state: "free", basis: null, amountToday: 0, currency: "IDR" },
+        price: {
+          state: "free",
+          basis: null,
+          amountToday: 0,
+          currency: "IDR",
+          hasOtherPricesToday: false,
+        },
         prizes: [
           {
             rankLabel: written("prize-rankLabel"),
@@ -97,6 +103,7 @@ const repostCompetition = (texts: string[], textOf = plainTextOf): OpenRepostCom
         ],
       },
     ],
+    stages: [{ title: written("stage-title"), startsOn: "2027-01-10", endsOn: null }],
   };
 };
 

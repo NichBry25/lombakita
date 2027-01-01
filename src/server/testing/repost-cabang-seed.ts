@@ -86,6 +86,25 @@ export const plantUnmovedRepost = async (
     .where(eq(competitions.id, competitionId));
 };
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const withPriceNameKey = (cabang: unknown): unknown => {
+  if (!isRecord(cabang) || !Array.isArray(cabang.feeWaves)) return cabang;
+  const feeWaves = cabang.feeWaves.map((wave) => (isRecord(wave) ? { name: null, ...wave } : wave));
+  return { ...cabang, feeWaves };
+};
+
+// Test-only. A save body as the current repost form sends it: a stage list beside the cabang and the
+// key name on every price row. A key the body holds stays as it is, and a staff decision, which
+// names its action, is left alone.
+export const asSentByRepostForm = (body: unknown): unknown => {
+  if (!isRecord(body) || !("categories" in body) || "action" in body) return body;
+  const { categories } = body;
+  const sentCabang = Array.isArray(categories) ? categories.map(withPriceNameKey) : categories;
+  return { stages: [], ...body, categories: sentCabang };
+};
+
 // Test-only. A stored or viewed cabang as a request sends it back.
 export const requestCabangOf = (cabang: RepostCabangInput) => {
   const {

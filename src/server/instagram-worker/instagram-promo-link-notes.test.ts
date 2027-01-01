@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   promoGuidebookNotesOf,
+  promoWebsiteNotesOf,
   withPromoLinkNotes,
   withVisibleLinks,
 } from "@/server/instagram-worker/instagram-promo-link-notes";
@@ -123,6 +124,14 @@ describe("withVisibleLinks", () => {
     const input = { guidebooks: [guidebook(link), guidebook(`${link}\u200B`)] };
 
     expect(withVisibleLinks(input).guidebooks).toEqual([guidebook(link)]);
+  });
+});
+
+describe("promoWebsiteNotesOf", () => {
+  it("reads a star of the host of a website as a dot", () => {
+    const starred = promoWebsiteNotesOf({ organizer_website: "infolomba*com" });
+
+    expect(starred).toEqual([REMOVED_NOTE]);
   });
 });
 

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { DetailList } from "@/components/ui";
-import { LocalDate } from "@/components/ui/local-date";
+import { LocalDate, WibDate } from "@/components/ui/local-date";
 import { formatAudienceLabels } from "@/lib/competitions/audiences";
 import {
   getCompetitionCancellationReasonLabel,
@@ -42,7 +42,7 @@ export function DateOrNotStated({
   language: AppLanguage;
 }) {
   if (at === null) return <>{wordsIn(COMPETITION_PAGE_WORDS, language).notStated}</>;
-  if (hasTime !== true) return <LocalDate value={at} format="longDate" />;
+  if (hasTime !== true) return <WibDate value={at} format="longDate" />;
   return (
     <span className="detail-date-with-time">
       <LocalDate value={at} format="longDateTime" />
@@ -61,20 +61,29 @@ export function DescriptionOrNotStated({
   return <span className="detail-cabang-description">{description}</span>;
 }
 
-// The last price holds until registration closes (DEC-0354), whatever end date an older save gave it.
+// Every repost row says its own last day. The last hosted price holds until registration closes
+// (DEC-0354), whatever end date an older save gave it.
+const shownLastDayOf = (
+  wave: RepostFeeWaveView,
+  isLast: boolean,
+  kind: CategoryKind,
+): string | null => (kind === "repost" || !isLast ? wave.endsOn : null);
+
 function FeeWaveLine({
   wave,
   isLast,
+  kind,
   basisText,
   language,
 }: {
   wave: RepostFeeWaveView;
   isLast: boolean;
+  kind: CategoryKind;
   basisText: string | null;
   language: AppLanguage;
 }) {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
-  const untilDate = isLast ? null : wave.endsOn;
+  const untilDate = shownLastDayOf(wave, isLast, kind);
   const basisPart = basisText ? ` ${basisText}` : "";
   const untilPart =
     untilDate === null ? null : (
@@ -85,6 +94,9 @@ function FeeWaveLine({
     );
   return (
     <li className="cluster">
+      {wave.name ? (
+        <strong className={kind === "repost" ? "detail-fee-name" : undefined}>{wave.name}</strong>
+      ) : null}
       <span className="data-text">
         {formatRupiah(wave.amount, "IDR", language)}
         {words.feeBasisPlace === "before_the_date" ? basisPart : null}
@@ -99,10 +111,13 @@ function FeeWaveLine({
 export function FeeValue({
   category,
   kind,
+  showsPaymentNote = true,
   language,
 }: {
   category: RepostCategoryView;
   kind: CategoryKind;
+  // False where the caller writes the note on paying a repost itself.
+  showsPaymentNote?: boolean;
   language: AppLanguage;
 }) {
   const words = wordsIn(COMPETITION_PAGE_WORDS, language);
@@ -117,12 +132,13 @@ export function FeeValue({
             key={index}
             wave={wave}
             isLast={index === category.feeWaves.length - 1}
+            kind={kind}
             basisText={basisText}
             language={language}
           />
         ))}
       </ul>
-      {kind === "repost" ? (
+      {kind === "repost" && showsPaymentNote ? (
         <p className="detail-rail-note">
           {wordsIn(COMPETITION_REPOST_WORDS, language).paymentOutside}
         </p>

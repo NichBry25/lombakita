@@ -19,6 +19,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { asSentByRepostForm } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -317,7 +318,7 @@ const jsonRequest = (method: string, body?: unknown): Request => {
       "content-type": "application/json",
       ...(expectedUserId === null ? {} : { "x-expected-user-id": expectedUserId }),
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 };
 
@@ -625,42 +626,41 @@ describeDb("what a claim may be filed on (real database)", () => {
 // ── The proof of a claim ─────────────────────────────────────────────────────────────────────
 
 describeDb("the proof of a claim (real database)", () => {
-  it("exact domain passes at once and moves", async () => {
+  it("a claim with a matching organisation email on a repost that staff posted waits for staff", async () => {
     await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
-      const before = await rowOf(tx, competitionId);
-      const house = await houseWorkspaceOf(tx);
+      const { competitionId: moveId } = await createStaffRepost(tx);
+      const { competitionId: takeDownId } = await createStaffRepost(tx);
+      const before = await rowOf(tx, moveId);
       const claimant = await seedClaimant(tx, "penyelenggara");
       actAs(claimant.user);
 
-      const filed = await fileClaim(
-        competitionId,
+      const move = await fileClaim(
+        moveId,
         moveClaimBody("organization_email", claimant.workspaceId),
       );
+      const takeDown = await fileClaim(takeDownId, takeDownClaimBody("organization_email"));
 
-      expect(filed.status).toBe(201);
-      expect(filed.body.outcome).toBe("moved");
-      const after = await rowOf(tx, competitionId);
-      expect(after.institutionId).toBe(claimant.workspaceId);
-      expect(after.claimedAt).not.toBeNull();
-      expect(after.claimedByUserId).toBe(claimant.user.id);
-      expect(after.channel).toBe("staff_repost");
-      expect(after.createdByUserId).toBe(before.createdByUserId);
-      const redirect = await findRedirectTarget(house.slug, before.slug, tx);
-      expect(redirect).toEqual({
-        institutionSlug: await workspaceSlugOf(tx, claimant.workspaceId),
-        competitionSlug: after.slug,
+      for (const filed of [move, takeDown]) {
+        expect(filed.status).toBe(201);
+        const claim = await claimRowOf(tx, filed.body.claimId);
+        expect(claim.status).toBe("pending");
+        expect(claim.proofValue).toBe(ORGANIZER_DOMAIN);
+        expect(claim.decidedByUserId).toBeNull();
+        expect(filed.body.outcome).toBe("pending");
+      }
+      for (const competitionId of [moveId, takeDownId]) {
+        const after = await rowOf(tx, competitionId);
+        expect(after.institutionId).toBe(before.institutionId);
+        expect(after.claimedByUserId).toBeNull();
+        expect(after.claimedAt).toBeNull();
+        expect(after.takenDownAt).toBeNull();
+        expect(await claimAuditRowsOf(tx, competitionId)).toHaveLength(0);
+      }
+      expect(enqueueCompetitionSearchSync).not.toHaveBeenCalledWith({
+        competitionId: takeDownId,
+        action: "remove",
       });
-      expect(await claimAuditRowsOf(tx, competitionId)).toHaveLength(1);
-      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
-        competitionId,
-        action: "upsert",
-      });
-      const claim = await claimRowOf(tx, filed.body.claimId);
-      expect(claim.status).toBe("approved");
-      expect(claim.proofValue).toBe(ORGANIZER_DOMAIN);
-      expect(claim.decidedByUserId).toBeNull();
-      await expectNoAtSignInProofs(tx, competitionId);
+      await expectNoAtSignInProofs(tx, moveId);
     });
   });
 
@@ -838,14 +838,14 @@ describeDb("the proof of a claim (real database)", () => {
 describeDb("a second claim of a claimed repost (real database)", () => {
   it("claim on a claimed repost is stored disputed", async () => {
     await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
+      const { competitionId, staff } = await createStaffRepost(tx);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
       const moved = await fileClaim(
         competitionId,
         moveClaimBody("organization_email", first.workspaceId),
       );
-      expect(moved.body.outcome).toBe("moved");
+      expect(await approveUnderLock(tx, moved.body.claimId, staff.id)).toBe("moved");
       const second = await seedClaimant(tx, "kedua");
       actAs(second.user);
 
@@ -863,7 +863,7 @@ describeDb("a second claim of a claimed repost (real database)", () => {
 
   it("take_down claim", async () => {
     await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
+      const { competitionId, staff } = await createStaffRepost(tx);
       const house = await houseWorkspaceOf(tx);
       const listedBefore = await listPublicCompetitions(
         { institutionSlug: house.slug, q: BASE_TITLE, status: "all" },
@@ -872,12 +872,11 @@ describeDb("a second claim of a claimed repost (real database)", () => {
       expect(listedBefore.data.map((item) => item.id)).toContain(competitionId);
       const claimant = await seedClaimant(tx, "penyelenggara");
       actAs(claimant.user);
-      vi.mocked(enqueueCompetitionSearchSync).mockClear();
 
       const filed = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
 
       expect(filed.status).toBe(201);
-      expect(filed.body.outcome).toBe("taken_down");
+      expect(await approveUnderLock(tx, filed.body.claimId, staff.id)).toBe("taken_down");
       const row = await rowOf(tx, competitionId);
       expect(row.takenDownKind).toBe("organizer_request");
       expect(row.takenDownReason).toBe(TAKEDOWN_REASON);
@@ -889,10 +888,6 @@ describeDb("a second claim of a claimed repost (real database)", () => {
         tx,
       );
       expect(listedAfter.data.map((item) => item.id)).not.toContain(competitionId);
-      expect(enqueueCompetitionSearchSync).toHaveBeenCalledWith({
-        competitionId,
-        action: "remove",
-      });
 
       const other = await seedClaimant(tx, "lain");
       actAs(other.user);
@@ -905,11 +900,11 @@ describeDb("a second claim of a claimed repost (real database)", () => {
 
   it("a new claim 30 days after a take_down claim gets repost_not_found", async () => {
     await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
+      const { competitionId, staff } = await createStaffRepost(tx);
       const claimant = await seedClaimant(tx, "penyelenggara");
       actAs(claimant.user);
       const filed = await fileClaim(competitionId, takeDownClaimBody("organization_email"));
-      expect(filed.body.outcome).toBe("taken_down");
+      expect(await approveUnderLock(tx, filed.body.claimId, staff.id)).toBe("taken_down");
       // Planted directly: the claim stamps both columns with one time, so both move together.
       const takenDownAt = new Date(Date.now() - 30 * DAY_MS);
       await tx
@@ -927,16 +922,16 @@ describeDb("a second claim of a claimed repost (real database)", () => {
     });
   });
 
-  it("approved claimant deleted, new passing claim is disputed", async () => {
+  it("approved claimant deleted, a new claim with a matching email is disputed", async () => {
     await inRollback(async (tx) => {
-      const { competitionId } = await createStaffRepost(tx);
+      const { competitionId, staff } = await createStaffRepost(tx);
       const first = await seedClaimant(tx, "pertama");
       actAs(first.user);
       const moved = await fileClaim(
         competitionId,
         moveClaimBody("organization_email", first.workspaceId),
       );
-      expect(moved.body.outcome).toBe("moved");
+      expect(await approveUnderLock(tx, moved.body.claimId, staff.id)).toBe("moved");
       // Planted directly: the hand deletion of the approving claimant's user row.
       await tx.delete(schema.users).where(eq(schema.users.id, first.user.id));
       const second = await seedClaimant(tx, "kedua");
@@ -1084,7 +1079,7 @@ describeDb("the address of a moved repost (real database)", () => {
       await seedMembership(tx, deletedHoldWorkspaceId, claimant.id, "institution_owner");
       await seedMembership(tx, redirectHoldWorkspaceId, claimant.id, "institution_staff");
 
-      const { competitionId: heldByDeletedId } = await createStaffRepost(tx);
+      const { competitionId: heldByDeletedId, staff } = await createStaffRepost(tx);
       const { competitionId: heldByRedirectId } = await createStaffRepost(
         tx,
         lombaFields({ title: `${BASE_TITLE} Dua` }),
@@ -1116,8 +1111,8 @@ describeDb("the address of a moved repost (real database)", () => {
         moveClaimBody("organization_email", redirectHoldWorkspaceId),
       );
 
-      expect(first.body.outcome).toBe("moved");
-      expect(second.body.outcome).toBe("moved");
+      expect(await approveUnderLock(tx, first.body.claimId, staff.id)).toBe("moved");
+      expect(await approveUnderLock(tx, second.body.claimId, staff.id)).toBe("moved");
       const movedFirst = await rowOf(tx, heldByDeletedId);
       const movedSecond = await rowOf(tx, heldByRedirectId);
       expect(movedFirst.slug).not.toBe(heldByDeleted.slug);
@@ -1143,7 +1138,7 @@ describeDb("the address of a moved repost (real database)", () => {
         competitionId,
         moveClaimBody("organization_email", claimant.workspaceId),
       );
-      expect(moved.body.outcome).toBe("moved");
+      expect(await approveUnderLock(tx, moved.body.claimId, staff.id)).toBe("moved");
       const movedSlug = (await rowOf(tx, competitionId)).slug;
       actAs(staff, "platform_ops");
 

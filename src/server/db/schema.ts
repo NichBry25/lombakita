@@ -1331,7 +1331,7 @@ export const competitions = pgTable(
     ),
     check(
       "competitions_repost_published_city_chk",
-      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ${table.locationCity} IS NULL OR (${table.location} IS NOT NULL AND ${table.location} IN ('offline', 'hybrid'))`,
+      sql`${table.channel} = 'hosted' OR ${table.status} <> 'published' OR ${table.locationCity} IS NULL OR ${table.location} IS NULL OR ${table.location} IN ('offline', 'hybrid')`,
     ),
     check(
       "competitions_source_platform_other_chk",
@@ -2032,11 +2032,11 @@ export const competitionCategories = pgTable(
     ),
     check(
       "competition_categories_city_chk",
-      sql`${table.locationCity} IS NULL OR (${table.location} IS NOT NULL AND ${table.location} IN ('offline', 'hybrid'))`,
+      sql`${table.locationCity} IS NULL OR ${table.location} IS NULL OR ${table.location} IN ('offline', 'hybrid')`,
     ),
     check(
       "competition_categories_registration_instructions_chk",
-      sql`${table.registrationInstructions} IS NULL OR (${table.registrationInstructions} ~ '[^[:space:]]' AND char_length(${table.registrationInstructions}) <= 1000)`,
+      sql`${table.registrationInstructions} IS NULL OR (${table.registrationInstructions} ~ '[^[:space:]]' AND char_length(${table.registrationInstructions}) <= 2000)`,
     ),
   ],
 );
@@ -2062,8 +2062,9 @@ export const competitionCategoryTopics = pgTable(
   ],
 );
 
-// The price list of a cabang with a stated fee, at most 5 prices in ends_on order with the
-// open-ended row last. A single stated price is one row with ends_on NULL.
+// The price list of a cabang with a stated fee, in the order its author gave. A hosted cabang holds
+// at most 5 prices in ends_on order with the open-ended row last, a repost cabang at most 10. A
+// single stated price is one row with ends_on NULL.
 export const competitionCategoryFeeWaves = pgTable(
   "competition_category_fee_waves",
   {
@@ -2075,14 +2076,20 @@ export const competitionCategoryFeeWaves = pgTable(
     amount: bigint("amount", { mode: "number" }).notNull(),
     // The last WIB calendar day this price applies. NULL holds until the cabang's registration close.
     endsOn: date("ends_on", { mode: "string" }),
+    // What the post calls this price. Only a repost cabang holds one.
+    name: text("name"),
   },
   (table) => [
     primaryKey({ columns: [table.categoryId, table.position] }),
     uniqueIndex("competition_category_fee_waves_one_open_ended_idx")
       .on(table.categoryId)
-      .where(sql`${table.endsOn} IS NULL`),
-    check("competition_category_fee_waves_position_chk", sql`${table.position} BETWEEN 0 AND 4`),
+      .where(sql`${table.endsOn} IS NULL AND ${table.name} IS NULL`),
+    check("competition_category_fee_waves_position_chk", sql`${table.position} BETWEEN 0 AND 9`),
     check("competition_category_fee_waves_amount_chk", sql`${table.amount} >= 0`),
+    check(
+      "competition_category_fee_waves_name_chk",
+      sql`${table.name} IS NULL OR (${table.name} ~ '[^[:space:]]' AND char_length(${table.name}) <= 80)`,
+    ),
   ],
 );
 

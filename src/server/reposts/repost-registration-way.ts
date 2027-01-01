@@ -8,13 +8,13 @@ import { organiserHandleOf } from "@/server/instagram-worker/instagram-promo-acc
 import { acceptedLinkOf, isBody } from "@/server/reposts/repost-body-readers";
 import type { CheckedRepostReading, ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import {
+  cutToWholeCharacters,
   objectsOf,
   proposedCabangOf,
   textOf,
   type CalendarMonth,
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
-import { cutToWholeCharacters } from "@/server/reposts/repost-reading-request";
 
 const REGISTRATION_WAY_KINDS = [
   "printed_link",
