@@ -291,6 +291,32 @@ describe("the MCP address", () => {
     );
   });
 
+  it("tells on initialize the address of each page for an account, once", async () => {
+    const params = {
+      protocolVersion: LEGACY_VERSION,
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    };
+    const message = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params });
+
+    const initialized = await readReply(await POST(postRequest(message, "203.0.113.57")));
+
+    const instructions: string = initialized.body.result.instructions;
+    const paths = [
+      "/auth/change-password",
+      "/connected-apps",
+      "/profile",
+      "/inbox",
+      "/saved",
+      "/recruiter-dashboard",
+      "/kontak",
+    ];
+    for (const path of paths) {
+      expect(instructions.split(`${resolveSiteOrigin()}${path}`), path).toHaveLength(2);
+    }
+    expect(instructions).toContain("Tell it to the person in Jakarta time (WIB, UTC+7).");
+  });
+
   it("the 61st call in a minute from one address is refused and reads nothing", async () => {
     const replies = await searchTimes("203.0.113.41", 61);
 
