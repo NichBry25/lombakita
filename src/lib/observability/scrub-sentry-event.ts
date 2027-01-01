@@ -4,7 +4,7 @@ import { ACCOUNT_STATE_UNAVAILABLE_MESSAGE } from "./account-state-unavailable";
 // The `where` tag of a report sent while an account is being de-identified.
 export const ACCOUNT_DEIDENTIFICATION_REPORT_WHERE = "an account de-identification";
 
-const ALLOWED_REQUEST_HEADERS = new Set([
+export const ALLOWED_REQUEST_HEADERS = new Set([
   "user-agent",
   "accept-language",
   "content-type",
@@ -150,8 +150,8 @@ export function scrubSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null
   }
 
   const data = { ...breadcrumb.data };
-  delete data["http.query"];
-  delete data["http.fragment"];
+  delete data["url.query"];
+  delete data["url.fragment"];
   for (const key of ["url", "from", "to"]) {
     if (typeof data[key] === "string") {
       data[key] = stripUrlSuffix(data[key]);
