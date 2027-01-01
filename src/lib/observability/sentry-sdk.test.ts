@@ -33,7 +33,16 @@ const eventsIn = (envelopes: Envelope[]) => {
   return events;
 };
 
-it.each(["direct", "wrapped"])("scrubs the real %s Drizzle transport envelope", async (kind) => {
+// With dataCollection left out the SDK hands headers and query to the scrubber.
+const collectionRuns = [
+  { setting: "under the shared setting", collection: { dataCollection: SENTRY_COLLECTED_DATA } },
+  { setting: "with the setting left out", collection: {} },
+];
+const envelopeRuns = ["direct", "wrapped"].flatMap((kind) =>
+  collectionRuns.map((run) => ({ kind, ...run })),
+);
+
+it.each(envelopeRuns)("scrubs $kind Drizzle envelope $setting", async ({ kind, collection }) => {
   const sentinels = {
     console: ["console", "probe", "email"].join("-") + "@example.invalid",
     params: ["params", "probe", "email"].join("-") + "@example.invalid",
@@ -60,7 +69,7 @@ it.each(["direct", "wrapped"])("scrubs the real %s Drizzle transport envelope", 
     tracesSampler: () => 0,
     traceLifecycle: "static",
     attachStacktrace: false,
-    dataCollection: SENTRY_COLLECTED_DATA,
+    ...collection,
     beforeSend: scrubSentryEvent,
     beforeSendTransaction: scrubSentryEvent,
     beforeBreadcrumb: scrubSentryBreadcrumb,
