@@ -73,11 +73,10 @@ describe("the indexable route set", () => {
     expect(isPathDisallowed("/institution/seed-academy/team")).toBe(true);
   });
 
-  it("keeps `*` inside a single path segment, so one rule cannot swallow a deeper tree", () => {
-    // `/institution/*/team` names one slug. Were `*` to cross a `/`, this would match and the
-    // organizer's own public page would start disappearing behind management rules.
+  it("reads `*` as any run of characters, `/` included, as a search engine does", () => {
+    expect(isPathDisallowed("/institution/a/b/team")).toBe(true);
     expect(isPathDisallowed("/institution/seed-academy")).toBe(false);
-    expect(isPathDisallowed("/institution/a/b/team")).toBe(false);
+    expect(isPathDisallowed("/competitions/seed-academy/seed-open")).toBe(false);
   });
 
   it("declares indexing as opt-in, so an unlisted surface is withheld by default", () => {

@@ -77,9 +77,8 @@ export const NON_INDEXABLE_ROBOTS: Metadata["robots"] = { index: false, follow: 
 /**
  * Whether a robots.txt disallow rule would stop a crawler fetching `path`.
  *
- * `*` matches any run of characters within a single path segment, which is how the rules above use
- * it — `/institution/*​/team` names one slug, never a deeper tree. Every other rule is a plain
- * prefix, matching robots.txt's own semantics.
+ * A rule is matched from the start of the path, and `*` stands for any run of characters, `/`
+ * included, as RFC 9309 says. A rule written for one slug therefore also covers a deeper tree.
  */
 export const isPathDisallowed = (path: string): boolean =>
   DISALLOWED_PATH_PREFIXES.some((rule) => {
@@ -88,7 +87,7 @@ export const isPathDisallowed = (path: string): boolean =>
     const pattern = rule
       .split("*")
       .map((literal) => literal.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-      .join("[^/]*");
+      .join(".*");
 
     return new RegExp(`^${pattern}`).test(path);
   });
