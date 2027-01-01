@@ -17,15 +17,17 @@ import type { RepostCabangInput } from "@/server/reposts/repost-category-fields"
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import type { ReadingCheck } from "@/server/reposts/repost-reading-checks";
 import {
-  clearWorkerMissingImages,
   countStaffRepostsAwaitingReview,
   countStaffRepostsIncomplete,
+  listStaffRepostPage,
+  type StaffRepostListRow,
+  type StaffRepostListView,
+} from "@/server/reposts/repost-staff-list-query";
+import {
+  clearWorkerMissingImages,
   createStaffRepostDraft,
   deleteStaffRepostDraft,
   getStaffRepostDetail,
-  listStaffReposts,
-  listStaffRepostsAwaitingReview,
-  listStaffRepostsIncomplete,
   type WorkerDraftColumns,
 } from "@/server/reposts/repost-staff-service";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
@@ -128,6 +130,24 @@ const plantStatusPublished = async (tx: Database, competitionId: string): Promis
 
 const NO_NOTES = { checks: [], notes: [] };
 
+// Every row of a view, on one page large enough to hold them all.
+const rowsOfView = async (
+  tx: Database,
+  view: StaffRepostListView,
+): Promise<StaffRepostListRow[]> => {
+  const { rows } = await listStaffRepostPage(
+    {
+      view,
+      filters: { text: "", status: null, origin: null },
+      page: 1,
+      pageSize: 10_000,
+      now: NOW,
+    },
+    tx,
+  );
+  return rows;
+};
+
 describe.skipIf(skipWithoutDatabase)(
   "the staff repost list with the Instagram worker's drafts",
   () => {
@@ -137,7 +157,7 @@ describe.skipIf(skipWithoutDatabase)(
         const workerDraft = await makeWorkerDraft(tx, "Olimpiade Sains Uji Tinjau", NO_NOTES, null);
         const staffDraft = await makeStaffDraft(tx, staffId, "Lomba Poster Uji Tinjau");
 
-        const listed = await listStaffReposts(tx);
+        const listed = await rowsOfView(tx, "all");
 
         expect(listed.find((item) => item.id === workerDraft.id)?.repostOrigin).toBe(
           "instagram_worker",
@@ -168,7 +188,7 @@ describe.skipIf(skipWithoutDatabase)(
         await deleteStaffRepostDraft(staffId, deleted.id, tx, NOW);
         const staffDraft = await makeStaffDraft(tx, staffId, "Lomba Poster Uji Tinjau");
 
-        const waiting = await listStaffRepostsAwaitingReview(tx);
+        const waiting = await rowsOfView(tx, "awaiting_review");
         const waitingIds = waiting.map((item) => item.id);
 
         expect(waitingIds).toContain(first.id);
@@ -204,8 +224,8 @@ describe.skipIf(skipWithoutDatabase)(
         );
         await clearWorkerMissingImages(WORKER, ready.id, tx);
 
-        const incomplete = await listStaffRepostsIncomplete(tx);
-        const awaiting = await listStaffRepostsAwaitingReview(tx);
+        const incomplete = await rowsOfView(tx, "incomplete");
+        const awaiting = await rowsOfView(tx, "awaiting_review");
 
         const incompleteIds = incomplete.map((item) => item.id);
         const awaitingIds = awaiting.map((item) => item.id);

@@ -14,6 +14,7 @@ type RepostStatusFacts = Pick<
 >;
 
 /** The one status a reader sees in a repost list. A claimed repost is the organizer's now. */
+// statusCondition in repost-staff-list-query.ts asks the database the same and must agree.
 export const repostListStatusOf = (
   repost: RepostStatusFacts,
   now: Date,

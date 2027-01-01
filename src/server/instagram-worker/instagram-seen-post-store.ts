@@ -109,9 +109,14 @@ export const readSourcePostLinkOfDraft = async (
 
 /**
  * Gives a claim back. A post that was never read before leaves no row. A post that was read and
- * failed before goes back to reading_failed with its attempts kept.
+ * failed before goes back to reading_failed with its attempts kept and the requests of this claim
+ * added.
  */
-export const releaseInstagramPostClaim = async (db: Database, postId: string): Promise<void> => {
+export const releaseInstagramPostClaim = async (
+  db: Database,
+  postId: string,
+  modelCalls: number,
+): Promise<void> => {
   await db.transaction(async (tx) => {
     await tx
       .delete(instagramSeenPosts)
@@ -124,7 +129,10 @@ export const releaseInstagramPostClaim = async (db: Database, postId: string): P
       );
     await tx
       .update(instagramSeenPosts)
-      .set({ outcome: "reading_failed" })
+      .set({
+        outcome: "reading_failed",
+        modelCalls: sql`${instagramSeenPosts.modelCalls} + ${modelCalls}`,
+      })
       .where(
         and(
           eq(instagramSeenPosts.postId, postId),

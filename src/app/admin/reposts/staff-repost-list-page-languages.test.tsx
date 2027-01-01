@@ -16,36 +16,35 @@ import { readRequestLanguage } from "@/server/language/request-language";
 const REPOST_ID = "0b6a3c1e-5d2f-4a8b-9c7e-1f2a3b4c5d6e";
 
 const {
-  listStaffReposts,
-  listStaffRepostsAwaitingReview,
-  listStaffRepostsIncomplete,
+  listStaffRepostPage,
   readInstagramWorkerBanner,
   getStaffRepostDetail,
   getTakedownActorName,
   formProps,
 } = vi.hoisted(() => ({
-  listStaffReposts: vi.fn(),
-  listStaffRepostsAwaitingReview: vi.fn(),
-  listStaffRepostsIncomplete: vi.fn(),
+  listStaffRepostPage: vi.fn(),
   readInstagramWorkerBanner: vi.fn(),
   getStaffRepostDetail: vi.fn(),
   getTakedownActorName: vi.fn(),
   formProps: [] as Array<Record<string, unknown>>,
 }));
 
-vi.mock("next/navigation", () => ({ notFound: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  notFound: vi.fn(),
+  useRouter: () => ({ push: vi.fn() }),
+}));
 vi.mock("@/server/auth/page-guard", () => ({
   requireRolePage: async () => ({ user: { id: "staff-1" } }),
 }));
 vi.mock("@/server/auth/session", () => ({
   requireSessionRole: async () => ({ user: { id: "staff-1" } }),
 }));
-vi.mock("@/server/reposts/repost-staff-service", () => ({
-  listStaffReposts,
-  listStaffRepostsAwaitingReview,
-  listStaffRepostsIncomplete,
+vi.mock("@/server/reposts/repost-staff-list-query", () => ({
+  listStaffRepostPage,
   countStaffRepostsAwaitingReview: async () => 4,
   countStaffRepostsIncomplete: async () => 2,
+}));
+vi.mock("@/server/reposts/repost-staff-service", () => ({
   getStaffRepostDetail,
   getTakedownActorName,
 }));
@@ -108,20 +107,28 @@ const row = (id: string, overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+const pageOf = (rows: unknown[]) => ({ rows, total: rows.length });
+
+const addressOf = (address: Record<string, string>) => ({
+  searchParams: Promise.resolve(address),
+});
+
+const openList = () => AdminRepostsPage(addressOf({}));
+const openReview = () => AdminRepostsReviewPage(addressOf({}));
+const openIncomplete = () => AdminRepostsIncompletePage(addressOf({}));
+
 beforeEach(() => {
   vi.clearAllMocks();
   formProps.length = 0;
   vi.mocked(readRequestLanguage).mockResolvedValue("en");
-  listStaffReposts.mockResolvedValue([]);
-  listStaffRepostsAwaitingReview.mockResolvedValue([]);
-  listStaffRepostsIncomplete.mockResolvedValue([]);
+  listStaffRepostPage.mockResolvedValue(pageOf([]));
   readInstagramWorkerBanner.mockResolvedValue(null);
   getTakedownActorName.mockResolvedValue("Rina Staf");
 });
 
 describe("the staff list of reposts on an English page", () => {
   it("names the page, its queues and its three views", async () => {
-    const html = drawn(await AdminRepostsPage());
+    const html = drawn(await openList());
 
     expect(textsOfTag(html, "h1")[0]).toContain("Competition reposts");
     expect(html).toContain(
@@ -143,19 +150,19 @@ describe("the staff list of reposts on an English page", () => {
   it.each([
     [
       "all",
-      AdminRepostsPage,
+      openList,
       "No reposts yet",
       "Start with the New repost button, fill in the details, then publish it.",
     ],
     [
       "needs review",
-      AdminRepostsReviewPage,
+      openReview,
       "No drafts need review",
       "Drafts from the Instagram reader that have enough details to go live appear here until you publish or delete them.",
     ],
     [
       "incomplete",
-      AdminRepostsIncompletePage,
+      openIncomplete,
       "No drafts are incomplete",
       "Drafts from the Instagram reader whose reading is not yet enough to go live appear here, with the parts that are missing.",
     ],
@@ -169,15 +176,17 @@ describe("the staff list of reposts on an English page", () => {
   it("names the table, its columns, each status and its dates", async () => {
     const past = new Date("2026-05-04T03:00:00Z");
     const future = new Date("2027-05-04T03:00:00Z");
-    listStaffReposts.mockResolvedValue([
-      row("w1", { title: "", repostOrigin: "instagram_worker" }),
-      row("live", { status: "published", registrationEndAt: future }),
-      row("closed", { status: "published", registrationEndAt: past }),
-      row("claimed", { claimedAt: past }),
-      row("down", { takenDownAt: past }),
-    ]);
+    listStaffRepostPage.mockResolvedValue(
+      pageOf([
+        row("w1", { title: "", repostOrigin: "instagram_worker" }),
+        row("live", { status: "published", registrationEndAt: future }),
+        row("closed", { status: "published", registrationEndAt: past }),
+        row("claimed", { claimedAt: past }),
+        row("down", { takenDownAt: past }),
+      ]),
+    );
 
-    const html = drawn(await AdminRepostsPage());
+    const html = drawn(await openList());
 
     expect(html).toContain('aria-label="Competition reposts"');
     expect(textsOfTag(html, "th")).toEqual([
@@ -197,19 +206,19 @@ describe("the staff list of reposts on an English page", () => {
   });
 
   it("names the review view's table", async () => {
-    listStaffRepostsAwaitingReview.mockResolvedValue([row("w1")]);
+    listStaffRepostPage.mockResolvedValue(pageOf([row("w1")]));
 
-    const html = drawn(await AdminRepostsReviewPage());
+    const html = drawn(await openReview());
 
     expect(html).toContain('aria-label="Reposts that need review"');
   });
 
   it("names what an incomplete draft lacks", async () => {
-    listStaffRepostsIncomplete.mockResolvedValue([
-      row("w1", { workerMissingFields: ["categories.0.audience", "images"] }),
-    ]);
+    listStaffRepostPage.mockResolvedValue(
+      pageOf([row("w1", { workerMissingFields: ["categories.0.audience", "images"] })]),
+    );
 
-    const html = drawn(await AdminRepostsIncompletePage());
+    const html = drawn(await openIncomplete());
 
     expect(html).toContain('aria-label="Incomplete reposts"');
     expect(textsOfTag(html, "th")).toContain("Missing from the reading");
@@ -226,7 +235,7 @@ describe("the staff list of reposts on an English page", () => {
   ])("says why the reader stopped: %s", async (cause, reason) => {
     readInstagramWorkerBanner.mockResolvedValue({ cause, since: new Date("2026-12-22T02:00:00Z") });
 
-    const html = drawn(await AdminRepostsPage());
+    const html = drawn(await openList());
 
     expect(html).toContain(
       `The Instagram reader has been stopped since 22 December 2026 at 09:00 WIB: ${reason}. New drafts do not come in until this is resolved.`,

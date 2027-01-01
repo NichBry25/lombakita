@@ -65,6 +65,7 @@ vi.mock("@/server/db/client", () => ({
   createSqlClient: () => ({ unsafe: mocks.readIdentity, end: async () => undefined }),
 }));
 
+import { finishAfterResponse } from "@/server/async/finish-after-response";
 import { runWorkerBootstrap } from "@/worker/bootstrap";
 
 const serviceProbes = [
@@ -401,6 +402,92 @@ describe("runWorkerBootstrap and the stop signal", () => {
       expect(exit).toHaveBeenCalledExactlyOnceWith(exitCode);
     },
   );
+
+  describe("and work that a job started without waiting for it", () => {
+    let finishStartedWork = (): void => undefined;
+
+    const startWorkOutsideRequest = (): void => {
+      const work = new Promise<void>((resolve) => {
+        finishStartedWork = resolve;
+      });
+      finishAfterResponse(work);
+    };
+
+    afterEach(async () => {
+      vi.useRealTimers();
+      finishStartedWork();
+      await letTheShutdownRun();
+    });
+
+    it.each([
+      [0, "stops", async () => undefined],
+      [1, "fails to stop", async () => Promise.reject(new Error("queue is gone"))],
+    ])(
+      "sends the reports and ends with %i only after that work settles, when the runtime %s",
+      async (exitCode, _outcome, stopRuntime) => {
+        mocks.stop.mockImplementation(stopRuntime);
+        const { exit, sendSignal } = await startWorker();
+        startWorkOutsideRequest();
+
+        sendSignal("SIGTERM");
+        await letTheShutdownRun();
+
+        expect(mocks.flush).not.toHaveBeenCalled();
+        expect(exit).not.toHaveBeenCalled();
+
+        finishStartedWork();
+        await letTheShutdownRun();
+
+        expect(mocks.flush).toHaveBeenCalledTimes(1);
+        expect(exit).toHaveBeenCalledExactlyOnceWith(exitCode);
+        const [flushOrder] = mocks.flush.mock.invocationCallOrder;
+        const [exitOrder] = exit.mock.invocationCallOrder;
+        expect(flushOrder).toBeLessThan(exitOrder!);
+      },
+    );
+
+    it("waits also for work that is started while the runtime is still stopping", async () => {
+      const stop = holdPromise();
+      mocks.stop.mockReturnValue(stop.promise);
+      const { exit, sendSignal } = await startWorker();
+
+      sendSignal("SIGTERM");
+      await letTheShutdownRun();
+      startWorkOutsideRequest();
+      stop.resolve();
+      await letTheShutdownRun();
+
+      expect(mocks.flush).not.toHaveBeenCalled();
+      expect(exit).not.toHaveBeenCalled();
+
+      finishStartedWork();
+      await letTheShutdownRun();
+
+      expect(mocks.flush).toHaveBeenCalledTimes(1);
+      expect(exit).toHaveBeenCalledExactlyOnceWith(0);
+    });
+
+    it("ends with 0 after 5000 milliseconds and warns once when that work never settles", async () => {
+      const { exit, sendSignal } = await startWorker();
+      startWorkOutsideRequest();
+      vi.useFakeTimers();
+
+      sendSignal("SIGTERM");
+      await vi.advanceTimersByTimeAsync(4999);
+
+      expect(exit).not.toHaveBeenCalled();
+      expect(console.warn).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+
+      expect(exit).toHaveBeenCalledExactlyOnceWith(0);
+      expect(console.warn).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          message: "Worker ended before its started work was finished",
+        }),
+      );
+    });
+  });
 
   it("stops and ends once when a second signal arrives during the stop", async () => {
     const stop = holdPromise();

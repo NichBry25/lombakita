@@ -24,6 +24,7 @@ import {
   type SQL,
   type SQLWrapper,
 } from "drizzle-orm";
+import { anyCabangMeets } from "@/server/competitions/any-cabang-meets";
 import {
   listCompetitionImages,
   type CompetitionImageView,
@@ -488,15 +489,6 @@ const forEitherChannel = (hosted: SQL, repost: SQL): SQL =>
     and(eq(competitions.channel, "hosted"), hosted),
     and(ne(competitions.channel, "hosted"), repost),
   )!;
-
-// True when any cabang of the outer competition meets the condition, which is written on the columns
-// of competition_categories. The outer reference is the literal `competitions.id`, for the reason
-// given above competitionHasPublishedResultSql.
-const anyCabangMeets = (condition: SQL): SQL => sql`exists (
-  select 1 from ${competitionCategories}
-  where ${competitionCategories.competitionId} = competitions.id
-    and ${condition}
-)`;
 
 // A question about a value a repost's cabang hold for themselves: asked of the competition row while
 // it holds the value, else of any one cabang.
