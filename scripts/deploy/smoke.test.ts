@@ -57,8 +57,11 @@ async function startSite(englishHome: Answer): Promise<string> {
 }
 
 // The child runs beside this process, which has to stay free to answer its requests.
-function runSmokeAgainst(baseUrl: string): Promise<{ exitCode: unknown; output: string }> {
-  const env = { ...process.env, VERCEL_AUTOMATION_BYPASS_SECRET: "" };
+function runSmokeAgainst(
+  baseUrl: string,
+  bypassSecret = "",
+): Promise<{ exitCode: unknown; output: string }> {
+  const env = { ...process.env, VERCEL_AUTOMATION_BYPASS_SECRET: bypassSecret };
   return new Promise((resolve) => {
     execFile(process.execPath, [SMOKE_SCRIPT, baseUrl], { env }, (error, stdout) => {
       resolve({ exitCode: error ? error.code : 0, output: stdout });
@@ -121,6 +124,90 @@ describe("the smoke of a deployment and the English home page", () => {
 
     expect(output).toContain("PASS  homepage renders");
     expect(output).toMatch(/FAIL {2}english homepage +HTTP 200 but the body carries no/);
+    expect(exitCode).toBe(1);
+  });
+});
+
+describe("the smoke of a deployment and the protection bypass secret", () => {
+  const SECRET = "smoke-test-bypass-secret";
+
+  type Received = { path: string; secret: string | string[] | undefined };
+
+  async function startRecordingServer(answers: Record<string, Answer>) {
+    const received: Received[] = [];
+    const server = createServer((request, response) => {
+      const path = request.url ?? "";
+      received.push({ path, secret: request.headers["x-vercel-protection-bypass"] });
+      const answer = answers[path];
+      if (answer) return answer(response);
+      response.writeHead(404).end();
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    return { url: `http://127.0.0.1:${port}`, received };
+  }
+
+  const startRecordingSite = (englishHome: Answer, otherAnswers: Record<string, Answer> = {}) =>
+    startRecordingServer({
+      "/api/health": healthy,
+      "/": pageIn("id"),
+      "/en": englishHome,
+      ...otherAnswers,
+    });
+
+  it("sends the secret with every request to the site itself", async () => {
+    const site = await startRecordingSite(pageIn("en"));
+
+    const { exitCode } = await runSmokeAgainst(site.url, SECRET);
+
+    expect(site.received).toEqual([
+      { path: "/api/health", secret: SECRET },
+      { path: "/", secret: SECRET },
+      { path: "/en", secret: SECRET },
+    ]);
+    expect(exitCode).toBe(0);
+  });
+
+  it("follows a redirect to another port without the secret and never prints it", async () => {
+    const otherSite = await startRecordingServer({ "/en": pageIn("en") });
+    const site = await startRecordingSite(redirectTo(`${otherSite.url}/en`));
+
+    const { exitCode, output } = await runSmokeAgainst(site.url, SECRET);
+
+    expect(otherSite.received).toEqual([{ path: "/en", secret: undefined }]);
+    expect(output).toContain(`HTTP 200 but the request ended at ${otherSite.url}/en\n`);
+    expect(output).not.toContain(SECRET);
+    expect(exitCode).toBe(1);
+  });
+
+  it("sends the secret again when a redirect comes back from another server", async () => {
+    let siteUrl = "";
+    const otherSite = await startRecordingServer({
+      "/away": (response) => redirectTo(`${siteUrl}/back`)(response),
+    });
+    const site = await startRecordingSite(redirectTo(`${otherSite.url}/away`), {
+      "/back": pageIn("en"),
+    });
+    siteUrl = site.url;
+
+    await runSmokeAgainst(site.url, SECRET);
+
+    expect(otherSite.received).toEqual([{ path: "/away", secret: undefined }]);
+    expect(site.received.slice(2)).toEqual([
+      { path: "/en", secret: SECRET },
+      { path: "/back", secret: SECRET },
+    ]);
+  });
+
+  it("is red for a redirect that never ends, and names the redirects", async () => {
+    const site = await startRecordingSite(redirectTo("/en"));
+
+    const { exitCode, output } = await runSmokeAgainst(site.url, SECRET);
+
+    expect(output).toMatch(/FAIL {2}english homepage +Error: more than 10 redirects\n/);
+    expect(output).not.toContain(SECRET);
+    expect(site.received.filter(({ path }) => path === "/en")).toHaveLength(11);
     expect(exitCode).toBe(1);
   });
 });
