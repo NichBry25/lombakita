@@ -1000,6 +1000,8 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       state.create
         .mockReset()
         .mockResolvedValueOnce(replyWithAnswer(noJudul))
+        .mockResolvedValueOnce(replyWithAnswer(noJudul))
+        .mockResolvedValueOnce(replyWithAnswer(closed))
         .mockResolvedValueOnce(replyWithAnswer(closed));
 
       const noJudulResult = await runPost(tx, promoPostOf(suffix));
@@ -1008,7 +1010,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(noJudulResult).toEqual({ kind: "recorded", outcome: "no_title", draftId: null });
       expect(closedResult).toEqual({ kind: "recorded", outcome: "closed", draftId: null });
       expect(await workerDraftsOf(tx)).toHaveLength(0);
-      expect((await callDayOf(tx, "2026-12-03"))?.calls).toBe(2);
+      expect((await callDayOf(tx, "2026-12-03"))?.calls).toBe(4);
     });
   });
 
@@ -2792,7 +2794,7 @@ describe.skipIf(skipWithoutDatabase)("one promo post of the Instagram worker", (
       expect(seen?.outcome).toBe("not_lomba");
       expect(seen?.draftId).toBeNull();
       expect(seen?.attempts).toBe(0);
-      expect(seen?.modelCalls).toBe(1);
+      expect(seen?.modelCalls).toBe(2);
       expect(await workerDraftsOf(tx)).toHaveLength(0);
       expect(state.storedObjects.size).toBe(0);
       expect(loggerSpies.info).toHaveBeenCalledWith("instagram.worker.not_lomba", {
@@ -6264,7 +6266,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
         readingChecks: [MARK_ON_IMAGE_1],
       }),
     ],
-  ])("sends no second request for a post that ends as %s", async (outcome, partsOf) => {
+  ])("sends two requests and no third for a post that ends as %s", async (outcome, partsOf) => {
     const suffix = freshPart();
     await inRollback(async (tx) => {
       stageAnswer(suffix, partsOf(suffix));
@@ -6272,7 +6274,7 @@ describe.skipIf(skipWithoutDatabase)("what ends a post of the Instagram worker",
       const result = await runPost(tx, promoPostOf(suffix));
 
       expect(result).toEqual({ kind: "recorded", outcome, draftId: null });
-      expect(state.create).toHaveBeenCalledTimes(1);
+      expect(state.create).toHaveBeenCalledTimes(2);
     });
   });
 

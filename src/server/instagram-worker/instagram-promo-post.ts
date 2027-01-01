@@ -22,6 +22,13 @@ import {
   type InstagramMedia,
 } from "@/server/instagram-worker/instagram-graph-client";
 import { captionPartsNotInDraft } from "@/server/instagram-worker/instagram-caption-comparison";
+import {
+  agreedReadingOf,
+  isDropVerdict,
+  verdictNameOf,
+  type DropVerdict,
+  type JudgedReading,
+} from "@/server/instagram-worker/instagram-drop-agreement";
 import { organiserWebsiteOf } from "@/server/instagram-worker/instagram-organiser-website";
 import { logClosedByCompletedYear } from "@/server/instagram-worker/instagram-open-cabang";
 import { isPriceWithoutAmount } from "@/server/instagram-worker/instagram-post-checks";
@@ -244,7 +251,7 @@ const endAfterRefusedReading = async (run: PostRun, error: RepostError): Promise
 };
 
 const endAtCeiling = async (run: PostRun): Promise<ReadStep> => {
-  await releaseInstagramPostClaim(run.context.db, run.post.id);
+  await releaseInstagramPostClaim(run.context.db, run.post.id, run.modelCallsSent);
   return endedWith({ kind: "cap_reached" });
 };
 
@@ -959,10 +966,34 @@ const draftPlanOf = (run: PostRun, read: PostReading, draft: DraftReading): Draf
   };
 };
 
-const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostResult> => {
+const judgeReading = (run: PostRun, read: PostReading): Promise<PostVerdict> => {
   const { db, now } = run.context;
-  const judging = { post: run.post, db, now };
-  const verdict = await verdictOfReading(read, judging);
+  return verdictOfReading(read, { post: run.post, db, now });
+};
+
+// For a first reading that would drop the post.
+const endAfterSecondReading = async (
+  run: PostRun,
+  first: JudgedReading<DropVerdict>,
+): Promise<PromoPostResult> => {
+  const step = await askReader(run, first.read.downloadedImages);
+  if (step.kind === "ended") return step.result;
+
+  const second = { read: step.value, verdict: await judgeReading(run, step.value) };
+  logger.info("instagram.worker.drop_read_again", {
+    postId: run.post.id,
+    first: verdictNameOf(first.verdict),
+    second: verdictNameOf(second.verdict),
+  });
+  const { read, verdict } = agreedReadingOf(first, second);
+  if (verdict.kind !== "draft") return endWithoutDraft(run, verdict, read);
+  const plan = draftPlanOf(run, read, verdict.draft);
+  return makeDraftAndFinish(run, verdict.draft.keys, plan);
+};
+
+const endReadPost = async (run: PostRun, read: PostReading): Promise<PromoPostResult> => {
+  const verdict = await judgeReading(run, read);
+  if (isDropVerdict(verdict)) return endAfterSecondReading(run, { read, verdict });
   if (verdict.kind !== "draft") return endWithoutDraft(run, verdict, read);
 
   const first = { read, draft: verdict.draft };
