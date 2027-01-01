@@ -470,7 +470,7 @@ describeDb("who may call the tool that needs a person", () => {
 
       expect(response.status).toBe(401);
       expect(response.headers.get("www-authenticate")).toBe(
-        `Bearer scope="repost_details competitions_view competitions_draft candidate_view", ` +
+        `Bearer scope="repost_details competitions_view competitions_draft candidate_view candidate_saves", ` +
           `resource_metadata="${metadataUrl()}"`,
       );
       expect(await response.text()).toBe("");
@@ -508,7 +508,7 @@ describeDb("who may call the tool that needs a person", () => {
       expect(response.status).toBe(401);
       expect(response.headers.get("www-authenticate")).toBe(
         `Bearer error="invalid_token", ` +
-          `scope="repost_details competitions_view competitions_draft candidate_view", ` +
+          `scope="repost_details competitions_view competitions_draft candidate_view candidate_saves", ` +
           `resource_metadata="${metadataUrl()}"`,
       );
       expect(await response.text()).toBe("");

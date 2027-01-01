@@ -28,7 +28,8 @@ const {
 
 vi.mock("@/server/connected-apps/connected-app-call-record", () => ({ recordConnectedAppCall }));
 
-// A tool that stands in for one that writes a draft.
+// Tools that stand in for one that writes a draft, one that writes a save, and one that only reads
+// and yet asks for the draft permission.
 vi.mock("@/server/mcp/mcp-tools", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/server/mcp/mcp-tools")>();
   const { z } = await import("zod");
@@ -36,15 +37,23 @@ vi.mock("@/server/mcp/mcp-tools", async (importOriginal) => {
     ...actual.MCP_TOOLS[0]!,
     name: "write_a_draft",
     requiredScope: "competitions_draft" as const,
+    annotations: { readOnlyHint: false },
     isAnswerCopied: false,
     inputSchema: z.strictObject({}),
     outputSchema: z.strictObject({ saved: z.boolean() }),
     run: runDraftTool,
   };
+  const saveTool = {
+    ...draftTool,
+    name: "write_a_save",
+    requiredScope: "candidate_saves" as const,
+  };
+  const draftReader = { ...draftTool, name: "read_a_draft", annotations: { readOnlyHint: true } };
+  const standIns = [draftTool, saveTool, draftReader];
   return {
     ...actual,
-    MCP_TOOLS: [...actual.MCP_TOOLS, draftTool],
-    MCP_TOOL_NAMES: [...actual.MCP_TOOL_NAMES, draftTool.name],
+    MCP_TOOLS: [...actual.MCP_TOOLS, ...standIns],
+    MCP_TOOL_NAMES: [...actual.MCP_TOOL_NAMES, ...standIns.map((tool) => tool.name)],
   };
 });
 
@@ -448,6 +457,19 @@ describe("a call of a tool that writes", () => {
     expect(runDraftTool).toHaveBeenCalledTimes(20);
     expect(read.isError).toBe(false);
     expect(redisState.counts.get("rl:connected-app-write:user-id")).toBe(21);
+  });
+
+  it("counts a tool that writes, whatever permission it asks for", async () => {
+    await runToolCall("write_a_save", {}, ADDRESS, person);
+
+    expect(redisState.counts.get("rl:connected-app-write:user-id")).toBe(1);
+  });
+
+  it("does not count a tool that only reads, whatever permission it asks for", async () => {
+    const result = await runToolCall("read_a_draft", {}, ADDRESS, person);
+
+    expect(result.isError).toBe(false);
+    expect(redisState.counts.has("rl:connected-app-write:user-id")).toBe(false);
   });
 
   it("lets a writing call through when Redis does not answer", async () => {

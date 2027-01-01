@@ -9,6 +9,7 @@ import { queryLiveAccountState } from "@/server/auth/live-account-state";
 import type { CompetitionRow } from "@/server/competitions/competition-access";
 import { clearEditorOfPart, readPartEditedAt } from "@/server/competitions/competition-part-edits";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import type { ConnectedAppScope } from "@/server/connected-apps/connected-app-authorize-request";
 import { writeConnectedAppCall } from "@/server/connected-apps/connected-app-call-record";
 import {
   findConnectedAppGrant,
@@ -60,17 +61,18 @@ export const limitLockWait = async (tx: DraftTransaction): Promise<void> => {
   await tx.execute(sql`SET LOCAL lock_timeout = '5s'`);
 };
 
-/** Refuses a connection that ended, or lost the permission to write, before this moment. */
+/** Refuses a connection that ended, or lost the permission `scope`, before this moment. */
 export const assertAppMayWrite = async (
   tx: Database,
   { userId, grantId }: ToolPerson,
+  scope: ConnectedAppScope,
 ): Promise<void> => {
   const grant = await findConnectedAppGrant(grantId, tx);
   const state = await queryLiveAccountState(userId, tx);
   const account = state.status === "found" ? state : null;
   const mayWrite =
     grant !== null &&
-    grant.scopes.includes("competitions_draft") &&
+    grant.scopes.includes(scope) &&
     judgeConnectedAppGrant(grant, account) === "live";
   if (!mayWrite) throw new DraftWriteRefusal(connectionEndedError());
 };
@@ -149,7 +151,7 @@ export const writeDraftOfApp = async (
     await acquireCompetitionParticipationLock(tx, competitionId);
     await holdAccountAndGrant(tx, person);
     await holdCompetitionForWrite(tx, competitionId);
-    await assertAppMayWrite(tx, person);
+    await assertAppMayWrite(tx, person, "competitions_draft");
     const competition = await findManagedCompetition(userId, competitionId, tx);
     if (!competition) throw new DraftWriteRefusal(managedCompetitionNotFoundError());
     const pages = await readDraftPages(tx, competition);

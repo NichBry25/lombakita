@@ -24,6 +24,7 @@ export type ToolErrorCode =
   | "changed_since_read"
   | "value_refused"
   | "draft_limit_reached"
+  | "save_limit_reached"
   | "connection_ended"
   | "role_not_allowed"
   | "registration_not_found"
@@ -192,6 +193,14 @@ export const draftLimitError = (): ToolError => ({
     `${absoluteSiteUrl("/recruiter-dashboard")}.`,
 });
 
+export const saveLimitError = (): ToolError => ({
+  code: "save_limit_reached",
+  message:
+    "Connected apps have saved 100 times for this account in the last 24 hours, which is the limit.",
+  retryable: false,
+  nextStep: `The person can save more lomba on the site at ${absoluteSiteUrl("/competitions")}.`,
+});
+
 export const notADraftError = (editPageUrl: string): ToolError => ({
   code: "not_a_draft",
   message: "This competition is not a draft, so this tool cannot change it.",
@@ -256,7 +265,7 @@ export const waveEndRefusedError = (
 
 export const connectionEndedError = (): ToolError => ({
   code: "connection_ended",
-  message: "This connection to Lombakita has ended, so nothing was saved.",
+  message: "This connection to Lombakita has ended, so nothing was changed.",
   retryable: false,
   nextStep: "The person can connect Lombakita again in Claude.",
 });
