@@ -1,9 +1,12 @@
 import { assertRuntimeEnv, serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
+import { waitForWorkStartedOutsideRequest } from "@/server/async/finish-after-response";
 import { createAsyncWorkerRuntime } from "@/server/async/worker-runtime";
 import { flushWorkerSentry, initializeWorkerSentry } from "@/server/observability/worker-sentry";
 import { runWorkerSelfCheck } from "@/worker/worker-self-check";
 import { isLoopbackUrl } from "../../scripts/lib/local-database-host";
+
+const STARTED_WORK_WAIT_LIMIT_MS = 5000;
 
 // A local or test worker on a shared queue takes the jobs of that environment and runs them against
 // its own database and settings.
@@ -64,6 +67,12 @@ export const runWorkerBootstrap = async (): Promise<void> => {
         errorMessage: error instanceof Error ? error.message : "unexpected shutdown error",
       });
       exitCode = 1;
+    }
+
+    // After the stop, because a job that is still running during it can start more work.
+    const startedWorkFinished = await waitForWorkStartedOutsideRequest(STARTED_WORK_WAIT_LIMIT_MS);
+    if (!startedWorkFinished) {
+      logger.warn("Worker ended before its started work was finished");
     }
 
     // A report that cannot be sent must not keep a stopped worker running.
