@@ -6,10 +6,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 const {
   requireRolePage,
   requireSessionRole,
-  listStaffReposts,
-  listStaffRepostsAwaitingReview,
+  listStaffRepostPage,
   countStaffRepostsAwaitingReview,
-  listStaffRepostsIncomplete,
   countStaffRepostsIncomplete,
   readInstagramWorkerBanner,
   countOpenTakedownRequests,
@@ -17,10 +15,8 @@ const {
 } = vi.hoisted(() => ({
   requireRolePage: vi.fn(),
   requireSessionRole: vi.fn(),
-  listStaffReposts: vi.fn(),
-  listStaffRepostsAwaitingReview: vi.fn(),
+  listStaffRepostPage: vi.fn(),
   countStaffRepostsAwaitingReview: vi.fn(),
-  listStaffRepostsIncomplete: vi.fn(),
   countStaffRepostsIncomplete: vi.fn(),
   readInstagramWorkerBanner: vi.fn(),
   countOpenTakedownRequests: vi.fn(),
@@ -29,11 +25,10 @@ const {
 
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage }));
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
-vi.mock("@/server/reposts/repost-staff-service", () => ({
-  listStaffReposts,
-  listStaffRepostsAwaitingReview,
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/server/reposts/repost-staff-list-query", () => ({
+  listStaffRepostPage,
   countStaffRepostsAwaitingReview,
-  listStaffRepostsIncomplete,
   countStaffRepostsIncomplete,
 }));
 vi.mock("@/server/instagram-worker/instagram-worker-banner", () => ({
@@ -74,13 +69,15 @@ const linksOf = (markup: string): { attributes: string; text: string }[] =>
     text: (match[2] ?? "").replace(/<[^>]+>/g, "").trim(),
   }));
 
+const openIncomplete = () => AdminRepostsIncompletePage({ searchParams: Promise.resolve({}) });
+
+const pageOf = (rows: unknown[]) => ({ rows, total: rows.length });
+
 beforeEach(() => {
   vi.clearAllMocks();
   requireRolePage.mockResolvedValue({ user: { id: "staff-1", role: "platform_ops" } });
   requireSessionRole.mockResolvedValue({ user: { id: "staff-1", role: "platform_ops" } });
-  listStaffReposts.mockResolvedValue([]);
-  listStaffRepostsAwaitingReview.mockResolvedValue([]);
-  listStaffRepostsIncomplete.mockResolvedValue([]);
+  listStaffRepostPage.mockResolvedValue(pageOf([]));
   countOpenTakedownRequests.mockResolvedValue(0);
   countPendingClaims.mockResolvedValue(0);
   countStaffRepostsAwaitingReview.mockResolvedValue(0);
@@ -90,7 +87,7 @@ beforeEach(() => {
 
 describe("the Kurang lengkap view of the staff repost list", () => {
   it("opens for platform staff only, with its own return path", async () => {
-    await AdminRepostsIncompletePage();
+    await openIncomplete();
 
     expect(requireRolePage).toHaveBeenCalledWith("platform_ops", {
       callbackPath: "/admin/reposts/kurang-lengkap",
@@ -102,13 +99,14 @@ describe("the Kurang lengkap view of the staff repost list", () => {
   });
 
   it("lists only the incomplete drafts and marks its own view current", async () => {
-    listStaffRepostsIncomplete.mockResolvedValue([INCOMPLETE_ROW]);
+    listStaffRepostPage.mockResolvedValue(pageOf([INCOMPLETE_ROW]));
     countStaffRepostsIncomplete.mockResolvedValue(1);
 
-    const html = renderToStaticMarkup(await AdminRepostsIncompletePage());
+    const html = renderToStaticMarkup(await openIncomplete());
 
-    expect(listStaffReposts).not.toHaveBeenCalled();
-    expect(listStaffRepostsAwaitingReview).not.toHaveBeenCalled();
+    expect(listStaffRepostPage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ view: "incomplete" }),
+    );
     const links = linksOf(navOf(html));
     const all = links.find((link) => link.text === "Semua");
     const incomplete = links.find((link) => link.text === "Kurang lengkap (1)");
@@ -121,10 +119,10 @@ describe("the Kurang lengkap view of the staff repost list", () => {
   it("reads nothing for a reader the role gate turns away", async () => {
     requireRolePage.mockRejectedValue(new Error("NEXT_REDIRECT"));
 
-    await expect(AdminRepostsIncompletePage()).rejects.toThrow("NEXT_REDIRECT");
+    await expect(openIncomplete()).rejects.toThrow("NEXT_REDIRECT");
 
     expect(requireSessionRole).not.toHaveBeenCalled();
-    expect(listStaffRepostsIncomplete).not.toHaveBeenCalled();
+    expect(listStaffRepostPage).not.toHaveBeenCalled();
     expect(countStaffRepostsIncomplete).not.toHaveBeenCalled();
     expect(countStaffRepostsAwaitingReview).not.toHaveBeenCalled();
     expect(readInstagramWorkerBanner).not.toHaveBeenCalled();

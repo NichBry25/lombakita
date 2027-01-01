@@ -2,6 +2,10 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/instagram-worker/instagram-review-notes");
 
+import type {
+  NotLombaReason,
+  PostSkipReason,
+} from "@/server/instagram-worker/instagram-post-checks";
 import { textNamesPromoAccount } from "@/server/instagram-worker/instagram-promo-accounts";
 import type { RepostCabangInput } from "@/server/reposts/repost-category-fields";
 import type { RepostInput } from "@/server/reposts/repost-fields";
@@ -37,6 +41,24 @@ export const EVERY_IMAGE_MARKED_NOTE =
   "Isian AI melihat tanda akun info lomba di semua gambar. Periksa gambarnya.";
 export const UNPLACED_MARK_NOTE =
   "Isian AI melihat tanda akun info lomba di salah satu gambar. Periksa gambarnya.";
+
+/** Why a reading would drop a post for good. */
+export type DropReason = "every_image_marked" | NotLombaReason | "several_lomba" | PostSkipReason;
+
+const DROP_REASON_TEXTS: Record<DropReason, string> = {
+  every_image_marked: "semua gambar bertanda akun info lomba",
+  no_entry: "bukan lomba",
+  not_judged: "bukan lomba",
+  no_winners: "bukan lomba",
+  no_prize: "bukan lomba",
+  several_lomba: "beberapa lomba berbeda",
+  closed: "pendaftaran sudah tutup",
+  no_title: "tidak ada judul",
+};
+
+/** What staff are told of a draft whose first reading would have dropped the post. */
+export const readingsDisagreeNote = (firstReason: DropReason): string =>
+  `Isian AI membaca postingan ini dua kali dan hasilnya berbeda. Bacaan pertama: ${DROP_REASON_TEXTS[firstReason]}. Periksa postingannya.`;
 
 /** What staff are told of a draft whose answer says the lomba is for the pupils of one school. */
 export const oneSchoolNote = (schoolName: string | null): string => {

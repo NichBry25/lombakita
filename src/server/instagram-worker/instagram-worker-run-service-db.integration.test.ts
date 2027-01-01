@@ -851,6 +851,7 @@ describe.skipIf(skipWithoutDatabase)("one run of the Instagram worker (real data
       state.create
         .mockResolvedValueOnce(replyWithAnswer(complete))
         .mockResolvedValueOnce(replyWithAnswer(withoutAudience))
+        .mockResolvedValueOnce(replyWithAnswer(watermarked))
         .mockResolvedValueOnce(replyWithAnswer(watermarked));
 
       const summary = await runInstagramWorker(tx, NOW);

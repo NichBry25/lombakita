@@ -6,8 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 const {
   requireRolePage,
   requireSessionRole,
-  listStaffReposts,
-  listStaffRepostsAwaitingReview,
+  listStaffRepostPage,
   countStaffRepostsAwaitingReview,
   countStaffRepostsIncomplete,
   readInstagramWorkerBanner,
@@ -16,8 +15,7 @@ const {
 } = vi.hoisted(() => ({
   requireRolePage: vi.fn(),
   requireSessionRole: vi.fn(),
-  listStaffReposts: vi.fn(),
-  listStaffRepostsAwaitingReview: vi.fn(),
+  listStaffRepostPage: vi.fn(),
   countStaffRepostsAwaitingReview: vi.fn(),
   countStaffRepostsIncomplete: vi.fn(),
   readInstagramWorkerBanner: vi.fn(),
@@ -27,9 +25,9 @@ const {
 
 vi.mock("@/server/auth/page-guard", () => ({ requireRolePage }));
 vi.mock("@/server/auth/session", () => ({ requireSessionRole }));
-vi.mock("@/server/reposts/repost-staff-service", () => ({
-  listStaffReposts,
-  listStaffRepostsAwaitingReview,
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/server/reposts/repost-staff-list-query", () => ({
+  listStaffRepostPage,
   countStaffRepostsAwaitingReview,
   countStaffRepostsIncomplete,
 }));
@@ -77,12 +75,15 @@ const alertTextsOf = (html: string): string[] =>
     (match[1] ?? "").replace(/<[^>]+>/g, "").trim(),
   );
 
+const openReview = () => AdminRepostsAwaitingReviewPage({ searchParams: Promise.resolve({}) });
+
+const pageOf = (rows: unknown[]) => ({ rows, total: rows.length });
+
 beforeEach(() => {
   vi.clearAllMocks();
   requireRolePage.mockResolvedValue({ user: { id: "staff-1", role: "platform_ops" } });
   requireSessionRole.mockResolvedValue({ user: { id: "staff-1", role: "platform_ops" } });
-  listStaffReposts.mockResolvedValue([]);
-  listStaffRepostsAwaitingReview.mockResolvedValue([]);
+  listStaffRepostPage.mockResolvedValue(pageOf([]));
   countOpenTakedownRequests.mockResolvedValue(0);
   countPendingClaims.mockResolvedValue(0);
   countStaffRepostsAwaitingReview.mockResolvedValue(0);
@@ -92,7 +93,7 @@ beforeEach(() => {
 
 describe("the review view of the staff repost list", () => {
   it("opens for platform staff only, with its own return path", async () => {
-    await AdminRepostsAwaitingReviewPage();
+    await openReview();
 
     expect(requireRolePage).toHaveBeenCalledWith("platform_ops", {
       callbackPath: "/admin/reposts/perlu-ditinjau",
@@ -104,7 +105,7 @@ describe("the review view of the staff repost list", () => {
   });
 
   it("has no tile and no control named Kembali, because it is a view of a staff menu page", async () => {
-    const html = renderToStaticMarkup(await AdminRepostsAwaitingReviewPage());
+    const html = renderToStaticMarkup(await openReview());
 
     expect(html).not.toContain("tile-header");
     expect(html).not.toContain("motif-tile");
@@ -112,14 +113,16 @@ describe("the review view of the staff repost list", () => {
   });
 
   it("lists only the drafts that wait for review, marks its own view current and names its table", async () => {
-    listStaffRepostsAwaitingReview.mockResolvedValue([
-      ROW("w1", "Olimpiade Sains Uji", "instagram_worker"),
-    ]);
+    listStaffRepostPage.mockResolvedValue(
+      pageOf([ROW("w1", "Olimpiade Sains Uji", "instagram_worker")]),
+    );
     countStaffRepostsAwaitingReview.mockResolvedValue(1);
 
-    const html = renderToStaticMarkup(await AdminRepostsAwaitingReviewPage());
+    const html = renderToStaticMarkup(await openReview());
 
-    expect(listStaffReposts).not.toHaveBeenCalled();
+    expect(listStaffRepostPage).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ view: "awaiting_review" }),
+    );
     const links = linksOf(navOf(html));
     const all = links.find((link) => link.text === "Semua");
     const awaiting = links.find((link) => link.text === "Perlu ditinjau (1)");
@@ -130,9 +133,7 @@ describe("the review view of the staff repost list", () => {
   });
 
   it("says the queue is clear when nothing waits", async () => {
-    listStaffRepostsAwaitingReview.mockResolvedValue([]);
-
-    const html = renderToStaticMarkup(await AdminRepostsAwaitingReviewPage());
+    const html = renderToStaticMarkup(await openReview());
 
     expect(html).toContain("Tidak ada draf yang perlu ditinjau");
     expect(html).toContain(
@@ -144,7 +145,7 @@ describe("the review view of the staff repost list", () => {
   it("shows the banner on this view too", async () => {
     readInstagramWorkerBanner.mockResolvedValue({ cause: "stale_run", since: B });
 
-    const html = renderToStaticMarkup(await AdminRepostsAwaitingReviewPage());
+    const html = renderToStaticMarkup(await openReview());
 
     expect(html.match(/role="alert"/g)).toHaveLength(1);
     expect(alertTextsOf(html)[0]).toContain("tidak ada putaran baru lebih dari 17 jam");
@@ -153,11 +154,10 @@ describe("the review view of the staff repost list", () => {
   it("reads nothing for a reader the role gate turns away", async () => {
     requireRolePage.mockRejectedValue(new Error("NEXT_REDIRECT"));
 
-    await expect(AdminRepostsAwaitingReviewPage()).rejects.toThrow("NEXT_REDIRECT");
+    await expect(openReview()).rejects.toThrow("NEXT_REDIRECT");
 
     expect(requireSessionRole).not.toHaveBeenCalled();
-    expect(listStaffReposts).not.toHaveBeenCalled();
-    expect(listStaffRepostsAwaitingReview).not.toHaveBeenCalled();
+    expect(listStaffRepostPage).not.toHaveBeenCalled();
     expect(countStaffRepostsAwaitingReview).not.toHaveBeenCalled();
     expect(readInstagramWorkerBanner).not.toHaveBeenCalled();
     expect(countOpenTakedownRequests).not.toHaveBeenCalled();
