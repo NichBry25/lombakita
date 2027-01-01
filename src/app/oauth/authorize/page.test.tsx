@@ -392,6 +392,55 @@ describe("the consent", () => {
     });
   });
 
+  const SAVE_WORDS = {
+    id: {
+      permission: "menyimpan lomba ke daftar lomba tersimpan Anda dan menghapusnya dari daftar itu",
+      note: "Izin menyimpan lomba tidak dicentang dari awal. Untuk lomba yang disimpan Claude, Anda mendapat pengingat lewat email dan kotak masuk sebelum batas waktu yang belum lewat, sama seperti saat Anda menyimpannya sendiri.",
+      allow: "Izinkan",
+    },
+    en: {
+      permission: "save competitions to your list of saved competitions and remove them from it",
+      note: "The permission to save competitions starts unticked. For a competition Claude saves, you get reminders by email and in your inbox before the deadlines that are still ahead, the same as when you save it yourself.",
+      allow: "Allow",
+    },
+  } as const;
+
+  describe.each(["id", "en"] as const)("the save permission, in %s", (language) => {
+    const words = SAVE_WORDS[language];
+
+    it("is an empty box with its note, and a press without a tick leaves it out", async () => {
+      const fetchMock = vi.fn(async () => Response.json({ redirectTo: CLIENT.redirectUri }));
+      vi.stubGlobal("fetch", fetchMock);
+      vi.stubGlobal("location", { ...window.location, assign });
+
+      try {
+        await renderPage({ ...REQUEST, scope: "repost_details candidate_saves" }, language);
+        const boxes = screen.getAllByRole("checkbox") as HTMLInputElement[];
+        const note = screen.getByText(words.note);
+
+        expect(boxes.map((box) => box.checked)).toEqual([true, false]);
+        expect(boxes[1]!.closest("label")?.textContent).toBe(words.permission);
+        expect(boxes[1]!.getAttribute("aria-describedby")).toBe(note.id);
+
+        fireEvent.click(screen.getByRole("button", { name: words.allow }));
+        await vi.waitFor(() => expect(assign).toHaveBeenCalled());
+
+        const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+        expect(JSON.parse(init.body as string).scopes).toEqual(["repost_details"]);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
+    it("has no note in a request without it", async () => {
+      await renderPage({ ...REQUEST, scope: "repost_details candidate_view" }, language);
+
+      expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+      expect(screen.queryByText(words.note)).toBeNull();
+      expect(screen.queryByText(words.permission)).toBeNull();
+    });
+  });
+
   const ALL_SCOPES = "repost_details competitions_view competitions_draft";
 
   const DRAFT_WORDS = {

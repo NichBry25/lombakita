@@ -1350,6 +1350,25 @@ export const hasPublishedCompetitionResult = async (
   return row !== undefined;
 };
 
+/** The id and title of a publicly visible competition at this address, or null. */
+export const findPublicCompetition = async (
+  { institutionSlug, slug }: { institutionSlug: string; slug: string },
+  db: Database = getDb(),
+): Promise<{ id: string; title: string } | null> => {
+  const [row] = await db
+    .select({ id: competitions.id, title: competitions.title })
+    .from(competitions)
+    .innerJoin(institutions, eq(institutions.id, competitions.institutionId))
+    .where(
+      and(
+        buildPublicVisibilityCondition(),
+        eq(competitions.slug, slug),
+        eq(institutions.slug, institutionSlug),
+      ),
+    );
+  return row ?? null;
+};
+
 export const getPublicCompetitionDetail = async (
   institutionSlug: string,
   competitionSlug: string,

@@ -29,6 +29,16 @@ describe("the permissions an account can be offered", () => {
     expect(managesAnInstitution).toHaveBeenCalledTimes(1);
   });
 
+  it("shows and gives the save permission alone to an account without an institution", async () => {
+    managesAnInstitution.mockResolvedValue(false);
+    const asked = ["candidate_saves"] as const;
+
+    expect(await listShowableScopes("user-1", asked)).toEqual(["candidate_saves"]);
+    expect(await listGrantedScopes("user-1", asked, ["candidate_saves"])).toEqual([
+      "candidate_saves",
+    ]);
+  });
+
   it.each([
     [true, ["repost_details", "competitions_view", "competitions_draft"]],
     [false, ["repost_details"]],

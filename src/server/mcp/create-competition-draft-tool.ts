@@ -120,7 +120,7 @@ const createDraftOfApp = async (person: ToolPerson, input: CreateInput): Promise
     await limitLockWait(tx);
     await lockDraftCreationOf(tx, userId);
     await holdAccountAndGrant(tx, person);
-    await assertAppMayWrite(tx, person);
+    await assertAppMayWrite(tx, person, "competitions_draft");
 
     try {
       const { competition, isRepeated } = await makeOrFindDraft(tx, userId, input);
