@@ -564,12 +564,14 @@ describeDb("a repost under a suspended institution (real database)", () => {
     ],
   ])("does not tell an account without edit right of the suspension for %s", async (_, action) => {
     await inRollback(async (tx) => {
-      const seeded = await seedInstitutionReposts(tx);
-      await suspend(tx, seeded.institutionId);
+      const ownerId = await seedUser(tx, "pemilik", "candidate");
+      const institutionId = await seedOwnedInstitution(tx, ownerId);
+      const draftId = await createDraft(tx, { userId: ownerId, role: "candidate" }, institutionId);
+      await suspend(tx, institutionId);
       const strangerId = await seedUser(tx, "penyusup", "candidate");
       const stranger: RepostEditor = { userId: strangerId, role: "candidate" };
 
-      const failure = await failureOf(action(tx, stranger, seeded.publishedId));
+      const failure = await failureOf(action(tx, stranger, draftId));
 
       expect(failure).toBeInstanceOf(RepostError);
       expect(failure).toMatchObject({ code: "forbidden", httpStatus: 403 });
