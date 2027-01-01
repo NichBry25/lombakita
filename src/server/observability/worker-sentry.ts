@@ -50,6 +50,16 @@ export const initializeWorkerSentry = (): void => {
   logger.info("Worker Sentry initialized", { appEnv: serverEnv.appEnv });
 };
 
+const WORKER_SENTRY_FLUSH_TIMEOUT_MS = 2000;
+
+export const flushWorkerSentry = async (): Promise<void> => {
+  if (!serverEnv.sentryDsn) {
+    return;
+  }
+
+  await Sentry.flush(WORKER_SENTRY_FLUSH_TIMEOUT_MS);
+};
+
 export type WorkerSelfCheckName = "postgres" | "database_identity" | "redis" | "meilisearch" | "r2";
 
 /**

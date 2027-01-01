@@ -6,16 +6,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-const { initMock, captureExceptionMock, captureMessageMock, addEventProcessorMock } = vi.hoisted(
-  () => ({
+const { initMock, flushMock, captureExceptionMock, captureMessageMock, addEventProcessorMock } =
+  vi.hoisted(() => ({
     addEventProcessorMock: vi.fn(),
     initMock: vi.fn(),
+    flushMock: vi.fn(),
     captureExceptionMock: vi.fn(),
     captureMessageMock: vi.fn(),
-  }),
-);
+  }));
 vi.mock("@sentry/node", () => ({
   init: (options: Record<string, unknown>) => initMock({ ...options }),
+  flush: flushMock,
   captureException: captureExceptionMock,
   captureMessage: captureMessageMock,
   withScope: (run: (scope: { addEventProcessor: typeof addEventProcessorMock }) => void) =>
@@ -34,6 +35,7 @@ import {
   captureInstagramWorkerProblem,
   captureSkippedSearchSync,
   captureWorkerJobFailure,
+  flushWorkerSentry,
   initializeWorkerSentry,
   reportRetentionPurgeStepFailure,
   reportWorkerSelfCheckFailure,
@@ -59,6 +61,17 @@ describe("worker Sentry", () => {
     initializeWorkerSentry();
 
     expect(initMock).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing without a DSN and waits at most 2000 milliseconds with one", async () => {
+    await flushWorkerSentry();
+
+    expect(flushMock).not.toHaveBeenCalled();
+
+    serverEnvMock.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+    await flushWorkerSentry();
+
+    expect(flushMock).toHaveBeenCalledExactlyOnceWith(2_000);
   });
 
   it("initializes with the environment tag so preview and production events are separable", () => {

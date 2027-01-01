@@ -1,7 +1,7 @@
 import { assertRuntimeEnv, serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
 import { createAsyncWorkerRuntime } from "@/server/async/worker-runtime";
-import { initializeWorkerSentry } from "@/server/observability/worker-sentry";
+import { flushWorkerSentry, initializeWorkerSentry } from "@/server/observability/worker-sentry";
 import { runWorkerSelfCheck } from "@/worker/worker-self-check";
 import { isLoopbackUrl } from "../../scripts/lib/local-database-host";
 
@@ -55,16 +55,21 @@ export const runWorkerBootstrap = async (): Promise<void> => {
       appEnv: serverEnv.appEnv,
     });
 
+    let exitCode = 0;
     try {
       await runtime.stop();
-      process.exitCode = 0;
     } catch (error) {
       logger.error("Worker shutdown failed", {
         signal,
         errorMessage: error instanceof Error ? error.message : "unexpected shutdown error",
       });
-      process.exitCode = 1;
+      exitCode = 1;
     }
+
+    // A report that cannot be sent must not keep a stopped worker running.
+    await flushWorkerSentry().catch(() => undefined);
+    // Shared connections that jobs opened would keep the process alive, so it is ended by hand.
+    process.exit(exitCode);
   };
 
   bindSignalHandlers(shutdown);
