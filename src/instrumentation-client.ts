@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/nextjs";
 
 import { publicEnv } from "@/config/env";
+import { SENTRY_COLLECTED_DATA } from "@/lib/observability/sentry-collected-data";
 import { scrubSentryBreadcrumb, scrubSentryEvent } from "@/lib/observability/scrub-sentry-event";
 
 // publicEnv rather than serverEnv: this file runs in the browser, where importing the server env
@@ -10,6 +11,9 @@ Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
   environment: publicEnv.appEnv,
   tracesSampler: () => 0,
+  traceLifecycle: "static",
+  attachStacktrace: false,
+  dataCollection: SENTRY_COLLECTED_DATA,
   beforeSend: scrubSentryEvent,
   beforeBreadcrumb: scrubSentryBreadcrumb,
 });

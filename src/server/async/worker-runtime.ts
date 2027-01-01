@@ -345,10 +345,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
 
   const stop = async (): Promise<void> => {
     const shutdownResults = await Promise.allSettled(
-      bundles.map(async (bundle) => {
-        await bundle.queueEvents.close();
-        await bundle.worker.close();
-      }),
+      bundles.flatMap((bundle) => [bundle.queueEvents.close(), bundle.worker.close()]),
     );
 
     for (const result of shutdownResults) {

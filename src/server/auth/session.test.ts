@@ -375,8 +375,8 @@ describe("unavailable account state through real callbacks and getCurrentSession
       const closed = sdk.close();
       await vi.advanceTimersToNextTimerAsync();
       await closed;
-      sdk.getCurrentScope().clear();
-      sdk.getIsolationScope().clear();
+      // The SDK has no call that empties a scope, so the next test gets new ones.
+      delete (globalThis as { __SENTRY__?: unknown }).__SENTRY__;
     }
   });
   it.each(["candidate", "recruiter", "platform_ops", "finance_ops", "reviewer_or_judge"] as const)(

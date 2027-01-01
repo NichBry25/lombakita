@@ -22,7 +22,9 @@ type InitOptions = {
   environment?: string;
   tracesSampler?: (context?: unknown) => number;
   tracesSampleRate?: number;
-  sendDefaultPii?: boolean;
+  dataCollection?: unknown;
+  traceLifecycle?: string;
+  attachStacktrace?: boolean;
   integrations?: { name: string }[];
   beforeSend?: (event: Event) => Event;
   beforeSendTransaction?: (event: TransactionEvent) => TransactionEvent;
@@ -69,7 +71,10 @@ describe("Sentry config wiring", () => {
       expect(options.tracesSampler!()).toBe(0);
       expect(options.tracesSampler!({ parentSampled: true })).toBe(0);
       expect(options.tracesSampleRate).toBeUndefined();
-      expect(options).not.toHaveProperty("sendDefaultPii");
+      const { SENTRY_COLLECTED_DATA } = await import("../lib/observability/sentry-collected-data");
+      expect(options.dataCollection).toBe(SENTRY_COLLECTED_DATA);
+      expect(options.traceLifecycle).toBe("static");
+      expect(options.attachStacktrace).toBe(false);
       expect(options.integrations ?? []).not.toEqual(
         expect.arrayContaining([
           expect.objectContaining({ name: expect.stringMatching(/replay/i) }),
@@ -123,7 +128,7 @@ describe("Sentry config wiring", () => {
       expect(
         options.beforeBreadcrumb!({
           category: "fetch",
-          data: { "http.query": "query-sentinel", "http.fragment": "fragment-sentinel" },
+          data: { "url.query": "query-sentinel", "url.fragment": "fragment-sentinel" },
         }),
       ).toStrictEqual({ category: "fetch", data: {} });
       const result = options.beforeBreadcrumb!({

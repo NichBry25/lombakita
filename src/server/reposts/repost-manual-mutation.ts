@@ -20,7 +20,7 @@ import {
 } from "@/server/reposts/repost-staff-mutation";
 import {
   assertEditorMayEditRepost,
-  assertRepostWorkspaceNotSuspended,
+  assertWorkspaceNotSuspendedForEditor,
   loadRepostForUpdate,
 } from "@/server/reposts/repost-store";
 
@@ -172,7 +172,7 @@ export const runManualRepostMutation = <T>(
       const repost = await loadRepostForUpdate(tx, competitionId);
       assertRepostIsManual(repost);
       await assertEditorMayEditRepost(tx, poster, repost);
-      if (!options.onlyRemovesRepost) await assertRepostWorkspaceNotSuspended(tx, repost);
+      if (!options.onlyRemovesRepost) await assertWorkspaceNotSuspendedForEditor(tx, repost);
       return mutate({ tx, poster, repost });
     });
   });

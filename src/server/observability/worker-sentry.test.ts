@@ -6,16 +6,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/lib/logger", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
-const { initMock, captureExceptionMock, captureMessageMock, addEventProcessorMock } = vi.hoisted(
-  () => ({
+const { initMock, flushMock, captureExceptionMock, captureMessageMock, addEventProcessorMock } =
+  vi.hoisted(() => ({
     addEventProcessorMock: vi.fn(),
     initMock: vi.fn(),
+    flushMock: vi.fn(),
     captureExceptionMock: vi.fn(),
     captureMessageMock: vi.fn(),
-  }),
-);
+  }));
 vi.mock("@sentry/node", () => ({
   init: (options: Record<string, unknown>) => initMock({ ...options }),
+  flush: flushMock,
   captureException: captureExceptionMock,
   captureMessage: captureMessageMock,
   withScope: (run: (scope: { addEventProcessor: typeof addEventProcessorMock }) => void) =>
@@ -28,11 +29,13 @@ const { serverEnvMock } = vi.hoisted(() => ({
 vi.mock("@/config/env.server", () => ({ serverEnv: serverEnvMock }));
 
 import { logger } from "@/lib/logger";
+import { SENTRY_COLLECTED_DATA } from "@/lib/observability/sentry-collected-data";
 import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
 import {
   captureInstagramWorkerProblem,
   captureSkippedSearchSync,
   captureWorkerJobFailure,
+  flushWorkerSentry,
   initializeWorkerSentry,
   reportRetentionPurgeStepFailure,
   reportWorkerSelfCheckFailure,
@@ -52,12 +55,47 @@ describe("worker Sentry", () => {
     vi.clearAllMocks();
     serverEnvMock.sentryDsn = undefined;
     serverEnvMock.appEnv = "preview";
+    flushMock.mockResolvedValue(true);
   });
 
   it("does not initialize when SENTRY_DSN is absent", () => {
     initializeWorkerSentry();
 
     expect(initMock).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing without a DSN and waits at most 2000 milliseconds with one", async () => {
+    await flushWorkerSentry();
+
+    expect(flushMock).not.toHaveBeenCalled();
+
+    serverEnvMock.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+    await flushWorkerSentry();
+
+    expect(flushMock).toHaveBeenCalledExactlyOnceWith(2_000);
+  });
+
+  it("warns once when the reports were not sent, without the DSN or the failure text", async () => {
+    serverEnvMock.sentryDsn = "https://key@o1.ingest.sentry.io/2";
+
+    await flushWorkerSentry();
+
+    expect(logger.warn).not.toHaveBeenCalled();
+
+    const unsentFlushes = [
+      async () => false,
+      async () => Promise.reject(new Error("connect ECONNREFUSED 10.20.30.41:443")),
+    ];
+    for (const unsentFlush of unsentFlushes) {
+      vi.clearAllMocks();
+      flushMock.mockImplementationOnce(unsentFlush);
+
+      await expect(flushWorkerSentry()).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith(
+        "Worker reports were not sent before the end",
+      );
+    }
   });
 
   it("initializes with the environment tag so preview and production events are separable", () => {
@@ -87,7 +125,9 @@ describe("worker Sentry", () => {
     expect(options.tracesSampler()).toBe(0);
     expect(options.tracesSampler({ parentSampled: true })).toBe(0);
     expect(options.tracesSampleRate).toBeUndefined();
-    expect(options).not.toHaveProperty("sendDefaultPii");
+    expect(options.dataCollection).toBe(SENTRY_COLLECTED_DATA);
+    expect(options.traceLifecycle).toBe("static");
+    expect(options.attachStacktrace).toBe(false);
     expect(options.integrations ?? []).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ name: expect.stringMatching(/replay/i) })]),
     );

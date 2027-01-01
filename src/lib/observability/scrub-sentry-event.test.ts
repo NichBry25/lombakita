@@ -117,8 +117,8 @@ describe("scrubSentryEvent", () => {
           category: "fetch",
           data: {
             url: "/fetch?token=fetch-sentinel",
-            "http.query": "query-sentinel",
-            "http.fragment": "fragment-sentinel",
+            "url.query": "query-sentinel",
+            "url.fragment": "fragment-sentinel",
             status_code: 200,
           },
         },
@@ -258,8 +258,8 @@ describe("scrubSentryBreadcrumb", () => {
       scrubSentryBreadcrumb({
         category: "fetch",
         data: {
-          "http.query": "query-sentinel",
-          "http.fragment": "fragment-sentinel",
+          "url.query": "query-sentinel",
+          "url.fragment": "fragment-sentinel",
           url: "/fetch",
         },
       }),
