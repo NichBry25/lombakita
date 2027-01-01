@@ -311,9 +311,9 @@ export const probes = [
     detect: () => gateRefused(/FAIL\s+no live item names a block without naming a step \(\d+\)/),
   },
   {
-    // THE WITHDRAWAL MARK, which is not a discharge and has to hold on both arms. The subject is
-    // whichever live item the register is holding when the probe runs — `liveAnchorItem` derives it
-    // and refuses by name when none qualifies — so marking it withdrawn takes it out of the live
+    // THE WITHDRAWAL MARK, which is not a discharge and has to hold on both arms. The subjects are
+    // live items the register is holding when the probe runs — `liveAnchorItems` derives them and
+    // refuses by name when too few qualify — so marking them withdrawn takes them out of the live
     // set and the anchored floor, the one asserted population that shrinks, is what says so. A
     // `· DISCHARGED` plant here would go red for the obligation three probes up instead, which is
     // why this one plants the other mark.
@@ -536,9 +536,9 @@ export const probes = [
     // The two numbers are `\d+`. The floor moves whenever an anchored item is filed, and the
     // measured count moves with it, so a pinned literal stops matching the gate's output — and a
     // detector that matches nothing makes the harness THROW rather than report, which aborts the
-    // suite here and leaves every probe below it unrun. What this probe claims is the SHAPE: a
-    // rewritten anchor falls the population by exactly one and the gate names it. The floor's
-    // current value is not part of that claim.
+    // suite here and leaves every probe below it unrun. What this probe claims is the SHAPE:
+    // rewritten anchors take the population to one below its floor and the gate names it. The
+    // floor's current value is not part of that claim.
     detect: () =>
       gateRefused(
         /FAIL\s+\d+\s+live debt ids carrying an anchor that names a step and a block\s+\(down 1 — below the floor of \d+\)/,
