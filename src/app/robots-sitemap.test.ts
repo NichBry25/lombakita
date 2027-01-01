@@ -154,7 +154,7 @@ describe("sitemap.xml", () => {
 describe("robots.txt and the sitemap agree", () => {
   it("never advertises a URL that robots.txt disallows", async () => {
     for (const entry of await sitemap()) {
-      const path = pathOf(entry.url);
+      const path = toPlainAddress(pathOf(entry.url));
       expect(isPathDisallowed(path), `${path} is in the sitemap and disallowed by robots.txt`).toBe(
         false,
       );
