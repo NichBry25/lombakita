@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import {
   RegistrationDocumentError,
   toRegistrationDocumentErrorResponse,
@@ -29,6 +32,7 @@ export async function GET(
 ) {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, requestId, fileId } = await context.params;
     const db = getDb();
     const { institutionId } = await requireAdminInstitutionBySlug(

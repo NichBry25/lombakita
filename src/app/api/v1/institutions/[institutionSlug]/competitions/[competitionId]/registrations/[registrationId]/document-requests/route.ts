@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import {
   RegistrationDocumentError,
   parseDocumentRequestInput,
@@ -14,8 +17,8 @@ import { createDocumentRequest } from "@/server/registration-documents/registrat
 // ../../document-requests reports a skip; here the organizer named one person, so an existing open
 // request is a 409 they are entitled to see.
 //
-// Organizer tooling acting on another user's registration — Rule #16's cross-session guard is
-// deliberately not applied.
+// Organizer tooling acting on another user's registration. The request is recorded under the
+// caller's account, so a page drawn for another account raises nothing.
 export async function POST(
   request: Request,
   context: {
@@ -24,6 +27,7 @@ export async function POST(
 ) {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId, registrationId } = await context.params;
     const db = getDb();
     const { institutionId } = await requireAdminInstitutionBySlug(

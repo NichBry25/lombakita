@@ -7,8 +7,10 @@
 
 import { afterAll, describe, expect, it } from "vitest";
 import { drizzle, type PostgresJsDatabase } from "drizzle-orm/postgres-js";
-import { TransactionRollbackError } from "drizzle-orm";
+import { eq, TransactionRollbackError } from "drizzle-orm";
 import postgres from "postgres";
+import { storedTextsShownHolding } from "@/lib/accounts/shown-stored-text";
+import { DEIDENTIFIED_DISPLAY_NAME } from "@/server/accounts/deidentified-identity";
 import { institutionAuditLogs, institutions, users } from "@/server/db/schema";
 import type { Database } from "@/server/db/client";
 import { NEW_INSTITUTION_DEFAULT_STATUS } from "@/server/institution-workspace/institution-service";
@@ -47,6 +49,7 @@ const NO_QUERY: AuditLogQuery = {
   toExclusive: null,
   text: "",
   eventTypesNamedByText: [],
+  actorNamesNamedByText: [],
 };
 
 const PAGE = { limit: 50, offset: 0 };
@@ -217,6 +220,36 @@ describe.skipIf(skipWithoutDatabase)("the institution audit log query", () => {
         tx as unknown as Database,
       );
       expect(actionsAndDays(byEvent.rows)).toEqual(["member_removed@2026-12-01"]);
+    });
+  });
+
+  it("Cari in English finds the rows of a deleted account, and nothing foreign", async () => {
+    await inRollback(async (tx) => {
+      const planted = await plant(tx);
+      await tx
+        .update(users)
+        .set({ name: DEIDENTIFIED_DISPLAY_NAME })
+        .where(eq(users.id, planted.ani));
+      const typed = "Deleted account";
+      const actorNamesNamedByText = storedTextsShownHolding(
+        typed,
+        [DEIDENTIFIED_DISPLAY_NAME],
+        "en",
+      );
+
+      const { rows, total } = await listAuditLogPage(
+        planted.ownId,
+        planted.budi,
+        { ...NO_QUERY, text: typed, actorNamesNamedByText },
+        PAGE,
+        tx as unknown as Database,
+      );
+
+      expect(actionsAndDays(rows)).toEqual([
+        "result_published@2026-12-05",
+        "member_removed@2026-12-01",
+      ]);
+      expect(total).toBe(2);
     });
   });
 

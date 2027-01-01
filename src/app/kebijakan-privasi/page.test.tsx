@@ -78,7 +78,7 @@ describe("PrivacyPage", () => {
   it("states the version and both dates as published", () => {
     const html = renderPage();
 
-    expect(html).toContain("<span>Versi 2.20</span>");
+    expect(html).toContain("<span>Versi 2.21</span>");
     expect(html).toContain("<span>Berlaku sejak 16 Desember 2026</span>");
     expect(html).toContain("<span>Diperbarui 1 Januari 2027</span>");
   });
@@ -102,7 +102,11 @@ describe("PrivacyPage", () => {
         "Anda masuk atau saat Anda pertama kali membuka halaman berbahasa Inggris. Bila Anda " +
         "memilih bahasa saat sudah masuk, peramban Anda juga menyimpan pilihan itu bersama " +
         "pengenal akun Anda sampai pilihan tersebut tercatat di akun atau Anda keluar dari " +
-        "akun.</p>",
+        "akun. Saat Anda mengubah tampilan terang atau gelap, peramban Anda menyimpan pilihan " +
+        "itu sampai Anda menghapus data peramban. Selama sebuah tab terbuka, peramban Anda juga " +
+        "mengingat alamat daftar lomba terakhir beserta filternya dan halaman asal Anda saat " +
+        "mendaftar dengan Google. Catatan ini hanya dipakai untuk tampilan dan perpindahan " +
+        "halaman.</p>",
     );
   });
 

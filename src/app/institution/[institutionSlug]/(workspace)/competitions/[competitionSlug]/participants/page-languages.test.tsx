@@ -506,6 +506,18 @@ describe("the name of an exported file", () => {
 
 describe("a deleted account on the participant list", () => {
   it.each([
+    ["id", "Akun dihapus"],
+    ["en", "Deleted account"],
+  ] as const)("is searched by its name in %s", async (language, typed) => {
+    vi.mocked(readRequestLanguage).mockResolvedValue(language);
+
+    await showPage({ q: typed }, language);
+
+    const filters = mockListCompetitionParticipants.mock.calls[0]?.[3];
+    expect(filters.candidateNamesNamedByText).toEqual(["Akun dihapus"]);
+  });
+
+  it.each([
     ["id", "Akun dihapus", "Tinjau pendaftaran Akun dihapus"],
     ["en", "Deleted account", "Review the registration of Deleted account"],
   ] as const)("is named in its row in %s", async (language, shownName, spokenName) => {

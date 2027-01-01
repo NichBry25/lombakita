@@ -96,6 +96,7 @@ export default async function EditManualRepostPage({
           listHref={LIST_HREF}
           editHrefBase={LIST_HREF}
           areSourceFieldsLocked={detail.sourceFieldsLocked}
+          isWorkspaceSuspended={detail.isWorkspaceSuspended}
           poster={{
             expectedUserId: session.user.id,
             postAsOptions,

@@ -4,6 +4,7 @@ import { ExportDownloadLink } from "./export-download-link";
 import { ParticipantsFilterForm } from "./filter-form";
 import { AccessError } from "@/server/auth/access-core";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { DEIDENTIFIED_DISPLAY_NAME } from "@/server/accounts/deidentified-identity";
 import { getDb, type Database } from "@/server/db/client";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import { assertInstitutionNotSuspended } from "@/server/competitions/competition-access";
@@ -48,7 +49,7 @@ import {
   documentRequestTone,
 } from "@/lib/registration-documents/request-status";
 import { readRequestLanguage } from "@/server/language/request-language";
-import { shownStoredText } from "@/lib/accounts/shown-stored-text";
+import { shownStoredText, storedTextsShownHolding } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { PARTICIPANT_LIST_WORDS } from "@/lib/language/words/participant-list-words";
@@ -261,6 +262,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
     payment !== "all" ||
     documents !== "all" ||
     reviewStatus !== "all";
+  const language = await readRequestLanguage();
 
   const result = await listCompetitionParticipants(
     institutionId,
@@ -271,6 +273,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
       type: type as "all" | "individual" | "team",
       categoryId,
       q: q === "" ? undefined : q,
+      candidateNamesNamedByText: storedTextsShownHolding(q, [DEIDENTIFIED_DISPLAY_NAME], language),
       payment,
       documents,
       reviewStatus,
@@ -310,7 +313,6 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
   const [documentRequests, batchTargets, unmetDocumentEntries]: Awaited<
     ReturnType<typeof loadDocumentOverview>
   > = readerIsEntrant ? [[], [], []] : await loadDocumentOverview();
-  const language = await readRequestLanguage();
   const words = wordsIn(PARTICIPANT_LIST_WORDS, language);
   const { reviewStatuses } = wordsIn(RESULT_FORM_WORDS, language);
   const documentStatusNames = documentRequestStatusLabelsOf(language);
@@ -550,6 +552,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
               ) : null}
               {showsPublishAll && cabang ? (
                 <CabangResultsPublishButton
+                  expectedUserId={session.user.id}
                   institutionSlug={institutionSlug}
                   competitionId={competitionId}
                   categoryId={cabang.id}
@@ -573,6 +576,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           />
 
           <BatchDocumentRequestForm
+            expectedUserId={session.user.id}
             institutionSlug={institutionSlug}
             competitionId={competitionId}
             targets={batchTargets}

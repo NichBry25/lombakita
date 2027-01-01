@@ -23,6 +23,7 @@ const show = (isOnlyCabang = false) =>
     <LanguageProvider language="en">
       <UIPrimitivesProvider>
         <CabangResultsPublishButton
+          expectedUserId="user_1"
           institutionSlug="seed-academy"
           competitionId="comp_1"
           categoryId="cat_4"
@@ -127,6 +128,7 @@ const publishAllIn = async (language: AppLanguage, error: object) => {
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
         <CabangResultsPublishButton
+          expectedUserId="user_1"
           institutionSlug="seed-academy"
           competitionId="comp_1"
           categoryId="cat_4"

@@ -2,6 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
+import { SESSION_MISMATCH_CODE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
 
 const { mockAddToast, mockRefresh } = vi.hoisted(() => ({
   mockAddToast: vi.fn(),
@@ -28,6 +32,7 @@ const refuseWith = (code: string) =>
 const renderForm = (initialStatus: "draft" | "published", initialIsWinner = false) =>
   render(
     <ResultForm
+      expectedUserId="user_1"
       apiBasePath="/api/v1/institutions/lk-univ/competitions/comp-1/registrations/reg-1/result"
       initialStatus={initialStatus}
       initialLabel="Juara 1"
@@ -129,6 +134,7 @@ describe("ResultForm team line", () => {
   it("the team line shows the team name in the accent class", () => {
     render(
       <ResultForm
+        expectedUserId="user_1"
         apiBasePath="/api/v1/institutions/lk-univ/competitions/comp-1/registrations/reg-1/result"
         initialStatus="draft"
         initialLabel={null}
@@ -209,5 +215,89 @@ describe("ResultForm winner mark", () => {
     expect(screen.queryByRole("textbox")).toBeNull();
     expect(screen.getByText("Juara 1")).toBeTruthy();
     expect(screen.getByText("Tampil sebagai pemenang di halaman publik.")).toBeTruthy();
+  });
+});
+
+const refusedForAnotherAccount = async () =>
+  new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
+
+const accountSentWith = (fetchMock: { mock: { calls: unknown[][] } }): (string | null)[] =>
+  fetchMock.mock.calls.map((call) =>
+    new Headers((call[1] as RequestInit).headers).get(SESSION_USER_HEADER),
+  );
+
+describe.each(["id", "en"] as const)("a result change for another account, in %s", (language) => {
+  const words = RESULT_FORM_WORDS[language];
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    { action: "saving a draft", status: "draft" as const, button: words.saveButton },
+    { action: "publishing", status: "draft" as const, button: words.result.publishButton },
+    { action: "unpublishing", status: "published" as const, button: words.result.unpublishButton },
+  ])(
+    "sends the account of the page and says that the session changed, on $action",
+    async ({ status, button }) => {
+      const fetchMock = vi.fn(refusedForAnotherAccount);
+      vi.stubGlobal("fetch", fetchMock);
+      render(
+        <LanguageProvider language={language}>
+          <ResultForm
+            expectedUserId="user_1"
+            apiBasePath="/api/result"
+            initialStatus={status}
+            initialLabel="Juara 1"
+            initialNotes="Nilai tertinggi"
+            initialIsWinner={false}
+            registrationType="individual"
+            teamName={null}
+            activeMemberCount={null}
+          />
+        </LanguageProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: button }));
+
+      await waitFor(() => expect(mockAddToast).toHaveBeenCalledTimes(1));
+      expect(mockAddToast).toHaveBeenCalledWith({ type: "error", message: sentence });
+      expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
+      expect(mockRefresh).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("ResultForm after a refusal for another account", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    { action: "saving a draft", button: "Simpan" },
+    { action: "publishing", button: "Terbitkan" },
+  ])("keeps what the person typed and chose, on $action", async ({ button }) => {
+    vi.stubGlobal("fetch", vi.fn(refusedForAnotherAccount));
+    renderForm("draft");
+    const label = screen.getByRole<HTMLInputElement>("textbox", { name: /Label hasil/ });
+    const notes = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Catatan/ });
+    const winner = screen.getByRole<HTMLInputElement>("checkbox");
+    fireEvent.change(label, { target: { value: "Juara 2" } });
+    fireEvent.change(notes, { target: { value: "Nilai kedua tertinggi" } });
+    fireEvent.click(winner);
+
+    fireEvent.click(screen.getByRole("button", { name: button }));
+
+    await waitFor(() => expect(mockAddToast).toHaveBeenCalledTimes(1));
+    expect(mockAddToast).toHaveBeenCalledWith({
+      type: "error",
+      message: SHARED_REFUSAL_WORDS.id.refusals.session_user_mismatch,
+    });
+    expect(label.value).toBe("Juara 2");
+    expect(notes.value).toBe("Nilai kedua tertinggi");
+    expect(winner.checked).toBe(true);
   });
 });
