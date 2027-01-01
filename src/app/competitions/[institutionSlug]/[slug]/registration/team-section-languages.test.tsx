@@ -946,6 +946,40 @@ describe("the team card in English", () => {
   });
 });
 
+describe("the sentence under the invite form", () => {
+  const SENTENCES = {
+    id: "Setelah tim terdaftar, penyelenggara melihat username orang yang Anda undang selama undangannya belum dijawab.",
+    en: "After the team is registered, the organizer sees the username of each person you invite while the invitation is unanswered.",
+  };
+  const LANGUAGES = ["id", "en"] as const;
+
+  const describedTextOf = (element: HTMLElement): string | null => {
+    const describedById = element.getAttribute("aria-describedby");
+    return describedById ? (document.getElementById(describedById)?.textContent ?? null) : null;
+  };
+
+  it.each(LANGUAGES)("describes the input of a free lomba's captain in %s", (language) => {
+    renderCard(language, { isFreeCompetition: true });
+
+    const input = screen.getByPlaceholderText(CONTROL_NAMES[language].inviteField);
+    expect(describedTextOf(input)).toBe(SENTENCES[language]);
+  });
+
+  it.each(LANGUAGES)("is not shown to a member in %s", (language) => {
+    renderCard(language, { ...viewedByMember(FORMING_TEAM), isFreeCompetition: true });
+
+    expect(screen.queryByText(SENTENCES[language])).toBeNull();
+  });
+
+  it.each(LANGUAGES)("is not shown for a priced lomba in %s", (language) => {
+    renderCard(language, { isFreeCompetition: false });
+
+    const input = screen.getByPlaceholderText(CONTROL_NAMES[language].inviteField);
+    expect(input.getAttribute("aria-describedby")).toBeNull();
+    expect(screen.queryByText(SENTENCES[language])).toBeNull();
+  });
+});
+
 const openDialog = () => within(screen.getByRole("dialog"));
 
 // The pop-ups that disband or leave a team interrupt the reader, so their role differs.

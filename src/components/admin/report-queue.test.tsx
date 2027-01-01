@@ -192,6 +192,7 @@ const FROZEN: ReportQueueFrozen = {
   workspaceSuspended: false,
   frozenWithFraudOf: null,
   frozenWithSuspension: false,
+  frozenAutomatically: false,
   viewerConflicted: false,
   contacts: [],
   reports: [R3, R4],
@@ -715,6 +716,15 @@ describe("the cards", () => {
           title: "Lomba Ikutan",
           reports: [],
           frozenWithFraudOf: { competitionId: "comp_a", title: "Lomba Asal" },
+          frozenAutomatically: true,
+        },
+        {
+          ...FROZEN,
+          competitionId: "comp_d",
+          title: "Lomba Tertahan",
+          reports: [],
+          frozenWithSuspension: true,
+          frozenAutomatically: true,
         },
       ],
     });
@@ -723,12 +733,22 @@ describe("the cards", () => {
     const followMeta = cardOf("Lomba Ikutan").querySelector(".queue-card-meta");
     expect(plainMeta?.textContent).toBe("Komunitas Pena");
     expect(followMeta?.textContent).toBe("Komunitas Pena \u00B7 Dibekukan otomatis");
+    const suspendedMeta = cardOf("Lomba Tertahan").querySelector(".queue-card-meta");
+    expect(suspendedMeta?.textContent).toBe("Komunitas Pena \u00B7 Dibekukan otomatis");
   });
 
   it("says a freeze of a suspension was automatic and names no other competition", async () => {
     await showQueue({
       groups: [],
-      frozen: [{ ...FROZEN, title: "Lomba Ditangguhkan", reports: [], frozenWithSuspension: true }],
+      frozen: [
+        {
+          ...FROZEN,
+          title: "Lomba Ditangguhkan",
+          reports: [],
+          frozenWithSuspension: true,
+          frozenAutomatically: true,
+        },
+      ],
     });
 
     const card = cardOf("Lomba Ditangguhkan");

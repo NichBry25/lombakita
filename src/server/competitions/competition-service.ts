@@ -60,6 +60,7 @@ import { isParticipantCancellationClosedByRegistrationClose } from "@/lib/compet
 import { isCompetitionAddressTaken } from "@/server/competitions/competition-address";
 import { findPostgresDriverError } from "@/server/db/postgres-driver-error";
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
+import { lockAccountRowsAgainstDeletion } from "@/server/accounts/account-deletion-lock";
 import {
   assertColleagueEditSeen,
   assertNothingEditedSince,
@@ -1688,9 +1689,11 @@ export const transitionCompetitionStatus = async (
   const row = await db.transaction(async (tx) => {
     // A suspension holds this lock while it freezes, so a publish that waited for it reads the
     // suspension here and never adds a competition the freeze has already passed. A draft created
-    // after the suspension took its locks waits on the institution row instead.
+    // after the suspension took its locks waits on the institution row instead. The account row comes
+    // before every other row, the order an account deletion takes them in.
     if (targetStatus === "published") {
       await acquireCompetitionParticipationLock(tx, competitionId);
+      await lockAccountRowsAgainstDeletion(tx, [actorUserId]);
       await assertInstitutionNotSuspendedHoldingRow(competition.institutionId, tx);
     }
 

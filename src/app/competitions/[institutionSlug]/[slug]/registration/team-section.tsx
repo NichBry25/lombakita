@@ -22,6 +22,7 @@ import {
   Feedback,
   FormActionBar,
   FormField,
+  FormHelp,
   FormInput,
   FormLabel,
   FormTextareaWithLimit,
@@ -784,6 +785,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                   onChange={(e) => setInviteIdentifier(e.target.value)}
                   placeholder={words.inviteePlaceholder}
                   aria-labelledby="team-invite-heading"
+                  aria-describedby={props.isFreeCompetition ? "team-invite-help" : undefined}
                   required
                   disabled={busy || atCapacity}
                 />
@@ -796,6 +798,9 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
                   disabled={busy || atCapacity}
                   variant="outline"
                 />
+                {props.isFreeCompetition && (
+                  <FormHelp id="team-invite-help">{words.invitedNamesShown}</FormHelp>
+                )}
               </form>
             </div>
           )}
