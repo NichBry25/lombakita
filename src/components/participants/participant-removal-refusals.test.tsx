@@ -62,6 +62,7 @@ const renderPanel = (language: AppLanguage, state: ParticipantRemovalPanelState)
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
         <ParticipantRemovalPanel
+          expectedUserId="user_1"
           institutionSlug="komunitas-pena"
           competitionId="comp_a"
           registrationId="reg_1"

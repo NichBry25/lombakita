@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { redirect } from "next/navigation";
 import { AccessError } from "@/server/auth/access-core";
+import { DEIDENTIFIED_DISPLAY_NAME } from "@/server/accounts/deidentified-identity";
 import { requireRolePage } from "@/server/auth/page-guard";
 import { getDb } from "@/server/db/client";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
@@ -23,7 +24,7 @@ import {
 } from "@/components/ui";
 import { TablePaging } from "@/components/dashboard/table-parts";
 import { LocalDate } from "@/components/ui/local-date";
-import { shownStoredText } from "@/lib/accounts/shown-stored-text";
+import { shownStoredText, storedTextsShownHolding } from "@/lib/accounts/shown-stored-text";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { addressInLanguage } from "@/lib/language/english-address";
 import { wordsIn } from "@/lib/language/words";
@@ -235,5 +236,10 @@ function toAuditLogQuery(
           auditEventName(action, language).toLowerCase().includes(needle),
         )
       : [],
+    actorNamesNamedByText: storedTextsShownHolding(
+      filters.q,
+      [DEIDENTIFIED_DISPLAY_NAME],
+      language,
+    ),
   };
 }

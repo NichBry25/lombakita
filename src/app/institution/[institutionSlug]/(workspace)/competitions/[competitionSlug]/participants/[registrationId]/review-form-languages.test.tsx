@@ -14,6 +14,7 @@ const showForm = (language: AppLanguage, members: number | null = null) =>
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
         <ReviewForm
+          expectedUserId="user_1"
           apiPath="/api/review"
           initialStatus="pending_review"
           initialNotes={null}

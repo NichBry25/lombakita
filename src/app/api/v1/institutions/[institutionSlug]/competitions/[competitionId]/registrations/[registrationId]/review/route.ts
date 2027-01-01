@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import {
   ReviewError,
   toReviewErrorResponse,
@@ -10,11 +13,9 @@ import {
   updateRegistrationReview,
 } from "@/server/participants/review-service";
 
-// Institution-internal review update. Admin tooling acting on another user's
-// registration — the institution_member exclusion is enforced by
-// requireAdminInstitutionBySlug. Per CLAUDE.md Rule #16 the cross-session
-// session-match guard is intentionally NOT applied (this does not act on the
-// caller's own data).
+// Institution-internal review update. Admin tooling acting on another user's registration. The
+// institution_member exclusion is enforced by requireAdminInstitutionBySlug. The change is recorded
+// under the caller's account, so a page drawn for another account changes nothing.
 export async function PATCH(
   request: Request,
   context: {
@@ -23,6 +24,7 @@ export async function PATCH(
 ) {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId, registrationId } = await context.params;
     const db = getDb();
     const { institutionId, actorMembershipId } = await requireAdminInstitutionBySlug(

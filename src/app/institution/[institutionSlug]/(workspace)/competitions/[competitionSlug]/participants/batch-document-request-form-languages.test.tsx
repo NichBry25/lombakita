@@ -26,6 +26,7 @@ const showForm = (
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
         <BatchDocumentRequestForm
+          expectedUserId="user_1"
           institutionSlug="komunitas-pena"
           competitionId="comp-1"
           targets={[targetOf(1), targetOf(2, { isTeam: true, label: "Alpha" })]}

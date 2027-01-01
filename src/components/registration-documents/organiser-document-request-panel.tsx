@@ -28,6 +28,11 @@ import {
 } from "@/lib/registration-documents/request-status";
 import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents/document-request-error-copy";
 import { formatFileSize } from "@/lib/text/format-file-size";
+import {
+  readErrorCode,
+  resolveSessionMismatchMessage,
+  sessionFetch,
+} from "@/lib/session/session-fetch";
 import { failureMessageFrom } from "@/lib/participants/host-is-entrant";
 
 export type OrganiserDocumentRequest = {
@@ -51,6 +56,7 @@ export type OrganiserDocumentRequest = {
 };
 
 type PanelProps = {
+  expectedUserId: string;
   institutionSlug: string;
   competitionId: string;
   registrationId: string;
@@ -86,6 +92,7 @@ const isOpen = (status: OrganiserDocumentRequest["status"]): boolean =>
  * instance unpublishing a result) stays a separate, deliberate step elsewhere.
  */
 export function OrganiserDocumentRequestPanel({
+  expectedUserId,
   institutionSlug,
   competitionId,
   registrationId,
@@ -121,12 +128,12 @@ export function OrganiserDocumentRequestPanel({
 
     setCreating(true);
     try {
-      const response = await fetch(
+      const response = await sessionFetch(
+        expectedUserId,
         `${requestBase}/registrations/${registrationId}/document-requests`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          credentials: "include",
           body: JSON.stringify({
             title: title.trim(),
             instructions: instructions.trim() || null,
@@ -171,10 +178,10 @@ export function OrganiserDocumentRequestPanel({
     successMessage: string,
   ): Promise<ModalOutcome> => {
     try {
-      const response = await fetch(`${requestBase}/document-requests/${requestId}`, {
+      const url = `${requestBase}/document-requests/${requestId}`;
+      const response = await sessionFetch(expectedUserId, url, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        credentials: "include",
         body: JSON.stringify(body),
       });
 
@@ -217,13 +224,16 @@ export function OrganiserDocumentRequestPanel({
     disposition: "inline" | "attachment",
   ) => {
     try {
-      const response = await fetch(
-        `${requestBase}/document-requests/${requestId}/files/${fileId}?disposition=${disposition}`,
-        { credentials: "include" },
+      const fileUrlPath = `${requestBase}/document-requests/${requestId}/files/${fileId}`;
+      const response = await sessionFetch(
+        expectedUserId,
+        `${fileUrlPath}?disposition=${disposition}`,
       );
 
       if (!response.ok) {
-        const message = await failureMessageFrom(response, words.panel.openFailed, language);
+        const code = await readErrorCode(response);
+        const fallback = resolveSessionMismatchMessage(code, words.panel.openFailed, language);
+        const message = await failureMessageFrom(response, fallback, language);
         addToast({ type: "error", message });
         return;
       }

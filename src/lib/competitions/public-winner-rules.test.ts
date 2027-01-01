@@ -19,8 +19,8 @@ describe("legalVersionCoversPublicWinners", () => {
 });
 
 describe("the version the legal pages carry", () => {
-  it("is 2.20, whose minor counts as a number, and it covers public winner names", () => {
-    expect(LEGAL_DOCUMENT.version).toBe("2.20");
+  it("is 2.21, whose minor counts as a number, and it covers public winner names", () => {
+    expect(LEGAL_DOCUMENT.version).toBe("2.21");
     expect(legalVersionCoversPublicWinners(LEGAL_DOCUMENT.version)).toBe(true);
   });
 });

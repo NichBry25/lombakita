@@ -14,6 +14,9 @@ const {
   mockOrganiserDocumentRequestPanel,
   mockGetResultForInstitution,
   mockResultForm,
+  mockOrganiserSubmissionPanel,
+  mockReviewForm,
+  mockParticipantRemovalPanel,
 } = vi.hoisted(() => ({
   mockRequireRolePage: vi.fn(),
   mockRequireAdminInstitutionBySlug: vi.fn(),
@@ -23,6 +26,9 @@ const {
   mockOrganiserDocumentRequestPanel: vi.fn(),
   mockGetResultForInstitution: vi.fn(),
   mockResultForm: vi.fn(),
+  mockOrganiserSubmissionPanel: vi.fn(),
+  mockReviewForm: vi.fn(),
+  mockParticipantRemovalPanel: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({ notFound: vi.fn(), redirect: vi.fn() }));
@@ -54,10 +60,16 @@ vi.mock("@/server/participants/participant-removal-service", () => ({
   getParticipantRemovalPanelData: mockGetParticipantRemovalPanelData,
 }));
 vi.mock("@/components/participants/participant-removal-panel", () => ({
-  ParticipantRemovalPanel: () => null,
+  ParticipantRemovalPanel: (props: Record<string, unknown>) => {
+    mockParticipantRemovalPanel(props);
+    return null;
+  },
 }));
 vi.mock("@/components/submissions/organiser-submission-panel", () => ({
-  OrganiserSubmissionPanel: () => null,
+  OrganiserSubmissionPanel: (props: Record<string, unknown>) => {
+    mockOrganiserSubmissionPanel(props);
+    return null;
+  },
 }));
 vi.mock("@/components/registration-documents/organiser-document-request-panel", () => ({
   OrganiserDocumentRequestPanel: (props: Record<string, unknown>) => {
@@ -65,7 +77,12 @@ vi.mock("@/components/registration-documents/organiser-document-request-panel", 
     return null;
   },
 }));
-vi.mock("./review-form", () => ({ ReviewForm: () => null }));
+vi.mock("./review-form", () => ({
+  ReviewForm: (props: Record<string, unknown>) => {
+    mockReviewForm(props);
+    return null;
+  },
+}));
 vi.mock("./result-form", () => ({
   ResultForm: (props: Record<string, unknown>) => {
     mockResultForm(props);
@@ -188,5 +205,29 @@ describe("the organizer registration page document request panel", () => {
     });
 
     expect(archivedInTheWindow).toBe(false);
+  });
+});
+
+describe("the organizer registration page and the account of the page", () => {
+  it("hands the id of the session to each control that takes it", async () => {
+    mockGetParticipantRemovalPanelData.mockResolvedValue({ kind: "removable" });
+
+    await renderPageAndReadResultFormProps();
+
+    const accountGivenTo = (control: typeof mockResultForm): unknown =>
+      control.mock.calls[0]?.[0]?.expectedUserId;
+    expect({
+      submission: accountGivenTo(mockOrganiserSubmissionPanel),
+      review: accountGivenTo(mockReviewForm),
+      documents: accountGivenTo(mockOrganiserDocumentRequestPanel),
+      result: accountGivenTo(mockResultForm),
+      removal: accountGivenTo(mockParticipantRemovalPanel),
+    }).toEqual({
+      submission: "user-7",
+      review: "user-7",
+      documents: "user-7",
+      result: "user-7",
+      removal: "user-7",
+    });
   });
 });
