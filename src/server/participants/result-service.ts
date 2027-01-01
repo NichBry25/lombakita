@@ -35,6 +35,7 @@ import {
   assertHostHoldsNoEntry,
   holdsEntryInCompetition,
 } from "@/server/participants/competition-entry-reads";
+import { ownsCompetition } from "@/server/participants/export-service";
 import { ENTRANT_RESULT_MESSAGE } from "@/lib/errors/error-copy";
 import type { HOST_IS_ENTRANT_CODE } from "@/lib/participants/host-is-entrant";
 import {
@@ -167,21 +168,6 @@ export const parseResultDraftInput = (payload: unknown): ResultDraftInput => {
   }
 
   return input;
-};
-
-// ─── Ownership check ─────────────────────────────────────────────────────────
-
-const ownsCompetition = async (
-  institutionId: string,
-  competitionId: string,
-  db: Database,
-): Promise<boolean> => {
-  const [comp] = await db
-    .select({ id: competitions.id })
-    .from(competitions)
-    .where(and(eq(competitions.id, competitionId), eq(competitions.institutionId, institutionId)))
-    .limit(1);
-  return Boolean(comp);
 };
 
 const assertOwnedCompetitionAcceptsResultMutations = async (

@@ -316,7 +316,8 @@ const purgeDeletedInstagramWorkerDraftsWithPosters = async (): Promise<void> => 
   }
 };
 
-// The sweep is the last step, so a failure to list what is due still fails the job.
+// The sweep is the last step, so a failure to list what is due still fails the job. The report of the
+// failed job is its one report, so the error carries no host name and no cause that could hold one.
 const sweepDueRegistrationDocuments = async (): Promise<SweepOutcome> => {
   try {
     const documentsDue = await listCompetitionsDueForDocumentPurge();
@@ -328,8 +329,7 @@ const sweepDueRegistrationDocuments = async (): Promise<SweepOutcome> => {
     reportCountedFailures("registration_documents", documents.competitionsFailed);
     return documents;
   } catch (error: unknown) {
-    reportThrownStep("registration_documents", error);
-    throw error;
+    throw new Error(`registration_documents: ${describeFailureWithoutAddress(error)}`);
   }
 };
 

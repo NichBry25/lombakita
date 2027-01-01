@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNull, type SQL } from "drizzle-orm";
+import { lockAccountRowsAgainstDeletion } from "@/server/accounts/account-deletion-lock";
 import { MEMBER_ROLES } from "@/server/competitions/competition-access";
 import { CompetitionError } from "@/server/competitions/competition-core";
 import type { Database } from "@/server/db/client";
@@ -7,7 +8,6 @@ import {
   competitions,
   institutionMemberships,
   recruiterVerificationSubmissions,
-  users,
 } from "@/server/db/schema";
 import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
@@ -36,7 +36,7 @@ export type CompetitionRowLockStrength = "no_key_update" | "key_update";
 // staff decision takes the host's users row FOR UPDATE before it takes other rows. A writer that
 // takes the share before its own row lock never waits on staff while staff wait on it.
 export const lockActorUsersRowShared = async (tx: Database, actorUserId: string): Promise<void> => {
-  await tx.select({ id: users.id }).from(users).where(eq(users.id, actorUserId)).for("key share");
+  await lockAccountRowsAgainstDeletion(tx, [actorUserId]);
 };
 
 // Waits for every edit of a live draft that is writing and holds the row until the transaction

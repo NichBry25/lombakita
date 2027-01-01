@@ -911,5 +911,37 @@ describe.skipIf(skipWithoutDatabase)(
         }
       });
     }, 60_000);
+
+    it("a suspension whose competitions grow while it takes its locks asks for a retry and writes nothing", async () => {
+      await withCommittedRowsDeleted(async () => {
+        const workspace = await seedWorkspace();
+        const first = await seedCompetition(workspace.institutionId);
+
+        // The suspension has read its competitions and waits for the lock of the first one, and the
+        // second one commits before it reads them again.
+        const run = await withBarrierHolding(
+          participationLockOf(first.competitionId),
+          async (track) => {
+            const suspending = track(suspendOn(racerOne, workspace));
+            await awaitBlockedBy(racerOnePid, barrierPid, "the suspension");
+            const second = await seedCompetition(workspace.institutionId);
+
+            return { suspending, second };
+          },
+        );
+
+        expect(await run.suspending).toMatchObject({
+          ok: false,
+          error: { code: "institution_suspend_retry", status: 409 },
+        });
+        const [institution] = await control.sql<{ suspended_at: string | null }[]>`
+          select suspended_at from institutions where id = ${workspace.institutionId}`;
+        expect(institution!.suspended_at).toBeNull();
+        for (const { competitionId } of [first, run.second]) {
+          expect(await statusOf(competitionId)).toBe("published");
+          expect(await frozenAtOf(competitionId)).toBeNull();
+        }
+      });
+    }, 60_000);
   },
 );

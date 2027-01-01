@@ -3,7 +3,7 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 assertServerOnly("server/participants/participant-removal-service");
 
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { REMOVED_BY_HOST_CANCELLATION_REASON } from "@/lib/finance/registration-cancellation";
 import { foldPaymentEvents } from "@/lib/finance/payment-state";
@@ -35,6 +35,7 @@ import { acquireCompetitionParticipationLock } from "@/server/competitions/compe
 import { isCompetitionHost } from "@/server/competitions/competition-access";
 import { assertHostHoldsNoEntry } from "@/server/participants/competition-entry-reads";
 import { ownsCompetition } from "@/server/participants/export-service";
+import { lockAccountRowsAgainstDeletion } from "@/server/accounts/account-deletion-lock";
 import { loadEntryCabang, type EntryCabang } from "@/server/competitions/hosted-cabang-store";
 import {
   hasSubmittedPaymentProof,
@@ -666,22 +667,6 @@ const buildCaptainChange = async (
     newCaptainUserId: plan.handOver.newCaptainUserId,
     recipientUserIds: remaining.map((member) => member.userId),
   };
-};
-
-// The account rows a removal or its undo names. A deletion holds its account row FOR UPDATE before it
-// writes the registrations, so taking these first makes one side wait while it holds no row the
-// other needs. Never FOR UPDATE here: every join holds the participation lock and then waits for
-// the account row.
-const lockAccountRowsAgainstDeletion = async (
-  tx: TransactionClient,
-  userIds: string[],
-): Promise<void> => {
-  await tx
-    .select({ id: users.id })
-    .from(users)
-    .where(inArray(users.id, userIds))
-    .orderBy(asc(users.id))
-    .for("key share");
 };
 
 const writeRemovalAudit = async (

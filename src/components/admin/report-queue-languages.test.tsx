@@ -70,6 +70,7 @@ const frozenFixture = (overrides: Partial<ReportQueueFrozen> = {}): ReportQueueF
   workspaceSuspended: false,
   frozenWithFraudOf: null,
   frozenWithSuspension: false,
+  frozenAutomatically: false,
   viewerConflicted: false,
   contacts: [],
   reports: [report({ id: "rep_3", reason: "informasi_palsu" })],
@@ -398,6 +399,7 @@ describe("the entries of the report queue on an English page", () => {
       frozen: [
         frozenFixture({
           frozenWithFraudOf: { competitionId: "comp_c", title: "Lomba Lain" },
+          frozenAutomatically: true,
           transferInFlight: true,
           nameCheckPending: true,
         }),
@@ -424,7 +426,8 @@ describe("the entries of the report queue on an English page", () => {
   });
 
   it("says a freeze of a suspension was automatic and names no other competition", async () => {
-    await showQueue("en", { frozen: [frozenFixture({ frozenWithSuspension: true })] });
+    const frozen = frozenFixture({ frozenWithSuspension: true, frozenAutomatically: true });
+    await showQueue("en", { frozen: [frozen] });
 
     const card = cardOf("Lomba Puisi");
     expect(textsOf(".queue-card-meta", card)).toEqual(["Komunitas Pena · Frozen automatically"]);
@@ -847,6 +850,7 @@ describe("what a deletion wrote, on the report queue", () => {
         frozenFixture({
           institutionDisplayName,
           frozenWithFraudOf: { competitionId: "comp_z", title: "Lomba Lama" },
+          frozenAutomatically: true,
           reports: [report({ id: "rep_3", note: "[dihapus]" })],
         }),
       ],

@@ -36,6 +36,7 @@ import {
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { isActiveTeamMember } from "@/server/teams/team-membership-reads";
+import { lockAccountRowsAgainstDeletion } from "@/server/accounts/account-deletion-lock";
 import {
   generatePresignedGetUrl,
   generatePresignedPutUrl,
@@ -850,6 +851,7 @@ export const submitManualPaymentProof = async (
       (code, message) => new ManualProofError(code, message, 409),
     );
 
+    await lockAccountRowsAgainstDeletion(tx, [input.submittedByUserId]);
     const lane = await requireOpenManualLane(tx, payment.id);
 
     // Read under the participation lock and the anchor row lock, where a host's removal of this
@@ -1038,6 +1040,7 @@ export const verifyManualPaymentProof = async (
       .select({
         paymentId: financeManualPaymentProofs.paymentId,
         status: financeManualPaymentProofs.status,
+        submittedByUserId: financeManualPaymentProofs.submittedByUserId,
       })
       .from(financeManualPaymentProofs)
       .where(
@@ -1070,6 +1073,7 @@ export const verifyManualPaymentProof = async (
       );
     }
 
+    await lockAccountRowsAgainstDeletion(tx, [target.submittedByUserId]);
     const lane = await requireOpenManualLane(tx, target.paymentId);
 
     const [proof] = await tx
@@ -1234,6 +1238,7 @@ export const rejectManualPaymentProof = async (
       .select({
         paymentId: financeManualPaymentProofs.paymentId,
         registrationId: financePayments.competitionRegistrationId,
+        submittedByUserId: financeManualPaymentProofs.submittedByUserId,
       })
       .from(financeManualPaymentProofs)
       .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
@@ -1248,6 +1253,9 @@ export const rejectManualPaymentProof = async (
       )
       .limit(1);
 
+    if (verdictTarget) {
+      await lockAccountRowsAgainstDeletion(tx, [verdictTarget.submittedByUserId]);
+    }
     // Before any write, so the registration row is locked ahead of the proof row, the order the
     // resubmission and the other verdicts take them in.
     if (verdictTarget?.registrationId) {
@@ -1438,6 +1446,7 @@ export const reopenManualPaymentProof = async (
       (code, message) => new ManualProofError(code, message, 409),
     );
 
+    await lockAccountRowsAgainstDeletion(tx, [input.submittedByUserId]);
     // THE SAME PRECONDITION THE FIRST SUBMISSION TAKES. A resubmission is a submission. The row it
     // writes is indistinguishable from a first attempt once written, so a condition that refuses one
     // must refuse the other. Without it a rejected proof could be refiled onto a registration the
@@ -1554,11 +1563,13 @@ export const voidManualPaymentProof = async (
       .select({
         paymentId: financeManualPaymentProofs.paymentId,
         registrationId: financePayments.competitionRegistrationId,
+        submittedByUserId: financeManualPaymentProofs.submittedByUserId,
       })
       .from(financeManualPaymentProofs)
       .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
       .where(eq(financeManualPaymentProofs.id, proofId))
       .limit(1);
+    if (target) await lockAccountRowsAgainstDeletion(tx, [target.submittedByUserId]);
     // Before any write, so the registration row is locked ahead of the proof row, the order the
     // resubmission and the verdict take them in.
     if (target?.registrationId) await lockRegistrationRow(target.registrationId, tx);
