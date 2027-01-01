@@ -25,6 +25,7 @@ const showForm = (
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
         <ResultForm
+          expectedUserId="user_1"
           apiBasePath="/api/result"
           initialStatus={initialStatus}
           initialLabel="Juara 1"

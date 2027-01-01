@@ -18,6 +18,7 @@ import { useWords } from "@/components/language/use-words";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
+import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 
 async function readResultErrorMessage(
   res: Response,
@@ -29,10 +30,12 @@ async function readResultErrorMessage(
   if (!code) return fallback;
   const refusals: Partial<Record<ResultErrorCode, string>> = wordsIn(RESULT_FORM_WORDS, language)
     .result.refusals;
-  return refusals[code] ?? fallback;
+  const sentence = refusals[code] ?? fallback;
+  return resolveSessionMismatchMessage(code, sentence, language);
 }
 
 type Props = {
+  expectedUserId: string;
   apiBasePath: string;
   initialStatus: CompetitionResultStatus;
   initialLabel: string | null;
@@ -43,9 +46,10 @@ type Props = {
   activeMemberCount: number | null;
 };
 
-// Institution admin tooling acting on another user's registration — uses plain fetch.
-// Per CLAUDE.md Rule #16 the cross-session session-match guard does NOT apply here.
+// Institution admin tooling acting on another user's registration. Each change is recorded under
+// the caller's account, so each request names the account of the page.
 export function ResultForm({
+  expectedUserId,
   apiBasePath,
   initialStatus,
   initialLabel,
@@ -72,7 +76,7 @@ export function ResultForm({
   const handleSaveDraft = async () => {
     setSaving(true);
     try {
-      const res = await fetch(apiBasePath, {
+      const res = await sessionFetch(expectedUserId, apiBasePath, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -100,7 +104,8 @@ export function ResultForm({
   const handlePublish = async () => {
     setPublishing(true);
     try {
-      const res = await fetch(`${apiBasePath}/publish`, { method: "POST" });
+      const url = `${apiBasePath}/publish`;
+      const res = await sessionFetch(expectedUserId, url, { method: "POST" });
       if (!res.ok) {
         addToast({
           type: "error",
@@ -121,7 +126,8 @@ export function ResultForm({
   const handleUnpublish = async () => {
     setUnpublishing(true);
     try {
-      const res = await fetch(`${apiBasePath}/unpublish`, { method: "POST" });
+      const url = `${apiBasePath}/unpublish`;
+      const res = await sessionFetch(expectedUserId, url, { method: "POST" });
       if (!res.ok) {
         addToast({
           type: "error",

@@ -9,6 +9,7 @@ import { useModal, useToast, type ModalOutcome } from "@/components/ui/primitive
 import { bulkPublishWaitMessageOf } from "@/lib/competitions/bulk-result-publish-window";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
+import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 const CATEGORY_NOT_FOUND_CODE = "result_category_not_found";
 const BEFORE_EVENT_END_CODE = "result_publish_before_event_end";
 const ACTOR_IS_ENTRANT_CODE = "result_actor_is_entrant";
@@ -46,13 +47,14 @@ export const refusalMessageFrom = async (
     if (code === ACTOR_IS_ENTRANT_CODE && typeof routeSentence === "string") {
       return words.actorIsEntrant(routeSentence);
     }
-    return words.publishFailed;
+    return resolveSessionMismatchMessage(code, words.publishFailed, language);
   } catch {
     return words.publishFailed;
   }
 };
 
 export function CabangResultsPublishButton({
+  expectedUserId,
   institutionSlug,
   competitionId,
   categoryId,
@@ -60,6 +62,7 @@ export function CabangResultsPublishButton({
   isOnlyCabang,
   publishWaitMessage,
 }: {
+  expectedUserId: string;
   institutionSlug: string;
   competitionId: string;
   categoryId: string;
@@ -77,11 +80,11 @@ export function CabangResultsPublishButton({
   const words = pageWords.results;
   const language = useLanguage();
 
-  // Plain fetch: the route acts on other people's results and reads no expected-user header.
+  // The publish is recorded under the caller's account, so the request names the page's account.
   const requestPublishAll = async (): Promise<ModalOutcome> => {
     const url = `/api/v1/institutions/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionId)}/results/publish`;
     try {
-      const response = await fetch(url, {
+      const response = await sessionFetch(expectedUserId, url, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ categoryId }),

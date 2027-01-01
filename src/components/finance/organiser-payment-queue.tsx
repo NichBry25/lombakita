@@ -26,7 +26,7 @@ import { PROOF_CHECK_WORDS } from "@/lib/language/words/proof-check-words";
 import { formatFileSize } from "@/lib/text/format-file-size";
 import type { ManualPaymentProofStatus } from "@/lib/finance/payment-model";
 import { errorMessageFor } from "@/lib/errors/error-copy";
-import { readErrorCode } from "@/lib/session/session-fetch";
+import { readErrorCode, sessionFetch } from "@/lib/session/session-fetch";
 
 export type OrganiserProofView = {
   proofId: string;
@@ -57,6 +57,7 @@ const earlierFirstProofTime = (proof: OrganiserProofView): string | null => {
 };
 
 type Props = {
+  expectedUserId: string;
   institutionSlug: string;
   competitionId: string;
   proofs: OrganiserProofView[];
@@ -71,7 +72,12 @@ type Props = {
  * organiser. Rendering either control disabled would advertise an action this surface does not own
  * and send the reviewer looking for the permission that would enable it.
  */
-export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }: Props) {
+export function OrganiserPaymentQueue({
+  expectedUserId,
+  institutionSlug,
+  competitionId,
+  proofs,
+}: Props) {
   const router = useRouter();
   const { addToast } = useToast();
   const { openModal } = useModal();
@@ -86,7 +92,8 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
   const openProofFile = async (proofId: string) => {
     setPendingAction(`view:${proofId}`);
     try {
-      const response = await fetch(`${base}/${proofId}/view`, { method: "POST" });
+      const viewPath = `${base}/${proofId}/view`;
+      const response = await sessionFetch(expectedUserId, viewPath, { method: "POST" });
 
       if (!response.ok) {
         const code = await readErrorCode(response);
@@ -114,7 +121,7 @@ export function OrganiserPaymentQueue({ institutionSlug, competitionId, proofs }
     successMessage: string,
   ): Promise<ModalOutcome> => {
     try {
-      const response = await fetch(`${base}/${proofId}`, {
+      const response = await sessionFetch(expectedUserId, `${base}/${proofId}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),

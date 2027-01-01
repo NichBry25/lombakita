@@ -2,6 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
+import { SESSION_MISMATCH_CODE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+import { ORGANIZER_DOCUMENT_WORDS } from "@/lib/language/words/organizer-document-words";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import {
   OrganiserDocumentRequestPanel,
@@ -31,6 +35,7 @@ const renderPanel = () =>
   render(
     <UIPrimitivesProvider>
       <OrganiserDocumentRequestPanel
+        expectedUserId="user_1"
         institutionSlug="inst-1"
         competitionId="comp-1"
         registrationId="reg-1"
@@ -168,6 +173,7 @@ describe("the file rows of a document request", () => {
     render(
       <UIPrimitivesProvider>
         <OrganiserDocumentRequestPanel
+          expectedUserId="user_1"
           institutionSlug="inst-1"
           competitionId="comp-1"
           registrationId="reg-1"
@@ -245,6 +251,7 @@ describe("the create form of a team member's page", () => {
     render(
       <UIPrimitivesProvider>
         <OrganiserDocumentRequestPanel
+          expectedUserId="user_1"
           institutionSlug="inst-1"
           competitionId="comp-1"
           registrationId="reg-1"
@@ -300,6 +307,7 @@ describe("the create form between the registration close and the event start", (
     render(
       <UIPrimitivesProvider>
         <OrganiserDocumentRequestPanel
+          expectedUserId="user_1"
           institutionSlug="inst-1"
           competitionId="comp-1"
           registrationId="reg-1"
@@ -337,6 +345,7 @@ const renderPanelWithFile = () =>
   render(
     <UIPrimitivesProvider>
       <OrganiserDocumentRequestPanel
+        expectedUserId="user_1"
         institutionSlug="inst-1"
         competitionId="comp-1"
         registrationId="reg-1"
@@ -388,4 +397,104 @@ describe("the document section on a page that was left open", () => {
 
     expect(await screen.findByText("Gagal membuka dokumen. Coba lagi.")).toBeTruthy();
   });
+});
+
+const refusedForAnotherAccount = async () =>
+  new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
+
+const accountSentWith = (fetchMock: { mock: { calls: unknown[][] } }): (string | null)[] =>
+  fetchMock.mock.calls.map((call) =>
+    new Headers((call[1] as RequestInit).headers).get(SESSION_USER_HEADER),
+  );
+
+describe.each(["id", "en"] as const)("a document action for another account, in %s", (language) => {
+  const words = ORGANIZER_DOCUMENT_WORDS[language];
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  const renderIn = () => {
+    const fetchMock = vi.fn(refusedForAnotherAccount);
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <OrganiserDocumentRequestPanel
+            expectedUserId="user_1"
+            institutionSlug="inst-1"
+            competitionId="comp-1"
+            registrationId="reg-1"
+            requests={[REQUEST]}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    return fetchMock;
+  };
+
+  it("sends the account of the page and says that the session changed, on a new request", async () => {
+    const fetchMock = renderIn();
+    const title = screen.getByLabelText<HTMLInputElement>(new RegExp(words.titleLabel));
+    fireEvent.change(title, { target: { value: "Surat tugas" } });
+
+    fireEvent.click(screen.getByRole("button", { name: words.askButton }));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
+    expect(title.value).toBe("Surat tugas");
+  });
+
+  it("sends the account of the page and says that the session changed, on a verdict", async () => {
+    const fetchMock = renderIn();
+
+    fireEvent.click(screen.getByRole("button", { name: words.panel.acceptButton }));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
+  });
+});
+
+describe.each(["id", "en"] as const)("a file opened for another account, in %s", (language) => {
+  const words = ORGANIZER_DOCUMENT_WORDS[language];
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  it.each([
+    ["the view button", words.panel.viewFileName("kartu.pdf")],
+    ["the download button", words.panel.downloadFileName("kartu.pdf")],
+  ])(
+    "%s sends the account of the page and says that the session changed",
+    async (_control, name) => {
+      const fetchMock = vi.fn(refusedForAnotherAccount);
+      vi.stubGlobal("fetch", fetchMock);
+      render(
+        <LanguageProvider language={language}>
+          <UIPrimitivesProvider>
+            <OrganiserDocumentRequestPanel
+              expectedUserId="user_1"
+              institutionSlug="inst-1"
+              competitionId="comp-1"
+              registrationId="reg-1"
+              requests={[
+                {
+                  ...REQUEST,
+                  files: [
+                    {
+                      id: "file-1",
+                      originalFileName: "kartu.pdf",
+                      fileSizeBytes: 100,
+                      createdAt: "2026-12-01T03:00:00.000Z",
+                      uploaderName: null,
+                    },
+                  ],
+                },
+              ]}
+            />
+          </UIPrimitivesProvider>
+        </LanguageProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name }));
+
+      expect(await screen.findByText(sentence)).toBeTruthy();
+      expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
+    },
+  );
 });
