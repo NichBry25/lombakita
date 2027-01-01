@@ -36,10 +36,13 @@ const bypassSecret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET?.trim();
 // browser requests bypass too, and this script makes one-shot requests that never reuse a session.
 const requestHeaders = bypassSecret ? { "x-vercel-protection-bypass": bypassSecret } : {};
 
-const hostWithoutWww = (url) => new URL(url).host.replace(/^www\./, "");
+const originWithoutWww = (url) => {
+  const { protocol, host } = new URL(url);
+  return `${protocol}//${host.replace(/^www\./, "")}`;
+};
 
 const requestHeadersFor = (url) =>
-  hostWithoutWww(url) === hostWithoutWww(baseUrl) ? requestHeaders : {};
+  originWithoutWww(url) === originWithoutWww(baseUrl) ? requestHeaders : {};
 
 // Redirects are followed by hand because `fetch` keeps a custom header when a redirect leaves the
 // host, which would hand the bypass secret to another site.
