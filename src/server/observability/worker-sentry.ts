@@ -39,6 +39,8 @@ export const initializeWorkerSentry = (): void => {
     dsn,
     environment: serverEnv.appEnv,
     tracesSampler: () => 0,
+    traceLifecycle: "static",
+    attachStacktrace: false,
     dataCollection: SENTRY_COLLECTED_DATA,
     beforeSend: scrubSentryEvent,
     beforeSendTransaction: scrubSentryEvent,

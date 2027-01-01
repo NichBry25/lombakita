@@ -12,6 +12,8 @@ Sentry.init({
   dsn: process.env.SENTRY_DSN,
   environment: serverEnv.appEnv,
   tracesSampler: () => 0,
+  traceLifecycle: "static",
+  attachStacktrace: false,
   dataCollection: SENTRY_COLLECTED_DATA,
   beforeSend: scrubServerSentryEvent,
   beforeSendTransaction: scrubSentryEvent,
