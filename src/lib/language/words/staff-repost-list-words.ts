@@ -1,5 +1,7 @@
 import type { WordsByLanguage } from "../words";
 import type { InstagramWorkerBannerCause } from "@/server/instagram-worker/instagram-worker-banner";
+import type { StaffRepostOrigin } from "@/server/reposts/repost-staff-list-query";
+import { COMPETITION_LIST_WORDS } from "./competition-list-words";
 import { REPOST_LIST_WORDS } from "./repost-list-words";
 import { STAFF_FRAME_WORDS } from "./staff-frame-words";
 
@@ -22,6 +24,22 @@ type StaffRepostListWords = {
     updated: string;
   };
   untitled: string;
+  search: { label: string; placeholder: string; button: string };
+  statusFilter: { name: string; all: string };
+  originFilter: {
+    name: string;
+    all: string;
+    origins: Record<StaffRepostOrigin, string>;
+  };
+  // What a list shows when the search or a filter leaves no row.
+  noMatch: {
+    title: string;
+    wholeListDescription: string;
+    viewDescription: string;
+    clearAction: string;
+  };
+  pagingName: string;
+  matchCount: (count: number) => string;
   banner: (since: string, cause: string) => string;
   bannerCauses: Record<Exclude<InstagramWorkerBannerCause, "stale_run">, string> & {
     stale_run: (hours: number) => string;
@@ -65,6 +83,28 @@ export const STAFF_REPOST_LIST_WORDS: WordsByLanguage<StaffRepostListWords> = {
       updated: REPOST_LIST_WORDS.id.list.updatedColumn,
     },
     untitled: REPOST_LIST_WORDS.id.list.untitled,
+    search: {
+      label: "Cari repost",
+      placeholder: "Cari judul, cabang atau penyelenggara…",
+      button: "Cari",
+    },
+    statusFilter: { name: "Status", all: "Semua status" },
+    originFilter: {
+      name: "Asal",
+      all: "Semua asal",
+      origins: {
+        instagram: REPOST_LIST_WORDS.id.workerReview.fromInstagram,
+        staff: "Diisi staf",
+      },
+    },
+    noMatch: {
+      title: "Tidak ada repost yang cocok",
+      wholeListDescription: "Coba kata lain atau pilih filter lain.",
+      viewDescription: "Coba kata lain.",
+      clearAction: COMPETITION_LIST_WORDS.id.clearFiltersAction,
+    },
+    pagingName: "Halaman repost",
+    matchCount: (count) => `${count} repost cocok`,
     banner: (since, cause) =>
       `Pembaca Instagram berhenti sejak ${since} WIB: ${cause}. Draf baru tidak masuk sampai ini selesai.`,
     bannerCauses: {
@@ -123,6 +163,28 @@ export const STAFF_REPOST_LIST_WORDS: WordsByLanguage<StaffRepostListWords> = {
       updated: REPOST_LIST_WORDS.en.list.updatedColumn,
     },
     untitled: REPOST_LIST_WORDS.en.list.untitled,
+    search: {
+      label: "Search reposts",
+      placeholder: "Search title, branch or organizer…",
+      button: "Search",
+    },
+    statusFilter: { name: "Status", all: "All statuses" },
+    originFilter: {
+      name: "Origin",
+      all: "All origins",
+      origins: {
+        instagram: REPOST_LIST_WORDS.en.workerReview.fromInstagram,
+        staff: "Typed by staff",
+      },
+    },
+    noMatch: {
+      title: "No matching reposts",
+      wholeListDescription: "Try another word or choose another filter.",
+      viewDescription: "Try another word.",
+      clearAction: COMPETITION_LIST_WORDS.en.clearFiltersAction,
+    },
+    pagingName: "Repost pages",
+    matchCount: (count) => (count === 1 ? "1 repost matches" : `${count} reposts match`),
     banner: (since, cause) =>
       `The Instagram reader has been stopped since ${since} WIB: ${cause}. New drafts do not come in until this is resolved.`,
     bannerCauses: {

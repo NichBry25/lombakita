@@ -10678,10 +10678,27 @@ input.form-input[type="file"]::file-selector-button {
 
 /* The participants card: the toolbar over the table. */
 .queue-toolbar {
+  /* Up to 56rem wide a dropdown's menu anchors to the toolbar. */
+  position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-4);
+}
+
+/* At this width the buttons can wrap to a row of their own, and a menu that opens from the right
+   edge of a button at the left would leave the screen, so it spans the toolbar. */
+@media (max-width: 56rem) {
+  .queue-toolbar .filter-dropdown {
+    position: static;
+  }
+
+  .queue-toolbar .filter-dropdown-menu {
+    left: 0;
+    right: 0;
+    width: auto;
+    max-width: none;
+  }
 }
 
 /* The dropdowns share the toolbar's flex row with the search on a wide screen. */

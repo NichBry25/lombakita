@@ -188,7 +188,7 @@ describe.skipIf(skipWithoutDatabase)("the claim of an Instagram post", () => {
     await inRollback(async (tx) => {
       const firstPostId = freshPostId();
       await claimInstagramPost(tx, postOf(firstPostId), T);
-      await releaseInstagramPostClaim(tx, firstPostId);
+      await releaseInstagramPostClaim(tx, firstPostId, 0);
       expect(await seenRowOf(tx, firstPostId)).toBeUndefined();
 
       const retriedPostId = freshPostId();
@@ -198,11 +198,12 @@ describe.skipIf(skipWithoutDatabase)("the claim of an Instagram post", () => {
         modelCalls: 1,
       });
       await claimInstagramPost(tx, postOf(retriedPostId), T);
-      await releaseInstagramPostClaim(tx, retriedPostId);
+      await releaseInstagramPostClaim(tx, retriedPostId, 1);
 
       expect(await seenRowOf(tx, retriedPostId)).toMatchObject({
         outcome: "reading_failed",
         attempts: 1,
+        modelCalls: 2,
       });
     });
   });

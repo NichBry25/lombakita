@@ -53,7 +53,7 @@ import {
   withDatabaseRefusalsMapped,
   type TransactionClient,
 } from "@/server/reposts/repost-staff-mutation";
-import type { StaffRepostListItem } from "@/server/reposts/repost-staff-service";
+import type { StaffRepostListItem } from "@/server/reposts/repost-staff-list-query";
 import {
   assertEditorMayEditRepost,
   loadHouseWorkspaceId,
