@@ -17,7 +17,7 @@ import { assertRepostNotTakenDown } from "@/server/reposts/repost-staff-mutation
 import {
   assertEditorMayEditRepost,
   assertRepostIsUnclaimedStaffRepost,
-  assertRepostWorkspaceNotSuspended,
+  assertWorkspaceNotSuspendedForEditor,
   loadRepost,
 } from "@/server/reposts/repost-store";
 import { KEY_TAIL_PATTERN, UPLOAD_URL_EXPIRY_SECONDS } from "@/server/reposts/repost-upload-key";
@@ -110,7 +110,7 @@ export const createReadingDocumentUploadGrant = async (
   // Before the edit check, so another channel reads as not found whatever the account's edit right.
   await assertActorFamilyMayReadRepost(actor, repost, db);
   await assertEditorMayEditRepost(db, editorOfReadingActor(actor), repost);
-  if (actor.kind === "poster") await assertRepostWorkspaceNotSuspended(db, repost);
+  if (actor.kind === "poster") await assertWorkspaceNotSuspendedForEditor(db, repost);
   assertRepostNotTakenDown(repost);
   return presignReadingDocumentUpload(competitionId, file, now);
 };

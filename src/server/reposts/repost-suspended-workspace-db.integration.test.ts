@@ -315,9 +315,9 @@ const failureOf = (action: Promise<unknown>): Promise<unknown> =>
     (error: unknown) => error,
   );
 
-const expectRepostNotFound = (failure: unknown): void => {
+const expectSuspendedRefusal = (failure: unknown): void => {
   expect(failure).toBeInstanceOf(RepostError);
-  expect(failure).toMatchObject({ code: "repost_not_found", httpStatus: 404 });
+  expect(failure).toMatchObject({ code: "repost_institution_suspended", httpStatus: 409 });
 };
 
 const expectPostAsRefused = (failure: unknown): void => {
@@ -341,13 +341,13 @@ describeDb("a repost under a suspended institution (real database)", () => {
           updateManualRepost(seeded.poster, competitionId, input, tx),
         );
 
-        expectRepostNotFound(failure);
+        expectSuspendedRefusal(failure);
         expect(await rowsOf(tx, competitionId)).toEqual(before);
       }
     });
   });
 
-  it("refuses a text change of a taken-down repost as not found", async () => {
+  it("refuses a text change of a taken-down repost by naming the suspension", async () => {
     await inRollback(async (tx) => {
       const seeded = await seedInstitutionReposts(tx);
       await takedownManualRepost(seeded.poster, seeded.publishedId, tx);
@@ -358,7 +358,7 @@ describeDb("a repost under a suspended institution (real database)", () => {
         updateManualRepost(seeded.poster, seeded.publishedId, input, tx),
       );
 
-      expectRepostNotFound(failure);
+      expectSuspendedRefusal(failure);
     });
   });
 
@@ -370,7 +370,7 @@ describeDb("a repost under a suspended institution (real database)", () => {
 
       const failure = await failureOf(publishManualRepost(seeded.poster, seeded.draftId, tx));
 
-      expectRepostNotFound(failure);
+      expectSuspendedRefusal(failure);
       expect(await rowsOf(tx, seeded.draftId)).toEqual(before);
     });
   });
@@ -398,9 +398,9 @@ describeDb("a repost under a suspended institution (real database)", () => {
           reorderCompetitionImages(seeded.actor, competitionId, [...imageIds].reverse(), tx),
         );
 
-        expectRepostNotFound(attached);
-        expectRepostNotFound(removed);
-        expectRepostNotFound(reordered);
+        expectSuspendedRefusal(attached);
+        expectSuspendedRefusal(removed);
+        expectSuspendedRefusal(reordered);
         expect(await rowsOf(tx, competitionId)).toEqual(before);
       }
     });
@@ -427,7 +427,7 @@ describeDb("a repost under a suspended institution (real database)", () => {
           ),
         );
 
-        expectRepostNotFound(failure);
+        expectSuspendedRefusal(failure);
         expect(await rowsOf(tx, competitionId)).toEqual(before);
       }
     });
@@ -451,7 +451,7 @@ describeDb("a repost under a suspended institution (real database)", () => {
       }
 
       expect(state.presignPut).not.toHaveBeenCalled();
-      for (const failure of failures) expectRepostNotFound(failure);
+      for (const failure of failures) expectSuspendedRefusal(failure);
     });
   });
 
@@ -482,7 +482,7 @@ describeDb("a repost under a suspended institution (real database)", () => {
         );
 
         expect(state.askModel).not.toHaveBeenCalled();
-        expectRepostNotFound(failure);
+        expectSuspendedRefusal(failure);
         expect(state.deleteObject).toHaveBeenCalledWith(documentKey);
       }
     });
@@ -516,6 +516,62 @@ describeDb("a repost under a suspended institution (real database)", () => {
 
       expectPostAsRefused(failure);
       expect(await rowsOf(tx, seeded.draftId)).toEqual(before);
+    });
+  });
+
+  it.each([
+    [
+      "a text change",
+      (tx: Database, poster: RepostEditor, competitionId: string) =>
+        updateManualRepost(poster, competitionId, parseRepostInput({ title: "Judul Baru" }), tx),
+    ],
+    [
+      "an upload address of a guidebook",
+      (tx: Database, poster: RepostEditor, competitionId: string) =>
+        createGuidebookUploadGrant(
+          { kind: "poster", editor: poster },
+          competitionId,
+          PDF_UPLOAD,
+          tx,
+        ),
+    ],
+    [
+      "an upload address of an image",
+      (tx: Database, poster: RepostEditor, competitionId: string) =>
+        createCompetitionImageUploadGrant(
+          { kind: "poster", editor: poster },
+          competitionId,
+          IMAGE_UPLOAD,
+          tx,
+        ),
+    ],
+    [
+      "a reading",
+      (tx: Database, poster: RepostEditor, competitionId: string) =>
+        readRepostForProposal(
+          { kind: "poster", editor: poster },
+          competitionId,
+          {
+            caption: "Pendaftaran Lomba Uji dibuka",
+            documentKey: null,
+            guidebookFiles: [],
+            websiteUrl: null,
+            sourcePostUrl: null,
+          },
+          tx,
+        ),
+    ],
+  ])("does not tell an account without edit right of the suspension for %s", async (_, action) => {
+    await inRollback(async (tx) => {
+      const seeded = await seedInstitutionReposts(tx);
+      await suspend(tx, seeded.institutionId);
+      const strangerId = await seedUser(tx, "penyusup", "candidate");
+      const stranger: RepostEditor = { userId: strangerId, role: "candidate" };
+
+      const failure = await failureOf(action(tx, stranger, seeded.publishedId));
+
+      expect(failure).toBeInstanceOf(RepostError);
+      expect(failure).toMatchObject({ code: "forbidden", httpStatus: 403 });
     });
   });
 
