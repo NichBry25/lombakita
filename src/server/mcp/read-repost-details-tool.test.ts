@@ -87,6 +87,7 @@ describe("read_repost_details", () => {
       ["list_my_registrations", "candidate_view"],
       ["read_my_registration", "candidate_view"],
       ["list_my_open_invitations", "candidate_view"],
+      ["get_account_pages", null],
     ]);
   });
 
