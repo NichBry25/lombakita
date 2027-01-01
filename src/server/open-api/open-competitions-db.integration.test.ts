@@ -228,7 +228,6 @@ const SEARCH_ITEM_KEYS = [
   "location",
   "registrationStartAt",
   "registrationEndAt",
-  "registrationEndHasTime",
   "eventStartAt",
   "eventEndAt",
   "phase",
@@ -326,27 +325,6 @@ describeDb("the open search and single read of a repost", () => {
       expect(sortedKeys(item)).toEqual(SEARCH_ITEM_KEYS);
       expect(item.descriptionNeedsSignIn).toBe(true);
       expect(item.description).toBeNull();
-    });
-  });
-
-  it("the search says whether the close of a competition states an hour", async () => {
-    await inRollback(async (tx) => {
-      const date = dateAfter(20);
-      const closeAt = (time: string | null): Body =>
-        repostFields({
-          categories: [repostCabang("Cabang Desain", { registrationEnd: { date, time } })],
-        });
-      const withHourId = await publishedStaffRepost(tx, closeAt("23:59"));
-      const dateOnlyId = await publishedStaffRepost(tx, closeAt(null));
-      const hosted = await publishedHosted(tx, [hostedCabang("Esai")]);
-
-      const withHour = await searchItemOf(tx, withHourId);
-      const dateOnly = await searchItemOf(tx, dateOnlyId);
-      const hostedItem = await searchItemOf(tx, hosted.competitionId);
-
-      expect(withHour.registrationEndHasTime).toBe(true);
-      expect(dateOnly.registrationEndHasTime).toBe(false);
-      expect(hostedItem.registrationEndHasTime).toBeNull();
     });
   });
 

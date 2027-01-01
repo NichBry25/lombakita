@@ -91,7 +91,6 @@ export const toSearchItemAnswer = (item: OpenSearchItem) => ({
   location: item.location,
   registrationStartAt: item.registrationStartAt,
   registrationEndAt: item.registrationEndAt,
-  registrationEndHasTime: item.registrationEndHasTime,
   eventStartAt: item.eventStartAt,
   eventEndAt: item.eventEndAt,
   phase: item.phase,

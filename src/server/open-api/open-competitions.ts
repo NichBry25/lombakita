@@ -142,8 +142,6 @@ type OpenSharedFields = {
 };
 
 type OpenSearchFields = OpenSharedFields & {
-  // Null where the item of the public list does not carry it, which is a hosted competition.
-  registrationEndHasTime: boolean | null;
   cabangCount: number;
   mode: CompetitionMode | null;
   primaryTopic: CompetitionTopic | null;
@@ -234,7 +232,6 @@ const toSearchItem = (item: PublicCompetitionItem): OpenSearchItem => {
     location: item.location,
     registrationStartAt: item.registrationStartAt,
     registrationEndAt: item.registrationEndAt,
-    registrationEndHasTime: item.registrationEndHasTime ?? null,
     eventStartAt: item.eventStartAt,
     eventEndAt: item.eventEndAt,
     phase,

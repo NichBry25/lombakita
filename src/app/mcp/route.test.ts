@@ -62,9 +62,11 @@ import { callerGroupOf } from "@/server/mcp/mcp-call-limit";
 
 const ENDPOINT = "http://localhost/mcp";
 const EXPECTED_TIME_RULE =
-  "Times ending in Z are UTC: tell them in Jakarta time (WIB, UTC+7). 00:00 or 23:59 WIB can " +
-  "stand for a date whose hour nobody stated: then give the date only and name no hour, unless " +
-  "the HasTime value beside it is true.";
+  "Times ending in Z are UTC: tell them in Jakarta time (WIB, UTC+7). A close or end at 23:59 " +
+  "WIB and a start or result at 00:00 WIB usually stand for a date whose hour nobody stated: " +
+  "give the date only and name no hour, unless the HasTime value beside it is true. When the " +
+  "person asks for the hour and no HasTime stands beside the time, read_competition tells it " +
+  "for each cabang.";
 const MODERN_VERSION = "2026-07-28";
 const LEGACY_VERSION = "2025-11-25";
 
@@ -493,7 +495,7 @@ describe("the MCP address", () => {
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
-    expect(text.length).toBeLessThan(79181);
+    expect(text.length).toBeLessThan(77003);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });
@@ -527,6 +529,29 @@ describe("the MCP address", () => {
     for (const tool of withoutTimes) {
       expect(JSON.stringify(tool), tool.name).not.toContain(EXPECTED_TIME_RULE);
     }
+  });
+
+  it("lists answer schemas that accept a further field, and input schemas that do not", async () => {
+    const message = JSON.stringify(modernMessage("tools/list"));
+    const request = postRequest(message, "203.0.113.59", modernHeaders("tools/list"));
+
+    const listed = await readReply(await POST(request));
+
+    const tools: { name: string; inputSchema: Message; outputSchema: Message }[] =
+      listed.body.result.tools;
+    const forbidsFurtherFields = (part: unknown): boolean => {
+      if (typeof part !== "object" || part === null) return false;
+      if ("additionalProperties" in part && part.additionalProperties === false) return true;
+      return Object.values(part).some(forbidsFurtherFields);
+    };
+    for (const { name, inputSchema, outputSchema } of tools) {
+      expect(forbidsFurtherFields(outputSchema), name).toBe(false);
+      expect(inputSchema.additionalProperties, name).toBe(false);
+    }
+    const readCompetition = tools.find((tool) => tool.name === "read_competition")!;
+    expect(readCompetition.outputSchema).toHaveProperty(
+      "oneOf.0.properties.cabang.items.properties.registrationEndHasTime",
+    );
   });
 
   it("tells when to save and to remove, which saves bring no reminder and the limit", async () => {

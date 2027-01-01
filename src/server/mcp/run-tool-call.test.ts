@@ -117,7 +117,6 @@ const item = (title: string): OpenSearchItem => ({
   location: "online",
   registrationStartAt: new Date("2027-01-01T00:00:00.000Z"),
   registrationEndAt: new Date("2027-02-01T00:00:00.000Z"),
-  registrationEndHasTime: null,
   eventStartAt: null,
   eventEndAt: null,
   phase: "registration_open",
