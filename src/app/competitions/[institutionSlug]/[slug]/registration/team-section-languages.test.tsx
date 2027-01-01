@@ -1056,6 +1056,55 @@ describe("the pop-up to leave a team in Indonesian", () => {
   });
 });
 
+describe("what the pop-up to leave a team says about joining again", () => {
+  const NEEDS_INVITATION = {
+    id: "Untuk bergabung lagi, Anda perlu undangan baru dari kapten tim.",
+    en: "To join again, you need a new invitation from the team captain.",
+  };
+  const LEAVES_FOR_GOOD = {
+    id: "Anda tidak bisa bergabung lagi ke tim ini.",
+    en: "You cannot join this team again.",
+  };
+  const PAST_CLOSE = "2020-01-01T00:00:00.000Z";
+  const FUTURE_CLOSE = "2099-12-01T16:59:00.000Z";
+  const CASES: Array<{
+    situation: string;
+    overrides: Partial<CardProps>;
+    sentences: typeof NEEDS_INVITATION;
+  }> = [
+    {
+      situation: "closed by a payment proof",
+      overrides: { registerAgainClosedByPaymentProof: true },
+      sentences: LEAVES_FOR_GOOD,
+    },
+    {
+      situation: "a close in the past",
+      overrides: { registrationClosesAt: PAST_CLOSE },
+      sentences: LEAVES_FOR_GOOD,
+    },
+    {
+      situation: "a close in the future",
+      overrides: { registrationClosesAt: FUTURE_CLOSE },
+      sentences: NEEDS_INVITATION,
+    },
+    {
+      situation: "a close of null",
+      overrides: { registrationClosesAt: null },
+      sentences: NEEDS_INVITATION,
+    },
+  ];
+
+  describe.each(["id", "en"] as const)("in %s", (language) => {
+    it.each(CASES)("$situation", ({ overrides, sentences }) => {
+      renderCard(language, { ...viewedByMember(FORMING_TEAM), ...overrides });
+
+      pressButton(CONTROL_NAMES[language].leave);
+
+      expect(openAlert().getByText(sentences[language])).toBeTruthy();
+    });
+  });
+});
+
 describe("a refusal that any route can send", () => {
   it.each(Object.keys(ACTIONS) as ActionName[])("%s says it in English", async (action) => {
     answerWithCode("unauthenticated");

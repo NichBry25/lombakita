@@ -89,6 +89,8 @@ export type TeamCardWords = {
   disbandDialogBody: string;
   leaveDialogTitle: string;
   leaveDialogBody: string;
+  // The leave pop-up's body for a person who has no way back onto the team.
+  leaveForGoodDialogBody: string;
   keepTeam: string;
   cancelDialogTitle: string;
   cancelDialogBody: string;
@@ -159,6 +161,7 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     disbandDialogBody: "Tindakan ini tidak dapat dibatalkan.",
     leaveDialogTitle: "Tinggalkan tim ini?",
     leaveDialogBody: "Untuk bergabung lagi, Anda perlu undangan baru dari kapten tim.",
+    leaveForGoodDialogBody: "Anda tidak bisa bergabung lagi ke tim ini.",
     keepTeam: "Batal",
     cancelDialogTitle: "Batalkan pendaftaran tim?",
     cancelDialogBody: "Tim akan kembali ke tahap pembentukan dan semua pendaftaran tim dibatalkan.",
@@ -273,6 +276,7 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     disbandDialogBody: "This cannot be undone.",
     leaveDialogTitle: "Leave this team?",
     leaveDialogBody: "To join again, you need a new invitation from the team captain.",
+    leaveForGoodDialogBody: "You cannot join this team again.",
     keepTeam: "Go back",
     cancelDialogTitle: "Cancel the team registration?",
     cancelDialogBody:
