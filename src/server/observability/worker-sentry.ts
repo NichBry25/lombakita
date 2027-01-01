@@ -18,6 +18,7 @@ assertServerOnly("server/observability/worker-sentry");
 import * as Sentry from "@sentry/node";
 import { serverEnv } from "@/config/env.server";
 import { logger } from "@/lib/logger";
+import { SENTRY_COLLECTED_DATA } from "@/lib/observability/sentry-collected-data";
 import { scrubSentryBreadcrumb, scrubSentryEvent } from "@/lib/observability/scrub-sentry-event";
 import type {
   AsyncJobName,
@@ -38,12 +39,29 @@ export const initializeWorkerSentry = (): void => {
     dsn,
     environment: serverEnv.appEnv,
     tracesSampler: () => 0,
+    traceLifecycle: "static",
+    attachStacktrace: false,
+    dataCollection: SENTRY_COLLECTED_DATA,
     beforeSend: scrubSentryEvent,
     beforeSendTransaction: scrubSentryEvent,
     beforeBreadcrumb: scrubSentryBreadcrumb,
   });
 
   logger.info("Worker Sentry initialized", { appEnv: serverEnv.appEnv });
+};
+
+const WORKER_SENTRY_FLUSH_TIMEOUT_MS = 2000;
+
+export const flushWorkerSentry = async (): Promise<void> => {
+  if (!serverEnv.sentryDsn) {
+    return;
+  }
+
+  const allReportsSent = await Sentry.flush(WORKER_SENTRY_FLUSH_TIMEOUT_MS).catch(() => false);
+
+  if (!allReportsSent) {
+    logger.warn("Worker reports were not sent before the end");
+  }
 };
 
 export type WorkerSelfCheckName = "postgres" | "database_identity" | "redis" | "meilisearch" | "r2";

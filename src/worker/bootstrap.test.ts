@@ -1,6 +1,7 @@
 // @vitest-environment node
 //
-// The checks the worker runs on itself at its start, reached through `runWorkerBootstrap`.
+// The checks the worker runs on itself at its start and what it does on a stop signal, reached
+// through `runWorkerBootstrap`.
 //
 // The service probes are replaced. The database identity probe is the real one, over a replaced
 // connection, so the mismatch text under test is the one the repository writes.
@@ -17,6 +18,8 @@ const mocks = vi.hoisted(() => ({
   },
   createRuntime: vi.fn(),
   start: vi.fn(),
+  stop: vi.fn(),
+  flush: vi.fn(),
   captureMessage: vi.fn(),
   probeDatabase: vi.fn(),
   probeRedis: vi.fn(),
@@ -35,6 +38,7 @@ vi.mock("@/server/async/worker-runtime", () => ({
 }));
 vi.mock("@sentry/node", () => ({
   init: vi.fn(),
+  flush: mocks.flush,
   captureException: vi.fn(),
   captureMessage: mocks.captureMessage,
   withScope: (run: (scope: { addEventProcessor: () => void }) => void) =>
@@ -84,8 +88,10 @@ beforeEach(() => {
   mocks.serverEnv.appEnv = "preview";
   mocks.serverEnv.sentryDsn = "https://key@o1.ingest.sentry.io/2";
   mocks.serverEnv.redisUrl = undefined;
-  mocks.createRuntime.mockReturnValue({ start: mocks.start, stop: vi.fn() });
+  mocks.createRuntime.mockReturnValue({ start: mocks.start, stop: mocks.stop });
   mocks.start.mockResolvedValue(undefined);
+  mocks.stop.mockResolvedValue(undefined);
+  mocks.flush.mockResolvedValue(true);
   mocks.readIdentity.mockImplementation(answerAsPreviewRuntime);
   for (const probe of serviceProbes) {
     probe.mockResolvedValue(undefined);
@@ -297,5 +303,116 @@ describe("runWorkerBootstrap and the queue address", () => {
     await runWorkerBootstrap();
 
     expect(mocks.createRuntime).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("runWorkerBootstrap and the stop signal", () => {
+  type Held = { promise: Promise<void>; resolve: () => void; reject: (error: Error) => void };
+
+  const holdPromise = (): Held => {
+    let resolve = (): void => undefined;
+    let reject: Held["reject"] = () => undefined;
+    const promise = new Promise<void>((onResolve, onReject) => {
+      resolve = onResolve;
+      reject = onReject;
+    });
+
+    return { promise, resolve, reject };
+  };
+
+  const letTheShutdownRun = () => new Promise((resolve) => setImmediate(resolve));
+
+  const startWorker = async () => {
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => undefined as never);
+    await runWorkerBootstrap();
+
+    const sendSignal = (signal: NodeJS.Signals): void => {
+      const binding = vi.mocked(process.once).mock.calls.find(([event]) => event === signal);
+      const handler = binding![1] as () => void;
+      handler();
+    };
+
+    return { exit, sendSignal };
+  };
+
+  it("ends the process with 0 on SIGTERM, and only after the runtime has stopped", async () => {
+    const stop = holdPromise();
+    mocks.stop.mockReturnValue(stop.promise);
+    const { exit, sendSignal } = await startWorker();
+
+    sendSignal("SIGTERM");
+    await letTheShutdownRun();
+
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+    expect(exit).not.toHaveBeenCalled();
+
+    stop.resolve();
+    await letTheShutdownRun();
+
+    expect(exit).toHaveBeenCalledExactlyOnceWith(0);
+  });
+
+  it("asks for the reports to be sent only after the runtime has stopped", async () => {
+    const stop = holdPromise();
+    mocks.stop.mockReturnValue(stop.promise);
+    const { sendSignal } = await startWorker();
+
+    sendSignal("SIGTERM");
+    await letTheShutdownRun();
+
+    expect(mocks.flush).not.toHaveBeenCalled();
+
+    stop.resolve();
+    await letTheShutdownRun();
+
+    expect(mocks.flush).toHaveBeenCalledTimes(1);
+  });
+
+  it("ends the process with 1 when the runtime fails to stop", async () => {
+    mocks.stop.mockRejectedValue(new Error("queue is gone"));
+    const { exit, sendSignal } = await startWorker();
+
+    sendSignal("SIGTERM");
+    await letTheShutdownRun();
+
+    expect(exit).toHaveBeenCalledExactlyOnceWith(1);
+  });
+
+  it.each([
+    [0, "stops", async () => undefined],
+    [1, "fails to stop", async () => Promise.reject(new Error("queue is gone"))],
+  ])(
+    "waits for the error service to send and still ends with %i when sending fails and the runtime %s",
+    async (exitCode, _outcome, stopRuntime) => {
+      mocks.stop.mockImplementation(stopRuntime);
+      const send = holdPromise();
+      mocks.flush.mockReturnValue(send.promise);
+      const { exit, sendSignal } = await startWorker();
+
+      sendSignal("SIGTERM");
+      await letTheShutdownRun();
+
+      expect(mocks.flush).toHaveBeenCalledTimes(1);
+      expect(exit).not.toHaveBeenCalled();
+
+      send.reject(new Error("error service is down"));
+      await letTheShutdownRun();
+
+      expect(exit).toHaveBeenCalledExactlyOnceWith(exitCode);
+    },
+  );
+
+  it("stops and ends once when a second signal arrives during the stop", async () => {
+    const stop = holdPromise();
+    mocks.stop.mockReturnValue(stop.promise);
+    const { exit, sendSignal } = await startWorker();
+
+    sendSignal("SIGTERM");
+    sendSignal("SIGINT");
+    stop.resolve();
+    await letTheShutdownRun();
+
+    expect(mocks.stop).toHaveBeenCalledTimes(1);
+    expect(exit).toHaveBeenCalledTimes(1);
   });
 });
