@@ -61,3 +61,20 @@ describe("the Indonesian side", () => {
     expect(actualText).toBe(expectedText);
   });
 });
+
+describe("the notice to participants at a freeze", () => {
+  it.each([
+    [
+      "id",
+      '"Robot" sedang diperiksa staf Lombakita. Disarankan untuk tidak transfer terlebih dahulu. Pendaftaran Anda tetap tersimpan.',
+    ],
+    [
+      "en",
+      '"Robot" is being checked by Lombakita staff. If you still have a payment to make, we recommend that you do not transfer yet. Your registration or team stays saved.',
+    ],
+  ] as const)("recommends not to transfer in %s", (language, sentence) => {
+    const { participantsFrozen } = COMPETITION_NOTICE_WORDS[language].freeze;
+
+    expect(participantsFrozen.body("Robot")).toBe(sentence);
+  });
+});

@@ -16,7 +16,12 @@ import {
   users,
 } from "@/server/db/schema";
 import { logger } from "@/lib/logger";
-import { enqueuePaymentOutcome, enqueuePaymentProofSubmitted } from "@/server/async/enqueue";
+import {
+  enqueuePaymentOutcome,
+  enqueuePaymentPayerBarred,
+  enqueuePaymentProofSubmitted,
+} from "@/server/async/enqueue";
+import type { MovedPaymentDeadline } from "@/server/finance/payment-deadline-extension";
 
 // EVERYTHING THE MANUAL LANE ANNOUNCES, assembled in one place.
 //
@@ -38,6 +43,7 @@ type PaymentFacts = {
   institutionSlug: string;
   // The member who sent the live proof; the payer when no proof was ever filed.
   senderDisplayName: string;
+  payerDisplayName: string;
   owedAmount: number;
   currency: string;
   /**
@@ -100,6 +106,7 @@ const loadPaymentFacts = async (paymentId: string, db: Database): Promise<Paymen
     // Their profile name where they have one, falling back to the handle. Never the email, since an
     // organiser reviewing a transfer needs to know whose it is, not how to reach them off-platform.
     senderDisplayName: row.senderFullName ?? row.senderUsername ?? row.fullName ?? row.username,
+    payerDisplayName: row.fullName ?? row.username,
     owedAmount: row.owedAmount,
     currency: row.currency,
     attempt: row.attempt ?? 0,
@@ -141,6 +148,32 @@ export const notifyPaymentProofSubmitted = async (
     });
   } catch (error) {
     warnDispatchFailed("payment.proof.submitted", paymentId, error);
+  }
+};
+
+/** Tells finance staff of a payer whom the organizer barred from sending a new proof. */
+export const notifyPaymentPayerBarred = async (
+  paymentId: string,
+  proofId: string,
+  attempt: number,
+  movedDeadline: Pick<MovedPaymentDeadline, "dueAt" | "competitionFrozen">,
+  db: Database = getDb(),
+): Promise<void> => {
+  try {
+    const facts = await loadPaymentFacts(paymentId, db);
+    if (!facts) return;
+
+    await enqueuePaymentPayerBarred({
+      paymentId,
+      proofId,
+      attempt,
+      competitionTitle: facts.competitionTitle,
+      payerDisplayName: facts.payerDisplayName,
+      newDeadline: movedDeadline.dueAt.toISOString(),
+      competitionFrozen: movedDeadline.competitionFrozen,
+    });
+  } catch (error) {
+    warnDispatchFailed("payment.payer.barred", paymentId, error);
   }
 };
 

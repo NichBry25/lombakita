@@ -2,9 +2,9 @@
  * Rule 36 probe for the gate on the payer's QRIS.
  *
  * `loadCandidatePaymentView` hands a signed link to the organiser's QRIS only to a payer who can still
- * send a proof. Everyone else the view is returned to (a teammate who is not the payer, a payer
- * whose proof is with the organiser, a payer barred from resending) must get "hidden" and no link,
- * because a second transfer has no row, no proof control and no record on the platform.
+ * send a proof. A teammate who is not the payer and a payer whose proof is with the organiser must
+ * get "hidden" and no link, because a second transfer has no row, no proof control and no record on
+ * the platform. A barred payer gets no payment details at all.
  *
  * CLASS D. The gate is a read: nothing is written and nothing is rolled back, so there is no
  * post-state and no refusal to identify. What the mutation changes is the CONTENT of the value the

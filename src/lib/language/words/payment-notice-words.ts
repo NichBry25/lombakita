@@ -15,6 +15,16 @@ type PaymentNoticeWords = {
     emailCompareStatement: string;
     emailReviewLine: (address: string) => string;
   };
+  // Finance staff's notice of a payer who may not send a new proof.
+  payerBarred: {
+    title: (competitionTitle: string) => string;
+    rejection: (payerName: string) => string;
+    chanceBefore: (deadlineName: string) => string;
+    // No time runs while the competition is frozen, so this one names none.
+    chanceDuringCheck: string;
+    inboxCheckLine: string;
+    emailCheckLine: (address: string) => string;
+  };
   outcomeTitles: Record<PaymentOutcomePayload["outcome"], (competitionTitle: string) => string>;
   verified: {
     inboxBody: (amount: string) => string;
@@ -82,6 +92,18 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
       emailCompareStatement:
         "Cocokkan dengan mutasi rekening lembaga Anda sebelum memberi keputusan. Dana peserta masuk langsung ke rekening Anda, bukan ke Lombakita.",
       emailReviewLine: (address) => `Tinjau di ${address}.`,
+    },
+    payerBarred: {
+      title: (competitionTitle) =>
+        `Peserta tidak dapat mengirim bukti pembayaran baru untuk ${competitionTitle}`,
+      rejection: (payerName) =>
+        `Penyelenggara menolak bukti transfer ${payerName} dan tidak mengizinkan bukti baru.`,
+      chanceBefore: (deadlineName) =>
+        `Hanya tim Lombakita yang dapat memberi kesempatan lagi, sebelum ${deadlineName}.`,
+      chanceDuringCheck:
+        "Hanya tim Lombakita yang dapat memberi kesempatan lagi. Selama lomba dibekukan, batas waktu tidak berjalan.",
+      inboxCheckLine: "Periksa di halaman Pembayaran tertahan.",
+      emailCheckLine: (address) => `Periksa di halaman Pembayaran tertahan: ${address}`,
     },
     outcomeTitles: {
       verified: (competitionTitle) => `Pembayaran diverifikasi untuk ${competitionTitle}`,
@@ -162,6 +184,18 @@ export const PAYMENT_NOTICE_WORDS: WordsByLanguage<PaymentNoticeWords> = {
       emailCompareStatement:
         "Compare it with your institution's account statement before you decide. Participants' money goes straight into your institution's account, not to Lombakita.",
       emailReviewLine: (address) => `Review it at ${address}.`,
+    },
+    payerBarred: {
+      title: (competitionTitle) =>
+        `A participant cannot send a new proof of payment for ${competitionTitle}`,
+      rejection: (payerName) =>
+        `The organizer rejected ${payerName}'s proof of transfer and does not allow a new one.`,
+      chanceBefore: (deadlineName) =>
+        `Only Lombakita staff can give another chance, before ${deadlineName}.`,
+      chanceDuringCheck:
+        "Only Lombakita staff can give another chance. While the competition is frozen, the deadline does not run.",
+      inboxCheckLine: "Check it on the Payments on hold page.",
+      emailCheckLine: (address) => `Check it on the Payments on hold page: ${address}`,
     },
     outcomeTitles: {
       verified: (competitionTitle) => `Payment verified for ${competitionTitle}`,

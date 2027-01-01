@@ -18,6 +18,7 @@ import {
   enqueueResultPublished,
   enqueuePaymentProofSubmitted,
   enqueuePaymentOutcome,
+  enqueuePaymentPayerBarred,
   enqueueRecruiterVerificationApproved,
   enqueueRecruiterVerificationRejected,
   enqueueHostTrustRemoved,
@@ -785,5 +786,32 @@ describe("enqueueRegistrantReminder", () => {
 
     expect(otherIds).not.toContain(baseId);
     expect(new Set(otherIds).size).toBe(4);
+  });
+});
+
+describe("enqueuePaymentPayerBarred", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  const barred = {
+    paymentId: "payment_1",
+    proofId: "proof_1",
+    attempt: 1,
+    competitionTitle: "Robot",
+    payerDisplayName: "Sari",
+    newDeadline: "2026-09-03T05:00:00.000Z",
+    competitionFrozen: false,
+  };
+
+  it("keys the notice on the proof and the attempt, on the notifications queue", async () => {
+    getAsyncQueue.mockReturnValue(makeQueue());
+
+    const first = await enqueuePaymentPayerBarred(barred);
+    const again = await enqueuePaymentPayerBarred(barred);
+    const nextAttempt = await enqueuePaymentPayerBarred({ ...barred, attempt: 2 });
+
+    expect(getAsyncQueue).toHaveBeenCalledWith(ASYNC_QUEUE_NAMES.notifications);
+    expect(first.idempotencyKey).toBe("proof_1__1");
+    expect(again.idempotencyKey).toBe(first.idempotencyKey);
+    expect(nextAttempt.idempotencyKey).not.toBe(first.idempotencyKey);
   });
 });

@@ -269,7 +269,7 @@ export const CANDIDATE_PAYMENT_WORDS: WordsByLanguage<CandidatePaymentWords> = {
     uploadAddressFailed: "Could not prepare the upload. Try again.",
     recordFailed: "Could not send the proof of transfer. Try again.",
     transferOnHold:
-      "Do not transfer money yet. Lombakita staff are checking this competition. We will let you know when the check is finished.",
+      "We recommend that you do not transfer yet. Lombakita staff are checking this competition. We will let you know when the check is finished.",
     proofUnderReview:
       "The organizer is reviewing your proof of transfer. You do not need to do anything.",
     registrationWithdrawn:

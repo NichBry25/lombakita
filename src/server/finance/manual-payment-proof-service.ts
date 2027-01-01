@@ -52,6 +52,7 @@ import {
 } from "@/lib/finance/payment-proof-file";
 import {
   notifyPaymentOutcome,
+  notifyPaymentPayerBarred,
   notifyPaymentProofSubmitted,
 } from "@/server/finance/payment-notifications";
 import { SENDABLE_PAYMENT_PROOF_MAX_AGE_MS } from "@/server/finance/payment-proof-age";
@@ -1200,9 +1201,10 @@ const assertProofWasRejectedBefore = async (
  * merely a UI state. The bar is enforced in `reopenManualPaymentProof`'s CAS, since hiding a button
  * would leave the endpoint open. The first rejection of a proof cannot set it.
  *
- * THE PAYER GETS A NEW DEADLINE, also a barred one, whom finance can still release with a void. It
- * is written in the same transaction and under the registration row lock that the proof upload and
- * the expiry sweep take, so the sweep never reads a rejected proof beside the old deadline.
+ * THE PAYER GETS A NEW DEADLINE, also a barred one. Finance can release a barred payer with a void
+ * until the event starts. The deadline is written in the same transaction and under the registration
+ * row lock that the proof upload and the expiry sweep take, so the sweep never reads a rejected
+ * proof beside the old deadline.
  *
  * No finance event is written. A rejected proof means nothing has been established about the money
  * either way; recording a `failed` event would assert that the payment did not happen, which the
@@ -1342,6 +1344,19 @@ export const rejectManualPaymentProof = async (
     },
     db,
   );
+
+  // Finance staff hear of a barred payer only while there is time to release them. A canceled
+  // registration and a settled payment get no new deadline. Once the event has started, the new
+  // deadline is the event start, which is past at the decision.
+  if (!resubmissionAllowed && movedDeadline !== null && movedDeadline.dueAt > now) {
+    await notifyPaymentPayerBarred(
+      rejected.paymentId,
+      rejected.id,
+      rejected.resubmissionCount,
+      movedDeadline,
+      db,
+    );
+  }
 
   return rejected;
 };

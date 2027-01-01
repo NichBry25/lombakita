@@ -370,9 +370,9 @@ export function GuideInIndonesian() {
               Lomba tidak tampil di daftar dan pencarian, dan pendaftaran baru ditutup sementara.
             </li>
             <li>
-              Peserta tetap terdaftar dan diminta menunda transfer. Unggahan dokumen dan karya
-              dijeda, tetapi berkas yang sudah dikirim tetap tersimpan. Batas hari pembatalan
-              sebelum acara tidak berlaku selama pemeriksaan.
+              Peserta tetap terdaftar dan disarankan untuk tidak transfer terlebih dahulu. Unggahan
+              dokumen dan karya dijeda, tetapi berkas yang sudah dikirim tetap tersimpan. Batas hari
+              pembatalan sebelum acara tidak berlaku selama pemeriksaan.
             </li>
             <li>
               Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer

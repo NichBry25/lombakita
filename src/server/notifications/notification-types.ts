@@ -25,6 +25,7 @@ export const NOTIFICATION_TYPES = {
   registrationDocumentReviewed: "registration_document_reviewed",
   paymentProofSubmitted: "payment_proof_submitted",
   paymentOutcome: "payment_outcome",
+  payerBarred: "payer_barred",
   teamJoinReminder: "team_join_reminder",
   teamCancelledBelowMinimum: "team_cancelled_below_minimum",
   hostTrustRemoved: "host_trust_removed",

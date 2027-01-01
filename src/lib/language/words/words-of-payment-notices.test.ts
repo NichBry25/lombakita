@@ -132,3 +132,43 @@ describe("the Indonesian side", () => {
     expect(actualText).toBe(expectedText);
   });
 });
+
+describe("the notice of a payer who may not send a new proof", () => {
+  it.each([
+    [
+      "id",
+      {
+        title: "Peserta tidak dapat mengirim bukti pembayaran baru untuk Robot",
+        rejection: "Penyelenggara menolak bukti transfer Sari dan tidak mengizinkan bukti baru.",
+        chanceBefore: "Hanya tim Lombakita yang dapat memberi kesempatan lagi, sebelum WAKTU.",
+        chanceDuringCheck:
+          "Hanya tim Lombakita yang dapat memberi kesempatan lagi. Selama lomba dibekukan, batas waktu tidak berjalan.",
+        inboxCheckLine: "Periksa di halaman Pembayaran tertahan.",
+        emailCheckLine: "Periksa di halaman Pembayaran tertahan: URL",
+      },
+    ],
+    [
+      "en",
+      {
+        title: "A participant cannot send a new proof of payment for Robot",
+        rejection: "The organizer rejected Sari's proof of transfer and does not allow a new one.",
+        chanceBefore: "Only Lombakita staff can give another chance, before WAKTU.",
+        chanceDuringCheck:
+          "Only Lombakita staff can give another chance. While the competition is frozen, the deadline does not run.",
+        inboxCheckLine: "Check it on the Payments on hold page.",
+        emailCheckLine: "Check it on the Payments on hold page: URL",
+      },
+    ],
+  ] as const)("keeps the words in %s", (language, expected) => {
+    const words = PAYMENT_NOTICE_WORDS[language].payerBarred;
+
+    expect({
+      title: words.title("Robot"),
+      rejection: words.rejection("Sari"),
+      chanceBefore: words.chanceBefore("WAKTU"),
+      chanceDuringCheck: words.chanceDuringCheck,
+      inboxCheckLine: words.inboxCheckLine,
+      emailCheckLine: words.emailCheckLine("URL"),
+    }).toEqual(expected);
+  });
+});

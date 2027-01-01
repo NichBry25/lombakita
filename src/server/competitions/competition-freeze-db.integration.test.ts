@@ -1703,7 +1703,7 @@ describe.skipIf(skipWithoutDatabase)("competition freeze (real database)", () =>
       const frozenParticipantRows = await expectReached(frozenParticipants, participantIds);
       expect(frozenParticipantRows.get(teamAMembers.captain)).toEqual({
         title: "Lomba sedang diperiksa",
-        body: `"Lomba Tim" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaran Anda tetap tersimpan.`,
+        body: `"Lomba Tim" sedang diperiksa staf Lombakita. Disarankan untuk tidak transfer terlebih dahulu. Pendaftaran Anda tetap tersimpan.`,
       });
 
       vi.mocked(enqueueCompetitionFreezeNotice).mockClear();
