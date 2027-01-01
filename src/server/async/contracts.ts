@@ -34,6 +34,7 @@ export const ASYNC_JOB_NAMES = {
   emailEgressProbe: "email.egress.probe",
   paymentProofSubmitted: "payment.proof.submitted",
   paymentOutcome: "payment.outcome",
+  paymentPayerBarred: "payment.payer.barred",
   teamCloseCheck: "team.close.check",
   teamJoinReminder: "team.join.reminder",
   teamCancelledBelowMinimum: "team.cancelled.below_minimum",
@@ -268,6 +269,18 @@ export type PaymentProofSubmittedPayload = {
   // Carried only by a job queued before owedAmount existed, which then carries no owedAmount.
   grossAmount?: number;
   currency: string;
+};
+
+// A payer who may not send a new proof of transfer, whom only finance staff can release with a void.
+// Recipients are read when the job runs.
+export type PaymentPayerBarredPayload = {
+  paymentId: string;
+  proofId: string;
+  attempt: number;
+  competitionTitle: string;
+  payerDisplayName: string;
+  newDeadline: string;
+  competitionFrozen: boolean;
 };
 
 // What became of the money (R13). A verdict goes to the members of the payment group who were
@@ -551,6 +564,7 @@ export type AsyncJobPayloadByName = {
   [ASYNC_JOB_NAMES.emailEgressProbe]: EmailEgressProbePayload;
   [ASYNC_JOB_NAMES.paymentProofSubmitted]: PaymentProofSubmittedPayload;
   [ASYNC_JOB_NAMES.paymentOutcome]: PaymentOutcomePayload;
+  [ASYNC_JOB_NAMES.paymentPayerBarred]: PaymentPayerBarredPayload;
   [ASYNC_JOB_NAMES.teamCloseCheck]: TeamCloseCheckPayload;
   [ASYNC_JOB_NAMES.teamJoinReminder]: TeamJoinReminderPayload;
   [ASYNC_JOB_NAMES.teamCancelledBelowMinimum]: TeamCancelledBelowMinimumPayload;
@@ -607,6 +621,8 @@ export const ASYNC_JOB_QUEUE_BY_NAME = {
   // sweep causes, which is exactly what the note above means by "enqueued separately".
   [ASYNC_JOB_NAMES.paymentProofSubmitted]: ASYNC_QUEUE_NAMES.notifications,
   [ASYNC_JOB_NAMES.paymentOutcome]: ASYNC_QUEUE_NAMES.notifications,
+  // Read by finance staff, who have little time to act, so it sits with the other notices.
+  [ASYNC_JOB_NAMES.paymentPayerBarred]: ASYNC_QUEUE_NAMES.notifications,
   // Platform maintenance on the reasoning of the payment expiry sweep. The two notices it causes are
   // participant events, so they sit on the notifications queue.
   [ASYNC_JOB_NAMES.teamCloseCheck]: ASYNC_QUEUE_NAMES.infrastructure,

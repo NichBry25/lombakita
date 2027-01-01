@@ -16,6 +16,7 @@ import {
   type InstitutionTickNoticePayload,
   type OrganizerActivityPayload,
   type PaymentOutcomePayload,
+  type PaymentPayerBarredPayload,
   type ParticipantRemovalUndonePayload,
   type ParticipantRemovedPayload,
   type PaymentProofSubmittedPayload,
@@ -555,6 +556,18 @@ export const enqueuePaymentOutcome = async (
   return enqueueAsyncJob({
     jobName: ASYNC_JOB_NAMES.paymentOutcome,
     idempotencyKey: `${input.paymentId}__${input.outcome}__${input.attempt}`,
+    payload: { ...input },
+  });
+};
+
+// Idempotent on proof and attempt: a proof that is voided, sent again and barred again is a new
+// payer to release.
+export const enqueuePaymentPayerBarred = async (
+  input: PaymentPayerBarredPayload,
+): Promise<EnqueueAsyncJobResult<typeof ASYNC_JOB_NAMES.paymentPayerBarred>> => {
+  return enqueueAsyncJob({
+    jobName: ASYNC_JOB_NAMES.paymentPayerBarred,
+    idempotencyKey: `${input.proofId}__${input.attempt}`,
     payload: { ...input },
   });
 };

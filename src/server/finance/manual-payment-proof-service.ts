@@ -51,6 +51,7 @@ import {
 } from "@/lib/finance/payment-proof-file";
 import {
   notifyPaymentOutcome,
+  notifyPaymentPayerBarred,
   notifyPaymentProofSubmitted,
 } from "@/server/finance/payment-notifications";
 import { SENDABLE_PAYMENT_PROOF_MAX_AGE_MS } from "@/server/finance/payment-proof-age";
@@ -1334,6 +1335,18 @@ export const rejectManualPaymentProof = async (
     },
     db,
   );
+
+  // A canceled registration and a settled payment get no new deadline, and then there is nobody to
+  // release.
+  if (!resubmissionAllowed && movedDeadline !== null) {
+    await notifyPaymentPayerBarred(
+      rejected.paymentId,
+      rejected.id,
+      rejected.resubmissionCount,
+      movedDeadline,
+      db,
+    );
+  }
 
   return rejected;
 };

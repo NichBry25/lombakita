@@ -1055,6 +1055,59 @@ export const sendPaymentProofSubmittedEmail = async (options: {
   }
 };
 
+// What happened to the payer's proof and who can still give a chance, as the email and the inbox
+// notice to finance staff both say it.
+export const wordPayerBarredSituation = (
+  barred: { payerDisplayName: string; newDeadline: string; competitionFrozen: boolean },
+  language: AppLanguage,
+): string => {
+  const words = wordsIn(PAYMENT_NOTICE_WORDS, language).payerBarred;
+  const rejection = words.rejection(barred.payerDisplayName);
+  const chance = barred.competitionFrozen
+    ? words.chanceDuringCheck
+    : words.chanceBefore(`${formatEmailDate(barred.newDeadline, language)} WIB`);
+  return `${rejection} ${chance}`;
+};
+
+/** The copy of finance staff of a payer who may not send a new proof. */
+export const sendPayerBarredEmail = async (options: {
+  toEmail: string;
+  recipientId: string;
+  competitionTitle: string;
+  payerDisplayName: string;
+  newDeadline: string;
+  competitionFrozen: boolean;
+  language: AppLanguage;
+}): Promise<void> => {
+  const delivery = resolveNotificationDelivery("payer_barred", options.toEmail);
+
+  if (!delivery) {
+    return;
+  }
+
+  const { apiKey, from } = delivery;
+
+  const heldPaymentsUrl = `${resolveBaseUrl()}/finance/payments/tertahan`;
+
+  const words = wordsIn(PAYMENT_NOTICE_WORDS, options.language).payerBarred;
+
+  const resend = new Resend(apiKey);
+  const { error } = await resend.emails.send({
+    from,
+    to: options.toEmail,
+    subject: words.title(options.competitionTitle),
+    text: [
+      wordPayerBarredSituation(options, options.language),
+      "",
+      words.emailCheckLine(heldPaymentsUrl),
+    ].join("\n"),
+  });
+
+  if (error) {
+    throwEmailSendFailure("payer_barred", error);
+  }
+};
+
 type PaymentOutcomeKind = "verified" | "rejected" | "expired" | "voided";
 
 /**

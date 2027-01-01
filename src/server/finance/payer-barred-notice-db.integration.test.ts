@@ -2,27 +2,42 @@
 //
 // A PAYER WHOM THE ORGANIZER BARRED FROM SENDING A NEW PROOF, measured on a real database.
 //
-// Every registration, proof, verdict, freeze and void below is built through the real services.
+// Every registration, proof, verdict, freeze and void below is built through the real services, and
+// the notice job runs on the payload that the rejection queued, with the real email wording.
 
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { TransactionRollbackError, eq } from "drizzle-orm";
+import { TransactionRollbackError, and, eq, inArray } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "@/server/db/schema";
 import {
   candidateProfiles,
+  competitionRegistrations,
   competitions,
   financeFeeRules,
   financePayments,
   institutionMemberships,
   institutionPaymentInstructions,
   institutions,
+  notifications,
   users,
 } from "@/server/db/schema";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
 import { plantCabangFromCompetition } from "@/server/testing/hosted-cabang-seed";
 import type { Database } from "@/server/db/client";
+import type { PaymentPayerBarredPayload } from "@/server/async/contracts";
+import {
+  processPaymentPayerBarredJob,
+  type PaymentPayerBarredJob,
+} from "@/server/async/jobs/payment-payer-barred";
+import { formatWib } from "@/lib/dates/date-format";
+import { logger } from "@/lib/logger";
+import {
+  cancelCompetitionForFraud,
+  freezeCompetition,
+} from "@/server/competitions/competition-freeze-service";
+import { createCompetitionReport } from "@/server/competitions/competition-report-service";
 import { loadCandidatePaymentView } from "@/server/finance/candidate-payment-view";
 import {
   rejectManualPaymentProof,
@@ -30,12 +45,18 @@ import {
   submitManualPaymentProof,
 } from "@/server/finance/manual-payment-proof-service";
 import { voidPaymentProofAsOps } from "@/server/finance/ops-payment-service";
+import { loadOpsBarredProofs } from "@/server/finance/ops-payment-review";
+import { resolveBaseUrl } from "@/server/notifications/notification-email";
 import { createIndividualRegistration } from "@/server/registrations/registration-service";
 
 const enqueueSpies = vi.hoisted(() => ({
   enqueueRegistrationConfirmed: vi.fn(),
   enqueuePaymentProofSubmitted: vi.fn(),
   enqueuePaymentOutcome: vi.fn(),
+  enqueuePaymentPayerBarred: vi.fn(),
+  enqueueCompetitionFreezeNotice: vi.fn(),
+  enqueueCompetitionCancelled: vi.fn(),
+  enqueueCompetitionSearchSync: vi.fn(),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
@@ -54,11 +75,34 @@ vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   deleteObject: vi.fn(async () => undefined),
 }));
 
+const sendSpy = vi.hoisted(() => vi.fn());
+
+vi.mock("resend", () => ({
+  Resend: vi.fn().mockImplementation(() => ({ emails: { send: sendSpy } })),
+}));
+
+vi.mock("@/server/email/delivery", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/server/email/delivery")>()),
+  resolveEmailDelivery: () => ({ apiKey: "re_test_key", from: "noreply@example.test" }),
+}));
+
+const deliveryState = vi.hoisted(() => ({ database: null as unknown }));
+
+vi.mock("@/server/db/client", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/server/db/client")>();
+  return {
+    ...actual,
+    getDb: () => (deliveryState.database ?? actual.getDb()) as ReturnType<typeof actual.getDb>,
+  };
+});
+
 beforeEach(() => {
   for (const spy of Object.values(enqueueSpies)) {
     spy.mockReset();
     spy.mockResolvedValue({});
   }
+  sendSpy.mockReset();
+  sendSpy.mockResolvedValue({ error: null });
 });
 
 const client = TEST_DATABASE_URL ? postgres(TEST_DATABASE_URL, { max: 1 }) : null;
@@ -294,6 +338,302 @@ describe.skipIf(skipWithoutDatabase)("what a barred payer is shown", () => {
       expect(barred?.instructionsHiddenFromViewer).toBe(true);
       expect(voided?.instructions).toMatchObject(BANK);
       expect(voided?.instructionsHiddenFromViewer).toBe(false);
+    });
+  });
+});
+
+// A payer whose proof was rejected, sent again and rejected for good, and the notice that queued.
+const barPayer = async (tx: Tx, beforeBar?: (world: World) => Promise<void>) => {
+  const world = await seedWorld(tx);
+  const entry = await enterPayer(tx, world);
+  await rejectAndResend(tx, world, entry, FIRST_VERDICT_AT, RESENT_AT);
+  await beforeBar?.(world);
+  await rejectProof(tx, world, entry.proofId, false, BARRED_AT);
+  const [call] = enqueueSpies.enqueuePaymentPayerBarred.mock.calls;
+  return { world, entry, payload: call?.[0] as PaymentPayerBarredPayload };
+};
+
+const freezeOnReport = async (tx: Tx, competitionId: string): Promise<string> => {
+  const staffUserId = await seedUser(tx, "staff", { role: "platform_ops" });
+  const reporterUserId = await seedUser(tx, "reporter");
+  const report = await createCompetitionReport(
+    reporterUserId,
+    competitionId,
+    { reason: "penipuan", note: "Panitia minta transfer ke rekening pribadi" },
+    tx as never,
+  );
+  await freezeCompetition(
+    staffUserId,
+    competitionId,
+    { reportIds: [report.id], guidelineItem: "tanpa-kata-sandi", note: "Perlu diperiksa." },
+    tx as never,
+    RESENT_AT,
+  );
+  return staffUserId;
+};
+
+describe.skipIf(skipWithoutDatabase)("which rejection tells finance staff", () => {
+  it("a second rejection that forbids a new proof tells finance staff", async () => {
+    await inRollback(async (tx) => {
+      const { world, entry } = await barPayer(tx);
+
+      expect(enqueueSpies.enqueuePaymentPayerBarred).toHaveBeenCalledTimes(1);
+      expect(enqueueSpies.enqueuePaymentPayerBarred).toHaveBeenCalledWith({
+        paymentId: entry.paymentId,
+        proofId: entry.proofId,
+        attempt: 1,
+        competitionTitle: world.competitionTitle,
+        payerDisplayName: "Rahayu Lestari",
+        newDeadline: "2026-09-03T05:00:00.000Z",
+        competitionFrozen: false,
+      });
+    });
+  });
+
+  it("a rejection that allows a new proof tells no finance staff", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const entry = await enterPayer(tx, world);
+      await rejectAndResend(tx, world, entry, FIRST_VERDICT_AT, RESENT_AT);
+
+      const rejected = await rejectProof(tx, world, entry.proofId, true, BARRED_AT);
+
+      expect(rejected.status).toBe("rejected");
+      expect(enqueueSpies.enqueuePaymentPayerBarred).not.toHaveBeenCalled();
+    });
+  });
+
+  it("a first rejection that is refused tells no finance staff", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const entry = await enterPayer(tx, world);
+
+      await expect(
+        rejectProof(tx, world, entry.proofId, false, FIRST_VERDICT_AT),
+      ).rejects.toMatchObject({ code: "manual_proof_first_rejection_cannot_bar" });
+
+      expect(enqueueSpies.enqueuePaymentPayerBarred).not.toHaveBeenCalled();
+    });
+  });
+
+  // The fraud cancel is the service that cancels a registration while its proof waits for a verdict.
+  it("a ban on a canceled registration tells no finance staff", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const entry = await enterPayer(tx, world);
+      await rejectAndResend(tx, world, entry, FIRST_VERDICT_AT, RESENT_AT);
+      const staffUserId = await freezeOnReport(tx, world.competitionId);
+      await cancelCompetitionForFraud(
+        staffUserId,
+        world.competitionId,
+        { reportIds: [], guidelineItem: "tanpa-kata-sandi", note: "Terbukti penipuan." },
+        tx as never,
+        RESENT_AT,
+      );
+      const [registration] = await tx
+        .select({ status: competitionRegistrations.status })
+        .from(competitionRegistrations)
+        .where(eq(competitionRegistrations.id, entry.registrationId));
+
+      const rejected = await rejectProof(tx, world, entry.proofId, false, BARRED_AT);
+
+      expect(registration!.status).toBe("cancelled");
+      expect(rejected.resubmissionAllowed).toBe(false);
+      expect(enqueueSpies.enqueuePaymentPayerBarred).not.toHaveBeenCalled();
+    });
+  });
+});
+
+// Any finance account already in the database would be a recipient too.
+const removeExistingFinanceStaff = async (tx: Tx): Promise<void> => {
+  await tx.update(users).set({ role: "candidate" }).where(eq(users.role, "finance_ops"));
+};
+
+const runPayerBarredJob = async (tx: Tx, payload: PaymentPayerBarredPayload): Promise<void> => {
+  deliveryState.database = tx;
+  try {
+    await processPaymentPayerBarredJob({
+      id: "job-payer-barred",
+      data: payload,
+    } as unknown as PaymentPayerBarredJob);
+  } finally {
+    deliveryState.database = null;
+  }
+};
+
+const titleIn = {
+  id: (competition: string) =>
+    `Peserta tidak dapat mengirim bukti pembayaran baru untuk ${competition}`,
+  en: (competition: string) =>
+    `A participant cannot send a new proof of payment for ${competition}`,
+};
+
+const readPayerBarredNotices = (tx: Tx, competitionTitle: string) =>
+  tx
+    .select({ userId: notifications.userId, title: notifications.title, body: notifications.body })
+    .from(notifications)
+    .where(
+      and(
+        eq(notifications.type, "payer_barred"),
+        inArray(notifications.title, [titleIn.id(competitionTitle), titleIn.en(competitionTitle)]),
+      ),
+    );
+
+const emailAddressOf = async (tx: Tx, userId: string): Promise<string> => {
+  const [account] = await tx.select({ email: users.email }).from(users).where(eq(users.id, userId));
+  return account!.email;
+};
+
+const sentEmails = (): { to: string; subject: string; text: string }[] =>
+  sendSpy.mock.calls.map(([email]) => {
+    const { to, subject, text } = email as { to: string; subject: string; text: string };
+    return { to, subject, text };
+  });
+
+const byRecipient = <T>(rows: T[], keyOf: (row: T) => string): T[] =>
+  [...rows].sort((left, right) => keyOf(left).localeCompare(keyOf(right)));
+
+const seedFinanceStaff = async (tx: Tx) => {
+  await removeExistingFinanceStaff(tx);
+  const indonesian = await seedUser(tx, "finance_id", { role: "finance_ops", language: "id" });
+  const english = await seedUser(tx, "finance_en", { role: "finance_ops", language: "en" });
+  return { indonesian, english };
+};
+
+// The seven accounts of one notice, of whom only the first two are finance staff who can act.
+const expectNoticeForActiveFinanceStaffOnly = async (
+  tx: Tx,
+  payload: PaymentPayerBarredPayload,
+  competitionTitle: string,
+  sentences: { id: string; en: string },
+): Promise<void> => {
+  const finance = await seedFinanceStaff(tx);
+  await seedUser(tx, "finance_suspended", { role: "finance_ops", suspendedAt: REGISTERED_AT });
+  await seedUser(tx, "finance_unconfirmed", { role: "finance_ops", emailVerified: null });
+  await seedUser(tx, "platform", { role: "platform_ops" });
+  const address = `${resolveBaseUrl()}/finance/payments/tertahan`;
+
+  await runPayerBarredJob(tx, payload);
+
+  const inbox = await readPayerBarredNotices(tx, competitionTitle);
+  expect(byRecipient(inbox, (row) => row.userId)).toEqual(
+    byRecipient(
+      [
+        {
+          userId: finance.indonesian,
+          title: titleIn.id(competitionTitle),
+          body: `${sentences.id} Periksa di halaman Pembayaran tertahan.`,
+        },
+        {
+          userId: finance.english,
+          title: titleIn.en(competitionTitle),
+          body: `${sentences.en} Check it on the Payments on hold page.`,
+        },
+      ],
+      (row) => row.userId,
+    ),
+  );
+  expect(byRecipient(sentEmails(), (email) => email.to)).toEqual(
+    byRecipient(
+      [
+        {
+          to: await emailAddressOf(tx, finance.indonesian),
+          subject: titleIn.id(competitionTitle),
+          text: `${sentences.id}\n\nPeriksa di halaman Pembayaran tertahan: ${address}`,
+        },
+        {
+          to: await emailAddressOf(tx, finance.english),
+          subject: titleIn.en(competitionTitle),
+          text: `${sentences.en}\n\nCheck it on the Payments on hold page: ${address}`,
+        },
+      ],
+      (email) => email.to,
+    ),
+  );
+};
+
+describe.skipIf(skipWithoutDatabase)("the notice to finance staff", () => {
+  it("the notice reaches active finance staff only", async () => {
+    await inRollback(async (tx) => {
+      const { world, payload } = await barPayer(tx);
+      const deadline = "2026-09-03T05:00:00.000Z";
+
+      await expectNoticeForActiveFinanceStaffOnly(tx, payload, world.competitionTitle, {
+        id: `Penyelenggara menolak bukti transfer Rahayu Lestari dan tidak mengizinkan bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi, sebelum ${formatWib(deadline, "longDateTime", "id")} WIB.`,
+        en: `The organizer rejected Rahayu Lestari's proof of transfer and does not allow a new one. Only Lombakita staff can give another chance, before ${formatWib(deadline, "longDateTime", "en")} WIB.`,
+      });
+    });
+  });
+
+  it("a frozen competition names no deadline", async () => {
+    await inRollback(async (tx) => {
+      const { world, payload } = await barPayer(tx, async ({ competitionId }) => {
+        await freezeOnReport(tx, competitionId);
+      });
+
+      expect(payload.competitionFrozen).toBe(true);
+      await expectNoticeForActiveFinanceStaffOnly(tx, payload, world.competitionTitle, {
+        id: "Penyelenggara menolak bukti transfer Rahayu Lestari dan tidak mengizinkan bukti baru. Hanya tim Lombakita yang dapat memberi kesempatan lagi. Selama lomba dibekukan, batas waktu tidak berjalan.",
+        en: "The organizer rejected Rahayu Lestari's proof of transfer and does not allow a new one. Only Lombakita staff can give another chance. While the competition is frozen, the deadline does not run.",
+      });
+    });
+  });
+
+  it("no finance staff ends without an error", async () => {
+    await inRollback(async (tx) => {
+      const { world, payload } = await barPayer(tx);
+      await removeExistingFinanceStaff(tx);
+      const warn = vi.spyOn(logger, "warn");
+
+      await expect(runPayerBarredJob(tx, payload)).resolves.toBeUndefined();
+
+      expect(warn).toHaveBeenCalledWith("notification.skipped", {
+        event: "payment.payer.barred",
+        reason: "no_finance_staff",
+        jobId: "job-payer-barred",
+      });
+      expect(await readPayerBarredNotices(tx, world.competitionTitle)).toEqual([]);
+      expect(sendSpy).not.toHaveBeenCalled();
+      warn.mockRestore();
+    });
+  });
+
+  it("an email that fails is thrown, and the inbox rows stand", async () => {
+    await inRollback(async (tx) => {
+      const { world, payload } = await barPayer(tx);
+      await seedFinanceStaff(tx);
+      sendSpy.mockResolvedValue({
+        error: { name: "application_error", statusCode: 500, message: "provider down" },
+      });
+
+      await expect(runPayerBarredJob(tx, payload)).rejects.toThrow("provider down");
+
+      expect(await readPayerBarredNotices(tx, world.competitionTitle)).toHaveLength(2);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the order of the barred payers", () => {
+  it("the nearest deadline comes first", async () => {
+    await inRollback(async (tx) => {
+      const world = await seedWorld(tx);
+      const barAt = async (fullName: string, resentHour: number) => {
+        const entry = await enterPayer(tx, world, fullName);
+        const resentAt = new Date(`2026-09-02T${String(resentHour).padStart(2, "0")}:00:00.000Z`);
+        await rejectAndResend(tx, world, entry, FIRST_VERDICT_AT, resentAt);
+        const barredAt = new Date(resentAt.getTime() + 30 * 60 * 1000);
+        await rejectProof(tx, world, entry.proofId, false, barredAt);
+        return entry.proofId;
+      };
+      const later = await barAt("Sari", 8);
+      const nearest = await barAt("Bela", 4);
+      const middle = await barAt("Citra", 6);
+
+      const listed = await loadOpsBarredProofs(tx as never, { pageSize: 1000 });
+
+      const seeded = [later, nearest, middle];
+      const order = listed.map((row) => row.proofId).filter((id) => seeded.includes(id));
+      expect(order).toEqual([nearest, middle, later]);
     });
   });
 });
