@@ -1,8 +1,10 @@
 import {
   newCategoryKey,
+  openEndedPricePositionOf,
   type RepostCabangValues,
   type RepostCategoryValues,
   type RepostContactValues,
+  type RepostFeeWaveValues,
 } from "@/components/reposts/repost-form-values";
 import { cabangNameMatchesTitle } from "@/lib/reposts/repost-cabang-name";
 import type {
@@ -48,9 +50,22 @@ export const toCategoryValues = (category: RepostCategoryInput): RepostCategoryV
   description: textOrEmpty(category.description),
 });
 
+// Each repost price keeps its name and last day. A named price is never the open-ended one.
+const toRepostFeeWaveValues = (waves: RepostCabangInput["feeWaves"]): RepostFeeWaveValues[] => {
+  const values = waves.map((wave) => ({
+    amount: numberOrEmpty(wave.amount),
+    endsOn: textOrEmpty(wave.endsOn),
+    untilClose: false,
+    name: textOrEmpty(wave.name ?? null),
+  }));
+  const openEndedPosition = openEndedPricePositionOf(values);
+  return values.map((wave, index) => ({ ...wave, untilClose: index === openEndedPosition }));
+};
+
 // The two rupiah amounts are left empty, because the repost form neither shows nor sends them.
 export const toRepostCabangValues = (category: RepostCabangInput): RepostCabangValues => ({
   ...toCategoryValues(category),
+  feeWaves: toRepostFeeWaveValues(category.feeWaves),
   prizeTotalAmount: "",
   prizeFirstAmount: "",
   audienceNotStated: category.audienceNotStated,

@@ -295,6 +295,7 @@ describe("the rulings cover the derived population", () => {
     ).toEqual([
       "competition_address_redirects: old_competition_slug, old_institution_slug",
       "competition_categories: description, group_link, guidebook_url, location_city, registration_instructions, registration_url, registration_url_key, title",
+      "competition_category_fee_waves: name",
       "competition_category_group_links: description, url",
       "competition_contacts: name, phone, role_label",
       "competition_document_request_files: original_file_name, r2_key",
@@ -344,7 +345,6 @@ describe("the rulings cover the derived population", () => {
     ).toEqual([
       // Children of `competition_categories` and `competitions`, which survive, holding enums,
       // amounts, dates and positions and no text.
-      "competition_category_fee_waves",
       "competition_category_topics",
       "competition_part_edits",
       "competition_topics",
@@ -481,7 +481,6 @@ describe("the rendered enumeration", () => {
       const clean = schemaTableNames().filter(holdsNoUserData);
 
       expect(clean.sort()).toEqual([
-        "competition_category_fee_waves",
         "competition_category_topics",
         "competition_part_edits",
         "competition_review_upvotes",

@@ -4,6 +4,7 @@ import { REPOST_FIELD_LABELS } from "@/lib/reposts/repost-field-labels";
 import { MAX_REPOST_CONTACTS } from "@/lib/reposts/repost-limits";
 import { competitions, repostSourcePlatformEnum } from "@/server/db/schema";
 import {
+  assertNoNulCharacter,
   isBody,
   readChoice,
   readDate,
@@ -24,6 +25,7 @@ import {
   type RepostGuidebookInput,
 } from "@/server/reposts/repost-guidebook-list";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
+import { readRepostStages, type RepostStageInput } from "@/server/reposts/repost-stages";
 
 export type RepostRow = typeof competitions.$inferSelect;
 export type RepostPatch = Partial<typeof competitions.$inferInsert>;
@@ -50,6 +52,7 @@ export type RepostInput = {
   contacts?: RepostContactInput[];
   categories?: RepostCabangInput[];
   guidebooks?: RepostGuidebookInput[];
+  stages?: RepostStageInput[];
 };
 
 type LombaField = keyof typeof REPOST_FIELD_LABELS;
@@ -93,6 +96,7 @@ const readTitle = (body: Body): string => {
   const ref = refOf("title");
   const raw = body.title;
   if (typeof raw !== "string") throw invalidRepostValue(ref.key, `${ref.label} harus teks.`);
+  assertNoNulCharacter(raw, ref);
   const trimmed = raw.trim();
   if (trimmed.length > MAX_TITLE_LENGTH) {
     const sentence = SENTENCES.limited.over_character_limit(ref.label, MAX_TITLE_LENGTH);
@@ -130,6 +134,7 @@ const FIELD_READERS: { [K in keyof RepostInput]-?: FieldReader<K> } = {
   contacts: readContacts,
   categories: (body) => readCategories(body.categories),
   guidebooks: (body) => readRepostGuidebooks(body.guidebooks),
+  stages: (body) => readRepostStages(body.stages),
 };
 
 // A page opened before each cabang held its own values sends these keys. Dropping them in silence
@@ -220,7 +225,11 @@ const settlePairedColumns = (merged: RepostRow): RepostPatch => {
 export const buildRepostPatch = (current: RepostRow, input: RepostInput): RepostPatch => {
   const direct: RepostPatch = { ...plainColumns(input), ...linkColumns(input) };
   const merged = { ...current, ...direct } as RepostRow;
-  return { ...direct, ...settlePairedColumns(merged), updatedAt: new Date() };
+  return {
+    ...direct,
+    ...settlePairedColumns(merged),
+    updatedAt: new Date(),
+  };
 };
 
 /**

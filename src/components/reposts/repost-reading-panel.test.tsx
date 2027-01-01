@@ -2,7 +2,8 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { RepostReadingPanel } from "@/components/reposts/repost-reading-panel";
+import { feeOf, RepostReadingPanel } from "@/components/reposts/repost-reading-panel";
+import { formatRupiah } from "@/lib/finance/payment-display";
 import { EMPTY_CHECK_NOTES, longDateOf } from "@/components/reposts/repost-reading-check-rows";
 import { proposalToFormValues } from "@/components/reposts/repost-reading-fill";
 import {
@@ -17,6 +18,7 @@ import {
   REPOST_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import type { RepostInput } from "@/server/reposts/repost-fields";
+import type { NotFilledIn, StageWithYearToCheck } from "@/server/reposts/repost-reading-left-out";
 import {
   applyRepostReadingChecks,
   type ReadingCheck,
@@ -41,7 +43,11 @@ const renderPanel = ({
   checks = [],
   imageCutOff = false,
   guidebookFiles = [],
+  notFilledIn = [],
+  stagesWithYearToCheck = [],
 }: {
+  notFilledIn?: NotFilledIn[];
+  stagesWithYearToCheck?: StageWithYearToCheck[];
   proposal: RepostInput;
   current?: RepostFormValues;
   leftOutImagePositions?: number[];
@@ -60,6 +66,8 @@ const renderPanel = ({
       unreadGuidebooks={[]}
       websiteSkipReason={websiteSkipReason}
       checks={checks}
+      notFilledIn={notFilledIn}
+      stagesWithYearToCheck={stagesWithYearToCheck}
       imageCutOff={imageCutOff}
       sourcePostNeeded={false}
       onUse={onUse}
@@ -162,6 +170,28 @@ const proposalOfOneCabang = (): RepostInput => ({
       topicsNotStated: false,
     },
   ],
+});
+
+describe("a price line of the comparison", () => {
+  const feeWith = (feeWaves: ReturnType<typeof emptyRepostCabang>["feeWaves"]): string | null =>
+    feeOf({ ...emptyRepostCabang(), feeState: "stated", feeWaves }, "id");
+
+  it("starts with the name of the price", () => {
+    const early = { name: "Pelajar", amount: "50000", endsOn: "2027-08-01", untilClose: false };
+
+    expect(feeWith([early])).toContain(`Pelajar ${formatRupiah(50000, "IDR", "id")}`);
+  });
+
+  it("holds until the registration closes by where the price stands, not by the stored flag", () => {
+    const price = { name: "", endsOn: "", untilClose: false };
+    const named = { name: "Umum", amount: "90000", endsOn: "", untilClose: true };
+
+    const line = feeWith([{ ...price, amount: "75000" }, named]);
+
+    const heldUntilClose = `${formatRupiah(75000, "IDR", "id")} sampai pendaftaran ditutup`;
+    expect(line).toContain(heldUntilClose);
+    expect(line).not.toContain(`${formatRupiah(90000, "IDR", "id")} sampai`);
+  });
 });
 
 describe("the website line of the reading panel", () => {
@@ -504,6 +534,8 @@ describe("the reading panel", () => {
         unreadGuidebooks={[]}
         websiteSkipReason={null}
         checks={[]}
+        notFilledIn={[]}
+        stagesWithYearToCheck={[]}
         imageCutOff={false}
         sourcePostNeeded={false}
         onUse={vi.fn()}
@@ -520,6 +552,8 @@ describe("the reading panel", () => {
         unreadGuidebooks={[]}
         websiteSkipReason={null}
         checks={[]}
+        notFilledIn={[]}
+        stagesWithYearToCheck={[]}
         imageCutOff={false}
         sourcePostNeeded={false}
         onUse={vi.fn()}
@@ -607,7 +641,7 @@ describe("the guidebook row of the reading panel", () => {
       guidebookFiles: [debateFile],
     });
 
-    expect((rowCheckbox("Buku panduan (1)") as HTMLInputElement).checked).toBe(true);
+    expect((rowCheckbox("Dokumen lomba (1)") as HTMLInputElement).checked).toBe(true);
     expect(
       screen.getByText("Panduan Esai (domain lomba.example): https://lomba.example/esai"),
     ).toBeTruthy();
@@ -642,7 +676,7 @@ describe("the guidebook row of the reading panel", () => {
       guidebookFiles: files,
     });
 
-    expect(rowCheckbox("Buku panduan (2)")).toBeTruthy();
+    expect(rowCheckbox("Dokumen lomba (2)")).toBeTruthy();
     expect(screen.getByText("Panduan Esai · esai.pdf")).toBeTruthy();
     pressPakai();
 
@@ -663,7 +697,7 @@ describe("the guidebook row of the reading panel", () => {
     ]);
     const { onUse } = renderPanel({ proposal, current: currentValuesOf({ guidebooks: held }) });
 
-    expect(rowCheckbox("Buku panduan (1)")).toBeTruthy();
+    expect(rowCheckbox("Dokumen lomba (1)")).toBeTruthy();
     expect(screen.queryByText(/lomba\.example\/dua/)).toBeNull();
     pressPakai();
 
@@ -679,7 +713,7 @@ describe("the guidebook row of the reading panel", () => {
 
     renderPanel({ proposal, current: currentValuesOf({ guidebooks: held }) });
 
-    expect(screen.queryByRole("checkbox", { name: /^Buku panduan/ })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: /^Dokumen lomba/ })).toBeNull();
   });
 });
 
@@ -786,6 +820,145 @@ describe("the Perlu dicek rows of the reading panel", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "Detail lomba" }));
     fireEvent.click(screen.getByRole("button", { name: "Pakai" }));
     expect(second.onUse.mock.calls[0]?.[1]).toEqual({});
+  });
+
+  it("lists only the new stages that fit, and names those that do not", () => {
+    const stages = Array.from({ length: 14 }, (_, index) => ({
+      key: `baris-${index}`,
+      title: `Baris ${index}`,
+      startDate: "2027-01-01",
+      endDate: "",
+    }));
+    const proposal: RepostInput = {
+      stages: [
+        { title: "Kedua", startDate: "2027-02-10", endDate: null },
+        { title: "Pertama", startDate: "2027-02-01", endDate: null },
+      ],
+    };
+
+    renderPanel({ proposal, current: currentValuesOf({ stages }) });
+
+    expect(screen.getByRole("checkbox", { name: "Jadwal lain (1)" })).toBeTruthy();
+    const lines = screen.getAllByRole("listitem").map((line) => line.textContent);
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).toMatch(/^Pertama/);
+    expect(screen.getByText("Jadwal lain paling banyak 15 baris.").className).toBe("form-help");
+    expect(screen.getByText("Kedua").className).toBe("form-help");
+  });
+
+  it("offers no row to tick when the form holds 15 stages, and still names the new ones", () => {
+    const stages = Array.from({ length: 15 }, (_, index) => ({
+      key: `baris-${index}`,
+      title: `Baris ${index}`,
+      startDate: "2027-01-01",
+      endDate: "",
+    }));
+    const proposal: RepostInput = {
+      stages: [
+        { title: "Kedua", startDate: "2027-02-10", endDate: null },
+        { title: "Pertama", startDate: "2027-02-01", endDate: null },
+      ],
+    };
+
+    renderPanel({ proposal, current: currentValuesOf({ stages }) });
+
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pakai" })).toBeNull();
+    expect(screen.getByText("Jadwal lain paling banyak 15 baris.")).toBeTruthy();
+    expect(screen.getByText("Pertama, Kedua")).toBeTruthy();
+  });
+
+  const TWO_STAGES: RepostInput = {
+    stages: [
+      { title: "Final", startDate: "2028-01-20", endDate: null },
+      { title: "Sosialisasi", startDate: "2028-01-10", endDate: null },
+    ],
+  };
+  const TWO_STAGES_TO_CHECK = [
+    { title: "Final", startDate: "2028-01-20" },
+    { title: "Sosialisasi", startDate: "2028-01-10" },
+  ];
+  const yearLines = () =>
+    screen
+      .queryAllByText(/Tahun ini tidak tercetak, periksa$/)
+      .map((line) => line.textContent?.replace(/\s+/g, " "));
+
+  it("names each new stage whose year is to be checked, with its day", () => {
+    renderPanel({ proposal: TWO_STAGES, stagesWithYearToCheck: TWO_STAGES_TO_CHECK });
+
+    expect(yearLines()).toEqual([
+      "Sosialisasi · 10 Januari 2028 · Tahun ini tidak tercetak, periksa",
+      "Final · 20 Januari 2028 · Tahun ini tidak tercetak, periksa",
+    ]);
+  });
+
+  it("names no stage the form already holds for a check of its year", () => {
+    const held = { key: "baris", title: "Sosialisasi", startDate: "2028-01-10", endDate: "" };
+
+    renderPanel({
+      proposal: TWO_STAGES,
+      current: currentValuesOf({ stages: [held] }),
+      stagesWithYearToCheck: TWO_STAGES_TO_CHECK,
+    });
+
+    expect(yearLines()).toEqual(["Final · 20 Januari 2028 · Tahun ini tidak tercetak, periksa"]);
+  });
+
+  it("names no stage the form has no room for, for a check of its year", () => {
+    const stages = Array.from({ length: 14 }, (_, index) => ({
+      key: `baris-${index}`,
+      title: `Baris ${index}`,
+      startDate: "2027-01-01",
+      endDate: "",
+    }));
+
+    renderPanel({
+      proposal: TWO_STAGES,
+      current: currentValuesOf({ stages }),
+      stagesWithYearToCheck: TWO_STAGES_TO_CHECK,
+    });
+
+    expect(yearLines()).toEqual([
+      "Sosialisasi · 10 Januari 2028 · Tahun ini tidak tercetak, periksa",
+    ]);
+  });
+
+  it("shows no row of years when no stage is to be checked", () => {
+    renderPanel({ proposal: TWO_STAGES });
+
+    expect(yearLines()).toEqual([]);
+    expect(screen.queryByText("Perlu dicek")).toBeNull();
+  });
+
+  it("lists what could not be filled in, with the badge of a check row and no checkbox", () => {
+    renderPanel({
+      proposal: {},
+      notFilledIn: [
+        {
+          field: "priceName",
+          prices: [{ name: "Gelombang Satu", amount: 50_000, lastDay: null }],
+          feeBasis: null,
+          cabangTitle: "Lomba Esai",
+        },
+        { field: "locationCity", value: "Jakarta", cabangTitle: null },
+      ],
+    });
+
+    expect(screen.getByText("Tidak bisa diisi otomatis")).toBeTruthy();
+    expect(screen.getByText("Lomba Esai · Nama harga: Gelombang Satu Rp 50.000")).toBeTruthy();
+    expect(screen.getByText("Tempat: Jakarta")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "Terbaca di sumbernya, tetapi tidak bisa disimpan. Periksa dan isi sendiri.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByRole("checkbox")).toBeNull();
+  });
+
+  it("shows no such row when everything was filled in", () => {
+    renderPanel({ proposal: { title: "Lomba Esai Nasional" } });
+
+    expect(screen.queryByText("Tidak bisa diisi otomatis")).toBeNull();
   });
 
   it("shows a date value as a long date and a value it cannot read as written", () => {

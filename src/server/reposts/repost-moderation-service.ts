@@ -26,9 +26,11 @@ import {
   loadViewedRepostCabang,
   parseCabangCorrections,
   parseGuidebookCorrections,
+  parseStageCorrections,
   storeCabangCorrections,
   type CabangCorrections,
   type GuidebookCorrection,
+  type StageCorrection,
 } from "@/server/reposts/repost-cabang-corrections";
 import type { RepostPrizeRow } from "@/server/reposts/repost-category-fields";
 import {
@@ -42,6 +44,7 @@ import { REPOST_VALUE_WORDS } from "@/lib/language/words/repost-value-words";
 import { invalidRepostValue, RepostError } from "@/server/reposts/repost-error";
 import type { RepostRow } from "@/server/reposts/repost-fields";
 import { loadRepostGuidebooks } from "@/server/reposts/repost-guidebook-list";
+import { loadRepostStages, type RepostStageInput } from "@/server/reposts/repost-stages";
 import {
   deleteGuidebookObjectsAfterCommit,
   removeEveryGuidebookFile,
@@ -96,6 +99,7 @@ export type TakedownDecision =
       removeImageIds: string[];
       categories: CabangCorrections;
       guidebooks: GuidebookCorrection[];
+      stages: StageCorrection[];
     }
   | { action: "dismiss"; note: string | null };
 
@@ -116,6 +120,9 @@ export type TakedownQueueCabang = {
   registrationUrl: string | null;
   registrationInstructions: string | null;
   prizes: RepostPrizeRow[];
+  locationCity: string | null;
+  // One entry per price row, "" for a price without a name.
+  feeWaveNames: string[];
 };
 
 /** One entry of the guidebook list, a link or a file. */
@@ -129,6 +136,7 @@ export type TakedownQueueRepostContent = {
   images: CompetitionImageView[];
   categories: TakedownQueueCabang[];
   guidebooks: TakedownQueueGuidebook[];
+  stages: RepostStageInput[];
 };
 
 export type TakedownQueueRequest = {
@@ -221,6 +229,7 @@ const parseTakedownDecision = (input: unknown): TakedownDecision => {
       removeImageIds: readImageIds(input),
       categories: parseCabangCorrections(input),
       guidebooks: parseGuidebookCorrections(input),
+      stages: parseStageCorrections(input),
     };
   }
   if (input.action === "dismiss") return { action: "dismiss", note: readOptionalNote(input) };
@@ -514,6 +523,7 @@ const decideRemoveContact = async (
     context.repost,
     decision.categories,
     decision.guidebooks,
+    decision.stages,
   );
   // After the save, which writes the first cabang's guidebook link into the row.
   await clearGeneralValuesOfRow(context, now);
@@ -527,6 +537,7 @@ const decideRemoveContact = async (
       decision: "remove_contact",
       cabangFields: corrected.cabangFields,
       ...(corrected.isGuidebookListChanged ? { guidebookListChanged: true } : {}),
+      ...(corrected.isStageListChanged ? { stageListChanged: true } : {}),
     },
   });
   const isLive = context.repost.takenDownAt === null;
@@ -817,7 +828,10 @@ const loadQueueGuidebooks = async (
   });
 };
 
-/** What staff may correct on a repost: its images, what each cabang holds and its guidebooks. */
+/**
+ * What staff may correct on a repost: its images, what each cabang holds, its guidebooks and its
+ * stages.
+ */
 export const loadRepostContent = async (
   tx: TransactionClient,
   competitionId: string,
@@ -831,10 +845,13 @@ export const loadRepostContent = async (
     registrationUrl: values.registrationUrl ?? null,
     registrationInstructions: values.registrationInstructions ?? null,
     prizes: values.prizes ?? [],
+    locationCity: values.locationCity ?? null,
+    feeWaveNames: values.feeWaves.map((wave) => wave.name ?? ""),
   }));
   const guidebooks = await loadQueueGuidebooks(tx, repost);
   const images = await listCompetitionImages(competitionId, tx);
-  return { images, categories, guidebooks };
+  const stages = await loadRepostStages(tx, competitionId);
+  return { images, categories, guidebooks, stages };
 };
 
 const contactOf = (row: OpenRequestRow): TakedownQueueContact | null => {

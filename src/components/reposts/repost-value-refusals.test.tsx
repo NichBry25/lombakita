@@ -223,10 +223,80 @@ const ROWS: Row[] = [
     english: "The end date of a fee period cannot be after registration closes.",
   },
   {
+    reason: "wave_end_date_on_last_price",
+    field: "categories.0.feeWaves.0.endsOn",
+    indonesian:
+      "Harga terakhir tanpa nama berlaku sampai pendaftaran tutup. Kosongkan tanggalnya atau beri harga ini nama.",
+    english:
+      "The last price without a name holds until registration closes. Empty its date or give this price a name.",
+  },
+  {
     reason: "fee_missing",
     field: "categories.0.feeWaves",
     indonesian: "Isi minimal satu biaya.",
     english: "Enter at least one fee.",
+  },
+  {
+    reason: "fee_wave_repeated",
+    field: "categories.0.feeWaves.1.name",
+    indonesian: "Dua harga dengan nama dan batas tanggal yang sama tidak bisa disimpan.",
+    english: "Two prices cannot share one name and one last day.",
+  },
+  {
+    reason: "fee_wave_needs_name",
+    field: "categories.0.feeWaves.1.name",
+    indonesian: "Harga ini perlu nama. Ketik nama lain.",
+    english: "This price needs a name. Type another one.",
+  },
+  {
+    reason: "too_long",
+    field: "categories.0.feeWaves.1.name",
+    limit: 80,
+    indonesian: "Nama harga terlalu panjang. Maksimal 80 karakter.",
+    english: "Price name is too long. Max. 80 characters.",
+  },
+  {
+    reason: "place_holds_contact",
+    field: "categories.0.locationCity",
+    indonesian: "Tempat tidak boleh memuat tautan atau nomor telepon.",
+    english: "The venue cannot hold a link or a phone number.",
+  },
+  {
+    reason: "online_has_no_place",
+    field: "categories.0.locationCity",
+    indonesian: "Lomba daring tidak punya tempat. Kosongkan Tempat atau ubah formatnya.",
+    english: "An online competition has no venue. Empty the venue or change the format.",
+  },
+  {
+    reason: "stage_title_missing",
+    field: "stages.0.title",
+    indonesian: "Isi nama jadwal.",
+    english: "Enter a name for this date.",
+  },
+  {
+    reason: "stage_holds_contact",
+    field: "stages.0.title",
+    indonesian: "Nama jadwal tidak boleh memuat tautan atau nomor telepon.",
+    english: "The name of a date cannot hold a link or a phone number.",
+  },
+  {
+    reason: "stage_start_missing",
+    field: "stages.0.startDate",
+    indonesian: "Isi tanggal mulai jadwal ini.",
+    english: "Enter the first day of this date.",
+  },
+  {
+    reason: "stage_ends_before_start",
+    field: "stages.0.endDate",
+    indonesian: "Tanggal selesai tidak boleh sebelum tanggal mulai.",
+    english: "The last day cannot be before the first day.",
+  },
+  {
+    reason: "too_many_stages",
+    field: "stages",
+    limit: 15,
+    indonesian: "Jadwal lain paling banyak 15 baris.",
+    english: "Other dates can hold at most 15 rows.",
   },
   {
     reason: "too_many_fee_waves",
@@ -311,8 +381,8 @@ const ROWS: Row[] = [
   {
     reason: "guidebook_not_found",
     field: "categories.0.guidebookFileId",
-    indonesian: "Berkas buku panduan tidak ditemukan pada repost ini.",
-    english: "The guidebook file was not found on this repost.",
+    indonesian: "Berkas dokumen lomba tidak ditemukan pada repost ini.",
+    english: "The competition document file was not found on this repost.",
   },
   {
     reason: "too_many_branches",
@@ -522,33 +592,34 @@ const ROWS: Row[] = [
   {
     reason: "guidebook_link_or_file",
     field: "guidebooks.0.url",
-    indonesian: "Setiap buku panduan diisi tautan atau berkas, salah satu saja.",
-    english: "Give each guidebook either a link or a file.",
+    indonesian: "Setiap dokumen lomba diisi tautan atau berkas, salah satu saja.",
+    english: "Give each competition document either a link or a file.",
   },
   {
     reason: "guidebook_repeated",
     field: "guidebooks.1.url",
-    indonesian: "Buku panduan yang sama tidak boleh dicantumkan dua kali.",
-    english: "The same guidebook cannot be listed twice.",
+    indonesian: "Dokumen lomba yang sama tidak boleh dicantumkan dua kali.",
+    english: "The same competition document cannot be listed twice.",
   },
   {
     reason: "guidebook_name_link",
     field: "guidebooks.0.name",
-    indonesian: "Nama buku panduan tidak boleh berisi tautan.",
-    english: "A guidebook name cannot hold a link.",
+    indonesian: "Nama dokumen lomba tidak boleh berisi tautan.",
+    english: "A competition document name cannot hold a link.",
   },
   {
     reason: "guidebook_entry_not_found",
     field: "guidebooks",
-    indonesian: "Buku panduan tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
-    english: "The guidebook was not found on this repost. Reload the page, then try again.",
+    indonesian: "Dokumen lomba tidak ditemukan di repost ini. Muat ulang halaman lalu coba lagi.",
+    english:
+      "The competition document was not found on this repost. Reload the page, then try again.",
   },
   {
     reason: "too_many_guidebooks",
     field: "guidebooks",
     limit: 10,
-    indonesian: "Maksimal 10 buku panduan.",
-    english: "Max. 10 guidebooks.",
+    indonesian: "Maksimal 10 dokumen lomba.",
+    english: "Max. 10 competition documents.",
   },
 ];
 

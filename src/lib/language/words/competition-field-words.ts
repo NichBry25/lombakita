@@ -73,7 +73,7 @@ type RepostFieldKey =
   | "contacts"
   | "categories";
 
-type FeeWaveFieldKey = "amount" | "endsOn";
+type FeeWaveFieldKey = "amount" | "endsOn" | "name";
 
 type CompetitionFieldWords = {
   competition: Record<CompetitionFieldKey, string>;
@@ -171,6 +171,7 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
     feeWave: {
       amount: "Biaya (rupiah)",
       endsOn: "Sampai tanggal",
+      name: "Nama harga",
     },
     ofBranch: (branchNumber, label) => `Cabang ${branchNumber}: ${label}`,
     workerMissing: {
@@ -260,7 +261,7 @@ export const COMPETITION_FIELD_WORDS: WordsByLanguage<CompetitionFieldWords> = {
       contacts: "Contacts",
       categories: "Competition branches",
     },
-    feeWave: { amount: "Fee (rupiah)", endsOn: "Until date" },
+    feeWave: { amount: "Fee (rupiah)", endsOn: "Until date", name: "Price name" },
     ofBranch: (branchNumber, label) => `Branch ${branchNumber}: ${label}`,
     workerMissing: {
       poster: "Poster",

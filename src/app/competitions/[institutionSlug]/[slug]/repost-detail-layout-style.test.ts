@@ -47,6 +47,19 @@ describe("the placeholder and side stack styles of a repost page", () => {
     expect(stylesheet.indexOf(`\n${selector} {`)).toBeLessThan(phoneRuleAt);
   });
 
+  it("sets the name of a price in the tile in the font and size of the amount", () => {
+    const stylesheet = readStylesheet();
+    const selector = ".detail-facts-main .detail-fee-name";
+
+    const ruleBody = findRuleBody(stylesheet, selector);
+
+    expect(ruleBody, `globals.css has no rule for ${selector}`).not.toBeNull();
+    expect(ruleBody).toMatch(/font-family:\s*var\(--font-body\);/);
+    expect(ruleBody).toMatch(/font-size:\s*var\(--text-meta\);/);
+    const amountRuleBody = findRuleBody(stylesheet, ".detail-facts-main .data-text");
+    expect(amountRuleBody).toMatch(/font-size:\s*var\(--text-meta\);/);
+  });
+
   it("keeps each prize line of a card on one line", () => {
     const ruleBody = findRuleBody(readStylesheet(), ".competition-prize");
 

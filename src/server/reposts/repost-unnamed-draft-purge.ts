@@ -21,10 +21,11 @@ export type UnnamedDraftPurgeOutcome = {
 
 /**
  * Deletes the repost drafts that never got a Judul and were last changed more than a day before
- * `now`, as a poster's own delete does, their guidebook files, texts on how to register and person
- * links included, and returns how many drafts it deleted and how many of their guidebook files it
- * could not delete from storage. Such a draft is made only while a new form reads a poster before its
- * Judul (DEC-0351); its form deletes it on leaving, and this reaches the ones whose tab was closed.
+ * `now`, as a poster's own delete does, their guidebook files, texts on how to register, price
+ * names and person links included, and returns how many drafts it deleted and how many of their
+ * guidebook files it could not delete from storage. Such a draft is made only while a new form
+ * reads a poster before its Judul (DEC-0351); its form deletes it on leaving, and this reaches the
+ * ones whose tab was closed.
  */
 export const purgeAbandonedUnnamedRepostDrafts = async (
   db: Database,

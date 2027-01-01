@@ -38,6 +38,17 @@ describe("the request of a hosted reading", () => {
     expect(createHash("sha256").update(text).digest("hex")).toBe(HOSTED_REQUEST_SHA256);
   });
 
+  it("keeps the hosted instruction and the hosted answer schema, each by its own hash", () => {
+    const schemaText = JSON.stringify(HOSTED_READING_SCHEMA);
+    const instructionHash = createHash("sha256").update(HOSTED_READING_INSTRUCTION).digest("hex");
+    const schemaHash = createHash("sha256").update(schemaText).digest("hex");
+
+    expect(instructionHash).toBe(
+      "16e3f60b28951cae67b65056fb649755f2a730c236e0bcb29cabc525754b7f88",
+    );
+    expect(schemaHash).toBe("1a7063f43a2e85e1ff677f6d9cbde4e91ef76a1a999981a64143ab9e1aa4ee9d");
+  });
+
   it("sends the image, then the text that ends with the hosted instruction", () => {
     const params = sentParams();
 

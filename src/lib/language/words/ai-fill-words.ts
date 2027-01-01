@@ -2,6 +2,8 @@ import {
   CHECK_BADGE_LABEL,
   NOTHING_FOUND_MESSAGE,
 } from "@/components/institution/dokumen-lomba-texts";
+import { DATE_LOCALES } from "@/lib/dates/date-format";
+import type { AppLanguage } from "@/lib/language/app-languages";
 import type { ReadingCheckReason, ReadingSource } from "@/server/reposts/repost-reading-checks";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
 import type { WordsByLanguage } from "../words";
@@ -36,6 +38,9 @@ type AiFillWords = {
   draftNotCreated: string;
   sources: Record<ReadingSource, string>;
   checkBadge: string;
+  notFilledInHeading: string;
+  notFilledInHelp: string;
+  yearNotPrinted: string;
   checkNotes: Record<ReadingCheckReason, string>;
   imageCutOff: string;
   qrOnly: string;
@@ -44,6 +49,9 @@ type AiFillWords = {
   awardingOutOfOrder: (date: string) => string;
   feeBasisSuffixes: Record<FeeBasisSuffix, string>;
   feeUntil: (amount: string, date: string) => string;
+  // The last day of a price that prints a month without a day, or a day without a month.
+  monthAlone: (month: number, year: number | null) => string;
+  dayAlone: (day: number) => string;
   feePeriods: (periods: string) => string;
   closesOn: (date: string) => string;
   dateAndTime: (date: string, time: string) => string;
@@ -77,12 +85,19 @@ type AiFillWords = {
   contactsNotAdded: (count: number, limit: number) => string;
 };
 
+const monthAndYearOf = (month: number, year: number | null, language: AppLanguage): string => {
+  const options = { month: "long", timeZone: "UTC" } as const;
+  const writer = new Intl.DateTimeFormat(DATE_LOCALES[language], options);
+  const monthName = writer.format(Date.UTC(2000, month - 1, 1));
+  return year === null ? monthName : `${monthName} ${year}`;
+};
+
 export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
   id: {
     readButton: "Isian AI",
     readHint: "Dokumen yang Anda unggah dibaca dengan AI.",
     repostReadHint:
-      "Membaca poster, keterangan postingan, buku panduan, dan situs penyelenggara, lalu mengusulkan isian.",
+      "Membaca poster, keterangan postingan, dokumen lomba, dan situs penyelenggara, lalu mengusulkan isian.",
     chooseDocumentButton: "Unggah",
     releaseDocumentName: "Lepas dokumen",
     documentRules: "Dokumen opsional. PDF atau DOCX, maksimal 10 MB.",
@@ -93,19 +108,22 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     documentUploadFailed: "Dokumen gagal diunggah. Coba lagi.",
     nothingFound: NOTHING_FOUND_MESSAGE,
     privacyNote:
-      "Keterangan, gambar poster, buku panduan, dan teks situs dikirim ke Anthropic untuk dibaca. Keterangan dan teks situs tidak disimpan.",
+      "Keterangan, gambar poster, dokumen lomba, dan teks situs dikirim ke Anthropic untuk dibaca. Keterangan dan teks situs tidak disimpan.",
     privacyLink: "Baca kebijakan privasi",
     readingPost: "Membaca postingan. Ini bisa sampai satu menit.",
-    readingPostAndGuidebooks: "Membaca postingan dan buku panduan. Ini bisa sampai tiga menit.",
+    readingPostAndGuidebooks: "Membaca postingan dan dokumen lomba. Ini bisa sampai tiga menit.",
     startButton: "Baca postingan",
     alsoRead: (list) => `Ikut dibaca: ${list}.`,
     uploadedPosters: "gambar poster yang sudah diunggah",
-    namedGuidebook: (fileName) => `buku panduan ${fileName}`,
-    guidebookCount: (count) => `${count} buku panduan`,
-    unreadGuidebooks: (list) => `Buku panduan yang tidak terbaca: ${list}. Isi datanya sendiri.`,
+    namedGuidebook: (fileName) => `dokumen lomba ${fileName}`,
+    guidebookCount: (count) => `${count} dokumen lomba`,
+    unreadGuidebooks: (list) => `Dokumen lomba yang tidak terbaca: ${list}. Isi datanya sendiri.`,
     draftNotCreated: "Draf repost belum bisa dibuat. Tekan Batal, lalu lihat pesan di formulir.",
     sources: { poster: "Poster", caption: "Keterangan", document: "Dokumen", website: "Situs" },
     checkBadge: CHECK_BADGE_LABEL,
+    notFilledInHeading: "Tidak bisa diisi otomatis",
+    notFilledInHelp: "Terbaca di sumbernya, tetapi tidak bisa disimpan. Periksa dan isi sendiri.",
+    yearNotPrinted: "Tahun ini tidak tercetak, periksa",
     checkNotes: {
       sources_differ: "Perlu dicek: sumber berbeda",
       not_stated: "Perlu dicek: tidak disebut di sumber",
@@ -120,9 +138,11 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     dateBeforeClose: (date) => `Terbaca ${date}, sebelum pendaftaran ditutup`,
     suggestedDate: (date) => `Mungkin maksudnya ${date}.`,
     awardingOutOfOrder: (date) =>
-      `Terbaca ${date}, sebelum pengumuman hasil, acara selesai, acara mulai atau pendaftaran ditutup.`,
+      `Terbaca ${date}, sebelum pengumuman hasil, jadwal lain atau pendaftaran ditutup.`,
     feeBasisSuffixes: { " per orang": " per orang", " per tim": " per tim" },
     feeUntil: (amount, date) => `${amount} sampai ${date}`,
+    monthAlone: (month, year) => monthAndYearOf(month, year, "id"),
+    dayAlone: (day) => `tanggal ${day}`,
     feePeriods: (periods) => `Biaya ${periods}`,
     closesOn: (date) => `Ditutup ${date}`,
     dateAndTime: (date, time) => `${date} pukul ${time}`,
@@ -168,7 +188,7 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     readButton: "AI Fill",
     readHint: "The document you upload is read with AI.",
     repostReadHint:
-      "Reads the posters, the post caption, the guidebooks and the organizer website, then suggests values.",
+      "Reads the posters, the post caption, the competition documents and the organizer website, then suggests values.",
     chooseDocumentButton: "Choose file",
     releaseDocumentName: "Remove document",
     documentRules: "Optional document in one of these formats: PDF or DOCX. Max. 10 MB.",
@@ -179,22 +199,26 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     documentUploadFailed: "Could not upload the document. Try again.",
     nothingFound: "Nothing could be taken from this post. Fill in the fields manually.",
     privacyNote:
-      "The caption, poster images, guidebook and website text are sent to Anthropic to be read. The caption and website text are not stored.",
+      "The caption, poster images, competition documents and website text are sent to Anthropic to be read. The caption and website text are not stored.",
     privacyLink: "Read the privacy policy",
     readingPost: "Reading the post. This can take up to one minute.",
     readingPostAndGuidebooks:
-      "Reading the post and the guidebooks. This can take up to three minutes.",
+      "Reading the post and the competition documents. This can take up to three minutes.",
     startButton: "Read post",
     alsoRead: (list) => `Also read: ${list}.`,
     uploadedPosters: "the poster images already uploaded",
-    namedGuidebook: (fileName) => `the guidebook ${fileName}`,
-    guidebookCount: (count) => `${count} guidebooks`,
+    namedGuidebook: (fileName) => `the competition document ${fileName}`,
+    guidebookCount: (count) => `${count} competition documents`,
     unreadGuidebooks: (list) =>
-      `Guidebooks that could not be read: ${list}. Fill in their details yourself.`,
+      `Competition documents that could not be read: ${list}. Fill in their details yourself.`,
     draftNotCreated:
       "The repost draft could not be created. Press Cancel, then read the message in the form.",
     sources: { poster: "Poster", caption: "Caption", document: "Document", website: "Website" },
     checkBadge: "Needs a check",
+    notFilledInHeading: "Could not be filled in automatically",
+    notFilledInHelp:
+      "Read in the source, but it cannot be saved. Check it and fill it in yourself.",
+    yearNotPrinted: "The year is not printed, please check",
     checkNotes: {
       sources_differ: "Needs a check: the sources differ",
       not_stated: "Needs a check: not stated in the sources",
@@ -209,9 +233,11 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     dateBeforeClose: (date) => `Read as ${date}, before registration closes`,
     suggestedDate: (date) => `It may mean ${date}.`,
     awardingOutOfOrder: (date) =>
-      `Read as ${date}, before the results announcement, the event end, the event start or the close of registration.`,
+      `Read as ${date}, before the results announcement, another date or the close of registration.`,
     feeBasisSuffixes: { " per orang": " per person", " per tim": " per team" },
     feeUntil: (amount, date) => `${amount} until ${date}`,
+    monthAlone: (month, year) => monthAndYearOf(month, year, "en"),
+    dayAlone: (day) => `day ${day}`,
     feePeriods: (periods) => `Fee ${periods}`,
     closesOn: (date) => `Closes ${date}`,
     dateAndTime: (date, time) => `${date} at ${time}`,

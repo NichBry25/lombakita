@@ -16,6 +16,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
+import { asSentByRepostForm } from "@/server/testing/repost-cabang-seed";
 import type { Database } from "@/server/db/client";
 import type { AppRole } from "@/lib/access/roles";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
@@ -214,7 +215,7 @@ const savePublishedCabang = async (competitionId: string, categories: unknown) =
     new Request("http://localhost/api/platform-ops/reposts", {
       method: "PATCH",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ categories }),
+      body: JSON.stringify(asSentByRepostForm({ categories })),
     }),
     { params: Promise.resolve({ competitionId }) },
   );

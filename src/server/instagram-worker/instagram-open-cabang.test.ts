@@ -115,8 +115,8 @@ describe("readingOfOpenCabang", () => {
       location: "offline",
       locationCity: "Surabaya",
       registrationStartDate: "2026-11-02",
-      eventStartDate: "2027-01-15",
-      eventEndDate: "2027-01-16",
+      eventStartDate: null,
+      eventEndDate: null,
       resultAnnouncementDate: "2027-01-25",
     });
     expect(titlesOf(proposal)).toEqual(["Cabang B"]);
@@ -186,7 +186,9 @@ describe("readingOfOpenCabang", () => {
     expect(checks.filter((check) => check.field === "fee")).toEqual([]);
     expect(titlesOf(proposal)).toEqual(["Lomba Poster"]);
     expect(proposal.categories?.[0]?.feeState).toBe("stated");
-    expect(proposal.categories?.[0]?.feeWaves).toEqual([{ amount: 50000, endsOn: null }]);
+    expect(proposal.categories?.[0]?.feeWaves).toEqual([
+      { amount: 50000, endsOn: null, name: null },
+    ]);
   });
 
   it("judges the close the poster states", () => {
@@ -303,5 +305,48 @@ describe("readingOfOpenCabang", () => {
     readingOfOpenCabang(readOf(answer), NOW);
 
     expect(answer).toEqual(before);
+  });
+
+  it.each([
+    ["the closed", "2027-02-10", []],
+    [
+      "the open",
+      "2027-02-12",
+      ["differ | stage | Final | poster: 2027-02-12 ; caption: 0000-02-13"],
+    ],
+  ])("drops a stage line with the stage of %s cabang it disputes", (_, day, keptLines) => {
+    const line = `differ | stage | Final | poster: ${day} ; caption: 0000-02-13`;
+    const answer = {
+      ...answerOf([cabangOf("Cabang A", closedOn1December), cabangOf("Cabang B")], [line]),
+      stages: ["Final | 2027-02-10 |  | Cabang A", "Final | 2027-02-12 |  | Cabang B"],
+    };
+
+    const result = readingOfOpenCabang(readOf(answer), NOW);
+
+    expect(result.answer).toMatchObject({
+      stages: ["Final | 2027-02-12 |  | Cabang B"],
+      reading_checks: keptLines,
+    });
+  });
+
+  it("drops the stage line of a closed level, and keeps one whose cabang part is only a sign", () => {
+    const answer = {
+      ...answerOf([cabangOf("Lomba SMA", closedOn1December), cabangOf("Lomba SMP")]),
+      stages: [
+        "Final | 2027-02-10 |  | SMA",
+        "Final | 2027-02-10 |  | SMP",
+        "Penyisihan | 2027-02-01 |  | -",
+      ],
+    };
+
+    const result = readingOfOpenCabang(readOf(answer), NOW);
+
+    expect(result.answer).toMatchObject({
+      stages: ["Final | 2027-02-10 |  | SMP", "Penyisihan | 2027-02-01 |  | -"],
+    });
+    expect(result.reading.proposal.stages?.map(({ title }) => title)).toEqual([
+      "Final",
+      "Penyisihan",
+    ]);
   });
 });

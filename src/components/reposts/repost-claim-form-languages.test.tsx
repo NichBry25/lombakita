@@ -62,7 +62,6 @@ const renderForm = (options: FormOptions = {}) => {
               competitionId="competition-1"
               expectedUserId="claimant-1"
               targets={targets}
-              repostPath={REPOST_PATH}
               repostUrl={`https://lombakita.test${REPOST_PATH}`}
               offersOrganizationEmail
               offersInstagramBio
@@ -190,12 +189,6 @@ describe("what the form offers in English", () => {
 describe("what the form says after a claim", () => {
   it.each([
     [
-      "moved",
-      "Lomba ini sudah dipindahkan ke institusi Anda.",
-      "This competition has been moved to your institution.",
-    ],
-    ["taken_down", "Lomba ini sudah diturunkan.", "This competition has been taken down."],
-    [
       "pending",
       "Klaim Anda menunggu pemeriksaan tim Lombakita.",
       "Your claim is waiting for a check by Lombakita staff.",
@@ -217,15 +210,6 @@ describe("what the form says after a claim", () => {
       expect(await screen.findByText(sentence)).toBeTruthy();
       cleanup();
     }
-  });
-
-  it("links a moved claim to the English page of the competition", async () => {
-    fetchMock.mockResolvedValue(jsonResponse(201, { claimId: "claim-1", outcome: "moved" }));
-    renderForm();
-    sendTakeDown("en");
-
-    const link = await screen.findByRole("link", { name: "Open competition" });
-    expect(link.getAttribute("href")).toBe(`/en${REPOST_PATH}`);
   });
 
   it("offers the documents of a waiting claim", () => {

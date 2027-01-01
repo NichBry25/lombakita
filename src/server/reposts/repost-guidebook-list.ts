@@ -75,7 +75,7 @@ export const readVisibleGuidebookName = (raw: Body, ref: FieldRef): string | nul
 
 const readGuidebook = (raw: unknown, position: number): RepostGuidebookInput => {
   const urlRef = guidebookRef(position, "url");
-  if (!isBody(raw)) throw invalidRepostValue(urlRef.key, "Buku panduan tidak valid.");
+  if (!isBody(raw)) throw invalidRepostValue(urlRef.key, "Dokumen lomba tidak valid.");
   const name = readVisibleGuidebookName(raw, guidebookRef(position, "name"));
   const url = readLink(raw, "url", urlRef);
   const fileId = readText(raw, "fileId", guidebookRef(position, "fileId"), MAX_FILE_ID_LENGTH);
@@ -104,7 +104,7 @@ const assertNoRepeatedGuidebook = (guidebooks: readonly RepostGuidebookInput[]):
 /** The guidebook list of a request, each entry a link or a file. */
 export const readRepostGuidebooks = (raw: unknown): RepostGuidebookInput[] => {
   if (!Array.isArray(raw)) {
-    throw invalidRepostValue("guidebooks", "Daftar buku panduan tidak valid.");
+    throw invalidRepostValue("guidebooks", "Daftar dokumen lomba tidak valid.");
   }
   const guidebooks = raw.map(readGuidebook);
   assertNoRepeatedGuidebook(guidebooks);

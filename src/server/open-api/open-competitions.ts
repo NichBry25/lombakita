@@ -27,6 +27,7 @@ import {
   type RepostCategoryView,
   type RepostTeaserCategoryView,
 } from "@/server/reposts/repost-public-read";
+import type { RepostStageInput } from "@/server/reposts/repost-stages";
 
 // The answers of /api/open/v1 are a stable contract. Every object here is built field by field, so
 // a field added to an internal read does not reach a caller by itself.
@@ -50,7 +51,12 @@ type OpenCabangPriceFields = {
 export type OpenRepostCabangPrice = OpenCabangPriceFields & {
   // Null means it is not stated whether the amount is per person or per team.
   basis: "per_person" | "per_team" | null;
+  // True when the prices in force today differ. amountToday is then the lowest of them.
+  hasOtherPricesToday: boolean;
 };
+
+// A dated stage of a repost, each day as YYYY-MM-DD in WIB. A stage of one day has no last day.
+export type OpenRepostStage = { title: string; startsOn: string; endsOn: string | null };
 
 export type OpenFeeWave = { amount: number; endsOn: string | null; isCurrent: boolean };
 
@@ -156,6 +162,7 @@ export type OpenRepostCompetition = OpenReadFields & {
   description: null;
   descriptionNeedsSignIn: true;
   cabang: OpenRepostCabang[];
+  stages: OpenRepostStage[];
 };
 
 export type OpenHostedCompetition = OpenReadFields & {
@@ -246,6 +253,13 @@ const toRepostCabangPrice = (cabang: RepostTeaserCategoryView): OpenRepostCabang
   basis: cabang.feeBasis,
   amountToday: cabang.todayPrice,
   currency: "IDR",
+  hasOtherPricesToday: cabang.hasOtherPricesToday,
+});
+
+const toRepostStage = ({ title, startDate, endDate }: RepostStageInput): OpenRepostStage => ({
+  title,
+  startsOn: startDate,
+  endsOn: endDate,
 });
 
 const HOSTED_FEE_BASIS_BY_MODE: Record<CompetitionMode, OpenHostedFeeBasis> = {
@@ -362,6 +376,7 @@ const toRepostCompetition = (
   description: null,
   descriptionNeedsSignIn: true,
   cabang: teaser.categories.map(toRepostCabang),
+  stages: teaser.stages.map(toRepostStage),
 });
 
 const toHostedCompetition = (detail: PublicCompetitionDetail): OpenHostedCompetition => {

@@ -42,6 +42,8 @@ const cabangFixture = (
   registrationUrl: null,
   registrationInstructions: null,
   prizes: [],
+  locationCity: null,
+  feeWaveNames: [],
   ...overrides,
 });
 
@@ -65,6 +67,7 @@ const contactRequest = (overrides: Partial<TakedownQueueRequest> = {}): Takedown
         cabangFixture({ id: "category_2", title: "Cabang Poster" }),
       ],
       guidebooks: [{ name: "Panduan esai", url: "https://lomba.test/panduan", file: null }],
+      stages: [],
     },
     ...overrides,
   });
@@ -178,7 +181,7 @@ const CONTROLS: Record<
     primary: { en: "Delete contact", id: "Hapus kontak" },
     title: "Delete this contact?",
     sentence:
-      "Only the requested contact is deleted. You can correct the images, descriptions, registration steps and terms, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, registration steps and terms, guidebooks or prizes.",
+      "Only the requested contact is deleted. You can correct the images, descriptions, registration steps and terms, competition documents, prizes, venue, price names and other dates here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, registration steps and terms, competition documents, prizes, venue, price names or other dates.",
     done: "Contact deleted.",
     fallback: {
       en: "Could not delete the contact. Try again.",
@@ -408,8 +411,8 @@ describe("the actions of the takedown queue on an English page", () => {
     expect(within(dialog).getByRole("img", { name: "Image 1" })).toBeTruthy();
     expect(within(dialog).getByRole("checkbox", { name: "Delete image 1" })).toBeTruthy();
     expect(within(dialog).getByRole("checkbox", { name: "Delete link Panduan esai" })).toBeTruthy();
-    const guidebooks = within(dialog).getByRole("group", { name: "Guidebooks" });
-    expect(within(guidebooks).getByLabelText("Guidebook name 1")).toBeTruthy();
+    const guidebooks = within(dialog).getByRole("group", { name: "Competition documents" });
+    expect(within(guidebooks).getByLabelText("Competition document name 1")).toBeTruthy();
     expect(within(dialog).getByLabelText("Registration link: Cabang Esai")).toBeTruthy();
     expect(within(dialog).getByLabelText("Prize name 1: Cabang Esai")).toBeTruthy();
     expect(within(dialog).getByLabelText("Branch description: Cabang Poster")).toBeTruthy();
@@ -426,6 +429,7 @@ describe("the actions of the takedown queue on an English page", () => {
             images: [],
             categories: [cabangFixture()],
             guidebooks: [],
+            stages: [],
           },
         }),
       ],
@@ -726,7 +730,8 @@ const openRemovalOfTwoBranches = async (language: AppLanguage): Promise<HTMLElem
     cabangFixture({ id: "category_1", title: "Cabang Esai", prizes }),
     cabangFixture({ id: "category_2", title: "Cabang Poster", prizes }),
   ];
-  const request = contactRequest({ repostContent: { images: [], categories, guidebooks: [] } });
+  const repostContent = { images: [], categories, guidebooks: [], stages: [] };
+  const request = contactRequest({ repostContent });
   await showQueue(language, { requests: [request] });
   return openControl(language, "removeContact");
 };

@@ -90,6 +90,7 @@ import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/
 import { POST as requestTakedownRoute } from "@/app/api/v1/reposts/[competitionId]/takedown-requests/route";
 import { POST as claimUploadRoute } from "@/app/api/v1/reposts/[competitionId]/claims/[claimId]/document-upload-url/route";
 import { POST as claimAttachRoute } from "@/app/api/v1/reposts/[competitionId]/claims/[claimId]/documents/route";
+import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import { POST as manualCreateRoute } from "@/app/api/v1/reposts/route";
 import { POST as manualPublishRoute } from "@/app/api/v1/reposts/[competitionId]/publish/route";
 import { POST as manualImageUploadRoute } from "@/app/api/v1/reposts/[competitionId]/image-upload-url/route";
@@ -245,6 +246,7 @@ type ReplyBody = {
   outcome: string;
   fileKey: string;
   repost: { id: string };
+  claim: { outcome: string };
 };
 
 type Reply = { status: number; body: ReplyBody };
@@ -281,6 +283,24 @@ const fileClaim = async (competitionId: string, body: Body): Promise<Reply> =>
   reply(await claimRoute(jsonRequest("POST", body), paramsOf(competitionId)));
 
 const takeDownClaimBody = (method: string): Body => ({ method, claimAction: "take_down" });
+
+const decideClaim = async (claimId: string, body: Body): Promise<Reply> =>
+  reply(
+    await decideClaimRoute(jsonRequest("POST", body), { params: Promise.resolve({ claimId }) }),
+  );
+
+// Files a claim as the signed-in claimant and has staff approve it, answering what the approval did.
+// The session is left on the staff account.
+const fileApprovedClaim = async (
+  tx: Database,
+  competitionId: string,
+  body: Body,
+): Promise<{ claimId: string; outcome: string }> => {
+  const filed = await fileClaim(competitionId, body);
+  actAs(await seedUser(tx, "penyetuju", { role: "platform_ops" }), "platform_ops");
+  const approved = await decideClaim(filed.body.claimId, { action: "approve", note: null });
+  return { claimId: filed.body.claimId, outcome: approved.body.claim.outcome };
+};
 
 const moveClaimBody = (method: string, targetInstitutionId: string): Body => ({
   method,
@@ -363,6 +383,7 @@ const lombaFields = (overrides: Body = {}): Body => ({
   sourceAccount: "@himpunanuji",
   originalPostUrl: `https://instagram.com/p/${freshPart()}`,
   contacts: [{ name: "Panitia Uji", phone: "081234567890", roleLabel: "Ketua" }],
+  stages: [],
   categories: [
     {
       title: "Cabang Olimpiade",
@@ -524,8 +545,9 @@ describeDb("the de-identification of a claimant (real database)", () => {
       const pendingRepostId = await createStaffRepost(tx);
       const takenDownRepostId = await createStaffRepost(tx);
       actAs(firstClaimant);
-      const tookDown = await fileClaim(takenDownRepostId, takeDownClaimBody("organization_email"));
-      expect(tookDown.body.outcome).toBe("taken_down");
+      const takeDownBody = takeDownClaimBody("organization_email");
+      const tookDown = await fileApprovedClaim(tx, takenDownRepostId, takeDownBody);
+      expect(tookDown.outcome).toBe("taken_down");
       actAs(claimant);
       const pending = await fileClaim(pendingRepostId, takeDownClaimBody("staff_check"));
       expect(pending.body.outcome).toBe("pending");
@@ -545,7 +567,7 @@ describeDb("the de-identification of a claimant (real database)", () => {
         expect(claim.decidedAt).not.toBeNull();
       }
       expect(routeState.bucket).toEqual([]);
-      const approved = await claimRowOf(tx, tookDown.body.claimId);
+      const approved = await claimRowOf(tx, tookDown.claimId);
       expect(approved.status).toBe("approved");
     });
   });
@@ -620,8 +642,10 @@ describeDb("the de-identification of a sole owner (real database)", () => {
       await seedOrganizationEmail(tx, owner.id);
       const repostId = await createStaffRepost(tx);
       actAs(owner);
-      const moved = await fileClaim(repostId, moveClaimBody("organization_email", workspace.id));
-      expect(moved.body.outcome).toBe("moved");
+      const moveBody = moveClaimBody("organization_email", workspace.id);
+      const moved = await fileApprovedClaim(tx, repostId, moveBody);
+      expect(moved.outcome).toBe("moved");
+      actAs(owner);
       const requested = await requestWholeListingTakedown(repostId);
       expect(requested.status).toBe(201);
       actAs(claimant);

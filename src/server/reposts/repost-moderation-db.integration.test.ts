@@ -19,7 +19,7 @@ import type { Database } from "@/server/db/client";
 import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/access-core";
 import type { AppRole } from "@/lib/access/roles";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { requestCabangOf } from "@/server/testing/repost-cabang-seed";
+import { asSentByRepostForm, requestCabangOf } from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -113,6 +113,7 @@ import { POST as decideRoute } from "@/app/api/platform-ops/reposts/takedown-req
 import { POST as restoreRoute } from "@/app/api/platform-ops/reposts/[competitionId]/restore/route";
 import { POST as moderationTakedownRoute } from "@/app/api/platform-ops/reposts/[competitionId]/moderation-takedown/route";
 import { POST as claimRoute } from "@/app/api/v1/reposts/[competitionId]/claims/route";
+import { POST as decideClaimRoute } from "@/app/api/platform-ops/reposts/claims/[claimId]/route";
 import {
   getPublicCompetitionDetail,
   listPublicCompetitions,
@@ -323,6 +324,7 @@ const auditRowsOf = (tx: Database, competitionId: string, eventType: string) =>
 type ReplyBody = {
   id: string;
   outcome: string;
+  claimId: string;
   repost: { id: string; slug: string; status: string };
   request: { id: string; status: string };
   error: { code: string; message: string; details: { fields: string[]; listingPath?: string } };
@@ -358,12 +360,19 @@ const jsonRequest = (method: string, body?: unknown, headers: Record<string, str
       ...(routeState.actorUserId === null ? {} : { "x-expected-user-id": routeState.actorUserId }),
       ...headers,
     },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
 
 const requestParamsOf = (requestId: string) => ({ params: Promise.resolve({ requestId }) });
+
+const approveClaim = async (claimId: string): Promise<void> => {
+  const approved = await decideClaimRoute(jsonRequest("POST", { action: "approve", note: null }), {
+    params: Promise.resolve({ claimId }),
+  });
+  expect(approved.status).toBe(200);
+};
 
 const actAs = (user: { id: string }, role: AppRole): void => {
   routeState.actorUserId = user.id;
@@ -1206,6 +1215,50 @@ describeDb("the staff decision on a takedown request (real database)", () => {
     });
   });
 
+  it("a final takedown gives every named price its neutral name and leaves no word of the old one", async () => {
+    await inRollback(async (tx) => {
+      await seedStaff(tx);
+      const datedDay = futureDate(5);
+      const paidCabang = {
+        ...cabangTwo(),
+        feeWaves: [
+          { name: "Gelombang Budi", amount: 40000, endsOn: datedDay },
+          { name: "Transfer BCA 1234567890 a.n. Budi", amount: 50000, endsOn: null },
+          { name: "Tunai ke Budi", amount: 60000, endsOn: null },
+          { name: null, amount: 75000, endsOn: null },
+        ],
+      };
+      const fields = lombaFields({ categories: [paidCabang] });
+      const { competitionId } = await createPublishedBase(staffLane, fields);
+      const request = await requestTakedown(competitionId);
+
+      const decided = await decide(request.body.id, {
+        action: "take_down",
+        note: STAFF_NOTE,
+        releaseLinks: false,
+      });
+
+      expect(decided.status).toBe(200);
+      const [cabang] = await categoryRowsOf(tx, competitionId);
+      if (!cabang) throw new Error("No cabang row");
+      const prices = await tx
+        .select()
+        .from(schema.competitionCategoryFeeWaves)
+        .where(eq(schema.competitionCategoryFeeWaves.categoryId, cabang.id))
+        .orderBy(asc(schema.competitionCategoryFeeWaves.position));
+      expect(prices.map(({ name, amount, endsOn }) => [name, amount, endsOn])).toEqual([
+        ["Harga 1", 40000, datedDay],
+        ["Harga 2", 50000, null],
+        ["Harga 3", 60000, null],
+        [null, 75000, null],
+      ]);
+      const storedText = JSON.stringify(prices);
+      for (const word of ["Transfer", "BCA", "1234567890", "a.n.", "Budi"]) {
+        expect(storedText, word).not.toContain(word);
+      }
+    });
+  });
+
   it("a guidebook entry that is a chat link goes with a final takedown", async () => {
     await inRollback(async (tx) => {
       await seedStaff(tx);
@@ -1853,8 +1906,8 @@ describeDb("the staff take down for reports, the release and the restore (real d
           paramsOf(competitionId),
         ),
       );
-      expect(claimed.body.outcome).toBe("moved");
       actAs(staff, "platform_ops");
+      await approveClaim(claimed.body.claimId);
 
       const taken = await takeDownForReports(competitionId);
 
@@ -1947,8 +2000,8 @@ describeDb("the staff take down for reports, the release and the restore (real d
           paramsOf(competitionId),
         ),
       );
-      expect(claimed.body.outcome).toBe("moved");
       actAs(staff, "platform_ops");
+      await approveClaim(claimed.body.claimId);
       expect((await takeDownForReports(competitionId)).status).toBe(200);
 
       const refused = await saveStaffDraftWithLink(sharedLink);
@@ -1984,7 +2037,8 @@ describeDb("the staff take down for reports, the release and the restore (real d
           paramsOf(competitionId),
         ),
       );
-      expect(claimed.body.outcome).toBe("moved");
+      actAs(staff, "platform_ops");
+      await approveClaim(claimed.body.claimId);
       routeState.actorUserId = null;
       expect((await requestTakedown(competitionId)).status).toBe(201);
       actAs(staff, "platform_ops");

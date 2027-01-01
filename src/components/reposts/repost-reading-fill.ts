@@ -9,10 +9,13 @@ import {
   type RepostFormValues,
   type RepostGuidebookFileValues,
   type RepostGuidebookValues,
+  type RepostStageValues,
+  toRepostStageValues,
 } from "@/components/reposts/repost-form-values";
-import { UNNAMED_GUIDEBOOK } from "@/lib/reposts/repost-field-labels";
-import { MAX_REPOST_GUIDEBOOKS } from "@/lib/reposts/repost-limits";
+import { isUnnamedGuidebook } from "@/lib/reposts/repost-field-labels";
+import { MAX_REPOST_GUIDEBOOKS, MAX_REPOST_STAGES } from "@/lib/reposts/repost-limits";
 import { SOURCE_FIELDS_LOCKED_BY_CLAIM } from "@/lib/reposts/repost-source-fields";
+import { normalizeSearchText } from "@/lib/text/search-match";
 import type { RepostInput } from "@/server/reposts/repost-fields";
 import { repostLinkKey } from "@/server/reposts/repost-link-key";
 
@@ -66,10 +69,41 @@ export const proposalToFormValues = (
   if (proposal.categories && proposal.categories.length > 0) {
     proposed.categories = proposal.categories.map(toRepostCabangValues);
   }
+  if (proposal.stages && proposal.stages.length > 0) {
+    proposed.stages = proposal.stages.map(toRepostStageValues);
+  }
   const guidebooks = toGuidebookValues(proposal.guidebooks ?? [], guidebookFiles);
   if (guidebooks.length > 0) proposed.guidebooks = guidebooks;
   return proposed;
 };
+
+// A stage of one day may hold its first day again as its last.
+const stageIdentityOf = ({ title, startDate, endDate }: RepostStageValues): string => {
+  const lastDay = endDate === startDate ? "" : endDate;
+  return JSON.stringify([normalizeSearchText(title), startDate, lastDay]);
+};
+
+const byFirstDay = (one: RepostStageValues, other: RepostStageValues): number =>
+  one.startDate.localeCompare(other.startDate);
+
+/**
+ * The proposed stages that no row of the list matches by name and days, in the order of their first
+ * day.
+ */
+export const newStagesOf = (
+  current: RepostStageValues[],
+  proposed: RepostStageValues[],
+): RepostStageValues[] => {
+  const held = new Set(current.map(stageIdentityOf));
+  return proposed.filter((stage) => !held.has(stageIdentityOf(stage))).sort(byFirstDay);
+};
+
+/** The list with the new stages behind it, up to the limit, so that the rows it holds stay. */
+export const withProposedStages = (
+  current: RepostStageValues[],
+  proposed: RepostStageValues[],
+): RepostStageValues[] =>
+  [...current, ...newStagesOf(current, proposed)].slice(0, MAX_REPOST_STAGES);
 
 const guidebookIdentityOf = ({ url, file }: RepostGuidebookValues): string => {
   if (file !== null) return `file:${file.id}`;
@@ -77,19 +111,15 @@ const guidebookIdentityOf = ({ url, file }: RepostGuidebookValues): string => {
   return repostLinkKey(trimmedUrl) ?? trimmedUrl;
 };
 
-const isUnnamed = (name: string): boolean => {
-  const trimmedName = name.trim();
-  return trimmedName === "" || trimmedName === UNNAMED_GUIDEBOOK;
-};
-
 const withProposedName = (
   entry: RepostGuidebookValues,
   proposed: RepostGuidebookValues[],
 ): RepostGuidebookValues => {
-  if (!isUnnamed(entry.name)) return entry;
+  if (!isUnnamedGuidebook(entry.name)) return entry;
   const identity = guidebookIdentityOf(entry);
   const named = proposed.find(
-    (candidate) => guidebookIdentityOf(candidate) === identity && !isUnnamed(candidate.name),
+    (candidate) =>
+      guidebookIdentityOf(candidate) === identity && !isUnnamedGuidebook(candidate.name),
   );
   return named === undefined ? entry : { ...entry, name: named.name };
 };
@@ -137,28 +167,51 @@ export const withProposedGuidebooks = (
 
 const comparableNameOf = ({ title }: RepostCabangValues): string => title.trim().toLowerCase();
 
-// A cabang without a name has the same name as no other.
+// Cabang of one name stand for each other in their order: the first proposed for the first in the
+// form, the second for the second. A cabang without a name has the same name as no other.
 const cabangOfSameName = (
   cabang: RepostCabangValues,
-  others: RepostCabangValues[],
+  proposed: RepostCabangValues[],
+  current: RepostCabangValues[],
 ): RepostCabangValues | undefined => {
   const name = comparableNameOf(cabang);
   if (name === "") return undefined;
-  return others.find((other) => comparableNameOf(other) === name);
+  const hasSameName = (other: RepostCabangValues): boolean => comparableNameOf(other) === name;
+  const turn = proposed.filter(hasSameName).indexOf(cabang);
+  return current.filter(hasSameName)[turn];
 };
 
-/**
- * A proposed cabang with no text on how to register keeps the one of the form's cabang with the same
- * name. When the form and the proposal hold one cabang each, their names do not matter.
- */
+// The form's cabang a proposed one stands for: the one of the same name, or the only one when the
+// form and the proposal hold one cabang each.
+const formCabangOf = (
+  cabang: RepostCabangValues,
+  proposed: RepostCabangValues[],
+  current: RepostCabangValues[],
+): RepostCabangValues | undefined => {
+  const holdsOneEach = proposed.length === 1 && current.length === 1;
+  return holdsOneEach ? current[0] : cabangOfSameName(cabang, proposed, current);
+};
+
+/** A proposed cabang with no text on how to register keeps the one of its cabang in the form. */
 export const withRegistrationInstructionsKept = (
   proposed: RepostCabangValues[],
   current: RepostCabangValues[],
-): RepostCabangValues[] => {
-  const holdsOneEach = proposed.length === 1 && current.length === 1;
-  return proposed.map((cabang) => {
+): RepostCabangValues[] =>
+  proposed.map((cabang) => {
     if (cabang.registrationInstructions !== "") return cabang;
-    const source = holdsOneEach ? current[0] : cabangOfSameName(cabang, current);
+    const source = formCabangOf(cabang, proposed, current);
     return { ...cabang, registrationInstructions: source?.registrationInstructions ?? "" };
   });
-};
+
+/** A proposed cabang with no event dates keeps those of its cabang in the form. */
+export const withEventDatesKept = (
+  proposed: RepostCabangValues[],
+  current: RepostCabangValues[],
+): RepostCabangValues[] =>
+  proposed.map((cabang) => {
+    if (cabang.eventStartDate !== "" || cabang.eventEndDate !== "") return cabang;
+    const source = formCabangOf(cabang, proposed, current);
+    if (source === undefined) return cabang;
+    const { eventStartDate, eventEndDate } = source;
+    return { ...cabang, eventStartDate, eventEndDate };
+  });

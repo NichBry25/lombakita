@@ -1178,6 +1178,78 @@ describe.skipIf(skipWithoutDatabase)("a published competition's cabang list", ()
   });
 });
 
+// The price rows a repost takes and a hosted cabang does not.
+describe.skipIf(skipWithoutDatabase)("the price rows of a hosted cabang", () => {
+  const datedRow = (days: number) => ({ amount: 50_000, endsOn: dateAfter(days) });
+  const lastRow = { amount: 75_000, endsOn: null };
+
+  const savePrices = async (
+    tx: Database,
+    host: Host,
+    competitionId: string,
+    feeWaves: unknown[],
+  ) => {
+    const [first] = await cabangOf(tx, host, competitionId);
+    return putCategories(tx, host.ownerId, competitionId, [
+      { ...first!, ...newCabang("Biologi", { feeState: "stated", feeWaves }) },
+    ]);
+  };
+
+  const expectPricesRefused = async (
+    feeWaves: unknown[],
+    message: string,
+    field: string,
+  ): Promise<void> => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const [first] = await cabangOf(tx, host, competitionId);
+
+      const answer = await savePrices(tx, host, competitionId, feeWaves);
+
+      expectRefusal(answer, {
+        status: 400,
+        code: "competition_invalid_value",
+        message,
+        fields: [field],
+      });
+      expect(await waveRowsOf(tx, first!.id)).toEqual([]);
+    });
+  };
+
+  it("takes five rows", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createDraft(tx, host);
+      const five = [datedRow(-3), datedRow(-2), datedRow(-1), datedRow(0), lastRow];
+
+      expect((await savePrices(tx, host, competitionId, five)).status).toBe(200);
+    });
+  });
+
+  it("refuses six rows", async () => {
+    const six = [datedRow(-4), datedRow(-3), datedRow(-2), datedRow(-1), datedRow(0), lastRow];
+
+    await expectPricesRefused(six, "Gelombang biaya maksimal 5.", "categories.0.feeWaves");
+  });
+
+  it("refuses a row with a name", async () => {
+    await expectPricesRefused(
+      [{ ...datedRow(0), name: "Pelajar" }, lastRow],
+      "Gelombang biaya tidak valid.",
+      "categories.0.feeWaves.0.name",
+    );
+  });
+
+  it("refuses rows out of order", async () => {
+    await expectPricesRefused(
+      [datedRow(1), datedRow(0), lastRow],
+      "Tanggal akhir gelombang harus makin lambat.",
+      "categories.0.feeWaves.1.endsOn",
+    );
+  });
+});
+
 describe.skipIf(skipWithoutDatabase)("a wave change on a draft", () => {
   const savePaidX = async (tx: Database, host: Host, competitionId: string, actorId?: string) => {
     const [x] = await cabangOf(tx, host, competitionId);

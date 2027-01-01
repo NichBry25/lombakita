@@ -3,7 +3,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { withCabangDescriptionsCut } from "@/server/instagram-worker/instagram-cabang-description";
 import type * as CategoryFields from "@/server/reposts/repost-category-fields";
-import { readingLeftOutOf, type LeftOutEntry } from "@/server/reposts/repost-reading-left-out";
+import {
+  notFilledInOf,
+  readingLeftOutOf,
+  type LeftOutEntry,
+} from "@/server/reposts/repost-reading-left-out";
 
 const REFUSED_TITLE = "Ditolak";
 
@@ -84,14 +88,12 @@ const feeOf = (...amounts: number[]) => ({
   fee_waves: amounts.map((amount) => ({ amount_idr: amount, until: NO_DATE })),
 });
 
-it("a result date before the last event day is named", () => {
+it("an event day refuses no result date, so nothing is named", () => {
   const dates = { event_end: parts(20, 1, 2027), result_date: parts(10, 1, 2027) };
 
   const entries = leftOutOf([cabang(dates)]);
 
-  expect(entries).toHaveLength(1);
-  expect(entries[0]).toMatchObject({ kind: "refused_field", cabangPosition: 0 });
-  expect(entries[0]?.text.endsWith("10 Januari 2027")).toBe(true);
+  expect(entries).toEqual([]);
 });
 
 it("two prices without dates are named", () => {
@@ -142,8 +144,9 @@ it("a full answer that passes leaves nothing out", () => {
 describe("what the site has a rule for is not named", () => {
   it.each([
     [
-      "the end date of the last price row",
+      "the end date of the last price row when it is the close",
       {
+        registration_close: parts(5, 12, 2026),
         fee_state: "stated",
         fee_waves: [{ amount_idr: 50_000, until: parts(5, 12, 2026) }],
       },
@@ -167,7 +170,6 @@ describe("what the site has a rule for is not named", () => {
     ["price rows whose amounts are all 0", feeOf(0, 0)],
     ["the smallest team size of Individu/Tim", { mode: "both", team_min: 3, team_max: 5 }],
     ["team sizes of Individu", { mode: "individual", team_min: 1, team_max: 1 }],
-    ["a city of an online cabang", { location_type: "online", city: "Jakarta" }],
   ])("%s", (_, overrides) => {
     expect(leftOutOf([cabang(overrides)])).toEqual([]);
   });
@@ -222,8 +224,8 @@ it("a date that is no calendar date is named", () => {
   expect(text).toContain("31/11");
 });
 
-it("a refused cabang and an eleventh prize are named", () => {
-  const prizes = Array.from({ length: 11 }, (_, index) => ({
+it("a refused cabang and a twenty-first prize are named", () => {
+  const prizes = Array.from({ length: 21 }, (_, index) => ({
     title: `Juara ${index + 1}`,
     text: "Sertifikat",
   }));
@@ -231,8 +233,46 @@ it("a refused cabang and an eleventh prize are named", () => {
 
   const entries = leftOutOf([cabang({ prizes }), refused]);
 
-  expect(textsOfKind(entries, "prize_left_out")).toEqual(["Juara 11: Sertifikat"]);
+  expect(textsOfKind(entries, "prize_left_out")).toEqual(["Juara 21: Sertifikat"]);
   expect(textsOfKind(entries, "refused_cabang")).toEqual([REFUSED_TITLE]);
+});
+
+it("a refused city is named Tempat, as the form names the field", () => {
+  const refusedCity = cabang({ location_type: "offline", city: "Aula, 0812 3456 7890" });
+
+  const entries = leftOutOf([refusedCity]);
+
+  const [text] = textsOfKind(entries, "refused_field");
+  expect(text).toMatch(/^Tempat: /);
+});
+
+describe("what the form is told it could not fill in", () => {
+  const toldOf = (cabangList: Overrides[]) => {
+    const titles = cabangList.map(({ competition_title }) => ({ title: competition_title }));
+    return notFilledInOf(leftOutOf(cabangList), titles as never);
+  };
+  const onlinePlace = (title: string) =>
+    cabang({ competition_title: title, location_type: "online", city: "Jakarta" });
+
+  it("names no cabang for the place of the only cabang", () => {
+    expect(toldOf([onlinePlace("Poster")])).toEqual([
+      { field: "locationCity", value: "Jakarta", cabangTitle: null },
+    ]);
+  });
+
+  it("names the cabang when the proposal has more than one", () => {
+    const esai = cabang({ competition_title: "Esai" });
+
+    expect(toldOf([onlinePlace("Poster"), esai])).toEqual([
+      { field: "locationCity", value: "Jakarta", cabangTitle: "Poster" },
+    ]);
+  });
+
+  it("holds no entry of another kind", () => {
+    const manyTeams = cabang({ mode: "individual", team_min: 3, team_max: 5 });
+
+    expect(toldOf([manyTeams])).toEqual([]);
+  });
 });
 
 it("a cabang beyond the limit is named", () => {
@@ -365,11 +405,12 @@ describe("a merged cabang names a value the save refuses", () => {
       fee_waves: [
         { amount_idr: 89_000, until: NO_DATE },
         { amount_idr: 99_000, until: parts(20, 12, 2026) },
+        { amount_idr: 109_000, until: NO_DATE },
       ],
     };
 
     expect(mergedOf(feeOf(69_000, 79_000), merged)).toEqual([
-      "Poster (Gelombang biaya: Rp 89.000, Rp 99.000 sampai 20 Desember 2026; Biaya dihitung: per tim)",
+      "Poster (Gelombang biaya: Rp 89.000, Rp 99.000 sampai 20 Desember 2026, Rp 109.000; Biaya dihitung: per tim)",
     ]);
   });
 
@@ -392,7 +433,7 @@ describe("a merged cabang names a value the save refuses", () => {
       "printed_link; qr_code; this_post; organiser_post; organiser_profile; whatsapp 081234567890; guidebook; email; other; not_stated";
 
     expect(mergedOf({}, { registration_ways: ways })).toEqual([
-      "Poster (Cara/ketentuan mendaftar: tautan yang tercetak, kode QR, lewat postingan ini, lewat postingan lain penyelenggara, tautan di bio atau pesan ke penyelenggara, WhatsApp 081234567890, dijelaskan di buku panduan, email, cara lain)",
+      "Poster (Cara/ketentuan mendaftar: tautan yang tercetak, kode QR, lewat postingan ini, lewat postingan lain penyelenggara, tautan di bio atau pesan ke penyelenggara, WhatsApp 081234567890, dijelaskan di dokumen lomba, email, cara lain)",
     ]);
   });
 });

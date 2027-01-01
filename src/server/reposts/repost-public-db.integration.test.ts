@@ -21,7 +21,11 @@ import { assertSessionRole, type AuthenticatedSession } from "@/server/auth/acce
 import type { AppRole } from "@/lib/access/roles";
 import { FEE_LOWEST } from "@/lib/competitions/fee-range";
 import { TEST_DATABASE_URL, skipWithoutDatabase } from "@/server/testing/database-url";
-import { plantUnmovedRepost, type UnmovedRepostValues } from "@/server/testing/repost-cabang-seed";
+import {
+  asSentByRepostForm,
+  plantUnmovedRepost,
+  type UnmovedRepostValues,
+} from "@/server/testing/repost-cabang-seed";
 
 const routeState = vi.hoisted(() => ({
   transaction: null as Database | null,
@@ -228,7 +232,7 @@ const jsonRequest = (method: string, body?: unknown): Request =>
   new Request("http://localhost/api/platform-ops/reposts", {
     method,
     headers: { "content-type": "application/json" },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    ...(body === undefined ? {} : { body: JSON.stringify(asSentByRepostForm(body)) }),
   });
 
 const paramsOf = (competitionId: string) => ({ params: Promise.resolve({ competitionId }) });
@@ -258,6 +262,9 @@ const futureDate = (days: number): string =>
 
 const yesterdayInWib = (): string =>
   new Date(Date.now() + WIB_OFFSET_MS - DAY_MS).toISOString().slice(0, 10);
+
+const twoDaysAgoInWib = (): string =>
+  new Date(Date.now() + WIB_OFFSET_MS - 2 * DAY_MS).toISOString().slice(0, 10);
 
 type Body = Record<string, unknown>;
 
@@ -768,15 +775,18 @@ describeDb("what the public reads return for a published repost", () => {
       const competitionId = await publishLomba();
       const categoryB = (await categoryRowsOf(tx, competitionId))[1];
       if (!categoryB) throw new Error("No cabang B");
-      await tx
-        .update(schema.competitionCategoryFeeWaves)
-        .set({ endsOn: yesterdayInWib() })
-        .where(
-          and(
-            eq(schema.competitionCategoryFeeWaves.categoryId, categoryB.id),
-            eq(schema.competitionCategoryFeeWaves.position, 1),
-          ),
-        );
+      const setEndOfWave = (position: number, endsOn: string) =>
+        tx
+          .update(schema.competitionCategoryFeeWaves)
+          .set({ endsOn })
+          .where(
+            and(
+              eq(schema.competitionCategoryFeeWaves.categoryId, categoryB.id),
+              eq(schema.competitionCategoryFeeWaves.position, position),
+            ),
+          );
+      await setEndOfWave(0, twoDaysAgoInWib());
+      await setEndOfWave(1, yesterdayInWib());
 
       const teaser = await getPublicRepostTeaser(competitionId, tx);
       const detail = await getPublicRepostDetail(competitionId, tx);
@@ -821,6 +831,7 @@ describeDb("what the public reads return for a published repost", () => {
         "eventStartAt",
         "feeBasis",
         "feeState",
+        "hasOtherPricesToday",
         "id",
         "location",
         "locationCity",

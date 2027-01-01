@@ -14,7 +14,7 @@ import type { PublicCompetitionDetail } from "@/server/competitions/competition-
 import type { PublicPrizeView, RepostCategoryView } from "@/server/reposts/repost-public-read";
 import { readRequestLanguage } from "@/server/language/request-language";
 import { formatCalendarDate } from "./repost-category-section";
-import { linimasaNodesOf } from "./detail-hosted-parts";
+import { detailLinimasaNodes, linimasaNodesOf } from "./detail-hosted-parts";
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -617,6 +617,36 @@ describe("the Linimasa of a hosted competition with one cabang", () => {
 
     expect(close?.label).toBe("Cabang terdekat ditutup");
     expect(close?.at).toBe(nearest.toISOString());
+  });
+});
+
+describe("the Linimasa the workspace shows for a claimed repost", () => {
+  const NOW = new Date("2027-02-01T03:00:00.000Z");
+  const DATES = {
+    eventStartAt: new Date("2027-02-25T03:00:00.000Z"),
+    rounds: [
+      {
+        title: "Babak penyisihan",
+        description: null,
+        startsAt: new Date("2027-02-12T03:00:00.000Z"),
+        endsAt: null,
+        platformLabel: null,
+      },
+    ],
+  };
+  const labelsOf = (channel: PublicCompetitionDetail["channel"]): string[] =>
+    detailLinimasaNodes({ ...COMPETITION, ...DATES, channel }, NOW).map((node) => node.label);
+
+  it("shows the stages and the event dates of a repost", () => {
+    expect(labelsOf("staff_repost")).toEqual([
+      "Babak penyisihan",
+      "Mulai lomba",
+      "Batas pendaftaran",
+    ]);
+  });
+
+  it("shows the rounds of a hosted competition in place of its event dates", () => {
+    expect(labelsOf("hosted")).toEqual(["Babak penyisihan", "Batas pendaftaran"]);
   });
 });
 

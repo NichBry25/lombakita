@@ -78,6 +78,12 @@ type TakedownQueueWords = {
     removeFile: string;
     removeLink: (guidebookName: string) => string;
     uploadedLead: string;
+    venue: string;
+    priceName: (number: number) => string;
+    stagesHeading: string;
+    stageName: (number: number) => string;
+    stageDays: (firstDay: string, lastDay: string | null) => string;
+    removeStage: (number: number) => string;
   };
   requestFacts: {
     requested: string;
@@ -167,12 +173,19 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
       prizeWithContact: "Baris hadiah tidak boleh berisi tautan, nama akun, atau nomor telepon.",
       viewFile: "Lihat",
       guidebooksHeading: REPOST_FORM_WORDS.id.guidebooks.heading,
-      guidebookName: (number) => `Nama buku panduan ${number}`,
+      guidebookName: (number) => `Nama dokumen lomba ${number}`,
       guidebookNameWithLink: REPOST_VALUE_WORDS.id.fixed.guidebook_name_link,
       viewFileName: REPOST_FORM_WORDS.id.guidebooks.viewName,
       removeFile: REPOST_FORM_WORDS.id.guidebooks.deleteName,
       removeLink: PROFILE_COLLECTION_WORDS.id.socialLink.deleteName,
       uploadedLead: REPOST_FORM_WORDS.id.guidebooks.uploadedLead,
+      venue: REPOST_FORM_WORDS.id.branches.venueLabel,
+      priceName: (number) => `${COMPETITION_FIELD_WORDS.id.feeWave.name} ${number}`,
+      stagesHeading: REPOST_FORM_WORDS.id.stages.heading,
+      stageName: (number) => `${REPOST_FORM_WORDS.id.stages.nameLabel} ${number}`,
+      stageDays: (firstDay, lastDay) =>
+        lastDay === null ? firstDay : `${firstDay} sampai ${lastDay}`,
+      removeStage: REPOST_FORM_WORDS.id.stages.removeName,
     },
     requestFacts: {
       requested: "Yang diminta",
@@ -200,7 +213,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Hapus kontak ini?",
       sentence:
-        "Hanya kontak yang diminta yang dihapus. Gambar, deskripsi, cara/ketentuan mendaftar, buku panduan, dan hadiah bisa dikoreksi di sini dan menjadi tugas staf dari sekarang, pengunggah tidak bisa mengubahnya lagi.",
+        "Hanya kontak yang diminta yang dihapus. Gambar, deskripsi, cara/ketentuan mendaftar, dokumen lomba, hadiah, tempat, nama harga, dan jadwal lain bisa dikoreksi di sini dan menjadi tugas staf dari sekarang, pengunggah tidak bisa mengubahnya lagi.",
     },
     dismiss: {
       title: "Tolak permintaan ini?",
@@ -300,12 +313,18 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
       prizeWithContact: "A prize row cannot contain a link, an account name or a phone number.",
       viewFile: "View",
       guidebooksHeading: REPOST_FORM_WORDS.en.guidebooks.heading,
-      guidebookName: (number) => `Guidebook name ${number}`,
+      guidebookName: (number) => `Competition document name ${number}`,
       guidebookNameWithLink: REPOST_VALUE_WORDS.en.fixed.guidebook_name_link,
       viewFileName: REPOST_FORM_WORDS.en.guidebooks.viewName,
       removeFile: REPOST_FORM_WORDS.en.guidebooks.deleteName,
       removeLink: PROFILE_COLLECTION_WORDS.en.socialLink.deleteName,
       uploadedLead: REPOST_FORM_WORDS.en.guidebooks.uploadedLead,
+      venue: REPOST_FORM_WORDS.en.branches.venueLabel,
+      priceName: (number) => `${COMPETITION_FIELD_WORDS.en.feeWave.name} ${number}`,
+      stagesHeading: REPOST_FORM_WORDS.en.stages.heading,
+      stageName: (number) => `${REPOST_FORM_WORDS.en.stages.nameLabel} ${number}`,
+      stageDays: (firstDay, lastDay) => (lastDay === null ? firstDay : `${firstDay} to ${lastDay}`),
+      removeStage: REPOST_FORM_WORDS.en.stages.removeName,
     },
     requestFacts: {
       requested: "Requested",
@@ -329,7 +348,7 @@ export const TAKEDOWN_QUEUE_WORDS: WordsByLanguage<TakedownQueueWords> = {
     removeContact: {
       title: "Delete this contact?",
       sentence:
-        "Only the requested contact is deleted. You can correct the images, descriptions, registration steps and terms, guidebooks and prizes here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, registration steps and terms, guidebooks or prizes.",
+        "Only the requested contact is deleted. You can correct the images, descriptions, registration steps and terms, competition documents, prizes, venue, price names and other dates here. From now on an uploader who is not staff can no longer change the contacts, images, descriptions, registration steps and terms, competition documents, prizes, venue, price names or other dates.",
     },
     dismiss: {
       title: "Reject this request?",

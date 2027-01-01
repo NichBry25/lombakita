@@ -7,6 +7,7 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { AI_FILL_WORDS, type FeeBasisSuffix } from "@/lib/language/words/ai-fill-words";
 import { COMPETITION_FIELD_WORDS } from "@/lib/language/words/competition-field-words";
+import { REPOST_FORM_WORDS } from "@/lib/language/words/repost-form-words";
 import type {
   ReadingCheck,
   ReadingCheckCandidate,
@@ -39,6 +40,7 @@ const checkFieldLabelsOf = (language: AppLanguage): Record<ReadingCheckField, st
     registration_link: repost.registrationUrl,
     guidebook_link: repost.guidebookUrl,
     awarding_date: repost.awardingDate,
+    stage: wordsIn(REPOST_FORM_WORDS, language).stages.heading,
   };
 };
 
@@ -49,6 +51,7 @@ const DATE_CHECK_FIELDS: readonly ReadingCheckField[] = [
   "event_start",
   "event_end",
   "result_date",
+  "stage",
 ];
 const MONEY_CHECK_FIELDS: readonly ReadingCheckField[] = ["fee", "prize_total", "prize_first"];
 const AMOUNTS_WITH_BASIS = /^(\d+(?:, \d+)*)( per orang| per tim)?$/;
@@ -134,11 +137,17 @@ export const checkRowsOf = (
   language: AppLanguage,
   fieldLabels: Record<ReadingCheckField, string> = checkFieldLabelsOf(language),
 ): CheckRow[] =>
-  checks.map((check) => ({
-    key: `${check.field}:${check.cabangIndex ?? "all"}`,
-    label: joinParts(fieldLabels[check.field], check.cabangLabel),
-    lines: checkLinesOf(check, language),
-  }));
+  checks.map((check) => {
+    const target = `${check.field}:${check.cabangIndex ?? "all"}`;
+    const { stageName } = check;
+    // A stage name can carry two checks, which differ in their values.
+    const values = check.candidates.map((candidate) => candidate.value);
+    return {
+      key: stageName === undefined ? target : `${target}:${stageName}:${values.join(",")}`,
+      label: joinParts(fieldLabels[check.field], check.cabangLabel, stageName ?? null),
+      lines: checkLinesOf(check, language),
+    };
+  });
 
 export type RepostCabangNoteField =
   | "title"
