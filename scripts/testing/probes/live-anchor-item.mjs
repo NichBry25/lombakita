@@ -38,12 +38,13 @@ const CANONICAL_ANCHOR = /→\s*(?:Step\s+[\d.]+\s+Block\s+[A-Z]\d*\b|Phase\s+8\
 const countOccurrences = (text, needle) => text.split(needle).length - 1;
 
 /**
- * The first item under `### Open` satisfying every property above, and the part of its head line a
- * mark is planted in — everything before the `**` that closes the item's bold lead-in.
+ * The first `count` items under `### Open` satisfying every property above, each with its own id,
+ * and the part of each head line a mark is planted in — everything before the `**` that closes the
+ * item's bold lead-in.
  *
- * Throws naming the properties and the tally when the register holds no such item.
+ * Throws naming the count needed, the count found and the tally when the register holds fewer.
  */
-export const liveAnchorItem = (registerPath) => {
+export const liveAnchorItems = (registerPath, count) => {
   const text = readFileSync(registerPath, "utf8");
   const lines = text.split("\n");
 
@@ -52,8 +53,10 @@ export const liveAnchorItem = (registerPath) => {
     "no bold lead-in to plant the mark in": 0,
     "anchor names no step and a block": 0,
     "head line is not unique in the file": 0,
+    "id is already among those found": 0,
   };
 
+  const found = new Map();
   let inOpen = false;
   let candidates = 0;
 
@@ -88,16 +91,26 @@ export const liveAnchorItem = (registerPath) => {
       continue;
     }
 
-    return { id: ITEM_HEAD.exec(line)[1], anchored, line };
+    const id = ITEM_HEAD.exec(line)[1];
+    if (found.has(id)) {
+      fellTo["id is already among those found"] += 1;
+      continue;
+    }
+
+    found.set(id, { id, anchored, line });
+    if (found.size === count) return [...found.values()];
   }
 
   const tally = Object.entries(fellTo)
-    .map(([property, count]) => `  ${count} ${property}`)
+    .map(([property, fallen]) => `  ${fallen} ${property}`)
     .join("\n");
 
   throw new Error(
-    `${registerPath}: no item satisfies the probe's properties. ${candidates} line(s) under a ` +
-      `\`### Open\` heading were shaped like an item head, and each fell to one of:\n${tally}\n` +
-      `Refusing by name rather than leaving the probe without a subject.`,
+    `${registerPath}: the probe needs ${count} item(s) satisfying its properties and found ` +
+      `${found.size}. ${candidates} line(s) under a \`### Open\` heading were shaped like an item ` +
+      `head, and each one not found fell to one of:\n${tally}\n` +
+      `Refusing by name rather than making a smaller change.`,
   );
 };
+
+export const liveAnchorItem = (registerPath) => liveAnchorItems(registerPath, 1)[0];
