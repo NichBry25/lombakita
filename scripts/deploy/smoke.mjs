@@ -17,6 +17,7 @@
 const HEALTH_PATH = "/api/health";
 const MAX_REDIRECTS = 10;
 const REDIRECT_STATUSES = [301, 302, 303, 307, 308];
+const FOLLOWED_PROTOCOLS = ["http:", "https:"];
 const ENGLISH_HOME_PATH = "/en";
 const ENGLISH_HTML_TAG = /<html\b[^>]*\slang="en"/;
 const RETRY_DELAYS_MS = [3_000, 5_000, 8_000, 13_000];
@@ -44,6 +45,16 @@ const originWithoutWww = (url) => {
 const requestHeadersFor = (url) =>
   originWithoutWww(url) === originWithoutWww(baseUrl) ? requestHeaders : {};
 
+const redirectTarget = (location, currentUrl) => {
+  const target = URL.canParse(location, currentUrl) ? new URL(location, currentUrl) : undefined;
+
+  if (!target || !FOLLOWED_PROTOCOLS.includes(target.protocol)) {
+    throw new Error("redirect to an address that cannot be followed");
+  }
+
+  return target.href;
+};
+
 // Redirects are followed by hand because `fetch` keeps a custom header when a redirect leaves the
 // host, which would hand the bypass secret to another site.
 const fetchKeepingSecretOnHost = async (url) => {
@@ -62,7 +73,7 @@ const fetchKeepingSecretOnHost = async (url) => {
       throw new Error(`more than ${MAX_REDIRECTS} redirects`);
     }
 
-    currentUrl = new URL(location, currentUrl).href;
+    currentUrl = redirectTarget(location, currentUrl);
   }
 };
 

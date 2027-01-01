@@ -200,6 +200,36 @@ describe("the smoke of a deployment and the protection bypass secret", () => {
     ]);
   });
 
+  it("follows a redirect to another host name on the same port without the secret", async () => {
+    let siteUrl = "";
+    const site = await startRecordingSite(
+      (response) => redirectTo(`${siteUrl.replace("127.0.0.1", "localhost")}/back`)(response),
+      { "/back": pageIn("en") },
+    );
+    siteUrl = site.url;
+
+    await runSmokeAgainst(site.url, SECRET);
+
+    expect(site.received.slice(2)).toEqual([
+      { path: "/en", secret: SECRET },
+      { path: "/back", secret: undefined },
+    ]);
+  });
+
+  it.each([
+    ["a location that is no valid address", "http://"],
+    ["a data: location", 'data:text/html,<html lang="en"><title>Lombakita</title></html>'],
+  ])("is red for a redirect to %s", async (_, location) => {
+    const site = await startRecordingSite(redirectTo(location));
+
+    const { exitCode, output } = await runSmokeAgainst(site.url, SECRET);
+
+    expect(output).toMatch(
+      /FAIL {2}english homepage +Error: redirect to an address that cannot be followed\n/,
+    );
+    expect(exitCode).toBe(1);
+  });
+
   it("is red for a redirect that never ends, and names the redirects", async () => {
     const site = await startRecordingSite(redirectTo("/en"));
 
