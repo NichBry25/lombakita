@@ -8,7 +8,7 @@ import {
   DEIDENTIFIED_SUSPENSION_REASON,
   DEIDENTIFIED_TEXT,
 } from "@/server/accounts/deidentified-identity";
-import { shownStoredText, storedTextShownAs } from "./shown-stored-text";
+import { shownStoredText, storedTextShownAs, storedTextsShownHolding } from "./shown-stored-text";
 
 const STORED_TEXTS = [
   [DEIDENTIFIED_DISPLAY_NAME, "Akun dihapus", "Deleted account"],
@@ -49,5 +49,26 @@ describe("the stored text behind a shown one", () => {
   it.each(["id", "en"] as const)("keeps text that none is shown as in %s", (language) => {
     expect(storedTextShownAs("Rina Wulandari", ["Akun dihapus"], language)).toBe("Rina Wulandari");
     expect(storedTextShownAs("Akun dihapus", [], language)).toBe("Akun dihapus");
+  });
+});
+
+describe("the stored texts whose shown form holds a typed text", () => {
+  const found = (typed: string, language: "id" | "en") =>
+    storedTextsShownHolding(typed, [DEIDENTIFIED_DISPLAY_NAME], language);
+
+  it.each(["Deleted account", "deleted", " ACCOUNT "])("finds %j in English", (typed) => {
+    expect(found(typed, "en")).toEqual([DEIDENTIFIED_DISPLAY_NAME]);
+  });
+
+  it("finds nothing by an English word in Indonesian", () => {
+    expect(found("deleted", "id")).toEqual([]);
+  });
+
+  it("finds by an Indonesian word in Indonesian", () => {
+    expect(found("akun", "id")).toEqual([DEIDENTIFIED_DISPLAY_NAME]);
+  });
+
+  it.each(["id", "en"] as const)("finds nothing by an empty text in %s", (language) => {
+    expect(found("", language)).toEqual([]);
   });
 });

@@ -104,7 +104,9 @@ import { GET as submissionsExportRoute } from "@/app/api/v1/institutions/[instit
 import { POST as allowPOST } from "@/app/api/v1/me/connected-apps/route";
 import { POST as mcpPOST } from "@/app/mcp/route";
 import { POST as tokenPOST } from "@/app/oauth/token/route";
+import { storedTextsShownHolding } from "@/lib/accounts/shown-stored-text";
 import { logger } from "@/lib/logger";
+import { DEIDENTIFIED_DISPLAY_NAME } from "@/server/accounts/deidentified-identity";
 import { listCabangDashboardCards } from "@/server/competitions/cabang-dashboard-service";
 import { CONNECTED_APP_CLIENTS } from "@/server/connected-apps/connected-app-clients";
 import { removeParticipant } from "@/server/participants/participant-removal-service";
@@ -508,6 +510,51 @@ describe.skipIf(skipWithoutDatabase)("the numbers of one competition", () => {
           expected.documentStatus === "missing",
         ]);
       }
+    });
+  });
+});
+
+// Two competitions of one host, each with an entry of a deleted account. The first also holds the
+// entry of a person who has an account.
+const buildCompetitionsWithDeletedAccounts = async (tx: Database) => {
+  const host = await seedHost(tx);
+  const publishCompetition = async (): Promise<string> => {
+    const competitionId = await createHostedDraft(tx, host);
+    await publishHosted(tx, host, competitionId, [
+      hostedCabang("Esai", { mode: "individual", minTeamSize: null, maxTeamSize: null }),
+    ]);
+    return competitionId;
+  };
+  const enter = async (competitionId: string, displayName: string): Promise<string> => {
+    const person = await seedPerson(tx, displayName);
+    const registration = await createIndividualRegistration(person.id, competitionId, tx);
+    return registration.id;
+  };
+
+  const competitionId = await publishCompetition();
+  const deletedRegistrationId = await enter(competitionId, DEIDENTIFIED_DISPLAY_NAME);
+  await enter(competitionId, "Rina Tetap");
+  const otherCompetitionId = await publishCompetition();
+  await enter(otherCompetitionId, DEIDENTIFIED_DISPLAY_NAME);
+
+  return { scene: { host, competitionId, categoryId: "" }, deletedRegistrationId };
+};
+
+describe.skipIf(skipWithoutDatabase)("the participant search of an English page", () => {
+  it("finds the entry of a deleted account in this competition only", async () => {
+    await inRollback(async (tx) => {
+      const { scene, deletedRegistrationId } = await buildCompetitionsWithDeletedAccounts(tx);
+      const typed = "Deleted account";
+      const candidateNamesNamedByText = storedTextsShownHolding(
+        typed,
+        [DEIDENTIFIED_DISPLAY_NAME],
+        "en",
+      );
+
+      const found = await listOnSite(tx, scene, { q: typed, candidateNamesNamedByText });
+
+      expect(found.participants.map((row) => row.registrationId)).toEqual([deletedRegistrationId]);
+      expect(found.pagination.totalCount).toBe(1);
     });
   });
 });
