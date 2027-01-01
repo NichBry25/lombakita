@@ -292,5 +292,11 @@ describe.each(["id", "en"] as const)("a publish for another account, in %s", (la
     expect(await within(dialog).findByText(sentence)).toBeTruthy();
     expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
     expect(refresh).not.toHaveBeenCalled();
+    expect(within(dialog).getByText(words.publishBranchBody("Fisika"))).toBeTruthy();
+    const confirm = within(dialog).getByRole<HTMLButtonElement>("button", {
+      name: words.publishButton,
+    });
+    await waitFor(() => expect(confirm.getAttribute("aria-busy")).not.toBe("true"));
+    expect(confirm.disabled).toBe(false);
   });
 });

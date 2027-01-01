@@ -269,3 +269,35 @@ describe.each(["id", "en"] as const)("a result change for another account, in %s
     },
   );
 });
+
+describe("ResultForm after a refusal for another account", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.clearAllMocks();
+  });
+
+  it.each([
+    { action: "saving a draft", button: "Simpan" },
+    { action: "publishing", button: "Terbitkan" },
+  ])("keeps what the person typed and chose, on $action", async ({ button }) => {
+    vi.stubGlobal("fetch", vi.fn(refusedForAnotherAccount));
+    renderForm("draft");
+    const label = screen.getByRole<HTMLInputElement>("textbox", { name: /Label hasil/ });
+    const notes = screen.getByRole<HTMLTextAreaElement>("textbox", { name: /Catatan/ });
+    const winner = screen.getByRole<HTMLInputElement>("checkbox");
+    fireEvent.change(label, { target: { value: "Juara 2" } });
+    fireEvent.change(notes, { target: { value: "Nilai kedua tertinggi" } });
+    fireEvent.click(winner);
+
+    fireEvent.click(screen.getByRole("button", { name: button }));
+
+    await waitFor(() => expect(mockAddToast).toHaveBeenCalledTimes(1));
+    expect(mockAddToast).toHaveBeenCalledWith({
+      type: "error",
+      message: SHARED_REFUSAL_WORDS.id.refusals.session_user_mismatch,
+    });
+    expect(label.value).toBe("Juara 2");
+    expect(notes.value).toBe("Nilai kedua tertinggi");
+    expect(winner.checked).toBe(true);
+  });
+});
