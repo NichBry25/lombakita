@@ -547,6 +547,16 @@ describeDb("a repost under a suspended institution (real database)", () => {
         ),
     ],
     [
+      "an upload address of a reading document",
+      (tx: Database, poster: RepostEditor, competitionId: string) =>
+        createReadingDocumentUploadGrant(
+          { kind: "poster", editor: poster },
+          competitionId,
+          PDF_UPLOAD,
+          tx,
+        ),
+    ],
+    [
       "a reading",
       (tx: Database, poster: RepostEditor, competitionId: string) =>
         readRepostForProposal(
