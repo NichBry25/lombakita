@@ -317,11 +317,11 @@ const freezeCases: WordedCase[] = [
     wordFreeze({ kind: "frozen", audience: "participants" }),
     {
       title: "Lomba sedang diperiksa",
-      body: '"Robot" sedang diperiksa staf Lombakita. Jangan transfer dulu. Pendaftaran Anda tetap tersimpan.',
+      body: '"Robot" sedang diperiksa staf Lombakita. Disarankan untuk tidak transfer terlebih dahulu. Pendaftaran Anda tetap tersimpan.',
     },
     {
       title: "Competition being checked",
-      body: '"Robot" is being checked by Lombakita staff. If you still have a payment to make, do not transfer money yet. Your registration or team stays saved.',
+      body: '"Robot" is being checked by Lombakita staff. If you still have a payment to make, we recommend that you do not transfer yet. Your registration or team stays saved.',
     },
   ],
   [

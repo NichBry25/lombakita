@@ -135,6 +135,32 @@ describe("the rejection notice and the clock", () => {
   });
 });
 
+describe("the payment details of a rejected proof", () => {
+  const columns = () => document.querySelector(".payment-columns");
+
+  it("shows a payer who may not send a new proof no account, in a single column", () => {
+    renderPanel({ status: "rejected", resubmissionAllowed: false }, false, {
+      withoutInstructions: true,
+      instructionsHiddenFromViewer: true,
+    });
+
+    expect(screen.queryByText("Tujuan transfer")).toBeNull();
+    expect(screen.queryByText("1370012345678")).toBeNull();
+    expect(screen.queryByText(/Informasi rekening belum tersedia/)).toBeNull();
+    expect(screen.getByText(/hubungi tim Lombakita lewat halaman Kontak/)).toBeTruthy();
+    expect(columns()?.getAttribute("data-single")).toBe("true");
+  });
+
+  it("shows a payer who may send a new proof the account number", () => {
+    renderPanel({ status: "rejected", resubmissionAllowed: true }, false, {
+      canResubmitProof: true,
+    });
+
+    expect(screen.getByText("1370012345678")).toBeTruthy();
+    expect(columns()?.hasAttribute("data-single")).toBe(false);
+  });
+});
+
 // A REGISTRATION THE PERSON WITHDREW IS NOT OWED ANYTHING.
 //
 // After a withdrawal and a new registration, the old registration's page kept the old payment's

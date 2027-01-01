@@ -36,6 +36,7 @@ import {
 import { acquireCompetitionParticipationLock } from "@/server/competitions/competition-participation-lock";
 import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { isActiveTeamMember } from "@/server/teams/team-membership-reads";
+import { lockAccountRowsAgainstDeletion } from "@/server/accounts/account-deletion-lock";
 import {
   generatePresignedGetUrl,
   generatePresignedPutUrl,
@@ -51,6 +52,7 @@ import {
 } from "@/lib/finance/payment-proof-file";
 import {
   notifyPaymentOutcome,
+  notifyPaymentPayerBarred,
   notifyPaymentProofSubmitted,
 } from "@/server/finance/payment-notifications";
 import { SENDABLE_PAYMENT_PROOF_MAX_AGE_MS } from "@/server/finance/payment-proof-age";
@@ -849,6 +851,7 @@ export const submitManualPaymentProof = async (
       (code, message) => new ManualProofError(code, message, 409),
     );
 
+    await lockAccountRowsAgainstDeletion(tx, [input.submittedByUserId]);
     const lane = await requireOpenManualLane(tx, payment.id);
 
     // Read under the participation lock and the anchor row lock, where a host's removal of this
@@ -1037,6 +1040,7 @@ export const verifyManualPaymentProof = async (
       .select({
         paymentId: financeManualPaymentProofs.paymentId,
         status: financeManualPaymentProofs.status,
+        submittedByUserId: financeManualPaymentProofs.submittedByUserId,
       })
       .from(financeManualPaymentProofs)
       .where(
@@ -1069,6 +1073,7 @@ export const verifyManualPaymentProof = async (
       );
     }
 
+    await lockAccountRowsAgainstDeletion(tx, [target.submittedByUserId]);
     const lane = await requireOpenManualLane(tx, target.paymentId);
 
     const [proof] = await tx
@@ -1196,9 +1201,10 @@ const assertProofWasRejectedBefore = async (
  * merely a UI state. The bar is enforced in `reopenManualPaymentProof`'s CAS, since hiding a button
  * would leave the endpoint open. The first rejection of a proof cannot set it.
  *
- * THE PAYER GETS A NEW DEADLINE, also a barred one, whom finance can still release with a void. It
- * is written in the same transaction and under the registration row lock that the proof upload and
- * the expiry sweep take, so the sweep never reads a rejected proof beside the old deadline.
+ * THE PAYER GETS A NEW DEADLINE, also a barred one. Finance can release a barred payer with a void
+ * until the event starts. The deadline is written in the same transaction and under the registration
+ * row lock that the proof upload and the expiry sweep take, so the sweep never reads a rejected
+ * proof beside the old deadline.
  *
  * No finance event is written. A rejected proof means nothing has been established about the money
  * either way; recording a `failed` event would assert that the payment did not happen, which the
@@ -1232,6 +1238,7 @@ export const rejectManualPaymentProof = async (
       .select({
         paymentId: financeManualPaymentProofs.paymentId,
         registrationId: financePayments.competitionRegistrationId,
+        submittedByUserId: financeManualPaymentProofs.submittedByUserId,
       })
       .from(financeManualPaymentProofs)
       .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
@@ -1246,6 +1253,9 @@ export const rejectManualPaymentProof = async (
       )
       .limit(1);
 
+    if (verdictTarget) {
+      await lockAccountRowsAgainstDeletion(tx, [verdictTarget.submittedByUserId]);
+    }
     // Before any write, so the registration row is locked ahead of the proof row, the order the
     // resubmission and the other verdicts take them in.
     if (verdictTarget?.registrationId) {
@@ -1335,6 +1345,19 @@ export const rejectManualPaymentProof = async (
     db,
   );
 
+  // Finance staff hear of a barred payer only while there is time to release them. A canceled
+  // registration and a settled payment get no new deadline. Once the event has started, the new
+  // deadline is the event start, which is past at the decision.
+  if (!resubmissionAllowed && movedDeadline !== null && movedDeadline.dueAt > now) {
+    await notifyPaymentPayerBarred(
+      rejected.paymentId,
+      rejected.id,
+      rejected.resubmissionCount,
+      movedDeadline,
+      db,
+    );
+  }
+
   return rejected;
 };
 
@@ -1423,6 +1446,7 @@ export const reopenManualPaymentProof = async (
       (code, message) => new ManualProofError(code, message, 409),
     );
 
+    await lockAccountRowsAgainstDeletion(tx, [input.submittedByUserId]);
     // THE SAME PRECONDITION THE FIRST SUBMISSION TAKES. A resubmission is a submission. The row it
     // writes is indistinguishable from a first attempt once written, so a condition that refuses one
     // must refuse the other. Without it a rejected proof could be refiled onto a registration the
@@ -1539,11 +1563,13 @@ export const voidManualPaymentProof = async (
       .select({
         paymentId: financeManualPaymentProofs.paymentId,
         registrationId: financePayments.competitionRegistrationId,
+        submittedByUserId: financeManualPaymentProofs.submittedByUserId,
       })
       .from(financeManualPaymentProofs)
       .innerJoin(financePayments, eq(financePayments.id, financeManualPaymentProofs.paymentId))
       .where(eq(financeManualPaymentProofs.id, proofId))
       .limit(1);
+    if (target) await lockAccountRowsAgainstDeletion(tx, [target.submittedByUserId]);
     // Before any write, so the registration row is locked ahead of the proof row, the order the
     // resubmission and the verdict take them in.
     if (target?.registrationId) await lockRegistrationRow(target.registrationId, tx);

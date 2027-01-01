@@ -291,6 +291,32 @@ describe("the MCP address", () => {
     );
   });
 
+  it("tells on initialize the address of each page for an account, once", async () => {
+    const params = {
+      protocolVersion: LEGACY_VERSION,
+      capabilities: {},
+      clientInfo: { name: "test", version: "1" },
+    };
+    const message = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params });
+
+    const initialized = await readReply(await POST(postRequest(message, "203.0.113.57")));
+
+    const instructions: string = initialized.body.result.instructions;
+    const paths = [
+      "/auth/change-password",
+      "/connected-apps",
+      "/profile",
+      "/inbox",
+      "/saved",
+      "/recruiter-dashboard",
+      "/kontak",
+    ];
+    for (const path of paths) {
+      expect(instructions.split(`${resolveSiteOrigin()}${path}`), path).toHaveLength(2);
+    }
+    expect(instructions).toContain("Tell it to the person in Jakarta time (WIB, UTC+7).");
+  });
+
   it("the 61st call in a minute from one address is refused and reads nothing", async () => {
     const replies = await searchTimes("203.0.113.41", 61);
 
@@ -446,7 +472,7 @@ describe("the MCP address", () => {
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
-    expect(text.length).toBeLessThan(75129);
+    expect(text.length).toBeLessThan(74164);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });

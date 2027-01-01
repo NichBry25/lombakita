@@ -792,7 +792,7 @@ describe.skipIf(skipWithoutDatabase)("a file that is sent for an entry", () => {
       const [refusedKey] = storage.headObject.mock.lastCall!;
       expect({ outcome, deleted: storage.deleteObject.mock.calls }).toEqual({
         outcome: "submission_changed_since_seen",
-        deleted: [[refusedKey]],
+        deleted: [[refusedKey, 5000]],
       });
     });
   });

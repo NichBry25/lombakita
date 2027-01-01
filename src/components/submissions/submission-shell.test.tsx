@@ -50,7 +50,15 @@ const renderShell = ({
         registrationCancelled={registrationCancelled}
         uploadsPaused={uploadsPaused}
         initialSubmission={
-          hasEntry ? { fileName: "karya.pdf", version: 1, submittedAt: SENT_AT, description } : null
+          hasEntry
+            ? {
+                fileName: "karya.pdf",
+                fileErased: false,
+                version: 1,
+                submittedAt: SENT_AT,
+                description,
+              }
+            : null
         }
       />
     </UIPrimitivesProvider>,

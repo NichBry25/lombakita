@@ -215,7 +215,7 @@ export const COMPETITION_PAGE_WORDS: WordsByLanguage<CompetitionPageWords> = {
     },
     underReviewTitle: "Under review",
     underReviewBody:
-      "Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.",
+      "Lombakita staff are checking this competition. New registrations are closed for now. We recommend that you do not transfer until the check is finished.",
     underReviewHelpLink: "What happens during the check",
     registrationPausedNote: "Registration has not reopened yet.",
     hostCannotJoin:

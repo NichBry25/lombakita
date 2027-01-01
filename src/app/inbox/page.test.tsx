@@ -105,6 +105,56 @@ describe("the inbox page", () => {
     });
   });
 
+  const USERNAME_SENTENCE =
+    "Penyelenggara dapat melihat username Anda selama undangan ini belum dijawab.";
+
+  const teamInvite = (joinsRegisteredTeam: boolean): InboxItem => ({
+    kind: "team_invite",
+    id: "inv_3",
+    teamName: "Tim Uji",
+    competitionTitle: "Lomba Uji",
+    expiresAt: CLOSE,
+    createdAt: CLOSE,
+    joinsRegisteredTeam,
+  });
+
+  it("says once under a registered team that the organizer sees the username", async () => {
+    const markup = await renderInboxWith([teamInvite(true)]);
+
+    expect(markup.split(USERNAME_SENTENCE)).toHaveLength(2);
+    expect(markup).toContain(`<p>Lomba: Lomba Uji</p><p>${USERNAME_SENTENCE}</p>`);
+  });
+
+  it.each([
+    ["a team that is not registered", teamInvite(false)],
+    [
+      "an institution",
+      {
+        kind: "institution_invite",
+        id: "inv_4",
+        institutionName: "Institusi Uji",
+        invitedRole: "institution_staff",
+        expiresAt: CLOSE,
+        createdAt: CLOSE,
+      },
+    ],
+    [
+      "a captain offer",
+      {
+        kind: "captain_offer",
+        id: "offer_2",
+        captainName: "Andi",
+        teamName: "Tim Uji",
+        competitionTitle: "Lomba Uji",
+        createdAt: CLOSE,
+      },
+    ],
+  ] as const)("says nothing on the username for %s", async (_name, item) => {
+    const markup = await renderInboxWith([item]);
+
+    expect(markup).not.toContain(USERNAME_SENTENCE);
+  });
+
   it("puts a captain offer in the Undangan block with who offered what", async () => {
     const markup = await renderInboxWith([
       {
