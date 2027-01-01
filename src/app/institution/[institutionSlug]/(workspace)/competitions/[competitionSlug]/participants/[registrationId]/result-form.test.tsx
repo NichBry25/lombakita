@@ -28,6 +28,7 @@ const refuseWith = (code: string) =>
 const renderForm = (initialStatus: "draft" | "published", initialIsWinner = false) =>
   render(
     <ResultForm
+      expectedUserId="user_1"
       apiBasePath="/api/v1/institutions/lk-univ/competitions/comp-1/registrations/reg-1/result"
       initialStatus={initialStatus}
       initialLabel="Juara 1"
@@ -129,6 +130,7 @@ describe("ResultForm team line", () => {
   it("the team line shows the team name in the accent class", () => {
     render(
       <ResultForm
+        expectedUserId="user_1"
         apiBasePath="/api/v1/institutions/lk-univ/competitions/comp-1/registrations/reg-1/result"
         initialStatus="draft"
         initialLabel={null}

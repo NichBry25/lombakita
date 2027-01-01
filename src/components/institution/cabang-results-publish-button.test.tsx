@@ -38,6 +38,7 @@ const renderButton = (isOnlyCabang = false, publishWaitMessage: string | null = 
   render(
     <UIPrimitivesProvider>
       <CabangResultsPublishButton
+        expectedUserId="user_1"
         institutionSlug="institusi-contoh"
         competitionId="comp_1"
         categoryId="cat_4"
@@ -174,6 +175,7 @@ describe("CabangResultsPublishButton", () => {
       <LanguageProvider language="en">
         <UIPrimitivesProvider>
           <CabangResultsPublishButton
+            expectedUserId="user_1"
             institutionSlug="institusi-contoh"
             competitionId="comp_1"
             categoryId="cat_4"

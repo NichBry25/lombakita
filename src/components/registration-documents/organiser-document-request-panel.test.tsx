@@ -31,6 +31,7 @@ const renderPanel = () =>
   render(
     <UIPrimitivesProvider>
       <OrganiserDocumentRequestPanel
+        expectedUserId="user_1"
         institutionSlug="inst-1"
         competitionId="comp-1"
         registrationId="reg-1"
@@ -168,6 +169,7 @@ describe("the file rows of a document request", () => {
     render(
       <UIPrimitivesProvider>
         <OrganiserDocumentRequestPanel
+          expectedUserId="user_1"
           institutionSlug="inst-1"
           competitionId="comp-1"
           registrationId="reg-1"
@@ -245,6 +247,7 @@ describe("the create form of a team member's page", () => {
     render(
       <UIPrimitivesProvider>
         <OrganiserDocumentRequestPanel
+          expectedUserId="user_1"
           institutionSlug="inst-1"
           competitionId="comp-1"
           registrationId="reg-1"
@@ -300,6 +303,7 @@ describe("the create form between the registration close and the event start", (
     render(
       <UIPrimitivesProvider>
         <OrganiserDocumentRequestPanel
+          expectedUserId="user_1"
           institutionSlug="inst-1"
           competitionId="comp-1"
           registrationId="reg-1"
@@ -337,6 +341,7 @@ const renderPanelWithFile = () =>
   render(
     <UIPrimitivesProvider>
       <OrganiserDocumentRequestPanel
+        expectedUserId="user_1"
         institutionSlug="inst-1"
         competitionId="comp-1"
         registrationId="reg-1"

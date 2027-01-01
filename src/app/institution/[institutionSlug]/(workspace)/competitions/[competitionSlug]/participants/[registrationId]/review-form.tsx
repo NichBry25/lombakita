@@ -12,6 +12,7 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
 import { useLanguage } from "@/components/language/language-context";
+import { sessionFetch } from "@/lib/session/session-fetch";
 
 async function readReviewErrorMessage(
   res: Response,
@@ -27,6 +28,7 @@ async function readReviewErrorMessage(
 }
 
 type Props = {
+  expectedUserId: string;
   apiPath: string;
   initialStatus: CompetitionRegistrationReviewStatus;
   initialNotes: string | null;
@@ -35,9 +37,10 @@ type Props = {
   activeMemberCount: number | null;
 };
 
-// Institution admin tooling acting on another user's registration — uses plain fetch.
-// Per CLAUDE.md Rule #16 the cross-session session-match guard does NOT apply here.
+// Institution admin tooling acting on another user's registration. The change is recorded under
+// the caller's account, so the request names the account of the page.
 export function ReviewForm({
+  expectedUserId,
   apiPath,
   initialStatus,
   initialNotes,
@@ -56,7 +59,7 @@ export function ReviewForm({
   const onSave = async () => {
     setSaving(true);
     try {
-      const res = await fetch(apiPath, {
+      const res = await sessionFetch(expectedUserId, apiPath, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

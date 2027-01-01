@@ -65,6 +65,7 @@ const renderPanel = (state: ParticipantRemovalPanelState) =>
   render(
     <UIPrimitivesProvider>
       <ParticipantRemovalPanel
+        expectedUserId="user_1"
         institutionSlug="komunitas-pena"
         competitionId="comp_a"
         registrationId="reg_1"

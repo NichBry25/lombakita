@@ -193,10 +193,9 @@ export const InstitutionCompetitionCreateShell = ({
 
     let response: Response;
     try {
-      response = await fetch("/api/v1/competitions", {
+      response = await sessionFetch(expectedUserId, COMPETITION_API_BASE_PATH, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        credentials: "include",
         body: JSON.stringify(body),
       });
     } catch {

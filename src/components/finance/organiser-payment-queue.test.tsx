@@ -41,6 +41,7 @@ const renderQueue = (proofs: OrganiserProofView[]) =>
   render(
     <UIPrimitivesProvider>
       <OrganiserPaymentQueue
+        expectedUserId="user_1"
         institutionSlug="seed-academy"
         competitionId="comp_1"
         proofs={proofs}

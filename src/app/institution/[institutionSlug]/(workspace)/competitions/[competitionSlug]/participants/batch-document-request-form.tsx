@@ -22,6 +22,7 @@ import { useWords } from "@/components/language/use-words";
 import { shownStoredText } from "@/lib/accounts/shown-stored-text";
 import { ORGANIZER_DOCUMENT_WORDS } from "@/lib/language/words/organizer-document-words";
 import { resolveDocumentRequestErrorMessage } from "@/lib/registration-documents/document-request-error-copy";
+import { sessionFetch } from "@/lib/session/session-fetch";
 import type { DocumentScope } from "@/lib/competitions/document-scope-labels";
 
 // One participant or one team (DEC-0347): `registrationId` is the row shown for it, and
@@ -76,12 +77,14 @@ const defaultDeadlineValue = (): string => {
  * holds an open request with the same title is skipped and counted in the result.
  */
 export function BatchDocumentRequestForm({
+  expectedUserId,
   institutionSlug,
   competitionId,
   targets,
   maxBatchSize,
   askingPausedUntilStart,
 }: {
+  expectedUserId: string;
   institutionSlug: string;
   competitionId: string;
   targets: BatchTarget[];
@@ -192,12 +195,12 @@ export function BatchDocumentRequestForm({
 
     setBusy(true);
     try {
-      const response = await fetch(
+      const response = await sessionFetch(
+        expectedUserId,
         `/api/v1/institutions/${institutionSlug}/competitions/${competitionId}/document-requests`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          credentials: "include",
           body: JSON.stringify({
             registrationIds: registrationIdsOf(targets, selected),
             title: title.trim(),

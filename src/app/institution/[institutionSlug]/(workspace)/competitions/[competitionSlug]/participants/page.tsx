@@ -550,6 +550,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
               ) : null}
               {showsPublishAll && cabang ? (
                 <CabangResultsPublishButton
+                  expectedUserId={session.user.id}
                   institutionSlug={institutionSlug}
                   competitionId={competitionId}
                   categoryId={cabang.id}
@@ -573,6 +574,7 @@ export default async function ParticipantsPage({ params, searchParams }: Props) 
           />
 
           <BatchDocumentRequestForm
+            expectedUserId={session.user.id}
             institutionSlug={institutionSlug}
             competitionId={competitionId}
             targets={batchTargets}

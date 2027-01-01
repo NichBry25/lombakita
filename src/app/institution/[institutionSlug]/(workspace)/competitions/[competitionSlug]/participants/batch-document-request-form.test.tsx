@@ -15,6 +15,7 @@ const renderForm = (askingPausedUntilStart: boolean) =>
   render(
     <UIPrimitivesProvider>
       <BatchDocumentRequestForm
+        expectedUserId="user_1"
         institutionSlug="komunitas-pena"
         competitionId="comp-1"
         targets={[
@@ -62,6 +63,7 @@ const renderList = (targets: BatchTarget[], maxBatchSize = 200) => {
   render(
     <UIPrimitivesProvider>
       <BatchDocumentRequestForm
+        expectedUserId="user_1"
         institutionSlug="komunitas-pena"
         competitionId="comp-1"
         targets={targets}

@@ -29,6 +29,7 @@ const refuseWith = (code: string, status: number) =>
 const renderForm = () =>
   render(
     <ReviewForm
+      expectedUserId="user_1"
       apiPath="/api/v1/institutions/lk-univ/competitions/comp-1/registrations/reg-1/review"
       initialStatus={REVIEW_STATUS_ORDER[0]!}
       initialNotes={null}
@@ -86,6 +87,7 @@ describe("ReviewForm team line", () => {
   it("the team line shows the team name in the accent class", () => {
     render(
       <ReviewForm
+        expectedUserId="user_1"
         apiPath="/api/v1/institutions/lk-univ/competitions/comp-1/registrations/reg-1/review"
         initialStatus={REVIEW_STATUS_ORDER[0]!}
         initialNotes={null}

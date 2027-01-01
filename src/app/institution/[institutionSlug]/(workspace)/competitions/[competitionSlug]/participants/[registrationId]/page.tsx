@@ -166,6 +166,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
         }
       />
       <ReviewForm
+        expectedUserId={session.user.id}
         apiPath={reviewApiPath}
         initialStatus={review.internalReviewStatus}
         initialNotes={review.internalNotes}
@@ -174,6 +175,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
         activeMemberCount={review.activeMemberCount}
       />
       <OrganiserDocumentRequestPanel
+        expectedUserId={session.user.id}
         institutionSlug={institutionSlug}
         competitionId={competitionId}
         registrationId={registrationId}
@@ -203,6 +205,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
         }))}
       />
       <ResultForm
+        expectedUserId={session.user.id}
         apiBasePath={resultApiBase}
         initialStatus={resultCtx?.resultStatus ?? "draft"}
         initialLabel={resultCtx?.resultLabel ?? null}
@@ -214,6 +217,7 @@ export default async function RegistrationReviewPage({ params }: Props) {
       />
       {removalPanelState === null ? null : (
         <ParticipantRemovalPanel
+          expectedUserId={session.user.id}
           institutionSlug={institutionSlug}
           competitionId={competitionId}
           registrationId={registrationId}
