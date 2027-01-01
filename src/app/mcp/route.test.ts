@@ -62,11 +62,11 @@ import { callerGroupOf } from "@/server/mcp/mcp-call-limit";
 
 const ENDPOINT = "http://localhost/mcp";
 const EXPECTED_TIME_RULE =
-  "Times ending in Z are UTC: tell them in Jakarta time (WIB, UTC+7). A close or end at 23:59 " +
-  "WIB and a start or result at 00:00 WIB usually stand for a date whose hour nobody stated: " +
-  "give the date only and name no hour, unless the HasTime value beside it is true. When the " +
-  "person asks for the hour and no HasTime stands beside the time, read_competition tells it " +
-  "for each cabang.";
+  "Times ending in Z are UTC: tell them in Jakarta time (WIB, UTC+7). A close, end or result at " +
+  "23:59 WIB and a start at 00:00 WIB usually stand for a date whose hour nobody stated: give " +
+  "the date only and name no hour, unless the HasTime value beside it is true. When the person " +
+  "asks for the hour of a close and no HasTime stands beside it, read_competition tells it for " +
+  "each cabang, or read_my_competition for a draft.";
 const MODERN_VERSION = "2026-07-28";
 const LEGACY_VERSION = "2025-11-25";
 
@@ -495,7 +495,7 @@ describe("the MCP address", () => {
     const text = JSON.stringify(tools);
     expect(text).not.toContain("\\p");
     expect(text).not.toContain("Contacts are never included");
-    expect(text.length).toBeLessThan(77003);
+    expect(text.length).toBeLessThan(77510);
     expect(tools[0].outputSchema.properties.results.items.properties.registrationEndAt).toEqual({
       anyOf: [{ type: "string", format: "date-time" }, { type: "null" }],
     });
