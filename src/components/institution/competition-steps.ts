@@ -42,16 +42,16 @@ export const getCompetitionStepHref = (
   `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionSlug)}/edit?langkah=${step}`;
 
 /**
- * The page of a competition for its institution, or the page of its participants. A cabang is named
- * only for a competition that has two or more.
+ * The page of a competition for its institution, or the page of its participants or of its
+ * payments. A cabang is named only for a competition that has two or more.
  */
 export const getCompetitionPageHref = (
   institutionSlug: string,
   competitionSlug: string,
-  page: "manage" | "participants",
+  page: "manage" | "participants" | "payments",
   cabangId?: string,
 ): string => {
   const managePath = `/institution/${encodeURIComponent(institutionSlug)}/competitions/${encodeURIComponent(competitionSlug)}`;
-  const pagePath = page === "manage" ? managePath : `${managePath}/participants`;
+  const pagePath = page === "manage" ? managePath : `${managePath}/${page}`;
   return cabangId === undefined ? pagePath : `${pagePath}?cabang=${encodeURIComponent(cabangId)}`;
 };
