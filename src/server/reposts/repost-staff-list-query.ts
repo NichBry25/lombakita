@@ -19,6 +19,7 @@ import {
   type SQL,
 } from "drizzle-orm";
 import type { RepostListStatusKey } from "@/lib/language/words/repost-list-words";
+import { anyCabangMeets } from "@/server/competitions/any-cabang-meets";
 import { getDb, type Database } from "@/server/db/client";
 import { containsPattern, controlCharactersAsSpaces } from "@/server/db/like-pattern";
 import { competitionCategories, competitions } from "@/server/db/schema";
@@ -82,13 +83,6 @@ const viewConditions: Record<StaffRepostListView, SQL | undefined> = {
   awaiting_review: awaitingReviewConditions,
   incomplete: incompleteConditions,
 };
-
-// The outer reference is the literal `competitions.id`, so that it names the outer row.
-const anyCabangMeets = (condition: SQL): SQL => sql`exists (
-  select 1 from ${competitionCategories}
-  where ${competitionCategories.competitionId} = competitions.id
-    and ${condition}
-)`;
 
 const textCondition = (typed: string): SQL | undefined => {
   const text = controlCharactersAsSpaces(typed).trim();

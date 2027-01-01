@@ -305,10 +305,11 @@ describe.skipIf(skipWithoutDatabase)("the read of the staff repost list", () => 
         const draft = await makeStaffDraft(tx, staffId, { title: `Sama ${word} ${position}` });
         ids.push(draft.id);
       }
-      await tx
-        .update(schema.competitions)
-        .set({ updatedAt: NOW })
-        .where(inArray(schema.competitions.id, ids));
+      const sortedIds = [...ids].sort();
+      // Written from the highest id down, so that the order the rows are stored in is not the answer.
+      for (const id of [...sortedIds].reverse()) {
+        await plantFacts(tx, id, { updatedAt: NOW });
+      }
 
       const pages = [];
       for (const page of [1, 2, 3]) {
@@ -316,8 +317,28 @@ describe.skipIf(skipWithoutDatabase)("the read of the staff repost list", () => 
         pages.push(await queryPage(tx, { filters, page, pageSize: 2 }));
       }
 
-      expect(pages.flatMap(idsOf).sort()).toEqual([...ids].sort());
+      expect(pages.flatMap(idsOf)).toEqual(sortedIds);
       expect(pages.map((result) => result.total)).toEqual([5, 5, 5]);
+    });
+  });
+
+  it("drafts stand first, and the newest change first among them", async () => {
+    await inRollback(async (tx) => {
+      const staffId = await seedStaff(tx);
+      const word = freshWord();
+      const published = await makeStaffDraft(tx, staffId, { title: `Tayang ${word}` });
+      const oneDraft = await makeStaffDraft(tx, staffId, { title: `Draf Satu ${word}` });
+      const otherDraft = await makeStaffDraft(tx, staffId, { title: `Draf Dua ${word}` });
+      // The older change goes to the lower id, so that the id alone would give another order.
+      const [oldDraftId, newerDraftId] = [oneDraft.id, otherDraft.id].sort() as [string, string];
+      await plantStatusPublished(tx, published.id);
+      await plantFacts(tx, published.id, { updatedAt: new Date("2026-12-21T00:00:00Z") });
+      await plantFacts(tx, oldDraftId, { updatedAt: new Date("2026-12-19T00:00:00Z") });
+      await plantFacts(tx, newerDraftId, { updatedAt: new Date("2026-12-20T00:00:00Z") });
+
+      const found = await searchFor(tx, word);
+
+      expect(idsOf(found)).toEqual([newerDraftId, oldDraftId, published.id]);
     });
   });
 

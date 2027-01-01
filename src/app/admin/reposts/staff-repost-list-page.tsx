@@ -300,11 +300,9 @@ export const renderStaffRepostListPage = async (
         pageSize={filters.pageSize}
         address={pagingAddress}
       />
-      {isFiltered ? (
-        <p className="sr-only" role="status">
-          {words.matchCount(result.total)}
-        </p>
-      ) : null}
+      <p className="sr-only" role="status">
+        {isFiltered ? words.matchCount(result.total) : ""}
+      </p>
     </main>
   );
 };

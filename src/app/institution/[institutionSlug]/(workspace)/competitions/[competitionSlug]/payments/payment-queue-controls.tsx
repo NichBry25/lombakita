@@ -65,6 +65,7 @@ export function PaymentQueueControls({
           open({ status: value === "all" ? null : (value as ManualPaymentProofStatus) })
         }
         options={statusOptionsOf(words)}
+        align="end"
       />
     </div>
   );

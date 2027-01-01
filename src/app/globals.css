@@ -15890,6 +15890,12 @@ form.competition-edit-form {
     max-width: none;
   }
 
+  /* A menu that opens from its trigger's right edge on a wide screen has no left edge of its own,
+     so it would not span the toolbar here. */
+  .queue-toolbar .filter-dropdown-menu {
+    left: 0;
+  }
+
   .admin-nav {
     width: calc(100% - (var(--page-padding-mobile) * 2));
   }

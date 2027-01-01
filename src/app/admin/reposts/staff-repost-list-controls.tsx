@@ -92,12 +92,14 @@ export function StaffRepostListControls({
             value={filters.status}
             onChange={(value) => open({ status: value as StaffRepostListFilters["status"] })}
             options={statusOptions}
+            align="end"
           />
           <FilterDropdown
             label={words.originFilter.name}
             value={filters.origin}
             onChange={(value) => open({ origin: value as StaffRepostListFilters["origin"] })}
             options={originOptions}
+            align="end"
           />
         </>
       ) : null}

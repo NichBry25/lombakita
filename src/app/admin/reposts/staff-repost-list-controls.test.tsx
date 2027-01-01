@@ -76,6 +76,14 @@ describe("the controls of the staff repost list", () => {
     expect(optionNames).toEqual(expect.arrayContaining(["Dari Instagram", "Diisi staf"]));
   });
 
+  it.each(["Status", "Asal"])("opens the %s menu towards the left", (name) => {
+    renderControls("all", {});
+
+    fireEvent.click(screen.getByRole("button", { name: new RegExp(name) }));
+
+    expect(screen.getByRole("listbox", { name }).getAttribute("data-align")).toBe("end");
+  });
+
   it("submits to the view with the filters and rows when no script runs", () => {
     renderControls("all", { status: "draf", asal: "instagram", baris: "5" });
 

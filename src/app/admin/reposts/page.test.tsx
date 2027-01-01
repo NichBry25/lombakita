@@ -413,7 +413,7 @@ describe("the staff repost page with its search, its filters and its pages", () 
     expect(html).toContain("Belum ada repost");
     expect(html).not.toContain("Tidak ada repost yang cocok");
     expect(html).not.toContain(SEARCH_FORM);
-    expect(html).not.toContain('role="status"');
+    expect(html).toContain('<p class="sr-only" role="status"></p>');
   });
 
   it("shows the controls and no count line once the view holds a repost", async () => {
