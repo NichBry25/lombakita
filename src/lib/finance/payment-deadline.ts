@@ -4,9 +4,8 @@
 // recomputed from the competition's window). The lift of a staff freeze adds the length of the
 // freeze to a running payment's deadline, and the rejection or void of a proof gives 24 hours from
 // the decision. Neither goes past the event start, unless the competition is frozen. What this
-// module adds is the part a bare timestamp
-// cannot carry: whether the deadline is still counting, how much time is left, and whether it
-// applies to this candidate at all right now.
+// module adds is the part a bare timestamp cannot carry: whether the deadline is still counting, how
+// much time is left, and whether it applies to this candidate at all right now.
 //
 // THE SUSPENSION IS THE REASON THIS EXISTS. A proof sitting in `pending_review` suspends expiry
 // indefinitely: the worker re-reads that under a row lock and declines to expire. A candidate in

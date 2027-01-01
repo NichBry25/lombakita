@@ -1197,9 +1197,10 @@ const assertProofWasRejectedBefore = async (
  * merely a UI state. The bar is enforced in `reopenManualPaymentProof`'s CAS, since hiding a button
  * would leave the endpoint open. The first rejection of a proof cannot set it.
  *
- * THE PAYER GETS A NEW DEADLINE, also a barred one, whom finance can still release with a void. It
- * is written in the same transaction and under the registration row lock that the proof upload and
- * the expiry sweep take, so the sweep never reads a rejected proof beside the old deadline.
+ * THE PAYER GETS A NEW DEADLINE, also a barred one. Finance can release a barred payer with a void
+ * until the event starts. The deadline is written in the same transaction and under the registration
+ * row lock that the proof upload and the expiry sweep take, so the sweep never reads a rejected
+ * proof beside the old deadline.
  *
  * No finance event is written. A rejected proof means nothing has been established about the money
  * either way; recording a `failed` event would assert that the payment did not happen, which the

@@ -114,7 +114,7 @@ const EXPECTED_PAGE_BLOCKS = [
   "Saat lomba diperiksa staf",
   "Staf dapat membekukan lomba yang diduga melanggar pedoman lomba. Selama pemeriksaan:",
   "Pengunjung tetap dapat membuka halaman lomba dengan pemberitahuan Sedang diperiksa. Lomba tidak tampil di daftar dan pencarian, dan pendaftaran baru ditutup sementara.",
-  "Peserta tetap terdaftar dan diminta menunda transfer. Unggahan dokumen dan karya dijeda, tetapi berkas yang sudah dikirim tetap tersimpan. Batas hari pembatalan sebelum acara tidak berlaku selama pemeriksaan.",
+  "Peserta tetap terdaftar dan disarankan untuk tidak transfer terlebih dahulu. Unggahan dokumen dan karya dijeda, tetapi berkas yang sudah dikirim tetap tersimpan. Batas hari pembatalan sebelum acara tidak berlaku selama pemeriksaan.",
   "Penyelenggara hanya dapat melihat data serta memverifikasi atau menolak bukti transfer yang sudah dikirim.",
   "Setelah pemeriksaan:",
   "Staf menargetkan keputusan paling lambat 7 hari: mencabut pembekuan atau membatalkan lomba karena penipuan.",

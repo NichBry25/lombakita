@@ -317,8 +317,8 @@ export function CandidatePaymentPanel({
       </span>
     );
 
-  // Details withheld on purpose take no column, and no warning that they are missing, which would be
-  // false.
+  // Details withheld on purpose take no column, and no warning that they are missing,
+  // which would be false.
   const showsInstructions =
     !payment.competitionUnderReview && !payment.instructionsHiddenFromViewer;
   const pendingReviewNote = proofPendingReview && !payment.competitionUnderReview;
