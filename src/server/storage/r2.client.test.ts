@@ -177,6 +177,33 @@ describe("headObject", () => {
   });
 });
 
+describe("the time limit of a storage call", () => {
+  const send = vi.fn();
+
+  afterEach(() => {
+    globalThis.__lombakitaR2 = undefined;
+    vi.resetModules();
+    vi.clearAllMocks();
+  });
+
+  it.each(["headObject", "deleteObject"] as const)(
+    "puts an abort signal on the call of %s with a limit, and none without",
+    async (operation) => {
+      applyEnv({});
+      send.mockResolvedValue({});
+      globalThis.__lombakitaR2 = { send } as never;
+      const storage = await import("@/server/storage/r2.client");
+
+      await storage[operation]("submissions/reg_1/file.pdf", 5000);
+      await storage[operation]("submissions/reg_1/file.pdf");
+
+      const [withLimit, withoutLimit] = send.mock.calls.map(([, options]) => options?.abortSignal);
+      expect(withLimit).toBeInstanceOf(AbortSignal);
+      expect(withoutLimit).toBeUndefined();
+    },
+  );
+});
+
 // Keys that no writer may use: an unknown segment, and near misses of a declared one.
 const UNDECLARED_KEYS = [
   "planted-kind/user_1/file",

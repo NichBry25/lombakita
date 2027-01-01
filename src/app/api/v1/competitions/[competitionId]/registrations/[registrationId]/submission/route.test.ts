@@ -52,7 +52,7 @@ const submissionRecord = {
 };
 
 // The keys a candidate is told of a submission.
-const ANSWER_KEYS = ["description", "fileName", "submittedAt", "version"];
+const ANSWER_KEYS = ["description", "fileErased", "fileName", "submittedAt", "version"];
 
 // What a page sends back with an edit.
 const seen = { version: 1, submittedAt: SENT_AT, shownDescription: "Catatan" };

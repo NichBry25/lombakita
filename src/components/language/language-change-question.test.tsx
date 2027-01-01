@@ -91,6 +91,8 @@ const bodyOfPopUp = () => popUp()!.querySelector(".modal-body")?.textContent;
 const pressEscape = () => fireEvent.keyDown(document, { key: "Escape" });
 const tapOutside = () => fireEvent.click(document.querySelector(".modal-backdrop")!);
 const popUpIsGone = () => waitFor(() => expect(popUp()).toBeNull());
+// The focus returns in an effect clean-up that can run after the pop-up has left the page.
+const focusIsOn = (button: Element) => waitFor(() => expect(document.activeElement).toBe(button));
 
 function expectNothingChanged(markedOption: string) {
   expect(writtenCookie).not.toHaveBeenCalled();
@@ -141,7 +143,7 @@ describe("a press with a question that allows the change", () => {
 
     await popUpIsGone();
     expectNothingChanged("Bahasa Indonesia");
-    expect(document.activeElement).toBe(radio("English"));
+    await focusIsOn(radio("English"));
   });
 
   it.each(PAGE_LANGUAGES)(
@@ -211,7 +213,7 @@ describe("a press with a question that does not allow the change", () => {
 
     await popUpIsGone();
     expectNothingChanged("Bahasa Indonesia");
-    expect(document.activeElement).toBe(radio("English"));
+    await focusIsOn(radio("English"));
   });
 });
 

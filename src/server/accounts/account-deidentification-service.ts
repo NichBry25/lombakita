@@ -80,6 +80,8 @@ import {
   resolvePlatformOpsActor,
   type OperatorActorTransaction,
 } from "@/server/platform-ops/operator-actor";
+import { reportUnexpectedErrorWithoutText } from "@/server/observability/report-unexpected-error";
+import { ACCOUNT_DEIDENTIFICATION_REPORT_WHERE } from "@/lib/observability/scrub-sentry-event";
 import { deleteObject, isR2Available, listObjects } from "@/server/storage/r2.client";
 import {
   R2_PREFIX_AVATARS,
@@ -145,10 +147,11 @@ assertServerOnly("server/accounts/account-deidentification-service");
 // WHAT CAN SURVIVE, stated rather than implied, and recorded as open debt in
 // `docs/operations/account-deletion-procedure.md`: an object uploaded through a presigned URL that
 // was minted before this operation ran, a registration created between the rehearsal and the
-// commit, and a document file attached between the rehearsal and the commit, whose row the commit
-// removes while its object stays because the files stage deletes the keys the rehearsal read. The
-// second is why the prefix list comes from the rehearsal's read rather than the pre-read's — the
-// narrower gap, not a closed one. The commit can also refuse after the files stage, for example
+// commit, and a document file attached to a request on a registration the target holds alone after
+// the files stage listed its prefix, whose row the commit removes while its object stays because
+// the delete after the commit takes only the files that are named by key. The second is why the
+// prefix list comes from the rehearsal's read rather than the pre-read's — the narrower gap, not a
+// closed one. The commit can also refuse after the files stage, for example
 // because a registration with an open payment was made in between. The account and its institution
 // then stay while the files are already gone, the QRIS image included.
 //
@@ -933,6 +936,26 @@ const deleteTargetObjects = async (
   return objectsDeleted;
 };
 
+// Runs after the commit, when a rerun is refused. So every file is tried, and a failure is reported
+// and never thrown. Returns how many were deleted.
+const deleteFilesRecordedDuringDeletion = async (keys: readonly string[]): Promise<number> => {
+  const deletions = await Promise.allSettled(keys.map((key) => deleteObject(key)));
+  const failures = deletions.filter((deletion) => deletion.status === "rejected");
+  const [firstFailure] = failures;
+
+  if (firstFailure) {
+    logger.error("deidentify_late_file_delete_failed", { fileCount: failures.length });
+    // A storage error quotes the key, and a key holds ids of the deleted person.
+    reportUnexpectedErrorWithoutText(
+      ACCOUNT_DEIDENTIFICATION_REPORT_WHERE,
+      firstFailure.reason,
+      "storage deletion failed",
+    );
+  }
+
+  return keys.length - failures.length;
+};
+
 /**
  * The QRIS object keys named by a finance snapshot that has no complete bank account.
  *
@@ -1314,12 +1337,14 @@ const runDeidentificationWrites = async (
   // the storage stage has nothing to delete. Scoped by uploader and not by registration, so an entry
   // the target filed under a TEAMMATE's registration is reached while the teammate's own entries —
   // under that same registration — are not.
-  const submissionKeys = (
+  const storedSubmissionKeys = (
     await tx
       .select({ fileKey: competitionSubmissions.fileKey })
       .from(competitionSubmissions)
       .where(eq(competitionSubmissions.submittedById, accountId))
   ).map((row) => row.fileKey);
+  // The value of an emptied key names no object.
+  const submissionKeys = storedSubmissionKeys.filter((key) => key !== DEIDENTIFIED_TEXT);
 
   // Every request this transaction writes, locked once and in id order before any of them is
   // written. The set is read here and the lock taken here, so the file delete, the reset of a
@@ -2321,6 +2346,13 @@ export const deidentifyAccount = async (
       DEIDENTIFY_COMMIT_FAILED_MESSAGE,
     );
   }
+
+  // A file recorded after the rehearsal is named only by what the commit read.
+  const rehearsedKeys = new Set([...rehearsal.submissionKeys, ...rehearsal.documentKeys]);
+  const lateKeys = [...outcome.submissionKeys, ...outcome.documentKeys].filter(
+    (key) => !rehearsedKeys.has(key) && !retainedKeys.has(key),
+  );
+  objectsDeleted += await deleteFilesRecordedDuringDeletion(lateKeys);
 
   logger.info(ACCOUNT_DEIDENTIFIED_EVENT, {
     accountId,
