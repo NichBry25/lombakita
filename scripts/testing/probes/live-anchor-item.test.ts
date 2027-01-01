@@ -27,15 +27,30 @@ const usable = (id: string, block = "A"): string =>
 describe("liveAnchorItems", () => {
   it("returns the first items asked for, in the order of the file, each with its own id", () => {
     const register = registerHolding("order", [
-      usable("ITEM-1"),
-      usable("ITEM-1", "B"),
       usable("ITEM-2"),
       usable("ITEM-3"),
+      usable("ITEM-4"),
     ]);
 
     const items = liveAnchorItems(register, 2);
 
-    expect(items.map((item) => item.id)).toEqual(["ITEM-1", "ITEM-2"]);
+    expect(items.map((item) => item.id)).toEqual(["ITEM-2", "ITEM-3"]);
+  });
+
+  it("passes over both entries of an id that has one under `### Open` and one elsewhere", () => {
+    const register = registerHolding("two-entries", [
+      usable("ITEM-1"),
+      usable("ITEM-2"),
+      "### Still open",
+      "- **ITEM-1 [LOW]** → Step 1.1 Block B. A made-up item.",
+    ]);
+
+    const items = liveAnchorItems(register, 1);
+
+    expect(items.map((item) => item.id)).toEqual(["ITEM-2"]);
+    expect(() => liveAnchorItems(register, 2)).toThrow(
+      /1 id has more than one unmarked anchored head line/,
+    );
   });
 
   it("passes over a marked item, an item without an anchor and a head line that stands twice", () => {

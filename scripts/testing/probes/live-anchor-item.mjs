@@ -51,6 +51,14 @@ const countedAnchorId = (headText) => {
   return CANONICAL_ANCHOR.test(anchor) ? head.groups.id : null;
 };
 
+const isMarked = (line) => DISCHARGE_MARK.test(line) || WITHDRAWAL_MARK.test(line);
+
+const idsWithSeveralAnchoredLines = (lines) => {
+  const unmarkedLines = lines.filter((line) => !isMarked(line));
+  const anchoredIds = unmarkedLines.map(countedAnchorId).filter((id) => id !== null);
+  return new Set(anchoredIds.filter((id, index) => anchoredIds.indexOf(id) !== index));
+};
+
 /**
  * The first `count` items under `### Open` satisfying every property above, each with its own id,
  * and the part of each head line a mark is planted in — everything before the `**` that closes the
@@ -67,10 +75,11 @@ export const liveAnchorItems = (registerPath, count) => {
     "no bold lead-in to plant the mark in": 0,
     "anchor names no step and a block": 0,
     "head line is not unique in the file": 0,
-    "id is already among those found": 0,
+    "id has more than one unmarked anchored head line": 0,
   };
 
-  const found = new Map();
+  const repeatedIds = idsWithSeveralAnchoredLines(lines);
+  const found = [];
   let inOpen = false;
   let candidates = 0;
 
@@ -83,7 +92,7 @@ export const liveAnchorItems = (registerPath, count) => {
     if (!inOpen || !ITEM_HEAD.test(line)) continue;
     candidates += 1;
 
-    if (DISCHARGE_MARK.test(line) || WITHDRAWAL_MARK.test(line)) {
+    if (isMarked(line)) {
       fellTo["already carries a mark"] += 1;
       continue;
     }
@@ -106,13 +115,13 @@ export const liveAnchorItems = (registerPath, count) => {
       continue;
     }
 
-    if (found.has(id)) {
-      fellTo["id is already among those found"] += 1;
+    if (repeatedIds.has(id)) {
+      fellTo["id has more than one unmarked anchored head line"] += 1;
       continue;
     }
 
-    found.set(id, { id, anchored, line });
-    if (found.size === count) return [...found.values()];
+    found.push({ id, anchored, line });
+    if (found.length === count) return found;
   }
 
   const tally = Object.entries(fellTo)
@@ -121,7 +130,7 @@ export const liveAnchorItems = (registerPath, count) => {
 
   throw new Error(
     `${registerPath}: the probe needs ${count} item(s) satisfying its properties and found ` +
-      `${found.size}. ${candidates} line(s) under a \`### Open\` heading were shaped like an item ` +
+      `${found.length}. ${candidates} line(s) under a \`### Open\` heading were shaped like an item ` +
       `head, and each one not found fell to one of:\n${tally}\n` +
       `Refusing by name rather than making a smaller change.`,
   );
