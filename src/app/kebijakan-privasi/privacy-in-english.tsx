@@ -375,7 +375,11 @@ export function PrivacyInEnglish() {
             last visit. The language cookie is set when you choose a language, when you sign in or
             when you first open an English page. If you choose a language while you are signed in,
             your browser also keeps that choice together with your account identifier until the
-            choice is saved on the account or you sign out.
+            choice is saved on the account or you sign out. When you change between the light and
+            the dark look, your browser keeps that choice until you clear its data. While a tab is
+            open, your browser also remembers the address of the last competition list with its
+            filters and the page you came from when you signed up with Google. These notes serve
+            only how pages look and how you move between them.
           </p>
         </section>
 

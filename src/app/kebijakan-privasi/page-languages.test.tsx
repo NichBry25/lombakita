@@ -119,7 +119,7 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.20</span>");
+    expect(english).toContain("<span>Version 2.21</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
     expect(english).toContain("<span>Updated 1 January 2027</span>");
   });
@@ -138,7 +138,11 @@ describe("the privacy policy in English", () => {
         "your last visit. The language cookie is set when you choose a language, when you " +
         "sign in or when you first open an English page. If you choose a language while you " +
         "are signed in, your browser also keeps that choice together with your account " +
-        "identifier until the choice is saved on the account or you sign out.</p>",
+        "identifier until the choice is saved on the account or you sign out. When you change " +
+        "between the light and the dark look, your browser keeps that choice until you clear its " +
+        "data. While a tab is open, your browser also remembers the address of the last " +
+        "competition list with its filters and the page you came from when you signed up with " +
+        "Google. These notes serve only how pages look and how you move between them.</p>",
     );
   });
 
