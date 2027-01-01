@@ -1003,7 +1003,9 @@ describe("the pop-ups in English", () => {
     pressButton("Leave");
 
     expect(openAlert().getByText("Leave this team?")).toBeTruthy();
-    expect(openAlert().getByText("Leave the team?")).toBeTruthy();
+    expect(
+      openAlert().getByText("To join again, you need a new invitation from the team captain."),
+    ).toBeTruthy();
     expect(openAlert().getByRole("button", { name: "Go back" })).toBeTruthy();
     expect(openAlert().getByRole("button", { name: "Leave" })).toBeTruthy();
   });
@@ -1038,6 +1040,68 @@ describe("the pop-ups in English", () => {
     fireEvent.click(openDialog().getByRole("button", { name: "Cancel team registration" }));
 
     expect(await screen.findByText("Team registration canceled.")).toBeTruthy();
+  });
+});
+
+describe("the pop-up to leave a team in Indonesian", () => {
+  it("says that joining again needs a new invitation", () => {
+    renderCard("id", viewedByMember(FORMING_TEAM));
+
+    pressButton("Tinggalkan");
+
+    expect(openAlert().getByText("Tinggalkan tim ini?")).toBeTruthy();
+    expect(
+      openAlert().getByText("Untuk bergabung lagi, Anda perlu undangan baru dari kapten tim."),
+    ).toBeTruthy();
+  });
+});
+
+describe("what the pop-up to leave a team says about joining again", () => {
+  const NEEDS_INVITATION = {
+    id: "Untuk bergabung lagi, Anda perlu undangan baru dari kapten tim.",
+    en: "To join again, you need a new invitation from the team captain.",
+  };
+  const LEAVES_FOR_GOOD = {
+    id: "Anda tidak bisa bergabung lagi ke tim ini.",
+    en: "You cannot join this team again.",
+  };
+  const PAST_CLOSE = "2020-01-01T00:00:00.000Z";
+  const FUTURE_CLOSE = "2099-12-01T16:59:00.000Z";
+  const CASES: Array<{
+    situation: string;
+    overrides: Partial<CardProps>;
+    sentences: typeof NEEDS_INVITATION;
+  }> = [
+    {
+      situation: "closed by a payment proof",
+      overrides: { registerAgainClosedByPaymentProof: true },
+      sentences: LEAVES_FOR_GOOD,
+    },
+    {
+      situation: "a close in the past",
+      overrides: { registrationClosesAt: PAST_CLOSE },
+      sentences: LEAVES_FOR_GOOD,
+    },
+    {
+      situation: "a close in the future",
+      overrides: { registrationClosesAt: FUTURE_CLOSE },
+      sentences: NEEDS_INVITATION,
+    },
+    {
+      situation: "a close of null",
+      overrides: { registrationClosesAt: null },
+      sentences: NEEDS_INVITATION,
+    },
+  ];
+
+  describe.each(["id", "en"] as const)("in %s", (language) => {
+    it.each(CASES)("$situation", ({ overrides, sentences }) => {
+      renderCard(language, { ...viewedByMember(FORMING_TEAM), ...overrides });
+
+      pressButton(CONTROL_NAMES[language].leave);
+
+      expect(openAlert().getByText(sentences[language])).toBeTruthy();
+    });
   });
 });
 

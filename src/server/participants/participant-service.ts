@@ -104,6 +104,8 @@ export type ParticipantListFilters = {
   type?: "all" | "individual" | "team";
   categoryId?: string;
   q?: string;
+  // Stored profile names that the typed text finds by their shown form.
+  candidateNamesNamedByText?: readonly string[];
   payment?: "all" | "paid" | "unpaid";
   documents?: "all" | "missing";
   reviewStatus?: "all" | CompetitionRegistrationReviewStatus;
@@ -281,12 +283,15 @@ export const listCompetitionParticipants = async (
   const searchTerm = filters.q?.trim();
   if (searchTerm) {
     const term = `%${searchTerm}%`;
-    const matchesSearch = or(
+    const textMatches: SQL[] = [
       ilike(candidateProfile.displayName, term),
       ilike(candidateUser.username, term),
       ilike(teams.name, term),
-    );
-    if (matchesSearch) conditions.push(matchesSearch);
+    ];
+    const namedCandidates = filters.candidateNamesNamedByText ?? [];
+    if (namedCandidates.length > 0)
+      textMatches.push(inArray(candidateProfile.displayName, [...namedCandidates]));
+    conditions.push(or(...textMatches)!);
   }
   if (filters.payment === "paid") conditions.push(entryHasSucceededPaymentSql());
   if (filters.payment === "unpaid") conditions.push(not(entryHasSucceededPaymentSql()));

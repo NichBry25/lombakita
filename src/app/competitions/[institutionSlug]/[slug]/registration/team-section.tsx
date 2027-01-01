@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { useLanguage } from "@/components/language/language-context";
 import { useWords } from "@/components/language/use-words";
+import { isRegistrationEndPast } from "@/lib/competitions/competition-timeline";
 import { errorMessageFor } from "@/lib/errors/error-copy";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
@@ -544,10 +545,12 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
       ],
     });
 
-  const onLeave = (membershipId: string) =>
+  const onLeave = (membershipId: string) => {
+    const isClosedToRejoining =
+      props.registerAgainClosedByPaymentProof || isRegistrationEndPast(props.registrationClosesAt);
     openModal({
       title: words.leaveDialogTitle,
-      body: words.leaveDialogBody,
+      body: isClosedToRejoining ? words.leaveForGoodDialogBody : words.leaveDialogBody,
       alert: true,
       actions: [
         { label: words.keepTeam },
@@ -564,6 +567,7 @@ function TeamRoster(props: Props & { team: TeamSnapshot }) {
         },
       ],
     });
+  };
 
   const onSubmitTeam = () =>
     executeAction(

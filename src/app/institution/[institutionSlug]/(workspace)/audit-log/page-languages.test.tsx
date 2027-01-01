@@ -171,6 +171,14 @@ describe("the audit log in English", () => {
       "member.removed",
     ]);
   });
+
+  it("finds a deleted account by its English name", async () => {
+    logWithEntries(1, 1);
+
+    await renderPage({ q: "Deleted account" });
+
+    expect(mockListAuditLogPage.mock.calls[0]?.[2].actorNamesNamedByText).toEqual(["Akun dihapus"]);
+  });
 });
 
 describe("the search and the filters of the audit log in English", () => {
