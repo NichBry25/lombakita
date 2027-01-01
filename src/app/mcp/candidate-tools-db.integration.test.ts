@@ -256,6 +256,7 @@ const connect = async (userId: string, scopes: string[] = ["candidate_view"]): P
     code_challenge: CHALLENGE,
     code_challenge_method: "S256",
     state: "state",
+    scope: scopes.join(" "),
   });
   actAs(userId, "candidate");
   const allowed = await allowPOST(
@@ -505,6 +506,28 @@ describe.skipIf(skipWithoutDatabase)("the saved competitions of a connected pers
       expect(pages.map((answer) => answer.structuredContent.total)).toEqual([45, 45, 45]);
       const newestFirst = planted.map((competition) => competition.slug).reverse();
       expect(lists.flat().map((row) => row.slug)).toEqual(newestFirst);
+    });
+  });
+});
+
+describe.skipIf(skipWithoutDatabase)("the permission to save", () => {
+  it("a grant with candidate_saves alone reads nothing", async () => {
+    await inRollback(async (tx) => {
+      const person = await connect(await seedUser(tx, "saver", "candidate"), ["candidate_saves"]);
+      const reads: [string, Body][] = [
+        [SAVED_TOOL, {}],
+        [REGISTRATIONS_TOOL, {}],
+        [READ_TOOL, { registrationId: randomUUID() }],
+        [INVITATIONS_TOOL, {}],
+      ];
+
+      for (const [tool, input] of reads) {
+        const response = await postCall(tool, input, person);
+
+        expect(response.status, tool).toBe(403);
+        expect(await response.text(), tool).toBe("");
+      }
+      expect(await callRowsOf(tx, person.userId)).toEqual([]);
     });
   });
 });

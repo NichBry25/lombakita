@@ -219,7 +219,7 @@ const callSearch = (accessToken: string): Promise<Response> =>
 
 const invalidTokenChallenge = (): string =>
   'Bearer error="invalid_token", ' +
-  'scope="repost_details competitions_view competitions_draft candidate_view", ' +
+  'scope="repost_details competitions_view competitions_draft candidate_view candidate_saves", ' +
   `resource_metadata="${resolveSiteOrigin()}/.well-known/oauth-protected-resource/mcp"`;
 
 const expectInvalidToken = async (response: Response): Promise<void> => {

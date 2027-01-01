@@ -108,6 +108,12 @@ describe("a deleted account and a sent invitation", () => {
       "Undangan terkirim",
       "Invitation sent",
     ],
+    [
+      "what a captain reads of the usernames the organizer sees",
+      "invitedNamesShown",
+      "Setelah tim terdaftar, penyelenggara melihat username orang yang Anda undang selama undangannya belum dijawab.",
+      "After the team is registered, the organizer sees the username of each person you invite while the invitation is unanswered.",
+    ],
   ] as const)("words %s", (_case, key, indonesian, english) => {
     expect(TEAM_CARD_WORDS.id[key]).toBe(indonesian);
     expect(TEAM_CARD_WORDS.en[key]).toBe(english);

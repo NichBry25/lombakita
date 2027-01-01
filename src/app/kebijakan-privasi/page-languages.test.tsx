@@ -119,7 +119,7 @@ const automaticallyDeleted = (): string[] => {
 
 describe("the privacy policy in English", () => {
   it("states the version and both dates", () => {
-    expect(english).toContain("<span>Version 2.19</span>");
+    expect(english).toContain("<span>Version 2.20</span>");
     expect(english).toContain("<span>In effect since 16 December 2026</span>");
     expect(english).toContain("<span>Updated 1 January 2027</span>");
   });
@@ -166,6 +166,16 @@ describe("the privacy policy in English", () => {
     );
   });
 
+  it("says after what Claude reads for a candidate what Claude saves", () => {
+    expect(english).toContain(
+      "also to the account of a person under 18.</p><p>If you give permission for it, Claude can " +
+        "also save competitions to your list of saved competitions and remove them from it. " +
+        "Claude then learns whether that competition was already in your list. For a competition " +
+        "Claude saved, you get the same reminders as when you save it yourself.</p>" +
+        "<p>In a team registration,",
+    );
+  });
+
   it("says in its own section what a connected app stores, sends, keeps apart and ends", () => {
     const sectionOf = (id: string): string => {
       const start = english.indexOf(`id="${id}"`);
@@ -207,8 +217,8 @@ describe("the privacy policy in English", () => {
       "<p>The apps you connect use a permission of their own, not your browser session. That " +
         "permission ends when you disconnect the app, after 30 days without use or when you " +
         "change your password. The records of use hold the feature that was used, the " +
-        "competition that was made or changed through the app, its result and its time, not " +
-        "the content of your questions.</p>",
+        "competition that was made, changed, saved or removed from your saved list through the " +
+        "app, its result and its time, not the content of your questions.</p>",
     );
     expect(sectionOf("info-lomba-pihak-lain")).toContain(
       "When a user has connected Claude to their account, Claude can read that contact, and its " +

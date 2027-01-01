@@ -16,9 +16,11 @@ import { readMyRegistrationTool } from "@/server/mcp/read-my-registration-tool";
 import { readMyCompetitionTool } from "@/server/mcp/read-my-competition-tool";
 import type { ToolPerson } from "@/server/mcp/personal-tool-gate";
 import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
+import { saveCompetitionTool } from "@/server/mcp/save-competition-tool";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import { setDraftCabangTool } from "@/server/mcp/set-draft-cabang-tool";
 import type { ToolError } from "@/server/mcp/tool-error";
+import { unsaveCompetitionTool } from "@/server/mcp/unsave-competition-tool";
 import { updateCompetitionDraftTool } from "@/server/mcp/update-competition-draft-tool";
 
 // isRecorded: the run has checked its answer against outputSchema and written its own call row.
@@ -53,6 +55,8 @@ export const MCP_TOOLS: readonly McpTool[] = [
   updateCompetitionDraftTool,
   setDraftCabangTool,
   listMySavedCompetitionsTool,
+  saveCompetitionTool,
+  unsaveCompetitionTool,
   listMyRegistrationsTool,
   readMyRegistrationTool,
   listMyOpenInvitationsTool,

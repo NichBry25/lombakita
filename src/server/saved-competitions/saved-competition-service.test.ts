@@ -20,16 +20,17 @@ import {
   SavedCompetitionError,
 } from "./saved-competition-service";
 
-// Builds a db mock where the first .where() resolves to `firstSelectResult`,
-// and insert().values().onConflictDoNothing() resolves to undefined.
-function makeSelectDb(firstSelectResult: unknown[]) {
+// Builds a db mock where the first .where() resolves to `firstSelectResult`, and the insert gives
+// back `insertedRows`.
+function makeSelectDb(firstSelectResult: unknown[], insertedRows: unknown[] = []) {
   const selectChain = {
     from: vi.fn(),
     where: vi.fn().mockResolvedValue(firstSelectResult),
   };
   selectChain.from.mockReturnValue(selectChain);
 
-  const insertConflictChain = { onConflictDoNothing: vi.fn().mockResolvedValue(undefined) };
+  const returningChain = { returning: vi.fn().mockResolvedValue(insertedRows) };
+  const insertConflictChain = { onConflictDoNothing: vi.fn().mockReturnValue(returningChain) };
   const insertChain = { values: vi.fn().mockReturnValue(insertConflictChain) };
 
   return {
@@ -60,14 +61,31 @@ describe("saveCompetition", () => {
     await saveCompetition("user_1", "comp_1", db as never);
     expect(db._insertConflictChain.onConflictDoNothing).toHaveBeenCalled();
   });
+
+  it.each([
+    ["a new save", [{ competitionId: "comp_1" }], false],
+    ["a save that was there", [], true],
+  ])("says whether it was already saved: %s", async (_case, insertedRows, wasAlreadySaved) => {
+    const db = makeSelectDb([{ id: "comp_1" }], insertedRows);
+
+    const saved = await saveCompetition("user_1", "comp_1", db as never);
+
+    expect(saved).toEqual({ wasAlreadySaved });
+  });
 });
 
 describe("unsaveCompetition", () => {
-  it("deletes the save row (idempotent — no error if absent)", async () => {
-    const deleteChain = { where: vi.fn().mockResolvedValue([]) };
+  it.each([
+    ["a save that was there", [{ competitionId: "comp_1" }], true],
+    ["no save, without an error", [], false],
+  ])("says whether it removed a save: %s", async (_case, removedRows, wasSaved) => {
+    const returningChain = { returning: vi.fn().mockResolvedValue(removedRows) };
+    const deleteChain = { where: vi.fn().mockReturnValue(returningChain) };
     const db = { delete: vi.fn().mockReturnValue(deleteChain) };
 
-    await expect(unsaveCompetition("user_1", "comp_1", db as never)).resolves.toBeUndefined();
+    const removal = await unsaveCompetition("user_1", "comp_1", db as never);
+
+    expect(removal).toEqual({ wasSaved });
     expect(db.delete).toHaveBeenCalled();
   });
 });

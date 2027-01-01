@@ -72,6 +72,7 @@ export type TeamCardWords = {
   invite: string;
   inviteePlaceholder: string;
   inviteeAlreadyMember: string;
+  invitedNamesShown: string;
   cancelClosedByProof: string;
   disbandTeam: string;
   registerTeam: string;
@@ -138,6 +139,8 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     invite: "Undang",
     inviteePlaceholder: "Username atau Email",
     inviteeAlreadyMember: "Orang ini sudah ada di tim.",
+    invitedNamesShown:
+      "Setelah tim terdaftar, penyelenggara melihat username orang yang Anda undang selama undangannya belum dijawab.",
     cancelClosedByProof:
       "Pendaftaran tim tidak dapat dibatalkan sendiri setelah bukti transfer dikirim. Hubungi penyelenggara jika ada kekeliruan.",
     disbandTeam: "Bubarkan tim",
@@ -249,6 +252,8 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     invite: "Invite",
     inviteePlaceholder: "Username or email",
     inviteeAlreadyMember: "This person is already on the team.",
+    invitedNamesShown:
+      "After the team is registered, the organizer sees the username of each person you invite while the invitation is unanswered.",
     cancelClosedByProof:
       "You cannot cancel a team registration yourself after the proof of transfer is sent. Contact the organizer if something is wrong.",
     disbandTeam: "Disband team",

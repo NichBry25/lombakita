@@ -26,6 +26,16 @@ describe("the Indonesian side", () => {
       page.paymentUnavailable,
       "Lomba ini berbayar, tetapi penyelenggaranya belum dapat menerima pembayaran. Anda belum dapat mendaftar sekarang. Hubungi penyelenggara atau periksa kembali nanti.",
     ],
+    [
+      "what the organizer of a free competition receives",
+      page.organizerReceivesFree,
+      "Jika Anda mendaftar, penyelenggara menerima nama, username, dan email Anda, serta karya dan berkas yang Anda kirim.",
+    ],
+    [
+      "what the organizer of a paid competition receives",
+      page.organizerReceivesPaid,
+      "Jika Anda mendaftar, penyelenggara menerima nama lengkap, username, dan email Anda, serta karya dan berkas yang Anda kirim.",
+    ],
     ["the name of a branch button", page.chooseBranchName("Biologi"), "Pilih cabang Biologi"],
     [
       "the line of a branch without a close date",

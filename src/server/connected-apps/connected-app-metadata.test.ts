@@ -24,7 +24,13 @@ const askWithForgedHost = async (route: Route, path: string): Promise<unknown> =
 const RESOURCE = {
   resource: "https://lombakita.local/mcp",
   authorization_servers: ["https://lombakita.local"],
-  scopes_supported: ["repost_details", "competitions_view", "competitions_draft", "candidate_view"],
+  scopes_supported: [
+    "repost_details",
+    "competitions_view",
+    "competitions_draft",
+    "candidate_view",
+    "candidate_saves",
+  ],
   bearer_methods_supported: ["header"],
   resource_name: "Lombakita",
 };
@@ -53,6 +59,7 @@ describe("the public descriptions, asked with a forged Host header", () => {
         "competitions_view",
         "competitions_draft",
         "candidate_view",
+        "candidate_saves",
       ],
       client_id_metadata_document_supported: true,
       authorization_response_iss_parameter_supported: true,
