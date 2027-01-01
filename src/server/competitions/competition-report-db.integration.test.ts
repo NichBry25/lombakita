@@ -1023,6 +1023,7 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
           title: "Lomba Beku Dua",
         },
         frozenWithSuspension: false,
+        frozenAutomatically: true,
         viewerConflicted: false,
       });
       expect(sortedIds(entryOne.reports.map((report) => report.id))).toEqual(
@@ -1038,6 +1039,7 @@ describe.skipIf(skipWithoutDatabase)("competition reports (real database)", () =
         nameCheckPending: false,
         workspaceSuspended: true,
         frozenWithFraudOf: null,
+        frozenAutomatically: true,
       });
       expect(groupOf(firstRead, competitionOne.competitionId).competitionState).toBe("frozen");
 
