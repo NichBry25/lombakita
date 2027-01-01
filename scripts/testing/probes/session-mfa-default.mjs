@@ -10,8 +10,9 @@ const GUARD =
 // is the declaration above the guard's own return, which exists once, in requireAuthenticatedSession.
 const RETURN =
   "  const session = assertAuthenticatedSession(await getCurrentSession());\n  return session;\n";
+// vitest prints a suite and its case on one line only in the failure block.
 const REACHED =
-  /× .*competition GET through the real session guard > refuses before every reader for ['"]platform_ops['"] with ['"]enrolment_required['"]/;
+  /FAIL .*competition GET through the real session guard > refuses before every reader for platform_ops with enrolment_required/;
 const detect = async () => fails("npx", ["vitest", "run", TEST, TRIPWIRE], REACHED);
 
 export const probes = [

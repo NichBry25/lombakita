@@ -112,21 +112,18 @@ const REACHED_MINT = /× .*does not mint an upload URL for a request the budget 
  * wiring scan non-vacuous. Only this file's two rows of the eleven-entry table can fail from a
  * mutation applied here, so each detector names the case it expects rather than accepting any red.
  *
- * The quotes are load-bearing. vitest wraps an `it.each` case's interpolated `$name` in single
- * quotes and prints that quoted form on both the progress line and the failure block, so a pattern
- * written against the unquoted name matches neither. The `×` and `FAIL` prefixes are NOT load
- * bearing and are deliberately left out: only the failure block carries the file path, only the
- * progress line carries the duration, and both carry the name.
+ * vitest prints an `it.each` case's interpolated `$name` without quotes, on both the progress line
+ * and the failure block. The `×` and `FAIL` prefixes are NOT load bearing and are deliberately left
+ * out: only the failure block carries the file path, only the progress line carries the duration,
+ * and both carry the name.
  */
 const WIRING_TEST = "src/server/storage/upload-rate-limit-wiring.test.ts";
-const WIRING_CAUGHT_REMOVAL = /'submission file': the route file is its own guard/;
-const WIRING_CAUGHT_MOVE = /'submission file': the limiter call precedes the presign call/;
-const WIRING_CAUGHT_RECORD = /'candidate avatar record': does not draw the budget/;
-const WIRING_CAUGHT_DELETE = /'institution media delete': does not draw the budget/;
-const WIRING_CAUGHT_AVATAR_MOVE =
-  /'candidate avatar': the wrapper charges, refuses, then hands the id on/;
-const WIRING_CAUGHT_LOGO_MOVE =
-  /'institution logo': the wrapper charges, refuses, then hands the id on/;
+const WIRING_CAUGHT_REMOVAL = /submission file: the route file is its own guard/;
+const WIRING_CAUGHT_MOVE = /submission file: the limiter call precedes the presign call/;
+const WIRING_CAUGHT_RECORD = /candidate avatar record: does not draw the budget/;
+const WIRING_CAUGHT_DELETE = /institution media delete: does not draw the budget/;
+const WIRING_CAUGHT_AVATAR_MOVE = /candidate avatar: the wrapper charges, refuses, then hands the id on/;
+const WIRING_CAUGHT_LOGO_MOVE = /institution logo: the wrapper charges, refuses, then hands the id on/;
 
 /**
  * A moved wrapper has to be red in BOTH detectors, and each answers a question the other cannot.

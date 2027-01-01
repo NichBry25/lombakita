@@ -44,8 +44,9 @@ const PAGES = [
 export const probes = PAGES.flatMap((page) => {
   const guard = `  await requireRolePage("${page.role}", { callbackPath: "${page.callbackPath}" });\n`;
   const escapedPath = page.path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // vitest prints a suite and its case on one line only in the failure block.
   const reached = new RegExp(
-    `× .*operator page ['"]${escapedPath}['"] > refuses before reading data when the role guard redirects`,
+    `FAIL .*operator page ${escapedPath} > refuses before reading data when the role guard redirects`,
   );
   const detect = async () => fails("npx", ["vitest", "run", TEST, TRIPWIRE], reached);
   return [

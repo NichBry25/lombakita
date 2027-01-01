@@ -6,7 +6,7 @@ const SHELL = "src/components/institution/institution-competition-edit-shell.tsx
 const SERVICE_TEST = "src/server/competitions/competition-service.lifecycle.test.ts";
 const SHELL_TEST = "src/components/institution/institution-competition-edit-shell.test.tsx";
 const SERVICE_REACHED =
-  /× .*handles a 'unchanged past' registration deadline after registration closes/;
+  /× .*handles a unchanged past registration deadline after registration closes/;
 const SHELL_REACHED = /× .*sends only the changed fields of a published competition/;
 const EMPTY_PATCH_REACHED = /× .*does not send an empty patch when a published form has no changes/;
 const UNANSWERED_REACHED = /× .*sends a field that has no answer yet although it did not change/;
