@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import {
   RegistrationDocumentError,
   parseBatchDocumentRequestInput,
@@ -14,8 +17,8 @@ import {
 } from "@/server/registration-documents/registration-document-service";
 
 // Organizer tooling acting on other users' registrations. The institution_member exclusion is
-// enforced by requireAdminInstitutionBySlug, and per Rule #16 the cross-session guard is
-// deliberately NOT applied — this does not act on the caller's own data.
+// enforced by requireAdminInstitutionBySlug. A request raised here is recorded under the caller's
+// account, so a page drawn for another account raises nothing.
 
 // Every document request raised on this competition, for the organizer console.
 export async function GET(
@@ -57,6 +60,7 @@ export async function POST(
 ) {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId } = await context.params;
     const db = getDb();
     const { institutionId } = await requireAdminInstitutionBySlug(

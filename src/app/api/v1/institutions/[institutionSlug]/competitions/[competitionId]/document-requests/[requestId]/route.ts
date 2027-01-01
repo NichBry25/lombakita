@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import {
   RegistrationDocumentError,
   parseDeadlineExtensionInput,
@@ -22,8 +25,8 @@ import {
 //   extend  push the deadline out
 //   cancel  withdraw an ask the organizer no longer needs
 //
-// Organizer tooling acting on another user's registration — Rule #16's cross-session guard is
-// deliberately not applied.
+// Organizer tooling acting on another user's registration. Each action is recorded under the
+// caller's account, so a page drawn for another account changes nothing.
 export async function PATCH(
   request: Request,
   context: {
@@ -32,6 +35,7 @@ export async function PATCH(
 ) {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, requestId } = await context.params;
     const db = getDb();
     const { institutionId } = await requireAdminInstitutionBySlug(

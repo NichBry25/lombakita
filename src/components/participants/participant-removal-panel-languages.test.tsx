@@ -35,6 +35,7 @@ const showPanel = (state: ParticipantRemovalPanelState, language: AppLanguage = 
     <LanguageProvider language={language}>
       <UIPrimitivesProvider>
         <ParticipantRemovalPanel
+          expectedUserId="user_1"
           institutionSlug="acme"
           competitionId="comp-1"
           registrationId="reg-1"

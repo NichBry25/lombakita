@@ -15,10 +15,11 @@ export type AuditLogQuery = {
   actorUserId: string;
   fromInclusive: Date | null;
   toExclusive: Date | null;
-  // Cari: the typed text matched against the actor's name, and the event types whose shown name
-  // contains it, resolved by the caller that owns those names.
+  // Cari: the typed text matched against the actor's name, plus the event types and the stored
+  // actor names whose shown form contains it, resolved by the caller that owns those forms.
   text: string;
   eventTypesNamedByText: readonly string[];
+  actorNamesNamedByText: readonly string[];
 };
 
 /** Who a participant removal group took out, and the lomba it was in. */
@@ -54,12 +55,12 @@ export function buildAuditLogWhere(institutionId: string, query: AuditLogQuery):
     conditions.push(gte(institutionAuditLogs.createdAt, query.fromInclusive));
   if (query.toExclusive) conditions.push(lt(institutionAuditLogs.createdAt, query.toExclusive));
   if (query.text) {
-    const actorMatches = ilike(users.name, containsPattern(query.text));
-    const textMatch =
-      query.eventTypesNamedByText.length > 0
-        ? or(actorMatches, inArray(institutionAuditLogs.action, [...query.eventTypesNamedByText]))
-        : actorMatches;
-    if (textMatch) conditions.push(textMatch);
+    const textMatches: SQL[] = [ilike(users.name, containsPattern(query.text))];
+    if (query.eventTypesNamedByText.length > 0)
+      textMatches.push(inArray(institutionAuditLogs.action, [...query.eventTypesNamedByText]));
+    if (query.actorNamesNamedByText.length > 0)
+      textMatches.push(inArray(users.name, [...query.actorNamesNamedByText]));
+    conditions.push(or(...textMatches)!);
   }
   return and(...conditions);
 }

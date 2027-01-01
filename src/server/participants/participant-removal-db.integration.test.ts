@@ -1926,6 +1926,7 @@ const NARROWS_NOTHING: AuditLogQuery = {
   toExclusive: null,
   text: "",
   eventTypesNamedByText: [],
+  actorNamesNamedByText: [],
 };
 
 const auditLogPageOf = (tx: Tx, world: World) =>

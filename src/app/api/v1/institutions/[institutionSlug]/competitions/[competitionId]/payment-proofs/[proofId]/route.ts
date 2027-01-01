@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import {
@@ -30,12 +33,12 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 // inside the same WHERE as the CAS. A proof belonging to another organiser's competition matches no
 // row and is refused as not-found rather than as forbidden.
 //
-// Organiser tooling acting on a CANDIDATE'S row. Rule 16's cross-session guard is deliberately not
-// applied, matching every other organiser endpoint. That guard protects a user acting on their own
-// data; this endpoint's authorization is the tenant boundary above.
+// Organiser tooling acting on a CANDIDATE'S row, authorized by the tenant boundary above. The verdict
+// is recorded under the caller's account, so a page drawn for another account decides nothing.
 export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, proofId } = await context.params;
     const db = getDb();
     const { institutionId } = await requireAdminInstitutionBySlug(

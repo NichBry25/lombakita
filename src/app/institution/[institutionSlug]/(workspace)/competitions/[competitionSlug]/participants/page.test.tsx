@@ -656,6 +656,21 @@ describe("the organizer participants page per cabang", () => {
     expect(mockCabangResultsPublishButton).not.toHaveBeenCalled();
   });
 
+  it("hands the id of the session to each control that takes it", async () => {
+    pickCabang([BIOLOGI, FISIKA], "cat_2");
+    mockGetCabangParticipationSummary.mockResolvedValue(DECISION_DUE_SUMMARY);
+
+    await renderPage({ cabang: "cat_2" });
+
+    const accountGivenTo = (control: typeof mockCabangResultsPublishButton): unknown =>
+      control.mock.calls[0]?.[0]?.expectedUserId;
+    expect({
+      decision: accountGivenTo(mockCabangParticipationPanel),
+      publish: accountGivenTo(mockCabangResultsPublishButton),
+      documents: accountGivenTo(mockBatchDocumentRequestForm),
+    }).toEqual({ decision: "user-7", publish: "user-7", documents: "user-7" });
+  });
+
   describe("the wait line of the bulk publish", () => {
     const DAY = 24 * 60 * 60 * 1000;
     const identityEndingAt = (eventEndAt: Date | null) =>

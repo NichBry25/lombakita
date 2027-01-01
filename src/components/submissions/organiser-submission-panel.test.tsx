@@ -2,7 +2,11 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
+import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
+import { SESSION_MISMATCH_CODE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 import { OrganiserSubmissionPanel } from "./organiser-submission-panel";
 import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participants/host-is-entrant";
 
@@ -20,6 +24,7 @@ const renderPanel = () =>
   render(
     <UIPrimitivesProvider>
       <OrganiserSubmissionPanel
+        expectedUserId="user_1"
         institutionSlug="acme"
         competitionId="comp_1"
         registrationId="reg_1"
@@ -78,4 +83,42 @@ describe("the download control of a submitted file", () => {
     await waitFor(() => expect(openSpy).toHaveBeenCalledTimes(1));
     expect(String(fetchSpy.mock.calls[0]?.[0])).toContain("disposition=attachment");
   });
+});
+
+describe.each(["id", "en"] as const)("a file opened for another account, in %s", (language) => {
+  const words = RESULT_FORM_WORDS[language].submission;
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  it.each([
+    ["the view button", words.viewFileName("karya.pdf")],
+    ["the download button", words.downloadFileName("karya.pdf")],
+  ])(
+    "%s sends the account of the page and says that the session changed",
+    async (_control, name) => {
+      const fetchSpy = vi.fn<typeof fetch>(
+        async () =>
+          new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 }),
+      );
+      vi.stubGlobal("fetch", fetchSpy);
+      render(
+        <LanguageProvider language={language}>
+          <UIPrimitivesProvider>
+            <OrganiserSubmissionPanel
+              expectedUserId="user_1"
+              institutionSlug="acme"
+              competitionId="comp_1"
+              registrationId="reg_1"
+              submission={SUBMISSION}
+            />
+          </UIPrimitivesProvider>
+        </LanguageProvider>,
+      );
+
+      fireEvent.click(screen.getByRole("button", { name }));
+
+      expect(await screen.findByText(sentence)).toBeTruthy();
+      const sentHeaders = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers);
+      expect(sentHeaders.get(SESSION_USER_HEADER)).toBe("user_1");
+    },
+  );
 });
