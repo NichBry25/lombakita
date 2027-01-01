@@ -2,6 +2,10 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
+import { SESSION_MISMATCH_CODE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+import { ORGANIZER_DOCUMENT_WORDS } from "@/lib/language/words/organizer-document-words";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import {
   OrganiserDocumentRequestPanel,
@@ -392,5 +396,58 @@ describe("the document section on a page that was left open", () => {
     fireEvent.click(screen.getByRole("button", { name: "Unduh kartu.pdf" }));
 
     expect(await screen.findByText("Gagal membuka dokumen. Coba lagi.")).toBeTruthy();
+  });
+});
+
+const refusedForAnotherAccount = async () =>
+  new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
+
+const accountSentWith = (fetchMock: { mock: { calls: unknown[][] } }): (string | null)[] =>
+  fetchMock.mock.calls.map((call) =>
+    new Headers((call[1] as RequestInit).headers).get(SESSION_USER_HEADER),
+  );
+
+describe.each(["id", "en"] as const)("a document action for another account, in %s", (language) => {
+  const words = ORGANIZER_DOCUMENT_WORDS[language];
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  const renderIn = () => {
+    const fetchMock = vi.fn(refusedForAnotherAccount);
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <OrganiserDocumentRequestPanel
+            expectedUserId="user_1"
+            institutionSlug="inst-1"
+            competitionId="comp-1"
+            registrationId="reg-1"
+            requests={[REQUEST]}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    return fetchMock;
+  };
+
+  it("sends the account of the page and says that the session changed, on a new request", async () => {
+    const fetchMock = renderIn();
+    const title = screen.getByLabelText<HTMLInputElement>(new RegExp(words.titleLabel));
+    fireEvent.change(title, { target: { value: "Surat tugas" } });
+
+    fireEvent.click(screen.getByRole("button", { name: words.askButton }));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
+    expect(title.value).toBe("Surat tugas");
+  });
+
+  it("sends the account of the page and says that the session changed, on a verdict", async () => {
+    const fetchMock = renderIn();
+
+    fireEvent.click(screen.getByRole("button", { name: words.panel.acceptButton }));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
   });
 });

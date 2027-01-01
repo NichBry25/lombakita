@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
+import { SESSION_MISMATCH_CODE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
@@ -648,5 +651,47 @@ describe("InstitutionCompetitionCreateShell", () => {
 
     expect(await screen.findByText("Maksimal 5 topik.")).toBeTruthy();
     expect(mockReplace).not.toHaveBeenCalled();
+  });
+});
+
+const refusedForAnotherAccount = async () =>
+  new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
+
+const accountSentWith = (fetchMock: { mock: { calls: unknown[][] } }): (string | null)[] =>
+  fetchMock.mock.calls.map((call) =>
+    new Headers((call[1] as RequestInit).headers).get(SESSION_USER_HEADER),
+  );
+
+describe.each([
+  { language: "id", title: /Judul/, topic: "Hukum", next: "Lanjut" },
+  { language: "en", title: /Title/, topic: "Law", next: "Continue" },
+] as const)("a new draft for another account, in $language", ({ language, ...names }) => {
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  it("sends the account of the page and says that the session changed", async () => {
+    const fetchMock = vi.fn(refusedForAnotherAccount);
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <PageTransitionProvider>
+            <InstitutionCompetitionCreateShell
+              institutionSlug="institusi-contoh"
+              expectedUserId="user_recruiter"
+            />
+          </PageTransitionProvider>
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    const title = screen.getByLabelText<HTMLInputElement>(names.title);
+    fireEvent.change(title, { target: { value: "Lomba Baru 2026" } });
+    pick(names.topic);
+
+    fireEvent.click(screen.getByRole("button", { name: names.next }));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(fetchMock)).toEqual(["user_recruiter"]);
+    expect(title.value).toBe("Lomba Baru 2026");
+    vi.unstubAllGlobals();
   });
 });

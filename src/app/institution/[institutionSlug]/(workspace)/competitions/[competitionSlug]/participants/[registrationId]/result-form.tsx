@@ -18,7 +18,7 @@ import { useWords } from "@/components/language/use-words";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
-import { sessionFetch } from "@/lib/session/session-fetch";
+import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 
 async function readResultErrorMessage(
   res: Response,
@@ -30,7 +30,8 @@ async function readResultErrorMessage(
   if (!code) return fallback;
   const refusals: Partial<Record<ResultErrorCode, string>> = wordsIn(RESULT_FORM_WORDS, language)
     .result.refusals;
-  return refusals[code] ?? fallback;
+  const sentence = refusals[code] ?? fallback;
+  return resolveSessionMismatchMessage(code, sentence, language);
 }
 
 type Props = {

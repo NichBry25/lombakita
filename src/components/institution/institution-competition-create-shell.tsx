@@ -38,7 +38,7 @@ import {
   CompetitionTopicsEditor,
   saveCompetitionTopics,
 } from "@/components/institution/competition-topics-editor";
-import { sessionFetch } from "@/lib/session/session-fetch";
+import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { COMPETITION_EDITOR_WORDS } from "@/lib/language/words/competition-editor-words";
@@ -62,7 +62,8 @@ const extractErrorMessage = async (response: Response, language: AppLanguage): P
     }
     const refusals: Record<string, string> = words.create.refusals;
     const message = code ? refusals[code] : undefined;
-    return message ?? words.requestFailed;
+    const sentence = message ?? words.requestFailed;
+    return resolveSessionMismatchMessage(code, sentence, language);
   } catch {
     return words.requestFailed;
   }

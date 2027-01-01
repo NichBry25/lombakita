@@ -12,7 +12,7 @@ import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { RESULT_FORM_WORDS } from "@/lib/language/words/result-form-words";
 import { useLanguage } from "@/components/language/language-context";
-import { sessionFetch } from "@/lib/session/session-fetch";
+import { resolveSessionMismatchMessage, sessionFetch } from "@/lib/session/session-fetch";
 
 async function readReviewErrorMessage(
   res: Response,
@@ -24,7 +24,8 @@ async function readReviewErrorMessage(
   if (!code) return fallback;
   const refusals: Partial<Record<ReviewErrorCode, string>> = wordsIn(RESULT_FORM_WORDS, language)
     .review.refusals;
-  return refusals[code] ?? fallback;
+  const sentence = refusals[code] ?? fallback;
+  return resolveSessionMismatchMessage(code, sentence, language);
 }
 
 type Props = {

@@ -4,6 +4,10 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
+import { SESSION_MISMATCH_CODE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+import { PARTICIPANT_REMOVAL_WORDS } from "@/lib/language/words/participant-removal-words";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import {
   ParticipantRemovalPanel,
@@ -336,5 +340,67 @@ describe("a removed participant", () => {
 
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(sent[0]).toEqual({ url: `${ENDPOINT}/undo`, body: {} });
+  });
+});
+
+const refusedForAnotherAccount = async () =>
+  new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
+
+const accountSentWith = (fetchMock: { mock: { calls: unknown[][] } }): (string | null)[] =>
+  fetchMock.mock.calls.map((call) =>
+    new Headers((call[1] as RequestInit).headers).get(SESSION_USER_HEADER),
+  );
+
+describe.each(["id", "en"] as const)("a removal sent for another account, in %s", (language) => {
+  const words = PARTICIPANT_REMOVAL_WORDS[language];
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  const renderIn = (state: ParticipantRemovalPanelState) =>
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <ParticipantRemovalPanel
+            expectedUserId="user_1"
+            institutionSlug="komunitas-pena"
+            competitionId="comp_a"
+            registrationId="reg_1"
+            state={state}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+
+  it("sends the account of the page and says that the session changed, on a removal", async () => {
+    answer = () =>
+      new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
+    renderIn(INDIVIDUAL);
+    fireEvent.click(screen.getByRole("button", { name: words.removeButton }));
+    const dialog = screen.getByRole("dialog");
+    const reason = within(dialog).getByRole<HTMLTextAreaElement>("textbox");
+    fireEvent.change(reason, { target: { value: "Tidak hadir" } });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: words.removeButton }));
+
+    expect(await within(dialog).findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(mockFetch)).toEqual(["user_1"]);
+    expect(reason.value).toBe("Tidak hadir");
+  });
+
+  it("sends the account of the page and says that the session changed, on an undo", async () => {
+    answer = () =>
+      new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
+    renderIn({
+      kind: "removed",
+      reason: "Karya bukan buatan sendiri",
+      removedAt: "2027-01-04T03:00:00.000Z",
+      canUndo: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: words.undoButton }));
+    const dialog = screen.getByRole("alertdialog");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: words.undoButton }));
+
+    expect(await within(dialog).findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(mockFetch)).toEqual(["user_1"]);
   });
 });

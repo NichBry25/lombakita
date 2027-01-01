@@ -2,6 +2,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
+import { SESSION_MISMATCH_CODE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+import { ORGANIZER_COMPETITION_PAGE_WORDS } from "@/lib/language/words/organizer-competition-page-words";
 import { LanguageProvider } from "@/components/language/language-context";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { CabangResultsPublishButton } from "./cabang-results-publish-button";
@@ -247,6 +250,47 @@ describe("CabangResultsPublishButton", () => {
 
     expect(await within(dialog).findByText(WAIT_SENTENCE)).toBeTruthy();
     expect(within(dialog).queryByText("Hasil gagal diterbitkan. Coba lagi.")).toBeNull();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+const refusedForAnotherAccount = async () =>
+  new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
+
+const accountSentWith = (fetchMock: { mock: { calls: unknown[][] } }): (string | null)[] =>
+  fetchMock.mock.calls.map((call) =>
+    new Headers((call[1] as RequestInit).headers).get(SESSION_USER_HEADER),
+  );
+
+describe.each(["id", "en"] as const)("a publish for another account, in %s", (language) => {
+  const words = ORGANIZER_COMPETITION_PAGE_WORDS[language].results;
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  it("sends the account of the page and says that the session changed", async () => {
+    const fetchMock = vi.fn(refusedForAnotherAccount);
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <CabangResultsPublishButton
+            expectedUserId="user_1"
+            institutionSlug="institusi-contoh"
+            competitionId="comp_1"
+            categoryId="cat_4"
+            categoryTitle="Fisika"
+            isOnlyCabang={false}
+            publishWaitMessage={null}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: words.publishAllButton }));
+    const dialog = await screen.findByRole("dialog");
+
+    fireEvent.click(within(dialog).getByRole("button", { name: words.publishButton }));
+
+    expect(await within(dialog).findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
     expect(refresh).not.toHaveBeenCalled();
   });
 });
