@@ -27,8 +27,8 @@ type FixtureRunOptions = {
   /** The fixture to collect, as a substring of its path. */
   fixture: string;
   /**
-   * Handed to `-t`: the string vitest matches the pattern against — the space-joined chain of
-   * enclosing suite names and the test's own name, with the file left out of it.
+   * Handed to `-t`: vitest matches the pattern against the names of the enclosing suites and the
+   * test's own name joined with `" > "`, with the file left out of it.
    */
   testNamePattern?: string;
   /** Handed to `--reporter`: the flag that used to remove the gate (LAUNCH-D156). */
@@ -82,15 +82,20 @@ const describeRun = (run: FixtureRun): string =>
     ? `vitest did not start: ${run.failedToStart}`
     : `exit ${run.exitCode}\n--- stdout ---\n${run.stdout}\n--- stderr ---\n${run.stderr}`;
 
+// The exit code alone cannot say which rule failed the run.
+const SKIPPED_TEST_MESSAGE = /test\(s\) did not run\./;
+
 describe("the skipped-test gate", () => {
   it("fails a run in which a required test was skipped", () => {
     const run = runFixture({ fixture: "skipped.fixture.ts" });
     expect(run.exitCode, describeRun(run)).toBe(1);
+    expect(run.stderr, describeRun(run)).toMatch(SKIPPED_TEST_MESSAGE);
   });
 
   it("still fails that run when the CLI names its own reporter", () => {
     const run = runFixture({ fixture: "skipped.fixture.ts", reporter: "dot" });
     expect(run.exitCode, describeRun(run)).toBe(1);
+    expect(run.stderr, describeRun(run)).toMatch(SKIPPED_TEST_MESSAGE);
   });
 
   it("passes a run in which nothing was skipped", () => {
@@ -107,6 +112,16 @@ describe("the skipped-test gate", () => {
       testNamePattern: "under the pattern",
     });
     expect(run.exitCode, describeRun(run)).toBe(1);
+    expect(run.stderr, describeRun(run)).toMatch(SKIPPED_TEST_MESSAGE);
+  });
+
+  it("fails a filtered run in which a pattern naming a suite and its case matched a silenced test", () => {
+    const run = runFixture({
+      fixture: "filtered.fixture.ts",
+      testNamePattern: "required-db-reporter fixture > is silenced under the pattern",
+    });
+    expect(run.exitCode, describeRun(run)).toBe(1);
+    expect(run.stderr, describeRun(run)).toMatch(SKIPPED_TEST_MESSAGE);
   });
 
   it("passes a filtered run in which the pattern excused every inert test", () => {
