@@ -15,6 +15,8 @@ const mocks = vi.hoisted(() => ({
   add: vi.fn(),
   upsertJobScheduler: vi.fn(),
   close: vi.fn(),
+  workerClose: vi.fn(),
+  disconnect: vi.fn(),
   logInfo: vi.fn(),
   logError: vi.fn(),
   logWarn: vi.fn(),
@@ -35,6 +37,8 @@ vi.mock("bullmq", async (importOriginal) => {
   }
 
   class ReplacedWorker extends ReplacedQueueEvents {
+    close = mocks.workerClose;
+
     constructor(_queueName: string, processor: unknown) {
       super();
       mocks.processors.push(processor);
@@ -48,7 +52,7 @@ vi.mock("bullmq", async (importOriginal) => {
   };
 });
 vi.mock("@/server/redis/client", () => ({
-  createBullmqRedisClient: () => ({ disconnect: vi.fn() }),
+  createBullmqRedisClient: () => ({ disconnect: mocks.disconnect }),
 }));
 vi.mock("@/server/async/queue", () => ({
   getAsyncQueue: () => ({
@@ -207,6 +211,29 @@ describe("what the worker runtime logs about a failure", () => {
     expect(mocks.logWarn).toHaveBeenCalledWith("Async worker runtime close warning", {
       detail: "Error ECONNREFUSED",
     });
+  });
+});
+
+describe("what the worker runtime closes at stop", () => {
+  it("closes the worker of a queue whose queue events fail to close, and disconnects after it", async () => {
+    let finishWorkerClose = (): void => undefined;
+    mocks.close.mockRejectedValue(new Error("queue events are gone"));
+    mocks.workerClose.mockReturnValue(
+      new Promise<void>((resolve) => {
+        finishWorkerClose = resolve;
+      }),
+    );
+
+    const stopped = createAsyncWorkerRuntime().stop();
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(mocks.workerClose).toHaveBeenCalledTimes(1);
+    expect(mocks.disconnect).not.toHaveBeenCalled();
+
+    finishWorkerClose();
+    await stopped;
+
+    expect(mocks.disconnect).toHaveBeenCalled();
   });
 });
 
