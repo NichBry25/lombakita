@@ -446,6 +446,27 @@ describe("runWorkerBootstrap and the stop signal", () => {
       },
     );
 
+    it("waits also for work that is started while the runtime is still stopping", async () => {
+      const stop = holdPromise();
+      mocks.stop.mockReturnValue(stop.promise);
+      const { exit, sendSignal } = await startWorker();
+
+      sendSignal("SIGTERM");
+      await letTheShutdownRun();
+      startWorkOutsideRequest();
+      stop.resolve();
+      await letTheShutdownRun();
+
+      expect(mocks.flush).not.toHaveBeenCalled();
+      expect(exit).not.toHaveBeenCalled();
+
+      finishStartedWork();
+      await letTheShutdownRun();
+
+      expect(mocks.flush).toHaveBeenCalledTimes(1);
+      expect(exit).toHaveBeenCalledExactlyOnceWith(0);
+    });
+
     it("ends with 0 after 5000 milliseconds and warns once when that work never settles", async () => {
       const { exit, sendSignal } = await startWorker();
       startWorkOutsideRequest();
