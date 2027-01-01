@@ -23,7 +23,7 @@ import {
 } from "@/server/instagram-worker/instagram-graph-client";
 import { captionPartsNotInDraft } from "@/server/instagram-worker/instagram-caption-comparison";
 import {
-  agreedReadingOf,
+  decidingReadingOf,
   isDropVerdict,
   verdictNameOf,
   type DropVerdict,
@@ -985,7 +985,7 @@ const endAfterSecondReading = async (
     first: verdictNameOf(first.verdict),
     second: verdictNameOf(second.verdict),
   });
-  const { read, verdict } = agreedReadingOf(first, second);
+  const { read, verdict } = decidingReadingOf(first, second);
   if (verdict.kind !== "draft") return endWithoutDraft(run, verdict, read);
   const plan = draftPlanOf(run, read, verdict.draft);
   return makeDraftAndFinish(run, verdict.draft.keys, plan);

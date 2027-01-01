@@ -32,11 +32,11 @@ export const verdictNameOf = (verdict: PostVerdict): DropReason | PostVerdict["k
   isDropVerdict(verdict) ? dropReasonOf(verdict) : verdict.kind;
 
 /**
- * What two readings of a post make of it, when the first would drop it. It stays dropped, as the
- * first reading says, when the second would drop it too. Otherwise the second reading decides, and
- * a draft it makes tells staff that the readings differ.
+ * The reading that decides a post the first reading would drop. It is the first reading when the
+ * second would drop the post too, which then stays dropped. Otherwise it is the second, and a draft
+ * it makes tells staff that the readings differ.
  */
-export const agreedReadingOf = (
+export const decidingReadingOf = (
   first: JudgedReading<DropVerdict>,
   second: JudgedReading,
 ): JudgedReading => {

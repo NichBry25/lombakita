@@ -434,9 +434,14 @@ describe.skipIf(skipWithoutDatabase)("a post the first reading would drop", () =
 
       const result = await runPost(tx, post);
 
-      expect(result).toMatchObject({ kind: "recorded", draftId: expect.any(String) });
+      expect(result).toMatchObject({
+        kind: "recorded",
+        outcome: "below_bar_draft",
+        draftId: expect.any(String),
+      });
       expect(state.create).toHaveBeenCalledTimes(2);
       expect(await seenRowOf(tx, post.id)).toMatchObject({ modelCalls: 2, attempts: 0 });
+      expect(await workerDraftsOf(tx)).toHaveLength(1);
     });
   });
 
@@ -471,6 +476,27 @@ describe.skipIf(skipWithoutDatabase)("a post the first reading would drop", () =
         readingChecks: ["not_lomba | | | entah"],
       };
       stageAnswers(replyOf(suffix, noEntryPartsOf(suffix)), replyOf(suffix, unreadable));
+      const post = promoPostOf(suffix);
+
+      const result = await runPost(tx, post);
+
+      expect(result).toEqual({ kind: "recorded", outcome: "reading_failed", draftId: null });
+      expect(state.create).toHaveBeenCalledTimes(2);
+      expect(await seenRowOf(tx, post.id)).toMatchObject({
+        outcome: "reading_failed",
+        modelCalls: 2,
+        attempts: 1,
+      });
+      expect(await workerDraftsOf(tx)).toHaveLength(0);
+    });
+  });
+
+  it("leaves the post for a later run when the second reading sees a mark it cannot place", async () => {
+    const suffix = freshPart();
+    await inRollback(async (tx) => {
+      stageImages();
+      const unplaced = { readingChecks: ["watermark | | | image: @infolomba"] };
+      stageAnswers(replyOf(suffix, noEntryPartsOf(suffix)), replyOf(suffix, unplaced));
       const post = promoPostOf(suffix);
 
       const result = await runPost(tx, post);
