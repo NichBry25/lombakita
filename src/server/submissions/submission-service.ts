@@ -443,7 +443,7 @@ export const generateSubmissionUploadUrl = async (
   const expiresAt = new Date(now.getTime() + SUBMISSIONS_UPLOAD_EXPIRY_SECONDS * 1000);
 
   // Reclaim anything left by an earlier attempt before adding another key to this prefix.
-  await sweepOrphanedObjectsForRegistration(competitionId, registrationId, db, now);
+  await sweepOrphanedObjectsForRegistration(competitionId, registration, db, now);
 
   return { uploadUrl, fileKey, expiresAt, contentType: declaredMimeType };
 };
@@ -455,32 +455,33 @@ export const generateSubmissionUploadUrl = async (
  *
  * Never throws: a storage hiccup must not break the upload it runs beside. Objects younger than
  * the presign window are left alone, since an upload may be in flight against them right now.
+ * Each delete takes the entry lock, so the caller must not already hold it.
  */
 export const sweepOrphanedObjectsForRegistration = async (
   competitionId: string,
-  registrationId: string,
+  registration: Pick<AccessRegistration, "id" | "teamId">,
   db: Database = getDb(),
   now: Date = new Date(),
 ): Promise<void> => {
   if (!isR2Available()) return;
 
   try {
-    const prefix = buildSubmissionRegistrationPrefix(competitionId, registrationId);
+    const prefix = buildSubmissionRegistrationPrefix(competitionId, registration.id);
     const objects = await listObjects(prefix);
     if (objects.length === 0) return;
 
-    const ownRow = await getOwnSubmissionRow(registrationId, db);
+    const ownRow = await getOwnSubmissionRow(registration.id, db);
     const referenced = ownRow ? ownRow.fileKey : null;
     const cutoff = now.getTime() - SUBMISSIONS_UPLOAD_EXPIRY_SECONDS * 1000;
 
     for (const object of objects) {
       if (object.key === referenced) continue;
       if (object.lastModified && object.lastModified.getTime() > cutoff) continue;
-      await deleteObject(object.key);
+      await deleteUnrecordedObject(registration, object.key, db);
     }
   } catch (err: unknown) {
     logger.warn("submission.orphan_sweep_failed", {
-      registrationId,
+      registrationId: registration.id,
       error: err instanceof Error ? err.message : String(err),
     });
   }
@@ -495,19 +496,34 @@ type ConfirmedFile = {
   sizeBytes: number;
 };
 
-// Deletes the file of a refused upload unless the registration's row names it, because a request can
-// be sent again with the key of the current file. Never throws, so the refusal reaches the caller.
+// A storage call made under the entry lock ends after this long, so storage that does not answer
+// does not keep the lock.
+const LOCKED_STORAGE_CALL_TIME_LIMIT_MS = 5000;
+
+const uploadedFileMissingError = (): SubmissionError =>
+  new SubmissionError(
+    "submission_file_missing",
+    "No uploaded file was found for this key. Upload the file before saving it.",
+  );
+
+// Deletes an object unless the registration's row names it, because a request can be sent again with
+// the key of a file that is or was the current one. The entry lock is held over the read and the
+// delete, so no recording comes between them, and the caller must not already hold it. Never throws,
+// so the caller's own outcome stands.
 const deleteUnrecordedObject = async (
-  registrationId: string,
+  registration: Pick<AccessRegistration, "id" | "teamId">,
   fileKey: string,
   db: Database,
 ): Promise<void> => {
   try {
-    const ownRow = await getOwnSubmissionRow(registrationId, db);
-    if (ownRow?.fileKey === fileKey) return;
-    await deleteObject(fileKey);
+    await db.transaction(async (tx) => {
+      await acquireEntrySubmissionLock(tx, registration);
+      const ownRow = await getOwnSubmissionRow(registration.id, tx);
+      if (ownRow?.fileKey === fileKey) return;
+      await deleteObject(fileKey, LOCKED_STORAGE_CALL_TIME_LIMIT_MS);
+    });
   } catch (err: unknown) {
-    logger.warn("submission.rejected_file.delete_failed", {
+    logger.warn("submission.unrecorded_file.delete_failed", {
       fileKey,
       error: err instanceof Error ? err.message : String(err),
     });
@@ -528,13 +544,13 @@ const deleteUnrecordedObject = async (
  * the bytes have already confirmed.
  */
 const confirmStoredFile = async (
-  registrationId: string,
+  registration: AccessRegistration,
   fileKey: string,
   fileName: string,
   db: Database,
 ): Promise<ConfirmedFile> => {
   const rejectFile = async (message: string): Promise<never> => {
-    await deleteUnrecordedObject(registrationId, fileKey, db);
+    await deleteUnrecordedObject(registration, fileKey, db);
     throw new SubmissionError("submission_invalid_file_type", message, {
       details: { allowedFormats: SUBMISSION_FORMAT_HINT },
     });
@@ -543,10 +559,7 @@ const confirmStoredFile = async (
   const head = await headObject(fileKey);
   if (!head) {
     // Nothing to delete — the PUT never landed.
-    throw new SubmissionError(
-      "submission_file_missing",
-      "No uploaded file was found for this key. Upload the file before saving it.",
-    );
+    throw uploadedFileMissingError();
   }
 
   if (head.sizeBytes === 0) {
@@ -662,19 +675,31 @@ export const createOrReplaceSubmission = async (
     );
   }
 
-  if (!isSubmissionWindowOpen(competition, now)) {
-    throw new SubmissionError(
-      "submission_window_closed",
-      "The submission window for this competition is not open",
-    );
-  }
+  // The key is this registration's from here on, so a refused upload leaves no file behind.
+  const discardRefusedUpload = async (error: unknown): Promise<never> => {
+    if (error instanceof SubmissionError && isR2Available()) {
+      await deleteUnrecordedObject(registration, metadata.fileKey, db);
+    }
+    throw error;
+  };
 
-  assertNotCancelled(registration);
-  await assertCompetitionNotFrozen(
-    db,
-    competitionId,
-    (code, message) => new SubmissionError(code, message),
-  );
+  const assertEntryStillTakesFiles = async (): Promise<void> => {
+    if (!isSubmissionWindowOpen(competition, now)) {
+      throw new SubmissionError(
+        "submission_window_closed",
+        "The submission window for this competition is not open",
+      );
+    }
+
+    assertNotCancelled(registration);
+    await assertCompetitionNotFrozen(
+      db,
+      competitionId,
+      (code, message) => new SubmissionError(code, message),
+    );
+  };
+
+  await assertEntryStillTakesFiles().catch(discardRefusedUpload);
 
   if (!isR2Available()) {
     throw new SubmissionError(
@@ -685,16 +710,17 @@ export const createOrReplaceSubmission = async (
 
   // Authoritative validation, before any DB write. Throws (and deletes the offending object) when
   // the stored bytes are not an accepted format or the real size is over the ceiling.
-  const confirmed = await confirmStoredFile(
-    registrationId,
-    metadata.fileKey,
-    metadata.fileName,
-    db,
-  );
+  const confirmed = await confirmStoredFile(registration, metadata.fileKey, metadata.fileName, db);
 
   const recording = db.transaction(async (tx) => {
     await acquireEntrySubmissionLock(tx, registration);
     await requireWriterUnderLock(tx, competitionId, registrationId, userId);
+
+    // A refused request with the same key can have deleted the file since it was confirmed.
+    const stored = await headObject(metadata.fileKey, LOCKED_STORAGE_CALL_TIME_LIMIT_MS);
+    if (!stored) {
+      throw uploadedFileMissingError();
+    }
 
     // The key this upload replaces, if any, read before the upsert so the superseded object can be
     // reclaimed afterwards.
@@ -744,23 +770,13 @@ export const createOrReplaceSubmission = async (
 
     return { previous, row };
   });
-  const { previous, row } = await recording.catch(async (error: unknown) => {
-    if (error instanceof SubmissionError) {
-      await deleteUnrecordedObject(registrationId, metadata.fileKey, db);
-    }
-    throw error;
-  });
+  const { previous, row } = await recording.catch(discardRefusedUpload);
 
   // The row now points at the new object, so the one it replaced is unreachable. Best-effort: a
   // failure here leaks one object and must not fail a submission that has already been recorded.
-  if (previous && previous.fileKey !== metadata.fileKey) {
-    await deleteObject(previous.fileKey).catch((err: unknown) => {
-      logger.warn("submission.superseded_file.delete_failed", {
-        registrationId,
-        fileKey: previous.fileKey,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+  // A row emptied by an account deletion names no object.
+  if (previous && previous.fileKey !== metadata.fileKey && previous.fileKey !== DEIDENTIFIED_TEXT) {
+    await deleteUnrecordedObject(registration, previous.fileKey, db);
   }
 
   await recordOrganizerActivityQuietly(db, { registrationId, activityKind: "submission" });

@@ -170,11 +170,16 @@ export const generatePresignedGetUrl = async (
   return getSignedUrl(getR2Client(), command, { expiresIn: expirySeconds });
 };
 
+// Send options that end the call once the limit is over. Without a limit the call has none.
+const endAfter = (timeLimitMs: number | undefined): { abortSignal: AbortSignal } | undefined =>
+  timeLimitMs === undefined ? undefined : { abortSignal: AbortSignal.timeout(timeLimitMs) };
+
 // Reads an object's size, stored content type and storage time without transferring its body.
 // Returns null when the object does not exist (a presigned upload that never completed). Caller
 // must check `isR2Available()` first.
 export const headObject = async (
   fileKey: string,
+  timeLimitMs?: number,
 ): Promise<{
   sizeBytes: number;
   contentType: string | null;
@@ -187,6 +192,7 @@ export const headObject = async (
   try {
     const response = await getR2Client().send(
       new HeadObjectCommand({ Bucket: serverEnv.r2Bucket, Key: fileKey }),
+      endAfter(timeLimitMs),
     );
     return {
       sizeBytes: response.ContentLength ?? 0,
@@ -227,12 +233,15 @@ export const readObjectHead = async (fileKey: string, maxBytes: number): Promise
 
 // Removes an object from the bucket. Used to purge a file that failed content validation after
 // upload. Caller must check `isR2Available()` first.
-export const deleteObject = async (fileKey: string): Promise<void> => {
+export const deleteObject = async (fileKey: string, timeLimitMs?: number): Promise<void> => {
   if (!serverEnv.r2Bucket) {
     throw new Error("R2_BUCKET is not configured");
   }
 
-  await getR2Client().send(new DeleteObjectCommand({ Bucket: serverEnv.r2Bucket, Key: fileKey }));
+  await getR2Client().send(
+    new DeleteObjectCommand({ Bucket: serverEnv.r2Bucket, Key: fileKey }),
+    endAfter(timeLimitMs),
+  );
 };
 
 // Writes an object the server already holds in memory. Caller must check isR2Available() first.

@@ -197,6 +197,41 @@ describe("the pop-up before accepting a team invitation on the page", () => {
   });
 });
 
+describe("what an invited person reads about their username", () => {
+  const sentences = {
+    id: "Penyelenggara dapat melihat username Anda selama undangan ini belum dijawab.",
+    en: "The organizer can see your username while this invitation is unanswered.",
+  };
+  const teamInvite = (joinsRegisteredTeam: boolean): InboxItem => ({
+    kind: "team_invite",
+    id: "inv_1",
+    teamName: "Tim Uji",
+    competitionTitle: "Lomba Uji",
+    expiresAt: CLOSE,
+    createdAt: CLOSE,
+    joinsRegisteredTeam,
+  });
+
+  it.each(["id", "en"] as const)("stands once for a registered team in %s", async (language) => {
+    await renderInboxIn(language, [teamInvite(true)]);
+
+    expect(screen.getAllByText(sentences[language])).toHaveLength(1);
+  });
+
+  it.each(["id", "en"] as const)(
+    "does not stand for any other invitation in %s",
+    async (language) => {
+      await renderInboxIn(language, [
+        teamInvite(false),
+        institutionInvite("a", "institution_staff"),
+        captainOffer,
+      ]);
+
+      expect(screen.queryByText(sentences[language])).toBeNull();
+    },
+  );
+});
+
 describe("the captain offer of a team whose name starts with Tim", () => {
   it("reads the team once in Indonesian", async () => {
     await renderInboxIn("id", [captainOffer]);

@@ -103,6 +103,7 @@ const toClientSubmission = (raw: unknown): ClientSubmission => {
   const r = raw as Record<string, unknown>;
   return {
     fileName: String(r.fileName ?? ""),
+    fileErased: r.fileErased === true,
     version: typeof r.version === "number" ? r.version : Number(r.version ?? 1),
     submittedAt: String(r.submittedAt ?? ""),
     description: typeof r.description === "string" ? r.description : null,
@@ -384,19 +385,21 @@ export const SubmissionShell = ({
                 <SideScrollRow as="p" className="file-row-name">
                   {fileName}
                 </SideScrollRow>
-                <div className="file-row-actions">
-                  <Button
-                    type="button"
-                    variant="link"
-                    size="sm"
-                    loading={openingFile}
-                    aria-label={words.viewFileName(fileName)}
-                    leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
-                    onClick={() => void openOwnFile()}
-                  >
-                    {documentWords.viewFile}
-                  </Button>
-                </div>
+                {submission.fileErased ? null : (
+                  <div className="file-row-actions">
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      loading={openingFile}
+                      aria-label={words.viewFileName(fileName)}
+                      leadingIcon={<Icon name="eye" size="sm" aria-hidden="true" />}
+                      onClick={() => void openOwnFile()}
+                    >
+                      {documentWords.viewFile}
+                    </Button>
+                  </div>
+                )}
               </div>
             </dd>
           </div>

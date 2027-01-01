@@ -12,6 +12,7 @@ const PUT_URL = "https://storage.example.test/put";
 const OPEN_URL = "https://storage.example.test/signed-link";
 const ENTRY = {
   fileName: "karya.pdf",
+  fileErased: false,
   version: 1,
   submittedAt: "2026-11-02T10:00:00.000Z",
   description: null,
@@ -24,6 +25,7 @@ type ShellOverrides = {
   uploadsPaused?: boolean;
   hasEntry?: boolean;
   fileName?: string;
+  fileErased?: boolean;
   description?: string | null;
 };
 
@@ -36,6 +38,7 @@ const renderShell = (
     uploadsPaused = false,
     hasEntry = true,
     fileName = ENTRY.fileName,
+    fileErased = false,
     description = null,
   }: ShellOverrides = {},
 ) =>
@@ -51,7 +54,7 @@ const renderShell = (
           windowClosedMessage={windowClosedMessage}
           registrationCancelled={registrationCancelled}
           uploadsPaused={uploadsPaused}
-          initialSubmission={hasEntry ? { ...ENTRY, fileName, description } : null}
+          initialSubmission={hasEntry ? { ...ENTRY, fileName, fileErased, description } : null}
         />
       </UIPrimitivesProvider>
     </LanguageProvider>,
@@ -462,4 +465,45 @@ describe("a sentence any route can send, on the submission card in English", () 
       ).toBeTruthy();
     },
   );
+});
+
+describe("the view control of an erased file on the candidate page", () => {
+  const ERASED_NAMES = {
+    id: { shownName: "[dihapus]", view: "Lihat berkas [dihapus]" },
+    en: { shownName: "[deleted]", view: "View file [deleted]" },
+  } as const;
+
+  it.each(["id", "en"] as const)("is absent only for an erased file in %s", (language) => {
+    const { shownName, view } = ERASED_NAMES[language];
+    const erased = renderShell(language, { fileName: "[dihapus]", fileErased: true });
+
+    expect(screen.getByText(shownName)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: view })).toBeNull();
+
+    erased.unmount();
+    renderShell(language, { fileName: "[dihapus]", fileErased: false });
+
+    expect(screen.getByText(shownName)).toBeTruthy();
+    expect(screen.getByRole("button", { name: view })).toBeTruthy();
+  });
+
+  it.each(["id", "en"] as const)("returns after a new file is saved in %s", async (language) => {
+    const saved = { ...ENTRY, fileName: "karya-baru.pdf", fileErased: false, version: 2 };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === PUT_URL) return new Response(null, { status: 200 });
+        if (url.endsWith("/upload-url")) return uploadAddress();
+        return new Response(JSON.stringify({ submission: saved }));
+      }),
+    );
+    answerStorageUploadsWithFetch();
+    renderShell(language, { fileName: "[dihapus]", fileErased: true });
+
+    ACTIONS.record(language);
+
+    const viewName = VIEW_NAMES[language].replace("karya.pdf", "karya-baru.pdf");
+    expect(await screen.findByRole("button", { name: viewName })).toBeTruthy();
+  });
 });

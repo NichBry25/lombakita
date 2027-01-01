@@ -53,6 +53,10 @@ const r2 = vi.hoisted(() => ({
    */
   onStorage: null as null | (() => void),
   storageGate: null as null | Promise<void>,
+  /** A delete of this key is refused, with an error that quotes the key as storage does. */
+  failingKey: null as null | string,
+  /** Runs before each delete, for a test that reads what the database holds at that moment. */
+  beforeDelete: null as null | ((key: string) => Promise<void>),
 }));
 
 vi.mock("@/server/storage/r2.client", () => ({
@@ -61,25 +65,38 @@ vi.mock("@/server/storage/r2.client", () => ({
     r2.objects.filter((key) => key.startsWith(prefix)).map((key) => ({ key, lastModified: null })),
   deleteObject: async (key: string) => {
     r2.deleted.push(key);
+    await r2.beforeDelete?.(key);
 
     const notifier = r2.onStorage;
     r2.onStorage = null;
     notifier?.();
 
     if (r2.storageGate) await r2.storageGate;
+    if (key === r2.failingKey) throw new Error(`delete of ${key} failed`);
 
     const at = r2.objects.indexOf(key);
     if (at !== -1) r2.objects.splice(at, 1);
   },
+  headObject: async () => ({ sizeBytes: 9 }),
+  readObjectHead: async () => new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]),
 }));
 
 vi.mock("@/server/async/enqueue", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/async/enqueue")>()),
   enqueueInstitutionInvitationDispatch: vi.fn().mockResolvedValue({}),
   enqueueCompetitionSearchSync: vi.fn().mockResolvedValue({}),
+  enqueueSubmissionReceived: vi.fn().mockResolvedValue({}),
+}));
+
+vi.mock("@/server/notifications/organizer-activity-batch", () => ({
+  recordOrganizerActivityQuietly: vi.fn(async () => undefined),
 }));
 
 import { deidentifyAccount, DeidentificationError } from "./account-deidentification-service";
+import { logger } from "@/lib/logger";
+import { createOrReplaceSubmission } from "@/server/submissions/submission-service";
+import { finalizeRequestDocumentUpload } from "@/server/registration-documents/registration-document-service";
+import { DEIDENTIFIED_TEXT } from "./deidentified-identity";
 import { changeMemberRole, removeMember } from "@/server/institution-members/member-service";
 import {
   acceptInstitutionInvitationForUser,
@@ -425,6 +442,7 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
   afterEach(() => {
     r2.onStorage = null;
     r2.storageGate = null;
+    r2.failingKey = null;
   });
 
   it("parks both racers on the target's row, then lets exactly one of them finish", async () => {
@@ -1317,103 +1335,137 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
     return rows[0]!.n;
   };
 
-  it("parks the commit on a team request and keeps a teammate's file that lands during it", async () => {
+  // The ids of a team of two with one request per team on the captain's registration, made before
+  // the rows so that a teardown reaches a half-planted team.
+  const newTeamRequest = () => {
     const suffix = newRaceSuffix();
-    const operator = await plantRaceOperator(suffix);
-    const captain = randomUUID();
-    const member = randomUUID();
-    const memberUsername = `${MARKER}_tmmem_${suffix}`;
-    const workspace = await plantRaceWorkspace("tm", suffix);
     const competition = randomUUID();
-    const team = randomUUID();
     const captainRegistration = randomUUID();
     const memberRegistration = randomUUID();
     const request = randomUUID();
-    const memberFileId = randomUUID();
-    const memberKey = `registration-documents/${competition}/${memberRegistration}/${request}/anggota.pdf`;
-    const captainKey = `registration-documents/${competition}/${captainRegistration}/${request}/kapten.pdf`;
+    return {
+      suffix,
+      captain: randomUUID(),
+      member: randomUUID(),
+      memberUsername: `${MARKER}_tmmem_${suffix}`,
+      competition,
+      team: randomUUID(),
+      captainRegistration,
+      memberRegistration,
+      request,
+      memberFileId: randomUUID(),
+      memberKey: `registration-documents/${competition}/${memberRegistration}/${request}/anggota.pdf`,
+      captainKey: `registration-documents/${competition}/${captainRegistration}/${request}/kapten.pdf`,
+    };
+  };
+
+  // The rows of that team, with one file of the member on the request.
+  const plantTeamRequest = async (ids: ReturnType<typeof newTeamRequest>, operator: string) => {
+    const {
+      suffix,
+      captain,
+      member,
+      memberUsername,
+      competition,
+      team,
+      captainRegistration,
+      memberRegistration,
+      request,
+      memberFileId,
+      memberKey,
+    } = ids;
+    const workspace = await plantRaceWorkspace("tm", suffix);
+
+    await control.db.insert(schema.users).values([
+      {
+        id: captain,
+        email: `${MARKER}-tmcap-${suffix}@example.test`,
+        username: `${MARKER}_tmcap_${suffix}`,
+        name: "Race Captain",
+        candidateVerifiedAt: new Date(),
+      },
+      {
+        id: member,
+        email: `${MARKER}-tmmem-${suffix}@example.test`,
+        username: memberUsername,
+        name: "Race Member",
+        candidateVerifiedAt: new Date(),
+      },
+    ]);
+    await plantRaceMembership(workspace.id, operator, "institution_owner");
+    await plantRaceMembership(workspace.id, member, "institution_member");
+
+    await control.db.insert(schema.competitions).values({
+      id: competition,
+      institutionId: workspace.id,
+      slug: `${MARKER}-comp-${suffix}`,
+      title: `Tim ${suffix}`,
+      status: "draft",
+      createdByUserId: operator,
+    });
+    const cabangId = await plantCabangFromCompetition(control.db, competition);
+    await control.db.insert(schema.teams).values({
+      id: team,
+      competitionId: competition,
+      categoryId: cabangId,
+      name: `Regu ${suffix}`,
+      captainId: captain,
+      status: "submitted",
+    });
+    await control.db.insert(schema.teamMemberships).values([
+      { id: randomUUID(), teamId: team, userId: captain, role: "captain", status: "active" },
+      { id: randomUUID(), teamId: team, userId: member, role: "member", status: "active" },
+    ]);
+    await control.db.insert(schema.competitionRegistrations).values([
+      {
+        id: captainRegistration,
+        competitionId: competition,
+        categoryId: cabangId,
+        studentId: captain,
+        teamId: team,
+        registrationType: "team",
+        status: "confirmed",
+      },
+      {
+        id: memberRegistration,
+        competitionId: competition,
+        categoryId: cabangId,
+        studentId: member,
+        teamId: team,
+        registrationType: "team",
+        status: "confirmed",
+      },
+    ]);
+    await control.db.insert(schema.competitionDocumentRequests).values({
+      id: request,
+      registrationId: captainRegistration,
+      title: "Surat tim",
+      dueAt: new Date(Date.now() + 7 * 86_400_000),
+      status: "submitted",
+      submittedAt: new Date(),
+      scope: "once_per_team",
+    });
+    await control.db.insert(schema.competitionDocumentRequestFiles).values({
+      id: memberFileId,
+      requestId: request,
+      r2Key: memberKey,
+      originalFileName: "anggota.pdf",
+      fileSizeBytes: 512,
+      contentType: "application/pdf",
+      uploadedByUserId: member,
+    });
+  };
+
+  it("parks the commit on a team request and keeps a teammate's file that lands during it", async () => {
+    const ids = newTeamRequest();
+    const { captain, member, memberUsername, competition, request, memberFileId } = ids;
+    const { memberKey, captainKey } = ids;
+    const operator = await plantRaceOperator(ids.suffix);
 
     let survivors = -1;
 
     try {
-      await control.db.insert(schema.users).values([
-        {
-          id: captain,
-          email: `${MARKER}-tmcap-${suffix}@example.test`,
-          username: `${MARKER}_tmcap_${suffix}`,
-          name: "Race Captain",
-          candidateVerifiedAt: new Date(),
-        },
-        {
-          id: member,
-          email: `${MARKER}-tmmem-${suffix}@example.test`,
-          username: memberUsername,
-          name: "Race Member",
-          candidateVerifiedAt: new Date(),
-        },
-      ]);
-      await plantRaceMembership(workspace.id, operator, "institution_owner");
-      await plantRaceMembership(workspace.id, member, "institution_member");
-
-      await control.db.insert(schema.competitions).values({
-        id: competition,
-        institutionId: workspace.id,
-        slug: `${MARKER}-comp-${suffix}`,
-        title: `Tim ${suffix}`,
-        status: "draft",
-        createdByUserId: operator,
-      });
-      const cabangId = await plantCabangFromCompetition(control.db, competition);
-      await control.db.insert(schema.teams).values({
-        id: team,
-        competitionId: competition,
-        categoryId: cabangId,
-        name: `Regu ${suffix}`,
-        captainId: captain,
-        status: "submitted",
-      });
-      await control.db.insert(schema.teamMemberships).values([
-        { id: randomUUID(), teamId: team, userId: captain, role: "captain", status: "active" },
-        { id: randomUUID(), teamId: team, userId: member, role: "member", status: "active" },
-      ]);
-      await control.db.insert(schema.competitionRegistrations).values([
-        {
-          id: captainRegistration,
-          competitionId: competition,
-          categoryId: cabangId,
-          studentId: captain,
-          teamId: team,
-          registrationType: "team",
-          status: "confirmed",
-        },
-        {
-          id: memberRegistration,
-          competitionId: competition,
-          categoryId: cabangId,
-          studentId: member,
-          teamId: team,
-          registrationType: "team",
-          status: "confirmed",
-        },
-      ]);
-      await control.db.insert(schema.competitionDocumentRequests).values({
-        id: request,
-        registrationId: captainRegistration,
-        title: "Surat tim",
-        dueAt: new Date(Date.now() + 7 * 86_400_000),
-        status: "submitted",
-        submittedAt: new Date(),
-        scope: "once_per_team",
-      });
-      await control.db.insert(schema.competitionDocumentRequestFiles).values({
-        id: memberFileId,
-        requestId: request,
-        r2Key: memberKey,
-        originalFileName: "anggota.pdf",
-        fileSizeBytes: 512,
-        contentType: "application/pdf",
-        uploadedByUserId: member,
-      });
+      await plantTeamRequest(ids, operator);
 
       r2.objects = [memberKey];
       r2.deleted = [];
@@ -1494,6 +1546,239 @@ describe.skipIf(skipWithoutDatabase)("deidentifyAccount under concurrency", () =
     }
 
     expect(survivors, "rows of the team race outlived its teardown").toBe(0);
+  }, 60_000);
+
+  it("deletes a document file uploaded to a team request during the deletion once, after the commit", async () => {
+    const ids = newTeamRequest();
+    const { captain, member, memberUsername, competition, captainRegistration, request } = ids;
+    const { memberKey, captainKey } = ids;
+    const lateKey = `registration-documents/${competition}/${captainRegistration}/${request}/susulan.pdf`;
+    const operator = await plantRaceOperator(ids.suffix);
+    let survivors = -1;
+
+    try {
+      await plantTeamRequest(ids, operator);
+      await control.db.insert(schema.competitionDocumentRequestFiles).values({
+        requestId: request,
+        r2Key: captainKey,
+        originalFileName: "kapten.pdf",
+        fileSizeBytes: 512,
+        contentType: "application/pdf",
+        uploadedByUserId: captain,
+      });
+
+      r2.objects = [memberKey, captainKey];
+      r2.deleted = [];
+      let releaseGate = (): void => {};
+      r2.storageGate = new Promise<void>((resolve) => {
+        releaseGate = resolve;
+      });
+      let reachedStorage = (): void => {};
+      const inStorage = new Promise<void>((resolve) => {
+        reachedStorage = resolve;
+      });
+      r2.onStorage = reachedStorage;
+      let memberStatusAtLateDelete: string | undefined;
+      r2.beforeDelete = async (key) => {
+        if (key !== lateKey) return;
+        const [account] = await control.sql<{ status: string }[]>`
+          select status from users where id = ${member}`;
+        memberStatusAtLateDelete = account!.status;
+      };
+
+      const held = deidentifyAccount(
+        operator,
+        member,
+        { confirmUsername: memberUsername, reason: "permintaan pemilik" },
+        racerOne.db,
+      );
+      // A refusal before storage fails the test here rather than leaving it waiting.
+      await Promise.race([inStorage, held]);
+      r2.objects.push(lateKey);
+      await finalizeRequestDocumentUpload(
+        member,
+        request,
+        { r2Key: lateKey, originalFileName: "susulan.pdf" },
+        control.db,
+      );
+      releaseGate();
+      const result = await held;
+
+      expect(r2.deleted).toEqual([memberKey, lateKey]);
+      expect(memberStatusAtLateDelete).toBe("deactivated");
+      expect(result.objectsDeleted).toBe(2);
+      expect(r2.objects).toEqual([captainKey]);
+      const fileRows = await control.sql<{ r2_key: string }[]>`
+        select r2_key from competition_document_request_files where request_id = ${request}`;
+      expect(fileRows.map((row) => row.r2_key)).toEqual([captainKey]);
+    } finally {
+      r2.onStorage = null;
+      r2.storageGate = null;
+      r2.beforeDelete = null;
+      await sweep(control);
+      await control.sql`delete from users where id in ${control.sql([captain, member])}`;
+      survivors = await survivorsOfTeamRace([captain, member], competition);
+    }
+
+    expect(survivors, "rows of the team race outlived its teardown").toBe(0);
+  }, 60_000);
+
+  // Runs a de-identification whose target records a second submission file after the rehearsal read
+  // its keys and before the commit, held there by the first object delete.
+  const deleteAccountWhileAFileIsRecorded = async (lateDeleteFails: boolean) => {
+    const suffix = newRaceSuffix();
+    const operator = await plantRaceOperator(suffix);
+    const target = randomUUID();
+    const targetUsername = `${MARKER}_late_${suffix}`;
+    // Not the username slot of the target, which would refuse the deletion.
+    const workspace = await plantRaceWorkspace("latew", suffix);
+
+    await control.db.insert(schema.users).values({
+      id: target,
+      email: `${MARKER}-late-${suffix}@example.test`,
+      username: targetUsername,
+      name: "Race Target",
+      candidateVerifiedAt: new Date(),
+    });
+    await plantRaceMembership(workspace.id, operator, "institution_owner");
+    await plantRaceMembership(workspace.id, target, "institution_member");
+
+    const plantEntry = async (label: string) => {
+      const competitionId = randomUUID();
+      const registrationId = randomUUID();
+      await control.db.insert(schema.competitions).values({
+        id: competitionId,
+        institutionId: workspace.id,
+        slug: `${MARKER}-comp-${label}-${suffix}`,
+        title: `Lomba ${label} ${suffix}`,
+        status: "draft",
+        createdByUserId: operator,
+        eventStartAt: new Date(Date.now() - 86_400_000),
+        eventEndAt: new Date(Date.now() + 86_400_000),
+      });
+      const cabangId = await plantCabangFromCompetition(control.db, competitionId);
+      await control.db.insert(schema.competitionRegistrations).values({
+        id: registrationId,
+        competitionId,
+        categoryId: cabangId,
+        studentId: target,
+        registrationType: "individual",
+        status: "confirmed",
+      });
+      const fileKey = `submissions/${competitionId}/${registrationId}/${label}`;
+      return { competitionId, registrationId, fileKey };
+    };
+
+    const recordFile = (entry: Awaited<ReturnType<typeof plantEntry>>) =>
+      createOrReplaceSubmission(
+        entry.competitionId,
+        entry.registrationId,
+        target,
+        { fileKey: entry.fileKey, fileName: "laporan.pdf", fileSizeBytes: 9 },
+        control.db,
+      );
+
+    const first = await plantEntry("first");
+    const late = await plantEntry("late");
+    const emptied = await plantEntry("emptied");
+    await recordFile(first);
+    await control.db.insert(schema.competitionSubmissions).values({
+      registrationId: emptied.registrationId,
+      submittedById: target,
+      fileKey: DEIDENTIFIED_TEXT,
+      fileName: DEIDENTIFIED_TEXT,
+    });
+
+    r2.objects = [first.fileKey];
+    r2.deleted = [];
+    r2.failingKey = lateDeleteFails ? late.fileKey : null;
+    let releaseGate = (): void => {};
+    r2.storageGate = new Promise<void>((resolve) => {
+      releaseGate = resolve;
+    });
+    let reachedStorage = (): void => {};
+    const inStorage = new Promise<void>((resolve) => {
+      reachedStorage = resolve;
+    });
+    r2.onStorage = reachedStorage;
+
+    const held = deidentifyAccount(
+      operator,
+      target,
+      { confirmUsername: targetUsername, reason: "permintaan pemilik" },
+      racerOne.db,
+    );
+    // A refusal before storage fails the test here rather than leaving it waiting.
+    await Promise.race([inStorage, held]);
+    await recordFile(late);
+    r2.objects.push(late.fileKey);
+    releaseGate();
+    const result = await held;
+
+    const submissions = await control.sql<{ file_key: string }[]>`
+      select file_key from competition_submissions where submitted_by_id = ${target}`;
+    const [account] = await control.sql<{ status: string }[]>`
+      select status from users where id = ${target}`;
+
+    return { target, first, late, result, submissions, account };
+  };
+
+  const removeLateFileRows = async (): Promise<void> => {
+    const targets = await control.sql<{ id: string }[]>`
+      select distinct registration.student_id as id
+      from competition_registrations registration
+      join competitions competition on competition.id = registration.competition_id
+      where competition.slug like ${`${MARKER}-comp-late-%`}`;
+    await sweep(control);
+    for (const { id } of targets) {
+      await control.sql`delete from users where id = ${id}`;
+    }
+  };
+
+  it("deletes a submission file recorded during the deletion once, after the commit", async () => {
+    try {
+      const { first, late, result, submissions } = await deleteAccountWhileAFileIsRecorded(false);
+
+      expect(r2.deleted).toEqual([first.fileKey, late.fileKey]);
+      expect(result.objectsDeleted).toBe(2);
+      expect(submissions.map((row) => row.file_key)).toEqual([
+        DEIDENTIFIED_TEXT,
+        DEIDENTIFIED_TEXT,
+        DEIDENTIFIED_TEXT,
+      ]);
+    } finally {
+      await removeLateFileRows();
+    }
+  }, 60_000);
+
+  it("still succeeds when that late delete fails, and logs no key and no account id", async () => {
+    const loggedError = vi.spyOn(logger, "error");
+    const loggedWarn = vi.spyOn(logger, "warn");
+
+    try {
+      const { target, first, late, result, submissions, account } =
+        await deleteAccountWhileAFileIsRecorded(true);
+
+      expect(r2.deleted).toEqual([first.fileKey, late.fileKey]);
+      expect(result.objectsDeleted).toBe(1);
+      expect(account!.status).toBe("deactivated");
+      expect(submissions.map((row) => row.file_key)).toEqual([
+        DEIDENTIFIED_TEXT,
+        DEIDENTIFIED_TEXT,
+        DEIDENTIFIED_TEXT,
+      ]);
+      expect(loggedError).toHaveBeenCalledWith("deidentify_late_file_delete_failed", {
+        fileCount: 1,
+      });
+      const failureLines = JSON.stringify([...loggedError.mock.calls, ...loggedWarn.mock.calls]);
+      expect(failureLines).not.toContain(late.fileKey);
+      expect(failureLines).not.toContain(late.registrationId);
+      expect(failureLines).not.toContain(target);
+    } finally {
+      loggedError.mockRestore();
+      loggedWarn.mockRestore();
+      await removeLateFileRows();
+    }
   }, 60_000);
 });
 

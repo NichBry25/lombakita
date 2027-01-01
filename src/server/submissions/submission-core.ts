@@ -8,6 +8,7 @@ import {
   SUBMISSIONS_MAX_FILE_SIZE_BYTES,
 } from "@/server/submissions/submission-constants";
 import type { SubmissionRecord } from "@/server/db/schema";
+import { DEIDENTIFIED_TEXT } from "@/server/accounts/deidentified-identity";
 
 // Competition submission intake error codes.
 // Each maps to a specific failure in the upload-url / record / read chain.
@@ -107,6 +108,8 @@ export const submissionChangedSinceSeenError = (): SubmissionError =>
 // storage key and no account.
 export type CandidateSubmission = {
   fileName: string;
+  // True when an account deletion removed the file, so there is nothing to open.
+  fileErased: boolean;
   version: number;
   submittedAt: string;
   description: string | null;
@@ -114,6 +117,7 @@ export type CandidateSubmission = {
 
 export const toCandidateSubmission = (record: SubmissionRecord): CandidateSubmission => ({
   fileName: record.fileName,
+  fileErased: record.fileKey === DEIDENTIFIED_TEXT,
   version: record.version,
   submittedAt: record.submittedAt.toISOString(),
   description: record.description,
