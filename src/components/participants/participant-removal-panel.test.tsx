@@ -343,9 +343,6 @@ describe("a removed participant", () => {
   });
 });
 
-const refusedForAnotherAccount = async () =>
-  new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
-
 const accountSentWith = (fetchMock: { mock: { calls: unknown[][] } }): (string | null)[] =>
   fetchMock.mock.calls.map((call) =>
     new Headers((call[1] as RequestInit).headers).get(SESSION_USER_HEADER),

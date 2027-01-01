@@ -322,12 +322,12 @@ const importedNamesOf = (
   const names = new Set<string>();
   for (const statement of source.statements) {
     if (!ts.isImportDeclaration(statement)) continue;
-    const module = (statement.moduleSpecifier as ts.StringLiteral).text;
+    const specifier = (statement.moduleSpecifier as ts.StringLiteral).text;
     const bindings = statement.importClause?.namedBindings;
     if (!bindings || !ts.isNamedImports(bindings)) continue;
     for (const element of bindings.elements) {
       const imported = element.propertyName?.text ?? element.name.text;
-      if (wanted[module]?.includes(imported)) names.add(element.name.text);
+      if (wanted[specifier]?.includes(imported)) names.add(element.name.text);
     }
   }
   return names;
@@ -361,8 +361,8 @@ describe("every changing route of institutions and competitions", () => {
     expect(unchecked).toEqual([]);
   });
 
-  it.each(Object.keys(CHECKING_HELPERS))("finds the check inside the helper %s", (module) => {
-    const path = `${module.replace("@/", "src/")}.ts`;
+  it.each(Object.keys(CHECKING_HELPERS))("finds the check inside the helper %s", (helper) => {
+    const path = `${helper.replace("@/", "src/")}.ts`;
     const source = parseSource(path);
     const names = importedNamesOf(source, { [CHECK_MODULE]: [CHECK] });
 
