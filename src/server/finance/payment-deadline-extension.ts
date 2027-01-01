@@ -23,8 +23,8 @@ type CompetitionDeadlineFacts = {
   limitingEventStartAt: Date | null;
 };
 
-// The event start is the latest a deadline may be. The stored start of a competition that is
-// frozen, or that waits for new dates, can be out of date, so it limits nothing then.
+// The event start is the latest a deadline may be. The stored start of a frozen competition can be
+// out of date, so it limits nothing while staff check the competition.
 const readCompetitionDeadlineFacts = async (
   tx: TransactionClient,
   competitionId: string,
@@ -33,7 +33,6 @@ const readCompetitionDeadlineFacts = async (
     .select({
       eventStartAt: competitions.eventStartAt,
       frozenAt: competitions.frozenAt,
-      dateCheckRequiredAt: competitions.dateCheckRequiredAt,
     })
     .from(competitions)
     .where(eq(competitions.id, competitionId))
@@ -41,8 +40,7 @@ const readCompetitionDeadlineFacts = async (
   if (!competition) return { competitionFrozen: false, limitingEventStartAt: null };
 
   const competitionFrozen = competition.frozenAt !== null;
-  const startCanBeOutOfDate = competitionFrozen || competition.dateCheckRequiredAt !== null;
-  const limitingEventStartAt = startCanBeOutOfDate ? null : competition.eventStartAt;
+  const limitingEventStartAt = competitionFrozen ? null : competition.eventStartAt;
   return { competitionFrozen, limitingEventStartAt };
 };
 
