@@ -198,12 +198,17 @@ import {
   actAs,
   bindRouteState,
   closeFixtureDatabase,
+  competitionRowOf,
+  createStaffRepostDraft,
+  dateAfter,
   DAY_MS,
   freshLetters,
   inRollback,
   jsonRequest,
   paramsOf,
   publishedStaffRepost,
+  repostCabang,
+  repostFields,
   seedHost,
   seedUser,
   type Body,
@@ -456,11 +461,13 @@ describe.skipIf(skipWithoutDatabase)("the saved competitions of a connected pers
       ]);
       expect(competitions[0]).toMatchObject({
         registrationEndAt: null,
+        registrationEndHasTime: null,
         eventStartAt: null,
         eventEndAt: null,
       });
       expect(competitions[1]).toMatchObject({
         registrationEndAt: null,
+        registrationEndHasTime: null,
         eventStartAt: null,
         eventEndAt: null,
       });
@@ -471,6 +478,7 @@ describe.skipIf(skipWithoutDatabase)("the saved competitions of a connected pers
         institutionName: { listingText: expect.any(String) },
         status: "available",
         registrationEndAt: "2030-03-01T03:00:00.000Z",
+        registrationEndHasTime: null,
         eventStartAt: "2030-04-01T03:00:00.000Z",
         eventEndAt: "2030-04-02T03:00:00.000Z",
         savedAt: "2026-01-01T00:00:00.000Z",
@@ -481,6 +489,33 @@ describe.skipIf(skipWithoutDatabase)("the saved competitions of a connected pers
         expect(text).not.toContain(competition.id);
       }
       expect(text).not.toContain("fraud");
+    });
+  });
+
+  it("says whether the close of a saved repost states an hour, and not for one that is not public", async () => {
+    await inRollback(async (tx) => {
+      const date = dateAfter(20);
+      const closeAt = (time: string | null): Body =>
+        repostFields({
+          categories: [repostCabang("Cabang Desain", { registrationEnd: { date, time } })],
+        });
+      const withHourId = await publishedStaffRepost(tx, closeAt("23:59"));
+      const dateOnlyId = await publishedStaffRepost(tx, closeAt(null));
+      const draftId = await createStaffRepostDraft(tx, closeAt("23:59"));
+      routeState.actorUserId = null;
+      const person = await connectedCandidate(tx);
+      await plantSaves(tx, person.userId, [withHourId, dateOnlyId, draftId]);
+
+      const answer = await call(person, SAVED_TOOL);
+
+      const withHour = await competitionRowOf(tx, withHourId);
+      const dateOnly = await competitionRowOf(tx, dateOnlyId);
+      const draft = await competitionRowOf(tx, draftId);
+      expect(answer.structuredContent.competitions).toMatchObject([
+        { slug: draft.slug, status: "not_public", registrationEndHasTime: null },
+        { slug: dateOnly.slug, status: "available", registrationEndHasTime: false },
+        { slug: withHour.slug, status: "available", registrationEndHasTime: true },
+      ]);
     });
   });
 

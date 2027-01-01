@@ -58,6 +58,7 @@ const searchItem = (texts: string[], textOf = plainTextOf): OpenSearchItem => {
   const written = writtenBy(texts, textOf);
   return {
     ...shared,
+    registrationEndHasTime: null,
     channel: "hosted",
     title: written("title"),
     organizerName: written("organizerName"),
@@ -262,6 +263,16 @@ describe("phone numbers in a public answer", () => {
     expect(answer.organizer.socialLinks).toEqual([
       { platform: "instagram", url: { listingText: "https://instagram.com/panitia" } },
     ]);
+  });
+});
+
+describe("whether the close of a search result states an hour", () => {
+  it.each([true, false, null])("is passed on as %s", (registrationEndHasTime) => {
+    const item = { ...searchItem([]), registrationEndHasTime };
+
+    const answer = toSearchItemAnswer(item);
+
+    expect(answer.registrationEndHasTime).toBe(registrationEndHasTime);
   });
 });
 

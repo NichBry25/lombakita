@@ -48,8 +48,7 @@ export const topicSchema = z.enum(competitionTopicEnum.enumValues);
 
 export const priceStateSchema = z.enum(PRICE_STATES);
 
-/** The fields that a search result and a single read both hold. */
-export const sharedCompetitionFields = {
+const sharedFieldsThroughRegistrationEnd = {
   url: z.string(),
   institutionSlug: z.string(),
   slug: z.string(),
@@ -58,6 +57,9 @@ export const sharedCompetitionFields = {
   location: z.enum(competitionLocationEnum.enumValues).nullable(),
   registrationStartAt: dateSchema,
   registrationEndAt: dateSchema,
+};
+
+const sharedFieldsAfterRegistrationEnd = {
   eventStartAt: dateSchema,
   eventEndAt: dateSchema,
   phase: z
@@ -72,8 +74,16 @@ export const sharedCompetitionFields = {
   }),
 };
 
+/** The fields that a search result and a single read both hold. */
+export const sharedCompetitionFields = {
+  ...sharedFieldsThroughRegistrationEnd,
+  ...sharedFieldsAfterRegistrationEnd,
+};
+
 const searchItemSchema = z.strictObject({
-  ...sharedCompetitionFields,
+  ...sharedFieldsThroughRegistrationEnd,
+  registrationEndHasTime: z.boolean().nullable(),
+  ...sharedFieldsAfterRegistrationEnd,
   channel: z.enum(["hosted", "repost"]),
   cabangCount: z.number(),
   mode: modeSchema,

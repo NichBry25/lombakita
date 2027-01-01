@@ -37,6 +37,7 @@ const listed = {
   location: "online" as const,
   registrationStartAt: null,
   registrationEndAt: null,
+  registrationEndHasTime: null,
   eventStartAt: null,
   eventEndAt: null,
   phase: "registration_open" as const,
@@ -161,6 +162,23 @@ describe("the description of the search tool", () => {
 });
 
 describe("the answer of the search tool", () => {
+  it("says whether the close of each result states an hour", async () => {
+    const data = [true, false, null].map((registrationEndHasTime) => ({
+      ...repostItem,
+      registrationEndHasTime,
+    }));
+    searchOpenCompetitions.mockResolvedValue({
+      data,
+      meta: { total: data.length, page: 1, limit: 10, totalPages: 1 },
+    });
+
+    const result = await search({ q: "jam" });
+
+    expect(result.structuredContent).toHaveProperty("results.0.registrationEndHasTime", true);
+    expect(result.structuredContent).toHaveProperty("results.1.registrationEndHasTime", false);
+    expect(result.structuredContent).toHaveProperty("results.2.registrationEndHasTime", null);
+  });
+
   it("the sign-in note comes with a repost and only then", async () => {
     const cases: [string, OpenSearchItem[], string | null][] = [
       ["one hosted and one repost", [hostedItem, repostItem], REPOST_SIGN_IN_NOTE],

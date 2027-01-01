@@ -20,6 +20,7 @@ import { readRepostDetailsTool } from "@/server/mcp/read-repost-details-tool";
 import { saveCompetitionTool } from "@/server/mcp/save-competition-tool";
 import { searchCompetitionsTool } from "@/server/mcp/search-competitions-tool";
 import { setDraftCabangTool } from "@/server/mcp/set-draft-cabang-tool";
+import { TIME_RULE } from "@/server/mcp/time-rule";
 import type { ToolError } from "@/server/mcp/tool-error";
 import { unsaveCompetitionTool } from "@/server/mcp/unsave-competition-tool";
 import { updateCompetitionDraftTool } from "@/server/mcp/update-competition-draft-tool";
@@ -78,12 +79,19 @@ const dropDatePattern = ({ jsonSchema }: { jsonSchema: z.core.JSONSchema.BaseSch
   if (jsonSchema.format === "date-time") delete jsonSchema.pattern;
 };
 
+const holdsDateTimeFormat = (jsonSchemaPart: unknown): boolean => {
+  if (typeof jsonSchemaPart !== "object" || jsonSchemaPart === null) return false;
+  if ("format" in jsonSchemaPart && jsonSchemaPart.format === "date-time") return true;
+  return Object.values(jsonSchemaPart).some(holdsDateTimeFormat);
+};
+
 const toToolListing = (tool: McpTool): Tool => {
   const outputJsonSchema = z.toJSONSchema(tool.outputSchema, { override: dropDatePattern });
+  const answersATime = holdsDateTimeFormat(outputJsonSchema);
   return {
     name: tool.name,
     title: tool.title,
-    description: tool.description,
+    description: answersATime ? `${tool.description} ${TIME_RULE}` : tool.description,
     inputSchema: tool.inputJsonSchema as Tool["inputSchema"],
     // Clients of the older protocol need "object" at the root, also on a union of shapes.
     outputSchema: { ...outputJsonSchema, type: "object" } as Tool["outputSchema"],
