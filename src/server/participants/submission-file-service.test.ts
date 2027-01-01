@@ -19,6 +19,7 @@ import {
   getSubmissionForInstitution,
   resolveSubmissionFileUrlForInstitution,
 } from "@/server/participants/submission-file-service";
+import { DEIDENTIFIED_TEXT } from "@/server/accounts/deidentified-identity";
 import { generatePresignedGetUrl, isR2Available } from "@/server/storage/r2.client";
 
 const NOW = new Date("2026-03-01T09:30:00.000Z");
@@ -104,6 +105,7 @@ describe("getSubmissionForInstitution", () => {
 
     expect(result).toEqual({
       fileName: "karya final.pdf",
+      fileErased: false,
       description: "Tautan karya",
       fileSizeBytes: 2_097_152,
       fileMimeType: "application/pdf",
@@ -111,6 +113,19 @@ describe("getSubmissionForInstitution", () => {
       submittedAt: NOW.toISOString(),
       canRenderInline: true,
     });
+  });
+
+  it("says an emptied key is an erased file and answers no key", async () => {
+    const { db } = createDbMock([
+      OWNED_COMPETITION,
+      [submissionRow({ fileKey: DEIDENTIFIED_TEXT })],
+    ]);
+
+    const result = await getSubmissionForInstitution("inst_1", "actor_1", "comp_1", "reg_a", db);
+
+    expect(result?.fileErased).toBe(true);
+    expect(result).not.toHaveProperty("fileKey");
+    expect(Object.values(result ?? {})).not.toContain(DEIDENTIFIED_TEXT);
   });
 
   it("returns null when the ownership join matches nothing", async () => {

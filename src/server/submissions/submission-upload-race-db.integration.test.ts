@@ -37,16 +37,22 @@ vi.mock("@/server/async/finish-after-response", () => ({
   },
 }));
 
-const storage = vi.hoisted(() => ({
-  headObject: vi.fn(async (_key: string) => ({ sizeBytes: 100 })),
-  deleteObject: vi.fn(async (_key: string) => undefined),
-}));
+// A deleted key has no object behind it any more.
+const storage = vi.hoisted(() => {
+  const deletedKeys = new Set<string>();
+  return {
+    headObject: vi.fn(async (key: string) => (deletedKeys.has(key) ? null : { sizeBytes: 100 })),
+    deleteObject: vi.fn(async (key: string) => {
+      deletedKeys.add(key);
+    }),
+    readObjectHead: vi.fn(async (_key: string) => new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d])),
+  };
+});
 
 vi.mock("@/server/storage/r2.client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/server/storage/r2.client")>()),
   ...storage,
   isR2Available: () => true,
-  readObjectHead: async () => new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]),
   listObjects: async () => [],
 }));
 
@@ -112,12 +118,14 @@ const sendFile = (
   options: {
     registrationId?: string;
     text?: { description: string | null; shownDescription: string | null };
+    // For a request that is sent twice. A request without one names a new key.
+    fileKey?: string;
   } = {},
 ): ReturnType<typeof createOrReplaceSubmission> => {
   const registrationId = options.registrationId ?? seeded.registrationId;
   const prefix = buildSubmissionRegistrationPrefix(seeded.competitionId, registrationId);
   const metadata = parseSubmissionFileMetadata({
-    fileKey: `${prefix}${randomUUID()}`,
+    fileKey: options.fileKey ?? `${prefix}${randomUUID()}`,
     fileName: "karya.pdf",
     fileSizeBytes: 100,
     ...options.text,
@@ -345,6 +353,33 @@ const storedTextsOf = async (seeded: Seeded): Promise<Array<string | null>> => {
   return rows.map((row) => row.description);
 };
 
+const newFileKeyOf = (seeded: Seeded): string =>
+  `${buildSubmissionRegistrationPrefix(seeded.competitionId, seeded.registrationId)}${randomUUID()}`;
+
+const freezeCompetition = async (competitionId: string): Promise<void> => {
+  await control.db
+    .update(schema.competitions)
+    .set({ frozenAt: new Date(), frozenReason: "Dibekukan untuk pemeriksaan" })
+    .where(eq(schema.competitions.id, competitionId));
+};
+
+// Ends once the writer is blocked, or has ended without ever being blocked.
+const awaitWriterBlockedOrEnded = async (writerPid: number, write: Promise<unknown>) => {
+  let ended = false;
+  const markEnded = () => {
+    ended = true;
+  };
+  void write.then(markEnded, markEnded);
+  const deadline = Date.now() + WAIT_TIMEOUT_MS;
+
+  while (!ended && Date.now() < deadline) {
+    const blockers = await control.sql<{ pid: number }[]>`
+      select unnest(pg_blocking_pids(${writerPid})) as pid`;
+    if (blockers.length > 0) return;
+    await new Promise((resolve) => setTimeout(resolve, WAIT_POLL_MS));
+  }
+};
+
 // Every column of the stored rows of the team.
 const storedRowsOf = async (seeded: Seeded) =>
   control.db
@@ -384,6 +419,31 @@ const editOfShownRow = async (seeded: Seeded) => {
     );
   };
 };
+
+// The connection of an upload that stops once its first transaction has committed, so that whatever
+// it does after the recording waits for the release.
+const pausedAfterFirstCommit = (db: Database) => {
+  let markCommitted!: () => void;
+  const committed = new Promise<void>((resolve) => (markCommitted = resolve));
+  let release!: () => void;
+  const released = new Promise<void>((resolve) => (release = resolve));
+  let paused = false;
+
+  const pausing = Object.create(db) as Database;
+  pausing.transaction = (async (body: (tx: Tx) => Promise<unknown>) => {
+    const result = await db.transaction(body);
+    if (!paused) {
+      paused = true;
+      markCommitted();
+      await released;
+    }
+    return result;
+  }) as Database["transaction"];
+
+  return { db: pausing, committed, release };
+};
+
+const deletedKeysAsked = (): string[] => storage.deleteObject.mock.calls.map(([key]) => key);
 
 // Runs one test on committed rows and asserts that none of them survived it.
 const withPurgedRows = async (body: () => Promise<void>): Promise<void> => {
@@ -589,7 +649,190 @@ describe.skipIf(skipWithoutDatabase)("writes that meet on one entry", () => {
         expect(refusalCodeOf(outcome!)).toBe("submission_registration_not_found");
         expect(await storedRowsOf(seeded)).toEqual(before);
         const [refusedKey] = storage.headObject.mock.lastCall!;
-        expect(storage.deleteObject.mock.calls).toEqual([[refusedKey]]);
+        expect(storage.deleteObject.mock.calls).toEqual([[refusedKey, 5000]]);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "an upload whose file a refused request deletes before the recording writes no row",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        await Promise.all(afterAnswer.splice(0));
+        const before = await storedRowsOf(seeded);
+        const fileKey = newFileKeyOf(seeded);
+        storage.deleteObject.mockClear();
+
+        // Holds the first request once it has confirmed its file and before it records it.
+        let markConfirmed!: () => void;
+        const confirmed = new Promise<void>((resolve) => (markConfirmed = resolve));
+        let release!: () => void;
+        const released = new Promise<void>((resolve) => (release = resolve));
+        storage.readObjectHead.mockImplementationOnce(async () => {
+          markConfirmed();
+          await released;
+          return new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
+        });
+        const first = sendFile(firstUploader.db, seeded, seeded.captainId, { fileKey });
+        const firstSettled = Promise.allSettled([first]);
+
+        try {
+          await confirmed;
+          await freezeCompetition(seeded.competitionId);
+          const second = sendFile(secondUploader.db, seeded, seeded.captainId, { fileKey });
+          await expect(second).rejects.toMatchObject({ code: "competition_frozen" });
+          expect(storage.deleteObject.mock.calls).toEqual([[fileKey, 5000]]);
+        } finally {
+          release();
+          await firstSettled;
+        }
+
+        const [firstOutcome] = await firstSettled;
+        expect(refusalCodeOf(firstOutcome!)).toBe("submission_file_missing");
+        expect(await storedRowsOf(seeded)).toEqual(before);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "an upload whose file is deleted while it waits for the lock of the entry writes no row",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        await Promise.all(afterAnswer.splice(0));
+        const before = await storedRowsOf(seeded);
+        const fileKey = newFileKeyOf(seeded);
+        const refusedDelete = holdTransaction(
+          (tx) =>
+            acquireEntrySubmissionLock(tx, { id: seeded.registrationId, teamId: seeded.teamId }),
+          () => storage.deleteObject(fileKey),
+        );
+
+        const [outcome] = await runAgainstHolder(refusedDelete, [
+          {
+            connection: firstUploader,
+            write: () => sendFile(firstUploader.db, seeded, seeded.captainId, { fileKey }),
+          },
+        ]);
+
+        expect(refusalCodeOf(outcome!)).toBe("submission_file_missing");
+        expect(await storedRowsOf(seeded)).toEqual(before);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "a request refused after the file of its key was recorded deletes nothing",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        const fileKey = newFileKeyOf(seeded);
+        await sendFile(control.db, seeded, seeded.captainId, { fileKey });
+        await Promise.all(afterAnswer.splice(0));
+        const recorded = await storedRowsOf(seeded);
+        await freezeCompetition(seeded.competitionId);
+        storage.deleteObject.mockClear();
+
+        const second = sendFile(control.db, seeded, seeded.captainId, { fileKey });
+
+        await expect(second).rejects.toMatchObject({ code: "competition_frozen" });
+        expect(storage.deleteObject).not.toHaveBeenCalled();
+        expect(await storedRowsOf(seeded)).toEqual(recorded);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "a refusal that arrives while the file of its key is being recorded deletes nothing",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        await Promise.all(afterAnswer.splice(0));
+        const fileKey = newFileKeyOf(seeded);
+        const firstPid = await backendPidOf(firstUploader);
+        const secondPid = await backendPidOf(secondUploader);
+        storage.deleteObject.mockClear();
+        const rowLock = holdSubmissionRow(seeded.registrationId);
+        await rowLock.locked;
+
+        // The first request holds the lock of the entry and waits for the row.
+        const first = sendFile(firstUploader.db, seeded, seeded.captainId, { fileKey });
+        const firstSettled = Promise.allSettled([first]);
+        let secondSettled: Promise<PromiseSettledResult<unknown>[]> | undefined;
+        try {
+          await awaitEachWriterBlocked([firstPid]);
+          await freezeCompetition(seeded.competitionId);
+          const second = sendFile(secondUploader.db, seeded, seeded.captainId, { fileKey });
+          secondSettled = Promise.allSettled([second]);
+          await awaitWriterBlockedOrEnded(secondPid, second);
+        } finally {
+          rowLock.release();
+          await rowLock.done;
+          await firstSettled;
+          await secondSettled;
+        }
+
+        await Promise.all(afterAnswer.splice(0));
+        const [firstOutcome] = await firstSettled;
+        const [secondOutcome] = await secondSettled!;
+        expect(firstOutcome!.status).toBe("fulfilled");
+        expect(refusalCodeOf(secondOutcome!)).toBe("competition_frozen");
+        expect(storage.deleteObject.mock.calls.flat()).not.toContain(fileKey);
+        const rows = await storedRowsOf(seeded);
+        expect(rows.map((row) => row.fileKey)).toEqual([fileKey]);
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "a replaced file that a repeated request records again before its delete stays in storage",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        const keyOne = newFileKeyOf(seeded);
+        await sendFile(control.db, seeded, seeded.captainId, { fileKey: keyOne });
+        await Promise.all(afterAnswer.splice(0));
+
+        const replacement = pausedAfterFirstCommit(firstUploader.db);
+        const replacing = sendFile(replacement.db, seeded, seeded.captainId);
+        const replacingSettled = Promise.allSettled([replacing]);
+        try {
+          await replacement.committed;
+          await sendFile(secondUploader.db, seeded, seeded.captainId, { fileKey: keyOne });
+        } finally {
+          replacement.release();
+          await replacingSettled;
+        }
+
+        await Promise.all(afterAnswer.splice(0));
+        const [replacingOutcome] = await replacingSettled;
+        expect(replacingOutcome!.status).toBe("fulfilled");
+        const rows = await storedRowsOf(seeded);
+        expect(rows.map((row) => row.fileKey)).toEqual([keyOne]);
+        expect(await storage.headObject(keyOne)).not.toBeNull();
+      });
+    },
+    TEST_TIMEOUT_MS,
+  );
+
+  it(
+    "the object a replacement supersedes is deleted once",
+    async () => {
+      await withPurgedRows(async () => {
+        const seeded = await seedEntryWithOneFile(control.db);
+        const [before] = await storedRowsOf(seeded);
+        storage.deleteObject.mockClear();
+
+        await sendFile(control.db, seeded, seeded.captainId);
+        await Promise.all(afterAnswer.splice(0));
+
+        expect(deletedKeysAsked()).toEqual([before!.fileKey]);
       });
     },
     TEST_TIMEOUT_MS,

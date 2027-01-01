@@ -51,6 +51,7 @@ vi.mock("@/server/notifications/organizer-activity-batch", () => ({
 // fixtures below, which all use a .pdf filename.
 const PDF_BYTES = new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d]);
 
+import { assertCompetitionNotFrozen } from "@/server/competitions/competition-access";
 import { SubmissionError } from "./submission-core";
 import { SUBMISSIONS_MAX_FILE_SIZE_BYTES } from "./submission-constants";
 import {
@@ -416,7 +417,7 @@ describe("createOrReplaceSubmission", () => {
       "submission_invalid_file_type",
       422,
     );
-    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey);
+    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey, 5000);
   });
 
   it("rejects a file with no recognised signature, and deletes it", async () => {
@@ -428,7 +429,7 @@ describe("createOrReplaceSubmission", () => {
       "submission_invalid_file_type",
       422,
     );
-    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey);
+    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey, 5000);
   });
 
   it("rejects an object over the size ceiling even when the client under-reported it", async () => {
@@ -450,7 +451,7 @@ describe("createOrReplaceSubmission", () => {
       "submission_invalid_file_type",
       422,
     );
-    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey);
+    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey, 5000);
   });
 
   it("reports a key with no object behind it rather than writing a row", async () => {
@@ -466,6 +467,36 @@ describe("createOrReplaceSubmission", () => {
     expect(mockDeleteObject).not.toHaveBeenCalled();
   });
 
+  it("writes no row when the file is gone by the time of the recording", async () => {
+    mockHeadObject
+      .mockResolvedValueOnce({ sizeBytes: 1024, contentType: "application/pdf" })
+      .mockResolvedValueOnce(null);
+    const { db } = createDbMock([[individualRegRow], ...writerCheckRows]);
+
+    await expectCode(
+      createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, NOW_IN_WINDOW),
+      "submission_file_missing",
+      422,
+    );
+    expect((db as { insert: unknown }).insert).not.toHaveBeenCalled();
+  });
+
+  it("writes no row and deletes nothing when the look of the recording ends by its limit", async () => {
+    const aborted = Object.assign(new Error("Request aborted"), { name: "AbortError" });
+    mockHeadObject
+      .mockResolvedValueOnce({ sizeBytes: 1024, contentType: "application/pdf" })
+      .mockRejectedValueOnce(aborted);
+    const { db } = createDbMock([[individualRegRow], ...writerCheckRows]);
+
+    await expect(
+      createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, NOW_IN_WINDOW),
+    ).rejects.toBe(aborted);
+
+    expect(mockHeadObject).toHaveBeenLastCalledWith(validMetadata.fileKey, 5000);
+    expect((db as { insert: unknown }).insert).not.toHaveBeenCalled();
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+  });
+
   it("reclaims the object a replacement supersedes", async () => {
     const { db } = createDbMock([
       [individualRegRow],
@@ -477,7 +508,7 @@ describe("createOrReplaceSubmission", () => {
 
     await createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, NOW_IN_WINDOW);
 
-    expect(mockDeleteObject).toHaveBeenCalledWith("submissions/comp_1/reg_1/OLD");
+    expect(mockDeleteObject).toHaveBeenCalledWith("submissions/comp_1/reg_1/OLD", 5000);
   });
 
   it("does not delete anything when a replacement reuses the same key", async () => {
@@ -490,6 +521,92 @@ describe("createOrReplaceSubmission", () => {
     ]);
 
     await createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, NOW_IN_WINDOW);
+
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+  });
+});
+
+describe("createOrReplaceSubmission refusing an upload before the file is confirmed", () => {
+  beforeEach(() => {
+    mockIsR2Available.mockReturnValue(true);
+    mockDeleteObject.mockResolvedValue(undefined);
+  });
+  afterEach(() => vi.clearAllMocks());
+
+  // The real freeze check, so that the refusal is raised by the code that raises it in production.
+  const runRealFreezeCheckOnce = async (): Promise<void> => {
+    const actual = await vi.importActual<typeof import("@/server/competitions/competition-access")>(
+      "@/server/competitions/competition-access",
+    );
+    vi.mocked(assertCompetitionNotFrozen).mockImplementationOnce(actual.assertCompetitionNotFrozen);
+  };
+
+  const refusals = [
+    {
+      name: "a closed window",
+      code: "submission_window_closed",
+      now: NOW_AFTER_WINDOW,
+      registrationRow: individualRegRow,
+      freezeRows: [],
+    },
+    {
+      name: "a cancelled registration",
+      code: "submission_registration_cancelled",
+      now: NOW_IN_WINDOW,
+      registrationRow: cancelledRegRow,
+      freezeRows: [],
+    },
+    {
+      name: "a frozen competition",
+      code: "competition_frozen",
+      now: NOW_IN_WINDOW,
+      registrationRow: individualRegRow,
+      freezeRows: [[{ frozenAt: NOW_IN_WINDOW }]],
+    },
+  ];
+
+  const prepare = async (refusal: (typeof refusals)[number], ownRows: unknown[]) => {
+    if (refusal.freezeRows.length > 0) await runRealFreezeCheckOnce();
+    const { db } = createDbMock([[refusal.registrationRow], ...refusal.freezeRows, ownRows]);
+    const upload = () =>
+      createOrReplaceSubmission("comp_1", "reg_1", "stud_1", validMetadata, db, refusal.now);
+    return { db, upload };
+  };
+
+  it.each(refusals)("deletes the uploaded file once on $name", async (refusal) => {
+    const { db, upload } = await prepare(refusal, []);
+
+    await expect(upload()).rejects.toMatchObject({ code: refusal.code });
+
+    expect(mockDeleteObject).toHaveBeenCalledTimes(1);
+    expect(mockDeleteObject).toHaveBeenCalledWith(validMetadata.fileKey, 5000);
+    expect((db as { insert: unknown }).insert).not.toHaveBeenCalled();
+  });
+
+  it.each(refusals)("keeps the file the row already names on $name", async (refusal) => {
+    const { upload } = await prepare(refusal, [submissionRecord]);
+
+    await expect(upload()).rejects.toMatchObject({ code: refusal.code });
+
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+  });
+
+  it.each(refusals)("deletes nothing on $name without storage", async (refusal) => {
+    mockIsR2Available.mockReturnValue(false);
+    const { upload } = await prepare(refusal, []);
+
+    await expect(upload()).rejects.toMatchObject({ code: refusal.code });
+
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+  });
+
+  it("refuses a key of another registration and deletes nothing", async () => {
+    const { db } = createDbMock([[individualRegRow], []]);
+    const metadata = { ...validMetadata, fileKey: "submissions/comp_1/reg_OTHER/abc" };
+
+    await expect(
+      createOrReplaceSubmission("comp_1", "reg_1", "stud_1", metadata, db, NOW_AFTER_WINDOW),
+    ).rejects.toMatchObject({ code: "submission_invalid_file_key" });
 
     expect(mockDeleteObject).not.toHaveBeenCalled();
   });
@@ -601,6 +718,8 @@ describe("generateSubmissionUploadUrl", () => {
 describe("sweepOrphanedObjectsForRegistration", () => {
   const OLD = new Date(NOW_IN_WINDOW.getTime() - 60 * 60 * 1000);
   const RECENT = new Date(NOW_IN_WINDOW.getTime() - 5 * 1000);
+  const SWEPT_REGISTRATION = { id: "reg_1", teamId: null };
+  const deletedKeys = (): unknown[] => mockDeleteObject.mock.calls.map(([key]) => key);
 
   beforeEach(() => {
     mockIsR2Available.mockReturnValue(true);
@@ -614,16 +733,16 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     ]);
     const { db } = createDbMock([[submissionRecord]]);
 
-    await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
-    expect(mockDeleteObject).toHaveBeenCalledWith("submissions/comp_1/reg_1/ORPHAN");
+    expect(mockDeleteObject).toHaveBeenCalledWith("submissions/comp_1/reg_1/ORPHAN", 5000);
   });
 
   it("keeps the object the current submission references", async () => {
     mockListObjects.mockResolvedValue([{ key: submissionRecord.fileKey, lastModified: OLD }]);
     const { db } = createDbMock([[submissionRecord]]);
 
-    await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
     expect(mockDeleteObject).not.toHaveBeenCalled();
   });
@@ -636,7 +755,35 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     ]);
     const { db } = createDbMock([[]]);
 
-    await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
+
+    expect(mockDeleteObject).not.toHaveBeenCalled();
+  });
+
+  it("deletes the old unnamed object and keeps the named one and the young one", async () => {
+    mockListObjects.mockResolvedValue([
+      { key: "submissions/comp_1/reg_1/ORPHAN", lastModified: OLD },
+      { key: submissionRecord.fileKey, lastModified: OLD },
+      { key: "submissions/comp_1/reg_1/IN_FLIGHT", lastModified: RECENT },
+    ]);
+    const { db } = createDbMock([[submissionRecord], [submissionRecord]]);
+
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
+
+    expect(deletedKeys()).toEqual(["submissions/comp_1/reg_1/ORPHAN"]);
+    expect((db as { transaction: unknown }).transaction).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps an old object that the row comes to name between the listing and the delete", async () => {
+    const lateNamed = "submissions/comp_1/reg_1/LATE_NAMED";
+    mockListObjects.mockResolvedValue([{ key: lateNamed, lastModified: OLD }]);
+    // The first read is the one after the listing, the second the one under the lock.
+    const { db } = createDbMock([
+      [submissionRecord],
+      [{ ...submissionRecord, fileKey: lateNamed }],
+    ]);
+
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
     expect(mockDeleteObject).not.toHaveBeenCalled();
   });
@@ -645,7 +792,7 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     mockListObjects.mockResolvedValue([]);
     const { db } = createDbMock([[]]);
 
-    await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
     expect(mockListObjects).toHaveBeenCalledWith("submissions/comp_1/reg_1/");
   });
@@ -655,7 +802,7 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     const { db } = createDbMock([[]]);
 
     await expect(
-      sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW),
+      sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW),
     ).resolves.toBeUndefined();
   });
 
@@ -663,7 +810,7 @@ describe("sweepOrphanedObjectsForRegistration", () => {
     mockIsR2Available.mockReturnValue(false);
     const { db } = createDbMock([[]]);
 
-    await sweepOrphanedObjectsForRegistration("comp_1", "reg_1", db, NOW_IN_WINDOW);
+    await sweepOrphanedObjectsForRegistration("comp_1", SWEPT_REGISTRATION, db, NOW_IN_WINDOW);
 
     expect(mockListObjects).not.toHaveBeenCalled();
   });

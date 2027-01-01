@@ -8,6 +8,7 @@ import { HOST_IS_ENTRANT_CODE, HOST_IS_ENTRANT_MESSAGE } from "@/lib/participant
 
 const SUBMISSION = {
   fileName: "karya.pdf",
+  fileErased: false,
   description: null,
   fileSizeBytes: 2048,
   version: 1,

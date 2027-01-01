@@ -88,6 +88,8 @@ const DOWNLOAD_CONTENT_TYPE = "application/octet-stream";
 
 export type InstitutionSubmissionView = {
   fileName: string;
+  // True when an account deletion removed the file, so there is nothing to open.
+  fileErased: boolean;
   description: string | null;
   fileSizeBytes: number | null;
   fileMimeType: string | null;
@@ -201,6 +203,7 @@ export const getSubmissionForInstitution = async (
 
   return {
     fileName: row.fileName,
+    fileErased: row.fileKey === DEIDENTIFIED_TEXT,
     description: row.description,
     fileSizeBytes: row.fileSizeBytes,
     fileMimeType: row.fileMimeType,

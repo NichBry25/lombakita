@@ -1,6 +1,9 @@
 import type { Breadcrumb, Event, StackFrame } from "@sentry/nextjs";
 import { ACCOUNT_STATE_UNAVAILABLE_MESSAGE } from "./account-state-unavailable";
 
+// The `where` tag of a report sent while an account is being de-identified.
+export const ACCOUNT_DEIDENTIFICATION_REPORT_WHERE = "an account de-identification";
+
 const ALLOWED_REQUEST_HEADERS = new Set([
   "user-agent",
   "accept-language",
@@ -42,6 +45,35 @@ function scrubSentryRequest(request: NonNullable<Event["request"]>): NonNullable
   }
 
   return scrubbedRequest;
+}
+
+// A request path, breadcrumb or inherited scope can identify an account despite a safe exception.
+function withholdAmbientContext<T extends Event>(
+  event: T,
+  onlyTags: NonNullable<Event["tags"]>,
+): T {
+  const withheldEvent = { ...event };
+  delete withheldEvent.request;
+  delete withheldEvent.contexts;
+  delete withheldEvent.extra;
+  delete withheldEvent.breadcrumbs;
+  delete withheldEvent.transaction;
+  withheldEvent.tags = onlyTags;
+  if (withheldEvent.exception?.values) {
+    withheldEvent.exception = {
+      ...withheldEvent.exception,
+      values: withheldEvent.exception.values.map((exception) => ({
+        ...exception,
+        stacktrace: exception.stacktrace
+          ? {
+              ...exception.stacktrace,
+              frames: exception.stacktrace.frames?.map(stripSentryFrameContext),
+            }
+          : undefined,
+      })),
+    };
+  }
+  return withheldEvent;
 }
 
 export function scrubSentryEvent<T extends Event>(event: T): T {
@@ -87,27 +119,10 @@ export function scrubSentryEvent<T extends Event>(event: T): T {
   }
 
   if (event.tags?.subsystem === "auth-live-account-read") {
-    // A request path, breadcrumb or inherited scope can identify an account despite a safe exception.
-    delete scrubbedEvent.request;
-    delete scrubbedEvent.contexts;
-    delete scrubbedEvent.extra;
-    delete scrubbedEvent.breadcrumbs;
-    delete scrubbedEvent.transaction;
-    scrubbedEvent.tags = { subsystem: "auth-live-account-read" };
-    if (scrubbedEvent.exception?.values) {
-      scrubbedEvent.exception = {
-        ...scrubbedEvent.exception,
-        values: scrubbedEvent.exception.values.map((exception) => ({
-          ...exception,
-          stacktrace: exception.stacktrace
-            ? {
-                ...exception.stacktrace,
-                frames: exception.stacktrace.frames?.map(stripSentryFrameContext),
-              }
-            : undefined,
-        })),
-      };
-    }
+    return withholdAmbientContext(scrubbedEvent, { subsystem: "auth-live-account-read" });
+  }
+  if (event.tags?.where === ACCOUNT_DEIDENTIFICATION_REPORT_WHERE) {
+    return withholdAmbientContext(scrubbedEvent, { where: ACCOUNT_DEIDENTIFICATION_REPORT_WHERE });
   }
 
   return scrubbedEvent;
