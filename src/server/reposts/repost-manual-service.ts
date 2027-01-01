@@ -90,6 +90,7 @@ export type ManualRepostDetail = RepostEditDetail & {
   workspaceDisplayName: string;
   isHouseWorkspace: boolean;
   sourceFieldsLocked: boolean;
+  isWorkspaceSuspended: boolean;
 };
 
 const postAsRefusedError = (): RepostError =>
@@ -723,6 +724,7 @@ export const getManualRepostDetail = async (
     .select({
       displayName: institutions.displayName,
       isHouseWorkspace: institutions.isHouseWorkspace,
+      suspendedAt: institutions.suspendedAt,
     })
     .from(institutions)
     .where(eq(institutions.id, repost.institutionId))
@@ -740,5 +742,6 @@ export const getManualRepostDetail = async (
     workspaceDisplayName: workspace.displayName,
     isHouseWorkspace: workspace.isHouseWorkspace,
     sourceFieldsLocked: await areSourceFieldsLockedByClaim(db, repost),
+    isWorkspaceSuspended: workspace.suspendedAt !== null,
   };
 };
