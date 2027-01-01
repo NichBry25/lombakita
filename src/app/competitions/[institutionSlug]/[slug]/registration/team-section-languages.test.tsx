@@ -1003,7 +1003,9 @@ describe("the pop-ups in English", () => {
     pressButton("Leave");
 
     expect(openAlert().getByText("Leave this team?")).toBeTruthy();
-    expect(openAlert().getByText("Leave the team?")).toBeTruthy();
+    expect(
+      openAlert().getByText("To join again, you need a new invitation from the team captain."),
+    ).toBeTruthy();
     expect(openAlert().getByRole("button", { name: "Go back" })).toBeTruthy();
     expect(openAlert().getByRole("button", { name: "Leave" })).toBeTruthy();
   });
@@ -1038,6 +1040,19 @@ describe("the pop-ups in English", () => {
     fireEvent.click(openDialog().getByRole("button", { name: "Cancel team registration" }));
 
     expect(await screen.findByText("Team registration canceled.")).toBeTruthy();
+  });
+});
+
+describe("the pop-up to leave a team in Indonesian", () => {
+  it("says that joining again needs a new invitation", () => {
+    renderCard("id", viewedByMember(FORMING_TEAM));
+
+    pressButton("Tinggalkan");
+
+    expect(openAlert().getByText("Tinggalkan tim ini?")).toBeTruthy();
+    expect(
+      openAlert().getByText("Untuk bergabung lagi, Anda perlu undangan baru dari kapten tim."),
+    ).toBeTruthy();
   });
 });
 

@@ -158,7 +158,7 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     disbandDialogTitle: "Bubarkan tim ini?",
     disbandDialogBody: "Tindakan ini tidak dapat dibatalkan.",
     leaveDialogTitle: "Tinggalkan tim ini?",
-    leaveDialogBody: "Tinggalkan tim?",
+    leaveDialogBody: "Untuk bergabung lagi, Anda perlu undangan baru dari kapten tim.",
     keepTeam: "Batal",
     cancelDialogTitle: "Batalkan pendaftaran tim?",
     cancelDialogBody: "Tim akan kembali ke tahap pembentukan dan semua pendaftaran tim dibatalkan.",
@@ -272,7 +272,7 @@ export const TEAM_CARD_WORDS: WordsByLanguage<TeamCardWords> = {
     disbandDialogTitle: "Disband this team?",
     disbandDialogBody: "This cannot be undone.",
     leaveDialogTitle: "Leave this team?",
-    leaveDialogBody: "Leave the team?",
+    leaveDialogBody: "To join again, you need a new invitation from the team captain.",
     keepTeam: "Go back",
     cancelDialogTitle: "Cancel the team registration?",
     cancelDialogBody:
