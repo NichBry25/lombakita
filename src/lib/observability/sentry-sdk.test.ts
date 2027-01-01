@@ -15,6 +15,24 @@ const dropSentryScopes = () => {
   delete (globalThis as { __SENTRY__?: unknown }).__SENTRY__;
 };
 
+const recordingTransport = (envelopes: Envelope[]) => () => ({
+  send: async (envelope: Envelope) => {
+    envelopes.push(envelope);
+    return { statusCode: 200 };
+  },
+  flush: async () => true,
+});
+
+const eventsIn = (envelopes: Envelope[]) => {
+  const events: Event[] = [];
+  for (const [, items] of envelopes) {
+    for (const [header, body] of items) {
+      if (header.type === "event") events.push(body as Event);
+    }
+  }
+  return events;
+};
+
 it.each(["direct", "wrapped"])("scrubs the real %s Drizzle transport envelope", async (kind) => {
   const sentinels = {
     console: ["console", "probe", "email"].join("-") + "@example.invalid",
@@ -46,13 +64,7 @@ it.each(["direct", "wrapped"])("scrubs the real %s Drizzle transport envelope", 
     beforeSend: scrubSentryEvent,
     beforeSendTransaction: scrubSentryEvent,
     beforeBreadcrumb: scrubSentryBreadcrumb,
-    transport: () => ({
-      send: async (envelope) => {
-        envelopes.push(envelope);
-        return { statusCode: 200 };
-      },
-      flush: async () => true,
-    }),
+    transport: recordingTransport(envelopes),
   });
   expect(client).toBeDefined();
   try {
@@ -77,13 +89,7 @@ it.each(["direct", "wrapped"])("scrubs the real %s Drizzle transport envelope", 
         false,
       );
     }
-    const events: Event[] = [];
-    for (const [, items] of envelopes) {
-      for (const [header, body] of items) {
-        if (header.type === "event") events.push(body as Event);
-      }
-    }
-    const event = events[0]!;
+    const event = eventsIn(envelopes)[0]!;
     const drizzleEntry = event.exception!.values!.find(({ value }) =>
       value?.includes("Failed query:"),
     );
@@ -116,13 +122,7 @@ it("sends no cookie, credential, body, query value or account of a request under
     dsn: "https://fixture@example.invalid/1",
     tracesSampler: () => 0,
     dataCollection: SENTRY_COLLECTED_DATA,
-    transport: () => ({
-      send: async (envelope) => {
-        envelopes.push(envelope);
-        return { statusCode: 200 };
-      },
-      flush: async () => true,
-    }),
+    transport: recordingTransport(envelopes),
   });
   const server = createServer((incoming, response) => {
     incoming.on("data", () => undefined);
@@ -146,18 +146,45 @@ it("sends no cookie, credential, body, query value or account of a request under
       body: JSON.stringify({ note: sentinels.body }),
     });
     expect(await Sentry.flush(2000)).toBe(true);
-    const events: Event[] = [];
-    for (const [, items] of envelopes) {
-      for (const [header, body] of items) {
-        if (header.type === "event") events.push(body as Event);
-      }
-    }
+    const events = eventsIn(envelopes);
     expect(events).toHaveLength(1);
     expect(events[0]!.request?.headers?.["user-agent"]).toBe(userAgent);
     expect(events[0]!.user).toBeUndefined();
     const payload = JSON.stringify(envelopes);
     const sent = Object.entries(sentinels).filter(([, sentinel]) => payload.includes(sentinel));
     expect(sent.map(([name]) => name)).toEqual([]);
+  } finally {
+    server.close();
+    await Sentry.close(2000);
+    dropSentryScopes();
+  }
+});
+
+it("sends no query value or query key of an outgoing request without the shared setting", async () => {
+  // Joined at run time, so that neither stands in the source lines the SDK adds to a stack frame.
+  const queryValue = ["query", "outgoing", "value"].join("-");
+  const queryKey = ["url", "query"].join(".");
+  const envelopes: Envelope[] = [];
+  Sentry.init({
+    dsn: "https://fixture@example.invalid/1",
+    tracesSampler: () => 0,
+    beforeBreadcrumb: scrubSentryBreadcrumb,
+    transport: recordingTransport(envelopes),
+  });
+  const server = createServer((_incoming, response) => response.end());
+  try {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const { port } = server.address() as AddressInfo;
+    const address = `http://127.0.0.1:${port}/search`;
+    const response = await fetch(`${address}?filter=${queryValue}`);
+    await response.text();
+    Sentry.captureException(new Error("failure after an outgoing request"));
+    expect(await Sentry.flush(2000)).toBe(true);
+    const breadcrumbs = eventsIn(envelopes)[0]!.breadcrumbs ?? [];
+    expect(breadcrumbs.map(({ data }) => data?.url)).toContain(address);
+    const payload = JSON.stringify(envelopes);
+    expect(payload).not.toContain(queryValue);
+    expect(payload).not.toContain(queryKey);
   } finally {
     server.close();
     await Sentry.close(2000);

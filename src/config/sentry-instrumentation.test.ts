@@ -128,7 +128,7 @@ describe("Sentry config wiring", () => {
       expect(
         options.beforeBreadcrumb!({
           category: "fetch",
-          data: { "http.query": "query-sentinel", "http.fragment": "fragment-sentinel" },
+          data: { "url.query": "query-sentinel", "url.fragment": "fragment-sentinel" },
         }),
       ).toStrictEqual({ category: "fetch", data: {} });
       const result = options.beforeBreadcrumb!({

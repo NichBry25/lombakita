@@ -150,8 +150,8 @@ export function scrubSentryBreadcrumb(breadcrumb: Breadcrumb): Breadcrumb | null
   }
 
   const data = { ...breadcrumb.data };
-  delete data["http.query"];
-  delete data["http.fragment"];
+  delete data["url.query"];
+  delete data["url.fragment"];
   for (const key of ["url", "from", "to"]) {
     if (typeof data[key] === "string") {
       data[key] = stripUrlSuffix(data[key]);
