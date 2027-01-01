@@ -27,9 +27,10 @@ const buildInstructions = (): string =>
   "UTC+7). A time of 00:00 or 23:59 in Jakarta time can stand for a date without a stated " +
   "time, so tell the person the date only, unless a HasTime value beside it is true. " +
   "No tool registers a person, pays, uploads a file, answers an invitation, publishes, or " +
-  "changes an account. When the person asks for a step that no tool does, say first that it has " +
-  "not been done, and give the link of the page where they do it, from the answer of a tool or " +
-  `from this list. Change the password: ${absoluteSiteUrl("/auth/change-password")}. ` +
+  "changes a password, a profile or a connection. When the person asks for a step that no tool " +
+  "does, say first that it has not been done, and give the link of the page where they do it, " +
+  "from the answer of a tool or from this list. " +
+  `Change the password: ${absoluteSiteUrl("/auth/change-password")}. ` +
   `Disconnect this app: ${absoluteSiteUrl("/connected-apps")}. ` +
   `Profile: ${absoluteSiteUrl("/profile")}. ` +
   `Invitations and notices: ${absoluteSiteUrl("/inbox")}. ` +
