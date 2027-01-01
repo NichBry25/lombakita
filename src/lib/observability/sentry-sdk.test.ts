@@ -116,6 +116,29 @@ it.each(envelopeRuns)("scrubs $kind Drizzle envelope $setting", async ({ kind, c
   }
 });
 
+it("holds the values of the shared collected data setting", () => {
+  expect(SENTRY_COLLECTED_DATA).toStrictEqual({
+    userInfo: false,
+    cookies: false,
+    httpHeaders: {
+      request: {
+        allow: ["user-agent", "accept-language", "content-type", "host", "x-vercel-id"],
+      },
+      response: false,
+    },
+    httpBodies: [],
+    urlQueryParams: false,
+    graphQL: { document: false, variables: false },
+    genAI: { inputs: false, outputs: false },
+    mcp: { inputs: false, outputs: false },
+    databaseQueryData: false,
+    queues: false,
+    hostName: true,
+    stackFrameVariables: false,
+    frameContextLines: 7,
+  });
+});
+
 it("sends no cookie, credential, body, query value or account of a request under the shared setting", async () => {
   // Joined at run time, so that no value stands in the source lines the SDK adds to a stack frame.
   const sentinels = {
