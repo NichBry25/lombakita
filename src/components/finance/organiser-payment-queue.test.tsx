@@ -10,6 +10,10 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
+import { LanguageProvider } from "@/components/language/language-context";
+import { SHARED_REFUSAL_WORDS } from "@/lib/language/words/shared-refusal-words";
+import { SESSION_MISMATCH_CODE, SESSION_USER_HEADER } from "@/lib/session/session-fetch";
+import { PROOF_CHECK_WORDS } from "@/lib/language/words/proof-check-words";
 
 // The router only, and deliberately nothing else. A sibling component test in this repo also mocks
 // `@/components/ui`; doing that here would replace the very buttons whose presence and absence this
@@ -41,6 +45,7 @@ const renderQueue = (proofs: OrganiserProofView[]) =>
   render(
     <UIPrimitivesProvider>
       <OrganiserPaymentQueue
+        expectedUserId="user_1"
         institutionSlug="seed-academy"
         competitionId="comp_1"
         proofs={proofs}
@@ -281,5 +286,61 @@ describe("what tone the queue notes carry", () => {
     renderQueue([proof({ priorAttempts: 2 })]);
 
     expect(isInsideColouredNote(/bukti sebelumnya sudah ditinjau/)).toBe(false);
+  });
+});
+
+const refusedForAnotherAccount = async () =>
+  new Response(JSON.stringify({ error: { code: SESSION_MISMATCH_CODE } }), { status: 409 });
+
+const accountSentWith = (fetchMock: { mock: { calls: unknown[][] } }): (string | null)[] =>
+  fetchMock.mock.calls.map((call) =>
+    new Headers((call[1] as RequestInit).headers).get(SESSION_USER_HEADER),
+  );
+
+describe.each(["id", "en"] as const)("a proof action for another account, in %s", (language) => {
+  const words = PROOF_CHECK_WORDS[language];
+  const sentence = SHARED_REFUSAL_WORDS[language].refusals.session_user_mismatch;
+
+  const renderIn = () => {
+    const fetchMock = vi.fn(refusedForAnotherAccount);
+    vi.stubGlobal("fetch", fetchMock);
+    render(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <OrganiserPaymentQueue
+            expectedUserId="user_1"
+            institutionSlug="seed-academy"
+            competitionId="comp_1"
+            proofs={[proof()]}
+          />
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+    return fetchMock;
+  };
+
+  it("sends the account of the page and says that the session changed, on opening a proof", async () => {
+    const fetchMock = renderIn();
+
+    fireEvent.click(screen.getByRole("button", { name: words.viewProof }));
+
+    expect(await screen.findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
+    vi.unstubAllGlobals();
+  });
+
+  it("sends the account of the page and says that the session changed, on a verdict", async () => {
+    const fetchMock = renderIn();
+    fireEvent.click(screen.getByRole("button", { name: words.rejectName }));
+    const dialog = screen.getByRole("dialog");
+    const reason = within(dialog).getByRole<HTMLTextAreaElement>("textbox");
+    fireEvent.change(reason, { target: { value: "Nominal tidak sesuai" } });
+
+    fireEvent.click(within(dialog).getByRole("button", { name: words.reject }));
+
+    expect(await within(dialog).findByText(sentence)).toBeTruthy();
+    expect(accountSentWith(fetchMock)).toEqual(["user_1"]);
+    expect(reason.value).toBe("Nominal tidak sesuai");
+    vi.unstubAllGlobals();
   });
 });

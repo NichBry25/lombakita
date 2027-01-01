@@ -9,6 +9,7 @@ import { LanguageProvider } from "@/components/language/language-context";
 import { PageTransitionProvider } from "@/components/ui/page-transition";
 import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import type { AppLanguage } from "@/lib/language/app-languages";
+import { RepostError, toRepostErrorResponse } from "@/server/reposts/repost-error";
 import { CompetitionImageSection } from "@/components/competitions/competition-image-section";
 import { RepostForm, type RepostFormStatus, type RepostPoster } from "./repost-form";
 import {
@@ -53,6 +54,7 @@ type FormSetup = {
   heading?: string;
   values?: Partial<RepostFormValues>;
   poster?: RepostPoster | null;
+  isWorkspaceSuspended?: boolean;
 };
 
 const formTree = ({
@@ -61,6 +63,7 @@ const formTree = ({
   heading = "New repost",
   values = { title: "Lomba Uji" },
   poster = null,
+  isWorkspaceSuspended = false,
 }: FormSetup) => (
   <LanguageProvider language={language}>
     <UIPrimitivesProvider>
@@ -75,6 +78,7 @@ const formTree = ({
             listHref="/repost"
             editHrefBase="/repost"
             poster={poster}
+            isWorkspaceSuspended={isWorkspaceSuspended}
           />
         </PageTransitionProvider>
       </LanguageChangeQuestionProvider>
@@ -831,4 +835,95 @@ describe("a refusal that a new try cannot change", () => {
 
     expect(await dialog().findByText(sentence)).toBeTruthy();
   });
+});
+
+describe("an action refused because the institution is suspended", () => {
+  // The answer a repost route gives for the code.
+  const suspendedAnswer = () =>
+    toRepostErrorResponse(
+      new RepostError(
+        "repost_institution_suspended",
+        409,
+        "Institusi ini sedang ditangguhkan oleh tim Lombakita. Repost tidak dapat diubah.",
+      ),
+    );
+
+  const chooseFile = (accept: string, file: File) => {
+    const input = document.querySelector<HTMLInputElement>(
+      `input[type="file"][accept*="${accept}"]`,
+    );
+    fireEvent.change(input!, { target: { files: [file] } });
+  };
+
+  const LANGUAGES = [
+    {
+      language: "id",
+      sentence: "Institusi ini sedang ditangguhkan oleh tim Lombakita. Repost tidak dapat diubah.",
+      save: "Simpan",
+      guidebook: "Berkas",
+      fill: "Isian AI",
+      caption: /^Keterangan postingan/,
+      read: "Baca postingan",
+    },
+    {
+      language: "en",
+      sentence:
+        "This institution is suspended by the Lombakita team. The repost cannot be changed.",
+      save: "Save",
+      guidebook: "File",
+      fill: "AI Fill",
+      caption: /^Post caption/,
+      read: "Read post",
+    },
+  ] as const;
+
+  type Words = (typeof LANGUAGES)[number];
+
+  const ACTIONS: [string, (words: Words) => void][] = [
+    ["save", (words) => press(words.save)],
+    ["image", () => chooseFile("image/png", new File(["x"], "poster.png", { type: "image/png" }))],
+    [
+      "guidebook",
+      () => chooseFile(".pdf", new File(["x"], "panduan.pdf", { type: "application/pdf" })),
+    ],
+    [
+      "reading",
+      (words) => {
+        press(words.fill);
+        fireEvent.change(screen.getByLabelText(words.caption), { target: { value: "Lomba Uji" } });
+        press(words.read);
+      },
+    ],
+  ];
+
+  const CASES = LANGUAGES.flatMap((words) =>
+    ACTIONS.map(([name, act]) => [words.language, name, words, act] as const),
+  );
+
+  it.each(CASES)("says so in %s for a refused %s", async (language, _name, words, act) => {
+    fetchMock.mockImplementation(async () => suspendedAnswer());
+    renderForm({ language, status: "draft", poster: POSTER });
+
+    act(words);
+
+    expect(await screen.findByText(words.sentence)).toBeTruthy();
+  });
+
+  it.each(LANGUAGES)(
+    "says so once in $language, as the warning and after a refused save as the refusal",
+    async (words) => {
+      const { language, sentence, save } = words;
+      fetchMock.mockImplementation(async () => suspendedAnswer());
+      renderForm({ language, status: "draft", poster: POSTER, isWorkspaceSuspended: true });
+      const shownTones = () =>
+        screen
+          .getAllByText(sentence)
+          .map((found) => found.closest(".feedback")?.getAttribute("data-tone"));
+      expect(shownTones()).toEqual(["warning"]);
+
+      press(save);
+
+      await waitFor(() => expect(shownTones()).toEqual(["error"]));
+    },
+  );
 });

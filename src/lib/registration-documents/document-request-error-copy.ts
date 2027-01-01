@@ -1,6 +1,7 @@
 import type { AppLanguage } from "@/lib/language/app-languages";
 import { wordsIn } from "@/lib/language/words";
 import { ORGANIZER_DOCUMENT_WORDS } from "@/lib/language/words/organizer-document-words";
+import { resolveSessionMismatchMessage } from "@/lib/session/session-fetch";
 import type { RegistrationDocumentErrorCode } from "@/server/registration-documents/registration-document-core";
 
 export function resolveDocumentRequestErrorMessage(
@@ -13,5 +14,6 @@ export function resolveDocumentRequestErrorMessage(
     ORGANIZER_DOCUMENT_WORDS,
     language,
   ).refusals;
-  return refusals[code as RegistrationDocumentErrorCode] ?? fallback;
+  const sentence = refusals[code as RegistrationDocumentErrorCode] ?? fallback;
+  return resolveSessionMismatchMessage(code, sentence, language);
 }

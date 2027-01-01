@@ -175,6 +175,7 @@ export default async function CompetitionPaymentsPage({ params, searchParams }: 
         </section>
       ) : (
         <OrganiserPaymentQueue
+          expectedUserId={session.user.id}
           institutionSlug={institutionSlug}
           competitionId={competitionId}
           proofs={shown.items.map((proof) => ({

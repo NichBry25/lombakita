@@ -88,6 +88,7 @@ describe("the tone of a request with a file waiting for the organiser", () => {
     render(
       <UIPrimitivesProvider>
         <OrganiserDocumentRequestPanel
+          expectedUserId="user_1"
           institutionSlug="inst-1"
           competitionId="comp-1"
           registrationId="reg-1"

@@ -25,3 +25,19 @@ export const storedTextShownAs = (
 ): string =>
   storedTexts.find((storedText) => shownStoredText(storedText, language) === shownText) ??
   shownText;
+
+/**
+ * The ones of `storedTexts` whose shown form in this language holds the typed text, in any letter
+ * case. An empty typed text finds none.
+ */
+export const storedTextsShownHolding = (
+  typedText: string,
+  storedTexts: readonly string[],
+  language: AppLanguage,
+): string[] => {
+  const needle = typedText.trim().toLowerCase();
+  if (needle === "") return [];
+  return storedTexts.filter((storedText) =>
+    shownStoredText(storedText, language).toLowerCase().includes(needle),
+  );
+};
