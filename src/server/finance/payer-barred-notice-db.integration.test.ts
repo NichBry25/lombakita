@@ -442,6 +442,26 @@ describe.skipIf(skipWithoutDatabase)("which rejection tells finance staff", () =
       expect(enqueueSpies.enqueuePaymentPayerBarred).not.toHaveBeenCalled();
     });
   });
+
+  it("a ban after the event start tells no finance staff", async () => {
+    await inRollback(async (tx) => {
+      const { entry } = await barPayer(tx, async ({ competitionId }) => {
+        await tx
+          .update(competitions)
+          .set({ registrationEndAt: FIRST_VERDICT_AT, eventStartAt: RESENT_AT })
+          .where(eq(competitions.id, competitionId));
+      });
+
+      expect(enqueueSpies.enqueuePaymentPayerBarred).not.toHaveBeenCalled();
+      expect(enqueueSpies.enqueuePaymentOutcome).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          paymentId: entry.paymentId,
+          outcome: "rejected",
+          resubmissionAllowed: false,
+        }),
+      );
+    });
+  });
 });
 
 // Any finance account already in the database would be a recipient too.
@@ -500,7 +520,7 @@ const seedFinanceStaff = async (tx: Tx) => {
   return { indonesian, english };
 };
 
-// The seven accounts of one notice, of whom only the first two are finance staff who can act.
+// The eight accounts of one notice, of whom only the first two are finance staff who can act.
 const expectNoticeForActiveFinanceStaffOnly = async (
   tx: Tx,
   payload: PaymentPayerBarredPayload,
@@ -510,6 +530,7 @@ const expectNoticeForActiveFinanceStaffOnly = async (
   const finance = await seedFinanceStaff(tx);
   await seedUser(tx, "finance_suspended", { role: "finance_ops", suspendedAt: REGISTERED_AT });
   await seedUser(tx, "finance_unconfirmed", { role: "finance_ops", emailVerified: null });
+  await seedUser(tx, "finance_deactivated", { role: "finance_ops", status: "deactivated" });
   await seedUser(tx, "platform", { role: "platform_ops" });
   const address = `${resolveBaseUrl()}/finance/payments/tertahan`;
 

@@ -1336,9 +1336,10 @@ export const rejectManualPaymentProof = async (
     db,
   );
 
-  // A canceled registration and a settled payment get no new deadline, and then there is nobody to
-  // release.
-  if (!resubmissionAllowed && movedDeadline !== null) {
+  // Finance staff hear of a barred payer only while there is time to release them. A canceled
+  // registration and a settled payment get no new deadline. Once the event has started, the new
+  // deadline is the event start, which is past at the decision.
+  if (!resubmissionAllowed && movedDeadline !== null && movedDeadline.dueAt > now) {
     await notifyPaymentPayerBarred(
       rejected.paymentId,
       rejected.id,
