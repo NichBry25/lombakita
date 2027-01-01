@@ -557,4 +557,32 @@ describe.skipIf(skipWithoutDatabase)("the participant search of an English page"
       expect(found.pagination.totalCount).toBe(1);
     });
   });
+
+  it("finds the team whose captain is a deleted account", async () => {
+    await inRollback(async (tx) => {
+      const host = await seedHost(tx);
+      const competitionId = await createHostedDraft(tx, host);
+      await publishHosted(tx, host, competitionId, [
+        hostedCabang("Esai", { mode: "team", minTeamSize: 2, maxTeamSize: 3 }),
+      ]);
+      const orphaned = await submitTeamOfThree(tx, competitionId, "Tim Lama");
+      await submitTeamOfThree(tx, competitionId, "Tim Tetap");
+      await tx
+        .update(schema.userProfiles)
+        .set({ displayName: DEIDENTIFIED_DISPLAY_NAME })
+        .where(eq(schema.userProfiles.userId, orphaned.captain.id));
+      const typed = "Deleted account";
+      const candidateNamesNamedByText = storedTextsShownHolding(
+        typed,
+        [DEIDENTIFIED_DISPLAY_NAME],
+        "en",
+      );
+
+      const scene = { host, competitionId, categoryId: "" };
+      const found = await listOnSite(tx, scene, { q: typed, candidateNamesNamedByText });
+
+      expect(namesOfRows(found.participants)).toEqual(["Tim Lama"]);
+      expect(found.pagination.totalCount).toBe(1);
+    });
+  });
 });
