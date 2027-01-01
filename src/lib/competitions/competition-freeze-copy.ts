@@ -8,12 +8,12 @@ import type { CompetitionReportReason } from "@/server/competitions/competition-
 export const COMPETITION_UNDER_REVIEW_TITLE = "Sedang diperiksa";
 
 export const COMPETITION_UNDER_REVIEW_BODY =
-  "Staf Lombakita sedang memeriksa lomba ini. Pendaftaran baru ditutup sementara. Jangan transfer dulu sampai pemeriksaan selesai.";
+  "Staf Lombakita sedang memeriksa lomba ini. Pendaftaran baru ditutup sementara. Disarankan untuk tidak transfer terlebih dahulu sampai pemeriksaan selesai.";
 
 export const REGISTRATION_PAUSED_NOTE = "Pendaftaran belum dibuka kembali.";
 
 export const PAYMENT_PAUSED_FOR_REVIEW_MESSAGE =
-  "Jangan transfer dulu. Lomba ini sedang diperiksa staf Lombakita. Kami akan memberi tahu Anda setelah pemeriksaan selesai.";
+  "Disarankan untuk tidak transfer terlebih dahulu. Lomba ini sedang diperiksa staf Lombakita. Kami akan memberi tahu Anda setelah pemeriksaan selesai.";
 
 export const UPLOADS_PAUSED_FOR_REVIEW_MESSAGE =
   "Unggahan dijeda selama pemeriksaan. Berkas yang sudah Anda kirim tetap tersimpan.";

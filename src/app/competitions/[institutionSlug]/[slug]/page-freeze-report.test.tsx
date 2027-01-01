@@ -214,7 +214,7 @@ describe("the competition under review in English", () => {
 
     expect(frozenHtml).toContain('data-status="overdue">Under review</span>');
     expect(frozenHtml).toContain(
-      "<p>Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.</p>",
+      "<p>Lombakita staff are checking this competition. New registrations are closed for now. We recommend that you do not transfer until the check is finished.</p>",
     );
     expect(pausedHtml).toContain("Registration has not reopened yet.");
   });

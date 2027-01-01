@@ -762,7 +762,7 @@ describe("the registration page in English", () => {
 
     expect(noticesOfTone(reviewHtml, "warning").join(" ")).toContain("Under review");
     expect(noticesOfTone(reviewHtml, "warning").join(" ")).toContain(
-      "Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.",
+      "Lombakita staff are checking this competition. New registrations are closed for now. We recommend that you do not transfer until the check is finished.",
     );
     expect(noticesOfTone(pausedHtml, "info").join(" ")).toContain(
       "Registration has not reopened yet.",
@@ -818,7 +818,7 @@ describe("the registration page in English", () => {
 
     expect(noticesOfTone(reviewHtml, "warning").join(" ")).toContain("Under review");
     expect(noticesOfTone(reviewHtml, "warning").join(" ")).toContain(
-      "Lombakita staff are checking this competition. New registrations are closed for now. Do not transfer money until the check is finished.",
+      "Lombakita staff are checking this competition. New registrations are closed for now. We recommend that you do not transfer until the check is finished.",
     );
     expect(noticesOfTone(pausedHtml, "info").join(" ")).toContain(
       "Registration has not reopened yet.",

@@ -80,6 +80,21 @@ describe("the Indonesian side", () => {
   });
 });
 
+describe("the body of a competition under check", () => {
+  it.each([
+    [
+      "id",
+      "Staf Lombakita sedang memeriksa lomba ini. Pendaftaran baru ditutup sementara. Disarankan untuk tidak transfer terlebih dahulu sampai pemeriksaan selesai.",
+    ],
+    [
+      "en",
+      "Lombakita staff are checking this competition. New registrations are closed for now. We recommend that you do not transfer until the check is finished.",
+    ],
+  ] as const)("recommends not to transfer in %s", (language, sentence) => {
+    expect(COMPETITION_PAGE_WORDS[language].underReviewBody).toBe(sentence);
+  });
+});
+
 describe("the English side", () => {
   it("keeps the source line of a repost with no account", () => {
     const words = COMPETITION_REPOST_WORDS.en;

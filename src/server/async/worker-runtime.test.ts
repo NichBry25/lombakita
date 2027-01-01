@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   add: vi.fn(),
   upsertJobScheduler: vi.fn(),
   close: vi.fn(),
+  logInfo: vi.fn(),
   logError: vi.fn(),
   logWarn: vi.fn(),
 }));
@@ -21,7 +22,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/server/runtime/assert-server-only", () => ({ assertServerOnly: vi.fn() }));
 vi.mock("@/config/env.server", () => ({ serverEnv: mocks.serverEnv }));
 vi.mock("@/lib/logger", () => ({
-  logger: { info: vi.fn(), warn: mocks.logWarn, error: mocks.logError },
+  logger: { info: mocks.logInfo, warn: mocks.logWarn, error: mocks.logError },
 }));
 vi.mock("bullmq", async (importOriginal) => {
   class ReplacedQueueEvents {
@@ -184,5 +185,16 @@ describe("what the worker runtime logs about a failure", () => {
     expect(mocks.logWarn).toHaveBeenCalledWith("Async worker runtime close warning", {
       detail: "Error ECONNREFUSED",
     });
+  });
+});
+
+describe("what the worker runtime logs at start", () => {
+  it("names the Node version it runs on", async () => {
+    await createAsyncWorkerRuntime().start();
+
+    expect(mocks.logInfo).toHaveBeenCalledWith(
+      "Async worker runtime started",
+      expect.objectContaining({ nodeVersion: process.version }),
+    );
   });
 });

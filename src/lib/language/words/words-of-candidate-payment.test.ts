@@ -29,12 +29,20 @@ describe("the Indonesian side", () => {
     [
       "the transfer on hold",
       payment.transferOnHold,
-      "Jangan transfer dulu. Lomba ini sedang diperiksa staf Lombakita. Kami akan memberi tahu Anda setelah pemeriksaan selesai.",
+      "Disarankan untuk tidak transfer terlebih dahulu. Lomba ini sedang diperiksa staf Lombakita. Kami akan memberi tahu Anda setelah pemeriksaan selesai.",
     ],
     ["the empty file", payment.emptyFile, "Berkas kosong. Pilih berkas lain."],
     ["the file over the limit", payment.fileTooLarge("10 MB"), "Ukuran berkas melebihi 10 MB."],
   ])("keeps %s", (_name, actualText, expectedText) => {
     expect(actualText).toBe(expectedText);
+  });
+});
+
+describe("the English side", () => {
+  it("keeps the transfer on hold", () => {
+    expect(CANDIDATE_PAYMENT_WORDS.en.transferOnHold).toBe(
+      "We recommend that you do not transfer yet. Lombakita staff are checking this competition. We will let you know when the check is finished.",
+    );
   });
 });
 

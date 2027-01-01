@@ -649,7 +649,7 @@ describe("what an English page says before an institution is suspended or restor
     [
       "Suspend",
       null,
-      "All running competitions of this institution are frozen too. Participants are asked not to transfer yet.",
+      "All running competitions of this institution are frozen too. Participants are advised not to transfer yet.",
     ],
     [
       "Restore",
