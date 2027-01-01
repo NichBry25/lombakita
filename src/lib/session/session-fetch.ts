@@ -1,4 +1,5 @@
-// Client-side helper for forms that mutate the calling user's own data.
+// Client-side helper for forms that mutate the calling user's own data, and for an action of an
+// organizer, which is recorded under the calling user's account.
 //
 // Multi-account / multi-tab race protection: when the same browser carries cookies for two
 // accounts at different times, a form rendered for Account A can be submitted while the session
