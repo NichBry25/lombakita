@@ -32,8 +32,8 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { requireGreenBeforeProbing, runProbes, substituteOnce } from "../guard-probe.mjs";
-import { fails } from "./detectors.mjs";
-import { liveAnchorItem } from "./live-anchor-item.mjs";
+import { fails, run } from "./detectors.mjs";
+import { anchoredCountAboveFloor, liveAnchorItems } from "./live-anchor-item.mjs";
 
 const REGISTER = "docs/project/open-debt.md";
 const REGISTER_ARCHIVE = "docs/archive/project/open-debt-archive.md";
@@ -215,6 +215,35 @@ const PLANTED_BLOCK_BODY_ITEM =
  */
 const WITHDRAWAL_SUFFIX = " · WITHDRAWN 2026-09-25, probe.**";
 
+/** As many live anchored items as take the gate's anchored count to one below its floor. */
+const itemsThatTakeTheCountBelowTheFloor = () => {
+  const gate = run("npm", VERIFY);
+  const aboveFloor = anchoredCountAboveFloor(gate.stdout);
+  return liveAnchorItems(REGISTER, aboveFloor + 1);
+};
+
+/**
+ * Rewrites the head of each of those items in the register, and adds each new head to
+ * `appliedMarkers` so that the harness looks for every one of them.
+ */
+const rewriteItemsBelowTheFloor = (appliedMarkers, rewriteHead) => {
+  for (const { anchored } of itemsThatTakeTheCountBelowTheFloor()) {
+    const rewritten = rewriteHead(anchored);
+    substituteOnce(REGISTER, anchored, rewritten);
+    appliedMarkers.push(rewritten);
+  }
+};
+
+const replaceAnchor = (head, anchor) => head.slice(0, head.indexOf("→")) + anchor;
+
+/*
+ * Each starts with the text every rewritten head of its probe carries, and gains the heads
+ * themselves when the probe mutates.
+ */
+const WITHDRAWN_MARKERS = ["· WITHDRAWN 2026-09-25, probe."];
+const NOWHERE_MARKERS = ["→ TBD."];
+const UNTITLED_PHASE_EIGHT_MARKERS = ["→ Phase 8."];
+
 const SUPERSEDES_CELL_OF_DEC_0124 =
   "Extends DEC-0123 (same session) with the post-event half of the lifecycle. Reuses the DEC-0121 " +
   "derived-not-stored principle. Protects DEC-0122's retention trigger, which is measured from " +
@@ -282,9 +311,9 @@ export const probes = [
     detect: () => gateRefused(/FAIL\s+no live item names a block without naming a step \(\d+\)/),
   },
   {
-    // THE WITHDRAWAL MARK, which is not a discharge and has to hold on both arms. The subject is
-    // whichever live item the register is holding when the probe runs — `liveAnchorItem` derives it
-    // and refuses by name when none qualifies — so marking it withdrawn takes it out of the live
+    // THE WITHDRAWAL MARK, which is not a discharge and has to hold on both arms. The subjects are
+    // live items the register is holding when the probe runs — `liveAnchorItems` derives them and
+    // refuses by name when too few qualify — so marking them withdrawn takes them out of the live
     // set and the anchored floor, the one asserted population that shrinks, is what says so. A
     // `· DISCHARGED` plant here would go red for the obligation three probes up instead, which is
     // why this one plants the other mark.
@@ -294,14 +323,11 @@ export const probes = [
       "marking an anchor line `· WITHDRAWN` while the census reads only `· DISCHARGED`, so an item the register has withdrawn keeps counting as open work and keeps its place in every ratchet",
     files: [REGISTER],
     repo: DOC_LANE,
-    appliedMarkers: ["· WITHDRAWN 2026-09-25, probe."],
-    mutate: () => {
-      // Resolved inside the mutation rather than at import: `probe-coverage.test.ts` imports this
-      // suite as data, and a refusal over the register's current contents is this suite's to
-      // report, not that test's to fail.
-      const { anchored } = liveAnchorItem(REGISTER);
-      substituteOnce(REGISTER, anchored, anchored + WITHDRAWAL_SUFFIX);
-    },
+    appliedMarkers: WITHDRAWN_MARKERS,
+    // Resolved inside the mutation rather than at import: `probe-coverage.test.ts` imports this
+    // suite as data, and a refusal over the register's current contents is this suite's to
+    // report, not that test's to fail.
+    mutate: () => rewriteItemsBelowTheFloor(WITHDRAWN_MARKERS, (head) => head + WITHDRAWAL_SUFFIX),
     detect: () =>
       gateRefused(
         /FAIL\s+\d+\s+live debt ids carrying an anchor that names a step and a block\s+\(down 1 — below the floor of \d+\)/,
@@ -503,14 +529,15 @@ export const probes = [
       "rewriting an existing canonical anchor to `→ TBD`, which leaves the item anchored enough to satisfy every other instrument while its destination is gone — a degradation rather than a disappearance, and the one population no other check reads",
     files: [REGISTER],
     repo: DOC_LANE,
-    appliedMarkers: ["- **LAUNCH-D40 [MEDIUM] → TBD.**"],
-    mutate: () => substituteOnce(REGISTER, D40_ANCHORED, "- **LAUNCH-D40 [MEDIUM] → TBD.**"),
+    appliedMarkers: NOWHERE_MARKERS,
+    mutate: () =>
+      rewriteItemsBelowTheFloor(NOWHERE_MARKERS, (head) => replaceAnchor(head, "→ TBD.")),
     // The two numbers are `\d+`. The floor moves whenever an anchored item is filed, and the
     // measured count moves with it, so a pinned literal stops matching the gate's output — and a
     // detector that matches nothing makes the harness THROW rather than report, which aborts the
-    // suite here and leaves every probe below it unrun. What this probe claims is the SHAPE: a
-    // rewritten anchor falls the population by exactly one and the gate names it. The floor's
-    // current value is not part of that claim.
+    // suite here and leaves every probe below it unrun. What this probe claims is the SHAPE:
+    // rewritten anchors take the population to one below its floor and the gate names it. The
+    // floor's current value is not part of that claim.
     detect: () =>
       gateRefused(
         /FAIL\s+\d+\s+live debt ids carrying an anchor that names a step and a block\s+\(down 1 — below the floor of \d+\)/,
@@ -523,8 +550,11 @@ export const probes = [
       "rewriting an existing canonical anchor to a bare `→ Phase 8`, which names no entry in the Phase 8 list and so must not count as a fully formed destination, while leaving the item anchored enough to satisfy every other instrument",
     files: [REGISTER],
     repo: DOC_LANE,
-    appliedMarkers: ["- **LAUNCH-D40 [MEDIUM] → Phase 8.**"],
-    mutate: () => substituteOnce(REGISTER, D40_ANCHORED, "- **LAUNCH-D40 [MEDIUM] → Phase 8.**"),
+    appliedMarkers: UNTITLED_PHASE_EIGHT_MARKERS,
+    mutate: () =>
+      rewriteItemsBelowTheFloor(UNTITLED_PHASE_EIGHT_MARKERS, (head) =>
+        replaceAnchor(head, "→ Phase 8."),
+      ),
     detect: () =>
       gateRefused(
         /FAIL\s+\d+\s+live debt ids carrying an anchor that names a step and a block\s+\(down 1 — below the floor of \d+\)/,
