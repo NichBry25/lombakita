@@ -337,6 +337,7 @@ export const createAsyncWorkerRuntime = (): AsyncWorkerRuntime => {
       appEnv: serverEnv.appEnv,
       workerRuntimeTarget: serverEnv.workerRuntimeTarget,
       workerDeployRef: serverEnv.workerDeployRef,
+      nodeVersion: process.version,
       queueNames: bundles.map((bundle) => bundle.queueName),
       concurrency,
     });
