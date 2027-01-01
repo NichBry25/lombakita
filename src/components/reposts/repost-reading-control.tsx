@@ -247,6 +247,7 @@ type OpenReading = {
   websiteSkipReason: RepostReadingResult["websiteSkipReason"];
   checks: RepostReadingResult["checks"];
   notFilledIn: RepostReadingResult["notFilledIn"];
+  stagesWithYearToCheck: RepostReadingResult["stagesWithYearToCheck"];
   imageCutOff: boolean;
   sourcePostNeeded: boolean;
 };
@@ -382,6 +383,7 @@ export function RepostReadingControl({
       websiteSkipReason: result.websiteSkipReason,
       checks: result.checks,
       notFilledIn: result.notFilledIn,
+      stagesWithYearToCheck: result.stagesWithYearToCheck,
       imageCutOff: result.imageCutOff,
       sourcePostNeeded: result.sourcePostNeeded,
     };
@@ -471,6 +473,7 @@ export function RepostReadingControl({
           websiteSkipReason={openReading.websiteSkipReason}
           checks={openReading.checks}
           notFilledIn={openReading.notFilledIn}
+          stagesWithYearToCheck={openReading.stagesWithYearToCheck}
           imageCutOff={openReading.imageCutOff}
           sourcePostNeeded={openReading.sourcePostNeeded}
           onUse={useChosenValues}

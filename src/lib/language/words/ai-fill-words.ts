@@ -40,6 +40,7 @@ type AiFillWords = {
   checkBadge: string;
   notFilledInHeading: string;
   notFilledInHelp: string;
+  yearNotPrinted: string;
   checkNotes: Record<ReadingCheckReason, string>;
   imageCutOff: string;
   qrOnly: string;
@@ -122,6 +123,7 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     checkBadge: CHECK_BADGE_LABEL,
     notFilledInHeading: "Tidak bisa diisi otomatis",
     notFilledInHelp: "Terbaca di sumbernya, tetapi tidak bisa disimpan. Periksa dan isi sendiri.",
+    yearNotPrinted: "Tahun ini tidak tercetak, periksa",
     checkNotes: {
       sources_differ: "Perlu dicek: sumber berbeda",
       not_stated: "Perlu dicek: tidak disebut di sumber",
@@ -216,6 +218,7 @@ export const AI_FILL_WORDS: WordsByLanguage<AiFillWords> = {
     notFilledInHeading: "Could not be filled in automatically",
     notFilledInHelp:
       "Read in the source, but it cannot be saved. Check it and fill it in yourself.",
+    yearNotPrinted: "The year is not printed, please check",
     checkNotes: {
       sources_differ: "Needs a check: the sources differ",
       not_stated: "Needs a check: not stated in the sources",

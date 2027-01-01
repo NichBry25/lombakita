@@ -14,7 +14,7 @@ import {
   printedLinkMatchesOf,
   withoutInvisibleCharacters,
 } from "@/server/reposts/repost-printed-links";
-import { withWebScheme } from "@/server/reposts/repost-reading-proposal";
+import { withDotsForHostStars, withWebScheme } from "@/server/reposts/repost-reading-proposal";
 
 // A link, phone number or amount of a text. Two printings of one value share their identity.
 type PrintedValue = { at: number; printed: string; identity: string };
@@ -112,7 +112,7 @@ export const whatsappNumberOf = (address: string): string | null => {
 };
 
 const linkIdentityOf = (link: string): string => {
-  const address = withWebScheme(link);
+  const address = withDotsForHostStars(withWebScheme(link));
   const number = whatsappNumberOf(address);
   if (number !== null) return phoneIdentityOf(number);
   return `link:${repostLinkKey(address) ?? link}`;
@@ -287,7 +287,8 @@ const isShownAsAccount = ({ at, printed }: PrintedValue, caption: string): boole
 
 const isUnlistedLink = (value: PrintedValue, caption: string): boolean => {
   if (!value.identity.startsWith("link:")) return false;
-  return isPromoWebsite(value.printed) || isShownAsAccount(value, caption);
+  const link = withDotsForHostStars(value.printed);
+  return isPromoWebsite(link) || isShownAsAccount(value, caption);
 };
 
 /**

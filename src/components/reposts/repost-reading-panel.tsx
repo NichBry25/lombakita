@@ -49,6 +49,7 @@ import type {
   ShownPrice,
   ShownPriceDay,
   ShownStage,
+  StageWithYearToCheck,
 } from "@/server/reposts/repost-reading-left-out";
 import type { UnreadGuidebook } from "@/server/reposts/repost-reading-service";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
@@ -291,13 +292,19 @@ const stageLineOf = (
 const roomForStages = (current: RepostStageValues[]): number =>
   Math.max(MAX_REPOST_STAGES - current.length, 0);
 
+// The proposed stages that the form does not hold yet and has room for.
+const fittingStagesOf = (
+  proposed: RepostStageValues[],
+  current: RepostStageValues[],
+): RepostStageValues[] => newStagesOf(current, proposed).slice(0, roomForStages(current));
+
 // No row when no new stage fits the form.
 const stageRowOf = (
   proposed: RepostStageValues[],
   current: RepostStageValues[],
   language: AppLanguage,
 ): ReadingRow | null => {
-  const fitting = newStagesOf(current, proposed).slice(0, roomForStages(current));
+  const fitting = fittingStagesOf(proposed, current);
   if (fitting.length === 0) return null;
   const { heading } = wordsIn(REPOST_FORM_WORDS, language).stages;
   return {
@@ -307,6 +314,24 @@ const stageRowOf = (
     needsCheck: false,
     replacesCurrent: false,
   };
+};
+
+const yearToCheckLinesOf = (
+  stagesWithYearToCheck: StageWithYearToCheck[],
+  proposed: RepostStageValues[],
+  current: RepostStageValues[],
+  language: AppLanguage,
+): string[] => {
+  const { yearNotPrinted } = wordsIn(AI_FILL_WORDS, language);
+  const isYearToCheck = (stage: RepostStageValues): boolean =>
+    stagesWithYearToCheck.some(
+      ({ title, startDate }) => title === stage.title && startDate === stage.startDate,
+    );
+  return fittingStagesOf(proposed, current)
+    .filter(isYearToCheck)
+    .map(({ title, startDate }) =>
+      joinParts(title, longDateOf(startDate, language), yearNotPrinted),
+    );
 };
 
 // The limit and the names of the new stages the form has no room for, when there are any.
@@ -468,6 +493,7 @@ type RepostReadingPanelProps = {
   proposed: Partial<RepostFormValues>;
   currentValues: RepostFormValues;
   notFilledIn: NotFilledIn[];
+  stagesWithYearToCheck: StageWithYearToCheck[];
   // Stored positions, counted from 0, of the poster images the reading left out.
   leftOutImagePositions: number[];
   unreadGuidebooks: UnreadGuidebook[];
@@ -489,6 +515,7 @@ export function RepostReadingPanel({
   websiteSkipReason,
   checks,
   notFilledIn,
+  stagesWithYearToCheck,
   imageCutOff,
   sourcePostNeeded,
   onUse,
@@ -501,6 +528,13 @@ export function RepostReadingPanel({
   const rows = readingRowsOf(proposed, currentValues, language);
   const proposedStages = proposed.stages ?? [];
   const stageLimitLines = stageLimitLinesOf(proposedStages, currentValues.stages, language);
+  const yearToCheckLines = yearToCheckLinesOf(
+    stagesWithYearToCheck,
+    proposedStages,
+    currentValues.stages,
+    language,
+  );
+  const { heading: stagesHeading } = wordsIn(REPOST_FORM_WORDS, language).stages;
   const checkRows = checkRowsOf(checks, language, repostCheckFieldLabelsOf(language));
   const hasRowsToTick = rows.length > 0;
   const websiteSkipLine = websiteSkipLineOf(websiteSkipReason, language);
@@ -545,6 +579,11 @@ export function RepostReadingPanel({
             lines: notFilledInLinesOf(notFilledIn, language),
           }}
           help={words.notFilledInHelp}
+        />
+      )}
+      {yearToCheckLines.length === 0 ? null : (
+        <ReadingCheckRowView
+          row={{ key: "year-to-check", label: stagesHeading, lines: yearToCheckLines }}
         />
       )}
       {rows.map((row) => (

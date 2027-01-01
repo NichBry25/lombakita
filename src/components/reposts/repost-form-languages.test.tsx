@@ -520,6 +520,7 @@ describe("using what AI Fill read, in English", () => {
         proposal: { title: "Lomba Esai Nasional" },
         checks: [],
         notFilledIn: [],
+        stagesWithYearToCheck: [],
         imageCutOff: false,
         imagesSent: 0,
         leftOutImagePositions: [],

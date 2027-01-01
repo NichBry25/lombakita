@@ -18,7 +18,7 @@ import {
   REPOST_FIELD_LABELS,
 } from "@/lib/reposts/repost-field-labels";
 import type { RepostInput } from "@/server/reposts/repost-fields";
-import type { NotFilledIn } from "@/server/reposts/repost-reading-left-out";
+import type { NotFilledIn, StageWithYearToCheck } from "@/server/reposts/repost-reading-left-out";
 import {
   applyRepostReadingChecks,
   type ReadingCheck,
@@ -44,8 +44,10 @@ const renderPanel = ({
   imageCutOff = false,
   guidebookFiles = [],
   notFilledIn = [],
+  stagesWithYearToCheck = [],
 }: {
   notFilledIn?: NotFilledIn[];
+  stagesWithYearToCheck?: StageWithYearToCheck[];
   proposal: RepostInput;
   current?: RepostFormValues;
   leftOutImagePositions?: number[];
@@ -65,6 +67,7 @@ const renderPanel = ({
       websiteSkipReason={websiteSkipReason}
       checks={checks}
       notFilledIn={notFilledIn}
+      stagesWithYearToCheck={stagesWithYearToCheck}
       imageCutOff={imageCutOff}
       sourcePostNeeded={false}
       onUse={onUse}
@@ -532,6 +535,7 @@ describe("the reading panel", () => {
         websiteSkipReason={null}
         checks={[]}
         notFilledIn={[]}
+        stagesWithYearToCheck={[]}
         imageCutOff={false}
         sourcePostNeeded={false}
         onUse={vi.fn()}
@@ -549,6 +553,7 @@ describe("the reading panel", () => {
         websiteSkipReason={null}
         checks={[]}
         notFilledIn={[]}
+        stagesWithYearToCheck={[]}
         imageCutOff={false}
         sourcePostNeeded={false}
         onUse={vi.fn()}
@@ -861,6 +866,68 @@ describe("the Perlu dicek rows of the reading panel", () => {
     expect(screen.queryByRole("button", { name: "Pakai" })).toBeNull();
     expect(screen.getByText("Jadwal lain paling banyak 15 baris.")).toBeTruthy();
     expect(screen.getByText("Pertama, Kedua")).toBeTruthy();
+  });
+
+  const TWO_STAGES: RepostInput = {
+    stages: [
+      { title: "Final", startDate: "2028-01-20", endDate: null },
+      { title: "Sosialisasi", startDate: "2028-01-10", endDate: null },
+    ],
+  };
+  const TWO_STAGES_TO_CHECK = [
+    { title: "Final", startDate: "2028-01-20" },
+    { title: "Sosialisasi", startDate: "2028-01-10" },
+  ];
+  const yearLines = () =>
+    screen
+      .queryAllByText(/Tahun ini tidak tercetak, periksa$/)
+      .map((line) => line.textContent?.replace(/\s+/g, " "));
+
+  it("names each new stage whose year is to be checked, with its day", () => {
+    renderPanel({ proposal: TWO_STAGES, stagesWithYearToCheck: TWO_STAGES_TO_CHECK });
+
+    expect(yearLines()).toEqual([
+      "Sosialisasi · 10 Januari 2028 · Tahun ini tidak tercetak, periksa",
+      "Final · 20 Januari 2028 · Tahun ini tidak tercetak, periksa",
+    ]);
+  });
+
+  it("names no stage the form already holds for a check of its year", () => {
+    const held = { key: "baris", title: "Sosialisasi", startDate: "2028-01-10", endDate: "" };
+
+    renderPanel({
+      proposal: TWO_STAGES,
+      current: currentValuesOf({ stages: [held] }),
+      stagesWithYearToCheck: TWO_STAGES_TO_CHECK,
+    });
+
+    expect(yearLines()).toEqual(["Final · 20 Januari 2028 · Tahun ini tidak tercetak, periksa"]);
+  });
+
+  it("names no stage the form has no room for, for a check of its year", () => {
+    const stages = Array.from({ length: 14 }, (_, index) => ({
+      key: `baris-${index}`,
+      title: `Baris ${index}`,
+      startDate: "2027-01-01",
+      endDate: "",
+    }));
+
+    renderPanel({
+      proposal: TWO_STAGES,
+      current: currentValuesOf({ stages }),
+      stagesWithYearToCheck: TWO_STAGES_TO_CHECK,
+    });
+
+    expect(yearLines()).toEqual([
+      "Sosialisasi · 10 Januari 2028 · Tahun ini tidak tercetak, periksa",
+    ]);
+  });
+
+  it("shows no row of years when no stage is to be checked", () => {
+    renderPanel({ proposal: TWO_STAGES });
+
+    expect(yearLines()).toEqual([]);
+    expect(screen.queryByText("Perlu dicek")).toBeNull();
   });
 
   it("lists what could not be filled in, with the badge of a check row and no checkbox", () => {

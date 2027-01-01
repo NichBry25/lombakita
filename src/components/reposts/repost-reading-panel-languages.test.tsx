@@ -17,6 +17,7 @@ import {
   notFilledInOf,
   readingLeftOutOf,
   type NotFilledIn,
+  type StageWithYearToCheck,
 } from "@/server/reposts/repost-reading-left-out";
 import { buildProposal } from "@/server/reposts/repost-reading-proposal";
 import type { WebsiteSkipReason } from "@/server/reposts/repost-reading-website";
@@ -85,6 +86,7 @@ type PanelParts = {
   websiteSkipReason?: WebsiteSkipReason | null;
   checks?: ReadingCheck[];
   notFilledIn?: NotFilledIn[];
+  stagesWithYearToCheck?: StageWithYearToCheck[];
   imageCutOff?: boolean;
 };
 
@@ -101,6 +103,7 @@ const renderEnglishPanel = (parts: PanelParts = {}) => {
           websiteSkipReason={parts.websiteSkipReason ?? null}
           checks={parts.checks ?? []}
           notFilledIn={parts.notFilledIn ?? []}
+          stagesWithYearToCheck={parts.stagesWithYearToCheck ?? []}
           imageCutOff={parts.imageCutOff ?? false}
           sourcePostNeeded={false}
           onUse={onUse}
@@ -192,6 +195,19 @@ describe("the panel of a repost reading on an English page", () => {
         "Read in the source, but it cannot be saved. Check it and fill it in yourself.",
       ),
     ).toBeTruthy();
+  });
+
+  it("says in English which stage has a year to check", () => {
+    renderEnglishPanel({
+      proposed: { stages: [{ key: "row", title: "Final", startDate: "2028-01-20", endDate: "" }] },
+      stagesWithYearToCheck: [{ title: "Final", startDate: "2028-01-20" }],
+    });
+
+    expect(rowsShown()[0]).toEqual([
+      "Other dates",
+      "Needs a check",
+      "Final · 20 January 2028 · The year is not printed, please check",
+    ]);
   });
 
   it("names the unread guidebooks in English, a blank title as its branch number", () => {
@@ -321,6 +337,7 @@ describe("the row of what could not be filled in, from a reading", () => {
             websiteSkipReason={null}
             checks={[]}
             notFilledIn={notFilledIn}
+            stagesWithYearToCheck={[]}
             imageCutOff={false}
             sourcePostNeeded={false}
             onUse={() => {}}

@@ -50,6 +50,7 @@ import {
   textOf,
   textsOf,
   websiteAddressOf,
+  withDotsForHostStars,
   withWebScheme,
   type CalendarMonth,
   type JsonObject,
@@ -126,6 +127,9 @@ export type ShownInForm =
 /** The fields of the entries Isian AI shows in the form: stages, prices and Tempat. */
 export type NotFilledInField = ShownInForm["field"];
 
+/** A stage of the proposal whose first day has a year that staff are to check. */
+export type StageWithYearToCheck = Pick<RepostStageInput, "title" | "startDate">;
+
 export type LeftOutEntry = {
   kind: LeftOutKind;
   text: string;
@@ -133,6 +137,7 @@ export type LeftOutEntry = {
   cabangPosition: number | null;
   cabangField?: OneValueField;
   shownInForm?: ShownInForm;
+  stageWithYearToCheck?: StageWithYearToCheck;
 };
 
 /** One value of a reading that the form is told it could not fill in. */
@@ -564,7 +569,10 @@ const comparedPriceRowsOf = (cabang: JsonObject, yearReference: CalendarMonth): 
   return { label, value, comparedAs };
 };
 
-const comparedLinkOf = (link: string): string => repostLinkKey(withWebScheme(link)) ?? link;
+const comparedLinkOf = (link: string): string => {
+  const address = withDotsForHostStars(withWebScheme(link));
+  return repostLinkKey(address) ?? link;
+};
 
 // What a cabang of the answer prints in the fields that do not tell two cabang apart.
 const comparedValuesOf = (
@@ -706,7 +714,7 @@ const isChatOfAContact = (address: string, proposal: RepostInput): boolean => {
 
 // A website of a promo account is not worth telling, and one another field holds is not lost.
 const leftOutWebsiteEntriesOf = (answer: JsonObject, proposal: RepostInput): LeftOutEntry[] => {
-  const value = textOf(answer.organizer_website);
+  const value = withDotsForHostStars(textOf(answer.organizer_website));
   if (value === "" || isPromoName(value) || isPromoWebsite(value)) return [];
   if (proposal.organizerWebsiteUrl !== undefined) return [];
   const address = websiteAddressOf(value);
@@ -764,6 +772,7 @@ const yearToCheckEntryOf = ({ title, startDate }: RepostStageInput): LeftOutEntr
   kind: "year_to_check",
   text: `${title}, ${longDateOf(startDate)}`,
   cabangPosition: null,
+  stageWithYearToCheck: { title, startDate },
 });
 
 // A disputed stage is shown by its check, and one the poster settled has no year left to check.
@@ -809,7 +818,7 @@ const guidebookEntriesOf = (answer: JsonObject, proposal: RepostInput): LeftOutE
     .map((line) => line.trim())
     .filter((line) => {
       if (line === "") return false;
-      const target = guidebookTargetOf(line);
+      const target = withDotsForHostStars(guidebookTargetOf(line));
       const identity = guidebookIdentityOf({ url: withWebScheme(target), fileId: null });
       return !held.has(identity) && !isPromoWebsite(target);
     });
@@ -870,6 +879,10 @@ export const notFilledInOf = (
     const cabangTitle = isOfOneCabang ? (cabang[cabangPosition]?.title ?? null) : null;
     return [{ ...shownInForm, cabangTitle }];
   });
+
+/** The stages of the entries whose year is to be checked. */
+export const stagesWithYearToCheckOf = (entries: readonly LeftOutEntry[]): StageWithYearToCheck[] =>
+  entries.flatMap(({ stageWithYearToCheck }) => stageWithYearToCheck ?? []);
 
 /**
  * The entries without those about a date or link that the poster's value filled: one the draft's

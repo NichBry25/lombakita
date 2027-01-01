@@ -135,6 +135,14 @@ describe("verdictOfReading on a collection line", () => {
     expect(verdict).toEqual({ kind: "not_lomba", reason: "several_lomba" });
   });
 
+  it("reads a star of a sign-up host as a dot when it looks for two sites", async () => {
+    const links = ["https://globalyouthaction*com/a", "gongbuindonesia*com/b"];
+
+    const verdict = await verdictOf(collectionOf("Lomba Cerpen ; Lomba Pidato", links));
+
+    expect(verdict).toEqual({ kind: "not_lomba", reason: "several_lomba" });
+  });
+
   it("takes two sites under or.id and my.id as proof of a collection", async () => {
     const links = ["https://uji.or.id/a", "https://uji.my.id/b"];
 

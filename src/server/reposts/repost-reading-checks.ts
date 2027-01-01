@@ -15,6 +15,7 @@ import {
   textOf,
   textsOf,
   tidyText,
+  withDotsForHostStars,
   withGivenSiteAsRegistrationLink,
   withWebScheme,
   type CalendarMonth,
@@ -339,6 +340,8 @@ export type LineContext = {
   // The city the answer gives for each cabang, in the order of titles. Given only where such a city
   // settles a line on shorter printings of it.
   answeredCities?: readonly string[];
+  // True where two links of a line count as the same when one writes a star for a dot of its host.
+  readsHostStarsAsDots?: boolean;
 };
 
 const NO_LINE_CONTEXT: LineContext = { titles: [], closeDates: [] };
@@ -440,7 +443,7 @@ const holdsPlace = (city: string, value: string): boolean => {
 const valuesAgreeOnLine = (
   { field: lineField, cabang }: ParsedReadingCheckLine,
   values: string[],
-  { titles, answeredCities }: LineContext,
+  { titles, answeredCities, readsHostStarsAsDots }: LineContext,
 ): boolean => {
   if (answeredCities !== undefined && lineField === "city") {
     const index = cabangIndexOf(titles, cabang);
@@ -451,7 +454,10 @@ const valuesAgreeOnLine = (
       return concerned.every((city) => values.every((value) => holdsPlace(city, value)));
     }
   }
-  return valuesAgreeAfterTidying(lineFieldOf(lineField), values);
+  const field = lineFieldOf(lineField);
+  const isLinkWithStars = readsHostStarsAsDots && LINK_FIELDS.includes(field);
+  const judgedValues = isLinkWithStars ? values.map(withDotsForHostStars) : values;
+  return valuesAgreeAfterTidying(field, judgedValues);
 };
 
 // keepOneCheckPerTarget keeps the first of two lines on one cabang, so a draft takes no later one.
@@ -605,6 +611,7 @@ export type ReadingForm = {
   cabangCloseDates?: readonly (string | null)[];
   stageCabang?: readonly RepostCabangInput[];
   answeredCities?: readonly string[];
+  readsHostStarsAsDots?: boolean;
   holdsLocation: boolean;
   // False for a reading that found nothing: it then gets no location check, so the form can say that nothing was found.
   holdsAnyValue: boolean;
@@ -682,6 +689,7 @@ export const collectReadingChecks = (
     stageLines: textsOf(isBody(answer) ? answer.stages : undefined),
     lombaName: textOf(isBody(answer) ? answer.competition_name : undefined),
     answeredCities: form.answeredCities,
+    readsHostStarsAsDots: form.readsHostStarsAsDots,
   };
   const { lines, imageCutOff } = readCheckLines(answer, sentSources, yearReference, context);
   const lineChecks = lines.map((line) => checkOfLine(line, form)).filter((check) => check !== null);
@@ -881,7 +889,8 @@ const withoutDisputedGuidebooks = (
   disputed: ReadingCheckCandidate[],
 ): RepostProposal => {
   if (proposal.guidebooks === undefined) return proposal;
-  const keyOf = (link: string): string => tidiedValueOf("guidebook_link", link);
+  const keyOf = (link: string): string =>
+    tidiedValueOf("guidebook_link", withDotsForHostStars(link));
   const disputedKeys = new Set(disputed.map((candidate) => keyOf(candidate.value)));
   const guidebooks = proposal.guidebooks.filter(
     (guidebook) => guidebook.url === null || !disputedKeys.has(keyOf(guidebook.url)),
@@ -937,6 +946,7 @@ export const applyRepostReadingChecks = (
     ),
     stageCabang: proposal.categories ?? [],
     answeredCities: answeredCitiesOf(answer, yearReference),
+    readsHostStarsAsDots: true,
     holdsLocation: (proposal.categories ?? []).some((category) => category.location),
     holdsAnyValue: Object.keys(proposal).length > 0,
     holdsValue: repostHoldsValue(proposal),
@@ -948,7 +958,8 @@ export const applyRepostReadingChecks = (
     form,
     repostResultDateChecks(proposal),
   );
-  const { lines } = readCheckLines(answer, sentSources, yearReference);
+  const guidebookContext = { ...NO_LINE_CONTEXT, readsHostStarsAsDots: true };
+  const { lines } = readCheckLines(answer, sentSources, yearReference, guidebookContext);
   const disputed = disputedGuidebookValuesOf(lines);
   const checks = withEveryDisputedGuidebookValue(collected.checks, disputed);
   const withoutCheckedValues = withCheckedValuesLeftOut(proposal, checks);

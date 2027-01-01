@@ -396,7 +396,12 @@ describe("a day without a year ahead of every date of the cabang", () => {
     const stages = buildProposal(answer, JANUARY).stages;
     return { stages, told: readingLeftOutOf(answer, JANUARY) };
   };
-  const yearNote = (text: string) => ({ kind: "year_to_check", text, cabangPosition: null });
+  const yearNote = (text: string, { title, startDate }: ReturnType<typeof stage>) => ({
+    kind: "year_to_check",
+    text,
+    cabangPosition: null,
+    stageWithYearToCheck: { title, startDate },
+  });
 
   it.each([
     [
@@ -417,7 +422,7 @@ describe("a day without a year ahead of every date of the cabang", () => {
       const answer = answerOf([line], cabangList);
 
       expect(buildProposal(answer, JANUARY).stages).toEqual([expected]);
-      expect(readingLeftOutOf(answer, JANUARY)).toEqual([yearNote(note)]);
+      expect(readingLeftOutOf(answer, JANUARY)).toEqual([yearNote(note, expected)]);
     },
   );
 
@@ -458,7 +463,7 @@ describe("a day without a year ahead of every date of the cabang", () => {
       const answer = answerOf([line], [held]);
 
       expect(buildProposal(answer, postMonth).stages).toEqual([expected]);
-      expect(readingLeftOutOf(answer, postMonth)).toEqual([yearNote(note)]);
+      expect(readingLeftOutOf(answer, postMonth)).toEqual([yearNote(note, expected)]);
     },
   );
 
@@ -493,15 +498,19 @@ describe("a day without a year ahead of every date of the cabang", () => {
       opensAndCloses(date(1, 12, 2026), date(20, 1, 2027)),
     );
 
-    expect(buildProposal(answer, TODAY).stages).toEqual([stage("Sosialisasi", "2026-11-20")]);
-    expect(readingLeftOutOf(answer, TODAY)).toEqual([yearNote("Sosialisasi, 20 November 2026")]);
+    const expected = stage("Sosialisasi", "2026-11-20");
+    expect(buildProposal(answer, TODAY).stages).toEqual([expected]);
+    expect(readingLeftOutOf(answer, TODAY)).toEqual([
+      yearNote("Sosialisasi, 20 November 2026", expected),
+    ]);
   });
 
   it("takes the year before in a January post, and tells staff", () => {
     const { stages, told } = januaryReadingOf(["Technical Meeting | 0000-12-18 |  | "]);
 
-    expect(stages).toEqual([stage("Technical Meeting", "2026-12-18")]);
-    expect(told).toEqual([yearNote("Technical Meeting, 18 Desember 2026")]);
+    const expected = stage("Technical Meeting", "2026-12-18");
+    expect(stages).toEqual([expected]);
+    expect(told).toEqual([yearNote("Technical Meeting, 18 Desember 2026", expected)]);
   });
 
   it.each([

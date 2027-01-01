@@ -27,6 +27,7 @@ const emptyReading = {
   proposal: {},
   checks: [],
   notFilledIn: [],
+  stagesWithYearToCheck: [],
   imageCutOff: false,
   imagesSent: 0,
   leftOutImagePositions: [],

@@ -62,6 +62,7 @@ const readingResultOf = (patch: Record<string, unknown> = {}) => ({
   proposal: { title: "Lomba Esai Nasional" },
   checks: [],
   notFilledIn: [],
+  stagesWithYearToCheck: [],
   imageCutOff: false,
   imagesSent: 0,
   leftOutImagePositions: [],

@@ -23,6 +23,7 @@ import {
   positiveIntegerOf,
   textOf,
   tidyText,
+  withDotsForHostStars,
   withWebScheme,
   type JsonObject,
 } from "@/server/reposts/repost-reading-proposal";
@@ -98,7 +99,8 @@ const withPosterValueOf = (proposal: RepostInput, check: ReadingCheck): RepostIn
   if (check.field in POSTER_LINK_FIELDS) {
     const key = POSTER_LINK_FIELDS[check.field as keyof typeof POSTER_LINK_FIELDS];
     // A poster is a third party's print, so its link passes the check a link typed by staff passes.
-    const link = acceptedLinkOf(withWebScheme(value));
+    const address = withDotsForHostStars(withWebScheme(value));
+    const link = acceptedLinkOf(address);
     if (link === null) return proposal;
     return withCabangValues(proposal, check, { [key]: link });
   }

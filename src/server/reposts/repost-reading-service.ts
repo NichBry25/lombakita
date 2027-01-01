@@ -35,7 +35,9 @@ import {
 import {
   notFilledInOf,
   readingLeftOutOf,
+  stagesWithYearToCheckOf,
   type NotFilledIn,
+  type StageWithYearToCheck,
 } from "@/server/reposts/repost-reading-left-out";
 import {
   logReading,
@@ -105,6 +107,8 @@ export type RepostReadingResult = {
   checks: ReadingCheck[];
   // Stages, prices and places the source gives and the proposal cannot hold.
   notFilledIn: NotFilledIn[];
+  // Stages of the proposal, filled in, whose year the source does not print and staff are to check.
+  stagesWithYearToCheck: StageWithYearToCheck[];
   imageCutOff: boolean;
   imagesSent: number;
   // Stored positions of the images that were not sent.
@@ -349,6 +353,7 @@ const runReading = async (run: ReadingRun): Promise<RepostReadingResult> => {
     proposal: reading.proposal,
     checks: reading.checks,
     notFilledIn: notFilledInOf(leftOut, reading.proposal.categories ?? []),
+    stagesWithYearToCheck: stagesWithYearToCheckOf(leftOut),
     imageCutOff: reading.imageCutOff,
     imagesSent: images.blocks.length,
     leftOutImagePositions: images.leftOutPositions,

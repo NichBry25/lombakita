@@ -2,11 +2,13 @@
 
 import { describe, expect, it } from "vitest";
 import { readCategories } from "@/server/reposts/repost-category-fields";
+import { checkedReadingOfAnswer } from "@/server/reposts/repost-reading-checks";
 import { readingLeftOutOf } from "@/server/reposts/repost-reading-left-out";
 import {
   buildProposal,
   calendarMonthInWib,
   completeDate,
+  withDotsForHostStars,
   withPlainLinkHosts,
 } from "@/server/reposts/repost-reading-proposal";
 
@@ -1339,5 +1341,94 @@ describe("the place of a reading", () => {
         shownInForm: { field: "locationCity", value: rest },
       },
     ]);
+  });
+});
+
+describe("stars in the host of a link", () => {
+  const answerWithLink = (link: string) =>
+    answer({ guidebooks: [`Panduan | ${link}`] }, [cabang({ registration_link: link })]);
+
+  it.each([
+    { written: "https://forms*gle/Abc1", opened: "https://forms.gle/Abc1" },
+    { written: "forms*gle/Abc1", opened: "https://forms.gle/Abc1" },
+    { written: "https://linktr*ee/abc", opened: "https://linktr.ee/abc" },
+    { written: "linktr*ee/abc", opened: "https://linktr.ee/abc" },
+  ])("reads each star of the host of $written as a dot", ({ written, opened }) => {
+    const proposal = buildProposal(answerWithLink(written), TODAY);
+
+    expect(proposal.categories?.[0]?.registrationUrl).toBe(opened);
+    expect(proposal.guidebooks?.[0]?.url).toBe(opened);
+  });
+
+  it.each(["https://forms.gle/a*b", "https://*forms.gle/a"])("leaves %s as written", (link) => {
+    const proposal = buildProposal(answerWithLink(link), TODAY);
+
+    expect(proposal.categories?.[0]?.registrationUrl).toBe(link);
+    expect(proposal.guidebooks?.[0]?.url).toBe(link);
+  });
+
+  it.each(["https://forms.gle*/a", "https://forms**gle/a"])(
+    "changes no star of a host such as that of %s",
+    (link) => {
+      expect(withDotsForHostStars(link)).toBe(link);
+    },
+  );
+
+  it("proposes the website of the organiser with a dot for its star", () => {
+    const proposal = buildProposal(answer({ organizer_website: "contoh*id" }), TODAY);
+
+    expect(proposal.organizerWebsiteUrl).toBe("https://contoh.id");
+  });
+
+  // The fields the differ checks ask staff about. A check of a value the answer lacks is left out.
+  const differingFieldsOf = (field: string, second: string) => {
+    const line = `differ | ${field} | | poster: forms*gle/Abc1 ; caption: ${second}`;
+    const read = { ...answerWithLink("forms.gle/Abc1"), reading_checks: [line] };
+    const { checks } = checkedReadingOfAnswer(read, ["poster", "caption"], TODAY);
+    return checks.filter(({ reason }) => reason === "sources_differ").map((check) => check.field);
+  };
+
+  it.each(["registration_link", "guidebook_link"])(
+    "makes no check when one source writes a star and the other a dot in the %s",
+    (field) => {
+      expect(differingFieldsOf(field, "forms.gle/Abc1")).toEqual([]);
+      expect(differingFieldsOf(field, "forms.gle/Xyz9")).toHaveLength(1);
+    },
+  );
+
+  it("leaves out a disputed guidebook that a source writes with a star", () => {
+    const line = "differ | guidebook_link | | poster: forms*gle/Abc1 ; caption: forms.gle/Xyz9";
+    const read = { ...answerWithLink("forms.gle/Abc1"), reading_checks: [line] };
+
+    const { proposal } = checkedReadingOfAnswer(read, ["poster", "caption"], TODAY);
+
+    expect(proposal.guidebooks ?? []).toEqual([]);
+  });
+
+  it("notes no other link on a merged cabang that writes a star for a dot", () => {
+    const starred = cabang({ registration_link: "forms*gle/Abc1" });
+    const dotted = cabang({ registration_link: "forms.gle/Abc1" });
+
+    const entries = readingLeftOutOf(answer({}, [starred, dotted]), TODAY);
+
+    const merged = entries.filter(({ kind }) => kind === "merged_cabang");
+    expect(merged.map(({ text }) => text)).toEqual(["Cabang Olimpiade"]);
+  });
+
+  it.each([
+    { starred: "t*me/panitia_contoh", dotted: "t.me/panitia_contoh" },
+    { starred: "infolomba*com/daftar", dotted: "infolomba.com/daftar" },
+  ])("judges $starred as the same link with a dot is judged", ({ starred, dotted }) => {
+    const answerOf = (link: string) =>
+      answer({ organizer_website: link, guidebooks: [`Panduan | ${link}`] }, [
+        cabang({ registration_link: link }),
+      ]);
+
+    const proposal = buildProposal(answerOf(starred), TODAY);
+    const entries = readingLeftOutOf(answerOf(starred), TODAY);
+
+    expect(proposal).toEqual(buildProposal(answerOf(dotted), TODAY));
+    expect(entries).toEqual(readingLeftOutOf(answerOf(dotted), TODAY));
+    expect(proposal.organizerWebsiteUrl).toBeUndefined();
   });
 });

@@ -73,6 +73,20 @@ export const withWebScheme = (text: string): string => {
   return `https://${text}`;
 };
 
+const SCHEME_AND_WRITTEN_HOST = /^([a-z][a-z0-9+.-]*:\/\/)?([^/\\?#]*)/i;
+const STAR_BETWEEN_LETTERS_OR_DIGITS = /(?<=[\p{L}\p{N}])\*(?=[\p{L}\p{N}])/gu;
+
+/**
+ * The link, with or without a scheme, with each star of its host that stands between two letters or
+ * digits as a dot: a post hides the dots of a link behind stars, and no host can hold one. A host
+ * with a star at its start or end stays as written.
+ */
+export const withDotsForHostStars = (link: string): string =>
+  link.replace(SCHEME_AND_WRITTEN_HOST, (start, scheme = "", host: string) => {
+    if (host.startsWith("*") || host.endsWith("*")) return start;
+    return `${scheme}${host.replace(STAR_BETWEEN_LETTERS_OR_DIGITS, ".")}`;
+  });
+
 // A browser reads any run of slashes and backslashes after http or https as two slashes.
 const WEB_SCHEME_AND_SLASHES = /^(https?:)[/\\]*/i;
 const LEADING_SLASHES = /^[/\\]+/;
@@ -510,7 +524,8 @@ const repostCabangBody = (
     body.feeWaves = repaired.waves;
     priceRepairs = repaired.repairs;
   }
-  putIfPresent(body, "registrationUrl", withWebScheme(textOf(cabang.registration_link)));
+  const registrationAddress = withWebScheme(textOf(cabang.registration_link));
+  putIfPresent(body, "registrationUrl", withDotsForHostStars(registrationAddress));
   putIfPresent(body, "registrationStartDate", registrationStartOf(cabang, yearReference));
   putIfPresent(body, "resultAnnouncementDate", completeDate(cabang.result_date, yearReference));
   putIfPresent(body, "location", textOf(cabang.location_type));
@@ -632,7 +647,8 @@ const lombaBody = (lomba: JsonObject): JsonObject => {
   const body: JsonObject = {};
   putIfPresent(body, "title", textOf(lomba.competition_name));
   putIfPresent(body, "organizerDisplayName", textOf(lomba.organizer_name));
-  putIfPresent(body, "organizerWebsiteUrl", websiteAddressOf(textOf(lomba.organizer_website)));
+  const websiteAddress = websiteAddressOf(textOf(lomba.organizer_website));
+  putIfPresent(body, "organizerWebsiteUrl", withDotsForHostStars(websiteAddress));
   putIfPresent(body, "sourceAccount", textOf(lomba.source_account));
   return body;
 };
@@ -799,7 +815,9 @@ const guidebookOfLine = (line: string, fileIds: readonly string[]): JsonObject |
   const name = isRefusedGuidebookName(writtenName) ? UNNAMED_GUIDEBOOK : writtenName;
   const target = line.slice(separator + 1).trim();
   const fileNumber = FILE_OF_REQUEST.exec(target)?.[1];
-  if (fileNumber === undefined) return { name, url: withWebScheme(target) };
+  if (fileNumber === undefined) {
+    return { name, url: withDotsForHostStars(withWebScheme(target)) };
+  }
   const fileId = fileIds[Number(fileNumber) - 1];
   return fileId === undefined ? null : { name, fileId };
 };

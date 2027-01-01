@@ -229,6 +229,17 @@ describe("withPosterValuesAsDefault", () => {
     );
   });
 
+  it("puts a poster link back with a dot for a star of its host", () => {
+    const caption = "https://lomba.example/daftar";
+    const reading = readingOf(proposalOf([cabang({ registrationUrl: caption })]), [
+      differing("registration_link", "forms*gle/Abc1", caption),
+    ]);
+
+    const [first] = withPosterValuesAsDefault(reading).categories ?? [];
+
+    expect(first?.registrationUrl).toBe("https://forms.gle/Abc1");
+  });
+
   it("puts a poster value back on the cabang its check names", () => {
     const reading = readingOf(proposalOf([cabang(), cabang()]), [
       differing("registration_open", "2026-12-01", "2026-12-02", 1),
