@@ -58,6 +58,13 @@ type ConsentFormProps = {
 const CHOICE_HEADING_ID = "consent-choice-heading";
 const CHOICE_ERROR_ID = "consent-choice-error";
 const DRAFT_NOTE_ID = "consent-draft-note";
+const SAVES_NOTE_ID = "consent-saves-note";
+
+// The permissions whose box is described by a note below the list.
+const NOTE_ID_OF: Partial<Record<ConnectedAppScope, string>> = {
+  competitions_draft: DRAFT_NOTE_ID,
+  candidate_saves: SAVES_NOTE_ID,
+};
 
 export function ConsentForm({
   query,
@@ -90,8 +97,9 @@ export function ConsentForm({
   };
 
   const offersDrafting = scopes.includes("competitions_draft");
+  const offersSaving = scopes.includes("candidate_saves");
   const descriptionIdsOf = (scope: ConnectedAppScope): string | undefined => {
-    const noteId = scope === "competitions_draft" ? DRAFT_NOTE_ID : null;
+    const noteId = NOTE_ID_OF[scope] ?? null;
     const errorId = isChoiceMissing ? CHOICE_ERROR_ID : null;
     const ids = [noteId, errorId].filter((id) => id !== null);
     return ids.length === 0 ? undefined : ids.join(" ");
@@ -160,6 +168,11 @@ export function ConsentForm({
         {offersDrafting ? (
           <p id={DRAFT_NOTE_ID} className="consent-note">
             {words.draftStartsEmpty} {words.needsView}
+          </p>
+        ) : null}
+        {offersSaving ? (
+          <p id={SAVES_NOTE_ID} className="consent-note">
+            {words.savesNote}
           </p>
         ) : null}
         <div className="form-message-row">

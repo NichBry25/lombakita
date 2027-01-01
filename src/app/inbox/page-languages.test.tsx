@@ -180,12 +180,12 @@ describe("the pop-up before accepting a team invitation on the page", () => {
     [
       "of a registered team says that accepting registers the reader",
       true,
-      "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away.",
+      "This team is already registered. If you accept this invitation, you are registered for the competition with the team right away. The organizer receives your name, username and email, and the submission and files you send.",
     ],
     [
-      "of a team that is not registered says what it said before",
+      "of a team that is not registered says when the organizer receives their details",
       false,
-      "You will join as described in this invitation.",
+      "You will join as described in this invitation. When the captain registers the team, the organizer receives your name, username and email, and the submission and files you send. If you send a proof of transfer, the organizer also receives your full name.",
     ],
   ])("%s", async (_name, joinsRegisteredTeam, body) => {
     await renderInboxIn("en", [teamInvite("inv_1", joinsRegisteredTeam)]);
