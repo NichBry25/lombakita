@@ -240,12 +240,13 @@ describe("an organizer action sent for another account", () => {
   it.each(CHANGING_FUNCTIONS)("$name refuses it and calls no service", async (changing) => {
     const response = await changing.send(requestNaming(OTHER_ACCOUNT, changing));
 
+    const calledServices = Object.entries(services)
+      .filter(([, service]) => service.mock.calls.length > 0)
+      .map(([name]) => name);
+    expect(calledServices).toEqual([]);
     expect(response.status).toBe(409);
     const payload = await response.json();
     expect(payload.error.code).toBe("session_user_mismatch");
-    for (const [name, service] of Object.entries(services)) {
-      expect(service, name).not.toHaveBeenCalled();
-    }
   });
 
   // Without this, a body that a route refuses on its own would leave the services uncalled too.
