@@ -40,6 +40,9 @@ export const PUBLISH_NOTES = {
     "Lombakita staff turned this draft down. The person corrects it and sends it again on the page.",
 } as const;
 
+const teamUrlOf = (institutionSlug: string): string =>
+  absoluteSiteUrl(`/institution/${encodeURIComponent(institutionSlug)}/team`);
+
 export const toManagedListItem = (competition: ManagedCompetitionRow) => {
   const { institutionSlug, slug } = competition;
   const managePath = getCompetitionPageHref(institutionSlug, slug, "manage");
@@ -54,6 +57,7 @@ export const toManagedListItem = (competition: ManagedCompetitionRow) => {
     eventStartAt: competition.eventStartAt,
     eventEndAt: competition.eventEndAt,
     manageUrl: absoluteSiteUrl(managePath),
+    teamUrl: teamUrlOf(institutionSlug),
   };
 };
 
@@ -88,18 +92,23 @@ export const toLinks = (
   const { slug, status } = competition;
   const stepUrl = (step: CompetitionStep): string =>
     absoluteSiteUrl(getCompetitionStepHref(institutionSlug, slug, step));
-  const participantsUrl = (cabangId: string): string => {
-    const namedCabangId = cabangIds.length > 1 ? cabangId : undefined;
-    const path = getCompetitionPageHref(institutionSlug, slug, "participants", namedCabangId);
-    return absoluteSiteUrl(path);
-  };
+  const cabangPagesOf = (page: "participants" | "payments") =>
+    cabangIds.map((cabangId) => {
+      const namedCabangId = cabangIds.length > 1 ? cabangId : undefined;
+      const path = getCompetitionPageHref(institutionSlug, slug, page, namedCabangId);
+      return { cabangId, url: absoluteSiteUrl(path) };
+    });
 
   return {
     manage: absoluteSiteUrl(getCompetitionPageHref(institutionSlug, slug, "manage")),
     edit: stepUrl(1),
+    cabang: stepUrl(2),
+    dates: stepUrl(3),
     price: stepUrl(4),
     contactPersons: `${stepUrl(1)}#${CONTACT_SECTION_ID}`,
-    participants: cabangIds.map((cabangId) => ({ cabangId, url: participantsUrl(cabangId) })),
+    participants: cabangPagesOf("participants"),
+    payments: cabangPagesOf("payments"),
+    team: teamUrlOf(institutionSlug),
     publish: status === "draft" ? stepUrl(5) : null,
   };
 };

@@ -234,6 +234,8 @@ export const toHostedCompetitionAnswer = (competition: OpenHostedCompetition) =>
   guidebookUrl: toPublicLinkText(competition.guidebookUrl),
   eligibilityNote: toPublicListingText(competition.eligibilityNote),
   registrationState: competition.registrationState,
+  registrationUrl:
+    competition.registrationState === "open" ? `${competition.url}/registration` : null,
   underReview: competition.underReview,
   registrationPaused: competition.registrationPaused,
   organizer: toOrganizerAnswer(competition.organizer),

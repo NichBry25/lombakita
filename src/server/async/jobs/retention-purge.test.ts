@@ -629,20 +629,30 @@ describe("processRetentionPurgeJob", () => {
     ["guidebook_files", mockPurgeGuidebookFiles],
     ["claim_documents", mockPurgeClaimDocuments],
     ["payment_proofs", mockPurgeUnsentProofs],
-    ["registration_documents", mockListDocumentsDue],
   ])("reports each step that throws, once: %s", async (step, failingStep) => {
     failingStep.mockRejectedValue(new Error("connect ECONNREFUSED storage.internal.invalid:443"));
 
-    // A document sweep that cannot list what is due also fails the job.
-    await processRetentionPurgeJob(job).catch(() => undefined);
+    await processRetentionPurgeJob(job);
 
     expect(mockReportStepFailure).toHaveBeenCalledExactlyOnceWith({ step, failure: "Error" });
   });
 
-  it("still fails the job when the document sweep cannot list what is due", async () => {
-    mockListDocumentsDue.mockRejectedValue(new Error("list_down"));
+  it("still fails the job when the document sweep cannot list what is due, with one report that names no host", async () => {
+    mockListDocumentsDue.mockRejectedValue(
+      new Error("connect ECONNREFUSED redis.internal.example:6379"),
+    );
 
-    await expect(processRetentionPurgeJob(job)).rejects.toThrow("list_down");
+    const failure = await processRetentionPurgeJob(job).then(
+      () => null,
+      (error: unknown) => error as Error,
+    );
+
+    expect(failure?.message).toMatch(/^registration_documents: /);
+    expect(failure?.message).not.toContain("redis.internal.example");
+    expect(failure?.cause).toBeUndefined();
+    expect(mockReportStepFailure).not.toHaveBeenCalledWith(
+      expect.objectContaining({ step: "registration_documents" }),
+    );
   });
 
   it.each([

@@ -198,7 +198,9 @@ export const saveLimitError = (): ToolError => ({
   message:
     "Connected apps have saved 100 times for this account in the last 24 hours, which is the limit.",
   retryable: false,
-  nextStep: `The person can save more lomba on the site at ${absoluteSiteUrl("/competitions")}.`,
+  nextStep:
+    "Removing saved lomba does not make room. " +
+    `The person can save more lomba on the site at ${absoluteSiteUrl("/competitions")}.`,
 });
 
 export const notADraftError = (editPageUrl: string): ToolError => ({
