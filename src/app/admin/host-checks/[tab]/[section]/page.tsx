@@ -12,6 +12,7 @@ import { wordsIn } from "@/lib/language/words";
 import { PAGE_TITLE_WORDS } from "@/lib/language/words/page-title-words";
 import { STAFF_FRAME_WORDS } from "@/lib/language/words/staff-frame-words";
 import { requireRolePage } from "@/server/auth/page-guard";
+import { isInstitutionSlugShaped } from "@/server/competitions/public-listing-query";
 import { readRequestLanguage } from "@/server/language/request-language";
 import { queueTabsIn, sectionHrefOf } from "../../queue-sections";
 
@@ -46,13 +47,24 @@ const SECTION_VIEWS: Record<string, Record<string, ReactNode>> = {
   },
 };
 
+// A repeated parameter arrives as an array.
+type InstitusiParam = string | string[] | undefined;
+
+const readInstitutionSlugOrNotFound = (institusi: string | string[]): string => {
+  if (typeof institusi !== "string" || !isInstitutionSlugShaped(institusi)) notFound();
+  return institusi;
+};
+
 // The staff directory of institutions links one institution's waiting request with ?institusi=.
 const waitingRequestViewOf = (
   tabId: string,
   sectionId: string,
-  institutionSlug: string | undefined,
+  institusi: InstitusiParam,
 ): ReactNode | undefined => {
-  if (tabId !== "centang" || sectionId !== "permintaan" || !institutionSlug) return undefined;
+  if (tabId !== "centang" || sectionId !== "permintaan" || institusi === undefined) {
+    return undefined;
+  }
+  const institutionSlug = readInstitutionSlugOrNotFound(institusi);
   return <TickQueue section="requests" institutionSlug={institutionSlug} />;
 };
 
@@ -60,15 +72,18 @@ const waitingRequestViewOf = (
 const frozenCompetitionsViewOf = (
   tabId: string,
   sectionId: string,
-  institutionSlug: string | undefined,
+  institusi: InstitusiParam,
 ): ReactNode | undefined => {
-  if (tabId !== "laporan" || sectionId !== "dibekukan" || !institutionSlug) return undefined;
+  if (tabId !== "laporan" || sectionId !== "dibekukan" || institusi === undefined) {
+    return undefined;
+  }
+  const institutionSlug = readInstitutionSlugOrNotFound(institusi);
   return <ReportQueue section="frozen" institutionSlug={institutionSlug} />;
 };
 
 export default async function AdminHostChecksSectionPage(props: {
   params: Promise<{ tab: string; section: string }>;
-  searchParams?: Promise<{ institusi?: string }>;
+  searchParams?: Promise<{ institusi?: string | string[] }>;
 }) {
   await requireRolePage("platform_ops", { callbackPath: "/admin/host-checks" });
   const { tab: tabId, section: sectionId } = await props.params;
@@ -78,10 +93,10 @@ export default async function AdminHostChecksSectionPage(props: {
   const tab = tabs.find((entry) => entry.id === tabId);
   const section = tab?.sections.find((entry) => entry.id === sectionId);
   const searchParams = await props.searchParams;
-  const institutionSlug = searchParams?.institusi;
+  const institusi = searchParams?.institusi;
   const view =
-    waitingRequestViewOf(tabId, sectionId, institutionSlug) ??
-    frozenCompetitionsViewOf(tabId, sectionId, institutionSlug) ??
+    waitingRequestViewOf(tabId, sectionId, institusi) ??
+    frozenCompetitionsViewOf(tabId, sectionId, institusi) ??
     SECTION_VIEWS[tabId]?.[sectionId];
   if (!tab || !section || view === undefined) notFound();
 

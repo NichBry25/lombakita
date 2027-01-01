@@ -474,9 +474,16 @@ describe("personal institution publish — capability is independent of institut
     ];
     const topicRows = [{ categoryId: "cabang_1", topic: "hackathon", position: 0 }];
     const cabangReads = [cabangRows, topicRows, [], []];
-    // The contact read the publish transaction makes sits between the two reads of the cabang.
+    // The publish transaction locks the account row and then reads the contact, both between the two
+    // reads of the cabang.
+    const accountLockRows: unknown[] = [];
     const contactRows = [{ id: "contact_1" }];
-    const selectResults: unknown[][] = [...cabangReads, contactRows, ...cabangReads];
+    const selectResults: unknown[][] = [
+      ...cabangReads,
+      accountLockRows,
+      contactRows,
+      ...cabangReads,
+    ];
     let selectCall = 0;
     const capturedUpdates: Record<string, unknown>[] = [];
 
