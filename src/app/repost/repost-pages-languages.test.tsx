@@ -6,9 +6,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { isValidElement, type ReactElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { LanguageChangeQuestionProvider } from "@/components/language/language-change-question";
 import { LanguageProvider } from "@/components/language/language-context";
 import { RepostForm } from "@/components/reposts/repost-form";
 import { PageHeader } from "@/components/ui";
+import { PageTransitionProvider } from "@/components/ui/page-transition";
+import { UIPrimitivesProvider } from "@/components/ui/primitives";
 import { loadingNamePairOf } from "@/lib/language/words/ui-words";
 import { readRequestLanguage } from "@/server/language/request-language";
 import { RepostError } from "@/server/reposts/repost-error";
@@ -174,6 +177,65 @@ describe("a repost the poster may no longer change, in English", () => {
 
     expect(header.language).toBe("en");
   });
+});
+
+describe("a draft under a suspended institution", () => {
+  const draftDetail = (isWorkspaceSuspended: boolean) => ({
+    ...detailOf({ claimedAt: null, takenDownAt: null }),
+    guidebookFiles: [],
+    guidebooks: [],
+    stages: [],
+    sourceFieldsLocked: false,
+    isWorkspaceSuspended,
+  });
+
+  const drawForm = async (language: "id" | "en"): Promise<string> => {
+    vi.mocked(readRequestLanguage).mockResolvedValue(language);
+    const page = await editPage();
+    return renderToStaticMarkup(
+      <LanguageProvider language={language}>
+        <UIPrimitivesProvider>
+          <LanguageChangeQuestionProvider>
+            <PageTransitionProvider>{page}</PageTransitionProvider>
+          </LanguageChangeQuestionProvider>
+        </UIPrimitivesProvider>
+      </LanguageProvider>,
+    );
+  };
+
+  const CASES = [
+    [
+      "id",
+      "Institusi ini sedang ditangguhkan oleh tim Lombakita. Repost tidak dapat diubah.",
+      "Hapus Draf",
+    ],
+    [
+      "en",
+      "This institution is suspended by the Lombakita team. The repost cannot be changed.",
+      "Delete draft",
+    ],
+  ] as const;
+
+  it.each(CASES)("says so in %s and still offers the delete", async (language, notice, button) => {
+    mocks.getManualRepostDetail.mockResolvedValue(draftDetail(true));
+
+    const html = await drawForm(language);
+
+    expect(html).toContain(notice);
+    expect(html).toContain(button);
+  });
+
+  it.each(CASES)(
+    "says nothing of it in %s when the institution is not suspended",
+    async (language, notice, button) => {
+      mocks.getManualRepostDetail.mockResolvedValue(draftDetail(false));
+
+      const html = await drawForm(language);
+
+      expect(html).not.toContain(notice);
+      expect(html).toContain(button);
+    },
+  );
 });
 
 describe("the loading names of the repost form pages", () => {

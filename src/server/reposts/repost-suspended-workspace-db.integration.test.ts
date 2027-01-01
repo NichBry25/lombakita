@@ -76,6 +76,7 @@ import {
 import {
   createManualRepostDraft,
   deleteManualRepostDraft,
+  getManualRepostDetail,
   publishManualRepost,
   takedownManualRepost,
   updateManualRepost,
@@ -572,6 +573,19 @@ describeDb("a repost under a suspended institution (real database)", () => {
 
       expect(failure).toBeInstanceOf(RepostError);
       expect(failure).toMatchObject({ code: "forbidden", httpStatus: 403 });
+    });
+  });
+
+  it("says in the detail of the form whether the institution is suspended", async () => {
+    await inRollback(async (tx) => {
+      const seeded = await seedInstitutionReposts(tx);
+
+      const before = await getManualRepostDetail(seeded.poster, seeded.draftId, tx);
+      await suspend(tx, seeded.institutionId);
+      const after = await getManualRepostDetail(seeded.poster, seeded.draftId, tx);
+
+      expect(before.isWorkspaceSuspended).toBe(false);
+      expect(after.isWorkspaceSuspended).toBe(true);
     });
   });
 

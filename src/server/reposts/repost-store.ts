@@ -76,11 +76,7 @@ export const assertWorkspaceNotSuspendedForEditor = async (
   repost: Pick<RepostRow, "institutionId">,
 ): Promise<void> => {
   if (!(await isRepostWorkspaceSuspended(db, repost))) return;
-  throw new RepostError(
-    "repost_institution_suspended",
-    409,
-    REPOST_INSTITUTION_SUSPENDED_MESSAGE,
-  );
+  throw new RepostError("repost_institution_suspended", 409, REPOST_INSTITUTION_SUSPENDED_MESSAGE);
 };
 
 /**

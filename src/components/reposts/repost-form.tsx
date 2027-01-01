@@ -98,6 +98,7 @@ type RepostFormProps = {
   back?: RepostFormBack;
   poster?: RepostPoster | null;
   areSourceFieldsLocked?: boolean;
+  isWorkspaceSuspended?: boolean;
   // A Label after the title, such as the mark of a draft the Instagram worker made.
   titleMark?: ReactNode;
   // Shown above the form's first section, such as the worker's notes on its draft.
@@ -267,6 +268,7 @@ export function RepostForm({
   back,
   poster = null,
   areSourceFieldsLocked = false,
+  isWorkspaceSuspended = false,
   titleMark,
   reviewPart,
   marksOwnCheckFields = false,
@@ -281,6 +283,7 @@ export function RepostForm({
   const { requestNotSent } = useWords(COMPETITION_REFUSAL_WORDS);
   const posterWords = useWords(COMPETITION_EDITOR_WORDS).poster;
   const { publicNotice } = useWords(COMPETITION_REPOST_WORDS);
+  const { refusals } = useWords(REPOST_REFUSAL_WORDS);
   const { pageQuestionTitle } = useWords(LANGUAGE_SWITCH_WORDS);
   const { formRef, requestErrorFocus } = useFocusOnRefusedSubmit();
   const expectedUserId = poster?.expectedUserId ?? null;
@@ -749,6 +752,9 @@ export function RepostForm({
                 </>
               ) : null}
             </Feedback>
+          ) : null}
+          {isWorkspaceSuspended ? (
+            <Feedback tone="warning">{refusals.repost_institution_suspended}</Feedback>
           ) : null}
           {isPublished ? <Feedback tone="info">{words.form.liveNotice}</Feedback> : null}
           {reviewPart}
