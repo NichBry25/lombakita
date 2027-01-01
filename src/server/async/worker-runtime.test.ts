@@ -1,7 +1,8 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { Job, type JobsOptions } from "bullmq";
+import { Job, RedisQueueBackend, type JobsOptions } from "bullmq";
+import { unpack } from "msgpackr";
 
 type Processor = (job: { name: string; opts: JobsOptions }) => Promise<void>;
 type Listener = (payload: unknown) => void;
@@ -65,6 +66,27 @@ import { ASYNC_JOB_NAMES } from "@/server/async/contracts";
 import { enqueueAsyncJob } from "@/server/async/enqueue";
 import { createAsyncWorkerRuntime } from "@/server/async/worker-runtime";
 
+// The options as the queue's own add packs them for Redis and reads them back.
+const storedOptionsOf = async (options: JobsOptions): Promise<JobsOptions> => {
+  let packedOptions: Buffer | undefined;
+  const backend = {
+    queue: { keys: {} },
+    addStandardJob: (_client: unknown, _job: unknown, encodedOptions: Buffer) => {
+      packedOptions = encodedOptions;
+      return 1;
+    },
+  };
+  await RedisQueueBackend.prototype.addJobToTransaction.call(
+    backend as unknown as RedisQueueBackend,
+    {} as never,
+    { opts: options } as never,
+    "job-1",
+  );
+  const storedOptions = unpack(packedOptions!);
+
+  return Job.optsFromJSON(JSON.stringify(storedOptions));
+};
+
 // The options the real enqueue writes in `environment`, after the round trip the queue gives them.
 const optionsQueuedIn = async (environment: string): Promise<JobsOptions> => {
   mocks.serverEnv.appEnv = environment;
@@ -75,7 +97,7 @@ const optionsQueuedIn = async (environment: string): Promise<JobsOptions> => {
   });
   const options = mocks.add.mock.calls.at(-1)![2] as JobsOptions;
 
-  return Job.optsFromJSON(JSON.stringify(Job.optsAsJSON(options)));
+  return storedOptionsOf(options);
 };
 
 const processOn = async (workerEnvironment: string, opts: JobsOptions): Promise<void> => {

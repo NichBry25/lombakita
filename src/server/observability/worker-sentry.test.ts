@@ -28,6 +28,7 @@ const { serverEnvMock } = vi.hoisted(() => ({
 vi.mock("@/config/env.server", () => ({ serverEnv: serverEnvMock }));
 
 import { logger } from "@/lib/logger";
+import { SENTRY_COLLECTED_DATA } from "@/lib/observability/sentry-collected-data";
 import { describeFailureWithoutAddress } from "@/server/observability/describe-failure-without-address";
 import {
   captureInstagramWorkerProblem,
@@ -87,7 +88,9 @@ describe("worker Sentry", () => {
     expect(options.tracesSampler()).toBe(0);
     expect(options.tracesSampler({ parentSampled: true })).toBe(0);
     expect(options.tracesSampleRate).toBeUndefined();
-    expect(options).not.toHaveProperty("sendDefaultPii");
+    expect(options.dataCollection).toBe(SENTRY_COLLECTED_DATA);
+    expect(options.traceLifecycle).toBe("static");
+    expect(options.attachStacktrace).toBe(false);
     expect(options.integrations ?? []).not.toEqual(
       expect.arrayContaining([expect.objectContaining({ name: expect.stringMatching(/replay/i) })]),
     );
