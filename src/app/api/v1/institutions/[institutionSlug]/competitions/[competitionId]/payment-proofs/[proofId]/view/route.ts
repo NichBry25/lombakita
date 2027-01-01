@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import {
@@ -22,9 +25,10 @@ type RouteContext = {
 // The institution comes from the slug and is handed to the service, which scopes the proof lookup
 // in the same query. A proof from another organiser's competition resolves to nothing, so no URL is
 // minted and no audit row is written for an access that did not happen.
-export async function POST(_request: Request, context: RouteContext): Promise<Response> {
+export async function POST(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, proofId } = await context.params;
     const db = getDb();
     const { institutionId } = await requireAdminInstitutionBySlug(

@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAuthenticatedSession } from "@/server/auth/session";
 import { requireAdminInstitutionBySlug } from "@/server/institution-members/member-service";
 import { getDb } from "@/server/db/client";
-import { toAccessDeniedResponse } from "@/server/auth/access-core";
+import {
+  assertSessionMatchesExpectedUser,
+  toAccessDeniedResponse,
+} from "@/server/auth/access-core";
 import {
   ResultError,
   toResultErrorResponse,
@@ -33,11 +36,12 @@ const readCategoryId = async (request: Request): Promise<string> => {
 };
 
 // POST publishes every draft result of one cabang. One result.published job is enqueued per entry
-// after the commit, and an enqueue failure is logged and does not fail the response. The route acts
-// on other people's results, so it reads no expected-user header.
+// after the commit, and an enqueue failure is logged and does not fail the response. The publish is
+// recorded under the caller's account, so a page drawn for another account publishes nothing.
 export async function POST(request: Request, context: RouteContext): Promise<Response> {
   try {
     const session = await requireAuthenticatedSession();
+    assertSessionMatchesExpectedUser(request, session);
     const { institutionSlug, competitionId } = await context.params;
     const db = getDb();
     const { institutionId, actorMembershipId } = await requireAdminInstitutionBySlug(
