@@ -683,11 +683,15 @@ export function RepostForm({
   const backHref = back?.href ?? listHref;
   const backLabel = back?.label ?? words.page.backToList;
   // Leaving a draft keeps what was typed. A published repost is not saved on the way out, because
-  // its changes show on the public page at once, and a form without a Judul keeps no draft. Both
-  // ask before the typing is dropped, and an unnamed draft is deleted on the way out.
-  const savesOnLeave = !isPublished && hasUnsavedChanges && !isEmptyNewForm && !hasNoTitle;
+  // its changes show on the public page at once, a suspended institution refuses the save, and a
+  // form without a Judul keeps no draft. All three ask before the typing is dropped, and an unnamed
+  // draft is deleted on the way out.
+  const savesOnLeave =
+    !isPublished && !isWorkspaceSuspended && hasUnsavedChanges && !isEmptyNewForm && !hasNoTitle;
   const asksBeforeLeaving =
     isUnnamedDraft || (hasUnsavedChanges && !isEmptyNewForm && !savesOnLeave);
+  const showsSuspensionWarning =
+    isWorkspaceSuspended && formRefusal?.message !== refusals.repost_institution_suspended;
 
   const saveThenLeave = async (): Promise<boolean> => {
     clearRefusal();
@@ -753,7 +757,7 @@ export function RepostForm({
               ) : null}
             </Feedback>
           ) : null}
-          {isWorkspaceSuspended ? (
+          {showsSuspensionWarning ? (
             <Feedback tone="warning">{refusals.repost_institution_suspended}</Feedback>
           ) : null}
           {isPublished ? <Feedback tone="info">{words.form.liveNotice}</Feedback> : null}

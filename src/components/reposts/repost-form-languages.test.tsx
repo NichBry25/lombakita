@@ -54,6 +54,7 @@ type FormSetup = {
   heading?: string;
   values?: Partial<RepostFormValues>;
   poster?: RepostPoster | null;
+  isWorkspaceSuspended?: boolean;
 };
 
 const formTree = ({
@@ -62,6 +63,7 @@ const formTree = ({
   heading = "New repost",
   values = { title: "Lomba Uji" },
   poster = null,
+  isWorkspaceSuspended = false,
 }: FormSetup) => (
   <LanguageProvider language={language}>
     <UIPrimitivesProvider>
@@ -76,6 +78,7 @@ const formTree = ({
             listHref="/repost"
             editHrefBase="/repost"
             poster={poster}
+            isWorkspaceSuspended={isWorkspaceSuspended}
           />
         </PageTransitionProvider>
       </LanguageChangeQuestionProvider>
@@ -905,4 +908,22 @@ describe("an action refused because the institution is suspended", () => {
 
     expect(await screen.findByText(words.sentence)).toBeTruthy();
   });
+
+  it.each(LANGUAGES)(
+    "says so once in $language, as the warning and after a refused save as the refusal",
+    async (words) => {
+      const { language, sentence, save } = words;
+      fetchMock.mockImplementation(async () => suspendedAnswer());
+      renderForm({ language, status: "draft", poster: POSTER, isWorkspaceSuspended: true });
+      const shownTones = () =>
+        screen
+          .getAllByText(sentence)
+          .map((found) => found.closest(".feedback")?.getAttribute("data-tone"));
+      expect(shownTones()).toEqual(["warning"]);
+
+      press(save);
+
+      await waitFor(() => expect(shownTones()).toEqual(["error"]));
+    },
+  );
 });
