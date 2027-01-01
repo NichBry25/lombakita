@@ -2,13 +2,16 @@ import { assertServerOnly } from "@/server/runtime/assert-server-only";
 
 assertServerOnly("server/notifications/inbox-service");
 
-import { and, count, desc, eq, gt, isNull, ne, not, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, ne, not, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { MEMBER_ROLES } from "@/server/competitions/competition-access";
 import { getDb, type Database } from "@/server/db/client";
 import {
+  competitionParticipantRemovals,
   competitions,
   institutions,
   institutionInvitations,
+  institutionMemberships,
   notifications,
   teamCaptainOffers,
   teamInvitations,
@@ -98,14 +101,6 @@ const openCaptainOfferCondition = (userId: string, now: Date) =>
     ),
   );
 
-// An invitation waits for an answer while it is pending and not past its date.
-const openTeamInvitationCondition = (userId: string, now: Date) =>
-  and(
-    eq(teamInvitations.targetUserId, userId),
-    eq(teamInvitations.status, "pending"),
-    gt(teamInvitations.expiresAt, now),
-  );
-
 const heldTeam = alias(teams, "held_team");
 const heldMembership = alias(teamMemberships, "held_membership");
 
@@ -122,14 +117,43 @@ const holdsTeamInInvitingCabangSql = (userId: string) =>
       and ${heldTeam.categoryId} = ${teams.categoryId}
   )`;
 
-// None of these can be taken as things stand: a registered team of a cabang that charges takes no
-// new member, a person holds one team in a cabang at a time, and a cancelled lomba takes nobody.
-// The read must join teams and competitions.
-const invitationNotRuledOutCondition = (userId: string) =>
+// The organizer removed the person from the competition of the inviting team, as
+// isRemovedFromCompetition reads it. The enclosing read joins that team as teams.
+const isRemovedFromInvitingCompetitionSql = (userId: string) =>
+  sql<boolean>`exists (
+    select 1
+    from ${competitionParticipantRemovals}
+    where ${competitionParticipantRemovals.competitionId} = ${teams.competitionId}
+      and ${competitionParticipantRemovals.removedUserId} = ${userId}
+      and ${competitionParticipantRemovals.undoneAt} is null
+  )`;
+
+// The person runs the competition of the inviting team, as isCompetitionHost reads it. The
+// enclosing read joins that competition as competitions.
+const runsInvitingCompetitionSql = (userId: string) =>
+  sql<boolean>`exists (
+    select 1
+    from ${institutionMemberships}
+    where ${institutionMemberships.institutionId} = ${competitions.institutionId}
+      and ${institutionMemberships.userId} = ${userId}
+      and ${institutionMemberships.status} = 'active'
+      and ${inArray(institutionMemberships.membershipRole, [...MEMBER_ROLES])}
+  )`;
+
+// An invitation waits for an answer while it is pending, not past its date and can be taken as
+// things stand: a registered team of a cabang that charges takes no new member, a person holds one
+// team in a cabang at a time, and a lomba takes nobody once cancelled, nor a person whom its
+// organizer removed or who runs it. The read must join teams and competitions.
+const openTeamInvitationCondition = (userId: string, now: Date) =>
   and(
+    eq(teamInvitations.targetUserId, userId),
+    eq(teamInvitations.status, "pending"),
+    gt(teamInvitations.expiresAt, now),
     or(ne(teams.status, "submitted"), not(teamCabangIsPaidSql())),
     not(holdsTeamInInvitingCabangSql(userId)),
     isNull(competitions.cancelledAt),
+    not(isRemovedFromInvitingCompetitionSql(userId)),
+    not(runsInvitingCompetitionSql(userId)),
   );
 
 // The offered person is still on the team of the offer.
@@ -333,6 +357,8 @@ export const countUnreadInboxItems = async (
       db
         .select({ value: count() })
         .from(teamInvitations)
+        .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
+        .innerJoin(competitions, eq(competitions.id, teams.competitionId))
         .where(openTeamInvitationCondition(userId, now)),
       db
         .select({ value: count() })
@@ -393,7 +419,7 @@ export const listOpenTeamRequests = async (
       .from(teamInvitations)
       .innerJoin(teams, eq(teams.id, teamInvitations.teamId))
       .innerJoin(competitions, eq(competitions.id, teams.competitionId))
-      .where(and(openTeamInvitationCondition(userId, now), invitationNotRuledOutCondition(userId)))
+      .where(openTeamInvitationCondition(userId, now))
       .orderBy(desc(teamInvitations.createdAt))
       .limit(OPEN_TEAM_REQUEST_LIMIT),
     db
