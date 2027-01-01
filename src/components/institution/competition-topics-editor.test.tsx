@@ -144,14 +144,14 @@ describe("CompetitionTopicsEditor", () => {
       </UIPrimitivesProvider>,
     );
 
-    await screen.findByRole("checkbox", { name: "Hukum (topik ke-1)" });
+    await screen.findByRole("checkbox", { name: "Hukum(topik ke-1)" });
     expect(lastReportedPart()?.isDirty).toBe(false);
 
     fireEvent.click(chip(/^Hukum/));
     fireEvent.click(chip("Hukum"));
 
-    expect(chip("Esai (topik ke-1)")).toBeTruthy();
-    expect(chip("Hukum (topik ke-2)")).toBeTruthy();
+    expect(chip("Esai(topik ke-1)")).toBeTruthy();
+    expect(chip("Hukum(topik ke-2)")).toBeTruthy();
     expect(lastReportedPart()?.isDirty).toBe(true);
   });
 

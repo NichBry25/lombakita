@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RangeSlider, moveHandle, targetForKey, type RangeSliderValue } from "./range-slider";
 
 afterEach(cleanup);
@@ -204,6 +204,16 @@ const moveTo = (target: HTMLElement, clientX: number) =>
 const release = (target: HTMLElement) => firePointer(target, "pointerup", 0);
 
 describe("RangeSlider pointer", () => {
+  // jsdom throws for a capture of a pointer that is not active, and a dispatched event makes none
+  // active.
+  beforeEach(() => {
+    vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("moves the nearer handle when the track is pressed", () => {
     render(<Harness start={{ min: 2, max: 8 }} />);
     const track = stubTrackWidthOf90();

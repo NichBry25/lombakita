@@ -52,7 +52,9 @@ vi.mock("@/server/email/delivery", () => ({
 }));
 
 vi.mock("resend", () => ({
-  Resend: vi.fn().mockImplementation(() => ({ emails: { send: mocks.sendEmail } })),
+  Resend: vi.fn().mockImplementation(function () {
+    return { emails: { send: mocks.sendEmail } };
+  }),
 }));
 
 beforeEach(() => {

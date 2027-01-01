@@ -18,9 +18,11 @@ vi.mock("@/config/env.server", () => ({ serverEnv }));
 vi.mock("@/config/env", () => ({ publicEnv: { appUrl: "https://lombakita.local" } }));
 vi.mock("@/lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }));
 vi.mock("resend", () => ({
-  Resend: vi.fn().mockImplementation(() => ({
-    emails: { send: sendEmailMock },
-  })),
+  Resend: vi.fn().mockImplementation(function () {
+    return {
+      emails: { send: sendEmailMock },
+    };
+  }),
 }));
 
 import type { AppLanguage } from "@/lib/language/app-languages";

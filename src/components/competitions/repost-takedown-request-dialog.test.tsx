@@ -116,7 +116,7 @@ describe("the takedown request dialog", () => {
     expect(within(dialog).queryByRole("radio", { name: /Sari Panitia/ })).toBeNull();
     fireEvent.click(within(dialog).getByRole("radio", { name: OWN_CONTACT_LABEL }));
 
-    expect(within(dialog).getByRole("radio", { name: "Sari Panitia Humas" })).toBeTruthy();
+    expect(within(dialog).getByRole("radio", { name: "Sari PanitiaHumas" })).toBeTruthy();
     expect(within(dialog).getByRole("radio", { name: "Budi Panitia" })).toBeTruthy();
   });
 

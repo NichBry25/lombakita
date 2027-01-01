@@ -1,6 +1,6 @@
 // @vitest-environment node
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { CompetitionRow } from "@/server/competitions/competition-access";
 import type { Database } from "@/server/db/client";
@@ -95,7 +95,7 @@ const queuedSelect = (queue: unknown[][]) =>
 const countDb = (count: number): Database =>
   ({ select: queuedSelect([[{ count }]]) }) as unknown as Database;
 
-const updateChain = (rows: unknown[], setSpy?: ReturnType<typeof vi.fn>) => ({
+const updateChain = (rows: unknown[], setSpy?: Mock<(values: unknown) => void>) => ({
   set: (values: unknown) => {
     setSpy?.(values);
     return {

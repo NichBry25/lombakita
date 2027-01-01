@@ -34,7 +34,9 @@ vi.mock("@/server/notifications/notification-service", () => ({
 vi.mock("@/config/env.server", () => ({ serverEnv }));
 vi.mock("@/config/env", () => ({ publicEnv: { appUrl: "https://lombakita.local" } }));
 vi.mock("resend", () => ({
-  Resend: vi.fn().mockImplementation(() => ({ emails: { send: sendEmailMock } })),
+  Resend: vi.fn().mockImplementation(function () {
+    return { emails: { send: sendEmailMock } };
+  }),
 }));
 
 import { formatWib } from "@/lib/dates/date-format";

@@ -7,12 +7,12 @@
  * global setup.
  */
 
-import type { GlobalSetupContext } from "vitest/node";
+import type { TestProject } from "vitest/node";
 
 import { readMachineSettings } from "./lk-settings";
 import { acquireSharedDatabaseLock, releaseOnTerminationSignals } from "./shared-db-lock";
 
-export async function setup(project: GlobalSetupContext): Promise<(() => void) | undefined> {
+export async function setup(project: TestProject): Promise<(() => void) | undefined> {
   if (project.vitest.config.watch) return undefined;
 
   const { lockFolder } = readMachineSettings(project.config.root, process.env);

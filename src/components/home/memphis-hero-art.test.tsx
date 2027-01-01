@@ -158,8 +158,8 @@ describe("MemphisHeroArt", () => {
     const { container } = renderFieldBesideClearing(1);
 
     const grid = container.querySelector<HTMLElement>(".home-memphis-grid");
-    expect(grid?.style.gridTemplateColumns).toBe(`repeat(${COLUMNS}, minmax(0, 1fr))`);
-    expect(grid?.style.gridTemplateRows).toBe(`repeat(${ROWS}, minmax(0, 1fr))`);
+    expect(grid?.style.gridTemplateColumns).toBe(`repeat(${COLUMNS}, minmax(0px, 1fr))`);
+    expect(grid?.style.gridTemplateRows).toBe(`repeat(${ROWS}, minmax(0px, 1fr))`);
   });
 
   it("draws no tile of any shape over a unit inside the zone, now or after idle ticks", () => {

@@ -973,7 +973,7 @@ describe("the messages of the page in English", () => {
     await open({ step: 5, readiness }, { readiness, cabang: [PAID_CABANG], feeRule, publish });
 
     expect(await screen.findByRole("heading", { level: 2, name: "Fee approval" })).toBeTruthy();
-    expect(link("Fee approval a required field is empty")).toBeTruthy();
+    expect(link("Fee approvala required field is empty")).toBeTruthy();
     expect(reasonItems()).toEqual([
       "Approve the Lombakita service fee details before you publish a paid competition.",
     ]);
