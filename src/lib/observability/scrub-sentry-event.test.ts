@@ -4,6 +4,7 @@ import { DrizzleQueryError } from "drizzle-orm";
 
 import { ACCOUNT_STATE_UNAVAILABLE_MESSAGE } from "./account-state-unavailable";
 import {
+  ACCOUNT_DEIDENTIFICATION_REPORT_WHERE,
   scrubSentryBreadcrumb,
   scrubSentryEvent,
   scrubServerSentryEvent,
@@ -323,6 +324,58 @@ describe("scrubServerSentryEvent", () => {
     const event: Event = { exception: { values } };
     expect(scrubServerSentryEvent(event)).toStrictEqual(event);
   });
+});
+
+const accountReportEvent = (where: string): Event => ({
+  level: "error",
+  tags: { where, account: "account-sentinel" },
+  exception: {
+    values: [
+      {
+        type: "Error",
+        value: "storage deletion failed",
+        stacktrace: {
+          frames: [
+            {
+              filename: "account-deidentification-service.ts",
+              lineno: 12,
+              vars: { key: "frame-sentinel" },
+              context_line: "frame-sentinel",
+            },
+          ],
+        },
+      },
+    ],
+  },
+  request: { url: "/accounts/account-sentinel" },
+  contexts: { account: { id: "account-sentinel" } },
+  extra: { key: "extra-sentinel" },
+  transaction: "/accounts/account-sentinel",
+  breadcrumbs: [{ category: "fetch", data: { url: "/submissions/path-sentinel" } }],
+});
+
+it("withholds ambient identifying context from the late delete report of a de-identification", () => {
+  const event = accountReportEvent(ACCOUNT_DEIDENTIFICATION_REPORT_WHERE);
+  const original = structuredClone(event);
+
+  const result = scrubSentryEvent(event);
+
+  expect(scrubServerSentryEvent(event)).toStrictEqual(result);
+  for (const absent of ["request", "contexts", "extra", "breadcrumbs", "transaction"]) {
+    expect(result).not.toHaveProperty(absent);
+  }
+  expect(result.tags).toEqual({ where: ACCOUNT_DEIDENTIFICATION_REPORT_WHERE });
+  expect(JSON.stringify(result)).not.toContain("sentinel");
+  expect(result.exception?.values?.[0]?.stacktrace?.frames).toEqual([
+    { filename: "account-deidentification-service.ts", lineno: 12 },
+  ]);
+  expect(event).toEqual(original);
+});
+
+it("keeps the context of a report with another where value", () => {
+  const event = accountReportEvent("another place");
+
+  expect(scrubSentryEvent(event)).toStrictEqual(event);
 });
 
 it("withholds ambient identifying context from auth-live-account-read events", () => {

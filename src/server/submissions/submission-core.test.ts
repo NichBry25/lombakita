@@ -2,6 +2,7 @@
 
 import { describe, expect, it } from "vitest";
 import { formatWib } from "@/lib/dates/date-format";
+import { DEIDENTIFIED_TEXT } from "@/server/accounts/deidentified-identity";
 import {
   isSubmissionWindowOpen,
   parseSubmissionDescriptionEdit,
@@ -447,10 +448,33 @@ describe("toCandidateSubmission", () => {
 
     expect(Object.keys(answer).sort()).toEqual([
       "description",
+      "fileErased",
       "fileName",
       "submittedAt",
       "version",
     ]);
     expect(answer.submittedAt).toBe("2026-11-02T10:00:00.123Z");
+  });
+
+  it.each([
+    ["an emptied key", DEIDENTIFIED_TEXT, true],
+    ["a live key", "submissions/comp_1/reg_1/abc", false],
+  ])("says whether the file is erased for %s", (_case, fileKey, fileErased) => {
+    const answer = toCandidateSubmission({
+      id: "sub_1",
+      registrationId: "reg_1",
+      submittedById: "stud_1",
+      fileKey,
+      fileName: "report.pdf",
+      fileSizeBytes: 1024,
+      fileMimeType: "application/pdf",
+      description: null,
+      descriptionById: null,
+      version: 1,
+      submittedAt: new Date("2026-11-02T10:00:00.000Z"),
+      updatedAt: new Date("2026-11-02T10:00:00.000Z"),
+    });
+
+    expect(answer.fileErased).toBe(fileErased);
   });
 });
